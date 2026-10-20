@@ -94,6 +94,7 @@ void LevelViewer::setupLevel() {
     theme_ = settings.resolve(level_.theme);
     if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
+    styleRules_ = StyleRules::from(tj);
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
 
     spriteDirs_.clear();

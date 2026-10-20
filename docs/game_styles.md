@@ -25,7 +25,9 @@ Source: decrypted `Resources/GameThemes/<Style>/ThemeSettings.json` (v5.22-era p
 ## Rebuild status
 
 - Done: per-style tiles, theme colours, `ControllableObjectBigHeight`.
-- Todo: `PhysicsMode` SMB3/SMW movement (separate code paths in the original), power-up/character restrictions, version-1 enemy frames.
+- Done: `SupportedPowerUps` / `UnsupportedTypes` hide entries from the editor palette (`game/states/StyleRules`). In play the demo
+  does not gate suits (2019 fell back to Fire Flower; the demo kept that only for 2052 Bubble Flower).
+- Todo: `PhysicsMode` SMB3/SMW movement (separate code paths in the original), character restrictions, version-1 enemy frames.
 
 ## Backgrounds (BgLayer / BgObjectSet), from Demo 2.1
 

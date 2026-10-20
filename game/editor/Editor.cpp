@@ -885,11 +885,21 @@ std::vector<Editor::HitButton> Editor::layoutStrip() const {
     const PaletteTab& t = paletteTabs()[static_cast<size_t>(tab_ - 2)];
     for (size_t p = 0; p < t.panels.size(); ++p) {
         for (size_t b = 0; b < t.panels[p].buttons.size(); ++b) {
+            if (shownVariants(tab_, static_cast<int>(p), static_cast<int>(b)).empty()) continue;
             out.push_back({{x, y, 16, 16}, tab_, static_cast<int>(p), static_cast<int>(b), ""});
             x += 18;
         }
         x += 6;  // gap between panels, like the ribbon's panel borders
     }
+    return out;
+}
+
+std::vector<PaletteEntry> Editor::shownVariants(int tab, int panel, int button) const {
+    std::vector<PaletteEntry> out;
+    const StyleRules& rules = viewer_.styleRules();
+    for (const PaletteEntry& v : paletteTabs()[static_cast<size_t>(tab - 2)].panels[static_cast<size_t>(panel)]
+                                     .buttons[static_cast<size_t>(button)].variants)
+        if (v.type >= 60000 || rules.allows(v.type)) out.push_back(v);  // 6000x: palette group headers
     return out;
 }
 
@@ -963,8 +973,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         for (const HitButton& b : layoutStrip()) {
             if (!b.rc.contains(mouseX_, mouseY_)) continue;
             if (!b.command.empty()) { command(b.command); return; }
-            const auto& variants = paletteTabs()[static_cast<size_t>(b.tab - 2)].panels[static_cast<size_t>(b.panel)]
-                                       .buttons[static_cast<size_t>(b.button)].variants;
+            const auto variants = shownVariants(b.tab, b.panel, b.button);
             int& v = variant_[b.tab * 10000 + b.panel * 100 + b.button];
             if (button == SDL_BUTTON_RIGHT && variants.size() > 1) v = (v + 1) % static_cast<int>(variants.size());
             current_ = variants[static_cast<size_t>(std::clamp(v, 0, static_cast<int>(variants.size()) - 1))];
@@ -1092,8 +1101,7 @@ void Editor::drawRibbon() {
             skin_.text(r_, commandLabel(b.command), b.rc.x + 3, b.rc.y + 4, UiColor::Text, BitmapFont::Align::Left, false);
             continue;
         }
-        const auto& variants = paletteTabs()[static_cast<size_t>(b.tab - 2)].panels[static_cast<size_t>(b.panel)]
-                                   .buttons[static_cast<size_t>(b.button)].variants;
+        const auto variants = shownVariants(b.tab, b.panel, b.button);
         auto vit = variant_.find(b.tab * 10000 + b.panel * 100 + b.button);
         const int vi = vit == variant_.end() ? 0 : std::clamp(vit->second, 0, static_cast<int>(variants.size()) - 1);
         const PaletteEntry& entry = variants[static_cast<size_t>(vi)];

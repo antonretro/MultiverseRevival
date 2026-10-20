@@ -13,6 +13,7 @@
 #include "game/objects/Item.h"
 #include "game/player/Player.h"
 #include "game/render/Backdrop.h"
+#include "game/states/StyleRules.h"
 #include "game/ui/Hud.h"
 
 struct SDL_Renderer;
@@ -76,6 +77,7 @@ public:
     void setItemAt(int tx, int ty, int type);
     std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition)
     std::vector<std::string> styleNames() const;  // every GameThemes folder in the data folders
+    const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
     // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
     void setPlaceholderDrawer(std::function<bool(const PlacedObject&, int sx, int sy)> fn) { placeholder_ = std::move(fn); }
     const std::vector<std::string>& spriteDirs() const { return spriteDirs_; }
@@ -121,6 +123,7 @@ private:
     std::vector<std::string> dataDirs_;     // all data folders
     std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
     std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
+    StyleRules styleRules_;
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
     void loadPlayerSprites();
     std::unique_ptr<TextureCache> textures_;

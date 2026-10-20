@@ -4,6 +4,7 @@
 #include <cstdio>
 #include "game/objects/Item.h"
 #include "game/player/Player.h"
+#include "game/states/StyleRules.h"
 
 using namespace mvr;
 
@@ -65,6 +66,21 @@ int main() {
         CHECK(p.height() == Player::kSmallHeight, "Mario starts small");
         p.setBig(true);
         CHECK(p.height() == Player::kBigHeight, "Mushroom makes Mario 28 px tall");
+    }
+    {
+        // SMB3's settings (v5.22 data): no Boomerang Flower (2042), no Luigi Weird.
+        const StyleRules smb3 = StyleRules::from(nlohmann::json{
+            {"SupportedPowerUps", "Weird,Raccoon,Frog,Hammer,Tanooki,Shell,Penguin,Propeller,Ice,Cloud,Luigi:Raccoon"},
+            {"UnsupportedTypes", "2042,3049"}});
+        CHECK(smb3.allows(2022) && smb3.allows(2101), "SMB3 has the Super Leaf (and Leaf-or-Mushroom)");
+        CHECK(!smb3.allows(2042) && !smb3.allows(2111), "SMB3 has no Boomerang Flower");
+        CHECK(!smb3.allows(2052), "SMB3 has no Bubble Flower (not in its list)");
+        CHECK(!smb3.allows(3049), "Unsupported enemy type is blocked");
+        CHECK(smb3.allows(2002) && smb3.allows(2004) && smb3.allows(3001), "Mushroom, Fire Flower, Goomba always allowed");
+        CHECK(smb3.supportsPowerUp("Raccoon", "Luigi") && !smb3.supportsPowerUp("Weird", "Luigi"), "Per-character lists");
+        const StyleRules smbll = StyleRules::from(nlohmann::json{{"SupportedPowerUps", ""}});
+        CHECK(!smbll.allows(2022) && smbll.allows(2005), "Empty list: classic items only");
+        CHECK(StyleRules::from(nlohmann::json::object()).allows(2042), "No key: everything allowed");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

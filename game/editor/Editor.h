@@ -111,6 +111,8 @@ private:
     void settingsChanged(const std::string& key);
     struct HitButton { UiRect rc; int tab = -1, panel = -1, button = -1; std::string command; };
     std::vector<HitButton> layoutStrip() const;
+    // A palette button's types the open style allows (StyleRules); buttons with none are not shown.
+    std::vector<PaletteEntry> shownVariants(int tab, int panel, int button) const;
     void drawRibbon();
     void drawStatus();
     void drawOverlays();

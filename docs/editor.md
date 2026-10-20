@@ -72,7 +72,9 @@ icons: `docs/data/editor_palette.json`.
 - **Etc:** Vehicles (Cloud, Clown Car, Yoshi ×4, Shoe), Helmets (Buzzy and Spiny shells).
 
 Types not on the palette include 6014/6015 (Loop Gate/Correct-Way), 6058, 6060 and 3049. The style's
-`UnsupportedTypes` (SMB: 3049) blocks use [C]; hiding them from the palette is [I].
+`UnsupportedTypes` (SMB: 3049) blocks use [C]; hiding them from the palette is [I]. The rebuild's palette hides a style's
+unsupported types and the suits missing from its `SupportedPowerUps` (Mario's entries; `game/states/StyleRules`). Item -> power-up
+names follow the palette names (Super Leaf = Raccoon, ...) [I]; the names are the v5.22 power-state table `FUN_00408790` [C].
 
 `Design.sprite` frames are canvas overlays, not palette icons: the GO! start marker, STOP signs, arrows, resize
 corners, selection dashes, wind/rain, teleporter rings.
