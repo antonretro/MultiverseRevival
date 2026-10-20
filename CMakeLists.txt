@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
-project(MultiverseRevival VERSION 0.1.0 LANGUAGES CXX)
+project(MultiverseRevival VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# --- Dependencies (downloaded into build/_deps, never committed) ---
+# --- Dependencies (downloaded into build/_deps, never committed; all pinned releases) ---
 include(FetchContent)
+
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST OFF CACHE BOOL "" FORCE)
@@ -14,17 +15,57 @@ FetchContent_Declare(SDL2
     URL https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz)
 FetchContent_MakeAvailable(SDL2)
 
-# --- Engine: reusable code (grows per subsystem) ---
+# SDL2_image with its built-in stb_image backend: PNG only, no external libs.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(SDL2IMAGE_VENDORED OFF CACHE BOOL "" FORCE)
+set(SDL2IMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL2IMAGE_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL2IMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
+foreach(fmt AVIF BMP GIF JPG JXL LBM PCX PNM QOI SVG TGA TIF WEBP XCF XPM XV)
+    set(SDL2IMAGE_${fmt} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(SDL2IMAGE_PNG ON CACHE BOOL "" FORCE)
+FetchContent_Declare(SDL2_image
+    URL https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.2/SDL2_image-2.8.2.tar.gz)
+FetchContent_MakeAvailable(SDL2_image)
+
+# nlohmann/json: JSON + MessagePack (the game's "bJson" format).
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
+FetchContent_MakeAvailable(json)
+
+# miniz: zlib inflate for compressed TileData.
+FetchContent_Declare(miniz
+    URL https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip)
+FetchContent_GetProperties(miniz)
+if(NOT miniz_POPULATED)
+    FetchContent_Populate(miniz)
+endif()
+add_library(miniz STATIC ${miniz_SOURCE_DIR}/miniz.c)
+target_include_directories(miniz PUBLIC ${miniz_SOURCE_DIR})
+
+# --- Engine: reusable code ---
 add_library(mvr_engine STATIC
     engine/core/GameLoop.cpp
     engine/platform/Window.cpp
+    engine/assets/Codec.cpp
+    engine/assets/Level.cpp
+    engine/assets/GroundAutoTile.cpp
+    engine/assets/Theme.cpp
+    engine/render/TextureCache.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static)
+target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static nlohmann_json::nlohmann_json miniz)
+
+# --- Game ---
+add_library(mvr_game STATIC
+    game/states/LevelViewer.cpp
+)
+target_link_libraries(mvr_game PUBLIC mvr_engine)
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
 add_executable(MultiverseRevival app/main.cpp)
-target_link_libraries(MultiverseRevival PRIVATE mvr_engine SDL2::SDL2main)
+target_link_libraries(MultiverseRevival PRIVATE mvr_game SDL2::SDL2main)
 if(WIN32)
     set_target_properties(MultiverseRevival PROPERTIES WIN32_EXECUTABLE ON)
     if(MINGW)

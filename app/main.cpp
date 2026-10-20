@@ -1,41 +1,91 @@
 // Multiverse Revival — entry point.
-// For now: opens the 416x240 window and runs the fixed 60 Hz loop with a moving test square,
-// so timing and scaling can be checked before any game code lands.
+// Current milestone: level viewer. Loads every level from a user-supplied copy of the game and draws it.
+//
+// Usage: MultiverseRevival [game data folder] [--snapshot <folder>]
+//   The folder is the original game's root (the one containing Resources/). It can also be set with the
+//   MVR_DATA environment variable. Original assets are never bundled with this project.
+// Keys: arrows scroll (Shift = fast), PageUp/PageDown = previous/next level, Esc = quit.
 #include <SDL.h>
+#include <SDL_image.h>
+#include <cstdlib>
+#include <string>
 #include "engine/core/GameLoop.h"
 #include "engine/platform/Window.h"
+#include "game/states/LevelViewer.h"
 
-int main(int, char**) {
+int main(int argc, char** argv) {
+    std::string dataDir, snapshotDir;
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--snapshot" && i + 1 < argc) snapshotDir = argv[++i];
+        else dataDir = a;
+    }
+    if (dataDir.empty())
+        if (const char* env = std::getenv("MVR_DATA")) dataDir = env;
+    if (snapshotDir.empty())
+        if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
+
     mvr::Window window;
     if (!window.open("Multiverse Revival", 3, /*vsync=*/true)) return 1;
+    IMG_Init(IMG_INIT_PNG);
 
-    double x = 0.0, prevX = 0.0;  // test square position, in virtual pixels
+    if (dataDir.empty()) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Multiverse Revival",
+                                 "Point me at your copy of the game:\n\nMultiverseRevival.exe \"C:\\path\\to\\game folder\"\n\n"
+                                 "(the folder that contains Resources). Or set MVR_DATA.", nullptr);
+        window.close();
+        return 0;
+    }
+
+    mvr::LevelViewer viewer(window.renderer(), dataDir);
+    SDL_Log("%s", viewer.status().c_str());
+
+    // Snapshot mode (testing): --snapshot <folder> (or MVR_SNAPSHOT) renders every level once at its start
+    // position, saves <folder>/NNN.bmp plus index.txt (one status line per level), then exits.
+    if (!snapshotDir.empty()) {
+        const char* snap = snapshotDir.c_str();
+        SDL_Renderer* r = window.renderer();
+        std::string index;
+        for (size_t i = 0; i < viewer.levelCount(); ++i) {
+            viewer.openLevel(i);
+            viewer.render(1.0);
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, mvr::Window::kVirtualWidth * 3, mvr::Window::kVirtualHeight * 3, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            char name[32];
+            SDL_snprintf(name, sizeof name, "%03d.bmp", static_cast<int>(i + 1));
+            SDL_SaveBMP(s, (std::string(snap) + "/" + name).c_str());
+            SDL_FreeSurface(s);
+            SDL_RenderPresent(r);
+            index += std::string(name) + "  " + viewer.status() + "\n";
+        }
+        if (SDL_RWops* f = SDL_RWFromFile((std::string(snap) + "/index.txt").c_str(), "wb")) {
+            SDL_RWwrite(f, index.data(), 1, index.size());
+            SDL_RWclose(f);
+        }
+        IMG_Quit();
+        window.close();
+        return 0;
+    }
+
     mvr::GameLoop loop;
     loop.run({
-        .pollEvents = [] {
+        .pollEvents = [&] {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) return false;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) return false;
+                viewer.handleEvent(e);
             }
             return true;
         },
-        .tick = [&] {
-            prevX = x;
-            x += 2.0;  // 2 px per tick = 120 px/s
-            if (x > mvr::Window::kVirtualWidth) x = prevX = -16.0;
-        },
+        .tick = [&] { viewer.tick(); },
         .render = [&](double alpha) {
-            SDL_Renderer* r = window.renderer();
-            SDL_SetRenderDrawColor(r, 92, 148, 252, 255);  // SMB1 sky blue
-            SDL_RenderClear(r);
-            SDL_Rect sq{static_cast<int>(prevX + (x - prevX) * alpha), 200, 16, 16};
-            SDL_SetRenderDrawColor(r, 228, 92, 16, 255);
-            SDL_RenderFillRect(r, &sq);
-            SDL_RenderPresent(r);
+            viewer.render(alpha);
+            SDL_RenderPresent(window.renderer());
         },
     });
 
+    IMG_Quit();
     window.close();
     return 0;
 }
