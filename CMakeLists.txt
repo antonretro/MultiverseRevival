@@ -70,6 +70,7 @@ add_library(mvr_game STATIC
     game/player/Player.cpp
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
+    game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
     game/ui/Hud.cpp
 )

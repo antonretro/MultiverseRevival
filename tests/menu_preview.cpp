@@ -55,20 +55,45 @@ int main(int argc, char** argv) {
         };
         const UiInput down{false, true};
 
+        UiInput any;
+        any.any = true;
+
         TitleScreen title;
         title.load(spriteDir, logoDir);
+        shot("title_press", [&] { backdrop(); title.draw(r, skin); });
+        title.update(any);
         title.update(down);
         shot("title", [&] { backdrop(); title.draw(r, skin); });
+
+        StageSelectScreen stages;
+        std::vector<std::string> levels;
+        for (int i = 0; i < 60; ++i) levels.push_back(std::to_string(i + 1) + ". SMB/" + std::to_string(i / 4 + 1) + "-" + std::to_string(i % 4 + 1));
+        stages.open(levels, 6);
+        shot("stageselect", [&] { backdrop(); skin.dim(r, W, H); stages.draw(r, skin); });
 
         PauseMenu pause;
         pause.open();
         for (int i = 0; i < 20; ++i) pause.update({});
+        pause.update(down);
         shot("pause", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); });
+
+        ConfirmDialog confirm;
+        confirm.open("ARE YOU SURE TO RESTART ?!?");
+        shot("confirm", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); confirm.draw(r, skin); });
 
         OptionsScreen options;
         options.open();
-        options.musicVolume = 70;
+        options.config.volumeBGM = 70;
         shot("options", [&] { backdrop(); skin.dim(r, W, H); options.draw(r, skin); });
+
+        ControlsScreen controls;
+        controls.open();
+        controls.update(down);
+        shot("controls", [&] { backdrop(); skin.dim(r, W, H); controls.draw(r, skin); });
+
+        CreditsScreen credits;
+        credits.open();
+        shot("credits", [&] { backdrop(); skin.dim(r, W, H); credits.draw(r, skin); });
 
         StageIntroCard intro;
         intro.load(spriteDir);
