@@ -14,8 +14,25 @@ SpriteSheet loadSprite(const std::string& dir, const std::string& name) {
     auto bytes = codec::readFile(path.string());
     std::string text = codec::isNeoarcEncrypted(bytes) ? codec::decryptNeoarcJson(bytes) : std::string(bytes.begin(), bytes.end());
     if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) text.erase(0, 3);
-    json j = json::parse(text);
 
+    // Old plain-text sprites (84 files in 2019 game styles): one frame per line,
+    // "x1 y1 x2 y2 offsetX offsetY flag". No named animations. Status: confirmed format (SMB3 MarioSmall/Enemy).
+    if (text.find_first_not_of(" \t\r\n") != std::string::npos && text[text.find_first_not_of(" \t\r\n")] != '{') {
+        SpriteSheet s;
+        s.image = name;
+        std::istringstream in(text);
+        std::string line;
+        while (std::getline(in, line)) {
+            std::istringstream ls(line);
+            int x1, y1, x2, y2;
+            float ox, oy;
+            if (!(ls >> x1 >> y1 >> x2 >> y2 >> ox >> oy)) continue;
+            s.frames.push_back({x1, y1, x2 - x1, y2 - y1, ox, oy});
+        }
+        return s;
+    }
+
+    json j = json::parse(text);
     SpriteSheet s;
     s.image = j.value("Image", name);
     for (const json& f : j.value("Frames", json::array())) {

@@ -13,39 +13,31 @@ namespace mvr {
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
 
-LevelViewer::LevelViewer(SDL_Renderer* r, std::string dataDir)
-    : renderer_(r), dataDir_(std::move(dataDir)), textures_(std::make_unique<TextureCache>(r)) {
-    fs::path mapDir = fs::path(dataDir_) / "Resources" / "Map";
-    if (fs::exists(mapDir))
+LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
+    : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)) {
+    dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
+    // Levels from every data folder, in folder order. Each level remembers which folder it came from.
+    for (size_t root = 0; root < dataDirs_.size(); ++root) {
+        fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
+        if (!fs::exists(mapDir)) continue;
+        std::vector<std::string> files;
         for (const auto& e : fs::recursive_directory_iterator(mapDir)) {
             auto ext = e.path().extension().string();
-            if (e.is_regular_file() && (ext == ".sfmb_map" || ext == ".map")) levelFiles_.push_back(e.path().string());
+            if (e.is_regular_file() && (ext == ".sfmb_map" || ext == ".map")) files.push_back(e.path().string());
         }
-    std::sort(levelFiles_.begin(), levelFiles_.end());
-
-    try {
-        mario_ = loadSprite((fs::path(dataDir_) / "Resources" / "Sprite").string(), "MarioSmall");
-    } catch (const std::exception& ex) {
-        SDL_Log("MarioSmall.sprite not loaded: %s", ex.what());
-    }
-    try {
-        marioBig_ = loadSprite((fs::path(dataDir_) / "Resources" / "Sprite").string(), "MarioBig");
-    } catch (const std::exception& ex) {
-        SDL_Log("MarioBig.sprite not loaded: %s", ex.what());
-    }
-    try {
-        marioFire_ = loadSprite((fs::path(dataDir_) / "Resources" / "Sprite").string(), "MarioFire");
-    } catch (const std::exception& ex) {
-        SDL_Log("MarioFire.sprite not loaded: %s", ex.what());
+        std::sort(files.begin(), files.end());
+        for (auto& f : files) { levelFiles_.push_back(std::move(f)); levelRoots_.push_back(root); }
     }
 
     try {
         hud_ = Hud::load((fs::path(dataDir_) / "Resources" / "Sprite").string());
+        hudTextures_ = std::make_unique<TextureCache>(renderer_);
+        hudTextures_->setSearchPaths({(fs::path(dataDir_) / "Resources" / "Sprite").string()});
         hudLoaded_ = true;
     } catch (const std::exception& ex) {
         SDL_Log("Hud.sprite not loaded: %s", ex.what());
     }
-    if (levelFiles_.empty()) error_ = "No levels found in " + mapDir.string();
+    if (levelFiles_.empty()) error_ = "No levels found in the given data folder(s)";
     else openLevel(0);
 }
 
@@ -65,18 +57,35 @@ void LevelViewer::openLevel(size_t index) {
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
 
-    std::string style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
-    fs::path styleDir = fs::path(dataDir_) / "Resources" / "GameThemes" / style;
+    // Style lookup: the level's own data folder first, then the others. Within each: the style, its BaseTheme,
+    // SMB (the default style), then the shared Resources/Sprite. Status: inferred search order.
+    const std::string style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
+    std::vector<std::string> roots{dataDirs_[levelRoots_[index]]};
+    for (const auto& d : dataDirs_) if (d != roots.front()) roots.push_back(d);
     ThemeSettings settings;
-    settings.load(styleDir.string());
+    for (const auto& root : roots) {
+        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
+        if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) { settings.load(dir.string()); break; }
+    }
     theme_ = settings.resolve(level_.theme);
     if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
+    const nlohmann::json& tj = settings.raw();
+    const std::string base = tj.value("BaseTheme", std::string());
+    enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
+    player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
 
-    // Theme folder first, then SMB as the base style, then the shared sprite folder.
+    spriteDirs_.clear();
+    for (const auto& root : roots) {
+        for (const std::string& st : {style, base, std::string("SMB")})
+            if (!st.empty()) spriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
+    }
+    for (const auto& root : roots) spriteDirs_.push_back((fs::path(root) / "Resources" / "Sprite").string());
+    spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !fs::exists(d); }), spriteDirs_.end());
+
     textures_ = std::make_unique<TextureCache>(renderer_);
-    textures_->setSearchPaths({(styleDir / "Sprite").string(),
-                               (fs::path(dataDir_) / "Resources" / "GameThemes" / "SMB" / "Sprite").string(),
-                               (fs::path(dataDir_) / "Resources" / "Sprite").string()});
+    textures_->setSearchPaths(spriteDirs_);
+    objectSheets_.clear();
+    loadPlayerSprites();
 
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
     if (stageGravity_ <= 0) stageGravity_ = 0.33f;
@@ -297,6 +306,7 @@ void LevelViewer::drawItems(int cx, int cy) {
     if (!sheet) return;
     SDL_Texture* tex = textures_->get("Item" + theme_.name);
     if (!tex) tex = textures_->get("ItemOverworld");
+    if (!tex) tex = textures_->get(sheet->image);
     if (!tex) return;
     for (const Item& it : items_) {
         const int fi = it.frame(tick_);
@@ -599,14 +609,34 @@ void LevelViewer::drawObjects(int cx, int cy) {
 const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
     auto it = objectSheets_.find(name);
     if (it != objectSheets_.end()) return it->second.frames.empty() ? nullptr : &it->second;
-    SpriteSheet s;
-    try {
-        s = loadSprite((fs::path(dataDir_) / "Resources" / "Sprite").string(), name);
-    } catch (const std::exception& ex) {
-        SDL_Log("%s.sprite not loaded: %s", name.c_str(), ex.what());
+    SpriteSheet sheet;
+    for (const auto& dir : spriteDirs_) {
+        if (!fs::exists(fs::path(dir) / (name + ".sprite"))) continue;
+        try { sheet = loadSprite(dir, name); } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", name.c_str(), ex.what()); }
+        break;
     }
-    auto& slot = objectSheets_[name] = std::move(s);
+    auto& slot = objectSheets_[name] = std::move(sheet);
     return slot.frames.empty() ? nullptr : &slot;
+}
+
+// Mario sheets from the style folder. Old text-format sheets have no animation names; every style uses the same
+// frame layout (MarioSpriteVersion 3), so they borrow the named animations of the shared sheet.
+void LevelViewer::loadPlayerSprites() {
+    auto load = [&](const char* name) {
+        SpriteSheet s;
+        if (const SpriteSheet* found = objectSheet(name)) s = *found;
+        if (s.animations.empty())
+            for (const auto& root : dataDirs_) {
+                const fs::path dir = fs::path(root) / "Resources" / "Sprite";
+                if (!fs::exists(dir / (std::string(name) + ".sprite"))) continue;
+                try { s.animations = loadSprite(dir.string(), name).animations; } catch (...) {}
+                if (!s.animations.empty()) break;
+            }
+        return s;
+    };
+    mario_ = load("MarioSmall");
+    marioBig_ = load("MarioBig");
+    marioFire_ = load("MarioFire");
 }
 
 void LevelViewer::handleEvent(const SDL_Event& e) {
@@ -678,8 +708,17 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
     if (!sheet) return;
     SDL_Texture* tex = textures_->get("Enemy" + theme_.name);
     if (!tex) tex = textures_->get("EnemyOverworld");
+    if (!tex) tex = textures_->get(sheet->image);
     if (!tex) return;
     for (const Enemy& e : enemies_) {
+        if (enemySpriteVersion_ == 1) {  // version-1 frame layout (SMB3, SMW, …) not mapped yet: outline
+            if (e.state() == Enemy::State::Gone || e.behindScenery() != behindScenery) continue;
+            SDL_SetRenderDrawColor(renderer_, 220, 40, 40, 255);
+            SDL_Rect r{static_cast<int>(e.x() - e.halfWidth()) - cx, static_cast<int>(e.y() - e.height()) - cy,
+                       static_cast<int>(e.halfWidth() * 2), static_cast<int>(e.height())};
+            SDL_RenderDrawRect(renderer_, &r);
+            continue;
+        }
         if (e.behindScenery() != behindScenery) continue;
         if (e.state() == Enemy::State::Gone) continue;
         const int fi = e.frame(tick_);
@@ -848,9 +887,9 @@ void LevelViewer::render(double alpha) {
         hv.time = timeLeft_;
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
         hv.worldName = fs::path(levelFiles_[current_]).stem().string();
-        hud_.draw(renderer_, *textures_, hv, static_cast<int>(tick_));
-        if (goal_ == Goal::Walk || goal_ == Goal::Done) hud_.drawBanner(renderer_, *textures_, Hud::Banner::StageClear);
-        else if (dyingTicks_ > 0 && timeLeft_ <= 0) hud_.drawBanner(renderer_, *textures_, Hud::Banner::TimeUp);
+        hud_.draw(renderer_, *hudTextures_, hv, static_cast<int>(tick_));
+        if (goal_ == Goal::Walk || goal_ == Goal::Done) hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::StageClear);
+        else if (dyingTicks_ > 0 && timeLeft_ <= 0) hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::TimeUp);
     }
 }
 

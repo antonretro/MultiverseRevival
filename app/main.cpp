@@ -1,9 +1,10 @@
 // Multiverse Revival — entry point.
 // Current milestone: level viewer. Loads every level from a user-supplied copy of the game and draws it.
 //
-// Usage: MultiverseRevival [game data folder] [--snapshot <folder>]
-//   The folder is the original game's root (the one containing Resources/). It can also be set with the
-//   MVR_DATA environment variable. Original assets are never bundled with this project.
+// Usage: MultiverseRevival <game data folder> [more data folders…] [--snapshot <folder>] [--pan <px>]
+//   Each folder is an original game's root (the one containing Resources/). Several can be combined, e.g. Demo 2.1
+//   first (newest engine data) and the 2019 package second (its 34 game styles and ~290 levels). MVR_DATA may hold
+//   the same list separated by ';'. Original assets are never bundled with this project.
 // Keys: arrows move, Z/Space jump, X/Shift run, R respawn, Tab = play / free camera,
 //       PageUp/PageDown = previous/next level, Esc = quit.
 #include <SDL.h>
@@ -11,21 +12,30 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <vector>
 #include "engine/core/GameLoop.h"
 #include "engine/platform/Window.h"
 #include "game/states/LevelViewer.h"
 
 int main(int argc, char** argv) {
-    std::string dataDir, snapshotDir;
+    std::vector<std::string> dataDirs;
+    std::string snapshotDir;
     double snapshotPan = mvr::Window::kVirtualWidth;  // --pan: where the second snapshot view is (pixels right of the start)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--snapshot" && i + 1 < argc) snapshotDir = argv[++i];
         else if (a == "--pan" && i + 1 < argc) snapshotPan = std::atof(argv[++i]);
-        else dataDir = a;
+        else dataDirs.push_back(a);
     }
-    if (dataDir.empty())
-        if (const char* env = std::getenv("MVR_DATA")) dataDir = env;
+    if (dataDirs.empty())
+        if (const char* env = std::getenv("MVR_DATA")) {
+            std::string list = env;
+            for (size_t start = 0, end; start <= list.size(); start = end + 1) {
+                end = list.find(';', start);
+                if (end == std::string::npos) end = list.size();
+                if (end > start) dataDirs.push_back(list.substr(start, end - start));
+            }
+        }
     if (snapshotDir.empty())
         if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
 
@@ -33,7 +43,7 @@ int main(int argc, char** argv) {
     if (!window.open("Multiverse Revival", 3, /*vsync=*/true)) return 1;
     IMG_Init(IMG_INIT_PNG);
 
-    if (dataDir.empty()) {
+    if (dataDirs.empty()) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Multiverse Revival",
                                  "Point me at your copy of the game:\n\nMultiverseRevival.exe \"C:\\path\\to\\game folder\"\n\n"
                                  "(the folder that contains Resources). Or set MVR_DATA.", nullptr);
@@ -41,7 +51,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    auto viewerPtr = std::make_unique<mvr::LevelViewer>(window.renderer(), dataDir);  // destroyed before the window (owns textures)
+    auto viewerPtr = std::make_unique<mvr::LevelViewer>(window.renderer(), dataDirs);  // destroyed before the window (owns textures)
     mvr::LevelViewer& viewer = *viewerPtr;
     SDL_Log("%s", viewer.status().c_str());
 

@@ -23,7 +23,9 @@ class TextureCache;
 // Keys: arrows move, Z/Space jump, X/Shift run, Tab = play / free camera, PageUp/PageDown = level, R = respawn.
 class LevelViewer {
 public:
-    LevelViewer(SDL_Renderer* r, std::string dataDir);
+    // dataDirs: one or more original game folders (each containing Resources/). The first is the primary one
+    // (shared sprites, HUD); levels and styles come from all of them, e.g. Demo 2.1 + the 2019 package.
+    LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs);
     ~LevelViewer();
 
     void handleEvent(const SDL_Event& e);
@@ -43,7 +45,12 @@ private:
     void drawPlayer(int cx, int cy, double alpha);
 
     SDL_Renderer* renderer_;
-    std::string dataDir_;
+    std::string dataDir_;                   // primary data folder
+    std::vector<std::string> dataDirs_;     // all data folders
+    std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
+    std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
+    int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
+    void loadPlayerSprites();
     std::unique_ptr<TextureCache> textures_;
     std::vector<std::string> levelFiles_;
     size_t current_ = 0;
@@ -113,6 +120,7 @@ private:
     // HUD (game/ui/Hud, original Hud.sprite). Score values and the timer rate are classic SMB rules (inferred):
     // stomp 100, coin 200, power-up 1000, enemy knocked out 200; time counts down once per second (60 ticks).
     Hud hud_;
+    std::unique_ptr<TextureCache> hudTextures_;  // shared Resources/Sprite only: style folders have differently laid-out Hud.png
     bool hudLoaded_ = false;
     int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();

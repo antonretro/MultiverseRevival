@@ -32,7 +32,9 @@ public:
     // Size: small or big (Super Mushroom). Growing keeps the feet in place.
     bool big() const { return big_; }
     void setBig(bool b) { big_ = b; }
-    float height() const { return big_ ? kBigHeight : kSmallHeight; }
+    float height() const { return big_ ? bigHeight_ : kSmallHeight; }
+    // Per game style ("ControllableObjectBigHeight": SMB 32, SMB3 28, SMW 29).
+    void setBigHeight(float h) { bigHeight_ = h > 0 ? h : kBigHeight; }
 
     // Block the head hit during the last tick (the one nearest Mario's centre), or false.
     bool takeHeadHit(int& tx, int& ty) {
@@ -56,6 +58,7 @@ private:
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     bool onGround_ = false, skidding_ = false, prevJump_ = false, big_ = false;
     bool headHit_ = false;
+    float bigHeight_ = kBigHeight;
     int headTx_ = 0, headTy_ = 0;
     int facing_ = 1;
     int holdTicks_ = 0, airTicks_ = 0;

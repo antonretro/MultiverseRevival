@@ -20,6 +20,7 @@ public:
     void load(const std::string& gameDir);
     ResolvedTheme resolve(const std::string& themeName) const;
     const std::string& defaultTheme() const { return defaultTheme_; }
+    const nlohmann::json& raw() const { return json_; }  // every setting, e.g. "EnemySpriteVersion", "PhysicsMode"
 
 private:
     nlohmann::json json_;
