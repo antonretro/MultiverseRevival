@@ -22,7 +22,7 @@ window.MVR = {
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
   now: "Game styles finished (physics, enemy sheets, 2019 backgrounds, power-up limits); next: more enemies and suits",
-  next: ["More enemies and power-ups in play", "Demo base movement curve (ground accel, air max) and swimming", "Editor: sub-stages and object list"],
+  next: ["More enemies and power-ups in play", "Editor: sub-stages and object list"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -37,6 +37,7 @@ window.MVR = {
       { name: "Window, 60 Hz loop, VSync, sprites, tiles, ground shaping", status: "done", size: 2 },
       { name: "Loads every level from every version (631/631)", status: "done", size: 2 },
       { name: "Mario: walk, run, jump, big, fire (original physics numbers)", status: "done", size: 2 },
+      { name: "Demo 2.1 movement states (walk curve, skid, air, jump) and swimming", status: "done", size: 2 },
       { name: "Blocks, coins, items, pipes, flagpole, checkpoints", status: "done", size: 2 },
       { name: "Backgrounds (parallax layers, decorations)", status: "done", size: 1 },
       { name: "HUD and all menus (title, options, controls, pause, credits, game over)", status: "done", size: 2 },
@@ -105,7 +106,7 @@ window.MVR = {
     { area: "Rebuild", name: "Tile rendering + original ground auto-tiling", status: "done" },
     { area: "Rebuild", name: "Object sprites (Goomba, Koopas drawn; rest outlined)", status: "partial" },
     { area: "Rebuild", name: "Level loading, all versions (290/290 v5.22, 94/94 v8.3)", status: "done" },
-    { area: "Rebuild", name: "Player movement + physics (original constants; walk, run, skid, speed-based jump)", status: "partial" },
+    { area: "Rebuild", name: "Player movement + physics (Demo 2.1 walk / skid / air / jump / swim states, Mario's own constants)", status: "done" },
     { area: "Rebuild", name: "Player sprite + animations (Idle, Run, RunMax, Skid, Jump)", status: "done" },
     { area: "Rebuild", name: "Camera follow + start point (MapObject 1003)", status: "done" },
     { area: "Rebuild", name: "Tile collision types from the original table (solid / one-way / passable)", status: "done" },
@@ -151,6 +152,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Mario moves like the Demo, and swims",
+      text: "Ground, skid, air and jump follow the Demo 2.1 state code: the acceleration curve, turn-around, easing down from run speed, Mario's own slide and skid values, and air control that builds up to 1.25 (2.19 holding run). Levels in the Classic pack keep the older rules, as in the original. Swimming: slower walking under water, sinking and swim strokes for Classic, SMB3 and SMW, and the jump out of the water." },
     { date: "2026-10-20", title: "v7.8 found and decompiled",
       text: "The real v7.8.0.6818 (linked August 2021) turned up with its data: 24,831 functions and 534 RTTI classes recovered. It adds Challenge mode, the shop, online profiles, new display options, and the first full sound set for the 2019-era styles. Its 247 levels load in the rebuild alongside the others (631/631)." },
     { date: "2026-10-20", title: "The game styles play and look like their games",
