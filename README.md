@@ -14,6 +14,14 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
 - Local git first. Back up to an external drive. No public uploads or download links.
 - Mark every reconstructed function with its original address and how sure we are of it (`confirmed` / `inferred` / `guess`).
 
+## Design decisions
+
+- **One app, three modes** (Play / Editor / Settings) over one shared engine core. The original split into Mario.exe,
+  MarioMapEditor.exe and MarioConfig.exe because the editor and config used Windows-only MFC. The rebuild drops MFC, so that reason is gone.
+  Editor has instant test-play. A separate editor-only build stays possible from the same core.
+- **Cross-platform from day one:** SDL2 + OpenGL platform layer; Windows, macOS (.app bundle), Linux.
+- **Faithful mode first:** physics/movement must match the original. Improvements go behind options.
+
 ## Layout
 
 ```
