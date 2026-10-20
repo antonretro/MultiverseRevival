@@ -90,6 +90,42 @@ int main() {
         CHECK(goomba.state() == Enemy::State::Gone, "Knocked-away enemy falls out of the level");
     }
 
+    {
+        Enemy spiny(Enemy::Kind::Spiny, 160, 160);
+        spiny.activate();
+        CHECK(!spiny.stomp(150) && spiny.state() == Enemy::State::Walk, "Spiny can't be stomped");
+        CHECK(spiny.harmful(), "Spiny hurts Mario");
+    }
+    {
+        Enemy buzzy(Enemy::Kind::Buzzy, 160, 160);
+        buzzy.activate();
+        CHECK(!buzzy.fireproof(), "Walking Buzzy Beetle can be burned");
+        buzzy.stomp(150);
+        CHECK(buzzy.state() == Enemy::State::Shell && buzzy.fireproof(), "Buzzy shell ignores fireballs");
+    }
+    {
+        Enemy bill(Enemy::Kind::BulletBill, 300, 100);
+        bill.activate(100);  // Mario to the left
+        const float x0 = bill.x();
+        for (int i = 0; i < 10; ++i) bill.tick(room, g);
+        CHECK(std::fabs((x0 - bill.x()) - 15.0f) < 0.01f && bill.y() == 100, "Bullet Bill flies straight toward Mario at 1.5 px/tick (original)");
+        CHECK(bill.stomp(300) && bill.state() == Enemy::State::KnockedAway, "Stomping a Bullet Bill knocks it down");
+    }
+    {
+        Enemy piranha(Enemy::Kind::Piranha, 100, 160);
+        piranha.activate();
+        CHECK(!piranha.harmful(), "Piranha starts hidden inside the pipe");
+        float minY = 1e9f;
+        for (int i = 0; i < 90; ++i) { piranha.tick(room, g, 1000); minY = std::fmin(minY, piranha.y()); }
+        CHECK(std::fabs(minY - 160) < 0.01f && piranha.harmful(), "Piranha rises fully out (0.5 px/tick) in the first half of its cycle");
+        for (int i = 0; i < 90; ++i) piranha.tick(room, g, 1000);
+        CHECK(!piranha.harmful(), "Piranha is back inside after the 180-tick cycle (original)");
+        Enemy shy(Enemy::Kind::Piranha, 100, 160);
+        shy.activate();
+        for (int i = 0; i < 90; ++i) shy.tick(room, g, 105);  // Mario right next to the pipe
+        CHECK(!shy.harmful(), "Piranha stays hidden while Mario stands beside the pipe");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

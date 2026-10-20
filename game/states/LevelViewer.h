@@ -72,7 +72,7 @@ private:
     std::vector<Enemy> enemies_;
     void spawnEnemies();
     void updateEnemies();
-    void drawEnemies(int cx, int cy);
+    void drawEnemies(int cx, int cy, bool behindScenery);
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     float deathVy_ = 0;
     int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes

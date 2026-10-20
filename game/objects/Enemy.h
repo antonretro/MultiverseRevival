@@ -1,70 +1,78 @@
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <vector>
 #include "game/physics/TileCollision.h"
 
 namespace mvr {
 
-// Goomba / Galoomba / Koopa (green + red) — walking, stomping, shells.
-// Original (v5.22): Goomba @ 0x0055d6c0…, Turtle @ 0x0055f640… (RTTI class names; enemy factory FUN_0049fae0).
-//   walk speed ±0.5            Goomba::vfunction46 @ 0x0055ded0, Turtle::vfunction46 @ 0x00560f70   (confirmed)
-//   starts facing left         constructor sets direction flag +0xc0 = 1                               (confirmed)
-//   kicked shell ±3.3          Turtle::vfunction261 @ 0x00562750                                      (confirmed)
-//   knocked away: vy = -3      Goomba/Turtle::vfunction45 "Kicked"                                    (confirmed)
+// Walking / pipe / flying enemies.
+// Original (v5.22), class names from RTTI, enemy factory FUN_0049fae0:
+//   3001 Goomba, 3043 Galoomba, 3002/3009 Turtle, 3004/3005 RedTurtle, 3017 BuzzyBeetle, 3018 Spiny,
+//   3003/3020/3026 PiranhaPlant, 3019 BulletBill.
+//   walk speed ±0.5            Goomba::vfunction46 @ 0x0055ded0, Turtle::vfunction46 @ 0x00560f70     (confirmed)
+//   starts facing left         constructors set direction flag +0xc0 = 1                                 (confirmed)
+//   kicked shell ±3.3          Turtle::vfunction261 @ 0x00562750                                        (confirmed)
+//   knocked away: vy = -3      vfunction45 "Kicked" (Goomba, Turtle, Spiny, PiranhaPlant)               (confirmed)
+//   Bullet Bill ±1.5           BulletBill @ 0x0056fd10                                                  (confirmed)
+//   Piranha cycle 180 ticks    timer switch points 0x5b (91) and 0xb4 (180) @ 0x004f35d0; moves 0.5     (confirmed)
+//   Spiny/Piranha can't be stomped ("YoshiStompImmune" path; stomping hurts)                          (inferred)
+//   Buzzy shells / Bullet Bills ignore fireballs                                                        (inferred, classic rule)
 //   gravity/hitboxes/timers    inferred until the movement base class (GameObjectBase) is rebuilt
 class Enemy {
 public:
-    enum class Kind { Goomba, GreenKoopa, RedKoopa };
+    enum class Kind { Goomba, GreenKoopa, RedKoopa, Buzzy, Spiny, Piranha, BulletBill };
     enum class State { Walk, Squashed, Shell, ShellSliding, KnockedAway, Gone };
 
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
 
     Enemy(Kind kind, float feetX, float feetY);
 
-    void tick(const CollisionFn& collisionAt, float stageGravity);
+    // marioX lets Piranha Plants stay hidden when Mario stands next to the pipe.
+    void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f);
 
-    // Mario landed on it. Returns true if Mario should bounce.
+    // Mario landed on it. Returns true if Mario should bounce (false: it can't be stomped).
     bool stomp(float marioX);
     // Mario touched a resting shell from the side: kick it away from him.
     void kick(float marioX);
-    // Hit by a sliding shell (or anything that knocks enemies away).
+    // Hit by a sliding shell, fireball, bumped block … knocks it away (flipped, falls off screen).
     void knockAway(float fromX);
+    // First activation: Bullet Bills fly toward Mario.
+    void activate(float marioX = -1e9f);
 
     Kind kind() const { return kind_; }
     State state() const { return state_; }
     bool active() const { return active_; }
-    void activate() { active_ = true; }
-    void setLevelBottom(float y) { levelBottom_ = y; }  // removed once it falls this far below
-    bool harmful() const;            // touching it hurts Mario
+    void setLevelBottom(float y) { levelBottom_ = y; }
+    bool harmful() const;
+    bool stompable() const { return kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
+    bool fireproof() const { return kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
-    int kickGrace() const { return kickGrace_; }
+    bool behindScenery() const { return kind_ == Kind::Piranha; }  // drawn behind pipes
 
     float x() const { return x_; }
-    float y() const { return y_; }
+    float y() const { return y_ + sink_; }  // feet (Piranha: shifted down while inside its pipe)
     float vx() const { return vx_; }
     float halfWidth() const { return 7.0f; }
     float height() const;
 
     int frame(uint64_t tick) const;  // frame index in Enemy.sprite
-    // Koopa frames in Enemy.sprite are drawn facing right, Goomba frames facing left (the sheet has no FaceDirection
-    // data). Status: confirmed by eye on the sheet.
-    bool flipX() const {
-        if (state_ != State::Walk) return false;
-        return kind_ == Kind::Goomba ? vx_ > 0 : vx_ < 0;
-    }
+    bool flipX() const;
     bool flipY() const { return state_ == State::KnockedAway; }
 
 private:
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
     bool groundAhead(const CollisionFn& c) const;
+    bool hasShell() const { return kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy; }
 
     Kind kind_;
     State state_ = State::Walk;
     float x_, y_, vx_ = -0.5f, vy_ = 0;
+    float sink_ = 0;  // Piranha: how far below its out position (0 = fully out)
     float levelBottom_ = 4096;
     bool onGround_ = false, active_ = false;
-    int timer_ = 0, kickGrace_ = 0;
+    int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
 };
 
 }  // namespace mvr

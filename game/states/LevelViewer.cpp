@@ -104,6 +104,10 @@ static bool enemyKind(int type, Enemy::Kind& kind) {
         case 3001: case 3043: kind = Enemy::Kind::Goomba; return true;      // Goomba, Galoomba
         case 3002: case 3009: kind = Enemy::Kind::GreenKoopa; return true;  // Turtle
         case 3004: case 3005: kind = Enemy::Kind::RedKoopa; return true;    // RedTurtle
+        case 3017: kind = Enemy::Kind::Buzzy; return true;                  // BuzzyBeetle
+        case 3018: kind = Enemy::Kind::Spiny; return true;                  // Spiny
+        case 3003: case 3020: case 3026: kind = Enemy::Kind::Piranha; return true;  // PiranhaPlant
+        case 3019: kind = Enemy::Kind::BulletBill; return true;             // BulletBill
         default: return false;
     }
 }
@@ -324,7 +328,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
-                e.knockAway(f.x());
+                if (!e.fireproof()) e.knockAway(f.x());
                 f.pop();
                 break;
             }
@@ -486,8 +490,8 @@ void LevelViewer::updateEnemies() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
     for (Enemy& e : enemies_)
-        if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + Window::kVirtualWidth + T) e.activate();
-    for (Enemy& e : enemies_) e.tick(collide, stageGravity_);
+        if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + Window::kVirtualWidth + T) e.activate(player_.x());
+    for (Enemy& e : enemies_) e.tick(collide, stageGravity_, player_.x());
 
     // Sliding shells knock out every other enemy they touch.
     for (Enemy& s : enemies_) {
@@ -509,6 +513,7 @@ void LevelViewer::updateEnemies() {
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
         if (fromAbove) {
             if (e.stomp(px)) player_.bounce(input_.jump);
+            else if (e.harmful()) { hurtPlayer(); if (dyingTicks_ > 0) return; }  // Spiny, Piranha: can't be stomped
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
         } else if (e.harmful()) {
@@ -518,13 +523,14 @@ void LevelViewer::updateEnemies() {
     }
 }
 
-void LevelViewer::drawEnemies(int cx, int cy) {
+void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
     const SpriteSheet* sheet = objectSheet("Enemy");
     if (!sheet) return;
     SDL_Texture* tex = textures_->get("Enemy" + theme_.name);
     if (!tex) tex = textures_->get("EnemyOverworld");
     if (!tex) return;
     for (const Enemy& e : enemies_) {
+        if (e.behindScenery() != behindScenery) continue;
         if (e.state() == Enemy::State::Gone) continue;
         const int fi = e.frame(tick_);
         if (fi < 0 || fi >= static_cast<int>(sheet->frames.size())) continue;
@@ -645,9 +651,10 @@ void LevelViewer::render(double alpha) {
             }
     }
 
+    drawEnemies(cx, cy, true);  // Piranha Plants sit behind pipes
     drawStructures(cx, cy);
     drawObjects(cx, cy);
-    drawEnemies(cx, cy);
+    drawEnemies(cx, cy, false);
     drawItems(cx, cy);
     if (playing_) drawPlayer(cx, cy, alpha);
 }
