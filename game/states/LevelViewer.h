@@ -7,6 +7,7 @@
 #include "engine/assets/Sprite.h"
 #include "engine/assets/Theme.h"
 #include "game/objects/Enemy.h"
+#include "game/objects/Item.h"
 #include "game/player/Player.h"
 
 struct SDL_Renderer;
@@ -46,6 +47,7 @@ private:
     size_t current_ = 0;
     Level level_;
     std::vector<uint16_t> display_;  // level_.tiles with ground shapes applied
+    std::vector<uint16_t> pristineTiles_;  // tiles as loaded, restored on respawn
     ResolvedTheme theme_;
     std::string error_;
 
@@ -72,12 +74,30 @@ private:
     void drawEnemies(int cx, int cy);
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     float deathVy_ = 0;
+    int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes
+    void hurtPlayer();
+
+    // Blocks and items. Level "Item" entries sit inside blocks: Index = ty * width + tx.
+    std::unordered_map<int, int> blockContents_;  // tile index -> item type (2001 coin, 2002 mushroom, …)
+    std::unordered_map<int, int> coinBrickHits_;  // multi-coin bricks: coins given so far
+    std::vector<Item> items_;
+    struct Bump { int tx, ty, t; };
+    std::vector<Bump> bumps_;
+    struct Debris { float x, y, vx, vy; };
+    std::vector<Debris> debris_;
+    int coins_ = 0, lives_ = 3;
+    void loadBlockContents();
+    void setTile(int tx, int ty, uint16_t id);
+    void hitBlock(int tx, int ty);
+    void updateItems();
+    void drawItems(int cx, int cy);
+    int bumpOffset(int tx, int ty) const;
 
     // play mode
     bool playing_ = true;
     Player player_;
     PlayerInput input_;
-    SpriteSheet mario_;
+    SpriteSheet mario_, marioBig_;
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     float stageGravity_ = 0.33f;

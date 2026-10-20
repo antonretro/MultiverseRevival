@@ -61,6 +61,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 # --- Game ---
 add_library(mvr_game STATIC
     game/objects/Enemy.cpp
+    game/objects/Item.cpp
     game/objects/ObjectSprites.cpp
     game/physics/TileCollision.cpp
     game/player/Player.cpp
@@ -86,4 +87,9 @@ add_executable(mvr_tests tests/enemy_test.cpp)
 target_link_libraries(mvr_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_executable(mvr_item_tests tests/item_test.cpp)
+target_link_libraries(mvr_item_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_item_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

@@ -46,7 +46,12 @@ public:
     float height() const;
 
     int frame(uint64_t tick) const;  // frame index in Enemy.sprite
-    bool flipX() const { return vx_ > 0 && state_ == State::Walk; }
+    // Koopa frames in Enemy.sprite are drawn facing right, Goomba frames facing left (the sheet has no FaceDirection
+    // data). Status: confirmed by eye on the sheet.
+    bool flipX() const {
+        if (state_ != State::Walk) return false;
+        return kind_ == Kind::Goomba ? vx_ > 0 : vx_ < 0;
+    }
     bool flipY() const { return state_ == State::KnockedAway; }
 
 private:

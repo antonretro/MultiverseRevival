@@ -7,6 +7,7 @@ enum class TileCollision : uint8_t {
     None,       // decoration, passes through
     Solid,      // blocks from every side
     SemiSolid,  // only blocks when landing on it from above
+    Hidden,     // invisible block (tile 3): passes through, but a head-hit from below reveals it
 };
 
 // Collision class of a tile id.

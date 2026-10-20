@@ -95,7 +95,7 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
 void Player::moveX(const SolidFn& collisionAt) {
     auto isSolid = [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; };
     x_ += vx_;
-    const int top = static_cast<int>(std::floor((y_ - kHeight) / T));
+    const int top = static_cast<int>(std::floor((y_ - height()) / T));
     const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
     if (vx_ > 0) {
         const int tx = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
@@ -123,9 +123,25 @@ void Player::moveY(const SolidFn& collisionAt) {
             if (lands) { y_ = static_cast<float>(ty * T); vy_ = 0; grounded = true; break; }
         }
     } else {
-        const int ty = static_cast<int>(std::floor((y_ - kHeight) / T));
-        for (int tx = left; tx <= right; ++tx)
-            if (isSolid(tx, ty)) { y_ = (ty + 1) * T + kHeight; vy_ = 0; holdTicks_ = 0; break; }  // bonk
+        // Head bonk. Hidden blocks only count when the head was below them last tick.
+        // The hit block is the one under Mario's centre, else the other one he touches. Status: inferred.
+        const int ty = static_cast<int>(std::floor((y_ - height()) / T));
+        const float prevHead = prevY - height();
+        int hitTx = -1;
+        for (int tx = left; tx <= right; ++tx) {
+            const TileCollision c = collisionAt(tx, ty);
+            const bool blocks = isSolid(tx, ty) || (c == TileCollision::Hidden && prevHead >= (ty + 1) * T - 0.01f);
+            if (!blocks) continue;
+            if (hitTx < 0 || std::fabs((tx * T + T / 2.0f) - x_) < std::fabs((hitTx * T + T / 2.0f) - x_)) hitTx = tx;
+        }
+        if (hitTx >= 0) {
+            y_ = (ty + 1) * T + height();
+            vy_ = 0;
+            holdTicks_ = 0;
+            headHit_ = true;
+            headTx_ = hitTx;
+            headTy_ = ty;
+        }
     }
     onGround_ = grounded;
 }

@@ -51,7 +51,9 @@ window.MVR = {
     { area: "Rebuild", name: "Collision + map objects",          status: "todo" },
     { area: "Rebuild", name: "Enemies: Goomba + Koopas walk, stomp, shells, kick (17 automated tests)", status: "partial" },
     { area: "Rebuild", name: "Automated tests (build/mvr_tests)", status: "partial" },
-    { area: "Rebuild", name: "Items + power-ups",                status: "todo" },
+    { area: "Rebuild", name: "Blocks: ? / brick / hidden, bump, break (big), coins, multi-coin bricks", status: "done" },
+    { area: "Rebuild", name: "Items: Mushroom, 1-UP, Star, Fire Flower (emerge + move; fire/star powers todo)", status: "partial" },
+    { area: "Rebuild", name: "Big Mario: grow, shrink + blink when hit", status: "done" },
     { area: "Rebuild", name: "Game states (title, play, pause…)", status: "todo" },
     { area: "Rebuild", name: "Audio",                            status: "todo" },
     { area: "Rebuild", name: "Input (keyboard done; gamepad, touch)", status: "partial" },
@@ -84,6 +86,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Blocks, coins and the Super Mushroom",
+      text: "? blocks, bricks and hidden blocks react to head-hits using the level item list (Index = tile). Coins pop and count, multi-coin bricks, items rise out at the original 0.5 px/tick and walk at 1 px/tick. Big Mario breaks bricks and shrinks when hit. Item type table recovered (2001 coin, 2002 mushroom, 2003 1-UP, 2004 fire flower, 2005 star). 29 automated checks pass." },
     { date: "2026-10-20", title: "Enemies come alive",
       text: "Goombas and Koopas walk at the original 0.5 px/tick, get squashed or turn into shells when stomped; shells are kicked at the original 3.3 px/tick, bounce off walls and knock out other enemies. Red Koopas turn at ledges. Mario can die. First automated test suite: 17 behaviour checks." },
     { date: "2026-10-20", title: "Pipes, Goombas and real collision",

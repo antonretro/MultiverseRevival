@@ -28,6 +28,11 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::string dataDir)
     } catch (const std::exception& ex) {
         SDL_Log("MarioSmall.sprite not loaded: %s", ex.what());
     }
+    try {
+        marioBig_ = loadSprite((fs::path(dataDir_) / "Resources" / "Sprite").string(), "MarioBig");
+    } catch (const std::exception& ex) {
+        SDL_Log("MarioBig.sprite not loaded: %s", ex.what());
+    }
 
     if (levelFiles_.empty()) error_ = "No levels found in " + mapDir.string();
     else openLevel(0);
@@ -45,6 +50,7 @@ void LevelViewer::openLevel(size_t index) {
         level_ = Level{};
         return;
     }
+    pristineTiles_ = level_.tiles;
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
 
@@ -108,9 +114,29 @@ void LevelViewer::spawnEnemies() {
     }
 }
 
+void LevelViewer::loadBlockContents() {
+    blockContents_.clear();
+    coinBrickHits_.clear();
+    auto it = level_.raw.find("Item");
+    if (it == level_.raw.end() || !it->is_array()) return;
+    for (const auto& o : *it)
+        if (o.is_object() && o.contains("Index")) blockContents_[o.value("Index", -1)] = o.value("Type", 0);
+}
+
 void LevelViewer::respawn() {
+    // Restore the level as loaded: used blocks, broken bricks and collected items come back.
+    if (!pristineTiles_.empty() && level_.tiles != pristineTiles_) {
+        level_.tiles = pristineTiles_;
+        display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    }
+    loadBlockContents();
+    items_.clear();
+    bumps_.clear();
+    debris_.clear();
+    invincibleTicks_ = 0;
     spawnEnemies();
     dyingTicks_ = 0;
+    player_.setBig(false);
     player_.spawn(spawnX_, spawnY_);
     prevPX_ = player_.x();
     prevPY_ = player_.y();
@@ -133,7 +159,141 @@ TileCollision LevelViewer::collisionAt(int tx, int ty) const {
     if (tx < 0 || tx >= level_.widthTiles) return TileCollision::Solid;
     if (ty < 0 || ty >= level_.heightTiles) return TileCollision::None;
     if (structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx]) return TileCollision::Solid;
-    return tileCollision(level_.tileAt(tx, ty));
+    const uint16_t id = level_.tileAt(tx, ty);
+    if (id == 3) return TileCollision::Hidden;  // hidden block (passable in the original table; revealed by a head-hit)
+    return tileCollision(id);
+}
+
+void LevelViewer::setTile(int tx, int ty, uint16_t id) {
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
+    const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
+    level_.tiles[i] = id;
+    display_[i] = id;
+}
+
+// Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
+// level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
+void LevelViewer::hitBlock(int tx, int ty) {
+    const uint16_t id = level_.tileAt(tx, ty);
+    const int index = ty * level_.widthTiles + tx;
+    auto content = blockContents_.find(index);
+    const bool hasItem = content != blockContents_.end();
+    const int type = hasItem ? content->second : 0;
+
+    auto bump = [&] {
+        bumps_.push_back({tx, ty, 0});
+        // Anything standing on the block gets knocked away.
+        for (Enemy& e : enemies_)
+            if (std::fabs(e.x() - (tx * T + T / 2.0f)) < T && std::fabs(e.y() - ty * T) < 2 && e.state() != Enemy::State::Gone)
+                e.knockAway(tx * T + T / 2.0f);
+    };
+    auto spawnItem = [&](int itemType) {
+        Item::Kind kind = Item::Kind::Coin;
+        switch (itemType) {
+            case 2001: case 2023: case 2036: kind = Item::Kind::Coin; break;
+            case 2002: kind = Item::Kind::Mushroom; break;
+            case 2003: kind = Item::Kind::OneUp; break;
+            case 2004: kind = Item::Kind::FireFlower; break;
+            case 2005: kind = Item::Kind::Star; break;
+            case 2100: kind = player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom; break;  // progressive
+            default: kind = Item::Kind::Mushroom; break;  // power-ups not rebuilt yet
+        }
+        if (kind == Item::Kind::Coin) ++coins_;
+        items_.emplace_back(kind, tx, ty);
+    };
+
+    if (id == 2 || id == 3) {  // "?" block or hidden block
+        setTile(tx, ty, 5);
+        bump();
+        spawnItem(hasItem ? type : 2001);
+        if (hasItem) blockContents_.erase(content);
+    } else if (id == 1) {  // brick
+        if (hasItem && (type == 2001 || type == 2036)) {
+            bump();
+            spawnItem(type);
+            if (++coinBrickHits_[index] >= 10) { setTile(tx, ty, 5); blockContents_.erase(content); }
+        } else if (hasItem) {
+            setTile(tx, ty, 5);
+            bump();
+            spawnItem(type);
+            blockContents_.erase(content);
+        } else if (player_.big()) {
+            setTile(tx, ty, 0);  // break
+            for (int k = 0; k < 4; ++k)
+                debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
+            for (Enemy& e : enemies_)
+                if (std::fabs(e.x() - (tx * T + T / 2.0f)) < T && std::fabs(e.y() - ty * T) < 2) e.knockAway(tx * T + T / 2.0f);
+        } else {
+            bump();
+        }
+    }
+}
+
+int LevelViewer::bumpOffset(int tx, int ty) const {
+    for (const Bump& b : bumps_)
+        if (b.tx == tx && b.ty == ty) return -std::min(b.t, 8 - b.t) / 2 * 2;  // up 8 px and back over 8 ticks (inferred)
+    return 0;
+}
+
+void LevelViewer::updateItems() {
+    auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+    for (Bump& b : bumps_) ++b.t;
+    bumps_.erase(std::remove_if(bumps_.begin(), bumps_.end(), [](const Bump& b) { return b.t > 8; }), bumps_.end());
+    for (Debris& d : debris_) { d.vy += stageGravity_ * 2; d.x += d.vx; d.y += d.vy; }
+    debris_.erase(std::remove_if(debris_.begin(), debris_.end(), [this](const Debris& d) { return d.y > level_.heightTiles * T + 32; }), debris_.end());
+
+    for (Item& it : items_) {
+        it.tick(collide, stageGravity_);
+        if (!it.collectable()) continue;
+        const bool touch = std::fabs(it.x() - player_.x()) < 7 + Player::kHalfWidth &&
+                           it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
+        if (!touch) continue;
+        it.collect();
+        switch (it.kind()) {
+            case Item::Kind::Mushroom:
+            case Item::Kind::FireFlower:  // fire Mario not rebuilt yet: acts as a mushroom
+                player_.setBig(true);
+                break;
+            case Item::Kind::OneUp: ++lives_; break;
+            case Item::Kind::Star: invincibleTicks_ = 600; break;  // star power: inferred duration, no enemy kills yet
+            default: break;
+        }
+    }
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
+}
+
+void LevelViewer::drawItems(int cx, int cy) {
+    const SpriteSheet* sheet = objectSheet("Item");
+    if (!sheet) return;
+    SDL_Texture* tex = textures_->get("Item" + theme_.name);
+    if (!tex) tex = textures_->get("ItemOverworld");
+    if (!tex) return;
+    for (const Item& it : items_) {
+        const int fi = it.frame(tick_);
+        if (fi < 0 || fi >= static_cast<int>(sheet->frames.size())) continue;
+        const SpriteFrame& f = sheet->frames[fi];
+        SDL_Rect src{f.x, f.y, f.w, f.h};
+        SDL_Rect dst{static_cast<int>(std::lround(it.x() - f.ox)) - cx, static_cast<int>(std::lround(it.y() - f.oy)) - cy, f.w, f.h};
+        SDL_RenderCopy(renderer_, tex, &src, &dst);
+    }
+    // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
+    if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
+        for (const Debris& d : debris_) {
+            SDL_Rect src{T, 0, 8, 8};
+            SDL_Rect dst{static_cast<int>(d.x) - 4 - cx, static_cast<int>(d.y) - 4 - cy, 8, 8};
+            SDL_RenderCopy(renderer_, tiles, &src, &dst);
+        }
+}
+
+void LevelViewer::hurtPlayer() {
+    if (invincibleTicks_ > 0) return;
+    if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
+        player_.setBig(false);
+        invincibleTicks_ = 120;
+        return;
+    }
+    dyingTicks_ = 1;
+    deathVy_ = -4.0f;
 }
 
 void LevelViewer::buildStructures() {
@@ -295,7 +455,7 @@ void LevelViewer::updateEnemies() {
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth;
-        const bool overlapY = py > e.y() - e.height() && py - Player::kHeight < e.y();
+        const bool overlapY = py > e.y() - e.height() && py - player_.height() < e.y();
         if (!overlapX || !overlapY) continue;
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
         if (fromAbove) {
@@ -303,9 +463,8 @@ void LevelViewer::updateEnemies() {
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
         } else if (e.harmful()) {
-            dyingTicks_ = 1;  // small Mario: any hit is fatal
-            deathVy_ = -4.0f;
-            return;
+            hurtPlayer();
+            if (dyingTicks_ > 0) return;
         }
     }
 }
@@ -355,6 +514,15 @@ void LevelViewer::tick() {
         player_.tick(input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         if (player_.y() > level_.heightTiles * T + 48) respawn();  // fell into a pit
         animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
+        if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
+        const int coinsBefore = coins_, livesBefore = lives_;
+        updateItems();
+        if (coins_ != coinsBefore || lives_ != livesBefore || tick_ == 1) {
+            // Temporary HUD until the original HUD (Hud.sprite) is rebuilt.
+            std::string title = "Multiverse Revival — coins " + std::to_string(coins_) + "  lives " + std::to_string(lives_) + "  — " + status();
+            SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
+        }
+        if (invincibleTicks_ > 0) --invincibleTicks_;
         updateEnemies();
         followCamera();
     } else {
@@ -369,9 +537,11 @@ void LevelViewer::tick() {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
-    if (mario_.frames.empty()) return;
-    SDL_Texture* sheet = textures_->get(mario_.image);
+    const SpriteSheet& look = (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
+    if (look.frames.empty()) return;
+    SDL_Texture* sheet = textures_->get(look.image);
     if (!sheet) return;
+    if (invincibleTicks_ > 0 && dyingTicks_ == 0 && (invincibleTicks_ / 2) % 2) return;  // blink
 
     const char* animName = "Idle";
     if (dyingTicks_ > 0) animName = "DieFreeze";
@@ -379,12 +549,12 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";
     else if (std::fabs(player_.vx()) > 0.05f) animName = "Run";
-    const SpriteAnimation* anim = mario_.animation(animName);
-    if (!anim || anim->frames.empty()) anim = mario_.animation("Idle");
+    const SpriteAnimation* anim = look.animation(animName);
+    if (!anim || anim->frames.empty()) anim = look.animation("Idle");
     if (!anim || anim->frames.empty()) return;
     const int frameIndex = anim->frames[static_cast<size_t>(animClock_) % anim->frames.size()];
-    if (frameIndex < 0 || frameIndex >= static_cast<int>(mario_.frames.size())) return;
-    const SpriteFrame& f = mario_.frames[frameIndex];
+    if (frameIndex < 0 || frameIndex >= static_cast<int>(look.frames.size())) return;
+    const SpriteFrame& f = look.frames[frameIndex];
 
     const double px = prevPX_ + (player_.x() - prevPX_) * alpha;
     const double py = prevPY_ + (player_.y() - prevPY_) * alpha;
@@ -415,8 +585,9 @@ void LevelViewer::render(double alpha) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
                 if (id == 0 || id >= maxId) continue;
+                if (id == 3 && playing_) continue;  // hidden blocks are invisible in play
                 SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
-                SDL_Rect dst{tx * T - cx, ty * T - cy, T, T};
+                SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
                 SDL_RenderCopy(renderer_, sheet, &src, &dst);
             }
     }
@@ -424,6 +595,7 @@ void LevelViewer::render(double alpha) {
     drawStructures(cx, cy);
     drawObjects(cx, cy);
     drawEnemies(cx, cy);
+    drawItems(cx, cy);
     if (playing_) drawPlayer(cx, cy, alpha);
 }
 

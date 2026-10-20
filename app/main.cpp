@@ -9,6 +9,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include "engine/core/GameLoop.h"
 #include "engine/platform/Window.h"
@@ -38,7 +39,8 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    mvr::LevelViewer viewer(window.renderer(), dataDir);
+    auto viewerPtr = std::make_unique<mvr::LevelViewer>(window.renderer(), dataDir);  // destroyed before the window (owns textures)
+    mvr::LevelViewer& viewer = *viewerPtr;
     SDL_Log("%s", viewer.status().c_str());
 
     // Snapshot mode (testing): --snapshot <folder> (or MVR_SNAPSHOT) renders every level once at its start
@@ -70,6 +72,7 @@ int main(int argc, char** argv) {
             SDL_RWwrite(f, index.data(), 1, index.size());
             SDL_RWclose(f);
         }
+        viewerPtr.reset();
         IMG_Quit();
         window.close();
         return 0;
@@ -93,6 +96,7 @@ int main(int argc, char** argv) {
         },
     });
 
+    viewerPtr.reset();
     IMG_Quit();
     window.close();
     return 0;
