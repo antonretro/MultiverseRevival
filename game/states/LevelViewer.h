@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "engine/assets/Level.h"
 #include "engine/assets/Sprite.h"
@@ -28,9 +29,11 @@ public:
 
     size_t levelCount() const { return levelFiles_.size(); }
     void openLevel(size_t index);
+    // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
+    void panCamera(double dx);
 
 private:
-    bool isSolid(int tx, int ty) const;
+    TileCollision collisionAt(int tx, int ty) const;
     void respawn();
     void followCamera();
     void drawPlayer(int cx, int cy, double alpha);
@@ -48,6 +51,18 @@ private:
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
     int scrollX_ = 0, scrollY_ = 0;
+
+    // Pipes (MapObject 1001 = MapObjectPipe). Status: inferred — vertical "up" pipes only; other directions
+    // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
+    struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
+    std::vector<Pipe> pipes_;
+    std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes)
+    void buildStructures();
+    void drawStructures(int cx, int cy);
+    void drawObjects(int cx, int cy);
+    const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
+    std::unordered_map<std::string, SpriteSheet> objectSheets_;
+    uint64_t tick_ = 0;
 
     // play mode
     bool playing_ = true;

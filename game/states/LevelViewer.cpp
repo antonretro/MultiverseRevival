@@ -6,6 +6,7 @@
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/ObjectSprites.h"
 
 namespace mvr {
 
@@ -45,6 +46,7 @@ void LevelViewer::openLevel(size_t index) {
         return;
     }
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    buildStructures();
 
     std::string style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
     fs::path styleDir = fs::path(dataDir_) / "Resources" / "GameThemes" / style;
@@ -104,12 +106,122 @@ std::string LevelViewer::status() const {
            theme_.name + ", " + std::to_string(level_.widthTiles) + "x" + std::to_string(level_.heightTiles) + " tiles)";
 }
 
-// Status: inferred — every non-empty tile is solid for now. The original has per-tile collision types
-// (semi-solids, slopes, hidden blocks, decoration); those come next.
-bool LevelViewer::isSolid(int tx, int ty) const {
-    if (tx < 0 || tx >= level_.widthTiles) return true;  // level edges are walls
-    if (ty < 0 || ty >= level_.heightTiles) return false;
-    return level_.tileAt(tx, ty) != 0;
+// Collision class from the original table (game/physics/TileCollision). Level sides are walls; above/below is open.
+TileCollision LevelViewer::collisionAt(int tx, int ty) const {
+    if (tx < 0 || tx >= level_.widthTiles) return TileCollision::Solid;
+    if (ty < 0 || ty >= level_.heightTiles) return TileCollision::None;
+    if (structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx]) return TileCollision::Solid;
+    return tileCollision(level_.tileAt(tx, ty));
+}
+
+void LevelViewer::buildStructures() {
+    pipes_.clear();
+    structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
+    auto it = level_.raw.find("MapObject");
+    if (it == level_.raw.end() || !it->is_array()) return;
+    for (const auto& o : *it) {
+        if (!o.is_object() || o.value("Type", 0) != 1001) continue;
+        Pipe p;
+        p.x = o.value("X", 0);
+        p.y = o.value("Y", 0);
+        p.length = o.value("Length", 0);
+        p.direction = o.value("Direction", 0);
+        p.color = o.value("Color", 0);
+        if (p.direction == 0 && p.length <= 0) {
+            // No Length: the pipe runs down from its head until it meets solid ground (World 1-1's pipes: 2, 3, 4, 4 tall).
+            int y = p.y + 1;
+            while (y < level_.heightTiles && tileCollision(level_.tileAt(p.x, y)) != TileCollision::Solid) ++y;
+            p.length = std::max(1, y - p.y);
+        }
+        if (p.length <= 0) p.length = 2;
+        pipes_.push_back(p);
+        if (p.direction == 0)
+            for (int dy = 0; dy < p.length; ++dy)
+                for (int dx = 0; dx < 2; ++dx) {
+                    const int tx = p.x + dx, ty = p.y + dy;
+                    if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles)
+                        structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
+                }
+    }
+}
+
+// Green pipes come from the theme's tile sheet (head 14/15, body 30/31); coloured ones from Pipe.png, where each colour
+// is a 5-tile-wide block with the vertical pipe in its columns 3–4 (head row 0, body row 1). Status: placed by eye;
+// Color 1/2/3 -> orange/blue/red is a guess.
+void LevelViewer::drawStructures(int cx, int cy) {
+    SDL_Texture* tiles = textures_->get(theme_.tileImage);
+    SDL_Texture* coloured = textures_->get("Pipe");
+    for (const Pipe& p : pipes_) {
+        if (p.direction != 0) {
+            SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
+            SDL_Rect r{p.x * T - cx, p.y * T - cy, 2 * T, std::max(1, p.length) * T};
+            SDL_RenderDrawRect(renderer_, &r);
+            continue;
+        }
+        for (int dy = 0; dy < p.length; ++dy)
+            for (int dx = 0; dx < 2; ++dx) {
+                SDL_Texture* sheet = tiles;
+                int col = 14 + dx, row = dy == 0 ? 0 : 1;  // tiles 14/15 (head), 30/31 (body)
+                if (p.color >= 1 && p.color <= 3 && coloured) {
+                    sheet = coloured;
+                    col = (p.color - 1) * 5 + 3 + dx;
+                    row = dy == 0 ? 0 : 1;
+                }
+                if (!sheet) continue;
+                SDL_Rect src{col * T, row * T, T, T};
+                SDL_Rect dst{(p.x + dx) * T - cx, (p.y + dy) * T - cy, T, T};
+                SDL_RenderCopy(renderer_, sheet, &src, &dst);
+            }
+    }
+}
+
+void LevelViewer::drawObjects(int cx, int cy) {
+    const std::string env = theme_.name;
+    for (const PlacedObject& o : level_.objects) {
+        if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001)) continue;  // start point hidden, pipes drawn above
+        if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
+        const bool tileCoords = o.group == "MapObject";  // MapObject X/Y are tiles; others are pixels (feet). Status: inferred.
+        if (const ObjectLook* look = tileCoords ? nullptr : objectLook(o.group, o.type)) {
+            const SpriteSheet* sheet = objectSheet(look->sheet);
+            SDL_Texture* tex = nullptr;
+            if (sheet) {
+                if (look->imagePrefix[0]) tex = textures_->get(std::string(look->imagePrefix) + env);
+                if (!tex && look->imagePrefix[0]) tex = textures_->get(std::string(look->imagePrefix) + "Overworld");
+                if (!tex) tex = textures_->get(sheet->image);
+            }
+            if (sheet && tex && !look->frames.empty()) {
+                const int fi = look->frames[(tick_ / std::max(1, look->ticksPerFrame)) % look->frames.size()];
+                if (fi >= 0 && fi < static_cast<int>(sheet->frames.size())) {
+                    const SpriteFrame& f = sheet->frames[fi];
+                    SDL_Rect src{f.x, f.y, f.w, f.h};
+                    SDL_Rect dst{static_cast<int>(o.x - f.ox) - cx, static_cast<int>(o.y - f.oy) - cy, f.w, f.h};
+                    SDL_RenderCopy(renderer_, tex, &src, &dst);
+                    continue;
+                }
+            }
+        }
+        const int px = tileCoords ? static_cast<int>(o.x) * T : static_cast<int>(o.x) - T / 2;
+        const int py = tileCoords ? static_cast<int>(o.y) * T : static_cast<int>(o.y) - T;
+        SDL_Rect r{px - cx, py - cy, T, T};
+        if (r.x + T < 0 || r.y + T < 0 || r.x > Window::kVirtualWidth || r.y > Window::kVirtualHeight) continue;
+        if (o.group == "Enemy") SDL_SetRenderDrawColor(renderer_, 220, 40, 40, 255);
+        else if (o.group == "MapObject") SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
+        else SDL_SetRenderDrawColor(renderer_, 200, 80, 220, 255);
+        SDL_RenderDrawRect(renderer_, &r);
+    }
+}
+
+const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
+    auto it = objectSheets_.find(name);
+    if (it != objectSheets_.end()) return it->second.frames.empty() ? nullptr : &it->second;
+    SpriteSheet s;
+    try {
+        s = loadSprite((fs::path(dataDir_) / "Resources" / "Sprite").string(), name);
+    } catch (const std::exception& ex) {
+        SDL_Log("%s.sprite not loaded: %s", name.c_str(), ex.what());
+    }
+    auto& slot = objectSheets_[name] = std::move(s);
+    return slot.frames.empty() ? nullptr : &slot;
 }
 
 void LevelViewer::handleEvent(const SDL_Event& e) {
@@ -138,7 +250,13 @@ void LevelViewer::followCamera() {
     camY_ = std::clamp(static_cast<double>(player_.y()) - Window::kVirtualHeight * 0.65, 0.0, maxY);
 }
 
+void LevelViewer::panCamera(double dx) {
+    const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
+    camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
+}
+
 void LevelViewer::tick() {
+    ++tick_;
     prevCamX_ = camX_;
     prevCamY_ = camY_;
     if (!error_.empty()) return;
@@ -146,7 +264,7 @@ void LevelViewer::tick() {
     if (playing_) {
         prevPX_ = player_.x();
         prevPY_ = player_.y();
-        player_.tick(input_, [this](int tx, int ty) { return isSolid(tx, ty); }, stageGravity_);
+        player_.tick(input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         if (player_.y() > level_.heightTiles * T + 48) respawn();  // fell into a pit
         animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
         followCamera();
@@ -213,21 +331,8 @@ void LevelViewer::render(double alpha) {
             }
     }
 
-    // Objects: coloured outlines until each object type gets its real sprite. Start point (1003) is hidden.
-    for (const PlacedObject& o : level_.objects) {
-        if (o.group == "MapObject" && o.type == 1003) continue;
-        const bool tileCoords = o.group == "MapObject";  // MapObject X/Y are tiles; others are pixels (feet). Status: inferred.
-        const int px = tileCoords ? static_cast<int>(o.x) * T : static_cast<int>(o.x) - T / 2;
-        const int py = tileCoords ? static_cast<int>(o.y) * T : static_cast<int>(o.y) - T;
-        SDL_Rect r{px - cx, py - cy, T, T};
-        if (r.x + T < 0 || r.y + T < 0 || r.x > Window::kVirtualWidth || r.y > Window::kVirtualHeight) continue;
-        if (o.group == "Enemy") SDL_SetRenderDrawColor(renderer_, 220, 40, 40, 255);
-        else if (o.group == "Item") SDL_SetRenderDrawColor(renderer_, 250, 200, 40, 255);
-        else if (o.group == "MapObject") SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
-        else SDL_SetRenderDrawColor(renderer_, 200, 80, 220, 255);
-        SDL_RenderDrawRect(renderer_, &r);
-    }
-
+    drawStructures(cx, cy);
+    drawObjects(cx, cy);
     if (playing_) drawPlayer(cx, cy, alpha);
 }
 

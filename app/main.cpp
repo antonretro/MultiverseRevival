@@ -55,6 +55,13 @@ int main(int argc, char** argv) {
             char name[32];
             SDL_snprintf(name, sizeof name, "%03d.bmp", static_cast<int>(i + 1));
             SDL_SaveBMP(s, (std::string(snap) + "/" + name).c_str());
+            // second view, one screen to the right
+            viewer.panCamera(mvr::Window::kVirtualWidth);
+            viewer.render(1.0);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            SDL_snprintf(name, sizeof name, "%03d_b.bmp", static_cast<int>(i + 1));
+            SDL_SaveBMP(s, (std::string(snap) + "/" + name).c_str());
+            SDL_snprintf(name, sizeof name, "%03d.bmp", static_cast<int>(i + 1));
             SDL_FreeSurface(s);
             SDL_RenderPresent(r);
             index += std::string(name) + "  " + viewer.status() + "\n";

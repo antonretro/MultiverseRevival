@@ -41,12 +41,13 @@ window.MVR = {
     { area: "Rebuild", name: "Project layout + one-command build", status: "done", doc: "../docs/CONVENTIONS.md" },
     { area: "Rebuild", name: "Window 416×240, fixed 60 Hz loop, VSync", status: "done" },
     { area: "Rebuild", name: "Tile rendering + original ground auto-tiling", status: "done" },
-    { area: "Rebuild", name: "Object sprites (enemies, items, map objects)", status: "todo" },
+    { area: "Rebuild", name: "Object sprites (Goomba, Koopas drawn; rest outlined)", status: "partial" },
     { area: "Rebuild", name: "Level loading, all versions (290/290 v5.22, 94/94 v8.3)", status: "done" },
     { area: "Rebuild", name: "Player movement + physics (original constants; walk, run, skid, speed-based jump)", status: "partial" },
     { area: "Rebuild", name: "Player sprite + animations (Idle, Run, RunMax, Skid, Jump)", status: "done" },
     { area: "Rebuild", name: "Camera follow + start point (MapObject 1003)", status: "done" },
-    { area: "Rebuild", name: "Tile collision types (semi-solid, slopes, hidden blocks)", status: "todo" },
+    { area: "Rebuild", name: "Tile collision types from the original table (solid / one-way / passable)", status: "done" },
+    { area: "Rebuild", name: "Pipes (vertical up: drawn + solid; other directions outlined)", status: "partial" },
     { area: "Rebuild", name: "Collision + map objects",          status: "todo" },
     { area: "Rebuild", name: "Enemies",                          status: "todo" },
     { area: "Rebuild", name: "Items + power-ups",                status: "todo" },
@@ -82,6 +83,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Pipes, Goombas and real collision",
+      text: "Tile collision now uses the original solid / one-way / passable table (v8.3 @0x00599850). Pipes are drawn and solid; Goombas and Koopas use their real sprites. Object type tables recovered for 43 enemies, 42 event objects, 20 map objects and 4 vehicles." },
     { date: "2026-10-20", title: "Small Mario walks and jumps",
       text: "Original movement constants (walk 1.5, run 3.0 px/tick, skid 0.13), speed-based jump (-4 minus 0.25 per tier), 12-tick hold, short hop on release, stage gravity 0.33. Real sprite animations, camera follow, start point, pit respawn." },
     { date: "2026-10-20", title: "Every level from every version loads",

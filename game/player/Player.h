@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include "game/physics/Physics.h"
+#include "game/physics/TileCollision.h"
 
 namespace mvr {
 
@@ -12,8 +13,8 @@ struct PlayerInput {
 // collision against solid tiles. Position is the feet (bottom-centre), like the original sprites.
 class Player {
 public:
-    // isSolid(tx, ty): whether the tile at tile coordinates blocks movement.
-    using SolidFn = std::function<bool(int tx, int ty)>;
+    // collisionAt(tx, ty): collision class of the tile at tile coordinates (level edges report Solid).
+    using SolidFn = std::function<TileCollision(int tx, int ty)>;
 
     void spawn(float feetX, float feetY);
     void tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity);
