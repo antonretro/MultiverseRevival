@@ -1,0 +1,165 @@
+#include "game/ui/Hud.h"
+#include <algorithm>
+#include <SDL.h>
+#include "engine/render/TextureCache.h"
+
+namespace mvr {
+
+namespace {
+
+constexpr int kHeadFrame[] = {25, 40, 41, 43, 42};  // Mario, Luigi, Toad, Peach, Unknown
+constexpr const char* kName[] = {"MARIO", "LUIGI", "TOAD", "PEACH", "?"};
+constexpr int kReserveBox = 27;
+constexpr unsigned kPCounterArgb = 0xFF0000FF;  // confirmed colour of the "P%03d" counter
+
+}  // namespace
+
+Hud Hud::load(const std::string& spriteDir) {
+    return Hud(loadSprite(spriteDir, "Hud"), BitmapFont::fixedGrid());
+}
+
+std::string Hud::digits(int value, int width) {
+    int maxv = 1;
+    for (int i = 0; i < width; ++i) maxv *= 10;
+    value = std::clamp(value, 0, maxv - 1);
+    std::string s = std::to_string(value);
+    if (static_cast<int>(s.size()) < width) s.insert(0, width - s.size(), '0');
+    return s;
+}
+
+// Original: RenderManager::vfunction28 @ 0x0054A610 (2019 build). Status: confirmed.
+// The coin cycles over 60 frames: 12 for 0-9, 13 for 10-19, 14 for 20-49, 13 for 50-59.
+int Hud::frameFor(char c, int tick) {
+    if (c >= '0' && c <= '9') return c - '0';
+    switch (c) {
+    case '$': {
+        const int t = ((tick % 60) + 60) % 60;
+        return t < 10 ? 12 : t < 20 ? 13 : t < 50 ? 14 : 13;
+    }
+    case '\x01': return 23;
+    case '\x02': return 24;
+    case '\x0F': return 11;
+    case '*': return 26;
+    case '+': return 16;
+    case '-': return 10;
+    case '/': return 28;
+    case '=': return 17;
+    case '[': return 19;
+    case ']': return 22;
+    case '`': return 21;
+    case '{': return 15;
+    case '}': return 18;
+    case '~': return 20;
+    default: return -1;
+    }
+}
+
+void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, unsigned argb) const {
+    if (index < 0 || index >= static_cast<int>(sheet_.frames.size())) return;
+    SDL_Texture* t = tex.get(sheet_.image);
+    if (!t) return;
+    const SpriteFrame& f = sheet_.frames[index];
+    setTextureTint(t, argb);
+    SDL_Rect src{f.x, f.y, f.w, f.h};
+    SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
+    SDL_RenderCopy(r, t, &src, &dst);
+    setTextureTint(t, 0xFFFFFFFF);
+}
+
+void Hud::text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, int y, int tick, unsigned argb,
+               int pitch) const {
+    int pen = x;
+    for (char c : s) {
+        if (c == '\n') { pen = x; y += BitmapFont::kCell; continue; }
+        const int f = frameFor(c, tick);
+        if (f >= 0) frame(r, tex, f, pen, y, argb);
+        else if (c != ' ') font_.draw(r, tex, std::string_view(&c, 1), pen, y, argb);
+        pen += pitch;
+    }
+}
+
+void Hud::draw(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, Layout layout, int screenW) const {
+    if (layout == Layout::Classic) drawClassic(r, tex, v, screenW);
+    else drawModern(r, tex, v, tick, screenW);
+}
+
+// Original: FUN_00480900 and the helpers it calls (2019 build). Positions are confirmed from
+// the call arguments; P = kPitch (the pitch value itself is a guess, see Hud.h).
+void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w) const {
+    const int P = kPitch;
+    const int c = std::clamp(static_cast<int>(v.character), 0, 4);
+
+    // Lives — FUN_00481010(16, 14): text at (x+4, y), head at (x+4, y+8).
+    text(r, tex, " *" + digits(v.lives, 3), 20, 14, tick);
+    frame(r, tex, kHeadFrame[c], 20, 22);
+
+    // Coins — FUN_00480600(16, 28).
+    text(r, tex, "$*" + digits(v.coins, 2), 16, 28, tick);
+
+    // P-meter — FUN_004817F0(16, 42), pitch fixed at 8: speed/10 lit arrows, the rest at half
+    // alpha; at speed >= 70 all six flash white/red every 12 frames.
+    if (v.pMeter >= 0) {
+        const int lit = std::min(6, v.pMeter / 10);
+        const bool full = v.pMeter >= 70;
+        for (int i = 0; i < 6; ++i) {
+            const char arrow = full && (tick / 12) % 2 ? '\x02' : '\x01';
+            text(r, tex, std::string(1, arrow), 16 + i * 8, 42, tick, full || i < lit ? 0xFFFFFFFF : 0x80FFFFFF, 8);
+        }
+    }
+
+    // Score — FUN_00481540(-5P-16, 14): 8 digits ending 5P+16 from the right edge.
+    text(r, tex, digits(v.score, 8), w - 13 * P - 16, 14, tick);
+
+    // Time — FUN_00481B00(-16, 14): clock + 3 digits flush right, "---" without a limit.
+    const std::string time = v.time < 0 || v.time > 999 ? std::string("---") : digits(v.time, 3);
+    text(r, tex, "\x0F" + time, w - 16 - 4 * P, 14, tick);
+
+    // Reserve box — FUN_00480ED0(W/2, 40); the item is drawn at (W/2, 34) by the caller.
+    if (v.showReserve) frame(r, tex, kReserveBox, w / 2, 40);
+
+    // Collectible bar — FUN_00481300(-16, 26): "{" + one '+' per collected, '=' per missing + "}"
+    // when the max is under 7, else "+*n/max".
+    bool barDrawn = false;
+    if (v.collectMax > 0) {
+        const int n = std::clamp(v.collected, 0, v.collectMax);
+        if (v.collectMax < 7) {
+            const std::string bar = "{" + std::string(n, '+') + std::string(v.collectMax - n, '=') + "}";
+            text(r, tex, bar, w - 16 - v.collectMax * P - 12, 26, tick);
+        } else {
+            // Status: inferred — x for the numeric form is not traced; right-aligned like the rest.
+            const std::string s = "+*" + std::to_string(n) + "/" + std::to_string(v.collectMax);
+            text(r, tex, s, w - 16 - static_cast<int>(s.size()) * P, 26, tick);
+        }
+        barDrawn = true;
+    }
+
+    // "P%03d" — FUN_004811B0(-16, 26 or 40), below the collectible bar when there is one.
+    if (v.pSwitch >= 0) text(r, tex, "P" + digits(v.pSwitch, 3), w - 16 - 4 * P, barDrawn ? 40 : 26, tick, kPCounterArgb);
+}
+
+// Original: FUN_00480030 (2019 build) — fixed 8 px Font, white, no shadow. Status: positions
+// confirmed; the world-name formatting is simplified (the original pads 4-character names with
+// '&' and splits names of 5+ characters with "%ls\n%ls" — not reproduced yet).
+void Hud::drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int w) const {
+    const int c = std::clamp(static_cast<int>(v.character), 0, 4);
+    font_.draw(r, tex, kName[c], 22, 14);
+    font_.draw(r, tex, digits(v.score, 6), 22, 24);
+    font_.draw(r, tex, "$*" + digits(v.coins, 2), 88, 24);
+    font_.draw(r, tex, "WORLD", w - 112, 14);
+    if (!v.worldName.empty()) font_.draw(r, tex, " " + v.worldName, w - 112, 24);
+    font_.draw(r, tex, "TIME", w - 56, 14);
+    if (v.time >= 0 && v.time <= 999) {
+        std::string t = std::to_string(v.time);
+        t.insert(0, 3 - t.size(), ' ');  // "%3d"
+        font_.draw(r, tex, t, w - 48, 24);
+    }
+}
+
+void Hud::drawBanner(SDL_Renderer* r, TextureCache& tex, Banner b, int cx, int cy) const {
+    // Banner frames are anchored bottom-centre (e.g. GAME OVER: 85x12, offset 43,12).
+    const int i = static_cast<int>(b);
+    if (i >= static_cast<int>(sheet_.frames.size())) return;
+    frame(r, tex, i, cx, cy + sheet_.frames[i].h / 2);
+}
+
+}  // namespace mvr
