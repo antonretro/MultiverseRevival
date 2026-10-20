@@ -1,11 +1,12 @@
 // Menu flow checks for the title, stage select, pause, confirm, options, controls, credits,
-// stage intro and result screens, plus the settings file (no window).
+// stage intro and result screens, screen transitions, plus the settings file (no window).
 // Run: build/mvr_menu_tests   (exit code 0 = all passed)
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here
 #include <SDL.h>
 #include <cstdio>
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/ui/SceneTransition.h"
 
 using namespace mvr;
 
@@ -212,6 +213,36 @@ int main(int, char**) {
         b.open(ResultBanner::Kind::GameOver);
         b.update(kIdle);
         CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Done, "Confirm skips the banner");
+    }
+    {
+        // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no row.
+        TitleScreen t;
+        CHECK(t.logoOffsetY() < -TitleScreen::kLogoBottom, "The logo starts above the screen");
+        for (int i = 0; i < TitleScreen::kLogoDropFrames + TitleScreen::kLogoBounceFrames; ++i) t.update(kIdle);
+        bool rests = true;
+        for (int i = 0; i < 300; ++i) { t.update(kIdle); rests = rests && t.logoOffsetY() >= -1 && t.logoOffsetY() <= 1; }
+        CHECK(rests, "After the drop and hop the logo only bobs 1 px");
+        CHECK(t.menu().items[TitleScreen::kContinue].rect.w == 0 && t.menu().items[TitleScreen::kStageSelect].rect.y ==
+                  t.menu().items[TitleScreen::kNewGame].rect.y + TitleScreen::kRowPitch,
+              "Disabled stubs are not shown; the rows close up");
+        for (int i = 0; i < TitleScreen::kItemCount; ++i) CHECK(TitleScreen::hint(i)[0] != 0, "Every title item has a hint");
+    }
+    {
+        // SceneTransition (EffectSceneFade / EffectSceneCircle, confirmed math).
+        SceneTransition fx;
+        fx.start(SceneTransition::Kind::CircleClose, 30);
+        CHECK(fx.blocksInput() && fx.circleDiameter(416) == 2.5 * 416, "Circle close starts 2.5 screens wide");
+        for (int i = 0; i < 15; ++i) fx.tick();
+        CHECK(fx.circleDiameter(416) > 0 && fx.circleDiameter(416) < 0.5 * 2.5 * 416, "Ease-out: past half way at the midpoint");
+        for (int i = 0; i < 15; ++i) fx.tick();
+        CHECK(fx.finished() && fx.circleDiameter(416) == 0, "Circle closes fully in 30 frames and stays shut");
+        fx.start(SceneTransition::Kind::FadeIn, 40);
+        CHECK(fx.fadeAlpha() == 255 && !fx.blocksInput(), "Fade in starts black and does not block input");
+        for (int i = 0; i < 41; ++i) fx.tick();
+        CHECK(!fx.active(), "Fade in ends on its own");
+        fx.start(SceneTransition::Kind::FadeOut, 30);
+        for (int i = 0; i < 30; ++i) fx.tick();
+        CHECK(fx.fadeAlpha() == 255 && fx.active(), "Fade out ends black and holds");
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

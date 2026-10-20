@@ -96,11 +96,24 @@ add_library(mvr_game STATIC
     game/states/MenuScreens.cpp
     game/states/StyleRules.cpp
     game/ui/Hud.cpp
+    game/ui/SceneTransition.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
 add_executable(MultiverseRevival app/main.cpp)
+# Revival build number for the title footer: commit count + short hash at configure time (build.bat configures every build).
+execute_process(COMMAND git rev-list --count HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    OUTPUT_VARIABLE MVR_BUILD_COUNT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    OUTPUT_VARIABLE MVR_BUILD_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(MVR_BUILD_COUNT)
+    file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/mvr_build.h
+         CONTENT "#define MVR_BUILD \"${MVR_BUILD_COUNT} (${MVR_BUILD_HASH})\"
+" @ONLY)
+    target_include_directories(MultiverseRevival PRIVATE ${CMAKE_BINARY_DIR}/generated)
+    target_compile_definitions(MultiverseRevival PRIVATE MVR_HAVE_BUILD_H)
+endif()
 target_link_libraries(MultiverseRevival PRIVATE mvr_game SDL2::SDL2main)
 if(WIN32)
     set_target_properties(MultiverseRevival PROPERTIES WIN32_EXECUTABLE ON)

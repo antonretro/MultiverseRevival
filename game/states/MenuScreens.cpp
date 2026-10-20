@@ -1,5 +1,6 @@
 #include "game/states/MenuScreens.h"
 #include <algorithm>
+#include <cmath>
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/render/TextureCache.h"
@@ -73,6 +74,15 @@ void MenuScreenBase::cue(UiMenu::Event e) {
 
 // --- TitleScreen ---
 
+namespace {
+constexpr int kPanelPadTop = 7;   // panel edge to the first row; placed by eye
+constexpr int kHintH = 24;        // separator + hint line + bottom padding; placed by eye
+constexpr unsigned kFocusBarAlpha = 0x38;  // focus bar fill, white (ours)
+constexpr double kPi = 3.14159265358979323846;
+
+double easeOutCubic(double t) { const double u = t - 1.0; return u * u * u + 1.0; }
+}  // namespace
+
 TitleScreen::TitleScreen() {
     menu_.add("NEW GAME");
     menu_.add("CONTINUE", -1, false);   // "CONTINUE (%s)": needs profiles / saves
@@ -83,16 +93,49 @@ TitleScreen::TitleScreen() {
     menu_.add("OPTIONS");
     menu_.add("See credits");
     menu_.add("Close game");
-    menu_.layout(kW / 2 - 70, kMenuTop, 140, kRowPitch, 0);
+    relayout();
 }
 
 TitleScreen::~TitleScreen() {
     if (logoTex_) SDL_DestroyTexture(logoTex_);
 }
 
+const char* TitleScreen::hint(int item) {
+    switch (item) {  // ours
+    case kNewGame: return "Start from the first stage";
+    case kContinue: return "Carry on with a saved game";
+    case kStageSelect: return "Play any loaded stage";
+    case kStagePack: return "Play a pack of stages";
+    case kChallenge: return "Clear stages under special rules";
+    case kEditor: return "Build and test your stages";
+    case kOptions: return "Sound, window and controls";
+    case kCredits: return "Who made the game";
+    case kQuit: return "Back to the desktop";
+    default: return "";
+    }
+}
+
+// Only enabled items get a row (ours): the disabled stubs stay in the list for focus order and
+// tests, but are not shown.
+void TitleScreen::relayout() {
+    const int w = kPanelW - 16;
+    int row = 0;
+    for (UiButton& b : menu_.items) {
+        if (b.enabled) b.rect = {kW / 2 - w / 2, kPanelTop + kPanelPadTop + row++ * kRowPitch, w, kRowPitch};
+        else b.rect = {kW / 2, -kH, 0, 0};
+    }
+}
+
+UiRect TitleScreen::panelRect() const {
+    int rows = 0;
+    for (const UiButton& b : menu_.items) rows += b.enabled ? 1 : 0;
+    return {kW / 2 - kPanelW / 2, kPanelTop, kPanelW, kPanelPadTop + rows * kRowPitch + kHintH};
+}
+
 void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir) {
     const std::string& dir = logoDir.empty() ? spriteDir : logoDir;
     etc_ = tryLoad(dir, "Etc");
+    hud_ = tryLoad(spriteDir, "Hud");
     imageLogo_ = false;
     logoPng_ = dir + "/" + (etc_.image.empty() ? std::string("Etc") : etc_.image) + ".png";
     if (logoTex_) SDL_DestroyTexture(logoTex_);
@@ -115,36 +158,68 @@ bool TitleScreen::releaseLogo() const {
 
 void TitleScreen::reset() {
     pressStart_ = true;
-    blink_ = 0;
+    frame_ = 0;
+    leave_ = kLeaveFrames;
+    slide_ = kMenuSlideFrames;
+    focusY_ = -1;
     menu_.setFocus(kNewGame);
     sound_.clear();
 }
 
 void TitleScreen::showMenu() {
     pressStart_ = false;
+    leave_ = kLeaveFrames;
+    slide_ = kMenuSlideFrames;
+    focusY_ = -1;
+    frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);
     sound_.clear();
 }
 
 void TitleScreen::setEnabled(Item item, bool on) {
     menu_.items[item].enabled = on;
     menu_.setFocus(menu_.focus());
+    relayout();
+}
+
+int TitleScreen::logoOffsetY() const {
+    if (frame_ < kLogoDropFrames) {  // falls in from above the screen, speeding up
+        const double t = static_cast<double>(frame_) / kLogoDropFrames;
+        return -static_cast<int>(std::lround((kLogoBottom + 16) * (1.0 - t * t)));
+    }
+    const int f = frame_ - kLogoDropFrames;
+    if (f < kLogoBounceFrames)  // one small hop
+        return -static_cast<int>(std::lround(6.0 * std::sin(kPi * f / kLogoBounceFrames)));
+    return static_cast<int>(std::lround(std::sin(2.0 * kPi * (f - kLogoBounceFrames) / 150.0)));  // 1 px idle bob
 }
 
 TitleScreen::Action TitleScreen::update(const UiInput& in) {
     sound_.clear();
+    if (frame_ < (1 << 30)) ++frame_;
+    if (leave_ < kLeaveFrames) ++leave_;
+    else if (slide_ < kMenuSlideFrames) ++slide_;
     if (pressStart_) {
-        ++blink_;
         if (in.any || in.confirm) {
             pressStart_ = false;
+            leave_ = slide_ = 0;
+            focusY_ = -1;
+            frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);  // a press skips the logo drop
             menu_.setFocus(kNewGame);
             sound_ = MenuSound::Confirm;
         }
         return Action::None;
     }
     const UiMenu::Event e = menu_.update(in);
+    // The focus bar glides to the focused row (ours).
+    const double target = menu_.items[menu_.focus()].rect.y;
+    if (focusY_ < 0 || slide_ < kMenuSlideFrames) focusY_ = target;
+    else {
+        focusY_ += (target - focusY_) * 0.45;
+        if (std::fabs(target - focusY_) < 0.5) focusY_ = target;
+    }
     if (e == UiMenu::Event::Cancelled) {
-        // Back on the menu returns to the press-start page (ours).
+        // Back on the menu returns to the press-start page (ours), without replaying the logo drop.
         reset();
+        frame_ = kLogoDropFrames + kLogoBounceFrames;
         return Action::None;
     }
     cue(e);
@@ -165,41 +240,139 @@ TitleScreen::Action TitleScreen::update(const UiInput& in) {
 
 void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) logoTex_ = IMG_LoadTexture(r, logoPng_.c_str());
+    const int dy = logoOffsetY();
+    const int settled = kLogoDropFrames + kLogoBounceFrames;
+
+    // Logo pieces (src on the logo texture, dst on screen).
+    struct Piece { SDL_Rect src, dst; };
+    std::vector<Piece> pieces;
     if (logoTex_ && imageLogo_) {
         int w = 0, h = 0;
         SDL_QueryTexture(logoTex_, nullptr, nullptr, &w, &h);
-        SDL_Rect dst{kW / 2 - w / 2, kLogoBottom - h, w, h};
-        SDL_RenderCopy(r, logoTex_, nullptr, &dst);
+        pieces.push_back({{0, 0, w, h}, {kW / 2 - w / 2, kLogoBottom - h + dy, w, h}});
     } else if (logoTex_) {
-        auto blit = [&](int i, int x, int y) {
+        auto piece = [&](int i, int x, int y) {
             const SpriteFrame& f = etc_.frames[i];
-            SDL_Rect src{f.x, f.y, f.w, f.h};
-            SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
-            SDL_RenderCopy(r, logoTex_, &src, &dst);
+            pieces.push_back({{f.x, f.y, f.w, f.h},
+                              {x - static_cast<int>(f.ox), y - static_cast<int>(f.oy) + dy, f.w, f.h}});
         };
         if (releaseLogo()) {
-            for (int i = 0; i < 3; ++i) blit(i, kW / 2, kLogoY[i]);  // GameStateTitle::vfunction5
+            for (int i = 0; i < 3; ++i) piece(i, kW / 2, kLogoY[i]);  // GameStateTitle::vfunction5
         } else {
-            blit(0, kW / 2, kLogoBottom);
+            piece(0, kW / 2, kLogoBottom);
         }
-    } else {
-        skin.text(r, "MARIO MULTIVERSE", kW / 2, kLogoBottom - 24, UiColor::Text, BitmapFont::Align::Center);
     }
-    if (pressStart_) {
-        // Slow blink: 40 frames on, 20 off. Placed by eye.
-        if (blink_ % 60 < 40)
-            fixed_.draw(r, skin.textures(), "PRESS ANY KEY TO START", kW / 2, kPressStartY, 0xFFFFFFFF,
-                        BitmapFont::Align::Center, true);
+    if (pieces.empty()) {
+        skin.text(r, "MARIO MULTIVERSE", kW / 2, kLogoBottom - 24 + dy, UiColor::Text, BitmapFont::Align::Center);
     } else {
-        const UiRect b = menu_.bounds();
-        skin.panel(r, {b.x - 8, b.y - 5, b.w + 16, b.h + 10}, PanelStyle::Rounded, UiColor::Panel);
-        drawTextList(r, skin, menu_);
+        for (const Piece& p : pieces) SDL_RenderCopy(r, logoTex_, &p.src, &p.dst);
+        // Shine (ours): a slanted light band sweeps across the logo every few seconds, drawn as the
+        // logo itself added on top, one 1 px row strip at a time, so only the logo's pixels light up.
+        const int phase = frame_ - settled;
+        if (phase >= 0 && phase % kShinePeriod < kShineFrames) {
+            int left = kW, right = 0, top = kH;
+            for (const Piece& p : pieces) {
+                left = std::min(left, p.dst.x);
+                right = std::max(right, p.dst.x + p.dst.w);
+                top = std::min(top, p.dst.y);
+            }
+            constexpr int kBand = 10;
+            const int travel = right - left + 2 * kBand + 60;
+            const int bandX = left - kBand + travel * (phase % kShinePeriod) / kShineFrames;
+            SDL_SetTextureBlendMode(logoTex_, SDL_BLENDMODE_ADD);
+            SDL_SetTextureColorMod(logoTex_, 0x60, 0x60, 0x60);
+            for (const Piece& p : pieces)
+                for (int y = 0; y < p.dst.h; ++y) {
+                    const int x0 = std::max(p.dst.x, bandX - (p.dst.y + y - top) / 2);
+                    const int x1 = std::min(p.dst.x + p.dst.w, bandX - (p.dst.y + y - top) / 2 + kBand);
+                    if (x1 <= x0) continue;
+                    SDL_Rect src{p.src.x + (x0 - p.dst.x), p.src.y + y, x1 - x0, 1};
+                    SDL_Rect dst{x0, p.dst.y + y, x1 - x0, 1};
+                    SDL_RenderCopy(r, logoTex_, &src, &dst);
+                }
+            SDL_SetTextureColorMod(logoTex_, 0xFF, 0xFF, 0xFF);
+            SDL_SetTextureBlendMode(logoTex_, SDL_BLENDMODE_BLEND);
+        }
     }
+
+    if (pressStart_ || leave_ < kLeaveFrames) {
+        unsigned argb = 0xFFFFFFFF;
+        if (pressStart_) {
+            if (frame_ < kLogoDropFrames) return;  // appears once the logo has landed
+            // Soft pulse (ours): alpha between 0x60 and 0xFF, 1.5 s per breath.
+            const double k = 0.5 + 0.5 * std::cos(2.0 * kPi * (frame_ - kLogoDropFrames) / 90.0);
+            argb = (static_cast<unsigned>(0x60 + (0xFF - 0x60) * k) << 24) | 0xFFFFFFu;
+        } else if ((leave_ / 2) % 2) {
+            return;  // quick flicker after the press
+        }
+        fixed_.draw(r, skin.textures(), "PRESS ANY KEY TO START", kW / 2, kPressStartY, argb,
+                    BitmapFont::Align::Center, true);
+        return;
+    }
+
+    // Menu panel, sliding up into place (ours).
+    const double slide = easeOutCubic(static_cast<double>(slide_) / kMenuSlideFrames);
+    const int off = static_cast<int>(std::lround((1.0 - slide) * 28));
+    UiRect panel = panelRect();
+    panel.y += off;
+    for (size_t i = 0; i < menu_.items.size(); ++i)  // wide enough for every hint, so it never changes size
+        if (menu_.items[i].enabled) panel.w = std::max(panel.w, skin.font().textWidth(hint(static_cast<int>(i))) + 24);
+    panel.x = kW / 2 - panel.w / 2;
+    skin.panel(r, panel, PanelStyle::Navy);
+    const UiButton& fb = menu_.items[menu_.focus()];
+    if (fb.enabled) {
+        const int by = static_cast<int>(std::lround(focusY_ < 0 ? fb.rect.y : focusY_)) + off;
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, kFocusBarAlpha);
+        SDL_Rect bar{panel.x + 5, by, panel.w - 10, kRowPitch};
+        SDL_RenderFillRect(r, &bar);
+        // Cursor: the HUD's Mario head, nudging right every 16 frames (ours). '>' without a Hud sheet.
+        const int nudge = (frame_ / 16) % 2;
+        if (hud_.frames.size() > 25) drawSprite(r, skin.textures(), hud_, 25, bar.x + 9 + nudge, by + kRowPitch - 1);
+        else skin.text(r, ">", bar.x + 4 + nudge, by + (kRowPitch - BitmapFont::kCell) / 2, UiColor::TextFocus);
+    }
+    for (size_t i = 0; i < menu_.items.size(); ++i) {
+        const UiButton& b = menu_.items[i];
+        if (!b.enabled) continue;
+        const bool focused = static_cast<int>(i) == menu_.focus();
+        skin.text(r, b.label, kW / 2, b.rect.y + off + (kRowPitch - BitmapFont::kCell) / 2 + 1,
+                  focused ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center);
+    }
+    const int sepY = panel.y + panel.h - kHintH + 2;
+    SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, 0x40);
+    SDL_Rect sep{panel.x + 8, sepY, panel.w - 16, 1};
+    SDL_RenderFillRect(r, &sep);
+    skin.text(r, hint(menu_.focus()), kW / 2, sepY + 5, kHint, BitmapFont::Align::Center);
+}
+
+void TitleScreen::drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) const {
     // GameStateTitle::vfunction5 draws "Made by neoarc. Original Game by %c1985 NINTENDO." (%c = 9,
-    // the (c) glyph) in the fixed font at (16, H - 20). The remake keeps only the Nintendo
-    // credit, centred on the same line: this version is not neoarc's work.
-    fixed_.draw(r, skin.textures(), "Original Game by \x09" "1985 NINTENDO.", kW / 2, kH - 20, 0xFFFFFFFF,
-                BitmapFont::Align::Center);
+    // the (c) glyph) in the fixed font at (16, H - 20). The remake splits it (ours): the Revival
+    // build bottom-left, neoarc's credit and the original Nintendo line bottom-right.
+    constexpr unsigned kFooter = 0xFFC8C8C8;
+    // A dark band under the footer so it reads over any stage (ours): fades in over 8 px, then 0x90 black.
+    constexpr int kBand = 30, kRamp = 8;
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int y = 0; y < kBand; ++y) {
+        const int a = y < kRamp ? 0x90 * (y + 1) / (kRamp + 1) : 0x90;
+        SDL_SetRenderDrawColor(r, 0, 0, 0, static_cast<Uint8>(a));
+        SDL_Rect row{0, h - kBand + y, w, 1};
+        SDL_RenderFillRect(r, &row);
+    }
+    if (!version_.empty()) skin.text(r, version_, 6, h - 12, kFooter);
+    skin.text(r, "Original game by neoarc", w - 6, h - 23, kFooter, BitmapFont::Align::Right);
+    fixed_.draw(r, skin.textures(), "Original Game by \x09" "1985 NINTENDO.", w - 6, h - 12, kFooter,
+                BitmapFont::Align::Right, true);
+    // The press flash (ours): a short white flash over the whole canvas.
+    if (!pressStart_ && leave_ < kLeaveFrames) {
+        const int a = 0x70 * (kLeaveFrames - leave_) / kLeaveFrames;
+        if (a > 0) {
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, static_cast<Uint8>(a));
+            SDL_Rect all{0, 0, w, h};
+            SDL_RenderFillRect(r, &all);
+        }
+    }
 }
 
 // --- ListView ---

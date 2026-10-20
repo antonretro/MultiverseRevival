@@ -232,8 +232,8 @@ GameStateStageIntro.c, GameStateGameOver.c, GameStateTimeUp.c and the helpers th
 
 **Where the menus live.** The 2019 build builds its menus from `.ui` files loaded by name
 (`FUN_0047D340(L"Title Menu")`). Each button has a control id, and the state's `vfunction4`
-switches on the id of the clicked control. No `.ui` files ship with the 2019 build or with
-Demo 2.1, so the button labels, order and positions are lost. Demo 2.1 `Resources/Text/en.txt`
+switches on the id of the clicked control. No `.ui` files ship with Demo 2.1 (but see `Title.ui` in v5.22 below) or with
+the 2019 build, so the button labels, order and positions are lost. Demo 2.1 `Resources/Text/en.txt`
 has only editor labels (`menu.32xxx` / `menu.57xxx`, the ribbon, object names); it has **no
 game menu labels**. All labels below are ours.
 
@@ -256,14 +256,49 @@ switches state.
 | Menu | `.ui` "Title Menu"; ids seen in `vfunction4` @ 0x004E4A80: 0x4C6 → Credits, 0x4C8 → `PostQuitMessage` (Quit), 2 → circle transition, 0x74/0x75/0x13 paths → StageIntro, 0xE → WorldStage | ids confirmed, labels unknown |
 | Classic / modern | the stage pack's style string is compared with "Classic" and stored in Game+0x60 (`FUN_004E4550`); 2 = single-stage mode (`FUN_004E46F0`) | inferred (the compare's sense not checked) |
 
-Remake: "PRESS ANY KEY TO START" (slow blink, 40 frames on and 20 off), then a compact text list
-with NEW GAME, CONTINUE*, STAGE SELECT, Stage Pack*, Challenge*, Editor*, OPTIONS, See credits and
-Close game (* = disabled stub).
+Remake: "PRESS ANY KEY TO START", then a text list on a Navy panel with NEW GAME, STAGE SELECT,
+Editor, OPTIONS, See credits and Close game. CONTINUE, Stage Pack and Challenge stay in the list
+as disabled stubs but get no row until saves exist.
 - **Labels:** Demo 2.1 strings (**confirmed** as text; "Editor" is ours). See "Demo 2.1 menu
   strings" below.
 - **Order:** follows the string pool (**inferred**).
-- **Placed by eye:** the list look (10 px rows from y = 120 on a rounded UIPanel-colour box), the
-  blink, and Back going to the press-start page.
+- **Ours, placed by eye** (kept small, whole UI pixels, no filtering): the logo drops in with one
+  6 px hop, then bobs 1 px; a light band sweeps across it every 6 s (the logo added on itself,
+  row by row, so only its pixels light up); PRESS ANY KEY pulses softly; a press flickers it,
+  flashes the screen white for 14 frames and slides the panel up; a white focus bar glides to the
+  focused row with the HUD's Mario head (Hud frame 25) as the cursor; a one-line hint per item
+  sits at the bottom of the panel; Back returns to the press-start page.
+- **Footer (ours):** "Revival build N (hash)" bottom-left (git commit count, written by CMake),
+  "Original game by neoarc" and the original "Original Game by ©1985 NINTENDO." bottom-right, on
+  a dark band across the bottom of the UI canvas.
+- **Attract stage (ours):** no "Title" stage ships in Demo 2.1, v5.22 or v7.8 (Map folders
+  searched), so the first level scrolls right at 0.5 px per frame behind the menu, fades to black
+  at its end and starts over. Objects without art are not outlined there.
+
+**Found later: v5.22 does ship `Resources/UserInterface/Title.ui`** ("Neoarc's Mario User
+Interface v1.0"). It is one Panel (8, 6, 400x220, colour 0xD0000000) holding a "neoarc" profile
+Button at (20, 6) (tooltip "Check your profile"), a "Credits" Button at (336, 6), and three
+100x64 ImageButtons on sheet "Etc" at y = 128: x = 40 "Stage Pack" (frame 10, id 12), x = 150
+"Single Stage" (frame 11, id 219), x = 260 "Stage World" (frame 12, id 1220). That is the 2019
+title menu layout (**confirmed** from the file); the remake keeps the Demo 2.1 text list for now.
+
+### Scene transitions (EffectSceneFade / EffectSceneCircle)
+
+Code: `game/ui/SceneTransition`. Sources: EffectSceneFade.c, EffectSceneCircle.c and
+`FUN_004C6410` (2019 build).
+- `FUN_004C6410(next, type, x, y, frames, delay)`: type 1 fade out, 2 fade in, 3 circle close on
+  (x, y), 4 circle open. While type 1 / 3 runs the state's update is skipped; at the end the
+  state gets `next`. **Confirmed.**
+- Fade: black with alpha `255 * ((t/d - 1)^3 + 1)` (`FUN_00450E70`, ease-out cubic); the effect
+  is removed 24 frames after it ends. **Confirmed.**
+- Circle: sprite "EtcBigCircle" (256x256, a round hole) scaled so its diameter goes from
+  2.5 x screen width to 0 (`FUN_00450ED0`, ease-out quad), the rest of the screen filled black.
+  **Confirmed.** The remake draws the same shape as black row spans (crisp at any scale).
+- Uses: Title -> StageIntro circle close on the centre, 30 frames (`FUN_004E46F0`); StageIntro
+  begins with a 40-frame fade in (GameStateTitle.c:293); StageIntro -> Play fade out, 30 frames,
+  then a cut (`FUN_004EDBE0`); Die -> fade out, 20 frames (GameStateDie.c:215). **Confirmed.**
+- Ours: the title fades in from black (40 frames) at start and on return; "Go to Title" fades out
+  (30 frames).
 
 ### Pause (GameStatePause, state 0x16)
 

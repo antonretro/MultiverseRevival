@@ -39,28 +39,41 @@ protected:
     std::string sound_;
 };
 
-// Title screen: "PRESS ANY KEY TO START", then the main menu.
+// Title screen: "PRESS ANY KEY TO START", then the main menu, over the attract stage (the caller
+// scrolls the level behind it).
 // Original (2019 build): GameStateTitle draws the logo from the "Etc" sprite at x = W/2
-// (vfunction5 @ 0x004E5040) and the credit line in the fixed font at (16, H-20); the menu
-// itself is a .ui file ("Title Menu") that does not ship. Two logo layouts exist:
+// (vfunction5 @ 0x004E5040) and the credit line in the fixed font at (16, H-20); its Init loads a
+// stage named "Title" and plays BGM "Title" (inferred from the string args; no "Title" stage
+// ships in Demo 2.1, v5.22 or v7.8). Two logo layouts exist:
 //   Release builds (v0.1.0 .. v7.8): Etc frames 0, 1, 2 = "MARIO" / "Multiverse" / "Super
 //     Fanmade Mario Bros.", anchored top-centre, drawn at y = 24, 66, 99. Confirmed.
 //   Demo 2.1: Etc frame 0 is the whole "Mario Singleverse" logo (205x85, anchor bottom-centre);
 //     its position here is placed by eye.
 // Menu labels are Demo 2.1's title strings: "PRESS ANY KEY TO START", "NEW GAME",
 // "CONTINUE (%s)", "STAGE SELECT", "Stage Pack", "Challenge", "OPTIONS", "See credits",
-// "Close game". "Editor" is ours. Order, list look and positions are placed by eye. CONTINUE
-// (profiles), Stage Pack and Challenge are stubs (disabled) until saves exist.
+// "Close game". "Editor" is ours. CONTINUE (profiles), Stage Pack and Challenge are stubs
+// (disabled, and not shown) until saves exist.
+// Ours (not traced, kept small and in the game's pixel style): the logo drop-in with one bounce,
+// the 1 px idle bob and the shine sweep; the PRESS ANY KEY pulse and its flash; the menu sliding
+// up on a Navy panel; the sliding focus bar with the Mario-head cursor (Hud frame 25); the hint
+// line; the footer layout. Everything moves in whole UI pixels.
 class TitleScreen : public MenuScreenBase {
 public:
     enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit };
     enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
 
+    static constexpr const char* kBgm = "Title";  // BGM name GameStateTitle plays (inferred)
     static constexpr int kLogoY[3] = {24, 66, 99};  // release layout, confirmed
-    static constexpr int kLogoBottom = 104;  // Demo 2.1 single-frame logo; placed by eye
-    static constexpr int kMenuTop = 120;     // placed by eye
-    static constexpr int kRowPitch = 10;     // placed by eye
+    static constexpr int kLogoBottom = 104;  // Demo 2.1 single-frame logo / TitleLogo.png; placed by eye
+    static constexpr int kPanelTop = 114;    // placed by eye
+    static constexpr int kRowPitch = 11;     // placed by eye
+    static constexpr int kPanelW = 176;      // placed by eye
     static constexpr int kPressStartY = 156; // placed by eye
+    // Animation lengths in 60 Hz frames (ours).
+    static constexpr int kLogoDropFrames = 28, kLogoBounceFrames = 14;
+    static constexpr int kLeaveFrames = 14;  // PRESS ANY KEY flicker + flash after a press
+    static constexpr int kMenuSlideFrames = 16;
+    static constexpr int kShinePeriod = 360, kShineFrames = 48;
 
     TitleScreen();
     ~TitleScreen();
@@ -69,32 +82,47 @@ public:
     // Loads the logo from <logoDir>/Etc.sprite + Etc.png (e.g. a v5.22 / v7.8 Resources/Sprite
     // for the "Mario Multiverse" logo); with an empty logoDir it uses spriteDir. The logo gets its
     // own texture, so a different build's Etc.png never clashes with the game's in TextureCache.
-    // Without a logo draw() shows a text title.
+    // Also loads Hud.sprite from spriteDir for the cursor. Without a logo draw() shows a text title.
     void load(const std::string& spriteDir, const std::string& logoDir = "");
     // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred
     // with its bottom at kLogoBottom, in place of the Etc sheet. False if the file does not exist.
     bool loadImageLogo(const std::string& pngPath);
-    // True when the loaded logo is the three-part release layout.
+    // True when the loaded logo is the three-part release logo.
     bool releaseLogo() const;
+    // Footer text, e.g. "Revival build 214 (1212af9)".
+    void setVersion(std::string v) { version_ = std::move(v); }
 
-    // Back to the "PRESS ANY KEY" page (game start, after a game over).
+    // Back to the "PRESS ANY KEY" page (game start, after a game over); replays the logo drop.
     void reset();
-    // Back to the menu without the press-start page (returning from a sub-screen).
+    // Back to the menu without the press-start page (returning from a sub-screen); no animation.
     void showMenu();
     bool pressStart() const { return pressStart_; }
     void setEnabled(Item item, bool on);
     Action update(const UiInput& in);
+    // Logo, press-start / menu: in the 416x240 menu area.
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    // Version and credits along the bottom of the whole UI canvas (w x h UI units), and the
+    // press flash over it.
+    void drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) const;
 
+    // One-line help for a menu item (ours).
+    static const char* hint(int item);
+    // Logo offset from its resting place this frame (drop, bounce, bob). Public for tests.
+    int logoOffsetY() const;
     const UiMenu& menu() const { return menu_; }
     UiMenu& menu() { return menu_; }
 
 private:
+    void relayout();
+    UiRect panelRect() const;
     UiMenu menu_;
     bool pressStart_ = true;
-    int blink_ = 0;
-    SpriteSheet etc_;
-    std::string logoPng_;
+    int frame_ = 0;                  // frames since reset()
+    int leave_ = kLeaveFrames;       // frames since the press-start page was left
+    int slide_ = kMenuSlideFrames;   // frames since the menu started sliding in
+    double focusY_ = -1;             // focus bar y, eased toward the focused row
+    SpriteSheet etc_, hud_;
+    std::string logoPng_, version_;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     BitmapFont fixed_ = BitmapFont::fixedGrid();

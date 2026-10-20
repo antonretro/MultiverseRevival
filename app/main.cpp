@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,6 +30,10 @@
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 #include "game/ui/Hud.h"
+#include "game/ui/SceneTransition.h"
+#ifdef MVR_HAVE_BUILD_H
+#include "mvr_build.h"  // MVR_BUILD, written by CMake from git
+#endif
 
 int main(int argc, char** argv) {
     std::vector<std::string> dataDirs;
@@ -151,6 +156,11 @@ int main(int argc, char** argv) {
         title->loadImageLogo((fs::path(base) / "TitleLogo.png").string());
         SDL_free(base);
     }
+#ifdef MVR_BUILD
+    title->setVersion("Revival build " MVR_BUILD);
+#else
+    title->setVersion("Revival dev build");
+#endif
     // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
     std::string saveDir = "MyLevels";
     if (char* base = SDL_GetBasePath()) { saveDir = (fs::path(base) / "MyLevels").string(); SDL_free(base); }
@@ -196,26 +206,82 @@ int main(int argc, char** argv) {
     enum class Screen { Title, StageSelect, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
-    viewer.setPlaying(false);  // the title shows the first level behind the menu (the original runs a "Title" stage)
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
-    if (startInEditor) { editor->open(); screen = Screen::Editor; }
     bool quit = false;
+
+    // Screen transitions (game/ui/SceneTransition.h). A fade out / circle close blocks the screen's update, like
+    // the original; `afterFx` runs once the screen is covered.
+    using Fx = mvr::SceneTransition::Kind;
+    mvr::SceneTransition fx;
+    std::function<void()> afterFx;
+    auto transition = [&](Fx kind, int frames, std::function<void()> then) {
+        fx.start(kind, frames);
+        afterFx = std::move(then);
+    };
+
+    // Attract stage behind the title. The original loads a stage named "Title" (GameStateTitle Init); none ships
+    // in Demo 2.1, v5.22 or v7.8, so the title shows the first level and scrolls the camera slowly to the right,
+    // fading to black and back to the start at the end (ours: speed, loop, fade). The fade covers only the world.
+    constexpr double kAttractSpeed = 0.5;  // px per frame; ours
+    constexpr size_t kAttractLevel = 0;
+    mvr::SceneTransition attractFx;
+    double attractX = 0;
+    size_t lastPlayed = 0;  // stage select opens on the last stage played
+    auto openAttract = [&] {
+        viewer.openLevel(kAttractLevel);
+        viewer.setPlaying(false);
+        viewer.releaseInput();
+        attractX = 0;
+        viewer.setCamera(0, viewer.cameraY());
+        // No outline boxes for objects without art behind the title (the editor sets its own drawer on open).
+        viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
+    };
+    auto tickAttract = [&] {
+        attractFx.tick();
+        if (attractFx.kind() == Fx::FadeOut) {
+            if (attractFx.finished()) {
+                attractX = 0;
+                viewer.setCamera(0, viewer.cameraY());
+                attractFx.start(Fx::FadeIn, 40);
+            }
+            return;
+        }
+        viewer.tick();
+        const double maxX = std::max(0, viewer.level().widthTiles * 16 - mvr::Window::kVirtualWidth);
+        attractX = std::min(attractX + kAttractSpeed, maxX);
+        viewer.setCamera(attractX, viewer.cameraY());
+        if (attractX >= maxX && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
+    };
+    openAttract();
+    if (startInEditor) { editor->open(); screen = Screen::Editor; }
+    else transition(Fx::FadeIn, 40, nullptr);  // ours: the title fades in from black
+
     auto showIntro = [&] {
         intro.open(viewer.worldName(), viewer.lives());
         screen = config.skipStageIntro ? Screen::Play : Screen::Intro;
+        // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
+        if (screen == Screen::Intro) fx.start(Fx::FadeIn, 40);
+        else fx.clear();
     };
     auto startLevel = [&](size_t index) {
+        lastPlayed = index;
+        viewer.setPlaceholderDrawer(nullptr);
         viewer.openLevel(index);
         viewer.setPlaying(true);
         viewer.releaseInput();
+        attractFx.clear();
         showIntro();
     };
+    // Title -> StageIntro: circle closing on the screen centre, 30 frames (FUN_004E46F0, confirmed).
+    auto startFromTitle = [&](size_t index) {
+        transition(Fx::CircleClose, 30, [&, index] { viewer.newGame(); startLevel(index); });
+    };
     auto toTitle = [&](bool pressStart) {
-        viewer.openLevel(viewer.currentLevel());
-        viewer.setPlaying(false);
+        openAttract();
         if (pressStart) title->reset();
         else title->showMenu();
         screen = Screen::Title;
+        fx.start(Fx::FadeIn, 40);  // ours
     };
     auto openOptions = [&](Screen from) {
         options.config = config;
@@ -282,15 +348,26 @@ int main(int argc, char** argv) {
             const mvr::UiInput in = ui;
             const Screen ticked = screen;  // the screen that gets this frame's update (its sound cue is read below)
             ui = {};
+            if (fx.blocksInput() && fx.finished()) {  // covered: switch screens (no fade in follows unless asked)
+                auto then = std::move(afterFx);
+                afterFx = nullptr;
+                fx.clear();
+                if (then) then();
+            }
+            fx.tick();
+            if (fx.blocksInput()) return;
+            const bool overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Credits ||
+                                   ((screen == Screen::Options || screen == Screen::Controls) && optionsReturn == Screen::Title);
+            if (overTitle) tickAttract();
             switch (screen) {
                 case Screen::Title:
                     switch (title->update(in)) {
-                        case mvr::TitleScreen::Action::NewGame: viewer.newGame(); startLevel(0); break;
+                        case mvr::TitleScreen::Action::NewGame: startFromTitle(0); break;
                         case mvr::TitleScreen::Action::StageSelect: {
                             std::vector<std::string> labels;
                             for (size_t i = 0; i < viewer.levelCount(); ++i)
                                 labels.push_back(std::to_string(i + 1) + ". " + viewer.levelLabel(i));
-                            stageSelect.open(std::move(labels), static_cast<int>(viewer.currentLevel()));
+                            stageSelect.open(std::move(labels), static_cast<int>(lastPlayed));
                             screen = Screen::StageSelect;
                             break;
                         }
@@ -304,8 +381,7 @@ int main(int argc, char** argv) {
                 case Screen::StageSelect:
                     switch (stageSelect.update(in)) {
                         case mvr::StageSelectScreen::Action::Play:
-                            viewer.newGame();
-                            startLevel(static_cast<size_t>(stageSelect.selected()));
+                            startFromTitle(static_cast<size_t>(stageSelect.selected()));
                             break;
                         case mvr::StageSelectScreen::Action::Back: title->showMenu(); screen = Screen::Title; break;
                         default: break;
@@ -350,12 +426,16 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Intro:
-                    if (intro.update(in) == mvr::StageIntroCard::Action::Done) screen = Screen::Play;
+                    // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
+                    if (intro.update(in) == mvr::StageIntroCard::Action::Done)
+                        transition(Fx::FadeOut, mvr::StageIntroCard::kTransitionFrames, [&] { screen = Screen::Play; });
                     break;
                 case Screen::Play:
                     viewer.tick();
                     switch (viewer.takeEvent()) {
-                        case mvr::LevelViewer::Event::Died: viewer.continueAfterDeath(); showIntro(); break;
+                        case mvr::LevelViewer::Event::Died:  // GameStateDie: 20-frame fade out (confirmed)
+                            transition(Fx::FadeOut, 20, [&] { viewer.continueAfterDeath(); showIntro(); });
+                            break;
                         case mvr::LevelViewer::Event::TimeUp:
                             result.open(mvr::ResultBanner::Kind::TimeUp);
                             screen = Screen::Result;
@@ -383,6 +463,8 @@ int main(int argc, char** argv) {
                 case Screen::Editor:
                     if (editor->tick() == mvr::Editor::Action::Exit) {
                         viewer.setPlaying(false);
+                        attractX = viewer.cameraX();  // the attract scroll carries on from where the editor was
+                        viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
                         title->showMenu();
                         screen = Screen::Title;
                     }
@@ -396,7 +478,9 @@ int main(int argc, char** argv) {
                             break;
                         case mvr::PauseMenu::Action::GiveUp: viewer.giveUpLife(); screen = Screen::Play; break;
                         case mvr::PauseMenu::Action::SoundSettings: openOptions(Screen::Pause); break;
-                        case mvr::PauseMenu::Action::GoToTitle: toTitle(false); break;
+                        case mvr::PauseMenu::Action::GoToTitle:
+                            transition(Fx::FadeOut, 30, [&] { toTitle(false); });  // ours
+                            break;
                         default: break;
                     }
                     break;
@@ -427,7 +511,7 @@ int main(int argc, char** argv) {
             // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
             // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
             const bool inOptions = screen == Screen::Options || screen == Screen::Controls;
-            if (screen == Screen::Title || (inOptions && optionsReturn == Screen::Title)) audio.playBGM("Title");
+            if (screen == Screen::Title || (inOptions && optionsReturn == Screen::Title)) audio.playBGM(mvr::TitleScreen::kBgm);
             else if (screen == Screen::StageSelect) audio.playBGM("StageList");
             else if (screen == Screen::Credits) audio.playBGM("CreditsMenu");
             else if (screen == Screen::Intro) audio.stopBGM();
@@ -447,6 +531,9 @@ int main(int argc, char** argv) {
                 case Screen::Editor: editor->renderWorld(alpha); break;
                 default: viewer.render(alpha); break;
             }
+            if (screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Credits ||
+                screen == Screen::Options || screen == Screen::Controls)
+                attractFx.draw(r, mvr::Window::kVirtualWidth, mvr::Window::kVirtualHeight);  // attract loop fade (world only)
             window.endWorld();
 
             window.beginUi();
@@ -457,7 +544,10 @@ int main(int argc, char** argv) {
                 window.endMenuArea();
             };
             switch (screen) {
-                case Screen::Title: menuArea([&] { title->draw(r, skin); }); break;
+                case Screen::Title:
+                    menuArea([&] { title->draw(r, skin); });
+                    title->drawFooter(r, skin, uw, uh);
+                    break;
                 case Screen::StageSelect: skin.dim(r, uw, uh); menuArea([&] { stageSelect.draw(r, skin); }); break;
                 case Screen::Credits: skin.dim(r, uw, uh); menuArea([&] { credits.draw(r, skin); }); break;
                 case Screen::Options:
@@ -478,6 +568,7 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
             }
+            fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
             window.endUi();
             window.present();
         },
