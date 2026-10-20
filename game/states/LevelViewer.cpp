@@ -39,6 +39,12 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::string dataDir)
         SDL_Log("MarioFire.sprite not loaded: %s", ex.what());
     }
 
+    try {
+        hud_ = Hud::load((fs::path(dataDir_) / "Resources" / "Sprite").string());
+        hudLoaded_ = true;
+    } catch (const std::exception& ex) {
+        SDL_Log("Hud.sprite not loaded: %s", ex.what());
+    }
     if (levelFiles_.empty()) error_ = "No levels found in " + mapDir.string();
     else openLevel(0);
 }
@@ -151,6 +157,8 @@ void LevelViewer::respawn() {
     }
     keepPower_ = false;
     goal_ = Goal::None;
+    timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
+    timeTicks_ = 0;
     goalTicks_ = 0;
     flagDrop_ = 0;
     fireballs_.clear();
@@ -216,7 +224,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
             case 2100: kind = player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom; break;  // progressive
             default: kind = Item::Kind::Mushroom; break;  // power-ups not rebuilt yet
         }
-        if (kind == Item::Kind::Coin) ++coins_;
+        if (kind == Item::Kind::Coin) { ++coins_; score_ += 200; if (coins_ >= 100) { coins_ -= 100; ++lives_; } }
         items_.emplace_back(kind, tx, ty);
     };
 
@@ -269,6 +277,7 @@ void LevelViewer::updateItems() {
         it.collect();
         switch (it.kind()) {
             case Item::Kind::Mushroom:
+                score_ += 1000;
             case Item::Kind::FireFlower:
                 player_.setBig(true);
                 fire_ = true;
@@ -334,7 +343,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
-                if (!e.fireproof()) e.knockAway(f.x());
+                if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; }
                 f.pop();
                 break;
             }
@@ -353,6 +362,12 @@ void LevelViewer::hurtPlayer() {
     }
     dyingTicks_ = 1;
     deathVy_ = -4.0f;
+    loseLife();
+}
+
+// Lives: start with 3 (temporary); at 0 the counter restarts until a game-over screen exists. Status: inferred.
+void LevelViewer::loseLife() {
+    if (--lives_ < 0) { lives_ = 3; coins_ = 0; score_ = 0; }
 }
 
 void LevelViewer::buildStructures() {
@@ -634,6 +649,7 @@ void LevelViewer::updateEnemies() {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y())
                 e.knockAway(s.x());
+                score_ += 200;
         }
     }
 
@@ -646,7 +662,7 @@ void LevelViewer::updateEnemies() {
         if (!overlapX || !overlapY) continue;
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
         if (fromAbove) {
-            if (e.stomp(px)) player_.bounce(input_.jump);
+            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; }
             else if (e.harmful()) { hurtPlayer(); if (dyingTicks_ > 0) return; }  // Spiny, Piranha: can't be stomped
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
@@ -736,18 +752,16 @@ void LevelViewer::tick() {
             goalTicks_ = 0;
             return;
         }
-        if (player_.y() > level_.heightTiles * T + 48) respawn();  // fell into a pit
+        if (player_.y() > level_.heightTiles * T + 48) { loseLife(); respawn(); }  // fell into a pit
         animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
-        const int coinsBefore = coins_, livesBefore = lives_;
+        if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
+            timeTicks_ = 0;
+            if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); fire_ = false; hurtPlayer(); return; }
+        }
         updateItems();
         updateFireballs(input_.run && !prevRun_);
         prevRun_ = input_.run;
-        if (coins_ != coinsBefore || lives_ != livesBefore || tick_ == 1) {
-            // Temporary HUD until the original HUD (Hud.sprite) is rebuilt.
-            std::string title = "Multiverse Revival — coins " + std::to_string(coins_) + "  lives " + std::to_string(lives_) + "  — " + status();
-            SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
-        }
         if (invincibleTicks_ > 0) --invincibleTicks_;
         updateEnemies();
         followCamera();
@@ -826,6 +840,18 @@ void LevelViewer::render(double alpha) {
     drawEnemies(cx, cy, false);
     drawItems(cx, cy);
     if (playing_) drawPlayer(cx, cy, alpha);
+    if (playing_ && hudLoaded_) {
+        HudValues hv;
+        hv.lives = lives_;
+        hv.coins = coins_;
+        hv.score = score_;
+        hv.time = timeLeft_;
+        hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
+        hv.worldName = fs::path(levelFiles_[current_]).stem().string();
+        hud_.draw(renderer_, *textures_, hv, static_cast<int>(tick_));
+        if (goal_ == Goal::Walk || goal_ == Goal::Done) hud_.drawBanner(renderer_, *textures_, Hud::Banner::StageClear);
+        else if (dyingTicks_ > 0 && timeLeft_ <= 0) hud_.drawBanner(renderer_, *textures_, Hud::Banner::TimeUp);
+    }
 }
 
 }  // namespace mvr

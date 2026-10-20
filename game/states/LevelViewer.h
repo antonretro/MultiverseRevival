@@ -10,6 +10,7 @@
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
 #include "game/player/Player.h"
+#include "game/ui/Hud.h"
 
 struct SDL_Renderer;
 union SDL_Event;
@@ -98,6 +99,7 @@ private:
     float deathVy_ = 0;
     int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes
     void hurtPlayer();
+    void loseLife();
 
     // Blocks and items. Level "Item" entries sit inside blocks: Index = ty * width + tx.
     std::unordered_map<int, int> blockContents_;  // tile index -> item type (2001 coin, 2002 mushroom, …)
@@ -108,6 +110,11 @@ private:
     struct Debris { float x, y, vx, vy; };
     std::vector<Debris> debris_;
     int coins_ = 0, lives_ = 3;
+    // HUD (game/ui/Hud, original Hud.sprite). Score values and the timer rate are classic SMB rules (inferred):
+    // stomp 100, coin 200, power-up 1000, enemy knocked out 200; time counts down once per second (60 ticks).
+    Hud hud_;
+    bool hudLoaded_ = false;
+    int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();
     void setTile(int tx, int ty, uint16_t id);
     void hitBlock(int tx, int ty);

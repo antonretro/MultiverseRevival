@@ -55,7 +55,9 @@ window.MVR = {
     { area: "Rebuild", name: "Blocks: ? / brick / hidden, bump, break (big), coins, multi-coin bricks", status: "done" },
     { area: "Rebuild", name: "Items + Fire Mario: Mushroom, 1-UP, Star, Fire Flower, fireballs (star power todo)", status: "partial" },
     { area: "Rebuild", name: "Big Mario: grow, shrink + blink when hit", status: "done" },
-    { area: "Rebuild", name: "Game states (title, play, pause…)", status: "todo" },
+    { area: "Rebuild", name: "HUD in game (original Hud.sprite): lives, coins, score, timer, P-meter, banners", status: "done" },
+    { area: "Rebuild", name: "UI kit: original font, panels, buttons (merged from ui-kit session)", status: "done" },
+    { area: "Rebuild", name: "Game states (title, play, pause…)", status: "partial" },
     { area: "Rebuild", name: "Audio",                            status: "todo" },
     { area: "Rebuild", name: "Input (keyboard done; gamepad, touch)", status: "partial" },
     { area: "Rebuild", name: "In-app level editor",              status: "todo" },
@@ -87,6 +89,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "The original HUD is in the game",
+      text: "UI kit merged from the parallel session: the game's own font, HUD sprite sheet and menu panels. In play: lives, coins (100 = 1-UP), score (stomp 100, coin 200, power-up 1000), a per-second timer from the level's Time, P-meter, and STAGE CLEAR / TIME UP banners." },
     { date: "2026-10-20", title: "Levels flow: pipes, flagpole, next stage",
       text: "Pipes with a StageName lead to their room (1-1 -> Bonus1) and PipeType-1 pipes bring you back out at the PipeExit (tile 163 in 1-1). Sideways pipes and pipe bodies drawn and solid. Flagpole with ball and flag; touching it slides Mario down, walks him to the goal and loads NextStageName with power-ups kept. Checkpoints set the respawn point." },
     { date: "2026-10-20", title: "Fire Mario and four more enemies",
