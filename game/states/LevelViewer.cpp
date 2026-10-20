@@ -650,6 +650,10 @@ void LevelViewer::loadPlayerSprites() {
     marioFire_ = load("MarioFire");
 }
 
+std::string LevelViewer::worldName() const {
+    return levelFiles_.empty() ? std::string() : fs::path(levelFiles_[current_]).stem().string();
+}
+
 void LevelViewer::handleEvent(const SDL_Event& e) {
     if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) return;
     const bool down = e.type == SDL_KEYDOWN;
@@ -897,7 +901,7 @@ void LevelViewer::render(double alpha) {
         hv.score = score_;
         hv.time = timeLeft_;
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
-        hv.worldName = fs::path(levelFiles_[current_]).stem().string();
+        hv.worldName = worldName();
         hud_.draw(renderer_, *hudTextures_, hv, static_cast<int>(tick_));
         if (goal_ == Goal::Walk || goal_ == Goal::Done) hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::StageClear);
         else if (dyingTicks_ > 0 && timeLeft_ <= 0) hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::TimeUp);

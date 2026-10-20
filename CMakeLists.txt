@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.20)
 project(MultiverseRevival VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -69,6 +69,7 @@ add_library(mvr_game STATIC
     game/physics/TileCollision.cpp
     game/player/Player.cpp
     game/states/LevelViewer.cpp
+    game/states/MenuScreens.cpp
     game/ui/Hud.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
@@ -107,4 +108,15 @@ add_executable(mvr_ui_preview tests/ui_preview.cpp)
 target_link_libraries(mvr_ui_preview PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_ui_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_executable(mvr_menu_tests tests/menu_test.cpp)
+target_link_libraries(mvr_menu_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_menu_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Renders each menu screen to a BMP for eyeballing (needs the original Resources/Sprite).
+add_executable(mvr_menu_preview tests/menu_preview.cpp)
+target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_menu_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

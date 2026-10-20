@@ -34,6 +34,13 @@ public:
     std::string status() const;
 
     size_t levelCount() const { return levelFiles_.size(); }
+    size_t currentLevel() const { return current_; }
+    int lives() const { return lives_; }
+    std::string worldName() const;  // shown on the stage intro card and in the HUD
+    // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
+    void setPlaying(bool on) { playing_ = on; }
+    // Drop held keys (opening a menu mid-run must not leave Mario walking).
+    void releaseInput() { input_ = {}; scrollX_ = scrollY_ = 0; }
     void openLevel(size_t index);
     // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
     void panCamera(double dx);
