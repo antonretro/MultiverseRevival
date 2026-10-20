@@ -82,10 +82,39 @@ The HP system (6.2) and speech points (6.1) are in. The demo keeps LoseHP and th
 
 ### Online layer (documented only; nothing was contacted)
 
-- **No URL or host name is stored in plain text.** 2019 has the Firebase, glitch.me and rhasya.iptime.org URLs in clear. 7.8 has none.
-  `FUN_004ec1b0` calls `InternetConnectW` with a host and port read from object fields (+0x54, +0x68), so the host is set at runtime. The
-  new `NaEncryptedString` class probably hides it. [C for no plain host; I for where it comes from]
-- Transport: WinINet (`HttpOpenRequestW` / `HttpSendRequestW`, flag 0x4000000 = no cache). libcurl remains for other uses. [C]
+- **Server address (recovered offline, never contacted):** `http://neoarc.synology.me:50000/rpc?type=e2x` [C]
+  - No URL is stored in plain text. 2019 had its Firebase, glitch.me and rhasya.iptime.org URLs in clear.
+  - 7.8 builds the URL from a scrambled stack blob `{uint32 len; bytes}` in FUN_0058eb30. FUN_005906e0 decodes it:
+    `buf[i] ^= (char)i + 0x77`. FUN_00590740 is the same for wide strings. This is the Demo's `buf[i] ^= i + KEY` trick split into
+    two functions, with key 0x77. [C]
+  - FUN_0058ee70 stores the decoded URL in the global `NaEncryptedString` DAT_0091dca0 (re-encrypted in memory). [C]
+    The RPC sender FUN_00595290 reads it back (`vfunction24`) and posts through **libcurl**: FUN_004e9850 → `CURLOPT_URL` in FUN_004ea530. [C]
+  - So the host is a **Synology NAS on dynamic DNS** under the developer's name, port 50000, with one `/rpc` endpoint. `type=e2x` probably names
+    an encrypted exchange (compare `ServerRpc::SendEncryptedData`) [I].
+  - Second service on **port 50001** (wide blobs, decoded the same way) [C]:
+    - `http://neoarc.synology.me:50001/reportStage` (FUN_005c5870, used by FUN_005c9d90)
+    - `http://neoarc.synology.me:50001/upload/showcase` (FUN_0062b350, used by FUN_0062e230). In 2019 this was the glitch.me bot.
+  - `.glitch.me` (wide blob, FUN_0058eca0): when a reply contains glitch.com's `<span id="message">Waking up</span>` page, FUN_00595bf2
+    retries. So the base URL can also point at a glitch.me project, probably handed out by `getUpdateBaseUrl` / `checkUpdate` [I].
+  - **RPC method names** (one hidden blob each; the ServerRpc function that uses it in brackets) [C]:
+    `login` (Login 00593de0), `registerUser`, `registerDevice`, `requestDeviceActivationCode`, `changeUserName`, `checkUpdate`,
+    `getUpdateBaseUrl`, `getUserList`, `getUserDetail`, `updateUserCountry`, `updateUserAvatar`, `getSingleStageList`,
+    `getSingleStageDetail`, `getSingleStageData`, `getLastSingleStageId`, `updateSingleStageDetail`, `deleteSingleStage`,
+    `reportCheater`, `getShopItemList`, `buyShopItem`, `startChallengeMode`, `updateChallengeModeProgress`,
+    `getChallengeModeLeaderBoard`. Plain-text ones: `loginGame`, `loginMapEditor`. [C]
+    The other ServerRpc names (Ping, LikeStage, RateStage, DiedStage, …) probably reuse these with parameters, or the method strings
+    are built elsewhere [I].
+  - The `NaHttp` path (WinINet; FUN_004ec1b0 → `InternetConnectW`) is the **updater's** downloader. FUN_004ebe90 splits its URL: it strips
+    `http://` / `https://`, puts the host at +0x54 and the port (80 or 443) at +0x68. It is not the RPC transport. [C]
+  - Decoder: `recovery/tools/blob_strings.py <decomp> [<exe>]`. It reads only the decomp and the exe, and needs the exe to re-read two
+    builders Ghidra folded (`registerDevice`, `changeUserName`). Output: `recovery/reports/v78/blob_strings.txt` (27 strings).
+- **Demo 2.1's "stage-server globals" are not hosts.** 0x00cb5d30 and 0x00cb5f40 are two of **24 JSON key names** (`std::string`, stride
+  0x18, 0x00cb5d30–0x00cb5f58). They are built by tiny static initializers (`push len; push str; mov ecx, global; call assign`) that Ghidra
+  did not turn into functions. [C]
+  - In order: `command`, `discordId`, `name`, `from`, `email`, `pw`, `signData`, `reason`, `targetDiscordId`, `oldDiscordId`, `uid`, `uidList`,
+    `avatar`, `country`, `token`, `createdAt`, `acceptedAt`, `transferedAt`, `error`, `code`, `url`, `permission`, `count`, `what`.
+  - So `GetDemoStageList` sends `{"command": …, "count": …}`. The demo has **no 0x77 blobs** (blob_strings finds 0). Its server address is
+    still unresolved by this method [C].
 - 36 RPC names, `ServerRpc::*` [C]: Ping, CheckUpdate, DownloadUpdateFiles(V2), IsAllowedProgram, Login, **LoginWithWINE**,
   RegisterUser, AssignUserUID, AssignNewUserUID, RegisterDevice, RequestDeviceActivationCode, RequestAccountConfirmCode,
   AddDiscordId, GetUserList, GetUserDetail, UpdateUserProperty, SendEncryptedData, Get/Download/Upload/Update/DeleteOnlineSingleStage,
@@ -226,5 +255,5 @@ is listed as a contributor. [C]
 ## Tools added
 
 `recovery/tools/build_compare.py` (RTTI, imports, strings across exes), `content_diff.py` (Resources trees), `sprite_diff.py`
-(sprite / ThemeSettings changes, reads the 2019 text table), `level_keys.py` (level JSON keys and type ids, reads encrypted maps),
+(sprite / ThemeSettings changes, reads the 2019 text table), `level_keys.py` (level JSON keys and type ids, reads encrypted maps), `blob_strings.py` (hidden 0x77-XOR strings: server URL, RPC names),
 and `factory_map.py --blocks` (inlined ctors, gated items).
