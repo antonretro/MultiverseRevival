@@ -1,6 +1,7 @@
 #include "game/states/MenuScreens.h"
 #include <algorithm>
 #include <SDL.h>
+#include <SDL_image.h>
 #include "engine/render/TextureCache.h"
 #include "game/ui/Hud.h"
 
@@ -53,7 +54,21 @@ TitleScreen::TitleScreen() {
     menu_.layout(kW / 2 - kMenuW / 2, kMenuTop, kMenuW, 12, 8);
 }
 
-void TitleScreen::load(const std::string& spriteDir) { etc_ = tryLoad(spriteDir, "Etc"); }
+TitleScreen::~TitleScreen() {
+    if (logoTex_) SDL_DestroyTexture(logoTex_);
+}
+
+void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir) {
+    const std::string& dir = logoDir.empty() ? spriteDir : logoDir;
+    etc_ = tryLoad(dir, "Etc");
+    logoPng_ = dir + "/" + (etc_.image.empty() ? std::string("Etc") : etc_.image) + ".png";
+    if (logoTex_) SDL_DestroyTexture(logoTex_);
+    logoTex_ = nullptr;
+}
+
+bool TitleScreen::releaseLogo() const {
+    return etc_.frames.size() >= 3 && etc_.frames[0].oy == 0 && etc_.frames[1].oy == 0;
+}
 
 void TitleScreen::setEditorEnabled(bool on) {
     menu_.items[kEditor].enabled = on;
@@ -83,8 +98,19 @@ TitleScreen::Action TitleScreen::update(const UiInput& in) {
 }
 
 void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    if (!etc_.frames.empty()) {
-        drawSprite(r, skin.textures(), etc_, 0, kW / 2, kLogoBottom);
+    if (!logoTex_ && !etc_.frames.empty()) logoTex_ = IMG_LoadTexture(r, logoPng_.c_str());
+    if (logoTex_) {
+        auto blit = [&](int i, int x, int y) {
+            const SpriteFrame& f = etc_.frames[i];
+            SDL_Rect src{f.x, f.y, f.w, f.h};
+            SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
+            SDL_RenderCopy(r, logoTex_, &src, &dst);
+        };
+        if (releaseLogo()) {
+            for (int i = 0; i < 3; ++i) blit(i, kW / 2, kLogoY[i]);  // GameStateTitle::vfunction5
+        } else {
+            blit(0, kW / 2, kLogoBottom);
+        }
     } else {
         skin.text(r, "MARIO MULTIVERSE", kW / 2, kLogoBottom - 24, UiColor::Text, BitmapFont::Align::Center);
     }

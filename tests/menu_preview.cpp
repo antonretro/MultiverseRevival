@@ -1,5 +1,5 @@
 // Renders each menu screen once to <out>/menu_<name>.bmp at 416x240, for checking the look.
-// Run: build/mvr_menu_preview <path/to/Resources/Sprite> <out folder>
+// Run: build/mvr_menu_preview <path/to/Resources/Sprite> <out folder> [logo Resources/Sprite]
 // The output contains original art: keep it out of git.
 #include <SDL.h>
 #include <SDL_image.h>
@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
         std::printf("usage: mvr_menu_preview <Resources/Sprite> <out folder>\n");
         return 2;
     }
-    const std::string spriteDir = argv[1], out = argv[2];
+    const std::string spriteDir = argv[1], out = argv[2], logoDir = argc > 3 ? argv[3] : "";
     constexpr int W = Hud::kScreenW, H = Hud::kScreenH;
     SDL_Init(SDL_INIT_VIDEO);
     IMG_Init(IMG_INIT_PNG);
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
         const UiInput down{false, true};
 
         TitleScreen title;
-        title.load(spriteDir);
+        title.load(spriteDir, logoDir);
         title.update(down);
         shot("title", [&] { backdrop(); title.draw(r, skin); });
 

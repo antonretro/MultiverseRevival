@@ -248,7 +248,8 @@ switches state.
 |---|---|---|
 | Logo | sprite "Etc" (string @ 0x007A3F50), frames 0, 1, 2 at (W/2, 24), (W/2, 66), (W/2, 99), `vfunction5` @ 0x004E5040 | confirmed (2019) |
 | Logo in Demo 2.1 | Etc.sprite frame 0 is the whole "Mario Singleverse / Super Fanmade Mario Bros." logo, 205x85, anchor (102,85) = bottom-centre | confirmed from the sheet |
-| Logo position (remake) | bottom-centre at (W/2, 104) | placed by eye |
+| Logo in release builds | v0.1.0, v5.22 and v7.8 (identical sheets): Etc frames 0–2 = "MARIO" / "Multiverse" / "Super Fanmade Mario Bros.", anchored top-centre. v0.1.1 has a "New MARIO Multiverse" variant in the same slots. All four sheets also hold unused big "MARIO MULTIVERSE" art with no frames | confirmed from the sheets |
+| Logo (remake) | `TitleScreen::load(spriteDir, logoDir)`: the release logo (e.g. `recovery/data/v5.22/Resources/Sprite`) is drawn at y = 24 / 66 / 99, as in the 2019 code. The Demo 2.1 Singleverse frame falls back to bottom-centre (W/2, 104) | release layout confirmed; Demo 2.1 placement placed by eye |
 | Credit line | `"Made by neoarc. Original Game by %c1985 NINTENDO."`, %c = 9 (the © glyph in Font.png), fixed font at (16, H−20) (x = float 16.0 @ 0x0079027C) | confirmed |
 | Background | `Init` loads a stage named "Title" and plays BGM "Title"; the menu draws over it | inferred (string args) |
 | Menu | `.ui` "Title Menu"; ids seen in `vfunction4` @ 0x004E4A80: 0x4C6 → Credits, 0x4C8 → `PostQuitMessage` (Quit), 2 → circle transition, 0x74/0x75/0x13 paths → StageIntro, 0xE → WorldStage | ids confirmed, labels unknown |

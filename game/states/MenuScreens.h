@@ -5,6 +5,7 @@
 #include "engine/ui/UiKit.h"
 
 struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace mvr {
 
@@ -37,8 +38,13 @@ protected:
 // Title screen + main menu.
 // Original (2019 build): GameStateTitle draws the logo from the "Etc" sprite at x = W/2
 // (vfunction5 @ 0x004E5040) and the credit line in the fixed font at (16, H-20); the menu
-// itself is a .ui file ("Title Menu") that does not ship. Demo 2.1's Etc frame 0 is the whole
-// "Mario Singleverse" logo (205x85, anchor bottom-centre). Menu items and their position are
+// itself is a .ui file ("Title Menu") that does not ship. Two logo layouts exist:
+//   Release builds (v0.1.0 .. v7.8): Etc frames 0, 1, 2 = "MARIO" / "Multiverse" / "Super
+//     Fanmade Mario Bros.", anchored top-centre, drawn at y = 24, 66, 99. Confirmed (the 2019
+//     code and the v5.22 sheet agree).
+//   Demo 2.1: Etc frame 0 is the whole "Mario Singleverse" logo (205x85, anchor bottom-centre);
+//     its position here is placed by eye.
+// Menu items and their position are
 // ours (placed by eye); the background is the caller's (the original runs a stage named
 // "Title" behind it and plays BGM "Title").
 class TitleScreen : public MenuScreenBase {
@@ -46,12 +52,21 @@ public:
     enum class Action { None, Play, Editor, Options, Quit };
     enum Item { kPlay, kEditor, kOptions, kQuit };
 
-    static constexpr int kLogoBottom = 104;  // placed by eye (2019: 3 frames from y = 24)
+    static constexpr int kLogoY[3] = {24, 66, 99};  // release layout, confirmed
+    static constexpr int kLogoBottom = 104;  // Demo 2.1 single-frame logo; placed by eye
     static constexpr int kMenuTop = 124;     // placed by eye
 
     TitleScreen();
-    // Loads Etc.sprite for the logo. Without it (or before calling) draw() shows a text title.
-    void load(const std::string& spriteDir);
+    ~TitleScreen();
+    TitleScreen(const TitleScreen&) = delete;
+    TitleScreen& operator=(const TitleScreen&) = delete;
+    // Loads the logo from <logoDir>/Etc.sprite + Etc.png (e.g. a v5.22 / v7.8 Resources/Sprite
+    // for the "Mario Multiverse" logo); with an empty logoDir it uses spriteDir. The logo gets its
+    // own texture, so a different build's Etc.png never clashes with the game's in TextureCache.
+    // Without a logo draw() shows a text title.
+    void load(const std::string& spriteDir, const std::string& logoDir = "");
+    // True when the loaded logo is the three-part release layout.
+    bool releaseLogo() const;
 
     void setEditorEnabled(bool on);
     Action update(const UiInput& in);
@@ -63,6 +78,8 @@ public:
 private:
     UiMenu menu_;
     SpriteSheet etc_;
+    std::string logoPng_;
+    mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     BitmapFont fixed_ = BitmapFont::fixedGrid();
 };
 
