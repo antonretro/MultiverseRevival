@@ -97,6 +97,49 @@ The HP system (6.2) and speech points (6.1) are in. The demo keeps LoseHP and th
 - Offline message: "1. Server is offline / 2. Your PC can't reach the server / 3. Nintendo killed game server". A stage can be
   "protected by server due to good rating & people's likes". [C]
 
+### Enemy names reserved before their code (7.8 only)
+
+The editor name table at file offset 0x407fc4 ("None", then one name per id from 3001) already names **every id up to 3068**. [C]
+Many have no class in the 7.8 factory yet. They are planned enemies whose names came before the code:
+
+| id | Name in 7.8 | Built in 7.8? | Wiki version |
+|---|---|---|---|
+| 3031 | Charging Chuck | no | 7.24 Chargin' Chuck |
+| 3038 / 3040 | Bloober Baby / Anger | no (made by other objects at runtime [I]) | — |
+| 3047 | Bobomb (ignited) | no | — |
+| 3049 / 3050 | SpikeTop / SpikeTopGuide (Collision) | no (compiled out, also in the demo) | roadmap "Spike Top" |
+| 3051–3053 | AggressivePiranhaPlant, Cooligan, Red Bullet Bill | no | — |
+| 3055 | Sumo Bros. | no | — (the demo dropped this name) |
+| 3057–3063 | Spike, Spike Ball, **Pokey**, Goombrat, Angry Sun, Blue Koopa, Yellow Koopa | no | 7.29 Pokey |
+| 3065–3067 | Mecha Koopa, Fire Snake, Object Holder | no | — |
+| 3068 | **Custom Enemy** | no | 8.0 CustomEnemy |
+
+The ids line up with the factory: 3032 Bowser Jr, 3054 Ice Bros., 3056 Ball'N'Chain and 3064 Roto Disc all match. [C]
+The 2019 exe has none of these names. The demo keeps most of them. [C]
+The tile-name table has `Jump1-4` and **`Superjump1-4`** blocks next to Flip Block and On/Off. They exist only in 7.8, before the wiki's
+7.18 "super jump". [C for the names; I for what they are]
+
+### Dating the new classes (wiki version list in `docs/official_wiki_notes.md`)
+
+Everything below is in 7.8 and not in 5.22, so it was added in 5.23–7.8. The version is the wiki entry that fits. [I unless noted]
+
+| Wiki version | What 7.8 has for it |
+|---|---|
+| 6.0 new MapEditor UI | MFC ribbon editor, `ThemeDefinitionEditorDlg`, `ObjectListDlg`, `SelectBGMDlg` … |
+| 6.1 speech points | 6043 `SpeechPoint`, `GameStateSpeech`, `GameStateSelfSpeech` |
+| 6.2 HP system | 2040 `Heart`, 2041 `HeartContainer`, `GameStateLoseHP`, `HUDHPSectionHeight`, `MaxHealthPoint` |
+| 6.3 theme settings improvements | `Theme`, `BgLayer`, `BgObject`, `Bg*Define` (replace the 14 `Background*` classes), ThemeVersion 2 in 5 more styles |
+| 7.0 network rework | `NaHttp`, `NaUpdater`, `UpdaterV3`, the `ServerRpc::*` set, `User*` classes, `GameStateManageDevice`; the 2019 `Server*` classes are gone |
+| 7.1 PixelArtX | 6044 `PixelArtAnimation`, `PixelArtAttachable` |
+| 7.2 drawable liquid, lava sink | `BgLiquidBase`, `BgWater`, `BgLava`, `BgPoison`, `BgUnderWater`; level key `LiquidLayer`; `FallIntoLava` |
+| 7.3 shop & inventory | `ShopItemData`, `InventoryData`, `InboxData`, `UserItemBase` |
+| 7.4 avatar extended | `UserAvatarBaseData`, `UserAvatarSpriteData`, `UserAvatarCustomTextureData` |
+| 7.7 Challenge mode | the three `GameStateChallenge*` states, `ChallengeModeLeaderBoardData`, 7 Challenge BGM tracks |
+| **7.8 more display options** | `AspectRatio`, `BorderlessWindow`, `WindowPlacement(Config)`, `SpriteLoadMode`, `SkipStageIntro` [C]; the wiki roadmap's "aspect-ratio and borderless" items are done here |
+| not in the list | 3054 `IceBrothers`, 3056 `BallNChain`, 3064 `RotoDisc`, 3048 `Grinder` (V2), 6045 `Bumper` (V2), 6046 `Snow` + 5063 `EffectSnow`, 6050 `BgmArea`, 2042 `BoomerangFlower`, 2047–2049 Poison / Rotten Mushroom + 5065 `EffectPoisonSkull`, `CameraBoundary` (before 7.10 "camera"), `EventManager`, the `*Factory` classes, `Logger`, `InputConfig` / `JoypadConfig` (`GameConfig::MigrateConfigV1ToConfigV2`) |
+
+The wiki says Box2D was "tried, unused". 7.8 does use it, in one place: the online user list. The demo no longer has it. [C]
+
 ### HD rendering and the light overlay
 
 - The renderer backends match 2019: `RenderManager` → `DirectXManager`, `DirectXHDManager`, `OpenGLManager`. 7.8 adds
@@ -106,7 +149,15 @@ The HP system (6.2) and speech points (6.1) are in. The demo keeps LoseHP and th
   2019 already had the LightOverlay texture, but without this logged init. [C]
 - Config keys `LightEngineQuality`, `ObjectShadow`, `RenderEngine` (OpenGL / DirectX), `RenderEngineForMapEditor`, `ZoomFactor` and
   `SoftwareFrameSkip` were already in 2019. The new ones are the display options listed above. [C]
-- HD textures: `SpriteEditor.LoadHDTexture` / `loadHDTexture` (sprite-editor option, also in the demo). The package ships no HD texture files. [C]
+- **HD `@2x` textures** (wiki: `<texture>@2x` is drawn at 50%):
+  - 7.8 looks for `%ls\%ls@2x.png` and `\%s@2x.png` (FUN_005380e0). The demo does the same (FUN_005a4150). [C]
+  - The **2019 exe** looks for **`@2x.bmp`** instead (FUN_00472570). [C]
+  - 7.8 ships **373 `@2x.png` files**: NSMBWii 195, NSMBU 156, NSMBR 21, SMBLL 1. Most are background layers (`Layer*`, `FarBackground*`) plus some `Tile*` and `MapObject` sheets. That set is
+    **identical to the 2019 package's**. The 2019 data was clearly made in the 7.x era, and v5.22 could not use these PNGs. [C; the second part I]
+  - The demo has 1. [C]
+  - UpdaterV3 (FUN_006939b0) pairs 5 core sheets with an `@2x` twin: Font, Etc, StageWorld, WorldFlag and UserAvatar. None of these
+    `@2x` twins is in the package (the updater would have fetched them [I]). The update file filter skips `@2x` (`"!^Tile;.sprite;.workinfo_;@2x;.remove"`). [C]
+- `SpriteEditor.LoadHDTexture` / `loadHDTexture` is a sprite-editor option (also in the demo). [C]
 
 ### Map editor 7.8
 
