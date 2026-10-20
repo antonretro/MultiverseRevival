@@ -15,7 +15,7 @@ window.MVR = {
       shipsIn: "made by the 5.22/7.8 patcher (not run)", functions: null, classes: null, status: "todo",
       note: "Known from a bundled log. HD rendering, light overlay." },
     { version: "8.3.2.101", date: "2025-08-31", label: "Demo 2.1", compiler: "VS2022 (14.44)", project: "SFMB-Demo",
-      shipsIn: "SFMB-DEMO2.1", functions: null, classes: 1181, status: "partial",
+      shipsIn: "SFMB-DEMO2.1", functions: 36194, classes: 1181, status: "partial",
       note: "Newest engine. Online layer compiled out. Ghidra analysis in progress." },
   ],
 
@@ -24,10 +24,10 @@ window.MVR = {
     { area: "Recovery", name: "PE triage + toolchain",          status: "done",    doc: "../docs/phase1_toolchain.md" },
     { area: "Recovery", name: "Version comparison (2019 vs Demo 2.1)", status: "done", doc: "../docs/phase1b_demo2_comparison.md" },
     { area: "Recovery", name: "Ghidra: v5.22 functions + classes", status: "done",  doc: "../docs/subsystems_2019.md" },
-    { area: "Recovery", name: "Ghidra: v8.3 functions + classes", status: "partial" },
+    { area: "Recovery", name: "Ghidra: v8.3 functions + pseudocode (36,194; classes skipped)", status: "partial" },
     { area: "Recovery", name: "Online layer map (v5.22)",        status: "done",    doc: "../docs/network_2019.md" },
     { area: "Recovery", name: "PC/user data audit (v5.22)",      status: "done",    doc: "../docs/data_collection_2019.md" },
-    { area: "Recovery", name: "Online layer + hidden strings (v8.3)", status: "todo" },
+    { area: "Recovery", name: "Online layer + hidden strings (v8.3)", status: "partial", doc: "../docs/network_and_data_demo21.md" },
     { area: "Recovery", name: "Credits, versions, hidden content", status: "done",  doc: "../docs/credits_and_trivia.md" },
 
     { area: "Formats", name: "Levels .map (JSON, v0.9–v1.6)",    status: "done" },
