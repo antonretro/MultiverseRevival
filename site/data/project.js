@@ -19,6 +19,63 @@ window.MVR = {
       note: "Newest engine. Online layer compiled out. Functions + pseudocode exported; class recovery skipped (too slow)." },
   ],
 
+  // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
+  // Overall % = done items count fully, in-progress items half, weighted by size.
+  now: "Level editor: rebuilding it to match the original editor's layout, palette and tools",
+  next: ["Objects in the editor (enemies, items, pipes, events) with their settings", "More enemies and power-ups in play", "Style physics (SMB3 / SMW)"],
+  roadmap: [
+    { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
+      { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
+      { name: "Decompile Demo 2.1 (v8.3)", status: "done", size: 3 },
+      { name: "Every file format (levels, sprites, themes, encryption)", status: "done", size: 3 },
+      { name: "Original editor studied (palette, tools, properties, saving)", status: "done", size: 2 },
+      { name: "Hidden / unreachable content audit", status: "partial", size: 1 },
+      { name: "What the 5.22 -> 7.8 patcher changes", status: "partial", size: 1 },
+    ]},
+    { phase: "2. Core game", blurb: "The engine everything runs on.", items: [
+      { name: "Window, 60 Hz loop, VSync, sprites, tiles, ground shaping", status: "done", size: 2 },
+      { name: "Loads every level from every version (384/384)", status: "done", size: 2 },
+      { name: "Mario: walk, run, jump, big, fire (original physics numbers)", status: "done", size: 2 },
+      { name: "Blocks, coins, items, pipes, flagpole, checkpoints", status: "done", size: 2 },
+      { name: "Backgrounds (parallax layers, decorations)", status: "done", size: 1 },
+      { name: "HUD and all menus (title, options, controls, pause, credits, game over)", status: "done", size: 2 },
+      { name: "Sound effects and music", status: "todo", size: 3 },
+      { name: "Gamepad and touch controls", status: "todo", size: 2 },
+      { name: "Luigi, Toad, Peach", status: "todo", size: 2 },
+    ]},
+    { phase: "3. Content", blurb: "Everything you can meet in a level (Demo 2.1 has ~60 enemies, ~40 items, ~50 gizmos).", items: [
+      { name: "34 game styles load (tiles, sprites, colours)", status: "done", size: 2 },
+      { name: "Style physics: SMB3 and SMW movement", status: "todo", size: 2 },
+      { name: "Enemies: 8 of ~60 working", status: "partial", size: 5 },
+      { name: "Power-ups: 5 of ~40 working (suits, shells, flowers to do)", status: "partial", size: 4 },
+      { name: "Gizmos: lifts, doors, vines, springs, conveyors, hazards, on/off", status: "todo", size: 5 },
+      { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
+      { name: "Sub-stages, doors, warps, auto-scroll, liquids, weather, lighting", status: "todo", size: 3 },
+      { name: "Bosses (Bowser, Bowser Jr., Boom Boom, Dry Bowser)", status: "todo", size: 3 },
+    ]},
+    { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
+      { name: "Saving levels the original game can open", status: "done", size: 2 },
+      { name: "Paint / erase / pick tiles, undo, play-test, save", status: "done", size: 2 },
+      { name: "Original layout: palette tabs, tools, status bar", status: "partial", size: 2 },
+      { name: "Place, move and delete every object type", status: "partial", size: 3 },
+      { name: "Property panel (pipes, doors, enemies, lifts)", status: "todo", size: 3 },
+      { name: "Stage settings, size, sub-stages, copy/paste, fill, lock/hide", status: "todo", size: 3 },
+      { name: "Custom enemies, pixel art, theme manager", status: "todo", size: 3 },
+    ]},
+    { phase: "5. 2019 features", blurb: "Things the 2025 demo dropped, brought back from the 2019 build.", items: [
+      { name: "Profiles", status: "todo", size: 2 },
+      { name: "Avatar painter", status: "todo", size: 2 },
+      { name: "Revival server: share, browse, rate, comment on levels", status: "todo", size: 5 },
+    ]},
+    { phase: "6. Platforms & extras", blurb: "Beyond the original.", items: [
+      { name: "Windows build + one-folder play package", status: "done", size: 1 },
+      { name: "macOS build", status: "todo", size: 2 },
+      { name: "Android build (touch)", status: "todo", size: 3 },
+      { name: "High refresh rate (144 Hz+) smoothness, more video settings", status: "todo", size: 1 },
+      { name: "Paintra character", status: "todo", size: 2 },
+    ]},
+  ],
+
   // Recovery / rebuild progress, one row per subsystem.
   systems: [
     { area: "Recovery", name: "PE triage + toolchain",          status: "done",    doc: "../docs/phase1_toolchain.md" },

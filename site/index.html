@@ -64,6 +64,19 @@
   .bar { height: 18px; border: 3px solid #000; background: var(--line); display: flex; margin: 8px 0 4px; }
   .bar i { display: block; height: 100%; } .bar .d { background: var(--done); } .bar .p { background: var(--partial); }
 
+  .road-top { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; margin-bottom: 8px; }
+  .big { font-family: "Press Start 2P", monospace; font-size: clamp(28px, 7vw, 44px); }
+  .bar.tall { height: 28px; }
+  .now { border-left: 6px solid var(--coin); padding: 8px 12px; margin: 14px 0; background: color-mix(in srgb, var(--card), var(--coin) 10%); }
+  .now ul { margin: 6px 0 0; padding-left: 18px; }
+  .phases { display: grid; gap: 10px; margin-top: 10px; }
+  details.phase { border: 3px solid var(--line); padding: 10px 12px; }
+  details.phase summary { cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; list-style: none; }
+  details.phase summary::-webkit-details-marker { display: none; }
+  details.phase summary .bar { grid-column: 1 / -1; margin: 2px 0 0; }
+  details.phase ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+  details.phase li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; font-size: 14px; }
+  @media (max-width: 560px) { .road-top { grid-template-columns: 1fr; } }
   .timeline { display: grid; gap: 10px; }
   .build { display: grid; grid-template-columns: 130px 1fr auto; gap: 12px; align-items: start; border-left: 6px solid var(--pipe); padding: 8px 12px; background: color-mix(in srgb, var(--card), var(--pipe) 6%); }
   .build .v { font-family: "Press Start 2P", monospace; font-size: 11px; }
@@ -114,11 +127,22 @@
 </header>
 
 <nav class="pixel" aria-label="Sections">
-  <a href="#progress">Progress</a><a href="#milestones">Milestones</a><a href="#builds">Builds</a><a href="#systems">Systems</a><a href="#code">Code map</a><a href="#findings">Findings</a>
+  <a href="#road">Road to 1.0</a><a href="#progress">Progress</a><a href="#milestones">Milestones</a><a href="#builds">Builds</a><a href="#systems">Systems</a><a href="#code">Code map</a><a href="#findings">Findings</a>
   <button id="theme" type="button" aria-label="Toggle colour theme">◐</button>
 </nav>
 
 <main>
+  <section id="road">
+    <h2 class="pixel">ROAD TO 1.0</h2>
+    <div class="road-top">
+      <div class="big" id="roadPct"></div>
+      <div><div id="roadSummary" class="muted"></div><div class="bar tall" id="roadBar" role="img"></div></div>
+    </div>
+    <div class="now" id="roadNow"></div>
+    <div class="phases" id="phases"></div>
+    <p class="muted">Click a phase to see its checklist. Green = done, orange = in progress, grey = to do.</p>
+  </section>
+
   <section id="progress">
     <h2 class="pixel">PROGRESS</h2>
     <div class="stats" id="stats"></div>
@@ -204,6 +228,29 @@ window.renderMVR = () => {
       <div class="bar" role="img" aria-label="${esc(a)}: ${d} of ${n} done"><i class="d" style="width:${d / n * 100}%"></i><i class="p" style="width:${p / n * 100}%"></i></div></div>`;
   }).join("");
   $("updated").textContent = `Last updated ${D.updated}.`;
+  // Road to 1.0: weighted by size; done = 1, in progress = 0.5.
+  if (D.roadmap) {
+    const val = (it) => it.status === "done" ? 1 : it.status === "partial" ? 0.5 : 0;
+    const all = D.roadmap.flatMap((p) => p.items);
+    const weight = (list) => list.reduce((n, it) => n + it.size, 0);
+    const score = (list) => list.reduce((n, it) => n + it.size * val(it), 0);
+    const share = (list, st) => list.filter((i) => i.status === st).reduce((n, i) => n + i.size, 0) / weight(list) * 100;
+    const pct = Math.round(score(all) / weight(all) * 100);
+    $("roadPct").textContent = pct + "%";
+    $("roadSummary").textContent = `${count(all, "done")} done · ${count(all, "partial")} in progress · ${count(all, "todo")} to do (weighted by effort)`;
+    $("roadBar").setAttribute("aria-label", `About ${pct}% of the way to 1.0`);
+    $("roadBar").innerHTML = `<i class="d" style="width:${share(all, "done")}%"></i><i class="p" style="width:${share(all, "partial")}%"></i>`;
+    $("roadNow").innerHTML = `<strong>Working on now:</strong> ${esc(D.now)}` +
+      (D.next && D.next.length ? `<div class="muted" style="margin-top:6px">Next up:</div><ul>${D.next.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : "");
+    $("phases").innerHTML = D.roadmap.map((p) => {
+      const ppct = Math.round(score(p.items) / weight(p.items) * 100);
+      return `<details class="phase"><summary><strong>${esc(p.phase)}</strong><span class="pixel" style="font-size:12px">${ppct}%</span>
+        <div class="bar" role="img" aria-label="${esc(p.phase)}: ${ppct}%"><i class="d" style="width:${share(p.items, "done")}%"></i><i class="p" style="width:${share(p.items, "partial")}%"></i></div></summary>
+        <p class="muted" style="margin:8px 0 0">${esc(p.blurb)}</p>
+        <ul>${p.items.map((i) => `<li>${pill(i.status)}<span>${esc(i.name)}</span></li>`).join("")}</ul></details>`;
+    }).join("");
+  }
+
 
   // Builds
   $("timeline").innerHTML = D.builds.map((b) => `
