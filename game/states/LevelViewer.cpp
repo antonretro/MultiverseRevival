@@ -102,7 +102,8 @@ void LevelViewer::setupLevel() {
         if (auto c = tj.find(key); c != tj.end() && c->is_number()) theme_.bgColor = static_cast<int>(c->get<int64_t>() & 0xFFFFFF);
     }
     // Styles without their own GameThemeDefinitions (ThemeVersion 1 / none) draw the 2019 way: one FarBackground<Theme>.
-    theme_.legacyBackground = !tj.contains("GameThemeDefinitions");
+    theme_.legacyBackground = settings.legacy();
+    themeSettings_ = settings;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
     styleRules_ = StyleRules::from(tj);
     {
@@ -128,11 +129,31 @@ void LevelViewer::setupLevel() {
     spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !fs::exists(d); }), spriteDirs_.end());
 
     textures_ = std::make_unique<TextureCache>(renderer_);
-    textures_->setSearchPaths(spriteDirs_);
+    textures_->setHd(hdTextures_);
+    {
+        // Sheet lookups go folder group by folder group: style, BaseTheme, shared (FUN_00613950 slots 1, 5, 9).
+        // Confirmed order. Each group spans every data folder (the level's own first). "SMB" stays a last resort.
+        std::vector<std::vector<std::string>> tiers(3);
+        for (const auto& d : spriteDirs_) {
+            const fs::path p(d);
+            const std::string st = p.parent_path().filename().string();
+            const bool shared = p.parent_path().filename() == "Resources";
+            tiers[shared ? 2 : st == style ? 0 : st == base ? 1 : 2].push_back(d);
+        }
+        // SMB folders before the shared ones inside group 3 keep the old order there.
+        textures_->setSearchTiers(std::move(tiers));
+    }
+    {
+        const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
+        tileLookup_ = tile;
+        if (!tile.image.empty()) theme_.tileImage = tile.image;
+    }
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
                                SoundLibrary::styleDirs(roots, style, base, "BGM"));
     objectSheets_.clear();
+    themedImages_.clear();
+    layerSheets_.clear();
     loadPlayerSprites();
     backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
                    [this](int tx, int ty) {
@@ -140,7 +161,29 @@ void LevelViewer::setupLevel() {
                        return static_cast<int>(level_.tiles[static_cast<size_t>(ty) * level_.widthTiles + tx]);
                    },
                    [this](const std::string& name) { return objectSheet(name); },
-                   [this](const std::string& image) { return textures_->get(image) != nullptr; });
+                   [this](const std::string& image) { return textures_->get(image) != nullptr; },
+                   [&](const std::string& name, const SpriteSheet*& sheet, std::string& image) {
+                       // Style folder, then BaseTheme folder; the SMB style's art is the shared Resources/Sprite.
+                       for (const std::string& st : {style, base}) {
+                           if (st.empty()) continue;
+                           std::vector<std::string> dirs;
+                           for (const auto& root : roots) {
+                               const fs::path d = st == "SMB" ? fs::path(root) / "Resources" / "Sprite"
+                                                              : fs::path(root) / "Resources" / "GameThemes" / st / "Sprite";
+                               if (fs::exists(d)) dirs.push_back(d.string());
+                           }
+                           for (const auto& d : dirs)
+                               if (fs::exists(fs::path(d) / ("Layer" + name + ".sprite"))) {
+                                   try {
+                                       auto& slot = layerSheets_[d + "|" + name] = loadSprite(d, "Layer" + name);
+                                       if (!slot.frames.empty()) { sheet = &slot; image = slot.image; return true; }
+                                   } catch (const std::exception& ex) { SDL_Log("Layer%s.sprite: %s", name.c_str(), ex.what()); }
+                               }
+                           for (const auto& d : dirs)
+                               if (fs::exists(fs::path(d) / ("FarBackground" + name + ".png"))) { image = "FarBackground" + name; return true; }
+                       }
+                       return false;
+                   });
 
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
     if (stageGravity_ <= 0) stageGravity_ = 0.33f;
@@ -160,8 +203,9 @@ void LevelViewer::setupLevel() {
     // is water. Inferred (the Demo's Classic 2-2 / 7-2 have no LiquidLayer and are swum through).
     {
         const int layer = level_.raw.value("LiquidLayer", 0);
-        const std::string th = level_.theme;
-        const bool underwaterTheme = th.find("Underwater") != std::string::npos || th.find("UnderWater") != std::string::npos;
+        // Underwater = ThemeDefinition Environment 1 (water); the legacy builder gives 1 to Underwater and
+        // *CastleUnderWater* themes (FUN_005bd550, confirmed constants; "Environment 1 = whole stage water" inferred).
+        const bool underwaterTheme = theme_.environment == 1;
         float surface = 1e9f;
         if (layer == 2) surface = (level_.heightTiles - std::max(level_.raw.value("LiquidLayerHeight", 1), 1)) * T - 8.0f;
         else if (layer == 0 && underwaterTheme) surface = -1e9f;
@@ -386,9 +430,7 @@ void LevelViewer::updateItems() {
 void LevelViewer::drawItems(int cx, int cy) {
     const SpriteSheet* sheet = objectSheet("Item");
     if (!sheet) return;
-    SDL_Texture* tex = textures_->get("Item" + theme_.name);
-    if (!tex) tex = textures_->get("ItemOverworld");
-    if (!tex) tex = textures_->get(sheet->image);
+    SDL_Texture* tex = themedTexture("Item", sheet);
     if (!tex) return;
     for (const Item& it : items_) {
         const int fi = it.frame(tick_);
@@ -396,7 +438,7 @@ void LevelViewer::drawItems(int cx, int cy) {
         const SpriteFrame& f = sheet->frames[fi];
         SDL_Rect src{f.x, f.y, f.w, f.h};
         SDL_Rect dst{static_cast<int>(std::lround(it.x() - f.ox)) - cx, static_cast<int>(std::lround(it.y() - f.oy)) - cy, f.w, f.h};
-        SDL_RenderCopy(renderer_, tex, &src, &dst);
+        drawTexture(renderer_, tex, &src, &dst);
     }
     // Fireballs (Bullet.sprite frames 0–3).
     if (const SpriteSheet* bullets = objectSheet("Bullet"))
@@ -407,14 +449,14 @@ void LevelViewer::drawItems(int cx, int cy) {
                 const SpriteFrame& f = bullets->frames[fi];
                 SDL_Rect src{f.x, f.y, f.w, f.h};
                 SDL_Rect dst{static_cast<int>(fb.x() - f.w / 2.0f) - cx, static_cast<int>(fb.y() - f.h / 2.0f) - cy, f.w, f.h};
-                SDL_RenderCopy(renderer_, btex, &src, &dst);
+                drawTexture(renderer_, btex, &src, &dst);
             }
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) {
             SDL_Rect src{T, 0, 8, 8};
             SDL_Rect dst{static_cast<int>(d.x) - 4 - cx, static_cast<int>(d.y) - 4 - cy, 8, 8};
-            SDL_RenderCopy(renderer_, tiles, &src, &dst);
+            drawTexture(renderer_, tiles, &src, &dst);
         }
 }
 
@@ -595,7 +637,7 @@ void LevelViewer::drawStructures(int cx, int cy) {
         SDL_Rect src{col * T, row * T, T, T};
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
         if (dst.x + T < 0 || dst.x > Window::kVirtualWidth || dst.y + T < 0 || dst.y > Window::kVirtualHeight) continue;
-        SDL_RenderCopy(renderer_, sheet, &src, &dst);
+        drawTexture(renderer_, sheet, &src, &dst);
     }
     for (const Pipe& p : pipes_) {  // pipes facing other directions: outline until MapObjectPipe is rebuilt
         SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
@@ -610,8 +652,7 @@ void LevelViewer::drawStructures(int cx, int cy) {
 void LevelViewer::drawFlagpole(int cx, int cy) {
     if (flagX_ < 0) return;
     const SpriteSheet* sheet = objectSheet("MapObject");
-    SDL_Texture* tex = sheet ? textures_->get("MapObject" + theme_.name) : nullptr;
-    if (sheet && !tex) tex = textures_->get(sheet->image);
+    SDL_Texture* tex = sheet ? themedTexture("MapObject", sheet) : nullptr;
     const int baseY = static_cast<int>(flagBaseY_), topY = baseY - 9 * T;
     const int px = static_cast<int>(flagX_);
     if (!sheet || !tex || sheet->frames.size() < 3) {  // fallback: plain line
@@ -623,7 +664,7 @@ void LevelViewer::drawFlagpole(int cx, int cy) {
         const SpriteFrame& f = sheet->frames[fi];
         SDL_Rect src{f.x, f.y, f.w, f.h};
         SDL_Rect dst{static_cast<int>(x - f.ox) - cx, static_cast<int>(y - f.oy) - cy, f.w, f.h};
-        SDL_RenderCopy(renderer_, tex, &src, &dst);
+        drawTexture(renderer_, tex, &src, &dst);
     };
     const SpriteFrame& pole = sheet->frames[0];
     for (int y = baseY; y > topY; y -= std::max(1, pole.h)) blit(0, px, y);
@@ -632,7 +673,7 @@ void LevelViewer::drawFlagpole(int cx, int cy) {
     const SpriteFrame& flag = sheet->frames[2];
     SDL_Rect src{flag.x, flag.y, flag.w, flag.h};
     SDL_Rect dst{px - flag.w - cx, topY + 4 + static_cast<int>(flagDrop_) - cy, flag.w, flag.h};
-    SDL_RenderCopy(renderer_, tex, &src, &dst);
+    drawTexture(renderer_, tex, &src, &dst);
 }
 
 // Enter a pipe the player is using right now. Status: inferred entry rules (centred on a vertical pipe's head
@@ -689,7 +730,6 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
 }
 
 void LevelViewer::drawObjects(int cx, int cy) {
-    const std::string env = theme_.name;
     for (const PlacedObject& o : level_.objects) {
         if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001 || o.type == 1006 || o.type == 1009 || o.type == 1010)) continue;  // start, pipes, pipe exits
         if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
@@ -700,9 +740,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
             const SpriteSheet* sheet = objectSheet(look->sheet);
             SDL_Texture* tex = nullptr;
             if (sheet) {
-                if (look->imagePrefix[0]) tex = textures_->get(std::string(look->imagePrefix) + env);
-                if (!tex && look->imagePrefix[0]) tex = textures_->get(std::string(look->imagePrefix) + "Overworld");
-                if (!tex) tex = textures_->get(sheet->image);
+                tex = look->imagePrefix[0] ? themedTexture(look->imagePrefix, sheet) : textures_->get(sheet->image);
             }
             if (sheet && tex && !look->frames.empty()) {
                 const int fi = look->frames[(tick_ / std::max(1, look->ticksPerFrame)) % look->frames.size()];
@@ -710,7 +748,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
                     const SpriteFrame& f = sheet->frames[fi];
                     SDL_Rect src{f.x, f.y, f.w, f.h};
                     SDL_Rect dst{static_cast<int>(o.x - f.ox) - cx, static_cast<int>(o.y - f.oy) - cy, f.w, f.h};
-                    SDL_RenderCopy(renderer_, tex, &src, &dst);
+                    drawTexture(renderer_, tex, &src, &dst);
                     continue;
                 }
             }
@@ -946,12 +984,56 @@ void LevelViewer::setItemAt(int tx, int ty, int type) {
 }
 
 std::vector<std::string> LevelViewer::themeNames() const {
-    std::vector<std::string> names;
-    if (auto it = themeDefs_.find("ThemeDefinition"); it != themeDefs_.end() && it->is_array())
-        for (const auto& t : *it)
-            if (t.is_object() && !t.value("Name", std::string()).empty()) names.push_back(t.value("Name", std::string()));
+    // Own Sprite folder(s) only: the legacy builder scans the style's folder for Tile<Name> files.
+    std::vector<std::string> own;
+    const std::string style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
+    for (const auto& d : styleSpriteDirs_)
+        if (fs::path(d).parent_path().filename() == style) own.push_back(d);
+    std::vector<std::string> names = themeSettings_.themeNames(own);
     if (names.empty()) names = {"Overworld", "Underground", "Castle", "Underwater"};
     return names;
+}
+
+// A sheet's picture for the open theme: <prefix><theme or inherited theme>, <prefix>Overworld, the sheet's own image,
+// per folder group (TextureCache::findThemed). Cached per prefix.
+SDL_Texture* LevelViewer::themedTexture(const std::string& prefix, const SpriteSheet* sheet) {
+    auto it = themedImages_.find(prefix);
+    if (it == themedImages_.end()) {
+        TextureCache::Found f = textures_->findThemed(prefix, theme_.suffixes(prefix), sheet ? sheet->image : prefix);
+        it = themedImages_.emplace(prefix, f).first;
+    }
+    return it->second.image.empty() ? nullptr : textures_->get(it->second.image);
+}
+
+void LevelViewer::addPreviewItem(Item::Kind kind, int tx, int ty, int ticks) {
+    items_.emplace_back(kind, tx, ty);
+    for (int i = 0; i < ticks; ++i) items_.back().tick([this](int x, int y) { return collisionAt(x, y); }, stageGravity_);
+}
+
+LevelViewer::ThemeReport LevelViewer::themeReport() {
+    ThemeReport r;
+    r.style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
+    r.theme = theme_.name;
+    r.known = theme_.known || legacyStyle();
+    r.legacy = legacyStyle();
+    r.tile = tileLookup_;
+    r.bgColor = theme_.bgColor;
+    r.bgColorName = theme_.bgColorName;
+    r.bgColorKnown = theme_.bgColorKnown;
+    r.environment = theme_.environment;
+    for (const auto& l : backdrop_.layers()) {
+        if (textures_->exists(l.imageName)) r.layersFound.push_back(l.imageName);
+        else r.layersMissing.push_back(l.imageName);
+    }
+    r.decorations = static_cast<int>(backdrop_.decorations().size());
+    for (const char* p : {"Enemy", "Item", "Effect", "MapObject", "Hud", "Helmet"}) {
+        const SpriteSheet* sheet = objectSheet(p);
+        if (!sheet) { r.sheets.push_back({p, {}, false}); continue; }
+        themedTexture(p, sheet);
+        r.sheets.push_back({p, themedImages_[p], true});
+    }
+    r.hdTextures = textures_->hdCount();
+    return r;
 }
 
 std::vector<std::string> LevelViewer::styleNames() const {
@@ -1067,7 +1149,7 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     if (id >= perRow * (sheetH / T)) return false;
     SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
     SDL_Rect dst{x, y, T, T};
-    SDL_RenderCopy(renderer_, sheet, &src, &dst);
+    drawTexture(renderer_, sheet, &src, &dst);
     return true;
 }
 
@@ -1173,9 +1255,7 @@ void LevelViewer::updateEnemies() {
 void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
     const SpriteSheet* sheet = objectSheet("Enemy");
     if (!sheet) return;
-    SDL_Texture* tex = textures_->get("Enemy" + theme_.name);
-    if (!tex) tex = textures_->get("EnemyOverworld");
-    if (!tex) tex = textures_->get(sheet->image);
+    SDL_Texture* tex = themedTexture("Enemy", sheet);
     if (!tex) return;
     for (const Enemy& e : enemies_) {
         if (e.behindScenery() != behindScenery) continue;
@@ -1206,7 +1286,7 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
         SDL_Rect dst{static_cast<int>(std::lround(e.x() - ox)) - cx, static_cast<int>(std::lround(e.y() - f.oy)) - cy, f.w, f.h};
         if (dst.x + dst.w < 0 || dst.x > Window::kVirtualWidth || dst.y > Window::kVirtualHeight || dst.y + dst.h < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
-        SDL_RenderCopyEx(renderer_, useTex, &src, &dst, 0, nullptr, static_cast<SDL_RendererFlip>(flip));
+        drawTextureEx(renderer_, useTex, &src, &dst, 0, flip);
     }
 }
 
@@ -1223,7 +1303,11 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
             if (!fs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
             try {
                 es.sheet = loadSprite(dir, key);
-                es.tex = textures_->get(es.sheet.image);
+                // Per-theme picture E_<Name>_<Theme>.png with the same .sprite (e.g. SMB3 E_Bobomb_Underground): the
+                // enemy suffix list, then Overworld, then the sheet's own image (FUN_00611980 -> FUN_00612430 /
+                // FUN_00613950, confirmed order; the "_" joiner is inferred from the file names).
+                const std::string img = textures_->findThemed(key, theme_.suffixes("Enemy"), es.sheet.image, "_").image;
+                es.tex = textures_->get(img.empty() ? es.sheet.image : img);
             } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key, ex.what()); }
             break;
         }
@@ -1376,7 +1460,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     const float ox = flip ? f.w - f.ox : f.ox;
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{static_cast<int>(std::lround(px - ox)) - cx, static_cast<int>(std::lround(py - f.oy)) - cy, f.w, f.h};
-    SDL_RenderCopyEx(renderer_, sheet, &src, &dst, 0, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    drawTextureEx(renderer_, sheet, &src, &dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 void LevelViewer::render(double alpha) {
@@ -1405,7 +1489,7 @@ void LevelViewer::render(double alpha) {
                 if (id == 3 && playing_) continue;  // hidden blocks are invisible in play
                 SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
                 SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
-                SDL_RenderCopy(renderer_, sheet, &src, &dst);
+                drawTexture(renderer_, sheet, &src, &dst);
             }
     }
 

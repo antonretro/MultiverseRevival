@@ -42,7 +42,7 @@ float num(const json& d, const char* key, float fallback) {
 }  // namespace
 
 void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
-                    const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists) {
+                    const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists, const LayerFn& layerImage) {
     layers_.clear();
     decorations_.clear();
     levelW_ = widthTiles * T;
@@ -81,7 +81,13 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
             l.autoY = num(*d, "AutoScrollV", 0);
             l.fixedTo = d->value("FixedTo", static_cast<int>(Bottom));
         }
-        if ((l.sheet = sheet("Layer" + name))) l.imageName = l.sheet->image;
+        // FUN_0060ff50: Layer<Name> then FarBackground<Name> in the style folder (slot list {1}), then both in the
+        // BaseTheme folder ({5}); not the shared folder. Confirmed. (Shared Resources/Sprite stands in for the SMB
+        // style, which keeps its art there: inferred.) FUN_00613c90's generic Overworld / plain steps are not
+        // applied here (inferred: castles would get sky layers).
+        if (layerImage) {
+            if (!layerImage(name, l.sheet, l.imageName)) l.imageName = "FarBackground" + name;
+        } else if ((l.sheet = sheet("Layer" + name))) l.imageName = l.sheet->image;
         else l.imageName = "FarBackground" + name;
         layers_.push_back(std::move(l));
     }
@@ -172,7 +178,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY
         auto row = [&](double yy) {
             for (double xx = x; xx < W; xx += w) {
                 SDL_Rect dst{static_cast<int>(std::floor(xx)), static_cast<int>(std::floor(yy)), w, h};
-                SDL_RenderCopy(r, img, &src, &dst);
+                drawTexture(r, img, &src, &dst);
             }
         };
         if (l.fixedTo == BottomRepeat) {  // the only mode that tiles vertically
@@ -200,7 +206,7 @@ void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int
         SDL_Rect dst{static_cast<int>(std::lround(d.x - f.ox)) - camX, static_cast<int>(std::lround(d.y - f.oy)) - camY, f.w, f.h};
         if (dst.x > W || dst.x + dst.w < 0 || dst.y > H || dst.y + dst.h < 0) continue;
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        SDL_RenderCopy(r, img, &src, &dst);
+        drawTexture(r, img, &src, &dst);
     }
 }
 

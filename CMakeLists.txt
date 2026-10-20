@@ -190,3 +190,10 @@ target_link_libraries(mvr_audio_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_audio_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Theme sweep: one sample level per style x theme -> PNGs + themes.json/js for site/themes.html:
+# build/mvr_theme_sweep <out folder> <game data folder> [more folders] [--hd] [--only <style>]
+add_executable(mvr_theme_sweep tests/theme_sweep.cpp)
+target_link_libraries(mvr_theme_sweep PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_theme_sweep PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

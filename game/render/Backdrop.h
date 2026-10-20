@@ -24,9 +24,11 @@ public:
     using SheetFn = std::function<const SpriteSheet*(const std::string& name)>;
     using TileFn = std::function<int(int tx, int ty)>;  // logical tile id as stored in the level
     using ImageFn = std::function<bool(const std::string& image)>;  // does Resources/.../<image>.png exist
+    // Layer picture for BgLayer <name>: sets sheet (Layer<name>.sprite) or image (FarBackground<name>), false if none.
+    using LayerFn = std::function<bool(const std::string& name, const SpriteSheet*& sheet, std::string& image)>;
 
     void load(const nlohmann::json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
-              const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists = {});
+              const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists = {}, const LayerFn& layer = {});
     void drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
     void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
 

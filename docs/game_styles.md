@@ -52,3 +52,39 @@ Source: decrypted `Resources/GameThemes/<Style>/ThemeSettings.json` (v5.22-era p
   ColorUnderground / ColorWater), else the int Theme -> legacy names (FUN_00537840, FUN_00537ea0) [C]. Ground decorations for those
   styles still come from the inherited SMB sets, not the BackgroundTheme int classes [I]; see sibling note backgrounds_2019.md.
 - Not done: decoration colour tint for dark environments, the "Top & Bottom" config flag.
+
+## Themes and per-theme sheets (theme sweep)
+
+Run `build/mvr_theme_sweep build/theme_sweep "<Demo 2.1>" "<Classic 2019>" "<v7.8>"` (add `--hd` for @2x, `--only <style>`):
+one sample stage per style x theme, PNGs + `themes.json` / `themes.js` in build/ (git-ignored, original art), shown by
+`site/themes.html`. 2026-10-20: 1129 pairs over the three folders (581 distinct style/theme names), 0 broken.
+
+- Theme list: ThemeVersion >= 2 with a ThemeDefinition list -> that list. Otherwise the Demo's legacy builder
+  (FUN_005bd550): 8 built-ins {Overworld, Underground, Castle, Underwater, Ghosthouse, AirShip, Snow, Athletic} plus one
+  theme per `Tile<Name>.png/.bmp` in the style's own Sprite folder (skips .sprite, .workinfo_, @2x, .remove) [C].
+  Names compare case-insensitively (wcslwr) [C]. The legacy themes' BgColor names Sky / Underground / Water map to the
+  style's ColorSky / ColorUnderground / ColorWater [I]; their Environment is 3 for Castle, 1 for Underwater and any
+  `*CastleUnderWater*`, 2 for AirShip [C].
+- Colours: BgColorDefinition by name; an empty or unknown name uses the style's ColorSky [I]. ThemeSetting defaults:
+  ColorSky 0xFF708BFF, ColorWater 0xFF4040FF, ColorUnderground 0xFF000000 (constructor, Demo) [C].
+- Sheet lookup (FUN_00613950 -> FUN_00613c90; tiles FUN_00613210) [C]: folder groups style -> BaseTheme -> shared
+  Resources/Sprite; in each group `<Prefix><suffix>` for each suffix, then `<Prefix>Overworld`, then the plain image.
+  Suffixes: Tile / Liquid / Pipe = the ThemeDefinition `<Prefix>Sprite` when set, else the theme name [C].
+  Enemy / Item / Vehicle = theme name, then the comma list in `EnemySprite` / `ItemSprite` / `VehicleSprite` (e.g.
+  "GhostHouse,Underground") [C]; Effect / Hud / MapObject / Helmet / NPC the same shape [I].
+  Consequence [C]: City Castle uses City's own TileOverworld before the shared TileCastle.
+- E_ sheets: per-theme picture `E_<Name>_<Theme>.png` with the same .sprite (SMB3 E_Bobomb_Underground), then
+  `_Overworld`, then the sheet's own image [C order; "_" joiner I].
+- Layers (FUN_0060ff50): `Layer<N>` then `FarBackground<N>` in the style folder (slot list {1}), then both in the
+  BaseTheme folder ({5}); never the shared folder [C]. The SMB style keeps its art in shared Resources/Sprite, so for
+  style/BaseTheme "SMB" the shared folder stands in [I]. FUN_00613c90's generic Overworld / plain steps are not used for
+  layers [I] (a castle would get sky layers). Before this, Yoshi's Island Overworld drew SMB's shared cloud layer.
+- Water: Environment 1 makes the whole stage water when LiquidLayer is 0 [I] (was: theme name contains "Underwater").
+- Known data gaps (the original shows only the colour too): SMB Castle/GhostHouse/Underground/Underwater layers name
+  images no folder has; NSMBR Beach, Yoshi's Island Overworld1, NSMBWii Sky1; WL2 has no Effect sheet.
+- HD textures: Options > HD textures (config key `loadHDTexture`, Demo string [C]; default on, ours). A picture's
+  `<name>@2x.png` in the same folder (Demo path "%s\%s@2x.png" [C]) is drawn at half size: the world target becomes
+  2x (only when the window shows at least 2 pixels per game pixel) and normal art is drawn 2x with sharp pixels.
+  Takes effect on the next level set-up. v7.8 ships ~373 @2x files (NSMBU, NSMBWii, NSMBR, SMBLL).
+- Not done: Liquid sheet drawing (LiquidLayer water/lava/poison surfaces), per-theme Hud sheets (HUD draws from the
+  main folder), OverridenThemeSetNames (display-only per backgrounds_2019 note [I]).

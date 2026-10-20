@@ -23,7 +23,13 @@ struct GameConfig {
     // UI size: 0 Normal (UI scale = world scale - 1), 1 Large (= world scale), 2 Small (world scale - 2); always at
     // least 1 (engine/platform/Screen.h). Key "UiScale" is ours, not the original's.
     int uiSize = 0;
+    // World view: 0 Original 416x240, 1 Fill (240 tall, window's aspect), 2 Large (engine/platform/Screen.h ViewMode).
+    // Key "AspectRatio" is v7.8's option name (confirmed as a string); its value format is not traced, these are ours.
+    int viewMode = 0;
     bool skipStageIntro = false;
+    // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
+    // config key "loadHDTexture", both confirmed as strings; default on is ours).
+    bool hdTextures = true;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

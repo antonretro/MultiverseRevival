@@ -8,6 +8,7 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/Sprite.h"
 #include "engine/assets/Theme.h"
+#include "engine/render/TextureCache.h"
 #include "game/objects/Enemy.h"
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
@@ -77,7 +78,23 @@ public:
     // Items by tile cell (Index). type 0 removes.
     int itemAt(int tx, int ty) const;
     void setItemAt(int tx, int ty, int type);
-    std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition)
+    std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition, or the legacy list)
+    // What the open theme found on disk (theme sweep, tests/theme_sweep.cpp).
+    struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; };
+    struct ThemeReport {
+        std::string style, theme, bgColorName;
+        bool known = false, legacy = false, bgColorKnown = false;
+        int bgColor = 0, environment = 0, decorations = 0, hdTextures = 0;
+        TextureCache::Found tile;
+        std::vector<std::string> layersFound, layersMissing;
+        std::vector<SheetReport> sheets;
+    };
+    ThemeReport themeReport();
+    // Theme sweep: an item out of block (tx, ty), stepped `ticks` frames.
+    void addPreviewItem(Item::Kind kind, int tx, int ty, int ticks);
+    bool legacyStyle() const { return themeSettings_.legacy(); }
+    // HD textures (<name>@2x.png partners). Takes effect on the next level set-up.
+    void setHdTextures(bool on) { hdTextures_ = on; }
     std::vector<std::string> styleNames() const;  // every GameThemes folder in the data folders
     const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
     // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
@@ -178,6 +195,12 @@ private:
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
     std::unordered_map<std::string, SpriteSheet> objectSheets_;
     struct ESheet { SpriteSheet sheet; SDL_Texture* tex = nullptr; };
+    SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
+    std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme
+    ThemeSettings themeSettings_;        // the open style's settings
+    std::unordered_map<std::string, SpriteSheet> layerSheets_;  // Layer<Name>.sprite by "<folder>|<name>
+    TextureCache::Found tileLookup_;     // how the tile sheet was found
+    bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
