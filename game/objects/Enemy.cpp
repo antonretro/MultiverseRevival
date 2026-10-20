@@ -51,30 +51,71 @@ bool Enemy::flipX() const {
     }
 }
 
+// Original frame functions (Demo 2.1 / v5.22, confirmed): Goomba FUN_00464e90 / Goomba::vfunction223 @0055db10,
+// Galoomba FUN_004943c0, Koopa FUN_00468ef0 / Turtle @00560240, RedKoopa FUN_00469f00, Buzzy FUN_00478710,
+// Spiny FUN_00477cf0, Piranha / Muncher / Fire Piranha FUN_0046d050, Bullet Bill FUN_00479dc0 (= 0x55).
+// Walk frames change every 16 ticks (Goomba) or 8 (the rest); kicked shells cycle base + (t % 12) / 3. The original's
+// timer is the object's state timer; the global tick is used here (inferred: same rate, different phase).
 int Enemy::frame(uint64_t tick) const {
-    // Frames placed by eye from Enemy.sprite (244 frames, numbered contact sheet).
-    const int step = static_cast<int>(tick / 8) % 2;
-    const int spin = static_cast<int>(tick / 3) % 4;
+    const int t = static_cast<int>(tick);
+    const int step8 = (t >> 3) & 1, spin = (t % 12) / 3;
     switch (kind_) {
         case Kind::Goomba:
-            return state_ == State::Squashed ? 2 : step;               // 0,1 walk; 2 flat
+            if (type_ == 3043) return 168 + ((t & 31) >> 4);              // Galoomba 168,169
+            if (state_ == State::KnockedAway) return 0;
+            return state_ == State::Squashed ? 2 : (t >> 4) & 1;           // 0,1 walk; 2 flat
         case Kind::GreenKoopa:
-            if (state_ == State::Walk) return 5 + step;               // 5,6
-            return state_ == State::ShellSliding ? 7 + spin : 7;       // 7–10 shell
+            if (state_ == State::Walk) return 5 + step8;                   // 5,6
+            return state_ == State::ShellSliding ? 9 + spin : 7;           // 7 shell; 9-12 kicked
         case Kind::RedKoopa:
-            if (state_ == State::Walk) return 13 + step;              // 13,14
-            return state_ == State::ShellSliding ? 15 + spin : 15;     // 15–18
+            if (state_ == State::Walk) return 13 + step8;                  // 13,14
+            return state_ == State::ShellSliding ? 17 + spin : 15;         // 15 shell; 17-20 kicked
         case Kind::Buzzy:
-            if (state_ == State::Walk) return 34 + step;              // 34,35
-            return state_ == State::ShellSliding ? 36 + spin : 36;     // 36–39
+            if (state_ == State::Walk) return 34 + step8;                  // 34,35
+            return state_ == State::ShellSliding ? 37 + spin : 37;         // 37 shell; 37-40 kicked
         case Kind::Spiny:
-            return 21 + step;                                           // 21,22
+            return 21 + step8;                                             // 21,22
         case Kind::Piranha:
-            return 45 + static_cast<int>(tick / 12) % 2;               // 45,46 (mouth)
+            if (type_ == 3020) return 51 + step8;                          // Muncher 51,52
+            if (type_ == 3026) return 47 + step8;                          // Fire Piranha (looking down) 47,48
+            return 45 + step8;                                             // 45,46
         case Kind::BulletBill:
-            return 73;                                                  // single frame
+            return 85;
     }
     return 0;
+}
+
+// Names the frame functions ask for in mode 2 (E_ sheets), confirmed from the same functions.
+const char* Enemy::animation(bool& animated) const {
+    animated = true;
+    if (state_ == State::KnockedAway) return "Die";
+    switch (kind_) {
+        case Kind::Goomba: return state_ == State::Squashed ? "Stomped" : "Walk";
+        case Kind::GreenKoopa: case Kind::RedKoopa: case Kind::Buzzy:
+            if (state_ == State::Walk) return "Walk";
+            animated = state_ == State::ShellSliding;  // resting shell: the animation's first frame only
+            return "ShellSpin";
+        case Kind::Spiny: return "Walk";
+        case Kind::Piranha: return type_ == 3026 ? "LookDown" : "Idle";
+        case Kind::BulletBill: return "Idle";
+    }
+    return "Walk";
+}
+
+const char* Enemy::sheetKey(int type) {
+    switch (type) {
+        case 3001: return "E_Goomba";
+        case 3043: return "E_Galoomba";
+        case 3002: return "E_Koopa";
+        case 3004: return "E_RedKoopa";
+        case 3017: return "E_BuzzyBeetle";
+        case 3018: return "E_Spiny";
+        case 3003: return "E_PiranhaPlant";
+        case 3026: return "E_FirePiranhaPlant";
+        case 3020: return "E_Muncher";
+        case 3019: return "E_BulletBill";
+        default: return nullptr;  // aliases 3005 / 3009 are not in the table: always Enemy.sprite
+    }
 }
 
 bool Enemy::stomp(float marioX) {

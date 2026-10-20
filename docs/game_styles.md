@@ -31,7 +31,10 @@ Source: decrypted `Resources/GameThemes/<Style>/ThemeSettings.json` (v5.22-era p
   decel x0.725, skid x0.6, skid above |vx| 2.0 (else 1.0); SMB3/SMW free air turning with GoBackOnAirFactorFree; SMW air max/accel
   x1.5 (005d80a0, 005dbb70, 005e42d0) [C]. Jumps, gravity and top speeds are the same in every mode [C]. Water values per mode
   are noted (sibling note physics_modes.md) for when swimming is built.
-- Todo: character restrictions, version-1 enemy frames.
+- Done: enemy frames. EnemySpriteVersion does not remap numbers (all Enemy.sprite sheets share one layout; newer ones append);
+  version 2 turns on per-type `E_<Name>.sprite` sheets with named animations, searched only in the style and BaseTheme Sprite
+  folders (Demo FUN_005600f0, FUN_00611980) [C]. Default named-animation delay 6 is placed by eye.
+- Todo: character restrictions.
 
 ## Backgrounds (BgLayer / BgObjectSet), from Demo 2.1
 

@@ -17,6 +17,7 @@
 #include "game/ui/Hud.h"
 
 struct SDL_Renderer;
+struct SDL_Texture;
 union SDL_Event;
 
 namespace mvr {
@@ -175,6 +176,10 @@ private:
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
     std::unordered_map<std::string, SpriteSheet> objectSheets_;
+    struct ESheet { SpriteSheet sheet; SDL_Texture* tex = nullptr; };
+    const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
+    std::unordered_map<int, ESheet> enemySheets_;
+    std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
     uint64_t tick_ = 0;
 
     // Enemies with behaviour (Goomba, Koopas). Other enemy types are still drawn statically.

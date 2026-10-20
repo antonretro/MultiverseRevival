@@ -56,7 +56,16 @@ public:
     float halfWidth() const { return 7.0f; }
     float height() const;
 
-    int frame(uint64_t tick) const;  // frame index in Enemy.sprite
+    // The placed type id (3001 Goomba, 3043 Galoomba, 3020 Muncher, 3026 Fire Piranha, ...): picks frames within a Kind.
+    void setType(int type) { type_ = type; }
+    int type() const { return type_; }
+    // Frame index in Enemy.sprite. Same numbers for EnemySpriteVersion 1 and 2 (the version doesn't remap them).
+    int frame(uint64_t tick) const;
+    // Named animation in an E_<Name>.sprite sheet (EnemySpriteVersion 2): name, and whether it plays or shows its first
+    // frame only (a resting shell).
+    const char* animation(bool& animated) const;
+    // E_<Name> sheet key for a type id (Demo 2.1 custom-skin table FUN_0042c6d0, confirmed), or nullptr.
+    static const char* sheetKey(int type);
     bool flipX() const;
     bool flipY() const { return state_ == State::KnockedAway; }
 
@@ -73,6 +82,7 @@ private:
     float levelBottom_ = 4096;
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
+    int type_ = 0;
 };
 
 }  // namespace mvr

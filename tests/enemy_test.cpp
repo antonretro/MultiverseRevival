@@ -2,6 +2,7 @@
 // Run: build/mvr_tests   (exit code 0 = all passed)
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include "game/objects/Enemy.h"
 
 using namespace mvr;
@@ -124,6 +125,29 @@ int main() {
         shy.activate();
         for (int i = 0; i < 90; ++i) shy.tick(room, g, 105);  // Mario right next to the pipe
         CHECK(!shy.harmful(), "Piranha stays hidden while Mario stands beside the pipe");
+    }
+    {
+        // Frame numbers from the original frame functions (same for EnemySpriteVersion 1 and 2).
+        Enemy bill(Enemy::Kind::BulletBill, 100, 160);
+        CHECK(bill.frame(0) == 85, "Bullet Bill is frame 85 (BulletBill::vfunction223 returns 0x55)");
+        Enemy gal(Enemy::Kind::Goomba, 100, 160);
+        gal.setType(3043);
+        CHECK(gal.frame(0) == 168 && gal.frame(16) == 169, "Galoomba walks on 168/169, every 16 ticks");
+        Enemy goomba(Enemy::Kind::Goomba, 100, 160);
+        CHECK(goomba.frame(0) == 0 && goomba.frame(8) == 0 && goomba.frame(16) == 1, "Goomba steps every 16 ticks");
+        Enemy koopa(Enemy::Kind::GreenKoopa, 100, 160);
+        CHECK(koopa.frame(0) == 5 && koopa.frame(8) == 6, "Koopa walks on 5/6 every 8 ticks");
+        koopa.stomp(90);
+        CHECK(koopa.frame(0) == 7, "Resting green shell is frame 7");
+        koopa.kick(90);
+        CHECK(koopa.frame(0) == 9 && koopa.frame(9) == 12, "Kicked green shell spins 9..12");
+        Enemy muncher(Enemy::Kind::Piranha, 100, 160);
+        muncher.setType(3020);
+        CHECK(muncher.frame(0) == 51, "Muncher is 51/52");
+        CHECK(Enemy::sheetKey(3001) && std::string(Enemy::sheetKey(3001)) == "E_Goomba" && !Enemy::sheetKey(3009),
+              "E_ sheet keys from the skin table (aliases have none)");
+        bool animated = false;
+        CHECK(std::string(koopa.animation(animated)) == "ShellSpin" && animated, "Kicked shell plays ShellSpin");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

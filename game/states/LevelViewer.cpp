@@ -104,6 +104,12 @@ void LevelViewer::setupLevel() {
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
 
     spriteDirs_.clear();
+    styleSpriteDirs_.clear();
+    enemySheets_.clear();
+    for (const auto& root : roots)
+        for (const std::string& st : {style, base})
+            if (!st.empty() && fs::exists(fs::path(root) / "Resources" / "GameThemes" / st / "Sprite"))
+                styleSpriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
     for (const auto& root : roots) {
         for (const std::string& st : {style, base, std::string("SMB")})
             if (!st.empty()) spriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
@@ -151,6 +157,7 @@ void LevelViewer::spawnEnemies() {
         Enemy::Kind kind;
         if (o.group == "Enemy" && enemyKind(o.type, kind)) {
             enemies_.emplace_back(kind, static_cast<float>(o.x), static_cast<float>(o.y));
+            enemies_.back().setType(o.type);
             enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
         }
     }
@@ -1106,27 +1113,58 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
     if (!tex) tex = textures_->get(sheet->image);
     if (!tex) return;
     for (const Enemy& e : enemies_) {
-        if (enemySpriteVersion_ == 1) {  // version-1 frame layout (SMB3, SMW, …) not mapped yet: outline
-            if (e.state() == Enemy::State::Gone || e.behindScenery() != behindScenery) continue;
-            SDL_SetRenderDrawColor(renderer_, 220, 40, 40, 255);
-            SDL_Rect r{static_cast<int>(e.x() - e.halfWidth()) - cx, static_cast<int>(e.y() - e.height()) - cy,
-                       static_cast<int>(e.halfWidth() * 2), static_cast<int>(e.height())};
-            SDL_RenderDrawRect(renderer_, &r);
-            continue;
-        }
         if (e.behindScenery() != behindScenery) continue;
         if (e.state() == Enemy::State::Gone) continue;
-        const int fi = e.frame(tick_);
-        if (fi < 0 || fi >= static_cast<int>(sheet->frames.size())) continue;
-        const SpriteFrame& f = sheet->frames[fi];
+        // EnemySpriteVersion 2 + an E_<Name> sheet for this type: its named animation (Demo FUN_005600f0, confirmed);
+        // otherwise Enemy.sprite with the numbered frame (both versions use the same numbers).
+        const SpriteSheet* useSheet = sheet;
+        SDL_Texture* useTex = tex;
+        int fi = -1;
+        if (const ESheet* es = enemySheet(e.type())) {
+            bool animated = true;
+            if (const SpriteAnimation* a = es->sheet.animation(e.animation(animated)); a && !a->frames.empty()) {
+                // Loop: first + (timer % (count*delay)) / delay (FUN_005a5c30). Default delay when the sheet has none: 6,
+                // placed by eye (the callers' own defaults are not all traced).
+                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6;
+                const uint64_t n = a->frames.size();
+                fi = a->frames[animated ? static_cast<size_t>((tick_ % (n * delay)) / delay) : 0];
+                useSheet = &es->sheet;
+                useTex = es->tex;
+            }
+        }
+        if (useSheet == sheet) fi = e.frame(tick_);
+        if (fi < 0 || fi >= static_cast<int>(useSheet->frames.size())) continue;
+        const SpriteFrame& f = useSheet->frames[fi];
         const bool fx = e.flipX(), fy = e.flipY();
         const float ox = fx ? f.w - f.ox : f.ox;
         SDL_Rect src{f.x, f.y, f.w, f.h};
         SDL_Rect dst{static_cast<int>(std::lround(e.x() - ox)) - cx, static_cast<int>(std::lround(e.y() - f.oy)) - cy, f.w, f.h};
         if (dst.x + dst.w < 0 || dst.x > Window::kVirtualWidth || dst.y > Window::kVirtualHeight || dst.y + dst.h < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
-        SDL_RenderCopyEx(renderer_, tex, &src, &dst, 0, nullptr, static_cast<SDL_RendererFlip>(flip));
+        SDL_RenderCopyEx(renderer_, useTex, &src, &dst, 0, nullptr, static_cast<SDL_RendererFlip>(flip));
     }
+}
+
+// E_<Name> sheets are looked for only in the style's own Sprite folder, then its BaseTheme's (FUN_00611980 /
+// FUN_00613950 slots {1, 5}, confirmed); never in the shared Resources/Sprite. Only with EnemySpriteVersion 2.
+const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
+    if (enemySpriteVersion_ != 2) return nullptr;
+    const char* key = Enemy::sheetKey(type);
+    if (!key) return nullptr;
+    auto it = enemySheets_.find(type);
+    if (it == enemySheets_.end()) {
+        ESheet es;
+        for (const std::string& dir : styleSpriteDirs_) {
+            if (!fs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
+            try {
+                es.sheet = loadSprite(dir, key);
+                es.tex = textures_->get(es.sheet.image);
+            } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key, ex.what()); }
+            break;
+        }
+        it = enemySheets_.emplace(type, std::move(es)).first;
+    }
+    return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
 }
 
 void LevelViewer::panCamera(double dx) {
