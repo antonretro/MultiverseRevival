@@ -17,6 +17,7 @@ void ThemeSettings::load(const std::string& gameDir) {
         else json_ = json::parse(bytes.begin(), bytes.end());
         if (json_.contains("DefaultTheme") && json_["DefaultTheme"].is_string() && !json_["DefaultTheme"].get<std::string>().empty())
             defaultTheme_ = json_["DefaultTheme"].get<std::string>();
+        if (auto d = json_.find("GameThemeDefinitions"); d != json_.end() && d->is_object()) defs_ = *d;
         return;
     }
 }
@@ -36,13 +37,15 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
     ResolvedTheme r;
     r.name = themeName.empty() ? defaultTheme_ : themeName;
     r.tileImage = "Tile" + r.name;
-    const json defs = json_.value("GameThemeDefinitions", json::object());
+    const json& defs = defs_;
     const json themes = defs.value("ThemeDefinition", json::array());
     for (const json& t : themes) {
         if (!t.is_object() || t.value("Name", "") != r.name) continue;
         std::string tile = t.value("TileSprite", "");
         if (!tile.empty()) r.tileImage = tile;
         r.bgColorName = t.value("BgColor", "");
+        r.background = t.value("Background", "");
+        r.layers = t.value("Layers", "");
         break;
     }
     if (!r.bgColorName.empty()) r.bgColor = lookupBgColor(defs.value("BgColorDefinition", json::array()), r.bgColorName, r.bgColor);

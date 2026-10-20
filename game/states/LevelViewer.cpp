@@ -67,10 +67,21 @@ void LevelViewer::openLevel(size_t index) {
         const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
         if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) { settings.load(dir.string()); break; }
     }
-    theme_ = settings.resolve(level_.theme);
-    if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
     const nlohmann::json& tj = settings.raw();
     const std::string base = tj.value("BaseTheme", std::string());
+    if (settings.definitions().empty())
+        for (const std::string& b : {base, std::string("SMB")}) {
+            if (b.empty() || b == style) continue;
+            ThemeSettings baseSettings;
+            for (const auto& root : roots) {
+                const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / b;
+                if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) { baseSettings.load(dir.string()); break; }
+            }
+            settings.inheritDefinitions(baseSettings);
+            if (!settings.definitions().empty()) break;
+        }
+    theme_ = settings.resolve(level_.theme);
+    if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
 

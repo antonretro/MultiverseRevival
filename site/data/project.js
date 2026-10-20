@@ -37,6 +37,8 @@ window.MVR = {
     { area: "Formats", name: "Ground auto-tile rules (45 + 17 rules, variant table)", status: "done" },
     { area: "Formats", name: "Replays (ReplayController)",       status: "todo" },
     { area: "Formats", name: "Themes / ThemeSettings (273 explicit, ~437 total)", status: "partial" },
+    { area: "Rebuild", name: "Game styles: 34 styles load (sprites, tiles, colours, big height); style physics + v1 enemy frames todo", status: "partial", doc: "../docs/game_styles.md" },
+    { area: "Rebuild", name: "Backgrounds: parallax layers + ground decorations (BgLayer / BgObjectSet)", status: "partial" },
 
     { area: "Rebuild", name: "Project layout + one-command build", status: "done", doc: "../docs/CONVENTIONS.md" },
     { area: "Rebuild", name: "Window 416×240, fixed 60 Hz loop, VSync", status: "done" },
@@ -89,6 +91,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "All 34 game styles in the newest engine",
+      text: "The game can load several data folders at once: Demo 2.1 plus the full 2019 package gives 384 levels across 19 styles in use (SMW, SMB3, Yoshi's Island, Super Mario Land 2, Wario Land, NSMB and more), 0 load errors. Old text sprites, per-style sprites and big-Mario height, and the shared HUD sheet." },
     { date: "2026-10-20", title: "The original HUD is in the game",
       text: "UI kit merged from the parallel session: the game's own font, HUD sprite sheet and menu panels. In play: lives, coins (100 = 1-UP), score (stomp 100, coin 200, power-up 1000), a per-second timer from the level's Time, P-meter, and STAGE CLEAR / TIME UP banners." },
     { date: "2026-10-20", title: "Levels flow: pipes, flagpole, next stage",

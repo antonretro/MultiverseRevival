@@ -12,6 +12,8 @@ struct ResolvedTheme {
     std::string tileImage;   // e.g. "TileCastle"
     std::string bgColorName; // e.g. "Sky"
     int bgColor = 0x5C94FC;  // 0xRRGGBB
+    std::string background;  // BgObjectSetDefinition name (ground decorations), e.g. "Overworld"
+    std::string layers;      // comma-separated BgLayerDefinition names, back to front, e.g. "Clouds,Overworld"
 };
 
 class ThemeSettings {
@@ -20,10 +22,15 @@ public:
     void load(const std::string& gameDir);
     ResolvedTheme resolve(const std::string& themeName) const;
     const std::string& defaultTheme() const { return defaultTheme_; }
-    const nlohmann::json& raw() const { return json_; }  // every setting, e.g. "EnemySpriteVersion", "PhysicsMode"
+    const nlohmann::json& raw() const { return json_; }
+    // GameThemeDefinitions (BgLayerDefinition, BgObjectDefinition, ...). Styles without their own (e.g. 2019 SMW)
+    // use their BaseTheme's: set with inheritDefinitions(). Status: inferred.
+    const nlohmann::json& definitions() const { return defs_; }
+    void inheritDefinitions(const ThemeSettings& base) { if (defs_.empty()) defs_ = base.defs_; }  // every setting, e.g. "EnemySpriteVersion", "PhysicsMode"
 
 private:
     nlohmann::json json_;
+    nlohmann::json defs_ = nlohmann::json::object();
     std::string defaultTheme_ = "Overworld";
 };
 
