@@ -19,8 +19,8 @@ recovery/reports/_*.txt
 recovery/reports/*.json
 
 # Game assets (themes, music, sounds, levels, sprites) — load from a user-supplied copy
-assets/
-Resources/
+/assets/
+/Resources/
 *.ogg
 *.mp3
 *.wav
