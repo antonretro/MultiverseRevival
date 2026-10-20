@@ -19,7 +19,19 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
 - **One app, three modes** (Play / Editor / Settings) over one shared engine core. The original split into Mario.exe,
   MarioMapEditor.exe and MarioConfig.exe because the editor and config used Windows-only MFC. The rebuild drops MFC, so that reason is gone.
   Editor has instant test-play. A separate editor-only build stays possible from the same core.
-- **Cross-platform from day one:** SDL2 + OpenGL platform layer; Windows, macOS (.app bundle), Linux.
+- **Cross-platform from day one:** SDL2 platform layer; Windows, macOS (.app bundle, Apple Silicon), Linux, **later Android**.
+  The renderer must target a GLES-compatible subset (or SDL's GPU API), so the Android port needs no rewrite. Input is abstracted so touch controls can be added.
+- **Fixed 60 Hz logic** (matches the original `FrameSkipper`, interval 1/60 s), VSync by default, interpolated drawing for high-refresh displays.
+
+## Roadmap
+
+1. Recover: Ghidra exports of 2019 + Demo 2.1, class/struct layouts, subsystem map.
+2. Core rebuild: engine core, player physics/movement, collision, level loading (`.map`/`.sfmb_map`). Goal: first level playable, checked against the original.
+3. Content: enemies, items, map objects, game states; all 34 themes; convert 2019 levels.
+4. Editor mode in-app, with instant test-play.
+5. 2019-only features: online sharing via a private revival server, profiles, avatar painter.
+6. Improvements: custom characters (Paintra), modern controls/display, new content, editor upgrades.
+7. Ports: macOS polish, then Android (touch UI).
 - **Faithful mode first:** physics/movement must match the original. Improvements go behind options.
 
 ## Layout
