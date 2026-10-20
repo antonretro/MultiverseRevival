@@ -84,7 +84,8 @@ body   = "data=" + outer                                // swprintf(L"data=%s")
   - `0x008c4b38` = `A–Z a–z 0–9 + /` (standard), used when `urlsafe=0`
   - `0x008c4b78` = `A–Z a–z 0–9 - _` (URL-safe), used when `urlsafe=1`
   - The encoder pads with `=`. [C]
-- The text encoding of the JSON is the `NaString` → `std::string` conversion, most likely UTF-8. [I]
+- The JSON text is **UTF-8**. `NaString::cstr` (`FUN_004cf4f0`) calls `WideCharToMultiByte(0xfde9 = CP_UTF8, …)`. [C] (The public NaLib
+  uses `CP_ACP` here, so 7.8 changed it; see §7.)
 
 **Reply body** (the client decodes in the opposite order) [C]:
 
@@ -396,7 +397,22 @@ from these. [C keys; I storage]
   well under a second (the client has no timeout).
 - SQLite is enough for users, meta, ratings and runs.
 
-## 7. Reference code
+## 7. Cross-check with neoarc's public NaLib
+
+These public repos were only read, never copied. Neither has a license. They are github.com/neoarc/NaLib (2017–18) and the newer copy in
+github.com/neoarc/NaMacroJS `src/NaLib` (NaCurl.cpp last changed 2024-08-26).
+
+| Public file | What it confirms in 7.8 |
+|---|---|
+| `src/NaLib/src/NaCurl.cpp` `NaCurl::Post` | Same options in the same order: `CURLOPT_URL`, `FOLLOWLOCATION 1`, `SSL_VERIFYPEER 0`, and `POSTFIELDS` only when the body is not empty. No timeout. A curl exception returns an empty string, which is the 7.8 "Connection failed" / code 101 path. The reply is the raw body collected through an `ostringstream` write callback. [C] 7.8 adds `CURLOPT_USERAGENT "NaCurl in MarioMultiverse/5.4"` and a multipart `Post` (`CURLOPT_HTTPPOST`); the public copy has neither. [C] |
+| `NaCurl::Get` | It also sets `CURLOPT_NOSIGNAL` and `ACCEPT_ENCODING "deflate"`. This is the plain GET helper, so the updater's file GET probably uses these too. [I] |
+| `src/NaLib/include/NaLib/NaString.h` | Fields: buffer pointer, `m_nBufLen` (bytes, `(len+1)*2`), `m_nLen`, `m_szBuf` (narrow copy). 7.8's NaString has the same fields **plus a vtable at +0**, 0x14 bytes in all, which matches `param_2[2] = len*2+2; param_2[3] = len` in the decompile. [C] |
+| `src/NaLib/src/NaString.cpp` `ConvertWCharToChar` | Public: `CP_ACP`. 7.8: `CP_UTF8`. So 7.8 sends UTF-8. [C] |
+| `include/NaLib/NaHttp.h` | A WinINet class (`Open`, `AddHeaderParam`, `AddContentParam`, host/port/directory fields). It fits the 7.8 `NaHttp` URL splitter (`FUN_004ebe90`), which the updater uses and the RPC path does not. [C] |
+| `NaUrl.cpp` | Only joins a base and a relative URL. No encoding or crypto. [C] |
+| — | **Not in either repo:** `NaEncryptedString`, `NaBuffer` (`ToZipBase64String` / `FromZipBase64String`), the e2x XOR, Json helpers. These were added to the game after the public snapshot. §1.3 rests on the disassembly alone. [C] |
+
+## 8. Reference code
 
 `tools/server_mock/codec.py` (Python 3 stdlib only, offline): e2x encode/decode for both the request and the reply side, following §1.3.
 [I — our code, not the original] No mock server exists yet.
