@@ -1,0 +1,36 @@
+# Multiverse Revival: nothing copyrighted or derived from the original binaries goes into git.
+# Originals, assets and Ghidra output stay local only. Your own art can be force-added (git add -f).
+
+# Original game files (neoarc / Nintendo-derived)
+recovery/bin/
+*.exe
+*.dll
+*.dmp
+*.pdb
+
+# Ghidra databases, decompiled output, raw string dumps from the binaries
+recovery/ghidra_proj/
+recovery/export/
+recovery/logs/
+recovery/reports/strings_*.txt
+recovery/reports/funcnames_*.txt
+recovery/reports/network_strings_*.txt
+recovery/reports/_*.txt
+recovery/reports/*.json
+
+# Game assets (themes, music, sounds, levels, sprites) — load from a user-supplied copy
+assets/
+Resources/
+*.ogg
+*.mp3
+*.wav
+*.bmp
+*.map
+*.sfmb_map
+*.sprite
+
+# Build / tooling
+build/
+__pycache__/
+*.pyc
+.vs/
