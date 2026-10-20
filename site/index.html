@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multiverse Revival</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sky: #5c94fc; --sky-deep: #3c6ce0; --brick: #c84c0c; --brick-dark: #7c2800; --brick-mortar: #f8b098;
+    --ground: #e09048; --coin: #fcbc3c; --pipe: #00a800; --pipe-dark: #005800;
+    --card: #fffbf0; --ink: #1d1d2b; --muted: #5b5b70; --line: #e6dccb;
+    --done: #2f9e44; --partial: #f08c00; --todo: #adb5bd;
+  }
+  :root[data-theme="dark"] {
+    --sky: #1b2a5a; --sky-deep: #111c40; --card: #1f2133; --ink: #f1f1f6; --muted: #a8a8bd; --line: #33364d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --sky: #1b2a5a; --sky-deep: #111c40; --card: #1f2133; --ink: #f1f1f6; --muted: #a8a8bd; --line: #33364d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, sans-serif; color: var(--ink); background: var(--sky); line-height: 1.5; }
+  .pixel { font-family: "Press Start 2P", monospace; letter-spacing: .02em; }
+  a { color: inherit; }
+
+  /* Hero: sky, clouds, hills, brick ground — all CSS, no game assets */
+  header { position: relative; overflow: hidden; background: linear-gradient(var(--sky-deep), var(--sky)); padding: 56px 16px 120px; text-align: center; color: #fff; }
+  header h1 { font-size: clamp(18px, 5vw, 40px); margin: 0 0 14px; text-shadow: 3px 3px 0 #000; }
+  header p { margin: 0 auto; max-width: 640px; font-size: 15px; opacity: .95; }
+  .cloud { position: absolute; background: #fff; border-radius: 40px; opacity: .9; }
+  .cloud::before, .cloud::after { content: ""; position: absolute; background: #fff; border-radius: 50%; }
+  .c1 { width: 120px; height: 34px; top: 40px; left: 8%; } .c1::before { width: 54px; height: 54px; top: -26px; left: 18px; } .c1::after { width: 40px; height: 40px; top: -18px; left: 62px; }
+  .c2 { width: 90px; height: 28px; top: 90px; right: 10%; } .c2::before { width: 44px; height: 44px; top: -22px; left: 14px; } .c2::after { width: 32px; height: 32px; top: -14px; left: 48px; }
+  .hill { position: absolute; bottom: 48px; background: #00a844; border: 4px solid #000; border-bottom: 0; border-radius: 50% 50% 0 0; }
+  .h1 { width: 260px; height: 110px; left: -40px; } .h2 { width: 180px; height: 70px; right: 6%; }
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; background-color: var(--brick);
+    background-image: linear-gradient(var(--brick-dark) 3px, transparent 3px), linear-gradient(90deg, var(--brick-dark) 3px, transparent 3px);
+    background-size: 32px 24px; background-position: 0 0, 16px 0; border-top: 4px solid #000; }
+  .qblock { display: inline-block; width: 28px; height: 28px; background: var(--coin); border: 3px solid #000; box-shadow: inset -3px -3px 0 #c87c00;
+    color: #7c3c00; font-size: 14px; line-height: 22px; margin: 0 4px 18px; animation: bob 1.6s ease-in-out infinite; }
+  .qblock:nth-child(2) { animation-delay: .2s; } .qblock:nth-child(3) { animation-delay: .4s; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  @media (prefers-reduced-motion: reduce) { .qblock { animation: none; } }
+
+  nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 10px 16px; background: #000; }
+  nav a { color: #fff; text-decoration: none; font-size: 10px; padding: 8px 10px; border: 2px solid transparent; }
+  nav a:hover, nav a:focus-visible { border-color: var(--coin); outline: none; }
+  #theme { margin-left: auto; background: none; color: #fff; border: 2px solid #555; font: inherit; font-size: 10px; padding: 6px 8px; cursor: pointer; }
+
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 20px; }
+  section { background: var(--card); border: 4px solid #000; box-shadow: 6px 6px 0 rgba(0,0,0,.35); padding: 20px; }
+  h2 { font-size: 13px; margin: 0 0 16px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ""; width: 14px; height: 14px; background: var(--coin); border: 3px solid #000; flex: none; }
+  .muted { color: var(--muted); }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { border: 3px solid var(--line); padding: 12px; }
+  .stat b { display: block; font-family: "Press Start 2P", monospace; font-size: 16px; margin-bottom: 8px; }
+  .stat span { font-size: 13px; color: var(--muted); }
+
+  .bar { height: 18px; border: 3px solid #000; background: var(--line); display: flex; margin: 8px 0 4px; }
+  .bar i { display: block; height: 100%; } .bar .d { background: var(--done); } .bar .p { background: var(--partial); }
+
+  .timeline { display: grid; gap: 10px; }
+  .build { display: grid; grid-template-columns: 130px 1fr auto; gap: 12px; align-items: start; border-left: 6px solid var(--pipe); padding: 8px 12px; background: color-mix(in srgb, var(--card), var(--pipe) 6%); }
+  .build .v { font-family: "Press Start 2P", monospace; font-size: 11px; }
+  .build small { display: block; color: var(--muted); }
+  @media (max-width: 640px) { .build { grid-template-columns: 1fr; } }
+
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border: 2px solid #000; white-space: nowrap; color: #fff; }
+  .pill.done { background: var(--done); } .pill.partial { background: var(--partial); } .pill.todo { background: var(--todo); color: #222; }
+
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .filters button { font: inherit; font-size: 13px; padding: 6px 10px; border: 3px solid #000; background: var(--card); color: var(--ink); cursor: pointer; }
+  .filters button[aria-pressed="true"] { background: var(--coin); color: #000; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 2px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); }
+  .table-wrap { overflow-x: auto; }
+
+  .codemap { display: grid; gap: 6px; }
+  .cm-row { display: grid; grid-template-columns: 200px 1fr 70px; gap: 10px; align-items: center; font-size: 13px; }
+  .cm-row .track { height: 14px; background: var(--line); }
+  .cm-row .fill { height: 100%; background: var(--brick); }
+  .cm-row.unassigned .fill { background: var(--todo); }
+  @media (max-width: 560px) { .cm-row { grid-template-columns: 1fr 60px; } .cm-row .track { grid-column: 1 / -1; } }
+
+  ul.findings { margin: 0; padding-left: 20px; } ul.findings li { margin: 6px 0; }
+  footer { text-align: center; color: #fff; font-size: 12px; padding: 0 16px 40px; opacity: .9; }
+</style>
+</head>
+<body>
+<header>
+  <div class="cloud c1"></div><div class="cloud c2"></div>
+  <div class="hill h1"></div><div class="hill h2"></div>
+  <div><span class="qblock pixel">?</span><span class="qblock pixel">?</span><span class="qblock pixel">?</span></div>
+  <h1 class="pixel">MULTIVERSE REVIVAL</h1>
+  <p>A preservation project: recovering every known build of the fan game <em>Mario Multiverse</em> (SFMB, by neoarc),
+     documenting how it works, and rebuilding it as clean, cross-platform C++.</p>
+  <div class="ground"></div>
+</header>
+
+<nav class="pixel" aria-label="Sections">
+  <a href="#progress">Progress</a><a href="#builds">Builds</a><a href="#systems">Systems</a><a href="#code">Code map</a><a href="#findings">Findings</a>
+  <button id="theme" type="button" aria-label="Toggle colour theme">◐</button>
+</nav>
+
+<main>
+  <section id="progress">
+    <h2 class="pixel">PROGRESS</h2>
+    <div class="stats" id="stats"></div>
+    <div id="bars"></div>
+    <p class="muted" id="updated"></p>
+  </section>
+
+  <section id="builds">
+    <h2 class="pixel">BUILDS</h2>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <section id="systems">
+    <h2 class="pixel">SYSTEMS</h2>
+    <div class="filters" id="filters" role="group" aria-label="Filter by area"></div>
+    <div class="table-wrap"><table><thead><tr><th>Area</th><th>System</th><th>Status</th><th>Notes</th></tr></thead><tbody id="systemRows"></tbody></table></div>
+  </section>
+
+  <section id="code">
+    <h2 class="pixel">CODE MAP · v5.22</h2>
+    <p class="muted">Functions per subsystem, grouped by the class names left in the exe. "Not yet assigned" is helper code still being traced to its class.</p>
+    <div class="codemap" id="codemap"></div>
+  </section>
+
+  <section id="findings">
+    <h2 class="pixel">FINDINGS</h2>
+    <ul class="findings" id="findingList"></ul>
+  </section>
+</main>
+
+<footer>
+  Original game © neoarc. Mario and related characters © Nintendo. This is an unofficial, non-commercial preservation project,
+  not affiliated with either. No original assets are hosted here.
+</footer>
+
+<script src="data/project.js"></script>
+<script>
+(() => {
+  const D = window.MVR, $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const pill = (s) => `<span class="pill ${s}">${s}</span>`;
+
+  // Theme toggle (remembered per browser; storage may be unavailable)
+  const root = document.documentElement;
+  try { const t = localStorage.getItem("mvr-theme"); if (t) root.dataset.theme = t; } catch {}
+  $("theme").onclick = () => {
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("mvr-theme", root.dataset.theme); } catch {}
+  };
+
+  // Progress
+  const areas = [...new Set(D.systems.map((s) => s.area))];
+  const count = (list, st) => list.filter((s) => s.status === st).length;
+  const done = count(D.systems, "done"), partial = count(D.systems, "partial");
+  const fnTotal = D.builds.reduce((n, b) => n + (b.functions || 0), 0);
+  $("stats").innerHTML = [
+    [`${done}/${D.systems.length}`, "systems done"],
+    [D.builds.length, "builds known"],
+    [fnTotal.toLocaleString(), "functions decompiled"],
+    [D.builds.filter((b) => b.status !== "todo").length, "builds in hand"],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+  $("bars").innerHTML = areas.map((a) => {
+    const list = D.systems.filter((s) => s.area === a), n = list.length;
+    const d = count(list, "done"), p = count(list, "partial");
+    return `<div style="margin-top:14px"><strong>${esc(a)}</strong> <span class="muted">${d} done · ${p} in progress · ${n - d - p} to do</span>
+      <div class="bar" role="img" aria-label="${esc(a)}: ${d} of ${n} done"><i class="d" style="width:${d / n * 100}%"></i><i class="p" style="width:${p / n * 100}%"></i></div></div>`;
+  }).join("");
+  $("updated").textContent = `Last updated ${D.updated}.`;
+
+  // Builds
+  $("timeline").innerHTML = D.builds.map((b) => `
+    <div class="build">
+      <div><div class="v">v${esc(b.version)}</div><small>${esc(b.date)}</small></div>
+      <div><strong>${esc(b.label)}</strong> <span class="muted">· ${esc(b.project)} · ${esc(b.compiler)}</span>
+        <small>${esc(b.note)}</small><small>Source: ${esc(b.shipsIn)}${b.functions ? ` · ${b.functions.toLocaleString()} functions` : ""}${b.classes ? ` · ${b.classes} classes` : ""}</small></div>
+      <div>${pill(b.status)}</div>
+    </div>`).join("");
+
+  // Systems table with area filter
+  let filter = "All";
+  const drawRows = () => {
+    $("systemRows").innerHTML = D.systems.filter((s) => filter === "All" || s.area === filter).map((s) =>
+      `<tr><td>${esc(s.area)}</td><td>${esc(s.name)}</td><td>${pill(s.status)}</td><td>${s.doc ? `<a href="${esc(s.doc)}">notes</a>` : ""}</td></tr>`).join("");
+    [...$("filters").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.a === filter));
+  };
+  $("filters").innerHTML = ["All", ...areas].map((a) => `<button type="button" data-a="${esc(a)}">${esc(a)}</button>`).join("");
+  $("filters").onclick = (e) => { if (e.target.dataset.a) { filter = e.target.dataset.a; drawRows(); } };
+  drawRows();
+
+  // Code map
+  const max = Math.max(...D.codeMap.map((c) => c.functions));
+  $("codemap").innerHTML = D.codeMap.map((c) => `
+    <div class="cm-row ${c.classes ? "" : "unassigned"}">
+      <span>${esc(c.name)}${c.classes ? ` <span class="muted">(${c.classes})</span>` : ""}</span>
+      <div class="track"><div class="fill" style="width:${Math.max(1, c.functions / max * 100)}%"></div></div>
+      <span>${c.functions.toLocaleString()}</span>
+    </div>`).join("");
+
+  $("findingList").innerHTML = D.findings.map((f) => `<li>${esc(f)}</li>`).join("");
+})();
+</script>
+</body>
+</html>

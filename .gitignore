@@ -34,3 +34,6 @@ build/
 __pycache__/
 *.pyc
 .vs/
+
+# Local editor/tool config
+.claude/
