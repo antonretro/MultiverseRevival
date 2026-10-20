@@ -14,7 +14,9 @@ struct PlacedObject {
 };
 
 // A stage loaded from any supported version:
-//   .map       v0.9–v1.6 JSON (optionally "Neoarc's Json Encrypted"), TileData = "NxV,NxV,…" run-length, 8-bit ids
+//   .map       v0.9–v1.6 JSON (optionally "Neoarc's Json Encrypted"), 8-bit ids, TileData one of:
+//              one base64-alphabet char per tile (v0.9), hex "0606…" (≤v1.2),
+//              run-length "NxV,NxV,…", or base64(zlib(bytes)) (v1.6)
 //   .sfmb_map  v2.1–v2.4 "Neoarc's bJson" (MessagePack), TileData = base64(zlib(uint16 LE ids))
 // Grid: pages of 16x16 tiles; width = MaxPage*16 (default 16 pages), height = MaxVerticalPage*16 (default 1), row-major.
 // Status: inferred — sizes match TileData length on every level tested; row order to be confirmed visually.

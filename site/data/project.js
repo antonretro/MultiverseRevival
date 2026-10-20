@@ -30,7 +30,7 @@ window.MVR = {
     { area: "Recovery", name: "Online layer + hidden strings (v8.3)", status: "partial", doc: "../docs/network_and_data_demo21.md" },
     { area: "Recovery", name: "Credits, versions, hidden content", status: "done",  doc: "../docs/credits_and_trivia.md" },
 
-    { area: "Formats", name: "Levels .map (JSON, v0.9–v1.6)",    status: "done" },
+    { area: "Formats", name: "Levels .map (v0.9–v1.6: char-per-tile, hex, run-length, zlib; plain + encrypted)", status: "done" },
     { area: "Formats", name: "Levels .sfmb_map (bJson/MessagePack, v2.1–v2.4)", status: "done" },
     { area: "Formats", name: "Sprites .sprite (JSON frames)",    status: "done" },
     { area: "Formats", name: "Encrypted JSON (ThemeSettings, profiles)", status: "done" },
@@ -39,8 +39,9 @@ window.MVR = {
 
     { area: "Rebuild", name: "Project layout + one-command build", status: "done", doc: "../docs/CONVENTIONS.md" },
     { area: "Rebuild", name: "Window 416×240, fixed 60 Hz loop, VSync", status: "done" },
-    { area: "Rebuild", name: "Sprite rendering + batching",      status: "todo" },
-    { area: "Rebuild", name: "Level loading (all versions)",     status: "todo" },
+    { area: "Rebuild", name: "Tile rendering + original ground auto-tiling", status: "done" },
+    { area: "Rebuild", name: "Object sprites (enemies, items, map objects)", status: "todo" },
+    { area: "Rebuild", name: "Level loading, all versions (290/290 v5.22, 94/94 v8.3)", status: "done" },
     { area: "Rebuild", name: "Player movement + physics",        status: "todo" },
     { area: "Rebuild", name: "Collision + map objects",          status: "todo" },
     { area: "Rebuild", name: "Enemies",                          status: "todo" },

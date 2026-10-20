@@ -1,16 +1,21 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/Codec.h"
+#include <cctype>
 #include <stdexcept>
 
 namespace mvr {
 
 using nlohmann::json;
 
+static bool validUtf8(const std::string& s);
+static std::string latin1ToUtf8(const std::string& s);
+
 static json parseLevelFile(const std::vector<uint8_t>& bytes) {
     if (codec::isNeoarcBJson(bytes)) return json::from_msgpack(codec::bJsonPayload(bytes));
     std::string text = codec::isNeoarcEncrypted(bytes) ? codec::decryptNeoarcJson(bytes)
                                                        : std::string(bytes.begin(), bytes.end());
     if (text.size() >= 3 && static_cast<uint8_t>(text[0]) == 0xEF) text.erase(0, 3);  // UTF-8 BOM
+    if (!validUtf8(text)) text = latin1ToUtf8(text);
     return json::parse(text);
 }
 
@@ -33,9 +38,70 @@ static std::vector<uint16_t> decodeRunLength(const std::string& s) {
     return out;
 }
 
-// 2025 format: base64(zlib(uint16 little-endian ids))
-static std::vector<uint16_t> decodeCompressed16(const std::string& s) {
+// Oldest format (Map v1.2 and earlier): two hex digits per tile, "0606060000…"
+static bool isHexTiles(const std::string& s, size_t expected) {
+    if (s.size() != expected * 2) return false;
+    for (char c : s)
+        if (!std::isxdigit(static_cast<unsigned char>(c))) return false;
+    return true;
+}
+static std::vector<uint16_t> decodeHex(const std::string& s) {
+    std::vector<uint16_t> out(s.size() / 2);
+    for (size_t i = 0; i < out.size(); ++i) out[i] = static_cast<uint16_t>(std::stoi(s.substr(i * 2, 2), nullptr, 16));
+    return out;
+}
+
+// UTF-8 -> code points (the JSON layer always hands us UTF-8).
+static std::vector<uint32_t> codePoints(const std::string& s) {
+    std::vector<uint32_t> out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        auto c = static_cast<unsigned char>(s[i]);
+        int extra = c < 0x80 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+        uint32_t cp = extra == 0 ? c : extra == 1 ? (c & 0x1F) : extra == 2 ? (c & 0x0F) : (c & 0x07);
+        for (int k = 1; k <= extra && i + k < s.size(); ++k) cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+        out.push_back(cp);
+        i += 1 + extra;
+    }
+    return out;
+}
+
+// Very first format (Map v0.9): one character per tile, id = character - 'A' ("AAAA" = empty, 0xBA = 121 = ground).
+// Status: confirmed on Showcase170308.map (2017-03-08) and the v0.9 Classic levels.
+static std::vector<uint16_t> decodeCharPerTile(const std::vector<uint32_t>& cps) {
+    std::vector<uint16_t> out(cps.size());
+    for (size_t i = 0; i < cps.size(); ++i) out[i] = static_cast<uint16_t>(cps[i] >= 'A' ? cps[i] - 'A' : 0);
+    return out;
+}
+
+// Some 2017 files contain raw bytes that are not valid UTF-8 (v0.9 tile characters >= 0x80).
+// Those files are read as Latin-1 so every byte survives as one code point.
+static bool validUtf8(const std::string& s) {
+    for (size_t i = 0; i < s.size();) {
+        auto c = static_cast<unsigned char>(s[i]);
+        int extra = c < 0x80 ? 0 : (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : (c >> 3) == 30 ? 3 : -1;
+        if (extra < 0 || i + extra >= s.size() + (extra == 0 ? 1 : 0)) return false;
+        for (int k = 1; k <= extra; ++k)
+            if ((static_cast<unsigned char>(s[i + k]) >> 6) != 2) return false;
+        i += 1 + extra;
+    }
+    return true;
+}
+static std::string latin1ToUtf8(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() * 2);
+    for (unsigned char c : s) {
+        if (c < 0x80) out += static_cast<char>(c);
+        else { out += static_cast<char>(0xC0 | (c >> 6)); out += static_cast<char>(0x80 | (c & 0x3F)); }
+    }
+    return out;
+}
+
+// base64(zlib(ids)). Map v1.x stores one byte per tile, v2.x (Demo 2.1) two bytes little-endian.
+// The width is taken from the inflated size, so either version loads without trusting the version string.
+static std::vector<uint16_t> decodeCompressed(const std::string& s, size_t expected) {
     std::vector<uint8_t> raw = codec::zlibInflate(codec::base64Decode(s));
+    if (raw.size() == expected) return {raw.begin(), raw.end()};
     std::vector<uint16_t> out(raw.size() / 2);
     for (size_t i = 0; i < out.size(); ++i) out[i] = static_cast<uint16_t>(raw[2 * i] | (raw[2 * i + 1] << 8));
     return out;
@@ -69,9 +135,12 @@ Level loadLevel(const std::string& path) {
     lv.heightTiles = pagesY * Level::kPageTiles;
 
     std::string td = str(j, "TileData");
-    lv.tiles = (td.find('x') != std::string::npos && td.find(',') != std::string::npos) ? decodeRunLength(td)
-                                                                                        : decodeCompressed16(td);
     const size_t expected = static_cast<size_t>(lv.widthTiles) * lv.heightTiles;
+    if (td.find('x') != std::string::npos && td.find(',') != std::string::npos) lv.tiles = decodeRunLength(td);
+    else if (isHexTiles(td, expected)) lv.tiles = decodeHex(td);
+    else if (td.rfind("eJ", 0) == 0) lv.tiles = decodeCompressed(td, expected);  // zlib streams start "eJ" in base64
+    else if (auto cps = codePoints(td); cps.size() == expected) lv.tiles = decodeCharPerTile(cps);
+    else lv.tiles = decodeCompressed(td, expected);
     if (lv.tiles.size() != expected)
         throw std::runtime_error("TileData has " + std::to_string(lv.tiles.size()) + " tiles, expected " +
                                  std::to_string(expected) + " (" + path + ")");
