@@ -23,14 +23,15 @@ class Backdrop {
 public:
     using SheetFn = std::function<const SpriteSheet*(const std::string& name)>;
     using TileFn = std::function<int(int tx, int ty)>;  // logical tile id as stored in the level
+    using ImageFn = std::function<bool(const std::string& image)>;  // does Resources/.../<image>.png exist
 
     void load(const nlohmann::json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
-              const TileFn& tileAt, const SheetFn& sheet);
+              const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists = {});
     void drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
     void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
 
     // FixedTo enum strings from the exe (PTR_00c9ce54).
-    enum FixedTo { TopAndBottom = 0, Bottom = 1, BottomRepeat = 2 };
+    enum FixedTo { TopAndBottom = 0, Bottom = 1, BottomRepeat = 2, Slide2019 = 100 };  // Slide2019: ours, see .cpp
     struct Layer {
         std::string name;
         const SpriteSheet* sheet = nullptr;  // Layer<Name>.sprite (null: whole image <imageName>.png)

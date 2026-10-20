@@ -42,16 +42,32 @@ float num(const json& d, const char* key, float fallback) {
 }  // namespace
 
 void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
-                    const TileFn& tileAt, const SheetFn& sheet) {
+                    const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists) {
     layers_.clear();
     decorations_.clear();
     levelW_ = widthTiles * T;
     levelH_ = heightTiles * T;
 
     // Layers. Image: Layer<Name>.sprite (frame 0 gives the size; its Offset is not read by the layer code).
-    // Fallback: the exe falls back to a sprite named plain "FarBackground"; the 2019 data instead ships
-    // FarBackground<Name>.png images without .sprite files, so those are tried by name. Status: inferred.
-    std::stringstream names(theme.layers);
+    // Fallback: the layer loader tries Layer<Name>, then FarBackground<Name> (2019 images without .sprite files).
+    // Status: confirmed order (Demo FUN_005bd550 legacy builder).
+    // 2019 styles (no GameThemeDefinitions of their own): exactly one image, FarBackground<ThemeName>.png, whole image,
+    // no .sprite; style folder, BaseTheme, shared (FUN_00537840 / FUN_00538450). X = -(camX + 2*tick on AirShip) / 3,
+    // tiled sideways; Y slides from top-aligned at the level top to bottom-aligned at the lowest camera
+    // (FUN_0049a710). All confirmed. No image: no layer.
+    if (theme.legacyBackground) {
+        const std::string image = "FarBackground" + theme.name;
+        if (!imageExists || imageExists(image)) {
+            Layer l;
+            l.name = theme.name;
+            l.imageName = image;
+            l.ratioX = 1.0f / 3.0f;
+            l.autoX = theme.name == "AirShip" ? -2.0f / 3.0f : 0.0f;
+            l.fixedTo = Slide2019;
+            layers_.push_back(std::move(l));
+        }
+    }
+    std::stringstream names(theme.legacyBackground ? std::string() : theme.layers);
     for (std::string name; std::getline(names, name, ',');) {
         name = trim(name);
         if (name.empty()) continue;
@@ -141,7 +157,9 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY
 
         // Vertical. LH-256 is the lowest camera Y in the original.
         double y;
-        if (l.fixedTo == TopAndBottom) {
+        if (l.fixedTo == Slide2019) {
+            y = LH <= 256 ? H - h : (H - h) * (camY / (LH - 256));
+        } else if (l.fixedTo == TopAndBottom) {
             // Image top at the screen top with the camera at the level top, bottom at the bottom with the camera
             // at the level bottom. The extra -16 is skipped when a config flag is 1 (flag not identified).
             if (LH <= 256) y = LH - h - 16;

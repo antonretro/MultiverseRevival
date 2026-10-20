@@ -93,6 +93,15 @@ void LevelViewer::setupLevel() {
     themeDefs_ = settings.definitions();
     theme_ = settings.resolve(level_.theme);
     if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
+    // 2019 ThemeSet presets take the style's colour (FUN_00537840: Underground/Castle/GhostHouse -> ColorUnderground,
+    // Underwater -> ColorWater, the rest ColorSky). Confirmed.
+    if (level_.themeSet >= 1 && level_.themeSet <= 8) {
+        const int set = level_.themeSet;
+        const char* key = set == 4 ? "ColorWater" : (set == 2 || set == 3 || set == 5) ? "ColorUnderground" : "ColorSky";
+        if (auto c = tj.find(key); c != tj.end() && c->is_number()) theme_.bgColor = static_cast<int>(c->get<int64_t>() & 0xFFFFFF);
+    }
+    // Styles without their own GameThemeDefinitions (ThemeVersion 1 / none) draw the 2019 way: one FarBackground<Theme>.
+    theme_.legacyBackground = !tj.contains("GameThemeDefinitions");
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
     styleRules_ = StyleRules::from(tj);
     {
@@ -126,7 +135,8 @@ void LevelViewer::setupLevel() {
                        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return -1;
                        return static_cast<int>(level_.tiles[static_cast<size_t>(ty) * level_.widthTiles + tx]);
                    },
-                   [this](const std::string& name) { return objectSheet(name); });
+                   [this](const std::string& name) { return objectSheet(name); },
+                   [this](const std::string& image) { return textures_->get(image) != nullptr; });
 
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
     if (stageGravity_ <= 0) stageGravity_ = 0.33f;
@@ -802,7 +812,7 @@ void LevelViewer::restore(const Snapshot& s) {
 
 void LevelViewer::applySettings() {
     level_.title = level_.raw.value("Title", std::string());
-    level_.theme = level_.raw.value("Theme", std::string());
+    resolveLegacyTheme(level_);
     level_.gameTheme = level_.raw.value("GameTheme", std::string());
     auto bg = level_.raw.find("BackgroundColor");
     level_.backgroundColor = bg != level_.raw.end() && bg->is_number() ? bg->get<int>() : -1;

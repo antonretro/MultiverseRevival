@@ -28,6 +28,9 @@ struct Level {
     int widthTiles = 0, heightTiles = 0;
     std::vector<uint16_t> tiles;   // widthTiles * heightTiles, 0 = empty
     std::vector<PlacedObject> objects;
+    // 2019 maps (v0.8-v1.4) keep the theme as ints: "ThemeSet" 1..8 picks a preset, else "Theme" indexes the legacy
+    // names; "CustomThemeName" overrides both. themeSet = that preset (0 = none). See resolveLegacyTheme.
+    int themeSet = 0;
     int backgroundColor = -1;      // 0xRRGGBB from the level, or -1 = use theme
     nlohmann::json raw;            // everything, for fields not modelled yet
 
@@ -41,5 +44,10 @@ struct Level {
 Level loadLevel(const std::string& path);
 // Re-reads lv.objects from lv.raw (after the editor changed the object lists).
 void refreshObjects(Level& lv);
+
+// Sets lv.theme / lv.themeSet from lv.raw: a string "Theme" as is; otherwise the 2019 rules (FUN_00537840: CustomThemeName,
+// else ThemeSet 1..8 -> Theme 0,1,2,3,8,9,10,11, else the int Theme) and names (FUN_00537ea0: Overworld, Underground,
+// Castle, Underwater, CastleUnderwater, ClassicSnow, Mushroom, Gray, GhostHouse, AirShip, Snow, Athletic). Confirmed.
+void resolveLegacyTheme(Level& lv);
 
 }  // namespace mvr

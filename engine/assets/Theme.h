@@ -14,6 +14,7 @@ struct ResolvedTheme {
     int bgColor = 0x5C94FC;  // 0xRRGGBB
     std::string background;  // BgObjectSetDefinition name (ground decorations), e.g. "Overworld"
     std::string layers;      // comma-separated BgLayerDefinition names, back to front, e.g. "Clouds,Overworld"
+    bool legacyBackground = false;  // style has no GameThemeDefinitions: one 2019 FarBackground<name> image
 };
 
 class ThemeSettings {

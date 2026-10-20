@@ -116,6 +116,21 @@ static int integer(const json& j, const char* key, int fallback) {
     return (it != j.end() && it->is_number()) ? it->get<int>() : fallback;
 }
 
+void resolveLegacyTheme(Level& lv) {
+    static const char* const kNames[] = {"Overworld", "Underground", "Castle", "Underwater", "CastleUnderwater", "ClassicSnow",
+                                         "Mushroom", "Gray", "GhostHouse", "AirShip", "Snow", "Athletic"};
+    static const int kSetTheme[] = {-1, 0, 1, 2, 3, 8, 9, 10, 11};
+    const json& j = lv.raw;
+    lv.themeSet = 0;
+    lv.theme = str(j, "Theme");
+    if (!lv.theme.empty() || !j.contains("Theme")) return;
+    if (std::string custom = str(j, "CustomThemeName"); !custom.empty()) { lv.theme = custom; return; }
+    int theme = integer(j, "Theme", 0);
+    const int set = integer(j, "ThemeSet", 0);
+    if (set >= 1 && set <= 8) { theme = kSetTheme[set]; lv.themeSet = set; }
+    if (theme >= 0 && theme < 12) lv.theme = kNames[theme];
+}
+
 void refreshObjects(Level& lv) {
     const json& j = lv.raw;
     lv.objects.clear();
@@ -144,7 +159,7 @@ Level loadLevel(const std::string& path) {
     lv.title = str(j, "Title");
     lv.creator = str(j, "Creator");
     lv.gameTheme = str(j, "GameTheme");
-    lv.theme = str(j, "Theme");
+    resolveLegacyTheme(lv);
     lv.backgroundColor = integer(j, "BackgroundColor", -1);
 
     const int pagesX = integer(j, "MaxPage", 16);

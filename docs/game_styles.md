@@ -46,4 +46,8 @@ Source: decrypted `Resources/GameThemes/<Style>/ThemeSettings.json` (v5.22-era p
 - The lowest camera Y is LH-256, so the level's last row stays below the 240-pixel screen. Applied to the rebuild's camera (inferred).
 - Decorations: pattern `Name:XxY` in tiles, repeated every 48 tiles. Placement 1 (Ground) uses row LH/16-3 and needs ground tile 121 under
   every column of the object's Width. HideIfBgLayerExist hides it when the theme has layers. Confirmed (FUN_00614eb0).
-- Not done: decoration colour tint for dark environments, the "Top & Bottom" config flag, 2019 FarBackground<Name> images (tried by name; inferred).
+- 2019 styles (no GameThemeDefinitions): one `FarBackground<Theme>.png`, x = -(camX + 2t on AirShip)/3 tiled, y slides top->bottom
+  with the camera (FUN_0049a710) [C]. 2019 int themes: CustomThemeName, else ThemeSet 1..8 presets (with the style's ColorSky /
+  ColorUnderground / ColorWater), else the int Theme -> legacy names (FUN_00537840, FUN_00537ea0) [C]. Ground decorations for those
+  styles still come from the inherited SMB sets, not the BackgroundTheme int classes [I]; see sibling note backgrounds_2019.md.
+- Not done: decoration colour tint for dark environments, the "Top & Bottom" config flag.
