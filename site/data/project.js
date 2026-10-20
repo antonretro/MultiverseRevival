@@ -8,12 +8,12 @@ window.MVR = {
     { version: "5.22.0.4422", date: "2019-11-17", label: "2019 build", compiler: "VS2017 (14.16)", project: "MarioV3",
       shipsIn: "0.1.0, 0.1.1, 5.22, 7.8 packages", functions: 21691, classes: 559, status: "done",
       note: "Fully decompiled. Online layer intact (Firebase, glitch.me bots, updater)." },
+    { version: "7.8.0.6818", date: "2021-08-21", label: "Found build", compiler: "VS2019 (14.29)", project: "MarioV3",
+      shipsIn: "\"Mario Multiverse 7.8 And Patcher\" archive", functions: 24831, classes: 534, status: "done",
+      note: "Real exe + data found. Fully decompiled (RTTI recovered). Challenge mode, shop, Box2D user list, display options, first full sound set." },
     { version: "7.25.0.8512", date: "2023-09", label: "Seen in logs only", compiler: "?", project: "?",
       shipsIn: "not available", functions: null, classes: null, status: "todo",
       note: "Known from a bundled log: required the Discord desktop app." },
-    { version: "7.8.0.6818", date: "2025-01", label: "Patched build", compiler: "?", project: "?",
-      shipsIn: "made by the 5.22/7.8 patcher (not run)", functions: null, classes: null, status: "todo",
-      note: "Known from a bundled log. HD rendering, light overlay." },
     { version: "8.3.2.101", date: "2025-08-31", label: "Demo 2.1", compiler: "VS2022 (14.44)", project: "SFMB-Demo",
       shipsIn: "SFMB-DEMO2.1", functions: 36194, classes: 1181, status: "partial",
       note: "Newest engine. Online layer compiled out. Functions + pseudocode exported; class recovery skipped (too slow)." },
@@ -30,11 +30,12 @@ window.MVR = {
       { name: "Every file format (levels, sprites, themes, encryption)", status: "done", size: 3 },
       { name: "Original editor studied (palette, tools, properties, saving)", status: "done", size: 2 },
       { name: "Hidden / unreachable content audit", status: "partial", size: 1 },
+      { name: "Decompile v7.8 (2021) and compare it", status: "done", size: 2 },
       { name: "What the 5.22 -> 7.8 patcher changes", status: "partial", size: 1 },
     ]},
     { phase: "2. Core game", blurb: "The engine everything runs on.", items: [
       { name: "Window, 60 Hz loop, VSync, sprites, tiles, ground shaping", status: "done", size: 2 },
-      { name: "Loads every level from every version (384/384)", status: "done", size: 2 },
+      { name: "Loads every level from every version (631/631)", status: "done", size: 2 },
       { name: "Mario: walk, run, jump, big, fire (original physics numbers)", status: "done", size: 2 },
       { name: "Blocks, coins, items, pipes, flagpole, checkpoints", status: "done", size: 2 },
       { name: "Backgrounds (parallax layers, decorations)", status: "done", size: 1 },
@@ -150,6 +151,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "v7.8 found and decompiled",
+      text: "The real v7.8.0.6818 (linked August 2021) turned up with its data: 24,831 functions and 534 RTTI classes recovered. It adds Challenge mode, the shop, online profiles, new display options, and the first full sound set for the 2019-era styles. Its 247 levels load in the rebuild alongside the others (631/631)." },
     { date: "2026-10-20", title: "The game styles play and look like their games",
       text: "SMB3 and SMW physics from the Demo's own code paths (SMB3 longer skids and slides, free air turning, SMW stronger air control). Enemies use each style's sheets: one frame layout for every EnemySpriteVersion, plus the E_ sheets of Wario Land, Yoshi's Island and NSMB. 2019 styles draw their FarBackground images, and 80 old levels now get their real theme (underground, castle, snow...) instead of Overworld. The editor palette hides what a style can't use. Sharper UI: menus and HUD drawn at their own scale." },
     { date: "2026-10-20", title: "The level editor matches the original",
@@ -194,7 +197,8 @@ window.MVR = {
   ],
 
   findings: [
-    "Every \"0.1.x / 5.22 / 7.8\" download ships the same 2019 v5.22 exe. Higher versions exist only via the patcher or in logs.",
+    "Every \"0.1.x / 5.22 / 7.8\" download ships the same 2019 v5.22 exe; a real v7.8 (2021) finally surfaced in a separate archive.",
+    "The 2019 packages have no sound at all (only loop-point stubs). v7.8 ships 1,142 sound and music files.",
     "Demo 2.1 is engine v8.3 (Aug 2025), the newest build available, and a separate compile with online features removed.",
     "Custom C++ engine by neoarc (project started 2016-06-17), code name SFMB — Super Fan-made Mario Bros.",
     "The game runs at a 416×240 virtual resolution and a fixed 60 ticks per second.",
