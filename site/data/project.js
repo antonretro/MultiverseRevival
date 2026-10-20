@@ -51,6 +51,7 @@ window.MVR = {
       { name: "34 game styles load (tiles, sprites, colours)", status: "done", size: 2 },
       { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
+      { name: "Every theme of every style drawn (sweep of 1129 style x theme pairs, gallery page, HD @2x)", status: "done", size: 2 },
       { name: "Enemies: 8 of ~60 working", status: "partial", size: 5 },
       { name: "Power-ups: 5 of ~40 working (suits, shells, flowers to do)", status: "partial", size: 4 },
       { name: "Gizmos: lifts, doors, vines, springs, conveyors, hazards, on/off", status: "todo", size: 5 },
@@ -153,6 +154,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Every theme draws",
+      text: "All 34 styles' themes (581 names, 1129 pairs over Demo 2.1, Classic 2019 and v7.8) now draw with the original's picture lookup: style folder, then its base style, then the shared one, with Overworld and per-theme fallbacks (confirmed from the Demo code). 2019 styles list their themes the Demo's way (8 built-ins plus every Tile picture) with their own sky colours. Yoshi's Island and others no longer borrow SMB's clouds. A test tool draws a sample stage for each pair and a new gallery page shows them all (pictures stay on your PC). HD textures: v7.8's sharper @2x pictures for NSMBU, NSMBWii and NSMBR, behind an Options switch." },
     { date: "2026-10-20", title: "Play with a gamepad",
       text: "Xbox, PlayStation, Switch Pro and most other pads work and can be plugged in or out at any time. Like the original, the pad drives the game's own keys: d-pad or stick to move, A to jump, X or B to run, Start to pause, and A / B in every menu. Pad buttons can be changed in Options > Controls (a new GAMEPAD tab) and are saved next to the keys. Prompts show A/B or Cross/Circle to match the pad. The editor has a simple stick cursor. The original's own default button map is not traced." },
     { date: "2026-10-20", title: "A polished title screen",
