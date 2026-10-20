@@ -251,6 +251,7 @@ switches state.
 | Logo in release builds | v0.1.0, v5.22 and v7.8 (identical sheets): Etc frames 0–2 = "MARIO" / "Multiverse" / "Super Fanmade Mario Bros.", anchored top-centre. v0.1.1 has a "New MARIO Multiverse" variant in the same slots. All four sheets also hold unused big "MARIO MULTIVERSE" art with no frames | confirmed from the sheets |
 | Logo (remake) | `TitleScreen::load(spriteDir, logoDir)`: the release logo (e.g. `recovery/data/v5.22/Resources/Sprite`) is drawn at y = 24 / 66 / 99, as in the 2019 code. The Demo 2.1 Singleverse frame falls back to bottom-centre (W/2, 104) | release layout confirmed; Demo 2.1 placement placed by eye |
 | Credit line | `"Made by neoarc. Original Game by %c1985 NINTENDO."`, %c = 9 (the © glyph in Font.png), fixed font at (16, H−20) (x = float 16.0 @ 0x0079027C) | confirmed |
+| Credit line (remake) | only "Original Game by ©1985 NINTENDO.", centred on the same line; neoarc's name dropped because this remake is not his work | ours |
 | Background | `Init` loads a stage named "Title" and plays BGM "Title"; the menu draws over it | inferred (string args) |
 | Menu | `.ui` "Title Menu"; ids seen in `vfunction4` @ 0x004E4A80: 0x4C6 → Credits, 0x4C8 → `PostQuitMessage` (Quit), 2 → circle transition, 0x74/0x75/0x13 paths → StageIntro, 0xE → WorldStage | ids confirmed, labels unknown |
 | Classic / modern | the stage pack's style string is compared with "Classic" and stored in Game+0x60 (`FUN_004E4550`); 2 = single-stage mode (`FUN_004E46F0`) | inferred (the compare's sense not checked) |

@@ -116,9 +116,11 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     menuBackdrop(r, skin, menu_);
     menu_.draw(r, skin);
-    // GameStateTitle::vfunction5: "Made by neoarc. Original Game by %c1985 NINTENDO." with %c = 9,
-    // fixed font at (16, H - 20). Confirmed (string and position); glyph 9 is the (c) sign.
-    fixed_.draw(r, skin.textures(), "Made by neoarc. Original Game by \x09" "1985 NINTENDO.", 16, kH - 20);
+    // GameStateTitle::vfunction5 draws "Made by neoarc. Original Game by %c1985 NINTENDO." (%c = 9,
+    // the (c) glyph) in the fixed font at (16, H - 20). The remake keeps only the Nintendo
+    // credit, centred on the same line: this version is not neoarc's work.
+    fixed_.draw(r, skin.textures(), "Original Game by \x09" "1985 NINTENDO.", kW / 2, kH - 20, 0xFFFFFFFF,
+                BitmapFont::Align::Center);
 }
 
 // --- PauseMenu ---
