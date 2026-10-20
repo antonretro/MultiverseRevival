@@ -4,7 +4,8 @@
 // Usage: MultiverseRevival [game data folder] [--snapshot <folder>]
 //   The folder is the original game's root (the one containing Resources/). It can also be set with the
 //   MVR_DATA environment variable. Original assets are never bundled with this project.
-// Keys: arrows scroll (Shift = fast), PageUp/PageDown = previous/next level, Esc = quit.
+// Keys: arrows move, Z/Space jump, X/Shift run, R respawn, Tab = play / free camera,
+//       PageUp/PageDown = previous/next level, Esc = quit.
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdlib>

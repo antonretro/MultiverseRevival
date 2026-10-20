@@ -16,7 +16,7 @@ window.MVR = {
       note: "Known from a bundled log. HD rendering, light overlay." },
     { version: "8.3.2.101", date: "2025-08-31", label: "Demo 2.1", compiler: "VS2022 (14.44)", project: "SFMB-Demo",
       shipsIn: "SFMB-DEMO2.1", functions: 36194, classes: 1181, status: "partial",
-      note: "Newest engine. Online layer compiled out. Ghidra analysis in progress." },
+      note: "Newest engine. Online layer compiled out. Functions + pseudocode exported; class recovery skipped (too slow)." },
   ],
 
   // Recovery / rebuild progress, one row per subsystem.
@@ -34,6 +34,7 @@ window.MVR = {
     { area: "Formats", name: "Levels .sfmb_map (bJson/MessagePack, v2.1–v2.4)", status: "done" },
     { area: "Formats", name: "Sprites .sprite (JSON frames)",    status: "done" },
     { area: "Formats", name: "Encrypted JSON (ThemeSettings, profiles)", status: "done" },
+    { area: "Formats", name: "Ground auto-tile rules (45 + 17 rules, variant table)", status: "done" },
     { area: "Formats", name: "Replays (ReplayController)",       status: "todo" },
     { area: "Formats", name: "Themes / ThemeSettings (273 explicit, ~437 total)", status: "partial" },
 
@@ -42,13 +43,16 @@ window.MVR = {
     { area: "Rebuild", name: "Tile rendering + original ground auto-tiling", status: "done" },
     { area: "Rebuild", name: "Object sprites (enemies, items, map objects)", status: "todo" },
     { area: "Rebuild", name: "Level loading, all versions (290/290 v5.22, 94/94 v8.3)", status: "done" },
-    { area: "Rebuild", name: "Player movement + physics",        status: "todo" },
+    { area: "Rebuild", name: "Player movement + physics (original constants; walk, run, skid, speed-based jump)", status: "partial" },
+    { area: "Rebuild", name: "Player sprite + animations (Idle, Run, RunMax, Skid, Jump)", status: "done" },
+    { area: "Rebuild", name: "Camera follow + start point (MapObject 1003)", status: "done" },
+    { area: "Rebuild", name: "Tile collision types (semi-solid, slopes, hidden blocks)", status: "todo" },
     { area: "Rebuild", name: "Collision + map objects",          status: "todo" },
     { area: "Rebuild", name: "Enemies",                          status: "todo" },
     { area: "Rebuild", name: "Items + power-ups",                status: "todo" },
     { area: "Rebuild", name: "Game states (title, play, pause…)", status: "todo" },
     { area: "Rebuild", name: "Audio",                            status: "todo" },
-    { area: "Rebuild", name: "Input (keyboard, gamepad, touch)", status: "todo" },
+    { area: "Rebuild", name: "Input (keyboard done; gamepad, touch)", status: "partial" },
     { area: "Rebuild", name: "In-app level editor",              status: "todo" },
     { area: "Rebuild", name: "Revival server (stage sharing)",   status: "todo" },
     { area: "Rebuild", name: "macOS build",                      status: "todo" },
@@ -76,6 +80,33 @@ window.MVR = {
     { name: "Not yet assigned to a class", classes: 0, functions: 16786 },
   ],
 
+  // Milestones, newest first. Shown as a timeline.
+  milestones: [
+    { date: "2026-10-20", title: "Small Mario walks and jumps",
+      text: "Original movement constants (walk 1.5, run 3.0 px/tick, skid 0.13), speed-based jump (-4 minus 0.25 per tier), 12-tick hold, short hop on release, stage gravity 0.33. Real sprite animations, camera follow, start point, pit respawn." },
+    { date: "2026-10-20", title: "Every level from every version loads",
+      text: "290/290 v5.22-era levels and 94/94 Demo 2.1 levels render. Five tile encodings supported: char-per-tile (v0.9), hex (v1.2), run-length, zlib 8-bit (v1.6), zlib 16-bit (v2.x), plus encrypted and Latin-1 files." },
+    { date: "2026-10-20", title: "Original ground shaping reproduced",
+      text: "The ground auto-tiler's 62 pattern rules and 100-entry variant table were read byte-for-byte from the v8.3 exe, so ground edges and corners look exactly like the original." },
+    { date: "2026-10-20", title: "First real level on screen",
+      text: "World 1-1 drawn by the rebuild from the original level file: tiles, blocks, theme background colour." },
+    { date: "2026-10-20", title: "All data formats readable",
+      text: "Encrypted JSON (8-byte XOR + MD5), bJson (MessagePack), sprites, themes and translations decoded. 43 surviving community levels by 30 creators identified." },
+    { date: "2026-10-20", title: "Demo 2.1 decompiled and audited",
+      text: "36,194 functions exported. Network/data audit: Discord login (identify scope), DPAPI-protected asset files, crash-dump names; no MAC collection, no updater." },
+    { date: "2026-10-19", title: "2019 build fully decompiled",
+      text: "21,691 functions, 559 classes recovered from RTTI. Online layer, updater and PC-data collection documented." },
+    { date: "2026-10-19", title: "Project started",
+      text: "All downloads identified: every 0.1.x/5.22/7.8 package ships the same v5.22 exe; Demo 2.1 is engine v8.3." },
+  ],
+
+  // How to run the current build (shown on the page).
+  run: [
+    "build.bat (Windows) or ./build.sh (macOS/Linux) — fetches SDL2 etc. and builds build/MultiverseRevival",
+    "MultiverseRevival \"<your game folder>\" — the folder that contains Resources/ (original assets are never bundled)",
+    "Arrows move · Z/Space jump · X/Shift run · R respawn · Tab play/free camera · PageUp/PageDown change level · Esc quit",
+  ],
+
   findings: [
     "Every \"0.1.x / 5.22 / 7.8\" download ships the same 2019 v5.22 exe. Higher versions exist only via the patcher or in logs.",
     "Demo 2.1 is engine v8.3 (Aug 2025), the newest build available, and a separate compile with online features removed.",
@@ -84,5 +115,8 @@ window.MVR = {
     "43 community levels from the dead online service survive in the packages' Download folders.",
     "Hidden: a developer TEST MENU, \"Horz/Vert God\" debug options, and four never-released internal tools.",
     "The official credits thank \"Someone who made 5.22/7.8 patcher\".",
+    "Level tile data went through five encodings between 2017 (v0.9) and 2025 (v2.4); the rebuild reads all of them.",
+    "Ground is stored as one logical tile (121); the game shapes it at load time with 62 neighbour rules.",
+    "About 437 themes across 34 style folders survive in the packages, versus 518 in the current game.",
   ],
 };

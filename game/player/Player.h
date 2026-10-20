@@ -1,0 +1,47 @@
+#pragma once
+#include <functional>
+#include "game/physics/Physics.h"
+
+namespace mvr {
+
+struct PlayerInput {
+    bool left = false, right = false, run = false, jump = false;
+};
+
+// Small Mario: walking, running, skidding, jumping with the original constants, and
+// collision against solid tiles. Position is the feet (bottom-centre), like the original sprites.
+class Player {
+public:
+    // isSolid(tx, ty): whether the tile at tile coordinates blocks movement.
+    using SolidFn = std::function<bool(int tx, int ty)>;
+
+    void spawn(float feetX, float feetY);
+    void tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity);
+
+    float x() const { return x_; }
+    float y() const { return y_; }
+    float vx() const { return vx_; }
+    float vy() const { return vy_; }
+    bool onGround() const { return onGround_; }
+    int facing() const { return facing_; }
+    bool skidding() const { return skidding_; }
+
+    // Hitbox (small Mario). Status: inferred — 12 px wide matches the idle frame; height from ThemeSettings
+    // "ControllableObjectSmallHeight" would replace this once loaded per theme.
+    static constexpr float kHalfWidth = 6.0f;
+    static constexpr float kHeight = 14.0f;
+
+private:
+    void moveX(const SolidFn& isSolid);
+    void moveY(const SolidFn& isSolid);
+
+    PhysicalProperties props_;
+    JumpRules jump_;
+    float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
+    bool onGround_ = false, skidding_ = false, prevJump_ = false;
+    int facing_ = 1;
+    int holdTicks_ = 0, airTicks_ = 0;
+    float takeoffSpeed_ = 0;
+};
+
+}  // namespace mvr

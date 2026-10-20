@@ -51,6 +51,7 @@ add_library(mvr_engine STATIC
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
     engine/assets/GroundAutoTile.cpp
+    engine/assets/Sprite.cpp
     engine/assets/Theme.cpp
     engine/render/TextureCache.cpp
 )
@@ -59,6 +60,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 
 # --- Game ---
 add_library(mvr_game STATIC
+    game/player/Player.cpp
     game/states/LevelViewer.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)

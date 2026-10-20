@@ -89,6 +89,16 @@
   @media (max-width: 560px) { .cm-row { grid-template-columns: 1fr 60px; } .cm-row .track { grid-column: 1 / -1; } }
 
   ul.findings { margin: 0; padding-left: 20px; } ul.findings li { margin: 6px 0; }
+
+  ol.milestones { list-style: none; margin: 0; padding: 0 0 0 22px; border-left: 4px dashed var(--line); display: grid; gap: 14px; }
+  ol.milestones li { position: relative; }
+  ol.milestones li::before { content: ""; position: absolute; left: -33px; top: 2px; width: 14px; height: 14px; background: var(--coin); border: 3px solid #000; }
+  ol.milestones li:first-child::before { background: var(--done); }
+  ol.milestones time { font-family: "Press Start 2P", monospace; font-size: 10px; color: var(--muted); }
+  ol.milestones strong { display: block; margin: 4px 0 2px; }
+  ol.milestones p { margin: 0; color: var(--muted); font-size: 14px; }
+  ol.run { margin: 0; padding-left: 20px; } ol.run li { margin: 8px 0; }
+  ol.run code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: color-mix(in srgb, var(--card), #000 8%); padding: 2px 6px; }
   footer { text-align: center; color: #fff; font-size: 12px; padding: 0 16px 40px; opacity: .9; }
 </style>
 </head>
@@ -104,7 +114,7 @@
 </header>
 
 <nav class="pixel" aria-label="Sections">
-  <a href="#progress">Progress</a><a href="#builds">Builds</a><a href="#systems">Systems</a><a href="#code">Code map</a><a href="#findings">Findings</a>
+  <a href="#progress">Progress</a><a href="#milestones">Milestones</a><a href="#builds">Builds</a><a href="#systems">Systems</a><a href="#code">Code map</a><a href="#findings">Findings</a>
   <button id="theme" type="button" aria-label="Toggle colour theme">◐</button>
 </nav>
 
@@ -114,6 +124,16 @@
     <div class="stats" id="stats"></div>
     <div id="bars"></div>
     <p class="muted" id="updated"></p>
+  </section>
+
+  <section id="milestones">
+    <h2 class="pixel">MILESTONES</h2>
+    <ol class="milestones" id="milestoneList"></ol>
+  </section>
+
+  <section id="run">
+    <h2 class="pixel">RUN IT</h2>
+    <ol class="run" id="runList"></ol>
   </section>
 
   <section id="builds">
@@ -144,9 +164,15 @@
   not affiliated with either. No original assets are hosted here.
 </footer>
 
-<script src="data/project.js"></script>
 <script>
-(() => {
+  // Always load the newest progress data (the browser would otherwise cache it).
+  const s = document.createElement("script");
+  s.src = "data/project.js?t=" + Date.now();
+  s.onload = () => window.renderMVR();
+  document.head.appendChild(s);
+</script>
+<script>
+window.renderMVR = () => {
   const D = window.MVR, $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const pill = (s) => `<span class="pill ${s}">${s}</span>`;
@@ -209,7 +235,16 @@
     </div>`).join("");
 
   $("findingList").innerHTML = D.findings.map((f) => `<li>${esc(f)}</li>`).join("");
-})();
+
+  $("milestoneList").innerHTML = (D.milestones || []).map((m) =>
+    `<li><time>${esc(m.date)}</time><strong>${esc(m.title)}</strong><p>${esc(m.text)}</p></li>`).join("");
+
+  // "Run it" lines: text before the first " — " is shown as a command.
+  $("runList").innerHTML = (D.run || []).map((r) => {
+    const i = r.indexOf(" — ");
+    return i < 0 ? `<li>${esc(r)}</li>` : `<li><code>${esc(r.slice(0, i))}</code> ${esc(r.slice(i + 3))}</li>`;
+  }).join("");
+};
 </script>
 </body>
 </html>

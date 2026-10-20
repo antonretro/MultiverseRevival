@@ -3,7 +3,9 @@
 #include <string>
 #include <vector>
 #include "engine/assets/Level.h"
+#include "engine/assets/Sprite.h"
 #include "engine/assets/Theme.h"
+#include "game/player/Player.h"
 
 struct SDL_Renderer;
 union SDL_Event;
@@ -12,8 +14,8 @@ namespace mvr {
 
 class TextureCache;
 
-// First milestone: load real levels and draw them (tiles + object markers), scroll with the
-// arrow keys, PageUp/PageDown to switch level. No gameplay yet.
+// Loads real levels and lets you play them with small Mario (or fly the camera freely).
+// Keys: arrows move, Z/Space jump, X/Shift run, Tab = play / free camera, PageUp/PageDown = level, R = respawn.
 class LevelViewer {
 public:
     LevelViewer(SDL_Renderer* r, std::string dataDir);
@@ -28,6 +30,11 @@ public:
     void openLevel(size_t index);
 
 private:
+    bool isSolid(int tx, int ty) const;
+    void respawn();
+    void followCamera();
+    void drawPlayer(int cx, int cy, double alpha);
+
     SDL_Renderer* renderer_;
     std::string dataDir_;
     std::unique_ptr<TextureCache> textures_;
@@ -37,8 +44,20 @@ private:
     std::vector<uint16_t> display_;  // level_.tiles with ground shapes applied
     ResolvedTheme theme_;
     std::string error_;
+
+    // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
     int scrollX_ = 0, scrollY_ = 0;
+
+    // play mode
+    bool playing_ = true;
+    Player player_;
+    PlayerInput input_;
+    SpriteSheet mario_;
+    float spawnX_ = 24, spawnY_ = 208;
+    float prevPX_ = 0, prevPY_ = 0;
+    float stageGravity_ = 0.33f;
+    float animClock_ = 0;
 };
 
 }  // namespace mvr
