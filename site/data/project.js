@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Sound and music in: effects, stage and menu tracks with the original loop points; next: more enemies and suits",
+  now: "Title screen polished: attract scroll, logo shine, scene fades and circle wipe; next: more enemies and suits",
   next: ["More enemies and power-ups in play", "BGM Area objects and MIDI music blocks", "Editor: sub-stages and object list"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -152,6 +152,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "A polished title screen",
+      text: "The first level now scrolls slowly behind the title, the logo drops in and gets a soft shine, and the menu slides up on a Navy panel with a Mario-head cursor and a hint line. The original screen fades and circle wipe are back between the title, the stage intro and play (confirmed from the 2019 code). The attract scroll and the animations are ours, since no \"Title\" stage ships with any version. The footer shows the Revival build number." },
     { date: "2026-10-20", title: "Sound and music",
       text: "The game now plays the original sound effects and music from the data folders: each style's own sounds first, then the shared ones. Music loops at the original .bgm points, which are milliseconds (confirmed in the v7.8 code). Stage, star, hurry-up, death, level-complete, title, stage-select, credits and game-over tracks, menu clicks and the pause sound. The BGM and S.E volumes in Options work. Each sound's trigger is marked confirmed or inferred in docs/audio.md." },
     { date: "2026-10-20", title: "Mario moves like the Demo, and swims",
