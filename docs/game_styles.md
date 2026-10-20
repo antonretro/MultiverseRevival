@@ -29,8 +29,9 @@ Source: decrypted `Resources/GameThemes/<Style>/ThemeSettings.json` (v5.22-era p
   does not gate suits (2019 fell back to Fire Flower; the demo kept that only for 2052 Bubble Flower).
 - Done: `PhysicsMode` (Demo 2.1 FUN_005bcad0 -> int 0/1/2; 2019 loads it but never branches). It only changes: SMB3 ground
   decel x0.725, skid x0.6, skid above |vx| 2.0 (else 1.0); SMB3/SMW free air turning with GoBackOnAirFactorFree; SMW air max/accel
-  x1.5 (005d80a0, 005dbb70, 005e42d0) [C]. Jumps, gravity and top speeds are the same in every mode [C]. Water values per mode
-  are noted (sibling note physics_modes.md) for when swimming is built.
+  x1.5 (005d80a0, 005dbb70, 005e42d0) [C]. Jumps, gravity and top speeds are the same in every mode [C]. Water: walk max /1.5,
+  x0.5, /2.5; sink gravity 0.75 / 0.4 / 0.35 (x0.25 in water); swim stroke -2.0 (Classic) or the SMB3/SMW table (005d2b50,
+  005de020) [C] — built in `game/player/Player.cpp`, values in `game/physics/Physics.h`.
 - Done: enemy frames. EnemySpriteVersion does not remap numbers (all Enemy.sprite sheets share one layout; newer ones append);
   version 2 turns on per-type `E_<Name>.sprite` sheets with named animations, searched only in the style and BaseTheme Sprite
   folders (Demo FUN_005600f0, FUN_00611980) [C]. Default named-animation delay 6 is placed by eye.

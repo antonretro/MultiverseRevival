@@ -231,6 +231,7 @@ private:
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     float stageGravity_ = 0.33f;
+    float waterSurfaceY_ = 1e9f;  // world y where the liquid layer's water starts (1e9 = no water)
     float animClock_ = 0;
 };
 

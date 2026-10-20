@@ -6,21 +6,33 @@
 namespace mvr {
 
 struct PlayerInput {
-    bool left = false, right = false, run = false, jump = false, down = false;
+    bool left = false, right = false, up = false, run = false, jump = false, down = false;
 };
 
-// Small Mario: walking, running, skidding, jumping with the original constants, and
+// Small Mario: walking, running, skidding, jumping and swimming with the Demo 2.1 rules and constants, and
 // collision against solid tiles. Position is the feet (bottom-centre), like the original sprites.
 class Player {
 public:
     // ThemeSettings "PhysicsMode" ("" / "SMB3" / "SMW"), Demo 2.1 FUN_005bcad0 -> ThemeSetting+0x154 = 0/1/2 (confirmed).
-    // It changes only ground decel / skid (SMB3), air control (SMB3, SMW) and swimming (not built yet).
+    // It changes only ground decel / skid (SMB3), air control (SMB3, SMW) and swimming.
     enum class PhysicsMode { Classic = 0, SMB3 = 1, SMW = 2 };
     void setPhysicsMode(PhysicsMode m) { mode_ = m; }
     PhysicsMode physicsMode() const { return mode_; }
 
+    // The "Classic pack": the level file sits in Resources/Map/Classic/ (stage+0x15c: +0x30 == 1 && +0x48 == 1, set by
+    // the path parser @_global.c:236350). There the original keeps its older rules: run max MaxRunSpeedClassic 3.0,
+    // air AccelOnAirClassic / MaxSpeedOnAirClassic, jump release only after 2 ticks, no swim sink cap. Confirmed.
+    void setClassicPack(bool c) { classicPack_ = c; }
+    bool classicPack() const { return classicPack_; }
+    // Star: run max MaxRunSpeedInvincible outside the Classic pack (walk 005d80a0, obj+0x6c timer > 0). Confirmed.
+    void setInvincible(bool s) { invincible_ = s; }
+
     // collisionAt(tx, ty): collision class of the tile at tile coordinates (level edges report Solid).
     using SolidFn = std::function<TileCollision(int tx, int ty)>;
+    // waterAt(x, y): is this world point in water. Mario tests his body centre. Status: inferred point (the original
+    // keeps an "in water" flag on the collider, +0x8a, read by vfunc+0x430).
+    using WaterFn = std::function<bool(float x, float y)>;
+    void setWater(WaterFn fn) { waterAt_ = std::move(fn); }
 
     void spawn(float feetX, float feetY);
     // Bounce off an enemy. Holding jump gives the full bounce with a jump-hold window. Status: inferred.
@@ -34,6 +46,8 @@ public:
     bool onGround() const { return onGround_; }
     int facing() const { return facing_; }
     bool skidding() const { return skidding_; }
+    bool inWater() const { return inWater_; }
+    bool swimming() const { return swimming_; }
 
     // Size: small or big (Super Mushroom). Growing keeps the feet in place.
     bool big() const { return big_; }
@@ -56,22 +70,34 @@ public:
     static constexpr float kBigHeight = 28.0f;
 
 private:
+    void walk(const PlayerInput& in, bool water);
+    void skid();
+    void airControl(const PlayerInput& in, bool water);
+    void swimControl(const PlayerInput& in);
+    void stroke(const PlayerInput& in, bool onBottom);
+    void applyGravity(float scale, float max, float stageGravity, bool water);
     void moveX(const SolidFn& isSolid);
     void moveY(const SolidFn& isSolid);
 
     PhysicalProperties props_;
+    GroundRules ground_;
+    AirRules air_;
     JumpRules jump_;
+    WaterRules water_;
+    WaterFn waterAt_;
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     bool onGround_ = false, skidding_ = false, prevJump_ = false, big_ = false;
     bool headHit_ = false;
-    bool skidTicks_ = false;  // a skid, once started, runs until Mario stops (skid state 005dbb70)
-    bool jumpState_ = false;  // the original's jump state (light gravity while rising); false = fall state
+    bool skidState_ = false;  // the skid state (005dbb70): runs until vx passes zero towards the facing side
+    bool jumpState_ = false;  // the jump state (light gravity while rising); false in the air = fall state
+    bool swimming_ = false;   // the swim state (005de020)
+    bool inWater_ = false;
+    bool classicPack_ = false, invincible_ = false;
     float bigHeight_ = kBigHeight;
     PhysicsMode mode_ = PhysicsMode::Classic;
     int headTx_ = 0, headTy_ = 0;
     int facing_ = 1;
-    int holdTicks_ = 0, airTicks_ = 0;
-    float takeoffSpeed_ = 0;
+    int holdTicks_ = 0, airTicks_ = 0, swimTicks_ = 0;
 };
 
 }  // namespace mvr

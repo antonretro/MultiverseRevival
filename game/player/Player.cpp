@@ -6,113 +6,238 @@ namespace mvr {
 
 static constexpr int T = 16;
 
-static float approach(float v, float target, float step) {
-    return v < target ? std::min(v + step, target) : std::max(v - step, target);
-}
-
 void Player::spawn(float feetX, float feetY) {
     x_ = feetX;
     y_ = feetY;
     vx_ = vy_ = 0;
     onGround_ = false;
-    holdTicks_ = airTicks_ = 0;
+    skidState_ = jumpState_ = swimming_ = false;
+    holdTicks_ = airTicks_ = swimTicks_ = 0;
 }
 
 void Player::bounce(bool jumpHeld) {
     vy_ = jumpHeld ? props_.jumpSpeed : -3.0f;
-    holdTicks_ = jumpHeld ? jump_.holdTicks : 0;
+    holdTicks_ = jumpHeld ? props_.jumpHoldTicks : 0;
     airTicks_ = 0;
     jumpState_ = jumpHeld;
+    swimming_ = false;
     onGround_ = false;
 }
 
+// Walk state (Demo 2.1 005d80a0). Status: confirmed, except the surface friction hook (vfunc+0x4d0, 00569930: x0.2
+// on tile 0x78 / slippery stages, x0.5 on some stages) which is taken as x1 here: ice is not built yet.
+void Player::walk(const PlayerInput& in, bool water) {
+    const bool smb3 = mode_ == PhysicsMode::SMB3;
+    const bool run = !water && in.run;
+    const int f = facing_;
+    const bool fwd = f > 0 ? in.right : in.left;
+    const bool back = f > 0 ? in.left : in.right;
+
+    float accel = props_.accelWalk;
+    float max = props_.maxWalkSpeed;
+    if (water) {
+        max = mode_ == PhysicsMode::SMW ? max / water_.walkDivSMW
+            : smb3                     ? max * water_.walkMulSMB3
+                                       : max / water_.walkDivClassic;
+    }
+    if (run) {
+        accel = props_.accelRun;
+        max = classicPack_ ? props_.maxRunSpeedClassic
+            : invincible_  ? props_.maxRunSpeedInvincible
+                           : props_.maxRunSpeedNonClassic;
+    }
+
+    if (!fwd || back) {
+        // Slow down: DecelWalk (x2 above MaxWalkSpeed) against the motion.
+        const float decel = props_.decelWalk * (smb3 ? ground_.smb3Decel : 1.0f);
+        const float driftSkid = smb3 ? ground_.smb3DriftSkid : ground_.driftSkid;
+        const float s = (vx_ * f < 0) ? (vx_ > 0 ? -1.0f : 1.0f) : static_cast<float>(-f);
+        vx_ += s * decel * (std::fabs(vx_) <= props_.maxWalkSpeed ? 1.0f : 2.0f);
+        if (vx_ * f < 0) {  // now moving against the facing side
+            if (std::fabs(vx_) < ground_.stopBelow) vx_ = 0;
+            else if (std::fabs(vx_) <= driftSkid) vx_ += s * decel * ground_.driftExtra;
+            else skidState_ = true;
+        }
+        if (back && !fwd) {
+            facing_ = -f;
+            if (std::fabs(vx_) > (smb3 ? ground_.smb3TurnSkid : ground_.turnSkid)) skidState_ = true;
+        }
+        return;
+    }
+    // Forward only (same in every mode).
+    if (vx_ * f < max) {
+        if (vx_ * f < 0) {
+            vx_ += ground_.turnAround * f;
+        } else {
+            const float v = std::min(std::fabs(vx_), ground_.curveCap);
+            vx_ += (1.0f - (1.0f - v * ground_.curveHalf) / ground_.curveDiv) * accel * f;
+        }
+    }
+    if (max < vx_ * f) {
+        const float excess = vx_ * f - max;
+        vx_ -= (excess <= ground_.easeSmallExcess ? accel * ground_.easeAccelFactor : excess * 0.5f) * f;
+    }
+}
+
+// Skid state (005dbb70): push towards the facing side by AccelSkid (SMB3 x0.6) until vx passes zero. Confirmed.
+void Player::skid() {
+    const int f = facing_;
+    vx_ += props_.accelSkid * (mode_ == PhysicsMode::SMB3 ? ground_.smb3Skid : 1.0f) * f;
+    if (vx_ * f > 0) skidState_ = false;
+    skidding_ = true;
+}
+
+// Air control (005e42d0), every air state. Confirmed. (Input flag 0x800, which also turns run off, is not modelled.)
+void Player::airControl(const PlayerInput& in, bool water) {
+    float accel = props_.accelOnAirClassic;
+    float max = props_.maxSpeedOnAirClassic;
+    if (!classicPack_) {
+        accel = props_.maxAccelOnAir - std::fabs(vx_) / air_.accelPerSpeed;
+        max = props_.maxSpeedOnAirNormalJump;  // spin jump (state 0x1b) would use MaxSpeedOnAirSpinJump
+        if (mode_ == PhysicsMode::SMW) { max *= air_.smwFactor; accel *= air_.smwFactor; }
+        if (!water && in.run) max = (max + props_.maxRunSpeedNonClassic) * air_.runBlend;
+    }
+    float backFactor = props_.goBackOnAirFactor;
+    if (mode_ != PhysicsMode::Classic) {  // SMB3 / SMW: Mario turns to the held direction mid-air
+        if (in.left) facing_ = -1;
+        if (in.right) facing_ = 1;
+        backFactor = props_.goBackOnAirFactorFree;
+    }
+    if (facing_ > 0) {
+        if (in.right) { if (vx_ < max) vx_ += accel; }
+        else if (in.left && -max < vx_) vx_ -= backFactor * accel;
+    } else {
+        if (in.left) { if (-max < vx_) vx_ -= accel; }
+        else if (in.right && vx_ < max) vx_ += backFactor * accel;
+    }
+}
+
+// Swim state, horizontal part and speed caps (005de020). Confirmed (frog / carrying values not used: no such forms yet).
+void Player::swimControl(const PlayerInput& in) {
+    const float max = water_.swimMax, a = water_.swimAccel;
+    if (facing_ < 0) {
+        if (in.left) { if (vx_ > -max) vx_ -= a; }
+        else if (in.right) { facing_ = 1; if (vx_ < max) vx_ += a * water_.turnFromLeft; }
+    } else {
+        if (in.right) { if (vx_ < max) vx_ += a; }
+        else if (in.left) { facing_ = -1; if (vx_ > -max) vx_ -= a * water_.turnFromRight; }
+    }
+    if (facing_ < 0) { if (vx_ < -max) vx_ += a * water_.overMaxDrag; }
+    else if (vx_ > max) vx_ -= a * water_.overMaxDrag;
+    if (vy_ < water_.riseCap) vy_ += a / water_.riseCapDiv;
+    if (!classicPack_ && vy_ > water_.sinkCap) vy_ -= water_.sinkCapStep;
+}
+
+// Swim stroke (state 0x16 enter in 005d2b50). Confirmed values; onBottom = vfunc+0x50(3), inferred "touching ground".
+void Player::stroke(const PlayerInput& in, bool onBottom) {
+    if (mode_ == PhysicsMode::Classic) vy_ = water_.strokeClassic;
+    else if (onBottom) vy_ = in.up ? water_.strokeGroundUp : water_.strokeNeutral;
+    else if (vy_ <= water_.strokeFastSink) vy_ = in.up ? water_.strokeUp : in.down ? water_.strokeDown : water_.strokeNeutral;
+    else vy_ -= water_.strokeFastSub;
+    swimming_ = true;
+    jumpState_ = false;
+    onGround_ = false;
+    swimTicks_ = 0;
+}
+
+// ApplyGravity (vfunc+0x138 = 005663a0). Confirmed.
+void Player::applyGravity(float scale, float max, float stageGravity, bool water) {
+    if (water) { scale *= water_.gravityScale; max *= water_.maxScale; }
+    vy_ += scale * stageGravity;
+    if (max < vy_ && 0 < max) vy_ = max;
+}
+
 void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity) {
-    const int dir = (in.right ? 1 : 0) - (in.left ? 1 : 0);
     const bool jumpPressed = in.jump && !prevJump_;
     prevJump_ = in.jump;
     skidding_ = false;
+    const bool water = waterAt_ && waterAt_(x_, y_ - height() * 0.5f);
+    inWater_ = water;
+    bool stroked = false;
 
     if (onGround_) {
-        // Ground movement. Status: inferred application of the confirmed constants.
-        const float maxSpeed = in.run ? props_.maxRunSpeedClassic : props_.maxWalkSpeed;
-        const float accel = in.run ? props_.accelRun : props_.accelWalk;
-        // PhysicsMode (Demo 2.1 walk 005d80a0 / skid 005dbb70, confirmed): SMB3 slows down at DecelWalk x 0.725, skids at
-        // AccelSkid x 0.6, and only skids above |vx| 2.0 (classic / SMW: 1.0). Below that a reversal just slows down.
-        const bool smb3 = mode_ == PhysicsMode::SMB3;
-        const float decel = props_.decelWalk * (smb3 ? 0.725f : 1.0f);
-        if (dir != 0 && vx_ != 0 && (vx_ > 0) != (dir > 0)) {
-            if (std::fabs(vx_) > (smb3 ? 2.0f : 1.0f) || skidTicks_) {
-                vx_ = approach(vx_, 0.0f, props_.accelSkid * (smb3 ? 0.6f : 1.0f));  // skid ("AccelSkid")
-                skidding_ = true;
-                skidTicks_ = vx_ != 0;
-            } else {
-                vx_ = approach(vx_, 0.0f, decel);
-            }
-            facing_ = dir;
-        } else if (dir != 0) {
-            if (std::fabs(vx_) <= maxSpeed) vx_ = approach(vx_, dir * maxSpeed, accel);
-            else vx_ = approach(vx_, dir * maxSpeed, props_.decelWalk);  // let go of run: slow back down
-            facing_ = dir;
-        } else {
-            vx_ = approach(vx_, 0.0f, decel);
-        }
-        if (!skidding_) skidTicks_ = false;
+        swimming_ = false;
+        if (skidState_) skid();
+        else walk(in, water);
+        if (skidState_) skidding_ = true;
 
         if (jumpPressed) {
-            // Jump start: -4, minus 0.25 per speed tier (|vx| > 1, |vx| > 1.5). Status: confirmed (v5.22 @ 0x00601be0).
-            const float speed = std::fabs(vx_);
-            const int tier = (speed > 1.0f ? 1 : 0) + (speed > 1.5f ? 1 : 0);
-            vy_ = props_.jumpSpeed - jump_.speedTierBonus * tier;
-            holdTicks_ = jump_.holdTicks + tier;  // faster take-off: longer hold window too
             airTicks_ = 0;
-            jumpState_ = true;
-            takeoffSpeed_ = speed;
-            onGround_ = false;
+            if (water) {
+                stroke(in, true);  // jump in water -> swim stroke (005d2b50 case 7 -> 0x16)
+                stroked = true;
+            } else {
+                // Jump start: -4, minus 0.25 per speed tier (|vx| > 1, |vx| > 1.5); hold window 27 + tiers. Confirmed.
+                const float speed = std::fabs(vx_);
+                const int tier = (speed > 1.0f ? 1 : 0) + (speed > 1.5f ? 1 : 0);
+                vy_ = props_.jumpSpeed - jump_.speedTierBonus * tier;
+                holdTicks_ = props_.jumpHoldTicks + tier;
+                jumpState_ = true;
+                onGround_ = false;
+            }
+            skidState_ = false;
         }
+    } else if (swimming_ && !water) {
+        // Leaving the water (005de560): a recent stroke gives the jump out, then the fall state. Confirmed values;
+        // running the fall state's air control in the same tick is inferred.
+        if (vy_ < 0 && swimTicks_ < water_.exitBoostTicks)
+            vy_ = std::max(vy_ - water_.exitBoost, water_.exitBoostMax);
+        swimming_ = false;
+        jumpState_ = false;
+        airControl(in, false);
+    } else if (water) {
+        // Jump / fall state in water -> swim state (005dbcb0, 005ddbc0 -> state 0x15). Confirmed.
+        if (!swimming_) swimTicks_ = 0;
+        swimming_ = true;
+        jumpState_ = false;
+        swimControl(in);
     } else {
-        // Air control. Status: inferred — accelerate with AccelOnAirClassic, never above the take-off speed
-        // or MaxSpeedOnAirNormalJump, whichever is larger.
-        // PhysicsMode (Demo 2.1 air 005e42d0, confirmed): SMB3 / SMW turn to the held direction mid-air and push back with
-        // GoBackOnAirFactorFree; SMW also multiplies air max speed and accel by 1.5.
-        const bool freeAir = mode_ != PhysicsMode::Classic;
-        const float smw = mode_ == PhysicsMode::SMW ? 1.5f : 1.0f;
-        const float airMax = std::max(takeoffSpeed_, props_.maxSpeedOnAirNormalJump * smw);
-        if (dir != 0) {
-            const bool back = vx_ != 0 && (vx_ > 0) != (dir > 0);
-            const float factor = back ? (freeAir ? props_.goBackOnAirFactorFree : props_.goBackOnAirFactor) : 1.0f;
-            vx_ = approach(vx_, dir * airMax, props_.accelOnAirClassic * smw * factor);
-            if (freeAir || std::fabs(vx_) <= props_.maxWalkSpeed) facing_ = dir;
-        }
+        airControl(in, false);
     }
 
     // Move first, then gravity for the next tick: the original's per-frame update runs the collision move before the
-    // state function that applies gravity (ControllableObject @ 0x0060b4xx, state switch after FUN_005f9850).
-    // Status: inferred order; it lifts a standing jump's peak from 62.7 to about 66.8 px (clears 4 blocks).
+    // state function that applies gravity. Status: inferred order.
     moveX(isSolid);
     moveY(isSolid);
 
-    // Gravity + jump hold. Jump state (ControllableObject::vfunction57 @ 0x00608c00): while rising, gravity 0.375;
-    // letting go inside the hold window halves the upward speed and ends the jump state; the state also ends after
-    // 33 ticks. Fall state (vfunction60): gravity 1.0, even while still moving up. Status: confirmed.
-    if (!onGround_) {
-        ++airTicks_;
-        if (jumpState_ && vy_ <= 0) {
-            if (holdTicks_ > 0) {
-                if (!in.jump && airTicks_ >= jump_.minTicksBeforeRelease) {
-                    if (vy_ < 0) vy_ *= jump_.releaseFactor;  // short hop
-                    holdTicks_ = 0;
-                    jumpState_ = false;
-                } else {
-                    --holdTicks_;
-                }
+    if (onGround_) {
+        jumpState_ = false;
+        swimming_ = false;
+        return;
+    }
+    skidState_ = false;
+    ++airTicks_;
+    if (swimming_) {
+        // Swim state after the move: stroke on a jump press, else sink (005de020). Confirmed. (The stroke state 0x16
+        // itself lasts one tick, 005de540, then swims again; the tick after a stroke sinks as usual here — inferred.)
+        if (stroked) return;
+        ++swimTicks_;
+        if (jumpPressed) { stroke(in, false); return; }
+        const float scale = mode_ == PhysicsMode::SMW ? water_.sinkSMW : mode_ == PhysicsMode::SMB3 ? water_.sinkSMB3
+                                                                                                   : water_.sinkClassic;
+        applyGravity(scale, water_.sinkMax, stageGravity, water);
+        return;
+    }
+    // Jump state (005dbcb0): rising gravity 0.375, then the hold window: letting go halves the upward speed and ends
+    // the jump state (Classic pack: only once the state timer is > 2); the state also ends after 33 ticks.
+    // Fall state (005ddbc0): gravity 1. Confirmed. (Jump state with 0 < vy <= 1.5 calls vfunc+0x130, not decoded;
+    // treated as the fall state — inferred.)
+    if (jumpState_ && vy_ <= 0) {
+        applyGravity(jump_.riseGravityScale, jump_.maxFallSpeed, stageGravity, water);
+        if (holdTicks_ > 0) {
+            if (!in.jump && (!classicPack_ || airTicks_ >= jump_.minTicksBeforeRelease)) {
+                if (vy_ < 0) vy_ *= jump_.releaseFactor;  // short hop
+                holdTicks_ = -1;
+                jumpState_ = false;
+            } else {
+                --holdTicks_;
             }
-            if (airTicks_ > jump_.maxJumpStateTicks) jumpState_ = false;
         }
-        if (jumpState_ && vy_ <= 0) vy_ += jump_.riseGravityScale * stageGravity;
-        else vy_ += jump_.fallGravityScale * stageGravity;
-        vy_ = std::min(vy_, jump_.maxFallSpeed);
+        const int stateTicks = holdTicks_ < 0 ? airTicks_ - holdTicks_ : airTicks_;
+        if (stateTicks > jump_.maxJumpStateTicks) jumpState_ = false;
     } else {
         jumpState_ = false;
+        applyGravity(jump_.fallGravityScale, jump_.maxFallSpeed, stageGravity, water);
     }
 }
 

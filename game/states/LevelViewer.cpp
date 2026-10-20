@@ -141,6 +141,30 @@ void LevelViewer::setupLevel() {
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
     if (stageGravity_ <= 0) stageGravity_ = 0.33f;
 
+    // Classic pack: the level file is Resources/Map/Classic/<file> (Demo path parser @_global.c:236350). Confirmed.
+    {
+        bool classic = false;
+        if (newName_.empty() && current_ < levelFiles_.size()) {
+            const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
+            classic = dir.filename() == "Classic" && dir.parent_path().filename() == "Map" &&
+                      dir.parent_path().parent_path().filename() == "Resources";
+        }
+        player_.setClassicPack(classic);
+    }
+    // Water. LiquidLayer 2 = Water: the BgLiquidBase rect (0060ce80) starts at (stage height - max(LiquidLayerHeight, 1))
+    // * 16 - 8 and covers the rest of the stage. Confirmed. "Theme default" (0) in an Underwater theme: the whole stage
+    // is water. Inferred (the Demo's Classic 2-2 / 7-2 have no LiquidLayer and are swum through).
+    {
+        const int layer = level_.raw.value("LiquidLayer", 0);
+        const std::string th = level_.theme;
+        const bool underwaterTheme = th.find("Underwater") != std::string::npos || th.find("UnderWater") != std::string::npos;
+        float surface = 1e9f;
+        if (layer == 2) surface = (level_.heightTiles - std::max(level_.raw.value("LiquidLayerHeight", 1), 1)) * T - 8.0f;
+        else if (layer == 0 && underwaterTheme) surface = -1e9f;
+        waterSurfaceY_ = surface;
+        player_.setWater([this](float, float y) { return y >= waterSurfaceY_; });
+    }
+
     findSpawn();
     respawn();
 
@@ -1057,7 +1081,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
     switch (e.key.keysym.sym) {
         case SDLK_LEFT: input_.left = down; scrollX_ = down ? -1 : (scrollX_ < 0 ? 0 : scrollX_); break;
         case SDLK_RIGHT: input_.right = down; scrollX_ = down ? 1 : (scrollX_ > 0 ? 0 : scrollX_); break;
-        case SDLK_UP: scrollY_ = down ? -1 : 0; break;
+        case SDLK_UP: input_.up = down; scrollY_ = down ? -1 : 0; break;
         case SDLK_DOWN: input_.down = down; scrollY_ = down ? 1 : 0; break;
         case SDLK_z: case SDLK_SPACE: input_.jump = down; break;
         case SDLK_x: case SDLK_LSHIFT: case SDLK_RSHIFT: input_.run = down; break;

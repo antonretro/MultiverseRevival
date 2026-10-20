@@ -1,7 +1,10 @@
-// Mario movement against the original's rules (v5.22 ControllableObject jump / fall states, PhysicalProperties).
+// Mario movement against the original's rules (Demo 2.1 walk / skid / air / jump / fall / swim states, Mario's
+// PhysicalProperties).
 // Run: build/mvr_physics_tests   (no data needed). Prints the measured jump heights.
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
+#include <utility>
 #include "game/player/Player.h"
 
 using namespace mvr;
@@ -51,10 +54,16 @@ int main() {
     std::printf("walking peak %.1f px (%.2f tiles), %d ticks, %.0f px forward\n", walk.peak, walk.peak / 16, walk.airTicks, walk.distance);
     std::printf("running peak %.1f px (%.2f tiles), %d ticks, %.0f px forward\n", runJ.peak, runJ.peak / 16, runJ.airTicks, runJ.distance);
 
-    // Expected from the original's rules, worked by hand: start -4 (-4.25 walking, -4.5 running), move first then
+    // Expected from the original's rules, worked by hand: start -4 (-4.25 / -4.5 for |vx| > 1 / > 1.5), move first then
     // gravity 0.375*0.33 while in the jump state (at most 33 ticks), then 0.33.
+    // Changed from the v5.22-based test ("walking peaks about 4.7 tiles"): in the Demo walk state full walking speed
+    // hovers just above MaxWalkSpeed (accel overshoots, then eases down by accel x 0.2), so |vx| > 1.5 and a full-speed
+    // walking jump gets the top tier like a running one. A slower walk (1 < |vx| <= 1.5) still peaks about 4.7 tiles.
     CHECK(stand.peak > 64 && stand.peak < 69, "Standing full jump peaks just over 4 tiles (clears a 4-block wall)");
-    CHECK(walk.peak > 73 && walk.peak < 77, "Walking jump peaks about 4.7 tiles");
+    CHECK(walk.peak > 81 && walk.peak < 86, "Full-speed walking jump gets the top tier too (walk speed hovers just over 1.5)");
+    const Result slowWalk = jump(true, false, 26, 60);
+    std::printf("slow walk peak %.1f px\n", slowWalk.peak);
+    CHECK(slowWalk.peak > 73 && slowWalk.peak < 77, "Walking jump at 1 < |vx| <= 1.5 peaks about 4.7 tiles");
     CHECK(runJ.peak > 81 && runJ.peak < 86, "Running jump peaks about 5.2 tiles");
     CHECK(tap.peak > 14 && tap.peak < 24, "A tap gives a small hop (about 1 tile): release halves the speed and full gravity takes over");
     CHECK(runJ.distance > walk.distance, "Running jumps go further than walking jumps");
@@ -88,8 +97,11 @@ int main() {
         while (p.vx() > 0 && n < 200) { p.tick(in, floorAt, 0.33f); ++n; }
         return n;
     };
-    CHECK(std::abs(coast(Player::PhysicsMode::Classic) - 30) <= 1, "Classic coasts to a stop from walk speed in 30 ticks (1.5 / 0.05)");
-    CHECK(std::abs(coast(Player::PhysicsMode::SMB3) - 42) <= 1, "SMB3 coasts longer (DecelWalk x 0.725 -> 42 ticks)");
+    // Changed from 30 / 42 ticks: Mario's DecelWalk is 0.075 in the Demo (Mario factory override of the base 0.05).
+    const int coastC = coast(Player::PhysicsMode::Classic), coast3 = coast(Player::PhysicsMode::SMB3);
+    std::printf("coast: classic %d ticks, SMB3 %d ticks\n", coastC, coast3);
+    CHECK(std::abs(coastC - 20) <= 1, "Classic coasts to a stop from walk speed in about 20 ticks (1.5 / 0.075)");
+    CHECK(std::abs(coast3 - 28) <= 1, "SMB3 coasts longer (DecelWalk x 0.725 -> about 28 ticks)");
     {
         Player slow;
         slow.setPhysicsMode(Player::PhysicsMode::Classic);
@@ -129,6 +141,202 @@ int main() {
         CHECK(smwAir.distance > (p.x() - x0) * 1.3f, "SMW air control is 1.5x stronger");
     }
     (void)classicAir;
+
+    // ---- Demo 2.1 ground rules (walk 005d80a0) ----
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+    auto settled = [](Player& p, bool classicPack = false, Player::PhysicsMode m = Player::PhysicsMode::Classic) {
+        p.setPhysicsMode(m);
+        p.setClassicPack(classicPack);
+        p.spawn(100, 320);
+        PlayerInput none;
+        for (int i = 0; i < 2; ++i) p.tick(none, floorAt, 0.33f);
+    };
+    {
+        Player p; settled(p);
+        PlayerInput in; in.right = true;
+        p.tick(in, floorAt, 0.33f);
+        CHECK(near(p.vx(), 0.05f * (1.0f - 1.0f / 7.5f)), "Ground accel curve: first tick from rest = AccelWalk x (1 - 1/7.5)");
+        float maxV = 0;
+        for (int i = 0; i < 120; ++i) { p.tick(in, floorAt, 0.33f); if (i > 60) maxV = std::max(maxV, p.vx()); }
+        CHECK(maxV > 1.5f && maxV < 1.56f, "Walk speed hovers just above MaxWalkSpeed 1.5 (overshoot, ease down accel x 0.2)");
+    }
+    {
+        Player p; settled(p);
+        PlayerInput in; in.left = true;
+        for (int i = 0; i < 12; ++i) p.tick(in, floorAt, 0.33f);  // about -0.55, facing left
+        in = {}; in.right = true;
+        p.tick(in, floorAt, 0.33f);  // back pressed: slow down, turn round (no skid below 1.0)
+        const float before = p.vx();
+        p.tick(in, floorAt, 0.33f);  // forward now, still moving backwards: +0.2
+        CHECK(p.facing() > 0 && near(p.vx() - before, 0.2f), "Forward held while moving backwards: +0.2 a tick");
+    }
+    {
+        Player p; settled(p);
+        PlayerInput in; in.right = true; in.run = true;
+        float maxV = 0;
+        for (int i = 0; i < 150; ++i) { p.tick(in, floorAt, 0.33f); if (i > 100) maxV = std::max(maxV, p.vx()); }
+        CHECK(maxV > 3.125f && maxV < 3.2f, "Run max outside the Classic pack is MaxRunSpeedNonClassic 3.125");
+        const float v = p.vx();
+        in.run = false;
+        p.tick(in, floorAt, 0.33f);
+        CHECK(near(p.vx(), v - (v - 1.5f) * 0.5f), "Letting go of run above max: slow down by half the excess");
+        Player c; settled(c, true);
+        in.run = true; maxV = 0;
+        for (int i = 0; i < 150; ++i) { c.tick(in, floorAt, 0.33f); if (i > 100) maxV = std::max(maxV, c.vx()); }
+        CHECK(maxV > 3.0f && maxV < 3.08f, "Classic pack run max is MaxRunSpeedClassic 3.0");
+    }
+
+    // ---- Air control (005e42d0) ----
+    auto airStep = [&](bool classicPack, bool run, int ticks) {
+        Player p; settled(p, classicPack);
+        PlayerInput in; in.jump = true;
+        p.tick(in, floorAt, 0.33f);  // standing jump
+        in.right = true; in.run = run;
+        float first = -1;
+        for (int i = 0; i < ticks && !p.onGround(); ++i) { p.tick(in, floorAt, 0.33f); if (first < 0) first = p.vx(); }
+        return std::make_pair(first, p.vx());
+    };
+    {
+        auto a = airStep(false, false, 1);
+        CHECK(near(a.first, 0.08f), "Air accel = MaxAccelOnAir - |vx| / 100 (0.08 from rest)");
+        auto c = airStep(true, false, 1);
+        CHECK(near(c.first, 0.05f), "Classic pack air accel = AccelOnAirClassic 0.05");
+        auto m = airStep(false, false, 50);
+        CHECK(m.second > 1.25f && m.second < 1.33f, "Air max = MaxSpeedOnAirNormalJump 1.25");
+        auto r = airStep(false, true, 50);
+        CHECK(r.second > 2.1875f && r.second < 2.27f, "Run held in the air: max = (1.25 + 3.125) / 2");
+    }
+    {
+        auto turnInAir = [&](Player::PhysicsMode m) {
+            Player p; settled(p, false, m);
+            PlayerInput in; in.jump = true; in.right = true;
+            p.tick(in, floorAt, 0.33f);
+            in.right = false; in.left = true;
+            for (int i = 0; i < 3; ++i) p.tick(in, floorAt, 0.33f);
+            return p.facing();
+        };
+        CHECK(turnInAir(Player::PhysicsMode::Classic) > 0 && turnInAir(Player::PhysicsMode::SMB3) < 0,
+              "Classic keeps facing in the air; SMB3 turns to the held direction");
+    }
+
+    // ---- Jump release (005dbcb0) ----
+    {
+        auto tapPeak = [&](bool classicPack, int hold) {
+            Player p; settled(p, classicPack);
+            PlayerInput in;
+            float top = p.y();
+            for (int t = 0; t < 200; ++t) {
+                in.jump = t < hold;
+                p.tick(in, floorAt, 0.33f);
+                top = std::min(top, p.y());
+                if (t > 2 && p.onGround()) break;
+            }
+            return 320 - top;
+        };
+        CHECK(tapPeak(false, 1) < tapPeak(true, 1) - 2, "A 1-tick tap is shorter outside the Classic pack (no 2-tick release delay)");
+        CHECK(tapPeak(false, 20) < tapPeak(false, 60) - 2, "Release after 20 ticks still cuts the jump (hold window 27)");
+    }
+
+    // ---- Water ----
+    auto inWaterAll = [](float, float) { return true; };
+    {
+        auto waterWalk = [&](Player::PhysicsMode m) {
+            Player p; p.setWater(inWaterAll); settled(p, false, m);
+            for (int i = 0; i < 60; ++i) p.tick({}, floorAt, 0.33f);  // sink to the bottom
+            PlayerInput in; in.right = true; in.run = true;
+            float maxV = 0;
+            for (int i = 0; i < 150; ++i) { p.tick(in, floorAt, 0.33f); if (i > 100) maxV = std::max(maxV, p.vx()); }
+            return maxV;
+        };
+        const float c = waterWalk(Player::PhysicsMode::Classic), s3 = waterWalk(Player::PhysicsMode::SMB3),
+                    sw = waterWalk(Player::PhysicsMode::SMW);
+        std::printf("water walk max: classic %.3f, SMB3 %.3f, SMW %.3f\n", c, s3, sw);
+        CHECK(c > 1.0f && c < 1.06f, "Water walk max: Classic 1.5 / 1.5 = 1.0 (run off in water)");
+        CHECK(s3 > 0.75f && s3 < 0.81f, "Water walk max: SMB3 1.5 x 0.5 = 0.75");
+        CHECK(sw > 0.6f && sw < 0.66f, "Water walk max: SMW 1.5 / 2.5 = 0.6");
+    }
+    auto onBottom = [&](Player& p, Player::PhysicsMode m) {
+        p.setWater(inWaterAll); settled(p, false, m);
+        for (int i = 0; i < 60; ++i) p.tick({}, floorAt, 0.33f);
+    };
+    {
+        Player c; onBottom(c, Player::PhysicsMode::Classic);
+        PlayerInput in; in.jump = true;
+        c.tick(in, floorAt, 0.33f);
+        CHECK(c.swimming() && near(c.vy(), -2.0f), "Classic swim stroke: vy -2.0");
+        Player s; onBottom(s, Player::PhysicsMode::SMB3);
+        s.tick(in, floorAt, 0.33f);
+        CHECK(near(s.vy(), -1.43f), "SMB3 stroke from the bottom: -1.43");
+        Player u; onBottom(u, Player::PhysicsMode::SMB3);
+        in.up = true;
+        u.tick(in, floorAt, 0.33f);
+        CHECK(near(u.vy(), -2.5f), "SMB3 stroke from the bottom holding up: -2.5");
+        // Mid-water strokes (vy <= 0.5): up -1.6, down -0.75, else -1.43.
+        PlayerInput none;
+        u.tick(none, floorAt, 0.33f);
+        PlayerInput up; up.jump = true; up.up = true;
+        u.tick(up, floorAt, 0.33f);
+        CHECK(near(u.vy(), -1.6f), "SMB3 mid-water stroke holding up: -1.6");
+        u.tick(none, floorAt, 0.33f);
+        PlayerInput dn; dn.jump = true; dn.down = true;
+        u.tick(dn, floorAt, 0.33f);
+        CHECK(near(u.vy(), -0.75f), "SMB3 mid-water stroke holding down: -0.75");
+    }
+    {
+        auto sinkStep = [&](Player::PhysicsMode m) {
+            Player p; p.setWater(inWaterAll); p.setPhysicsMode(m);
+            p.spawn(100, 200);
+            p.tick({}, floorAt, 0.33f);
+            const float a = p.vy();
+            p.tick({}, floorAt, 0.33f);
+            return p.vy() - a;
+        };
+        CHECK(near(sinkStep(Player::PhysicsMode::Classic), 0.75f * 0.25f * 0.33f), "Classic sink gravity 0.75 (x 0.25 in water)");
+        CHECK(near(sinkStep(Player::PhysicsMode::SMB3), 0.4f * 0.25f * 0.33f), "SMB3 sink gravity 0.4 (x 0.25 in water)");
+        CHECK(near(sinkStep(Player::PhysicsMode::SMW), 0.35f * 0.25f * 0.33f), "SMW sink gravity 0.35 (x 0.25 in water)");
+        Player p; p.setWater(inWaterAll);
+        auto deep = [](int, int ty) { return ty >= 200 ? TileCollision::Solid : TileCollision::None; };
+        p.spawn(100, 32);
+        float maxVy = 0;
+        for (int i = 0; i < 300; ++i) { p.tick({}, deep, 0.33f); maxVy = std::max(maxVy, p.vy()); }
+        CHECK(maxVy <= 2.0f + 1e-4f && maxVy > 1.9f, "Sinking tops out at 2.0 (gravity max 4 x 0.5 in water)");
+    }
+    {
+        // Swim horizontally: max 1.0; the turn tick is asymmetric (right->left -0.01, left->right +0.1).
+        Player p; p.setWater(inWaterAll);
+        auto deep = [](int, int ty) { return ty >= 200 ? TileCollision::Solid : TileCollision::None; };
+        p.spawn(100, 32);
+        PlayerInput in; in.right = true;
+        float maxV = 0;
+        for (int i = 0; i < 60; ++i) { p.tick(in, deep, 0.33f); maxV = std::max(maxV, p.vx()); }
+        CHECK(maxV > 0.99f && maxV < 1.06f, "Swim max speed 1.0");
+        in = {}; in.left = true;
+        const float v0 = p.vx();
+        p.tick(in, deep, 0.33f);
+        CHECK(p.facing() < 0 && near(p.vx() - v0, -0.01f), "Swim turn from right: accel x 0.2 that tick");
+        for (int i = 0; i < 60; ++i) p.tick(in, deep, 0.33f);
+        in = {}; in.right = true;
+        const float v1 = p.vx();
+        p.tick(in, deep, 0.33f);
+        CHECK(p.facing() > 0 && near(p.vx() - v1, 0.1f), "Swim turn from left: accel x 2 that tick");
+    }
+    {
+        // Leaving the water within 12 ticks of a stroke: vy -= 4.5 (no faster than -5.5).
+        auto exitVy = [&](float feetY) {
+            Player p; p.setWater([](float, float y) { return y >= 200; });
+            p.spawn(100, feetY);
+            p.tick({}, floorAt, 0.33f);
+            PlayerInput in; in.jump = true;
+            p.tick(in, floorAt, 0.33f);
+            float minVy = 0;
+            for (int i = 0; i < 40; ++i) { p.tick({}, floorAt, 0.33f); minVy = std::min(minVy, p.vy()); }
+            return minVy;
+        };
+        const float nearSurface = exitVy(215), deepDown = exitVy(250);
+        std::printf("water exit: near surface min vy %.2f, from deep %.2f\n", nearSurface, deepDown);
+        CHECK(nearSurface < -5.1f && nearSurface > -5.2f, "Stroke out of the water: jump out boost (vy -= 4.5, capped -5.5, then +0.33 fall gravity)");
+        CHECK(deepDown > -2.1f, "Reaching the surface long after the stroke: no boost");
+    }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }
