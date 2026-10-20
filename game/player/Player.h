@@ -58,6 +58,7 @@ private:
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     bool onGround_ = false, skidding_ = false, prevJump_ = false, big_ = false;
     bool headHit_ = false;
+    bool jumpState_ = false;  // the original's jump state (light gravity while rising); false = fall state
     float bigHeight_ = kBigHeight;
     int headTx_ = 0, headTy_ = 0;
     int facing_ = 1;

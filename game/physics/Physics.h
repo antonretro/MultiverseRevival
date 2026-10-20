@@ -29,13 +29,16 @@ struct PhysicalProperties {
 // Jump details from the jump states (v5.22 ControllableObject @ 0x00601be0, 0x00608c00, 0x00609290).
 struct JumpRules {
     float speedTierBonus = 0.25f;   // jump start -= 0.25 per tier; tiers: |vx| > 1, |vx| > 1.5   (confirmed)
-    int holdTicks = 12;             // jump-hold window after take-off                              (confirmed: = 0xc)
-    float releaseFactor = 0.5f;     // letting go while rising halves the upward speed              (confirmed)
+    int holdTicks = 12;             // jump-hold window: 12 + 1 per speed tier (0x00601be0 case 7/8) (confirmed)
+    float releaseFactor = 0.5f;     // letting go while rising halves the upward speed and switches  (confirmed)
+                                    // to the fall state (full gravity) at once (vfunction57 @ 0x00608c00)
     int minTicksBeforeRelease = 3;  // release only counts once the state timer is > 2              (confirmed)
+    int maxJumpStateTicks = 33;     // the jump state ends after 0x21 ticks -> fall state           (confirmed)
     float riseGravityScale = 0.375f;  // ApplyGravity(0.375, 4) while rising                        (confirmed call)
     float fallGravityScale = 1.0f;    // ApplyGravity(1, 4) while falling                           (confirmed call)
     float maxFallSpeed = 4.0f;        //                                                             (confirmed)
-    // inferred: ApplyGravity multiplies its scale by the stage's "Gravity" (0.33 in 117 levels; default when missing).
+    // confirmed: ApplyGravity (GameObjectBase::vfunction62 @ 0x004d1990) adds scale * Stage "Gravity" (Stage+0x2bc,
+    // default 0.33 = DAT_00793568) to the vertical speed, then caps it at the max.
     float defaultStageGravity = 0.33f;
 };
 

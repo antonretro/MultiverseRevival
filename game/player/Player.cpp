@@ -22,6 +22,7 @@ void Player::bounce(bool jumpHeld) {
     vy_ = jumpHeld ? props_.jumpSpeed : -3.0f;
     holdTicks_ = jumpHeld ? jump_.holdTicks : 0;
     airTicks_ = 0;
+    jumpState_ = jumpHeld;
     onGround_ = false;
 }
 
@@ -51,8 +52,9 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
             const float speed = std::fabs(vx_);
             const int tier = (speed > 1.0f ? 1 : 0) + (speed > 1.5f ? 1 : 0);
             vy_ = props_.jumpSpeed - jump_.speedTierBonus * tier;
-            holdTicks_ = jump_.holdTicks;
+            holdTicks_ = jump_.holdTicks + tier;  // faster take-off: longer hold window too
             airTicks_ = 0;
+            jumpState_ = true;
             takeoffSpeed_ = speed;
             onGround_ = false;
         }
@@ -67,27 +69,35 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
         }
     }
 
-    // Gravity + jump hold (v5.22 @ 0x00608c00 / 0x00609290).
+    // Move first, then gravity for the next tick: the original's per-frame update runs the collision move before the
+    // state function that applies gravity (ControllableObject @ 0x0060b4xx, state switch after FUN_005f9850).
+    // Status: inferred order; it lifts a standing jump's peak from 62.7 to about 66.8 px (clears 4 blocks).
+    moveX(isSolid);
+    moveY(isSolid);
+
+    // Gravity + jump hold. Jump state (ControllableObject::vfunction57 @ 0x00608c00): while rising, gravity 0.375;
+    // letting go inside the hold window halves the upward speed and ends the jump state; the state also ends after
+    // 33 ticks. Fall state (vfunction60): gravity 1.0, even while still moving up. Status: confirmed.
     if (!onGround_) {
         ++airTicks_;
-        if (vy_ <= 0) {
+        if (jumpState_ && vy_ <= 0) {
             if (holdTicks_ > 0) {
                 if (!in.jump && airTicks_ >= jump_.minTicksBeforeRelease) {
                     if (vy_ < 0) vy_ *= jump_.releaseFactor;  // short hop
                     holdTicks_ = 0;
+                    jumpState_ = false;
                 } else {
                     --holdTicks_;
                 }
             }
-            vy_ += jump_.riseGravityScale * stageGravity;
-        } else {
-            vy_ += jump_.fallGravityScale * stageGravity;
+            if (airTicks_ > jump_.maxJumpStateTicks) jumpState_ = false;
         }
+        if (jumpState_ && vy_ <= 0) vy_ += jump_.riseGravityScale * stageGravity;
+        else vy_ += jump_.fallGravityScale * stageGravity;
         vy_ = std::min(vy_, jump_.maxFallSpeed);
+    } else {
+        jumpState_ = false;
     }
-
-    moveX(isSolid);
-    moveY(isSolid);
 }
 
 // Axis-separated collision against the tile grid. Status: inferred (original uses Collider objects).
@@ -138,6 +148,7 @@ void Player::moveY(const SolidFn& collisionAt) {
             y_ = (ty + 1) * T + height();
             vy_ = 0;
             holdTicks_ = 0;
+            jumpState_ = false;
             headHit_ = true;
             headTx_ = hitTx;
             headTy_ = ty;
