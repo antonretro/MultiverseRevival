@@ -36,16 +36,27 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
         // Ground movement. Status: inferred application of the confirmed constants.
         const float maxSpeed = in.run ? props_.maxRunSpeedClassic : props_.maxWalkSpeed;
         const float accel = in.run ? props_.accelRun : props_.accelWalk;
+        // PhysicsMode (Demo 2.1 walk 005d80a0 / skid 005dbb70, confirmed): SMB3 slows down at DecelWalk x 0.725, skids at
+        // AccelSkid x 0.6, and only skids above |vx| 2.0 (classic / SMW: 1.0). Below that a reversal just slows down.
+        const bool smb3 = mode_ == PhysicsMode::SMB3;
+        const float decel = props_.decelWalk * (smb3 ? 0.725f : 1.0f);
         if (dir != 0 && vx_ != 0 && (vx_ > 0) != (dir > 0)) {
-            vx_ = approach(vx_, 0.0f, props_.accelSkid);  // skid ("AccelSkid")
-            skidding_ = true;
+            if (std::fabs(vx_) > (smb3 ? 2.0f : 1.0f) || skidTicks_) {
+                vx_ = approach(vx_, 0.0f, props_.accelSkid * (smb3 ? 0.6f : 1.0f));  // skid ("AccelSkid")
+                skidding_ = true;
+                skidTicks_ = vx_ != 0;
+            } else {
+                vx_ = approach(vx_, 0.0f, decel);
+            }
+            facing_ = dir;
         } else if (dir != 0) {
             if (std::fabs(vx_) <= maxSpeed) vx_ = approach(vx_, dir * maxSpeed, accel);
             else vx_ = approach(vx_, dir * maxSpeed, props_.decelWalk);  // let go of run: slow back down
             facing_ = dir;
         } else {
-            vx_ = approach(vx_, 0.0f, props_.decelWalk);
+            vx_ = approach(vx_, 0.0f, decel);
         }
+        if (!skidding_) skidTicks_ = false;
 
         if (jumpPressed) {
             // Jump start: -4, minus 0.25 per speed tier (|vx| > 1, |vx| > 1.5). Status: confirmed (v5.22 @ 0x00601be0).
@@ -61,11 +72,16 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
     } else {
         // Air control. Status: inferred — accelerate with AccelOnAirClassic, never above the take-off speed
         // or MaxSpeedOnAirNormalJump, whichever is larger.
-        const float airMax = std::max(takeoffSpeed_, props_.maxSpeedOnAirNormalJump);
+        // PhysicsMode (Demo 2.1 air 005e42d0, confirmed): SMB3 / SMW turn to the held direction mid-air and push back with
+        // GoBackOnAirFactorFree; SMW also multiplies air max speed and accel by 1.5.
+        const bool freeAir = mode_ != PhysicsMode::Classic;
+        const float smw = mode_ == PhysicsMode::SMW ? 1.5f : 1.0f;
+        const float airMax = std::max(takeoffSpeed_, props_.maxSpeedOnAirNormalJump * smw);
         if (dir != 0) {
-            const float factor = (vx_ != 0 && (vx_ > 0) != (dir > 0)) ? props_.goBackOnAirFactor : 1.0f;
-            vx_ = approach(vx_, dir * airMax, props_.accelOnAirClassic * factor);
-            if (std::fabs(vx_) <= props_.maxWalkSpeed) facing_ = dir;
+            const bool back = vx_ != 0 && (vx_ > 0) != (dir > 0);
+            const float factor = back ? (freeAir ? props_.goBackOnAirFactorFree : props_.goBackOnAirFactor) : 1.0f;
+            vx_ = approach(vx_, dir * airMax, props_.accelOnAirClassic * smw * factor);
+            if (freeAir || std::fabs(vx_) <= props_.maxWalkSpeed) facing_ = dir;
         }
     }
 

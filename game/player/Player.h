@@ -13,6 +13,12 @@ struct PlayerInput {
 // collision against solid tiles. Position is the feet (bottom-centre), like the original sprites.
 class Player {
 public:
+    // ThemeSettings "PhysicsMode" ("" / "SMB3" / "SMW"), Demo 2.1 FUN_005bcad0 -> ThemeSetting+0x154 = 0/1/2 (confirmed).
+    // It changes only ground decel / skid (SMB3), air control (SMB3, SMW) and swimming (not built yet).
+    enum class PhysicsMode { Classic = 0, SMB3 = 1, SMW = 2 };
+    void setPhysicsMode(PhysicsMode m) { mode_ = m; }
+    PhysicsMode physicsMode() const { return mode_; }
+
     // collisionAt(tx, ty): collision class of the tile at tile coordinates (level edges report Solid).
     using SolidFn = std::function<TileCollision(int tx, int ty)>;
 
@@ -58,8 +64,10 @@ private:
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     bool onGround_ = false, skidding_ = false, prevJump_ = false, big_ = false;
     bool headHit_ = false;
+    bool skidTicks_ = false;  // a skid, once started, runs until Mario stops (skid state 005dbb70)
     bool jumpState_ = false;  // the original's jump state (light gravity while rising); false = fall state
     float bigHeight_ = kBigHeight;
+    PhysicsMode mode_ = PhysicsMode::Classic;
     int headTx_ = 0, headTy_ = 0;
     int facing_ = 1;
     int holdTicks_ = 0, airTicks_ = 0;

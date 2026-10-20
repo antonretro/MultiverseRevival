@@ -95,6 +95,12 @@ void LevelViewer::setupLevel() {
     if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
     styleRules_ = StyleRules::from(tj);
+    {
+        std::string mode = tj.value("PhysicsMode", std::string());
+        std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        player_.setPhysicsMode(mode == "SMB3" ? Player::PhysicsMode::SMB3 : mode == "SMW" ? Player::PhysicsMode::SMW
+                                                                                          : Player::PhysicsMode::Classic);
+    }
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
 
     spriteDirs_.clear();

@@ -58,6 +58,77 @@ int main() {
     CHECK(runJ.peak > 81 && runJ.peak < 86, "Running jump peaks about 5.2 tiles");
     CHECK(tap.peak > 14 && tap.peak < 24, "A tap gives a small hop (about 1 tile): release halves the speed and full gravity takes over");
     CHECK(runJ.distance > walk.distance, "Running jumps go further than walking jumps");
+
+    // PhysicsMode (Demo 2.1 005d80a0 / 005dbb70 / 005e42d0).
+    auto runThenTurn = [](Player::PhysicsMode m, bool& skidded, int& stopTicks) {
+        Player p;
+        p.setPhysicsMode(m);
+        p.spawn(100, 320);
+        PlayerInput in;
+        in.right = true; in.run = true;
+        for (int i = 0; i < 80; ++i) p.tick(in, floorAt, 0.33f);
+        in = {}; in.left = true;
+        skidded = false; stopTicks = 0;
+        while (p.vx() > 0 && stopTicks < 200) { p.tick(in, floorAt, 0.33f); skidded |= p.skidding(); ++stopTicks; }
+    };
+    bool sk1, sk3; int t1, t3;
+    runThenTurn(Player::PhysicsMode::Classic, sk1, t1);
+    runThenTurn(Player::PhysicsMode::SMB3, sk3, t3);
+    CHECK(sk1 && sk3, "Turning at run speed skids in both modes");
+    CHECK(t3 > t1, "SMB3 skids longer (AccelSkid x 0.6)");
+    auto coast = [](Player::PhysicsMode m) {
+        Player p;
+        p.setPhysicsMode(m);
+        p.spawn(100, 320);
+        PlayerInput in;
+        in.right = true;
+        for (int i = 0; i < 60; ++i) p.tick(in, floorAt, 0.33f);
+        in = {};
+        int n = 0;
+        while (p.vx() > 0 && n < 200) { p.tick(in, floorAt, 0.33f); ++n; }
+        return n;
+    };
+    CHECK(std::abs(coast(Player::PhysicsMode::Classic) - 30) <= 1, "Classic coasts to a stop from walk speed in 30 ticks (1.5 / 0.05)");
+    CHECK(std::abs(coast(Player::PhysicsMode::SMB3) - 42) <= 1, "SMB3 coasts longer (DecelWalk x 0.725 -> 42 ticks)");
+    {
+        Player slow;
+        slow.setPhysicsMode(Player::PhysicsMode::Classic);
+        slow.spawn(100, 320);
+        PlayerInput in;
+        in.right = true;
+        for (int i = 0; i < 12; ++i) slow.tick(in, floorAt, 0.33f);  // |vx| = 0.6 < 1.0
+        in = {}; in.left = true;
+        slow.tick(in, floorAt, 0.33f);
+        CHECK(!slow.skidding() && slow.facing() < 0, "Turning below |vx| 1.0 is no skid, just a turn");
+    }
+    const Result classicAir = jump(true, false, 40, 40);
+    Result smwAir;
+    {
+        Player p;
+        p.setPhysicsMode(Player::PhysicsMode::SMW);
+        p.spawn(100, 320);
+        PlayerInput in;
+        for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+        in.jump = true;
+        p.tick(in, floorAt, 0.33f);
+        in.right = true;  // standing jump, then push right in the air
+        const float x0 = p.x();
+        for (int i = 0; i < 40 && !p.onGround(); ++i) p.tick(in, floorAt, 0.33f);
+        smwAir.distance = p.x() - x0;
+    }
+    {
+        Player p;
+        p.spawn(100, 320);
+        PlayerInput in;
+        for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+        in.jump = true;
+        p.tick(in, floorAt, 0.33f);
+        in.right = true;
+        const float x0 = p.x();
+        for (int i = 0; i < 40 && !p.onGround(); ++i) p.tick(in, floorAt, 0.33f);
+        CHECK(smwAir.distance > (p.x() - x0) * 1.3f, "SMW air control is 1.5x stronger");
+    }
+    (void)classicAir;
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }
