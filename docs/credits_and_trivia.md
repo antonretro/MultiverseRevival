@@ -52,3 +52,18 @@ Demo adds **Boomerang** and **Bubble** for everyone, and **Peach** (Shell, Racco
 - Total in our packages: about **430–440 themes**, against the "518 themes across 22 game styles" quoted for the current game.
 - Some styles inherit from a `BaseTheme` (e.g. SMB1E, SMBLL, SMO, City, MegaSMM → SMB; SMB3E → SMB3; SMWE → SMW).
 - Each file also credits its makers (`Contributors`, e.g. SMB3: "Amer1ciuM").
+
+## Surviving community levels (online service, v5.22 era)
+
+43 levels downloaded from the dead stage-sharing service survive in the packages' `Resources/Map/Download/` folders.
+File names are Firebase keys. Some are encrypted (`tools/sfmb_json.py`). There are 30 creators, among them JeromeBotang (7), EmaxCapoYT (4),
+ReZniK (3), GateteVerde (2), daniarbor (2), JDFRG, Toadlie, Abacta, GltichyTSP, MisterBeanJeans and LukePlayz.
+Titles include "Toad's Mountain Walk", "The Tower", "Watery Falls", "Metamorphinism", "Traveling For Visiting Neo", "Volcanic Inferno".
+Map format v1.2–v1.6. Planned: a "Classic Community Levels" collection in Multiverse Revival, keeping creator names.
+
+## File formats: status
+
+All data formats in the packages are now readable:
+PNG, OGG, MP3, WAV, BMP, SF2 (soundfont), `.map` (JSON, some encrypted), `.sfmb_map` / `.sfmb_theme` (bJson = MessagePack),
+`.sprite`, `.bgm` (loop points), `.ui`, `.workinfo`, `.sfmb_stagepack` (JSON), `ThemeSettings.json` (encrypted), and `Text/*.txt` (UTF-8 translations).
+Still unknown: replay files (none in the packages) and "Json LM Encrypted" (Windows DPAPI, readable only on the PC that wrote it).
