@@ -13,7 +13,13 @@ using nlohmann::json;
 
 namespace {
 constexpr int T = 16;
+// Pop-ups (menu, stage settings, open, prompt) are laid out in the 416x240 menu area.
 constexpr int W = Window::kVirtualWidth, H = Window::kVirtualHeight;
+// The world view (grid and markers are drawn over the level at 416x240).
+constexpr int WW = ScreenLayout::kWorldW, WH = ScreenLayout::kWorldH;
+// The UI canvas (UI units): ribbon, status bar and property panel span it.
+int uiW() { return screenLayout().uiW; }
+int uiH() { return screenLayout().uiH; }
 constexpr int kScrollSpeed = 4;               // pixels per frame while an arrow key is held
 constexpr int kRow = 11;                      // panel row height
 constexpr uint64_t kAutoSaveTicks = 60 * 60;  // one minute (the original auto-saves to Resources\Map\.AutoSave)
@@ -229,16 +235,18 @@ void Editor::command(const std::string& id) {
 
 // ---------------------------------------------------------------- canvas helpers
 
-int Editor::canvasBottom() const { return H - kStatusH; }
+int Editor::canvasBottom() const { return uiH() - kStatusH; }
 
-UiRect Editor::propertyRect() const { return {W - 152, canvasTop() + 2, 150, canvasBottom() - canvasTop() - 4}; }
+UiRect Editor::propertyRect() const { return {uiW() - 152, canvasTop() + 2, 150, canvasBottom() - canvasTop() - 4}; }
 UiRect Editor::settingsRect() const { return {58, 12, W - 116, H - 24}; }
 
 bool Editor::worldAt(int sx, int sy, int& wx, int& wy) const {
-    if (sx < 0 || sx >= W || sy < canvasTop() || sy >= canvasBottom()) return false;
+    if (sx < 0 || sx >= uiW() || sy < canvasTop() || sy >= canvasBottom()) return false;
     if (selected_.valid() && propertyRect().contains(sx, sy)) return false;
-    wx = sx + static_cast<int>(camX_);
-    wy = sy + static_cast<int>(camY_);
+    int px, py;  // the mouse is in UI units; the canvas is the world view under the UI
+    if (!screenLayout().uiToWorld(sx, sy, px, py)) return false;
+    wx = px + static_cast<int>(camX_);
+    wy = py + static_cast<int>(camY_);
     const Level& lv = viewer_.level();
     return wx >= 0 && wy >= 0 && wx < lv.widthTiles * T && wy < lv.heightTiles * T;
 }
@@ -707,7 +715,13 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
     }
 }
 
-void Editor::handleEvent(const SDL_Event& e) {
+void Editor::handleEvent(const SDL_Event& event) {
+    SDL_Event e = event;  // mouse in UI units; pop-ups get it relative to the menu area
+    if (mode_ != Mode::Edit && mode_ != Mode::Playtest) {
+        const ScreenLayout& s = screenLayout();
+        if (e.type == SDL_MOUSEMOTION) { e.motion.x -= s.menuX; e.motion.y -= s.menuY; }
+        if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
+    }
     const SDL_Keycode key = e.type == SDL_KEYDOWN ? e.key.keysym.sym : 0;
     const bool ctrl = (SDL_GetModState() & KMOD_CTRL) != 0, shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
 
@@ -806,7 +820,11 @@ void Editor::handleEvent(const SDL_Event& e) {
                 case SDLK_v: {
                     int wx, wy;
                     if (worldAt(mouseX_, mouseY_, wx, wy)) paste(wx / T, wy / T);
-                    else paste(static_cast<int>(camX_) / T + 2, static_cast<int>(camY_ + canvasTop()) / T + 2);
+                    else {
+                        const ScreenLayout& s = screenLayout();  // first world row below the ribbon
+                        const int top = std::max(0, (canvasTop() * s.uiScale - s.worldY) / s.worldScale);
+                        paste(static_cast<int>(camX_) / T + 2, (static_cast<int>(camY_) + top) / T + 2);
+                    }
                     return;
                 }
                 case SDLK_n: command("new"); return;
@@ -892,7 +910,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             if (ribbon_ && mouseY_ >= 0 && mouseY_ < canvasTop()) {
                 const auto buttons = layoutStrip();
                 const int total = buttons.empty() ? 0 : buttons.back().rc.x + buttons.back().rc.w + stripScroll_ + 4;
-                stripScroll_ = std::clamp(stripScroll_ - (e.wheel.y - e.wheel.x) * 24, 0, std::max(0, total - W));
+                stripScroll_ = std::clamp(stripScroll_ - (e.wheel.y - e.wheel.x) * 24, 0, std::max(0, total - uiW()));
             } else if (shift) {
                 camY_ -= e.wheel.y * T * 2;
             } else {
@@ -1043,7 +1061,7 @@ bool Editor::drawIcon(int icon, int x, int y, int size, uint8_t alpha) {
 }
 
 void Editor::drawRibbon() {
-    fillRect(r_, {0, 0, W, kTabH + kStripH}, 0, 0, 0, 0xD0);
+    fillRect(r_, {0, 0, uiW(), kTabH + kStripH}, 0, 0, 0, 0xD0);
     int x = 2;
     const auto& tabs = paletteTabs();
     for (int t = 0; t < static_cast<int>(tabs.size()) + 2; ++t) {
@@ -1054,7 +1072,7 @@ void Editor::drawRibbon() {
         x += w + 1;
     }
     SDL_SetRenderDrawColor(r_, 0x50, 0x50, 0x70, 255);
-    SDL_RenderDrawLine(r_, 0, kTabH, W, kTabH);
+    SDL_RenderDrawLine(r_, 0, kTabH, uiW(), kTabH);
 
     hoverName_.clear();
     auto isOn = [&](const std::string& id) {
@@ -1065,7 +1083,7 @@ void Editor::drawRibbon() {
                (id == "grid" && grid_);
     };
     for (const HitButton& b : layoutStrip()) {
-        if (b.rc.x > W || b.rc.x + b.rc.w < 0) continue;
+        if (b.rc.x > uiW() || b.rc.x + b.rc.w < 0) continue;
         const bool hover = b.rc.contains(mouseX_, mouseY_);
         if (!b.command.empty()) {
             const bool on = isOn(b.command);
@@ -1091,8 +1109,8 @@ void Editor::drawRibbon() {
 }
 
 void Editor::drawStatus() {
-    const int y = H - kStatusH;
-    fillRect(r_, {0, y, W, kStatusH}, 0, 0, 0, 0xD0);
+    const int y = uiH() - kStatusH;
+    fillRect(r_, {0, y, uiW(), kStatusH}, 0, 0, 0, 0xD0);
     static const char* const toolNames[] = {"SELECT", "DRAW", "ERASE", "FILL", "TEST START"};
     std::string s = toolNames[static_cast<int>(tool_)];
     if (!hoverName_.empty()) s += ": " + hoverName_;
@@ -1115,11 +1133,11 @@ void Editor::drawOverlays() {
     SDL_SetRenderDrawBlendMode(r_, SDL_BLENDMODE_BLEND);
     if (grid_) {
         SDL_SetRenderDrawColor(r_, 255, 255, 255, 36);
-        for (int x = -(cx % T); x < W; x += T) SDL_RenderDrawLine(r_, x, 0, x, H);
-        for (int y = -(cy % T); y < H; y += T) SDL_RenderDrawLine(r_, 0, y, W, y);
+        for (int x = -(cx % T); x < WW; x += T) SDL_RenderDrawLine(r_, x, 0, x, WH);
+        for (int y = -(cy % T); y < WH; y += T) SDL_RenderDrawLine(r_, 0, y, WW, y);
         SDL_SetRenderDrawColor(r_, 255, 255, 255, 110);  // page borders (16 tiles), like the original's page system
-        for (int x = -(cx % (T * Level::kPageTiles)); x < W; x += T * Level::kPageTiles) SDL_RenderDrawLine(r_, x, 0, x, H);
-        for (int y = -(cy % (T * Level::kPageTiles)); y < H; y += T * Level::kPageTiles) SDL_RenderDrawLine(r_, 0, y, W, y);
+        for (int x = -(cx % (T * Level::kPageTiles)); x < WW; x += T * Level::kPageTiles) SDL_RenderDrawLine(r_, x, 0, x, WH);
+        for (int y = -(cy % (T * Level::kPageTiles)); y < WH; y += T * Level::kPageTiles) SDL_RenderDrawLine(r_, 0, y, WW, y);
     }
     const json& raw = viewer_.levelData();
     // Items in their cells (inside a block they are hidden in play, so the editor shows a small icon on the block).
@@ -1129,7 +1147,7 @@ void Editor::drawOverlays() {
                 const int idx = o.value("Index", -1);
                 if (idx < 0) continue;
                 const int x = (idx % lv.widthTiles) * T - cx, y = (idx / lv.widthTiles) * T - cy;
-                if (x < -T || x > W || y < -T || y > H) continue;
+                if (x < -T || x > WW || y < -T || y > WH) continue;
                 const PaletteEntry* e = paletteEntry(o.value("Type", 0));
                 const bool inBlock = lv.tileAt(idx % lv.widthTiles, idx / lv.widthTiles) != 0;
                 if (!e || !drawIcon(e->icon, x + (inBlock ? 4 : 0), y + (inBlock ? 4 : 0), inBlock ? 8 : 16, inBlock ? 230 : 255))
@@ -1197,13 +1215,17 @@ void Editor::drawPanel(const char* title, const std::vector<Field>& fields, cons
     }
 }
 
-void Editor::render(double alpha) {
+void Editor::renderWorld(double alpha) {
     viewer_.render(mode_ == Mode::Playtest ? alpha : 1.0);
+    if (mode_ != Mode::Playtest) drawOverlays();
+}
+
+void Editor::renderUi() {
     if (mode_ == Mode::Playtest) {
-        skin_.text(r_, "F5 / Esc: back to editor", W - 4, H - 12, UiColor::Text, BitmapFont::Align::Right);
+        viewer_.renderHud();
+        skin_.text(r_, "F5 / Esc: back to editor", uiW() - 4, uiH() - 12, UiColor::Text, BitmapFont::Align::Right);
         return;
     }
-    drawOverlays();
     if (ribbon_) drawRibbon();
     else hoverName_.clear();
     if (selected_.valid() && mode_ == Mode::Edit)
@@ -1214,24 +1236,27 @@ void Editor::render(double alpha) {
         }
     drawStatus();
 
+    // Pop-ups: a dim over the whole canvas, then the 416x240 menu area.
+    const ScreenLayout& s = screenLayout();
+    const SDL_Rect area{s.menuX, s.menuY, W, H};
+    if (mode_ != Mode::Edit) {
+        skin_.dim(r_, uiW(), uiH());
+        SDL_RenderSetViewport(r_, &area);
+    }
     switch (mode_) {
         case Mode::Menu: {
-            skin_.dim(r_, W, H);
             const UiRect b = menu_.bounds();
             drawWindow(r_, skin_, {b.x - 16, b.y - 22, b.w + 32, b.h + 32}, "Editor");
             menu_.draw(r_, skin_);
             break;
         }
         case Mode::Settings:
-            skin_.dim(r_, W, H);
             drawPanel("Stage settings", settingsFields(), viewer_.levelData(), settingsFocus_, settingsRect());
             break;
         case Mode::Open:
-            skin_.dim(r_, W, H);
             openList_.draw(r_, skin_);
             break;
         case Mode::Prompt: {
-            skin_.dim(r_, W, H);
             const UiRect rc{60, 88, W - 120, 52};
             drawWindow(r_, skin_, rc, promptLabel_);
             const std::string shown = promptText_ + ((ticks_ / 20) % 2 ? "_" : " ");
@@ -1241,7 +1266,8 @@ void Editor::render(double alpha) {
         }
         default: break;
     }
-    if (toastTicks_ > 0) skin_.text(r_, toast_, W / 2, canvasTop() + 4, UiColor::Text, BitmapFont::Align::Center);
+    SDL_RenderSetViewport(r_, nullptr);
+    if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, UiColor::Text, BitmapFont::Align::Center);
 }
 
 }  // namespace mvr

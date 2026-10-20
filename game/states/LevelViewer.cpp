@@ -1273,7 +1273,11 @@ void LevelViewer::render(double alpha) {
     }
     drawItems(cx, cy);
     if (playing_) drawPlayer(cx, cy, alpha);
+}
+
+void LevelViewer::renderHud() {
     if (playing_ && hudLoaded_) {
+        const ScreenLayout& s = screenLayout();
         HudValues hv;
         hv.lives = lives_;
         hv.coins = coins_;
@@ -1281,9 +1285,11 @@ void LevelViewer::render(double alpha) {
         hv.time = timeLeft_;
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
         hv.worldName = worldName();
-        hud_.draw(renderer_, *hudTextures_, hv, static_cast<int>(tick_));
-        if (goal_ == Goal::Walk || goal_ == Goal::Done) hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::StageClear);
-        else if (dyingTicks_ > 0 && timeLeft_ <= 0) hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::TimeUp);
+        hud_.draw(renderer_, *hudTextures_, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
+        if (goal_ == Goal::Walk || goal_ == Goal::Done)
+            hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
+        else if (dyingTicks_ > 0 && timeLeft_ <= 0)
+            hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::TimeUp, s.uiW / 2, s.uiH / 2);
     }
 }
 

@@ -16,23 +16,85 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
-    Uint32 flags = SDL_RENDERER_ACCELERATED | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
+    Uint32 flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
     renderer_ = SDL_CreateRenderer(window_, -1, flags);
     if (!renderer_) {
         SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;
     }
-    SDL_RenderSetLogicalSize(renderer_, kVirtualWidth, kVirtualHeight);
-    SDL_RenderSetIntegerScale(renderer_, SDL_TRUE);
+    world_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
+    if (!world_) {
+        SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
+        return false;
+    }
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     return true;
 }
 
 void Window::close() {
+    if (world_) SDL_DestroyTexture(world_);
     if (renderer_) SDL_DestroyRenderer(renderer_);
     if (window_) SDL_DestroyWindow(window_);
+    world_ = nullptr;
     renderer_ = nullptr;
     window_ = nullptr;
     SDL_Quit();
+}
+
+void Window::beginWorld() {
+    SDL_SetRenderTarget(renderer_, world_);
+    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_RenderSetViewport(renderer_, nullptr);
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+    SDL_RenderClear(renderer_);
+}
+
+void Window::endWorld() {
+    SDL_SetRenderTarget(renderer_, nullptr);
+    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_RenderSetViewport(renderer_, nullptr);
+    int ow = 0, oh = 0;
+    SDL_GetRendererOutputSize(renderer_, &ow, &oh);
+    ScreenLayout& s = screenLayout();
+    s.update(ow, oh);
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+    SDL_RenderClear(renderer_);
+    SDL_Rect dst{s.worldX, s.worldY, kVirtualWidth * s.worldScale, kVirtualHeight * s.worldScale};
+    SDL_RenderCopy(renderer_, world_, nullptr, &dst);
+}
+
+void Window::beginUi() {
+    const float u = static_cast<float>(screenLayout().uiScale);
+    SDL_RenderSetScale(renderer_, u, u);
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+}
+
+void Window::beginMenuArea() {
+    const ScreenLayout& s = screenLayout();
+    SDL_Rect area{s.menuX, s.menuY, kVirtualWidth, kVirtualHeight};
+    SDL_RenderSetViewport(renderer_, &area);
+}
+
+void Window::endMenuArea() { SDL_RenderSetViewport(renderer_, nullptr); }
+
+void Window::endUi() {
+    SDL_RenderSetViewport(renderer_, nullptr);
+    SDL_RenderSetScale(renderer_, 1, 1);
+}
+
+void Window::present() { SDL_RenderPresent(renderer_); }
+
+void Window::toUi(SDL_Event& e) const {
+    int ww = 1, wh = 1, ow = 1, oh = 1;
+    SDL_GetWindowSize(window_, &ww, &wh);
+    SDL_GetRendererOutputSize(renderer_, &ow, &oh);
+    const int u = screenLayout().uiScale;
+    auto conv = [&](Sint32& x, Sint32& y) {
+        x = static_cast<Sint32>(static_cast<long long>(x) * ow / (ww > 0 ? ww : 1) / u);
+        y = static_cast<Sint32>(static_cast<long long>(y) * oh / (wh > 0 ? wh : 1) / u);
+    };
+    if (e.type == SDL_MOUSEMOTION) conv(e.motion.x, e.motion.y);
+    else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) conv(e.button.x, e.button.y);
 }
 
 }  // namespace mvr

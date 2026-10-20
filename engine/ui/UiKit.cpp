@@ -1,4 +1,5 @@
 #include "engine/ui/UiKit.h"
+#include "engine/platform/Screen.h"
 #include <algorithm>
 #include <SDL.h>
 #include "engine/render/TextureCache.h"
@@ -93,7 +94,13 @@ void UiSkin::text(SDL_Renderer* r, std::string_view s, int x, int y, unsigned ar
 }
 
 void UiSkin::dim(SDL_Renderer* r, int w, int h, unsigned argb) const {
-    panel(r, {0, 0, w, h}, PanelStyle::Fill, argb);
+    // Covers the whole canvas even inside a menu area (Window::beginMenuArea sets a viewport).
+    SDL_Rect area;
+    SDL_RenderGetViewport(r, &area);
+    SDL_RenderSetViewport(r, nullptr);
+    const ScreenLayout& s = screenLayout();
+    panel(r, {0, 0, std::max(w, s.uiW), std::max(h, s.uiH)}, PanelStyle::Fill, argb);
+    SDL_RenderSetViewport(r, &area);
 }
 
 void UiSkin::scrollbar(SDL_Renderer* r, UiRect area, int first, int visible, int total) const {

@@ -17,6 +17,9 @@ struct GameConfig {
     int volumeSE = 100;    // 0..100
     int zoom = 3;          // window = 416x240 times this (1..kMaxZoom)
     bool fullscreen = false;
+    // UI size: 0 Normal (UI scale = world scale - 1), 1 Large (= world scale), 2 Small (world scale - 2); always at
+    // least 1 (engine/platform/Screen.h). Key "UiScale" is ours, not the original's.
+    int uiSize = 0;
     bool skipStageIntro = false;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
 

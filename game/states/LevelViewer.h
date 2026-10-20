@@ -33,7 +33,9 @@ public:
 
     void handleEvent(const SDL_Event& e);
     void tick();
+    // The world at 416x240 (Window::beginWorld). The HUD is drawn separately, in the UI pass (Window::beginUi).
     void render(double alpha);
+    void renderHud();
     std::string status() const;
 
     size_t levelCount() const { return levelFiles_.size(); }

@@ -2,6 +2,7 @@
 // Run: build/mvr_ui_tests [path/to/Resources/Sprite]   (exit code 0 = all passed)
 // Without a path it uses a synthetic font; with one it also checks the original FontPP.sprite.
 #include <cstdio>
+#include "engine/platform/Screen.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
 #include "game/ui/Hud.h"
@@ -46,6 +47,25 @@ int main(int argc, char** argv) {
         CHECK(BitmapFont::nextCode("\xC3\xA9", i) == 0xE9 && i == 2, "UTF-8 e-acute maps to Latin-1 0xE9");
         i = 0;
         CHECK(BitmapFont::nextCode("\xE2\x82\xAC", i) == '?' && i == 3, "Code points past U+00FF become '?'");
+    }
+    {
+        ScreenLayout s;
+        CHECK(s.uiScale == 1 && s.uiW == 416 && s.uiH == 240, "Default layout is the identity (416x240)");
+        s.update(1248, 720);  // 3x window
+        CHECK(s.worldScale == 3 && s.uiScale == 2 && s.uiW == 624 && s.uiH == 360, "3x window: world 3x, UI 2x");
+        CHECK(s.menuX == 104 && s.menuY == 60, "416x240 menu area is centred on the 624x360 canvas");
+        int wx, wy;
+        CHECK(s.uiToWorld(312, 180, wx, wy) && wx == 208 && wy == 120, "UI centre is the world centre");
+        CHECK(s.worldToUiX(208) == 312 && s.worldToUiY(120) == 180, "World centre back to UI units");
+        s.update(1920, 1080);  // letterboxed: 4x world = 1664x960
+        CHECK(s.worldScale == 4 && s.worldX == 128 && s.worldY == 60, "1080p: 4x world, letterboxed");
+        CHECK(!s.uiToWorld(10, 10, wx, wy), "Letterbox bars are outside the world");
+        s.uiSize = ScreenLayout::Large;
+        s.update(1248, 720);
+        CHECK(s.uiScale == 3, "Large UI = world scale");
+        s.uiSize = ScreenLayout::Small;
+        s.update(832, 480);
+        CHECK(s.uiScale == 1, "Small UI never goes below 1x");
     }
     if (argc > 1) {
         BitmapFont font = BitmapFont::load(argv[1]);

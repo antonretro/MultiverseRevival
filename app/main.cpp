@@ -96,18 +96,23 @@ int main(int argc, char** argv) {
         const char* snap = snapshotDir.c_str();
         SDL_Renderer* r = window.renderer();
         std::string index;
+        // The world is drawn into the 416x240 target and read back from it (one pixel per game pixel).
+        auto renderWorld = [&](SDL_Surface* s) {
+            window.beginWorld();
+            viewer.render(1.0);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            window.endWorld();
+        };
         for (size_t i = 0; i < viewer.levelCount(); ++i) {
             viewer.openLevel(i);
-            viewer.render(1.0);
-            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, mvr::Window::kVirtualWidth * 3, mvr::Window::kVirtualHeight * 3, 32, SDL_PIXELFORMAT_ARGB8888);
-            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, mvr::Window::kVirtualWidth, mvr::Window::kVirtualHeight, 32, SDL_PIXELFORMAT_ARGB8888);
+            renderWorld(s);
             char name[32];
             SDL_snprintf(name, sizeof name, "%03d.bmp", static_cast<int>(i + 1));
             SDL_SaveBMP(s, (std::string(snap) + "/" + name).c_str());
             // second view, one screen to the right
             viewer.panCamera(snapshotPan);
-            viewer.render(1.0);
-            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            renderWorld(s);
             SDL_snprintf(name, sizeof name, "%03d_b.bmp", static_cast<int>(i + 1));
             SDL_SaveBMP(s, (std::string(snap) + "/" + name).c_str());
             SDL_snprintf(name, sizeof name, "%03d.bmp", static_cast<int>(i + 1));
@@ -166,6 +171,7 @@ int main(int argc, char** argv) {
     mvr::GameConfig config;
     config.load(configPath);
     auto applyWindow = [&] {
+        mvr::screenLayout().uiSize = config.uiSize;
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());
         if (!w) return;
         SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
@@ -218,6 +224,7 @@ int main(int argc, char** argv) {
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) return false;
                 if (screen == Screen::Editor) {
+                    window.toUi(e);
                     editor->handleEvent(e);
                     continue;
                 }
@@ -389,28 +396,50 @@ int main(int argc, char** argv) {
                     break;
             }
         },
+        // A frame: the world at 416x240 (scaled up whole-number sharp), then HUD / menus / editor on the UI canvas
+        // (engine/platform/Screen.h). Menus are laid out for 416x240 and drawn in the centred menu area; dims cover
+        // the whole canvas.
         .render = [&](double alpha) {
             SDL_Renderer* r = window.renderer();
-            constexpr int W = mvr::Window::kVirtualWidth, H = mvr::Window::kVirtualHeight;
+            window.beginWorld();
             switch (screen) {
-                case Screen::Title: viewer.render(alpha); title->draw(r, skin); break;
-                case Screen::StageSelect: viewer.render(alpha); skin.dim(r, W, H); stageSelect.draw(r, skin); break;
-                case Screen::Credits: viewer.render(alpha); skin.dim(r, W, H); credits.draw(r, skin); break;
+                case Screen::Intro: case Screen::Result: break;  // black
+                case Screen::Editor: editor->renderWorld(alpha); break;
+                default: viewer.render(alpha); break;
+            }
+            window.endWorld();
+
+            window.beginUi();
+            const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
+            auto menuArea = [&](auto&& draw) {
+                window.beginMenuArea();
+                draw();
+                window.endMenuArea();
+            };
+            switch (screen) {
+                case Screen::Title: menuArea([&] { title->draw(r, skin); }); break;
+                case Screen::StageSelect: skin.dim(r, uw, uh); menuArea([&] { stageSelect.draw(r, skin); }); break;
+                case Screen::Credits: skin.dim(r, uw, uh); menuArea([&] { credits.draw(r, skin); }); break;
                 case Screen::Options:
                 case Screen::Controls:
-                    viewer.render(alpha);
-                    skin.dim(r, W, H);
-                    if (screen == Screen::Options) options.draw(r, skin);
-                    else controls.draw(r, skin);
+                    skin.dim(r, uw, uh);
+                    menuArea([&] {
+                        if (screen == Screen::Options) options.draw(r, skin);
+                        else controls.draw(r, skin);
+                    });
                     break;
-                case Screen::Intro: intro.draw(r, skin); break;
-                case Screen::Play: viewer.render(alpha); break;
-                case Screen::Editor: editor->render(alpha); break;
-                case Screen::Pause: viewer.render(alpha); pause.draw(r, skin); break;
-                case Screen::Confirm: viewer.render(alpha); pause.draw(r, skin); confirm.draw(r, skin); break;
-                case Screen::Result: result.draw(r, skin, hud); break;
+                case Screen::Intro: menuArea([&] { intro.draw(r, skin); }); break;
+                case Screen::Play: viewer.renderHud(); break;
+                case Screen::Editor: editor->renderUi(); break;
+                case Screen::Pause: viewer.renderHud(); menuArea([&] { pause.draw(r, skin); }); break;
+                case Screen::Confirm:
+                    viewer.renderHud();
+                    menuArea([&] { pause.draw(r, skin); confirm.draw(r, skin); });
+                    break;
+                case Screen::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
             }
-            SDL_RenderPresent(r);
+            window.endUi();
+            window.present();
         },
     });
 

@@ -124,6 +124,19 @@ int main(int, char**) {
         for (int i = 0; i < 10; ++i) o.update(press(&UiInput::right));
         CHECK(o.config.zoom == GameConfig::kMaxZoom, "Window size stops at the maximum");
         o.update(press(&UiInput::down));
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.uiSize == 1,
+              "Right makes the UI Large");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "Large is the largest UI size");
+        o.update(press(&UiInput::left));
+        o.update(press(&UiInput::left));
+        CHECK(o.config.uiSize == 2, "Left twice from Large gives Small");
+        CHECK(GameConfig().fromJson(o.config.toJson()), "Config with UiScale parses");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.uiSize == 2, "UiScale is saved and loaded");
+        }
+        o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.fullscreen,
               "Confirm toggles full screen");
         o.update(press(&UiInput::down));

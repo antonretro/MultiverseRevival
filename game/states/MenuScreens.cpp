@@ -350,6 +350,7 @@ OptionsScreen::OptionsScreen() {
     menu_.add("BGM:");
     menu_.add("S.E:");
     menu_.add("Window size");
+    menu_.add("UI size");
     menu_.add("Full screen");
     menu_.add("Skip stage intro");
     menu_.add("Controls");
@@ -367,6 +368,7 @@ std::string OptionsScreen::valueText(int item) const {
     case kBGM: return std::to_string(config.volumeBGM);
     case kSE: return std::to_string(config.volumeSE);
     case kZoom: return std::to_string(config.zoom) + "x";
+    case kUiSize: return config.uiSize == 1 ? "Large" : config.uiSize == 2 ? "Small" : "Normal";
     case kFullscreen: return config.fullscreen ? "On" : "Off";
     case kSkipIntro: return config.skipStageIntro ? "On" : "Off";
     default: return {};
@@ -384,6 +386,12 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
         case kBGM: config.volumeBGM = std::clamp(config.volumeBGM + dir * kStep, 0, 100); break;
         case kSE: config.volumeSE = std::clamp(config.volumeSE + dir * kStep, 0, 100); break;
         case kZoom: config.zoom = std::clamp(config.zoom + dir, 1, GameConfig::kMaxZoom); break;
+        case kUiSize: {  // Small < Normal < Large
+            static constexpr int order[] = {2, 0, 1};
+            int at = config.uiSize == 2 ? 0 : config.uiSize == 0 ? 1 : 2;
+            config.uiSize = order[std::clamp(at + dir, 0, 2)];
+            break;
+        }
         case kFullscreen: config.fullscreen = !config.fullscreen; break;
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
         default: break;
@@ -419,6 +427,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const char* hint = menu_.focus() == kBGM ? "Change volume of BGM"
                        : menu_.focus() == kSE ? "Change volume of Sound-effect"
                        : menu_.focus() == kZoom ? "Window = 416x240 times this"
+                       : menu_.focus() == kUiSize ? "Size of menus, HUD and editor"
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
 }

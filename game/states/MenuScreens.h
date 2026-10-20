@@ -184,13 +184,13 @@ private:
 };
 
 // Options: "BGM: " / "S.E: " volumes (labels and hints "Change volume of BGM", "Change volume of
-// Sound-effect" are Demo 2.1 strings), window size, full screen, skip stage intro (Demo 2.1
+// Sound-effect" are Demo 2.1 strings), window size, UI size (ours), full screen, skip stage intro (Demo 2.1
 // config field "SkipStageIntro"), Controls, Back. Left/right change a value. Edits `config`
 // in place; the caller saves it and applies the window settings on Changed / Back.
 class OptionsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Changed, Controls, Back };
-    enum Item { kBGM, kSE, kZoom, kFullscreen, kSkipIntro, kControls, kBack, kItemCount };
+    enum Item { kBGM, kSE, kZoom, kUiSize, kFullscreen, kSkipIntro, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 

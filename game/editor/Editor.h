@@ -18,7 +18,7 @@ namespace mvr {
 // The in-app level editor, laid out like the original SFMB MapEditor v8.3 (docs/editor.md) but drawn in the game's own
 // UI style, inside the game: building and play-testing use the same engine.
 //
-// Screen (416x240):
+// Screen (the world view is 416x240; the UI is drawn over it at the UI scale, engine/platform/Screen.h):
 //   ribbon tabs     Home · General · Blocks · Items · Enemy · Gizmos · Events · Etc (the original ribbon's tabs)
 //   ribbon strip    Home/General: command buttons; palette tabs: the original's buttons with DesignPalette icons,
 //                   grouped by panel. A button holding several types (the original's drop-down) shows a corner mark;
@@ -42,7 +42,11 @@ public:
     void open();
     void handleEvent(const SDL_Event& e);
     Action tick();
-    void render(double alpha);
+    // World pass (416x240, Window::beginWorld): the level and the grid / markers over it.
+    void renderWorld(double alpha);
+    // UI pass (Window::beginUi, UI units): ribbon, status bar, property panel, pop-ups. Mouse events must already be
+    // in UI units (Window::toUi).
+    void renderUi();
 
     bool playtesting() const { return mode_ == Mode::Playtest; }
 
