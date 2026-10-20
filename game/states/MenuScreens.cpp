@@ -93,13 +93,24 @@ TitleScreen::~TitleScreen() {
 void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir) {
     const std::string& dir = logoDir.empty() ? spriteDir : logoDir;
     etc_ = tryLoad(dir, "Etc");
+    imageLogo_ = false;
     logoPng_ = dir + "/" + (etc_.image.empty() ? std::string("Etc") : etc_.image) + ".png";
     if (logoTex_) SDL_DestroyTexture(logoTex_);
     logoTex_ = nullptr;
 }
 
+bool TitleScreen::loadImageLogo(const std::string& pngPath) {
+    if (SDL_RWops* f = SDL_RWFromFile(pngPath.c_str(), "rb")) SDL_RWclose(f);
+    else return false;
+    logoPng_ = pngPath;
+    imageLogo_ = true;
+    if (logoTex_) SDL_DestroyTexture(logoTex_);
+    logoTex_ = nullptr;
+    return true;
+}
+
 bool TitleScreen::releaseLogo() const {
-    return etc_.frames.size() >= 3 && etc_.frames[0].oy == 0 && etc_.frames[1].oy == 0;
+    return !imageLogo_ && etc_.frames.size() >= 3 && etc_.frames[0].oy == 0 && etc_.frames[1].oy == 0;
 }
 
 void TitleScreen::reset() {
@@ -153,8 +164,13 @@ TitleScreen::Action TitleScreen::update(const UiInput& in) {
 }
 
 void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    if (!logoTex_ && !etc_.frames.empty()) logoTex_ = IMG_LoadTexture(r, logoPng_.c_str());
-    if (logoTex_) {
+    if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) logoTex_ = IMG_LoadTexture(r, logoPng_.c_str());
+    if (logoTex_ && imageLogo_) {
+        int w = 0, h = 0;
+        SDL_QueryTexture(logoTex_, nullptr, nullptr, &w, &h);
+        SDL_Rect dst{kW / 2 - w / 2, kLogoBottom - h, w, h};
+        SDL_RenderCopy(r, logoTex_, nullptr, &dst);
+    } else if (logoTex_) {
         auto blit = [&](int i, int x, int y) {
             const SpriteFrame& f = etc_.frames[i];
             SDL_Rect src{f.x, f.y, f.w, f.h};

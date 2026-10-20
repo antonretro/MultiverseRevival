@@ -145,6 +145,11 @@ int main(int argc, char** argv) {
         if (fs::exists(logoDir / "Etc.sprite")) title->load(spriteDir, logoDir.string());
     }
     if (!title->releaseLogo()) title->load(spriteDir);
+    // A TitleLogo.png next to the exe (the play folder's own logo picture) replaces the sheet logo.
+    if (char* base = SDL_GetBasePath()) {
+        title->loadImageLogo((fs::path(base) / "TitleLogo.png").string());
+        SDL_free(base);
+    }
     // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
     std::string saveDir = "MyLevels";
     if (char* base = SDL_GetBasePath()) { saveDir = (fs::path(base) / "MyLevels").string(); SDL_free(base); }

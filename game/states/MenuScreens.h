@@ -71,6 +71,9 @@ public:
     // own texture, so a different build's Etc.png never clashes with the game's in TextureCache.
     // Without a logo draw() shows a text title.
     void load(const std::string& spriteDir, const std::string& logoDir = "");
+    // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred
+    // with its bottom at kLogoBottom, in place of the Etc sheet. False if the file does not exist.
+    bool loadImageLogo(const std::string& pngPath);
     // True when the loaded logo is the three-part release layout.
     bool releaseLogo() const;
 
@@ -92,6 +95,7 @@ private:
     int blink_ = 0;
     SpriteSheet etc_;
     std::string logoPng_;
+    bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     BitmapFont fixed_ = BitmapFont::fixedGrid();
 };
