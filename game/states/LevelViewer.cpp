@@ -33,6 +33,11 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::string dataDir)
     } catch (const std::exception& ex) {
         SDL_Log("MarioBig.sprite not loaded: %s", ex.what());
     }
+    try {
+        marioFire_ = loadSprite((fs::path(dataDir_) / "Resources" / "Sprite").string(), "MarioFire");
+    } catch (const std::exception& ex) {
+        SDL_Log("MarioFire.sprite not loaded: %s", ex.what());
+    }
 
     if (levelFiles_.empty()) error_ = "No levels found in " + mapDir.string();
     else openLevel(0);
@@ -137,6 +142,9 @@ void LevelViewer::respawn() {
     spawnEnemies();
     dyingTicks_ = 0;
     player_.setBig(false);
+    fire_ = false;
+    fireballs_.clear();
+    throwTicks_ = 0;
     player_.spawn(spawnX_, spawnY_);
     prevPX_ = player_.x();
     prevPY_ = player_.y();
@@ -251,7 +259,10 @@ void LevelViewer::updateItems() {
         it.collect();
         switch (it.kind()) {
             case Item::Kind::Mushroom:
-            case Item::Kind::FireFlower:  // fire Mario not rebuilt yet: acts as a mushroom
+            case Item::Kind::FireFlower:
+                player_.setBig(true);
+                fire_ = true;
+                break;
                 player_.setBig(true);
                 break;
             case Item::Kind::OneUp: ++lives_; break;
@@ -276,6 +287,17 @@ void LevelViewer::drawItems(int cx, int cy) {
         SDL_Rect dst{static_cast<int>(std::lround(it.x() - f.ox)) - cx, static_cast<int>(std::lround(it.y() - f.oy)) - cy, f.w, f.h};
         SDL_RenderCopy(renderer_, tex, &src, &dst);
     }
+    // Fireballs (Bullet.sprite frames 0–3).
+    if (const SpriteSheet* bullets = objectSheet("Bullet"))
+        if (SDL_Texture* btex = textures_->get(bullets->image))
+            for (const Fireball& fb : fireballs_) {
+                const int fi = fb.frame(tick_);
+                if (fi >= static_cast<int>(bullets->frames.size())) continue;
+                const SpriteFrame& f = bullets->frames[fi];
+                SDL_Rect src{f.x, f.y, f.w, f.h};
+                SDL_Rect dst{static_cast<int>(fb.x() - f.w / 2.0f) - cx, static_cast<int>(fb.y() - f.h / 2.0f) - cy, f.w, f.h};
+                SDL_RenderCopy(renderer_, btex, &src, &dst);
+            }
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) {
@@ -285,10 +307,37 @@ void LevelViewer::drawItems(int cx, int cy) {
         }
 }
 
+// Fire Mario throws on the run button. At most 2 on screen (classic rule; inferred). Fireballs knock out
+// Goombas/Koopas and pop; they vanish off-screen.
+void LevelViewer::updateFireballs(bool runPressed) {
+    if (throwTicks_ > 0) --throwTicks_;
+    if (fire_ && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0) {
+        const float dir = static_cast<float>(player_.facing());
+        fireballs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing());
+        throwTicks_ = 8;
+    }
+    auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+    for (Fireball& f : fireballs_) {
+        f.tick(collide, stageGravity_);
+        if (f.x() < camX_ - T || f.x() > camX_ + Window::kVirtualWidth + T || f.y() > level_.heightTiles * T) f.pop();
+        if (!f.alive()) continue;
+        for (Enemy& e : enemies_) {
+            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
+            if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
+                e.knockAway(f.x());
+                f.pop();
+                break;
+            }
+        }
+    }
+    fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
+}
+
 void LevelViewer::hurtPlayer() {
     if (invincibleTicks_ > 0) return;
     if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
-        player_.setBig(false);
+        player_.setBig(false);  // fire or big -> small (classic SMB rule; inferred)
+        fire_ = false;
         invincibleTicks_ = 120;
         return;
     }
@@ -517,6 +566,8 @@ void LevelViewer::tick() {
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
         const int coinsBefore = coins_, livesBefore = lives_;
         updateItems();
+        updateFireballs(input_.run && !prevRun_);
+        prevRun_ = input_.run;
         if (coins_ != coinsBefore || lives_ != livesBefore || tick_ == 1) {
             // Temporary HUD until the original HUD (Hud.sprite) is rebuilt.
             std::string title = "Multiverse Revival — coins " + std::to_string(coins_) + "  lives " + std::to_string(lives_) + "  — " + status();
@@ -537,7 +588,8 @@ void LevelViewer::tick() {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
-    const SpriteSheet& look = (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
+    const SpriteSheet& look = (fire_ && !marioFire_.frames.empty()) ? marioFire_
+                             : (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
     if (look.frames.empty()) return;
     SDL_Texture* sheet = textures_->get(look.image);
     if (!sheet) return;
@@ -545,6 +597,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
 
     const char* animName = "Idle";
     if (dyingTicks_ > 0) animName = "DieFreeze";
+    else if (throwTicks_ > 0 && fire_) animName = "ThrowFire";
     else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : "JumpDown";
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";

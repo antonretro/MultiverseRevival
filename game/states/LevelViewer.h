@@ -7,6 +7,7 @@
 #include "engine/assets/Sprite.h"
 #include "engine/assets/Theme.h"
 #include "game/objects/Enemy.h"
+#include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
 #include "game/player/Player.h"
 
@@ -97,7 +98,12 @@ private:
     bool playing_ = true;
     Player player_;
     PlayerInput input_;
-    SpriteSheet mario_, marioBig_;
+    SpriteSheet mario_, marioBig_, marioFire_;
+    bool fire_ = false;           // Fire Mario (implies big)
+    int throwTicks_ = 0;          // > 0 while the throw pose shows
+    std::vector<Fireball> fireballs_;
+    void updateFireballs(bool runPressed);
+    bool prevRun_ = false;
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     float stageGravity_ = 0.33f;

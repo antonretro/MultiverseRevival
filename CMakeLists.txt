@@ -61,6 +61,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 # --- Game ---
 add_library(mvr_game STATIC
     game/objects/Enemy.cpp
+    game/objects/Fireball.cpp
     game/objects/Item.cpp
     game/objects/ObjectSprites.cpp
     game/physics/TileCollision.cpp
