@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+﻿cmake_minimum_required(VERSION 3.20)
 project(MultiverseRevival VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -64,6 +64,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 # --- Game ---
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
+    game/editor/PaletteData.cpp
     game/objects/Enemy.cpp
     game/objects/Fireball.cpp
     game/objects/Item.cpp
@@ -129,4 +130,11 @@ add_executable(mvr_level_writer_tests tests/level_writer_test.cpp)
 target_link_libraries(mvr_level_writer_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_level_writer_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Editor driven by simulated input: build/mvr_editor_tests <game data folder> [more folders]
+add_executable(mvr_editor_tests tests/editor_test.cpp)
+target_link_libraries(mvr_editor_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

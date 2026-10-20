@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Level editor: rebuilding it to match the original editor's layout, palette and tools",
+  now: "Level editor: sub-stages, object list, custom enemies; then Mario physics polish",
   next: ["Objects in the editor (enemies, items, pipes, events) with their settings", "More enemies and power-ups in play", "Style physics (SMB3 / SMW)"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -56,10 +56,10 @@ window.MVR = {
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
       { name: "Saving levels the original game can open", status: "done", size: 2 },
       { name: "Paint / erase / pick tiles, undo, play-test, save", status: "done", size: 2 },
-      { name: "Original layout: palette tabs, tools, status bar", status: "partial", size: 2 },
-      { name: "Place, move and delete every object type", status: "partial", size: 3 },
-      { name: "Property panel (pipes, doors, enemies, lifts)", status: "todo", size: 3 },
-      { name: "Stage settings, size, sub-stages, copy/paste, fill, lock/hide", status: "todo", size: 3 },
+      { name: "Original layout: ribbon tabs, full original palette (DesignPalette icons), tools, status bar", status: "done", size: 2 },
+      { name: "Place, move and delete every object type (select, drag, region copy/cut/paste, fill)", status: "done", size: 3 },
+      { name: "Property panel (pipes, doors, enemies, lifts, text, warps, any stored key)", status: "partial", size: 3 },
+      { name: "Stage settings, resize, lock/hide, auto-save (sub-stages, object list to do)", status: "partial", size: 3 },
       { name: "Custom enemies, pixel art, theme manager", status: "todo", size: 3 },
     ]},
     { phase: "5. 2019 features", blurb: "Things the 2025 demo dropped, brought back from the 2019 build.", items: [
@@ -148,6 +148,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "The level editor matches the original",
+      text: "Rebuilt inside the game from the original MapEditor's own data: its ribbon tabs and every palette button (with the DesignPalette icons), Select / Draw / Eraser / Fill / Test-start tools, region copy, cut and paste, a property panel, stage settings with resizing, lock/hide, undo/redo, auto-save, and play-testing on the same engine. 19 automated editor checks." },
     { date: "2026-10-20", title: "All 34 game styles in the newest engine",
       text: "The game can load several data folders at once: Demo 2.1 plus the full 2019 package gives 384 levels across 19 styles in use (SMW, SMB3, Yoshi's Island, Super Mario Land 2, Wario Land, NSMB and more), 0 load errors. Old text sprites, per-style sprites and big-Mario height, and the shared HUD sheet." },
     { date: "2026-10-20", title: "The original HUD is in the game",

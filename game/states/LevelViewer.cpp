@@ -46,6 +46,7 @@ LevelViewer::~LevelViewer() = default;
 
 void LevelViewer::openLevel(size_t index) {
     current_ = index;
+    newName_.clear();
     error_.clear();
     try {
         level_ = loadLevel(levelFiles_[index]);
@@ -54,6 +55,14 @@ void LevelViewer::openLevel(size_t index) {
         level_ = Level{};
         return;
     }
+    setupLevel();
+}
+
+// Everything derived from level_: ground shapes, style, sprites, backdrop, objects, start point. Used after loading a
+// file and after the editor changes the level's style, theme or size.
+void LevelViewer::setupLevel() {
+    const size_t index = current_;
+    error_.clear();
     pristineTiles_ = level_.tiles;
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
@@ -81,6 +90,7 @@ void LevelViewer::openLevel(size_t index) {
             settings.inheritDefinitions(baseSettings);
             if (!settings.definitions().empty()) break;
         }
+    themeDefs_ = settings.definitions();
     theme_ = settings.resolve(level_.theme);
     if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
@@ -632,6 +642,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         }
         const int px = tileCoords ? static_cast<int>(o.x) * T : static_cast<int>(o.x) - T / 2;
         const int py = tileCoords ? static_cast<int>(o.y) * T : static_cast<int>(o.y) - T;
+        if (placeholder_ && placeholder_(o, px - cx, py - cy)) continue;
         SDL_Rect r{px - cx, py - cy, T, T};
         if (r.x + T < 0 || r.y + T < 0 || r.x > Window::kVirtualWidth || r.y > Window::kVirtualHeight) continue;
         if (o.group == "Enemy") SDL_SetRenderDrawColor(renderer_, 220, 40, 40, 255);
@@ -748,6 +759,160 @@ void LevelViewer::objectsChanged() {
     spawnEnemies();
 }
 
+LevelViewer::Snapshot LevelViewer::snapshot() const {
+    Snapshot s;
+    s.tiles = pristineTiles_.empty() ? level_.tiles : pristineTiles_;
+    s.raw = level_.raw;
+    s.widthTiles = level_.widthTiles;
+    s.heightTiles = level_.heightTiles;
+    return s;
+}
+
+void LevelViewer::restore(const Snapshot& s) {
+    const bool resized = s.widthTiles != level_.widthTiles || s.heightTiles != level_.heightTiles;
+    const bool restyled = s.raw.value("Theme", std::string()) != level_.raw.value("Theme", std::string()) ||
+                          s.raw.value("GameTheme", std::string()) != level_.raw.value("GameTheme", std::string()) ||
+                          s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1);
+    level_.tiles = s.tiles;
+    level_.raw = s.raw;
+    level_.widthTiles = s.widthTiles;
+    level_.heightTiles = s.heightTiles;
+    if (resized || restyled) {
+        applySettings();
+        return;
+    }
+    pristineTiles_ = level_.tiles;
+    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    objectsChanged();
+}
+
+void LevelViewer::applySettings() {
+    level_.title = level_.raw.value("Title", std::string());
+    level_.theme = level_.raw.value("Theme", std::string());
+    level_.gameTheme = level_.raw.value("GameTheme", std::string());
+    auto bg = level_.raw.find("BackgroundColor");
+    level_.backgroundColor = bg != level_.raw.end() && bg->is_number() ? bg->get<int>() : -1;
+    const double camX = camX_, camY = camY_;
+    refreshObjects(level_);
+    setupLevel();
+    setCamera(camX, camY);
+}
+
+// Grows or shrinks the level in whole pages. The bottom-left corner stays put (levels are built up from the ground),
+// so rows are added or removed at the top and every object moves with the bottom. Placed by eye: the original
+// editor's resize anchor is not traced.
+void LevelViewer::resizeLevel(int pagesX, int pagesY) {
+    pagesX = std::clamp(pagesX, 1, 200);
+    pagesY = std::clamp(pagesY, 1, 50);
+    const int w = pagesX * Level::kPageTiles, h = pagesY * Level::kPageTiles;
+    if (w == level_.widthTiles && h == level_.heightTiles) return;
+    const int dy = h - level_.heightTiles;  // rows added at the top
+    const std::vector<uint16_t> old = pristineTiles_.empty() ? level_.tiles : pristineTiles_;
+    std::vector<uint16_t> tiles(static_cast<size_t>(w) * h, 0);
+    for (int y = 0; y < level_.heightTiles; ++y)
+        for (int x = 0; x < std::min(w, level_.widthTiles); ++x) {
+            const int ny = y + dy;
+            if (ny >= 0 && ny < h) tiles[static_cast<size_t>(ny) * w + x] = old[static_cast<size_t>(y) * level_.widthTiles + x];
+        }
+    const int oldW = level_.widthTiles;
+    for (const char* group : {"MapObject", "Enemy", "EventObject", "Vehicle", "Helmet"}) {
+        auto it = level_.raw.find(group);
+        if (it == level_.raw.end() || !it->is_array()) continue;
+        nlohmann::json kept = nlohmann::json::array();
+        for (nlohmann::json o : *it) {
+            const bool tiles = std::string(group) == "MapObject";
+            const double y = o.value("Y", 0.0) + (tiles ? dy : dy * T);
+            const double x = o.value("X", 0.0);
+            if (y < 0 || x >= (tiles ? w : w * T)) continue;  // fell off the shrunk level
+            if (tiles) o["Y"] = static_cast<int>(y);
+            else o["Y"] = y;
+            kept.push_back(std::move(o));
+        }
+        *it = std::move(kept);
+    }
+    if (auto it = level_.raw.find("Item"); it != level_.raw.end() && it->is_array()) {
+        nlohmann::json kept = nlohmann::json::array();
+        for (nlohmann::json o : *it) {
+            const int idx = o.value("Index", -1);
+            const int x = idx % oldW, y = idx / oldW + dy;
+            if (idx < 0 || x >= w || y < 0 || y >= h) continue;
+            o["Index"] = y * w + x;
+            kept.push_back(std::move(o));
+        }
+        *it = std::move(kept);
+    }
+    level_.tiles = std::move(tiles);
+    level_.widthTiles = w;
+    level_.heightTiles = h;
+    level_.raw["MaxPage"] = pagesX;
+    level_.raw["MaxVerticalPage"] = pagesY;
+    applySettings();
+}
+
+int LevelViewer::itemAt(int tx, int ty) const {
+    auto it = level_.raw.find("Item");
+    if (it == level_.raw.end() || !it->is_array()) return 0;
+    const int index = ty * level_.widthTiles + tx;
+    for (const auto& o : *it)
+        if (o.is_object() && o.value("Index", -1) == index) return o.value("Type", 0);
+    return 0;
+}
+
+// Items sit in a tile cell (Index = row * width + column), inside a block or floating like coins.
+void LevelViewer::setItemAt(int tx, int ty, int type) {
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
+    const int index = ty * level_.widthTiles + tx;
+    nlohmann::json& list = level_.raw["Item"];
+    if (!list.is_array()) list = nlohmann::json::array();
+    for (size_t i = list.size(); i-- > 0;)
+        if (list[i].is_object() && list[i].value("Index", -1) == index) list.erase(i);
+    if (type > 0) list.push_back({{"Index", index}, {"Type", type}});
+    objectsChanged();
+}
+
+std::vector<std::string> LevelViewer::themeNames() const {
+    std::vector<std::string> names;
+    if (auto it = themeDefs_.find("ThemeDefinition"); it != themeDefs_.end() && it->is_array())
+        for (const auto& t : *it)
+            if (t.is_object() && !t.value("Name", std::string()).empty()) names.push_back(t.value("Name", std::string()));
+    if (names.empty()) names = {"Overworld", "Underground", "Castle", "Underwater"};
+    return names;
+}
+
+std::vector<std::string> LevelViewer::styleNames() const {
+    std::vector<std::string> names;
+    for (const auto& d : dataDirs_) {
+        const fs::path dir = fs::path(d) / "Resources" / "GameThemes";
+        if (!fs::exists(dir)) continue;
+        for (const auto& e : fs::directory_iterator(dir))
+            if (e.is_directory() && std::find(names.begin(), names.end(), e.path().filename().string()) == names.end())
+                names.push_back(e.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+void LevelViewer::newLevel(const std::string& name) {
+    Level lv;
+    lv.widthTiles = 16 * Level::kPageTiles;
+    lv.heightTiles = Level::kPageTiles;
+    lv.tiles.assign(static_cast<size_t>(lv.widthTiles) * lv.heightTiles, 0);
+    for (int y = lv.heightTiles - 3; y < lv.heightTiles; ++y)  // ground: the top ground row is levelHeight-3
+        for (int x = 0; x < lv.widthTiles; ++x) lv.tiles[static_cast<size_t>(y) * lv.widthTiles + x] = GroundAutoTile::kGround;
+    lv.gameTheme = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
+    lv.theme = "Overworld";
+    lv.title = name;
+    lv.raw = {{"Version", "Neoarc's Mario Map v2.4"}, {"Title", name}, {"Creator", ""}, {"GameTheme", lv.gameTheme},
+              {"Theme", lv.theme}, {"MaxPage", 16}, {"MaxVerticalPage", 1}, {"Time", 300},
+              {"MapObject", nlohmann::json::array({{{"Type", 1003}, {"X", 3}, {"Y", lv.heightTiles - 4}}})}};
+    level_ = std::move(lv);
+    refreshObjects(level_);
+    // A new level is not a file yet: it joins the list when the editor saves it.
+    newName_ = name;
+    setupLevel();
+    setCamera(0, 1e9);
+}
+
 void LevelViewer::editTile(int tx, int ty, uint16_t id) {
     if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
     const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
@@ -759,22 +924,42 @@ void LevelViewer::editTile(int tx, int ty, uint16_t id) {
 
 void LevelViewer::setCamera(double x, double y) {
     const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
-    const double maxY = std::max(0, level_.heightTiles * T - Window::kVirtualHeight);
+    // The editor's ribbon (31 px) and status bar (10 px) cover the screen edges: let a free camera go that far past
+    // the level's top and bottom so every row can be reached.
+    const double maxY = std::max(0, level_.heightTiles * T - Window::kVirtualHeight) + 16;
     camX_ = prevCamX_ = std::clamp(x, 0.0, maxX);
-    camY_ = prevCamY_ = std::clamp(y, 0.0, maxY);
+    camY_ = prevCamY_ = std::clamp(y, -32.0, maxY);
 }
 
-void LevelViewer::startPlaytest() {
+void LevelViewer::startPlaytest(float feetX, float feetY) {
     playing_ = true;
     goal_ = Goal::None;
+    findSpawn();
+    if (feetX >= 0) {  // the editor's "Start test" begins at the PlayBot position
+        spawnX_ = feetX;
+        spawnY_ = feetY;
+    }
     respawn();
 }
 
 void LevelViewer::stopPlaytest() {
     playing_ = false;
     input_ = {};
+    findSpawn();
     respawn();  // restores the tiles as edited (blocks hit during the test come back)
     playing_ = false;
+}
+
+void LevelViewer::editTiles(const std::vector<std::array<int, 3>>& edits) {
+    bool any = false;
+    for (const auto& [tx, ty, id] : edits) {
+        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
+        level_.tiles[static_cast<size_t>(ty) * level_.widthTiles + tx] = static_cast<uint16_t>(id);
+        any = true;
+    }
+    if (!any) return;
+    pristineTiles_ = level_.tiles;
+    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
 }
 
 void LevelViewer::saveLevelAs(const std::string& path) {
@@ -827,7 +1012,18 @@ size_t LevelViewer::addLevelFile(const std::string& path) {
     return levelFiles_.size() - 1;
 }
 
+std::string LevelViewer::currentFile() const {
+    return newName_.empty() && current_ < levelFiles_.size() ? levelFiles_[current_] : std::string();
+}
+
+void LevelViewer::setCurrentFile(size_t index) {
+    if (index >= levelFiles_.size()) return;
+    current_ = index;
+    newName_.clear();
+}
+
 std::string LevelViewer::worldName() const {
+    if (!newName_.empty()) return newName_;
     return levelFiles_.empty() ? std::string() : fs::path(levelFiles_[current_]).stem().string();
 }
 
@@ -1052,7 +1248,7 @@ void LevelViewer::render(double alpha) {
     backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
 
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
-    if (SDL_Texture* sheet = textures_->get(theme_.tileImage)) {
+    if (SDL_Texture* sheet = hideTiles_ ? nullptr : textures_->get(theme_.tileImage)) {
         int sheetW = 0, sheetH = 0;
         SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
@@ -1069,10 +1265,12 @@ void LevelViewer::render(double alpha) {
             }
     }
 
-    drawEnemies(cx, cy, true);  // Piranha Plants sit behind pipes
-    drawStructures(cx, cy);
-    drawObjects(cx, cy);
-    drawEnemies(cx, cy, false);
+    if (!hideObjects_) {
+        drawEnemies(cx, cy, true);  // Piranha Plants sit behind pipes
+        drawStructures(cx, cy);
+        drawObjects(cx, cy);
+        drawEnemies(cx, cy, false);
+    }
     drawItems(cx, cy);
     if (playing_) drawPlayer(cx, cy, alpha);
     if (playing_ && hudLoaded_) {

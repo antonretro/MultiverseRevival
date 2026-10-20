@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -56,6 +58,30 @@ public:
     const Level& level() const { return level_; }
     // Paint one tile: changes the level as saved (and as restored on respawn), re-shapes the ground.
     void editTile(int tx, int ty, uint16_t id);
+    // The level's full data (object lists, settings). After changing object lists call objectsChanged(); after changing
+    // Title / Theme / GameTheme / BackgroundColor call applySettings().
+    nlohmann::json& levelData() { return level_.raw; }
+    void objectsChanged();  // re-derive pipes, enemies, block contents, start point
+    void applySettings();   // re-read settings from levelData() and set the level up again (style, theme, sprites)
+    void resizeLevel(int pagesX, int pagesY);
+    void newLevel(const std::string& name);  // blank 16-page level with ground and a start point
+    // Undo/redo snapshots (the original editor also keeps whole-level snapshots).
+    struct Snapshot { std::vector<uint16_t> tiles; nlohmann::json raw; int widthTiles = 0, heightTiles = 0; };
+    Snapshot snapshot() const;
+    void restore(const Snapshot& s);
+    // Items by tile cell (Index). type 0 removes.
+    int itemAt(int tx, int ty) const;
+    void setItemAt(int tx, int ty, int type);
+    std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition)
+    std::vector<std::string> styleNames() const;  // every GameThemes folder in the data folders
+    // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
+    void setPlaceholderDrawer(std::function<bool(const PlacedObject&, int sx, int sy)> fn) { placeholder_ = std::move(fn); }
+    const std::vector<std::string>& spriteDirs() const { return spriteDirs_; }
+    // Editor "Hide from screen": skip drawing tiles / objects.
+    void setHidden(bool tiles, bool objects) { hideTiles_ = tiles; hideObjects_ = objects; }
+    std::string currentFile() const;     // path of the open level ("" for a new, unsaved one)
+    void setCurrentFile(size_t index);   // the open level now is this list entry (after "Save as")
+    TextureCache* textures() { return textures_.get(); }
     // Objects. Positions are world pixels; map objects snap to tiles, the rest to the tile centre with feet on its bottom.
     void addObject(const std::string& group, int type, double wx, double wy);
     bool removeObjectAt(double wx, double wy);  // topmost object at that point (last placed first)
@@ -64,7 +90,8 @@ public:
     double cameraX() const { return camX_; }
     double cameraY() const { return camY_; }
     // Play-test from the start point / back to editing with the level as edited.
-    void startPlaytest();
+    void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
+    void editTiles(const std::vector<std::array<int, 3>>& edits);  // many tiles at once {tx, ty, id}, one re-shape
     void stopPlaytest();
     // Saves the open level as .sfmb_map. Throws std::runtime_error.
     void saveLevelAs(const std::string& path);
@@ -83,7 +110,7 @@ private:
     TileCollision collisionAt(int tx, int ty) const;
     void respawn();
     void findSpawn();       // start point from MapObject 1003 / Design.PlayBot
-    void objectsChanged();  // re-derive pipes, enemies, block contents after an edit
+    void setupLevel();
     void followCamera();
     void drawPlayer(int cx, int cy, double alpha);
 
@@ -101,6 +128,10 @@ private:
     std::vector<uint16_t> display_;  // level_.tiles with ground shapes applied
     std::vector<uint16_t> pristineTiles_;  // tiles as loaded, restored on respawn
     ResolvedTheme theme_;
+    nlohmann::json themeDefs_;  // the style's GameThemeDefinitions
+    std::string newName_;       // set while a new, unsaved level is open
+    bool hideTiles_ = false, hideObjects_ = false;
+    std::function<bool(const PlacedObject&, int, int)> placeholder_;
     Backdrop backdrop_;  // parallax layers + ground decorations
     std::string error_;
 

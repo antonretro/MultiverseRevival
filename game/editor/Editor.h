@@ -1,80 +1,165 @@
 #pragma once
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
+#include <nlohmann/json.hpp>
 #include "engine/ui/UiKit.h"
+#include "game/editor/Palette.h"
+#include "game/states/LevelViewer.h"
+#include "game/states/MenuScreens.h"
 
 union SDL_Event;
 struct SDL_Renderer;
 
 namespace mvr {
 
-class LevelViewer;
-
-// The in-app level editor. It edits the level open in the LevelViewer, so building and playing use the same engine:
-// press P to play-test from the start point and P again to come back to the level as edited.
-// This first version paints tiles; objects, level settings and the original editor's full tool set follow
-// (docs/editor.md). Layout and controls are ours (placed by eye) in the game's own UI style.
+// The in-app level editor, laid out like the original SFMB MapEditor v8.3 (docs/editor.md) but drawn in the game's own
+// UI style, inside the game: building and play-testing use the same engine.
 //
-// Mouse: left = paint, right = erase, middle = pick the tile under the cursor. Wheel = scroll (Shift: vertical).
-// Keys:  arrows / WASD scroll, 1-9 choose a toolbar slot, T = tile picker, G = grid, Ctrl+Z / Ctrl+Y undo / redo,
-//        Ctrl+S save, P = play-test, Esc = editor menu (Resume, Play test, Save, Exit editor).
+// Screen (416x240):
+//   ribbon tabs     Home · General · Blocks · Items · Enemy · Gizmos · Events · Etc (the original ribbon's tabs)
+//   ribbon strip    Home/General: command buttons; palette tabs: the original's buttons with DesignPalette icons,
+//                   grouped by panel. A button holding several types (the original's drop-down) shows a corner mark;
+//                   right-click it to pick the next type. Tab key hides the ribbon.
+//   canvas          the level
+//   property panel  the selected object's settings (right side)
+//   status bar      mode · object name · GAME x,y · TILE x,y · stage · camera (the original's status bar fields)
+//
+// Tools (original): Select, Draw (armed by a palette button), Eraser, Fill ("Fill here with selected Tile"),
+// Test start ("PlayBot": where Start test begins), Pick (middle click).
+// Keys (original where they don't clash): F5 / P start-stop test, Ctrl+F5 test from the start point, Esc cancel / menu,
+// Del delete, E eraser, S select, F fill, W winged and + / P? power-up on the selected enemy (W only), Ctrl+Z/Y undo/redo,
+// Ctrl+C/X/V copy/cut/paste, Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, G grid, Tab ribbon,
+// arrows / WASD / wheel scroll (Shift+wheel: vertical).
 class Editor {
 public:
     enum class Action { None, Exit };
 
     Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir);
 
-    void open();  // entering the editor (keeps the level the viewer has open)
+    void open();
     void handleEvent(const SDL_Event& e);
     Action tick();
     void render(double alpha);
 
     bool playtesting() const { return mode_ == Mode::Playtest; }
-    uint16_t currentTile() const { return slots_[slot_]; }
 
-    static constexpr int kToolbarH = 22;
+    static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10;
 
 private:
-    enum class Mode { Edit, Picker, Menu, Playtest };
-    struct Edit { int tx, ty; uint16_t before, after; };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt };
+    enum class Tool { Select, Draw, Erase, Fill, PlayBot };
+    struct ObjRef { std::string group; int index = -1; bool valid() const { return index >= 0; } };
+    struct Region { int x0 = 0, y0 = 0, x1 = -1, y1 = -1; bool valid() const { return x1 >= x0 && y1 >= y0; } };
+    struct Clip { int w = 0, h = 0; std::vector<uint16_t> tiles; nlohmann::json objects = nlohmann::json::object(); };
+    struct Field {  // one row in the property / settings panels
+        std::string key, label;
+        enum Kind { Int, Float, Bool, Text, Enum, Choice } kind = Int;
+        std::vector<std::string> options;  // Enum: labels for 0..n-1 (or values list); Choice: string values
+        std::vector<int> values;           // Enum: stored values (empty = 0..n-1)
+        double step = 1, min = -1e9, max = 1e9;
+    };
 
-    void paintAt(int sx, int sy, uint16_t id);
-    void endStroke();
+    // --- actions ---
+    void pushUndo();
     void undo();
     void redo();
-    void save();
-    void togglePlaytest();
+    void markDirty() { dirty_ = true; }
+    void save(bool askName);
+    void saveTo(const std::string& name);
+    void newLevel();
+    void togglePlaytest(bool fromStart = false);
     void toast(std::string text);
-    bool overToolbar(int sy) const { return sy >= 240 - kToolbarH; }
-    int pickerHit(int sx, int sy) const;  // tile id under the cursor in the picker, or -1
-    void drawToolbar();
-    void drawPicker();
+    void command(const std::string& id);
+
+    // --- canvas ---
+    bool worldAt(int sx, int sy, int& wx, int& wy) const;  // screen -> world pixels, false over the UI
+    int canvasTop() const { return ribbon_ ? kTabH + kStripH : 0; }
+    int canvasBottom() const;
+    ObjRef objectAt(int wx, int wy) const;
+    nlohmann::json* objectJson(const ObjRef& ref);
+    void applyDraw(int wx, int wy, bool startOfStroke);
+    void eraseAt(int wx, int wy);
+    void fillAt(int tx, int ty);
+    void pick(int wx, int wy);
+    void deleteSelection();
+    void copySelection(bool cut);
+    void paste(int tx, int ty);
+    void moveSelectedTo(int wx, int wy);
+    void toggleSelectedKey(const char* key);
+    bool locked(ObjectGroup g) const;
+
+    // --- panels ---
+    std::vector<Field> objectFields(const nlohmann::json& o) const;
+    std::vector<Field> settingsFields() const;
+    std::string fieldValue(const Field& f, const nlohmann::json& data) const;
+    void stepField(const Field& f, nlohmann::json& data, int dir, bool big);
+    void editField(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
+    void prompt(std::string label, std::string value, std::function<void(const std::string&)> done);
+
+    // --- input / drawing ---
+    void handleEditEvent(const SDL_Event& e);
+    // Returns true when the event was used by the panel.
+    bool handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, nlohmann::json& data, int& focus,
+                          UiRect rc, const std::function<void(const std::string&)>& changed);
+    void settingsChanged(const std::string& key);
+    struct HitButton { UiRect rc; int tab = -1, panel = -1, button = -1; std::string command; };
+    std::vector<HitButton> layoutStrip() const;
+    void drawRibbon();
+    void drawStatus();
+    void drawOverlays();
+    void drawPanel(const char* title, const std::vector<Field>& fields, const nlohmann::json& data, int focus, UiRect rc);
+    bool drawIcon(int icon, int x, int y, int size = 16, uint8_t alpha = 255);
+    UiRect propertyRect() const;
+    UiRect settingsRect() const;
 
     SDL_Renderer* r_;
     LevelViewer& viewer_;
     const UiSkin& skin_;
     std::string saveDir_;
     Mode mode_ = Mode::Edit;
+    Tool tool_ = Tool::Draw;
     UiMenu menu_;
+    StageSelectScreen openList_;
 
-    // Toolbar slots: ground, brick, "?", hidden, used, hard block, coin-ish defaults until the original palette is in.
-    std::vector<uint16_t> slots_{121, 1, 2, 3, 5, 4, 0x3A, 6, 7};
-    int slot_ = 0;
+    // ribbon
+    bool ribbon_ = true;
+    int tab_ = 2;  // starts on the Blocks palette, like an armed Draw tool
+    int stripScroll_ = 0;
+    PaletteEntry current_{121, "Ground", 3};
+    std::map<int, int> variant_;  // chosen variant per palette button (key tab*10000 + panel*100 + button)
 
+    // canvas state
     int mouseX_ = -1, mouseY_ = -1;
-    bool painting_ = false, erasing_ = false;
+    bool leftDown_ = false, rightDown_ = false, dragging_ = false;
+    int dragStartX_ = 0, dragStartY_ = 0;  // world px
     bool grid_ = true;
-    bool exit_ = false;
-    int scrollX_ = 0, scrollY_ = 0;  // held direction keys
+    bool lockTiles_ = false, lockItems_ = false, lockObjects_ = false;
+    bool hideTiles_ = false, hideItems_ = false, hideObjects_ = false;
+    int scrollX_ = 0, scrollY_ = 0;
     double camX_ = 0, camY_ = 0;
-    int pickerScroll_ = 0;
+    ObjRef selected_;
+    Region region_;
+    Clip clip_;
+    int panelFocus_ = 0, settingsFocus_ = 0;
+    bool panelHasKeys_ = false;  // arrow keys go to the property panel (after clicking it)
 
-    std::vector<Edit> stroke_;
-    std::vector<std::vector<Edit>> undo_, redo_;
+    // text prompt
+    std::string promptLabel_, promptText_;
+    std::function<void(const std::string&)> promptDone_;
+    Mode promptReturn_ = Mode::Edit;
 
+    // undo (whole-level snapshots, like the original's snapshot buffer)
+    std::vector<LevelViewer::Snapshot> undo_, redo_;
+    bool dirty_ = false;
+    uint64_t lastAutoSave_ = 0;
+
+    bool exit_ = false;
     std::string toast_;
     int toastTicks_ = 0;
+    std::string hoverName_;
     uint64_t ticks_ = 0;
 };
 
