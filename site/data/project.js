@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Game styles finished (physics, enemy sheets, 2019 backgrounds, power-up limits); next: more enemies and suits",
-  next: ["More enemies and power-ups in play", "Editor: sub-stages and object list"],
+  now: "Sound and music in: effects, stage and menu tracks with the original loop points; next: more enemies and suits",
+  next: ["More enemies and power-ups in play", "BGM Area objects and MIDI music blocks", "Editor: sub-stages and object list"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -42,7 +42,7 @@ window.MVR = {
       { name: "Backgrounds (parallax layers, decorations)", status: "done", size: 1 },
       { name: "HUD and all menus (title, options, controls, pause, credits, game over)", status: "done", size: 2 },
       { name: "Sharp UI: world 416x240 scaled whole-number, UI at its own scale (UI size option)", status: "done", size: 1 },
-      { name: "Sound effects and music", status: "todo", size: 3 },
+      { name: "Sound effects and music", status: "partial", size: 3 },
       { name: "Gamepad and touch controls", status: "todo", size: 2 },
       { name: "Luigi, Toad, Peach", status: "todo", size: 2 },
     ]},
@@ -121,7 +121,7 @@ window.MVR = {
     { area: "Rebuild", name: "HUD in game (original Hud.sprite): lives, coins, score, timer, P-meter, banners", status: "done" },
     { area: "Rebuild", name: "UI kit: original font, panels, buttons (merged from ui-kit session)", status: "done" },
     { area: "Rebuild", name: "Game states (title, play, pause…)", status: "partial" },
-    { area: "Rebuild", name: "Audio",                            status: "todo" },
+    { area: "Rebuild", name: "Audio (SE + BGM, .bgm loops, volumes)", status: "partial" },
     { area: "Rebuild", name: "Input (keyboard done; gamepad, touch)", status: "partial" },
     { area: "Rebuild", name: "In-app level editor",              status: "todo" },
     { area: "Rebuild", name: "Revival server (stage sharing)",   status: "todo" },
@@ -152,6 +152,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Sound and music",
+      text: "The game now plays the original sound effects and music from the data folders: each style's own sounds first, then the shared ones. Music loops at the original .bgm points, which are milliseconds (confirmed in the v7.8 code). Stage, star, hurry-up, death, level-complete, title, stage-select, credits and game-over tracks, menu clicks and the pause sound. The BGM and S.E volumes in Options work. Each sound's trigger is marked confirmed or inferred in docs/audio.md." },
     { date: "2026-10-20", title: "Mario moves like the Demo, and swims",
       text: "Ground, skid, air and jump follow the Demo 2.1 state code: the acceleration curve, turn-around, easing down from run speed, Mario's own slide and skid values, and air control that builds up to 1.25 (2.19 holding run). Levels in the Classic pack keep the older rules, as in the original. Swimming: slower walking under water, sinking and swim strokes for Classic, SMB3 and SMW, and the jump out of the water." },
     { date: "2026-10-20", title: "v7.8 found and decompiled",
