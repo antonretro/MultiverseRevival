@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Level editor: sub-stages, object list, custom enemies; then Mario physics polish",
-  next: ["Objects in the editor (enemies, items, pipes, events) with their settings", "More enemies and power-ups in play", "Style physics (SMB3 / SMW)"],
+  now: "Game styles finished (physics, enemy sheets, 2019 backgrounds, power-up limits); next: more enemies and suits",
+  next: ["More enemies and power-ups in play", "Demo base movement curve (ground accel, air max) and swimming", "Editor: sub-stages and object list"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -39,13 +39,15 @@ window.MVR = {
       { name: "Blocks, coins, items, pipes, flagpole, checkpoints", status: "done", size: 2 },
       { name: "Backgrounds (parallax layers, decorations)", status: "done", size: 1 },
       { name: "HUD and all menus (title, options, controls, pause, credits, game over)", status: "done", size: 2 },
+      { name: "Sharp UI: world 416x240 scaled whole-number, UI at its own scale (UI size option)", status: "done", size: 1 },
       { name: "Sound effects and music", status: "todo", size: 3 },
       { name: "Gamepad and touch controls", status: "todo", size: 2 },
       { name: "Luigi, Toad, Peach", status: "todo", size: 2 },
     ]},
     { phase: "3. Content", blurb: "Everything you can meet in a level (Demo 2.1 has ~60 enemies, ~40 items, ~50 gizmos).", items: [
       { name: "34 game styles load (tiles, sprites, colours)", status: "done", size: 2 },
-      { name: "Style physics: SMB3 and SMW movement", status: "todo", size: 2 },
+      { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
+      { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
       { name: "Enemies: 8 of ~60 working", status: "partial", size: 5 },
       { name: "Power-ups: 5 of ~40 working (suits, shells, flowers to do)", status: "partial", size: 4 },
       { name: "Gizmos: lifts, doors, vines, springs, conveyors, hazards, on/off", status: "todo", size: 5 },
@@ -148,6 +150,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "The game styles play and look like their games",
+      text: "SMB3 and SMW physics from the Demo's own code paths (SMB3 longer skids and slides, free air turning, SMW stronger air control). Enemies use each style's sheets: one frame layout for every EnemySpriteVersion, plus the E_ sheets of Wario Land, Yoshi's Island and NSMB. 2019 styles draw their FarBackground images, and 80 old levels now get their real theme (underground, castle, snow...) instead of Overworld. The editor palette hides what a style can't use. Sharper UI: menus and HUD drawn at their own scale." },
     { date: "2026-10-20", title: "The level editor matches the original",
       text: "Rebuilt inside the game from the original MapEditor's own data: its ribbon tabs and every palette button (with the DesignPalette icons), Select / Draw / Eraser / Fill / Test-start tools, region copy, cut and paste, a property panel, stage settings with resizing, lock/hide, undo/redo, auto-save, and play-testing on the same engine. 19 automated editor checks." },
     { date: "2026-10-20", title: "All 34 game styles in the newest engine",
