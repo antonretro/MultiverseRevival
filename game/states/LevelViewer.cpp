@@ -145,8 +145,14 @@ void LevelViewer::respawn() {
     invincibleTicks_ = 0;
     spawnEnemies();
     dyingTicks_ = 0;
-    player_.setBig(false);
-    fire_ = false;
+    if (!keepPower_) {
+        player_.setBig(false);
+        fire_ = false;
+    }
+    keepPower_ = false;
+    goal_ = Goal::None;
+    goalTicks_ = 0;
+    flagDrop_ = 0;
     fireballs_.clear();
     throwTicks_ = 0;
     player_.spawn(spawnX_, spawnY_);
@@ -351,69 +357,197 @@ void LevelViewer::hurtPlayer() {
 
 void LevelViewer::buildStructures() {
     pipes_.clear();
+    pipeTiles_.clear();
+    warps_.clear();
+    pipeExits_.clear();
+    checkpoints_.clear();
+    flagX_ = goalX_ = -1;
     structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
+    auto solidify = [&](int tx, int ty) {
+        if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
+    };
+    // run down from y until solid ground (World 1-1's pipes: 2, 3, 4, 4 tall)
+    auto runDown = [&](int x, int y) {
+        int yy = y + 1;
+        while (yy < level_.heightTiles && tileCollision(level_.tileAt(x, yy)) != TileCollision::Solid) ++yy;
+        return std::max(1, yy - y);
+    };
+
+    if (auto ev = level_.raw.find("EventObject"); ev != level_.raw.end() && ev->is_array())
+        for (const auto& o : *ev) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            if (type == 6001) { flagX_ = o.value("X", 0.0f); flagBaseY_ = o.value("Y", 0.0f); }  // FlagPole (pixels, base)
+            if (type == 6002) goalX_ = o.value("X", 0.0f);                                       // GoalPoint
+        }
+
     auto it = level_.raw.find("MapObject");
     if (it == level_.raw.end() || !it->is_array()) return;
+    std::vector<int> bodyColumns;
+    for (const auto& o : *it)
+        if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
+
     for (const auto& o : *it) {
-        if (!o.is_object() || o.value("Type", 0) != 1001) continue;
-        Pipe p;
-        p.x = o.value("X", 0);
-        p.y = o.value("Y", 0);
-        p.length = o.value("Length", 0);
-        p.direction = o.value("Direction", 0);
-        p.color = o.value("Color", 0);
-        if (p.direction == 0 && p.length <= 0) {
-            // No Length: the pipe runs down from its head until it meets solid ground (World 1-1's pipes: 2, 3, 4, 4 tall).
-            int y = p.y + 1;
-            while (y < level_.heightTiles && tileCollision(level_.tileAt(p.x, y)) != TileCollision::Solid) ++y;
-            p.length = std::max(1, y - p.y);
+        if (!o.is_object()) continue;
+        const int type = o.value("Type", 0);
+        const int x = o.value("X", 0), y = o.value("Y", 0);
+        const int color = o.value("Color", 0);
+        auto add = [&](int tx, int ty, int tileId) { pipeTiles_.push_back({tx, ty, tileId, color}); solidify(tx, ty); };
+
+        if (type == 1006) { pipeExits_[o.value("ExitIndex", 0)] = {x, y}; continue; }  // MapObjectPipeExit marker
+        if (type == 1008) { checkpoints_.push_back({x, y}); continue; }                 // MapObjectCheckPoint
+
+        if (type == 1001) {  // MapObjectPipe
+            Pipe p;
+            p.x = x; p.y = y;
+            p.length = o.value("Length", 0);
+            p.direction = o.value("Direction", 0);
+            p.color = color;
+            if (p.direction != 0) { if (p.length <= 0) p.length = 2; pipes_.push_back(p); continue; }  // outlined for now
+            if (p.length <= 0) p.length = runDown(x, y);
+            for (int dy = 0; dy < p.length; ++dy) { add(x, y + dy, dy == 0 ? 14 : 30); add(x + 1, y + dy, dy == 0 ? 15 : 31); }
+            if (o.contains("StageName") || o.contains("PipeType"))
+                warps_.push_back({Warp::Down, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
+        } else if (type == 1010) {  // MapObjectPipeBody: vertical body, no head
+            const int len = runDown(x, y - 1);
+            for (int dy = 0; dy < len; ++dy) { add(x, y + dy, 30); add(x + 1, y + dy, 31); }
+        } else if (type == 1009) {  // MapObjectPipeHorz: mouth facing left at (x, y..y+1), runs right
+            int len = o.value("Length", 0);
+            if (len <= 0) {
+                len = 1;
+                while (x + len < level_.widthTiles && std::find(bodyColumns.begin(), bodyColumns.end(), x + len) == bodyColumns.end() &&
+                       tileCollision(level_.tileAt(x + len, y)) != TileCollision::Solid) ++len;
+            }
+            for (int dx = 0; dx < len; ++dx) { add(x + dx, y, dx == 0 ? 11 : 12); add(x + dx, y + 1, dx == 0 ? 27 : 28); }
+            warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
         }
-        if (p.length <= 0) p.length = 2;
-        pipes_.push_back(p);
-        if (p.direction == 0)
-            for (int dy = 0; dy < p.length; ++dy)
-                for (int dx = 0; dx < 2; ++dx) {
-                    const int tx = p.x + dx, ty = p.y + dy;
-                    if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles)
-                        structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
-                }
     }
 }
 
-// Green pipes come from the theme's tile sheet (head 14/15, body 30/31); coloured ones from Pipe.png, where each colour
-// is a 5-tile-wide block with the vertical pipe in its columns 3–4 (head row 0, body row 1). Status: placed by eye;
-// Color 1/2/3 -> orange/blue/red is a guess.
+// Green pipes come from the theme's tile sheet (vertical head 14/15, body 30/31; horizontal mouth 11/27, body 12/28).
+// Coloured ones (Color 1–3) come from Pipe.png, where each colour is a 5-tile-wide block: vertical pipe in columns 3–4
+// (head row 0, body row 1), horizontal pipe in columns 0–2. Status: placed by eye; Color 1/2/3 -> orange/blue/red is a guess.
 void LevelViewer::drawStructures(int cx, int cy) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     SDL_Texture* coloured = textures_->get("Pipe");
-    for (const Pipe& p : pipes_) {
-        if (p.direction != 0) {
-            SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
-            SDL_Rect r{p.x * T - cx, p.y * T - cy, 2 * T, std::max(1, p.length) * T};
-            SDL_RenderDrawRect(renderer_, &r);
-            continue;
-        }
-        for (int dy = 0; dy < p.length; ++dy)
-            for (int dx = 0; dx < 2; ++dx) {
-                SDL_Texture* sheet = tiles;
-                int col = 14 + dx, row = dy == 0 ? 0 : 1;  // tiles 14/15 (head), 30/31 (body)
-                if (p.color >= 1 && p.color <= 3 && coloured) {
-                    sheet = coloured;
-                    col = (p.color - 1) * 5 + 3 + dx;
-                    row = dy == 0 ? 0 : 1;
-                }
-                if (!sheet) continue;
-                SDL_Rect src{col * T, row * T, T, T};
-                SDL_Rect dst{(p.x + dx) * T - cx, (p.y + dy) * T - cy, T, T};
-                SDL_RenderCopy(renderer_, sheet, &src, &dst);
+    for (const PipeTile& pt : pipeTiles_) {
+        SDL_Texture* sheet = tiles;
+        int col = pt.tileId % 16, row = pt.tileId / 16;
+        if (pt.color >= 1 && pt.color <= 3 && coloured) {
+            sheet = coloured;
+            const int base = (pt.color - 1) * 5;
+            switch (pt.tileId) {
+                case 14: col = base + 3; row = 0; break;
+                case 15: col = base + 4; row = 0; break;
+                case 30: col = base + 3; row = 1; break;
+                case 31: col = base + 4; row = 1; break;
+                case 11: col = base + 0; row = 0; break;
+                case 27: col = base + 0; row = 1; break;
+                case 12: col = base + 1; row = 0; break;
+                case 28: col = base + 1; row = 1; break;
+                default: break;
             }
+        }
+        if (!sheet) continue;
+        SDL_Rect src{col * T, row * T, T, T};
+        SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
+        if (dst.x + T < 0 || dst.x > Window::kVirtualWidth || dst.y + T < 0 || dst.y > Window::kVirtualHeight) continue;
+        SDL_RenderCopy(renderer_, sheet, &src, &dst);
     }
+    for (const Pipe& p : pipes_) {  // pipes facing other directions: outline until MapObjectPipe is rebuilt
+        SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
+        SDL_Rect r{p.x * T - cx, p.y * T - cy, 2 * T, std::max(1, p.length) * T};
+        SDL_RenderDrawRect(renderer_, &r);
+    }
+    drawFlagpole(cx, cy);
+}
+
+// Pole + ball + flag from MapObject.sprite (frames placed by eye: 0 = pole segment, 1 = ball, 2 = flag).
+// Pole height: 9 tiles above the base, like SMB1 (inferred).
+void LevelViewer::drawFlagpole(int cx, int cy) {
+    if (flagX_ < 0) return;
+    const SpriteSheet* sheet = objectSheet("MapObject");
+    SDL_Texture* tex = sheet ? textures_->get("MapObject" + theme_.name) : nullptr;
+    if (sheet && !tex) tex = textures_->get(sheet->image);
+    const int baseY = static_cast<int>(flagBaseY_), topY = baseY - 9 * T;
+    const int px = static_cast<int>(flagX_);
+    if (!sheet || !tex || sheet->frames.size() < 3) {  // fallback: plain line
+        SDL_SetRenderDrawColor(renderer_, 120, 200, 80, 255);
+        SDL_RenderDrawLine(renderer_, px - cx, topY - cy, px - cx, baseY - cy);
+        return;
+    }
+    auto blit = [&](int fi, int x, int y) {
+        const SpriteFrame& f = sheet->frames[fi];
+        SDL_Rect src{f.x, f.y, f.w, f.h};
+        SDL_Rect dst{static_cast<int>(x - f.ox) - cx, static_cast<int>(y - f.oy) - cy, f.w, f.h};
+        SDL_RenderCopy(renderer_, tex, &src, &dst);
+    };
+    const SpriteFrame& pole = sheet->frames[0];
+    for (int y = baseY; y > topY; y -= std::max(1, pole.h)) blit(0, px, y);
+    blit(1, px, topY);
+    // Flag hangs off the left of the pole, starting just below the ball, and slides down with Mario.
+    const SpriteFrame& flag = sheet->frames[2];
+    SDL_Rect src{flag.x, flag.y, flag.w, flag.h};
+    SDL_Rect dst{px - flag.w - cx, topY + 4 + static_cast<int>(flagDrop_) - cy, flag.w, flag.h};
+    SDL_RenderCopy(renderer_, tex, &src, &dst);
+}
+
+// Enter a pipe the player is using right now. Status: inferred entry rules (centred on a vertical pipe's head
+// and pressing Down; walking into a sideways mouth while on the ground).
+bool LevelViewer::enterPipe() {
+    for (const Warp& w : warps_) {
+        bool inside = false;
+        if (w.dir == Warp::Down)
+            inside = input_.down && player_.onGround() && std::fabs(player_.y() - w.y * T) < 0.5f &&
+                     player_.x() > w.x * T + 4 && player_.x() < (w.x + 2) * T - 4;
+        else
+            inside = input_.right && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
+                     player_.x() + Player::kHalfWidth >= w.x * T - 0.5f && player_.x() < w.x * T;
+        if (!inside) continue;
+        if (!w.stage.empty()) {
+            returnStage_ = fs::path(levelFiles_[current_]).stem().string();
+            goToStage(w.stage, w.exitIndex);
+            return true;
+        }
+        if (w.pipeType == 1 && !returnStage_.empty()) {
+            goToStage(returnStage_, returnExit_);
+            returnStage_.clear();
+            return true;
+        }
+    }
+    return false;
+}
+
+// Load another stage from the same folder and place Mario at its PipeExit (or its start point). Keeps power-ups.
+void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
+    const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
+    for (size_t i = 0; i < levelFiles_.size(); ++i) {
+        const fs::path p(levelFiles_[i]);
+        if (p.parent_path() != dir || p.stem().string() != stage) continue;
+        const bool big = player_.big(), fire = fire_;
+        keepPower_ = true;
+        openLevel(i);
+        if (auto e = pipeExits_.find(exitIndex); e != pipeExits_.end()) {
+            // PipeExit marks the tile above the pipe Mario climbs out of: stand on top of it, centred on the 2-wide pipe.
+            spawnX_ = static_cast<float>(e->second.first * T + T);
+            spawnY_ = static_cast<float>((e->second.second + 1) * T);
+            keepPower_ = true;
+            player_.setBig(big);
+            fire_ = fire;
+            respawn();
+        }
+        player_.setBig(big);
+        fire_ = fire;
+        return;
+    }
+    SDL_Log("Stage '%s' not found next to %s", stage.c_str(), levelFiles_[current_].c_str());
 }
 
 void LevelViewer::drawObjects(int cx, int cy) {
     const std::string env = theme_.name;
     for (const PlacedObject& o : level_.objects) {
-        if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001)) continue;  // start point hidden, pipes drawn above
+        if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001 || o.type == 1006 || o.type == 1009 || o.type == 1010)) continue;  // start, pipes, pipe exits
+        if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
         const bool tileCoords = o.group == "MapObject";  // MapObject X/Y are tiles; others are pixels (feet). Status: inferred.
@@ -467,7 +601,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
         case SDLK_LEFT: input_.left = down; scrollX_ = down ? -1 : (scrollX_ < 0 ? 0 : scrollX_); break;
         case SDLK_RIGHT: input_.right = down; scrollX_ = down ? 1 : (scrollX_ > 0 ? 0 : scrollX_); break;
         case SDLK_UP: scrollY_ = down ? -1 : 0; break;
-        case SDLK_DOWN: scrollY_ = down ? 1 : 0; break;
+        case SDLK_DOWN: input_.down = down; scrollY_ = down ? 1 : 0; break;
         case SDLK_z: case SDLK_SPACE: input_.jump = down; break;
         case SDLK_x: case SDLK_LSHIFT: case SDLK_RSHIFT: input_.run = down; break;
         case SDLK_TAB: if (down) playing_ = !playing_; break;
@@ -566,7 +700,42 @@ void LevelViewer::tick() {
             if (dyingTicks_ > 180) respawn();
             return;
         }
+        if (goal_ != Goal::None) {
+            // Flagpole sequence: slide down, walk to the goal point, then the next stage. Status: inferred.
+            ++goalTicks_;
+            const float poleBottom = flagBaseY_;
+            if (goal_ == Goal::Slide) {
+                flagDrop_ = std::min(flagDrop_ + 2.0f, 7.0f * T);
+                player_.spawn(flagX_ - Player::kHalfWidth, std::min(player_.y() + 2.0f, poleBottom));
+                if (player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) { goal_ = Goal::Walk; goalTicks_ = 0; }
+            } else if (goal_ == Goal::Walk) {
+                PlayerInput walk;
+                walk.right = goalX_ < 0 || player_.x() < goalX_;
+                player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+                if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
+                animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
+            } else if (goalTicks_ > 60) {
+                const std::string next = level_.raw.value("NextStageName", std::string());
+                if (!next.empty()) goToStage(next, -1);
+                else { goal_ = Goal::None; respawn(); }
+            }
+            followCamera();
+            return;
+        }
         player_.tick(input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+        if (enterPipe()) return;
+        // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
+        for (const auto& [cxT, cyT] : checkpoints_)
+            if (std::fabs(player_.x() - (cxT * T + T / 2.0f)) < T && player_.y() > cyT * T - 2 * T && player_.y() <= (cyT + 1) * T + 1) {
+                spawnX_ = static_cast<float>(cxT * T + T / 2);
+                spawnY_ = static_cast<float>((cyT + 1) * T);
+            }
+        // Touching the flagpole starts the goal sequence.
+        if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < Player::kHalfWidth + 1 && player_.y() > flagBaseY_ - 10 * T) {
+            goal_ = Goal::Slide;
+            goalTicks_ = 0;
+            return;
+        }
         if (player_.y() > level_.heightTiles * T + 48) respawn();  // fell into a pit
         animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);

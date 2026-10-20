@@ -47,7 +47,8 @@ window.MVR = {
     { area: "Rebuild", name: "Player sprite + animations (Idle, Run, RunMax, Skid, Jump)", status: "done" },
     { area: "Rebuild", name: "Camera follow + start point (MapObject 1003)", status: "done" },
     { area: "Rebuild", name: "Tile collision types from the original table (solid / one-way / passable)", status: "done" },
-    { area: "Rebuild", name: "Pipes (vertical up: drawn + solid; other directions outlined)", status: "partial" },
+    { area: "Rebuild", name: "Pipes: upright, sideways, body pieces; enter with Down / walk in; bonus rooms + return (other directions outlined)", status: "partial" },
+    { area: "Rebuild", name: "Flagpole + goal walk + next stage (NextStageName), checkpoints", status: "done" },
     { area: "Rebuild", name: "Collision + map objects",          status: "todo" },
     { area: "Rebuild", name: "Enemies: Goomba, Koopas, Buzzy, Spiny, Piranha, Bullet Bill (8 of 43 types)", status: "partial" },
     { area: "Rebuild", name: "Automated tests (build/mvr_tests)", status: "partial" },
@@ -86,6 +87,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Levels flow: pipes, flagpole, next stage",
+      text: "Pipes with a StageName lead to their room (1-1 -> Bonus1) and PipeType-1 pipes bring you back out at the PipeExit (tile 163 in 1-1). Sideways pipes and pipe bodies drawn and solid. Flagpole with ball and flag; touching it slides Mario down, walks him to the goal and loads NextStageName with power-ups kept. Checkpoints set the respawn point." },
     { date: "2026-10-20", title: "Fire Mario and four more enemies",
       text: "Fireballs thrown at the original 4,4 and bouncing at -4. Buzzy Beetles (fireproof shells), Spinies (can't be stomped), Piranha Plants on the original 180-tick cycle (hide when Mario is beside the pipe) and Bullet Bills at 1.5 px/tick. 40 automated checks." },
     { date: "2026-10-20", title: "Blocks, coins and the Super Mushroom",

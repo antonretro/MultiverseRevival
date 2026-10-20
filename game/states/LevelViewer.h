@@ -59,7 +59,28 @@ private:
     // Pipes (MapObject 1001 = MapObjectPipe). Status: inferred — vertical "up" pipes only; other directions
     // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
     struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
-    std::vector<Pipe> pipes_;
+    std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
+    struct PipeTile { int tx, ty, tileId, color; };
+    std::vector<PipeTile> pipeTiles_;
+    // Enterable pipes. Down: stand on the head and press Down. Right: walk into a sideways mouth.
+    // StageName set -> go there (spawn at its PipeExit with ExitIndex); empty + PipeType 1 -> back to where you came from.
+    struct Warp { enum Dir { Down, Right } dir; int x, y; std::string stage; int exitIndex, pipeType; };
+    std::vector<Warp> warps_;
+    std::unordered_map<int, std::pair<int, int>> pipeExits_;  // ExitIndex -> MapObject 1006 position (tiles)
+    std::vector<std::pair<int, int>> checkpoints_;            // MapObject 1008 (tiles)
+    std::string returnStage_;                                 // stage to go back to through a PipeType-1 pipe
+    int returnExit_ = 0;
+
+    // Flagpole (EventObject 6001) and GoalPoint (6002), in pixels. Status: inferred sequence (slide 2 px/tick,
+    // walk to the goal, next stage = "NextStageName").
+    float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1;
+    enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;
+    int goalTicks_ = 0;
+    float flagDrop_ = 0;
+    void drawFlagpole(int cx, int cy);
+    bool enterPipe();
+    void goToStage(const std::string& stage, int exitIndex);
+    bool keepPower_ = false;  // carry power-up state into the next stage
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes)
     void buildStructures();
     void drawStructures(int cx, int cy);

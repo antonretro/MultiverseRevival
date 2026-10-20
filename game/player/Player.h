@@ -6,7 +6,7 @@
 namespace mvr {
 
 struct PlayerInput {
-    bool left = false, right = false, run = false, jump = false;
+    bool left = false, right = false, run = false, jump = false, down = false;
 };
 
 // Small Mario: walking, running, skidding, jumping with the original constants, and

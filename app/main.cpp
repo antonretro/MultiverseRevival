@@ -17,9 +17,11 @@
 
 int main(int argc, char** argv) {
     std::string dataDir, snapshotDir;
+    double snapshotPan = mvr::Window::kVirtualWidth;  // --pan: where the second snapshot view is (pixels right of the start)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--snapshot" && i + 1 < argc) snapshotDir = argv[++i];
+        else if (a == "--pan" && i + 1 < argc) snapshotPan = std::atof(argv[++i]);
         else dataDir = a;
     }
     if (dataDir.empty())
@@ -58,7 +60,7 @@ int main(int argc, char** argv) {
             SDL_snprintf(name, sizeof name, "%03d.bmp", static_cast<int>(i + 1));
             SDL_SaveBMP(s, (std::string(snap) + "/" + name).c_str());
             // second view, one screen to the right
-            viewer.panCamera(mvr::Window::kVirtualWidth);
+            viewer.panCamera(snapshotPan);
             viewer.render(1.0);
             SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
             SDL_snprintf(name, sizeof name, "%03d_b.bmp", static_cast<int>(i + 1));
