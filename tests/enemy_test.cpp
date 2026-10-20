@@ -1,0 +1,95 @@
+// Behaviour checks for game/objects/Enemy against the values recovered from the original.
+// Run: build/mvr_tests   (exit code 0 = all passed)
+#include <cmath>
+#include <cstdio>
+#include "game/objects/Enemy.h"
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+// Room: floor at row 10 (feet y = 160) from column 1 to 29, walls at columns 0 and 30.
+static TileCollision room(int tx, int ty) {
+    if (tx <= 0 || tx >= 30) return TileCollision::Solid;
+    if (ty == 10) return TileCollision::Solid;
+    return TileCollision::None;
+}
+// Shelf: floor only up to column 20 (ledge at x = 336), wall on the left at column 0.
+static TileCollision shelf(int tx, int ty) {
+    if (tx <= 0) return TileCollision::Solid;
+    if (ty == 10 && tx <= 20) return TileCollision::Solid;
+    return TileCollision::None;
+}
+
+int main() {
+    const float g = 0.33f;
+
+    {
+        Enemy goomba(Enemy::Kind::Goomba, 160, 160);
+        goomba.activate();
+        const float x0 = goomba.x();
+        for (int i = 0; i < 10; ++i) goomba.tick(room, g);
+        CHECK(std::fabs((x0 - goomba.x()) - 5.0f) < 0.01f, "Goomba walks left at 0.5 px/tick (original)");
+        CHECK(goomba.y() == 160, "Goomba stays on the floor");
+        CHECK(goomba.stomp(150), "Stomping a Goomba bounces Mario");
+        CHECK(goomba.state() == Enemy::State::Squashed, "Stomped Goomba is squashed");
+        CHECK(!goomba.harmful(), "Squashed Goomba is harmless");
+        for (int i = 0; i < 40; ++i) goomba.tick(room, g);
+        CHECK(goomba.state() == Enemy::State::Gone, "Squashed Goomba disappears");
+    }
+    {
+        Enemy koopa(Enemy::Kind::GreenKoopa, 160, 160);
+        koopa.activate();
+        koopa.stomp(150);
+        CHECK(koopa.state() == Enemy::State::Shell, "Stomped Koopa becomes a shell");
+        CHECK(!koopa.harmful(), "Resting shell is harmless");
+        koopa.kick(150);
+        CHECK(koopa.state() == Enemy::State::ShellSliding && std::fabs(koopa.vx() - 3.3f) < 0.001f,
+              "Kicked shell slides away at 3.3 px/tick (original)");
+        CHECK(!koopa.harmful(), "Freshly kicked shell can't hurt the kicker");
+        for (int i = 0; i < 12; ++i) koopa.tick(room, g);
+        CHECK(koopa.harmful(), "Sliding shell becomes harmful after the grace period");
+        for (int i = 0; i < 120; ++i) koopa.tick(room, g);  // 160 -> right wall at 472 takes ~95 ticks
+        CHECK(koopa.vx() < 0, "Sliding shell bounces off the wall");
+        koopa.stomp(koopa.x() - 10);
+        CHECK(koopa.state() == Enemy::State::Shell && koopa.vx() == 0, "Stomping a sliding shell stops it");
+    }
+    {
+        // Red Koopa from x = 320 walks left to the wall (~600 ticks), turns, walks back and must stop at the ledge.
+        Enemy red(Enemy::Kind::RedKoopa, 320, 160);
+        red.activate();
+        bool turned = false;
+        float maxX = -1e9f;
+        for (int i = 0; i < 1400; ++i) {
+            red.tick(shelf, g);
+            if (red.vx() > 0) turned = true;
+            maxX = std::fmax(maxX, red.x());
+        }
+        CHECK(turned, "Red Koopa turns around at a wall");
+        CHECK(maxX <= 336.0f + 0.01f && red.y() == 160, "Red Koopa turns at the ledge instead of walking off");
+    }
+    {
+        Enemy green(Enemy::Kind::GreenKoopa, 320, 160);
+        green.activate();
+        green.setLevelBottom(1000);
+        for (int i = 0; i < 1400; ++i) green.tick(shelf, g);
+        CHECK(green.y() > 160, "Green Koopa walks off ledges");
+    }
+    {
+        Enemy goomba(Enemy::Kind::Goomba, 100, 160);
+        goomba.activate();
+        goomba.setLevelBottom(256);
+        goomba.knockAway(200);
+        CHECK(goomba.state() == Enemy::State::KnockedAway && goomba.flipY(), "Knocked-away enemy flips upside down");
+        for (int i = 0; i < 400; ++i) goomba.tick(room, g);
+        CHECK(goomba.state() == Enemy::State::Gone, "Knocked-away enemy falls out of the level");
+    }
+
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    return failures ? 1 : 0;
+}

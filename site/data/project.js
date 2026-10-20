@@ -49,7 +49,8 @@ window.MVR = {
     { area: "Rebuild", name: "Tile collision types from the original table (solid / one-way / passable)", status: "done" },
     { area: "Rebuild", name: "Pipes (vertical up: drawn + solid; other directions outlined)", status: "partial" },
     { area: "Rebuild", name: "Collision + map objects",          status: "todo" },
-    { area: "Rebuild", name: "Enemies",                          status: "todo" },
+    { area: "Rebuild", name: "Enemies: Goomba + Koopas walk, stomp, shells, kick (17 automated tests)", status: "partial" },
+    { area: "Rebuild", name: "Automated tests (build/mvr_tests)", status: "partial" },
     { area: "Rebuild", name: "Items + power-ups",                status: "todo" },
     { area: "Rebuild", name: "Game states (title, play, pause…)", status: "todo" },
     { area: "Rebuild", name: "Audio",                            status: "todo" },
@@ -83,6 +84,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Enemies come alive",
+      text: "Goombas and Koopas walk at the original 0.5 px/tick, get squashed or turn into shells when stomped; shells are kicked at the original 3.3 px/tick, bounce off walls and knock out other enemies. Red Koopas turn at ledges. Mario can die. First automated test suite: 17 behaviour checks." },
     { date: "2026-10-20", title: "Pipes, Goombas and real collision",
       text: "Tile collision now uses the original solid / one-way / passable table (v8.3 @0x00599850). Pipes are drawn and solid; Goombas and Koopas use their real sprites. Object type tables recovered for 43 enemies, 42 event objects, 20 map objects and 4 vehicles." },
     { date: "2026-10-20", title: "Small Mario walks and jumps",

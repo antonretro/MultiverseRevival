@@ -88,7 +88,29 @@ void LevelViewer::openLevel(size_t index) {
     SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
 }
 
+static bool enemyKind(int type, Enemy::Kind& kind) {
+    switch (type) {
+        case 3001: case 3043: kind = Enemy::Kind::Goomba; return true;      // Goomba, Galoomba
+        case 3002: case 3009: kind = Enemy::Kind::GreenKoopa; return true;  // Turtle
+        case 3004: case 3005: kind = Enemy::Kind::RedKoopa; return true;    // RedTurtle
+        default: return false;
+    }
+}
+
+void LevelViewer::spawnEnemies() {
+    enemies_.clear();
+    for (const PlacedObject& o : level_.objects) {
+        Enemy::Kind kind;
+        if (o.group == "Enemy" && enemyKind(o.type, kind)) {
+            enemies_.emplace_back(kind, static_cast<float>(o.x), static_cast<float>(o.y));
+            enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
+        }
+    }
+}
+
 void LevelViewer::respawn() {
+    spawnEnemies();
+    dyingTicks_ = 0;
     player_.spawn(spawnX_, spawnY_);
     prevPX_ = player_.x();
     prevPY_ = player_.y();
@@ -180,6 +202,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
     for (const PlacedObject& o : level_.objects) {
         if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001)) continue;  // start point hidden, pipes drawn above
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
+        if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
         const bool tileCoords = o.group == "MapObject";  // MapObject X/Y are tiles; others are pixels (feet). Status: inferred.
         if (const ObjectLook* look = tileCoords ? nullptr : objectLook(o.group, o.type)) {
             const SpriteSheet* sheet = objectSheet(look->sheet);
@@ -250,6 +273,64 @@ void LevelViewer::followCamera() {
     camY_ = std::clamp(static_cast<double>(player_.y()) - Window::kVirtualHeight * 0.65, 0.0, maxY);
 }
 
+void LevelViewer::updateEnemies() {
+    auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+    // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
+    for (Enemy& e : enemies_)
+        if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + Window::kVirtualWidth + T) e.activate();
+    for (Enemy& e : enemies_) e.tick(collide, stageGravity_);
+
+    // Sliding shells knock out every other enemy they touch.
+    for (Enemy& s : enemies_) {
+        if (s.state() != Enemy::State::ShellSliding) continue;
+        for (Enemy& e : enemies_) {
+            if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
+            if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y())
+                e.knockAway(s.x());
+        }
+    }
+
+    // Mario vs enemies. Stomp = falling and feet were above the enemy's top half last tick. Status: inferred.
+    const float px = player_.x(), py = player_.y();
+    for (Enemy& e : enemies_) {
+        if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
+        const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth;
+        const bool overlapY = py > e.y() - e.height() && py - Player::kHeight < e.y();
+        if (!overlapX || !overlapY) continue;
+        const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
+        if (fromAbove) {
+            if (e.stomp(px)) player_.bounce(input_.jump);
+        } else if (e.state() == Enemy::State::Shell) {
+            e.kick(px);
+        } else if (e.harmful()) {
+            dyingTicks_ = 1;  // small Mario: any hit is fatal
+            deathVy_ = -4.0f;
+            return;
+        }
+    }
+}
+
+void LevelViewer::drawEnemies(int cx, int cy) {
+    const SpriteSheet* sheet = objectSheet("Enemy");
+    if (!sheet) return;
+    SDL_Texture* tex = textures_->get("Enemy" + theme_.name);
+    if (!tex) tex = textures_->get("EnemyOverworld");
+    if (!tex) return;
+    for (const Enemy& e : enemies_) {
+        if (e.state() == Enemy::State::Gone) continue;
+        const int fi = e.frame(tick_);
+        if (fi < 0 || fi >= static_cast<int>(sheet->frames.size())) continue;
+        const SpriteFrame& f = sheet->frames[fi];
+        const bool fx = e.flipX(), fy = e.flipY();
+        const float ox = fx ? f.w - f.ox : f.ox;
+        SDL_Rect src{f.x, f.y, f.w, f.h};
+        SDL_Rect dst{static_cast<int>(std::lround(e.x() - ox)) - cx, static_cast<int>(std::lround(e.y() - f.oy)) - cy, f.w, f.h};
+        if (dst.x + dst.w < 0 || dst.x > Window::kVirtualWidth || dst.y > Window::kVirtualHeight || dst.y + dst.h < 0) continue;
+        const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
+        SDL_RenderCopyEx(renderer_, tex, &src, &dst, 0, nullptr, static_cast<SDL_RendererFlip>(flip));
+    }
+}
+
 void LevelViewer::panCamera(double dx) {
     const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
@@ -264,9 +345,17 @@ void LevelViewer::tick() {
     if (playing_) {
         prevPX_ = player_.x();
         prevPY_ = player_.y();
+        if (dyingTicks_ > 0) {
+            // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
+            ++dyingTicks_;
+            if (dyingTicks_ > 30) { deathVy_ = std::min(deathVy_ + stageGravity_, 4.0f); player_.spawn(player_.x(), player_.y() + deathVy_); }
+            if (dyingTicks_ > 180) respawn();
+            return;
+        }
         player_.tick(input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         if (player_.y() > level_.heightTiles * T + 48) respawn();  // fell into a pit
         animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
+        updateEnemies();
         followCamera();
     } else {
         const bool fast = SDL_GetModState() & KMOD_SHIFT;
@@ -285,7 +374,8 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     if (!sheet) return;
 
     const char* animName = "Idle";
-    if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : "JumpDown";
+    if (dyingTicks_ > 0) animName = "DieFreeze";
+    else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : "JumpDown";
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";
     else if (std::fabs(player_.vx()) > 0.05f) animName = "Run";
@@ -333,6 +423,7 @@ void LevelViewer::render(double alpha) {
 
     drawStructures(cx, cy);
     drawObjects(cx, cy);
+    drawEnemies(cx, cy);
     if (playing_) drawPlayer(cx, cy, alpha);
 }
 

@@ -17,6 +17,8 @@ public:
     using SolidFn = std::function<TileCollision(int tx, int ty)>;
 
     void spawn(float feetX, float feetY);
+    // Bounce off an enemy. Holding jump gives the full bounce with a jump-hold window. Status: inferred.
+    void bounce(bool jumpHeld);
     void tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity);
 
     float x() const { return x_; }

@@ -6,6 +6,7 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/Sprite.h"
 #include "engine/assets/Theme.h"
+#include "game/objects/Enemy.h"
 #include "game/player/Player.h"
 
 struct SDL_Renderer;
@@ -63,6 +64,14 @@ private:
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
     std::unordered_map<std::string, SpriteSheet> objectSheets_;
     uint64_t tick_ = 0;
+
+    // Enemies with behaviour (Goomba, Koopas). Other enemy types are still drawn statically.
+    std::vector<Enemy> enemies_;
+    void spawnEnemies();
+    void updateEnemies();
+    void drawEnemies(int cx, int cy);
+    int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
+    float deathVy_ = 0;
 
     // play mode
     bool playing_ = true;

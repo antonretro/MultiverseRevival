@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+﻿cmake_minimum_required(VERSION 3.20)
 project(MultiverseRevival VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -60,6 +60,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 
 # --- Game ---
 add_library(mvr_game STATIC
+    game/objects/Enemy.cpp
     game/objects/ObjectSprites.cpp
     game/physics/TileCollision.cpp
     game/player/Player.cpp
@@ -78,4 +79,11 @@ if(WIN32)
 endif()
 if(APPLE)
     set_target_properties(MultiverseRevival PROPERTIES MACOSX_BUNDLE ON)
+endif()
+
+# --- Tests (no window needed): build/mvr_tests ---
+add_executable(mvr_tests tests/enemy_test.cpp)
+target_link_libraries(mvr_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

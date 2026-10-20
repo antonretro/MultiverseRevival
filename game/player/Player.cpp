@@ -18,6 +18,13 @@ void Player::spawn(float feetX, float feetY) {
     holdTicks_ = airTicks_ = 0;
 }
 
+void Player::bounce(bool jumpHeld) {
+    vy_ = jumpHeld ? props_.jumpSpeed : -3.0f;
+    holdTicks_ = jumpHeld ? jump_.holdTicks : 0;
+    airTicks_ = 0;
+    onGround_ = false;
+}
+
 void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity) {
     const int dir = (in.right ? 1 : 0) - (in.left ? 1 : 0);
     const bool jumpPressed = in.jump && !prevJump_;
