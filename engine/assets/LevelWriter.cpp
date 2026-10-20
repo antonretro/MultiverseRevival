@@ -1,4 +1,5 @@
 #include "engine/assets/LevelWriter.h"
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
@@ -116,9 +117,23 @@ json levelToJson(const Level& lv) {
     j["TileData"] = encodeTileData16(lv.tiles);
     j["MaxPage"] = lv.widthTiles / Level::kPageTiles;
     j["MaxVerticalPage"] = lv.heightTiles / Level::kPageTiles;
-    // Older (.map v0.9–v1.6) levels become sfmb_map v2.4, the newest version seen in Demo 2.1's files.
+    // Version: "Neoarc's Mario Map vX.Y". Levels older than v2 (8-bit tiles) become v2.4, the newest seen in Demo 2.1
+    // (91 of its 94 levels). Status: confirmed string (MarioMapEditor.exe and the shipped files).
     const std::string v = j.value("Version", std::string());
-    if (v.empty() || v[0] < '2') j["Version"] = "2.4";
+    const auto at = v.rfind('v');
+    const double number = at == std::string::npos ? 0.0 : std::atof(v.c_str() + at + 1);
+    if (number < 2.0) j["Version"] = "Neoarc's Mario Map v2.4";
+    // Keys the original editor always writes: object lists (null when empty) and the editor's Design block.
+    for (const char* list : {"Enemy", "EventObject", "Helmet", "Item", "MapObject", "SubStage", "Vehicle"}) {
+        auto it = j.find(list);
+        if (it == j.end() || (it->is_array() && it->empty())) j[list] = nullptr;
+    }
+    if (!j.contains("Design") || !j["Design"].is_object()) {
+        j["Design"] = {{"Camera", {{"X", 0.0}, {"Y", 0.0}}},
+                       {"PlayBot", {{"X", 40.0}, {"Y", static_cast<double>(lv.heightTiles * 16 - 3 * 16)}}}};
+    }
+    for (const char* key : {"Title", "Texture", "CustomEnemyTemplate"})
+        if (!j.contains(key)) j[key] = key == std::string("Title") ? json("") : json(nullptr);
     return j;
 }
 

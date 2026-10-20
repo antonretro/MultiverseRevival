@@ -1,0 +1,260 @@
+0xbfaf84
+['0x897a90']
+table at 0x897a78 len 257
+0 Empty
+1 Brick
+2 Item
+3 Hidden Block
+4 Note Block
+5 Taken Item
+6 Hard Brick
+7 X001
+8 X002
+9 X003
+10 X004
+11 Hpipehead_t
+12 Hpipebody_t
+13 Hpiperight_t
+14 Pipehead_l
+15 Pipehead_r
+16 X005
+17 X006
+18 X007
+19 X008
+20 Message
+21 Takingitem
+22 Mushroombody_lt
+23 Mushroombody_rt
+24 X013
+25 X014
+26 X015
+27 Hpipehead_b
+28 Hpipebody_b
+29 Hpiperight_b
+30 Pipebody_l
+31 Pipebody_r
+32 Bridge_lt
+33 Bridge_t
+34 Bridge_rt
+35 Mushroomhead_l
+36 Mushroomhead_c
+37 Mushroomhead_r
+38 Mushroombody_lb
+39 Mushroombody_rb
+40 X020
+41 X021
+42 X022
+43 X023
+44 X024
+45 X025
+46 Pipebottom_l
+47 Pipebottom_r
+48 Bridge_lb
+49 Bridge_b
+50 Bridge_rb
+51 Mushroomhead2_l
+52 Mushroomhead2_c
+53 Mushroomhead2_r
+54 Mushroombody_t
+55 Islandhead_l
+56 Islandhead_c
+57 Islandhead_r
+58 Semi_solid_lt
+59 Semi_solid_ct
+60 Semi_solid_rt
+61 Semi_solid3_lt
+62 Semi_solid3_ct
+63 Semi_solid3_rt
+64 Donut Block
+65 Donut Block
+66 Spike
+67 Mushroomhead3_l
+68 Mushroomhead3_c
+69 Mushroomhead3_r
+70 Mushroombody_b
+71 Islandbody_l
+72 Islandbody_c
+73 Islandbody_r
+74 Semi_solid2_ltb
+75 Semi_solid2_ctb
+76 Semi_solid2_rtb
+77 Semi_solid3_ltb
+78 Semi_solid3_ctb
+79 Semi_solid3_rtb
+80 P-Block
+81 P-Block (deactive)
+82 Poison Water
+83 Lava
+84 Spike2
+85 Water
+86 X059
+87 Semi_solid1_lbt
+88 Semi_solid1_cbt
+89 Semi_solid1_rbt
+90 Semi_solid2_lbt
+91 Semi_solid2_cbt
+92 Semi_solid2_rbt
+93 Semi_solid3_lbt
+94 Semi_solid3_cbt
+95 Semi_solid3_rbt
+96 X069
+97 X070
+98 Poisonwater_b
+99 Lava_b
+100 X073
+101 River_b
+102 Cloud
+103 Semi_solid1_lbb
+104 Semi_solid1_cbb
+105 Semi_solid1_rbb
+106 Semi_solid2_lbb
+107 Semi_solid2_cbb
+108 Semi_solid2_rbb
+109 Semi_solid3_lbb
+110 Semi_solid3_cbb
+111 Semi_solid3_rbb
+112 Removed_castle_head2
+113 Castle_head1
+114 Castle_brick
+115 River_t2
+116 River_t3
+117 River_t4
+118 River_t5
+119 Cannonhead_t
+120 Ice
+121 Ground
+122 X095
+123 X096
+124 X097
+125 X098
+126 X099
+127 X100
+128 Removed_castle_door_t
+129 Removed_castle_window1
+130 Removed_castle_window2
+131 Poisonwater_t2
+132 Poisonwater_t3
+133 Poisonwater_t4
+134 Poisonwater_t5
+135 Cannonhead_b
+136 Death Block
+137 X110
+138 Safe Block
+139 X112
+140 X113
+141 X114
+142 X115
+143 Pipejunction_t
+144 Removed_castle_door_b
+145 Vertical Line
+146 X119
+147 Lava_t2
+148 Lava_t3
+149 Lava_t4
+150 Lava_t5
+151 Cannonbody
+152 Flip Block
+153 Flipspin1
+154 Flipspin2
+155 Flipspin3
+156 X129
+157 X130
+158 X131
+159 Pipejunction_b
+160 Item1
+161 Item2
+162 Item3
+163 Item4
+164 Jump1
+165 Jump2
+166 Jump3
+167 Jump4
+168 Music Block
+169 Music Block2
+170 Music Block3
+171 Music Block4
+172 Brick1
+173 Brick2
+174 Brick3
+175 Brick4
+176 On/Off Switch
+177 On/Off Switch
+178 On Block
+179 On Block
+180 On/Off Switch
+181 On/Off Switch
+182 Off Block
+183 Off Block
+184 X157
+185 X158
+186 X159
+187 X160
+188 X161
+189 X162
+190 X163
+191 X164
+192 X165
+193 X166
+194 X167
+195 X168
+196 X169
+197 X170
+198 X171
+199 X172
+200 X173
+201 X174
+202 X175
+203 X176
+204 X177
+205 X178
+206 X179
+207 X180
+208 X181
+209 X182
+210 X183
+211 X184
+212 X185
+213 X186
+214 X187
+215 X188
+216 X189
+217 X190
+218 X191
+219 X192
+220 X193
+221 X194
+222 X195
+223 X196
+224 X197
+225 X198
+226 X199
+227 X200
+228 X201
+229 X202
+230 X203
+231 X204
+232 X205
+233 X206
+234 X207
+235 X208
+236 X209
+237 X210
+238 X211
+239 X222
+240 X223
+241 X224
+242 X225
+243 X226
+244 X227
+245 X228
+246 X229
+247 X230
+248 X231
+249 X232
+250 X233
+251 X234
+252 X235
+253 X236
+254 X237
+255 X238
+256 Marimba Block

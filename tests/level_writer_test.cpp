@@ -52,6 +52,14 @@ int main(int argc, char** argv) {
                 // Fields the writer sets on purpose: tiles, version, and the page counts (old files may omit them).
                 for (auto* j : {&a1, &b1})
                     for (const char* k : {"TileData", "Version", "MaxPage", "MaxVerticalPage"}) j->erase(k);
+                // Keys the writer always adds (like the original editor): ignore when the original lacked them, and
+                // treat an empty list and null alike.
+                for (auto it = a1.begin(); it != a1.end();) {
+                    if (!b1.contains(it.key())) it = a1.erase(it);
+                    else ++it;
+                }
+                for (auto it = b1.begin(); it != b1.end(); ++it)
+                    if (it->is_array() && it->empty() && a1.contains(it.key()) && a1[it.key()].is_null()) a1[it.key()] = *it;
                 if (failures < 3) {
                     if (!ok) std::printf("  tiles %d, size %d, objects %d, title %d, theme %d\n", back.tiles == lv.tiles,
                                          back.widthTiles == lv.widthTiles && back.heightTiles == lv.heightTiles,
