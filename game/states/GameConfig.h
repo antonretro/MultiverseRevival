@@ -10,6 +10,9 @@ namespace mvr {
 // "VolumeBGM", "VolumeSE", "ZoomFactor", "BorderlessWindow", "SkipStageIntro", "InputKeyCode";
 // confirmed as names). Their value formats are not traced: volumes 0..100 match the 2019 pause
 // controls (confirmed range), the rest is ours. Keys are stored by SDL key name ("Left", "Z").
+// Game pad: "InputJoyCode" holds the pad buttons per action and "Joypad" {"UseJoypad", "UseAxis"} the switches
+// (Demo 2.1 names, confirmed as strings; its own value layout is not traced). Buttons are stored by SDL's mapping
+// names ("a", "dpleft", "leftshoulder"), up to two per action, e.g. "Run": ["x", "b"].
 struct GameConfig {
     enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kActionCount };
 
@@ -22,9 +25,16 @@ struct GameConfig {
     int uiSize = 0;
     bool skipStageIntro = false;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
+    // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
+    static constexpr int kPadSlots = 2;
+    using PadBinding = std::array<int, kPadSlots>;
+    std::array<PadBinding, kActionCount> pad = defaultPad();
+    bool usePad = true;   // "Joypad.UseJoypad"
+    bool padAxis = true;  // "Joypad.UseAxis": the left stick moves like the d-pad
 
     static constexpr int kMaxZoom = 5;
     static std::array<int, kActionCount> defaultKeys();
+    static std::array<PadBinding, kActionCount> defaultPad();
     static const char* actionName(int action);  // "Left", "Jump", …
 
     // The action bound to a key, or -1.
@@ -32,6 +42,11 @@ struct GameConfig {
     // Binds `action` to `keycode`; another action that had the key gets this action's old key
     // (a swap), so no action is left without a key.
     void bind(int action, int keycode);
+    // The action a pad button is bound to, or -1.
+    int actionForPad(int button) const;
+    // Binds `button` to `action` in slot 0 (replacing it; slot 1 stays). An
+    // action that had the button loses it; if that leaves it with none it gets this action's old button (a swap).
+    void bindPad(int action, int button);
 
     std::string toJson() const;
     // Fills fields found in `text`; unknown or bad values keep their defaults. False on bad JSON.

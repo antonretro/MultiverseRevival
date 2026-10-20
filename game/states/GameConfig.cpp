@@ -4,12 +4,51 @@
 #include <sstream>
 #include <SDL.h>
 #include <nlohmann/json.hpp>
+#include "engine/platform/GamePad.h"
 
 namespace mvr {
 
 std::array<int, GameConfig::kActionCount> GameConfig::defaultKeys() {
     // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses.
     return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN};
+}
+
+std::array<GameConfig::PadBinding, GameConfig::kActionCount> GameConfig::defaultPad() {
+    // Ours (the original's default ButtonMap is filled at run time, not traced): d-pad moves (the left stick too),
+    // A jumps, X or B runs (B on the right like SMB's run, X on the left like SMW's Y), Start pauses, Back pauses too
+    // (the original has no map screen to open).
+    using namespace PadButton;
+    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, Back}}};
+}
+
+int GameConfig::actionForPad(int button) const {
+    if (button < 0) return -1;
+    for (int a = 0; a < kActionCount; ++a)
+        for (int b : pad[a])
+            if (b == button) return a;
+    return -1;
+}
+
+void GameConfig::bindPad(int action, int button) {
+    if (action < 0 || action >= kActionCount || button < 0 || button >= PadButton::Count) return;
+    PadBinding& mine = pad[action];
+    if (mine[0] == button) return;
+    if (mine[1] == button) { std::swap(mine[0], mine[1]); return; }
+    const int oldFirst = mine[0];
+    const int other = actionForPad(button);
+    if (other >= 0) {
+        PadBinding& theirs = pad[other];
+        for (int& b : theirs)
+            if (b == button) b = -1;
+        if (theirs[0] < 0) std::swap(theirs[0], theirs[1]);
+        if (theirs[0] < 0 && oldFirst >= 0) {  // swap: they take our old button
+            theirs[0] = oldFirst;
+            mine[0] = button;
+            if (mine[1] == oldFirst) mine[1] = -1;
+            return;
+        }
+    }
+    mine[0] = button;
 }
 
 const char* GameConfig::actionName(int action) {
@@ -41,6 +80,15 @@ std::string GameConfig::toJson() const {
     nlohmann::ordered_json k;
     for (int a = 0; a < kActionCount; ++a) k[actionName(a)] = SDL_GetKeyName(keys[a]);
     j["InputKeyCode"] = k;
+    nlohmann::ordered_json pj;
+    for (int a = 0; a < kActionCount; ++a) {
+        nlohmann::ordered_json list = nlohmann::ordered_json::array();
+        for (int b : pad[a])
+            if (b >= 0) list.push_back(padButtonToken(b));
+        pj[actionName(a)] = list;
+    }
+    j["InputJoyCode"] = pj;
+    j["Joypad"] = {{"UseJoypad", usePad}, {"UseAxis", padAxis}};
     return j.dump(2) + "\n";
 }
 
@@ -65,6 +113,34 @@ bool GameConfig::fromJson(std::string_view text) {
                 const SDL_Keycode code = SDL_GetKeyFromName(k->get<std::string>().c_str());
                 if (code != SDLK_UNKNOWN) bind(a, code);
             }
+    if (auto it = j.find("InputJoyCode"); it != j.end() && it->is_object()) {
+        for (int a = 0; a < kActionCount; ++a) {
+            const auto k = it->find(actionName(a));
+            if (k == it->end()) continue;
+            PadBinding list{-1, -1};
+            int n = 0;
+            auto add = [&](const nlohmann::json& v) {
+                if (!v.is_string() || n >= kPadSlots) return;
+                const int b = padButtonFromToken(v.get<std::string>());
+                if (b >= 0 && b != list[0]) list[n++] = b;
+            };
+            if (k->is_array()) for (const auto& v : *k) add(v);
+            else add(*k);
+            if (n == 0) continue;
+            // Take the buttons from whichever actions had them, so a button never drives two actions.
+            for (int b : list)
+                if (b >= 0)
+                    if (int o = actionForPad(b); o >= 0 && o != a)
+                        for (int& x : pad[o]) if (x == b) x = -1;
+            pad[a] = list;
+        }
+        for (PadBinding& p : pad)
+            if (p[0] < 0) std::swap(p[0], p[1]);
+    }
+    if (auto it = j.find("Joypad"); it != j.end() && it->is_object()) {
+        if (auto f = it->find("UseJoypad"); f != it->end() && f->is_boolean()) usePad = f->get<bool>();
+        if (auto f = it->find("UseAxis"); f != it->end() && f->is_boolean()) padAxis = f->get<bool>();
+    }
     return true;
 }
 

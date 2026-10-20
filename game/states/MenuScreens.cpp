@@ -3,6 +3,7 @@
 #include <cmath>
 #include <SDL.h>
 #include <SDL_image.h>
+#include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
 #include "game/ui/Hud.h"
 
@@ -639,9 +640,21 @@ void ControlsScreen::open() {
 ControlsScreen::Action ControlsScreen::capture(int keycode) {
     sound_.clear();
     if (!waiting_) return Action::None;
+    if (keycode == SDLK_ESCAPE) { waiting_ = false; return Action::None; }
+    if (padTab_) return Action::None;  // still waiting for a pad button
     waiting_ = false;
-    if (keycode == SDLK_ESCAPE) return Action::None;
     config.bind(menu_.focus(), keycode);
+    sound_ = MenuSound::Confirm;
+    return Action::Changed;
+}
+
+ControlsScreen::Action ControlsScreen::capturePad(int button) {
+    sound_.clear();
+    if (!waiting_) return Action::None;
+    if (button == PadButton::Back) { waiting_ = false; return Action::None; }
+    if (!padTab_) return Action::None;  // still waiting for a key
+    waiting_ = false;
+    config.bindPad(menu_.focus(), button);
     sound_ = MenuSound::Confirm;
     return Action::Changed;
 }
@@ -649,6 +662,11 @@ ControlsScreen::Action ControlsScreen::capture(int keycode) {
 ControlsScreen::Action ControlsScreen::update(const UiInput& in) {
     sound_.clear();
     if (waiting_) return Action::None;
+    if (in.left || in.right) {  // switch tab
+        padTab_ = !padTab_;
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
     const UiMenu::Event e = menu_.update(in);
     if (e == UiMenu::Event::Cancelled) return Action::Back;
     cue(e);
@@ -659,15 +677,28 @@ ControlsScreen::Action ControlsScreen::update(const UiInput& in) {
         return Action::None;
     }
     if (item == GameConfig::kActionCount) {
-        config.keys = GameConfig::defaultKeys();
+        if (padTab_) config.pad = GameConfig::defaultPad();
+        else config.keys = GameConfig::defaultKeys();
         return Action::Changed;
     }
     return Action::Back;
 }
 
+std::string ControlsScreen::valueText(int a) const {
+    if (!padTab_) return SDL_GetKeyName(config.keys[a]);
+    std::string out;
+    for (int b : config.pad[a]) {
+        if (b < 0) continue;
+        if (!out.empty()) out += " / ";
+        out += padButtonLabel(b, PadPrompts::style);
+    }
+    if (a <= GameConfig::kDown && config.padAxis) out += out.empty() ? "Stick" : " + Stick";
+    return out.empty() ? "-" : out;
+}
+
 void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const UiRect win = windowAround(menu_, 28, 18, 30);
-    drawWindow(r, skin, win, "CONTROLS");
+    drawWindow(r, skin, win, padTab_ ? "CONTROLS  < GAMEPAD >" : "CONTROLS  < KEYBOARD >");
     UiMenu shown = menu_;
     for (int a = 0; a < GameConfig::kActionCount; ++a) shown.items[a].label.clear();
     shown.draw(r, skin);
@@ -677,11 +708,14 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
         const int ty = rc.y + (rc.h - BitmapFont::kCell) / 2;
         skin.text(r, menu_.items[a].label, rc.x + 8, ty, col);
-        const std::string key = focused && waiting_ ? "press a key..." : SDL_GetKeyName(config.keys[a]);
+        const std::string key = focused && waiting_ ? (padTab_ ? "press a button..." : "press a key...") : valueText(a);
         skin.text(r, key, rc.x + rc.w - 8, ty, col, BitmapFont::Align::Right);
     }
-    skin.text(r, waiting_ ? "Esc cancels" : "Confirm, then press a key", kW / 2, win.y + win.h - 20, kHint,
-              BitmapFont::Align::Center);
+    std::string hint;
+    if (waiting_) hint = padTab_ ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels" : "Esc cancels";
+    else if (PadPrompts::active) hint = std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + ": change   Left/Right: tab";
+    else hint = padTab_ ? "Confirm, then press a pad button" : "Confirm, then press a key";
+    skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
 }
 
 // --- CreditsScreen ---

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 
@@ -866,6 +867,13 @@ void Editor::handleEvent(const SDL_Event& event) {
     handleEditEvent(e);
 }
 
+void Editor::cycleTab(int dir) {
+    const int n = static_cast<int>(paletteTabs().size()) + 2;  // Home, General, then the palette tabs
+    tab_ = ((tab_ + dir) % n + n) % n;
+    stripScroll_ = 0;
+    ribbon_ = true;
+}
+
 std::vector<Editor::HitButton> Editor::layoutStrip() const {
     std::vector<HitButton> out;
     const int y = kTabH + 2;
@@ -1231,7 +1239,9 @@ void Editor::renderWorld(double alpha) {
 void Editor::renderUi() {
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
-        skin_.text(r_, "F5 / Esc: back to editor", uiW() - 4, uiH() - 12, UiColor::Text, BitmapFont::Align::Right);
+        const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
+                                                    : "F5 / Esc: back to editor";
+        skin_.text(r_, back, uiW() - 4, uiH() - 12, UiColor::Text, BitmapFont::Align::Right);
         return;
     }
     if (ribbon_) drawRibbon();
@@ -1269,7 +1279,9 @@ void Editor::renderUi() {
             drawWindow(r_, skin_, rc, promptLabel_);
             const std::string shown = promptText_ + ((ticks_ / 20) % 2 ? "_" : " ");
             skin_.text(r_, shown, rc.x + 10, rc.y + 22);
-            skin_.text(r_, "Enter = OK   Esc = cancel", rc.x + rc.w / 2, rc.y + 38, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+            skin_.text(r_, PadPrompts::active ? std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + " = OK   " +
+                               padButtonLabel(PadButton::B, PadPrompts::style) + " = cancel"
+                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, UiColor::TextDisabled, BitmapFont::Align::Center, false);
             break;
         }
         default: break;

@@ -1,0 +1,101 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+union SDL_Event;
+struct _SDL_GameController;
+
+namespace mvr {
+
+// Game controllers through SDL2's GameController API. Any pad SDL knows (Xbox, PlayStation, Switch Pro, most
+// generic pads through SDL's built-in mapping database, plus an optional gamecontrollerdb.txt next to the exe)
+// reports the same buttons, so the game binds buttons, not devices. Pads can be plugged in and out at any time;
+// all connected pads act as one.
+//
+// The original (4.7 onwards) reads pads through DirectInput and turns them into its keyboard keys; Demo 2.1's config
+// has "Joypad.UseJoypad", "Joypad.Type", "Joypad.ButtonMap", "Joypad.UseAxis", "Joypad.UsePov",
+// "Joypad.AxisRanges" and "InputJoyCode" (confirmed as strings in its Mario.exe; JoypadConfig holds a 12-slot
+// button map, 0x30 bytes, confirmed size). Its default map is filled at run time and is not traced. The rebuild
+// does the same: GamePad turns pad input into button presses, and the app maps them to the game's keys.
+
+// Button ids: SDL_GameControllerButton values (SDL_CONTROLLER_BUTTON_A = 0 ... ), then the two triggers as buttons.
+// SDL names face buttons by position on an Xbox pad: A bottom, B right, X left, Y top. Nintendo pads are mapped by
+// their labels (SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, set in init()), so A is the button marked A.
+namespace PadButton {
+enum : int {
+    A = 0, B, X, Y, Back, Guide, Start, LeftStick, RightStick, LeftShoulder, RightShoulder,
+    DpadUp, DpadDown, DpadLeft, DpadRight,
+    Misc1, Paddle1, Paddle2, Paddle3, Paddle4, Touchpad,  // = SDL_CONTROLLER_BUTTON_MAX (21)
+    LeftTrigger, RightTrigger,
+    Count
+};
+}
+
+enum class PadStyle { Xbox, PlayStation, Nintendo, Generic };
+
+struct PadEvent {
+    int button = -1;
+    bool down = false;
+};
+
+// The left stick as a d-pad: bit per direction past the dead zone. Dead zone 0.24 of full scale (the 0.24f
+// default stored next to the joypad entries in Demo 2.1's config table, 0x3e75c28f at FUN_00423d60; which field
+// it is, is inferred). A stick pushed diagonally sets two bits.
+namespace StickDir {
+enum : unsigned { Left = 1, Right = 2, Up = 4, Down = 8 };
+constexpr int kDeadZone = 7864;  // 0.24 * 32767
+unsigned fromAxes(int x, int y, int deadZone = kDeadZone);
+}
+constexpr int kTriggerThreshold = 16384;  // a trigger counts as pressed past half way (ours)
+
+// Prompt labels for a button on a pad style: "A" / "Cross" / "LB" / "L1" / "ZL" ...
+const char* padButtonLabel(int button, PadStyle style);
+// Config names (SDL's own mapping names: "a", "dpleft", "leftshoulder", "lefttrigger" ...). -1 if unknown.
+const char* padButtonToken(int button);
+int padButtonFromToken(const std::string& token);
+// Style from SDL_GameControllerType (int so callers need no SDL header).
+PadStyle padStyleFromType(int sdlControllerType);
+
+// Which device the player used last, for menu prompts: set on a pad press, cleared by the app on a key or click.
+struct PadPrompts {
+    static inline bool active = false;
+    static inline PadStyle style = PadStyle::Xbox;
+};
+
+class GamePad {
+public:
+    // Loads `mappingFile` (gamecontrollerdb.txt format) if it exists, then opens the pads already connected.
+    void init(const std::string& mappingFile);
+    void shutdown();
+    // Feeds one SDL event. Controller events update the pads and append the press / release edges of the combined
+    // pad to `out` (the left stick also drives the d-pad buttons when `useAxis`); returns true for controller events.
+    bool handleEvent(const SDL_Event& e, std::vector<PadEvent>& out);
+    // Releases everything (e.g. on focus loss) and appends the release edges.
+    void releaseAll(std::vector<PadEvent>& out);
+
+    int count() const { return static_cast<int>(pads_.size()); }
+    bool held(int button) const { return (state_ >> button) & 1u; }
+    PadStyle style() const { return style_; }
+    // Strongest stick of all pads, -1..1 past the dead zone (0 inside it). stick 0 = left, 1 = right.
+    float stickX(int stick) const;
+    float stickY(int stick) const;
+
+    bool useAxis = true;  // "Joypad.UseAxis"
+
+private:
+    struct Pad {
+        _SDL_GameController* handle = nullptr;
+        int id = -1;  // SDL_JoystickID
+        uint32_t buttons = 0;
+        int axes[6] = {};
+    };
+    void emitChanges(std::vector<PadEvent>& out);
+    uint32_t combined() const;
+
+    std::vector<Pad> pads_;
+    uint32_t state_ = 0;
+    PadStyle style_ = PadStyle::Xbox;
+};
+
+}  // namespace mvr

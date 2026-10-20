@@ -1,0 +1,217 @@
+// Game pad checks: stick dead zone, button names, pad bindings in GameConfig (bind, swap, config.json round trip),
+// the Controls screen's GAMEPAD tab, and GamePad itself with an SDL virtual controller (hot-plug, press / release
+// edges, stick as d-pad, triggers). No window needed.
+// Run: build/mvr_gamepad_tests   (exit code 0 = all passed)
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <cstdio>
+#include <vector>
+#include "engine/platform/GamePad.h"
+#include "game/states/GameConfig.h"
+#include "game/states/MenuScreens.h"
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+static UiInput press(bool UiInput::*key) {
+    UiInput in;
+    in.*key = true;
+    return in;
+}
+
+// Pumps SDL and feeds every event to the pad; returns the edges.
+static std::vector<PadEvent> pump(GamePad& pad) {
+    std::vector<PadEvent> out;
+    SDL_JoystickUpdate();
+    SDL_PumpEvents();
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) pad.handleEvent(e, out);
+    return out;
+}
+static bool has(const std::vector<PadEvent>& v, int button, bool down) {
+    for (const PadEvent& p : v)
+        if (p.button == button && p.down == down) return true;
+    return false;
+}
+
+int main(int, char**) {
+    using namespace PadButton;
+    // --- Stick dead zone ---
+    CHECK(StickDir::fromAxes(0, 0) == 0, "Centred stick: no direction");
+    CHECK(StickDir::fromAxes(StickDir::kDeadZone - 1, -StickDir::kDeadZone + 1) == 0, "Inside the dead zone: nothing");
+    CHECK(StickDir::fromAxes(-32768, 0) == StickDir::Left, "Full left");
+    CHECK(StickDir::fromAxes(32767, 32767) == (StickDir::Right | StickDir::Down), "Diagonal sets two directions");
+    CHECK(StickDir::fromAxes(0, -20000) == StickDir::Up, "Negative Y is up");
+
+    // --- Names ---
+    CHECK(padButtonFromToken(padButtonToken(LeftTrigger)) == LeftTrigger && padButtonFromToken("dpleft") == DpadLeft,
+          "Config tokens round-trip (SDL mapping names)");
+    CHECK(padButtonFromToken("nope") == -1, "Unknown token: -1");
+    CHECK(std::string(padButtonLabel(A, PadStyle::PlayStation)) == "Cross" &&
+              std::string(padButtonLabel(B, PadStyle::PlayStation)) == "Circle" &&
+              std::string(padButtonLabel(A, PadStyle::Xbox)) == "A" &&
+              std::string(padButtonLabel(RightTrigger, PadStyle::Nintendo)) == "ZR",
+          "Prompt labels per pad style");
+    CHECK(padStyleFromType(SDL_CONTROLLER_TYPE_PS5) == PadStyle::PlayStation &&
+              padStyleFromType(SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO) == PadStyle::Nintendo &&
+              padStyleFromType(SDL_CONTROLLER_TYPE_XBOXONE) == PadStyle::Xbox &&
+              padStyleFromType(SDL_CONTROLLER_TYPE_UNKNOWN) == PadStyle::Generic,
+          "SDL_GameControllerType -> style");
+
+    // --- Default mapping ---
+    {
+        GameConfig c;
+        CHECK(c.actionForPad(DpadLeft) == GameConfig::kLeft && c.actionForPad(DpadDown) == GameConfig::kDown,
+              "D-pad moves");
+        CHECK(c.actionForPad(A) == GameConfig::kJump, "A / Cross jumps");
+        CHECK(c.actionForPad(X) == GameConfig::kRun && c.actionForPad(B) == GameConfig::kRun, "X / Square and B run");
+        CHECK(c.actionForPad(Start) == GameConfig::kPause && c.actionForPad(Back) == GameConfig::kPause,
+              "Start and Back pause");
+        CHECK(c.actionForPad(Y) == -1 && c.actionForPad(-1) == -1, "Unbound button: -1");
+    }
+    // --- Rebinding ---
+    {
+        GameConfig c;
+        c.bindPad(GameConfig::kJump, Y);
+        CHECK(c.pad[GameConfig::kJump][0] == Y && c.actionForPad(A) == -1, "Rebinding replaces slot 0");
+        c.bindPad(GameConfig::kJump, X);  // X belonged to Run, which still has B
+        CHECK(c.actionForPad(X) == GameConfig::kJump && c.pad[GameConfig::kRun][0] == B &&
+                  c.pad[GameConfig::kRun][1] == -1,
+              "Taking a button from an action with two keeps its other one");
+        GameConfig d;
+        d.bindPad(GameConfig::kJump, Start);  // Pause keeps Back
+        d.bindPad(GameConfig::kJump, Back);   // now Pause has nothing: it gets Jump's old button (Start)
+        CHECK(d.pad[GameConfig::kJump][0] == Back && d.actionForPad(Start) == GameConfig::kPause,
+              "Taking an action's last button swaps");
+        GameConfig e;
+        e.bindPad(GameConfig::kRun, B);
+        CHECK(e.pad[GameConfig::kRun][0] == B && e.pad[GameConfig::kRun][1] == X, "Binding the slot-1 button moves it first");
+        e.bindPad(99, A);
+        e.bindPad(GameConfig::kJump, 999);
+        CHECK(e.actionForPad(A) == GameConfig::kJump, "Bad action / button ids are ignored");
+    }
+    // --- config.json ---
+    {
+        GameConfig c;
+        c.bindPad(GameConfig::kJump, RightShoulder);
+        c.padAxis = false;
+        const std::string text = c.toJson();
+        CHECK(text.find("\"InputJoyCode\"") != std::string::npos && text.find("\"rightshoulder\"") != std::string::npos &&
+                  text.find("\"UseAxis\": false") != std::string::npos && text.find("\"InputKeyCode\"") != std::string::npos,
+              "Saved next to the keyboard keys, by SDL mapping name");
+        GameConfig d;
+        CHECK(d.fromJson(text) && d.pad == c.pad && !d.padAxis && d.usePad && d.keys == c.keys, "Pad bindings round-trip");
+        GameConfig e;
+        CHECK(e.fromJson(R"({"InputJoyCode": {"Jump": "b", "Run": ["y", "bogus", "y"], "Left": []},
+                             "Joypad": {"UseJoypad": false}})"),
+              "Hand-edited config parses");
+        CHECK(e.pad[GameConfig::kJump][0] == B && e.pad[GameConfig::kJump][1] == -1, "A single string is one button");
+        CHECK(e.pad[GameConfig::kRun][0] == Y && e.pad[GameConfig::kRun][1] == -1, "Bad / repeated names are skipped");
+        CHECK(e.actionForPad(B) == GameConfig::kJump, "A button moved by the file leaves its old action");
+        CHECK(e.pad[GameConfig::kLeft][0] == DpadLeft, "An empty list keeps the default");
+        CHECK(!e.usePad && e.padAxis, "Joypad.UseJoypad read, UseAxis default kept");
+    }
+    // --- Controls screen, GAMEPAD tab ---
+    {
+        ControlsScreen s;
+        s.open();
+        CHECK(!s.padTab(), "Controls opens on KEYBOARD");
+        s.update(press(&UiInput::right));
+        CHECK(s.padTab(), "Left/right switches to GAMEPAD");
+        CHECK(s.valueText(GameConfig::kRun) == "X / B" && s.valueText(GameConfig::kLeft) == "D-Left + Stick",
+              "Rows show the pad buttons");
+        s.update(press(&UiInput::down));
+        s.update(press(&UiInput::down));
+        s.update(press(&UiInput::down));
+        s.update(press(&UiInput::down));  // Jump row
+        s.update(press(&UiInput::confirm));
+        CHECK(s.waiting(), "Confirm waits for a button");
+        CHECK(s.capture(SDLK_z) == ControlsScreen::Action::None && s.waiting(), "Keys don't bind on the GAMEPAD tab");
+        CHECK(s.capturePad(Back) == ControlsScreen::Action::None && !s.waiting(), "Back cancels");
+        s.update(press(&UiInput::confirm));
+        CHECK(s.capturePad(Y) == ControlsScreen::Action::Changed && s.config.pad[GameConfig::kJump][0] == Y,
+              "A pad button binds the row");
+        for (int i = 0; i < GameConfig::kActionCount - GameConfig::kJump; ++i) s.update(press(&UiInput::down));
+        CHECK(s.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed && s.config.pad == GameConfig::defaultPad(),
+              "Reset to defaults resets the pad tab");
+        s.update(press(&UiInput::left));
+        s.update(press(&UiInput::up));
+        s.update(press(&UiInput::up));
+        s.update(press(&UiInput::up));  // Jump row
+        s.update(press(&UiInput::confirm));
+        CHECK(s.capturePad(Y) == ControlsScreen::Action::None && s.waiting(), "Pad buttons don't bind on the KEYBOARD tab");
+        CHECK(s.capture(SDLK_c) == ControlsScreen::Action::Changed && s.config.keys[GameConfig::kJump] == SDLK_c,
+              "Keys still bind there");
+    }
+
+    // --- GamePad with an SDL virtual controller ---
+    SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+    if (SDL_Init(SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
+        std::printf("FAIL: SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    {
+        GamePad pad;
+        pad.init("does-not-exist.txt");
+        pump(pad);
+        const int before = pad.count();
+        SDL_VirtualJoystickDesc desc{};
+        desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+        desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+        desc.name = "MVR test pad";
+        const int index = SDL_JoystickAttachVirtualEx(&desc);
+        CHECK(index >= 0, "Virtual pad attached");
+        pump(pad);
+        CHECK(pad.count() == before + 1, "Hot-plug: the new pad opens");
+        SDL_Joystick* js = SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(index));
+        CHECK(js != nullptr, "Virtual joystick handle");
+        if (js) {
+            SDL_JoystickSetVirtualButton(js, SDL_CONTROLLER_BUTTON_A, 1);
+            auto ev = pump(pad);
+            CHECK(has(ev, A, true) && pad.held(A), "A press edge");
+            SDL_JoystickSetVirtualButton(js, SDL_CONTROLLER_BUTTON_A, 0);
+            ev = pump(pad);
+            CHECK(has(ev, A, false) && !pad.held(A), "A release edge");
+            SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, -30000);
+            ev = pump(pad);
+            CHECK(has(ev, DpadLeft, true) && pad.stickX(0) < -0.85f, "Stick left presses d-pad left");
+            SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, 2000);
+            ev = pump(pad);
+            CHECK(has(ev, DpadLeft, false) && pad.stickX(0) == 0.0f, "Back in the dead zone releases it");
+            SDL_JoystickSetVirtualButton(js, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 1);
+            SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, 30000);
+            ev = pump(pad);
+            SDL_JoystickSetVirtualButton(js, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 0);
+            ev = pump(pad);
+            CHECK(pad.held(DpadRight) && ev.empty(), "D-pad and stick together: right held while either is");
+            SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, 0);
+            pump(pad);
+            pad.useAxis = false;
+            SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, -30000);
+            ev = pump(pad);
+            CHECK(!pad.held(DpadLeft), "UseAxis off: the stick doesn't move");
+            SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 30000);
+            ev = pump(pad);
+            CHECK(has(ev, RightTrigger, true), "Triggers act as buttons");
+            SDL_JoystickSetVirtualButton(js, SDL_CONTROLLER_BUTTON_B, 1);
+            pump(pad);
+        }
+        SDL_JoystickDetachVirtual(index);
+        auto ev = pump(pad);
+        CHECK(pad.count() == before, "Hot-plug: the pad closes when removed");
+        CHECK(has(ev, B, false) && has(ev, RightTrigger, false) && !pad.held(B), "Removing a pad releases its buttons");
+        pad.shutdown();
+    }
+    SDL_Quit();
+
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    return failures ? 1 : 0;
+}

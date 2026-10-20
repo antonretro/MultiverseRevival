@@ -240,28 +240,33 @@ private:
     UiMenu menu_;
 };
 
-// Controls: one row per action with its key; confirm on a row waits for the next key
-// (Esc cancels), "Reset to defaults", Back. Demo 2.1 has a rebindable config ("InputKeyCode",
-// "Joypad.ButtonMap", confirmed field names) but no traced screen: this layout is ours.
+// Controls: two tabs, KEYBOARD and GAMEPAD (left/right switch). One row per action with its key or
+// pad buttons; confirm on a row waits for the next key / pad button (Esc or the pad's Back cancels),
+// "Reset to defaults" (this tab only), Back. Demo 2.1 has a rebindable config ("InputKeyCode",
+// "InputJoyCode", "Joypad.ButtonMap", confirmed field names) but no traced screen: this layout is ours.
 class ControlsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Changed, Back };
 
     ControlsScreen();
     void open();
-    // True while waiting for a key: the caller passes the next key-down to capture() instead
-    // of filling UiInput.
+    // True while waiting for a key: the caller passes the next key-down to capture() and the next
+    // pad button to capturePad() instead of filling UiInput.
     bool waiting() const { return waiting_; }
-    Action capture(int keycode);  // SDL_Keycode; Escape cancels
+    Action capture(int keycode);    // SDL_Keycode; Escape cancels (keyboard tab binds it)
+    Action capturePad(int button);  // PadButton id; Back cancels (gamepad tab binds it)
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    bool padTab() const { return padTab_; }
 
     GameConfig config;
     const UiMenu& menu() const { return menu_; }
+    std::string valueText(int action) const;  // "Z" / "X / B" (pad labels follow PadPrompts::style)
 
 private:
     UiMenu menu_;
     bool waiting_ = false;
+    bool padTab_ = false;
 };
 
 // "See credits": a scrolling credits page in a window. Content from Demo 2.1's credit strings

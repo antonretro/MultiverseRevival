@@ -11,6 +11,11 @@
 // Keys in menus: arrows, Enter/Z/Space confirm, Esc/X back. In a level (rebindable in Options > Controls, saved to
 // config.json next to the exe): arrows move, Z/Space jump, X/Shift run, R respawn, Tab = play / free camera,
 // PageUp/PageDown = previous/next level, Esc/Enter = pause menu.
+// Game pads (engine/platform/GamePad.h; hot-plug, any pad SDL maps, plus gamecontrollerdb.txt next to the exe): like
+// the original, pad input becomes the game's keys. Menus: d-pad / left stick move, A or Start confirm, B or Back go
+// back (Start resumes from pause). Play (rebindable in Controls > GAMEPAD): d-pad / stick move, A jump, X or B run,
+// Start or Back pause. Editor: left stick moves a cursor, A draws (left click), B erases (right click), LB/RB switch
+// ribbon tabs, d-pad / right stick scroll, Y play-tests, Start opens the editor menu.
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -22,6 +27,7 @@
 #include <vector>
 #include "engine/audio/Audio.h"
 #include "engine/core/GameLoop.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
@@ -180,12 +186,18 @@ int main(int argc, char** argv) {
 
     // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
     std::string configPath = "config.json";
+    std::string padMappings = "gamecontrollerdb.txt";
     if (char* base = SDL_GetBasePath()) {
         configPath = std::string(base) + "config.json";
+        padMappings = std::string(base) + "gamecontrollerdb.txt";
         SDL_free(base);
     }
     mvr::GameConfig config;
     config.load(configPath);
+    mvr::GamePad pads;
+    pads.init(padMappings);
+    pads.useAxis = config.padAxis;
+    std::vector<mvr::PadEvent> padEvents;
     // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
     mvr::Audio& audio = mvr::Audio::get();
     audio.init();
@@ -292,6 +304,138 @@ int main(int argc, char** argv) {
     auto saveConfig = [&] {
         if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     };
+    auto openPause = [&] {
+        viewer.releaseInput();
+        pause.open();
+        mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
+        screen = Screen::Pause;
+        ui = {};
+    };
+
+    // Game pad -> the game's own keys, like the original's DirectInput joystick (see the top of this file).
+    auto keyEvent = [](SDL_Keycode sym, bool down) {
+        SDL_Event k{};
+        k.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+        k.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+        k.key.keysym.sym = sym;
+        return k;
+    };
+    // Editor cursor (UI units), moved by the left stick; real mouse motion moves it too.
+    double padCursorX = 0, padCursorY = 0;
+    auto padMouse = [&](Uint32 type, Uint8 button) {
+        SDL_Event m{};
+        m.type = type;
+        if (type == SDL_MOUSEMOTION) {
+            m.motion.x = static_cast<Sint32>(padCursorX);
+            m.motion.y = static_cast<Sint32>(padCursorY);
+        } else {
+            m.button.button = button;
+            m.button.state = type == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED;
+            m.button.x = static_cast<Sint32>(padCursorX);
+            m.button.y = static_cast<Sint32>(padCursorY);
+        }
+        editor->handleEvent(m);
+    };
+    auto padDirKey = [](int button) -> SDL_Keycode {
+        switch (button) {
+            case mvr::PadButton::DpadLeft: return SDLK_LEFT;
+            case mvr::PadButton::DpadRight: return SDLK_RIGHT;
+            case mvr::PadButton::DpadUp: return SDLK_UP;
+            case mvr::PadButton::DpadDown: return SDLK_DOWN;
+            default: return SDLK_UNKNOWN;
+        }
+    };
+    auto onEditorPad = [&](const mvr::PadEvent& p) {
+        using namespace mvr::PadButton;
+        if (editor->playtesting()) {
+            const int action = config.actionForPad(p.button);
+            if (action == mvr::GameConfig::kPause) {
+                if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true));
+            } else if (action >= 0) {
+                editor->handleEvent(keyEvent(defaultKeys[action], p.down));
+            }
+            return;
+        }
+        if (!editor->editing()) {  // pop-ups: menu keys
+            SDL_Keycode k = padDirKey(p.button);
+            if (p.button == A) k = SDLK_RETURN;
+            if (p.button == B || p.button == Back || p.button == Start) k = SDLK_ESCAPE;
+            if (k != SDLK_UNKNOWN && p.down) editor->handleEvent(keyEvent(k, true));
+            return;
+        }
+        if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) {  // d-pad scrolls (arrow keys)
+            editor->handleEvent(keyEvent(k, p.down));
+            return;
+        }
+        switch (p.button) {
+            case A: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_LEFT); break;
+            case B: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_RIGHT); break;
+            case LeftShoulder: if (p.down) editor->cycleTab(-1); break;
+            case RightShoulder: if (p.down) editor->cycleTab(1); break;
+            case Y: if (p.down) editor->handleEvent(keyEvent(SDLK_F5, true)); break;
+            case Start: case Back: if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true)); break;
+            default: break;
+        }
+    };
+    auto onPad = [&](const mvr::PadEvent& p) {
+        if (!config.usePad) return;
+        using namespace mvr::PadButton;
+        if (p.down) {
+            mvr::PadPrompts::active = true;
+            mvr::PadPrompts::style = pads.style();
+        }
+        if (screen == Screen::Editor) { onEditorPad(p); return; }
+        if (screen == Screen::Play) {
+            const int action = config.actionForPad(p.button);
+            if (action == mvr::GameConfig::kPause) {
+                if (p.down) openPause();
+            } else if (action >= 0) {
+                SDL_Event k = keyEvent(defaultKeys[action], p.down);
+                viewer.handleEvent(k);
+            }
+            return;
+        }
+        if (!p.down) return;
+        if (screen == Screen::Controls && controls.waiting()) {
+            if (controls.capturePad(p.button) == mvr::ControlsScreen::Action::Changed) {
+                config = controls.config;
+                saveConfig();
+            }
+            return;
+        }
+        ui.any = true;
+        switch (p.button) {
+            case DpadUp: ui.up = true; break;
+            case DpadDown: ui.down = true; break;
+            case DpadLeft: ui.left = true; break;
+            case DpadRight: ui.right = true; break;
+            case A: ui.confirm = true; break;
+            case B: case Back: ui.cancel = true; break;
+            case Start: (screen == Screen::Pause ? ui.cancel : ui.confirm) = true; break;  // Start resumes, like Esc
+            default: break;
+        }
+    };
+    bool rightScroll[4] = {};  // left, right, up, down held through the right stick
+    // Once per tick in the editor: the left stick moves the cursor, the right stick scrolls.
+    auto tickEditorPad = [&] {
+        if (!config.usePad || pads.count() == 0 || !editor->editing()) return;
+        const double sx = pads.stickX(0), sy = pads.stickY(0);
+        if (sx != 0 || sy != 0) {
+            constexpr double kCursorSpeed = 4.0;  // UI px per tick at full tilt; ours
+            padCursorX = std::clamp(padCursorX + sx * kCursorSpeed, 0.0, mvr::screenLayout().uiW - 1.0);
+            padCursorY = std::clamp(padCursorY + sy * kCursorSpeed, 0.0, mvr::screenLayout().uiH - 1.0);
+            padMouse(SDL_MOUSEMOTION, 0);
+            mvr::PadPrompts::active = true;
+        }
+        const float rx = pads.stickX(1), ry = pads.stickY(1);
+        const bool want[4] = {rx < -0.5f, rx > 0.5f, ry < -0.5f, ry > 0.5f};
+        const SDL_Keycode keys[4] = {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN};
+        for (int i = 0; i < 4; ++i)
+            if (want[i] != rightScroll[i]) {
+                rightScroll[i] = want[i];
+                editor->handleEvent(keyEvent(keys[i], want[i]));
+            }
+    };
 
     mvr::GameLoop loop;
     loop.run({
@@ -299,8 +443,15 @@ int main(int argc, char** argv) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) return false;
+                if (pads.handleEvent(e, padEvents)) {
+                    for (const mvr::PadEvent& p : padEvents) onPad(p);
+                    padEvents.clear();
+                    continue;
+                }
+                if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
                 if (screen == Screen::Editor) {
                     window.toUi(e);
+                    if (e.type == SDL_MOUSEMOTION) { padCursorX = e.motion.x; padCursorY = e.motion.y; }
                     editor->handleEvent(e);
                     continue;
                 }
@@ -324,11 +475,7 @@ int main(int argc, char** argv) {
                         ui.confirm = true;
                     if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
                     if (screen == Screen::Play && (sym == SDLK_ESCAPE || action == mvr::GameConfig::kPause)) {
-                        viewer.releaseInput();
-                        pause.open();
-                        mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
-                        screen = Screen::Pause;
-                        ui = {};
+                        openPause();
                         continue;
                     }
                 }
@@ -461,6 +608,7 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Editor:
+                    tickEditorPad();
                     if (editor->tick() == mvr::Editor::Action::Exit) {
                         viewer.setPlaying(false);
                         attractX = viewer.cameraX();  // the attract scroll carries on from where the editor was
@@ -560,7 +708,19 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Intro: menuArea([&] { intro.draw(r, skin); }); break;
                 case Screen::Play: viewer.renderHud(); break;
-                case Screen::Editor: editor->renderUi(); break;
+                case Screen::Editor:
+                    editor->renderUi();
+                    if (mvr::PadPrompts::active && editor->editing()) {  // pad cursor: a small white cross, dark outline
+                        const int cx = static_cast<int>(padCursorX), cy = static_cast<int>(padCursorY);
+                        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                        SDL_Rect o1{cx - 4, cy - 1, 9, 3}, o2{cx - 1, cy - 4, 3, 9};
+                        SDL_RenderFillRect(r, &o1);
+                        SDL_RenderFillRect(r, &o2);
+                        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+                        SDL_RenderDrawLine(r, cx - 3, cy, cx + 3, cy);
+                        SDL_RenderDrawLine(r, cx, cy - 3, cx, cy + 3);
+                    }
+                    break;
                 case Screen::Pause: viewer.renderHud(); menuArea([&] { pause.draw(r, skin); }); break;
                 case Screen::Confirm:
                     viewer.renderHud();
@@ -574,6 +734,7 @@ int main(int argc, char** argv) {
         },
     });
 
+    pads.shutdown();
     editor.reset();
     title.reset();  // menu textures go before the renderer
     menuTex.reset();

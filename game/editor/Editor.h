@@ -49,6 +49,10 @@ public:
     void renderUi();
 
     bool playtesting() const { return mode_ == Mode::Playtest; }
+    // Game pad (app/main.cpp drives it with synthetic keys and mouse events): true on the canvas with no pop-up,
+    // and next / previous ribbon tab for the shoulder buttons.
+    bool editing() const { return mode_ == Mode::Edit; }
+    void cycleTab(int dir);
 
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10;
 
