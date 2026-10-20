@@ -108,24 +108,7 @@ void LevelViewer::openLevel(size_t index) {
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
     if (stageGravity_ <= 0) stageGravity_ = 0.33f;
 
-    // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates),
-    // else the editor's "Design.PlayBot" position (pixels, feet), else the left edge.
-    spawnX_ = 24;
-    spawnY_ = static_cast<float>(level_.heightTiles * T - 3 * T);
-    bool found = false;
-    for (const PlacedObject& o : level_.objects)
-        if (o.group == "MapObject" && o.type == 1003) {
-            spawnX_ = static_cast<float>(o.x * T + T / 2);
-            spawnY_ = static_cast<float>((o.y + 1) * T);
-            found = true;
-            break;
-        }
-    if (!found)
-        if (auto d = level_.raw.find("Design"); d != level_.raw.end() && d->is_object())
-            if (auto p = d->find("PlayBot"); p != d->end() && p->is_object()) {
-                spawnX_ = p->value("X", spawnX_);
-                spawnY_ = p->value("Y", spawnY_) + 1.0f;
-            }
+    findSpawn();
     respawn();
 
     std::string title = "Multiverse Revival — " + status();
@@ -660,6 +643,76 @@ void LevelViewer::loadPlayerSprites() {
 // The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
 // level's last 16-pixel row stays below the screen. Status: inferred from the layer formulas.
 static constexpr int kCameraBottomMargin = 256;
+
+void LevelViewer::findSpawn() {
+    // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates),
+    // else the editor's "Design.PlayBot" position (pixels, feet), else the left edge.
+    spawnX_ = 24;
+    spawnY_ = static_cast<float>(level_.heightTiles * T - 3 * T);
+    bool found = false;
+    for (const PlacedObject& o : level_.objects)
+        if (o.group == "MapObject" && o.type == 1003) {
+            spawnX_ = static_cast<float>(o.x * T + T / 2);
+            spawnY_ = static_cast<float>((o.y + 1) * T);
+            found = true;
+            break;
+        }
+    if (!found)
+        if (auto d = level_.raw.find("Design"); d != level_.raw.end() && d->is_object())
+            if (auto p = d->find("PlayBot"); p != d->end() && p->is_object()) {
+                spawnX_ = p->value("X", spawnX_);
+                spawnY_ = p->value("Y", spawnY_) + 1.0f;
+            }
+}
+
+static const char* const kObjectGroups[] = {"MapObject", "Enemy", "EventObject", "Vehicle", "Helmet"};
+
+// Map objects store tile coordinates; enemies, event objects, vehicles and helmets store pixels (feet).
+// Status: confirmed from the shipped levels (e.g. Classic/1-1: MapObject X 28 Y 11, Enemy X 648.0 Y 208.0).
+static bool groupUsesTiles(const std::string& group) { return group == "MapObject"; }
+
+void LevelViewer::addObject(const std::string& group, int type, double wx, double wy) {
+    nlohmann::json o = nlohmann::json::object();
+    o["Type"] = type;
+    if (groupUsesTiles(group)) {
+        o["X"] = static_cast<int>(wx) / T;
+        o["Y"] = static_cast<int>(wy) / T;
+    } else {
+        o["X"] = static_cast<double>(static_cast<int>(wx) / T * T + T / 2);  // snapped: tile centre, feet on the tile bottom
+        o["Y"] = static_cast<double>((static_cast<int>(wy) / T + 1) * T);
+    }
+    nlohmann::json& list = level_.raw[group];
+    if (!list.is_array()) list = nlohmann::json::array();
+    list.push_back(std::move(o));
+    objectsChanged();
+}
+
+bool LevelViewer::removeObjectAt(double wx, double wy) {
+    const int tx = static_cast<int>(wx) / T, ty = static_cast<int>(wy) / T;
+    for (const char* group : kObjectGroups) {
+        auto it = level_.raw.find(group);
+        if (it == level_.raw.end() || !it->is_array()) continue;
+        for (size_t i = it->size(); i-- > 0;) {
+            const nlohmann::json& o = (*it)[i];
+            const double x = o.value("X", 0.0), y = o.value("Y", 0.0);
+            const bool hit = groupUsesTiles(group) ? (static_cast<int>(x) == tx && static_cast<int>(y) == ty)
+                                                   : (std::fabs(x - wx) < T && wy > y - T && wy <= y + 1);
+            if (!hit) continue;
+            it->erase(i);
+            objectsChanged();
+            return true;
+        }
+    }
+    return false;
+}
+
+void LevelViewer::objectsChanged() {
+    refreshObjects(level_);
+    buildStructures();
+    findSpawn();
+    loadBlockContents();
+    spawnEnemies();
+}
 
 void LevelViewer::editTile(int tx, int ty, uint16_t id) {
     if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;

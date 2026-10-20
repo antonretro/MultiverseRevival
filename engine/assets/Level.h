@@ -39,5 +39,7 @@ struct Level {
 
 // Loads a level from disk. Throws std::runtime_error with a readable message on failure.
 Level loadLevel(const std::string& path);
+// Re-reads lv.objects from lv.raw (after the editor changed the object lists).
+void refreshObjects(Level& lv);
 
 }  // namespace mvr

@@ -116,6 +116,24 @@ static int integer(const json& j, const char* key, int fallback) {
     return (it != j.end() && it->is_number()) ? it->get<int>() : fallback;
 }
 
+void refreshObjects(Level& lv) {
+    const json& j = lv.raw;
+    lv.objects.clear();
+    for (const char* group : {"MapObject", "Item", "Enemy", "EventObject", "Vehicle", "Helmet"}) {
+        auto it = j.find(group);
+        if (it == j.end() || !it->is_array()) continue;
+        for (const json& o : *it) {
+            if (!o.is_object()) continue;
+            PlacedObject p;
+            p.group = group;
+            p.type = integer(o, "Type", 0);
+            p.x = o.value("X", 0.0);
+            p.y = o.value("Y", 0.0);
+            lv.objects.push_back(p);
+        }
+    }
+}
+
 Level loadLevel(const std::string& path) {
     Level lv;
     lv.path = path;
@@ -145,19 +163,7 @@ Level loadLevel(const std::string& path) {
         throw std::runtime_error("TileData has " + std::to_string(lv.tiles.size()) + " tiles, expected " +
                                  std::to_string(expected) + " (" + path + ")");
 
-    for (const char* group : {"MapObject", "Item", "Enemy", "EventObject", "Vehicle", "Helmet"}) {
-        auto it = j.find(group);
-        if (it == j.end() || !it->is_array()) continue;
-        for (const json& o : *it) {
-            if (!o.is_object()) continue;
-            PlacedObject p;
-            p.group = group;
-            p.type = integer(o, "Type", 0);
-            p.x = o.value("X", 0.0);
-            p.y = o.value("Y", 0.0);
-            lv.objects.push_back(p);
-        }
-    }
+    refreshObjects(lv);
     return lv;
 }
 

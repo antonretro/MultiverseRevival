@@ -44,6 +44,9 @@ public:
     const Level& level() const { return level_; }
     // Paint one tile: changes the level as saved (and as restored on respawn), re-shapes the ground.
     void editTile(int tx, int ty, uint16_t id);
+    // Objects. Positions are world pixels; map objects snap to tiles, the rest to the tile centre with feet on its bottom.
+    void addObject(const std::string& group, int type, double wx, double wy);
+    bool removeObjectAt(double wx, double wy);  // topmost object at that point (last placed first)
     // Free camera at (x, y), clamped to the level, no smoothing.
     void setCamera(double x, double y);
     double cameraX() const { return camX_; }
@@ -67,6 +70,8 @@ public:
 private:
     TileCollision collisionAt(int tx, int ty) const;
     void respawn();
+    void findSpawn();       // start point from MapObject 1003 / Design.PlayBot
+    void objectsChanged();  // re-derive pipes, enemies, block contents after an edit
     void followCamera();
     void drawPlayer(int cx, int cy, double alpha);
 
