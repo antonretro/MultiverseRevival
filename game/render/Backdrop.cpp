@@ -1,0 +1,189 @@
+#include "game/render/Backdrop.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <sstream>
+#include "engine/assets/Sprite.h"
+#include "engine/assets/Theme.h"
+#include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
+
+namespace mvr {
+
+using nlohmann::json;
+
+namespace {
+constexpr int T = 16;
+constexpr int kGroundTile = 0x79;  // logical ground (121)
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+std::string trim(const std::string& s) {
+    const auto a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return {};
+    return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
+}
+// Definitions are looked up by lower-cased name (FUN_00614a70 lowers the key; theme files mix "AirShip"/"Airship").
+const json* findDef(const json& defs, const char* list, const std::string& name) {
+    auto it = defs.find(list);
+    if (it == defs.end() || !it->is_array()) return nullptr;
+    const std::string key = lower(name);
+    for (const json& d : *it)
+        if (d.is_object() && lower(d.value("Name", "")) == key) return &d;
+    return nullptr;
+}
+float num(const json& d, const char* key, float fallback) {
+    auto it = d.find(key);
+    return it != d.end() && it->is_number() ? it->get<float>() : fallback;
+}
+}  // namespace
+
+void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
+                    const TileFn& tileAt, const SheetFn& sheet) {
+    layers_.clear();
+    decorations_.clear();
+    levelW_ = widthTiles * T;
+    levelH_ = heightTiles * T;
+
+    // Layers. Image: Layer<Name>.sprite (frame 0 gives the size; its Offset is not read by the layer code).
+    // Fallback: the exe falls back to a sprite named plain "FarBackground"; the 2019 data instead ships
+    // FarBackground<Name>.png images without .sprite files, so those are tried by name. Status: inferred.
+    std::stringstream names(theme.layers);
+    for (std::string name; std::getline(names, name, ',');) {
+        name = trim(name);
+        if (name.empty()) continue;
+        Layer l;
+        l.name = name;
+        if (const json* d = findDef(defs, "BgLayerDefinition", name)) {
+            l.ratioX = num(*d, "ScrollRatio", 0.33f);
+            l.ratioY = num(*d, "ScrollRatioY", l.ratioX);  // missing key -> same as X (FUN_005bb920)
+            if (d->value("UseSameScrollRatioForXY", false)) l.ratioY = l.ratioX;
+            l.autoX = num(*d, "AutoScrollH", 0);
+            l.autoY = num(*d, "AutoScrollV", 0);
+            l.fixedTo = d->value("FixedTo", static_cast<int>(Bottom));
+        }
+        if ((l.sheet = sheet("Layer" + name))) l.imageName = l.sheet->image;
+        else l.imageName = "FarBackground" + name;
+        layers_.push_back(std::move(l));
+    }
+
+    // Ground decorations (FUN_00614eb0). Pattern "Name:XxY,..." in tiles; repeated every 48 tiles (0x300 px).
+    decoSheet_ = sheet("Background");
+    const json* set = findDef(defs, "BgObjectSetDefinition", theme.background);
+    if (!decoSheet_ || !set) return;
+    std::stringstream entries(set->value("Patterns", ""));
+    for (std::string entry; std::getline(entries, entry, ',');) {
+        entry = trim(entry);
+        const auto colon = entry.find(':');
+        if (colon == std::string::npos) continue;
+        const std::string name = trim(entry.substr(0, colon));
+        int px = 0, py = 0;
+        char sep = 0;
+        std::istringstream pos(entry.substr(colon + 1));
+        if (!(pos >> px >> sep >> py) || (sep != 'x' && sep != 'X')) continue;
+
+        const json* def = findDef(defs, "BgObjectDefinition", name);
+        const int placement = def ? def->value("Placement", 1) : 1;
+        const int width = std::max(1, def ? def->value("Width", 1) : 1);
+        if (def && def->value("HideIfBgLayerExist", false) && !layers_.empty()) continue;
+        // Y: Ground (1) sits on row levelH-3; other placements count negative Y from that row.
+        int ty = py;
+        if (placement == 1) ty = heightTiles - 3;
+        else if (ty < 0) ty += heightTiles - 3;
+
+        const SpriteAnimation* anim = decoSheet_->animation(name);
+        if (!anim) {  // names are case-sensitive in the sheet; try a case-insensitive match
+            for (const auto& [key, a] : decoSheet_->animations)
+                if (lower(key) == lower(name)) { anim = &a; break; }
+        }
+        if (!anim || anim->frames.empty()) continue;
+        std::string animName;
+        for (const auto& [key, a] : decoSheet_->animations)
+            if (&a == anim) animName = key;
+
+        for (int base = 0; base < widthTiles; base += 48) {
+            const int tx = base + px;
+            if (tx >= widthTiles) break;
+            if (placement == 1) {  // only on top of plain ground, every column under the object
+                bool ok = true;
+                for (int c = 0; c < width && ok; ++c) ok = tileAt(tx + c, ty) == kGroundTile;
+                if (!ok) continue;
+            }
+            decorations_.push_back({animName, tx * T + width * 8, ty * T});
+        }
+    }
+}
+
+void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const {
+    const int W = Window::kVirtualWidth, H = Window::kVirtualHeight;
+    const double LH = levelH_;
+    const double t = static_cast<double>(tick);
+    for (const Layer& l : layers_) {
+        SDL_Texture* img = tex.get(l.imageName);
+        if (!img) continue;
+        SDL_Rect src{0, 0, 0, 0};
+        if (l.sheet && !l.sheet->frames.empty()) {
+            const SpriteFrame& f = l.sheet->frames.front();
+            src = {f.x, f.y, f.w, f.h};
+        } else {
+            SDL_QueryTexture(img, nullptr, nullptr, &src.w, &src.h);
+        }
+        const int w = src.w, h = src.h;
+        if (w <= 0 || h <= 0) continue;
+
+        // Horizontal (FUN_006102d0): x = tick*AutoScrollH - camX*ScrollRatio, wrapped into (-w, 0], tiled right.
+        double x = t * l.autoX - camX * l.ratioX;
+        x = std::fmod(x, static_cast<double>(w));
+        if (x > 0) x -= w;
+
+        // Vertical. LH-256 is the lowest camera Y in the original.
+        double y;
+        if (l.fixedTo == TopAndBottom) {
+            // Image top at the screen top with the camera at the level top, bottom at the bottom with the camera
+            // at the level bottom. The extra -16 is skipped when a config flag is 1 (flag not identified).
+            if (LH <= 256) y = LH - h - 16;
+            else y = (H - h - 16) + (1.0 - camY / (LH - 256)) * std::max(0, h - H);
+        } else {
+            y = (1.0 - l.ratioY) * (camY - (LH - 256)) + (LH - h - camY);
+            if (l.fixedTo == BottomRepeat) y += t * l.autoY;
+        }
+
+        auto row = [&](double yy) {
+            for (double xx = x; xx < W; xx += w) {
+                SDL_Rect dst{static_cast<int>(std::floor(xx)), static_cast<int>(std::floor(yy)), w, h};
+                SDL_RenderCopy(r, img, &src, &dst);
+            }
+        };
+        if (l.fixedTo == BottomRepeat) {  // the only mode that tiles vertically
+            while (y + h < H) y += h;
+            for (double yy = y; yy + h >= 0; yy -= h) row(yy);
+        } else {
+            row(y);
+        }
+    }
+}
+
+void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const {
+    if (!decoSheet_ || decorations_.empty()) return;
+    SDL_Texture* img = tex.get(decoSheet_->image);
+    if (!img) return;
+    const int W = Window::kVirtualWidth, H = Window::kVirtualHeight;
+    for (const Decoration& d : decorations_) {
+        const SpriteAnimation* a = decoSheet_->animation(d.anim);
+        if (!a || a->frames.empty()) continue;
+        // Animated ones (Lava, Water, Poison) step every Delay frames; 8 when unspecified (placed by eye).
+        const int delay = a->delay > 0 ? a->delay : 8;
+        const int fi = a->frames[static_cast<size_t>(tick / delay) % a->frames.size()];
+        if (fi < 0 || fi >= static_cast<int>(decoSheet_->frames.size())) continue;
+        const SpriteFrame& f = decoSheet_->frames[fi];
+        SDL_Rect dst{static_cast<int>(std::lround(d.x - f.ox)) - camX, static_cast<int>(std::lround(d.y - f.oy)) - camY, f.w, f.h};
+        if (dst.x > W || dst.x + dst.w < 0 || dst.y > H || dst.y + dst.h < 0) continue;
+        SDL_Rect src{f.x, f.y, f.w, f.h};
+        SDL_RenderCopy(r, img, &src, &dst);
+    }
+}
+
+}  // namespace mvr

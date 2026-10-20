@@ -10,6 +10,7 @@
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
 #include "game/player/Player.h"
+#include "game/render/Backdrop.h"
 #include "game/ui/Hud.h"
 
 struct SDL_Renderer;
@@ -65,6 +66,7 @@ private:
     std::vector<uint16_t> display_;  // level_.tiles with ground shapes applied
     std::vector<uint16_t> pristineTiles_;  // tiles as loaded, restored on respawn
     ResolvedTheme theme_;
+    Backdrop backdrop_;  // parallax layers + ground decorations
     std::string error_;
 
     // camera

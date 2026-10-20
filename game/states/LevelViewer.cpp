@@ -97,6 +97,12 @@ void LevelViewer::openLevel(size_t index) {
     textures_->setSearchPaths(spriteDirs_);
     objectSheets_.clear();
     loadPlayerSprites();
+    backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
+                   [this](int tx, int ty) {
+                       if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return -1;
+                       return static_cast<int>(level_.tiles[static_cast<size_t>(ty) * level_.widthTiles + tx]);
+                   },
+                   [this](const std::string& name) { return objectSheet(name); });
 
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
     if (stageGravity_ <= 0) stageGravity_ = 0.33f;
@@ -650,6 +656,10 @@ void LevelViewer::loadPlayerSprites() {
     marioFire_ = load("MarioFire");
 }
 
+// The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
+// level's last 16-pixel row stays below the screen. Status: inferred from the layer formulas.
+static constexpr int kCameraBottomMargin = 256;
+
 std::string LevelViewer::worldName() const {
     return levelFiles_.empty() ? std::string() : fs::path(levelFiles_[current_]).stem().string();
 }
@@ -674,7 +684,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
 
 void LevelViewer::followCamera() {
     const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
-    const double maxY = std::max(0, level_.heightTiles * T - Window::kVirtualHeight);
+    const double maxY = std::max(0, level_.heightTiles * T - kCameraBottomMargin);
     camX_ = std::clamp(static_cast<double>(player_.x()) - Window::kVirtualWidth / 2.0, 0.0, maxX);
     // Keep Mario in the lower part of the screen, like the original's single-row levels.
     camY_ = std::clamp(static_cast<double>(player_.y()) - Window::kVirtualHeight * 0.65, 0.0, maxY);
@@ -824,7 +834,7 @@ void LevelViewer::tick() {
         camX_ += scrollX_ * (fast ? 12.0 : 4.0);
         camY_ += scrollY_ * (fast ? 12.0 : 4.0);
         const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
-        const double maxY = std::max(0, level_.heightTiles * T - Window::kVirtualHeight);
+        const double maxY = std::max(0, level_.heightTiles * T - kCameraBottomMargin);
         camX_ = std::clamp(camX_, 0.0, maxX);
         camY_ = std::clamp(camY_, 0.0, maxY);
     }
@@ -869,6 +879,9 @@ void LevelViewer::render(double alpha) {
 
     const int cx = static_cast<int>(prevCamX_ + (camX_ - prevCamX_) * alpha);
     const int cy = static_cast<int>(prevCamY_ + (camY_ - prevCamY_) * alpha);
+
+    backdrop_.drawLayers(renderer_, *textures_, cx, cy, tick_);
+    backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
 
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     if (SDL_Texture* sheet = textures_->get(theme_.tileImage)) {

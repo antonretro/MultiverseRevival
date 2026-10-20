@@ -26,3 +26,15 @@ Source: decrypted `Resources/GameThemes/<Style>/ThemeSettings.json` (v5.22-era p
 
 - Done: per-style tiles, theme colours, `ControllableObjectBigHeight`.
 - Todo: `PhysicsMode` SMB3/SMW movement (separate code paths in the original), power-up/character restrictions, version-1 enemy frames.
+
+## Backgrounds (BgLayer / BgObjectSet), from Demo 2.1
+
+- Theme entry: `Layers` (comma list of BgLayerDefinition names, drawn back to front) and `Background` (a BgObjectSetDefinition).
+  Levels cannot override either. Code: `game/render/Backdrop.cpp`.
+- Layer image `Layer<Name>` (FUN_0060ff50). x = tick*AutoScrollH - camX*ScrollRatio, wrapped and tiled sideways (FUN_006102d0).
+  FixedTo (enum strings in the exe): 0 "Top & Bottom", 1 "Bottom", 2 "Bottom + Repeat" (only one that tiles vertically and uses AutoScrollV).
+  Bottom: y = (1-ScrollRatioY)*(camY-(LH-256)) + (LH-h-camY). Confirmed.
+- The lowest camera Y is LH-256, so the level's last row stays below the 240-pixel screen. Applied to the rebuild's camera (inferred).
+- Decorations: pattern `Name:XxY` in tiles, repeated every 48 tiles. Placement 1 (Ground) uses row LH/16-3 and needs ground tile 121 under
+  every column of the object's Width. HideIfBgLayerExist hides it when the theme has layers. Confirmed (FUN_00614eb0).
+- Not done: decoration colour tint for dark environments, the "Top & Bottom" config flag, 2019 FarBackground<Name> images (tried by name; inferred).

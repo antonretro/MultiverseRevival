@@ -68,6 +68,7 @@ add_library(mvr_game STATIC
     game/objects/ObjectSprites.cpp
     game/physics/TileCollision.cpp
     game/player/Player.cpp
+    game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
     game/states/MenuScreens.cpp
     game/ui/Hud.cpp

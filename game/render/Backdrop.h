@@ -13,25 +13,33 @@ class TextureCache;
 struct SpriteSheet;
 struct ResolvedTheme;
 
-// A level's background: parallax layers (BgLayerDefinition, images Layer<Name>.png) and ground decorations
-// (BgObjectSetDefinition patterns, frames from Background.sprite), both from the style's GameThemeDefinitions.
+// A level's background, from the style's GameThemeDefinitions (v8.3; addresses are Demo 2.1):
+//  - parallax layers: the theme's "Layers" list of BgLayerDefinition names, image Layer<Name> (FUN_0060ff50),
+//    drawn back to front in list order (FUN_00583ba0) by FUN_006102d0;
+//  - ground decorations: the theme's "Background" BgObjectSetDefinition, frames from Background.sprite,
+//    placed by FUN_00614eb0 and drawn after the layers.
+// Neither can be changed per level (only "Theme"/"ThemeSet" are read from levels).
 class Backdrop {
 public:
     using SheetFn = std::function<const SpriteSheet*(const std::string& name)>;
-    using SolidFn = std::function<bool(int tx, int ty)>;
+    using TileFn = std::function<int(int tx, int ty)>;  // logical tile id as stored in the level
 
-    // defs = ThemeSettings::definitions(); level size in tiles; solid(tx, ty) = tile blocks (for ground height).
     void load(const nlohmann::json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
-              const SolidFn& solid, const SheetFn& sheet);
+              const TileFn& tileAt, const SheetFn& sheet);
     void drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
-    void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY) const;
+    void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
 
+    // FixedTo enum strings from the exe (PTR_00c9ce54).
+    enum FixedTo { TopAndBottom = 0, Bottom = 1, BottomRepeat = 2 };
     struct Layer {
         std::string name;
-        float ratioX = 0.33f, ratioY = 0.33f, autoX = 0, autoY = 0;
-        int fixedTo = 0;  // 0 none, 1 bottom, 2 top (inferred from which layers use which)
+        const SpriteSheet* sheet = nullptr;  // Layer<Name>.sprite (null: whole image <imageName>.png)
+        std::string imageName;
+        float ratioX = 0.33f, ratioY = 0.33f;
+        float autoX = 0, autoY = 0;  // pixels per frame
+        int fixedTo = Bottom;
     };
-    struct Decoration { int frame; int x, y; };  // pixels: frame's offset point (bottom-centre)
+    struct Decoration { std::string anim; int x, y; };  // x = centre, y = bottom (pixels)
     const std::vector<Layer>& layers() const { return layers_; }
     const std::vector<Decoration>& decorations() const { return decorations_; }
 
@@ -39,7 +47,6 @@ private:
     std::vector<Layer> layers_;
     std::vector<Decoration> decorations_;
     const SpriteSheet* decoSheet_ = nullptr;
-    SheetFn sheet_;
     int levelW_ = 0, levelH_ = 0;  // pixels
 };
 
