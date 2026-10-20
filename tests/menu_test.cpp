@@ -1,6 +1,10 @@
-// Menu flow checks for the title, pause, options, stage intro and result screens (no window).
+// Menu flow checks for the title, stage select, pause, confirm, options, controls, credits,
+// stage intro and result screens, plus the settings file (no window).
 // Run: build/mvr_menu_tests   (exit code 0 = all passed)
+#define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here
+#include <SDL.h>
 #include <cstdio>
+#include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 
 using namespace mvr;
@@ -19,44 +23,73 @@ static UiInput press(bool UiInput::*key) {
 }
 static const UiInput kIdle{};
 
-int main() {
+int main(int, char**) {
     {
         TitleScreen t;
-        CHECK(t.menu().focus() == TitleScreen::kPlay, "Title starts on Play");
-        CHECK(t.update(press(&UiInput::down)) == TitleScreen::Action::None, "Moving is not an action");
-        CHECK(t.menu().focus() == TitleScreen::kOptions, "Down skips the disabled Editor");
+        CHECK(t.pressStart(), "Title opens on PRESS ANY KEY TO START");
+        CHECK(t.update(press(&UiInput::down)) == TitleScreen::Action::None && t.pressStart(),
+              "Only an any-key press (or confirm) leaves the press-start page");
+        t.update(press(&UiInput::any));
+        CHECK(!t.pressStart() && t.sound() == MenuSound::Confirm, "Any key opens the menu with MenuTak");
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Menu starts on NEW GAME");
+        t.update(press(&UiInput::down));
+        CHECK(t.menu().focus() == TitleScreen::kStageSelect, "Down skips the disabled CONTINUE");
         CHECK(t.sound() == MenuSound::Move, "Moving cues MenuTok");
-        CHECK(t.update(kIdle) == TitleScreen::Action::None && t.sound().empty(), "Idle frame: no action, no sound");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "Confirm on Options opens Options");
-        CHECK(t.sound() == MenuSound::Confirm, "Confirm cues MenuTak");
-        t.update(press(&UiInput::up));
-        CHECK(t.menu().focus() == TitleScreen::kPlay, "Up from Options skips Editor back to Play");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Play, "Confirm on Play starts the game");
-        t.update(press(&UiInput::up));
-        CHECK(t.menu().focus() == TitleScreen::kQuit, "Up from the top wraps to Quit");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StageSelect, "STAGE SELECT opens");
         t.update(press(&UiInput::down));
-        CHECK(t.update(press(&UiInput::cancel)) == TitleScreen::Action::None, "Back on the title does not quit");
-        CHECK(t.menu().focus() == TitleScreen::kQuit && t.sound() == MenuSound::Move, "Back jumps to Quit");
-        CHECK(t.update(press(&UiInput::cancel)) == TitleScreen::Action::None && t.sound().empty(),
-              "A second Back stays on Quit");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Confirm on Quit quits");
-        t.setEditorEnabled(true);
-        t.menu().setFocus(TitleScreen::kPlay);
+        CHECK(t.menu().focus() == TitleScreen::kEditor, "Down skips the Stage Pack / Challenge stubs");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Editor, "Editor opens");
         t.update(press(&UiInput::down));
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Editor, "Enabled Editor can be chosen");
+        CHECK(t.menu().focus() == TitleScreen::kOptions, "Down from Editor reaches OPTIONS");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "OPTIONS opens");
+        t.update(press(&UiInput::down));
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Credits, "See credits opens");
+        t.update(press(&UiInput::down));
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Close game quits");
+        t.update(press(&UiInput::down));
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Down from the bottom wraps to NEW GAME");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::NewGame, "NEW GAME starts a game");
+        t.update(press(&UiInput::cancel));
+        CHECK(t.pressStart(), "Back returns to the press-start page");
+        t.showMenu();
+        CHECK(!t.pressStart(), "showMenu() skips the press-start page");
+        t.setEnabled(TitleScreen::kEditor, true);
+        t.menu().setFocus(TitleScreen::kEditor);
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Editor, "An enabled Editor can be chosen");
+    }
+    {
+        StageSelectScreen s;
+        std::vector<std::string> levels;
+        for (int i = 0; i < 40; ++i) levels.push_back("level " + std::to_string(i));
+        s.open(levels, 5);
+        CHECK(s.selected() == 5, "Stage select opens on the current level");
+        s.update(press(&UiInput::right));
+        CHECK(s.selected() == 19, "Right jumps a page (14 rows)");
+        s.update(press(&UiInput::right));
+        s.update(press(&UiInput::right));
+        CHECK(s.selected() == 39, "Page jumps stop at the last level");
+        s.update(press(&UiInput::down));
+        CHECK(s.selected() == 0, "Down from the last level wraps to the first");
+        CHECK(s.update(press(&UiInput::confirm)) == StageSelectScreen::Action::Play, "Confirm plays the level");
+        CHECK(s.update(press(&UiInput::cancel)) == StageSelectScreen::Action::Back, "Back leaves");
     }
     {
         PauseMenu p;
         p.open();
         CHECK(p.sound() == MenuSound::Pause, "Opening the pause cues the Pause sound");
-        CHECK(p.menu().focus() == PauseMenu::kContinue, "Pause starts on Continue");
         CHECK(p.update(press(&UiInput::cancel)) == PauseMenu::Action::Continue, "Back resumes (Esc in the original)");
         p.open();
         p.update(press(&UiInput::down));
-        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Retry, "Second item is Retry");
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Restart, "Second item is Restart Stage");
+        p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GiveUp, "Third item is Give up 1 life");
+        p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::SoundSettings, "Fourth item is Sound settings");
+        p.resume();
+        CHECK(p.menu().focus() == PauseMenu::kSoundSettings, "resume() keeps the focus");
         p.open();
         p.update(press(&UiInput::up));
-        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::ExitLevel, "Up from Continue wraps to Exit level");
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
         p.open();
         int prev = p.dimLevel(), frames = 0;
         bool monotonic = true;
@@ -66,26 +99,85 @@ int main() {
             prev = p.dimLevel();
             ++frames;
         }
-        CHECK(monotonic && p.dimLevel() == PauseMenu::kDimTarget, "Dim eases up to its target without overshoot");
-        CHECK(frames <= 12, "Dim fade is short (under 12 frames)");
+        CHECK(monotonic && p.dimLevel() == PauseMenu::kDimTarget && frames <= 12, "Dim eases up to its target quickly");
+    }
+    {
+        ConfirmDialog c;
+        c.open("ARE YOU SURE TO RESTART ?!?");
+        CHECK(c.update(press(&UiInput::confirm)) == ConfirmDialog::Action::No, "Default answer is the safe No");
+        c.open("ARE YOU SURE TO RESTART ?!?");
+        c.update(press(&UiInput::right));
+        CHECK(c.update(press(&UiInput::confirm)) == ConfirmDialog::Action::Yes, "Right then confirm answers Yes");
+        c.open("?");
+        CHECK(c.update(press(&UiInput::cancel)) == ConfirmDialog::Action::No, "Back answers No");
     }
     {
         OptionsScreen o;
         o.open();
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "Music at 100 cannot go higher");
-        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.musicVolume == 90,
-              "Left lowers music by 10");
-        CHECK(o.sound() == MenuSound::Move, "Changing a value cues MenuTok");
-        for (int i = 0; i < 20; ++i) o.update(press(&UiInput::left));
-        CHECK(o.musicVolume == 0, "Music clamps at 0");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "BGM at 100 cannot go higher");
+        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.volumeBGM == 90,
+              "Left lowers BGM by 10");
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::left));
-        CHECK(o.soundVolume == 90 && o.musicVolume == 0, "Left on Sound changes only sound");
+        CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on S.E changes only S.E");
         o.update(press(&UiInput::down));
-        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::None, "Left on Back does nothing");
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Confirm on Back leaves");
-        o.open();
-        CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::Back, "Cancel leaves Options");
+        for (int i = 0; i < 10; ++i) o.update(press(&UiInput::right));
+        CHECK(o.config.zoom == GameConfig::kMaxZoom, "Window size stops at the maximum");
+        o.update(press(&UiInput::down));
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.fullscreen,
+              "Confirm toggles full screen");
+        o.update(press(&UiInput::down));
+        o.update(press(&UiInput::right));
+        CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
+        o.update(press(&UiInput::down));
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
+        o.update(press(&UiInput::down));
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back leaves");
+        CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::Back, "Cancel leaves too");
+    }
+    {
+        ControlsScreen c;
+        c.open();
+        CHECK(!c.waiting(), "Controls start idle");
+        c.update(press(&UiInput::down));
+        c.update(press(&UiInput::down));
+        c.update(press(&UiInput::down));
+        c.update(press(&UiInput::down));  // Jump
+        c.update(press(&UiInput::confirm));
+        CHECK(c.waiting(), "Confirm on an action waits for a key");
+        CHECK(c.capture(SDLK_ESCAPE) == ControlsScreen::Action::None && !c.waiting() &&
+                  c.config.keys[GameConfig::kJump] == SDLK_z,
+              "Esc cancels the wait and keeps the old key");
+        c.update(press(&UiInput::confirm));
+        CHECK(c.capture(SDLK_x) == ControlsScreen::Action::Changed && c.config.keys[GameConfig::kJump] == SDLK_x &&
+                  c.config.keys[GameConfig::kRun] == SDLK_z,
+              "Binding Run's key to Jump swaps the two");
+        for (int i = 0; i < 3; ++i) c.update(press(&UiInput::down));  // Reset to defaults
+        CHECK(c.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed &&
+                  c.config.keys == GameConfig::defaultKeys(),
+              "Reset to defaults restores every key");
+        CHECK(c.update(press(&UiInput::cancel)) == ControlsScreen::Action::Back, "Back leaves");
+    }
+    {
+        GameConfig a;
+        a.volumeBGM = 30; a.volumeSE = 70; a.zoom = 2; a.fullscreen = true; a.skipStageIntro = true;
+        a.bind(GameConfig::kJump, SDLK_c);
+        GameConfig b;
+        CHECK(b.fromJson(a.toJson()) && b.toJson() == a.toJson(), "Settings survive a save / load round trip");
+        CHECK(b.keys[GameConfig::kJump] == SDLK_c, "Key bindings are saved by name");
+        GameConfig c;
+        CHECK(c.fromJson(R"({"VolumeBGM": 400, "ZoomFactor": 0, "InputKeyCode": {"Jump": "NoSuchKey"}})") &&
+                  c.volumeBGM == 100 && c.zoom == 1 && c.keys[GameConfig::kJump] == SDLK_z,
+              "Out-of-range and unknown values are clamped or ignored");
+        CHECK(!c.fromJson("not json"), "Bad JSON is rejected");
+    }
+    {
+        CreditsScreen c;
+        c.open();
+        CHECK(c.list().first() == 0, "Credits open at the top");
+        c.update(press(&UiInput::down));
+        CHECK(c.list().first() == 1, "Down scrolls the credits");
+        CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
     }
     {
         StageIntroCard c;
@@ -93,7 +185,6 @@ int main() {
         int frames = 0;
         while (c.update(press(&UiInput::confirm)) == StageIntroCard::Action::None && frames < 1000) ++frames;
         CHECK(frames + 1 == StageIntroCard::kHoldFrames, "Intro card holds 150 frames and ignores confirm");
-        CHECK(c.update(kIdle) == StageIntroCard::Action::Done, "Intro stays Done");
     }
     {
         ResultBanner b;

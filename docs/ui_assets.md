@@ -204,14 +204,14 @@ empty.
 ```cpp
 TitleScreen title;      title.load(spriteDir);         // logo from Etc.sprite
 switch (title.update(in)) {
-case TitleScreen::Action::Play: startGame(); break;    // also Editor, Options, Quit
+case TitleScreen::Action::NewGame: startGame(); break; // also StageSelect, Options, Credits, Quit
 default: break;
 }
 if (!title.sound().empty()) playSound(title.sound());
 drawLevelBehind(); title.draw(renderer, skin);
 
 PauseMenu pause;        pause.open();                  // cues "Pause"; pause the music too
-// update() -> Continue (also on Back), Retry, ExitLevel
+// update() -> Continue (also on Back), Restart, GiveUp, SoundSettings, GoToTitle
 StageIntroCard intro;   intro.load(spriteDir); intro.open("1-1", lives);   // Done after 150 frames
 ResultBanner banner;    banner.open(ResultBanner::Kind::TimeUp);           // Done after 180 / 360 frames or on confirm
 banner.draw(renderer, skin, hud);
@@ -256,9 +256,14 @@ switches state.
 | Menu | `.ui` "Title Menu"; ids seen in `vfunction4` @ 0x004E4A80: 0x4C6 → Credits, 0x4C8 → `PostQuitMessage` (Quit), 2 → circle transition, 0x74/0x75/0x13 paths → StageIntro, 0xE → WorldStage | ids confirmed, labels unknown |
 | Classic / modern | the stage pack's style string is compared with "Classic" and stored in Game+0x60 (`FUN_004E4550`); 2 = single-stage mode (`FUN_004E46F0`) | inferred (the compare's sense not checked) |
 
-Remake: Play, Editor (disabled until the editor exists), Options, Quit. The labels, the 96 px
-buttons from y = 124 and the rounded backdrop (UIPanel colour) are **placed by eye**. Back
-jumps the focus to Quit, which is ours too.
+Remake: "PRESS ANY KEY TO START" (slow blink, 40 frames on and 20 off), then a compact text list
+with NEW GAME, CONTINUE*, STAGE SELECT, Stage Pack*, Challenge*, Editor*, OPTIONS, See credits and
+Close game (* = disabled stub).
+- **Labels:** Demo 2.1 strings (**confirmed** as text; "Editor" is ours). See "Demo 2.1 menu
+  strings" below.
+- **Order:** follows the string pool (**inferred**).
+- **Placed by eye:** the list look (10 px rows from y = 120 on a rounded UIPanel-colour box), the
+  blink, and Back going to the press-start page.
 
 ### Pause (GameStatePause, state 0x16)
 
@@ -283,15 +288,72 @@ jumps the focus to Quit, which is ours too.
 - **Other drawing.** The 2019 pause also draws ability-flag icons ("It's classic SMB1 mode!"
   at y = 44 when there are none) and world records. These are not reproduced.
 
-Remake: a Brown window with a "PAUSE" plate holding Continue, Retry and Exit level. Back
-resumes. Both are placed by eye on top of the confirmed behaviour.
+Remake: a Brown window with a "PAUSE" plate.
+- **Items** (Demo 2.1 strings): Continue, Restart Stage, Give up 1 life, Sound settings,
+  Go to Title.
+- **Hint line:** "- You'll lose all progress" under Restart Stage and
+  "- Continue from CheckPoint" under Give up 1 life.
+- **Restart Stage** asks "ARE YOU SURE TO RESTART ?!?" with "No, It's mistake!" (default) and
+  "Yes, Please!".
+- **Give up 1 life** kills the player, which leads to the stage intro or GAME OVER.
+- **Sound settings** opens Options.
+- **Back** resumes.
+- **Status:** the strings are confirmed. Their grouping and the window look are inferred / placed
+  by eye on top of the confirmed behaviour.
 
-### Options
+### Options and controls
 
-There is no options state in the 2019 build. The volume controls live in the pause `.ui`
-(ids 3 / 4 above). The remake's options stub has Music and Sound (0..100, ±10 with left/right,
-MenuTok on change) and Back. The range is **confirmed**. The step, the layout and the "< 70 >"
-look are **placed by eye**.
+There is no options state in the 2019 build: the volume controls live in the pause `.ui` (ids 3 / 4
+above). Demo 2.1 has strings for a sound page ("Sound settings", "BGM: ", "S.E: ", "Change volume
+of BGM", "Change volume of Sound-effect", "Press Up/Down to change volume") and a rebindable input
+config (`InputConfig` / `JoypadConfig`; fields `InputKeyCode`, `Joypad.ButtonMap`, `Joypad.UseAxis`, …).
+No screen layout was traced for either.
+
+Remake **Options** rows:
+
+| Row | Behaviour |
+|---|---|
+| BGM | 0..100, ±10 with left/right |
+| S.E | 0..100, ±10 with left/right |
+| Window size | 1x..5x of 416x240 |
+| Full screen | borderless desktop |
+| Skip stage intro | Demo 2.1 field `SkipStageIntro` |
+| Controls | opens the key screen |
+| Back | leaves |
+
+Remake **Controls**: Left / Right / Up / Down / Jump / Run / Pause, each showing its key.
+- **Rebinding:** confirm on a row, then press the new key. Esc cancels. Taking another action's
+  key swaps the two keys.
+- **Reset to defaults** restores every key.
+- **Back** leaves.
+
+**Status:** the labels quoted above and the 0..100 range are confirmed; the rest (step, rows,
+layout, swap rule) is placed by eye. The volumes are stored but nothing plays sound yet.
+
+**Settings file:** `config.json` next to the exe (`game/states/GameConfig`).
+- **Field names** are Demo 2.1's Config.json names (confirmed as strings):
+  `VolumeBGM`, `VolumeSE`, `ZoomFactor`, `BorderlessWindow`, `SkipStageIntro` and
+  `InputKeyCode` (keys saved by SDL key name).
+- **Value formats** are ours.
+- **Bad values:** out-of-range values are clamped, and unknown key names are ignored.
+
+### Stage select, credits
+
+- **STAGE SELECT.** Demo 2.1 has "STAGE SELECT" and "%d-%d" (world-level).
+  - The remake lists every level from the loaded data folders as "N. folder/file", 14 rows per
+    page, with a UIList-style scrollbar.
+  - Up/down wrap, left/right jump a page, confirm starts a new game on that level.
+  - **Status:** the title string is confirmed; the list is ours.
+- **See credits.** Demo 2.1's `CreditsMenu` strings: "Mario Multiverse DEMO", "* Project Name *",
+  "Super fanmade Mario Bros.", "* Code Name *", "MarioV3", "since 2016.06.17", "Engine & Game",
+  "Presented by neoarc", "Supporters", "DEMO2 Testers", "Inspired By", "Original Game By",
+  "Nintendo", the supporter / tester names, "Someone who made 5.22/7.8 patcher", and the "Every
+  current and past beta tester…" lines.
+  - The names are verbatim (confirmed).
+  - Which name sits under which heading follows their order in the string pool (inferred). The
+    in-game layout and scroll speed are not traced.
+  - The remake shows them in a scrollable window and adds a short "Multiverse Revival" section
+    (ours).
 
 ### Stage intro (GameStateStageIntro, state 0x13)
 
@@ -324,6 +386,63 @@ All **confirmed**. The remake draws both with `Hud::drawBanner` (frames 30 / 29)
 at y = 120. Using the banner for GAME OVER is a Demo 2.1 choice: the frame exists in its Hud
 sheet, while the 2019 build uses text. The 0x90000000 shadow is not drawn yet, because
 `Hud::drawBanner` has no shadow option.
+
+### Death, TIME UP and GAME OVER flow (remake)
+
+The level reports one event after the death animation, or right away on a fall into a pit
+(`LevelViewer::takeEvent`). The level then stays frozen until the menus continue.
+
+| Event | What follows | Original state |
+|---|---|---|
+| Died | stage intro card with the new lives count, then the level from its checkpoint | GameStateDie → StageIntro |
+| TimeUp | black screen with TIME UP for 180 frames; then GAME OVER if lives < 0, else the intro card | GameStateTimeUp |
+| GameOver (lives < 0) | GAME OVER for 360 frames, then the title's press-start page with fresh lives | GameStateGameOver → Title |
+
+The order of these states is confirmed from the 2019 code. The lives rules are **inferred**:
+start with 3, and GAME OVER below 0 (SMB1-style).
+
+### Screen inventory (both originals) and remake status
+
+The 2019 list comes from the `GameState*` classes. The Demo 2.1 list comes from its RTTI and state
+name strings (`Logo`, `Credits`, `Profile`, `WorldStage`, `ChallengeMode`, …).
+
+| Screen | 2019 | Demo 2.1 | Remake |
+|---|---|---|---|
+| Logo / disclaimer | GameStateLogo | GameStateLogo ("DISCLAIMER" text) | not yet (documented above) |
+| Title + main menu | GameStateTitle | GameStateTitle | **built** (press start + list) |
+| Stage / world select | GameStateWorldStage (online list), WorldStageDirectPlay | GameStateWorldStageDemo ("STAGE SELECT", filters) | **built** (local list); filters not yet |
+| Stage pack select | — | "Select Stage Pack" | stub (disabled) |
+| Challenge mode | — | ChallengeMode / ChallengeSummary | stub (disabled) |
+| Profile / continue | GameStateProfile, RegisterUser | "CONTINUE (%s)", Profile%d | stub (disabled; needs saves / online port) |
+| Avatar painter | GameStateAvatarPaint | AvatarPaint (name only) | later (online port) |
+| Options / sound / controls | in the pause `.ui` | "OPTIONS", "Sound settings", InputConfig / JoypadConfig | **built** (keyboard; no joypad yet) |
+| Credits | GameStateCredits | GameStateCredits ("See credits") | **built** |
+| Stage intro card | GameStateStageIntro | GameStateStageIntro | **built** (classic branch) |
+| Pause | GameStatePause | GameStatePause | **built** |
+| Restart confirm | — | "ARE YOU SURE TO RESTART ?!?" | **built** |
+| Die / TIME UP / GAME OVER | GameStateDie, TimeUp, GameOver | same + GameStateLoseHP | **built** (LoseHP: no HP system yet) |
+| Stage clear | GameStateSingleStageClear (+GameOver) | same ("STAGE CLEAR!", "CLEAR TIME", "BEST SCORE", "Retry", "Back to the title") | not yet (single-stage mode) |
+| Ending / princess | GameStateRescuePrincess | same ("THANK YOU {NAME}!") | not yet (gameplay) |
+| Message block / NPC talk / speech | GameStateMessageBlock, NpcTalk | + GameStateSpeech, SelfSpeech ("Press %s to skip message.") | not yet (gameplay) |
+| Mini game | — | GameStateMiniGame (MiniGame.sprite) | not yet |
+| System alert / error | GameStateSystemAlert, ErrorMessage | same | not yet (only needed with online) |
+| Showcase, AppUpdate, UIDesign, Test, Preview, DesignPlay | yes | most | not planned (dev / online tools) |
+
+### Demo 2.1 menu strings
+
+These are UTF-16 strings in Demo 2.1's `Mario.exe`, in pool order:
+- **Title:** "PRESS ANY KEY TO START", "Toggle alternative BGM mode" ("* Currently original
+  mode" / "* Currently alternative mode"), "Close game", "See credits", "NEW GAME",
+  "CONTINUE (%s)", "Stage Pack", "Challenge", "Select Stage Pack", "STAGE SELECT", "%d-%d".
+- **Pause:** "Skip this level" (needs 15 neoCoins), "Sound settings", "Continue", "Go to Title",
+  "Give up 1 life" ("- Continue from CheckPoint"), "Give up" ("- Your challenge will end with
+  failure"), "Restart Stage" ("- You'll lose all progress"), "BGM: ", "S.E: ",
+  "Advanced Settings", "Show inputs", "Show realtime timer".
+- **Confirm:** "ARE YOU SURE TO RESTART ?!?" with "No, It's mistake!" / "Yes, Please!".
+  "Are you okay?" and "Warning!" are also in the pool.
+
+Not used yet: alternative BGM toggle (no audio), Skip this level (neoCoins), Advanced Settings /
+Show inputs / realtime timer.
 
 ### Logo (GameStateLogo, state 7), for later
 

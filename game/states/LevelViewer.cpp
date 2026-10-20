@@ -161,6 +161,8 @@ void LevelViewer::respawn() {
     invincibleTicks_ = 0;
     spawnEnemies();
     dyingTicks_ = 0;
+    deathReported_ = false;
+    event_ = Event::None;
     if (!keepPower_) {
         player_.setBig(false);
         fire_ = false;
@@ -376,9 +378,41 @@ void LevelViewer::hurtPlayer() {
     loseLife();
 }
 
-// Lives: start with 3 (temporary); at 0 the counter restarts until a game-over screen exists. Status: inferred.
-void LevelViewer::loseLife() {
-    if (--lives_ < 0) { lives_ = 3; coins_ = 0; score_ = 0; }
+// Lives: start with 3 (temporary). Below 0 it is GAME OVER (reported by reportDeath). Status: inferred.
+void LevelViewer::loseLife() { --lives_; }
+
+// Order follows the original states: time ran out -> GameStateTimeUp (which then goes to StageIntro
+// or GameOver); no lives left -> GameStateGameOver; otherwise GameStateDie -> StageIntro.
+void LevelViewer::reportDeath() {
+    event_ = timeLeft_ <= 0 ? Event::TimeUp : lives_ < 0 ? Event::GameOver : Event::Died;
+    deathReported_ = true;
+}
+
+void LevelViewer::continueAfterDeath() {
+    deathReported_ = false;
+    event_ = Event::None;
+    respawn();
+}
+
+void LevelViewer::newGame() {
+    lives_ = 3;
+    coins_ = 0;
+    score_ = 0;
+}
+
+void LevelViewer::giveUpLife() {
+    if (dyingTicks_ > 0 || deathReported_ || !playing_) return;
+    invincibleTicks_ = 0;
+    player_.setBig(false);
+    fire_ = false;
+    hurtPlayer();
+}
+
+std::string LevelViewer::levelLabel(size_t index) const {
+    if (index >= levelFiles_.size()) return {};
+    const fs::path p(levelFiles_[index]);
+    const std::string folder = p.parent_path().filename().string();
+    return (folder.empty() || folder == "Map" ? std::string() : folder + "/") + p.stem().string();
 }
 
 void LevelViewer::buildStructures() {
@@ -906,11 +940,12 @@ void LevelViewer::tick() {
     if (playing_) {
         prevPX_ = player_.x();
         prevPY_ = player_.y();
+        if (deathReported_) return;  // frozen until continueAfterDeath()
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
             ++dyingTicks_;
             if (dyingTicks_ > 30) { deathVy_ = std::min(deathVy_ + stageGravity_, 4.0f); player_.spawn(player_.x(), player_.y() + deathVy_); }
-            if (dyingTicks_ > 180) respawn();
+            if (dyingTicks_ > 180 && !deathReported_) reportDeath();
             return;
         }
         if (goal_ != Goal::None) {
@@ -949,7 +984,7 @@ void LevelViewer::tick() {
             goalTicks_ = 0;
             return;
         }
-        if (player_.y() > level_.heightTiles * T + 48) { loseLife(); respawn(); }  // fell into a pit
+        if (player_.y() > level_.heightTiles * T + 48) { loseLife(); reportDeath(); return; }  // fell into a pit
         animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)

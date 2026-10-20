@@ -38,6 +38,18 @@ public:
     size_t currentLevel() const { return current_; }
     int lives() const { return lives_; }
     std::string worldName() const;  // shown on the stage intro card and in the HUD
+    std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
+
+    // What happened to the player, reported once after the death animation (or a fall into a
+    // pit). The level then stays frozen until continueAfterDeath(). The menus decide what follows
+    // (original: Die -> StageIntro, TimeUp state, GameOver -> Title).
+    enum class Event { None, Died, TimeUp, GameOver };
+    Event takeEvent() { Event e = event_; event_ = Event::None; return e; }
+    void continueAfterDeath();
+    // Fresh lives / coins / score for NEW GAME and after GAME OVER.
+    void newGame();
+    // Pause menu "Give up 1 life": the player dies on the spot.
+    void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
     void setPlaying(bool on) { playing_ = on; }
     // --- Editing (game/editor/Editor) ---
@@ -135,6 +147,9 @@ private:
     void updateEnemies();
     void drawEnemies(int cx, int cy, bool behindScenery);
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
+    Event event_ = Event::None;
+    bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
+    void reportDeath();
     float deathVy_ = 0;
     int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes
     void hurtPlayer();

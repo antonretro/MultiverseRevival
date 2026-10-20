@@ -1,8 +1,10 @@
 #pragma once
 #include <string>
+#include <vector>
 #include "engine/assets/Sprite.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
+#include "game/states/GameConfig.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -11,12 +13,14 @@ namespace mvr {
 
 class Hud;
 
-// The game's menu screens: title + main menu, pause, options, stage intro card and the
-// GAME OVER / TIME UP banners. Each screen is a small state machine: feed it one UiInput per
-// 60 Hz frame with update(), act on the returned enum, and play sound() if it is not empty
-// (sound names are Resources/Sound/<name>.wav). draw() only draws; it never changes state.
+// The game's menu screens: title + main menu, stage select, pause, confirm pop-up, options,
+// controls, credits, stage intro card and the GAME OVER / TIME UP banners. Each screen is a
+// small state machine: feed it one UiInput per 60 Hz frame with update(), act on the returned
+// enum, and play sound() if it is not empty (Resources/Sound/<name>.wav). draw() only draws.
 // Nothing here knows about levels or players: the caller owns those and swaps screens.
-// Screen size is the original 416x240. Findings and status: docs/ui_assets.md "Menu screens".
+// Screen size is the original 416x240. Labels in quotes below are strings from Demo 2.1's
+// Mario.exe (confirmed as text; which screen and order they belong to is inferred from where
+// they sit in the string pool). Findings and status: docs/ui_assets.md "Menu screens".
 
 namespace MenuSound {
 constexpr const char* Move = "MenuTok";     // focus moved (UIContainer::vfunction19/20, confirmed)
@@ -35,26 +39,28 @@ protected:
     std::string sound_;
 };
 
-// Title screen + main menu.
+// Title screen: "PRESS ANY KEY TO START", then the main menu.
 // Original (2019 build): GameStateTitle draws the logo from the "Etc" sprite at x = W/2
 // (vfunction5 @ 0x004E5040) and the credit line in the fixed font at (16, H-20); the menu
 // itself is a .ui file ("Title Menu") that does not ship. Two logo layouts exist:
 //   Release builds (v0.1.0 .. v7.8): Etc frames 0, 1, 2 = "MARIO" / "Multiverse" / "Super
-//     Fanmade Mario Bros.", anchored top-centre, drawn at y = 24, 66, 99. Confirmed (the 2019
-//     code and the v5.22 sheet agree).
+//     Fanmade Mario Bros.", anchored top-centre, drawn at y = 24, 66, 99. Confirmed.
 //   Demo 2.1: Etc frame 0 is the whole "Mario Singleverse" logo (205x85, anchor bottom-centre);
 //     its position here is placed by eye.
-// Menu items and their position are
-// ours (placed by eye); the background is the caller's (the original runs a stage named
-// "Title" behind it and plays BGM "Title").
+// Menu labels are Demo 2.1's title strings: "PRESS ANY KEY TO START", "NEW GAME",
+// "CONTINUE (%s)", "STAGE SELECT", "Stage Pack", "Challenge", "OPTIONS", "See credits",
+// "Close game". "Editor" is ours. Order, list look and positions are placed by eye. CONTINUE
+// (profiles), Stage Pack and Challenge are stubs (disabled) until saves exist.
 class TitleScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Play, Editor, Options, Quit };
-    enum Item { kPlay, kEditor, kOptions, kQuit };
+    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit };
+    enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
 
     static constexpr int kLogoY[3] = {24, 66, 99};  // release layout, confirmed
     static constexpr int kLogoBottom = 104;  // Demo 2.1 single-frame logo; placed by eye
-    static constexpr int kMenuTop = 124;     // placed by eye
+    static constexpr int kMenuTop = 120;     // placed by eye
+    static constexpr int kRowPitch = 10;     // placed by eye
+    static constexpr int kPressStartY = 156; // placed by eye
 
     TitleScreen();
     ~TitleScreen();
@@ -68,7 +74,12 @@ public:
     // True when the loaded logo is the three-part release layout.
     bool releaseLogo() const;
 
-    void setEditorEnabled(bool on);
+    // Back to the "PRESS ANY KEY" page (game start, after a game over).
+    void reset();
+    // Back to the menu without the press-start page (returning from a sub-screen).
+    void showMenu();
+    bool pressStart() const { return pressStart_; }
+    void setEnabled(Item item, bool on);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
@@ -77,29 +88,90 @@ public:
 
 private:
     UiMenu menu_;
+    bool pressStart_ = true;
+    int blink_ = 0;
     SpriteSheet etc_;
     std::string logoPng_;
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     BitmapFont fixed_ = BitmapFont::fixedGrid();
 };
 
-// In-level pause pop-up: Continue / Retry / Exit level.
+// A scrolling list of text rows with one focused row: stage select, credits. Up/down move,
+// left/right jump a page. Status: the look (UIList box colour, 8 px scrollbar) follows the
+// confirmed UIList defaults; rows, pitch and the yellow focus are placed by eye.
+class ListView {
+public:
+    std::vector<std::string> rows;
+    std::vector<unsigned> colours;  // per row (0 = default white); optional
+    int visible = 12;
+    bool selectable = true;         // false: up/down scroll the view instead of moving a focus
+
+    int focus() const { return focus_; }
+    int first() const { return first_; }
+    void setFocus(int i);
+    // Returns true if the focus or the view moved.
+    bool update(const UiInput& in);
+    void draw(SDL_Renderer* r, const UiSkin& skin, UiRect area, int pitch = 11) const;
+
+private:
+    void clampView();
+    int focus_ = 0, first_ = 0;
+};
+
+// "STAGE SELECT": pick one level from the loaded data folders.
+// Original: Demo 2.1 title strings "STAGE SELECT" and "%d-%d" (world-level numbering). Labels here
+// are the caller's (level file names), so the "%d-%d" form is not used. Layout placed by eye.
+class StageSelectScreen : public MenuScreenBase {
+public:
+    enum class Action { None, Play, Back };
+
+    void open(std::vector<std::string> levels, int current);
+    Action update(const UiInput& in);
+    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    int selected() const { return list_.focus(); }
+
+private:
+    ListView list_;
+};
+
+// Yes / No pop-up. Default focus is the safe answer (No). Back = No.
+// Original: Demo 2.1 strings "ARE YOU SURE TO RESTART ?!?", "No, It's mistake!", "Yes, Please!".
+// The pop-up look (UIPopup dim 0x70000000) is confirmed; layout placed by eye.
+class ConfirmDialog : public MenuScreenBase {
+public:
+    enum class Action { None, Yes, No };
+
+    void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!");
+    Action update(const UiInput& in);
+    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+
+private:
+    std::string question_;
+    UiMenu menu_;
+};
+
+// In-level pause pop-up.
 // Original: GameStatePause (state 0x16). Opening plays "Pause" and pauses the music
 // (FUN_004CA870(1)); Esc resumes (vfunction4 @ 0x004DB190, key 0x1B -> pop state, music on).
-// Control actions: 0xC resume, 9 restart via StageIntro, 6 die (GameStateDie), 1 exit to Title.
+// Control actions: 0xC resume, 9 restart via StageIntro, 6 die (GameStateDie), 1 exit to Title,
+// 3 / 4 volumes. Labels and hints are Demo 2.1's pause strings: "Continue", "Restart Stage"
+// ("- You'll lose all progress"), "Give up 1 life" ("- Continue from CheckPoint"), "Sound
+// settings", "Go to Title". Order inferred from the string pool.
 // The dim fades in: v += max(1, (target - v) / 3) each frame, drawn as black with alpha 3*v
 // (vfunction5 @ 0x004DB730). The target is not traced; 0x30 here is placed by eye. The
 // original also slides two panels in from opposite edges; the remake does not.
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Retry, ExitLevel };
-    enum Item { kContinue, kRetry, kExitLevel };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kGoToTitle };
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
     PauseMenu();
     // Call when the pause opens: resets focus and the fade, cues "Pause".
     void open();
+    // Back from a sub-screen (sound settings, the restart question): keeps focus and dim.
+    void resume() { sound_.clear(); }
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
@@ -111,27 +183,70 @@ private:
     int dim_ = 0;
 };
 
-// Options stub: music and sound volume (0..100, step 10) and Back.
-// Original: the 2019 pause screen has two volume controls (vfunction4 cases 3 and 4) clamped to
-// 0..100, saved to the profile and applied as value / 100. Layout and step size are ours.
+// Options: "BGM: " / "S.E: " volumes (labels and hints "Change volume of BGM", "Change volume of
+// Sound-effect" are Demo 2.1 strings), window size, full screen, skip stage intro (Demo 2.1
+// config field "SkipStageIntro"), Controls, Back. Left/right change a value. Edits `config`
+// in place; the caller saves it and applies the window settings on Changed / Back.
 class OptionsScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Changed, Back };
-    enum Item { kMusic, kSound, kBack };
+    enum class Action { None, Changed, Controls, Back };
+    enum Item { kBGM, kSE, kZoom, kFullscreen, kSkipIntro, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 
     OptionsScreen();
     void open();
+    void resume() { sound_.clear(); }
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
-    int musicVolume = 100;
-    int soundVolume = 100;
+    GameConfig config;
+    const UiMenu& menu() const { return menu_; }
+    std::string valueText(int item) const;
+
+private:
+    UiMenu menu_;
+};
+
+// Controls: one row per action with its key; confirm on a row waits for the next key
+// (Esc cancels), "Reset to defaults", Back. Demo 2.1 has a rebindable config ("InputKeyCode",
+// "Joypad.ButtonMap", confirmed field names) but no traced screen: this layout is ours.
+class ControlsScreen : public MenuScreenBase {
+public:
+    enum class Action { None, Changed, Back };
+
+    ControlsScreen();
+    void open();
+    // True while waiting for a key: the caller passes the next key-down to capture() instead
+    // of filling UiInput.
+    bool waiting() const { return waiting_; }
+    Action capture(int keycode);  // SDL_Keycode; Escape cancels
+    Action update(const UiInput& in);
+    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+
+    GameConfig config;
     const UiMenu& menu() const { return menu_; }
 
 private:
     UiMenu menu_;
+    bool waiting_ = false;
+};
+
+// "See credits": a scrolling credits page in a window. Content from Demo 2.1's credit strings
+// (names confirmed; their grouping into sections is inferred from the string pool order), plus a
+// short section for this remake. Up/down scroll; confirm or back leaves.
+class CreditsScreen : public MenuScreenBase {
+public:
+    enum class Action { None, Back };
+
+    CreditsScreen();
+    void open();
+    Action update(const UiInput& in);
+    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    const ListView& list() const { return list_; }
+
+private:
+    ListView list_;
 };
 
 // Stage intro card: "WORLD <name>" and the character with "* <lives>" on black.
@@ -168,13 +283,14 @@ private:
     int frame_ = 0;
 };
 
-// GAME OVER / TIME UP banner over the frozen level.
-// Original: GameStateTimeUp (0x29) draws Hud frame 30 at (W/2, 120) with a 0x90000000 shadow
-//   (vfunction5 @ 0x004EF7E0), or the text "TIME UP" at (W/2 - 32, 128) when the Hud sheet is
-//   missing; it holds 180 frames, or jumps to the end on a jump / confirm press.
-//   GameStateGameOver (0x2A) draws "GAME OVER" as text at (W/2 - 40, 128), plays BGM
-//   "GameOver" and holds 360 frames (skippable), then goes to the Title. Confirmed.
-//   The remake draws both with Hud::drawBanner (frames 29 / 30), without the shadow.
+// GAME OVER / TIME UP banner on a black screen.
+// Original: GameStateTimeUp (0x29) draws the HUD and Hud frame 30 at (W/2, 120) with a 0x90000000
+//   shadow (vfunction5 @ 0x004EF7E0), or the text "TIME UP" at (W/2 - 32, 128) when the Hud sheet
+//   is missing; it holds 180 frames, or jumps to the end on a jump / confirm press, then goes to
+//   StageIntro (lives left) or GameOver. GameStateGameOver (0x2A) draws "GAME OVER" as text at
+//   (W/2 - 40, 128), plays BGM "GameOver" and holds 360 frames (skippable), then goes to the
+//   Title. Confirmed. The remake draws both with Hud::drawBanner (frames 29 / 30), without the
+//   shadow; the black background is inferred (no backdrop draw in either state).
 class ResultBanner : public MenuScreenBase {
 public:
     enum class Kind { GameOver, TimeUp };

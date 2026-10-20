@@ -5,12 +5,15 @@
 //   Each folder is an original game's root (the one containing Resources/). Several can be combined, e.g. Demo 2.1
 //   first (newest engine data) and the 2019 package second (its 34 game styles and ~290 levels). MVR_DATA may hold
 //   the same list separated by ';'. Original assets are never bundled with this project.
-// Starts on the title screen (Play / Editor / Options / Quit). The editor edits and play-tests the same level
-// (game/editor/Editor.h has its controls). Play shows the stage intro card, then the level.
-// Keys in menus: arrows, Enter/Z/Space confirm, Esc/X back. In a level: arrows move, Z/Space jump, X/Shift run,
-//       R respawn, Tab = play / free camera, PageUp/PageDown = previous/next level, Esc/Enter = pause menu.
+// Starts on the title screen ("PRESS ANY KEY TO START", then NEW GAME / STAGE SELECT / Editor / OPTIONS /
+// See credits / Close game). A level starts with the stage intro card; deaths, TIME UP and GAME OVER follow the
+// original states. The editor edits and play-tests the same level (game/editor/Editor.h has its controls).
+// Keys in menus: arrows, Enter/Z/Space confirm, Esc/X back. In a level (rebindable in Options > Controls, saved to
+// config.json next to the exe): arrows move, Z/Space jump, X/Shift run, R respawn, Tab = play / free camera,
+// PageUp/PageDown = previous/next level, Esc/Enter = pause menu.
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -22,7 +25,9 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/states/LevelViewer.h"
+#include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/ui/Hud.h"
 
 int main(int argc, char** argv) {
     std::vector<std::string> dataDirs;
@@ -127,6 +132,7 @@ int main(int argc, char** argv) {
     auto menuTex = std::make_unique<mvr::TextureCache>(window.renderer());
     menuTex->setSearchPaths({spriteDir});
     mvr::UiSkin skin = mvr::UiSkin::load(*menuTex, spriteDir);
+    mvr::Hud hud = mvr::Hud::load(spriteDir);
     auto title = std::make_unique<mvr::TitleScreen>();
     title->load(spriteDir);
     for (size_t i = 1; i < dataDirs.size() && !title->releaseLogo(); ++i) {
@@ -142,21 +148,67 @@ int main(int argc, char** argv) {
             if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
     auto editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
     mvr::PauseMenu pause;
+    mvr::ConfirmDialog confirm;
     mvr::OptionsScreen options;
+    mvr::ControlsScreen controls;
+    mvr::StageSelectScreen stageSelect;
+    mvr::CreditsScreen credits;
     mvr::StageIntroCard intro;
+    mvr::ResultBanner result;
     intro.load(spriteDir);
 
-    enum class Screen { Title, Options, Intro, Play, Pause, Editor } screen = Screen::Title;
+    // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
+    std::string configPath = "config.json";
+    if (char* base = SDL_GetBasePath()) {
+        configPath = std::string(base) + "config.json";
+        SDL_free(base);
+    }
+    mvr::GameConfig config;
+    config.load(configPath);
+    auto applyWindow = [&] {
+        SDL_Window* w = SDL_RenderGetWindow(window.renderer());
+        if (!w) return;
+        SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+        if (!config.fullscreen) {
+            SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
+            SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
+    };
+    applyWindow();
+    const auto defaultKeys = mvr::GameConfig::defaultKeys();
+
+    enum class Screen { Title, StageSelect, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor };
+    Screen screen = Screen::Title;
+    Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
     viewer.setPlaying(false);  // the title shows the first level behind the menu (the original runs a "Title" stage)
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
     if (startInEditor) { editor->open(); screen = Screen::Editor; }
     bool quit = false;
+    auto showIntro = [&] {
+        intro.open(viewer.worldName(), viewer.lives());
+        screen = config.skipStageIntro ? Screen::Play : Screen::Intro;
+    };
     auto startLevel = [&](size_t index) {
         viewer.openLevel(index);
         viewer.setPlaying(true);
         viewer.releaseInput();
-        intro.open(viewer.worldName(), viewer.lives());
-        screen = Screen::Intro;
+        showIntro();
+    };
+    auto toTitle = [&](bool pressStart) {
+        viewer.openLevel(viewer.currentLevel());
+        viewer.setPlaying(false);
+        if (pressStart) title->reset();
+        else title->showMenu();
+        screen = Screen::Title;
+    };
+    auto openOptions = [&](Screen from) {
+        options.config = config;
+        options.open();
+        optionsReturn = from;
+        screen = Screen::Options;
+    };
+    auto saveConfig = [&] {
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     };
 
     mvr::GameLoop loop;
@@ -165,17 +217,30 @@ int main(int argc, char** argv) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) return false;
+                if (screen == Screen::Editor) {
+                    editor->handleEvent(e);
+                    continue;
+                }
+                if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
+                const SDL_Keycode sym = e.key.keysym.sym;
+                const int action = config.actionForKey(sym);
                 if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-                    switch (e.key.keysym.sym) {
-                        case SDLK_UP: ui.up = true; break;
-                        case SDLK_DOWN: ui.down = true; break;
-                        case SDLK_LEFT: ui.left = true; break;
-                        case SDLK_RIGHT: ui.right = true; break;
-                        case SDLK_RETURN: case SDLK_z: case SDLK_SPACE: ui.confirm = true; break;
-                        case SDLK_ESCAPE: case SDLK_x: ui.cancel = true; break;
-                        default: break;
+                    if (screen == Screen::Controls && controls.waiting()) {
+                        if (controls.capture(sym) == mvr::ControlsScreen::Action::Changed) {
+                            config = controls.config;
+                            saveConfig();
+                        }
+                        continue;
                     }
-                    if (screen == Screen::Play && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_RETURN)) {
+                    ui.any = true;
+                    if (sym == SDLK_UP || action == mvr::GameConfig::kUp) ui.up = true;
+                    if (sym == SDLK_DOWN || action == mvr::GameConfig::kDown) ui.down = true;
+                    if (sym == SDLK_LEFT || action == mvr::GameConfig::kLeft) ui.left = true;
+                    if (sym == SDLK_RIGHT || action == mvr::GameConfig::kRight) ui.right = true;
+                    if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE || action == mvr::GameConfig::kJump)
+                        ui.confirm = true;
+                    if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
+                    if (screen == Screen::Play && (sym == SDLK_ESCAPE || action == mvr::GameConfig::kPause)) {
                         viewer.releaseInput();
                         pause.open();
                         screen = Screen::Pause;
@@ -183,8 +248,15 @@ int main(int argc, char** argv) {
                         continue;
                     }
                 }
-                if (screen == Screen::Play) viewer.handleEvent(e);
-                else if (screen == Screen::Editor) editor->handleEvent(e);
+                if (screen != Screen::Play) continue;
+                // Key rebinding: the level code reads its default keys, so a bound key is passed on as the
+                // default key of its action, and a default key that no action uses any more is dropped.
+                if (action >= 0 && action != mvr::GameConfig::kPause) {
+                    e.key.keysym.sym = defaultKeys[action];
+                } else if (std::find(defaultKeys.begin(), defaultKeys.end(), sym) != defaultKeys.end()) {
+                    continue;
+                }
+                viewer.handleEvent(e);
             }
             return !quit;
         },
@@ -194,37 +266,124 @@ int main(int argc, char** argv) {
             switch (screen) {
                 case Screen::Title:
                     switch (title->update(in)) {
-                        case mvr::TitleScreen::Action::Play: startLevel(viewer.currentLevel()); break;
-                        case mvr::TitleScreen::Action::Options: options.open(); screen = Screen::Options; break;
+                        case mvr::TitleScreen::Action::NewGame: viewer.newGame(); startLevel(0); break;
+                        case mvr::TitleScreen::Action::StageSelect: {
+                            std::vector<std::string> labels;
+                            for (size_t i = 0; i < viewer.levelCount(); ++i)
+                                labels.push_back(std::to_string(i + 1) + ". " + viewer.levelLabel(i));
+                            stageSelect.open(std::move(labels), static_cast<int>(viewer.currentLevel()));
+                            screen = Screen::StageSelect;
+                            break;
+                        }
+                        case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
+                        case mvr::TitleScreen::Action::Credits: credits.open(); screen = Screen::Credits; break;
                         case mvr::TitleScreen::Action::Editor: editor->open(); screen = Screen::Editor; break;
                         case mvr::TitleScreen::Action::Quit: quit = true; break;
                         default: break;
                     }
                     break;
+                case Screen::StageSelect:
+                    switch (stageSelect.update(in)) {
+                        case mvr::StageSelectScreen::Action::Play:
+                            viewer.newGame();
+                            startLevel(static_cast<size_t>(stageSelect.selected()));
+                            break;
+                        case mvr::StageSelectScreen::Action::Back: title->showMenu(); screen = Screen::Title; break;
+                        default: break;
+                    }
+                    break;
                 case Screen::Options:
-                    if (options.update(in) == mvr::OptionsScreen::Action::Back) screen = Screen::Title;
+                    switch (options.update(in)) {
+                        case mvr::OptionsScreen::Action::Changed:
+                            config = options.config;
+                            saveConfig();
+                            applyWindow();
+                            break;
+                        case mvr::OptionsScreen::Action::Controls:
+                            controls.config = config;
+                            controls.open();
+                            screen = Screen::Controls;
+                            break;
+                        case mvr::OptionsScreen::Action::Back:
+                            screen = optionsReturn;
+                            if (screen == Screen::Title) title->showMenu();
+                            else pause.resume();
+                            break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Controls:
+                    switch (controls.update(in)) {
+                        case mvr::ControlsScreen::Action::Changed: config = controls.config; saveConfig(); break;
+                        case mvr::ControlsScreen::Action::Back:
+                            options.config = config;
+                            options.resume();
+                            screen = Screen::Options;
+                            break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Credits:
+                    if (credits.update(in) == mvr::CreditsScreen::Action::Back) {
+                        title->showMenu();
+                        screen = Screen::Title;
+                    }
                     break;
                 case Screen::Intro:
                     if (intro.update(in) == mvr::StageIntroCard::Action::Done) screen = Screen::Play;
                     break;
                 case Screen::Play:
                     viewer.tick();
+                    switch (viewer.takeEvent()) {
+                        case mvr::LevelViewer::Event::Died: viewer.continueAfterDeath(); showIntro(); break;
+                        case mvr::LevelViewer::Event::TimeUp:
+                            result.open(mvr::ResultBanner::Kind::TimeUp);
+                            screen = Screen::Result;
+                            break;
+                        case mvr::LevelViewer::Event::GameOver:
+                            result.open(mvr::ResultBanner::Kind::GameOver);
+                            screen = Screen::Result;
+                            break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Result:
+                    if (result.update(in) == mvr::ResultBanner::Action::Done) {
+                        if (result.kind() == mvr::ResultBanner::Kind::TimeUp && viewer.lives() < 0) {
+                            result.open(mvr::ResultBanner::Kind::GameOver);  // GameStateTimeUp -> GameOver
+                        } else if (result.kind() == mvr::ResultBanner::Kind::TimeUp) {
+                            viewer.continueAfterDeath();  // GameStateTimeUp -> StageIntro
+                            showIntro();
+                        } else {
+                            viewer.newGame();  // GameStateGameOver -> Title
+                            toTitle(true);
+                        }
+                    }
                     break;
                 case Screen::Editor:
                     if (editor->tick() == mvr::Editor::Action::Exit) {
                         viewer.setPlaying(false);
+                        title->showMenu();
                         screen = Screen::Title;
                     }
                     break;
                 case Screen::Pause:
                     switch (pause.update(in)) {
                         case mvr::PauseMenu::Action::Continue: screen = Screen::Play; break;
-                        case mvr::PauseMenu::Action::Retry: startLevel(viewer.currentLevel()); break;
-                        case mvr::PauseMenu::Action::ExitLevel:
-                            viewer.openLevel(viewer.currentLevel());
-                            viewer.setPlaying(false);
-                            screen = Screen::Title;
+                        case mvr::PauseMenu::Action::Restart:
+                            confirm.open("ARE YOU SURE TO RESTART ?!?");
+                            screen = Screen::Confirm;
                             break;
+                        case mvr::PauseMenu::Action::GiveUp: viewer.giveUpLife(); screen = Screen::Play; break;
+                        case mvr::PauseMenu::Action::SoundSettings: openOptions(Screen::Pause); break;
+                        case mvr::PauseMenu::Action::GoToTitle: toTitle(false); break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Confirm:
+                    switch (confirm.update(in)) {
+                        case mvr::ConfirmDialog::Action::Yes: startLevel(viewer.currentLevel()); break;
+                        case mvr::ConfirmDialog::Action::No: pause.resume(); screen = Screen::Pause; break;
                         default: break;
                     }
                     break;
@@ -232,17 +391,24 @@ int main(int argc, char** argv) {
         },
         .render = [&](double alpha) {
             SDL_Renderer* r = window.renderer();
+            constexpr int W = mvr::Window::kVirtualWidth, H = mvr::Window::kVirtualHeight;
             switch (screen) {
                 case Screen::Title: viewer.render(alpha); title->draw(r, skin); break;
+                case Screen::StageSelect: viewer.render(alpha); skin.dim(r, W, H); stageSelect.draw(r, skin); break;
+                case Screen::Credits: viewer.render(alpha); skin.dim(r, W, H); credits.draw(r, skin); break;
                 case Screen::Options:
+                case Screen::Controls:
                     viewer.render(alpha);
-                    skin.dim(r, mvr::Window::kVirtualWidth, mvr::Window::kVirtualHeight);
-                    options.draw(r, skin);
+                    skin.dim(r, W, H);
+                    if (screen == Screen::Options) options.draw(r, skin);
+                    else controls.draw(r, skin);
                     break;
                 case Screen::Intro: intro.draw(r, skin); break;
                 case Screen::Play: viewer.render(alpha); break;
                 case Screen::Editor: editor->render(alpha); break;
                 case Screen::Pause: viewer.render(alpha); pause.draw(r, skin); break;
+                case Screen::Confirm: viewer.render(alpha); pause.draw(r, skin); confirm.draw(r, skin); break;
+                case Screen::Result: result.draw(r, skin, hud); break;
             }
             SDL_RenderPresent(r);
         },
