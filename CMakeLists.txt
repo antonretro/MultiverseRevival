@@ -50,6 +50,7 @@ add_library(mvr_engine STATIC
     engine/platform/Window.cpp
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
+    engine/assets/LevelWriter.cpp
     engine/assets/GroundAutoTile.cpp
     engine/assets/Sprite.cpp
     engine/assets/Theme.cpp
@@ -62,6 +63,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 
 # --- Game ---
 add_library(mvr_game STATIC
+    game/editor/Editor.cpp
     game/objects/Enemy.cpp
     game/objects/Fireball.cpp
     game/objects/Item.cpp
@@ -120,4 +122,10 @@ add_executable(mvr_menu_preview tests/menu_preview.cpp)
 target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_menu_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Level writer vs the original files: build/mvr_level_writer_tests <game data folder>
+add_executable(mvr_level_writer_tests tests/level_writer_test.cpp)
+target_link_libraries(mvr_level_writer_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_level_writer_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

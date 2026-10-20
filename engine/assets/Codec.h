@@ -10,9 +10,12 @@ namespace mvr::codec {
 std::vector<uint8_t> readFile(const std::string& path);
 
 std::vector<uint8_t> base64Decode(std::string_view text);
+std::string base64Encode(const std::vector<uint8_t>& data);  // standard alphabet, '=' padding
 
 // zlib stream (header 78 xx) -> raw bytes. Throws on error.
 std::vector<uint8_t> zlibInflate(const std::vector<uint8_t>& data);
+// raw bytes -> zlib stream (default level, header 78 9C). Throws on error.
+std::vector<uint8_t> zlibDeflate(const std::vector<uint8_t>& data);
 
 // "Neoarc's Json Encrypted vX.Y|" + (json XOR key[i % 8]) + md5hex(json)
 // Original: reader @ 0x004a51b0 (v5.22), key table @ 0x00797044.

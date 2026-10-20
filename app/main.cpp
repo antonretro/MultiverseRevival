@@ -5,7 +5,8 @@
 //   Each folder is an original game's root (the one containing Resources/). Several can be combined, e.g. Demo 2.1
 //   first (newest engine data) and the 2019 package second (its 34 game styles and ~290 levels). MVR_DATA may hold
 //   the same list separated by ';'. Original assets are never bundled with this project.
-// Starts on the title screen (Play / Editor (later) / Options / Quit). Play shows the stage intro card, then the level.
+// Starts on the title screen (Play / Editor / Options / Quit). The editor edits and play-tests the same level
+// (game/editor/Editor.h has its controls). Play shows the stage intro card, then the level.
 // Keys in menus: arrows, Enter/Z/Space confirm, Esc/X back. In a level: arrows move, Z/Space jump, X/Shift run,
 //       R respawn, Tab = play / free camera, PageUp/PageDown = previous/next level, Esc/Enter = pause menu.
 #include <SDL.h>
@@ -19,17 +20,20 @@
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
+#include "game/editor/Editor.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/MenuScreens.h"
 
 int main(int argc, char** argv) {
     std::vector<std::string> dataDirs;
     std::string snapshotDir;
+    bool startInEditor = false;  // --editor: skip the title (testing)
     double snapshotPan = mvr::Window::kVirtualWidth;  // --pan: where the second snapshot view is (pixels right of the start)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--snapshot" && i + 1 < argc) snapshotDir = argv[++i];
         else if (a == "--pan" && i + 1 < argc) snapshotPan = std::atof(argv[++i]);
+        else if (a == "--editor") startInEditor = true;
         else dataDirs.push_back(a);
     }
     if (dataDirs.empty())
@@ -130,15 +134,22 @@ int main(int argc, char** argv) {
         if (fs::exists(logoDir / "Etc.sprite")) title->load(spriteDir, logoDir.string());
     }
     if (!title->releaseLogo()) title->load(spriteDir);
-    title->setEditorEnabled(false);  // the in-app editor is not built yet
+    // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
+    std::string saveDir = "MyLevels";
+    if (char* base = SDL_GetBasePath()) { saveDir = (fs::path(base) / "MyLevels").string(); SDL_free(base); }
+    if (fs::exists(saveDir))
+        for (const auto& f : fs::directory_iterator(saveDir))
+            if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
+    auto editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
     mvr::PauseMenu pause;
     mvr::OptionsScreen options;
     mvr::StageIntroCard intro;
     intro.load(spriteDir);
 
-    enum class Screen { Title, Options, Intro, Play, Pause } screen = Screen::Title;
+    enum class Screen { Title, Options, Intro, Play, Pause, Editor } screen = Screen::Title;
     viewer.setPlaying(false);  // the title shows the first level behind the menu (the original runs a "Title" stage)
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
+    if (startInEditor) { editor->open(); screen = Screen::Editor; }
     bool quit = false;
     auto startLevel = [&](size_t index) {
         viewer.openLevel(index);
@@ -173,6 +184,7 @@ int main(int argc, char** argv) {
                     }
                 }
                 if (screen == Screen::Play) viewer.handleEvent(e);
+                else if (screen == Screen::Editor) editor->handleEvent(e);
             }
             return !quit;
         },
@@ -184,6 +196,7 @@ int main(int argc, char** argv) {
                     switch (title->update(in)) {
                         case mvr::TitleScreen::Action::Play: startLevel(viewer.currentLevel()); break;
                         case mvr::TitleScreen::Action::Options: options.open(); screen = Screen::Options; break;
+                        case mvr::TitleScreen::Action::Editor: editor->open(); screen = Screen::Editor; break;
                         case mvr::TitleScreen::Action::Quit: quit = true; break;
                         default: break;
                     }
@@ -196,6 +209,12 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Play:
                     viewer.tick();
+                    break;
+                case Screen::Editor:
+                    if (editor->tick() == mvr::Editor::Action::Exit) {
+                        viewer.setPlaying(false);
+                        screen = Screen::Title;
+                    }
                     break;
                 case Screen::Pause:
                     switch (pause.update(in)) {
@@ -222,12 +241,14 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Intro: intro.draw(r, skin); break;
                 case Screen::Play: viewer.render(alpha); break;
+                case Screen::Editor: editor->render(alpha); break;
                 case Screen::Pause: viewer.render(alpha); pause.draw(r, skin); break;
             }
             SDL_RenderPresent(r);
         },
     });
 
+    editor.reset();
     title.reset();  // menu textures go before the renderer
     menuTex.reset();
     viewerPtr.reset();

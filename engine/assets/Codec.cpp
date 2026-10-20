@@ -38,6 +38,30 @@ std::vector<uint8_t> base64Decode(std::string_view text) {
     return out;
 }
 
+std::string base64Encode(const std::vector<uint8_t>& data) {
+    static const char* abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((data.size() + 2) / 3 * 4);
+    for (size_t i = 0; i < data.size(); i += 3) {
+        const uint32_t n = (uint32_t(data[i]) << 16) | (i + 1 < data.size() ? uint32_t(data[i + 1]) << 8 : 0) |
+                           (i + 2 < data.size() ? uint32_t(data[i + 2]) : 0);
+        out += abc[(n >> 18) & 63];
+        out += abc[(n >> 12) & 63];
+        out += i + 1 < data.size() ? abc[(n >> 6) & 63] : '=';
+        out += i + 2 < data.size() ? abc[n & 63] : '=';
+    }
+    return out;
+}
+
+std::vector<uint8_t> zlibDeflate(const std::vector<uint8_t>& data) {
+    mz_ulong len = mz_compressBound(static_cast<mz_ulong>(data.size()));
+    std::vector<uint8_t> out(len);
+    if (mz_compress2(out.data(), &len, data.data(), static_cast<mz_ulong>(data.size()), MZ_DEFAULT_LEVEL) != MZ_OK)
+        throw std::runtime_error("zlib deflate failed");
+    out.resize(len);
+    return out;
+}
+
 std::vector<uint8_t> zlibInflate(const std::vector<uint8_t>& data) {
     size_t outLen = 0;
     void* p = tinfl_decompress_mem_to_heap(data.data(), data.size(), &outLen, TINFL_FLAG_PARSE_ZLIB_HEADER);

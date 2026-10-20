@@ -1,4 +1,5 @@
 #include "game/states/LevelViewer.h"
+#include "engine/assets/LevelWriter.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -659,6 +660,85 @@ void LevelViewer::loadPlayerSprites() {
 // The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
 // level's last 16-pixel row stays below the screen. Status: inferred from the layer formulas.
 static constexpr int kCameraBottomMargin = 256;
+
+void LevelViewer::editTile(int tx, int ty, uint16_t id) {
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
+    const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
+    if (level_.tiles[i] == id) return;
+    level_.tiles[i] = id;
+    pristineTiles_ = level_.tiles;
+    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+}
+
+void LevelViewer::setCamera(double x, double y) {
+    const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
+    const double maxY = std::max(0, level_.heightTiles * T - Window::kVirtualHeight);
+    camX_ = prevCamX_ = std::clamp(x, 0.0, maxX);
+    camY_ = prevCamY_ = std::clamp(y, 0.0, maxY);
+}
+
+void LevelViewer::startPlaytest() {
+    playing_ = true;
+    goal_ = Goal::None;
+    respawn();
+}
+
+void LevelViewer::stopPlaytest() {
+    playing_ = false;
+    input_ = {};
+    respawn();  // restores the tiles as edited (blocks hit during the test come back)
+    playing_ = false;
+}
+
+void LevelViewer::saveLevelAs(const std::string& path) {
+    Level copy = level_;
+    copy.tiles = pristineTiles_.empty() ? level_.tiles : pristineTiles_;
+    saveLevel(copy, path);
+}
+
+bool LevelViewer::drawTile(uint16_t id, int x, int y) {
+    // The logical ground tile has no picture of its own: show a ground-top shape from the level (a ground tile with
+    // ground left and right and none above), else the first drawn ground shape.
+    if (id == GroundAutoTile::kGround) {
+        uint16_t shape = 184;
+        for (int ty = 1; ty < level_.heightTiles && shape == 184; ++ty)
+            for (int tx = 1; tx + 1 < level_.widthTiles; ++tx) {
+                const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
+                if (level_.tiles[i] == GroundAutoTile::kGround && level_.tiles[i - 1] == GroundAutoTile::kGround &&
+                    level_.tiles[i + 1] == GroundAutoTile::kGround && level_.tiles[i - level_.widthTiles] != GroundAutoTile::kGround) {
+                    shape = display_[i];
+                    break;
+                }
+            }
+        id = shape;
+    }
+    SDL_Texture* sheet = textures_ ? textures_->get(theme_.tileImage) : nullptr;
+    if (!sheet) return false;
+    int sheetW = 0, sheetH = 0;
+    SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
+    const int perRow = std::max(1, sheetW / T);
+    if (id >= perRow * (sheetH / T)) return false;
+    SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
+    SDL_Rect dst{x, y, T, T};
+    SDL_RenderCopy(renderer_, sheet, &src, &dst);
+    return true;
+}
+
+int LevelViewer::tileSheetCount() {
+    SDL_Texture* sheet = textures_ ? textures_->get(theme_.tileImage) : nullptr;
+    if (!sheet) return 0;
+    int w = 0, h = 0;
+    SDL_QueryTexture(sheet, nullptr, nullptr, &w, &h);
+    return (w / T) * (h / T);
+}
+
+size_t LevelViewer::addLevelFile(const std::string& path) {
+    for (size_t i = 0; i < levelFiles_.size(); ++i)
+        if (levelFiles_[i] == path) return i;
+    levelFiles_.push_back(path);
+    levelRoots_.push_back(0);
+    return levelFiles_.size() - 1;
+}
 
 std::string LevelViewer::worldName() const {
     return levelFiles_.empty() ? std::string() : fs::path(levelFiles_[current_]).stem().string();

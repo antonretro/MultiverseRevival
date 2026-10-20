@@ -40,6 +40,24 @@ public:
     std::string worldName() const;  // shown on the stage intro card and in the HUD
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
     void setPlaying(bool on) { playing_ = on; }
+    // --- Editing (game/editor/Editor) ---
+    const Level& level() const { return level_; }
+    // Paint one tile: changes the level as saved (and as restored on respawn), re-shapes the ground.
+    void editTile(int tx, int ty, uint16_t id);
+    // Free camera at (x, y), clamped to the level, no smoothing.
+    void setCamera(double x, double y);
+    double cameraX() const { return camX_; }
+    double cameraY() const { return camY_; }
+    // Play-test from the start point / back to editing with the level as edited.
+    void startPlaytest();
+    void stopPlaytest();
+    // Saves the open level as .sfmb_map. Throws std::runtime_error.
+    void saveLevelAs(const std::string& path);
+    // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
+    bool drawTile(uint16_t id, int x, int y);
+    int tileSheetCount();  // tiles in the open theme's sheet
+    // Adds a level file to the list (e.g. one saved by the editor) and returns its index.
+    size_t addLevelFile(const std::string& path);
     // Drop held keys (opening a menu mid-run must not leave Mario walking).
     void releaseInput() { input_ = {}; scrollX_ = scrollY_ = 0; }
     void openLevel(size_t index);
