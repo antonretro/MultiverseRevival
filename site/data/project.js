@@ -43,7 +43,7 @@ window.MVR = {
       { name: "HUD and all menus (title, options, controls, pause, credits, game over)", status: "done", size: 2 },
       { name: "Sharp UI: world 416x240 scaled whole-number, UI at its own scale (UI size option)", status: "done", size: 1 },
       { name: "Sound effects and music", status: "partial", size: 3 },
-      { name: "Gamepad and touch controls", status: "todo", size: 2 },
+      { name: "Gamepad and touch controls", status: "partial", size: 2 },
       { name: "Luigi, Toad, Peach", status: "todo", size: 2 },
     ]},
     { phase: "3. Content", blurb: "Everything you can meet in a level (Demo 2.1 has ~60 enemies, ~40 items, ~50 gizmos).", items: [
@@ -122,7 +122,7 @@ window.MVR = {
     { area: "Rebuild", name: "UI kit: original font, panels, buttons (merged from ui-kit session)", status: "done" },
     { area: "Rebuild", name: "Game states (title, play, pause…)", status: "partial" },
     { area: "Rebuild", name: "Audio (SE + BGM, .bgm loops, volumes)", status: "partial" },
-    { area: "Rebuild", name: "Input (keyboard done; gamepad, touch)", status: "partial" },
+    { area: "Rebuild", name: "Input (keyboard and gamepad done; touch)", status: "partial" },
     { area: "Rebuild", name: "In-app level editor",              status: "todo" },
     { area: "Rebuild", name: "Revival server (stage sharing)",   status: "todo" },
     { area: "Rebuild", name: "macOS build",                      status: "todo" },
@@ -152,6 +152,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Play with a gamepad",
+      text: "Xbox, PlayStation, Switch Pro and most other pads work and can be plugged in or out at any time. Like the original, the pad drives the game's own keys: d-pad or stick to move, A to jump, X or B to run, Start to pause, and A / B in every menu. Pad buttons can be changed in Options > Controls (a new GAMEPAD tab) and are saved next to the keys. Prompts show A/B or Cross/Circle to match the pad. The editor has a simple stick cursor. The original's own default button map is not traced." },
     { date: "2026-10-20", title: "A polished title screen",
       text: "The first level now scrolls slowly behind the title, the logo drops in and gets a soft shine, and the menu slides up on a Navy panel with a Mario-head cursor and a hint line. The original screen fades and circle wipe are back between the title, the stage intro and play (confirmed from the 2019 code). The attract scroll and the animations are ours, since no \"Title\" stage ships with any version. The footer shows the Revival build number." },
     { date: "2026-10-20", title: "Sound and music",
