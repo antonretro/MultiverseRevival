@@ -32,6 +32,7 @@ window.MVR = {
       { name: "Hidden / unreachable content audit", status: "partial", size: 1 },
       { name: "Decompile v7.8 (2021) and compare it", status: "done", size: 2 },
       { name: "What the 5.22 -> 7.8 patcher changes", status: "partial", size: 1 },
+      { name: "Revival server protocol spec (v7.8 e2x RPC, 24 commands)", status: "done", size: 1 },
     ]},
     { phase: "2. Core game", blurb: "The engine everything runs on.", items: [
       { name: "Window, 60 Hz loop, VSync, sprites, tiles, ground shaping", status: "done", size: 2 },
@@ -69,7 +70,7 @@ window.MVR = {
     { phase: "5. 2019 features", blurb: "Things the 2025 demo dropped, brought back from the 2019 build.", items: [
       { name: "Profiles", status: "todo", size: 2 },
       { name: "Avatar painter", status: "todo", size: 2 },
-      { name: "Revival server: share, browse, rate, comment on levels", status: "todo", size: 5 },
+      { name: "Revival server: share, browse, rate, comment on levels (spec done: docs/server_protocol.md)", status: "partial", size: 5 },
     ]},
     { phase: "6. Platforms & extras", blurb: "Beyond the original.", items: [
       { name: "Windows build + one-folder play package", status: "done", size: 1 },
