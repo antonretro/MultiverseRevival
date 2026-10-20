@@ -70,3 +70,7 @@ After a commit: copy `build\MultiverseRevival.exe` to `dist\Multiverse Revival\`
 Backup after big steps: `git bundle create "D:\02 Game Development\Backups\MultiverseRevival.bundle" --all`.
 Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 Write Python scripts with the file tool (bash heredocs mangle backslashes).
+
+## Other project skills
+`multiverse-ship` (build/test/copy/backup), `multiverse-add-object`, `multiverse-add-powerup`, `multiverse-add-style`,
+`multiverse-editor-feature`, `multiverse-decomp-lookup`, `multiverse-screenshot-check` (`recovery/tools/shot.ps1`), `multiverse-tracker`.
