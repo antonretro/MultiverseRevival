@@ -41,3 +41,14 @@ Taken together, the developer is very likely based in Korea (educated guess).
 
 2019: Mario forms plus Luigi and Toad forms (Shell, Raccoon, Weird, Propeller, Frog, Hammer, Tanooki, Penguin, Ice, Cloud), and NyleLuigi:Raccoon.
 Demo adds **Boomerang** and **Bubble** for everyone, and **Peach** (Shell, Raccoon, Hammer, Ice, Boomerang, Bubble).
+
+## Theme count (from decrypted ThemeSettings.json, v5.22-era packages)
+
+`tools/sfmb_json.py` decrypts "Neoarc's Json Encrypted v0.3" (8-byte XOR key + MD5 check). All 34 files decrypt, and all re-encrypt byte-identically.
+
+- 34 game-style folders. 11 use the newer theme format (`ThemeVersion` 2) with an explicit `ThemeDefinition` list: **273 themes**
+  (NSMB 35, SMB3 35, SMB2 36, SMAS 34, SMB 33, YoshiIsland 24, MarioArcade 23, NSMBR 17, SMBLL 16, SMO 12, SMASE 8).
+- The other 23 styles use the older format (themes implied by their sprites/music). That's about **164 more** (estimated from music files).
+- Total in our packages: about **430–440 themes**, against the "518 themes across 22 game styles" quoted for the current game.
+- Some styles inherit from a `BaseTheme` (e.g. SMB1E, SMBLL, SMO, City, MegaSMM → SMB; SMB3E → SMB3; SMWE → SMW).
+- Each file also credits its makers (`Contributors`, e.g. SMB3: "Amer1ciuM").

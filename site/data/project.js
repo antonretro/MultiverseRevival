@@ -33,9 +33,9 @@ window.MVR = {
     { area: "Formats", name: "Levels .map (JSON, v0.9–v1.6)",    status: "done" },
     { area: "Formats", name: "Levels .sfmb_map (bJson/MessagePack, v2.1–v2.4)", status: "done" },
     { area: "Formats", name: "Sprites .sprite (JSON frames)",    status: "done" },
-    { area: "Formats", name: "Encrypted JSON (profiles/cache)",  status: "todo" },
+    { area: "Formats", name: "Encrypted JSON (ThemeSettings, profiles)", status: "done" },
     { area: "Formats", name: "Replays (ReplayController)",       status: "todo" },
-    { area: "Formats", name: "Themes / ThemeSettings",           status: "todo" },
+    { area: "Formats", name: "Themes / ThemeSettings (273 explicit, ~437 total)", status: "partial" },
 
     { area: "Rebuild", name: "Project layout + one-command build", status: "done", doc: "../docs/CONVENTIONS.md" },
     { area: "Rebuild", name: "Window 416×240, fixed 60 Hz loop, VSync", status: "done" },
