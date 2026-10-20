@@ -32,6 +32,9 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
 5. 2019-only features: online sharing via a private revival server, profiles, avatar painter.
 6. Improvements: custom characters (Paintra), modern controls/display, new content, editor upgrades.
 7. Ports: macOS polish, then Android (touch UI).
+- **Full file compatibility:** levels (.map v0.9–v1.6, .sfmb_map v2.1–v2.4), sprites, themes and profiles from every
+  original version must load and play exactly as in the version that made them. Each format version gets a loader plus tests
+  that round-trip real files. Our own saves stay readable by the original where the format allows.
 - **Faithful mode first:** physics/movement must match the original. Improvements go behind options.
 
 ## Layout

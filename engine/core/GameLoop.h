@@ -1,0 +1,29 @@
+#pragma once
+#include <cstdint>
+#include <functional>
+
+namespace mvr {
+
+// Fixed-timestep loop. Game logic always runs at exactly 60 ticks per second,
+// matching the original FrameSkipper (interval 1/60 s, constant @ 0x00787298 in v5.22).
+// Rendering runs as often as the display allows; `alpha` (0..1) is how far we are
+// between the last two ticks, for optional interpolation on high-refresh screens.
+class GameLoop {
+public:
+    static constexpr double kTickSeconds = 1.0 / 60.0;
+    static constexpr int kMaxTicksPerFrame = 5;  // avoid a "spiral of death" after a long stall
+
+    struct Callbacks {
+        std::function<bool()> pollEvents;          // return false to quit
+        std::function<void()> tick;                // one 1/60 s game step
+        std::function<void(double alpha)> render;  // draw a frame
+    };
+
+    void run(const Callbacks& cb);
+    uint64_t tickCount() const { return ticks_; }
+
+private:
+    uint64_t ticks_ = 0;
+};
+
+}  // namespace mvr
