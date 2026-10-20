@@ -38,3 +38,6 @@ __pycache__/
 # Local editor/tool config
 .claude/
 recovery/data/
+
+# Personal play package (contains original game data)
+/dist/

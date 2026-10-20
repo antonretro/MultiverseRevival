@@ -41,6 +41,27 @@ int main(int argc, char** argv) {
                 if (end > start) dataDirs.push_back(list.substr(start, end - start));
             }
         }
+    // Double-click play: without arguments, read data_folders.txt next to the exe (one game folder per line,
+    // '#' starts a comment). The first folder is the primary one, like on the command line.
+    if (dataDirs.empty())
+        if (char* base = SDL_GetBasePath()) {
+            if (SDL_RWops* f = SDL_RWFromFile((std::string(base) + "data_folders.txt").c_str(), "rb")) {
+                std::string text(static_cast<size_t>(SDL_RWsize(f)), '\0');
+                SDL_RWread(f, text.data(), 1, text.size());
+                SDL_RWclose(f);
+                for (size_t start = 0, end; start < text.size(); start = end + 1) {
+                    end = text.find('\n', start);
+                    if (end == std::string::npos) end = text.size();
+                    std::string line = text.substr(start, end - start);
+                    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                    if (line.empty() || line.front() == '#') continue;
+                    std::filesystem::path dir(line);
+                    if (dir.is_relative()) dir = std::filesystem::path(base) / dir;
+                    dataDirs.push_back(dir.string());
+                }
+            }
+            SDL_free(base);
+        }
     if (snapshotDir.empty())
         if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
 
@@ -51,7 +72,7 @@ int main(int argc, char** argv) {
     if (dataDirs.empty()) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Multiverse Revival",
                                  "Point me at your copy of the game:\n\nMultiverseRevival.exe \"C:\\path\\to\\game folder\"\n\n"
-                                 "(the folder that contains Resources). Or set MVR_DATA.", nullptr);
+                                 "(the folder that contains Resources). Or list the folders in data_folders.txt next to the exe, or set MVR_DATA.", nullptr);
         window.close();
         return 0;
     }
