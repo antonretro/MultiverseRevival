@@ -1,0 +1,90 @@
+// Renders each menu screen once to <out>/menu_<name>.bmp at 416x240, for checking the look.
+// Run: build/mvr_menu_preview <path/to/Resources/Sprite> <out folder>
+// The output contains original art: keep it out of git.
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "game/states/MenuScreens.h"
+#include "game/ui/Hud.h"
+
+using namespace mvr;
+
+int main(int argc, char** argv) {
+    if (argc < 3) {
+        std::printf("usage: mvr_menu_preview <Resources/Sprite> <out folder>\n");
+        return 2;
+    }
+    const std::string spriteDir = argv[1], out = argv[2];
+    constexpr int W = Hud::kScreenW, H = Hud::kScreenH;
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("menu preview", 0, 0, W, H, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    SDL_SetRenderTarget(r, target);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    int rc = 0;
+    {
+        TextureCache tex(r);
+        tex.setSearchPaths({spriteDir});
+        UiSkin skin = UiSkin::load(tex, spriteDir);
+        Hud hud = Hud::load(spriteDir);
+        HudValues hv;
+        hv.coins = 12; hv.score = 4200; hv.time = 287;
+
+        // Stand-in for the level the screens sit on: a sky colour and a ground strip.
+        auto backdrop = [&] {
+            SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+            SDL_RenderClear(r);
+            SDL_SetRenderDrawColor(r, 200, 76, 12, 255);
+            SDL_Rect ground{0, H - 32, W, 32};
+            SDL_RenderFillRect(r, &ground);
+        };
+        auto shot = [&](const char* name, const std::function<void()>& draw) {
+            draw();
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            const std::string path = out + "/menu_" + name + ".bmp";
+            if (SDL_SaveBMP(s, path.c_str()) != 0) rc = 1;
+            SDL_FreeSurface(s);
+            std::printf("%s\n", path.c_str());
+        };
+        const UiInput down{false, true};
+
+        TitleScreen title;
+        title.load(spriteDir);
+        title.update(down);
+        shot("title", [&] { backdrop(); title.draw(r, skin); });
+
+        PauseMenu pause;
+        pause.open();
+        for (int i = 0; i < 20; ++i) pause.update({});
+        shot("pause", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); });
+
+        OptionsScreen options;
+        options.open();
+        options.musicVolume = 70;
+        shot("options", [&] { backdrop(); skin.dim(r, W, H); options.draw(r, skin); });
+
+        StageIntroCard intro;
+        intro.load(spriteDir);
+        intro.open("1-1", 5);
+        shot("intro", [&] { intro.draw(r, skin); hud.draw(r, tex, hv, 0); });
+
+        ResultBanner banner;
+        banner.open(ResultBanner::Kind::TimeUp);
+        shot("timeup", [&] { backdrop(); hud.draw(r, tex, hv, 0); banner.draw(r, skin, hud); });
+        banner.open(ResultBanner::Kind::GameOver);
+        shot("gameover", [&] { backdrop(); banner.draw(r, skin, hud); });
+    }
+    SDL_DestroyTexture(target);
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}

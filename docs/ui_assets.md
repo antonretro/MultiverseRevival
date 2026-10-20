@@ -197,13 +197,160 @@ skin.text(renderer, "Hello", 10, 10);               // proportional font, shadow
 
 Mouse / touch: `menu.hit(x, y)` returns the button under a point in virtual-screen coordinates.
 
+Menu screens (`game/states/MenuScreens.h`): each one takes a `UiInput` per frame and returns
+an action enum. `sound()` then holds the cue to play ("MenuTok" / "MenuTak" / "Pause"), or is
+empty.
+
+```cpp
+TitleScreen title;      title.load(spriteDir);         // logo from Etc.sprite
+switch (title.update(in)) {
+case TitleScreen::Action::Play: startGame(); break;    // also Editor, Options, Quit
+default: break;
+}
+if (!title.sound().empty()) playSound(title.sound());
+drawLevelBehind(); title.draw(renderer, skin);
+
+PauseMenu pause;        pause.open();                  // cues "Pause"; pause the music too
+// update() -> Continue (also on Back), Retry, ExitLevel
+StageIntroCard intro;   intro.load(spriteDir); intro.open("1-1", lives);   // Done after 150 frames
+ResultBanner banner;    banner.open(ResultBanner::Kind::TimeUp);           // Done after 180 / 360 frames or on confirm
+banner.draw(renderer, skin, hud);
+```
+
+Preview: `build/mvr_menu_preview <Resources/Sprite> <out>` writes `menu_*.bmp` for each screen.
+Those images contain original art, so keep them out of git. Tests: `build/mvr_menu_tests`.
+
 Tests: `build/mvr_ui_tests [Resources/Sprite]` checks font metrics (synthetic, plus the real
 FontPP when a path is given), menu navigation and the HUD character mapping.
+
+## Menu screens
+
+Code: `game/states/MenuScreens` (TitleScreen, PauseMenu, OptionsScreen, StageIntroCard,
+ResultBanner). Sources: GameStateTitle.c, GameStatePause.c, GameStateLogo.c,
+GameStateStageIntro.c, GameStateGameOver.c, GameStateTimeUp.c and the helpers they call in
+`_global.c` (2019 build). Float constants were read from `recovery/bin/v0.1.1/Mario.exe`.
+
+**Where the menus live.** The 2019 build builds its menus from `.ui` files loaded by name
+(`FUN_0047D340(L"Title Menu")`). Each button has a control id, and the state's `vfunction4`
+switches on the id of the clicked control. No `.ui` files ship with the 2019 build or with
+Demo 2.1, so the button labels, order and positions are lost. Demo 2.1 `Resources/Text/en.txt`
+has only editor labels (`menu.32xxx` / `menu.57xxx`, the ribbon, object names); it has **no
+game menu labels**. All labels below are ours.
+
+**Game state ids** (`GameStateBase+0x4`, set in each constructor; confirmed):
+7 Logo, 8 Title, 9 Profile, 6 Credits, 0xE WorldStage, 0x13 StageIntro, 0x14 Play, 0x16 Pause,
+0x18 Die, 0x29 TimeUp, 0x2A GameOver, 0x2C SingleStageGameOver. `FUN_004405A0(id, 0, 0)`
+switches state.
+
+### Title (GameStateTitle, state 8)
+
+| What | Original | Status |
+|---|---|---|
+| Logo | sprite "Etc" (string @ 0x007A3F50), frames 0, 1, 2 at (W/2, 24), (W/2, 66), (W/2, 99), `vfunction5` @ 0x004E5040 | confirmed (2019) |
+| Logo in Demo 2.1 | Etc.sprite frame 0 is the whole "Mario Singleverse / Super Fanmade Mario Bros." logo, 205x85, anchor (102,85) = bottom-centre | confirmed from the sheet |
+| Logo position (remake) | bottom-centre at (W/2, 104) | placed by eye |
+| Credit line | `"Made by neoarc. Original Game by %c1985 NINTENDO."`, %c = 9 (the © glyph in Font.png), fixed font at (16, H−20) (x = float 16.0 @ 0x0079027C) | confirmed |
+| Background | `Init` loads a stage named "Title" and plays BGM "Title"; the menu draws over it | inferred (string args) |
+| Menu | `.ui` "Title Menu"; ids seen in `vfunction4` @ 0x004E4A80: 0x4C6 → Credits, 0x4C8 → `PostQuitMessage` (Quit), 2 → circle transition, 0x74/0x75/0x13 paths → StageIntro, 0xE → WorldStage | ids confirmed, labels unknown |
+| Classic / modern | the stage pack's style string is compared with "Classic" and stored in Game+0x60 (`FUN_004E4550`); 2 = single-stage mode (`FUN_004E46F0`) | inferred (the compare's sense not checked) |
+
+Remake: Play, Editor (disabled until the editor exists), Options, Quit. The labels, the 96 px
+buttons from y = 124 and the rounded backdrop (UIPanel colour) are **placed by eye**. Back
+jumps the focus to Quit, which is ours too.
+
+### Pause (GameStatePause, state 0x16)
+
+- **Opening.** `vfunction3` @ 0x004D9950 plays the sound "Pause" and pauses the music
+  (`FUN_004CA870(1)`). **Confirmed.**
+- **Esc.** Key 0x1B resumes: it pops the state and turns the music back on. **Confirmed.**
+- **Control ids** (`vfunction4` @ 0x004DB190, **confirmed**):
+  - 0xC: resume.
+  - 9: restart. It goes through StageIntro, i.e. Retry.
+  - 6: Die (give up, lose a life).
+  - 1: Title (exit).
+  - 3 / 4: music / sound volume, clamped 0..100, stored in the profile at +0x10C / +0x110 and
+    applied as value / 100.
+  - 0xB: Showcase.
+- **Fade-in.** Each frame `v += max(1, (target − v) / 3)` until it reaches the target. The dim
+  is black with alpha `3·v` (`vfunction5` @ 0x004DB730). At the same time two UI panels slide
+  in from opposite edges by the same step.
+  - The update rule is **confirmed**.
+  - The target (`GameStateBase+0x14`) is **not traced**. The remake uses 0x30, which gives
+    alpha 0x90 after about 10 frames.
+  - The remake has **no slide**: there should be no over-the-top animation.
+- **Other drawing.** The 2019 pause also draws ability-flag icons ("It's classic SMB1 mode!"
+  at y = 44 when there are none) and world records. These are not reproduced.
+
+Remake: a Brown window with a "PAUSE" plate holding Continue, Retry and Exit level. Back
+resumes. Both are placed by eye on top of the confirmed behaviour.
+
+### Options
+
+There is no options state in the 2019 build. The volume controls live in the pause `.ui`
+(ids 3 / 4 above). The remake's options stub has Music and Sound (0..100, ±10 with left/right,
+MenuTok on change) and Back. The range is **confirmed**. The step, the layout and the "< 70 >"
+look are **placed by eye**.
+
+### Stage intro (GameStateStageIntro, state 0x13)
+
+These are the classic branch of `vfunction5` @ 0x004EE5D0, used when Game+0x60 == 0:
+
+| What | Original | Status |
+|---|---|---|
+| World line | `"WORLD %ls"`, fixed font, x = W/2 − 40 | confirmed; y not traced (80, placed by eye) |
+| Lives | `"*"` at (W/2 − 8, 111) and `"%d"` at (W/2 + 15, 111) (111.0 @ 0x007A5CEC); `*` is the × glyph in Font.png | confirmed |
+| Character | the player object is drawn (vtable +0x9C); its position is not in this function | placed by eye: MarioSmall frame 0, feet at (W/2 − 28, 119) |
+| HUD | drawn after the card (`FUN_00480E80`) | confirmed |
+| Length | 150 frames (`FUN_004EC550`: timer == 0x96), then a 30-frame transition `FUN_004C6410(7, 1, …, 0x1E)` | confirmed |
+| Skipping | none found | confirmed (no input check) |
+
+Not reproduced: the modern branch. It has character select (MenuTok on change), lives that
+blink after 60 frames (hidden when `t % 16 < 8`, until 180), and the centred name at
+W/2 − 4·len. The black background is **inferred** from SMB1. The card clears to black because
+no backdrop draw was found.
+
+### TIME UP / GAME OVER
+
+| | TIME UP (0x29, `vfunction5` @ 0x004EF7E0) | GAME OVER (0x2A, `vfunction5` @ 0x004EF520) |
+|---|---|---|
+| Art | Hud frame 30 at (W/2, 120) (120.0 @ 0x007A5CF0), colour white, shadow 0x90000000; text "TIME UP" at (W/2 − 32, 128) only when the Hud sheet has ≤ 28 frames | text "GAME OVER", fixed font, at (W/2 − 40, 128) (128.0 @ 0x007A5DB0) |
+| Hold | 180 frames | 360 frames, BGM "GameOver" |
+| Skip | jump / confirm press → end | same |
+| Then | StageIntro if lives remain, else GameOver (or SingleStageGameOver in mode 2) | Title (state 8) |
+
+All **confirmed**. The remake draws both with `Hud::drawBanner` (frames 30 / 29), bottom edge
+at y = 120. Using the banner for GAME OVER is a Demo 2.1 choice: the frame exists in its Hud
+sheet, while the 2019 build uses text. The 0x90000000 shadow is not drawn yet, because
+`Hud::drawBanner` has no shadow option.
+
+### Logo (GameStateLogo, state 7), for later
+
+- **Frame 60:** shows a text logo (seasonal variants on Jan 1–6 and Dec 24–25) and plays
+  "BigCoin".
+- **Frame 240:** shows the fan-game disclaimer, 7 lines at 16 px spacing. It can be skipped
+  between frames 241 and 589.
+- **Frame 800 and later:** goes to the Title.
+- **Status:** confirmed (`vfunction4` @ 0x00506190 area). Not implemented.
+
+### Sounds
+
+| Sound | When | Status |
+|---|---|---|
+| MenuTok | focus moves | confirmed |
+| MenuTak | a button is confirmed | confirmed |
+| Pause | the pause opens | confirmed |
+
+Demo 2.1 ships all three in `Resources/Sound`. Each screen exposes the cue through `sound()`,
+and the caller plays it.
 
 ## Open questions
 
 - HUD pitch (Stage+0x2A8): where is it set, and is it really 8?
-- What the modern / classic flag (Game+0x60) is: a setting or a per-theme choice?
-- The real focus highlight on buttons and lists. It probably lives in each GameState's
-  render; look in GameStateTitle / GameStatePause.
+- What the modern / classic flag (Game+0x60) is. It looks like it comes from the stage pack's
+  style string ("Classic"), with 2 meaning single-stage mode. The direction of the compare
+  still needs checking.
+- The real focus highlight on buttons and lists. GameStateTitle and GameStatePause do not draw
+  one themselves. It must be in the `.ui` widgets (UIButton / UIList render paths) or in data.
+- The pause fade target (GameStateBase+0x14). Also, the y of the classic "WORLD" line and the
+  character position on the intro card.
 - Etc, StageWorld, ThemeIcon and Transition frames are catalogued but not yet named one by one.
