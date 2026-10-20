@@ -58,6 +58,7 @@ public:
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
     void setPlaying(bool on) { playing_ = on; }
+    bool playing() const { return playing_; }
     // --- Editing (game/editor/Editor) ---
     const Level& level() const { return level_; }
     // Paint one tile: changes the level as saved (and as restored on respawn), re-shapes the ground.
@@ -193,6 +194,9 @@ private:
     void reportDeath();
     float deathVy_ = 0;
     int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes
+    int starTicks_ = 0;        // star power left: Starman BGM
+    bool hurryUp_ = false;     // the HurryUp jingle is playing (100 time left)
+    void updateMusic();
     void hurtPlayer();
     void loseLife();
 
@@ -228,6 +232,7 @@ private:
     std::vector<Fireball> fireballs_;
     void updateFireballs(bool runPressed);
     bool prevRun_ = false;
+    bool prevJumpHeld_ = false;
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     float stageGravity_ = 0.33f;

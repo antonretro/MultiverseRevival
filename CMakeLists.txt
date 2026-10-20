@@ -29,6 +29,23 @@ FetchContent_Declare(SDL2_image
     URL https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.2/SDL2_image-2.8.2.tar.gz)
 FetchContent_MakeAvailable(SDL2_image)
 
+# SDL2_mixer with its built-in decoders only: WAV, OGG (stb_vorbis), MP3 (minimp3). No external libs.
+set(SDL2MIXER_VENDORED OFF CACHE BOOL "" FORCE)
+set(SDL2MIXER_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL2MIXER_INSTALL OFF CACHE BOOL "" FORCE)
+set(SDL2MIXER_DEPS_SHARED OFF CACHE BOOL "" FORCE)
+foreach(fmt CMD FLAC GME MOD MIDI OPUS WAVPACK)
+    set(SDL2MIXER_${fmt} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(SDL2MIXER_WAVE ON CACHE BOOL "" FORCE)
+set(SDL2MIXER_VORBIS "STB" CACHE STRING "" FORCE)
+set(SDL2MIXER_MP3 ON CACHE BOOL "" FORCE)
+set(SDL2MIXER_MP3_MINIMP3 ON CACHE BOOL "" FORCE)
+set(SDL2MIXER_MP3_MPG123 OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(SDL2_mixer
+    URL https://github.com/libsdl-org/SDL_mixer/releases/download/release-2.8.0/SDL2_mixer-2.8.0.tar.gz)
+FetchContent_MakeAvailable(SDL2_mixer)
+
 # nlohmann/json: JSON + MessagePack (the game's "bJson" format).
 FetchContent_Declare(json
     URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
@@ -46,6 +63,8 @@ target_include_directories(miniz PUBLIC ${miniz_SOURCE_DIR})
 
 # --- Engine: reusable code ---
 add_library(mvr_engine STATIC
+    engine/audio/Audio.cpp
+    engine/audio/SoundLibrary.cpp
     engine/core/GameLoop.cpp
     engine/platform/Window.cpp
     engine/assets/Codec.cpp
@@ -59,7 +78,7 @@ add_library(mvr_engine STATIC
     engine/ui/UiKit.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static nlohmann_json::nlohmann_json miniz)
+target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
 
 # --- Game ---
 add_library(mvr_game STATIC
@@ -144,4 +163,10 @@ add_executable(mvr_physics_tests tests/physics_test.cpp)
 target_link_libraries(mvr_physics_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_physics_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Audio without a device: .bgm loop points and sound / BGM lookup order: build/mvr_audio_tests
+add_executable(mvr_audio_tests tests/audio_test.cpp)
+target_link_libraries(mvr_audio_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_audio_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

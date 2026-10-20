@@ -5,6 +5,7 @@
 #include <cmath>
 #include <filesystem>
 #include "engine/assets/GroundAutoTile.h"
+#include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/ObjectSprites.h"
@@ -128,6 +129,9 @@ void LevelViewer::setupLevel() {
 
     textures_ = std::make_unique<TextureCache>(renderer_);
     textures_->setSearchPaths(spriteDirs_);
+    // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
+    Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
+                               SoundLibrary::styleDirs(roots, style, base, "BGM"));
     objectSheets_.clear();
     loadPlayerSprites();
     backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
@@ -217,6 +221,8 @@ void LevelViewer::respawn() {
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
+    starTicks_ = 0;
+    hurryUp_ = false;
     spawnEnemies();
     dyingTicks_ = 0;
     deathReported_ = false;
@@ -278,6 +284,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
 
     auto bump = [&] {
         bumps_.push_back({tx, ty, 0});
+        playSE("HitBlock");  // name confirmed (Game::vfunction13 preload list); used for every bump: inferred
         // Anything standing on the block gets knocked away.
         for (Enemy& e : enemies_)
             if (std::fabs(e.x() - (tx * T + T / 2.0f)) < T && std::fabs(e.y() - ty * T) < 2 && e.state() != Enemy::State::Gone)
@@ -294,7 +301,16 @@ void LevelViewer::hitBlock(int tx, int ty) {
             case 2100: kind = player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom; break;  // progressive
             default: kind = Item::Kind::Mushroom; break;  // power-ups not rebuilt yet
         }
-        if (kind == Item::Kind::Coin) { ++coins_; score_ += 200; if (coins_ >= 100) { coins_ -= 100; ++lives_; } }
+        // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
+        // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
+        if (kind == Item::Kind::Coin) {
+            ++coins_;
+            score_ += 200;
+            playSE("Coin");
+            if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
+        } else {
+            playSE("ItemPop");
+        }
         items_.emplace_back(kind, tx, ty);
     };
 
@@ -315,6 +331,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
             blockContents_.erase(content);
         } else if (player_.big()) {
             setTile(tx, ty, 0);  // break
+            playSE("BreakBlock");  // ControllableObject::vfunction77 (confirmed name and caller)
             for (int k = 0; k < 4; ++k)
                 debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
             for (Enemy& e : enemies_)
@@ -345,6 +362,10 @@ void LevelViewer::updateItems() {
                            it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
         if (!touch) continue;
         it.collect();
+        // Getting an item (ControllableObject::vfunction169): "PowerUp" for power-ups (confirmed name and caller),
+        // "1UP" for the green mushroom (inferred: the name is not a plain string in v7.8). Star: Starman BGM only.
+        if (it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower) playSE("PowerUp");
+        else if (it.kind() == Item::Kind::OneUp) playSE("1UP");
         switch (it.kind()) {
             case Item::Kind::Mushroom:
                 score_ += 1000;
@@ -355,7 +376,7 @@ void LevelViewer::updateItems() {
                 player_.setBig(true);
                 break;
             case Item::Kind::OneUp: ++lives_; break;
-            case Item::Kind::Star: invincibleTicks_ = 600; break;  // star power: inferred duration, no enemy kills yet
+            case Item::Kind::Star: invincibleTicks_ = starTicks_ = 600; break;  // star power: inferred duration, no enemy kills yet
             default: break;
         }
     }
@@ -405,6 +426,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
         const float dir = static_cast<float>(player_.facing());
         fireballs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing());
         throwTicks_ = 8;
+        playSE("ThrowFireball");  // name confirmed (FireBrothers throw + preload); Mario's call point inferred
     }
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     for (Fireball& f : fireballs_) {
@@ -414,7 +436,8 @@ void LevelViewer::updateFireballs(bool runPressed) {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
-                if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; }
+                if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // knocked out: Goomba::vfunction54 "Kicked" (confirmed)
+                else playSE("HitBlock");  // FireBall::vfunction62 "HitBlock" (confirmed name; this use inferred)
                 f.pop();
                 break;
             }
@@ -429,8 +452,10 @@ void LevelViewer::hurtPlayer() {
         player_.setBig(false);  // fire or big -> small (classic SMB rule; inferred)
         fire_ = false;
         invincibleTicks_ = 120;
+        playSE("PowerDown");  // ControllableObject::vfunction269 (confirmed)
         return;
     }
+    starTicks_ = 0;
     dyingTicks_ = 1;
     deathVy_ = -4.0f;
     loseLife();
@@ -624,10 +649,12 @@ bool LevelViewer::enterPipe() {
         if (!inside) continue;
         if (!w.stage.empty()) {
             returnStage_ = fs::path(levelFiles_[current_]).stem().string();
+            playSE("PipeEnter");  // GameStateEnterPipe::vfunction3 (confirmed)
             goToStage(w.stage, w.exitIndex);
             return true;
         }
         if (w.pipeType == 1 && !returnStage_.empty()) {
+            playSE("PipeEnter");
             goToStage(returnStage_, returnExit_);
             returnStage_.clear();
             return true;
@@ -1113,9 +1140,11 @@ void LevelViewer::updateEnemies() {
         if (s.state() != Enemy::State::ShellSliding) continue;
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
-            if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y())
+            if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
                 e.knockAway(s.x());
                 score_ += 200;
+                playSE("Kicked");
+            }
         }
     }
 
@@ -1128,10 +1157,12 @@ void LevelViewer::updateEnemies() {
         if (!overlapX || !overlapY) continue;
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
         if (fromAbove) {
-            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; }
+            // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
+            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; playSE("Pressed"); }
             else if (e.harmful()) { hurtPlayer(); if (dyingTicks_ > 0) return; }  // Spiny, Piranha: can't be stomped
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
+            playSE("Kicked");  // shell kick (EnemyObjectBase::vfunction54, confirmed name; inferred split from stomp)
         } else if (e.harmful()) {
             hurtPlayer();
             if (dyingTicks_ > 0) return;
@@ -1215,6 +1246,7 @@ void LevelViewer::tick() {
     if (playing_) {
         prevPX_ = player_.x();
         prevPY_ = player_.y();
+        updateMusic();
         if (deathReported_) return;  // frozen until continueAfterDeath()
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
@@ -1245,16 +1277,29 @@ void LevelViewer::tick() {
             followCamera();
             return;
         }
+        const bool wasOnGround = player_.onGround();
+        const float prevVy = player_.vy();
         player_.tick(input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+        // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
+        // for a stroke; names and caller confirmed, the size test inferred).
+        if (player_.swimming() || player_.inWater()) {
+            if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
+        } else if (wasOnGround && !player_.onGround() && player_.vy() < 0) {
+            playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        }
+        prevJumpHeld_ = input_.jump;
         if (enterPipe()) return;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
         for (const auto& [cxT, cyT] : checkpoints_)
             if (std::fabs(player_.x() - (cxT * T + T / 2.0f)) < T && player_.y() > cyT * T - 2 * T && player_.y() <= (cyT + 1) * T + 1) {
-                spawnX_ = static_cast<float>(cxT * T + T / 2);
-                spawnY_ = static_cast<float>((cyT + 1) * T);
+                const float sx = static_cast<float>(cxT * T + T / 2), sy = static_cast<float>((cyT + 1) * T);
+                if (sx != spawnX_ || sy != spawnY_) playSE("CheckPoint");  // CheckPointFlag::vfunction38 (confirmed name)
+                spawnX_ = sx;
+                spawnY_ = sy;
             }
         // Touching the flagpole starts the goal sequence.
         if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < Player::kHalfWidth + 1 && player_.y() > flagBaseY_ - 10 * T) {
+            playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
             goal_ = Goal::Slide;
             goalTicks_ = 0;
             return;
@@ -1265,11 +1310,13 @@ void LevelViewer::tick() {
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); fire_ = false; hurtPlayer(); return; }
+            if (timeLeft_ == 100) { hurryUp_ = true; Audio::get().restartBGM("HurryUp", false); }  // 100 left: inferred
         }
         updateItems();
         updateFireballs(input_.run && !prevRun_);
         prevRun_ = input_.run;
         if (invincibleTicks_ > 0) --invincibleTicks_;
+        if (starTicks_ > 0) --starTicks_;
         updateEnemies();
         followCamera();
     } else {
@@ -1280,6 +1327,24 @@ void LevelViewer::tick() {
         const double maxY = std::max(0, level_.heightTiles * T - kCameraBottomMargin);
         camX_ = std::clamp(camX_, 0.0, maxX);
         camY_ = std::clamp(camY_, 0.0, maxY);
+    }
+}
+
+// The one BGM channel, from the play state (status of each track below). Jingles play once.
+void LevelViewer::updateMusic() {
+    Audio& a = Audio::get();
+    if (dyingTicks_ > 0 || deathReported_) {
+        a.playBGM("Death", false);  // Resources/BGM/Death.ogg (file name); GameStateDie use inferred
+    } else if (goal_ == Goal::Slide) {
+        a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
+    } else if (goal_ != Goal::None) {
+        a.playBGM("LevelComplete", false);  // GameStateFlagDown::vfunction4 (confirmed)
+    } else if (hurryUp_) {
+        if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(starTicks_ > 0 ? "Starman" : theme_.bgm); }  // "HurryUp" (confirmed name)
+    } else if (starTicks_ > 0) {
+        a.playBGM("Starman");  // name confirmed (Game::vfunction12 preload list)
+    } else {
+        a.playBGM(theme_.bgm);  // ThemeDefinition "BGM" or the theme name
     }
 }
 

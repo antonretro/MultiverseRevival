@@ -1,0 +1,68 @@
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "engine/audio/SoundLibrary.h"
+
+struct Mix_Chunk;
+
+namespace mvr {
+
+// Sound effects and background music (SDL_mixer). One BGM channel and a pool of SE channels, like the
+// original's FModManager (v7.8 @ 0053fc80: FMOD channel 0 = BGM, SEs on the rest).
+// - SE: Resources/Sound/<name>.wav (also .ogg / .mp3), looked up through soundDirs.
+// - BGM: Resources/BGM/<name>.ogg (also .mp3 / .wav) with optional <name>.bgm loop points (milliseconds,
+//   confirmed). Music is decoded whole and looped here, so the loop is sample-exact.
+// Volumes are the config's VolumeBGM / VolumeSE (0..100). Every call is a no-op when there is no audio
+// device (tests, snapshots), so callers never check.
+class Audio {
+public:
+    static Audio& get();
+
+    bool init();      // after SDL_Init; false (and silent) without a device
+    void shutdown();
+    bool enabled() const { return open_; }
+
+    void setVolumes(int bgm, int se);
+    // Folder lists in lookup order (see SoundLibrary::styleDirs). Set again for each stage's style.
+    void setSearchDirs(std::vector<std::string> soundDirs, std::vector<std::string> bgmDirs);
+
+    void playSE(const std::string& name);
+    // Starts a track unless it is already the current one. loop = false plays it once (jingles).
+    // An empty name or a missing file stops the music.
+    void playBGM(const std::string& name, bool loop = true);
+    void restartBGM(const std::string& name, bool loop = true);
+    void stopBGM();
+    void pauseBGM(bool paused);  // GameStatePause: FMOD Channel::setPaused on the BGM channel (confirmed)
+    const std::string& bgm() const { return bgmName_; }
+    bool bgmFinished() const;    // a loop = false track ran to its end
+    // Play position / loop points of the current track in ms (-1 = none). For tests.
+    int bgmPositionMs() const;
+    LoopPoints bgmLoop() const;
+    void seekBGM(int ms);
+
+private:
+    Audio() = default;
+    struct Music;
+    static void hook(void* self, uint8_t* stream, int len);
+    Mix_Chunk* chunk(const std::string& name);
+    std::shared_ptr<Music> loadMusic(const std::string& name);
+
+    bool open_ = false;
+    int freq_ = 44100, channels_ = 2;
+    int volumeBGM_ = 100, volumeSE_ = 100;
+    SoundLibrary lib_;
+    std::vector<std::string> soundDirs_, bgmDirs_;
+    std::unordered_map<std::string, Mix_Chunk*> chunks_;          // SE cache (nullptr = not found)
+    std::unordered_map<std::string, int> lastChannel_;            // SE name -> channel it last played on
+    std::vector<std::pair<std::string, std::shared_ptr<Music>>> musicCache_;  // a few recent tracks
+    std::shared_ptr<Music> music_;                                // read by the audio thread under SDL_LockAudio
+    std::string bgmName_;
+};
+
+inline void playSE(const std::string& name) { Audio::get().playSE(name); }
+
+}  // namespace mvr

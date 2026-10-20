@@ -19,6 +19,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "engine/audio/Audio.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
@@ -175,6 +176,10 @@ int main(int argc, char** argv) {
     }
     mvr::GameConfig config;
     config.load(configPath);
+    // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
+    mvr::Audio& audio = mvr::Audio::get();
+    audio.init();
+    audio.setVolumes(config.volumeBGM, config.volumeSE);
     auto applyWindow = [&] {
         mvr::screenLayout().uiSize = config.uiSize;
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());
@@ -255,6 +260,7 @@ int main(int argc, char** argv) {
                     if (screen == Screen::Play && (sym == SDLK_ESCAPE || action == mvr::GameConfig::kPause)) {
                         viewer.releaseInput();
                         pause.open();
+                        mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
                         screen = Screen::Pause;
                         ui = {};
                         continue;
@@ -274,6 +280,7 @@ int main(int argc, char** argv) {
         },
         .tick = [&] {
             const mvr::UiInput in = ui;
+            const Screen ticked = screen;  // the screen that gets this frame's update (its sound cue is read below)
             ui = {};
             switch (screen) {
                 case Screen::Title:
@@ -310,6 +317,7 @@ int main(int argc, char** argv) {
                             config = options.config;
                             saveConfig();
                             applyWindow();
+                            audio.setVolumes(config.volumeBGM, config.volumeSE);
                             break;
                         case mvr::OptionsScreen::Action::Controls:
                             controls.config = config;
@@ -400,6 +408,33 @@ int main(int argc, char** argv) {
                     }
                     break;
             }
+            // Menu sound cues: the screen updated this frame says which (MenuTok / MenuTak / ...).
+            const mvr::MenuScreenBase* menu = nullptr;
+            switch (ticked) {
+                case Screen::Title: menu = title.get(); break;
+                case Screen::StageSelect: menu = &stageSelect; break;
+                case Screen::Options: menu = &options; break;
+                case Screen::Controls: menu = &controls; break;
+                case Screen::Credits: menu = &credits; break;
+                case Screen::Intro: menu = &intro; break;
+                case Screen::Pause: menu = &pause; break;
+                case Screen::Confirm: menu = &confirm; break;
+                case Screen::Result: menu = &result; break;
+                default: break;
+            }
+            if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
+            // Menu music (the play state picks its own in LevelViewer::updateMusic). Names confirmed from the v7.8
+            // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
+            // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
+            const bool inOptions = screen == Screen::Options || screen == Screen::Controls;
+            if (screen == Screen::Title || (inOptions && optionsReturn == Screen::Title)) audio.playBGM("Title");
+            else if (screen == Screen::StageSelect) audio.playBGM("StageList");
+            else if (screen == Screen::Credits) audio.playBGM("CreditsMenu");
+            else if (screen == Screen::Intro) audio.stopBGM();
+            else if (screen == Screen::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
+            else if (screen == Screen::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
+            // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
+            audio.pauseBGM(screen == Screen::Pause || screen == Screen::Confirm || (inOptions && optionsReturn == Screen::Pause));
         },
         // A frame: the world at 416x240 (scaled up whole-number sharp), then HUD / menus / editor on the UI canvas
         // (engine/platform/Screen.h). Menus are laid out for 416x240 and drawn in the centred menu area; dims cover
@@ -452,6 +487,7 @@ int main(int argc, char** argv) {
     title.reset();  // menu textures go before the renderer
     menuTex.reset();
     viewerPtr.reset();
+    audio.shutdown();
     IMG_Quit();
     window.close();
     return 0;

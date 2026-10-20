@@ -37,6 +37,7 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
     ResolvedTheme r;
     r.name = themeName.empty() ? defaultTheme_ : themeName;
     r.tileImage = "Tile" + r.name;
+    r.bgm = r.name;
     const json& defs = defs_;
     const json themes = defs.value("ThemeDefinition", json::array());
     for (const json& t : themes) {
@@ -46,6 +47,7 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
         r.bgColorName = t.value("BgColor", "");
         r.background = t.value("Background", "");
         r.layers = t.value("Layers", "");
+        if (std::string bgm = t.value("BGM", ""); !bgm.empty()) r.bgm = bgm;
         break;
     }
     if (!r.bgColorName.empty()) r.bgColor = lookupBgColor(defs.value("BgColorDefinition", json::array()), r.bgColorName, r.bgColor);
