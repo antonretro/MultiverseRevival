@@ -1,0 +1,87 @@
+#pragma once
+#include <string>
+#include <string_view>
+#include "engine/assets/Sprite.h"
+#include "engine/ui/BitmapFont.h"
+
+struct SDL_Renderer;
+
+namespace mvr {
+
+class TextureCache;
+
+// Everything the in-level HUD shows. The caller fills it each frame from whatever owns the
+// game state; the Hud keeps no game state of its own.
+struct HudValues {
+    enum class Character { Mario, Luigi, Toad, Peach, Unknown };
+    Character character = Character::Mario;
+    int lives = 5;
+    int coins = 0;
+    int score = 0;
+    int time = 300;          // seconds left; < 0 or > 999 shows "---" (no time limit)
+    int pMeter = -1;         // run speed 0..70+ (one arrow per 10); < 0 hides the P-meter
+    int collected = 0;       // collectible bar (red coins / keys?); hidden when collectMax <= 0
+    int collectMax = 0;
+    int pSwitch = -1;        // "P%03d" counter (P-switch timer?); < 0 hides it
+    bool showReserve = false;  // reserve-item box at the top centre
+    std::string worldName;   // Classic layout only (the modern HUD has no world name)
+};
+
+// The in-level HUD at the original 416x240 resolution.
+// Hud.sprite frames (Demo 2.1 Resources/Sprite/Hud.png 128x256, confirmed from the sheet):
+//    0..9  digits 0-9 (7x7)            10 '-'            11 clock icon
+//   12..14 coin, 3-frame spin           15..18 "{ + = }" collectible bar (red)
+//   19..22 "[ ~ ` ]" (white)            23 white arrow    24 red arrow (P-meter)
+//   25 Mario head (anchor 6,12)         26 'x'            27 reserve-item box 28x28 (anchor 14,28)
+//   28 '/'   29 GAME OVER  30 TIME UP  31 STAGE CLEAR  32 HURRY UP (banners)
+//   33..36 hearts (double / full / dark / empty)   37 ':'  38 '.'  39 stopwatch
+//   40 Luigi head  41 Toad head  42 unknown "?" head  43 Peach head
+//
+// Original (2019 build): HUD dispatcher FUN_00480E80 picks the classic HUD FUN_00480030 or the
+// modern one FUN_00480900 (by a game flag at +0x60, meaning not traced); HUD strings go
+// through RenderManager::vfunction28 @ 0x0054A610, which maps characters to Hud frames.
+class Hud {
+public:
+    enum class Layout { Modern, Classic };
+    // Banner art in Hud.sprite (frames 29..32).
+    enum class Banner { GameOver = 29, TimeUp = 30, StageClear = 31, HurryUp = 32 };
+
+    static constexpr int kScreenW = 416, kScreenH = 240;
+    // Character pitch of HUD strings: a per-stage value (Stage+0x2A8) whose setter is not
+    // found; 8 matches the 7x7 digits + 1 px. Status: guess.
+    static constexpr int kPitch = 8;
+
+    Hud() = default;
+    Hud(SpriteSheet hud, BitmapFont fixedFont) : sheet_(std::move(hud)), font_(std::move(fixedFont)) {}
+    // Loads Hud.sprite from Resources/Sprite (the fixed font needs no file). Throws on failure.
+    static Hud load(const std::string& spriteDir);
+
+    // `tick` is the game's 60 Hz frame counter (coin spin, P-meter flash).
+    void draw(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, Layout layout = Layout::Modern,
+              int screenW = kScreenW) const;
+    // Where the caller should draw the reserve item (sprite anchor point) in the modern HUD.
+    static void reserveItemAnchor(int& x, int& y, int screenW = kScreenW) { x = screenW / 2; y = 34; }
+    void drawBanner(SDL_Renderer* r, TextureCache& tex, Banner b, int cx = kScreenW / 2, int cy = kScreenH / 2) const;
+
+    // Draws a HUD string the way vfunction28 does: digits and the symbols below use Hud
+    // frames, anything else the fixed Font; every character advances `pitch`.
+    //   '$' spinning coin  '*' x  '-' dash  '/' slash  \x01 white arrow  \x02 red arrow
+    //   \x0F clock  '{' '+' '=' '}' collectible bar  '[' '~' '`' ']' white bracket set  '\n' new line
+    void text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, int y, int tick,
+              unsigned argb = 0xFFFFFFFF, int pitch = kPitch) const;
+    // Hud frame for a character, or -1 when it comes from the font. Public for tests.
+    static int frameFor(char c, int tick);
+
+    // Zero-padded decimal, clamped to `width` digits (999 for width 3); negatives show as 0.
+    static std::string digits(int value, int width);
+
+private:
+    void frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, unsigned argb = 0xFFFFFFFF) const;
+    void drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w) const;
+    void drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int w) const;
+
+    SpriteSheet sheet_;
+    BitmapFont font_;
+};
+
+}  // namespace mvr

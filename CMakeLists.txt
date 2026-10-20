@@ -54,6 +54,8 @@ add_library(mvr_engine STATIC
     engine/assets/Sprite.cpp
     engine/assets/Theme.cpp
     engine/render/TextureCache.cpp
+    engine/ui/BitmapFont.cpp
+    engine/ui/UiKit.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static nlohmann_json::nlohmann_json miniz)
@@ -67,6 +69,7 @@ add_library(mvr_game STATIC
     game/physics/TileCollision.cpp
     game/player/Player.cpp
     game/states/LevelViewer.cpp
+    game/ui/Hud.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 
@@ -93,4 +96,15 @@ add_executable(mvr_item_tests tests/item_test.cpp)
 target_link_libraries(mvr_item_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_item_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_executable(mvr_ui_tests tests/ui_test.cpp)
+target_link_libraries(mvr_ui_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_ui_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# UI preview: renders the HUD + a sample menu to build/ui_preview.png (needs the game data folder).
+add_executable(mvr_ui_preview tests/ui_preview.cpp)
+target_link_libraries(mvr_ui_preview PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_ui_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
