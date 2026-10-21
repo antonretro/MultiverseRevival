@@ -79,7 +79,7 @@ void Editor::loadUiPrefs() {
         if (!in) { tab_ = 3; return; }
         const json j = json::parse(in);
         classic_ = j.value("Classic", false);
-        uiScale_ = std::clamp(j.value("Scale", 1), 1, 3);
+        if (j.value("Version", 1) >= 2) uiScale_ = std::clamp(j.value("Scale", 2), 1, 3);  // v1 saved the old, too small default
         dockShut_ = j.value("Collapsed", false);
         if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>();
         if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>();
@@ -92,7 +92,7 @@ void Editor::saveUiPrefs() const {
     try {
         fs::create_directories(saveDir_);
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
-            << json{{"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"Favourites", favs_}, {"Recent", recent_}}.dump(1);
+            << json{{"Version", 2}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"Favourites", favs_}, {"Recent", recent_}}.dump(1);
     } catch (const std::exception&) {
     }
 }

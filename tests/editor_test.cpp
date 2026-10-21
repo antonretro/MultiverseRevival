@@ -93,7 +93,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     int x = 0, y = 0;
     ed.setClassicLayout(false);
     ed.tick();
-    CHECK(!ed.classicLayout() && screenLayout().editorUi == 1 && screenLayout().uiScale == 1, "New layout: editor UI scale Small");
+    CHECK(!ed.classicLayout() && ed.uiScale() == 2 && screenLayout().editorUi == 2 && screenLayout().uiScale == 1,
+          "New layout: UI scale Medium by default (1 px per unit in a 240-line window)");
     auto press = [&](const char* id) {
         const bool found = ed.findButton(id, x, y);
         if (found) click(ed, x, y);
@@ -150,10 +151,18 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     CHECK(press("dock:1"), "Props tab");
     ed.renderUi();
     // UI scale and the classic layout from the View menu.
-    ed.setUiScale(2);
+    ed.setUiScale(3);
     ed.tick();
-    CHECK(screenLayout().uiScale == 2 && screenLayout().uiW == 208, "View > UI scale Medium: 2 pixels per unit");
-    ed.setUiScale(1);
+    CHECK(screenLayout().uiScale == 2 && screenLayout().uiW == 208, "View > UI scale Large: one step bigger");
+    {
+        ScreenLayout big = screenLayout();
+        big.editorUi = 2;
+        big.update(1920, 1080);
+        const int at1080 = big.uiScale;
+        big.update(2560, 1440);
+        CHECK(at1080 == 3 && big.uiScale == 4, "Medium follows the window: 3 px per unit at 1080p, 4 at 1440p");
+    }
+    ed.setUiScale(2);
     ed.tick();
     CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
     ed.tick();

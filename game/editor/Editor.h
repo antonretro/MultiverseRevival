@@ -88,7 +88,7 @@ public:
     // Modern layout (View > Classic layout off).
     void setClassicLayout(bool on);
     bool classicLayout() const { return classic_; }
-    void setUiScale(int s);  // 1 Small, 2 Medium, 3 Large
+    void setUiScale(int s);  // 1 Small, 2 Medium (default), 3 Large
     int uiScale() const { return uiScale_; }
     // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
@@ -263,7 +263,7 @@ private:
 
     // modern layout
     bool classic_ = false;
-    int uiScale_ = 1;
+    int uiScale_ = 2;  // Medium
     int menuOpen_ = -1;                // open drop-down (0 File .. 4 Play), -1 none
     int dockTab_ = 0;                  // 0 Objects, 1 Props, 2 Layers
     bool dockShut_ = false;            // collapsed to a thin strip
