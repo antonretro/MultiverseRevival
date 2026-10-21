@@ -13,6 +13,16 @@
 #include "game/objects/Enemy.h"
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
+#include "game/objects/BallNChain.h"
+#include "game/objects/BgmArea.h"
+#include "game/objects/Boomerang.h"
+#include "game/objects/Bumper.h"
+#include "game/objects/Grinder.h"
+#include "game/objects/IceBrothers.h"
+#include "game/objects/RotoDisc.h"
+#include "game/objects/Snow.h"
+#include "game/objects/SpeechPoint.h"
+#include "game/player/HealthPoint.h"
 #include "game/player/Player.h"
 #include "game/render/Backdrop.h"
 #include "game/states/StyleRules.h"
@@ -289,7 +299,7 @@ private:
     void setTile(int tx, int ty, uint16_t id);
     void hitBlock(int tx, int ty);
     void updateItems();
-    void drawItems(int cx, int cy);
+    void drawItems(int cx, int cy, bool emergingOnly);
     int bumpOffset(int tx, int ty) const;
 
     // play mode
@@ -308,6 +318,54 @@ private:
     float stageGravity_ = 0.33f;
     float waterSurfaceY_ = 1e9f;  // world y where the liquid layer's water starts (1e9 = no water)
     float animClock_ = 0;
+
+    // Objects added around v7.8 (game/states/LevelViewerObjects.cpp): Ice Bros, Ball 'N' Chain, Roto Disc, Grinder,
+    // Bumper, Snow, BGM Area, Speech Point, the HP system and Boomerang Mario.
+    std::vector<IceBrothers> iceBros_;
+    std::vector<IceBall> iceBalls_;
+    std::vector<BallNChain> ballNChains_;
+    std::vector<RotoDisc> rotoDiscs_;
+    std::vector<Grinder> grinders_;
+    std::vector<Bumper> bumpers_;
+    std::vector<Snow> snows_;
+    std::vector<BgmArea> bgmAreas_;
+    std::vector<SpeechPoint> speechPoints_;
+    std::vector<Boomerang> boomerangs_;
+    struct PoisonSkull { float x, y, vy; int t; };  // 5065 EffectPoisonSkull
+    std::vector<PoisonSkull> skulls_;
+    HealthPoint hp_;
+    int loseHpTicks_ = 0;      // GameStateLoseHP: world frozen, Mario blinks
+    bool loseHpBlink_ = true;  // false for an HP gain ("+")
+    int frozenTicks_ = 0;      // frozen by an Ice Bro's ball
+    bool boomerang_ = false;   // Boomerang Mario (implies big)
+    SpriteSheet marioBoomerang_;
+    std::string areaBgm_;      // BGM of the BGM Area Mario is in ("" = none)
+    std::string areaBgmFile_;  // the same, resolved to a file for "Style:Name"
+    SDL_Texture* flakeTex_ = nullptr;
+    BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
+    bool speechFontTried_ = false;
+    unsigned objRand_ = 12345;
+    unsigned objRand();
+    static bool isV78Object(const std::string& group, int type);  // handled by the code below (not drawn as placeholder)
+    void spawnV78Objects();
+    void updateV78Objects();     // after updateEnemies; may hurt / kill Mario
+    bool updateSpeech();         // true while a Speech Point pauses the world
+    void updateBoomerangs(bool runPressed);
+    void drawV78Objects(int cx, int cy);
+    void drawSpeech(int cx, int cy);
+    void drawSnow(int cx, int cy);
+    SDL_Texture* sheetTexture(const std::string& prefix, const SpriteSheet* sheet);
+    // The level's own <name>.sprite when it has frame fi, else the first data folder whose sheet does, with that
+    // folder's picture (2019-package levels load the 2019 sheets, which end before the v7.x frames).
+    bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex);
+    struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
+    std::unordered_map<std::string, WideSheet> wideSheets_;
+    void drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
+                   bool flipX = false, double angle = 0, float scale = 1.0f);
+    // Power level for the HP rules: 0 small, 1 big, 2 flower form.
+    int powerLevel() const { return (fire_ || boomerang_) ? 2 : player_.big() ? 1 : 0; }
+    void collectV78Item(const Item& it);
+    std::string resolveAreaBgm(const BgmArea& a) const;
 };
 
 }  // namespace mvr

@@ -247,6 +247,7 @@ void LevelViewer::spawnEnemies() {
             enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
         }
     }
+    spawnV78Objects();
 }
 
 void LevelViewer::loadBlockContents() {
@@ -278,6 +279,7 @@ void LevelViewer::respawn() {
     if (!keepPower_) {
         player_.setBig(false);
         fire_ = false;
+        boomerang_ = false;
     }
     keepPower_ = false;
     goal_ = Goal::None;
@@ -347,6 +349,17 @@ void LevelViewer::hitBlock(int tx, int ty) {
             case 2004: kind = Item::Kind::FireFlower; break;
             case 2005: kind = Item::Kind::Star; break;
             case 2100: kind = player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom; break;  // progressive
+            // v7.8 items. Power-up items are gated: FireFlower when the style doesn't support the power-up (v7.8 item
+            // factory FUN_00527e80 + FUN_0058a300(0x12), Demo FUN_005bd2c0(0x12); confirmed).
+            case 2040: kind = Item::Kind::Heart; break;
+            case 2041: kind = Item::Kind::HeartContainer; break;
+            case 2042: kind = styleRules_.supportsPowerUp("Boomerang") ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower; break;
+            case 2111:  // "Boomerang Flower or Mushroom" (inferred like 2100)
+                kind = !player_.big() ? Item::Kind::Mushroom
+                       : styleRules_.supportsPowerUp("Boomerang") ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower;
+                break;
+            case 2047: kind = Item::Kind::PoisonMushroom; break;
+            case 2048: case 2049: kind = Item::Kind::RottenMushroom; break;
             default: kind = Item::Kind::Mushroom; break;  // power-ups not rebuilt yet
         }
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
@@ -360,6 +373,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
             playSE("ItemPop");
         }
         items_.emplace_back(kind, tx, ty);
+        items_.back().setWinged(itemType == 2049);  // 2049 = RottenMushroom with the Winged flag (+0x65; confirmed)
     };
 
     if (id == 2 || id == 3) {  // "?" block or hidden block
@@ -404,12 +418,30 @@ void LevelViewer::updateItems() {
     debris_.erase(std::remove_if(debris_.begin(), debris_.end(), [this](const Debris& d) { return d.y > level_.heightTiles * T + 32; }), debris_.end());
 
     for (Item& it : items_) {
+        it.setTarget(player_.x(), starTicks_ > 0);
         it.tick(collide, stageGravity_);
         if (!it.collectable()) continue;
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + Player::kHalfWidth &&
                            it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
-        if (!touch) continue;
+        if (!touch || dyingTicks_ > 0) continue;
+        if (it.harmful()) {
+            // Poison / Rotten Mushroom: 1 damage, the item is gone, no score or sound (v7.8 vfunction263 @ 0x005a5fc0,
+            // Rotten vfunction265 @ 0x005a6f10; confirmed). Only while Mario can be hurt; a starred Mario kills the
+            // Rotten one (confirmed).
+            if (starTicks_ > 0 && it.kind() == Item::Kind::RottenMushroom) { it.collect(); score_ += 200; playSE("Kicked"); continue; }
+            if (invincibleTicks_ > 0) continue;
+            it.collect();
+            if (it.kind() == Item::Kind::RottenMushroom)
+                skulls_.push_back({player_.x(), player_.y() - player_.height() - 2, -0.5f, 0});
+            hurtPlayer();
+            if (dyingTicks_ > 0) return;
+            continue;
+        }
         it.collect();
+        if (it.kind() == Item::Kind::Heart || it.kind() == Item::Kind::HeartContainer || it.kind() == Item::Kind::BoomerangFlower) {
+            collectV78Item(it);
+            continue;
+        }
         // Getting an item (ControllableObject::vfunction169): "PowerUp" for power-ups (confirmed name and caller),
         // "1UP" for the green mushroom (inferred: the name is not a plain string in v7.8). Star: Starman BGM only.
         if (it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower) playSE("PowerUp");
@@ -417,11 +449,13 @@ void LevelViewer::updateItems() {
         switch (it.kind()) {
             case Item::Kind::Mushroom:
                 score_ += 1000;
+                player_.setBig(true);
+                break;
             case Item::Kind::FireFlower:
+                score_ += 1000;
                 player_.setBig(true);
                 fire_ = true;
-                break;
-                player_.setBig(true);
+                boomerang_ = false;
                 break;
             case Item::Kind::OneUp: ++lives_; break;
             case Item::Kind::Star: invincibleTicks_ = starTicks_ = 600; break;  // star power: inferred duration, no enemy kills yet
@@ -431,19 +465,32 @@ void LevelViewer::updateItems() {
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
 }
 
-void LevelViewer::drawItems(int cx, int cy) {
+// emergingOnly: items still rising out of their block, drawn before the tiles so the block covers them (as in the
+// Mario games). Otherwise everything else, after the tiles. Status: inferred draw order.
+void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
     const SpriteSheet* sheet = objectSheet("Item");
     if (!sheet) return;
     SDL_Texture* tex = themedTexture("Item", sheet);
     if (!tex) return;
     for (const Item& it : items_) {
+        if ((it.state() == Item::State::Emerging) != emergingOnly) continue;
+        // v7.8 items (frames 67-84) in levels whose Item.sprite ends sooner: the newer sheet (sheetWithFrame).
+        const SpriteSheet* wsh = nullptr;
+        SDL_Texture* wtex = nullptr;
+        if (const int wf = it.wingFrame(tick_); wf >= 0 && sheetWithFrame("Item", wf, wsh, wtex))
+            drawFrame(wsh, wtex, wf, it.x(), it.y(), cx, cy);  // winged Rotten Mushroom: wings behind it (ItemObjectBase vf49)
         const int fi = it.frame(tick_);
-        if (fi < 0 || fi >= static_cast<int>(sheet->frames.size())) continue;
+        if (fi >= static_cast<int>(sheet->frames.size())) {
+            if (sheetWithFrame("Item", fi, wsh, wtex)) drawFrame(wsh, wtex, fi, it.x(), it.y(), cx, cy);
+            continue;
+        }
+        if (fi < 0) continue;
         const SpriteFrame& f = sheet->frames[fi];
         SDL_Rect src{f.x, f.y, f.w, f.h};
         SDL_Rect dst{static_cast<int>(std::lround(it.x() - f.ox)) - cx, static_cast<int>(std::lround(it.y() - f.oy)) - cy, f.w, f.h};
         drawTexture(renderer_, tex, &src, &dst);
     }
+    if (emergingOnly) return;
     // Fireballs (Bullet.sprite frames 0–3).
     if (const SpriteSheet* bullets = objectSheet("Bullet"))
         if (SDL_Texture* btex = textures_->get(bullets->image))
@@ -494,9 +541,27 @@ void LevelViewer::updateFireballs(bool runPressed) {
 
 void LevelViewer::hurtPlayer() {
     if (invincibleTicks_ > 0) return;
-    if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
+    if (hp_.enabled) {  // HP mode (game/player/HealthPoint.h): one heart per hit, the power-up drops only at 1-2 HP
+        const int power = powerLevel();
+        switch (hp_.hurt(power)) {
+            case HealthPoint::Hit::Die: break;
+            case HealthPoint::Hit::LoseHP:
+                loseHpTicks_ = HealthPoint::kLoseHpTicks;
+                loseHpBlink_ = true;
+                invincibleTicks_ = HealthPoint::kInvincibleTicks;
+                playSE("HPLose");
+                return;
+            case HealthPoint::Hit::ShrinkToSmall:
+            case HealthPoint::Hit::DropToBig:
+                player_.setBig(hp_.hp == 2 && power == 2);  // flower form at 2 HP -> Big, else small
+                fire_ = boomerang_ = false;
+                invincibleTicks_ = HealthPoint::kInvincibleTicks;
+                playSE("PowerDown");
+                return;
+        }
+    } else if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
         player_.setBig(false);  // fire or big -> small (classic SMB rule; inferred)
-        fire_ = false;
+        fire_ = boomerang_ = false;
         invincibleTicks_ = 120;
         playSE("PowerDown");  // ControllableObject::vfunction269 (confirmed)
         return;
@@ -750,6 +815,9 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
+        // v7.8 objects draw themselves (drawV78Objects); their invisible areas (Snow, BGM Area, Speech Point) show only
+        // in the editor.
+        if (isV78Object(o.group, o.type) && (playing_ || o.group == "Enemy" || o.type == 6045 || o.type == 6034)) continue;
         const bool tileCoords = o.group == "MapObject";  // MapObject X/Y are tiles; others are pixels (feet). Status: inferred.
         if (const ObjectLook* look = tileCoords ? nullptr : objectLook(o.group, o.type)) {
             const SpriteSheet* sheet = objectSheet(look->sheet);
@@ -811,6 +879,7 @@ void LevelViewer::loadPlayerSprites() {
     mario_ = load("MarioSmall");
     marioBig_ = load("MarioBig");
     marioFire_ = load("MarioFire");
+    marioBoomerang_ = load("MarioBoomerang");
 }
 
 // The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
@@ -1403,9 +1472,14 @@ void LevelViewer::tick() {
             followCamera();
             return;
         }
+        // GameStateLoseHP: the world stands still for 40 ticks while Mario blinks (confirmed).
+        if (loseHpTicks_ > 0) { --loseHpTicks_; return; }
+        // GameStateSpeech: a Speech Point with PauseGame freezes everything but itself (confirmed).
+        if (updateSpeech()) return;
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
-        player_.tick(input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+        // Frozen by an ice ball: no control, the body still falls (inferred).
+        player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
         if (player_.swimming() || player_.inWater()) {
@@ -1435,15 +1509,17 @@ void LevelViewer::tick() {
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
-            if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); fire_ = false; hurtPlayer(); return; }
+            if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); fire_ = boomerang_ = false; hp_.hp = 1; hurtPlayer(); return; }
             if (timeLeft_ == 100) { hurryUp_ = true; Audio::get().restartBGM("HurryUp", false); }  // 100 left: inferred
         }
         updateItems();
-        updateFireballs(input_.run && !prevRun_);
+        updateBoomerangs(input_.run && !prevRun_ && frozenTicks_ == 0);
+        updateFireballs(input_.run && !prevRun_ && frozenTicks_ == 0);
         prevRun_ = input_.run;
         if (invincibleTicks_ > 0) --invincibleTicks_;
         if (starTicks_ > 0) --starTicks_;
         updateEnemies();
+        if (dyingTicks_ == 0) updateV78Objects();
         followCamera();
     } else {
         const bool fast = SDL_GetModState() & KMOD_SHIFT;
@@ -1469,22 +1545,27 @@ void LevelViewer::updateMusic() {
         if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(starTicks_ > 0 ? "Starman" : theme_.bgm); }  // "HurryUp" (confirmed name)
     } else if (starTicks_ > 0) {
         a.playBGM("Starman");  // name confirmed (Game::vfunction12 preload list)
+    } else if (!areaBgm_.empty()) {
+        a.playBGM(areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_);  // 6050 BGM Area (below Starman; confirmed order)
     } else {
         a.playBGM(theme_.bgm);  // ThemeDefinition "BGM" or the theme name
     }
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
-    const SpriteSheet& look = (fire_ && !marioFire_.frames.empty()) ? marioFire_
+    const SpriteSheet& look = (boomerang_ && !marioBoomerang_.frames.empty()) ? marioBoomerang_
+                             : (fire_ && !marioFire_.frames.empty()) ? marioFire_
                              : (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
     if (look.frames.empty()) return;
     SDL_Texture* sheet = textures_->get(look.image);
     if (!sheet) return;
-    if (invincibleTicks_ > 0 && dyingTicks_ == 0 && (invincibleTicks_ / 2) % 2) return;  // blink
+    if (invincibleTicks_ > 0 && dyingTicks_ == 0 && loseHpTicks_ == 0 && (invincibleTicks_ / 2) % 2) return;  // blink
+    if (loseHpTicks_ > 0 && loseHpBlink_ && tick_ % 4 >= 2) return;  // GameStateLoseHP: drawn when t % 4 < 2 (confirmed)
 
     const char* animName = "Idle";
     if (dyingTicks_ > 0) animName = "DieFreeze";
     else if (throwTicks_ > 0 && fire_) animName = "ThrowFire";
+    else if (throwTicks_ > 0 && boomerang_) animName = "ThrowBoomerang";
     else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : "JumpDown";
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";
@@ -1520,6 +1601,7 @@ void LevelViewer::render(double alpha) {
     backdrop_.drawLayers(renderer_, *textures_, cx, cy, tick_);
     backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
 
+    drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     if (SDL_Texture* sheet = hideTiles_ ? nullptr : textures_->get(theme_.tileImage)) {
         int sheetW = 0, sheetH = 0;
@@ -1543,9 +1625,21 @@ void LevelViewer::render(double alpha) {
         drawStructures(cx, cy);
         drawObjects(cx, cy);
         drawEnemies(cx, cy, false);
+        drawV78Objects(cx, cy);
     }
-    drawItems(cx, cy);
-    if (playing_) drawPlayer(cx, cy, alpha);
+    drawItems(cx, cy, false);
+    if (playing_) {
+        // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
+        const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
+        for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_})
+            if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);
+        drawPlayer(cx, cy, alpha);
+        if (frozenTicks_ > 0)
+            for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_})
+                if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
+    }
+    drawSnow(cx, cy);
+    if (!hideObjects_) drawSpeech(cx, cy);
 }
 
 void LevelViewer::renderHud() {
@@ -1558,6 +1652,7 @@ void LevelViewer::renderHud() {
         hv.time = timeLeft_;
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
         hv.worldName = worldName();
+        if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
         hud_.draw(renderer_, *hudTextures_, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
