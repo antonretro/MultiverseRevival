@@ -73,7 +73,7 @@ public:
     void setReduceMotion(bool on) { reduceMotion_ = on; }
     bool switchEffectRunning() const { return fxTicks_ > 0; }
 
-    static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10;
+    static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
     static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
 
 private:

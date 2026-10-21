@@ -269,6 +269,30 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         CHECK(false, "Liftyard Grotto (Demo 2.1) not found");
     }
 
+    // --- Themes tab (ours): third tab; its picture buttons switch the level's Theme (undoable) ---
+    {
+        int tx = 2;
+        for (const char* name : {"Home", "General"}) tx += skin.font().textWidth(name) + 8 + 1;
+        click(ed, tx + 4, 4);  // Themes tab
+        for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }
+        const auto themes = viewer.themeNames();
+        const std::string before = viewer.levelData().value("Theme", std::string());
+        CHECK(themes.size() > 1, "Themes tab: the open style has several themes");
+        if (themes.size() > 1) {
+            const std::string cur = viewer.themeName();
+            const size_t ci = static_cast<size_t>(std::find(themes.begin(), themes.end(), cur) - themes.begin());
+            const size_t pick = ci == 0 ? 1 : 0;
+            // Buttons: the style selector first, then one per theme (widths as in layoutStrip).
+            const int selW = skin.font().textWidth("Style: " + (viewer.styleName().empty() ? std::string("SMB") : viewer.styleName())) + 6;
+            const int bx = 2 + selW + 6 + static_cast<int>(pick) * (Editor::kThemeBtnW + 2) + Editor::kThemeBtnW / 2;
+            click(ed, bx, Editor::kTabH + 2 + 8);
+            CHECK(viewer.levelData().value("Theme", std::string()) == themes[pick] && viewer.themeName() == themes[pick],
+                  "Themes tab: clicking a theme button changes the level's Theme");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(viewer.levelData().value("Theme", std::string()) == before, "...and Undo puts the Theme back");
+        }
+    }
+
     // --- Theme menu (Ctrl+T): pick the next style, its first theme; previews are made and cached as PNG ---
     {
         const auto names = viewer.styleNames();
@@ -354,7 +378,7 @@ int main(int argc, char** argv) {
         // Pick a palette button: the Enemy tab, first button (Goomba), then place one.
         // Tabs: Home, General, Blocks, Items, Enemyâ€¦ â€” find Enemy's x by walking the tab labels like the editor does.
         int x = 2;
-        for (const char* name : {"Home", "General", "Blocks", "Items"}) x += skin.font().textWidth(name) + 8 + 1;
+        for (const char* name : {"Home", "General", "Themes", "Blocks", "Items"}) x += skin.font().textWidth(name) + 8 + 1;
         click(ed, x + 4, 4);                    // Enemy tab
         click(ed, 2 + 8, Editor::kTabH + 2 + 8);  // first button
         click(ed, sx + 64, sy);
@@ -366,7 +390,7 @@ int main(int argc, char** argv) {
 
         // Items tab, first button (Coin): an item goes into a cell Index.
         x = 2;
-        for (const char* name : {"Home", "General", "Blocks"}) x += skin.font().textWidth(name) + 8 + 1;
+        for (const char* name : {"Home", "General", "Themes", "Blocks"}) x += skin.font().textWidth(name) + 8 + 1;
         click(ed, x + 4, 4);
         click(ed, 2 + 8, Editor::kTabH + 2 + 8);
         click(ed, sx + 96, sy);
@@ -374,7 +398,7 @@ int main(int argc, char** argv) {
 
         // Fill: Blocks tab, Brick, F, click the empty sky: fills the whole connected air area above the ground.
         x = 2;
-        for (const char* name : {"Home", "General"}) x += skin.font().textWidth(name) + 8 + 1;
+        for (const char* name : {"Home", "General", "Themes"}) x += skin.font().textWidth(name) + 8 + 1;
         click(ed, x + 4, 4);
         click(ed, 2 + 8, Editor::kTabH + 2 + 8);  // Brick
         ed.handleEvent(keyDown(SDLK_f));

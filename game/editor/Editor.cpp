@@ -1399,7 +1399,7 @@ void Editor::handleEvent(const SDL_Event& event) {
 }
 
 void Editor::cycleTab(int dir) {
-    const int n = static_cast<int>(paletteTabs().size()) + 2;  // Home, General, then the palette tabs
+    const int n = static_cast<int>(paletteTabs().size()) + 3;  // Home, General, Themes, then the palette tabs
     tab_ = ((tab_ + dir) % n + n) % n;
     stripScroll_ = 0;
     ribbon_ = true;
@@ -1421,7 +1421,18 @@ std::vector<Editor::HitButton> Editor::layoutStrip() const {
         else addCmds(kGeneral, std::size(kGeneral));
         return out;
     }
-    const PaletteTab& t = paletteTabs()[static_cast<size_t>(tab_ - 2)];
+    if (tab_ == 2) {  // Themes (ours): the style selector, then a picture button per theme of the open style
+        const std::string sel = "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName());
+        const int sw = skin_.font().textWidth(sel) + 6;
+        out.push_back({{x, y, sw, 18}, -1, -1, -1, "style"});
+        x += sw + 6;
+        for (const std::string& th : viewer_.themeNames()) {
+            out.push_back({{x, y, kThemeBtnW, 18}, -1, -1, -1, "theme:" + th});
+            x += kThemeBtnW + 2;
+        }
+        return out;
+    }
+    const PaletteTab& t = paletteTabs()[static_cast<size_t>(tab_ - 3)];
     for (size_t p = 0; p < t.panels.size(); ++p) {
         for (size_t b = 0; b < t.panels[p].buttons.size(); ++b) {
             if (shownVariants(tab_, static_cast<int>(p), static_cast<int>(b)).empty()) continue;
@@ -1436,7 +1447,7 @@ std::vector<Editor::HitButton> Editor::layoutStrip() const {
 std::vector<PaletteEntry> Editor::shownVariants(int tab, int panel, int button) const {
     std::vector<PaletteEntry> out;
     const StyleRules& rules = viewer_.styleRules();
-    for (const PaletteEntry& v : paletteTabs()[static_cast<size_t>(tab - 2)].panels[static_cast<size_t>(panel)]
+    for (const PaletteEntry& v : paletteTabs()[static_cast<size_t>(tab - 3)].panels[static_cast<size_t>(panel)]
                                      .buttons[static_cast<size_t>(button)].variants)
         if (v.type >= 60000 || rules.allows(v.type)) out.push_back(v);  // 6000x: palette group headers
     return out;
@@ -1518,8 +1529,8 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         if (mouseY_ < kTabH) {  // tabs
             int x = 2;
             const auto& tabs = paletteTabs();
-            for (int t = 0; t < static_cast<int>(tabs.size()) + 2; ++t) {
-                const char* name = t == 0 ? "Home" : t == 1 ? "General" : tabs[static_cast<size_t>(t - 2)].name;
+            for (int t = 0; t < static_cast<int>(tabs.size()) + 3; ++t) {
+                const char* name = t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "Themes" : tabs[static_cast<size_t>(t - 3)].name;
                 const int w = skin_.font().textWidth(name) + 8;
                 if (mouseX_ >= x && mouseX_ < x + w) { tab_ = t; stripScroll_ = 0; return; }
                 x += w + 1;
@@ -1528,6 +1539,11 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         }
         for (const HitButton& b : layoutStrip()) {
             if (!b.rc.contains(mouseX_, mouseY_)) continue;
+            if (b.command == "style") { openThemeMenu(); return; }
+            if (b.command.rfind("theme:", 0) == 0) {
+                applyTheme(viewer_.styleName().empty() ? "SMB" : viewer_.styleName(), b.command.substr(6));
+                return;
+            }
             if (!b.command.empty()) { command(b.command); return; }
             const auto variants = shownVariants(b.tab, b.panel, b.button);
             int& v = variant_[b.tab * 10000 + b.panel * 100 + b.button];
@@ -1643,6 +1659,12 @@ Editor::Action Editor::tick() {
         }
         return Action::None;
     }
+    if (mode_ == Mode::Edit && tab_ == 2 && ribbon_ && !previewQueue_.empty()) {  // Themes strip: one picture per frame
+        auto [style, theme] = previewQueue_.front();
+        previewQueue_.erase(previewQueue_.begin());
+        makePreview(style, theme);
+        if (viewer_.previewing()) viewer_.endPreview();
+    }
     if (mode_ == Mode::Edit) {
         camX_ += scrollX_ * kScrollSpeed * 100.0 / zoom_;
         camY_ += scrollY_ * kScrollSpeed * 100.0 / zoom_;
@@ -1698,8 +1720,8 @@ void Editor::drawRibbon() {
     fillRect(r_, {0, 0, uiW(), kTabH + kStripH}, 0, 0, 0, 0xD0);
     int x = 2;
     const auto& tabs = paletteTabs();
-    for (int t = 0; t < static_cast<int>(tabs.size()) + 2; ++t) {
-        const char* name = t == 0 ? "Home" : t == 1 ? "General" : tabs[static_cast<size_t>(t - 2)].name;
+    for (int t = 0; t < static_cast<int>(tabs.size()) + 3; ++t) {
+        const char* name = t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "Themes" : tabs[static_cast<size_t>(t - 3)].name;
         const int w = skin_.font().textWidth(name) + 8;
         if (t == tab_) fillRect(r_, {x, 0, w, kTabH}, 0x50, 0x50, 0x70, 0xFF);
         skin_.text(r_, name, x + 4, 2, t == tab_ ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
@@ -1721,6 +1743,32 @@ void Editor::drawRibbon() {
     for (const HitButton& b : layoutStrip()) {
         if (b.rc.x > uiW() || b.rc.x + b.rc.w < 0) continue;
         const bool hover = b.rc.contains(mouseX_, mouseY_);
+        if (b.command.rfind("theme:", 0) == 0) {
+            const std::string style = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+            const std::string name = b.command.substr(6);
+            const SDL_Rect rc{b.rc.x, b.rc.y, b.rc.w, b.rc.h};
+            if (SDL_Texture* tex = previewFor(style, name)) SDL_RenderCopy(r_, tex, nullptr, &rc);
+            else fillRect(r_, rc, 0x28, 0x28, 0x38, 0xFF);
+            if (name == viewer_.themeName()) {
+                outline(r_, rc, 0xFF, 0xD8, 0x00);
+                outline(r_, {rc.x + 1, rc.y + 1, rc.w - 2, rc.h - 2}, 0xFF, 0xD8, 0x00);
+            }
+            if (hover) {
+                outline(r_, rc, 0xFF, 0xFF, 0xFF);
+                hoverName_ = "Theme: " + name;
+            }
+            continue;
+        }
+        if (b.command == "style") {
+            fillRect(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, 0x30, 0x30, 0x48, 0xFF);
+            if (hover) {
+                outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, 0xFF, 0xD8, 0x00);
+                hoverName_ = "Pick a style and theme  [Ctrl+T]";
+            }
+            skin_.text(r_, "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()),
+                       b.rc.x + 3, b.rc.y + 5, UiColor::Text, BitmapFont::Align::Left, false);
+            continue;
+        }
         if (!b.command.empty()) {
             const bool on = isOn(b.command);
             // Sub-stages that don't exist yet are dimmer (clicking one makes it).

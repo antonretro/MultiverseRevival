@@ -53,6 +53,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Goals: castle, Goal Box, Goal Post, Magic Orb, axe + bridge, princess
 
 ## 4. Level editor
+- [x] Editor Themes tab
 - [x] Original layout, full palette, tools, properties, stage settings, undo, save, play-test
 - [x] Zoom, theme menu, sub-stages, object list, region move, multi-select, resize handles, live text edit, In game test
 - [~] Custom enemy template manager, pixel art editor, game theme manager (basic Manage list: view / remove, data kept; editing not yet)
