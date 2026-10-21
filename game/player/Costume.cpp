@@ -180,7 +180,7 @@ const std::vector<Entry>& table() {
     return t;
 }
 
-bool isCostumeItem(int type) { return type >= kMysteryType && type <= kLastType; }
+bool isCostumeItem(int type) { return type == 2800 || (type >= kFirstSpecific && type <= kLastType); }
 
 int specificCostume(int type) { return type >= kFirstSpecific && type <= kLastType ? type - kFirstSpecific : -1; }
 
@@ -213,10 +213,8 @@ int pick(int itemType, const std::function<int()>& rng) {
 
 int sheetFor(int costume, bool facingLeft) {
     if (!facingLeft) return costume;
-    switch (costume) {
-        case 5: case 145: case 149: case 151: return costume + 1;  // Demo FUN_005e95f0 (confirmed list)
-        default: return costume;
-    }
+    static constexpr int kMirrored[] = {5, 145, 149, 151};  // Demo FUN_005e95f0 (confirmed list)
+    return std::find(std::begin(kMirrored), std::end(kMirrored), costume) != std::end(kMirrored) ? costume + 1 : costume;
 }
 
 std::string animationFor(const std::string& a) {

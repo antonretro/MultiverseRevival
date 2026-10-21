@@ -155,6 +155,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "Mystery Mushroom costumes",
+      text: "The Mystery shroom (2800) now rises from blocks and turns Mario into one of the original's costumes, picked at random the original's way (its own 164-name table, skipping the disabled ones). All 164 costume sheets load from every data folder, and the lopsided ones (Block, Kitty White...) use their mirrored sheet when facing left. A hit takes the costume off. In the editor, C opens a costume picker with a picture of each one; a chosen costume is saved as the item number the original game reads. The Costume character waits for character select." },
     { date: "2026-10-20", title: "One style list, newest art",
       text: "Styles now come from the newest data: Demo 2.1 first, then v7.8, then 2019, so 191 themes draw from newer files (NSMBU, NSMBWii, SMA4, SMEW and more). The six old 2019 v3 copies are gone from the lists, and the E add-ons are merged into their base style the way the Demo moves old levels (SMB1E Overworld becomes SMB Forest, confirmed); SMW gains SMWE's 12 own themes, marked (E) where a name clashes. Old levels still open and save with their original style. 23 styles, 491 themes, all drawn, playable and pickable in the editor." },
     { date: "2026-10-20", title: "A home for levels",

@@ -27,7 +27,7 @@ namespace mvr {
 //     the mirrored copy of the costume before it (6, 146, 150, 152)                                 (confirmed)
 //   sheet (Demo FUN_005e95f0, 2019 FUN_005fbf70): "Costume%03d" image on the Costume.sprite layout, from
 //     Resources/Sprite/Costumes ("Costumes\\%ls", 2019 _global.c:82420). Costumes 5, 145, 149, 151 use the
-//     next sheet (a pre-mirrored copy) when (flag XOR state == 6); 2019 lists only 5, 149, 151.     (confirmed)
+//     next sheet (a pre-mirrored copy) when (flag XOR state 6); 2019 lists only 5, 149, 151.       (confirmed)
 //     The flag is taken as "facing left" and state 6 is not identified (ours: facing only, by the sheets'
 //     mirrored art)                                                                                 (inferred)
 //   Costumes/CostumeNNN.sprite (Demo data only: 145, 146, 151, 152, 162) gives that costume its own frame

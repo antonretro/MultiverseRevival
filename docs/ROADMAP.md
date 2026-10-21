@@ -43,7 +43,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
   - [ ] Super Leaf, Tanooki, Frog, Hammer, Penguin suits
   - [ ] Blue Shell, Propeller, Ice, Cloud, Boomerang, Bubble, Weird, Mystery, Mega Mushroom
   - [ ] Star power, 3-UP, coin variants, Clock, Key / Key Coin
-  - [ ] Costumes: all of them (Resources/Sprite/Costumes, ~160 sheets) via the Mystery Mushroom (2800) and the
+  - [x] Costumes: all of them (Resources/Sprite/Costumes, ~160 sheets) via the Mystery Mushroom (2800) and the
         "Costume" character; costume picker in the editor / character select
 - [ ] Gizmos: lifts (15 types), sky lift, bridges, vines, springs, trampolines, bumpers, conveyors, one-way walls,
       on/off switches and blocks, P-switch / P blocks, POW blocks, note / music / marimba blocks, donut, flip, ice,
