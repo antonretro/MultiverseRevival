@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Stage Pack and Challenge cards work: NEW GAME plays the Classic pack, Challenge flies a random run of stages",
-  next: ["More enemies and suits in play", "MIDI music blocks", "Editor: sub-stages and object list"],
+  now: "Working on: object batch 2 (Bowser, axe, bridge, princess, Bill Blaster, Chain Chomp, springs, Pixel Art, Goal Post), jumping on slopes, editor UI size + icons that follow the style",
+  next: ["Doors, keys, sub-stages, warp zones", "Water / lava / auto-scroll", "Rest of the enemies", "Power-up forms, gizmos, vehicles"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -158,6 +158,12 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-21", title: "Objects batch 1",
+      text: "Fire Bar, Podoboo, Thwomp, Dry Bones, Hammer Bro, the checkpoint flag, vines, signs and the 10 / 30 / 50 coins now work in play, picked by how many levels use them. Numbers come from the decomp where found (marked confirmed / inferred in the source); each has a test." },
+    { date: "2026-10-21", title: "New editor layout",
+      text: "The editor has a new default layout (ours): a menu bar with shortcuts, a tool strip on the left and a dock on the right with Objects, Properties and Layers tabs, drawn sharp at the window's resolution. The original ribbon is still there under View > Classic layout." },
+    { date: "2026-10-21", title: "Stage Pack, Challenge, camera",
+      text: "The title's Stage Pack and Challenge cards work, and NEW GAME plays the Classic pack in order with lives and score carried over. The Editor card has its own picture. The Revival camera (the default, ours) keeps Mario near the middle like Mario Maker, with a little look-ahead as he runs; the Original camera stays in Options. Slopes walk smoothly." },
     { date: "2026-10-20", title: "Mystery Mushroom costumes",
       text: "The Mystery shroom (2800) now rises from blocks and turns Mario into one of the original's costumes, picked at random the original's way (its own 164-name table, skipping the disabled ones). All 164 costume sheets load from every data folder, and the lopsided ones (Block, Kitty White...) use their mirrored sheet when facing left. A hit takes the costume off. In the editor, C opens a costume picker with a picture of each one; a chosen costume is saved as the item number the original game reads. The Costume character waits for character select." },
     { date: "2026-10-20", title: "One style list, newest art",
