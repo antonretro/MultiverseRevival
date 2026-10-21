@@ -24,8 +24,8 @@ namespace mvr {
 //
 // Options > Camera (ours, saved as "CameraMode"): Original = everything above (the default of Demo 2.1, kept as is);
 // Revival = our own follow, used by default. Ours, after Super Mario Maker (described from play, not traced from
-// any build): Mario stays in the middle of the view. Each tick the camera moves 15% of the way to centring him,
-// so at a full run he leads the middle by a few pixels (within 4% of the view) and turns ease, never snap. Every
+// any build): the view leads Mario's walk direction by 12% of its width, so he sits behind the middle with room
+// ahead; the lead swings over in about a second on a turn. Each tick the camera moves 15% of the way there. Every
 // style can scroll back (only CanGoBack off stops it, as in the original)
 //   follow Y    both: the camera follows the height Mario last landed at; jumps that land at the same height do not
 //               move it. It also follows when he leaves the middle band (top 20% / bottom 20% of the view: high
@@ -53,6 +53,8 @@ struct StageCamera {
     int lookDir = 1;           // walk direction (kept for the caller)
     double catchV = 0;         // unused (kept for the caller)
     double anchorY = 0;        // feet height the view is following
+    double lead = 0;           // current look-ahead in pixels (eases toward lookDir * viewW * kLead)
+    static constexpr double kLead = 0.12, kLeadEase = 0.04, kLeadMax = 1.5;  // ~50 px ahead in a 416 view; ~1 s to swing over (ours)
     static constexpr double kMiddleZone = 0.04, kFollowX = 0.15;  // Revival: he stays within 4% of the middle at full run
     static constexpr double kFeetAt = 0.62, kBandTop = 0.20, kBandBottom = 0.80, kEaseY = 1.0 / 12, kUpMax = 6, kDownMax = 8;
 
@@ -86,7 +88,8 @@ struct StageCamera {
         lookDir = facing < 0 ? -1 : 1;
         catchV = 0;
         anchorY = py;
-        x = px - viewW / 2.0;
+        lead = lookDir * viewW * kLead;
+        x = px + lead - viewW / 2.0;
         y = py - viewH * kFeetAt;
         clamp();
     }
@@ -99,7 +102,10 @@ struct StageCamera {
         } else {
             if (vx > 0.3) lookDir = 1;
             else if (vx < -0.3) lookDir = -1;
-            double dx = (px - viewW / 2.0 - x) * kFollowX;  // eases to Mario in the middle (smooth input -> smooth view)
+            // Look-ahead (ours, Anthony's call): the view leads Mario's walk direction, so he sits behind the middle
+            // with more room ahead; the lead slides over on a turn instead of snapping.
+            lead += std::clamp((lookDir * viewW * kLead - lead) * kLeadEase, -kLeadMax, kLeadMax);
+            double dx = (px + lead - viewW / 2.0 - x) * kFollowX;  // eases to the lead point (smooth input -> smooth view)
             if (!canGoBack && dx < 0) dx = 0;
             x += dx;
         }

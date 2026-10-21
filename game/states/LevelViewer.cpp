@@ -1406,6 +1406,7 @@ void LevelViewer::followCamera(bool snap) {
         c.catchV = revival_.catchV;
         c.lookDir = revival_.lookDir;
         c.anchorY = revival_.anchorY;
+        c.lead = revival_.lead;
         if (snap) c.startRevival(player_.x(), player_.y(), player_.facing());
         else c.followRevival(player_.x(), player_.y(), player_.vx(), player_.onGround());
         revival_ = c;

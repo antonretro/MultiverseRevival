@@ -172,17 +172,17 @@ int main(int argc, char** argv) {
             return flips <= 1;
         };
         {
-            StageCamera c;  // Mario Maker style: Mario in the middle
+            StageCamera c;  // look-ahead: Mario behind the middle in his walk direction
             c.levelW = 256 * 16;
             c.levelH = 512;
             double px = 1000, py = 400, vx = 0;
             c.startRevival(px, py, 1);
-            CHECK(std::fabs((px - c.x) - 208) < 0.01, "Revival: starts with Mario in the middle");
+            CHECK(std::fabs((px - c.x) - (208 - 416 * StageCamera::kLead)) < 0.01, "Revival: starts with Mario behind the middle, room ahead");
             std::vector<double> xs, ys;
             run(c, px, py, vx, 2, 200, -1, &xs, &ys);
-            CHECK(std::fabs((px - c.x) - 208) <= 416 * StageCamera::kMiddleZone + 1e-6, "Revival: running right he stays near the middle");
+            CHECK(px - c.x < 208 - 20 && px - c.x > 100, "Revival: running right he sits left of the middle (more view ahead)");
             run(c, px, py, vx, -2, 300, -1, &xs, &ys);  // turnaround
-            CHECK(std::fabs((px - c.x) - 208) <= 416 * StageCamera::kMiddleZone + 1e-6, "Revival: after turning he is still near the middle");
+            CHECK(px - c.x > 208 + 20 && px - c.x < 316, "Revival: after turning left he sits right of the middle");
             CHECK(smooth(xs), "Revival: run right and turn with no jitter or overshoot");
             const double y0 = c.y;
             std::vector<double> jy;
