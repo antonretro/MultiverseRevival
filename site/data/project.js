@@ -82,7 +82,7 @@ window.MVR = {
       { name: "Android build (touch)", status: "todo", size: 3 },
       { name: "High refresh rate (144 Hz+) smoothness, more video settings", status: "todo", size: 1 },
       { name: "Slopes (ours): 45 deg + gentle, shaved art, smooth walk / jump, editor Slopes tab", status: "done", size: 2 },
-      { name: "Paintra character", status: "todo", size: 2 },
+      { name: "Paintra character (Tomataro costume)", status: "done", size: 2 },
     ]},
   ],
 

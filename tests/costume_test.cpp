@@ -87,11 +87,11 @@ static void tableChecks() {
           "Asymmetric costumes (5, 145, 149, 151) use the mirrored sheet facing left");
     {  // ours: Paintra (Anthony's own art, data/ours), costume 164
         costume::Sheet pt;
-        bool ok = costume::load({}, costume::kPaintra, pt) && std::string(costume::name(costume::kPaintra)) == "Paintra";
+        bool ok = costume::load({}, costume::kPaintra, pt) && std::string(costume::name(costume::kPaintra)) == "Tomataro";
         for (const char* an : {"Idle", "Walk", "Run", "Jump", "JumpDown", "Climb"})
             ok &= ok && pt.sheet.animation(an) && !pt.sheet.animation(an)->frames.empty();
         const float h = ok ? costume::visibleHeight(pt) : 0;
-        CHECK(ok && h >= 16 && h <= 32, "Paintra (ours, 164) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
+        CHECK(ok && h >= 16 && h <= 32, "Tomataro (ours, 164) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
     }
     CHECK(costume::animationFor("Run") == "Walk" && costume::animationFor("RunMax") == "Run" &&
               costume::animationFor("DieFreeze") == "Idle",

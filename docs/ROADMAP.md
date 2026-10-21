@@ -74,7 +74,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Browser build (WebAssembly; player picks their own game folder) — optional
 
 ## 7. Extras ("ultimate version", labelled ours)
-- [ ] Paintra character
+- [x] Paintra character (Tomataro costume, #164)
 - [ ] neoarc's roadmap ideas: world maps (SMB1 / SMB3 / SMW style + editor), ghost runs, Spike Top, tracks,
       frozen objects, galleries, playable Wario / Yoshi
 - [~] Slopes (ours: no build we have has them; the 9.6 official feature is not in our data): 45 deg and 2-wide gentle slopes, 

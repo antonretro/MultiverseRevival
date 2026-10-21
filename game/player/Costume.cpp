@@ -189,7 +189,7 @@ int specificCostume(int type) { return type >= kFirstSpecific && type <= kLastTy
 int itemTypeFor(int costume) { return costume < 0 ? kMysteryType : std::min(kFirstSpecific + costume, kLastType); }
 
 const char* name(int costume) {
-    if (costume == kPaintra) return "Paintra";  // ours
+    if (costume == kPaintra) return "Tomataro";  // ours: Tomataro, from Anthony's game Paintra
     const auto& t = table();
     if (costume >= 0 && costume < static_cast<int>(t.size())) return t[static_cast<size_t>(costume)].name;
     static std::vector<std::string> made(kLastType - kFirstSpecific + 1);  // ours: "Costume NNN" past the table
