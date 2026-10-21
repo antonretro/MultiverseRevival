@@ -387,6 +387,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
                 kind = !player_.big() ? Item::Kind::Mushroom
                        : styleRules_.supportsPowerUp("Boomerang") ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower;
                 break;
+            case 2037: case 2038: case 2039: kind = Item::Kind::BigCoin; break;  // 10 / 30 / 50 Coin (BigCoin)
             case 2047: kind = Item::Kind::PoisonMushroom; break;
             case 2048: case 2049: kind = Item::Kind::RottenMushroom; break;
             default: kind = Item::Kind::Mushroom; break;  // power-ups not rebuilt yet
@@ -468,7 +469,8 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
-        if (it.kind() == Item::Kind::Heart || it.kind() == Item::Kind::HeartContainer || it.kind() == Item::Kind::BoomerangFlower) {
+        if (it.kind() == Item::Kind::Heart || it.kind() == Item::Kind::HeartContainer || it.kind() == Item::Kind::BoomerangFlower ||
+            it.kind() == Item::Kind::BigCoin) {
             collectV78Item(it);
             continue;
         }
@@ -882,6 +884,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
+        if (isBatch1Object(o.group, o.type)) continue;  // batch 1 objects draw themselves (drawBatch1)
         // v7.8 objects draw themselves (drawV78Objects); their invisible areas (Snow, BGM Area, Speech Point) show only
         // in the editor.
         if (isV78Object(o.group, o.type) && (playing_ || o.group == "Enemy" || o.type == 6045 || o.type == 6034)) continue;
@@ -1579,7 +1582,8 @@ void LevelViewer::tick() {
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
-        player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+        if (!climbVine())  // hanging on a vine replaces the physics tick (LevelViewerBatch1.cpp)
+            player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
         if (player_.swimming() || player_.inWater()) {
@@ -1674,6 +1678,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     if (dyingTicks_ > 0) animName = "DieFreeze";
     else if (throwTicks_ > 0 && fire_) animName = "ThrowFire";
     else if (throwTicks_ > 0 && boomerang_) animName = "ThrowBoomerang";
+    else if (b1_.vine >= 0) animName = b1_.climbMoving ? "Climb" : "ClimbIdle";
     else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : "JumpDown";
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";

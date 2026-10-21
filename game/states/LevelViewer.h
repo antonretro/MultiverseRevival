@@ -21,6 +21,7 @@
 #include "game/objects/Grinder.h"
 #include "game/objects/IceBrothers.h"
 #include "game/objects/RotoDisc.h"
+#include "game/states/Batch1State.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
 #include "game/player/HealthPoint.h"
@@ -409,6 +410,15 @@ private:
     int powerLevel() const { return (fire_ || boomerang_) ? 2 : player_.big() ? 1 : 0; }
     void collectV78Item(const Item& it);
     std::string resolveAreaBgm(const BgmArea& a) const;
+
+    // Batch 1 objects (game/states/LevelViewerBatch1.cpp): Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint,
+    // Vine, Start Point Sign, Sign.
+    Batch1State b1_;
+    static bool isBatch1Object(const std::string& group, int type);
+    void spawnBatch1();
+    void updateBatch1();  // after updateV78Objects; may hurt / kill Mario
+    bool climbVine();     // true while Mario hangs on a vine (replaces his physics tick)
+    void drawBatch1(int cx, int cy);
 };
 
 }  // namespace mvr

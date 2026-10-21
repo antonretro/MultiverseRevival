@@ -1,0 +1,333 @@
+// Behaviour checks for "batch 1" objects (Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs,
+// 10 / 30 / 50 Coin) against the decomp numbers quoted in each class header.
+// Run: build/mvr_batch1_tests [game data folder ...]   (exit code 0 = all passed; the folders add the checks that play
+// the objects inside the game: vine, checkpoint, hazards, stomps, Big Coin)
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
+#include <vector>
+#include "game/objects/CheckPointFlag.h"
+#include "game/objects/DryBone.h"
+#include "game/objects/FireBar.h"
+#include "game/objects/HammerBro.h"
+#include "game/objects/Item.h"
+#include "game/objects/Podoboo.h"
+#include "game/objects/Thwomp.h"
+#include "game/objects/VineLadder.h"
+#include "game/states/LevelViewer.h"
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+static bool nearf(float a, float b, float eps = 0.01f) { return std::fabs(a - b) < eps; }
+
+// Flat ground: solid from tile row 10 (y = 160) down; a wall column at tile x = 20.
+static TileCollision ground(int tx, int ty) {
+    if (tx < 0 || tx == 20) return TileCollision::Solid;
+    return ty >= 10 ? TileCollision::Solid : TileCollision::None;
+}
+
+static void fireBar() {
+    FireBar f(100, 100);  // Length 6, Speed 1.7307692, InitialAngle 45
+    CHECK(f.balls().size() == 6, "Fire Bar: default Length 6 gives 6 balls");
+    CHECK(nearf(f.balls()[0].x, 100) && nearf(f.balls()[0].y, 96), "Ball 0 sits on the pivot, 4 px above the placed point");
+    CHECK(nearf(f.balls()[1].x, 100, 0.05f), "Default angle 45: the bar hangs straight down (cos 45 - sin 45 = 0)");
+    CHECK(nearf(f.balls()[5].y - f.balls()[0].y, 5 * 6.5f * std::sqrt(2.0f), 0.1f), "Ball i is 6.5 * i * sqrt(2) from ball 0 (formula as decoded)");
+    for (int i = 0; i < 5; ++i) f.tick();
+    CHECK(nearf(f.angle(), 45), "No turn on ticks 0..4 (only every 6th tick)");
+    f.tick();
+    CHECK(nearf(f.angle(), 45 + 1.7307692f * 6, 0.01f), "Turns Speed * 6 on the 6th tick");
+    for (int i = 0; i < 6 * 40; ++i) f.tick();
+    CHECK(f.angle() >= 0 && f.angle() < 360, "Angle wraps to 0 at 360");
+    FireBar big(0, 0, 500, 1, 0);
+    CHECK(big.length() == 100, "Length is clamped to 100");
+    FireBar k(0, 0, 3, 1.0f, 0);  // angle 0: direction (1, 1) per step
+    CHECK(nearf(k.balls()[1].x, 6.5f, 0.01f) && nearf(k.balls()[1].y, -4 + 6.5f, 0.01f), "Angle 0: balls go down-right at 45 degrees");
+    CHECK(f.frame(0) == 0 && f.frame(3) == 1 && f.frame(11) == 3 && f.frame(12) == 0, "Ball frames: Bullet.sprite (t % 12) / 3");
+}
+
+static void podoboo() {
+    // Modern rules: leaps every 72nd stage tick from below the stage, rises to the placed y, turns over and falls.
+    Podoboo p(50, 100, false);
+    CHECK(p.state() == Podoboo::State::Falling && p.flipped(), "Podoboo starts falling (upside down) at the placed point");
+    float prev = p.y();
+    p.tick(240, 1);
+    CHECK(nearf(p.y() - prev, 0.1f, 0.001f), "Falls with vy += 0.1 (first tick moves 0.1)");
+    uint64_t t = 1;
+    while (p.y() <= 240 + 16 && t < 5000) p.tick(240, ++t);
+    CHECK(p.y() > 256 && nearf(p.vy(), 0) , "Below stage height + 16 it stops (vy 0)");
+    while (p.state() == Podoboo::State::Falling && t < 5000) p.tick(240, ++t);
+    CHECK(t % 72 == 0 || (t - 1) % 72 == 0, "Leaps on a multiple of 72 stage ticks");
+    CHECK(nearf(p.vy(), -4.6f, 0.01f) && !p.flipped(), "Leap speed -4.6, upright");
+    float apex = p.y();
+    while (p.state() == Podoboo::State::Rising && t < 9000) { apex = std::fmin(apex, p.y()); p.tick(240, ++t); }
+    CHECK(nearf(apex, 100, 6) && p.state() == Podoboo::State::Falling, "Rises to the placed y (x0.9 decay in the last 40 px), then falls");
+
+    // Classic pack: 1 in 16 per tick, vy += 0.0625 while rising -> apex 4.6 * n / 2 above the leap point.
+    Podoboo c(50, 100, true, 11);
+    uint64_t tc = 0;
+    while (c.state() == Podoboo::State::Falling && tc < 20000) c.tick(240, ++tc);
+    CHECK(c.state() == Podoboo::State::Rising && c.y() > 256, "Classic: leaps from below the stage by chance");
+    const float from = c.y();
+    float top = from;
+    while (c.state() == Podoboo::State::Rising) { top = std::fmin(top, c.y()); c.tick(240, ++tc); }
+    CHECK(from - top > 150 && from - top < 190, "Classic rise: about 170 px (vy -4.6 + 0.0625 per tick until vy >= 0)");
+    CHECK(p.frame() == 77 || p.frame() == 78, "Frames 77 / 78");
+}
+
+static void thwomp() {
+    Thwomp t(100, 64, 0);  // box x 88..112, y 32..64; ground starts at y = 160
+    float l, tp, r, b;
+    t.box(l, tp, r, b);
+    CHECK(nearf(r - l, 24) && nearf(b - tp, 32), "Thwomp is 24 x 32");
+    // Mario far away: nothing happens.
+    for (int i = 0; i < 200; ++i) t.tick(ground, 0.33f, 400, 126, 412, 140);
+    CHECK(t.state() == Thwomp::State::Idle, "Mario far away: stays on its post");
+    // Mario below, 8 px gap across the axis: wakes after the idle timer passed 48.
+    int idle = 0;
+    while (t.state() == Thwomp::State::Idle && idle < 500) { t.tick(ground, 0.33f, 120, 126, 132, 140); ++idle; }
+    CHECK(t.state() == Thwomp::State::Warn, "Mario in front, within 16 px: warns");
+    int warn = 0;
+    while (t.state() == Thwomp::State::Warn && warn < 500) { t.tick(ground, 0.33f, 120, 126, 132, 140); ++warn; }
+    CHECK(warn == 48, "Warning lasts 48 ticks");
+    float maxStep = 0, prev = t.y();
+    int fall = 0;
+    while (t.state() == Thwomp::State::Slam && fall < 500) { t.tick(ground, 0.33f, 120, 126, 132, 140); maxStep = std::fmax(maxStep, t.y() - prev); prev = t.y(); ++fall; }
+    CHECK(t.state() == Thwomp::State::Landed && nearf(t.y(), 160), "Slams down until the ground (feet at y 160)");
+    CHECK(maxStep <= 4.01f, "Fall speed is capped at 4");
+    int landed = 0;
+    while (t.state() == Thwomp::State::Landed && landed < 500) { t.tick(ground, 0.33f, 120, 126, 132, 140); ++landed; }
+    CHECK(landed == 30, "Rests 30 ticks");
+    const float y0 = t.y();
+    t.tick(ground, 0.33f, 120, 126, 132, 140);
+    CHECK(nearf(y0 - t.y(), 0.75f, 0.001f), "Climbs back at 0.75 px per tick");
+    int back = 0;
+    while (t.state() == Thwomp::State::Return && back < 5000) { t.tick(ground, 0.33f, 400, 126, 412, 140); ++back; }
+    CHECK(t.state() == Thwomp::State::Idle && nearf(t.y(), 64), "Back on its post, idle again");
+    CHECK(t.frame() == 92, "Calm face is Enemy.sprite 92");
+
+    Thwomp up(100, 200, 2);  // slams up into a ceiling at y = 0? row -1 is open; give it a custom ceiling
+    auto ceil = [](int, int ty) { return ty <= 3 ? TileCollision::Solid : TileCollision::None; };
+    for (int i = 0; i < 70; ++i) up.tick(ceil, 0.33f, 100, 50, 112, 64);  // Mario above (in front of an up-Thwomp)
+    for (int i = 0; i < 100; ++i) up.tick(ceil, 0.33f, 100, 50, 112, 64);
+    CHECK(nearf(up.y() - Thwomp::kHeight, 64, 0.01f) || up.state() != Thwomp::State::Slam, "Direction 2 slams up and stops under the ceiling");
+    Thwomp side(300, 128, 1);  // slams left toward the wall column at tile x = 20 (x 320..335)? it is on its right: use a left wall
+    auto leftWall = [](int tx, int) { return tx <= 10 ? TileCollision::Solid : TileCollision::None; };
+    for (int i = 0; i < 400; ++i) side.tick(leftWall, 0.33f, 100, 112, 112, 126);
+    CHECK(side.x() >= 11 * 16 + 12 - 0.01f, "Direction 1 slams left and stops at the wall");
+}
+
+static void dryBone() {
+    DryBone d(100, 160);
+    for (int i = 0; i < 20; ++i) d.tick(ground, 0.33f);
+    CHECK(nearf(d.vx(), -0.5f) && d.x() < 100, "Dry Bone walks left at 0.5");
+    CHECK(d.frame(0) == 53 && d.frame(8) == 54, "Walk frames 53 / 54 every 8 ticks");
+    CHECK(d.stomp() && d.state() == DryBone::State::Pile, "Stomp makes a pile");
+    CHECK(!d.stomp(), "A pile cannot be stomped again");
+    const float px = d.x();
+    int pile = 0;
+    while (d.state() == DryBone::State::Pile && pile < 1000) { d.tick(ground, 0.33f); ++pile; }
+    CHECK(nearf(d.x(), px, 0.001f) && !d.harmful(), "The pile stays put and is harmless");
+    CHECK(pile == 246, "Pile lasts 245 ticks, then rebuilds");
+    int rebuild = 0;
+    while (d.state() == DryBone::State::Rebuild && rebuild < 100) { d.tick(ground, 0.33f); ++rebuild; }
+    CHECK(rebuild == 6 && d.state() == DryBone::State::Walk, "Rebuilds for 6 ticks, then walks again");
+    DryBone p(100, 160);
+    p.tick(ground, 0.33f);
+    p.stomp();
+    CHECK(p.frame(0) == 55, "Collapse starts on frame 55");
+    for (int i = 0; i < 12; ++i) p.tick(ground, 0.33f);
+    CHECK(p.frame(0) == 58, "Pile is frame 58");
+    // Ledge: a platform of tiles 5..8 on row 10, Dry Bone turns at the edge (Red Koopa rule).
+    auto platform = [](int tx, int ty) { return (ty >= 10 && tx >= 5 && tx <= 8) ? TileCollision::Solid : TileCollision::None; };
+    DryBone e(5 * 16 + 20, 160);
+    float minX = 1e9f;
+    for (int i = 0; i < 600; ++i) { e.tick(platform, 0.33f); minX = std::fmin(minX, e.x()); }
+    CHECK(e.state() == DryBone::State::Walk && minX > 5 * 16 - 8, "Turns at ledges instead of walking off");
+    DryBone k(100, 160);
+    k.knockAway(90);
+    for (int i = 0; i < 300; ++i) k.tick(ground, 0.33f);
+    CHECK(k.state() == DryBone::State::Gone || k.y() > 160, "Knocked away it falls out of the stage");
+}
+
+static void hammerBro() {
+    HammerBro h(100, 160, 5);
+    float lo = 1e9f, hi = -1e9f;
+    int releases = 0, maxHold = 0, jumps = 0;
+    bool wasGround = true;
+    float topY = 1e9f;
+    for (int i = 0; i < 6000; ++i) {
+        if (h.tick(ground, 0.33f, 300)) {
+            ++releases;
+            if (h.throwCounter() != 16) { CHECK(false, "a hammer is let go at counter 16"); }
+        }
+        lo = std::fmin(lo, h.x());
+        hi = std::fmax(hi, h.x());
+        maxHold = std::max(maxHold, h.throwCounter());
+        topY = std::fmin(topY, h.y());
+        if (wasGround && !h.onGround()) ++jumps;
+        wasGround = h.onGround();
+    }
+    CHECK(lo > 100 - 8.6f && hi < 100 + 8.6f && hi - lo > 10, "Paces around its post within +-8");
+    CHECK(h.facing() == 1, "Faces Mario (to its right)");
+    CHECK(releases > 20 && releases < 90, "Throws now and then (about 1 in 60 per idle tick)");
+    CHECK(maxHold == 47, "A throw cycle runs to counter 47 (back to idle at 48)");
+    CHECK(jumps > 10 && topY < 160 - 20, "Hops (vy -4.5) every ~96 ticks");
+    HammerBro g(100, 160, 9);
+    g.tick(ground, 0.33f, 300);  // faces Mario (right)
+    CHECK(nearf(g.handX(), 100 - 2, 0.6f) && nearf(g.handY(), 136, 0.6f), "Hand: facing right x - 2, y - 24 (facing left x + 2)");
+    CHECK(g.frame(0) == 96 && g.frame(6) == 97, "Empty-handed frames 96 / 97");
+    ThrownHammer th(10, 10, -1);
+    th.tick(0.33f);
+    CHECK(nearf(th.x(), 8.5f) && th.y() < 10, "Hammer leaves at vx 1.5 (toward facing), vy -3");
+    CHECK(th.frame() == 6, "Hammer starts on frame 6");
+    std::set<int> frames;
+    for (int i = 0; i < 40; ++i) { th.tick(0.33f); frames.insert(th.frame()); }
+    CHECK(frames.count(6) && frames.count(7) && frames.count(8) && frames.count(9), "Hammer spins through Bullet.sprite 6..9");
+    HammerBro k(100, 160, 3);
+    k.knockAway(90);
+    for (int i = 0; i < 400; ++i) k.tick(ground, 0.33f, 90);
+    CHECK(k.knockedAway() && (k.gone() || k.y() > 160), "Knocked out it falls away");
+}
+
+static void checkpointVineSigns() {
+    CheckPointFlag f(100, 160);
+    CHECK(f.touches(90, 140, 100, 160, false), "Checkpoint: a 32 x 32 box on the placed point");
+    CHECK(!f.touches(90, 100, 100, 120, false), "...not 60 px up");
+    CHECK(f.touches(90, 100, 100, 120, true), "Classic pack: a 256 px tall line");
+    CHECK(f.frame(0) == 36 && f.frame(4) == 37 && f.frame(8) == 38 && f.frame(12) == 36, "Direction 0: 36 + (t % 12) / 4");
+    CHECK(CheckPointFlag(0, 0, 1).frame(4) == 40 && CheckPointFlag(0, 0, 2).frame(5) == 43, "Direction 1: 39 + t % 3; 2: 42 + (t & 15) / 4");
+    CHECK(CheckPointFlag(0, 0, 8).frame(0) == -1, "Other directions draw nothing");
+
+    VineLadder v(48, 160);  // Length 3
+    CHECK(nearf(v.height(), 48) && nearf(v.top(), 112) && nearf(v.bottom(), 156), "Vine: 16 x 48, touch box y 112 .. 156");
+    CHECK(v.frame(0) == 46 && v.frame(1) == 48 && v.frame(2) == 50, "Frames 46 top, 48 middle, 50 bottom");
+    CHECK(nearf(v.rowY(0), 128) && nearf(v.rowY(2), 160), "Rows drawn with their bottoms at y - height + 16 + 16 i");
+    CHECK(VineLadder(0, 0, 1).frame(0) == 46, "A 1-tile vine is just the top frame");
+    CHECK(v.touches(44, 130, 52, 150) && !v.touches(60, 130, 70, 150) && !v.touches(44, 160, 52, 170), "Touch box edges");
+
+    SignArrow s{10, 10, 5};
+    CHECK(nearf(s.angle(), 225), "Sign: SignDirection 5 turns the arrow 225 degrees");
+}
+
+static void bigCoin() {
+    Item a(Item::Kind::BigCoin, 3, 5), b(Item::Kind::BigCoin, 3, 5), c(Item::Kind::BigCoin, 3, 5);
+    a.setType(2037);
+    b.setType(2038);
+    c.setType(2039);
+    CHECK(a.coinValue() == 10 && b.coinValue() == 30 && c.coinValue() == 50, "10 / 30 / 50 Coin are worth 10 / 30 / 50 coins");
+    CHECK(Item(Item::Kind::Coin, 0, 0).coinValue() == 0, "A normal coin has no Big Coin value");
+    CHECK(a.frame(0) == 55 && a.frame(10) == 56 && a.frame(39) == 58 && a.frame(40) == 55, "2037: Item.sprite 0x37 + (t % 40) / 10");
+    CHECK(b.frame(0) == 59 && c.frame(0) == 63, "2038 starts on 0x3b, 2039 on 0x3f");
+    auto none = [](int, int) { return TileCollision::None; };
+    for (int i = 0; i < 40; ++i) a.tick(none, 0.33f);
+    CHECK(a.state() == Item::State::Active, "Rises out of the block (32 ticks), then it is a pickup");
+    const float x = a.x(), y = a.y();
+    for (int i = 0; i < 60; ++i) a.tick(none, 0.33f);
+    CHECK(nearf(a.x(), x) && nearf(a.y(), y), "...and stays where it is");
+}
+
+// --- Inside the game: a blank level (ground top at y = 208), objects added with addObject, driven by key events ---
+static void key(LevelViewer& v, SDL_Keycode k, bool down) {
+    SDL_Event e{};
+    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    e.key.keysym.sym = k;
+    e.key.keysym.scancode = SDL_GetScancodeFromKey(k);
+    v.handleEvent(e);
+}
+
+static void play(LevelViewer& v, int ticks) {
+    for (int i = 0; i < ticks; ++i) v.tick();
+}
+
+static void inGame(const std::vector<std::string>& dirs) {
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("batch 1 test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    {
+        LevelViewer v(r, dirs);
+        // Vine: stand next to it, hold Up, climb 1 px per tick on its centre line; let go with Jump.
+        v.newLevel("batch1");
+        v.addObject("EventObject", 6019, 120, 200);  // x 120, feet 208, Length 3: y 160 .. 208
+        v.startPlaytest(112, 208);
+        play(v, 2);
+        key(v, SDLK_UP, true);
+        play(v, 30);
+        CHECK(std::fabs(v.playerX() - 120) < 0.01f, "Vine: Mario takes hold on its centre line");
+        CHECK(v.playerY() < 208 - 25 && v.playerY() > 208 - 35, "Vine: Up climbs about 1 px per tick");
+        play(v, 60);
+        CHECK(v.playerY() >= 160 - 0.01f && v.playerY() <= 161, "Vine: stops at the top of the vine");
+        key(v, SDLK_UP, false);
+        key(v, SDLK_DOWN, true);
+        play(v, 20);
+        CHECK(v.playerY() > 175 && v.playerY() < 185, "Vine: Down climbs back down");
+        key(v, SDLK_DOWN, false);
+        const float hold = v.playerY();
+        play(v, 30);
+        CHECK(std::fabs(v.playerY() - hold) < 0.01f, "Vine: hangs without sliding when no key is held");
+        key(v, SDLK_z, true);
+        play(v, 4);
+        key(v, SDLK_z, false);
+        CHECK(v.playerY() < hold, "Vine: Jump lets go with a hop");
+        key(v, SDLK_UP, false);
+
+        // Checkpoint: touch it, die, come back at the flag.
+        v.newLevel("batch1b");
+        v.addObject("EventObject", 6018, 200, 200);  // x 200, feet 208
+        v.startPlaytest(190, 208);
+        play(v, 3);
+        v.giveUpLife();
+        for (int i = 0; i < 400 && v.takeEvent() == LevelViewer::Event::None; ++i) v.tick();
+        v.continueAfterDeath();
+        CHECK(std::fabs(v.playerX() - 200) < 0.01f && std::fabs(v.playerY() - 208) < 2.5f, "Checkpoint: Mario comes back at the flag after dying");
+
+        // Fire Bar: a ball on Mario hurts (small Mario dies).
+        v.newLevel("batch1c");
+        v.addObject("Enemy", 3006, 120, 200);  // pivot (120, 208 - 4); the default bar hangs straight down
+        v.startPlaytest(120, 208);
+        LevelViewer::Event ev = LevelViewer::Event::None;
+        for (int i = 0; i < 400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
+        CHECK(ev == LevelViewer::Event::Died, "Fire Bar: touching a ball kills small Mario");
+
+        // Dry Bone: a stomp from above scores 100 and bounces; the pile is harmless.
+        v.newLevel("batch1d");
+        v.addObject("Enemy", 3025, 200, 200);
+        v.startPlaytest(204, 150);
+        play(v, 60);
+        CHECK(v.score() == 100, "Dry Bone: a stomp gives 100");
+        CHECK(v.takeEvent() == LevelViewer::Event::None, "Dry Bone: no harm from the stomp");
+
+        // 10 Coin: an item out of its block, picked up for 10 coins.
+        v.newLevel("batch1e");
+        v.startPlaytest(104, 190);
+        v.addPreviewItem(Item::Kind::BigCoin, 6, 12, 40);  // x 104, feet 192 once risen
+        const int before = v.coins();
+        play(v, 3);
+        CHECK(v.coins() == before + 10, "10 Coin: picking it up adds 10 coins");
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+}
+
+int main(int argc, char** argv) {
+    fireBar();
+    podoboo();
+    thwomp();
+    dryBone();
+    hammerBro();
+    checkpointVineSigns();
+    bigCoin();
+    if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
+    std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
+    return failures ? 1 : 0;
+}

@@ -97,20 +97,26 @@ add_library(mvr_game STATIC
     game/objects/BgmArea.cpp
     game/objects/Boomerang.cpp
     game/objects/Bumper.cpp
+    game/objects/DryBone.cpp
     game/objects/Enemy.cpp
+    game/objects/FireBar.cpp
     game/objects/Fireball.cpp
     game/objects/Grinder.cpp
+    game/objects/HammerBro.cpp
     game/objects/IceBrothers.cpp
     game/objects/Item.cpp
     game/objects/ObjectSprites.cpp
+    game/objects/Podoboo.cpp
     game/objects/RotoDisc.cpp
     game/objects/Snow.cpp
     game/objects/SpeechPoint.cpp
+    game/objects/Thwomp.cpp
     game/physics/TileCollision.cpp
     game/player/Costume.cpp
     game/player/Player.cpp
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
+    game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
@@ -247,6 +253,19 @@ add_executable(mvr_v78_snapshot tests/v78_snapshot.cpp)
 target_link_libraries(mvr_v78_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_v78_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Batch 1 objects (Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin):
+# build/mvr_batch1_tests [game data folder ...] (the folders add the in-game checks)
+add_executable(mvr_batch1_tests tests/batch1_objects_test.cpp)
+target_link_libraries(mvr_batch1_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_batch1_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Batch 1 objects in real levels: build/mvr_batch1_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_batch1_snapshot tests/batch1_snapshot.cpp)
+target_link_libraries(mvr_batch1_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_batch1_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # LEVELS hub: level lists, rename / duplicate / delete, edit a copy, the offline stage service, hub navigation:
 # build/mvr_levels_tests [game data folder ...]

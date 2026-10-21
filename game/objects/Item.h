@@ -30,7 +30,8 @@ namespace mvr {
 class Item {
 public:
     enum class Kind { Coin, Mushroom, OneUp, FireFlower, Star, Heart, HeartContainer, BoomerangFlower, PoisonMushroom,
-                      RottenMushroom };
+                      RottenMushroom,
+                      BigCoin };
     enum class State { Emerging, Active, Gone };
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
 
@@ -57,6 +58,8 @@ public:
     // gives a costume, game/player/Costume.h). 0 = not set.
     void setType(int type) { type_ = type; }
     int type() const { return type_; }
+    // Coins a Big Coin (2037 / 2038 / 2039) is worth: 10 / 30 / 50 (BigCoin class; confirmed, see Item.cpp). 0 for the rest.
+    int coinValue() const { return kind_ == Kind::BigCoin ? (type_ == 2038 ? 30 : type_ == 2039 ? 50 : 10) : 0; }
 
 private:
     void moveX(const CollisionFn& c);

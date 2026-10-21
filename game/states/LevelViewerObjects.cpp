@@ -40,6 +40,7 @@ void LevelViewer::spawnV78Objects() {
     ballNChains_.clear();
     rotoDiscs_.clear();
     grinders_.clear();
+    spawnBatch1();
     bumpers_.clear();
     snows_.clear();
     bgmAreas_.clear();
@@ -290,6 +291,8 @@ void LevelViewer::updateV78Objects() {
         if (s.t <= 60) { s.y += s.vy; s.vy *= 0.9f; }
     }
     skulls_.erase(std::remove_if(skulls_.begin(), skulls_.end(), [](const PoisonSkull& s) { return s.t >= 80; }), skulls_.end());
+
+    updateBatch1();  // Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint (LevelViewerBatch1.cpp)
 }
 
 // Pickups of the v7.8 items (ControllableObject::vfunction169). Heart / Heart Container scores and sounds: see
@@ -322,6 +325,12 @@ void LevelViewer::collectV78Item(const Item& it) {
             player_.setBig(true);
             fire_ = false;
             boomerang_ = true;
+            break;
+        case Item::Kind::BigCoin:  // 10 / 30 / 50 Coin: BigCoin::vf87 @ 0x0055cbb0 hands its value (0xa / 0x1e / 0x32) to the coin counter
+            playSE("Coin");        // sound inferred (no sound call is visible in vf87)
+            for (int i = 0; i < it.coinValue(); ++i)
+                if (++coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
+            score_ += 200 * it.coinValue();  // 200 per coin, like the block coin (inferred)
             break;
         default: break;
     }
@@ -426,6 +435,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         SDL_Texture* tex = nullptr;
         if (sheetWithFrame("Effect", 0x88, fx, tex)) drawFrame(fx, tex, 0x88, s.x, s.y, cx, cy);
     }
+    drawBatch1(cx, cy);
 }
 
 // The original's flake is a 32x32 white six-armed snowflake embedded in the exe (EffectSnow::vf8); it is not copied.
