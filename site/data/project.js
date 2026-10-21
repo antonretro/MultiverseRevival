@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: Doors, keys, sub-stages, warp zones",
+  now: "Working on: doors, keys, sub-stages, warp zones",
   next: ["Doors, keys, sub-stages, warp zones", "Water / lava / auto-scroll", "Rest of the enemies", "Power-up forms, gizmos, vehicles"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -52,10 +52,10 @@ window.MVR = {
       { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
       { name: "Every theme of every style drawn (23 styles, 491 themes, newest data first, gallery, HD @2x)", status: "done", size: 2 },
-      { name: "Enemies: 19 of ~60 working (Bowser and Chain Chomp added; Bill Blasters fire Bullet Bills)", status: "partial", part: 19 / 60, size: 5 },
+      { name: "Enemies: 20 of ~60 working (Bowser and Chain Chomp added; Bill Blasters fire Bullet Bills; the old Grinder)", status: "partial", part: 20 / 60, size: 5 },
       { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", part: 6 / 40, size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
-      { name: "Gizmos: 16 of ~50 working (vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner); lifts, doors, conveyors, on/off to do", status: "partial", part: 16 / 50, size: 5 },
+      { name: "Gizmos: 19 of ~50 working (Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner); lifts, doors, conveyors, on/off to do", status: "partial", part: 19 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
       { name: "Sub-stages, doors, warps, auto-scroll, liquids, weather, lighting", status: "todo", size: 3 },
       { name: "Bosses: Bowser and the castle axe ending work; Bowser Jr., Boom Boom, Dry Bowser to do", status: "partial", part: 1 / 4, size: 3 },
@@ -158,6 +158,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-21", title: "Object batch 3: generators, castle loops, old Grinder",
+      text: "Enemy Generators (in 38 levels, none in the palette) now spawn their enemy every Interval x 24 ticks, up to MaxCount alive, at their own spot, along the top edge or past the right edge of the screen; only enemies the game can already make are spawned so far (Bullet Bills, Goombas, Koopas...). Loop Handlers and Loop Flags give the castle maze (SMB 4-4): walk through a handler without the right flag and you are sent back by the pages its NextPage says. Grinder V1 (3027) is the same saw as the V2. All numbers from the 2019 build; the shape of the spawn edges and the loop move are our reading. A new test file covers them." },
     { date: "2026-10-21", title: "Wall slide and wall jump",
       text: "In the NSMB, NSMBR, NSMBU, NSMBWii and Odyssey styles, pressing into a wall while falling slows Mario to a slide, and jump kicks him off the wall with a short lockout on steering back. This is our own addition: the Demo has WallSlide and WallJump state names but no rules or style list we could find, and the classic styles never had it. Numbers are ours (slide 1.25 px/tick, kick 2, 8 tick lockout). Options file key WallJump (default on) turns it off." },
     { date: "2026-10-21", title: "Mario's hitbox follows his form",
