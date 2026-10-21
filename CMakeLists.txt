@@ -346,3 +346,10 @@ target_link_libraries(mvr_playmodes_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_playmodes_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+
+# Mario animation timing vs the original: build/mvr_mario_anim_tests [game data folder ...]
+add_executable(mvr_mario_anim_tests tests/mario_anim_test.cpp)
+target_link_libraries(mvr_mario_anim_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_mario_anim_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

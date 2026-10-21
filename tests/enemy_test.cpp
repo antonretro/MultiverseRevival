@@ -150,6 +150,33 @@ int main() {
         CHECK(std::string(koopa.animation(animated)) == "ShellSpin" && animated, "Kicked shell plays ShellSpin");
     }
 
+    {
+        // Facing: every enemy sheet faces right and is mirrored while the enemy faces left (the original draws with the
+        // facing flag as "flip", enemies start facing left). Walking right = not mirrored, left = mirrored.
+        const Enemy::Kind kinds[] = {Enemy::Kind::Goomba, Enemy::Kind::GreenKoopa, Enemy::Kind::RedKoopa, Enemy::Kind::Buzzy,
+                                     Enemy::Kind::Spiny, Enemy::Kind::BulletBill};
+        const char* names[] = {"Goomba", "Koopa", "Red Koopa", "Buzzy Beetle", "Spiny", "Bullet Bill"};
+        for (int i = 0; i < 6; ++i) {
+            Enemy e(kinds[i], 160, 160);
+            e.activate();
+            e.tick(room, g);
+            CHECK(e.flipX() == (e.vx() < 0), (std::string(names[i]) + ": mirrored exactly while heading left").c_str());
+            e.launch(0.5f);
+            e.tick(room, g);
+            CHECK(e.vx() > 0 && !e.flipX(), (std::string(names[i]) + " heading right: drawn as the sheet is (facing right)").c_str());
+            e.launch(-0.5f);
+            e.tick(room, g);
+            CHECK(e.flipX(), (std::string(names[i]) + " heading left: mirrored").c_str());
+        }
+        Enemy shell(Enemy::Kind::GreenKoopa, 160, 160);
+        shell.activate();
+        shell.launch(0.5f);
+        shell.tick(room, g);
+        shell.stomp(150);
+        shell.tick(room, g);
+        CHECK(shell.vx() == 0 && !shell.flipX(), "A resting shell keeps its last facing (right)");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

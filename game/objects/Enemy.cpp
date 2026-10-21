@@ -25,6 +25,7 @@ void Enemy::activate(float marioX) {
     if (active_) return;
     active_ = true;
     if (kind_ == Kind::BulletBill && marioX > -1e8f) vx_ = (marioX > x_) ? kBulletSpeed : -kBulletSpeed;
+    if (vx_ != 0) faceLeft_ = vx_ < 0;
 }
 
 float Enemy::height() const {
@@ -42,13 +43,14 @@ bool Enemy::harmful() const {
     }
 }
 
+// Every enemy sheet is drawn facing RIGHT and mirrored while the object faces left: the draw call passes the facing flag
+// (GameObjectBase +0xc0, 1 = left, the enemies' start value; 0 moves right with +speed) straight to the renderer as
+// "flip horizontally", for every class and every style (EnemyObjectBase draw @005d8960 -> FUN_00473a20; Turtle, Spiny,
+// Buzzy, Bullet Bill set their speed from the same flag; confirmed, 2019 build). The Enemy.sprite and the NSMB E_ sheets
+// all have their art facing right. The flag keeps its last value while standing still. The Piranha Plant is not traced:
+// never mirrored (inferred).
 bool Enemy::flipX() const {
-    if (state_ != State::Walk) return false;
-    switch (kind_) {
-        case Kind::GreenKoopa: case Kind::RedKoopa: case Kind::Buzzy: return vx_ < 0;  // frames face right (by eye)
-        case Kind::Piranha: return false;
-        default: return vx_ > 0;  // Goomba, Spiny, Bullet Bill frames face left (by eye)
-    }
+    return kind_ != Kind::Piranha && faceLeft_;
 }
 
 // Original frame functions (Demo 2.1 / v5.22, confirmed): Goomba FUN_00464e90 / Goomba::vfunction223 @0055db10,
@@ -158,6 +160,7 @@ void Enemy::knockAway(float fromX) {
 
 void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
     if (state_ == State::Gone || !active_) return;
+    if (vx_ != 0) faceLeft_ = vx_ < 0;
     if (kickGrace_ > 0) --kickGrace_;
 
     if (state_ == State::Squashed) {

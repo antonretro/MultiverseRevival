@@ -86,6 +86,7 @@ private:
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int type_ = 0;
+    bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)
 };
 
 }  // namespace mvr

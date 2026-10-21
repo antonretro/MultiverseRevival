@@ -189,7 +189,15 @@ public:
     // Editor show-trail / show-inputs: the player's feet and the keys held now.
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
+    float playerVx() const { return player_.vx(); }
     const PlayerInput& heldInput() const { return input_; }
+    // Mario's pose now (plain sheets, no costume): animation name, frame shown, the animation's frame count and its delay.
+    struct MarioPose { std::string anim; int frame = -1, slot = 0, frames = 0, delay = 0; };  // frame: sheet frame; slot: place in the animation
+    MarioPose marioPose() const;
+    std::string playerAnimName(const SpriteSheet& look) const;   // the animation Mario shows now (before any costume renaming)
+    MarioPose poseFor(const SpriteSheet& look, const std::string& marioAnim, const std::string& sheetAnim) const;
+    float marioMinRun() const { return marioMinRun_; }
+    bool marioSameSpeedAnim() const { return marioSameSpeedAnim_; }
     // Mystery Mushroom costume Mario wears (game/player/Costume.h), -1 = none. wearCostume(): also for tests and
     // previews (big Mario in that costume; -1 takes it off).
     int costume() const { return costume_; }
@@ -228,6 +236,7 @@ private:
     void setupLevel();
     void followCamera(bool snap = false);
     void drawPlayer(int cx, int cy, double alpha);
+    void stepPlayerAnim();                // once per tick: the animation age and walk step counters
 
     SDL_Renderer* renderer_;
     std::string dataDir_;                   // primary data folder
@@ -368,7 +377,13 @@ private:
     float prevPX_ = 0, prevPY_ = 0;
     float stageGravity_ = 0.33f;
     float waterSurfaceY_ = 1e9f;  // world y where the liquid layer's water starts (1e9 = no water)
-    float animClock_ = 0;
+    // Mario's animation counters (game/player/PlayerAnim.h): ticks since the animation group began (the original's
+    // state age, reset on a state change), and the walk step counter that rises with speed.
+    int animAge_ = 0;
+    int walkStep_ = 0;
+    std::string animGroup_;
+    bool marioSameSpeedAnim_ = false;   // ThemeSettings MarioUsesSameSpeedForRunAnimation (walk anims run at one speed)
+    float marioMinRun_ = 3.11f;         // ThemeSettings MarioMinimumSpeedForRun (RunMax from this speed)
 
     // Objects added around v7.8 (game/states/LevelViewerObjects.cpp): Ice Bros, Ball 'N' Chain, Roto Disc, Grinder,
     // Bumper, Snow, BGM Area, Speech Point, the HP system and Boomerang Mario.

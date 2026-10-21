@@ -93,7 +93,7 @@ static void tableChecks() {
         const float h = ok ? costume::visibleHeight(pt) : 0;
         CHECK(ok && h >= 16 && h <= 32, "Tomataro (ours, 164) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
     }
-    CHECK(costume::animationFor("Run") == "Walk" && costume::animationFor("RunMax") == "Run" &&
+    CHECK(costume::animationFor("Walk") == "Walk" && costume::animationFor("Run") == "Run" && costume::animationFor("RunMax") == "Run" &&
               costume::animationFor("DieFreeze") == "Idle",
           "Mario's animation names map onto the costume sheet's");
 }

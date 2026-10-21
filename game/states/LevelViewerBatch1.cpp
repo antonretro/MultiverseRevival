@@ -115,7 +115,6 @@ bool LevelViewer::climbVine() {
     }
     player_.spawn(v.x(), ny);
     b.climbMoving = dy != 0;
-    if (b.climbMoving) animClock_ += 0.15f;
     prevJumpHeld_ = input_.jump;
     return true;
 }
@@ -273,7 +272,7 @@ void LevelViewer::drawBatch1(int cx, int cy) {
     }
     for (const HammerBro& h : b.hammerBros) {
         if (h.gone()) continue;
-        sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() > 0, h.knockedAway());
+        sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
     }
 
     // Bullet.sprite things: Fire Bar balls, hammers.

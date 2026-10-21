@@ -346,7 +346,6 @@ bool LevelViewer::runBatch2Sequence() {
     PlayerInput in;
     in.right = b.walk;
     player_.tick(in, collide, stageGravity_);
-    if (b.walk) animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
     auto finish = [&] {
         b.seq = Batch2State::Seq::None;
         goal_ = Goal::Done;
@@ -498,7 +497,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     for (const Bowser& w : b.bowsers) {
         if (w.gone()) continue;
         if (w.flash() > 0 && (w.flash() & 2)) continue;  // blinks while hurt (placed by eye)
-        sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() > 0, w.flipY());
+        sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() < 0, w.flipY());  // art faces right (see Enemy::flipX)
     }
 
     // Bullet.sprite things: flames, the hammer in Bowser's hand.

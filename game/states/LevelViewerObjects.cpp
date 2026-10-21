@@ -412,7 +412,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
 
     for (const IceBrothers& b : iceBros_) {
         if (b.gone()) continue;
-        enemyFrame(3054, b.knockedAway() ? "Die" : b.holding() ? "AimWeapon" : "Idle", b.frame(tick_), b.x(), b.y(), b.facing() > 0);
+        enemyFrame(3054, b.knockedAway() ? "Die" : b.holding() ? "AimWeapon" : "Idle", b.frame(tick_), b.x(), b.y(), b.facing() < 0);  // art faces right (see Enemy::flipX)
     }
     for (const BallNChain& b : ballNChains_) {
         const auto& pts = b.points();

@@ -53,7 +53,7 @@ public:
     int facing() const { return facing_; }
     int age() const { return age_; }
     int frame() const;
-    bool flipX() const { return facing_ > 0; }  // the frames face left
+    bool flipX() const { return facing_ < 0; }  // the frames face right; mirrored facing left (see Enemy::flipX)
     void setLevelBottom(float y) { levelBottom_ = y; }
     // Link i (0 = next to the chomp) centre.
     struct Link { float x, y; };

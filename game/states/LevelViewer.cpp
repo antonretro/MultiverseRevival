@@ -11,6 +11,7 @@
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/ObjectSprites.h"
+#include "game/player/PlayerAnim.h"
 #include "game/states/StageCamera.h"
 
 namespace mvr {
@@ -126,6 +127,8 @@ void LevelViewer::setupLevel() {
     theme_.legacyBackground = settings.legacy();
     themeSettings_ = settings;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
+    marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
+    marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
     {
         std::string mode = tj.value("PhysicsMode", std::string());
@@ -1568,6 +1571,7 @@ void LevelViewer::tick() {
     if (playing_) {
         prevPX_ = player_.x();
         prevPY_ = player_.y();
+        stepPlayerAnim();
         updateMusic();
         if (deathReported_) return;  // frozen until continueAfterDeath()
         if (dyingTicks_ > 0) {
@@ -1591,7 +1595,6 @@ void LevelViewer::tick() {
                 walk.right = goalX_ < 0 || player_.x() < goalX_;
                 player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
                 if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
-                animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
             } else if (goalTicks_ > 60) {
                 const std::string next = level_.raw.value("NextStageName", std::string());
                 if (stopAtGoal_ && !isOwnStage(next)) {  // a run: the caller opens the next stage (Event::Cleared)
@@ -1637,7 +1640,6 @@ void LevelViewer::tick() {
             return;
         }
         if (player_.y() > level_.heightTiles * T + 48) { loseLife(); reportDeath(); return; }  // fell into a pit
-        animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
@@ -1685,6 +1687,56 @@ void LevelViewer::updateMusic() {
     }
 }
 
+// The animation Mario shows (names as in FUN_0063b240). Ground movement: "RunMax" from the style's MarioMinimumSpeedForRun
+// while run is held, "Walk" below speed 2.0, "Run" above (confirmed; the run-held reading of the +0x470 check is ours).
+std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
+    if (dyingTicks_ > 0) return "DieFreeze";
+    if (throwTicks_ > 0 && fire_) return "ThrowFire";
+    if (throwTicks_ > 0 && boomerang_) return "ThrowBoomerang";
+    if (b1_.vine >= 0) return b1_.climbMoving ? "Climb" : "ClimbIdle";
+    if (!player_.onGround()) return player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
+    if (player_.crouching()) return "Crouch";
+    if (player_.skidding()) return "Skid";
+    if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run, marioMinRun_);
+    return "Idle";
+}
+
+// Once per tick: the animation age (ticks since the animation group began, the original's state age) and the walk step
+// counter (ControllableObject::vfunction52: +1 on the ticks where age % period == 0, period by speed; see PlayerAnim.h).
+void LevelViewer::stepPlayerAnim() {
+    const std::string name = playerAnimName(mario_);
+    const std::string group = playeranim::isWalkAnim(name) ? std::string("Walk") : name;
+    if (group != animGroup_) { animGroup_ = group; animAge_ = 0; }
+    else ++animAge_;
+    if (playeranim::isWalkAnim(name) && animAge_ % playeranim::walkPeriod(player_.vx()) == 0) ++walkStep_;
+}
+
+// Which frame of `look` shows: the sheet animation's Delay (else the original's default for that animation), looping or
+// play-once, counted in ticks since the state began (or walk steps). Confirmed rule, see PlayerAnim.h.
+LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::string& marioAnim, const std::string& sheetAnim) const {
+    MarioPose pose;
+    pose.anim = marioAnim;
+    const SpriteAnimation* anim = look.animation(sheetAnim);
+    if (!anim || anim->frames.empty()) anim = look.animation("Idle");
+    if (!anim || anim->frames.empty()) return pose;
+    const playeranim::Timing t = playeranim::timing(marioAnim, anim->delay, marioSameSpeedAnim_);
+    int counter = t.stepCounter ? walkStep_ : animAge_;
+    if (marioAnim == "ThrowFire" || marioAnim == "ThrowBoomerang") counter = std::max(0, 8 - throwTicks_);  // elapsed since the throw (ours)
+    pose.frames = static_cast<int>(anim->frames.size());
+    pose.delay = t.delay;
+    pose.slot = playeranim::frameSlot(counter, pose.frames, t.delay, t.once);
+    pose.frame = anim->frames[static_cast<size_t>(pose.slot)];
+    return pose;
+}
+
+LevelViewer::MarioPose LevelViewer::marioPose() const {
+    const SpriteSheet& look = (boomerang_ && !marioBoomerang_.frames.empty()) ? marioBoomerang_
+                             : (fire_ && !marioFire_.frames.empty()) ? marioFire_
+                             : (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
+    const std::string a = playerAnimName(look);
+    return poseFor(look, a, a);
+}
+
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     // Costume: its own sheet (the pre-mirrored copy when facing left); while dying Mario's own frames (ours: the
     // costume sheets have no death frame).
@@ -1703,22 +1755,9 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     if (invincibleTicks_ > 0 && dyingTicks_ == 0 && loseHpTicks_ == 0 && (invincibleTicks_ / 2) % 2) return;  // blink
     if (loseHpTicks_ > 0 && loseHpBlink_ && tick_ % 4 >= 2) return;  // GameStateLoseHP: drawn when t % 4 < 2 (confirmed)
 
-    const char* animName = "Idle";
-    if (dyingTicks_ > 0) animName = "DieFreeze";
-    else if (throwTicks_ > 0 && fire_) animName = "ThrowFire";
-    else if (throwTicks_ > 0 && boomerang_) animName = "ThrowBoomerang";
-    else if (b1_.vine >= 0) animName = b1_.climbMoving ? "Climb" : "ClimbIdle";
-    else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
-    else if (player_.crouching()) animName = "Crouch";
-    else if (player_.skidding()) animName = "Skid";
-    else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";
-    else if (std::fabs(player_.vx()) > 0.05f) animName = "Run";
-    const std::string costumeAnim = worn ? costume::animationFor(animName) : std::string();
-    if (worn) animName = costumeAnim.c_str();
-    const SpriteAnimation* anim = look.animation(animName);
-    if (!anim || anim->frames.empty()) anim = look.animation("Idle");
-    if (!anim || anim->frames.empty()) return;
-    const int frameIndex = anim->frames[static_cast<size_t>(animClock_) % anim->frames.size()];
+    const std::string marioAnim = playerAnimName(look);
+    const std::string sheetAnim = worn ? costume::animationFor(marioAnim) : marioAnim;
+    const int frameIndex = poseFor(look, marioAnim, sheetAnim).frame;
     if (frameIndex < 0 || frameIndex >= static_cast<int>(look.frames.size())) return;
     const SpriteFrame& f = look.frames[frameIndex];
 

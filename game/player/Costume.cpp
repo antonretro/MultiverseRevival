@@ -222,10 +222,10 @@ int sheetFor(int costume, bool facingLeft) {
 }
 
 std::string animationFor(const std::string& a) {
-    // Inferred from the names: Mario's "Run" is his walk cycle (drawPlayer uses it below run speed).
-    if (a == "Run") return "Walk";
+    // Mario's names are the original's (FUN_0063b240): "Walk" below speed 2.0, "Run" above, "RunMax" at full speed. The
+    // costume sheet has Walk and Run; RunMax has no counterpart there, so it uses Run (inferred).
     if (a == "RunMax") return "Run";
-    for (const char* same : {"Skid", "Jump", "JumpDown", "Crouch", "Swim", "SwimIdle", "Climb", "ClimbIdle", "Victory"})
+    for (const char* same : {"Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Swim", "SwimIdle", "Climb", "ClimbIdle", "Victory"})
         if (a == same) return a;
     return "Idle";
 }
