@@ -5,9 +5,10 @@ const path = require("path");
 global.window = {};
 require(path.resolve("site/data/project.js"));
 const D = window.MVR;
-const val = (s) => (s === "done" ? 1 : s === "partial" ? 0.5 : 0);
+// "part" (0..1, optional) = how far a partial row is, e.g. 17 / 60 enemies; without it partial counts half.
+const val = (i) => (i.status === "done" ? 1 : i.status === "partial" ? (typeof i.part === "number" ? i.part : 0.5) : 0);
 const weight = (l) => l.reduce((n, i) => n + i.size, 0);
-const score = (l) => l.reduce((n, i) => n + i.size * val(i.status), 0);
+const score = (l) => l.reduce((n, i) => n + i.size * val(i), 0);
 const all = D.roadmap.flatMap((p) => p.items);
 console.log(`Overall: ${Math.round((score(all) / weight(all)) * 100)}%  (site updated ${D.updated})`);
 for (const p of D.roadmap) console.log(`  ${p.phase.padEnd(26)} ${String(Math.round((score(p.items) / weight(p.items)) * 100)).padStart(3)}%`);

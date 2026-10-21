@@ -246,9 +246,9 @@ window.renderMVR = () => {
       <div class="bar" role="img" aria-label="${esc(a)}: ${d} of ${n} done"><i class="d" style="width:${d / n * 100}%"></i><i class="p" style="width:${p / n * 100}%"></i></div></div>`;
   }).join("");
   $("updated").textContent = `Last updated ${D.updated}.`;
-  // Road to 1.0: weighted by size; done = 1, in progress = 0.5.
+  // Road to 1.0: weighted by size; done = 1, in progress = its "part" (e.g. 17 / 60) or 0.5.
   if (D.roadmap) {
-    const val = (it) => it.status === "done" ? 1 : it.status === "partial" ? 0.5 : 0;
+    const val = (it) => it.status === "done" ? 1 : it.status === "partial" ? (typeof it.part === "number" ? it.part : 0.5) : 0;
     const all = D.roadmap.flatMap((p) => p.items);
     const weight = (list) => list.reduce((n, it) => n + it.size, 0);
     const score = (list) => list.reduce((n, it) => n + it.size * val(it), 0);
