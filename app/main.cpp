@@ -168,6 +168,7 @@ int main(int argc, char** argv) {
     // A TitleLogo.png next to the exe (the play folder's own logo picture) replaces the sheet logo.
     if (char* base = SDL_GetBasePath()) {
         title->loadImageLogo((fs::path(base) / "TitleLogo.png").string());
+        title->loadEditorCard((fs::path(base) / "EditorCard.png").string());  // the user's Editor card picture
         SDL_free(base);
     }
 #ifdef MVR_BUILD

@@ -88,6 +88,9 @@ public:
     // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred
     // with its bottom at kLogoBottom, in place of the Etc sheet. False if the file does not exist.
     bool loadImageLogo(const std::string& pngPath);
+    // The Editor card's picture (EditorCard.png next to the exe, 100x64, the user's own art). Without it the card is
+    // drawn by code. False if the file does not exist.
+    bool loadEditorCard(const std::string& pngPath);
     // True when the loaded logo is the three-part release logo.
     bool releaseLogo() const;
     // Mouse: (x, y) in menu-area units (0..415, 0..239). Hover focuses a card / button; a click
@@ -132,6 +135,8 @@ private:
     SpriteSheet cards_;              // the Demo's Etc sheet (spriteDir), for the card pictures
     std::string cardsPng_;
     mutable SDL_Texture* cardsTex_ = nullptr;
+    std::string editorPng_;                       // EditorCard.png, "" = draw the Editor card by code
+    mutable SDL_Texture* editorTex_ = nullptr;
     int leave_ = kLeaveFrames;       // frames since the press-start page was left
     int slide_ = kMenuSlideFrames + 8;   // frames since the menu started sliding in
     SpriteSheet etc_, hud_;

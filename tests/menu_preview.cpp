@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <vector>
@@ -62,6 +63,7 @@ int main(int argc, char** argv) {
 
         TitleScreen title;
         title.load(spriteDir, logoDir);
+        if (const char* card = std::getenv("MVR_EDITOR_CARD")) title.loadEditorCard(card);  // optional EditorCard.png
         shot("title_press", [&] { backdrop(); title.draw(r, skin); });
         title.update(any);
         title.update(down);

@@ -102,6 +102,7 @@ TitleScreen::TitleScreen() {
 TitleScreen::~TitleScreen() {
     if (logoTex_) SDL_DestroyTexture(logoTex_);
     if (cardsTex_) SDL_DestroyTexture(cardsTex_);
+    if (editorTex_) SDL_DestroyTexture(editorTex_);
 }
 
 const char* TitleScreen::hint(int item) {
@@ -196,6 +197,15 @@ void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir)
     logoPng_ = dir + "/" + (etc_.image.empty() ? std::string("Etc") : etc_.image) + ".png";
     if (logoTex_) SDL_DestroyTexture(logoTex_);
     logoTex_ = nullptr;
+}
+
+bool TitleScreen::loadEditorCard(const std::string& pngPath) {
+    if (SDL_RWops* f = SDL_RWFromFile(pngPath.c_str(), "rb")) SDL_RWclose(f);
+    else return false;
+    editorPng_ = pngPath;
+    if (editorTex_) SDL_DestroyTexture(editorTex_);
+    editorTex_ = nullptr;
+    return true;
 }
 
 bool TitleScreen::loadImageLogo(const std::string& pngPath) {
@@ -339,7 +349,13 @@ void TitleScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int item, int dx
     SDL_Rect box{dst.x - 3, dst.y - 3, dst.w + 6, dst.h + 6};
     SDL_RenderFillRect(r, &box);
     const int fi = cardFrame(item);
-    if (fi >= 0) {
+    if (item == kEditor && !editorPng_.empty() && !editorTex_) editorTex_ = IMG_LoadTexture(r, editorPng_.c_str());
+    if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
+        const Uint8 m = static_cast<Uint8>(0xA8 + static_cast<int>(0x57 * glow));
+        SDL_SetTextureColorMod(editorTex_, m, m, m);
+        SDL_RenderCopy(r, editorTex_, nullptr, &dst);
+        SDL_SetTextureColorMod(editorTex_, 0xFF, 0xFF, 0xFF);
+    } else if (fi >= 0) {
         if (!cardsTex_) cardsTex_ = IMG_LoadTexture(r, cardsPng_.c_str());
         const SpriteFrame& f = cards_.frames[fi];
         SDL_Rect src{f.x, f.y, f.w, f.h};
