@@ -133,6 +133,7 @@ void LevelViewer::setupLevel() {
                                                                                           : Player::PhysicsMode::Classic);
     }
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
+    player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
 
     // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
     // folders and sheets (the slow part: they come from disk) and redo just the themed bits.
@@ -307,6 +308,7 @@ void LevelViewer::respawn() {
         fire_ = false;
         boomerang_ = false;
         costume_ = -1;
+        player_.setCostumeHeight(0);
     }
     keepPower_ = false;
     goal_ = Goal::None;
@@ -505,13 +507,13 @@ void LevelViewer::updateItems() {
         }
     }
     // A flower form replaces the costume (power 4 etc.; confirmed); a small Mario (time up, give up) has none.
-    if (fire_ || boomerang_ || !player_.big()) costume_ = -1;
+    if (fire_ || boomerang_ || !player_.big()) { costume_ = -1; player_.setCostumeHeight(0); }
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
 }
 
 void LevelViewer::wearCostume(int id) {
     costume_ = id;
-    if (id < 0) return;
+    if (id < 0) { player_.setCostumeHeight(0); return; }
     player_.setBig(true);
     fire_ = boomerang_ = false;
     for (int k = 0; k < 2; ++k) {
@@ -520,6 +522,8 @@ void LevelViewer::wearCostume(int id) {
         if (k == 1 && sheet == id) continue;
         if (!costume::load(dataDirs_, sheet, costumeSheets_[k])) costumeSheets_[k] = {};
     }
+    costumeHitHeight_ = costume::visibleHeight(costumeSheets_[0]);  // hitbox from the sprite's visible pixels (inferred)
+    player_.setCostumeHeight(costumeHitHeight_);
 }
 
 // emergingOnly: items still rising out of their block, drawn before the tiles so the block covers them (as in the
@@ -611,7 +615,8 @@ void LevelViewer::hurtPlayer() {
             case HealthPoint::Hit::DropToBig:
                 player_.setBig(hp_.hp == 2 && power == 2);  // flower form at 2 HP -> Big, else small
                 fire_ = boomerang_ = false;
-                costume_ = -1;  // HP mode in costume: like a big Mario (ours)
+                costume_ = -1;
+                player_.setCostumeHeight(0);  // HP mode in costume: like a big Mario (ours)
                 invincibleTicks_ = HealthPoint::kInvincibleTicks;
                 playSE("PowerDown");
                 return;
@@ -619,6 +624,7 @@ void LevelViewer::hurtPlayer() {
     } else if (costume_ >= 0 && player_.big()) {  // costume -> small, "PowerDownHelmet" (Demo FUN_005e5d30; confirmed)
         player_.setBig(false);
         costume_ = -1;
+        player_.setCostumeHeight(0);
         invincibleTicks_ = 120;
         playSE("PowerDownHelmet");
         return;
@@ -1592,6 +1598,7 @@ void LevelViewer::tick() {
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
         if (!climbVine())  // hanging on a vine replaces the physics tick (LevelViewerBatch1.cpp)
+            player_.setCostumeHeight(costume_ >= 0 ? costumeHitHeight_ : 0.0f);
             player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
@@ -1690,6 +1697,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     else if (throwTicks_ > 0 && boomerang_) animName = "ThrowBoomerang";
     else if (b1_.vine >= 0) animName = b1_.climbMoving ? "Climb" : "ClimbIdle";
     else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : "JumpDown";
+    else if (player_.crouching()) animName = "Crouch";
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";
     else if (std::fabs(player_.vx()) > 0.05f) animName = "Run";

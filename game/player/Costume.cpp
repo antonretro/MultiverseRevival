@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <filesystem>
 #include <set>
+#include <SDL.h>
+#include <SDL_image.h>
 
 namespace mvr::costume {
 
@@ -308,6 +310,30 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
         return true;
     }
     return false;
+}
+
+float visibleHeight(const Sheet& s) {
+    const SpriteAnimation* a = s.sheet.animation("Idle");
+    const int fi = a && !a->frames.empty() ? a->frames[0] : 0;
+    if (fi < 0 || fi >= static_cast<int>(s.sheet.frames.size())) return 0;
+    const SpriteFrame& f = s.sheet.frames[fi];
+    SDL_Surface* raw = IMG_Load((s.sheet.image + ".png").c_str());
+    if (!raw) return 0;
+    SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(raw);
+    if (!px) return 0;
+    int top = -1;
+    for (int y = 0; y < f.h && top < 0; ++y)
+        for (int x = 0; x < f.w; ++x) {
+            const int sx = f.x + x, sy = f.y + y;
+            if (sx >= px->w || sy >= px->h) continue;
+            const Uint8* p = static_cast<const Uint8*>(px->pixels) + sy * px->pitch + sx * 4;
+            if (p[3] > 8) { top = y; break; }
+        }
+    SDL_FreeSurface(px);
+    if (top < 0) return 0;
+    const float h = f.oy - static_cast<float>(top);
+    return std::min(32.0f, std::max(16.0f, h));
 }
 
 }  // namespace mvr::costume

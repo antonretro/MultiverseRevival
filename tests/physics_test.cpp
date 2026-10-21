@@ -89,6 +89,39 @@ int main() {
     CHECK(tap.peak > 14 && tap.peak < 24, "A tap gives a small hop (about 1 tile): release halves the speed and full gravity takes over");
     CHECK(runJ.distance > walk.distance, "Running jumps go further than walking jumps");
 
+    // Hitbox height follows form / costume / crouch (small 16, style big height, costume ours, crouch 10/7 from the Demo).
+    {
+        Player p;
+        p.spawn(100, 320);
+        PlayerInput in;
+        p.tick(in, floorAt, 0.33f);
+        CHECK(p.height() == 16.0f, "Small Mario's box is 16 tall (ControllableObjectSmallHeight)");
+        p.setBigHeight(28);
+        p.setBig(true);
+        p.tick(in, floorAt, 0.33f);
+        CHECK(p.height() == 28.0f, "Big Mario's box is the style's big height");
+        p.setCostumeHeight(31);
+        p.tick(in, floorAt, 0.33f);
+        CHECK(p.height() == 31.0f, "A tall costume gets a taller box");
+        in.down = true;
+        p.tick(in, floorAt, 0.33f);
+        CHECK(p.height() == Player::kCrouchBig && p.crouching(), "Crouching shrinks the box");
+        // A solid row 18 leaves a 1-tile gap (row 19) above the floor: too low to stand at 31.
+        auto lowCeiling = [](int tx, int ty) { return ty >= 20 || ty == 18 ? TileCollision::Solid : TileCollision::None; };
+        Player q;
+        q.spawn(100, 320);
+        q.setBigHeight(28);
+        q.setBig(true);
+        q.setCostumeHeight(31);
+        PlayerInput d;
+        d.down = true;
+        q.tick(d, lowCeiling, 0.33f);
+        d.down = false;
+        for (int i = 0; i < 5; ++i) q.tick(d, lowCeiling, 0.33f);
+        CHECK(q.crouching() && q.height() <= 16.0f, "Under a 1-tile gap a tall costume stays crouched (no clipping)");
+        CHECK(q.y() == 320.0f, "...and stays on the floor");
+    }
+
     // PhysicsMode (Demo 2.1 005d80a0 / 005dbb70 / 005e42d0).
     auto runThenTurn = [](Player::PhysicsMode m, bool& skidded, int& stopTicks) {
         Player p;

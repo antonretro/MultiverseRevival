@@ -156,7 +156,30 @@ void Player::applyGravity(float scale, float max, float stageGravity, bool water
     if (max < vy_ && 0 < max) vy_ = max;
 }
 
+// Is any solid tile inside the body box of height h (the feet row excluded: the floor is below y).
+bool Player::headBlocked(const SolidFn& isSolid, float h) const {
+    const int l = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
+    const int r = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+    const int top = static_cast<int>(std::floor((y_ - h + 0.01f) / T));
+    const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
+    for (int ty = top; ty <= bottom; ++ty)
+        for (int tx = l; tx <= r; ++tx)
+            if (isSolid(tx, ty) == TileCollision::Solid) return true;
+    return false;
+}
+
+// Box height for this tick: crouch on Down while standing on the ground; stand (or grow) only when the ceiling leaves
+// room, otherwise stay crouched. Status: crouch sizes confirmed (Demo vfunction232), the rules around them ours.
+void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
+    const bool want = in.down && onGround_ && !swimming_;
+    float target = want ? crouchHeight() : standHeight();
+    if (target > crouchHeight() && headBlocked(isSolid, target)) target = crouchHeight();
+    crouching_ = target <= crouchHeight() && standHeight() > crouchHeight();
+    curH_ = target;
+}
+
 void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity) {
+    fitHeight(in, isSolid);
     const bool jumpPressed = in.jump && !prevJump_;
     prevJump_ = in.jump;
     skidding_ = false;

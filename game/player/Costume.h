@@ -76,6 +76,10 @@ struct Sheet {
 // The sheet for costume `id` from the first (newest) data folder that has the PNG. False if none has it or no
 // layout loads.
 bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out);
+// Hitbox height for a worn costume: the visible pixel height of the Idle frame (rows from its top opaque pixel down to
+// the anchor at the feet), 16..32. The original has no per-costume size (its CostumeCharacter box comes from the stage's
+// small / big heights), so this is ours (inferred). Returns 0 if the picture cannot be read.
+float visibleHeight(const Sheet& s);
 
 }  // namespace costume
 }  // namespace mvr

@@ -54,10 +54,19 @@ public:
 
     // Size: small or big (Super Mushroom). Growing keeps the feet in place.
     bool big() const { return big_; }
-    void setBig(bool b) { big_ = b; }
-    float height() const { return big_ ? bigHeight_ : kSmallHeight; }
-    // Per game style ("ControllableObjectBigHeight": SMB 32, SMB3 28, SMW 29).
-    void setBigHeight(float h) { bigHeight_ = h > 0 ? h : kBigHeight; }
+    void setBig(bool b) { big_ = b; curH_ = standHeight(); }
+    // The hitbox height right now: standing small / big / costume, or crouching. Every collision uses this.
+    float height() const { return curH_; }
+    // Per game style ("ControllableObjectBigHeight": SMB 32, SMB3 28, SMW 29; "ControllableObjectSmallHeight": 16 in
+    // all 34 styles of the 2019 data - confirmed). The Demo's ControllableObject::vfunction232 uses them (width 12).
+    void setBigHeight(float h) { bigHeight_ = h > 0 ? h : kBigHeight; curH_ = standHeight(); }
+    void setSmallHeight(float h) { smallHeight_ = h > 0 ? h : kSmallHeight; curH_ = standHeight(); }
+    // Worn costume: its own standing height while big (costume::visibleHeight; inferred). <= 0 clears it.
+    void setCostumeHeight(float h) { costumeHeight_ = h; curH_ = standHeight(); }
+    // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's box while
+    // crouched is 10 tall big, 7 small (MarioBase / Toad vfunction232; the width there is a decompiler artefact: 12).
+    bool crouching() const { return crouching_; }
+    static constexpr float kCrouchBig = 10.0f, kCrouchSmall = 7.0f;
 
     // Block the head hit during the last tick (the one nearest Mario's centre), or false.
     bool takeHeadHit(int& tx, int& ty) {
@@ -69,7 +78,7 @@ public:
     // Hitbox. Status: inferred — 12 px wide matches the idle frame; heights 14 / 28 (SMB3 theme's
     // "ControllableObjectBigHeight" = 28; small taken as half).
     static constexpr float kHalfWidth = 6.0f;
-    static constexpr float kSmallHeight = 14.0f;
+    static constexpr float kSmallHeight = 16.0f;  // confirmed: ControllableObjectSmallHeight
     static constexpr float kBigHeight = 28.0f;
 
 private:
@@ -99,7 +108,12 @@ private:
     bool swimming_ = false;   // the swim state (005de020)
     bool inWater_ = false;
     bool classicPack_ = false, invincible_ = false;
-    float bigHeight_ = kBigHeight;
+    float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, costumeHeight_ = 0, curH_ = kSmallHeight;
+    bool crouching_ = false;
+    float standHeight() const { return big_ ? (costumeHeight_ > 0 ? costumeHeight_ : bigHeight_) : smallHeight_; }
+    float crouchHeight() const { return big_ ? kCrouchBig : kCrouchSmall; }
+    bool headBlocked(const SolidFn& isSolid, float h) const;
+    void fitHeight(const PlayerInput& in, const SolidFn& isSolid);
     PhysicsMode mode_ = PhysicsMode::Classic;
     int headTx_ = 0, headTy_ = 0;
     int facing_ = 1;
