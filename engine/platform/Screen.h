@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 
 namespace mvr {
 
@@ -14,6 +15,11 @@ namespace mvr {
 //   Large     more of the level: 270..360 tall at a whole-number scale (e.g. 624x360 in a 1248x720 window).
 // Editor zoom (zoomPct 100/75/50/25) draws a bigger world target (view / zoom) down into the same screen rectangle.
 //
+// Free rendering (pixelPerfect false; Options > Pixel-perfect off is the game's default, ours): the same views, but
+// the view is scaled by a float to fill the window (viewScale), the world target is the on-screen size in real
+// pixels and the world is drawn into it at worldPx real pixels per world pixel (TextureCache.h free transform).
+// pixelPerfect true is the integer path above, unchanged.
+//
 // Real pixels = UI units * uiScale. Defaults are the identity (world = UI = window = 416x240), which tests rely on.
 struct ScreenLayout {
     static constexpr int kWorldW = 416, kWorldH = 240;  // the original's screen
@@ -25,11 +31,14 @@ struct ScreenLayout {
     int uiSize = Normal;
     int viewMode = ViewOriginal;
     int zoomPct = 100;  // editor zoom (100, 75, 50, 25); play and menus always use 100
+    bool pixelPerfect = true;  // the struct default keeps the integer layout; the game sets it from Options
 
     int worldScale = 1, uiScale = 1;
     int viewW = kWorldW, viewH = kWorldH;    // world view at zoom 100 (game pixels); on screen it is view * worldScale
     int worldW = kWorldW, worldH = kWorldH;  // the world target = what the camera shows (view / zoom)
     double worldPx = 1.0;                    // real pixels per world pixel (worldScale * zoom)
+    double viewScale = 1.0;                  // real pixels per view pixel at zoom 100 (= worldScale when pixel-perfect)
+    int screenW = kWorldW, screenH = kWorldH;  // the world view's size on the window (real pixels)
     int worldX = 0, worldY = 0;  // world view's top-left on the window (real pixels)
     int uiW = kWorldW, uiH = kWorldH;  // UI canvas size (UI units)
     int menuX = 0, menuY = 0;          // the 416x240 menu area inside the UI canvas (UI units)
@@ -60,6 +69,10 @@ struct ScreenLayout {
             const int sx = outW / kWorldW, sy = outH / kWorldH;
             return sx < sy ? sx : sy;
         };
+        if (!pixelPerfect) {
+            updateFree();
+            return;
+        }
         if (viewMode == ViewFill) {
             worldScale = fitOriginal();
             if (worldScale < 1) worldScale = 1;
@@ -88,15 +101,54 @@ struct ScreenLayout {
         worldPx = static_cast<double>(viewW * worldScale) / worldW;
         uiScale = uiSize == Large ? worldScale : worldScale - (uiSize == Small ? 2 : 1);
         if (uiScale < 1) uiScale = 1;
+        viewScale = worldScale;
+        screenW = viewW * worldScale;
+        screenH = viewH * worldScale;
         worldX = (outW - viewW * worldScale) / 2;
         worldY = (outH - viewH * worldScale) / 2;
+        finishUi();
+    }
+
+private:
+    void finishUi() {
         uiW = outW / uiScale;
         uiH = outH / uiScale;
         menuX = uiW > kWorldW ? (uiW - kWorldW) / 2 : 0;
         menuY = uiH > kWorldH ? (uiH - kWorldH) / 2 : 0;
     }
-
-private:
+    // Free layout: same view sizes as above, any (float) scale; the view fills the window up to its aspect limits.
+    void updateFree() {
+        const double fit = std::min(outW / static_cast<double>(kWorldW), outH / static_cast<double>(kWorldH));
+        double sc = fit;
+        if (viewMode == ViewFill) {
+            viewH = std::clamp(static_cast<int>(outH / sc + 1e-6), kWorldH, kLargeMaxH);
+            viewW = clampW(static_cast<int>(outW / sc + 1e-6));
+        } else if (viewMode == ViewLarge) {
+            sc = outH / static_cast<double>(kLargeMaxH);  // 360 tall
+            if (outW / sc < kWorldW) sc = outW / static_cast<double>(kWorldW);
+            viewH = std::clamp(static_cast<int>(outH / sc + 1e-6), 1, kLargeMaxH);
+            viewW = clampW(static_cast<int>(outW / sc + 1e-6));
+        } else {
+            viewW = kWorldW;
+            viewH = kWorldH;
+        }
+        if (sc <= 0) sc = 1;
+        viewScale = sc;
+        screenW = std::max(1, static_cast<int>(viewW * sc + 0.5));
+        screenH = std::max(1, static_cast<int>(viewH * sc + 0.5));
+        if (screenW > outW) screenW = outW;
+        if (screenH > outH) screenH = outH;
+        worldW = viewW * 100 / zoomPct;
+        worldH = viewH * 100 / zoomPct;
+        worldPx = static_cast<double>(screenW) / worldW;
+        // UI and the old integer scale follow the whole part (the UI stays sharp at whole UI pixels).
+        worldScale = std::max(1, static_cast<int>(viewMode == ViewLarge ? sc : fit));
+        uiScale = uiSize == Large ? worldScale : worldScale - (uiSize == Small ? 2 : 1);
+        if (uiScale < 1) uiScale = 1;
+        worldX = (outW - screenW) / 2;
+        worldY = (outH - screenH) / 2;
+        finishUi();
+    }
     static int clampW(int w) {
         if (w > kMaxViewW) w = kMaxViewW;
         if (w < kWorldW) w = kWorldW;

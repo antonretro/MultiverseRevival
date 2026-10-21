@@ -21,10 +21,23 @@ namespace mvr {
 //              levelH - 256 at H = 240, like BgLayer FUN_006102d0)                                            [C]
 //              A view taller than the level (Options > View, ours) sits on the level's bottom: Y < 0.        ours
 //   target     the player's feet (+0x80 / +0x84) [I: feet, like our Player]; no look-ahead [C].
+//
+// Options > Camera (ours, saved as "CameraMode"): Original = everything above (the default of Demo 2.1, kept as is);
+// Revival = our own follow, used by default. Ours, after Super Mario Maker (described from play, not traced from
+// any build): Mario stays in the middle of the view. Each tick the camera moves 15% of the way to centring him,
+// so at a full run he leads the middle by a few pixels (within 4% of the view) and turns ease, never snap. Every
+// style can scroll back (only CanGoBack off stops it, as in the original)
+//   follow Y    both: the camera follows the height Mario last landed at; jumps that land at the same height do not
+//               move it. It also follows when he leaves the middle band (top 20% / bottom 20% of the view: high
+//               jumps, flying, vines, swimming, falls). Eases 1/12 a frame, at most 6 px up / 8 px down a frame
+//               (twice that falling out of the band). A one-screen-tall level never scrolls vertically (the clamp)
+//   auto-scroll, CameraStop, CanGoDown and the clamps are the original's
+//
 //   pixels     the camera stays a float; the renderer rounds it once per frame and every sprite the same way
 //              (LevelViewer::cameraPixel). The original truncates (int)(x - camX) [C]; rounding is ours (it
 //              also interpolates between 60 Hz ticks on faster screens).
 struct StageCamera {
+    enum Mode { Original = 0, Revival = 1 };
     // Stage settings
     int viewW = 416, viewH = 240;
     int levelW = 0, levelH = 0;  // pixels
@@ -35,6 +48,13 @@ struct StageCamera {
     double customX = 0, customY = 0;  // "AutoScrollXSpeed" / "AutoScrollYSpeed" (AutoScroll 13)
 
     double x = 0, y = 0;
+    // Revival camera (ours): kept between frames by the caller (copy it back after start / followRevival).
+    bool forwardOnly = false;  // unused by the Revival follow (kept for the caller); CanGoBack off stops scrolling back
+    int lookDir = 1;           // walk direction (kept for the caller)
+    double catchV = 0;         // unused (kept for the caller)
+    double anchorY = 0;        // feet height the view is following
+    static constexpr double kMiddleZone = 0.04, kFollowX = 0.15;  // Revival: he stays within 4% of the middle at full run
+    static constexpr double kFeetAt = 0.62, kBandTop = 0.20, kBandBottom = 0.80, kEaseY = 1.0 / 12, kUpMax = 6, kDownMax = 8;
 
     static constexpr double kDeadZone = 0.0625, kEase = 0.125, kMaxDX = 1024, kMaxDY = 64, kNoBackOffset = 48;
 
@@ -59,6 +79,43 @@ struct StageCamera {
     void start(double px, double py) {
         x = canGoBack ? px - viewW / 2.0 : px - kNoBackOffset;
         y = py - viewH / 2.0;
+        clamp();
+    }
+    // Revival camera, start of a stage / respawn: no easing, Mario in the middle.
+    void startRevival(double px, double py, int facing) {
+        lookDir = facing < 0 ? -1 : 1;
+        catchV = 0;
+        anchorY = py;
+        x = px - viewW / 2.0;
+        y = py - viewH * kFeetAt;
+        clamp();
+    }
+    // Revival camera, one 60 Hz tick. vx: Mario's speed, onGround: standing on something.
+    void followRevival(double px, double py, double vx, bool onGround) {
+        double sx, sy;
+        autoSpeed(sx, sy);
+        if (sx != 0) {
+            x += sx;
+        } else {
+            if (vx > 0.3) lookDir = 1;
+            else if (vx < -0.3) lookDir = -1;
+            double dx = (px - viewW / 2.0 - x) * kFollowX;  // eases to Mario in the middle (smooth input -> smooth view)
+            if (!canGoBack && dx < 0) dx = 0;
+            x += dx;
+        }
+        if (sy != 0) {
+            y += sy;
+        } else {
+            const double top = y + viewH * kBandTop, bottom = y + viewH * kBandBottom;
+            const bool outside = py < top || py > bottom;
+            if (onGround || outside) anchorY = py;
+            double dy = (anchorY - viewH * kFeetAt) - y;
+            if (!canGoDown && dy > 0) dy = 0;
+            const bool falling = py > bottom && dy > 0;
+            double step = dy * (falling ? 0.25 : kEaseY);
+            step = std::clamp(step, -kUpMax, falling ? 2 * kDownMax : kDownMax);
+            y += step;
+        }
         clamp();
     }
     void follow(double px, double py) {

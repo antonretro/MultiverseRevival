@@ -201,6 +201,8 @@ int main(int, char**) {
             SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 30000);
             ev = pump(pad);
             CHECK(has(ev, RightTrigger, true), "Triggers act as buttons");
+            CHECK(editorPadZoom(RightTrigger) == 1 && editorPadZoom(LeftTrigger) == -1,
+                  "Editor: RT zooms in, LT zooms out");
             SDL_JoystickSetVirtualButton(js, SDL_CONTROLLER_BUTTON_B, 1);
             pump(pad);
         }

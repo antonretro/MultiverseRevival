@@ -691,9 +691,11 @@ OptionsScreen::OptionsScreen() {
     menu_.add("Skip stage intro");
     menu_.add("HD textures");
     menu_.add("Reduce motion");
+    menu_.add("Pixel-perfect");
+    menu_.add("Camera");
     menu_.add("Controls");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 44, 192, 12, 3);
+    menu_.layout(kW / 2 - 96, 40, 192, 12, 1);
 }
 
 void OptionsScreen::open() {
@@ -712,6 +714,8 @@ std::string OptionsScreen::valueText(int item) const {
     case kSkipIntro: return config.skipStageIntro ? "On" : "Off";
     case kHdTextures: return config.hdTextures ? "On" : "Off";
     case kReduceMotion: return config.reduceMotion ? "On" : "Off";
+    case kPixelPerfect: return config.pixelPerfect ? "On" : "Off";
+    case kCamera: return config.cameraMode == 0 ? "Original" : "Revival";
     default: return {};
     }
 }
@@ -719,8 +723,9 @@ std::string OptionsScreen::valueText(int item) const {
 OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
     sound_.clear();
     const int item = menu_.focus();
-    const bool valueRow = item <= kReduceMotion;
-    if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures || item == kReduceMotion)))) {
+    const bool valueRow = item <= kCamera;
+    if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures ||
+                                                            item == kReduceMotion || item == kPixelPerfect || item == kCamera)))) {
         const int dir = in.left ? -1 : 1;
         GameConfig before = config;
         switch (item) {
@@ -738,6 +743,8 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
+        case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
+        case kCamera: config.cameraMode = config.cameraMode == 0 ? 1 : 0; break;
         default: break;
         }
         if (config.toJson() == before.toJson()) return Action::None;
@@ -757,9 +764,9 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     drawWindow(r, skin, win, "OPTIONS");
     // Buttons first (boxes, plain labels for Controls / Back), then label + value on value rows.
     UiMenu shown = menu_;
-    for (int i = kBGM; i <= kReduceMotion; ++i) shown.items[i].label.clear();
+    for (int i = kBGM; i <= kCamera; ++i) shown.items[i].label.clear();
     shown.draw(r, skin);
-    for (int i = kBGM; i <= kReduceMotion; ++i) {
+    for (int i = kBGM; i <= kCamera; ++i) {
         const UiRect& rc = menu_.items[i].rect;
         const bool focused = menu_.focus() == i;
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
@@ -777,6 +784,10 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                                                           : "416x240, like the original")
                        : menu_.focus() == kHdTextures ? "Sharper @2x pictures where a style has them"
                        : menu_.focus() == kReduceMotion ? "No sweep when the editor changes style"
+                       : menu_.focus() == kPixelPerfect ? (config.pixelPerfect ? "Whole-pixel scale, like the original"
+                                                                               : "Smooth, fills the window")
+                       : menu_.focus() == kCamera ? (config.cameraMode == 0 ? "Demo 2.1's camera"
+                                                                            : "Looks ahead, calm when jumping")
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
 }

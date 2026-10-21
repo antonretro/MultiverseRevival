@@ -139,7 +139,12 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
     }
 }
 
-void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const {
+void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick) const {
+    // Free rendering: the layers are placed from the float camera themselves, so no extra sub-pixel shift.
+    const bool free = worldFree();
+    double subX = 0, subY = 0;
+    worldSubpixel(subX, subY);
+    if (free) setWorldSubpixel(0, 0);
     const int W = screenLayout().worldW, H = screenLayout().worldH;
     const double LH = levelH_;
     const double t = static_cast<double>(tick);
@@ -180,6 +185,10 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY
 
         auto row = [&](double yy) {
             for (double xx = x; xx < W; xx += w) {
+                if (free) {
+                    drawTexture(r, img, &src, worldDst(xx, yy, w, h, 0, 0));
+                    continue;
+                }
                 SDL_Rect dst{static_cast<int>(std::floor(xx)), static_cast<int>(std::floor(yy)), w, h};
                 drawTexture(r, img, &src, &dst);
             }
@@ -191,6 +200,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY
             row(y);
         }
     }
+    if (free) setWorldSubpixel(subX, subY);
 }
 
 void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const {
@@ -206,10 +216,10 @@ void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int
         const int fi = a->frames[static_cast<size_t>(tick / delay) % a->frames.size()];
         if (fi < 0 || fi >= static_cast<int>(decoSheet_->frames.size())) continue;
         const SpriteFrame& f = decoSheet_->frames[fi];
-        SDL_Rect dst{static_cast<int>(std::lround(d.x - f.ox)) - camX, static_cast<int>(std::lround(d.y - f.oy)) - camY, f.w, f.h};
-        if (dst.x > W || dst.x + dst.w < 0 || dst.y > H || dst.y + dst.h < 0) continue;
+        const WorldDst dst = worldDst(d.x - f.ox, d.y - f.oy, f.w, f.h, camX, camY);
+        if (dst.ix > W || dst.ix + dst.iw < 0 || dst.iy > H || dst.iy + dst.ih < 0) continue;
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        drawTexture(r, img, &src, &dst);
+        drawTexture(r, img, &src, dst);
     }
 }
 

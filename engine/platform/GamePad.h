@@ -48,6 +48,10 @@ constexpr int kDeadZone = 7864;  // 0.24 * 32767
 unsigned fromAxes(int x, int y, int deadZone = kDeadZone);
 }
 constexpr int kTriggerThreshold = 16384;  // a trigger counts as pressed past half way (ours)
+// Editor zoom from the pad (ours): left trigger = zoom out (-1), right trigger = zoom in (+1), anything else 0.
+constexpr int editorPadZoom(int button) {
+    return button == PadButton::LeftTrigger ? -1 : button == PadButton::RightTrigger ? 1 : 0;
+}
 
 // Prompt labels for a button on a pad style: "A" / "Cross" / "LB" / "L1" / "ZL" ...
 const char* padButtonLabel(int button, PadStyle style);

@@ -184,6 +184,30 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.reduceMotion, "ReduceMotion is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // Pixel-perfect
+        CHECK(!o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Off",
+              "Pixel-perfect is off by default (free rendering)");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.pixelPerfect,
+              "Confirm turns Pixel-perfect on");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.pixelPerfect && o.config.toJson().find("\"PixelPerfect\"") != std::string::npos,
+                  "PixelPerfect is saved and loaded");
+        }
+        o.update(press(&UiInput::down));  // Camera
+        CHECK(o.config.cameraMode == 1 && o.valueText(OptionsScreen::kCamera) == "Revival", "Camera starts at Revival");
+        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.cameraMode == 0 &&
+                  o.valueText(OptionsScreen::kCamera) == "Original",
+              "Left switches the camera to Original");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.cameraMode == 0, "CameraMode is saved and loaded");
+            GameConfig bad;
+            bad.fromJson("{\"CameraMode\": 7, \"PixelPerfect\": 3}");
+            CHECK(bad.cameraMode == 1 && !bad.pixelPerfect, "Bad camera / pixel-perfect values clamp or keep defaults");
+        }
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
         o.update(press(&UiInput::down));

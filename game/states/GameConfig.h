@@ -31,6 +31,11 @@ struct GameConfig {
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
+    // "PixelPerfect" (ours): the world at a whole-number scale of its 416x240-style view. Off (default, ours) = free
+    // rendering at the window's real resolution with a smooth sub-pixel camera (engine/platform/Screen.h).
+    bool pixelPerfect = false;
+    // "CameraMode" (ours): 0 Original (Demo 2.1's follow, confirmed), 1 Revival (look-ahead, calm vertical; ours).
+    int cameraMode = 1;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

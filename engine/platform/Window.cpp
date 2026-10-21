@@ -51,6 +51,28 @@ void Window::beginWorld() {
     SDL_GetRendererOutputSize(renderer_, &ow, &oh);
     ScreenLayout& s = screenLayout();
     s.update(ow, oh);
+    if (!s.pixelPerfect) {
+        // Free rendering: the target is the view's real on-screen size; the world is drawn into it at a float scale
+        // with nearest-neighbour pictures (TextureCache.h free transform). @2x partners once a world pixel is at
+        // least 1.5 real pixels (drawn at half size by the same rects).
+        if (s.screenW != worldW_ || s.screenH != worldH_) {
+            if (world_) SDL_DestroyTexture(world_);
+            world_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, s.screenW, s.screenH);
+            worldW_ = s.screenW;
+            worldH_ = s.screenH;
+        }
+        if (world_) SDL_SetTextureScaleMode(world_, SDL_ScaleModeNearest);
+        SDL_SetRenderTarget(renderer_, world_);
+        SDL_RenderSetViewport(renderer_, nullptr);
+        SDL_RenderSetScale(renderer_, static_cast<float>(static_cast<double>(s.screenW) / s.worldW),
+                           static_cast<float>(static_cast<double>(s.screenH) / s.worldH));
+        setWorldHdScale(hdWorld_ && s.worldPx >= 1.5 ? 2 : 1);
+        setWorldFree(true, world_);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+        SDL_RenderClear(renderer_);
+        return;
+    }
+    setWorldFree(false, nullptr);
     // HD textures: the target gets 2 real pixels per game pixel (only when the window shows it at least that big), so
     // @2x pictures keep their detail; everything else is drawn 2x with sharp pixels (SDL_RenderSetScale below).
     const int hd = hdWorld_ && s.worldPx >= 2.0 ? 2 : 1;
@@ -74,13 +96,14 @@ void Window::beginWorld() {
 
 void Window::endWorld() {
     setWorldHdScale(1);
+    setWorldFree(false, nullptr);
     SDL_SetRenderTarget(renderer_, nullptr);
     SDL_RenderSetScale(renderer_, 1, 1);
     SDL_RenderSetViewport(renderer_, nullptr);
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderClear(renderer_);
-    SDL_Rect dst{s.worldX, s.worldY, s.viewW * s.worldScale, s.viewH * s.worldScale};
+    SDL_Rect dst{s.worldX, s.worldY, s.screenW, s.screenH};  // 1:1 when free, view * scale when pixel-perfect
     SDL_RenderCopy(renderer_, world_, nullptr, &dst);
 }
 

@@ -6,6 +6,7 @@
 struct SDL_Renderer;
 struct SDL_Texture;
 struct SDL_Rect;
+struct SDL_FRect;
 
 namespace mvr {
 
@@ -54,5 +55,27 @@ int worldHdScale();
 // SDL_RenderCopy / SDL_RenderCopyEx that pick the @2x partner when the world is drawn at 2x. Same arguments.
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst);
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip);
+
+// Free rendering (Options > Pixel-perfect off, the default; ours): the world target is the window's real size and
+// the renderer scale is fractional (Window::beginWorld). While it is on and the world target is bound, every world
+// picture goes through ONE transform: screen = round((x + subpixel) * scale) for both edges, so a sprite never
+// shimmers against the tiles, neighbouring tiles share their edge pixel (no seams at odd sizes) and the camera's
+// sub-pixel part (setWorldSubpixel) scrolls smoothly. Pixel-perfect: none of this, the old integer path.
+void setWorldFree(bool on, SDL_Texture* worldTarget);
+bool worldFree();                                  // the free transform is set up (any target)
+void setWorldSubpixel(double ox, double oy);       // world px added to every free-mode picture (-camera fraction)
+void worldSubpixel(double& ox, double& oy);
+// A world-space destination: the whole-pixel rect the pixel-perfect path has always used (lround(x) - cx) and the
+// float one the free path uses (x - cx). drawTexture picks one.
+struct WorldDst {
+    int ix, iy, iw, ih;
+    float fx, fy, fw, fh;
+};
+WorldDst worldDst(double x, double y, double w, double h, int cx, int cy);
+int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst);
+int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst, double angle, int flip);
+// Snaps a free-mode world rect to whole target pixels (exposed for tests): x0 = round((x + sub) * scale) etc.
+void snapWorldRect(float x, float y, float w, float h, float scaleX, float scaleY, double subX, double subY,
+                   float& ox, float& oy, float& ow, float& oh);
 
 }  // namespace mvr

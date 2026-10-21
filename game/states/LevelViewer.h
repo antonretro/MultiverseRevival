@@ -27,6 +27,7 @@
 #include "game/player/Costume.h"
 #include "game/player/Player.h"
 #include "game/render/Backdrop.h"
+#include "game/states/StageCamera.h"
 #include "game/states/StyleRules.h"
 #include "game/ui/Hud.h"
 
@@ -108,6 +109,11 @@ public:
     bool legacyStyle() const { return themeSettings_.legacy(); }
     // HD textures (<name>@2x.png partners). Takes effect on the next level set-up.
     void setHdTextures(bool on) { hdTextures_ = on; }
+    // Options > Camera: StageCamera::Original (Demo 2.1) or StageCamera::Revival (ours, the default).
+    void setCameraMode(int mode) { cameraMode_ = mode; }
+    int cameraMode() const { return cameraMode_; }
+    // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
+    static bool classicForwardStyle(const std::string& style);
     std::vector<std::string> styleNames() const;  // shown styles (StyleCatalog: no v3 copies, E add-ons merged)
     const StyleCatalog& catalog() const { return catalog_; }
     const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
@@ -229,6 +235,8 @@ private:
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
+    int cameraMode_ = StageCamera::Original;  // the game sets Revival from GameConfig (its default); tests keep Original
+    StageCamera revival_;  // the Revival camera's lead / anchor between frames
     int scrollX_ = 0, scrollY_ = 0;
 
     // Pipes (MapObject 1001 = MapObjectPipe). Status: inferred — vertical "up" pipes only; other directions

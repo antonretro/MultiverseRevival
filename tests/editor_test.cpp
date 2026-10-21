@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <string>
 #include "engine/assets/Level.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
@@ -117,6 +118,13 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
     CHECK(!ed.playtesting() && screenLayout().worldW == 832, "Back from the test the zoom comes back");
     key(ed, SDLK_0, KMOD_LCTRL);
     CHECK(ed.zoom() == 100 && screenLayout().worldW == 416, "Ctrl+0: zoom 100%");
+    // Pad: LT zooms out, RT zooms in (app/main.cpp onEditorPad -> editorPadZoom -> stepZoom).
+    ed.stepZoom(editorPadZoom(PadButton::LeftTrigger));
+    CHECK(ed.zoom() == 75 && screenLayout().worldW > 416, "Pad LT: one step further out (75%)");
+    ed.stepZoom(editorPadZoom(PadButton::RightTrigger));
+    CHECK(ed.zoom() == 100 && screenLayout().worldW == 416, "Pad RT: back in to 100%");
+    CHECK(editorPadZoom(PadButton::A) == 0 && editorPadZoom(PadButton::LeftShoulder) == 0,
+          "Only the triggers zoom (shoulders still switch ribbon tabs)");
 
     // --- Object list (Ctrl+F): search "goomba", Enter selects it, Del removes it ---
     const int goombas = count(viewer.levelData(), "Enemy", 3001);

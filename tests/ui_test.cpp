@@ -3,12 +3,15 @@
 // Without a path it uses a synthetic font; with one it also checks the original FontPP.sprite.
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
+#include <vector>
 #include "engine/platform/Screen.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
 #include "game/ui/Hud.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/StageCamera.h"
+#include "engine/render/TextureCache.h"
 
 using namespace mvr;
 
@@ -97,6 +100,118 @@ int main(int argc, char** argv) {
         CHECK(s.worldW == 1664 && s.worldH == 960, "Zoom 25%: four times the view");
         s.setZoom(100);
         CHECK(s.worldW == 416 && s.worldPx == 3.0, "Zoom back to 100%");
+    }
+    {
+        // Free rendering (Options > Pixel-perfect off, the game's default): float scale, same views.
+        ScreenLayout s;
+        s.pixelPerfect = false;
+        s.update(1000, 613);  // an odd window size
+        CHECK(s.worldW == 416 && s.worldH == 240 && std::fabs(s.viewScale - 1000.0 / 416) < 1e-9,
+              "Free, Original: 416x240 scaled by a float to fill 1000x613");
+        CHECK(s.screenW == 1000 && s.screenH == 577 && s.worldX == 0 && s.worldY == 18,
+              "Free, Original: full width, thin bars only for the aspect");
+        CHECK(s.worldScale == 2 && s.uiScale == 1, "Free: the UI keeps a whole-number scale");
+        s.viewMode = ScreenLayout::ViewFill;
+        s.update(1000, 613);
+        CHECK(s.worldW == 416 && s.worldH == 255 && s.screenW == 1000 && std::abs(s.screenH - 613) <= 2,
+              "Free, Fill: a few more rows, fills the window");
+        s.viewMode = ScreenLayout::ViewLarge;
+        s.update(1920, 1080);
+        CHECK(s.worldW == 640 && s.worldH == 360 && s.screenW == 1920 && s.screenH == 1080 && s.worldPx == 3.0,
+              "Free, Large: 640x360 filling 1080p");
+        s.update(1000, 613);
+        CHECK(s.worldH == 360 && s.worldW == 586 && s.screenW <= 1000, "Free, Large: 360 tall at any size");
+        s.viewMode = ScreenLayout::ViewOriginal;
+        s.update(1000, 613);
+        s.setZoom(50);
+        CHECK(s.worldW == 832 && s.screenW == 1000 && std::fabs(s.worldPx - 1000.0 / 832) < 1e-9,
+              "Free, editor zoom 50%: twice the world in the same rectangle");
+        // One transform: neighbouring tiles share their edge pixel at an odd scale and any sub-pixel shift.
+        bool seamless = true;
+        const float k = 1000.0f / 416;
+        for (double sub = 0; sub > -1; sub -= 0.137)
+            for (int t = 0; t < 30; ++t) {
+                float ax, ay, aw, ah, bx, by, bw, bh;
+                snapWorldRect(t * 16.f, 0, 16, 16, k, k, sub, 0, ax, ay, aw, ah);
+                snapWorldRect((t + 1) * 16.f, 0, 16, 16, k, k, sub, 0, bx, by, bw, bh);
+                if (std::lround((ax + aw) * k) != std::lround(bx * k) || aw <= 0) seamless = false;
+            }
+        CHECK(seamless, "Free: tile edges land on whole pixels with no seam or overlap at 1000x613");
+        float mx, my, mw, mh, tx, ty, tw, th;
+        snapWorldRect(100.4f, 50, 16, 16, k, k, -0.4, 0, mx, my, mw, mh);
+        snapWorldRect(100.f, 50, 16, 16, k, k, 0, 0, tx, ty, tw, th);
+        CHECK(std::fabs(mx - tx) < 1e-4, "Free: a sprite and the camera fraction go through the same transform");
+    }
+    {
+        // Revival camera (ours, after SMB1 / SMW behaviour): run right, turn, jump, land higher.
+        // A tiny "Mario": walks at up to 2 px a frame, accelerating 0.1 a frame (smooth input like the real one).
+        auto run = [](StageCamera& c, double& px, double& py, double& vx, double want, int ticks, double jumpTo = -1,
+                      std::vector<double>* xs = nullptr, std::vector<double>* ys = nullptr) {
+            const double y0 = py;
+            for (int i = 0; i < ticks; ++i) {
+                vx += std::clamp(want - vx, -0.1, 0.1);
+                px += vx;
+                bool ground = true;
+                if (jumpTo >= 0) {  // an arc of 40 frames, 48 px high, landing at jumpTo
+                    const double t = std::min(1.0, i / 39.0);
+                    ground = i >= 39;
+                    py = y0 + (jumpTo - y0) * t - 192 * t * (1 - t);
+                }
+                c.followRevival(px, py, vx, ground);
+                if (xs) xs->push_back(c.x);
+                if (ys) ys->push_back(c.y);
+            }
+        };
+        auto smooth = [](const std::vector<double>& v) {  // no jitter: the per-frame step never jumps or flips back and forth
+            int flips = 0;
+            for (size_t i = 2; i < v.size(); ++i) {
+                const double d0 = v[i - 1] - v[i - 2], d1 = v[i] - v[i - 1];
+                if (std::fabs(d1 - d0) > 0.5) return false;
+                if ((d0 > 1e-6 && d1 < -1e-6) || (d0 < -1e-6 && d1 > 1e-6)) ++flips;
+            }
+            return flips <= 1;
+        };
+        {
+            StageCamera c;  // Mario Maker style: Mario in the middle
+            c.levelW = 256 * 16;
+            c.levelH = 512;
+            double px = 1000, py = 400, vx = 0;
+            c.startRevival(px, py, 1);
+            CHECK(std::fabs((px - c.x) - 208) < 0.01, "Revival: starts with Mario in the middle");
+            std::vector<double> xs, ys;
+            run(c, px, py, vx, 2, 200, -1, &xs, &ys);
+            CHECK(std::fabs((px - c.x) - 208) <= 416 * StageCamera::kMiddleZone + 1e-6, "Revival: running right he stays near the middle");
+            run(c, px, py, vx, -2, 300, -1, &xs, &ys);  // turnaround
+            CHECK(std::fabs((px - c.x) - 208) <= 416 * StageCamera::kMiddleZone + 1e-6, "Revival: after turning he is still near the middle");
+            CHECK(smooth(xs), "Revival: run right and turn with no jitter or overshoot");
+            const double y0 = c.y;
+            std::vector<double> jy;
+            run(c, px, py, vx, -2, 40, 400, nullptr, &jy);
+            CHECK(std::fabs(c.y - y0) < 1e-9, "Jumps that land at the same height do not move the camera");
+            run(c, px, py, vx, -2, 40, 352, nullptr, &jy);  // land 3 tiles higher
+            std::vector<double> settle;
+            run(c, px, py, vx, -2, 120, -1, nullptr, &settle);
+            CHECK(std::fabs(c.y - (352 - 240 * StageCamera::kFeetAt)) < 1.0 && smooth(settle),
+                  "Landing higher: the camera eases up to the new ground, smoothly");
+        }
+        {
+            StageCamera c;  // CanGoBack off
+            c.levelW = 256 * 16;
+            c.levelH = 256;  // one screen tall
+            c.canGoBack = false;
+            double px = 500, py = 200, vx = 0;
+            c.startRevival(px, py, 1);
+            std::vector<double> xs, ys;
+            run(c, px, py, vx, 2, 200, -1, &xs, &ys);
+            run(c, px, py, vx, -2, 150, -1, &xs, &ys);
+            bool back = false;
+            for (size_t i = 1; i < xs.size(); ++i) back = back || xs[i] < xs[i - 1];
+            CHECK(!back && smooth(xs), "CanGoBack off: turning never scrolls back, no jitter");
+            run(c, px, py, vx, 2, 40, 152, nullptr, &ys);
+            bool still = true;
+            for (double v : ys) still = still && v == ys.front();
+            CHECK(still, "A one-screen level never scrolls vertically, even landing higher");
+        }
     }
     {
         // The original's stage camera (game/states/StageCamera.h, Demo FUN_0059eaa0).

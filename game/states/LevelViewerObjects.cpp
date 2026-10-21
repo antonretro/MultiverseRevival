@@ -370,10 +370,11 @@ void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, 
     const SpriteFrame& f = sheet->frames[fi];
     const float ox = (flipX ? f.w - f.ox : f.ox) * scale, oy = f.oy * scale;
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    SDL_Rect dst{static_cast<int>(std::lround(x - ox)) - cx, static_cast<int>(std::lround(y - oy)) - cy,
-                 static_cast<int>(std::lround(f.w * scale)), static_cast<int>(std::lround(f.h * scale))};
+    const WorldDst w = worldDst(x - ox, y - oy, f.w * scale, f.h * scale, cx, cy);
+    SDL_Rect dst{w.ix, w.iy, w.iw, w.ih};
     if (dst.x + dst.w < -32 || dst.x > screenLayout().worldW + 32 || dst.y + dst.h < -32 || dst.y > screenLayout().worldH + 32) return;
-    SDL_RenderCopyEx(renderer_, tex, &src, &dst, angle, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    if (worldFree()) drawTextureEx(renderer_, tex, &src, w, angle, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    else SDL_RenderCopyEx(renderer_, tex, &src, &dst, angle, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 void LevelViewer::drawV78Objects(int cx, int cy) {
@@ -458,7 +459,8 @@ void LevelViewer::drawSnow(int cx, int cy) {
             const int size = std::max(1, static_cast<int>(std::lround(32 * f.scale)));
             SDL_Rect dst{static_cast<int>(f.x) - cx - size / 2, static_cast<int>(f.y) - cy - size / 2, size, size};
             SDL_SetTextureAlphaMod(flakeTex_, static_cast<Uint8>(std::clamp(f.alpha, 0, 255)));
-            SDL_RenderCopyEx(renderer_, flakeTex_, nullptr, &dst, f.rot, nullptr, SDL_FLIP_NONE);
+            if (worldFree()) drawTextureEx(renderer_, flakeTex_, nullptr, &dst, f.rot, SDL_FLIP_NONE);  // free: shared shift
+            else SDL_RenderCopyEx(renderer_, flakeTex_, nullptr, &dst, f.rot, nullptr, SDL_FLIP_NONE);
         }
 }
 
@@ -515,7 +517,8 @@ void LevelViewer::drawSpeech(int cx, int cy) {
         auto piece = [&](int idx, int x, int y, int w, int h) {
             const SpriteFrame& f = etc->frames[static_cast<size_t>(base + idx)];
             SDL_Rect src{f.x, f.y, f.w, f.h}, dst{x, y, w, h};
-            SDL_RenderCopy(renderer_, tex, &src, &dst);
+            if (worldFree()) drawTexture(renderer_, tex, &src, &dst);  // free rendering: the shared sub-pixel shift
+            else SDL_RenderCopy(renderer_, tex, &src, &dst);
         };
         const int c = static_cast<int>(etc->frames[static_cast<size_t>(base)].w * scale);  // corner size
         piece(0, left, top, c, c);
@@ -532,7 +535,8 @@ void LevelViewer::drawSpeech(int cx, int cy) {
             SDL_Rect src{f.x, f.y, f.w, f.h};
             SDL_Rect dst{static_cast<int>(s.x()) - cx - static_cast<int>(f.w * scale / 2), top + phh - 1,
                          static_cast<int>(f.w * scale), static_cast<int>(f.h * scale)};
-            SDL_RenderCopy(renderer_, tex, &src, &dst);
+            if (worldFree()) drawTexture(renderer_, tex, &src, &dst);
+            else SDL_RenderCopy(renderer_, tex, &src, &dst);
         }
         if (scale == 1.0f) speechFont_.draw(renderer_, *textures_, wrapped, left + 5, top + 5, 0xFF2E2E4B);
         else {

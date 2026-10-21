@@ -229,6 +229,8 @@ int main(int argc, char** argv) {
         window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
         editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
         viewer.setHdTextures(config.hdTextures);
+        mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel-perfect (off = free rendering)
+        viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());
         if (!w) return;
         SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
@@ -403,6 +405,9 @@ int main(int argc, char** argv) {
             case LeftShoulder: if (p.down) editor->cycleTab(-1); break;
             case RightShoulder: if (p.down) editor->cycleTab(1); break;
             case Y: if (p.down) editor->handleEvent(keyEvent(SDLK_F5, true)); break;
+            case LeftTrigger: case RightTrigger:  // LT zoom out, RT zoom in (ours; wheel scrolls, Ctrl+wheel zooms)
+                if (p.down) editor->stepZoom(mvr::editorPadZoom(p.button));
+                break;
             case Start: case Back: if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true)); break;
             default: break;
         }
@@ -673,8 +678,12 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Editor:
                     tickEditorPad();
-                    if (const auto act = editor->tick(); act == mvr::Editor::Action::Exit && fromHub) {
-                        openAttract();  // back to LEVELS, attract stage behind it
+                    if (const auto act = editor->tick(); act == mvr::Editor::Action::PlayInGame) {
+                        // Editor "In game": the saved level in the normal game flow (stage intro, HUD, lives).
+                        viewer.newGame();
+                        startLevel(editor->playLevelIndex());
+                    } else if (act == mvr::Editor::Action::Exit && fromHub) {  // back to LEVELS, attract stage behind it
+                        openAttract();
                         levelsHub->resume();
                         screen = Screen::Levels;
                     } else if (act == mvr::Editor::Action::Exit) {
@@ -757,7 +766,7 @@ int main(int argc, char** argv) {
             }
             if (screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
                 screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls)
-                attractFx.draw(r, mvr::Window::kVirtualWidth, mvr::Window::kVirtualHeight);  // attract loop fade (world only)
+                attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
             window.endWorld();
 
             window.beginUi();

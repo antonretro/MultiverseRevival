@@ -538,8 +538,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         if (fi < 0) continue;
         const SpriteFrame& f = sheet->frames[fi];
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        SDL_Rect dst{static_cast<int>(std::lround(it.x() - f.ox)) - cx, static_cast<int>(std::lround(it.y() - f.oy)) - cy, f.w, f.h};
-        drawTexture(renderer_, tex, &src, &dst);
+        drawTexture(renderer_, tex, &src, worldDst(it.x() - f.ox, it.y() - f.oy, f.w, f.h, cx, cy));
     }
     if (emergingOnly) return;
     // Fireballs (Bullet.sprite frames 0–3).
@@ -550,15 +549,15 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                 if (fi >= static_cast<int>(bullets->frames.size())) continue;
                 const SpriteFrame& f = bullets->frames[fi];
                 SDL_Rect src{f.x, f.y, f.w, f.h};
-                SDL_Rect dst{static_cast<int>(std::lround(fb.x() - f.w / 2.0f)) - cx, static_cast<int>(std::lround(fb.y() - f.h / 2.0f)) - cy, f.w, f.h};
-                drawTexture(renderer_, btex, &src, &dst);
+                drawTexture(renderer_, btex, &src, worldDst(fb.x() - f.w / 2.0f, fb.y() - f.h / 2.0f, f.w, f.h, cx, cy));
             }
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) {
             SDL_Rect src{T, 0, 8, 8};
-            SDL_Rect dst{static_cast<int>(std::lround(d.x)) - 4 - cx, static_cast<int>(std::lround(d.y)) - 4 - cy, 8, 8};
-            drawTexture(renderer_, tiles, &src, &dst);
+            WorldDst dst = worldDst(d.x, d.y, 8, 8, cx, cy);
+            dst.ix -= 4; dst.iy -= 4; dst.fx -= 4; dst.fy -= 4;
+            drawTexture(renderer_, tiles, &src, dst);
         }
 }
 
@@ -1371,6 +1370,10 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
 
 // The original's stage camera (game/states/StageCamera.h): dead zone, 1/8 easing, auto-scroll, CameraStop, clamps.
 // snap = start of a stage / respawn (no easing).
+bool LevelViewer::classicForwardStyle(const std::string& style) {
+    return style == "SMB" || style == "SMB1E" || style == "SMBLL";
+}
+
 void LevelViewer::followCamera(bool snap) {
     StageCamera c;
     c.viewW = screenLayout().worldW;
@@ -1388,8 +1391,19 @@ void LevelViewer::followCamera(bool snap) {
         if (o.group == "MapObject" && o.type == 1011) { c.stopX = o.x * T; break; }
     c.x = camX_;
     c.y = camY_;
-    if (snap) c.start(player_.x(), player_.y());
-    else c.follow(player_.x(), player_.y());
+    if (cameraMode_ == StageCamera::Revival) {
+        c.forwardOnly = classicForwardStyle(styleName());
+        c.catchV = revival_.catchV;
+        c.lookDir = revival_.lookDir;
+        c.anchorY = revival_.anchorY;
+        if (snap) c.startRevival(player_.x(), player_.y(), player_.facing());
+        else c.followRevival(player_.x(), player_.y(), player_.vx(), player_.onGround());
+        revival_ = c;
+    } else if (snap) {
+        c.start(player_.x(), player_.y());
+    } else {
+        c.follow(player_.x(), player_.y());
+    }
     camX_ = c.x;
     camY_ = c.y;
 }
@@ -1467,10 +1481,10 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
         const bool fx = e.flipX(), fy = e.flipY();
         const float ox = fx ? f.w - f.ox : f.ox;
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        SDL_Rect dst{static_cast<int>(std::lround(e.x() - ox)) - cx, static_cast<int>(std::lround(e.y() - f.oy)) - cy, f.w, f.h};
-        if (dst.x + dst.w < 0 || dst.x > screenLayout().worldW || dst.y > screenLayout().worldH || dst.y + dst.h < 0) continue;
+        const WorldDst dst = worldDst(e.x() - ox, e.y() - f.oy, f.w, f.h, cx, cy);
+        if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
-        drawTextureEx(renderer_, useTex, &src, &dst, 0, flip);
+        drawTextureEx(renderer_, useTex, &src, dst, 0, flip);
     }
 }
 
@@ -1665,8 +1679,8 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     const bool flip = facingLeft;
     const float ox = flip ? f.w - f.ox : f.ox;
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    SDL_Rect dst{static_cast<int>(std::lround(px - ox)) - cx, static_cast<int>(std::lround(py - f.oy)) - cy, f.w, f.h};
-    drawTextureEx(renderer_, sheet, &src, &dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    drawTextureEx(renderer_, sheet, &src, worldDst(px - ox, py - f.oy, f.w, f.h, cx, cy), 0,
+                  flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 void LevelViewer::render(double alpha) {
@@ -1675,13 +1689,26 @@ void LevelViewer::render(double alpha) {
     SDL_RenderClear(renderer_);
     if (!error_.empty()) return;
 
-    // One interpolated camera, rounded to whole pixels; every sprite is drawn at lround(world pos) - camera, so
-    // Mario, enemies, items and tiles move together (truncating the camera while rounding sprites made Mario
-    // shimmer by a pixel against the world).
-    const int cx = cameraPixel(prevCamX_, camX_, alpha);
-    const int cy = cameraPixel(prevCamY_, camY_, alpha);
+    // Pixel-perfect: one interpolated camera, rounded to whole pixels; every sprite is drawn at lround(world pos) -
+    // camera, so Mario, enemies, items and tiles move together (truncating the camera while rounding sprites made
+    // Mario shimmer by a pixel against the world).
+    // Free rendering (ours): the same whole-pixel camera for the tile loops, plus its exact fraction as one shared
+    // sub-pixel shift (TextureCache.h), and sprites at their float positions: one float transform for everything.
+    // The editor's own canvas stays on whole pixels (its overlays are drawn that way).
+    int cx = cameraPixel(prevCamX_, camX_, alpha);
+    int cy = cameraPixel(prevCamY_, camY_, alpha);
+    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha;
+    const bool freeCam = worldFree() && playing_;
+    if (freeCam) {
+        cx = static_cast<int>(std::floor(camFX));
+        cy = static_cast<int>(std::floor(camFY));
+        setWorldSubpixel(cx - camFX, cy - camFY);
+    }
+    struct SubpixelReset {
+        ~SubpixelReset() { setWorldSubpixel(0, 0); }
+    } subpixelReset;
 
-    backdrop_.drawLayers(renderer_, *textures_, cx, cy, tick_);
+    backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_);
     backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
 
     drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
