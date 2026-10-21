@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: object batch 3 (Cannon, Fire / Boomerang Bro, Wiggler, keys, clock, P-Switch), jumping on slopes, editor UI size + icons that follow the style",
+  now: "Working on: Note Block, Music Block, Tuner, Marimba",
   next: ["Doors, keys, sub-stages, warp zones", "Water / lava / auto-scroll", "Rest of the enemies", "Power-up forms, gizmos, vehicles"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -55,7 +55,7 @@ window.MVR = {
       { name: "Enemies: 19 of ~60 working (Bowser and Chain Chomp added; Bill Blasters fire Bullet Bills)", status: "partial", part: 19 / 60, size: 5 },
       { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", part: 6 / 40, size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
-      { name: "Gizmos: 12 of ~50 working (vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art); lifts, doors, conveyors, on/off to do", status: "partial", part: 12 / 50, size: 5 },
+      { name: "Gizmos: 16 of ~50 working (vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner); lifts, doors, conveyors, on/off to do", status: "partial", part: 16 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
       { name: "Sub-stages, doors, warps, auto-scroll, liquids, weather, lighting", status: "todo", size: 3 },
       { name: "Bosses: Bowser and the castle axe ending work; Bowser Jr., Boom Boom, Dry Bowser to do", status: "partial", part: 1 / 4, size: 3 },
@@ -158,6 +158,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-21", title: "Note, Music and Marimba blocks",
+      text: "Note Blocks now bounce Mario when he lands (-7.4, -10.7 with jump held: our guess, borrowed from the Spring) and bump from below and the sides. Music Blocks play a note on every hit: one semitone per tile row, an octave lower for big Mario, and the instrument set by the Music Block Tuner from the original's 128 General MIDI names (all from the Demo 2.1 decomp). The sound comes from our own small synth, not the original sound font. Marimba Blocks (256) always play the marimba (our reading). The object list no longer counts a tile as done just because its number appears somewhere in the code; it needs real behaviour." },
     { date: "2026-10-21", title: "Objects batch 2: the castle ending",
       text: "Axe, Boss Bridge and Bowser play out the SMB1 castle: the chain snaps, the bridge drops a tile every 4 ticks, Bowser falls and the stage clears. Bowser walks, hops, breathes fire and throws hammers (six fireballs kill him); Bill Blasters, Chain Chomps, the Princess, Goal Posts, springs and trampolines, walls, water pools and the levels' own Pixel Art all work. Unknown ids solved: 1020 is the old castle Wall, 1023 a Water pool, 6040 Pixel Art." },
     { date: "2026-10-21", title: "Objects batch 1",
