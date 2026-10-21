@@ -23,6 +23,7 @@
 #include "game/objects/RotoDisc.h"
 #include "game/states/Batch1State.h"
 #include "game/states/Batch2State.h"
+#include "game/states/Batch3State.h"
 #include "game/states/NoteState.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
@@ -438,6 +439,11 @@ private:
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
     void drawPixelArt(int cx, int cy, bool front);
+    // Batch 3 objects (game/states/LevelViewerBatch3.cpp): Enemy Generator, Loop Handler, Loop Flag (Grinder V1 is the V2 saw).
+    Batch3State b3_;
+    static bool isBatch3Object(const std::string& group, int type);
+    void spawnBatch3();
+    void updateBatch3();  // after updateBatch2: generators spawn, the castle maze loops
     // Note Block, Music Block, Marimba Block, Music Block Tuner (game/states/LevelViewerNotes.cpp, rules in game/objects/NoteBlock.h).
     NoteState notes_;
     void spawnNotes();
@@ -446,6 +452,7 @@ private:
 public:
     const NoteState& notes() const { return notes_; }
     const Batch2State& batch2() const { return b2_; }
+    const Batch3State& batch3() const { return b3_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     bool playerInWater() const { return player_.inWater(); }
 };

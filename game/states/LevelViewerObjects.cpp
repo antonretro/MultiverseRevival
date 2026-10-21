@@ -23,7 +23,7 @@ unsigned LevelViewer::objRand() {
 }
 
 bool LevelViewer::isV78Object(const std::string& group, int type) {
-    if (group == "Enemy") return type == 3054 || type == 3056 || type == 3064 || type == 3048;
+    if (group == "Enemy") return type == 3054 || type == 3056 || type == 3064 || type == 3048 || type == 3027;
     if (group == "EventObject") return type == 6045 || type == 6034 || type == 6046 || type == 6050 || type == 6043;
     return false;
 }
@@ -42,6 +42,7 @@ void LevelViewer::spawnV78Objects() {
     grinders_.clear();
     spawnBatch1();
     spawnBatch2();
+    spawnBatch3();
     spawnNotes();
     bumpers_.clear();
     snows_.clear();
@@ -90,6 +91,7 @@ void LevelViewer::spawnV78Objects() {
                     rotoDiscs_.emplace_back(x, y, static_cast<int>(num(o, "Length", 3)), static_cast<float>(num(o, "Speed", 2.25)),
                                             static_cast<float>(num(o, "InitialAngle", 45)));
                     break;
+                case 3027:  // Grinder V1: same saw (GrinderV1.h)
                 case 3048: grinders_.emplace_back(x, y); break;
                 default: break;
             }
@@ -295,6 +297,7 @@ void LevelViewer::updateV78Objects() {
     skulls_.erase(std::remove_if(skulls_.begin(), skulls_.end(), [](const PoisonSkull& s) { return s.t >= 80; }), skulls_.end());
 
     updateBatch1();  // Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint (LevelViewerBatch1.cpp)
+    updateBatch3();  // Enemy Generator, Loop Handler / Flag (LevelViewerBatch3.cpp)
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
 }

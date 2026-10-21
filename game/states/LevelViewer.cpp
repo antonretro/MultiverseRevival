@@ -254,7 +254,7 @@ void LevelViewer::setupLevel() {
     SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
 }
 
-static bool enemyKind(int type, Enemy::Kind& kind) {
+bool enemyKind(int type, Enemy::Kind& kind) {
     switch (type) {
         case 3001: case 3043: kind = Enemy::Kind::Goomba; return true;      // Goomba, Galoomba
         case 3002: case 3009: kind = Enemy::Kind::GreenKoopa; return true;  // Turtle
@@ -902,6 +902,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
         if (isBatch1Object(o.group, o.type)) continue;  // batch 1 objects draw themselves (drawBatch1)
+        if (playing_ && isBatch3Object(o.group, o.type)) continue;  // invisible in play (editor shows them)
         if (isBatch2Object(o.group, o.type)) continue;  // batch 2 objects draw themselves (drawBatch2, pipe tiles)
         // v7.8 objects draw themselves (drawV78Objects); their invisible areas (Snow, BGM Area, Speech Point) show only
         // in the editor.
