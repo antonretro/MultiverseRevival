@@ -52,7 +52,7 @@ window.MVR = {
       { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
       { name: "Every theme of every style drawn (23 styles, 491 themes, newest data first, gallery, HD @2x)", status: "done", size: 2 },
-      { name: "Enemies: 12 of ~60 working", status: "partial", size: 5 },
+      { name: "Enemies: 17 of ~60 working (Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro added)", status: "partial", size: 5 },
       { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       { name: "Gizmos: lifts, doors, vines, springs, conveyors, hazards, on/off", status: "todo", size: 5 },

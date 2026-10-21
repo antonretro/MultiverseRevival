@@ -33,7 +33,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
 
 ## 3. Content (largest part)
-- [~] Enemies: 10 of ~60 (batches below)
+- [~] Enemies: 14 of ~60 (batches below; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin)
   - [ ] Batch A: Hammer / Boomerang / Fire / Ice / Sledge Bros, Lakitu, Podoboo, Thwomp
   - [ ] Batch B: Cheep Cheeps, Blooper, Fish Bone, Bob-omb, Chain Chomp, Boo, Stretch, Eerie
   - [ ] Batch C: Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Dry Bones, Muncher, plant variants
