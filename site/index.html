@@ -77,6 +77,11 @@
   details.phase ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
   details.phase li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; font-size: 14px; }
   @media (max-width: 560px) { .road-top { grid-template-columns: 1fr; } }
+  .objstats { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .objgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+  .obj { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 13px; padding: 5px 8px; border: 2px solid var(--line); }
+  .obj small { color: var(--muted); white-space: nowrap; }
+  .objcat { margin: 16px 0 6px; font-weight: 700; }
   .timeline { display: grid; gap: 10px; }
   .build { display: grid; grid-template-columns: 130px 1fr auto; gap: 12px; align-items: start; border-left: 6px solid var(--pipe); padding: 8px 12px; background: color-mix(in srgb, var(--card), var(--pipe) 6%); }
   .build .v { font-family: "Press Start 2P", monospace; font-size: 11px; }
@@ -127,7 +132,7 @@
 </header>
 
 <nav class="pixel" aria-label="Sections">
-  <a href="#road">Road to 1.0</a><a href="#progress">Progress</a><a href="#milestones">Milestones</a><a href="#builds">Builds</a><a href="#systems">Systems</a><a href="#code">Code map</a><a href="#findings">Findings</a>
+  <a href="#road">Road to 1.0</a><a href="#objects">Objects</a><a href="#progress">Progress</a><a href="#milestones">Milestones</a><a href="#builds">Builds</a><a href="#systems">Systems</a><a href="#code">Code map</a><a href="#findings">Findings</a>
   <button id="theme" type="button" aria-label="Toggle colour theme">◐</button>
 </nav>
 
@@ -141,6 +146,15 @@
     <div class="now" id="roadNow"></div>
     <div class="phases" id="phases"></div>
     <p class="muted">Click a phase to see its checklist. Green = done, orange = in progress, grey = to do.</p>
+  </section>
+
+  <section id="objects">
+    <h2 class="pixel">OBJECTS</h2>
+    <p class="muted">Everything on the original editor's palette. "Levels" = how many of the 631 shipped levels use it,
+      so the busiest gaps are fixed first. Green = works in play, orange = partly (e.g. item appears, form not built), grey = not yet.</p>
+    <div class="objstats" id="objStats"></div>
+    <div class="filters" id="objFilters" role="group" aria-label="Filter objects"></div>
+    <div id="objList"></div>
   </section>
 
   <section id="progress">
@@ -194,6 +208,10 @@
   s.src = "data/project.js?t=" + Date.now();
   s.onload = () => window.renderMVR();
   document.head.appendChild(s);
+  const s2 = document.createElement("script");
+  s2.src = "data/objects.js?t=" + Date.now();
+  s2.onload = () => window.renderObjects && window.renderObjects();
+  document.head.appendChild(s2);
 </script>
 <script>
 window.renderMVR = () => {
@@ -291,6 +309,33 @@ window.renderMVR = () => {
     const i = r.indexOf(" — ");
     return i < 0 ? `<li>${esc(r)}</li>` : `<li><code>${esc(r.slice(0, i))}</code> ${esc(r.slice(i + 3))}</li>`;
   }).join("");
+};
+</script>
+<script>
+window.renderObjects = () => {
+  const O = window.MVR_OBJECTS; if (!O) return;
+  const $ = (id) => document.getElementById(id);
+  const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const todo = O.total - O.done - (O.partial || 0);
+  $("objStats").innerHTML = `<div class="stat"><b>${O.done}</b><span>work in play</span></div>
+    <div class="stat"><b>${O.partial || 0}</b><span>partly</span></div><div class="stat"><b>${todo}</b><span>not yet</span></div>
+    <div class="stat"><b>${Math.round(((O.done + (O.partial || 0) / 2) / O.total) * 100)}%</b><span>of ${O.total} (updated ${esc(O.generated)})</span></div>`;
+  let filter = "todo";
+  const draw = () => {
+    const list = O.items.filter((o) => filter === "all" || o.status === filter);
+    const cats = [...new Set(list.map((o) => o.cat))];
+    $("objList").innerHTML = cats.map((c) => {
+      const items = list.filter((o) => o.cat === c).sort((a, b) => b.levels - a.levels);
+      return `<div class="objcat">${esc(c)} <span class="muted">(${items.length})</span></div><div class="objgrid">` +
+        items.map((o) => `<div class="obj"><span class="pill ${o.status}">${o.status === "todo" ? "todo" : o.status}</span>
+          <span>${esc(o.name)} <small>#${o.type}</small></span><small>${o.levels} lvls</small></div>`).join("") + "</div>";
+    }).join("");
+    [...$("objFilters").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.f === filter));
+  };
+  $("objFilters").innerHTML = [["todo", "Not yet"], ["partial", "Partly"], ["done", "Working"], ["all", "All"]]
+    .map(([f, l]) => `<button type="button" data-f="${f}">${l}</button>`).join("");
+  $("objFilters").onclick = (e) => { if (e.target.dataset.f) { filter = e.target.dataset.f; draw(); } };
+  draw();
 };
 </script>
 </body>
