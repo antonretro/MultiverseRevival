@@ -9,10 +9,13 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <algorithm>
 #include <map>
 #include <string>
 #include <nlohmann/json.hpp>
 #include "engine/assets/GroundAutoTile.h"
+#include "engine/assets/StyleCatalog.h"
 #include "engine/render/TextureCache.h"
 #include "game/states/LevelViewer.h"
 
@@ -29,11 +32,10 @@ static const char* stepName(int step) { return step >= 0 ? (step == 0 ? "own" : 
 
 // The sample: ground, a block row, a pipe, a semisolid, a few enemies and two items out of blocks. Tiles from
 // docs/data/tile_names.txt (1 Brick, 2 Item, 6 Hard Brick, 14/15 pipe head, 30/31 pipe body, 58-60 Semi_solid top).
-static void buildSample(LevelViewer& v, const std::string& style, const std::string& theme) {
+static void buildSample(LevelViewer& v, const std::function<void(json&)>& settings) {
     v.newLevel("Theme sweep");
     json& raw = v.levelData();
-    raw["GameTheme"] = style;
-    raw["Theme"] = theme;
+    settings(raw);
     const int H = v.level().heightTiles, top = H - 3;  // top ground row
     const int feet = top * Level::kTileSize;
     raw["Enemy"] = json::array({
@@ -79,80 +81,122 @@ int main(int argc, char** argv) {
 
     json index = json::array();
     std::map<std::string, int> counts;
-    for (size_t fi = 0; fi < dirs.size(); ++fi) {
-        // The folder under test first: levels made here look up styles there first, like its own levels do.
-        std::vector<std::string> order{dirs[fi]};
-        for (size_t j = 0; j < dirs.size(); ++j) if (j != fi) order.push_back(dirs[j]);
-        const fs::path gt = fs::path(dirs[fi]) / "Resources" / "GameThemes";
-        if (!fs::exists(gt)) continue;
-        const std::string folder = fs::path(dirs[fi]).filename().string();
-        LevelViewer v(r, order);
-        v.setHdTextures(hd);
-        v.setPlaying(false);
-        std::vector<std::string> styles;
-        for (const auto& e : fs::directory_iterator(gt)) if (e.is_directory()) styles.push_back(e.path().filename().string());
-        std::sort(styles.begin(), styles.end());
-        for (const std::string& style : styles) {
-            if (!only.empty() && style != only) continue;
-            buildSample(v, style, "");
-            const std::vector<std::string> themes = v.themeNames();
-            for (const std::string& theme : themes) {
-                buildSample(v, style, theme);
-                LevelViewer::ThemeReport rep = v.themeReport();
-
-                SDL_SetRenderTarget(r, target);
-                SDL_RenderSetScale(r, static_cast<float>(scale), static_cast<float>(scale));
-                setWorldHdScale(scale);
-                v.render(1.0);
-                SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W, Hh, 32, SDL_PIXELFORMAT_ARGB8888);
-                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
-                setWorldHdScale(1);
-                SDL_RenderSetScale(r, 1, 1);
-                SDL_SetRenderTarget(r, nullptr);
-                const fs::path rel = fs::path(safe(folder)) / safe(style) / (safe(theme) + ".png");
-                fs::create_directories((fs::path(outDir) / rel).parent_path());
-                IMG_SavePNG(s, (fs::path(outDir) / rel).string().c_str());
-                SDL_FreeSurface(s);
-
-                // Status flags. bad: nothing to draw tiles with. warn: a fallback the original would also take, or a
-                // missing optional picture. The flags say which.
-                std::vector<std::string> flags;
-                if (!rep.known) flags.push_back("unknown theme");
-                if (rep.tile.image.empty()) flags.push_back("missing tile sheet");
-                else if (rep.tile.step < 0) flags.push_back(std::string("tile fallback ") + stepName(rep.tile.step));
-                if (!rep.layersMissing.empty()) flags.push_back("missing layer images");
-                if (rep.layersFound.empty() && rep.decorations == 0) flags.push_back("no background (colour only)");
-                if (!rep.bgColorKnown) flags.push_back("bg colour default");
-                json sheets = json::object();
-                for (const auto& sh : rep.sheets) {
-                    sheets[sh.prefix] = {{"image", sh.found.image}, {"how", stepName(sh.found.step)}, {"tier", sh.found.tier}};
-                    // Hud / Helmet are informational (the HUD draws from the main folder; few styles have helmets).
-                    if ((!sh.sheetLoaded || sh.found.image.empty()) && sh.prefix != "Hud" && sh.prefix != "Helmet")
-                        flags.push_back("missing " + sh.prefix + " sheet");
-                }
-                const bool bad = rep.tile.image.empty() || !rep.known;
-                const std::string status = bad ? "bad" : flags.empty() ? "ok" : "warn";
-                ++counts[status];
-                char hex[8];
-                std::snprintf(hex, sizeof hex, "#%06X", rep.bgColor & 0xFFFFFF);
-                index.push_back({{"folder", folder}, {"style", style}, {"theme", theme}, {"legacy", rep.legacy},
-                                 {"png", rel.generic_string()}, {"status", status}, {"flags", flags},
-                                 {"tile", {{"image", rep.tile.image}, {"how", stepName(rep.tile.step)}, {"tier", rep.tile.tier}}},
-                                 {"layers", rep.layersFound}, {"layersMissing", rep.layersMissing}, {"decorations", rep.decorations},
-                                 {"bgColor", hex}, {"bgColorName", rep.bgColorName}, {"environment", rep.environment},
-                                 {"sheets", sheets}, {"hd", rep.hdTextures}});
-                std::printf("%-4s %s/%s/%s%s\n", status.c_str(), folder.c_str(), style.c_str(), theme.c_str(),
-                            flags.empty() ? "" : ("  [" + [&] { std::string j; for (auto& f : flags) j += (j.empty() ? "" : ", ") + f; return j; }() + "]").c_str());
-            }
-        }
+    auto save = [&] {
+        std::ofstream(fs::path(outDir) / "themes.json") << index.dump(1);
+        std::ofstream(fs::path(outDir) / "themes.js") << "window.THEME_SWEEP = " << index.dump() << ";\n";
+    };
+    // One viewer over all folders, newest first (the order given): one entry per style, as the game shows them.
+    LevelViewer v(r, dirs);
+    v.setHdTextures(hd);
+    const StyleCatalog& cat = v.catalog();
+    auto folderOf = [&](const std::string& style) {
+        for (const auto& d : dirs)
+            if (fs::exists(fs::path(d) / "Resources" / "GameThemes" / style / "ThemeSettings.json") ||
+                fs::exists(fs::path(d) / "Resources" / "GameThemes" / style / "ThemeSettings.sfmb_theme"))
+                return fs::path(d).filename().string();
+        return std::string();
+    };
+    // kind "theme": every theme of every shown style. kind "old": what old levels name (each GameThemes folder,
+    // including the hidden v3 copies and the E add-ons, with 2019 int Theme 0..11 and ThemeSet 1..8).
+    struct Job { std::string kind, label; json gameTheme, theme, themeSet; };
+    std::vector<std::string> allFolders;
+    for (const auto& d : dirs) {
+        std::error_code ec;
+        for (const auto& e : fs::directory_iterator(fs::path(d) / "Resources" / "GameThemes", ec))
+            if (e.is_directory() && std::find(allFolders.begin(), allFolders.end(), e.path().filename().string()) == allFolders.end())
+                allFolders.push_back(e.path().filename().string());
     }
-    std::ofstream(fs::path(outDir) / "themes.json") << index.dump(1);
-    std::ofstream(fs::path(outDir) / "themes.js") << "window.THEME_SWEEP = " << index.dump() << ";\n";
-    std::printf("\n%zu pairs: %d ok, %d warn, %d bad\n", index.size(), counts["ok"], counts["warn"], counts["bad"]);
+    std::sort(allFolders.begin(), allFolders.end());
+    for (const std::string& style : cat.styles()) {
+        if (!only.empty() && style != only) continue;
+        std::vector<Job> jobs;
+        for (const std::string& t : cat.themes(style)) jobs.push_back({"theme", t, style, t, nullptr});
+        for (const std::string& old : allFolders) {
+            if (cat.canonical(old, "").style != style) continue;
+            for (int n = 0; n < 12; ++n) jobs.push_back({"old", old + " Theme " + std::to_string(n), old, n, nullptr});
+            for (int n = 1; n <= 8; ++n) jobs.push_back({"old", old + " ThemeSet " + std::to_string(n), old, 0, n});
+        }
+        int styleBad = 0;
+        for (const Job& job : jobs) {
+            buildSample(v, [&](json& raw) {
+                raw["GameTheme"] = job.gameTheme;
+                raw["Theme"] = job.theme;
+                if (!job.themeSet.is_null()) raw["ThemeSet"] = job.themeSet;
+                if (job.kind == "old") raw["Version"] = "Neoarc's Mario Map v1.4";
+            });
+            LevelViewer::ThemeReport rep = v.themeReport();
+            // Pickable: the merged (style, theme) the level shows as is in the editor's lists.
+            const StyleCatalog::Pair shown = cat.canonical(job.gameTheme.get<std::string>(), v.level().theme);
+            const std::vector<std::string> pick = cat.themes(shown.style);
+            const std::vector<std::string> styles = cat.styles();
+            const bool pickable = std::find(pick.begin(), pick.end(), shown.theme) != pick.end() &&
+                                  std::find(styles.begin(), styles.end(), shown.style) != styles.end();
+
+            v.setPlaying(false);
+            SDL_SetRenderTarget(r, target);
+            SDL_RenderSetScale(r, static_cast<float>(scale), static_cast<float>(scale));
+            setWorldHdScale(scale);
+            v.render(1.0);
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W, Hh, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            setWorldHdScale(1);
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_SetRenderTarget(r, nullptr);
+            const fs::path rel = fs::path(safe(style)) / (job.kind == "old" ? fs::path("old") / (safe(job.label) + ".png")
+                                                                             : fs::path(safe(job.label) + ".png"));
+            fs::create_directories((fs::path(outDir) / rel).parent_path());
+            IMG_SavePNG(s, (fs::path(outDir) / rel).string().c_str());
+            SDL_FreeSurface(s);
+            // Playable: two seconds of play from the start point without a load error.
+            v.setPlaying(true);
+            for (int i = 0; i < 120; ++i) v.tick();
+            const bool playable = v.status().find("ERROR") == std::string::npos;
+            v.setPlaying(false);
+
+            std::vector<std::string> flags;
+            if (!rep.known) flags.push_back("not one of the style's themes");
+            if (rep.tile.image.empty()) flags.push_back("missing tile sheet");
+            else if (rep.tile.step < 0) flags.push_back(std::string("tile fallback ") + stepName(rep.tile.step));
+            if (!rep.layersMissing.empty()) flags.push_back("missing layer images");
+            if (rep.layersFound.empty() && rep.decorations == 0) flags.push_back("no background (colour only)");
+            if (!rep.bgColorKnown) flags.push_back("bg colour default");
+            if (!pickable) flags.push_back("not in the editor list");
+            if (!playable) flags.push_back("play error");
+            json sheets = json::object();
+            for (const auto& sh : rep.sheets) {
+                sheets[sh.prefix] = {{"image", sh.found.image}, {"how", stepName(sh.found.step)}, {"tier", sh.found.tier}};
+                if ((!sh.sheetLoaded || sh.found.image.empty()) && sh.prefix != "Hud" && sh.prefix != "Helmet")
+                    flags.push_back("missing " + sh.prefix + " sheet");
+            }
+            // bad: cannot be drawn or played, or (for a style's own theme) not reachable from the editor.
+            const bool bad = rep.tile.image.empty() || !playable || (job.kind == "theme" && (!rep.known || !pickable));
+            const std::string status = bad ? "bad" : flags.empty() ? "ok" : "warn";
+            ++counts[job.kind + ":" + status];
+            styleBad += bad;
+            char hex[8];
+            std::snprintf(hex, sizeof hex, "#%06X", rep.bgColor & 0xFFFFFF);
+            index.push_back({{"kind", job.kind}, {"folder", folderOf(rep.style)}, {"style", style}, {"theme", job.label},
+                             {"drawnAs", rep.style + "/" + rep.theme}, {"shownAs", shown.style + "/" + shown.theme},
+                             {"legacy", rep.legacy}, {"png", rel.generic_string()}, {"status", status}, {"flags", flags},
+                             {"tile", {{"image", rep.tile.image}, {"how", stepName(rep.tile.step)}, {"tier", rep.tile.tier}}},
+                             {"layers", rep.layersFound}, {"layersMissing", rep.layersMissing}, {"decorations", rep.decorations},
+                             {"bgColor", hex}, {"bgColorName", rep.bgColorName}, {"environment", rep.environment},
+                             {"sheets", sheets}, {"hd", rep.hdTextures}});
+            std::string fl;
+            for (const auto& f : flags) fl += (fl.empty() ? "" : ", ") + f;
+            std::printf("%-4s %-5s %s/%s -> %s/%s%s\n", status.c_str(), job.kind.c_str(), style.c_str(), job.label.c_str(),
+                        rep.style.c_str(), rep.theme.c_str(), fl.empty() ? "" : ("  [" + fl + "]").c_str());
+        }
+        save();  // the gallery shows each style as soon as it is done
+        std::printf("== %s: %zu entries, %d bad\n", style.c_str(), jobs.size(), styleBad);
+    }
+    save();
+    std::printf("\nthemes: %d ok, %d warn, %d bad | old-level names: %d ok, %d warn, %d bad\n", counts["theme:ok"],
+                counts["theme:warn"], counts["theme:bad"], counts["old:ok"], counts["old:warn"], counts["old:bad"]);
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     IMG_Quit();
     SDL_Quit();
-    return counts["bad"] > 0 ? 1 : 0;
+    return counts["theme:bad"] + counts["old:bad"] > 0 ? 1 : 0;
 }

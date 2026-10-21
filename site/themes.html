@@ -59,14 +59,14 @@
 <body>
 <header>
   <h1 class="pixel">Theme Gallery</h1>
-  <p>Every game style &times; theme, drawn by the rebuild on a small sample stage (ground, blocks, a pipe, a semisolid,
+  <p>Every game style &times; theme (newest data first: Demo 2.1, v7.8, 2019; "E" add-ons merged into their base), drawn by the rebuild on a small sample stage (ground, blocks, a pipe, a semisolid,
      enemies and two items) with the original's sheet lookup order. Status says what the theme found on disk.
      <a href="index.html">Project page</a></p>
 </header>
 <main>
   <div class="bar">
     <input id="q" type="search" placeholder="Filter: style, theme, flag…" aria-label="Filter">
-    <select id="folder" aria-label="Data folder"><option value="">All folders</option></select>
+    <select id="folder" aria-label="Kind"><option value="theme">Style themes</option><option value="old">Old-level names</option><option value="">Both</option></select>
     <select id="status" aria-label="Status">
       <option value="">Any status</option><option value="ok">OK</option><option value="warn">Warning</option><option value="bad">Broken</option>
     </select>
@@ -84,8 +84,7 @@
     return;
   }
   const q = document.getElementById('q'), folderSel = document.getElementById('folder'), statusSel = document.getElementById('status');
-  [...new Set(data.map(e => e.folder))].forEach(f => folderSel.add(new Option(f, f)));
-  try { const s = JSON.parse(localStorage.getItem('themeGalleryFilter') || '{}'); q.value = s.q || ''; folderSel.value = s.f || ''; statusSel.value = s.s || ''; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem('themeGalleryFilter') || '{}'); q.value = s.q || ''; folderSel.value = s.f ?? 'theme'; statusSel.value = s.s || ''; } catch (e) {}
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const how = h => h === 'own' ? '' : ` (${h})`;
@@ -99,6 +98,7 @@
         <div class="name"><span class="dot ${e.status}" title="${e.status}"></span>${esc(e.theme)}</div>
         <div class="flags">${esc(flags)}</div>
         <details><summary>details</summary><div>
+          Drawn as: ${esc(e.drawnAs || (e.style + '/' + e.theme))}${e.shownAs ? ' · editor: ' + esc(e.shownAs) : ''}<br>
           Tiles: ${esc(e.tile.image || '—')}${how(e.tile.how)}<br>
           Layers: ${esc((e.layers || []).join(', ') || '—')}${e.layersMissing.length ? ' · missing ' + esc(e.layersMissing.join(', ')) : ''}<br>
           Decorations: ${e.decorations} · Environment ${e.environment}<br>
@@ -110,8 +110,8 @@
   function render() {
     try { localStorage.setItem('themeGalleryFilter', JSON.stringify({ q: q.value, f: folderSel.value, s: statusSel.value })); } catch (e) {}
     const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = data.filter(e => (!folderSel.value || e.folder === folderSel.value) && (!statusSel.value || e.status === statusSel.value) &&
-      words.every(w => (e.folder + ' ' + e.style + ' ' + e.theme + ' ' + e.flags.join(' ')).toLowerCase().includes(w)));
+    const rows = data.filter(e => (!folderSel.value || (e.kind || 'theme') === folderSel.value) && (!statusSel.value || e.status === statusSel.value) &&
+      words.every(w => (e.folder + ' ' + e.style + ' ' + e.theme + ' ' + (e.drawnAs || '') + ' ' + e.flags.join(' ')).toLowerCase().includes(w)));
     const count = s => rows.filter(e => e.status === s).length;
     const styles = new Set(rows.map(e => e.style)).size;
     document.getElementById('stats').innerHTML =
@@ -120,9 +120,9 @@
       `<span class="stat"><span class="dot warn" style="display:inline-block"></span> <b>${count('warn')}</b> warnings</span>` +
       `<span class="stat"><span class="dot bad" style="display:inline-block"></span> <b>${count('bad')}</b> broken</span>`;
     const groups = new Map();
-    rows.forEach(e => { const k = e.folder + ' / ' + e.style; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
+    rows.forEach(e => { const k = e.style; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
     out.innerHTML = [...groups].map(([k, list]) =>
-      `<h2 class="pixel">${esc(k)}<small>${list.length} themes${list[0].legacy ? ' · legacy list' : ''}</small></h2><div class="grid">${list.map(card).join('')}</div>`
+      `<h2 class="pixel">${esc(k)}<small>${list.length} entries · newest data: ${esc(list[0].folder)}${list[0].legacy ? ' · legacy list' : ''}</small></h2><div class="grid">${list.map(card).join('')}</div>`
     ).join('') || '<div class="empty">Nothing matches.</div>';
   }
   [q, folderSel, statusSel].forEach(el => el.addEventListener('input', render));

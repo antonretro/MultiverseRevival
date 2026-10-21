@@ -37,6 +37,14 @@ SpriteSheet loadSprite(const std::string& dir, const std::string& name) {
     s.image = j.value("Image", name);
     for (const json& f : j.value("Frames", json::array())) {
         SpriteFrame fr;
+        if (f.is_string()) {  // 2019 variant: "x1 y1 x2 y2 ox oy" per frame, like the text format (e.g. WL2 Effect)
+            int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+            std::istringstream(f.get<std::string>()) >> x1 >> y1 >> x2 >> y2 >> fr.ox >> fr.oy;
+            fr.x = x1; fr.y = y1; fr.w = x2 - x1; fr.h = y2 - y1;
+            s.frames.push_back(fr);
+            continue;
+        }
+        if (!f.is_object()) continue;
         int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
         std::istringstream(f.value("Rect", "0 0 0 0")) >> x1 >> y1 >> x2 >> y2;
         fr.x = x1; fr.y = y1; fr.w = x2 - x1; fr.h = y2 - y1;

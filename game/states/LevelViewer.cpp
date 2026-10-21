@@ -19,6 +19,7 @@ static constexpr int T = Level::kTileSize;
 LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
     : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)) {
     dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
+    catalog_.setDataDirs(dataDirs_);
     // Levels from every data folder, in folder order. Each level remembers which folder it came from.
     for (size_t root = 0; root < dataDirs_.size(); ++root) {
         fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
@@ -60,7 +61,28 @@ void LevelViewer::openLevel(size_t index) {
     }
     takeSubStages();  // the main stage opens; sub-stages wait in subStages_ (LevelViewerStages.cpp)
     pristineTiles_.clear();
+    showMergedStyle();
     setupLevel();
+}
+
+// Old style names (v3 copies, E add-ons, renamed themes) are shown as the merged style / theme (StyleCatalog); the
+// original values are kept for saving (saveLevelAs).
+void LevelViewer::showMergedStyle() {
+    origStyle_ = nullptr;
+    origTheme_ = nullptr;
+    const std::string gs = level_.raw.value("GameTheme", std::string());
+    const StyleCatalog::Pair c = catalog_.canonical(gs, level_.theme);
+    if (c.style == (gs.empty() ? "SMB" : gs) && c.theme == level_.theme) return;
+    origStyle_ = gs;
+    origTheme_ = level_.raw.contains("Theme") ? level_.raw["Theme"] : nlohmann::json();
+    shownStyle_ = c.style;
+    shownTheme_ = c.theme;
+    level_.raw["GameTheme"] = c.style;
+    level_.gameTheme = c.style;
+    if (!c.theme.empty()) {
+        level_.raw["Theme"] = c.theme;
+        level_.theme = c.theme;
+    }
 }
 
 // Everything derived from level_: ground shapes, style, sprites, backdrop, objects, start point. Used after loading a
@@ -72,31 +94,24 @@ void LevelViewer::setupLevel() {
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
 
-    // Style lookup: the level's own data folder first, then the others. Within each: the style, its BaseTheme,
-    // SMB (the default style), then the shared Resources/Sprite. Status: inferred search order.
-    const std::string style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
-    std::vector<std::string> roots{dataDirs_[levelRoots_[index]]};
-    for (const auto& d : dataDirs_) if (d != roots.front()) roots.push_back(d);
-    ThemeSettings settings;
-    for (const auto& root : roots) {
-        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
-        if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) { settings.load(dir.string()); break; }
-    }
+    // Style lookup: data folders newest first (data_folders.txt order: Demo 2.1, v7.8, 2019; ours, "newest wins").
+    // Within each: the style, its BaseTheme, SMB (the default style), then the shared Resources/Sprite. The style and
+    // theme go through the catalog: v3 copies -> base, E add-ons merged into their base (engine/assets/StyleCatalog).
+    (void)index;
+    const StyleCatalog::Pair real = catalog_.real(level_.gameTheme, level_.theme);
+    const std::string style = real.style;
+    const std::vector<std::string>& roots = dataDirs_;
+    ThemeSettings settings = catalog_.settings(style);
     const nlohmann::json& tj = settings.raw();
     const std::string base = tj.value("BaseTheme", std::string());
     if (settings.definitions().empty())
         for (const std::string& b : {base, std::string("SMB")}) {
             if (b.empty() || b == style) continue;
-            ThemeSettings baseSettings;
-            for (const auto& root : roots) {
-                const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / b;
-                if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) { baseSettings.load(dir.string()); break; }
-            }
-            settings.inheritDefinitions(baseSettings);
+            settings.inheritDefinitions(catalog_.settings(b));
             if (!settings.definitions().empty()) break;
         }
     themeDefs_ = settings.definitions();
-    theme_ = settings.resolve(level_.theme);
+    theme_ = settings.resolve(real.theme);
     if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
     // 2019 ThemeSet presets take the style's colour (FUN_00537840: Underground/Castle/GhostHouse -> ColorUnderground,
     // Underwater -> ColorWater, the rest ColorSky). Confirmed.
@@ -1071,12 +1086,7 @@ void LevelViewer::setItemAt(int tx, int ty, int type) {
 }
 
 std::vector<std::string> LevelViewer::themeNames() const {
-    // Own Sprite folder(s) only: the legacy builder scans the style's folder for Tile<Name> files.
-    std::vector<std::string> own;
-    const std::string style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
-    for (const auto& d : styleSpriteDirs_)
-        if (fs::path(d).parent_path().filename() == style) own.push_back(d);
-    std::vector<std::string> names = themeSettings_.themeNames(own);
+    std::vector<std::string> names = catalog_.themes(level_.gameTheme);
     if (names.empty()) names = {"Overworld", "Underground", "Castle", "Underwater"};
     return names;
 }
@@ -1099,7 +1109,7 @@ void LevelViewer::addPreviewItem(Item::Kind kind, int tx, int ty, int ticks) {
 
 LevelViewer::ThemeReport LevelViewer::themeReport() {
     ThemeReport r;
-    r.style = level_.gameTheme.empty() ? "SMB" : level_.gameTheme;
+    r.style = catalog_.real(level_.gameTheme, level_.theme).style;  // the style folder that draws it
     r.theme = theme_.name;
     r.known = theme_.known || legacyStyle();
     r.legacy = legacyStyle();
@@ -1123,18 +1133,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
     return r;
 }
 
-std::vector<std::string> LevelViewer::styleNames() const {
-    std::vector<std::string> names;
-    for (const auto& d : dataDirs_) {
-        const fs::path dir = fs::path(d) / "Resources" / "GameThemes";
-        if (!fs::exists(dir)) continue;
-        for (const auto& e : fs::directory_iterator(dir))
-            if (e.is_directory() && std::find(names.begin(), names.end(), e.path().filename().string()) == names.end())
-                names.push_back(e.path().filename().string());
-    }
-    std::sort(names.begin(), names.end());
-    return names;
-}
+std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
 void LevelViewer::newLevel(const std::string& name) {
     Level lv;
@@ -1154,6 +1153,7 @@ void LevelViewer::newLevel(const std::string& name) {
     refreshObjects(level_);
     // A new level is not a file yet: it joins the list when the editor saves it.
     newName_ = name;
+    origStyle_ = nullptr;
     setupLevel();
     setCamera(0, 1e9);
 }
@@ -1211,7 +1211,16 @@ void LevelViewer::editTiles(const std::vector<std::array<int, 3>>& edits) {
 
 void LevelViewer::saveLevelAs(const std::string& path) {
     // The main stage with every sub-stage (the open one as edited), LevelViewerStages.cpp.
-    const std::vector<uint8_t> bytes = encodeBJson(documentJson());
+    nlohmann::json doc = documentJson();
+    // A level opened as an old style (SMWE, SMB2v3, ...) is shown under the merged style; if the style and theme were
+    // not changed, the file keeps its original values so the original game still opens it.
+    if (!origStyle_.is_null() && doc.value("GameTheme", std::string()) == shownStyle_ &&
+        doc.value("Theme", nlohmann::json()) == nlohmann::json(shownTheme_)) {
+        doc["GameTheme"] = origStyle_;
+        if (origTheme_.is_null()) doc.erase("Theme");
+        else doc["Theme"] = origTheme_;
+    }
+    const std::vector<uint8_t> bytes = encodeBJson(doc);
     SDL_RWops* f = SDL_RWFromFile(path.c_str(), "wb");
     if (!f) throw std::runtime_error("cannot write " + path);
     const size_t n = SDL_RWwrite(f, bytes.data(), 1, bytes.size());

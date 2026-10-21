@@ -88,3 +88,26 @@ one sample stage per style x theme, PNGs + `themes.json` / `themes.js` in build/
   Takes effect on the next level set-up. v7.8 ships ~373 @2x files (NSMBU, NSMBWii, NSMBR, SMBLL).
 - Not done: Liquid sheet drawing (LiquidLayer water/lava/poison surfaces), per-theme Hud sheets (HUD draws from the
   main folder), OverridenThemeSetNames (display-only per backgrounds_2019 note [I]).
+
+## One style list, newest data first (StyleCatalog)
+
+`engine/assets/StyleCatalog.*`, used by LevelViewer, the editor's style / theme lists and the sweep.
+- Data folders newest first: Demo 2.1, v7.8, 2019 (play copies' `data_folders.txt`; ours, "newest wins"). The first
+  folder with a style's ThemeSettings supplies it; sprite / sound folders are searched newest first. Levels from
+  every folder stay listed. 2026-10-20: 191 of 491 themes now draw from newer files (CandyArcade, City, MarioInKA,
+  MegaSMM, NSMBU, NSMBWii, SMA4, SMB, SMBLL, SMEW, WarioLand), e.g. NSMBU / NSMBWii from v7.8's ThemeSettings.
+- Hidden: the 2019 v3 copies (SMB2v3, SMB3v3, SMASv3, SML2v3, SMWv3, MegaSMMv3); their levels use the base style [I].
+- E add-ons merged into their base (SMB1E, SMB2E, SMB3E -> SMB/SMB2/SMB3, SMASE -> SMAS, SMWE -> SMW). The Demo's
+  old-map migration FUN_0057b710 does this collapse and renames each slot (table in StyleCatalog.cpp) [C]. Ours on
+  top: add-on themes with their own tile art stay as extra base themes, "<Theme> (E)" on a name clash, drawn from the
+  add-on folder first. Only SMWE has art: SMW gains Overworld/Underground/Castle/Underwater/Ghosthouse/AirShip/Snow/
+  Athletic (E) and DarkForest, ForestTop, Night, Volcano. The others' slots map to base themes (e.g. SMB1E Overworld
+  -> SMB Forest, SMB3E AirShip -> SMB3 Sky).
+- Saving: a level opened under an old style / theme keeps its original GameTheme / Theme on save when they were not
+  changed, so the original game still opens it.
+- Old theme names: the same rename tables for every style, applied only when the old name is not a theme of the style
+  and the new one is (the exe gates them by map version; the guard is ours).
+- Result: 23 styles, 491 themes, all drawn, playable (2 s of play) and in the editor lists; 680 old-level names
+  (each folder's int Theme 0-11 and ThemeSet 1-8) load. Contact sheets: `python recovery/tools/theme_sheets.py`
+  -> `build/theme_sweep/sheets/<Style>.png`.
+- The 2019 JSON sprite variant with frames as strings ("x1 y1 x2 y2 ox oy", WL2 Effect.sprite) now loads.

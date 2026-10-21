@@ -1,0 +1,224 @@
+#include "engine/assets/StyleCatalog.h"
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+
+namespace {
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// The E add-ons and their base (Demo FUN_0057b710 sets GameTheme to the base for these). Confirmed.
+const std::pair<const char*, const char*> kAddOns[] = {
+    {"SMB1E", "SMB"}, {"SMB2E", "SMB2"}, {"SMB3E", "SMB3"}, {"SMASE", "SMAS"}, {"SMWE", "SMW"}};
+// 2019 v3 copies -> base style. Inferred (no exe references these folders).
+const std::pair<const char*, const char*> kV3[] = {
+    {"SMB2v3", "SMB2"}, {"SMB3v3", "SMB3"}, {"SMASv3", "SMAS"}, {"SML2v3", "SML2"}, {"SMWv3", "SMW"}, {"MegaSMMv3", "MegaSMM"}};
+
+struct Rename { const char* style; const char* from; const char* to; };
+// Demo FUN_0057b710 rename tables (old theme -> new theme per style), transcribed in order. Confirmed strings; the
+// exe applies each table only below a map version (1.5 .. 2.2), which is replaced here by the "old name unknown, new
+// name known" guard (StyleCatalog::canonical). MarioArcade has two more pairs whose strings are not literals (not
+// traced); the second "MarioInKA" table in the exe is unreachable (the first MarioInKA branch returns) and is left out.
+const Rename kRenames[] = {
+    {"SMB1E", "AirShip", "WoodenAirShip"}, {"SMB1E", "Airship2", "WoodenAirshipInside"}, {"SMB1E", "Athletic", "VolcanoCave"},
+    {"SMB1E", "Castle", "Volcano"}, {"SMB1E", "Ghosthouse", "Beach"}, {"SMB1E", "Snow", "SkyLand"},
+    {"SMB1E", "Underwater", "SunkenShip"}, {"SMB1E", "Overworld", "Forest"}, {"SMB1E", "Underground", "Desert"},
+    {"CandyArcade", "Ghosthouse", "Factory"},
+    {"SMB2", "Gray", "Overworld"}, {"SMB2", "Fortress", "Castle"}, {"SMB2", "ClassicSnow", "OverworldNight"},
+    {"SMB2", "AirshipWood", "WoodenAirship"}, {"SMB2", "Athletic", "Sky"},
+    {"SMB2E", "Overworld", "Forest"}, {"SMB2E", "Underground", "Desert"}, {"SMB2E", "Castle", "Volcano"},
+    {"SMB2E", "Underwater", "SunkenShip"}, {"SMB2E", "Athletic", "VolcanoCave"}, {"SMB2E", "GhostHouse", "Beach"},
+    {"SMB3", "CastleNight", "BowsersCastle"}, {"SMB3", "3DWorld", "Giantland"}, {"SMB3", "PrincessCastle", "KingsCastle"},
+    {"SMB3E", "Overworld", "Forest"}, {"SMB3E", "Underground", "Desert"}, {"SMB3E", "Castle", "Volcano"},
+    {"SMB3E", "Underwater", "SunkenShip"}, {"SMB3E", "GhostHouse", "Beach"}, {"SMB3E", "AirShip", "Sky"},
+    {"SMB3E", "Athletic", "OverworldDark"}, {"SMB3E", "Snow", "3DWorld"}, {"SMB3E", "BowserCastle", "Castle"},
+    {"SMB3E", "InsideVolcano", "VolcanoCave"},
+    {"SMW", "InsideAirship", "AirshipInside"}, {"SMW", "OutOfTheCastle", "CastleOutside"}, {"SMW", "EntranceCourtyard", "GhostYard"},
+    {"SMW", "SnowMountain", "Mountain"}, {"SMW", "InsideVolcano", "VolcanoCave"}, {"SMW", "ChocolateBay", "Desert"},
+    {"SMW", "ForestSMM2", "Forest"}, {"SMW", "Overworld2", "Overworld"}, {"SMW", "Sunset", "Autumn"},
+    {"SMWE", "Athletic", "Bonus"}, {"SMWE", "Castle", "DesertCave"}, {"SMWE", "DarkForest", "ForestCave"},
+    {"SMWE", "Underground", "PrincessCastle"}, {"SMWE", "Underwater", "SunkenShip"}, {"SMWE", "Volcano", "Volcano"},
+    {"SMWE", "Night", "SnowNight"}, {"SMWE", "Overworld", "Desert"}, {"SMWE", "GhostHouse", "Forest"},
+    {"SMWE", "Airship", "Space"}, {"SMWE", "ForestTop", "Forest"}, {"SMWE", "Snow", "Beach"},
+    {"SMAS", "Athletic", "WaterFall"},
+    {"SMASE", "Overworld", "Forest"}, {"SMASE", "Underground", "Desert"}, {"SMASE", "Castle", "Volcano"},
+    {"SMASE", "Underwater", "SunkenShip"}, {"SMASE", "Ghosthouse", "Beach"}, {"SMASE", "AirShip", "Sky"},
+    {"SMASE", "Athletic", "VolcanoCave"}, {"SMASE", "Snow", "IceCave"},
+    {"SMBLL", "Bonus", "SkyLand"}, {"SMBS", "Athletic", "Sky"},
+    {"MarioInKA", "VegetableValley2", "Underground"},
+    {"SMO", "Underground", "Desert"}, {"SMO", "Castle", "Volcano"}, {"SMO", "GhostHouse", "Gray"}, {"SMO", "AirShip", "Sky"},
+    {"SMO", "Athletic", "CityNight"}, {"SMO", "Snow", "Forest"}, {"SMO", "MetroKingdom", "City"},
+    {"SMO", "Overworld1", "OverworldNightDesert"}, {"SMO", "SeasideKingdom", "Beach"}, {"SMO", "ConcertMetroKingdom", "CityNight"},
+    {"SMO", "CapKingdom", "Gray"}, {"SMO", "LuncheonKingdom", "Volcano"}, {"SMO", "Test", "Forest"},
+    {"SML2", "TreeZone4", "Beehive"}, {"SML2", "TreeZone", "Tree"}, {"SML2", "PumpkinZone", "GhostYard"},
+    {"SML2", "MacroZone", "House"}, {"SML2", "MarioCastle", "Castle"}, {"SML2", "Graveyard", "GhostYard"},
+    {"NSMBU", "AirShipNight", "AirShip"}, {"NSMBU", "AthleticNight", "Athletic"}, {"NSMBU", "Beach", "BlueBeach"},
+    {"NSMBU", "CastleNight", "Castle"}, {"NSMBU", "DesertNight", "Desert"}, {"NSMBU", "ForestNight", "Forest"},
+    {"NSMBU", "GhostHouseNight", "GhoseHouse"}, {"NSMBU", "NewSuperLuigiU", "Overworld"}, {"NSMBU", "OverworldNight", "Overworld"},
+    {"NSMBU", "SMM2 Overworld", "Overworld"}, {"NSMBU", "SnowNightNSMBU", "SnowNight"}, {"NSMBU", "UndergroundNight", "Underground"},
+    {"NSMBU", "UnderwaterNight", "Underwater"},
+    {"NSMBWii", "UndergroundDesert", "DesertCave"}, {"NSMBWii", "Beach", "BlueBeach"}, {"NSMBWii", "Sky", "Athletic"},
+    {"WarioLand", "OutsideGhostHouse", "GhostYard"}, {"WarioLand", "InsideAirship", "AirshipInside"},
+    {"YoshiIsland", "Overworld", "Forest"}, {"YoshiIsland", "Mystic", "Intro"}, {"YoshiIsland", "MysticCave", "ForestCave"},
+    {"YoshiIsland", "SakuraPlains", "Sakura"}, {"YoshiIsland", "Sewer2", "Sewer"},
+    {"MarioArcade", "Night", "OverworldNight"}, {"MarioArcade", "CastleUnderwater", "SunkenShip"}, {"MarioArcade", "IceCastle", "Palace"},
+    {"MarioArcade", "MagmaCastle", "Fortress"}, {"MarioArcade", "ForestCastle", "Temple"}, {"MarioArcade", "Dark", "Watch"},
+    {"MarioArcade", "Athletic", "Sky"},
+};
+constexpr const char* kExtraTag = " (E)";
+}  // namespace
+
+void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
+    dirs_ = std::move(dirs);
+    settings_.clear();
+    own_.clear();
+    extras_.clear();
+    merged_.clear();
+}
+
+std::string StyleCatalog::v3Base(const std::string& style) {
+    for (const auto& [from, to] : kV3) if (lower(style) == lower(from)) return to;
+    return {};
+}
+
+std::string StyleCatalog::baseOf(const std::string& addOn) const {
+    for (const auto& [from, to] : kAddOns) if (lower(addOn) == lower(from)) return to;
+    return {};
+}
+
+std::string StyleCatalog::rename(const std::string& style, const std::string& theme) {
+    for (const Rename& r : kRenames)
+        if (lower(style) == lower(r.style) && lower(theme) == lower(r.from)) return r.to;
+    return {};
+}
+
+std::vector<std::string> StyleCatalog::styles() const {
+    std::vector<std::string> names;
+    for (const auto& d : dirs_) {
+        std::error_code ec;
+        for (const auto& e : fs::directory_iterator(fs::path(d) / "Resources" / "GameThemes", ec)) {
+            if (!e.is_directory()) continue;
+            const std::string n = e.path().filename().string();
+            if (!v3Base(n).empty() || !baseOf(n).empty()) continue;
+            if (std::none_of(names.begin(), names.end(), [&](const std::string& m) { return lower(m) == lower(n); })) names.push_back(n);
+        }
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+const ThemeSettings& StyleCatalog::settings(const std::string& style) const {
+    auto it = settings_.find(style);
+    if (it != settings_.end()) return it->second;
+    ThemeSettings s;
+    for (const auto& root : dirs_) {
+        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
+        if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) { s.load(dir.string()); break; }
+    }
+    return settings_.emplace(style, std::move(s)).first->second;
+}
+
+std::vector<std::string> StyleCatalog::spriteDirs(const std::string& style) const {
+    std::vector<std::string> out;
+    for (const auto& root : dirs_) {
+        const fs::path d = fs::path(root) / "Resources" / "GameThemes" / style / "Sprite";
+        if (fs::exists(d)) out.push_back(d.string());
+    }
+    return out;
+}
+
+std::vector<std::string> StyleCatalog::own(const std::string& style) const {
+    auto it = own_.find(style);
+    if (it != own_.end()) return it->second;
+    // The legacy builder scans the style's own Sprite folder: the newest folder that has the style's settings (others
+    // could add Tile pictures that version never had). Ours: newest folder only.
+    std::vector<std::string> dirs;
+    for (const auto& root : dirs_) {
+        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
+        if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) {
+            if (fs::exists(dir / "Sprite")) dirs.push_back((dir / "Sprite").string());
+            break;
+        }
+    }
+    return own_.emplace(style, settings(style).themeNames(dirs)).first->second;
+}
+
+std::string StyleCatalog::find(const std::vector<std::string>& list, const std::string& name) const {
+    for (const auto& n : list) if (lower(n) == lower(name)) return n;
+    return {};
+}
+
+// An add-on theme "has art" when its tile picture is in the add-on's own Sprite folder (Tile<TileSprite or name>).
+bool StyleCatalog::hasArt(const std::string& addOn, const std::string& theme) const {
+    const std::string tile = "Tile" + settings(addOn).resolve(theme).tileSuffix + ".png";
+    for (const auto& d : spriteDirs(addOn))
+        if (fs::exists(fs::path(d) / tile)) return true;
+    return false;
+}
+
+// Merged list of a base style: its own themes, then each add-on theme that has its own art (named "<Theme> (E)"
+// when the base already has that name). Add-on slots without art are not listed: they map to a base theme
+// (canonical). Ours, on top of the Demo's collapse.
+const std::map<std::string, StyleCatalog::Extra>& StyleCatalog::extras(const std::string& base) const {
+    auto it = extras_.find(base);
+    if (it != extras_.end()) return it->second;
+    std::map<std::string, Extra> out;
+    std::vector<std::string> merged = own(base);
+    for (const auto& [addOn, b] : kAddOns) {
+        if (lower(b) != lower(base) || settings(addOn).raw().is_null()) continue;
+        for (const std::string& t : own(addOn)) {
+            if (!hasArt(addOn, t)) continue;
+            const std::string name = find(own(base), t).empty() ? t : t + kExtraTag;
+            if (!find(merged, name).empty()) continue;  // two add-ons with the same extra: first wins
+            merged.push_back(name);
+            out[lower(name)] = {addOn, t};
+        }
+    }
+    merged_[base] = merged;
+    return extras_.emplace(base, std::move(out)).first->second;
+}
+
+std::vector<std::string> StyleCatalog::themes(const std::string& style) const {
+    const std::string s = canonical(style, "").style;
+    extras(s);
+    return merged_[s];
+}
+
+StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::string& theme) const {
+    std::string s = style.empty() ? "SMB" : style;
+    if (std::string b = v3Base(s); !b.empty()) s = b;
+    if (std::string b = baseOf(s); !b.empty()) {
+        const std::string addOn = s;
+        if (theme.empty()) return {b, theme};
+        for (const auto& [name, src] : extras(b))  // the add-on's own art first
+            if (src.addOn == addOn && lower(src.theme) == lower(theme)) return {b, find(merged_[b], name)};
+        // A slot without art: the Demo's rename (FUN_0057b710), else the base theme of the same name.
+        const std::string to = rename(addOn, theme);
+        if (!to.empty()) if (std::string hit = find(merged_[b], to); !hit.empty()) return {b, hit};
+        if (std::string hit = find(own(b), theme); !hit.empty()) return {b, hit};
+        return {b, theme};
+    }
+    if (theme.empty()) return {s, theme};
+    const std::vector<std::string>& list = own(s);
+    if (std::string hit = find(list, theme); !hit.empty()) return {s, hit};
+    if (std::string to = rename(s, theme); !to.empty())
+        if (std::string hit = find(list, to); !hit.empty()) return {s, hit};
+    extras(s);
+    if (std::string hit = find(merged_[s], theme); !hit.empty()) return {s, hit};
+    return {s, theme};
+}
+
+StyleCatalog::Pair StyleCatalog::real(const std::string& style, const std::string& theme) const {
+    const Pair c = canonical(style, theme);
+    const auto& ex = extras(c.style);
+    if (auto it = ex.find(lower(c.theme)); it != ex.end()) return {it->second.addOn, it->second.theme};
+    return c;
+}
+
+}  // namespace mvr

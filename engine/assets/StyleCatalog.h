@@ -1,0 +1,55 @@
+#pragma once
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+#include "engine/assets/Theme.h"
+
+namespace mvr {
+
+// Every game style across the data folders, one entry per style, newest data first.
+//  - Data folders are searched in the order given (data_folders.txt: Demo 2.1, v7.8, 2019): the first folder that has
+//    a style's ThemeSettings wins, and sprite folders are listed newest first. Ours (user rule "newest wins").
+//  - The 2019 "v3" copies (SMB2v3, SMB3v3, SMASv3, SML2v3, SMWv3, MegaSMMv3) are hidden; levels naming them use the
+//    base style (inferred: no exe references those folders, 7.8 dropped them).
+//  - The "E" add-on styles (SMB1E, SMB2E, SMB3E, SMASE, SMWE) are merged into their base: the Demo's old-map
+//    migration (FUN_0057b710) rewrites their levels to the base style and renames each theme slot (confirmed). Ours on
+//    top: an add-on theme with its own tile art stays, as an extra theme of the base ("<Theme> (E)" when the base
+//    already has that name) drawn from the add-on folder first; art-less slots take the Demo rename.
+//  - Old theme names: the same function's per-style rename tables (e.g. YoshiIsland Mystic -> Intro). Here a rename
+//    applies only when the old name is not one of the style's themes and the new one is (the exe gates them by map
+//    version; this guard is ours, so newer data never loses a theme).
+class StyleCatalog {
+public:
+    void setDataDirs(std::vector<std::string> dirs);  // newest first
+    const std::vector<std::string>& dataDirs() const { return dirs_; }
+
+    struct Pair { std::string style, theme; };
+    std::vector<std::string> styles() const;  // shown styles, sorted (no v3 copies, no add-ons)
+    // What a level's (GameTheme, Theme) means in the merged list (editor values). "" style = SMB.
+    Pair canonical(const std::string& style, const std::string& theme) const;
+    // Which style folder and theme name draw it (an add-on extra goes back to its add-on).
+    Pair real(const std::string& style, const std::string& theme) const;
+    std::vector<std::string> themes(const std::string& style) const;  // merged theme list of a shown style
+    const ThemeSettings& settings(const std::string& style) const;    // newest folder's ThemeSettings ("" = none)
+    std::vector<std::string> spriteDirs(const std::string& style) const;  // existing <root>/.../<style>/Sprite, newest first
+    std::string baseOf(const std::string& addOn) const;  // "SMW" for "SMWE", else ""
+    static std::string v3Base(const std::string& style);  // "SMB2" for "SMB2v3", else ""
+    // The Demo's rename for an old theme name in a style ("" = none).
+    static std::string rename(const std::string& style, const std::string& theme);
+
+private:
+    std::vector<std::string> own(const std::string& style) const;  // the style's own theme list
+    std::string find(const std::vector<std::string>& list, const std::string& name) const;  // case-insensitive
+    bool hasArt(const std::string& addOn, const std::string& theme) const;
+    struct Extra { std::string addOn, theme; };
+    const std::map<std::string, Extra>& extras(const std::string& base) const;  // lower-case merged name -> source
+
+    std::vector<std::string> dirs_;
+    mutable std::map<std::string, ThemeSettings> settings_;
+    mutable std::map<std::string, std::vector<std::string>> own_;
+    mutable std::map<std::string, std::map<std::string, Extra>> extras_;
+    mutable std::map<std::string, std::vector<std::string>> merged_;
+};
+
+}  // namespace mvr

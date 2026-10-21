@@ -8,6 +8,7 @@
 #include <vector>
 #include "engine/assets/Level.h"
 #include "engine/assets/Sprite.h"
+#include "engine/assets/StyleCatalog.h"
 #include "engine/assets/Theme.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/Enemy.h"
@@ -106,7 +107,8 @@ public:
     bool legacyStyle() const { return themeSettings_.legacy(); }
     // HD textures (<name>@2x.png partners). Takes effect on the next level set-up.
     void setHdTextures(bool on) { hdTextures_ = on; }
-    std::vector<std::string> styleNames() const;  // every GameThemes folder in the data folders
+    std::vector<std::string> styleNames() const;  // shown styles (StyleCatalog: no v3 copies, E add-ons merged)
+    const StyleCatalog& catalog() const { return catalog_; }
     const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
     // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
     void setPlaceholderDrawer(std::function<bool(const PlacedObject&, int sx, int sy)> fn) { placeholder_ = std::move(fn); }
@@ -255,6 +257,10 @@ private:
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme
     ThemeSettings themeSettings_;        // the open style's settings
+    StyleCatalog catalog_;               // every style, newest data first (v3 / E add-ons merged)
+    void showMergedStyle();
+    nlohmann::json origStyle_, origTheme_;  // the level's own GameTheme / Theme when shown merged (null: unchanged)
+    std::string shownStyle_, shownTheme_;
     std::unordered_map<std::string, SpriteSheet> layerSheets_;  // Layer<Name>.sprite by "<folder>|<name>
     TextureCache::Found tileLookup_;     // how the tile sheet was found
     bool hdTextures_ = false;
