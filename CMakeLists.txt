@@ -86,6 +86,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/editor/EditorCostumes.cpp
+    game/editor/EditorDock.cpp
     game/editor/EditorTheme.cpp
     game/editor/PaletteData.cpp
     game/levels/LevelLibrary.cpp

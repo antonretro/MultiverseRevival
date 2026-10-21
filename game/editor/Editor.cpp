@@ -42,7 +42,8 @@ const Command kHome[] = {{"new", "New", "Ctrl+N"},          {"open", "Open", "Ct
                          {"boundary", "Boundary", "level and camera bounds"},
                          {"zoomin", "Zoom +", "= or Ctrl+wheel"}, {"zoomout", "Zoom -", "- or Ctrl+wheel"},
                          {"objects", "Objects", "Ctrl+F"},  {"settings", "Stage", ""},
-                         {"theme", "Theme", "Ctrl+T"},     {"exit", "Exit", ""}};
+                         {"theme", "Theme", "Ctrl+T"},     {"exit", "Exit", ""},
+                         {"modern", "New UI", "menu bar, tools and dock (ours)"}};
 const Command kGeneral[] = {{"select", "Select", "S"},   {"erase", "Eraser", "E"},   {"fill", "Fill", "F"},
                             {"playbot", "Test start", "B"}, {"locktiles", "Lock T", ""}, {"lockitems", "Lock I", ""},
                             {"lockobj", "Lock O", ""},   {"hidetiles", "Hide T", ""}, {"hideitems", "Hide I", ""},
@@ -130,6 +131,7 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
     for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
         menu_.add(label);
     menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
+    loadUiPrefs();
 }
 
 Editor::~Editor() {
@@ -351,6 +353,7 @@ void Editor::command(const std::string& id) {
     else if (id == "trail") showTrail_ = !showTrail_;
     else if (id == "boundary") showBoundary_ = !showBoundary_;
     else if (id == "exit") exit_ = true;
+    else if (id == "modern") setClassicLayout(false);
     else if (id == "select") tool_ = Tool::Select;
     else if (id == "erase") tool_ = Tool::Erase;
     else if (id == "fill") tool_ = Tool::Fill;
@@ -370,12 +373,19 @@ void Editor::command(const std::string& id) {
 
 int Editor::canvasBottom() const { return uiH() - kStatusH; }
 
-UiRect Editor::propertyRect() const { return {uiW() - 152, canvasTop() + 2, 150, canvasBottom() - canvasTop() - 4}; }
+UiRect Editor::propertyRect() const {
+    if (modern()) {  // the dock's Props tab: rows start 16 below (the panel's title line)
+        const UiRect d = dockRect();
+        return {d.x, d.y + kDockTabH, d.w, d.h - kDockTabH};
+    }
+    return {uiW() - 152, canvasTop() + 2, 150, canvasBottom() - canvasTop() - 4};
+}
+int Editor::canvasRight() const { return classic_ ? uiW() : uiW() - (dockShut_ ? kDockShutW : kDockW); }
 UiRect Editor::settingsRect() const { return {58, 12, W - 116, H - 24}; }
 
 bool Editor::worldAt(int sx, int sy, int& wx, int& wy) const {
-    if (sx < 0 || sx >= uiW() || sy < canvasTop() || sy >= canvasBottom()) return false;
-    if (selected_.valid() && propertyRect().contains(sx, sy)) return false;
+    if (sx < canvasLeft() || sx >= canvasRight() || sy < canvasTop() || sy >= canvasBottom()) return false;
+    if (!modern() && selected_.valid() && propertyRect().contains(sx, sy)) return false;
     int px, py;  // the mouse is in UI units; the canvas is the world view under the UI (any zoom)
     if (!screenLayout().uiToWorld(sx, sy, px, py)) return false;
     wx = px + static_cast<int>(std::floor(camX_));
@@ -1345,6 +1355,7 @@ void Editor::handleEvent(const SDL_Event& event) {
     }
 
     // ---- Edit mode ----
+    if (modern() && handleModernEvent(e)) return;
     if (e.type == SDL_KEYDOWN && !e.key.repeat) {
         if (ctrl) {
             switch (key) {
@@ -1352,16 +1363,7 @@ void Editor::handleEvent(const SDL_Event& event) {
                 case SDLK_y: redo(); return;
                 case SDLK_c: copySelection(false); return;
                 case SDLK_x: pushUndo(); copySelection(true); return;
-                case SDLK_v: {
-                    int wx, wy;
-                    if (worldAt(mouseX_, mouseY_, wx, wy)) paste(wx / T, wy / T);
-                    else {
-                        const ScreenLayout& s = screenLayout();  // first world row below the ribbon
-                        const int top = std::max(0, static_cast<int>((canvasTop() * s.uiScale - s.worldY) / s.worldPx));
-                        paste(static_cast<int>(camX_) / T + 2, (static_cast<int>(camY_) + top) / T + 2);
-                    }
-                    return;
-                }
+                case SDLK_v: pasteHere(); return;
                 case SDLK_n: command("new"); return;
                 case SDLK_o: command("open"); return;
                 case SDLK_s: save(shift); return;
@@ -1375,7 +1377,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             }
         }
         // Arrow keys belong to the property panel while the mouse is over it.
-        if (selected_.valid() && propertyRect().contains(mouseX_, mouseY_))
+        if (selected_.valid() && (!modern() || (dockTab_ == 1 && !dockShut_)) && propertyRect().contains(mouseX_, mouseY_))
             if (json* o = objectJson(selected_))
                 if (handlePanelEvent(e, objectFields(*o), *o, panelFocus_, propertyRect(),
                                      [this](const std::string&) { viewer_.objectsChanged(); }))
@@ -1404,12 +1406,17 @@ void Editor::handleEvent(const SDL_Event& event) {
             case SDLK_d: tool_ = Tool::Draw; return;
             case SDLK_f: tool_ = Tool::Fill; return;
             case SDLK_b: tool_ = Tool::PlayBot; return;
+            case SDLK_i: tool_ = Tool::Pick; return;  // ours (the original picks with the middle button)
+            case SDLK_h: tool_ = Tool::Pan; return;   // ours
             case SDLK_w: case SDLK_KP_MULTIPLY: toggleSelectedKey("Winged"); return;
             case SDLK_p: case SDLK_KP_PLUS: toggleSelectedKey("PowerUp"); return;
             case SDLK_EQUALS: zoomStep(1); return;  // ours (the original's + is power-up: P / keypad + here)
             case SDLK_MINUS: case SDLK_KP_MINUS: zoomStep(-1); return;
             case SDLK_g: grid_ = !grid_; return;
-            case SDLK_TAB: ribbon_ = !ribbon_; return;
+            case SDLK_TAB:
+                if (modern()) { dockShut_ = !dockShut_; saveUiPrefs(); }
+                else ribbon_ = !ribbon_;
+                return;
             case SDLK_BACKQUOTE: switchStage(0); return;
             case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: switchStage(static_cast<int>(key - SDLK_0)); return;
             default: break;
@@ -1420,6 +1427,14 @@ void Editor::handleEvent(const SDL_Event& event) {
 
 void Editor::cycleTab(int dir) {
     const int n = static_cast<int>(paletteTabs().size()) + 3;  // Home, General, Themes, then the palette tabs
+    if (modern()) {  // the dock's categories (Themes and the palette tabs)
+        const int m = n - 2;
+        tab_ = 2 + ((tab_ - 2 + dir) % m + m) % m;
+        dockTab_ = 0;
+        dockShut_ = false;
+        dockScroll_ = 0;
+        return;
+    }
     tab_ = ((tab_ + dir) % n + n) % n;
     stripScroll_ = 0;
     ribbon_ = true;
@@ -1487,7 +1502,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         }
         case SDL_MOUSEWHEEL: {
             const SDL_Keymod mod = SDL_GetModState();
-            if (ribbon_ && mouseY_ >= 0 && mouseY_ < canvasTop()) {
+            if (!modern() && ribbon_ && mouseY_ >= 0 && mouseY_ < canvasTop()) {
                 const auto buttons = layoutStrip();
                 const int total = buttons.empty() ? 0 : buttons.back().rc.x + buttons.back().rc.w + stripScroll_ + 4;
                 stripScroll_ = std::clamp(stripScroll_ - (e.wheel.y - e.wheel.x) * 24, 0, std::max(0, total - uiW()));
@@ -1503,6 +1518,15 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         case SDL_MOUSEMOTION: {
             mouseX_ = e.motion.x;
             mouseY_ = e.motion.y;
+            if (panning_) {  // Hand tool: the level follows the mouse
+                const ScreenLayout& s = screenLayout();
+                camX_ = panCamX_ - (mouseX_ - panX_) * s.uiScale / s.worldPx;
+                camY_ = panCamY_ - (mouseY_ - panY_) * s.uiScale / s.worldPx;
+                viewer_.setCamera(camX_, camY_);
+                camX_ = viewer_.cameraX();
+                camY_ = viewer_.cameraY();
+                return;
+            }
             int wx, wy;
             if (!worldAt(mouseX_, mouseY_, wx, wy)) return;
             if (leftDown_) {
@@ -1532,6 +1556,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             if (e.button.button == SDL_BUTTON_LEFT) {
                 if (drag_ == Drag::RegionMove) moveRegion(moveDX_, moveDY_);
                 leftDown_ = false;
+                panning_ = false;
                 drag_ = Drag::None;
                 moveDX_ = moveDY_ = 0;
             }
@@ -1545,7 +1570,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
     mouseX_ = e.button.x;
     mouseY_ = e.button.y;
     const int button = e.button.button;
-    if (ribbon_ && mouseY_ < canvasTop()) {
+    if (!modern() && ribbon_ && mouseY_ < canvasTop()) {
         if (mouseY_ < kTabH) {  // tabs
             int x = 2;
             const auto& tabs = paletteTabs();
@@ -1579,7 +1604,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         }
         return;
     }
-    if (selected_.valid() && propertyRect().contains(mouseX_, mouseY_)) {
+    if (!modern() && selected_.valid() && propertyRect().contains(mouseX_, mouseY_)) {
         if (json* o = objectJson(selected_))
             handlePanelEvent(e, objectFields(*o), *o, panelFocus_, propertyRect(), [this](const std::string&) { viewer_.objectsChanged(); });
         return;
@@ -1599,6 +1624,14 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         case Tool::Draw: applyDraw(wx, wy, true); break;
         case Tool::Erase: pushUndo(); eraseAt(wx, wy); break;
         case Tool::Fill: fillAt(wx / T, wy / T); break;
+        case Tool::Pick: pick(wx, wy); break;
+        case Tool::Pan:
+            panning_ = true;
+            panX_ = mouseX_;
+            panY_ = mouseY_;
+            panCamX_ = camX_;
+            panCamY_ = camY_;
+            break;
         case Tool::PlayBot:
             pushUndo();
             viewer_.levelData()["Design"]["PlayBot"] = {{"X", static_cast<double>(wx)}, {"Y", static_cast<double>((wy / T + 1) * T)}};
@@ -1648,6 +1681,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             }
             panelFocus_ = 0;
             region_ = {};
+            if (ref.valid() && modern() && !dockShut_) dockTab_ = 1;  // its settings
             if (ref.valid()) { pushUndo(); drag_ = Drag::Object; }  // the drag may move it
             else { drag_ = Drag::Region; region_ = {tx, ty, tx, ty}; }
             break;
@@ -1659,6 +1693,10 @@ void Editor::handleEditEvent(const SDL_Event& e) {
 
 Editor::Action Editor::tick() {
     ++ticks_;
+    if (ScreenLayout& s = screenLayout(); s.editorUi != layoutScale()) {  // modern layout: its own UI scale while editing
+        s.editorUi = layoutScale();
+        s.update(s.outW, s.outH);
+    }
     if (toastTicks_ > 0) --toastTicks_;
     if (fxTicks_ > 0) --fxTicks_;
     if (mode_ == Mode::Theme) { tickThemeMenu(); return Action::None; }
@@ -1667,6 +1705,7 @@ Editor::Action Editor::tick() {
         exit_ = playInGame_ = false;
         viewer_.setPlaceholderDrawer(nullptr);
         viewer_.setHidden(false, false);
+        screenLayout().editorUi = 0;
         screenLayout().setZoom(100);
         return a;
     }
@@ -1679,7 +1718,7 @@ Editor::Action Editor::tick() {
         }
         return Action::None;
     }
-    if (mode_ == Mode::Edit && tab_ == 2 && ribbon_ && !previewQueue_.empty()) {  // Themes strip: one picture per frame
+    if (mode_ == Mode::Edit && tab_ == 2 && (modern() ? dockTab_ == 0 && !dockShut_ : ribbon_) && !previewQueue_.empty()) {  // Themes strip: one picture per frame
         auto [style, theme] = previewQueue_.front();
         previewQueue_.erase(previewQueue_.begin());
         makePreview(style, theme);
@@ -1751,15 +1790,7 @@ void Editor::drawRibbon() {
     SDL_RenderDrawLine(r_, 0, kTabH, uiW(), kTabH);
 
     hoverName_.clear();
-    auto isOn = [&](const std::string& id) {
-        return (id == "select" && tool_ == Tool::Select) || (id == "erase" && tool_ == Tool::Erase) ||
-               (id == "fill" && tool_ == Tool::Fill) || (id == "playbot" && tool_ == Tool::PlayBot) ||
-               (id == "locktiles" && lockTiles_) || (id == "lockitems" && lockItems_) || (id == "lockobj" && lockObjects_) ||
-               (id == "hidetiles" && hideTiles_) || (id == "hideitems" && hideItems_) || (id == "hideobj" && hideObjects_) ||
-               (id == "grid" && grid_) || (id == "inputs" && showInputs_) || (id == "trail" && showTrail_) ||
-               (id == "boundary" && showBoundary_) ||
-               (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
-    };
+    auto isOn = [&](const std::string& id) { return commandOn(id); };
     for (const HitButton& b : layoutStrip()) {
         if (b.rc.x > uiW() || b.rc.x + b.rc.w < 0) continue;
         const bool hover = b.rc.contains(mouseX_, mouseY_);
@@ -1823,7 +1854,7 @@ void Editor::drawRibbon() {
 void Editor::drawStatus() {
     const int y = uiH() - kStatusH;
     fillRect(r_, {0, y, uiW(), kStatusH}, 0, 0, 0, 0xD0);
-    static const char* const toolNames[] = {"SELECT", "DRAW", "ERASE", "FILL", "TEST START"};
+    static const char* const toolNames[] = {"SELECT", "DRAW", "ERASE", "FILL", "TEST START", "PICK", "HAND"};
     std::string s = toolNames[static_cast<int>(tool_)];
     if (!hoverName_.empty()) s += ": " + hoverName_;
     else if (tool_ == Tool::Draw || tool_ == Tool::Fill) s += ": " + std::string(current_.name);
@@ -2016,9 +2047,10 @@ void Editor::renderUi() {
         if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, 4, UiColor::Text, BitmapFont::Align::Center);
         return;
     }
-    if (ribbon_) drawRibbon();
+    if (modern()) drawModern();
+    else if (ribbon_) drawRibbon();
     else hoverName_.clear();
-    if (selected_.valid() && mode_ == Mode::Edit)
+    if (!modern() && selected_.valid() && mode_ == Mode::Edit)
         if (json* o = objectJson(selected_)) {
             const PaletteEntry* e = paletteEntry(o->value("Type", 0));
             const std::string title = e ? e->name : std::to_string(o->value("Type", 0));
@@ -2066,6 +2098,7 @@ void Editor::renderUi() {
     }
     SDL_RenderSetViewport(r_, nullptr);
     if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, UiColor::Text, BitmapFont::Align::Center);
+    if (modern() && mode_ == Mode::Edit) drawTooltip();
 }
 
 }  // namespace mvr

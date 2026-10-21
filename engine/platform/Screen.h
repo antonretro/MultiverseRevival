@@ -32,6 +32,10 @@ struct ScreenLayout {
     int viewMode = ViewOriginal;
     int zoomPct = 100;  // editor zoom (100, 75, 50, 25); play and menus always use 100
     bool pixelPerfect = true;  // the struct default keeps the integer layout; the game sets it from Options
+    // Editor UI scale (ours: the modern editor layout, game/editor/Editor.h): 0 = off (the UI size above), 1 / 2 / 3 =
+    // Small / Medium / Large. Small is 1 real pixel per UI unit below 1080 window lines, 2 from 1080, one more per 720
+    // lines; Medium and Large add 1 and 2.
+    int editorUi = 0;
 
     int worldScale = 1, uiScale = 1;
     int viewW = kWorldW, viewH = kWorldH;    // world view at zoom 100 (game pixels); on screen it is view * worldScale
@@ -111,6 +115,7 @@ struct ScreenLayout {
 
 private:
     void finishUi() {
+        if (editorUi > 0) uiScale = std::max(1, (outH + 360) / 720) + editorUi - 1;
         uiW = outW / uiScale;
         uiH = outH / uiScale;
         menuX = uiW > kWorldW ? (uiW - kWorldW) / 2 : 0;

@@ -25,6 +25,17 @@ const PaletteEntry* editorEntry(int type);
 // The in-app level editor, laid out like the original SFMB MapEditor v8.3 (docs/editor.md) but drawn in the game's own
 // UI style, inside the game: building and play-testing use the same engine.
 //
+// Two layouts (View > Classic layout switches; saved in MyLevels/editor_ui.json with the UI scale and favourites):
+//   Modern (default, ours; Adobe / Mario Maker style, game/editor/EditorDock.cpp), drawn at the editor UI scale
+//   (View > UI scale Small / Medium / Large, ScreenLayout::editorUi):
+//     menu bar        File · Edit · View · Stage · Play drop-downs with each command's key
+//     tool strip      left: Select, Draw, Eraser, Fill, Pick, Hand (drag scrolls), Test start, Zoom + / -
+//     dock            right, tabs Objects | Props | Layers; Tab key or the arrow collapses it.
+//                     Objects: search box, category chips (the ribbon tabs + Themes), Recent and Favourites rows
+//                     (middle-click or Ctrl+click an icon to pin it), the category's icon grid with tool tips.
+//                     Props: the selected object's settings, else the stage settings. Layers: sub-stages, lock /
+//                     hide, grid, and the object list (click jumps there).
+//   Classic: the original ribbon below.
 // Screen (the world view follows Options > View and the editor zoom; the UI is drawn over it at the UI scale,
 // engine/platform/Screen.h):
 //   ribbon tabs     Home · General · Blocks · Items · Enemy · Gizmos · Events · Etc (the original ribbon's tabs)
@@ -74,12 +85,25 @@ public:
     void setReduceMotion(bool on) { reduceMotion_ = on; }
     bool switchEffectRunning() const { return fxTicks_ > 0; }
 
+    // Modern layout (View > Classic layout off).
+    void setClassicLayout(bool on);
+    bool classicLayout() const { return classic_; }
+    void setUiScale(int s);  // 1 Small, 2 Medium, 3 Large
+    int uiScale() const { return uiScale_; }
+    // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
+    // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
+    // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...) or "pal:<type>" (Recent / Favourites /
+    // search results). False when it is not on screen.
+    bool findButton(const std::string& id, int& x, int& y) const;
+    int layoutScale() const { return !classic_ && mode_ == Mode::Edit ? uiScale_ : 0; }
+
+    static constexpr int kMenuH = 12, kToolW = 18, kDockW = 184, kDockTabH = 12, kDockShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
     static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
 
 private:
     enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume };
-    enum class Tool { Select, Draw, Erase, Fill, PlayBot };
+    enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize };
     struct ObjRef {
         std::string group;
@@ -119,7 +143,9 @@ private:
 
     // --- canvas ---
     bool worldAt(int sx, int sy, int& wx, int& wy) const;  // screen -> world pixels, false over the UI
-    int canvasTop() const { return ribbon_ ? kTabH + kStripH : 0; }
+    int canvasTop() const { return !classic_ ? kMenuH : ribbon_ ? kTabH + kStripH : 0; }
+    int canvasLeft() const { return classic_ ? 0 : kToolW; }
+    int canvasRight() const;
     int canvasBottom() const;
     ObjRef objectAt(int wx, int wy) const;
     nlohmann::json* objectJson(const ObjRef& ref);
@@ -183,6 +209,29 @@ private:
     void startSwitchFx();
     void drawSwitchFx();
 
+    // --- modern layout (EditorDock.cpp) ---
+    struct DockHit { UiRect rc; std::string cmd; PaletteEntry entry{0, "", -1}; int tab = -1, panel = -1, button = -1; };
+    struct MenuItem { std::string id, label, key; };
+    bool modern() const { return !classic_; }
+    std::vector<MenuItem> menuItems(int menu) const;
+    UiRect menuTitleRect(int menu) const;
+    UiRect menuDropRect(int menu) const;
+    std::vector<DockHit> layoutTools() const;
+    std::vector<DockHit> layoutDock() const;
+    UiRect dockRect() const;
+    bool commandOn(const std::string& id) const;
+    void modernCommand(const std::string& id);
+    void armEntry(const PaletteEntry& e, bool fromPalette);
+    void pickVariant(const DockHit& b, int mouseButton);
+    void toggleFavourite(int type);
+    bool handleModernEvent(const SDL_Event& e);  // true when the menu bar / tools / dock used it
+    void drawModern();
+    void drawToolGlyph(int i, UiRect rc, bool on);
+    void drawTooltip();
+    void pasteHere();
+    void loadUiPrefs();
+    void saveUiPrefs() const;
+
     // --- input / drawing ---
     void handleEditEvent(const SDL_Event& e);
     // Returns true when the event was used by the panel.
@@ -211,6 +260,20 @@ private:
     Tool tool_ = Tool::Draw;
     UiMenu menu_;
     StageSelectScreen openList_;
+
+    // modern layout
+    bool classic_ = false;
+    int uiScale_ = 1;
+    int menuOpen_ = -1;                // open drop-down (0 File .. 4 Play), -1 none
+    int dockTab_ = 0;                  // 0 Objects, 1 Props, 2 Layers
+    bool dockShut_ = false;            // collapsed to a thin strip
+    int dockScroll_ = 0, layerScroll_ = 0;
+    std::string search_;
+    bool searching_ = false;           // typing goes to the search box
+    std::vector<int> recent_, favs_;   // palette types
+    int panX_ = 0, panY_ = 0;          // Hand tool drag start (UI units) and camera then
+    double panCamX_ = 0, panCamY_ = 0;
+    bool panning_ = false;
 
     // ribbon
     bool ribbon_ = true;

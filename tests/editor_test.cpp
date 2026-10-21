@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include "engine/assets/Level.h"
 #include "engine/platform/GamePad.h"
@@ -87,6 +88,78 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
     }
     return -1;
 }
+// The new layout: menu bar, tool strip, dock (search, Recent, Favourites, Layers), collapse, UI scale, classic switch.
+static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
+    int x = 0, y = 0;
+    ed.setClassicLayout(false);
+    ed.tick();
+    CHECK(!ed.classicLayout() && screenLayout().editorUi == 1 && screenLayout().uiScale == 1, "New layout: editor UI scale Small");
+    auto press = [&](const char* id) {
+        const bool found = ed.findButton(id, x, y);
+        if (found) click(ed, x, y);
+        return found;
+    };
+    // Menu bar: Stage > Sub-stage 1, then back to Main.
+    CHECK(press("menu:3") && press("item:stage1") && viewer.stage() == 1, "Stage menu: Sub-stage 1");
+    CHECK(press("menu:3") && press("item:stage0") && viewer.stage() == 0, "Stage menu: Main stage");
+    // Search the dock for Brick, arm it from the results, paint.
+    CHECK(press("search"), "Dock: search box");
+    typeText(ed, "brick");
+    ed.handleEvent(keyDown(SDLK_RETURN));
+    CHECK(press("pal:1"), "Search 'brick' lists Brick");
+    const int cy = 120, wy = cy + static_cast<int>(std::floor(viewer.cameraY()));
+    const int wx = 100 + static_cast<int>(std::floor(viewer.cameraX()));
+    click(ed, 100, cy);
+    CHECK(viewer.level().tileAt(wx / 16, wy / 16) == 1, "The armed search result paints");
+    key(ed, SDLK_z, KMOD_LCTRL);
+    press("search");
+    ed.handleEvent(keyDown(SDLK_ESCAPE));  // clears the search
+    CHECK(ed.findButton("pal:1", x, y), "Brick is in Recent");
+    click(ed, x, y, SDL_BUTTON_MIDDLE);
+    {
+        std::ifstream in(saveDir / "editor_ui.json");
+        const auto j = nlohmann::json::parse(in, nullptr, false);
+        CHECK(j.is_object() && j.value("Favourites", nlohmann::json::array()).size() == 1, "Middle-click pins Brick to Favourites (saved)");
+    }
+    // Tools: eraser from the strip.
+    click(ed, 100, cy);
+    CHECK(press("tool:erase"), "Tool strip: eraser");
+    click(ed, 100, cy);
+    CHECK(viewer.level().tileAt(wx / 16, wy / 16) != 1, "Eraser from the tool strip erases");
+    // The dock covers the right of the canvas until it is collapsed (Tab).
+    press("tool:draw");
+    const int dx = 330, dwx = dx + static_cast<int>(std::floor(viewer.cameraX()));
+    click(ed, dx, cy);
+    CHECK(viewer.level().tileAt(dwx / 16, wy / 16) != 1, "A click on the dock doesn't paint");
+    key(ed, SDLK_TAB);
+    click(ed, dx, cy);
+    CHECK(viewer.level().tileAt(dwx / 16, wy / 16) == 1, "Tab collapses the dock: the canvas reaches there");
+    key(ed, SDLK_z, KMOD_LCTRL);
+    key(ed, SDLK_TAB);
+    // Hand tool: dragging moves the camera.
+    const double cam0 = viewer.cameraX();
+    CHECK(press("tool:pan"), "Tool strip: hand");
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, 200, cy));
+    ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, 200, cy));
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, 120, cy));
+    ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, 120, cy));
+    ed.tick();
+    CHECK(viewer.cameraX() > cam0 + 40, "Hand tool: dragging left scrolls right");
+    // Layers tab, Props tab, drawing.
+    CHECK(press("dock:2") && ed.findButton("stage1", x, y), "Layers tab: sub-stage chips");
+    CHECK(press("dock:1"), "Props tab");
+    ed.renderUi();
+    // UI scale and the classic layout from the View menu.
+    ed.setUiScale(2);
+    ed.tick();
+    CHECK(screenLayout().uiScale == 2 && screenLayout().uiW == 208, "View > UI scale Medium: 2 pixels per unit");
+    ed.setUiScale(1);
+    ed.tick();
+    CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
+    ed.tick();
+    CHECK(screenLayout().editorUi == 0, "Classic layout uses the game's UI size");
+}
+
 static size_t findLevel(LevelViewer& v, const char* part) {
     for (size_t i = 0; i < v.levelCount(); ++i)
         if (v.levelLabel(i).find(part) != std::string::npos) return i;
@@ -355,6 +428,8 @@ int main(int argc, char** argv) {
         UiSkin skin = UiSkin::load(tex, spriteDir);
         LevelViewer viewer(r, dirs);
         Editor ed(r, viewer, skin, saveDir.string());
+        CHECK(!ed.classicLayout(), "The new layout (menu bar, tools, dock) is the default");
+        ed.setClassicLayout(true);  // the ribbon checks below click the classic layout; modernChecks() the new one
 
         // New level: 16 pages of ground and a start point.
         ed.open();
@@ -455,6 +530,7 @@ int main(int argc, char** argv) {
             CHECK(enemiesBack == 1, "Saved level keeps the Goomba");
         }
         newFeatureChecks(ed, viewer, skin, saveDir);
+        modernChecks(ed, viewer, saveDir);
     }
     fs::remove_all(saveDir);
     SDL_DestroyRenderer(r);
