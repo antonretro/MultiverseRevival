@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: doors, keys, sub-stages, warp zones",
-  next: ["Doors, keys, sub-stages, warp zones", "Water / lava / auto-scroll", "Rest of the enemies", "Power-up forms, gizmos, vehicles"],
+  now: "Working on: Hotel Mario costume, hint blocks",
+  next: ["Hotel Mario costume", "Hint blocks (Message Block, Text)", "Music audit + BGM picker", "Pixel art editor", "Avatar painter", "Batch 4 objects", "Start as costume"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
