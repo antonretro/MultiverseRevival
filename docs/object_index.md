@@ -1255,3 +1255,123 @@ sound names, linked objects, and named update/draw/collision functions (the deco
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+
+### 6039 Rain · levels 2 · todo
+- Class [C]: `Rain` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a7c20, 78 not named; vftable 2019 007d8bd8
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a7d30, 005a7d70, 005a83c0, 005a8500, 005a8490, 005a8660
+- Editor/property strings: ['Design', 'Height', 'IsSoftRain', 'Width', 'WithDarkSky']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 2050 Magic Orb · levels 0 · todo
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+## Etc
+
+### 8001 Yoshi · levels 23 · todo
+- Class [C]: `Yoshi` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Vehicle (Etc) `0049fae0` (2019); ctor 2019 005ace40, 78 005a7050; vftable 2019 007da3bc
+- Virtual slots 2019 (first 6, unnamed vfunction): 005acff0, 005ad630, 005ae0e0, 005ae5b0, 005b06d0, 005ad880
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 8004 Shoe · levels 10 · todo
+- Class [C]: `GoombaShoe` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Vehicle (Etc) `0049fae0` (2019); ctor 2019 005b3bd0, 78 005ae0f0; vftable 2019 007db3b0
+- Virtual slots 2019 (first 6, unnamed vfunction): 005b3db0, 005b4510, 005b4070, 005b4bf0, 005b3f30, 005b4da0
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 8006 Yoshi (Yellow) · levels 1 · todo
+- Class [I]: `Yoshi` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Vehicle (Etc) `0049fae0` (2019); ctor 2019 005ace40, 78 005a7050; vftable 2019 007da3bc
+- Virtual slots 2019 (first 6, unnamed vfunction): 005acff0, 005ad630, 005ae0e0, 005ae5b0, 005b06d0, 005ad880
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 8002 Cloud · levels 0 · todo
+- Class [C]: `Cloud` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Vehicle (Etc) `0049fae0` (2019); ctor 2019 005b0a90, 78 005aae50; vftable 2019 007da894
+- Virtual slots 2019 (first 6, unnamed vfunction): 005b0dc0, 005b18a0, 005b1900, 005b0e90, 005ad7e0, 005b0d30
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 8003 Clown Car · levels 0 · todo
+- Class [C]: `ClownCar` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Vehicle (Etc) `0049fae0` (2019); ctor 2019 005b1a30, 78 005abe50; vftable 2019 007dadd8
+- Virtual slots 2019 (first 6, unnamed vfunction): 005b1b50, 005b1d90, 005b22a0, 005b3550, 005b32f0, 005b27a0
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 8005 Yoshi (Red) · levels 0 · todo
+- Class [I]: `Yoshi` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Vehicle (Etc) `0049fae0` (2019); ctor 2019 005ace40, 78 005a7050; vftable 2019 007da3bc
+- Virtual slots 2019 (first 6, unnamed vfunction): 005acff0, 005ad630, 005ae0e0, 005ae5b0, 005b06d0, 005ad880
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 8007 Yoshi (Blue) · levels 0 · todo
+- Class [I]: `Yoshi` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Vehicle (Etc) `0049fae0` (2019); ctor 2019 005ace40, 78 005a7050; vftable 2019 007da3bc
+- Virtual slots 2019 (first 6, unnamed vfunction): 005acff0, 005ad630, 005ae0e0, 005ae5b0, 005b06d0, 005ad880
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 9001 BuzzyBeetle Shell · levels 0 · todo
+- Class [I]: `BuzzyBeetle` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 0056f0e0, 78 not named; vftable 2019 007c7db0
+- Virtual slots 2019 (first 6, unnamed vfunction): 0056f1b0, 0056f3e0, 0056f810, 0056fb00, 0056f370, 0056f9c0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 9002 Spiny Shell · levels 0 · todo
+- Class [I]: `Spiny` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 0056e070, 78 not named; vftable 2019 007c78d8
+- Virtual slots 2019 (first 6, unnamed vfunction): 0056e4d0, 0056e200, 0056e930, 0056efd0, 0056ea50, 0056eee0
+- Editor/property strings: ['Kicked', 'Pressed', 'YoshiStompImmune']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
