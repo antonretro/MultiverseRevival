@@ -1,4 +1,5 @@
 #include "engine/assets/Theme.h"
+#include "engine/platform/Vfs.h"
 #include "engine/assets/Codec.h"
 #include <algorithm>
 #include <cctype>
@@ -54,7 +55,7 @@ const std::vector<std::string>& ResolvedTheme::suffixes(const std::string& prefi
 void ThemeSettings::load(const std::string& gameDir) {
     for (const char* name : {"ThemeSettings.sfmb_theme", "ThemeSettings.json"}) {
         fs::path p = fs::path(gameDir) / name;
-        if (!fs::exists(p)) continue;
+        if (!vfs::exists(p)) continue;
         auto bytes = codec::readFile(p.string());
         if (codec::isNeoarcBJson(bytes)) json_ = json::from_msgpack(codec::bJsonPayload(bytes));
         else if (codec::isNeoarcEncrypted(bytes)) json_ = json::parse(codec::decryptNeoarcJson(bytes));
@@ -85,7 +86,7 @@ std::vector<std::string> ThemeSettings::themeNames(const std::vector<std::string
     std::vector<std::string> found;
     for (const std::string& dir : styleSpriteDirs) {
         std::error_code ec;
-        for (const auto& e : fs::directory_iterator(dir, ec)) {
+        for (const auto& e : vfs::list(dir)) {
             const std::string f = e.path().filename().string();
             const std::string lf = lower(f);
             if (lf.rfind("tile", 0) != 0 || f.size() <= 8) continue;

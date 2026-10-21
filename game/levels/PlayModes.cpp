@@ -1,4 +1,5 @@
 #include "game/levels/PlayModes.h"
+#include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -20,9 +21,8 @@ bool isLevel(const fs::path& p) {
 // StagePack.json (plain) or StagePack.sfmb_stagepack (Neoarc-encrypted JSON).
 bool readPackFile(const fs::path& dir, nlohmann::json& out) {
     for (const char* name : {"StagePack.json", "StagePack.sfmb_stagepack"}) {
-        std::error_code ec;
         const fs::path p = dir / name;
-        if (!fs::is_regular_file(p, ec)) continue;
+        if (!vfs::isFile(p)) continue;
         try {
             const std::vector<uint8_t> data = codec::readFile(p.string());
             const std::string text = codec::isNeoarcEncrypted(data) ? codec::decryptNeoarcJson(data) : std::string(data.begin(), data.end());
@@ -51,8 +51,7 @@ StagePackInfo loadStagePack(const std::string& dir, const std::string& group, Le
         p.creator = j.value("Creator", std::string());
         p.initialStage = j.value("InitialStage", std::string());
     }
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir, ec))
+    for (const auto& e : vfs::list(dir))
         if (e.is_regular_file() && isLevel(e.path())) p.stages.push_back(e.path().string());
     std::sort(p.stages.begin(), p.stages.end());
     return p;
@@ -61,10 +60,9 @@ StagePackInfo loadStagePack(const std::string& dir, const std::string& group, Le
 std::vector<StagePackInfo> scanStagePacks(const std::vector<std::string>& dataDirs, const std::string& myDir) {
     std::vector<StagePackInfo> out;
     auto addFolders = [&](const fs::path& root, const std::string& group, LevelSource src, bool skipDownloaded) {
-        std::error_code ec;
-        if (!fs::is_directory(root, ec)) return;
+        if (!vfs::isDir(root)) return;
         std::vector<fs::path> dirs;
-        for (const auto& e : fs::directory_iterator(root, ec)) {
+        for (const auto& e : vfs::list(root)) {
             if (!e.is_directory()) continue;
             const std::string n = e.path().filename().string();
             if (n.empty() || n[0] == '.' || (skipDownloaded && n == "Downloaded")) continue;

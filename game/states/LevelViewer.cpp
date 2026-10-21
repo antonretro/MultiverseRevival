@@ -1,4 +1,5 @@
 #include "game/states/LevelViewer.h"
+#include "engine/platform/Vfs.h"
 #include "engine/assets/LevelWriter.h"
 #include <SDL.h>
 #include <algorithm>
@@ -24,9 +25,9 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
     // Levels from every data folder, in folder order. Each level remembers which folder it came from.
     for (size_t root = 0; root < dataDirs_.size(); ++root) {
         fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
-        if (!fs::exists(mapDir)) continue;
+        if (!vfs::exists(mapDir)) continue;
         std::vector<std::string> files;
-        for (const auto& e : fs::recursive_directory_iterator(mapDir)) {
+        for (const auto& e : vfs::listRecursive(mapDir)) {
             auto ext = e.path().extension().string();
             if (e.is_regular_file() && (ext == ".sfmb_map" || ext == ".map")) files.push_back(e.path().string());
         }
@@ -150,14 +151,14 @@ void LevelViewer::setupLevel() {
     enemySheets_.clear();
     for (const auto& root : roots)
         for (const std::string& st : {style, base})
-            if (!st.empty() && fs::exists(fs::path(root) / "Resources" / "GameThemes" / st / "Sprite"))
+            if (!st.empty() && vfs::exists(fs::path(root) / "Resources" / "GameThemes" / st / "Sprite"))
                 styleSpriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
     for (const auto& root : roots) {
         for (const std::string& st : {style, base, std::string("SMB")})
             if (!st.empty()) spriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
     }
     for (const auto& root : roots) spriteDirs_.push_back((fs::path(root) / "Resources" / "Sprite").string());
-    spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !fs::exists(d); }), spriteDirs_.end());
+    spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !vfs::exists(d); }), spriteDirs_.end());
 
     textures_ = std::make_unique<TextureCache>(renderer_);
     textures_->setHd(hdTextures_);
@@ -204,17 +205,17 @@ void LevelViewer::setupLevel() {
                            for (const auto& root : roots) {
                                const fs::path d = st == "SMB" ? fs::path(root) / "Resources" / "Sprite"
                                                               : fs::path(root) / "Resources" / "GameThemes" / st / "Sprite";
-                               if (fs::exists(d)) dirs.push_back(d.string());
+                               if (vfs::exists(d)) dirs.push_back(d.string());
                            }
                            for (const auto& d : dirs)
-                               if (fs::exists(fs::path(d) / ("Layer" + name + ".sprite"))) {
+                               if (vfs::exists(fs::path(d) / ("Layer" + name + ".sprite"))) {
                                    try {
                                        auto& slot = layerSheets_[d + "|" + name] = loadSprite(d, "Layer" + name);
                                        if (!slot.frames.empty()) { sheet = &slot; image = slot.image; return true; }
                                    } catch (const std::exception& ex) { SDL_Log("Layer%s.sprite: %s", name.c_str(), ex.what()); }
                                }
                            for (const auto& d : dirs)
-                               if (fs::exists(fs::path(d) / ("FarBackground" + name + ".png"))) { image = "FarBackground" + name; return true; }
+                               if (vfs::exists(fs::path(d) / ("FarBackground" + name + ".png"))) { image = "FarBackground" + name; return true; }
                        }
                        return false;
                    });
@@ -942,7 +943,7 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
     if (it != objectSheets_.end()) return it->second.frames.empty() ? nullptr : &it->second;
     SpriteSheet sheet;
     for (const auto& dir : spriteDirs_) {
-        if (!fs::exists(fs::path(dir) / (name + ".sprite"))) continue;
+        if (!vfs::exists(fs::path(dir) / (name + ".sprite"))) continue;
         try { sheet = loadSprite(dir, name); } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", name.c_str(), ex.what()); }
         break;
     }
@@ -959,7 +960,7 @@ void LevelViewer::loadPlayerSprites() {
         if (s.animations.empty())
             for (const auto& root : dataDirs_) {
                 const fs::path dir = fs::path(root) / "Resources" / "Sprite";
-                if (!fs::exists(dir / (std::string(name) + ".sprite"))) continue;
+                if (!vfs::exists(dir / (std::string(name) + ".sprite"))) continue;
                 try { s.animations = loadSprite(dir.string(), name).animations; } catch (...) {}
                 if (!s.animations.empty()) break;
             }
@@ -1531,7 +1532,7 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
     if (it == enemySheets_.end()) {
         ESheet es;
         for (const std::string& dir : styleSpriteDirs_) {
-            if (!fs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
+            if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
             try {
                 es.sheet = loadSprite(dir, key);
                 // Per-theme picture E_<Name>_<Theme>.png with the same .sprite (e.g. SMB3 E_Bobomb_Underground): the

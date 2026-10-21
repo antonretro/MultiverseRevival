@@ -1,4 +1,5 @@
 #include "engine/audio/SoundLibrary.h"
+#include "engine/platform/Vfs.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -33,11 +34,9 @@ std::optional<LoopPoints> parseLoopPoints(const std::string& text) {
 }
 
 std::optional<LoopPoints> loadLoopPoints(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return std::nullopt;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return parseLoopPoints(ss.str());
+    std::string text;
+    if (!vfs::readText(path, text)) return std::nullopt;
+    return parseLoopPoints(text);
 }
 
 std::vector<std::string> SoundLibrary::styleDirs(const std::vector<std::string>& roots, const std::string& style,
@@ -45,7 +44,7 @@ std::vector<std::string> SoundLibrary::styleDirs(const std::vector<std::string>&
     std::vector<std::string> dirs;
     auto add = [&](const fs::path& p) {
         std::error_code ec;
-        if (!fs::is_directory(p, ec)) return;
+        if (!vfs::isDir(p)) return;
         const std::string s = p.string();
         if (std::find(dirs.begin(), dirs.end(), s) == dirs.end()) dirs.push_back(s);
     };
@@ -60,10 +59,9 @@ const std::unordered_map<std::string, std::string>& SoundLibrary::listing(const 
     auto it = listings_.find(dir);
     if (it != listings_.end()) return it->second;
     std::unordered_map<std::string, std::string> files;
-    std::error_code ec;
-    for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
-        if (!d->is_regular_file(ec)) continue;
-        const std::string name = d->path().filename().string();
+    for (const auto& d : vfs::list(dir)) {
+        if (!d.is_regular_file()) continue;
+        const std::string name = d.path().filename().string();
         files.emplace(lower(name), name);
     }
     return listings_.emplace(dir, std::move(files)).first->second;

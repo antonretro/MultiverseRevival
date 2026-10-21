@@ -1,0 +1,306 @@
+#include "engine/platform/Vfs.h"
+#include <SDL.h>
+#include <SDL_image.h>
+#include <miniz.h>
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <mutex>
+#include <unordered_map>
+#include <unordered_set>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace mvr::vfs {
+namespace {
+
+constexpr char kMagic[8] = {'M', 'V', 'R', 'P', 'A', 'C', 'K', '1'};
+constexpr int kFooter = 32;  // u64 pack start, u64 index offset, u64 index size (all from the file start), magic
+
+struct File { uint64_t off = 0, stored = 0, raw = 0; uint8_t method = 0; };  // method 0 = stored, 1 = zlib
+struct Child { std::string name; bool dir = false; int64_t size = 0; };
+
+struct Pack {
+    bool tried = false, on = false;
+    std::string baseKey;  // lower-case generic base folder with a trailing '/'
+    std::ifstream f;
+    std::mutex m;
+    std::unordered_map<std::string, File> files;  // lower-case relative path -> blob
+    std::unordered_map<std::string, std::vector<Child>> dirs;  // lower-case relative folder ("" = base) -> children
+};
+Pack& pack() { static Pack p; return p; }
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// Lower-case, '/'-separated (generic_string keeps backslashes on some MinGW builds).
+std::string keyText(const fs::path& p) {
+    std::string s = lower(p.lexically_normal().string());
+    std::replace(s.begin(), s.end(), '\\', '/');
+    return s;
+}
+
+std::string genericBase(const fs::path& base) {
+    std::string b = keyText(base);
+    if (b.empty() || b.back() != '/') b += '/';
+    return b;
+}
+
+// The pack key of a path, or false when it is not under the exe's folder.
+bool keyOf(const fs::path& p, std::string& key) {
+    Pack& pk = pack();
+    if (!pk.on) return false;
+    std::error_code ec;
+    const fs::path a = p.is_absolute() ? p : fs::absolute(p, ec);
+    std::string s = keyText(a);
+    while (!s.empty() && s.back() == '/') s.pop_back();
+    if (s + '/' == pk.baseKey) { key.clear(); return true; }
+    if (s.size() <= pk.baseKey.size() || s.compare(0, pk.baseKey.size(), pk.baseKey) != 0) return false;
+    key = s.substr(pk.baseKey.size());
+    return true;
+}
+
+const File* packFile(const fs::path& p) {
+    std::string k;
+    if (!keyOf(p, k)) return nullptr;
+    auto it = pack().files.find(k);
+    return it != pack().files.end() ? &it->second : nullptr;
+}
+
+bool packDir(const fs::path& p) {
+    std::string k;
+    return keyOf(p, k) && pack().dirs.count(k);
+}
+
+bool readPack(const File& fl, std::vector<uint8_t>& out) {
+    Pack& pk = pack();
+    std::vector<uint8_t> blob(fl.stored);
+    {
+        std::lock_guard<std::mutex> lock(pk.m);
+        pk.f.clear();
+        pk.f.seekg(static_cast<std::streamoff>(fl.off));
+        if (!pk.f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
+    }
+    if (fl.method == 0) { out = std::move(blob); return true; }
+    out.resize(fl.raw);
+    mz_ulong n = static_cast<mz_ulong>(fl.raw);
+    if (mz_uncompress(out.data(), &n, blob.data(), static_cast<mz_ulong>(blob.size())) != MZ_OK || n != fl.raw) return false;
+    return true;
+}
+
+fs::path exePath() {
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
+    return n ? fs::path(std::wstring(buf, n)) : fs::path();
+#else
+    std::error_code ec;
+    return fs::read_symlink("/proc/self/exe", ec);
+#endif
+}
+
+template <class T> T rd(const uint8_t*& p) { T v; std::memcpy(&v, p, sizeof v); p += sizeof v; return v; }
+
+}  // namespace
+
+bool mount(const fs::path& file, const fs::path& base) {
+    Pack& pk = pack();
+    pk.tried = true;
+    std::ifstream f(file, std::ios::binary);
+    if (!f) return false;
+    f.seekg(0, std::ios::end);
+    const int64_t size = f.tellg();
+    if (size < kFooter) return false;
+    uint8_t foot[kFooter];
+    f.seekg(size - kFooter);
+    if (!f.read(reinterpret_cast<char*>(foot), kFooter) || std::memcmp(foot + 24, kMagic, 8) != 0) return false;
+    const uint8_t* q = foot;
+    const uint64_t start = rd<uint64_t>(q), indexOff = rd<uint64_t>(q), indexSize = rd<uint64_t>(q);
+    if (indexOff + indexSize > static_cast<uint64_t>(size)) return false;
+    std::vector<uint8_t> index(indexSize);
+    f.seekg(static_cast<std::streamoff>(indexOff));
+    if (!f.read(reinterpret_cast<char*>(index.data()), static_cast<std::streamsize>(indexSize))) return false;
+    const uint8_t* p = index.data();
+    const uint8_t* end = p + index.size();
+    const uint32_t count = rd<uint32_t>(p);
+    pk.files.reserve(count);
+    std::unordered_set<std::string> seenDirs{""};
+    pk.dirs[""];
+    for (uint32_t i = 0; i < count && p < end; ++i) {
+        const uint16_t len = rd<uint16_t>(p);
+        const std::string rel(reinterpret_cast<const char*>(p), len);
+        p += len;
+        File fl;
+        fl.off = start + rd<uint64_t>(p);
+        fl.stored = rd<uint64_t>(p);
+        fl.raw = rd<uint64_t>(p);
+        fl.method = rd<uint8_t>(p);
+        const std::string key = lower(rel);
+        pk.files[key] = fl;
+        // Register the file in its folder and every folder up to the base.
+        size_t slash = rel.rfind('/');
+        std::string parent = slash == std::string::npos ? "" : key.substr(0, slash);
+        pk.dirs[parent].push_back({slash == std::string::npos ? rel : rel.substr(slash + 1), false, static_cast<int64_t>(fl.raw)});
+        while (!parent.empty() && seenDirs.insert(parent).second) {
+            slash = parent.rfind('/');
+            const std::string up = slash == std::string::npos ? "" : parent.substr(0, slash);
+            const size_t from = slash == std::string::npos ? 0 : slash + 1;
+            pk.dirs[up].push_back({rel.substr(from, parent.size() - from), true, 0});
+            parent = up;
+        }
+    }
+    pk.f = std::move(f);
+    pk.baseKey = genericBase(base);
+    pk.on = true;
+    SDL_Log("vfs: %u packed files mounted from %s", count, file.string().c_str());
+    return true;
+}
+
+bool mountSelf() {
+    if (pack().tried) return pack().on;
+    const fs::path exe = exePath();
+    return !exe.empty() && mount(exe, exe.parent_path());
+}
+
+bool mounted() { return pack().on; }
+size_t packFileCount() { return pack().files.size(); }
+
+std::string baseDir() {
+    static const std::string dir = [] {
+        std::string d;
+        if (char* b = SDL_GetBasePath()) { d = b; SDL_free(b); }
+        return d;
+    }();
+    return dir;
+}
+
+std::string userDir() {
+    static const std::string dir = [] {
+        const std::string base = baseDir();
+        if (!base.empty()) {
+            const fs::path probe = fs::path(base) / ".mvr_write_test";
+            bool ok = static_cast<bool>(std::ofstream(probe, std::ios::binary));
+            std::error_code ec;
+            fs::remove(probe, ec);
+            if (ok) return base;
+        }
+        std::string d;
+        if (const char* app = std::getenv("APPDATA")) d = (fs::path(app) / "MultiverseRevival").string() + "\\";
+        else if (const char* home = std::getenv("HOME")) d = (fs::path(home) / ".multiverse_revival").string() + "/";
+        else return base;
+        std::error_code ec;
+        fs::create_directories(d, ec);
+        return d;
+    }();
+    return dir;
+}
+
+bool exists(const fs::path& p) {
+    if (packFile(p) || packDir(p)) return true;
+    std::error_code ec;
+    return fs::exists(p, ec);
+}
+
+bool isDir(const fs::path& p) {
+    if (packDir(p)) return true;
+    std::error_code ec;
+    return fs::is_directory(p, ec);
+}
+
+bool isFile(const fs::path& p) {
+    if (packFile(p)) return true;
+    std::error_code ec;
+    return fs::is_regular_file(p, ec);
+}
+
+int64_t fileSize(const fs::path& p) {
+    if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
+    std::error_code ec;
+    const auto n = fs::file_size(p, ec);
+    return ec ? -1 : static_cast<int64_t>(n);
+}
+
+bool read(const fs::path& p, std::vector<uint8_t>& out) {
+    if (const File* f = packFile(p)) return readPack(*f, out);
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return false;
+    out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    return true;
+}
+
+bool readText(const fs::path& p, std::string& out) {
+    std::vector<uint8_t> b;
+    if (!read(p, b)) return false;
+    out.assign(b.begin(), b.end());
+    return true;
+}
+
+SDL_RWops* openRW(const fs::path& p) {
+    if (!packFile(p)) return SDL_RWFromFile(p.string().c_str(), "rb");
+    std::vector<uint8_t> b;
+    if (!read(p, b)) return nullptr;
+    void* mem = SDL_malloc(b.empty() ? 1 : b.size());
+    if (!mem) return nullptr;
+    std::memcpy(mem, b.data(), b.size());
+    SDL_RWops* rw = SDL_RWFromConstMem(mem, static_cast<int>(b.size()));
+    if (!rw) { SDL_free(mem); return nullptr; }
+    rw->close = [](SDL_RWops* c) -> int {  // the buffer goes with the stream
+        SDL_free(c->hidden.mem.base);
+        SDL_FreeRW(c);
+        return 0;
+    };
+    return rw;
+}
+
+SDL_Surface* loadSurface(const fs::path& p) {
+    SDL_RWops* rw = openRW(p);
+    return rw ? IMG_Load_RW(rw, 1) : nullptr;
+}
+
+SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
+    SDL_RWops* rw = openRW(p);
+    return rw ? IMG_LoadTexture_RW(r, rw, 1) : nullptr;
+}
+
+std::vector<Entry> list(const fs::path& dir) {
+    std::vector<Entry> out;
+    std::unordered_set<std::string> names;
+    std::string k;
+    if (keyOf(dir, k))
+        if (auto it = pack().dirs.find(k); it != pack().dirs.end())
+            for (const Child& c : it->second) {
+                out.push_back({dir / c.name, c.dir, c.size});
+                names.insert(lower(c.name));
+            }
+    std::error_code ec;
+    for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
+        const std::string n = d->path().filename().string();
+        if (names.count(lower(n))) continue;
+        std::error_code e2;
+        const bool isD = d->is_directory(e2);
+        out.push_back({d->path(), isD, isD ? 0 : static_cast<int64_t>(d->file_size(e2))});
+    }
+    return out;
+}
+
+std::vector<Entry> listRecursive(const fs::path& dir) {
+    std::vector<Entry> out;
+    for (Entry& e : list(dir)) {
+        if (e.dir) {
+            auto sub = listRecursive(e.full);
+            out.insert(out.end(), std::make_move_iterator(sub.begin()), std::make_move_iterator(sub.end()));
+        } else {
+            out.push_back(std::move(e));
+        }
+    }
+    return out;
+}
+
+}  // namespace mvr::vfs

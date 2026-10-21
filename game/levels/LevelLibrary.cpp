@@ -1,4 +1,5 @@
 #include "game/levels/LevelLibrary.h"
+#include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -59,6 +60,19 @@ LevelInfo infoFor(const fs::directory_entry& e, LevelSource source, std::string 
     lv.bytes = static_cast<int64_t>(e.file_size(ec));
     const auto t = e.last_write_time(ec);
     lv.mtime = ec ? 0 : toUnix(t);
+    return lv;
+}
+
+// From a packed / merged listing (engine/platform/Vfs.h): packed files have no time.
+LevelInfo infoFor(const vfs::Entry& e, LevelSource source, std::string group) {
+    std::error_code ec;
+    if (!vfs::mounted() || fs::exists(e.path(), ec)) return infoFor(e.path(), source, std::move(group));
+    LevelInfo lv;
+    lv.path = e.path().string();
+    lv.name = e.path().stem().string();
+    lv.group = std::move(group);
+    lv.source = source;
+    lv.bytes = e.file_size();
     return lv;
 }
 
@@ -153,16 +167,15 @@ std::vector<LevelInfo> scanGameLevels(const std::vector<std::string>& dataDirs) 
     std::vector<LevelInfo> out;
     for (const std::string& root : dataDirs) {
         const fs::path mapDir = fs::path(root) / "Resources" / "Map";
-        std::error_code ec;
-        if (!fs::is_directory(mapDir, ec)) continue;
+        if (!vfs::isDir(mapDir)) continue;
         std::string folder = fs::path(root).filename().string();
         if (folder.empty()) folder = fs::path(root).parent_path().filename().string();
         std::vector<LevelInfo> here;
-        for (auto it = fs::recursive_directory_iterator(mapDir, ec); it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            if (ec) break;
-            if (!it->is_regular_file() || !isLevelFile(it->path())) continue;
-            const std::string pack = it.depth() > 0 ? it->path().lexically_relative(mapDir).begin()->string() : std::string("Single stages");
-            here.push_back(infoFor(*it, LevelSource::Game, folder + " / " + pack));
+        for (const vfs::Entry& e : vfs::listRecursive(mapDir)) {
+            if (!isLevelFile(e.path())) continue;
+            const fs::path rel = e.path().lexically_relative(mapDir);
+            const std::string pack = rel.has_parent_path() ? rel.begin()->string() : std::string("Single stages");
+            here.push_back(infoFor(e, LevelSource::Game, folder + " / " + pack));
         }
         std::sort(here.begin(), here.end(), [](const LevelInfo& a, const LevelInfo& b) {
             return a.group != b.group ? a.group < b.group : a.path < b.path;

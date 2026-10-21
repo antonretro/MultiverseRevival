@@ -1,4 +1,5 @@
 #include "game/states/LevelsHub.h"
+#include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <algorithm>
 #include <chrono>
@@ -68,7 +69,7 @@ LevelsHub::~LevelsHub() { meta_.save(); }
 
 void LevelsHub::loadArt(SDL_Renderer* r, const std::vector<std::string>& spriteDirs) {
     for (const std::string& dir : spriteDirs) {
-        if (!fs::exists(fs::path(dir) / "StageWorld.sprite")) continue;
+        if (!vfs::exists(fs::path(dir) / "StageWorld.sprite")) continue;
         try {
             stageWorld_ = loadSprite(dir, "StageWorld");
             art_ = std::make_unique<TextureCache>(r);

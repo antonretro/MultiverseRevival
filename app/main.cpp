@@ -37,6 +37,7 @@
 #include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelViewer.h"
+#include "engine/platform/Vfs.h"
 #include "game/states/LevelsHub.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
@@ -48,6 +49,8 @@
 #endif
 
 int main(int argc, char** argv) {
+    // The single-file build: game data appended to this exe is read in place of loose folders (engine/platform/Vfs.h).
+    mvr::vfs::mountSelf();
     std::vector<std::string> dataDirs;
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
@@ -73,11 +76,8 @@ int main(int argc, char** argv) {
     // Double-click play: without arguments, read data_folders.txt next to the exe (one game folder per line,
     // '#' starts a comment). The first folder is the primary one, like on the command line.
     if (dataDirs.empty())
-        if (char* base = SDL_GetBasePath()) {
-            if (SDL_RWops* f = SDL_RWFromFile((std::string(base) + "data_folders.txt").c_str(), "rb")) {
-                std::string text(static_cast<size_t>(SDL_RWsize(f)), '\0');
-                SDL_RWread(f, text.data(), 1, text.size());
-                SDL_RWclose(f);
+        if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
+            if (std::string text; mvr::vfs::readText(base + "data_folders.txt", text)) {
                 for (size_t start = 0, end; start < text.size(); start = end + 1) {
                     end = text.find('\n', start);
                     if (end == std::string::npos) end = text.size();
@@ -89,7 +89,6 @@ int main(int argc, char** argv) {
                     dataDirs.push_back(dir.string());
                 }
             }
-            SDL_free(base);
         }
     if (snapshotDir.empty())
         if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
@@ -207,14 +206,13 @@ int main(int argc, char** argv) {
     title->load(spriteDir);
     for (size_t i = 1; i < dataDirs.size() && !title->releaseLogo(); ++i) {
         const fs::path logoDir = fs::path(dataDirs[i]) / "Resources" / "Sprite";
-        if (fs::exists(logoDir / "Etc.sprite")) title->load(spriteDir, logoDir.string());
+        if (mvr::vfs::exists(logoDir / "Etc.sprite")) title->load(spriteDir, logoDir.string());
     }
     if (!title->releaseLogo()) title->load(spriteDir);
     // A TitleLogo.png next to the exe (the play folder's own logo picture) replaces the sheet logo.
-    if (char* base = SDL_GetBasePath()) {
+    if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
         title->loadImageLogo((fs::path(base) / "TitleLogo.png").string());
         title->loadEditorCard((fs::path(base) / "EditorCard.png").string());  // the user's Editor card picture
-        SDL_free(base);
     }
 #ifdef MVR_BUILD
     title->setVersion("Revival build " MVR_BUILD);
@@ -222,8 +220,10 @@ int main(int argc, char** argv) {
     title->setVersion("Revival dev build");
 #endif
     // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
+    // Writable files go to vfs::userDir(): the exe's folder, or %APPDATA%\MultiverseRevival when that is read-only.
     std::string saveDir = "MyLevels";
-    if (char* base = SDL_GetBasePath()) { saveDir = (fs::path(base) / "MyLevels").string(); SDL_free(base); }
+    if (const std::string user = mvr::vfs::userDir(); !user.empty()) saveDir = (fs::path(user) / "MyLevels").string();
+    { std::error_code ec; fs::create_directories(saveDir, ec); }
     if (fs::exists(saveDir))
         for (const auto& f : fs::directory_iterator(saveDir))
             if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
@@ -272,11 +272,8 @@ int main(int argc, char** argv) {
     // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
     std::string configPath = "config.json";
     std::string padMappings = "gamecontrollerdb.txt";
-    if (char* base = SDL_GetBasePath()) {
-        configPath = std::string(base) + "config.json";
-        padMappings = std::string(base) + "gamecontrollerdb.txt";
-        SDL_free(base);
-    }
+    if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
+    if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     mvr::GameConfig config;
     config.load(configPath);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard

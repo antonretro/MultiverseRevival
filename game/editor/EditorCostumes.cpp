@@ -8,6 +8,7 @@
 // 6, 146, 150, 152) are left out (ours). Keys: arrows / PageUp / PageDown / Home / End, Enter picks, Esc cancels;
 // mouse: click picks, wheel scrolls.
 #include <SDL.h>
+#include "engine/platform/Vfs.h"
 #include <SDL_image.h>
 #include <algorithm>
 #include "engine/platform/Window.h"
@@ -126,7 +127,7 @@ SDL_Texture* Editor::costumeThumb(int id, bool make) {
     CostumeThumb th;
     costume::Sheet sheet;
     if (costume::load(viewer_.dataDirs(), id, sheet) && !sheet.sheet.frames.empty())
-        if (SDL_Surface* png = IMG_Load((sheet.sheet.image + ".png").c_str())) {
+        if (SDL_Surface* png = vfs::loadSurface(sheet.sheet.image + ".png")) {
             const SpriteFrame& f = sheet.sheet.frames[0];
             if (SDL_Surface* cut = SDL_CreateRGBSurfaceWithFormat(0, std::max(1, f.w), std::max(1, f.h), 32, SDL_PIXELFORMAT_ARGB8888)) {
                 SDL_Rect src{f.x, f.y, f.w, f.h};

@@ -69,6 +69,7 @@ add_library(mvr_engine STATIC
     engine/core/GameLoop.cpp
     engine/platform/Window.cpp
     engine/platform/GamePad.cpp
+    engine/platform/Vfs.cpp
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
     engine/assets/LevelWriter.cpp
@@ -246,6 +247,12 @@ add_executable(mvr_gamepad_tests tests/gamepad_test.cpp)
 target_link_libraries(mvr_gamepad_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_gamepad_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Single-file build check (pack appended by tools/make_pack.py): build/mvr_vfs_check <single exe>
+add_executable(mvr_vfs_check tests/vfs_check.cpp)
+target_link_libraries(mvr_vfs_check PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_vfs_check PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Audio without a device: .bgm loop points and sound / BGM lookup order: build/mvr_audio_tests
 add_executable(mvr_audio_tests tests/audio_test.cpp)

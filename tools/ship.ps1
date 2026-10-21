@@ -1,7 +1,9 @@
 # Build, run every test, refresh both play copies and the backup bundle - one command, short output.
-# Usage (project root):  powershell -ExecutionPolicy Bypass -File tools\ship.ps1 [-NoCopy] [-NoBackup]
+# Usage (project root):  powershell -ExecutionPolicy Bypass -File tools\ship.ps1 [-NoCopy] [-NoBackup] [-Single]
 # Prints one line per step; on failure prints only the failing lines and exits 1. Does NOT commit.
-param([switch]$NoCopy, [switch]$NoBackup)
+# -Single: also make the one-file game (exe + every data folder packed in, tools/make_pack.py) from the Downloads
+# play copy, check it (mvr_vfs_check) and write it to Downloads\MultiverseRevival.exe. Never written while it runs.
+param([switch]$NoCopy, [switch]$NoBackup, [switch]$Single)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -36,6 +38,18 @@ if (-not $NoCopy) {
         }
     }
     "play copies updated"
+}
+if ($Single) {
+    $play = "$env:USERPROFILE\Downloads\Multiverse Revival"
+    $one = "$env:USERPROFILE\Downloads\MultiverseRevival.exe"
+    $tmp = "$root\build\MultiverseRevival_single.exe"
+    $res = & python -I "$root\tools\make_pack.py" --exe "$root\build\MultiverseRevival.exe" --src $play --ours "$root\data\ours" --out $tmp 2>&1
+    if ($LASTEXITCODE -ne 0) { "PACK FAILED"; $res | Select-Object -Last 4; exit 1 }
+    $chk = & "$root\build\mvr_vfs_check.exe" $tmp 2>&1
+    if ($LASTEXITCODE -ne 0) { "SINGLE CHECK FAILED"; $chk | Select-String 'FAIL' | Select-Object -First 6 | ForEach-Object { "  $($_.Line)" }; exit 1 }
+    $running = Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $one }
+    if ($running) { "single exe built ($tmp) but $one is running - not replaced" }
+    else { Move-Item $tmp $one -Force; "single exe: $one ($([math]::Round((Get-Item $one).Length / 1MB)) MB)" }
 }
 if (-not $NoBackup) {
     & $git bundle create "D:\02 Game Development\Backups\MultiverseRevival.bundle" --all 2>&1 | Out-Null

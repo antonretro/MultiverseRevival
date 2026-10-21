@@ -1,4 +1,5 @@
 #include "engine/render/TextureCache.h"
+#include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -163,7 +164,7 @@ bool TextureCache::exists(const std::string& name) const {
     if (auto it = exists_.find(name); it != exists_.end()) return it->second;
     bool found = false;
     for (const auto& dir : dirs_)
-        if (std::filesystem::exists(std::filesystem::path(dir) / (name + ".png"))) { found = true; break; }
+        if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) { found = true; break; }
     exists_[name] = found;
     return found;
 }
@@ -172,7 +173,7 @@ TextureCache::Found TextureCache::findThemed(const std::string& base, const std:
                                              const std::string& plain, const std::string& sep) const {
     auto in = [](const std::vector<std::string>& dirs, const std::string& name) {
         for (const auto& dir : dirs)
-            if (std::filesystem::exists(std::filesystem::path(dir) / (name + ".png"))) return true;
+            if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) return true;
         return false;
     };
     for (size_t t = 0; t < tiers_.size(); ++t) {
@@ -189,14 +190,14 @@ SDL_Texture* TextureCache::get(const std::string& name) {
     SDL_Texture* tex = nullptr;
     for (const auto& dir : dirs_) {
         auto p = std::filesystem::path(dir) / (name + ".png");
-        if (!std::filesystem::exists(p)) continue;
-        tex = IMG_LoadTexture(renderer_, p.string().c_str());
+        if (!vfs::exists(p)) continue;
+        tex = vfs::loadTexture(renderer_, p);
         if (!tex) SDL_Log("IMG_LoadTexture failed for %s: %s", p.string().c_str(), IMG_GetError());
         else if (hd_) {
             // Same folder only: an @2x file belongs to the image next to it.
             const auto hdPath = std::filesystem::path(dir) / (name + "@2x.png");
-            if (std::filesystem::exists(hdPath))
-                if (SDL_Texture* hd = IMG_LoadTexture(renderer_, hdPath.string().c_str())) {
+            if (vfs::exists(hdPath))
+                if (SDL_Texture* hd = vfs::loadTexture(renderer_, hdPath)) {
                     hdPartners()[tex] = hd;
                     ++hdCount_;
                 }

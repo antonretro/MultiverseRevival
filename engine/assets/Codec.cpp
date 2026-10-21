@@ -1,4 +1,5 @@
 #include "engine/assets/Codec.h"
+#include "engine/platform/Vfs.h"
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
@@ -7,9 +8,9 @@
 namespace mvr::codec {
 
 std::vector<uint8_t> readFile(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) throw std::runtime_error("cannot open " + path);
-    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+    std::vector<uint8_t> out;
+    if (!vfs::read(path, out)) throw std::runtime_error("cannot open " + path);
+    return out;
 }
 
 std::vector<uint8_t> base64Decode(std::string_view text) {

@@ -8,6 +8,7 @@
 // ThemePreviews/<Style>/hash.txt holds the sizes and dates of the style's files, and a mismatch makes them again.
 // Keys: arrows / Tab move between the lists, Enter (pad A) uses the theme, Esc (pad B) cancels; mouse: click.
 #include <SDL.h>
+#include "engine/platform/Vfs.h"
 #include <SDL_image.h>
 #include <algorithm>
 #include <filesystem>
@@ -117,14 +118,13 @@ std::string Editor::styleHash(const std::string& style) const {
     std::ostringstream h;
     std::error_code ec;
     for (const std::string& root : viewer_.dataDirs()) {
-        const fs::path dir = style == "SMB" && !fs::exists(fs::path(root) / "Resources" / "GameThemes" / style)
+        const fs::path dir = style == "SMB" && !vfs::exists(fs::path(root) / "Resources" / "GameThemes" / style)
                                  ? fs::path(root) / "Resources" / "Sprite"
                                  : fs::path(root) / "Resources" / "GameThemes" / style;
-        if (!fs::exists(dir, ec)) continue;
+        if (!vfs::exists(dir)) continue;
         uint64_t sum = 0, count = 0;
-        for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            if (!it->is_regular_file(ec)) continue;
-            sum += it->file_size(ec) * 31 + static_cast<uint64_t>(it->last_write_time(ec).time_since_epoch().count());
+        for (const auto& e : vfs::listRecursive(dir)) {  // names and sizes (packed files have no dates)
+            sum = sum * 31 + std::hash<std::string>{}(e.path().filename().string()) + static_cast<uint64_t>(e.file_size());
             ++count;
         }
         h << dir.string() << ':' << count << ':' << sum << '\n';
@@ -157,7 +157,7 @@ void Editor::makePreview(const std::string& style, const std::string& theme) {
         cacheValid_[style] = !stored.empty() && stored == styleHash(style);
     }
     SDL_Surface* small = nullptr;
-    if (cacheValid_[style] && fs::exists(png, ec)) small = IMG_Load(png.string().c_str());
+    if (cacheValid_[style] && vfs::exists(png)) small = vfs::loadSurface(png);
     if (!small) {
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);

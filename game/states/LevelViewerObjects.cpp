@@ -3,6 +3,7 @@
 // Behaviour lives in game/objects/* and game/player/HealthPoint.h (with the evidence labels); this file places the
 // objects, runs their contact rules against Mario and draws them.
 #include "game/states/LevelViewer.h"
+#include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -364,7 +365,7 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
         auto it = wideSheets_.find(key);
         if (it == wideSheets_.end()) {
             WideSheet w;
-            if (fs::exists(dir / (name + ".sprite"))) try { w.sheet = loadSprite(dir.string(), name); } catch (...) {}
+            if (vfs::exists(dir / (name + ".sprite"))) try { w.sheet = loadSprite(dir.string(), name); } catch (...) {}
             w.tex = std::make_unique<TextureCache>(renderer_);
             w.tex->setSearchPaths({dir.string()});
             it = wideSheets_.emplace(key, std::move(w)).first;

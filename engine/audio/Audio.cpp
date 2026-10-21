@@ -1,4 +1,5 @@
 #include "engine/audio/Audio.h"
+#include "engine/platform/Vfs.h"
 
 #include <SDL.h>
 #include <SDL_mixer.h>
@@ -97,7 +98,7 @@ Mix_Chunk* Audio::chunk(const std::string& name) {
     Mix_Chunk* c = nullptr;
     const std::string path = lib_.findSound(name, soundDirs_);
     if (!path.empty()) {
-        c = Mix_LoadWAV(path.c_str());
+        if (SDL_RWops* rw = vfs::openRW(path)) c = Mix_LoadWAV_RW(rw, 1);
         if (!c) SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError());
     }
     chunks_[name] = c;
@@ -149,7 +150,8 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
     const bool isPath = name.find_first_of("/\\") != std::string::npos;
     const std::string path = isPath ? name : lib_.findMusic(name, bgmDirs_);
     if (path.empty()) { SDL_Log("Audio: no BGM \"%s\"", name.c_str()); return nullptr; }
-    Mix_Chunk* pcm = Mix_LoadWAV(path.c_str());
+    SDL_RWops* rw = vfs::openRW(path);
+    Mix_Chunk* pcm = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
     if (!pcm) { SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError()); return nullptr; }
     auto m = std::make_shared<Music>();
     m->pcm = pcm;

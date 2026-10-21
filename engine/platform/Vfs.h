@@ -1,0 +1,54 @@
+#pragma once
+// One door for every game-data read. A single-file build carries its data folders as a pack appended to the exe
+// (tools/make_pack.py; footer = pack start, index offset, index size, "MVRPACK1"). Pack paths are relative to the
+// exe's folder, so "<exe dir>/Data/v7.8/Resources/Sprite/Mario.png" is found in the pack exactly where the loose file
+// would be. Look-ups try the pack first, then the disk, so dev builds and data_folders.txt work unchanged.
+// Writable things (config, MyLevels, caches) never go through here: they live in userDir().
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+struct SDL_RWops;
+struct SDL_Surface;
+struct SDL_Texture;
+struct SDL_Renderer;
+
+namespace mvr::vfs {
+
+// Reads the pack appended to this exe, if any (call once at start; later calls do nothing). True when mounted.
+bool mountSelf();
+// Mounts the pack appended to `file` with `base` as the folder its paths are relative to (tests).
+bool mount(const std::filesystem::path& file, const std::filesystem::path& base);
+bool mounted();
+size_t packFileCount();
+
+// The exe's folder (SDL_GetBasePath), with a trailing separator.
+std::string baseDir();
+// Where writable files go: the exe's folder when it can be written, else %APPDATA%\MultiverseRevival (made on demand).
+std::string userDir();
+
+bool exists(const std::filesystem::path& p);  // file or folder, pack or disk
+bool isDir(const std::filesystem::path& p);
+bool isFile(const std::filesystem::path& p);
+int64_t fileSize(const std::filesystem::path& p);  // -1 when missing
+bool read(const std::filesystem::path& p, std::vector<uint8_t>& out);
+bool readText(const std::filesystem::path& p, std::string& out);
+SDL_RWops* openRW(const std::filesystem::path& p);  // whole file in memory; SDL_RWclose frees it
+SDL_Surface* loadSurface(const std::filesystem::path& p);  // IMG_Load through the pack
+SDL_Texture* loadTexture(SDL_Renderer* r, const std::filesystem::path& p);
+
+// A folder's entries (pack and disk merged, pack first). Shaped like std::filesystem::directory_entry so loops stay.
+struct Entry {
+    std::filesystem::path full;
+    bool dir = false;
+    int64_t size = 0;
+    const std::filesystem::path& path() const { return full; }
+    bool is_directory() const { return dir; }
+    bool is_regular_file() const { return !dir; }
+    int64_t file_size() const { return size; }
+};
+std::vector<Entry> list(const std::filesystem::path& dir);
+std::vector<Entry> listRecursive(const std::filesystem::path& dir);  // files only, every depth
+
+}  // namespace mvr::vfs

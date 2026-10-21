@@ -3,6 +3,7 @@
 // window's resolution in the game's own font. The classic ribbon (Editor.cpp) stays as View > Classic layout.
 // Everything here drives the same editor actions as the ribbon (command(), shownVariants(), handlePanelEvent()).
 #include <SDL.h>
+#include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -456,7 +457,7 @@ std::string Editor::iconSource(int type) const {
     std::error_code ec;
     for (const std::string& name : {"DesignPalette" + viewer_.themeName(), std::string("DesignPalette")})
         for (const auto& d : dirs)
-            if (fs::exists(fs::path(d) / (name + ".png"), ec)) return (fs::path(d) / (name + ".png")).string();
+            if (vfs::exists(fs::path(d) / (name + ".png"))) return (fs::path(d) / (name + ".png")).string();
     return "";
 }
 

@@ -1,4 +1,5 @@
 #include "engine/assets/StyleCatalog.h"
+#include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -102,7 +103,7 @@ std::vector<std::string> StyleCatalog::styles() const {
     std::vector<std::string> names;
     for (const auto& d : dirs_) {
         std::error_code ec;
-        for (const auto& e : fs::directory_iterator(fs::path(d) / "Resources" / "GameThemes", ec)) {
+        for (const auto& e : vfs::list(fs::path(d) / "Resources" / "GameThemes")) {
             if (!e.is_directory()) continue;
             const std::string n = e.path().filename().string();
             if (!v3Base(n).empty() || !baseOf(n).empty()) continue;
@@ -119,7 +120,7 @@ const ThemeSettings& StyleCatalog::settings(const std::string& style) const {
     ThemeSettings s;
     for (const auto& root : dirs_) {
         const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
-        if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) { s.load(dir.string()); break; }
+        if (vfs::exists(dir / "ThemeSettings.sfmb_theme") || vfs::exists(dir / "ThemeSettings.json")) { s.load(dir.string()); break; }
     }
     return settings_.emplace(style, std::move(s)).first->second;
 }
@@ -128,7 +129,7 @@ std::vector<std::string> StyleCatalog::spriteDirs(const std::string& style) cons
     std::vector<std::string> out;
     for (const auto& root : dirs_) {
         const fs::path d = fs::path(root) / "Resources" / "GameThemes" / style / "Sprite";
-        if (fs::exists(d)) out.push_back(d.string());
+        if (vfs::exists(d)) out.push_back(d.string());
     }
     return out;
 }
@@ -141,8 +142,8 @@ std::vector<std::string> StyleCatalog::own(const std::string& style) const {
     std::vector<std::string> dirs;
     for (const auto& root : dirs_) {
         const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
-        if (fs::exists(dir / "ThemeSettings.sfmb_theme") || fs::exists(dir / "ThemeSettings.json")) {
-            if (fs::exists(dir / "Sprite")) dirs.push_back((dir / "Sprite").string());
+        if (vfs::exists(dir / "ThemeSettings.sfmb_theme") || vfs::exists(dir / "ThemeSettings.json")) {
+            if (vfs::exists(dir / "Sprite")) dirs.push_back((dir / "Sprite").string());
             break;
         }
     }
@@ -158,7 +159,7 @@ std::string StyleCatalog::find(const std::vector<std::string>& list, const std::
 bool StyleCatalog::hasArt(const std::string& addOn, const std::string& theme) const {
     const std::string tile = "Tile" + settings(addOn).resolve(theme).tileSuffix + ".png";
     for (const auto& d : spriteDirs(addOn))
-        if (fs::exists(fs::path(d) / tile)) return true;
+        if (vfs::exists(fs::path(d) / tile)) return true;
     return false;
 }
 

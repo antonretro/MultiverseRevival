@@ -1,4 +1,5 @@
 #include "game/player/Costume.h"
+#include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -254,7 +255,7 @@ std::vector<int> available(const std::vector<std::string>& dataDirs) {
     std::set<int> ids;
     for (const auto& d : dataDirs) {
         std::error_code ec;
-        for (const auto& f : fs::directory_iterator(costumeDir(d), ec))
+        for (const auto& f : vfs::list(costumeDir(d)))
             if (const int n = numberOf(f.path().filename().string()); n >= 0) ids.insert(n);
     }
     return {ids.begin(), ids.end()};
@@ -270,7 +271,7 @@ std::string oursDir() {
     tries.push_back(fs::path("data") / "ours");
     for (const auto& t : tries) {
         std::error_code ec;
-        if (fs::exists(costumeDir(t.string()) / (fileStem(kPaintra) + ".png"), ec)) return t.string();
+        if (vfs::exists(costumeDir(t.string()) / (fileStem(kPaintra) + ".png"))) return t.string();
     }
     return {};
 }
@@ -292,7 +293,7 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
         s.dataDir = d;
         s.ownLayout = true;
         try { s.sheet = loadSprite(dir.string(), st); } catch (...) { return false; }
-        if (s.sheet.frames.empty() || !fs::exists(dir / (st + ".png"))) return false;
+        if (s.sheet.frames.empty() || !vfs::exists(dir / (st + ".png"))) return false;
         s.sheet.image = (dir / st).string();
         out = std::move(s);
         return true;
@@ -300,12 +301,12 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
     const std::string stem = fileStem(id);
     for (const auto& d : dataDirs) {  // newest first: the caller's order
         const fs::path dir = costumeDir(d);
-        if (!fs::exists(dir / (stem + ".png"))) continue;
+        if (!vfs::exists(dir / (stem + ".png"))) continue;
         Sheet s;
         s.id = id;
         s.dataDir = d;
         try {
-            if (fs::exists(dir / (stem + ".sprite"))) {
+            if (vfs::exists(dir / (stem + ".sprite"))) {
                 s.sheet = loadSprite(dir.string(), stem);
                 s.ownLayout = true;
             }
@@ -318,7 +319,7 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
             for (const auto& o : dataDirs) if (o != d) order.push_back(o);
             for (const auto& o : order) {
                 const fs::path sd = fs::path(o) / "Resources" / "Sprite";
-                if (!fs::exists(sd / "Costume.sprite")) continue;
+                if (!vfs::exists(sd / "Costume.sprite")) continue;
                 try { s.sheet = loadSprite(sd.string(), "Costume"); } catch (...) { s.sheet = {}; }
                 if (!s.sheet.frames.empty()) break;
             }
@@ -331,7 +332,7 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
         if (s.sheet.animations.empty())
             for (const auto& o : dataDirs) {
                 const fs::path sd = fs::path(o) / "Resources" / "Sprite";
-                if (!fs::exists(sd / "Costume.sprite")) continue;
+                if (!vfs::exists(sd / "Costume.sprite")) continue;
                 SpriteSheet named;
                 try { named = loadSprite(sd.string(), "Costume"); } catch (...) { continue; }
                 if (named.animations.empty() || named.frames.size() != s.sheet.frames.size()) continue;
@@ -353,7 +354,7 @@ float visibleHeight(const Sheet& s) {
     const int fi = a && !a->frames.empty() ? a->frames[0] : 0;
     if (fi < 0 || fi >= static_cast<int>(s.sheet.frames.size())) return 0;
     const SpriteFrame& f = s.sheet.frames[fi];
-    SDL_Surface* raw = IMG_Load((s.sheet.image + ".png").c_str());
+    SDL_Surface* raw = vfs::loadSurface(s.sheet.image + ".png");
     if (!raw) return 0;
     SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
     SDL_FreeSurface(raw);

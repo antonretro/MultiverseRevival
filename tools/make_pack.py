@@ -1,0 +1,112 @@
+"""Make the one-file Multiverse Revival: the exe with every game data file appended as a pack.
+
+Usage: python -I tools/make_pack.py --exe build/MultiverseRevival.exe --src "<play folder>" --out <single exe>
+           [--ours data/ours]
+
+<play folder> is a play copy (exe + data_folders.txt + its Data folders, Ours, TitleLogo.png, EditorCard.png). Packed:
+data_folders.txt, every folder it lists (in its order), Ours, TitleLogo.png, EditorCard.png, gamecontrollerdb.txt.
+Paths are stored relative to the play folder, so the game finds them next to the exe (engine/platform/Vfs.cpp).
+
+Layout after the exe bytes: blobs, index, footer.
+  index : u32 count, then per file u16 len, utf-8 path ('/'), u64 offset from pack start, u64 stored, u64 raw, u8 method
+  footer: u64 pack start, u64 index offset, u64 index size (from the file start), b"MVRPACK1"
+Method 0 = stored, 1 = zlib. Pictures and compressed music are stored; identical files are stored once.
+"""
+import argparse
+import hashlib
+import os
+import shutil
+import struct
+import sys
+import zlib
+
+STORE_EXT = {'.png', '.ogg', '.mp3', '.jpg'}
+
+
+def collect(src, ours):
+    files = {}  # rel path -> absolute source
+    order = []
+
+    def add(rel, path):
+        key = rel.lower()
+        if key not in files:
+            files[key] = (rel, path)
+            order.append(key)
+
+    def add_tree(rel_root, root):
+        for dp, dn, fn in os.walk(root):
+            dn.sort()
+            for f in sorted(fn):
+                p = os.path.join(dp, f)
+                add((rel_root + '/' + os.path.relpath(p, root).replace('\\', '/')).lstrip('/'), p)
+
+    lst = os.path.join(src, 'data_folders.txt')
+    folders = []
+    with open(lst, encoding='utf-8-sig') as fh:
+        for line in fh:
+            line = line.strip()
+            if line and not line.startswith('#'):
+                folders.append(line.replace('\\', '/').strip('/'))
+    add('data_folders.txt', lst)
+    if ours and os.path.isdir(ours):
+        add_tree('Ours', ours)  # the repo's costumes win over an older play-copy Ours
+    for rel in folders + ['Ours']:
+        d = os.path.join(src, rel)
+        if os.path.isdir(d):
+            add_tree(rel, d)
+        elif rel != 'Ours':
+            sys.exit(f'missing data folder: {d}')
+    for f in ('TitleLogo.png', 'EditorCard.png', 'gamecontrollerdb.txt'):
+        p = os.path.join(src, f)
+        if os.path.isfile(p):
+            add(f, p)
+    return [files[k] for k in order]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--exe', required=True)
+    ap.add_argument('--src', required=True)
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--ours')
+    a = ap.parse_args()
+
+    entries = collect(a.src, a.ours)
+    tmp = a.out + '.tmp'
+    shutil.copyfile(a.exe, tmp)
+    start = os.path.getsize(tmp)
+    index = []
+    seen = {}  # sha1 -> (offset, stored, raw, method)
+    raw_total = 0
+    with open(tmp, 'ab') as out:
+        pos = 0
+        for rel, path in entries:
+            with open(path, 'rb') as fh:
+                data = fh.read()
+            raw_total += len(data)
+            h = hashlib.sha1(data).digest()
+            if h in seen:
+                index.append((rel,) + seen[h])
+                continue
+            method, blob = 0, data
+            if os.path.splitext(rel)[1].lower() not in STORE_EXT and len(data) > 64:
+                z = zlib.compress(data, 6)
+                if len(z) < len(data) * 0.9:
+                    method, blob = 1, z
+            out.write(blob)
+            seen[h] = (pos, len(blob), len(data), method)
+            index.append((rel,) + seen[h])
+            pos += len(blob)
+        idx = bytearray(struct.pack('<I', len(index)))
+        for rel, off, stored, raw, method in index:
+            b = rel.encode('utf-8')
+            idx += struct.pack('<H', len(b)) + b + struct.pack('<QQQB', off, stored, raw, method)
+        index_off = start + pos
+        out.write(idx)
+        out.write(struct.pack('<QQQ', start, index_off, len(idx)) + b'MVRPACK1')
+    os.replace(tmp, a.out)
+    print(f'{len(index)} files ({raw_total / 1e6:.0f} MB raw) -> {a.out} {os.path.getsize(a.out) / 1e6:.0f} MB')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,4 +1,5 @@
 #include "engine/platform/GamePad.h"
+#include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -69,8 +70,8 @@ void GamePad::init(const std::string& mappingFile) {
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "1");
     if (SDL_WasInit(SDL_INIT_GAMECONTROLLER) == 0) SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     std::error_code ec;
-    if (!mappingFile.empty() && std::filesystem::exists(mappingFile, ec)) {
-        const int n = SDL_GameControllerAddMappingsFromFile(mappingFile.c_str());
+    if (!mappingFile.empty() && vfs::exists(mappingFile)) {
+        const int n = SDL_GameControllerAddMappingsFromRW(vfs::openRW(mappingFile), 1);
         if (n < 0) SDL_Log("GamePad: %s: %s", mappingFile.c_str(), SDL_GetError());
         else SDL_Log("GamePad: %d mappings from %s", n, mappingFile.c_str());
     }
