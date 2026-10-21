@@ -664,3 +664,191 @@ but no class or constant; those are marked as such.
   - vfunction46 @00555910 size 54: no literals
   - ? @00555850 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
+
+### 2110 Cloud Flower or Mushroom · levels 2 · partial
+- Class [I]: `CloudFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 0055bcb0, 78 0059bbc0; vftable 2019 007c2174
+- Virtual slots 2019 (first 6, unnamed vfunction): 0055c2a0, 0055c030, 0055bf90, 0055bed0
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 5 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction60 @0055c030 size 70: no literals
+  - vfunction50 @0055c2a0 size 70: no literals
+  - vfunction223 @0055bf90 size 68: ints 49, 4294967295 [C]
+  - vfunction245 @0055bed0 size 46: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2042 Boomerang Flower · levels 2 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Demo 2.1 item name: I_BoomerangFlower, FUN_0042c6d0 (l.28507, id 0x49). 2019/7.8 class BoomerangBrothers is not this item. Not found as a class.
+
+### 6047 Red Pow Block · levels 2 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: not in any build: Red Pow Block not in factory tables or name tables.
+
+### 2051 3UP · levels 1 · todo
+- Class [I]: `Mushroom1UP` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 00555700, 78 0059ba90; vftable 2019 007bd2c8
+- Virtual slots 2019 (first 6, unnamed vfunction): 005557a0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @005557a0 size 68: ints 4294967295 [C]
+  - ? @00555740 size 28: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2029 Frog Suit · levels 1 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2107 Tanooki Suit or Mushroom · levels 1 · partial
+- Class [I]: `TanookiSuit` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 0055b710, 78 005a3e80; vftable 2019 007c15d0
+- Virtual slots 2019 (first 6, unnamed vfunction): none
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 0 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2111 Boomerang Flower or Mushroom · levels 1 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: searched the three decomps, the factory tables, docs/data/editor_palette.json and tile_names.txt; no build has this name. Not in any build.
+
+### 2103 Weird shroom or Mushroom · levels 1 · partial
+- Class [I]: `WeirdMushroom` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 0055a210, 78 005a2820; vftable 2019 007bfe6c
+- Virtual slots 2019 (first 6, unnamed vfunction): 0055a2c0
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @0055a2c0 size 68: ints 30, 4294967295 [C]
+  - ? @0055a260 size 28: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2112 Bubble Flower or Mushroom · levels 1 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: searched the three decomps, the factory tables, docs/data/editor_palette.json and tile_names.txt; no build has this name. Not in any build.
+
+### 2105 Frog Suit or Mushroom · levels 0 · partial
+- Class [I]: `FrogSuit` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 0055b5d0, 78 005a3d40; vftable 2019 007c0e10
+- Virtual slots 2019 (first 6, unnamed vfunction): 0055b790
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 1 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction1 @0055b790 size 49: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2031 Tanooki Suit · levels 0 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2034 Cloud Flower · levels 0 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2052 Bubble Flower · levels 0 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Demo 2.1 item name: I_BubbleFlower, FUN_0042c6d0 (l.28528, id 0x51). Not found as a class in 2019/7.8.
+
+### 6048 Yellow Pow Block · levels 0 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: not in any build: Yellow Pow Block not in factory tables or name tables.
+
+### 80 P Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: not in any build as a class; P-Switch is 6020 (PSwitch). Likely the P-block tile, see tile names.
