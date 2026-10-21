@@ -1,0 +1,83 @@
+# Multiverse Revival — road to 1.0
+
+One job at a time, in this order. Each job: build → all tests pass → screenshot check → commit → update the play copy
+(Downloads) → tick the box here and in site/data/project.js. Then start the next.
+
+Legend: [x] done · [~] started, not finished · [ ] to do
+
+## 0. Finish what is half-done (uncommitted work in the checkout)
+- [~] View size (Original / Fill / Large), editor zoom, theme menu + previews + switch animation, camera fix (shimmer, original camera rules)
+- [~] Levels hub (My Levels / Game Levels / Online stub)
+- [~] Theme sweep follow-ups: hide v3 copies, merge "E" add-on styles, newest data wins (folder order Demo 2.1 → 7.8 → 2019)
+- [~] 7.8 objects: Heart, Heart Container, Boomerang Flower, Poison / Rotten Mushroom, Ice Bros, Ball 'n' Chain, Roto Disc,
+      Grinder, Bumper, Snow, BGM Area, Speech Point
+- [ ] NEW GAME → pick a stage pack, play it in order with lives and score carried over
+
+## 1. Recovery (done)
+- [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
+- [x] Every file format; level writer the original can read
+- [x] Original editor studied; hidden content audit; 7.8 content + server address; server protocol spec
+
+## 2. Core game
+- [x] Window, loop, VSync, sharp UI at real resolution
+- [x] All 631 levels load; 34 styles; backgrounds; HD @2x textures
+- [x] Mario movement / jump / swim (Demo 2.1 states, SMB3 / SMW physics)
+- [x] Blocks, coins, items, pipes, flagpole, checkpoints
+- [x] HUD, menus, title screen, transitions
+- [x] Sound and music
+- [x] Gamepad
+- [ ] Touch controls (Android)
+- [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
+- [ ] Doors, keys, sub-stage travel in play, warp zones, boundary warps
+- [ ] Auto-scroll, liquids (water / lava / poison layers), wind, rain, lighting modes (dark cave, lighthouse…)
+- [ ] HP mode, challenge mode, mini game
+
+## 3. Content (largest part)
+- [~] Enemies: 10 of ~60 (batches below)
+  - [ ] Batch A: Hammer / Boomerang / Fire / Ice / Sledge Bros, Lakitu, Podoboo, Thwomp
+  - [ ] Batch B: Cheep Cheeps, Blooper, Fish Bone, Bob-omb, Chain Chomp, Boo, Stretch, Eerie
+  - [ ] Batch C: Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Dry Bones, Muncher, plant variants
+  - [ ] Batch D: bosses — Boom Boom, Bowser, Bowser Jr., Dry Bowser
+  - [ ] Custom Enemy (3068) from templates
+- [~] Power-ups: 5 of ~40
+  - [ ] Super Leaf, Tanooki, Frog, Hammer, Penguin suits
+  - [ ] Blue Shell, Propeller, Ice, Cloud, Boomerang, Bubble, Weird, Mystery, Mega Mushroom
+  - [ ] Star power, 3-UP, coin variants, Clock, Key / Key Coin
+- [ ] Gizmos: lifts (15 types), sky lift, bridges, vines, springs, trampolines, bumpers, conveyors, one-way walls,
+      on/off switches and blocks, P-switch / P blocks, POW blocks, note / music / marimba blocks, donut, flip, ice,
+      death / safe blocks, fire bars, Roto Discs, Ball 'n' Chain, blasters, cannons, grinders, skewers, burners,
+      magnets, crates, message blocks, signs, text, pixel art (+ animated), NPCs, speech points, generators
+- [ ] Vehicles: Yoshi (4 colours), Shoe, Clown Car, Cloud; helmets (Buzzy / Spiny shell)
+- [ ] Goals: castle, Goal Box, Goal Post, Magic Orb, axe + bridge, princess
+
+## 4. Level editor
+- [x] Original layout, full palette, tools, properties, stage settings, undo, save, play-test
+- [~] Zoom, theme menu, sub-stages, object list, resize handles, live text edit (half-done, see 0)
+- [ ] Custom enemy template manager, pixel art editor, game theme manager
+- [ ] Lock / hide polish, copy between levels, auto-save recovery screen
+
+## 5. 2019 / 7.8 features
+- [ ] Profiles + avatar painter (2019), extended avatars (7.4), country flags
+- [ ] Revival server (from docs/server_protocol.md): accounts (no tracking), stage upload / download / list / search,
+      likes, ratings, reports, comments; levels kept locally after download
+- [ ] Online tab in the Levels hub talks to the revival server
+- [ ] Shop / inventory (7.3) — optional
+- [ ] Challenge mode leaderboard (7.7) — optional
+
+## 6. Platforms
+- [x] Windows build + one-folder play package
+- [ ] macOS build
+- [ ] Android build (touch)
+- [ ] Browser build (WebAssembly; player picks their own game folder) — optional
+
+## 7. Extras ("ultimate version", labelled ours)
+- [ ] Paintra character
+- [ ] neoarc's roadmap ideas: world maps (SMB1 / SMB3 / SMW style + editor), ghost runs, Spike Top, tracks,
+      frozen objects, galleries, playable Wario / Yoshi
+- [ ] Accessibility: reduce motion, colour-blind-friendly UI hints
+
+## Release check (1.0)
+- [ ] Every level from every version plays start to finish without a crash (automated run)
+- [ ] Every palette object places, saves, reloads and behaves
+- [ ] Every style × theme renders
+- [ ] Tests green, play copies refreshed, backup made
