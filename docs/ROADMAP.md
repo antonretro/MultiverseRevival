@@ -77,6 +77,9 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Paintra character
 - [ ] neoarc's roadmap ideas: world maps (SMB1 / SMB3 / SMW style + editor), ghost runs, Spike Top, tracks,
       frozen objects, galleries, playable Wario / Yoshi
+- [~] Slopes (ours: no build we have has them; the 9.6 official feature is not in our data): 45 deg and 2-wide gentle slopes, 
+      collision, shaved-block art for every style, editor Slopes panel, Mario walks / jumps on them. Evidence: Inferred.
+- [ ] Slopes next: SMW-based speeds and sliding, enemies / items on slopes, auto-slope editor tool, real slope art per style
 - [ ] Accessibility: reduce motion, colour-blind-friendly UI hints
 
 ## Release check (1.0)

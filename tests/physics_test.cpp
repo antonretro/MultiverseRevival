@@ -337,6 +337,58 @@ int main() {
         CHECK(nearSurface < -5.1f && nearSurface > -5.2f, "Stroke out of the water: jump out boost (vy -= 4.5, capped -5.5, then +0.33 fall gravity)");
         CHECK(deepDown > -2.1f, "Reaching the surface long after the stroke: no boost");
     }
+    // Slopes (our own, Inferred): 45 deg "/" steps (10,19) (11,18) (12,17), flat ground from column 13 at row 17.
+    {
+        auto steep = [](int tx, int ty) {
+            if (tx == 10 && ty == 19) return TileCollision::SlopeSteepUp;
+            if (tx == 11 && ty == 18) return TileCollision::SlopeSteepUp;
+            if (tx == 12 && ty == 17) return TileCollision::SlopeSteepUp;
+            if (tx >= 13) return ty >= 17 ? TileCollision::Solid : TileCollision::None;
+            return ty >= 20 ? TileCollision::Solid : TileCollision::None;
+        };
+        Player p;
+        p.spawn(100, 320);
+        PlayerInput in; in.right = true;
+        for (int i = 0; i < 2; ++i) p.tick(in, steep, 0.33f);
+        bool airborne = false;
+        float prevY = p.y();
+        for (int i = 0; i < 400 && p.x() < 260; ++i) {
+            p.tick(in, steep, 0.33f);
+            if (!p.onGround()) airborne = true;
+            if (std::fabs(p.y() - prevY) > Player::kHalfWidth + 3.0f) airborne = true;  // the one step onto the flat top is up to half the body width
+            prevY = p.y();
+        }
+        std::printf("steep slope up: x %.1f y %.1f\n", p.x(), p.y());
+        CHECK(p.x() >= 260 && std::fabs(p.y() - 272.0f) < 0.01f && p.onGround(), "Walking up a 45 deg slope onto the flat top ends on the top (y 272)");
+        CHECK(!airborne, "Walking up a 45 deg slope stays on the ground and never jumps in y");
+        PlayerInput back; back.left = true;
+        airborne = false;
+        for (int i = 0; i < 400 && p.x() > 120; ++i) {
+            p.tick(back, steep, 0.33f);
+            if (!p.onGround()) airborne = true;
+        }
+        std::printf("steep slope down: x %.1f y %.1f\n", p.x(), p.y());
+        CHECK(std::fabs(p.y() - 320.0f) < 0.01f && p.onGround(), "Walking back down the slope ends on the low floor (y 320)");
+        CHECK(!airborne, "Walking down a 45 deg slope sticks to it");
+        Player q;
+        q.spawn(11 * 16 + 8, 200);  // falls onto the middle of the slope: surface at local x 8 of tile (11,18) = 288+8
+        for (int i = 0; i < 100; ++i) q.tick({}, steep, 0.33f);
+        CHECK(q.onGround() && std::fabs(q.y() - 296.0f) < 0.01f, "Falling onto a 45 deg slope lands on its surface (y 296 at the tile middle)");
+    }
+    // Gentle 2:1 slope: low half (10,19), high half (11,19), flat ground from column 12 at row 19.
+    {
+        auto gentle = [](int tx, int ty) {
+            if (tx == 10 && ty == 19) return TileCollision::SlopeGentleUpLow;
+            if (tx == 11 && ty == 19) return TileCollision::SlopeGentleUpHigh;
+            if (tx >= 12) return ty >= 19 ? TileCollision::Solid : TileCollision::None;
+            return ty >= 20 ? TileCollision::Solid : TileCollision::None;
+        };
+        Player p;
+        p.spawn(100, 320);
+        PlayerInput in; in.right = true;
+        for (int i = 0; i < 300 && p.x() < 240; ++i) p.tick(in, gentle, 0.33f);
+        CHECK(p.onGround() && std::fabs(p.y() - 304.0f) < 0.01f, "Walking up a gentle slope (2 tiles wide, 1 high) ends on the top (y 304)");
+    }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }

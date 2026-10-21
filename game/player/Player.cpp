@@ -252,6 +252,34 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
 
 // Axis-separated collision against the tile grid. Status: inferred (original uses Collider objects).
 // Walls and ceilings: Solid only. Floors: Solid, or SemiSolid when the feet were at/above its top last tick.
+// Slopes (our own, Inferred): walking off the flat end of a slope puts the feet a pixel or two inside the ground
+// block beside it; lift onto it instead of treating it as a wall.
+bool Player::stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top) {
+    if (!slopeContact_) return false;
+    if (y_ - ty * T > kHalfWidth + std::fabs(vx_) + 2.0f) return false;  // the body's front edge reaches the flat first
+    for (int yy = top; yy < ty; ++yy)
+        if (collisionAt(tx, yy) == TileCollision::Solid) return false;
+    y_ = static_cast<float>(ty * T);
+    return true;
+}
+
+// Slopes (our own, Inferred): the highest slope surface under the feet centre between two heights, or false.
+bool Player::slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY) const {
+    const int tx = static_cast<int>(std::floor(x_ / T));
+    bool found = false;
+    for (int ty = static_cast<int>(std::floor(lo / T)); ty <= static_cast<int>(std::floor(hi / T)); ++ty) {
+        const TileCollision c = collisionAt(tx, ty);
+        if (!isSlope(c)) continue;
+        int l = 0, r = 0;
+        slopeHeights(c, l, r);
+        const float lx = x_ - tx * T;
+        const float s = ty * T + l + (r - l) * (lx / T);
+        if (s < minY || s > maxY) continue;
+        if (!found || s < surface) { surface = s; found = true; }
+    }
+    return found;
+}
+
 void Player::moveX(const SolidFn& collisionAt) {
     auto isSolid = [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; };
     x_ += vx_;
@@ -260,11 +288,17 @@ void Player::moveX(const SolidFn& collisionAt) {
     if (vx_ > 0) {
         const int tx = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
         for (int ty = top; ty <= bottom; ++ty)
-            if (isSolid(tx, ty)) { x_ = tx * T - kHalfWidth; vx_ = 0; break; }
+            if (isSolid(tx, ty)) {
+                if (stepOntoFlat(collisionAt, tx, ty, top)) continue;
+                x_ = tx * T - kHalfWidth; vx_ = 0; break;
+            }
     } else if (vx_ < 0) {
         const int tx = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
         for (int ty = top; ty <= bottom; ++ty)
-            if (isSolid(tx, ty)) { x_ = (tx + 1) * T + kHalfWidth; vx_ = 0; break; }
+            if (isSolid(tx, ty)) {
+                if (stepOntoFlat(collisionAt, tx, ty, top)) continue;
+                x_ = (tx + 1) * T + kHalfWidth; vx_ = 0; break;
+            }
     }
 }
 
@@ -276,11 +310,25 @@ void Player::moveY(const SolidFn& collisionAt) {
     const int right = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
     bool grounded = false;
     if (vy_ >= 0) {
-        const int ty = static_cast<int>(std::floor(y_ / T));
+        // Slopes (ours): standing/walking sticks to the surface (up or down); falling lands when the feet cross it.
+        const float tol = std::fabs(vx_) + 2.0f;
+        float s = 0;
+        const bool stuck = onGround_ && vy_ < 0.01f;
+        const float minY = stuck ? y_ - tol : prevY - tol;
+        const float maxY = stuck ? y_ + tol + kHalfWidth : y_;  // + half width: stepping off a flat end the body's rear edge leaves first
+        const bool onSlope = slopeFloor(collisionAt, std::min(prevY, y_) - tol, y_ + tol + kHalfWidth, s, minY, maxY);
+        // Just left a slope onto flat ground: the floor beside its foot may be a pixel or two below, stay on it.
+        const float probe = !onSlope && slopeContact_ && onGround_ ? tol : 0.0f;
+        const int ty = static_cast<int>(std::floor((y_ + probe) / T));
         for (int tx = left; tx <= right; ++tx) {
             const TileCollision c = collisionAt(tx, ty);
             const bool lands = c == TileCollision::Solid || (c == TileCollision::SemiSolid && prevY <= ty * T + 0.01f);
             if (lands) { y_ = static_cast<float>(ty * T); vy_ = 0; grounded = true; break; }
+        }
+        if (onSlope && (!grounded || s < y_)) {
+            y_ = s; vy_ = 0; grounded = true; slopeContact_ = true;
+        } else {
+            slopeContact_ = false;
         }
     } else {
         // Head bonk. Hidden blocks only count when the head was below them last tick.
@@ -304,6 +352,7 @@ void Player::moveY(const SolidFn& collisionAt) {
             headTy_ = ty;
         }
     }
+    if (!grounded) slopeContact_ = false;
     onGround_ = grounded;
 }
 

@@ -347,6 +347,7 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
     const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
     level_.tiles[i] = id;
     display_[i] = id;
+    slopeShapeTick_ = ~0ull;
 }
 
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
@@ -1207,6 +1208,7 @@ void LevelViewer::editTile(int tx, int ty, uint16_t id) {
     level_.tiles[i] = id;
     pristineTiles_ = level_.tiles;
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    slopeShapeTick_ = ~0ull;
 }
 
 void LevelViewer::setCamera(double x, double y) {
@@ -1273,18 +1275,26 @@ void LevelViewer::saveLevelAs(const std::string& path) {
 bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     // The logical ground tile has no picture of its own: show a ground-top shape from the level (a ground tile with
     // ground left and right and none above), else the first drawn ground shape.
-    if (id == GroundAutoTile::kGround) {
-        uint16_t shape = 184;
-        for (int ty = 1; ty < level_.heightTiles && shape == 184; ++ty)
-            for (int tx = 1; tx + 1 < level_.widthTiles; ++tx) {
-                const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
-                if (level_.tiles[i] == GroundAutoTile::kGround && level_.tiles[i - 1] == GroundAutoTile::kGround &&
-                    level_.tiles[i + 1] == GroundAutoTile::kGround && level_.tiles[i - level_.widthTiles] != GroundAutoTile::kGround) {
-                    shape = display_[i];
-                    break;
+    // Slopes (our own, Inferred): the ground-top picture cut (shaved) along the slope's diagonal, not stretched: the SMM2 SMB1-style look. No theme sheet we have has slope art, so every style uses this fallback.
+    const uint16_t slopeId = id;
+    const bool slope = isSlopeTile(id);
+    if (id == GroundAutoTile::kGround || slope) {
+        if (slopeShapeTick_ != tick_ || slopeShapeLevel_ != &level_.tiles) {
+            slopeShapeTick_ = tick_;
+            slopeShapeLevel_ = &level_.tiles;
+            uint16_t shape = 184;
+            for (int ty = 1; ty < level_.heightTiles && shape == 184; ++ty)
+                for (int tx = 1; tx + 1 < level_.widthTiles; ++tx) {
+                    const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
+                    if (level_.tiles[i] == GroundAutoTile::kGround && level_.tiles[i - 1] == GroundAutoTile::kGround &&
+                        level_.tiles[i + 1] == GroundAutoTile::kGround && level_.tiles[i - level_.widthTiles] != GroundAutoTile::kGround) {
+                        shape = display_[i];
+                        break;
+                    }
                 }
-            }
-        id = shape;
+            slopeShape_ = shape;
+        }
+        id = slopeShape_;
     }
     SDL_Texture* sheet = textures_ ? textures_->get(theme_.tileImage) : nullptr;
     if (!sheet) return false;
@@ -1294,6 +1304,18 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     if (id >= perRow * (sheetH / T)) return false;
     SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
     SDL_Rect dst{x, y, T, T};
+    if (slope) {
+        int l = 0, r = 0;
+        slopeHeights(tileCollision(slopeId), l, r);
+        for (int c = 0; c < T; ++c) {
+            const int h = l + static_cast<int>((r - l) * (c + 0.5f) / T);
+            if (h >= T) continue;
+            SDL_Rect s{src.x + c, src.y + h, 1, T - h};  // cut along the diagonal, the tile keeps its own texture
+            SDL_Rect d{x + c, y + h, 1, T - h};
+            drawTexture(renderer_, sheet, &s, &d);
+        }
+        return true;
+    }
     drawTexture(renderer_, sheet, &src, &dst);
     return true;
 }
@@ -1673,6 +1695,7 @@ void LevelViewer::render(double alpha) {
             for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+                if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
                 if (id == 0 || id >= maxId) continue;
                 if (id == 3 && playing_) continue;  // hidden blocks are invisible in play
                 SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};

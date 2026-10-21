@@ -80,6 +80,7 @@ window.MVR = {
       { name: "macOS build", status: "todo", size: 2 },
       { name: "Android build (touch)", status: "todo", size: 3 },
       { name: "High refresh rate (144 Hz+) smoothness, more video settings", status: "todo", size: 1 },
+      { name: "Slopes (ours): 45 deg + gentle, shaved art, walk / jump, editor panel", status: "partial", size: 2 },
       { name: "Paintra character", status: "todo", size: 2 },
     ]},
   ],

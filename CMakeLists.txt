@@ -186,6 +186,13 @@ if(MINGW)
     target_link_options(mvr_level_writer_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Slope test level generator + round-trip check: build/mvr_slope_level [out]
+add_executable(mvr_slope_level tests/slope_level_test.cpp)
+target_link_libraries(mvr_slope_level PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_slope_level PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Editor driven by simulated input: build/mvr_editor_tests <game data folder> [more folders]
 add_executable(mvr_editor_tests tests/editor_test.cpp)
 target_link_libraries(mvr_editor_tests PRIVATE mvr_game SDL2::SDL2main)

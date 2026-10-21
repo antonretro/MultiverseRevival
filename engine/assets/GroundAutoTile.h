@@ -18,7 +18,7 @@ struct Level;
 class GroundAutoTile {
 public:
     static constexpr uint16_t kGround = 121;
-    static bool isGround(uint16_t id) { return id == kGround || static_cast<uint16_t>(id - 184) < 71; }
+    static bool isGround(uint16_t id) { return id == kGround || static_cast<uint16_t>(id - 184) < 71 || static_cast<uint16_t>(id - 0x300) < 6; }  // 0x300.. = our slopes (they count as ground for the neighbours' shapes)
 
     // Returns the display tiles for the whole level (same size as level.tiles).
     static std::vector<uint16_t> shape(const Level& level, int randomSeed);

@@ -81,6 +81,8 @@ private:
     void applyGravity(float scale, float max, float stageGravity, bool water);
     void moveX(const SolidFn& isSolid);
     void moveY(const SolidFn& isSolid);
+    bool stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top);
+    bool slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY) const;
 
     PhysicalProperties props_;
     GroundRules ground_;
@@ -91,6 +93,7 @@ private:
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     bool onGround_ = false, skidding_ = false, prevJump_ = false, big_ = false;
     bool headHit_ = false;
+    bool slopeContact_ = false;  // stood on a slope surface last tick (lets moveX step onto the flat end of a slope)
     bool skidState_ = false;  // the skid state (005dbb70): runs until vx passes zero towards the facing side
     bool jumpState_ = false;  // the jump state (light gravity while rising); false in the air = fall state
     bool swimming_ = false;   // the swim state (005de020)

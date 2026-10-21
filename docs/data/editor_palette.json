@@ -218,6 +218,51 @@
      ]
     },
     {
+     "panel": "Slopes",
+     "buttons": [
+      [
+       {
+        "type": 768,
+        "name": "Slope 45 / (ours)",
+        "icon": -1,
+        "cmd": 0
+       },
+       {
+        "type": 769,
+        "name": "Slope 45 \\ (ours)",
+        "icon": -1,
+        "cmd": 0
+       }
+      ],
+      [
+       {
+        "type": 770,
+        "name": "Gentle slope / low (ours)",
+        "icon": -1,
+        "cmd": 0
+       },
+       {
+        "type": 771,
+        "name": "Gentle slope / high (ours)",
+        "icon": -1,
+        "cmd": 0
+       },
+       {
+        "type": 772,
+        "name": "Gentle slope \\ high (ours)",
+        "icon": -1,
+        "cmd": 0
+       },
+       {
+        "type": 773,
+        "name": "Gentle slope \\ low (ours)",
+        "icon": -1,
+        "cmd": 0
+       }
+      ]
+     ]
+    },
+    {
      "panel": "Etc",
      "buttons": [
       [

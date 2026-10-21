@@ -214,6 +214,9 @@ private:
     std::vector<std::string> levelFiles_;
     size_t current_ = 0;
     Level level_;
+    uint64_t slopeShapeTick_ = ~0ull;  // cached ground-top picture the slopes are sheared from
+    const void* slopeShapeLevel_ = nullptr;
+    uint16_t slopeShape_ = 184;
     std::vector<uint16_t> display_;  // level_.tiles with ground shapes applied
     std::vector<uint16_t> pristineTiles_;  // tiles as loaded, restored on respawn
     ResolvedTheme theme_;

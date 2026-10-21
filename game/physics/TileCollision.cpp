@@ -3,6 +3,7 @@
 namespace mvr {
 
 TileCollision tileCollision(uint16_t id, bool themeMakesPlatformsSolid) {
+    if (isSlopeTile(id)) return static_cast<TileCollision>(static_cast<int>(TileCollision::SlopeSteepUp) + (id - kSlopeFirstTile));
     if (id == 0x79 || id == 0x100) return TileCollision::Solid;           // ground (logical) / special solid
     if (static_cast<uint16_t>(id - 0xB8) < 0x47) return TileCollision::Solid;  // shaped ground 184–254
 
