@@ -55,7 +55,7 @@ window.MVR = {
       { name: "Enemies: 20 of ~60 working (Bowser and Chain Chomp added; Bill Blasters fire Bullet Bills; the old Grinder)", status: "partial", part: 20 / 60, size: 5 },
       { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", part: 6 / 40, size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
-      { name: "Gizmos: 19 of ~50 working (Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner); lifts, doors, conveyors, on/off to do", status: "partial", part: 19 / 50, size: 5 },
+      { name: "Gizmos: 24 of ~50 working (Semi Solid, Solid, River Bridge, Lift (types 0-9, pulleys), Sky Lift, Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner); doors, conveyors, on/off to do", status: "partial", part: 24 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
       { name: "Sub-stages, doors, warps, auto-scroll, liquids, weather, lighting", status: "todo", size: 3 },
       { name: "Bosses: Bowser and the castle axe ending work; Bowser Jr., Boom Boom, Dry Bowser to do", status: "partial", part: 1 / 4, size: 3 },
@@ -158,6 +158,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-21", title: "Platforms: Semi Solid, Solid, River Bridge, Lift, Sky Lift",
+      text: "The most-used platforms now work: mushroom / wood / cloud Semi Solids you can jump up through and stand on (with the stem drawn down to the ground), River Bridges, Solid areas, and Lifts that carry Mario: up, down, side to side, pulley pairs that tip when you step on one and snap at the top, ones that sink under you, and the Sky Lift that drifts right. Lifts for enemies and items, and the newer Lift types 10 to 14, are still to do." },
     { date: "2026-10-21", title: "Object batch 3: generators, castle loops, old Grinder",
       text: "Enemy Generators (in 38 levels, none in the palette) now spawn their enemy every Interval x 24 ticks, up to MaxCount alive, at their own spot, along the top edge or past the right edge of the screen; only enemies the game can already make are spawned so far (Bullet Bills, Goombas, Koopas...). Loop Handlers and Loop Flags give the castle maze (SMB 4-4): walk through a handler without the right flag and you are sent back by the pages its NextPage says. Grinder V1 (3027) is the same saw as the V2. All numbers from the 2019 build; the shape of the spawn edges and the loop move are our reading. A new test file covers them." },
     { date: "2026-10-21", title: "Wall slide and wall jump",
