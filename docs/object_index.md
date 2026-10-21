@@ -244,3 +244,180 @@ but no class or constant; those are marked as such.
 - Linked objects: not checked
 - Evidence: not found
 - Third pass: tile id 66 in docs/data/tile_names.txt = 'Spike'. Tile type, not a class. Not found as a class in 2019/7.8/demo.
+
+### 168 Music Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: tile id 168 in docs/data/tile_names.txt = 'Music Block'. Tile type, not a class. Not found as a class in 2019/7.8/demo.
+
+### 6061 Music Block Tuner · levels 0 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: searched the three decomps, the factory tables, docs/data/editor_palette.json and tile_names.txt; no build has this name. Not in any build.
+
+### 136 Death Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: tile id 136 in docs/data/tile_names.txt = 'Death Block'. Tile type, not a class. Not found as a class in 2019/7.8/demo.
+
+### 138 Safe Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: tile id 138 in docs/data/tile_names.txt = 'Safe Block'. Tile type, not a class. Not found as a class in 2019/7.8/demo.
+
+### 256 Marimba Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Demo 2.1 name: Marimba (sprite/tile name) in FUN_00428d90 (MarioDemo21/decomp/_global.c l.26060). No class.
+
+### 145 Vertical Line · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: tile id 145 in docs/data/tile_names.txt = 'Vertical Line'. Tile type, not a class. Not found as a class in 2019/7.8/demo.
+
+## Slopes
+
+### 768 Slope 45 / (ours) · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Multiverse Revival own slope tile (ours). Not in any build. Collision in game/physics/TileCollision.cpp.
+
+### 769 Slope 45 \ (ours) · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Multiverse Revival own slope tile (ours). Not in any build. Collision in game/physics/TileCollision.cpp.
+
+### 770 Gentle slope / (ours): both halves · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Multiverse Revival own slope tile (ours). Not in any build. Collision in game/physics/TileCollision.cpp.
+
+### 772 Gentle slope \ (ours): both halves · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Multiverse Revival own slope tile (ours). Not in any build. Collision in game/physics/TileCollision.cpp.
+
+## Items
+
+### 2109 Ice Flower or Mushroom · levels 45 · partial
+- Class [I]: `IceFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 0055bb90, 78 0059bdc0; vftable 2019 007c1d94
+- Virtual slots 2019 (first 6, unnamed vfunction): 0055bc50
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @0055bc50 size 92: no literals
+  - ? @0055bbf0 size 28: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2024 KeyCoin · levels 42 · todo
+- Class [C]: `DoorKeyCoin` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 00500510, 78 0059eec0; vftable 2019 007a79ec
+- Virtual slots 2019 (first 6, unnamed vfunction): 00500fd0, 00500740, 00500ac0, 00500b40, 00500f70, 00500b10
+- Editor/property strings: ['Coin']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 13 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction57 @00500b40 size 1062: float 00793564=0.20000000298023224 [C]
+  - vfunction32 @00500fd0 size 487: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction45 @00500740 size 294: ints 5244961, 4294967295 [C]; strings Coin
+  - vfunction223 @005009c0 size 171: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2101 Super Leaf or Murhroom · levels 37 · partial
+- Class [I]: `SuperLeaf` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005599a0, 78 005a1fb0; vftable 2019 007bfa78
+- Virtual slots 2019 (first 6, unnamed vfunction): 0055a070, 00559b00, 00559fe0, 0055a040, 00559ba0, 00559aa0
+- Editor/property strings: none
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 7 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction115 @00559ba0 size 1087: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 00789dcc=0.5, 0078f898=0.009999999776482582, 0078f89c=0.10000000149011612, 0078f8a0=8.0, 00790278=3.0 [C]
+  - vfunction40 @0055a070 size 410: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction46 @00559b00 size 151: float 00785d2c=1.0, 007917e0=-4.0 [C]
+  - vfunction223 @00559aa0 size 84: ints 28, 29, 4294967295 [C]
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2028 Clock · levels 33 · todo
+- Class [C]: `Clock` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 0055a9a0, 78 005a2fd0; vftable 2019 007c0650
+- Virtual slots 2019 (first 6, unnamed vfunction): 0055b070, 0055b3a0, 0055abf0, 0055aef0, 0055ac40, 0055ac90
+- Editor/property strings: ['ItemPop']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 11 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction32 @0055b070 size 697: float 00883a78=-0.002943414729088545 [C]; ints 5042, 5616131, 5616172, 5616263, 5616329, 5616389, 5616411 [C]; strings ItemPop
+  - vfunction40 @0055b3a0 size 557: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction87 @0055ace0 size 453: float 00785d2c=1.0, 00789dcc=0.5, 00790e90=4.0, 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 5042 [C]
+  - vfunction78 @0055aef0 size 379: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 5042 [C]
+- Sprite / sound literals in bodies (L"..."): none
+
+### 2025 Key · levels 27 · todo
+- Class [C]: `DoorKey` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 00557f20, 78 005a0170; vftable 2019 007beeb8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00558100, 00559240, 00559560, 005581e0, 00558560, 00559050
+- Editor/property strings: ['DoorKeyAppear', "DoorKey\\'s range is: %.2f\\n", 'ItemPop']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 17 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction125 @005587a0 size 1044: float 00785d28=0.0, 00790e88=0.30000001192092896, 00790eb4=-2.0, 00883a78=-0.002943414729088545 [C]
+  - vfunction124 @00558bc0 size 1011: float 007917e0=-4.0, 00793568=0.33000001311302185, 00793ad4=60.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction32 @00559240 size 799: float 00785d2c=1.0, 00790eb0=-1.0 [C]; ints 5015, 5608446, 5608497 [C]; strings ItemPop
+  - vfunction78 @00559050 size 487: no literals
+- Sprite / sound literals in bodies (L"..."): ItemPop
