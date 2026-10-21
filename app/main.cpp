@@ -297,6 +297,7 @@ int main(int argc, char** argv) {
         editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
         viewer.setHdTextures(config.hdTextures);
         mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel-perfect (off = free rendering)
+        viewer.setWallJumpOption(config.wallJump);
         viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());
         if (!w) return;

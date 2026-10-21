@@ -30,6 +30,7 @@ struct GameConfig {
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
+    bool wallJump = true;  // "WallJump" (ours, not in any original build): wall slide + wall jump in NSMB-family / Odyssey styles
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
     // "PixelPerfect" (ours): the world at a whole-number scale of its 416x240-style view. Off (default, ours) = free
     // rendering at the window's real resolution with a smooth sub-pixel camera (engine/platform/Screen.h).

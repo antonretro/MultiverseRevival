@@ -178,8 +178,40 @@ void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
     curH_ = target;
 }
 
-void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity) {
+// -1 / 1 when pressing into a solid wall on that side in the air (mid body), else 0. Ours.
+int Player::wallSide(const SolidFn& isSolid, const PlayerInput& in) const {
+    const int dir = in.right && !in.left ? 1 : in.left && !in.right ? -1 : 0;
+    if (!dir) return 0;
+    const int tx = static_cast<int>(std::floor((x_ + dir * (kHalfWidth + 1.0f)) / T));
+    const int ty = static_cast<int>(std::floor((y_ - height() * 0.5f) / T));
+    return isSolid(tx, ty) == TileCollision::Solid ? dir : 0;
+}
+
+void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGravity) {
+    PlayerInput in = in0;
     fitHeight(in, isSolid);
+    // Wall slide / kick: falling in the air against a wall you press into. The kick pushes away and blocks steering back.
+    wallSliding_ = false;
+    int wall = 0;
+    if (wallJump_ && !onGround_ && !swimming_ && vy_ > 0 && !(waterAt_ && waterAt_(x_, y_ - height() * 0.5f))) wall = wallSide(isSolid, in);
+    if (wallLock_ > 0) {
+        --wallLock_;
+        if (wallLockDir_ > 0) in.right = false; else in.left = false;
+    }
+    const bool kick = wall && in.jump && !prevJump_;
+    if (kick) {
+        vx_ = -wall * kWallKickSpeed;
+        vy_ = props_.jumpSpeed;
+        holdTicks_ = props_.jumpHoldTicks;
+        jumpState_ = true;
+        airTicks_ = 0;
+        facing_ = -wall;
+        wallLock_ = kWallLockTicks;
+        wallLockDir_ = wall;
+        in.right = in.left = false;
+        wall = 0;
+    }
+    if (wall) wallSliding_ = true;
     const bool jumpPressed = in.jump && !prevJump_;
     prevJump_ = in.jump;
     skidding_ = false;
@@ -271,6 +303,7 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
         jumpState_ = false;
         applyGravity(jump_.fallGravityScale, jump_.maxFallSpeed, stageGravity, water);
     }
+    if (wallSliding_ && vy_ > kWallSlideSpeed) vy_ = kWallSlideSpeed;  // slide (ours)
 }
 
 // Axis-separated collision against the tile grid. Status: inferred (original uses Collider objects).

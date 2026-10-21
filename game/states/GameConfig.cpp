@@ -75,6 +75,7 @@ std::string GameConfig::toJson() const {
     j["VolumeSE"] = volumeSE;
     j["ZoomFactor"] = zoom;
     j["BorderlessWindow"] = fullscreen;
+    j["WallJump"] = wallJump;
     j["UiScale"] = uiSize;
     j["AspectRatio"] = viewMode;
     j["SkipStageIntro"] = skipStageIntro;
@@ -110,6 +111,7 @@ bool GameConfig::fromJson(std::string_view text) {
     num("VolumeSE", volumeSE, 0, 100);
     num("ZoomFactor", zoom, 1, kMaxZoom);
     flag("BorderlessWindow", fullscreen);
+    flag("WallJump", wallJump);
     num("UiScale", uiSize, 0, 2);
     num("AspectRatio", viewMode, 0, 2);
     flag("SkipStageIntro", skipStageIntro);

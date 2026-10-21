@@ -128,6 +128,7 @@ public:
     void setHdTextures(bool on) { hdTextures_ = on; }
     // Options > Camera: StageCamera::Original (Demo 2.1) or StageCamera::Revival (ours, the default).
     void setCameraMode(int mode) { cameraMode_ = mode; }
+    void setWallJumpOption(bool on) { wallJumpOption_ = on; player_.setWallJump(on && styleWallJump_); }  // GameConfig "WallJump" (ours)
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
     static bool classicForwardStyle(const std::string& style);
@@ -253,6 +254,7 @@ private:
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
+    bool wallJumpOption_ = true, styleWallJump_ = false;
     int cameraMode_ = StageCamera::Original;  // the game sets Revival from GameConfig (its default); tests keep Original
     StageCamera revival_;  // the Revival camera's lead / anchor between frames
     int scrollX_ = 0, scrollY_ = 0;

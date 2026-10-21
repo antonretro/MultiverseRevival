@@ -132,6 +132,10 @@ void LevelViewer::setupLevel() {
         player_.setPhysicsMode(mode == "SMB3" ? Player::PhysicsMode::SMB3 : mode == "SMW" ? Player::PhysicsMode::SMW
                                                                                           : Player::PhysicsMode::Classic);
     }
+    // Wall slide / wall jump (ours, not in any original build): the NSMB-like styles plus Odyssey; a ThemeSettings "WallJump" key wins if present.
+    styleWallJump_ = tj.contains("WallJump") ? tj.value("WallJump", false)
+                                             : (style == "NSMB" || style == "NSMBR" || style == "NSMBU" || style == "NSMBWii" || style == "SMO");
+    player_.setWallJump(wallJumpOption_ && styleWallJump_);
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
     player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
 
@@ -1696,7 +1700,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     else if (throwTicks_ > 0 && fire_) animName = "ThrowFire";
     else if (throwTicks_ > 0 && boomerang_) animName = "ThrowBoomerang";
     else if (b1_.vine >= 0) animName = b1_.climbMoving ? "Climb" : "ClimbIdle";
-    else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : "JumpDown";
+    else if (!player_.onGround()) animName = player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
     else if (player_.crouching()) animName = "Crouch";
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";

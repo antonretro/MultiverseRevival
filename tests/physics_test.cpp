@@ -122,6 +122,34 @@ int main() {
         CHECK(q.y() == 320.0f, "...and stays on the floor");
     }
 
+    // Wall slide + wall jump (ours): a wall on the right (column 12 and right, rows up to 20), style flag on / off.
+    {
+        auto wallAt = [](int tx, int ty) { return (ty >= 20 || tx >= 12) ? TileCollision::Solid : TileCollision::None; };
+        auto fall = [&](bool on, bool kick, float& vyOut, float& vxOut) {
+            Player p;
+            p.setWallJump(on);
+            p.spawn(186, 100);  // right edge at 192 = the wall
+            PlayerInput in;
+            in.right = true;
+            for (int i = 0; i < 40; ++i) p.tick(in, wallAt, 0.33f);
+            vyOut = p.vy();
+            if (kick) {
+                in.jump = true;
+                p.tick(in, wallAt, 0.33f);
+                for (int i = 0; i < 4; ++i) p.tick(in, wallAt, 0.33f);  // right still held: locked out
+                vxOut = p.vx();
+            }
+            return p.wallSliding();
+        };
+        float vyOn = 0, vyOff = 0, vxK = 0, d = 0;
+        const bool slidOn = fall(true, false, vyOn, d);
+        const bool slidOff = fall(false, false, vyOff, d);
+        CHECK(slidOn && vyOn <= Player::kWallSlideSpeed + 0.01f, "Wall slide (flag on): falling against a wall is capped to the slide speed");
+        CHECK(!slidOff && vyOff > vyOn + 1.0f, "Flag off (SMB1): no slide, falls at full speed");
+        fall(true, true, d, vxK);
+        CHECK(vxK < -1.0f, "Wall jump kicks away from the wall and blocks steering back for a moment");
+    }
+
     // PhysicsMode (Demo 2.1 005d80a0 / 005dbb70 / 005e42d0).
     auto runThenTurn = [](Player::PhysicsMode m, bool& skidded, int& stopTicks) {
         Player p;
