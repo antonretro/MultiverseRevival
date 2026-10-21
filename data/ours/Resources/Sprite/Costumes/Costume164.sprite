@@ -63,6 +63,10 @@
 		{
 			"Offset": "10.0 23.0",
 			"Rect": "66 48 87 71"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "88 48 109 71"
 		}
 	],
 	"NamedAnimations": [
@@ -83,7 +87,7 @@
 			"Name": "Run"
 		},
 		{
-			"Frames": "3",
+			"Frames": "16",
 			"Name": "Skid"
 		},
 		{

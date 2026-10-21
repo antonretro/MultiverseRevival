@@ -11,7 +11,7 @@ def frames(name):
     j = json.loads(re.sub(r",(\s*[}\]])", r"\1", t))
     return [Image.open(os.path.join(SRC, name, k["Channels"]["0"]["Id"]["name"] + ".png")).convert("RGBA")
             for k in j["sequence"]["tracks"][0]["keyframes"]["Keyframes"]]
-anims = {n: frames("spr_anim_" + n) for n in ("idle", "run", "jump", "fall", "climb")}
+anims = {n: frames("spr_anim_" + n) for n in ("idle", "run", "jump", "fall", "climb", "skid")}
 allf = [f for fs in anims.values() for f in fs]
 bx = [f.getchannel("A").point(lambda a: 255 if a > 0 else 0).getbbox() for f in allf]
 box = (min(b[0] for b in bx), min(b[1] for b in bx), max(b[2] for b in bx), max(b[3] for b in bx))
@@ -29,7 +29,7 @@ def add(n, key):
         idx.append(len(order)); order.append(c)
     return idx
 A = {"Idle": add("Idle", "idle"), "Run": add("Run", "run"), "Jump": add("Jump", "jump"),
-     "Fall": add("Fall", "fall"), "Climb": add("Climb", "climb")}
+     "Fall": add("Fall", "fall"), "Climb": add("Climb", "climb"), "Skid": add("Skid", "skid")}
 cols = 6
 rows = -(-len(order) // cols)
 sheet = Image.new("RGBA", (cols * (cw + 1) - 1, rows * (ch + 1) - 1), (0, 0, 0, 0))
@@ -41,7 +41,7 @@ for i, c in enumerate(order):
 na = []
 def anim(name, idx): na.append({"Frames": ",".join(map(str, idx)), "Name": name})
 anim("Idle", A["Idle"]); anim("Crouch", A["Idle"][:1]); anim("Walk", A["Run"]); anim("Run", A["Run"])
-anim("Skid", A["Run"][:1]); anim("Jump", A["Jump"]); anim("JumpDown", A["Fall"])
+anim("Skid", A["Skid"]); anim("Jump", A["Jump"]); anim("JumpDown", A["Fall"])
 anim("Climb", A["Climb"]); anim("ClimbIdle", A["Climb"][:1]); anim("Swim", A["Fall"]); anim("SwimIdle", A["Fall"])
 anim("Victory", A["Jump"]); anim("Head", A["Idle"][:1])
 os.makedirs(OUT, exist_ok=True)
