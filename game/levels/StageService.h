@@ -1,0 +1,97 @@
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace mvr {
+
+// Online single stages, as the LEVELS hub's ONLINE tab sees them. The hub only talks to IStageService, so the revival
+// server (docs/server_protocol.md) plugs in later as one more implementation; today MockStageService serves a few
+// sample stages from a local folder.
+//
+// Field names follow v7.8's StageMetaInfo (docs/server_protocol.md §5, confirmed names): ID, Title, Revision, Rating,
+// Like, Download, Creator, CreatorUniqueId, CreatorComment, Cleared, Failed, GameTheme, Tags. "Theme" and "Uploaded"
+// are ours (the original's meta has no date: the hub sorts "Newest" by its list counter, UpdatedId).
+struct StageMeta {
+    std::string id;          // ID: 20-char uid
+    std::string title;       // Title
+    int revision = 0;        // Revision
+    double rating = 0;       // Rating (average; the hub shows 0..5 stars — scale inferred)
+    int ratingCount = 0;     // ours (how many ratings)
+    int likes = 0;           // Like
+    int downloads = 0;       // Download
+    std::string creator;     // Creator (name)
+    std::string creatorId;   // CreatorUniqueId
+    std::string comment;     // CreatorComment
+    int cleared = 0, failed = 0;  // Cleared / Failed
+    std::string style;       // GameTheme ("SMB3")
+    std::string theme;       // ours: Overworld, Castle, ...
+    std::vector<std::string> tags;  // Tags (names)
+    int64_t updatedId = 0;   // UpdatedId: rises on every upload / update (Newest sorts by it)
+    int64_t uploaded = 0;    // ours: unix seconds, for display ("-" when unknown)
+    std::string previewFile; // ours: a local level file the hub can draw a picture from ("" = none yet)
+};
+
+// The calls the ONLINE tab makes. All are blocking and report failure through `error` (shown as a toast).
+// The original's matching RPCs: getSingleStageList (whole list, no paging, count 0), getSingleStageData (download),
+// updateSingleStageDetail like / rate (docs/server_protocol.md §2.3-2.4).
+class IStageService {
+public:
+    virtual ~IStageService() = default;
+    // Shown in the tab ("Offline samples", "Revival server").
+    virtual std::string name() const = 0;
+    // The whole list (the hub searches and sorts it locally, like the original's cached list).
+    virtual bool fetchList(std::vector<StageMeta>& out, std::string& error) = 0;
+    // Saves the stage's level file into `destDir` and returns its path in `outPath`.
+    virtual bool download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) = 0;
+    // Adds this player's like; `newCount` = the stage's like count afterwards.
+    virtual bool like(const StageMeta& stage, int& newCount, std::string& error) = 0;
+    // Rates 1..5; `newRating` = the stage's average afterwards.
+    virtual bool rate(const StageMeta& stage, int stars, double& newRating, std::string& error) = 0;
+};
+
+// Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").
+// Labels verbatim from GameStateWorldStage (2019 / v7.8, confirmed): "Uploaded time+", "Uploaded time-", "Likes+",
+// "Likes-", "Clear rate+", "Clear rate-", "Download count+", "Download count-", "Developer's rating+",
+// "Developer's rating-". Which sign is ascending is inferred ("+" = smallest first). Uploaded time sorts by UpdatedId;
+// clear rate = Cleared / (Cleared + Failed); developer's rating uses Rating (the v7.8 meta has no separate one).
+// Ties keep the title order.
+enum class StageSortKey { UploadedTime, Likes, ClearRate, DownloadCount, Rating, kCount };
+struct StageSort {
+    StageSortKey key = StageSortKey::UploadedTime;
+    bool descending = true;  // default "Uploaded time-": newest first
+};
+std::string stageSortLabel(StageSort s);  // "Likes-"
+// The next / previous of the ten options (wraps).
+StageSort stepStageSort(StageSort s, int dir);
+double clearRate(const StageMeta& s);  // 0..1, or -1 when nobody played it
+// Indices into `list` that match `title` (title or tags), `creator` and `style` ("" = any), sorted.
+std::vector<size_t> queryStages(const std::vector<StageMeta>& list, const std::string& title, const std::string& creator,
+                                const std::string& style, StageSort sort);
+// Where a downloaded stage lives: <downloadDir>/<Title> [<ID>].sfmb_map. "Download once, play forever": the hub
+// plays this file when it exists instead of downloading again.
+std::string downloadedPath(const std::string& downloadDir, const StageMeta& stage);
+
+// Offline stand-in: <folder>/index.json (a JSON array of StageMeta objects using the original field names, plus
+// "File", "Theme", "Uploaded", "RatingCount") next to the level files it names. Likes and ratings are written back to
+// index.json. seed() fills an empty folder with a few generated sample stages (made here, no original data).
+class MockStageService : public IStageService {
+public:
+    explicit MockStageService(std::string folder);
+    std::string name() const override { return "Offline samples"; }
+    bool fetchList(std::vector<StageMeta>& out, std::string& error) override;
+    bool download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) override;
+    bool like(const StageMeta& stage, int& newCount, std::string& error) override;
+    bool rate(const StageMeta& stage, int stars, double& newRating, std::string& error) override;
+
+    // Creates <folder> with index.json and the sample levels if index.json is missing. False on a write error.
+    static bool seed(const std::string& folder);
+    const std::string& folder() const { return folder_; }
+
+private:
+    bool update(const std::string& id, int likeDelta, int stars, StageMeta& out, std::string& error);
+    std::string folder_;
+};
+
+}  // namespace mvr

@@ -1,0 +1,363 @@
+#include "game/levels/LevelLibrary.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string_view>
+#include <nlohmann/json.hpp>
+#include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+namespace {
+
+char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+
+bool isLevelFile(const fs::path& p) {
+    const std::string ext = p.extension().string();
+    return ext == ".sfmb_map" || ext == ".map";
+}
+
+int64_t toUnix(fs::file_time_type t) {
+    const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(t);
+    return std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
+}
+
+int64_t fileTime(const fs::path& p) {
+    std::error_code ec;
+    const auto t = fs::last_write_time(p, ec);
+    return ec ? 0 : toUnix(t);
+}
+
+LevelInfo infoFor(const fs::path& p, LevelSource source, std::string group) {
+    LevelInfo lv;
+    lv.path = p.string();
+    lv.name = p.stem().string();
+    lv.group = std::move(group);
+    lv.source = source;
+    std::error_code ec;
+    lv.bytes = static_cast<int64_t>(fs::file_size(p, ec));
+    lv.mtime = fileTime(p);
+    return lv;
+}
+
+// From a directory entry: size and time come with the listing on Windows (no extra file opens).
+LevelInfo infoFor(const fs::directory_entry& e, LevelSource source, std::string group) {
+    LevelInfo lv;
+    lv.path = e.path().string();
+    lv.name = e.path().stem().string();
+    lv.group = std::move(group);
+    lv.source = source;
+    std::error_code ec;
+    lv.bytes = static_cast<int64_t>(e.file_size(ec));
+    const auto t = e.last_write_time(ec);
+    lv.mtime = ec ? 0 : toUnix(t);
+    return lv;
+}
+
+std::vector<LevelInfo> scanFolder(const fs::path& dir, LevelSource source, const std::string& group) {
+    std::vector<LevelInfo> out;
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) return out;
+    for (const auto& e : fs::directory_iterator(dir, ec))
+        if (e.is_regular_file() && isLevelFile(e.path())) out.push_back(infoFor(e, source, group));
+    std::sort(out.begin(), out.end(), [](const LevelInfo& a, const LevelInfo& b) {
+        return a.mtime != b.mtime ? a.mtime > b.mtime : a.name < b.name;
+    });
+    return out;
+}
+
+}  // namespace
+
+bool containsNoCase(const std::string& haystack, const std::string& needle) {
+    if (needle.empty()) return true;
+    return std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
+                       [](char a, char b) { return lower(a) == lower(b); }) != haystack.end();
+}
+
+bool matches(const LevelInfo& lv, const LevelFilter& f) {
+    if (!f.group.empty() && lv.group != f.group) return false;
+    if (!f.style.empty() && lv.style != f.style) return false;
+    if (!containsNoCase(lv.creator, f.creator)) return false;
+    return containsNoCase(lv.name, f.title) || containsNoCase(lv.title, f.title);
+}
+
+std::string levelSortLabel(LevelSort s) {
+    return std::string(s.byTime ? "Saved time" : "Name") + (s.descending ? "-" : "+");
+}
+
+LevelSort stepLevelSort(LevelSort s, int dir) {
+    int i = (s.byTime ? 2 : 0) + (s.descending ? 1 : 0);
+    i = ((i + dir) % 4 + 4) % 4;
+    return {i >= 2, (i % 2) == 1};
+}
+
+void sortLevels(const std::vector<LevelInfo>& levels, std::vector<size_t>& idx, LevelSort s) {
+    std::stable_sort(idx.begin(), idx.end(), [&](size_t a, size_t b) {
+        const LevelInfo &x = levels[a], &y = levels[b];
+        if (s.byTime) {
+            if (x.mtime == y.mtime) return false;
+            return s.descending ? x.mtime > y.mtime : x.mtime < y.mtime;
+        }
+        std::string nx = x.name, ny = y.name;
+        for (char& c : nx) c = lower(c);
+        for (char& c : ny) c = lower(c);
+        if (nx == ny) return false;
+        return s.descending ? nx > ny : nx < ny;
+    });
+}
+
+std::vector<size_t> filterLevels(const std::vector<LevelInfo>& levels, const LevelFilter& f) {
+    std::vector<size_t> out;
+    out.reserve(levels.size());
+    for (size_t i = 0; i < levels.size(); ++i)
+        if (matches(levels[i], f)) out.push_back(i);
+    return out;
+}
+
+std::vector<std::string> distinctStyles(const std::vector<LevelInfo>& levels) {
+    std::set<std::string> s;
+    for (const LevelInfo& lv : levels)
+        if (!lv.style.empty()) s.insert(lv.style);
+    return {s.begin(), s.end()};
+}
+
+std::vector<std::string> distinctGroups(const std::vector<LevelInfo>& levels) {
+    std::vector<std::string> out;  // list order (already grouped), not alphabetical
+    for (const LevelInfo& lv : levels)
+        if (!lv.group.empty() && (out.empty() || out.back() != lv.group) &&
+            std::find(out.begin(), out.end(), lv.group) == out.end())
+            out.push_back(lv.group);
+    return out;
+}
+
+std::vector<LevelInfo> scanMyLevels(const std::string& myDir) {
+    std::vector<LevelInfo> out = scanFolder(myDir, LevelSource::Mine, "My levels");
+    std::vector<LevelInfo> dl = scanFolder(fs::path(myDir) / "Downloaded", LevelSource::Downloaded, "Downloaded");
+    for (LevelInfo& lv : dl) {  // "<Title> [<ID>]" (downloadedPath) shows as the title
+        const size_t at = lv.name.rfind(" [");
+        if (at != std::string::npos && at > 0 && lv.name.back() == ']') lv.name.resize(at);
+    }
+    out.insert(out.end(), std::make_move_iterator(dl.begin()), std::make_move_iterator(dl.end()));
+    return out;
+}
+
+std::vector<LevelInfo> scanGameLevels(const std::vector<std::string>& dataDirs) {
+    std::vector<LevelInfo> out;
+    for (const std::string& root : dataDirs) {
+        const fs::path mapDir = fs::path(root) / "Resources" / "Map";
+        std::error_code ec;
+        if (!fs::is_directory(mapDir, ec)) continue;
+        std::string folder = fs::path(root).filename().string();
+        if (folder.empty()) folder = fs::path(root).parent_path().filename().string();
+        std::vector<LevelInfo> here;
+        for (auto it = fs::recursive_directory_iterator(mapDir, ec); it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (ec) break;
+            if (!it->is_regular_file() || !isLevelFile(it->path())) continue;
+            const std::string pack = it.depth() > 0 ? it->path().lexically_relative(mapDir).begin()->string() : std::string("Single stages");
+            here.push_back(infoFor(*it, LevelSource::Game, folder + " / " + pack));
+        }
+        std::sort(here.begin(), here.end(), [](const LevelInfo& a, const LevelInfo& b) {
+            return a.group != b.group ? a.group < b.group : a.path < b.path;
+        });
+        out.insert(out.end(), std::make_move_iterator(here.begin()), std::make_move_iterator(here.end()));
+    }
+    return out;
+}
+
+LevelInfo levelInfoFor(const std::string& path, LevelSource source, const std::string& group) {
+    return infoFor(fs::path(path), source, group);
+}
+
+bool loadMeta(LevelInfo& lv) {
+    lv.metaLoaded = true;
+    try {
+        const Level level = loadLevel(lv.path);
+        lv.title = level.title;
+        lv.creator = level.creator;
+        lv.style = level.gameTheme.empty() ? "SMB" : level.gameTheme;  // the viewer's default style
+        lv.theme = level.theme;
+        lv.pagesW = level.widthTiles / Level::kPageTiles;
+        lv.pagesH = level.heightTiles / Level::kPageTiles;
+        lv.broken = false;
+        return true;
+    } catch (const std::exception&) {
+        lv.broken = true;
+        return false;
+    }
+}
+
+// --- meta cache ---
+
+void LevelMetaCache::load(const std::string& file) {
+    file_ = file;
+    entries_.clear();
+    dirty_ = false;
+    std::ifstream f(file, std::ios::binary);
+    if (!f) return;
+    try {
+        const json j = json::parse(f);
+        for (const auto& [path, e] : j.items()) {
+            Entry en;
+            en.bytes = e.value("bytes", int64_t{0});
+            en.mtime = e.value("mtime", int64_t{0});
+            en.title = e.value("title", "");
+            en.creator = e.value("creator", "");
+            en.style = e.value("style", "");
+            en.theme = e.value("theme", "");
+            en.pagesW = e.value("w", 0);
+            en.pagesH = e.value("h", 0);
+            en.broken = e.value("broken", false);
+            entries_[path] = std::move(en);
+        }
+    } catch (const std::exception&) {
+        entries_.clear();  // a damaged cache is rebuilt
+    }
+}
+
+bool LevelMetaCache::save() const {
+    if (!dirty_ || file_.empty()) return true;
+    json j = json::object();
+    for (const auto& [path, e] : entries_)
+        j[path] = {{"bytes", e.bytes}, {"mtime", e.mtime}, {"title", e.title}, {"creator", e.creator}, {"style", e.style},
+                   {"theme", e.theme}, {"w", e.pagesW}, {"h", e.pagesH}, {"broken", e.broken}};
+    std::error_code ec;
+    fs::create_directories(fs::path(file_).parent_path(), ec);
+    std::ofstream f(file_, std::ios::binary | std::ios::trunc);
+    if (!f) return false;
+    f << j.dump();
+    if (!f) return false;
+    const_cast<LevelMetaCache*>(this)->dirty_ = false;
+    return true;
+}
+
+bool LevelMetaCache::fill(LevelInfo& lv) const {
+    const auto it = entries_.find(lv.path);
+    if (it == entries_.end() || it->second.bytes != lv.bytes || it->second.mtime != lv.mtime) return false;
+    const Entry& e = it->second;
+    lv.title = e.title;
+    lv.creator = e.creator;
+    lv.style = e.style;
+    lv.theme = e.theme;
+    lv.pagesW = e.pagesW;
+    lv.pagesH = e.pagesH;
+    lv.broken = e.broken;
+    lv.metaLoaded = true;
+    return true;
+}
+
+void LevelMetaCache::store(const LevelInfo& lv) {
+    entries_[lv.path] = Entry{lv.bytes, lv.mtime, lv.title, lv.creator, lv.style, lv.theme, lv.pagesW, lv.pagesH, lv.broken};
+    dirty_ = true;
+}
+
+// --- file operations ---
+
+std::string sanitizeLevelName(const std::string& name) {
+    std::string out;
+    for (char c : name) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (u < 32 || std::string_view("\\/:*?\"<>|").find(c) != std::string_view::npos) continue;
+        out += c;
+    }
+    while (!out.empty() && (out.front() == ' ' || out.front() == '.')) out.erase(out.begin());
+    while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
+    if (out.size() > 64) out.resize(64);
+    return out;
+}
+
+std::string uniqueLevelPath(const std::string& dir, const std::string& stem, const std::string& ext) {
+    fs::path p = fs::path(dir) / (stem + ext);
+    for (int n = 2; fs::exists(p); ++n) p = fs::path(dir) / (stem + " (" + std::to_string(n) + ")" + ext);
+    return p.string();
+}
+
+FileResult renameLevel(const std::string& path, const std::string& newName) {
+    FileResult r;
+    const std::string name = sanitizeLevelName(newName);
+    if (name.empty()) { r.error = "Name is empty"; return r; }
+    const fs::path src(path);
+    const fs::path dst = src.parent_path() / (name + src.extension().string());
+    if (dst == src) { r.ok = true; r.path = path; return r; }
+    std::error_code ec;
+    // A case-only rename on Windows sees the file itself as "taken".
+    if (fs::exists(dst, ec) && !fs::equivalent(src, dst, ec)) { r.error = "A level called " + name + " already exists"; return r; }
+    fs::rename(src, dst, ec);
+    if (ec) { r.error = "Rename failed: " + ec.message(); return r; }
+    r.ok = true;
+    r.path = dst.string();
+    return r;
+}
+
+FileResult duplicateLevel(const std::string& path) {
+    FileResult r;
+    const fs::path src(path);
+    const std::string dst = uniqueLevelPath(src.parent_path().string(), src.stem().string() + " (copy)", src.extension().string());
+    std::error_code ec;
+    fs::copy_file(src, dst, ec);
+    if (ec) { r.error = "Copy failed: " + ec.message(); return r; }
+    r.ok = true;
+    r.path = dst;
+    return r;
+}
+
+FileResult deleteLevel(const std::string& path, const std::string& trashDir) {
+    FileResult r;
+    const fs::path src(path);
+    std::error_code ec;
+    fs::create_directories(trashDir, ec);
+    const std::string dst = uniqueLevelPath(trashDir, src.stem().string(), src.extension().string());
+    fs::rename(src, dst, ec);
+    if (ec) { r.error = "Delete failed: " + ec.message(); return r; }
+    r.ok = true;
+    r.path = dst;
+    return r;
+}
+
+FileResult copyToMyLevels(const std::string& src, const std::string& myDir) {
+    FileResult r;
+    try {
+        Level lv = loadLevel(src);
+        std::error_code ec;
+        fs::create_directories(myDir, ec);
+        const std::string stem = sanitizeLevelName(fs::path(src).stem().string());
+        r.path = uniqueLevelPath(myDir, stem.empty() ? std::string("Level") : stem, ".sfmb_map");
+        saveLevel(lv, r.path);
+        r.ok = true;
+    } catch (const std::exception& ex) {
+        r.error = std::string("Copy failed: ") + ex.what();
+        r.path.clear();
+    }
+    return r;
+}
+
+std::string formatDate(int64_t t) {
+    if (t <= 0) return "-";
+    const std::time_t tt = static_cast<std::time_t>(t);
+    std::tm tm{};
+#ifdef _WIN32
+    gmtime_s(&tm, &tt);
+#else
+    gmtime_r(&tt, &tm);
+#endif
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    return buf;
+}
+
+std::string formatBytes(int64_t b) {
+    char buf[32];
+    if (b < 1024) std::snprintf(buf, sizeof buf, "%lld B", static_cast<long long>(b));
+    else if (b < 1024 * 1024) std::snprintf(buf, sizeof buf, "%.1f KB", b / 1024.0);
+    else std::snprintf(buf, sizeof buf, "%.1f MB", b / (1024.0 * 1024.0));
+    return buf;
+}
+
+}  // namespace mvr

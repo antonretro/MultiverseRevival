@@ -5,7 +5,7 @@
 //   Each folder is an original game's root (the one containing Resources/). Several can be combined, e.g. Demo 2.1
 //   first (newest engine data) and the 2019 package second (its 34 game styles and ~290 levels). MVR_DATA may hold
 //   the same list separated by ';'. Original assets are never bundled with this project.
-// Starts on the title screen ("PRESS ANY KEY TO START", then NEW GAME / STAGE SELECT / Editor / OPTIONS /
+// Starts on the title screen ("PRESS ANY KEY TO START", then NEW GAME / LEVELS / Editor / OPTIONS /
 // See credits / Close game). A level starts with the stage intro card; deaths, TIME UP and GAME OVER follow the
 // original states. The editor edits and play-tests the same level (game/editor/Editor.h has its controls).
 // Keys in menus: arrows, Enter/Z/Space confirm, Esc/X back. In a level (rebindable in Options > Controls, saved to
@@ -32,7 +32,10 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
+#include "game/levels/LevelThumbnails.h"
+#include "game/levels/StageService.h"
 #include "game/states/LevelViewer.h"
+#include "game/states/LevelsHub.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 #include "game/ui/Hud.h"
@@ -45,12 +48,14 @@ int main(int argc, char** argv) {
     std::vector<std::string> dataDirs;
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
+    int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
     double snapshotPan = mvr::Window::kVirtualWidth;  // --pan: where the second snapshot view is (pixels right of the start)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--snapshot" && i + 1 < argc) snapshotDir = argv[++i];
         else if (a == "--pan" && i + 1 < argc) snapshotPan = std::atof(argv[++i]);
         else if (a == "--editor") startInEditor = true;
+        else if (a == "--levels" && i + 1 < argc) startInLevels = std::atoi(argv[++i]);
         else dataDirs.push_back(a);
     }
     if (dataDirs.empty())
@@ -174,6 +179,22 @@ int main(int argc, char** argv) {
         for (const auto& f : fs::directory_iterator(saveDir))
             if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
     auto editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
+    // LEVELS hub (title menu): MyLevels, every game level by pack, and online stages. Online is the offline sample
+    // service for now (MyLevels/.online_mock, made on first run); the revival server plugs in as another IStageService.
+    const std::string mockDir = (fs::path(saveDir) / ".online_mock").string();
+    mvr::MockStageService::seed(mockDir);
+    auto levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, dataDirs, std::make_unique<mvr::MockStageService>(mockDir));
+    {
+        std::vector<std::string> spriteDirs;
+        for (const std::string& d : dataDirs) spriteDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
+        levelsHub->loadArt(window.renderer(), spriteDirs);
+    }
+    // Level pictures for the hub: made lazily by a viewer of their own (created on first use), cached as PNGs in
+    // MyLevels/.thumbs.
+    auto thumbs = std::make_unique<mvr::LevelThumbnails>(window.renderer(), (fs::path(saveDir) / ".thumbs").string());
+    std::unique_ptr<mvr::LevelViewer> thumbViewer;
+    levelsHub->setThumbnails(thumbs.get());
+    bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
     mvr::PauseMenu pause;
     mvr::ConfirmDialog confirm;
     mvr::OptionsScreen options;
@@ -219,7 +240,7 @@ int main(int argc, char** argv) {
     applyWindow();
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
-    enum class Screen { Title, StageSelect, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor };
+    enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
@@ -270,6 +291,11 @@ int main(int argc, char** argv) {
     };
     openAttract();
     if (startInEditor) { editor->open(); screen = Screen::Editor; }
+    else if (startInLevels >= 0) {
+        levelsHub->open();
+        levelsHub->setTab(static_cast<mvr::LevelsHub::Tab>(std::min(startInLevels, mvr::LevelsHub::kTabCount - 1)));
+        screen = Screen::Levels;
+    }
     else transition(Fx::FadeIn, 40, nullptr);  // ours: the title fades in from black
 
     auto showIntro = [&] {
@@ -400,6 +426,7 @@ int main(int argc, char** argv) {
             return;
         }
         if (!p.down) return;
+        if (screen == Screen::Levels && levelsHub->padButton(p.button)) return;
         if (screen == Screen::Controls && controls.waiting()) {
             if (controls.capturePad(p.button) == mvr::ControlsScreen::Action::Changed) {
                 config = controls.config;
@@ -459,6 +486,11 @@ int main(int argc, char** argv) {
                     editor->handleEvent(e);
                     continue;
                 }
+                if (screen == Screen::Levels) {  // mouse, typing and hot keys; the rest becomes menu input below
+                    SDL_Event h = e;
+                    window.toUi(h);
+                    if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
+                }
                 if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
                 const SDL_Keycode sym = e.key.keysym.sym;
                 const int action = config.actionForKey(sym);
@@ -507,25 +539,44 @@ int main(int argc, char** argv) {
             }
             fx.tick();
             if (fx.blocksInput()) return;
-            const bool overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Credits ||
+            const bool overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
+                                   screen == Screen::Credits ||
                                    ((screen == Screen::Options || screen == Screen::Controls) && optionsReturn == Screen::Title);
             if (overTitle) tickAttract();
             switch (screen) {
                 case Screen::Title:
                     switch (title->update(in)) {
-                        case mvr::TitleScreen::Action::NewGame: startFromTitle(0); break;
-                        case mvr::TitleScreen::Action::StageSelect: {
-                            std::vector<std::string> labels;
-                            for (size_t i = 0; i < viewer.levelCount(); ++i)
-                                labels.push_back(std::to_string(i + 1) + ". " + viewer.levelLabel(i));
-                            stageSelect.open(std::move(labels), static_cast<int>(lastPlayed));
-                            screen = Screen::StageSelect;
+                        case mvr::TitleScreen::Action::NewGame: fromHub = false; startFromTitle(0); break;
+                        case mvr::TitleScreen::Action::StageSelect:  // the "LEVELS" row
+                            levelsHub->open();
+                            screen = Screen::Levels;
                             break;
-                        }
                         case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
                         case mvr::TitleScreen::Action::Credits: credits.open(); screen = Screen::Credits; break;
-                        case mvr::TitleScreen::Action::Editor: editor->open(); screen = Screen::Editor; break;
+                        case mvr::TitleScreen::Action::Editor: fromHub = false; editor->open(); screen = Screen::Editor; break;
                         case mvr::TitleScreen::Action::Quit: quit = true; break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Levels:
+                    switch (levelsHub->update(in)) {
+                        case mvr::LevelsHub::Action::Back: title->showMenu(); screen = Screen::Title; break;
+                        case mvr::LevelsHub::Action::Play:
+                            fromHub = true;
+                            startFromTitle(viewer.addLevelFile(levelsHub->chosenPath()));
+                            break;
+                        case mvr::LevelsHub::Action::Edit:
+                            fromHub = true;
+                            viewer.openLevel(viewer.addLevelFile(levelsHub->chosenPath()));
+                            editor->open();
+                            screen = Screen::Editor;
+                            break;
+                        case mvr::LevelsHub::Action::NewLevel:
+                            fromHub = true;
+                            viewer.newLevel(levelsHub->newLevelName());
+                            editor->open();
+                            screen = Screen::Editor;
+                            break;
                         default: break;
                     }
                     break;
@@ -613,7 +664,11 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Editor:
                     tickEditorPad();
-                    if (editor->tick() == mvr::Editor::Action::Exit) {
+                    if (const auto act = editor->tick(); act == mvr::Editor::Action::Exit && fromHub) {
+                        openAttract();  // back to LEVELS, attract stage behind it
+                        levelsHub->resume();
+                        screen = Screen::Levels;
+                    } else if (act == mvr::Editor::Action::Exit) {
                         viewer.setPlaying(false);
                         attractX = viewer.cameraX();  // the attract scroll carries on from where the editor was
                         viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
@@ -631,7 +686,10 @@ int main(int argc, char** argv) {
                         case mvr::PauseMenu::Action::GiveUp: viewer.giveUpLife(); screen = Screen::Play; break;
                         case mvr::PauseMenu::Action::SoundSettings: openOptions(Screen::Pause); break;
                         case mvr::PauseMenu::Action::GoToTitle:
-                            transition(Fx::FadeOut, 30, [&] { toTitle(false); });  // ours
+                            transition(Fx::FadeOut, 30, [&] {  // ours
+                                toTitle(false);
+                                if (fromHub) { levelsHub->resume(); screen = Screen::Levels; }  // a LEVELS stage goes back there
+                            });
                             break;
                         default: break;
                     }
@@ -649,6 +707,7 @@ int main(int argc, char** argv) {
             switch (ticked) {
                 case Screen::Title: menu = title.get(); break;
                 case Screen::StageSelect: menu = &stageSelect; break;
+                case Screen::Levels: menu = levelsHub.get(); break;
                 case Screen::Options: menu = &options; break;
                 case Screen::Controls: menu = &controls; break;
                 case Screen::Credits: menu = &credits; break;
@@ -664,7 +723,7 @@ int main(int argc, char** argv) {
             // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
             const bool inOptions = screen == Screen::Options || screen == Screen::Controls;
             if (screen == Screen::Title || (inOptions && optionsReturn == Screen::Title)) audio.playBGM(mvr::TitleScreen::kBgm);
-            else if (screen == Screen::StageSelect) audio.playBGM("StageList");
+            else if (screen == Screen::StageSelect || screen == Screen::Levels) audio.playBGM(mvr::LevelsHub::kBgm);
             else if (screen == Screen::Credits) audio.playBGM("CreditsMenu");
             else if (screen == Screen::Intro) audio.stopBGM();
             else if (screen == Screen::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
@@ -677,14 +736,18 @@ int main(int argc, char** argv) {
         // the whole canvas.
         .render = [&](double alpha) {
             SDL_Renderer* r = window.renderer();
+            if (screen == Screen::Levels && thumbs->busy()) {  // one level picture per frame, before the world pass
+                if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, dataDirs);
+                thumbs->work(*thumbViewer, 1);
+            }
             window.beginWorld();
             switch (screen) {
                 case Screen::Intro: case Screen::Result: break;  // black
                 case Screen::Editor: editor->renderWorld(alpha); break;
                 default: viewer.render(alpha); break;
             }
-            if (screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Credits ||
-                screen == Screen::Options || screen == Screen::Controls)
+            if (screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
+                screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls)
                 attractFx.draw(r, mvr::Window::kVirtualWidth, mvr::Window::kVirtualHeight);  // attract loop fade (world only)
             window.endWorld();
 
@@ -701,6 +764,10 @@ int main(int argc, char** argv) {
                     title->drawFooter(r, skin, uw, uh);
                     break;
                 case Screen::StageSelect: skin.dim(r, uw, uh); menuArea([&] { stageSelect.draw(r, skin); }); break;
+                case Screen::Levels:
+                    levelsHub->drawBackground(r, skin, uw, uh);
+                    menuArea([&] { levelsHub->draw(r, skin); });
+                    break;
                 case Screen::Credits: skin.dim(r, uw, uh); menuArea([&] { credits.draw(r, skin); }); break;
                 case Screen::Options:
                 case Screen::Controls:
@@ -740,6 +807,9 @@ int main(int argc, char** argv) {
 
     pads.shutdown();
     editor.reset();
+    levelsHub.reset();  // saves the level info cache
+    thumbs.reset();
+    thumbViewer.reset();
     title.reset();  // menu textures go before the renderer
     menuTex.reset();
     viewerPtr.reset();

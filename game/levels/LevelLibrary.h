@@ -1,0 +1,117 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace mvr {
+
+// The level lists behind the LEVELS hub (game/states/LevelsHub.h): the player's own levels in MyLevels next to the
+// exe, every level in the game data folders grouped by pack, and downloaded levels in MyLevels/Downloaded.
+// Nothing here draws or needs SDL, so tests can drive it directly.
+//
+// Original: the 2019 / v7.8 builds list stages per pack folder under Resources/Map ("Stage World": a pack is a folder,
+// "Single Stage" a file on its own; docs/official_wiki_notes.md). The hub's grouping follows that (status: inferred);
+// the MyLevels / Downloaded folders and the .trash folder are ours.
+
+enum class LevelSource { Mine, Game, Downloaded };
+
+struct LevelInfo {
+    std::string path;     // the level file
+    std::string name;     // what the card shows: the file name without extension (rename changes it)
+    std::string group;    // pack label: "Demo 2.1 / Classic", "My levels", "Downloaded"
+    LevelSource source = LevelSource::Game;
+    int64_t bytes = 0;    // file size
+    int64_t mtime = 0;    // last write, seconds since 1970 (UTC)
+    // From the file itself (loadMeta); empty until then.
+    bool metaLoaded = false, broken = false;
+    std::string title, creator, style, theme;
+    int pagesW = 0, pagesH = 0;
+};
+
+// Search + filters shared by all three tabs. Empty fields match everything.
+// Like v7.8's search popup ("Stage Title: ", "Stage Creator: ", confirmed strings) plus the filter popup's theme
+// (game style) choice and our pack choice.
+struct LevelFilter {
+    std::string title;    // case-insensitive part of the file name or the level's own title
+    std::string creator;  // case-insensitive part of the creator
+    std::string style;    // exact game style ("SMB3"), "" = all
+    std::string group;    // exact pack label, "" = all
+    bool empty() const { return title.empty() && creator.empty() && style.empty() && group.empty(); }
+};
+
+// Local sort for MY LEVELS / GAME LEVELS, in the original's "+" / "-" form (ours: the original sorts only online
+// stages). "Name+" A..Z, "Name-" Z..A, "Saved time-" newest first, "Saved time+" oldest first.
+struct LevelSort {
+    bool byTime = false;
+    bool descending = false;
+};
+std::string levelSortLabel(LevelSort s);
+LevelSort stepLevelSort(LevelSort s, int dir);
+// Sorts `indices` (into `levels`) in place; ties keep list order.
+void sortLevels(const std::vector<LevelInfo>& levels, std::vector<size_t>& indices, LevelSort s);
+
+bool matches(const LevelInfo& lv, const LevelFilter& f);
+// Indices of the levels that pass `f`, in list order.
+std::vector<size_t> filterLevels(const std::vector<LevelInfo>& levels, const LevelFilter& f);
+// Sorted distinct non-empty styles / groups (for the filter chips).
+std::vector<std::string> distinctStyles(const std::vector<LevelInfo>& levels);
+std::vector<std::string> distinctGroups(const std::vector<LevelInfo>& levels);
+// Case-insensitive "needle in haystack" (ASCII folding).
+bool containsNoCase(const std::string& haystack, const std::string& needle);
+
+// MyLevels/*.sfmb_map|.map (source Mine, newest first) then MyLevels/Downloaded/* (source Downloaded, newest first).
+// Folders starting with '.' (.thumbs, .trash, .online_mock) are skipped. A missing folder gives an empty list.
+std::vector<LevelInfo> scanMyLevels(const std::string& myDir);
+// Every level under <dataDir>/Resources/Map of each folder, grouped "<data folder name> / <pack>" (files straight in
+// Map/ go to "<data folder name> / Single stages"), sorted by group then name.
+std::vector<LevelInfo> scanGameLevels(const std::vector<std::string>& dataDirs);
+// A LevelInfo for one file (name, size, time; no metadata yet).
+LevelInfo levelInfoFor(const std::string& path, LevelSource source, const std::string& group);
+// Fills the file-based fields (title, creator, style, theme, size) by loading the level. False (and broken = true)
+// when the file cannot be read.
+bool loadMeta(LevelInfo& lv);
+
+// Remembers loadMeta results between runs (MyLevels/.thumbs/meta.json), keyed by path + size + time, so 600+ levels
+// filter by style / creator without re-reading every file.
+class LevelMetaCache {
+public:
+    void load(const std::string& file);
+    bool save() const;  // false on a write error; does nothing when unchanged
+    bool fill(LevelInfo& lv) const;  // true (and metaLoaded) when a matching entry exists
+    void store(const LevelInfo& lv);
+    size_t size() const { return entries_.size(); }
+
+private:
+    struct Entry { int64_t bytes = 0, mtime = 0; std::string title, creator, style, theme; int pagesW = 0, pagesH = 0; bool broken = false; };
+    std::string file_;
+    std::unordered_map<std::string, Entry> entries_;
+    bool dirty_ = false;
+};
+
+// File operations for the hub. They never touch files outside MyLevels except to read them.
+struct FileResult {
+    bool ok = false;
+    std::string path;   // the new / renamed file
+    std::string error;  // readable reason when !ok
+};
+// A safe file name: Windows-forbidden characters and control codes dropped, spaces trimmed, at most 64 chars.
+std::string sanitizeLevelName(const std::string& name);
+// "<dir>/<stem><ext>", or "<stem> (2)<ext>", "(3)"... when taken.
+std::string uniqueLevelPath(const std::string& dir, const std::string& stem, const std::string& ext);
+// Renames the file in its folder (keeps the extension). Fails when the new name is empty or taken.
+FileResult renameLevel(const std::string& path, const std::string& newName);
+// Copies the file next to itself as "<name> (copy)".
+FileResult duplicateLevel(const std::string& path);
+// Moves the file to <trashDir> (MyLevels/.trash), so a mistaken delete can still be undone by hand.
+FileResult deleteLevel(const std::string& path, const std::string& trashDir);
+// "Edit a copy": loads any level (.map or .sfmb_map, from any folder) and writes it as a new .sfmb_map into myDir,
+// named after the source. The source file is only read.
+FileResult copyToMyLevels(const std::string& src, const std::string& myDir);
+
+// Unix seconds -> "2026-10-20" (UTC).
+std::string formatDate(int64_t unixSeconds);
+// 1234 -> "1.2 KB"
+std::string formatBytes(int64_t bytes);
+
+}  // namespace mvr

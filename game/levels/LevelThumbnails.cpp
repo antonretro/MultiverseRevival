@@ -1,0 +1,139 @@
+#include "game/levels/LevelThumbnails.h"
+#include <SDL.h>
+#include <SDL_image.h>
+#include <algorithm>
+#include <filesystem>
+#include "engine/platform/Screen.h"
+#include "engine/render/TextureCache.h"
+#include "game/states/LevelViewer.h"
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+
+LevelThumbnails::LevelThumbnails(SDL_Renderer* r, std::string cacheDir) : r_(r), dir_(std::move(cacheDir)) {}
+
+LevelThumbnails::~LevelThumbnails() {
+    for (auto& [k, v] : tex_) SDL_DestroyTexture(v.first);
+    if (target_) SDL_DestroyTexture(target_);
+}
+
+std::string LevelThumbnails::key(const LevelInfo& lv) {
+    // FNV-1a 64 over path + size + time.
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) {
+        for (size_t i = 0; i < n; ++i) { h ^= static_cast<const unsigned char*>(p)[i]; h *= 1099511628211ull; }
+    };
+    mix(lv.path.data(), lv.path.size());
+    mix(&lv.bytes, sizeof lv.bytes);
+    mix(&lv.mtime, sizeof lv.mtime);
+    char buf[24];
+    SDL_snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(h));
+    return buf;
+}
+
+void LevelThumbnails::downscale(const uint32_t* src, int sw, int sh, uint32_t* dst, int dw, int dh) {
+    for (int y = 0; y < dh; ++y)
+        for (int x = 0; x < dw; ++x) {
+            const int x0 = x * sw / dw, x1 = std::max(x0 + 1, (x + 1) * sw / dw);
+            const int y0 = y * sh / dh, y1 = std::max(y0 + 1, (y + 1) * sh / dh);
+            uint32_t a = 0, rr = 0, g = 0, b = 0, n = 0;
+            for (int yy = y0; yy < y1; ++yy)
+                for (int xx = x0; xx < x1; ++xx) {
+                    const uint32_t p = src[static_cast<size_t>(yy) * sw + xx];
+                    a += p >> 24; rr += (p >> 16) & 0xff; g += (p >> 8) & 0xff; b += p & 0xff; ++n;
+                }
+            dst[static_cast<size_t>(y) * dw + x] = ((a / n) << 24) | ((rr / n) << 16) | ((g / n) << 8) | (b / n);
+        }
+}
+
+SDL_Texture* LevelThumbnails::touch(const std::string& k) {
+    auto it = tex_.find(k);
+    if (it == tex_.end()) return nullptr;
+    lru_.splice(lru_.begin(), lru_, it->second.second);
+    return it->second.first;
+}
+
+void LevelThumbnails::insert(const std::string& k, SDL_Texture* t) {
+    lru_.push_front(k);
+    tex_[k] = {t, lru_.begin()};
+    while (tex_.size() > kMaxTextures) {
+        const std::string old = lru_.back();
+        lru_.pop_back();
+        SDL_DestroyTexture(tex_[old].first);
+        tex_.erase(old);
+    }
+}
+
+SDL_Texture* LevelThumbnails::get(const LevelInfo& lv) {
+    const std::string k = key(lv);
+    if (SDL_Texture* t = touch(k)) return t;
+    if (failed_.count(k)) return nullptr;
+    asked_.insert(k);
+    const fs::path png = fs::path(dir_) / (k + ".png");
+    std::error_code ec;
+    if (fs::exists(png, ec)) {
+        if (loadsThisFrame_ >= kLoadsPerFrame) return nullptr;  // next frame
+        ++loadsThisFrame_;
+        if (SDL_Texture* t = IMG_LoadTexture(r_, png.string().c_str())) {
+            insert(k, t);
+            return t;
+        }
+    }
+    if (std::none_of(queue_.begin(), queue_.end(), [&](const auto& q) { return q.first == k; }))
+        queue_.emplace_back(k, lv.path);
+    return nullptr;
+}
+
+void LevelThumbnails::work(LevelViewer& viewer, int count) {
+    // Only what was on screen since the last call stays queued.
+    std::erase_if(queue_, [&](const auto& q) { return !asked_.count(q.first); });
+    asked_.clear();
+    constexpr int W = ScreenLayout::kWorldW, H = ScreenLayout::kWorldH;
+    for (; count > 0 && !queue_.empty(); --count) {
+        const auto [k, path] = queue_.front();
+        queue_.erase(queue_.begin());
+        if (!target_) target_ = SDL_CreateTexture(r_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+        if (!target_) { failed_.insert(k); continue; }
+        // The viewer reads the world size from the shared layout: render at the original 416x240 for every picture.
+        ScreenLayout& layout = screenLayout();
+        const ScreenLayout saved = layout;
+        layout.worldW = W;
+        layout.worldH = H;
+        const int savedHd = worldHdScale();
+        setWorldHdScale(1);
+        bool ok = false;
+        SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Surface* small = SDL_CreateRGBSurfaceWithFormat(0, kW, kH, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (full && small) {
+            viewer.setPlaceholderDrawer([](const PlacedObject&, int, int) { return true; });  // no outline boxes
+            const size_t index = viewer.addLevelFile(path);
+            viewer.openLevel(index);
+            viewer.setPlaying(false);
+            if (viewer.status().find(" ERROR: ") == std::string::npos) {
+                SDL_SetRenderTarget(r_, target_);
+                SDL_RenderSetScale(r_, 1.f, 1.f);
+                SDL_RenderSetViewport(r_, nullptr);
+                viewer.render(1.0);
+                ok = SDL_RenderReadPixels(r_, nullptr, SDL_PIXELFORMAT_ARGB8888, full->pixels, full->pitch) == 0;
+                SDL_SetRenderTarget(r_, nullptr);
+            }
+            if (ok) {
+                downscale(static_cast<const uint32_t*>(full->pixels), W, H, static_cast<uint32_t*>(small->pixels), kW, kH);
+                for (int i = 0; i < kW * kH; ++i) static_cast<uint32_t*>(small->pixels)[i] |= 0xFF000000u;  // opaque
+                std::error_code ec;
+                fs::create_directories(dir_, ec);
+                IMG_SavePNG(small, (fs::path(dir_) / (k + ".png")).string().c_str());
+                if (SDL_Texture* t = SDL_CreateTextureFromSurface(r_, small)) insert(k, t);
+                else ok = false;
+            }
+        }
+        if (full) SDL_FreeSurface(full);
+        if (small) SDL_FreeSurface(small);
+        layout = saved;
+        setWorldHdScale(savedHd);
+        if (!ok) failed_.insert(k);
+    }
+}
+
+}  // namespace mvr

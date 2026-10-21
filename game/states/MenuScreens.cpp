@@ -87,7 +87,7 @@ double easeOutCubic(double t) { const double u = t - 1.0; return u * u * u + 1.0
 TitleScreen::TitleScreen() {
     menu_.add("NEW GAME");
     menu_.add("CONTINUE", -1, false);   // "CONTINUE (%s)": needs profiles / saves
-    menu_.add("STAGE SELECT");
+    menu_.add("LEVELS");               // was "STAGE SELECT": opens the LEVELS hub (game/states/LevelsHub.h)
     menu_.add("Stage Pack", -1, false); // "Select Stage Pack": not built yet
     menu_.add("Challenge", -1, false);  // Challenge mode: not built yet
     menu_.add("Editor");                // the in-app editor (game/editor/Editor)
@@ -105,7 +105,7 @@ const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
     case kNewGame: return "Start from the first stage";
     case kContinue: return "Carry on with a saved game";
-    case kStageSelect: return "Play any loaded stage";
+    case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return "Play a pack of stages";
     case kChallenge: return "Clear stages under special rules";
     case kEditor: return "Build and test your stages";

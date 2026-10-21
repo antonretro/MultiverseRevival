@@ -1,0 +1,296 @@
+// LEVELS hub checks: level lists and groups, search / filter / sort, rename / duplicate / delete, "Edit a copy", the
+// meta cache, the offline stage service and the hub's own flow (no window).
+// Run: build/mvr_levels_tests [game data folder ...]   (exit code 0 = all passed)
+// With real data folders it also times the scan + metadata of every level (the 600+ level case).
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include "engine/assets/Level.h"
+#include "game/levels/LevelLibrary.h"
+#include "game/levels/LevelThumbnails.h"
+#include "game/levels/StageService.h"
+#include "game/states/LevelsHub.h"
+
+using namespace mvr;
+namespace fs = std::filesystem;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+static UiInput press(bool UiInput::*key) {
+    UiInput in;
+    in.*key = true;
+    return in;
+}
+
+static std::string readAll(const fs::path& p) {
+    std::string s;
+    if (FILE* f = std::fopen(p.string().c_str(), "rb")) {
+        char buf[4096];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) s.append(buf, n);
+        std::fclose(f);
+    }
+    return s;
+}
+
+int main(int argc, char** argv) {
+    const fs::path root = fs::temp_directory_path() / ("mvr_levels_test_" + std::to_string(SDL_GetTicks64() ^ static_cast<uint64_t>(std::time(nullptr))));
+    fs::remove_all(root);
+    const fs::path mock = root / "MyLevels" / ".online_mock";
+    const fs::path my = root / "MyLevels";
+    const fs::path data = root / "Fake Data";
+
+    // --- offline stage service ---
+    CHECK(MockStageService::seed(mock.string()), "Mock service seeds its folder");
+    CHECK(fs::exists(mock / "index.json") && fs::exists(mock / "Coin Heaven.sfmb_map"), "Seeded index.json and level files");
+    MockStageService svc(mock.string());
+    std::vector<StageMeta> stages;
+    std::string err;
+    CHECK(svc.fetchList(stages, err) && stages.size() == 8, "fetchList returns the 8 sample stages");
+    CHECK(stages[0].id.size() == 20, "Stage IDs are 20 characters like the original's uids");
+    {
+        const auto byLikes = queryStages(stages, "", "", "", {StageSortKey::Likes, true});
+        CHECK(stages[byLikes[0]].title == "Coin Heaven", "Likes- puts the most liked first");
+        const auto newest = queryStages(stages, "", "", "", {});
+        CHECK(stages[newest[0]].title == "Tiny Trial", "Default sort is Uploaded time- (newest first)");
+        CHECK(stageSortLabel({}) == "Uploaded time-", "Sort label uses the original wording");
+        StageSort s;
+        for (int i = 0; i < 10; ++i) s = stepStageSort(s, 1);
+        CHECK(s.key == StageSortKey::UploadedTime && s.descending, "Ten sort options, wrapping");
+        CHECK(queryStages(stages, "", "speedy", "", {}).size() == 2, "Creator search is case-insensitive");
+        CHECK(queryStages(stages, "", "", "SMB3", {}).size() == 2, "Style filter");
+        CHECK(queryStages(stages, "speedrun", "", "", {}).size() == 2, "Title search also matches tags");
+        const auto clear = queryStages(stages, "", "", "", {StageSortKey::ClearRate, false});
+        CHECK(clearRate(stages[clear.front()]) <= clearRate(stages[clear.back()]), "Clear rate+ sorts ascending");
+    }
+    const StageMeta coin = *std::find_if(stages.begin(), stages.end(), [](const StageMeta& s) { return s.title == "Coin Heaven"; });
+    std::string got;
+    CHECK(svc.download(coin, (my / "Downloaded").string(), got, err), "Download works");
+    CHECK(got == downloadedPath((my / "Downloaded").string(), coin) && fs::exists(got), "Downloaded to MyLevels/Downloaded/<Title> [<ID>]");
+    int likes = 0;
+    double rating = 0;
+    CHECK(svc.like(coin, likes, err) && likes == coin.likes + 1, "Like adds one");
+    CHECK(svc.rate(coin, 1, rating, err) && rating < coin.rating, "Rate changes the average");
+    CHECK(!svc.rate(coin, 6, rating, err), "Rating outside 1..5 is refused");
+    svc.fetchList(stages, err);
+    const StageMeta& coin2 = *std::find_if(stages.begin(), stages.end(), [](const StageMeta& s) { return s.title == "Coin Heaven"; });
+    CHECK(coin2.likes == coin.likes + 1 && coin2.downloads == coin.downloads + 1, "Like and download counts are saved");
+
+    // --- a fake game data folder: two packs + a single stage, from the mock's levels ---
+    fs::create_directories(data / "Resources" / "Map" / "PackA");
+    fs::create_directories(data / "Resources" / "Map" / "PackB");
+    fs::copy_file(mock / "Goomba Gardens.sfmb_map", data / "Resources" / "Map" / "PackA" / "1-1 Gardens.sfmb_map");
+    fs::copy_file(mock / "Koopa Keep.sfmb_map", data / "Resources" / "Map" / "PackA" / "1-2 Keep.sfmb_map");
+    fs::copy_file(mock / "Brick Bridge Dash.sfmb_map", data / "Resources" / "Map" / "PackB" / "Bridge.sfmb_map");
+    fs::copy_file(mock / "Snowy Steps.sfmb_map", data / "Resources" / "Map" / "Lonely.sfmb_map");
+    std::vector<LevelInfo> game = scanGameLevels({data.string()});
+    CHECK(game.size() == 4, "Game levels: every file under Resources/Map");
+    CHECK(distinctGroups(game).size() == 3, "Grouped by pack (2 packs + single stages)");
+    CHECK(game[0].group == "Fake Data / PackA", "Group label = data folder / pack");
+    CHECK(std::any_of(game.begin(), game.end(), [](const LevelInfo& l) { return l.group == "Fake Data / Single stages"; }),
+          "Files straight in Map/ are single stages");
+    for (LevelInfo& lv : game) loadMeta(lv);
+    CHECK(game[0].creator == "RevivalTeam" && game[0].style == "SMB" && game[0].pagesW == 8, "loadMeta reads creator, style, size");
+    {
+        LevelFilter f;
+        f.style = "SMB3";
+        CHECK(filterLevels(game, f).size() == 2, "Filter by style");
+        f = {};
+        f.creator = "frosty";
+        CHECK(filterLevels(game, f).size() == 1, "Filter by creator");
+        f = {};
+        f.title = "KEEP";
+        CHECK(filterLevels(game, f).size() == 1, "Search by name, any case");
+        f = {};
+        f.group = "Fake Data / PackA";
+        CHECK(filterLevels(game, f).size() == 2, "Filter by pack");
+        std::vector<size_t> idx = filterLevels(game, {});
+        sortLevels(game, idx, {false, true});
+        CHECK(game[idx[0]].name == "Lonely", "Name- sorts Z..A");
+    }
+
+    // --- my levels: edit a copy, rename, duplicate, delete ---
+    const std::string src = game[0].path;
+    const std::string srcBytes = readAll(src);
+    const auto srcTime = fs::last_write_time(src);
+    FileResult c1 = copyToMyLevels(src, my.string());
+    CHECK(c1.ok && fs::path(c1.path).parent_path() == my && fs::path(c1.path).extension() == ".sfmb_map", "Edit a copy writes into MyLevels");
+    CHECK(readAll(src) == srcBytes && fs::last_write_time(src) == srcTime, "Edit a copy never touches the original");
+    FileResult c2 = copyToMyLevels(src, my.string());
+    CHECK(c2.ok && fs::path(c2.path).filename() == "1-1 Gardens (2).sfmb_map", "A second copy gets a free name");
+    {
+        LevelInfo a = levelInfoFor(c1.path, LevelSource::Mine, "");
+        LevelInfo b = levelInfoFor(src, LevelSource::Game, "");
+        loadMeta(a);
+        loadMeta(b);
+        CHECK(a.creator == b.creator && a.pagesW == b.pagesW && a.style == b.style, "The copy loads the same level");
+    }
+    std::vector<LevelInfo> mine = scanMyLevels(my.string());
+    CHECK(mine.size() == 3, "My levels: 2 own + 1 downloaded");
+    CHECK(mine.back().source == LevelSource::Downloaded && mine.back().group == "Downloaded", "Downloaded levels listed after own ones");
+    CHECK(std::none_of(mine.begin(), mine.end(), [](const LevelInfo& l) { return l.name == "index"; }), "Dot folders are skipped");
+
+    FileResult rn = renameLevel(c1.path, "My: Best*Level?");
+    CHECK(rn.ok && fs::path(rn.path).filename() == "My BestLevel.sfmb_map" && !fs::exists(c1.path), "Rename drops forbidden characters");
+    CHECK(!renameLevel(rn.path, "1-1 Gardens (2)").ok, "Rename onto an existing level is refused");
+    CHECK(!renameLevel(rn.path, "  ").ok, "Empty name is refused");
+    FileResult dup = duplicateLevel(rn.path);
+    CHECK(dup.ok && fs::path(dup.path).filename() == "My BestLevel (copy).sfmb_map", "Duplicate makes '<name> (copy)'");
+    CHECK(readAll(dup.path) == readAll(rn.path), "Duplicate is byte-identical");
+    FileResult del = deleteLevel(dup.path, (my / ".trash").string());
+    CHECK(del.ok && !fs::exists(dup.path) && fs::exists(del.path), "Delete moves the file to MyLevels/.trash");
+    CHECK(scanMyLevels(my.string()).size() == 3, "Deleted level is gone from the list");
+    CHECK(sanitizeLevelName(" ..a<b>c.. ") == "abc", "sanitizeLevelName trims dots and spaces");
+    CHECK(formatBytes(2048) == "2.0 KB" && formatDate(0) == "-" && formatDate(86400) == "1970-01-02", "Formatting");
+
+    // --- meta cache ---
+    {
+        LevelMetaCache cache;
+        cache.load((my / ".thumbs" / "meta.json").string());
+        cache.store(game[1]);
+        CHECK(cache.save(), "Meta cache saves");
+        LevelMetaCache again;
+        again.load((my / ".thumbs" / "meta.json").string());
+        LevelInfo fresh = levelInfoFor(game[1].path, LevelSource::Game, "");
+        CHECK(again.fill(fresh) && fresh.creator == game[1].creator && fresh.style == game[1].style, "Meta cache round trip");
+        fresh.bytes += 1;
+        fresh.metaLoaded = false;
+        CHECK(!again.fill(fresh), "A changed file is not taken from the cache");
+    }
+
+    // --- thumbnails (no renderer) ---
+    {
+        const uint32_t px[4] = {0xFF000000, 0xFF0000FF, 0xFF0000FF, 0xFF000000};
+        uint32_t out = 0;
+        LevelThumbnails::downscale(px, 2, 2, &out, 1, 1);
+        CHECK(out == 0xFF00007F, "Thumbnail downscale averages");
+        LevelInfo a = game[0], b = game[0];
+        b.mtime += 1;
+        CHECK(LevelThumbnails::key(a) != LevelThumbnails::key(b) && LevelThumbnails::key(a).size() == 16, "Thumbnail key changes with the file");
+    }
+
+    // --- the hub ---
+    {
+        LevelsHub hub(my.string(), {data.string()}, std::make_unique<MockStageService>(mock.string()));
+        hub.open();
+        CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.shownCount() == 3, "Hub opens on MY LEVELS with the files");
+        CHECK(hub.focusRow() == 0 && hub.update(press(&UiInput::confirm)) == LevelsHub::Action::NewLevel, "Row 0 is New level");
+        CHECK(hub.newLevelName() == "New level 1", "New level name");
+        hub.update(press(&UiInput::down));
+        CHECK(hub.focusedLevel() != nullptr, "Down reaches a level");
+        hub.update(press(&UiInput::confirm));
+        CHECK(hub.popupOpen(), "Confirm opens the actions");
+        CHECK(hub.update(press(&UiInput::confirm)) == LevelsHub::Action::Play && fs::exists(hub.chosenPath()), "Play gives the file");
+        // Rename through the pop-up
+        hub.update(press(&UiInput::confirm));
+        hub.runAction("Rename");
+        CHECK(hub.wantsText(), "Rename opens the name pop-up");
+        for (int i = 0; i < 40; ++i) {  // clear the field with Del on the on-screen keyboard
+            SDL_Event e{};
+            e.type = SDL_KEYDOWN;
+            e.key.keysym.sym = SDLK_BACKSPACE;
+            hub.handleEvent(e);
+        }
+        hub.typeText("Renamed One");
+        hub.submitText();
+        CHECK(!hub.popupOpen() && fs::exists(my / "Renamed One.sfmb_map"), "Rename via the hub");
+        CHECK(hub.focusedLevel() && hub.focusedLevel()->name == "Renamed One", "Focus follows the renamed level");
+        hub.update(press(&UiInput::confirm));
+        hub.runAction("Duplicate");
+        CHECK(fs::exists(my / "Renamed One (copy).sfmb_map") && hub.shownCount() == 4, "Duplicate via the hub");
+        hub.update(press(&UiInput::confirm));
+        hub.runAction("Delete");
+        CHECK(hub.popupOpen(), "Delete asks first");
+        hub.update(press(&UiInput::confirm));  // default answer: No
+        CHECK(fs::exists(my / "Renamed One (copy).sfmb_map"), "The default answer keeps the file");
+        hub.update(press(&UiInput::confirm));
+        hub.runAction("Delete");
+        hub.runAction("Yes, delete it");
+        CHECK(!fs::exists(my / "Renamed One (copy).sfmb_map") && hub.shownCount() == 3, "Delete via the hub");
+        // Search
+        hub.filter().title = "renamed";
+        hub.applyFilter();
+        CHECK(hub.shownCount() == 1, "Search on MY LEVELS");
+        hub.filter() = {};
+        hub.applyFilter();
+
+        // GAME LEVELS: edit a copy
+        hub.setTab(LevelsHub::Tab::Game);
+        CHECK(hub.totalCount() == 4 && hub.shownCount() == 4, "GAME LEVELS lists the data folder");
+        hub.loadMetaNow();
+        hub.filter().style = "SMB3";
+        hub.applyFilter();
+        CHECK(hub.shownCount() == 2, "Style filter on GAME LEVELS");
+        hub.filter() = {};
+        hub.applyFilter();
+        hub.setFocusRow(0);
+        hub.update(press(&UiInput::confirm));
+        const std::string orig = hub.focusedLevel()->path;
+        CHECK(hub.runAction("Edit a copy") == LevelsHub::Action::Edit, "Edit a copy returns Edit");
+        CHECK(fs::path(hub.chosenPath()).parent_path() == my && hub.chosenPath() != orig, "The editor gets the copy in MyLevels");
+        CHECK(fs::exists(orig), "The game level stays");
+
+        // ONLINE
+        hub.setTab(LevelsHub::Tab::Online);
+        CHECK(hub.totalCount() == 8, "ONLINE lists the service's stages");
+        hub.filter().creator = "PipeFan";
+        hub.applyFilter();
+        CHECK(hub.shownCount() == 2, "Search by creator online");
+        hub.filter() = {};
+        hub.applyFilter();
+        hub.setFocusRow(0);
+        const std::string title = hub.focusedStage()->title;
+        hub.update(press(&UiInput::confirm));
+        CHECK(hub.popupOpen(), "Confirm opens the stage detail");
+        const LevelsHub::Action a = hub.runAction("Download & Play stage");
+        CHECK(a == LevelsHub::Action::Play && fs::exists(hub.chosenPath()) &&
+                  fs::path(hub.chosenPath()).parent_path() == my / "Downloaded",
+              "Download & Play stage downloads into MyLevels/Downloaded");
+        const auto when = fs::last_write_time(hub.chosenPath());
+        hub.update(press(&UiInput::confirm));
+        CHECK(hub.runAction("Play stage") == LevelsHub::Action::Play && fs::last_write_time(hub.chosenPath()) == when,
+              "Played again from disk, not downloaded again");
+        hub.update(press(&UiInput::confirm));
+        hub.runAction("Search stages made by '" + hub.focusedStage()->creator + "'");
+        CHECK(!hub.filter().creator.empty() && hub.shownCount() >= 1, "Search stages made by the creator");
+        hub.setTab(LevelsHub::Tab::Mine);
+        hub.resume();
+        CHECK(std::any_of(hub.myLevels().begin(), hub.myLevels().end(),
+                          [&](const LevelInfo& l) { return l.source == LevelSource::Downloaded && l.name.rfind(title, 0) == 0; }),
+              "The download shows in MY LEVELS");
+        // Bar: down past the last row reaches the icon bar; Back leaves
+        for (int i = 0; i < 20; ++i) hub.update(press(&UiInput::down));
+        CHECK(hub.update(press(&UiInput::cancel)) == LevelsHub::Action::Back, "Back leaves the hub");
+    }
+
+    // --- real data: speed with 600+ levels ---
+    std::vector<std::string> dirs(argv + 1, argv + argc);
+    if (!dirs.empty()) {
+        const auto t0 = std::chrono::steady_clock::now();
+        std::vector<LevelInfo> all = scanGameLevels(dirs);
+        const auto t1 = std::chrono::steady_clock::now();
+        size_t broken = 0;
+        for (LevelInfo& lv : all) broken += loadMeta(lv) ? 0 : 1;
+        const auto t2 = std::chrono::steady_clock::now();
+        LevelFilter f;
+        f.title = "castle";
+        const size_t hits = filterLevels(all, f).size();
+        const auto t3 = std::chrono::steady_clock::now();
+        auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        std::printf("info: %zu levels in %zu packs: scan %.0f ms, metadata %.0f ms (%zu unreadable), search %.2f ms (%zu hits)\n",
+                    all.size(), distinctGroups(all).size(), ms(t0, t1), ms(t1, t2), broken, ms(t2, t3), hits);
+        CHECK(ms(t0, t1) < 2000, "Scanning every data folder takes under 2 s");
+        CHECK(ms(t2, t3) < 5, "Searching every level takes under 5 ms");
+    }
+
+    fs::remove_all(root);
+    std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
+    return failures ? 1 : 0;
+}

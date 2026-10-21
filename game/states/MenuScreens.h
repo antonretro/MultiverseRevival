@@ -52,7 +52,8 @@ protected:
 // Menu labels are Demo 2.1's title strings: "PRESS ANY KEY TO START", "NEW GAME",
 // "CONTINUE (%s)", "STAGE SELECT", "Stage Pack", "Challenge", "OPTIONS", "See credits",
 // "Close game". "Editor" is ours. CONTINUE (profiles), Stage Pack and Challenge are stubs
-// (disabled, and not shown) until saves exist.
+// (disabled, and not shown) until saves exist. The STAGE SELECT row is labelled "LEVELS" and
+// opens the LEVELS hub (ours, game/states/LevelsHub.h).
 // Ours (not traced, kept small and in the game's pixel style): the logo drop-in with one bounce,
 // the 1 px idle bob and the shine sweep; the PRESS ANY KEY pulse and its flash; the menu sliding
 // up on a Navy panel; the sliding focus bar with the Mario-head cursor (Hud frame 25); the hint

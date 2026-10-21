@@ -1,0 +1,202 @@
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+#include "engine/assets/Sprite.h"
+#include "engine/ui/UiKit.h"
+#include "game/levels/LevelLibrary.h"
+#include "game/levels/StageService.h"
+#include "game/states/MenuScreens.h"
+
+union SDL_Event;
+struct SDL_Renderer;
+
+namespace mvr {
+
+class LevelThumbnails;
+class TextureCache;
+
+// LEVELS: the place for the player's own levels, the game's levels and online levels (title menu "LEVELS").
+// Three tabs: MY LEVELS (MyLevels next to the exe + MyLevels/Downloaded), GAME LEVELS (every data folder, grouped by
+// pack) and ONLINE (IStageService; for now MockStageService over MyLevels/.online_mock).
+//
+// Look, after the original's stage-list screens (research in docs/levels_hub.md):
+//   Demo 2.1 GameStateWorldStageDemo (FUN_005f4060): title at (8, 4), one scrolling list at (8, 16), W-16 wide,
+//   192 tall, list colour 0x90000000, a bar of 24x24 UIElement icon buttons at y = H-28 (Back to Title at x 8,
+//   "Pick random stage" at 36, "Reset search options" at W-60, "Search stage" at W-32). Confirmed.
+//   Rows follow 2019 UIWorldStageButton: 32 tall, focus box 0x40FFFFFF, title, "by <creator>", grey second line.
+//   Confirmed sizes and colours. The original rows show a 16x16 creator avatar; ours show a picture of the level
+//   (52x30, LevelThumbnails) — ours, the original has no level pictures in its lists.
+//   Strings in quotes are the original's ("Search stage", "Configure stage filters", "Sort by %ls", "No results",
+//   "Download & Play stage", "Play stage", "Like this stage", "Rate this stage", "Back to stage list",
+//   "Search stages made by '%ls'", "Stage Title: ", "Stage Creator: "); the tabs, the action menus for files and the
+//   on-screen keyboard are ours. BGM "StageList" (GameStateWorldStage, confirmed).
+// Controls: up/down move, left/right page, confirm opens the row's actions, back leaves. Tabs: LB/RB, Q/E or Tab,
+// or click. X / Ctrl+F / '/' search, Y / F3 filters, F2 rename, Del delete. Mouse: click a row, wheel scrolls.
+class LevelsHub : public MenuScreenBase {
+public:
+    enum class Tab { Mine, Game, Online };
+    static constexpr int kTabCount = 3;
+    enum class Action { None, Back, Play, Edit, NewLevel };
+
+    static constexpr int kW = 416, kH = 240;
+    static constexpr int kListX = 8, kListY = 16, kListW = kW - 16, kListH = 192;  // confirmed (Demo 2.1)
+    static constexpr int kRowH = 32;                       // confirmed (2019 UIWorldStageButton)
+    static constexpr int kRows = kListH / kRowH;           // 6
+    static constexpr int kBarY = kH - 28;                  // confirmed (Demo 2.1 icon bar)
+    static constexpr unsigned kListColour = 0x90000000;    // confirmed (Demo 2.1)
+    static constexpr unsigned kFocusColour = 0x40FFFFFF;   // confirmed (2019 row focus)
+    static constexpr const char* kBgm = "StageList";       // confirmed
+    static constexpr int kThumbW = 52, kThumbH = 30;       // ours: LevelThumbnails at half size
+
+    // myDir = MyLevels next to the exe. `service` may be null (ONLINE then says so).
+    LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::unique_ptr<IStageService> service);
+    ~LevelsHub();
+    LevelsHub(const LevelsHub&) = delete;
+    LevelsHub& operator=(const LevelsHub&) = delete;
+
+    // Optional art: the StageWorld sheet (2019 / v7.8: frame 0 = background gradient) from the first folder that has
+    // it. Without it the hub draws on a plain dim.
+    void loadArt(SDL_Renderer* r, const std::vector<std::string>& spriteDirs);
+    void setThumbnails(LevelThumbnails* t) { thumbs_ = t; }
+
+    // Opens on the last tab; rescans MyLevels. Game levels are scanned once (first open).
+    void open();
+    // Back from playing / editing: rescans MyLevels, keeps tab, filters and focus.
+    void resume();
+
+    Action update(const UiInput& in);
+    // Mouse (UI units), wheel, text and hot keys. Returns true when the event was used (the caller then does not turn
+    // it into UiInput). While wantsText(), every key goes here.
+    bool handleEvent(const SDL_Event& e);
+    // Pad buttons the hub uses itself (LB/RB tabs, X search, Y filters). True when used.
+    bool padButton(int button);
+    bool wantsText() const;
+    // Background over the whole UI canvas (w x h UI units), drawn before the menu area.
+    void drawBackground(SDL_Renderer* r, const UiSkin& skin, int w, int h) const;
+    void draw(SDL_Renderer* r, const UiSkin& skin);
+
+    // After Action::Play / Edit: the level file.
+    const std::string& chosenPath() const { return chosen_; }
+    // Name for Action::NewLevel ("New level 3").
+    std::string newLevelName() const;
+
+    // State, for tests and the caller.
+    Tab tab() const { return tab_; }
+    void setTab(Tab t);
+    LevelFilter& filter() { return filter_[static_cast<int>(tab_)]; }
+    void applyFilter();                 // after changing filter() directly
+    size_t shownCount() const;          // rows that pass the filter (without the "New level" row)
+    size_t totalCount() const;
+    const LevelInfo* focusedLevel() const;   // MY / GAME tabs
+    const StageMeta* focusedStage() const;   // ONLINE tab
+    int focusRow() const { return focus_; }
+    void setFocusRow(int row);
+    const std::vector<LevelInfo>& myLevels() const { return mine_; }
+    const std::vector<LevelInfo>& gameLevels() const { return game_; }
+    const std::vector<StageMeta>& onlineStages() const { return online_; }
+    const std::string& toast() const { return toast_; }
+    // Loads metadata for up to `maxCount` levels of the current tab now (tests; update() does it in time slices).
+    void loadMetaNow(size_t maxCount = SIZE_MAX);
+    bool popupOpen() const { return popup_ != Popup::None; }
+    // Runs one row action by label as if picked from its menu ("Rename" opens the name pop-up; tests type into it
+    // with typeText and confirm with submitText).
+    Action runAction(const std::string& label);
+    void typeText(const std::string& text);
+    Action submitText();
+
+private:
+    enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate };
+    enum class Zone { List, Bar };
+    enum class TextPurpose { Search, Rename };
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarCount };
+
+    std::vector<LevelInfo>& list();
+    const std::vector<LevelInfo>& list() const;
+    int rowCount() const;          // shown + the "New level" row on MY LEVELS
+    bool newRow(int row) const { return tab_ == Tab::Mine && row == 0; }
+    int indexOfRow(int row) const;  // into shown_, -1 for the New level row / none
+    void rescanMine();
+    void ensureGame();
+    void ensureOnline(bool force = false);
+    void tickMeta();
+    void clampView();
+    void moveFocus(int delta);
+    Action openRow(int row);
+    Action activateBar(int item);
+    Action pickRandom();
+    Action playStage(const StageMeta& s);
+    void openActions();
+    void openSearch();
+    void openRename();
+    void openFilter();
+    void openDetail();
+    void closePopup();
+    void showToast(std::string t);
+    Action updatePopup(const UiInput& in);
+    Action filterChange(int row, int dir);
+    std::vector<std::string> filterRows() const;
+    void reselect(const std::string& path);  // focus the row showing this file
+    UiRect rowRect(int visibleRow) const;
+    UiRect barRect(int item) const;
+    UiRect tabRect(int t) const;
+    void drawRow(SDL_Renderer* r, const UiSkin& skin, int row, UiRect rc, bool focused);
+    void drawThumb(SDL_Renderer* r, const UiSkin& skin, const LevelInfo* lv, UiRect rc);
+    void drawPopup(SDL_Renderer* r, const UiSkin& skin);
+    void drawKeyboard(SDL_Renderer* r, const UiSkin& skin, UiRect area) const;
+    std::string summary() const;
+    // On-screen keyboard (ours, for pads; keyboard users just type).
+    void keyPressed(int key);
+    UiRect keyRect(int key, UiRect area) const;
+    int keyCount() const;
+    std::string keyLabel(int key) const;
+
+    std::string myDir_;
+    std::vector<std::string> dataDirs_;
+    std::unique_ptr<IStageService> service_;
+    LevelThumbnails* thumbs_ = nullptr;
+    LevelMetaCache meta_;
+
+    std::vector<LevelInfo> mine_, game_;
+    std::vector<StageMeta> online_;
+    std::vector<LevelInfo> onlinePreview_;  // per online_ entry: its preview file as a LevelInfo (for pictures)
+    bool gameScanned_ = false, onlineFetched_ = false;
+    std::string onlineError_;
+
+    Tab tab_ = Tab::Mine;
+    LevelFilter filter_[kTabCount];
+    LevelSort localSort_[2] = {{true, true}, {false, false}};  // MY: Saved time-, GAME: Name+ (list order)
+    StageSort onlineSort_;
+    std::vector<size_t> shown_;
+    int focusOf_[kTabCount] = {0, 0, 0}, firstOf_[kTabCount] = {0, 0, 0};
+    int focus_ = 0, first_ = 0;
+    Zone zone_ = Zone::List;
+    int barFocus_ = kBarSearch;
+    int metaFrames_ = 0;
+    bool metaDirty_ = false;
+
+    Popup popup_ = Popup::None;
+    UiMenu popMenu_;          // the open pop-up's buttons (actions, yes / no, detail, filter rows)
+    std::string popTitle_;
+    Action pending_ = Action::None;  // from a click; update() returns it
+    TextPurpose textPurpose_ = TextPurpose::Search;
+    std::vector<std::pair<std::string, std::string>> fields_;  // label, value
+    int field_ = 0;
+    int key_ = 0;            // focused on-screen key
+    bool upper_ = true;
+    int lastMouseX_ = INT32_MIN, lastMouseY_ = INT32_MIN;  // last pointer position (menu area units)
+    bool swallowText_ = false;  // drop the text event of the key that opened the search
+    int rateStars_ = 3;
+    std::string actionPath_;  // the file the open pop-up acts on
+    std::string chosen_;
+    std::string toast_;
+    int toastFrames_ = 0;
+    int frame_ = 0;
+
+    // Art
+    std::unique_ptr<TextureCache> art_;
+    SpriteSheet stageWorld_;
+};
+
+}  // namespace mvr
