@@ -10,7 +10,7 @@ namespace mvr {
 // World view size ("View" in Options, saved as "AspectRatio"; v7.8 has an AspectRatio option, its values are not
 // traced, these are ours):
 //   Original  416x240, the original's screen (faithful default); letterboxed to keep a whole-number scale.
-//   Fill      240 tall, as wide as the window's aspect at that scale (no side bars), up to kMaxViewW.
+//   Fill      fills the window at the Original scale: wider and a few rows taller (240..360), no bars.
 //   Large     more of the level: 270..360 tall at a whole-number scale (e.g. 624x360 in a 1248x720 window).
 // Editor zoom (zoomPct 100/75/50/25) draws a bigger world target (view / zoom) down into the same screen rectangle.
 //
@@ -63,7 +63,10 @@ struct ScreenLayout {
         if (viewMode == ViewFill) {
             worldScale = fitOriginal();
             if (worldScale < 1) worldScale = 1;
-            viewH = kWorldH;
+            // Fill both ways: a few extra rows instead of bars above and below (ours).
+            viewH = outH / worldScale;
+            if (viewH < kWorldH) viewH = kWorldH;
+            if (viewH > kLargeMaxH) viewH = kLargeMaxH;
             viewW = clampW(outW / worldScale);
         } else if (viewMode == ViewLarge) {
             // The scale that makes the view about kLargeMaxH tall; one less while that leaves it under kLargeMinH.

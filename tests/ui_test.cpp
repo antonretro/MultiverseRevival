@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
         CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 4, "Original view: 416x240 at 4x in 1080p");
         s.viewMode = ScreenLayout::ViewFill;
         s.update(1920, 1080);
-        CHECK(s.worldW == 480 && s.worldH == 240 && s.worldX == 0, "Fill view: 480x240 at 4x, no side bars in 1080p");
+        CHECK(s.worldW == 480 && s.worldH == 270 && s.worldX == 0 && s.worldY == 0, "Fill view: 480x270 at 4x, no bars at all in 1080p");
         s.update(1248, 720);
         CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 3, "Fill in a 16:10-ish 3x window keeps 416 wide");
         s.viewMode = ScreenLayout::ViewLarge;
