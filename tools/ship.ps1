@@ -1,0 +1,39 @@
+# Build, run every test, refresh both play copies and the backup bundle - one command, short output.
+# Usage (project root):  powershell -ExecutionPolicy Bypass -File tools\ship.ps1 [-NoCopy] [-NoBackup]
+# Prints one line per step; on failure prints only the failing lines and exits 1. Does NOT commit.
+param([switch]$NoCopy, [switch]$NoBackup)
+$ErrorActionPreference = 'Continue'
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+$git = 'C:\Program Files\Git\cmd\git.exe'
+$demo = "$env:USERPROFILE\Downloads\SFMB-DEMO2.1"
+$v78 = "$root\recovery\data\v7.8"
+$v522 = "$root\recovery\data\v5.22"
+
+Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
+$out = & "$env:SystemRoot\System32\cmd.exe" /c "$root\build.bat" 2>&1
+$errs = $out | Select-String -Pattern 'error:|undefined reference|FAILED' | Select-Object -First 8
+if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) }; exit 1 }
+"build ok"
+
+$fail = 0
+foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
+    $args2 = @()
+    if ($exe.Name -match 'editor|level_writer|levels') { $args2 = @($demo, $v522) }
+    $res = & $exe.FullName @args2 2>&1
+    if ($LASTEXITCODE -ne 0) { $fail++; "FAIL $($exe.BaseName)"; $res | Select-String 'FAIL' | Select-Object -First 4 | ForEach-Object { "  $($_.Line)" } }
+}
+if ($fail) { "$fail test exe(s) failed"; exit 1 }
+"tests ok"
+
+if (-not $NoCopy) {
+    foreach ($d in "$root\dist\Multiverse Revival", "$env:USERPROFILE\Downloads\Multiverse Revival") {
+        if (Test-Path $d) { Copy-Item "$root\build\MultiverseRevival.exe" $d -Force }
+    }
+    "play copies updated"
+}
+if (-not $NoBackup) {
+    & $git bundle create "D:\02 Game Development\Backups\MultiverseRevival.bundle" --all 2>&1 | Out-Null
+    "backup ok"
+}
+exit 0
