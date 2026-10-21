@@ -51,7 +51,7 @@ window.MVR = {
       { name: "34 game styles load (tiles, sprites, colours)", status: "done", size: 2 },
       { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
-      { name: "Every theme of every style drawn (sweep of 1129 style x theme pairs, gallery page, HD @2x)", status: "done", size: 2 },
+      { name: "Every theme of every style drawn (23 styles, 491 themes, newest data first, gallery, HD @2x)", status: "done", size: 2 },
       { name: "Enemies: 8 of ~60 working", status: "partial", size: 5 },
       { name: "Power-ups: 5 of ~40 working (suits, shells, flowers to do)", status: "partial", size: 4 },
       { name: "Gizmos: lifts, doors, vines, springs, conveyors, hazards, on/off", status: "todo", size: 5 },
@@ -155,6 +155,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "One style list, newest art",
+      text: "Styles now come from the newest data: Demo 2.1 first, then v7.8, then 2019, so 191 themes draw from newer files (NSMBU, NSMBWii, SMA4, SMEW and more). The six old 2019 v3 copies are gone from the lists, and the E add-ons are merged into their base style the way the Demo moves old levels (SMB1E Overworld becomes SMB Forest, confirmed); SMW gains SMWE's 12 own themes, marked (E) where a name clashes. Old levels still open and save with their original style. 23 styles, 491 themes, all drawn, playable and pickable in the editor." },
     { date: "2026-10-20", title: "A home for levels",
       text: "The title menu's LEVELS opens three tabs in the style of the original's stage lists: MY LEVELS (your own levels with New, Play, Edit, Rename, Duplicate and Delete), GAME LEVELS (all 631 levels grouped by pack, with Edit a copy) and ONLINE (browse, search, sort by the original's ten options, like, rate, download once and play forever). Every row shows a picture of the level, made when it first scrolls into view. Online runs on a few made-up sample stages until the revival server is up. Works with keys, mouse and pad (with an on-screen keyboard)." },
     { date: "2026-10-20", title: "Every theme draws",
