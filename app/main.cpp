@@ -327,6 +327,13 @@ int main(int argc, char** argv) {
         fx.start(kind, frames);
         afterFx = std::move(then);
     };
+    // Fade out, switch, fade in (ours: screen changes the original has no traced effect for, e.g. the editor).
+    auto fadeThrough = [&](std::function<void()> then) {
+        transition(Fx::FadeOut, 20, [&, then] {
+            then();
+            if (!fx.active()) fx.start(Fx::FadeIn, 20);  // unless the new screen started its own (stage intro)
+        });
+    };
 
     // Attract stage behind the title. The original loads a stage named "Title" (GameStateTitle Init); none ships
     // in Demo 2.1, v5.22 or v7.8, so the title shows the first level and scrolls the camera slowly to the right,
@@ -737,7 +744,9 @@ int main(int argc, char** argv) {
                             break;
                         case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
                         case mvr::TitleScreen::Action::Credits: credits.open(); screen = Screen::Credits; break;
-                        case mvr::TitleScreen::Action::Editor: endRun(); fromHub = false; editor->open(); screen = Screen::Editor; break;
+                        case mvr::TitleScreen::Action::Editor:
+                            fadeThrough([&] { endRun(); fromHub = false; editor->open(); screen = Screen::Editor; });
+                            break;
                         case mvr::TitleScreen::Action::Quit: quit = true; break;
                         default: break;
                     }
@@ -802,16 +811,20 @@ int main(int argc, char** argv) {
                             startFromTitle(viewer.addLevelFile(levelsHub->chosenPath()));
                             break;
                         case mvr::LevelsHub::Action::Edit:
-                            fromHub = true;
-                            viewer.openLevel(viewer.addLevelFile(levelsHub->chosenPath()));
-                            editor->open();
-                            screen = Screen::Editor;
+                            fadeThrough([&] {
+                                fromHub = true;
+                                viewer.openLevel(viewer.addLevelFile(levelsHub->chosenPath()));
+                                editor->open();
+                                screen = Screen::Editor;
+                            });
                             break;
                         case mvr::LevelsHub::Action::NewLevel:
-                            fromHub = true;
-                            viewer.newLevel(levelsHub->newLevelName());
-                            editor->open();
-                            screen = Screen::Editor;
+                            fadeThrough([&] {
+                                fromHub = true;
+                                viewer.newLevel(levelsHub->newLevelName());
+                                editor->open();
+                                screen = Screen::Editor;
+                            });
                             break;
                         default: break;
                     }
@@ -931,18 +944,22 @@ int main(int argc, char** argv) {
                     tickEditorPad();
                     if (const auto act = editor->tick(); act == mvr::Editor::Action::PlayInGame) {
                         // Editor "In game": the saved level in the normal game flow (stage intro, HUD, lives).
-                        viewer.newGame();
-                        startLevel(editor->playLevelIndex());
+                        const size_t idx = editor->playLevelIndex();
+                        transition(Fx::CircleClose, 30, [&, idx] { viewer.newGame(); startLevel(idx); });
                     } else if (act == mvr::Editor::Action::Exit && fromHub) {  // back to LEVELS, attract stage behind it
-                        openAttract();
-                        levelsHub->resume();
-                        screen = Screen::Levels;
+                        fadeThrough([&] {
+                            openAttract();
+                            levelsHub->resume();
+                            screen = Screen::Levels;
+                        });
                     } else if (act == mvr::Editor::Action::Exit) {
-                        viewer.setPlaying(false);
-                        attractX = viewer.cameraX();  // the attract scroll carries on from where the editor was
-                        viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
-                        title->showMenu();
-                        screen = Screen::Title;
+                        fadeThrough([&] {
+                            viewer.setPlaying(false);
+                            attractX = viewer.cameraX();  // the attract scroll carries on from where the editor was
+                            viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
+                            title->showMenu();
+                            screen = Screen::Title;
+                        });
                     }
                     break;
                 case Screen::Pause:
@@ -966,7 +983,9 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Confirm:
                     switch (confirm.update(in)) {
-                        case mvr::ConfirmDialog::Action::Yes: startLevel(viewer.currentLevel()); break;
+                        case mvr::ConfirmDialog::Action::Yes:
+                            transition(Fx::FadeOut, 20, [&] { startLevel(viewer.currentLevel()); });  // stage intro fades in
+                            break;
                         case mvr::ConfirmDialog::Action::No: pause.resume(); screen = Screen::Pause; break;
                         default: break;
                     }

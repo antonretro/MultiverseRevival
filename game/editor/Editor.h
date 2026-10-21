@@ -13,6 +13,7 @@
 #include "game/editor/Palette.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/MenuScreens.h"
+#include "game/ui/SceneTransition.h"
 
 union SDL_Event;
 struct SDL_Renderer;
@@ -70,6 +71,8 @@ public:
     // UI pass (Window::beginUi, UI units): ribbon, status bar, property panel, pop-ups. Mouse events must already be
     // in UI units (Window::toUi).
     void renderUi();
+    // A play-test transition is running (enter: circle open; goal / death / Esc: fade out, then back, fade in).
+    bool transitioning() const { return fx_.active(); }
 
     bool playtesting() const { return mode_ == Mode::Playtest; }
     // Game pad (app/main.cpp drives it with synthetic keys and mouse events): true on the canvas with no pop-up,
@@ -136,7 +139,11 @@ private:
     void save(bool askName, std::function<void()> then = nullptr);
     bool saveTo(const std::string& name);
     void newLevel();
-    void togglePlaytest(bool fromStart = false);
+    void togglePlaytest(bool fromStart = false);  // immediate (starting opens with a circle)
+    // Ends the test behind a fade (ours; MapEditor.exe isn't decompiled): Esc / F5 quick, goal 30 frames after the
+    // clear walk, death 20 frames like GameStateDie. Back in the editor at the camera spot, level as edited.
+    void endPlaytest(int frames);
+    void drawUi();
     void toast(std::string text);
     void command(const std::string& id);
     void switchStage(int stage);
@@ -356,6 +363,8 @@ private:
     bool dirty_ = false;
     uint64_t lastAutoSave_ = 0;
 
+    SceneTransition fx_;
+    std::function<void()> afterFx_;  // runs once a fade out has covered the screen
     bool exit_ = false, playInGame_ = false;
     size_t playIndex_ = 0;
     std::string toast_;

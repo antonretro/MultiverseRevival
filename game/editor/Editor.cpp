@@ -279,6 +279,7 @@ void Editor::playInGame() {
 void Editor::togglePlaytest(bool fromStart) {
     if (mode_ == Mode::Playtest) {
         if (viewer_.stage() != editStage_) viewer_.switchStage(editStage_);  // a pipe took the test to another stage
+        viewer_.setStopAtGoal(false);
         viewer_.stopPlaytest();
         mode_ = Mode::Edit;
         screenLayout().setZoom(zoom_);
@@ -300,8 +301,19 @@ void Editor::togglePlaytest(bool fromStart) {
     editStage_ = viewer_.stage();
     trail_.clear();
     trailStage_ = editStage_;
+    viewer_.setStopAtGoal(true);  // the clear sequence reports Event::Cleared: the test ends there
     viewer_.startPlaytest(x, y);
     mode_ = Mode::Playtest;
+    fx_.start(SceneTransition::Kind::CircleOpen, 30);  // like a stage start (Title -> StageIntro uses the circle)
+}
+
+void Editor::endPlaytest(int frames) {
+    if (mode_ != Mode::Playtest || fx_.blocksInput()) return;
+    fx_.start(SceneTransition::Kind::FadeOut, frames);
+    afterFx_ = [this, frames] {
+        if (mode_ == Mode::Playtest) togglePlaytest();
+        fx_.start(SceneTransition::Kind::FadeIn, frames);
+    };
 }
 
 void Editor::switchStage(int stage) {
@@ -1262,13 +1274,14 @@ void Editor::handleEvent(const SDL_Event& event) {
         if (e.type == SDL_MOUSEMOTION) { e.motion.x -= s.menuX; e.motion.y -= s.menuY; }
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
     }
+    if (fx_.blocksInput() && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) return;  // covered by a fade
     const SDL_Keycode key = e.type == SDL_KEYDOWN ? e.key.keysym.sym : 0;
     const bool ctrl = (SDL_GetModState() & KMOD_CTRL) != 0, shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
 
     switch (mode_) {
         case Mode::Playtest:
             if (e.type == SDL_KEYDOWN && !e.key.repeat && (key == SDLK_F5 || key == SDLK_ESCAPE)) {
-                togglePlaytest();
+                endPlaytest(15);
                 return;
             }
             viewer_.handleEvent(e);
@@ -1697,6 +1710,13 @@ void Editor::handleEditEvent(const SDL_Event& e) {
 
 Editor::Action Editor::tick() {
     ++ticks_;
+    if (fx_.blocksInput() && fx_.finished()) {  // covered: switch, then the fade in
+        auto then = std::move(afterFx_);
+        afterFx_ = nullptr;
+        fx_.clear();
+        if (then) then();
+    }
+    fx_.tick();
     if (ScreenLayout& s = screenLayout(); s.editorUi != layoutScale()) {  // modern layout: its own UI scale while editing
         s.editorUi = layoutScale();
         s.update(s.outW, s.outH);
@@ -1714,7 +1734,15 @@ Editor::Action Editor::tick() {
         return a;
     }
     if (mode_ == Mode::Playtest) {
+        if (fx_.blocksInput()) return Action::None;  // the original skips the update while a fade out runs
         viewer_.tick();
+        switch (viewer_.takeEvent()) {
+            case LevelViewer::Event::Cleared: endPlaytest(30); break;  // after the goal walk
+            case LevelViewer::Event::Died: case LevelViewer::Event::TimeUp: case LevelViewer::Event::GameOver:
+                endPlaytest(20);  // after the death animation (GameStateDie: 20-frame fade out)
+                break;
+            default: break;
+        }
         if (viewer_.stage() == trailStage_ && ticks_ % 2 == 0) {  // Show trail: Mario's feet every other frame
             const std::array<float, 2> p{viewer_.playerX(), viewer_.playerY()};
             if (trail_.empty() || trail_.back() != p) trail_.push_back(p);
@@ -2036,6 +2064,11 @@ void Editor::renderWorld(double alpha) {
 }
 
 void Editor::renderUi() {
+    drawUi();
+    if (fx_.active()) fx_.draw(r_, uiW(), uiH());
+}
+
+void Editor::drawUi() {
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
         if (showInputs_) drawInputs();

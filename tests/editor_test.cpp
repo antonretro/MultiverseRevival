@@ -250,6 +250,8 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
     key(ed, SDLK_F5);
     CHECK(ed.playtesting() && screenLayout().worldW == 416, "Play-test runs at normal size");
     key(ed, SDLK_F5);
+    CHECK(ed.playtesting() && ed.transitioning(), "F5 in a test: a fade out first");
+    for (int i = 0; i < 60 && ed.playtesting(); ++i) ed.tick();
     CHECK(!ed.playtesting() && screenLayout().worldW == 832, "Back from the test the zoom comes back");
     key(ed, SDLK_0, KMOD_LCTRL);
     CHECK(ed.zoom() == 100 && screenLayout().worldW == 416, "Ctrl+0: zoom 100%");
@@ -567,10 +569,22 @@ int main(int argc, char** argv) {
         // Play-test and back: the level is unchanged.
         const auto before = viewer.level().tiles;
         ed.handleEvent(keyDown(SDLK_F5));
-        CHECK(ed.playtesting(), "F5 starts the test");
+        CHECK(ed.playtesting() && ed.transitioning(), "F5 starts the test (circle opens)");
         for (int i = 0; i < 30; ++i) ed.tick();
         ed.handleEvent(keyDown(SDLK_F5));
-        CHECK(!ed.playtesting() && viewer.level().tiles == before, "F5 again returns with the level as edited");
+        for (int i = 0; i < 60 && ed.playtesting(); ++i) ed.tick();
+        CHECK(!ed.playtesting() && viewer.level().tiles == before, "F5 again fades back with the level as edited");
+        for (int i = 0; i < 30 && ed.transitioning(); ++i) ed.tick();
+        CHECK(!ed.transitioning(), "The fade in ends");
+        // A death in the test fades back to the editor on its own.
+        {
+            ed.handleEvent(keyDown(SDLK_F5));
+            viewer.giveUpLife();
+            int t = 0;
+            while (ed.playtesting() && t < 600) { ed.tick(); ++t; }
+            CHECK(!ed.playtesting() && t > 100, "Death in a test: animation, fade, back to the editor by itself");
+            for (int i = 0; i < 30; ++i) ed.tick();
+        }
 
         // Save as: Ctrl+S on a new level asks for a name; typing then Enter writes MyLevels/<name>.sfmb_map.
         SDL_SetModState(KMOD_LCTRL);
