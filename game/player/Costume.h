@@ -1,0 +1,81 @@
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+#include "engine/assets/Sprite.h"
+
+namespace mvr {
+
+// Mystery Mushroom costumes (Super Mario Maker style): Mario wears one of ~164 CostumeNNN sheets.
+//
+// Original (Demo 2.1 = newest data; 2019 v5.22 agrees except where noted):
+//   item 2800 "Mystery shroom" (type-name fn @ Demo _global.c:252065), class MysteryMushroom: a Mushroom
+//     (2019 ctor @ 0x00559880 calls Mushroom::Mushroom), Item.sprite frame 0x1b (Demo factory 004b8b60:
+//     puVar6[0x4c] = 0x1b)                                                                        (confirmed)
+//   items 2801..2990 (0xaf1..0xbae) = a SPECIFIC costume, number = type - 2801; the factory keeps the type
+//     (2019 Stage.c:2370, Demo FUN_0058d390)                                                       (confirmed)
+//   collecting (Demo FUN_005e2950 default case, 2019 ControllableObject.c:2205):
+//     2800 -> random: repeat r = rand() % 163 until table[r] is enabled and its index >= 0;
+//             2019: rand() % 163, then 6 / 150 / 152 -> one less (no table)                       (confirmed)
+//     not while Mega (power 0xe); same costume again: no change; power state 5 = Costume,
+//     costume number at Mario+0x138 (Demo) / ControllableObject+0x10 (2019)                       (confirmed)
+//     "PowerUp" sound (default case of the 2019 collect-sound switch), 1000 points                 (confirmed)
+//   hit while in costume (Demo FUN_005e5d30, 2019 FUN_00604ea0): power -> 1 (small), "PowerDownHelmet"
+//                                                                                                  (confirmed)
+//   Mushroom while in costume: no change (only power 1 grows); Fire Flower: power 4 (costume gone) (confirmed)
+//   names: the costume table built by Demo FUN_00557da0, 164 entries {index, name, enabled}; index < 0 marks
+//     the mirrored copy of the costume before it (6, 146, 150, 152)                                 (confirmed)
+//   sheet (Demo FUN_005e95f0, 2019 FUN_005fbf70): "Costume%03d" image on the Costume.sprite layout, from
+//     Resources/Sprite/Costumes ("Costumes\\%ls", 2019 _global.c:82420). Costumes 5, 145, 149, 151 use the
+//     next sheet (a pre-mirrored copy) when (flag XOR state == 6); 2019 lists only 5, 149, 151.     (confirmed)
+//     The flag is taken as "facing left" and state 6 is not identified (ours: facing only, by the sheets'
+//     mirrored art)                                                                                 (inferred)
+//   Costumes/CostumeNNN.sprite (Demo data only: 145, 146, 151, 152, 162) gives that costume its own frame
+//     layout                                                                                        (inferred from data)
+//   The costume is a big-sized Mario (CostumeCharacter vfunction232: 12 wide, height from the stage's big
+//     height)                                                                                       (confirmed for the
+//                                                                                                   Costume character;
+//                                                                                                   Mario state 5 inferred)
+namespace costume {
+
+constexpr int kMysteryType = 2800;    // random costume
+constexpr int kFirstSpecific = 2801;  // 2801 + N = costume N
+constexpr int kLastType = 2990;       // 0xbae
+constexpr int kRandomRange = 163;     // rand() % 0xa3: the last table entry (163) never comes up at random
+constexpr int kMysteryItemFrame = 27; // Item.sprite frame 0x1b
+constexpr int kPoints = 1000;
+
+struct Entry {
+    int index;         // costume number, or < 0 for a mirrored copy (not picked at random)
+    const char* name;  // the original's name
+    bool random;       // can come up from the Mystery Mushroom
+};
+const std::vector<Entry>& table();  // 164 entries, entry i = costume i
+
+bool isCostumeItem(int type);                // 2800..2990
+int specificCostume(int type);               // N for 2801+N, -1 for 2800 (random) or anything else
+int itemTypeFor(int costume);                // -1 -> 2800, N -> 2801 + N
+const char* name(int costume);               // the table's name, or "Costume NNN" past the table
+// The pick rule. rng: like rand() (0..RAND_MAX). Returns the costume number for this item type.
+int pick(int itemType, const std::function<int()>& rng);
+// The sheet to draw: the pre-mirrored copy for the asymmetric costumes when facing left.
+int sheetFor(int costume, bool facingLeft);
+// Mario's animation name -> the costume sheet's (Costume.sprite names: Idle, Walk, Run, Skid, Jump, JumpDown,
+// Crouch, Swim, SwimIdle, Climb, ClimbIdle, Victory, Head). Mario's walk is "Run", his sprint "RunMax".
+std::string animationFor(const std::string& marioAnim);
+
+// ---- sheets
+// Every CostumeNNN.png number in <data>/Resources/Sprite/Costumes of any data folder (sorted, unique).
+std::vector<int> available(const std::vector<std::string>& dataDirs);
+struct Sheet {
+    int id = -1;
+    SpriteSheet sheet;    // frames + named animations; sheet.image = absolute PNG path without ".png"
+    std::string dataDir;  // the data folder it came from
+    bool ownLayout = false;  // Costumes/CostumeNNN.sprite instead of the shared Costume.sprite
+};
+// The sheet for costume `id` from the first (newest) data folder that has the PNG. False if none has it or no
+// layout loads.
+bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out);
+
+}  // namespace costume
+}  // namespace mvr

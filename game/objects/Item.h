@@ -30,12 +30,17 @@ public:
     float y() const { return y_; }  // feet
     bool collectable() const { return kind_ != Kind::Coin && state_ == State::Active; }
     int frame(uint64_t tick) const;  // frame in Item.sprite
+    // The level's item type it came from (e.g. 2800 Mystery shroom / 2801+N a set costume: a Kind::Mushroom that
+    // gives a costume, game/player/Costume.h). 0 = not set.
+    void setType(int type) { type_ = type; }
+    int type() const { return type_; }
 
 private:
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
 
     Kind kind_;
+    int type_ = 0;
     State state_ = State::Emerging;
     float x_, y_, vx_ = 1.0f, vy_ = 0, startY_;
     int timer_ = 0;

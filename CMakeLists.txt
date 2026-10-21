@@ -85,6 +85,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 # --- Game ---
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
+    game/editor/EditorCostumes.cpp
     game/editor/EditorTheme.cpp
     game/editor/PaletteData.cpp
     game/levels/LevelLibrary.cpp
@@ -95,6 +96,7 @@ add_library(mvr_game STATIC
     game/objects/Item.cpp
     game/objects/ObjectSprites.cpp
     game/physics/TileCollision.cpp
+    game/player/Costume.cpp
     game/player/Player.cpp
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
@@ -179,6 +181,13 @@ add_executable(mvr_editor_tests tests/editor_test.cpp)
 target_link_libraries(mvr_editor_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Mystery Mushroom costumes: loader on every sheet, the pick rule, 2800 in play, editor picker; optional PNGs of Mario
+# in costumes + the picker (original art: keep local): build/mvr_costume_tests <data folders...> [--shots <out folder>]
+add_executable(mvr_costume_tests tests/costume_test.cpp)
+target_link_libraries(mvr_costume_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_costume_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Mario's jump heights against the original's rules: build/mvr_physics_tests
 add_executable(mvr_physics_tests tests/physics_test.cpp)

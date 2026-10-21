@@ -134,6 +134,7 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
 
 Editor::~Editor() {
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
+    freeCostumeThumbs();
     for (SDL_Texture* t : {previewTarget_, lastFrame_, fxFrame_}) if (t) SDL_DestroyTexture(t);
 }
 
@@ -555,7 +556,7 @@ void Editor::pick(int wx, int wy) {
     else if (int item = viewer_.itemAt(wx / T, wy / T)) type = item;
     else type = viewer_.level().tileAt(wx / T, wy / T);
     if (type == 0) return;
-    if (const PaletteEntry* e = paletteEntry(type)) current_ = *e;
+    if (const PaletteEntry* e = editorEntry(type)) current_ = *e;
     else current_ = {type, "Tile", -1};
     tool_ = Tool::Draw;
 }
@@ -988,7 +989,7 @@ std::vector<Editor::ListEntry> Editor::listEntries() const {
             ListEntry e;
             e.itemIndex = i;
             e.type = o.value("Type", 0);
-            const PaletteEntry* p = paletteEntry(e.type);
+            const PaletteEntry* p = editorEntry(e.type);
             e.name = p ? p->name : "Item " + std::to_string(e.type);
             const int idx = o.value("Index", 0);
             e.tx = idx % w;
@@ -1259,6 +1260,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             return;
 
         case Mode::ObjectList: handleListEvent(e); return;
+        case Mode::Costume: handleCostumeEvent(e); return;
         case Mode::Manage: handleManageEvent(e); return;
         case Mode::Theme: handleThemeEvent(e); return;
 
@@ -1361,6 +1363,17 @@ void Editor::handleEvent(const SDL_Event& event) {
         switch (key) {
             case SDLK_F5: case SDLK_SPACE: togglePlaytest(false); return;  // original: F5, Space or double-click
             case SDLK_F2: liveTextEdit(); return;
+            case SDLK_c: {  // ours: Mystery shroom costume (the block under the mouse, else the armed one)
+                int wx = 0, wy = 0;
+                const int w = std::max(1, viewer_.level().widthTiles);
+                if (worldAt(mouseX_, mouseY_, wx, wy) && costume::isCostumeItem(viewer_.itemAt(wx / T, wy / T)))
+                    openCostumePicker((wy / T) * w + wx / T);
+                else if (costume::isCostumeItem(current_.type))
+                    openCostumePicker(-1);
+                else
+                    toast("C: costume of a Mystery shroom (arm it or point at one)");
+                return;
+            }
             case SDLK_ESCAPE:
                 if (selected_.valid() || region_.valid()) { clearSelection(); region_ = {}; }
                 else { menu_.setFocus(0); mode_ = Mode::Menu; }
@@ -1519,8 +1532,13 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             const auto variants = shownVariants(b.tab, b.panel, b.button);
             int& v = variant_[b.tab * 10000 + b.panel * 100 + b.button];
             if (button == SDL_BUTTON_RIGHT && variants.size() > 1) v = (v + 1) % static_cast<int>(variants.size());
+            const PaletteEntry before = current_;
             current_ = variants[static_cast<size_t>(std::clamp(v, 0, static_cast<int>(variants.size()) - 1))];
             tool_ = Tool::Draw;
+            if (costume::isCostumeItem(current_.type)) {  // ours: the armed Mystery shroom clicked again picks a costume
+                if (costume::isCostumeItem(before.type)) { current_ = before; openCostumePicker(-1); }
+                else toast("Mystery shroom: click again or C to pick a costume");
+            }
             return;
         }
         return;
@@ -1781,7 +1799,7 @@ void Editor::drawOverlays() {
                 if (idx < 0) continue;
                 const int x = (idx % lv.widthTiles) * T - cx, y = (idx / lv.widthTiles) * T - cy;
                 if (x < -T || x > ww || y < -T || y > wh) continue;
-                const PaletteEntry* e = paletteEntry(o.value("Type", 0));
+                const PaletteEntry* e = editorEntry(o.value("Type", 0));
                 const bool inBlock = lv.tileAt(idx % lv.widthTiles, idx / lv.widthTiles) != 0;
                 if (!e || !drawIcon(e->icon, x + (inBlock ? 4 : 0), y + (inBlock ? 4 : 0), inBlock ? 8 : 16, inBlock ? 230 : 255))
                     outline(r_, {x + 4, y + 4, 8, 8}, 255, 200, 0);
@@ -1961,6 +1979,7 @@ void Editor::renderUi() {
             openList_.draw(r_, skin_);
             break;
         case Mode::ObjectList: drawObjectList(); break;
+        case Mode::Costume: drawCostumePicker(); break;
         case Mode::Manage: drawManage(); break;
         case Mode::Prompt: {
             const UiRect rc{40, 88, W - 80, 52};

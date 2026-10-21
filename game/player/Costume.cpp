@@ -1,0 +1,315 @@
+#include "game/player/Costume.h"
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <set>
+
+namespace mvr::costume {
+
+namespace fs = std::filesystem;
+
+// Demo 2.1 FUN_00557da0, in order (entry i = costume i). Three names are short strings Ghidra did not inline
+// (DAT_00c10de0 "Pit", DAT_00c10eb0 "Ike", DAT_00c113f0 "GLA"; read from the exe). Status: confirmed.
+const std::vector<Entry>& table() {
+    static const std::vector<Entry> t = {
+    {0, "Mario", true},
+    {1, "Peach", true},
+    {2, "Luigi", true},
+    {3, "Bowser", true},
+    {4, "Goomba", true},
+    {5, "Block", true},
+    {-5, "Block", true},
+    {7, "Trampoline", true},
+    {8, "Toad", true},
+    {9, "Bowser Jr.", true},
+    {10, "Silver Mario", true},
+    {11, "Golden Mario", true},
+    {12, "Builder Mario", true},
+    {13, "Yoshi", true},
+    {14, "Shy Guy", true},
+    {15, "Rosalina", true},
+    {16, "Wario", true},
+    {17, "Mario", true},
+    {18, "Shellcreeper", true},
+    {19, "Sidestepper", true},
+    {20, "Dr.Mario", true},
+    {21, "Kart Mario", true},
+    {22, "Waluigi", true},
+    {23, "Green Yarn Yoshi", true},
+    {24, "Pink Yarn Yoshi", true},
+    {25, "Blue Yarn Yoshi", true},
+    {26, "Mega Yarn Yoshi", true},
+    {27, "Donkey Kong Jr.", true},
+    {28, "Donkey Kong", true},
+    {29, "Diddy Kong", true},
+    {30, "Kirby", true},
+    {31, "King Dedede", true},
+    {32, "Meta Knight", true},
+    {33, "Pit", true},
+    {34, "Palutena", true},
+    {35, "Dark Pit", true},
+    {36, "Mega Man", true},
+    {37, "Samus", true},
+    {38, "Zero Suit Samus", true},
+    {39, "Geometry Dash", true},
+    {40, "neoarc", true},
+    {41, "Marth", true},
+    {42, "Ike", true},
+    {43, "Lucina", true},
+    {44, "Robin", true},
+    {45, "Pikachu", true},
+    {46, "Charizard", true},
+    {47, "Jigglypuff", true},
+    {48, "Mewtwo", true},
+    {49, "Lucario", true},
+    {50, "Greninja", true},
+    {51, "TrashBot900", true},
+    {52, "Weegee", true},
+    {53, "Link", true},
+    {54, "Zelda", true},
+    {55, "Ganondorf", true},
+    {56, "Sheik", true},
+    {57, "Giuseppe", true},
+    {58, "Toon Link", true},
+    {59, "Shulk", true},
+    {60, "Ness", true},
+    {61, "Lucas", true},
+    {62, "Inkling Squid", true},
+    {63, "Inkling Boy", true},
+    {64, "Inkling Boy", false},
+    {65, "Inkling Girl", true},
+    {66, "Inkling Girl", true},
+    {67, "Epic Nyle", true},
+    {68, "Wii Fit Trainer", true},
+    {69, "Chibi - Robo", true},
+    {70, "Villager", true},
+    {71, "JustSimon", true},
+    {72, "K.K.Slider", false},
+    {73, "Mabel", false},
+    {74, "Resetti", false},
+    {75, "Rover", false},
+    {76, "Blathers", false},
+    {77, "Timmy & Tommy", false},
+    {78, "Kapp\'n", false},
+    {79, "Celeste", false},
+    {80, "Kicks", false},
+    {81, "Isabelle(Summer Outfit)", false},
+    {82, "Isabelle", true},
+    {83, "Digby", false},
+    {84, "Cyrus", false},
+    {85, "Objan", true},
+    {86, "Crewmate", true},
+    {87, "Captain Falcon", true},
+    {88, "Mr.Game & Watch", true},
+    {89, "Sonic", true},
+    {90, "Duck Hunt", true},
+    {91, "PAC - MAN", true},
+    {92, "Foreman Spike", false},
+    {93, "Little Mac", true},
+    {94, "Fox McCloud", true},
+    {95, "Falco Lombardi", true},
+    {96, "Slippy Toad", true},
+    {97, "Peppy Hare", true},
+    {98, "Arwing", false},
+    {99, "Gato", true},
+    {100, "Geno", false},
+    {101, "Ashley", true},
+    {102, "Nikki", true},
+    {103, "Fighter Fly", false},
+    {104, "Totem Link", true},
+    {105, "Arino KACHO", false},
+    {106, "SUPER MARIO KUN", true},
+    {107, "Cat Mario", true},
+    {108, "Cat Peach", true},
+    {109, "Necky", true},
+    {110, "Frog Mario", true},
+    {111, "Mario Trio", true},
+    {112, "GLA", true},
+    {113, "Felyne", false},
+    {114, "Sky Pop", true},
+    {115, "Multiverse Challenger", true},
+    {116, "Master Belch", true},
+    {117, "Mr.Saturn", true},
+    {118, "Captain Toad", true},
+    {119, "Bike", true},
+    {120, "Birdo", true},
+    {121, "Yamamura", true},
+    {122, "Daisy", true},
+    {123, "Cubist", true},
+    {124, "Bulbasaur", true},
+    {125, "Charmander", true},
+    {126, "Squirtle", true},
+    {127, "Chitoge Kirisaki", true},
+    {128, "Barbara the Bat", false},
+    {129, "Statue Mario", true},
+    {130, "Mashiko", false},
+    {131, "Toadette", false},
+    {132, "Yu Ayasaki", true},
+    {133, "Starfy", true},
+    {134, "Wolf Link", false},
+    {135, "Balloon Fighter", true},
+    {136, "Nabbit", true},
+    {137, "Peter Griffin", true},
+    {138, "Piranha Plant in a Pot", true},
+    {139, "Hikari", false},
+    {140, "Ayumi Tachibana", true},
+    {141, "Baby Mario", true},
+    {142, "Iris Archwell", false},
+    {143, "Mallo", false},
+    {144, "Kojimkj", true},
+    {145, "Licorice", true},
+    {-146, "Licorice", true},
+    {147, "Ninji", true},
+    {148, "Popo & Nana", true},
+    {149, "Kitty White", true},
+    {-149, "Kitty White", true},
+    {151, "Mario VS Candy", true},
+    {-151, "Mario VS Candy", true},
+    {153, "Shaun the Sheep", false},
+    {154, "Callie", true},
+    {155, "Callie", true},
+    {156, "Marie", true},
+    {157, "Marie", true},
+    {158, "Jumpman", true},
+    {159, "Bendy", true},
+    {160, "Jordan Harris", true},
+    {161, "Natanael Piters", true},
+    {162, "Lonely T-Rex", true},
+    {163, "Daniel", true},
+    };
+    return t;
+}
+
+bool isCostumeItem(int type) { return type >= kMysteryType && type <= kLastType; }
+
+int specificCostume(int type) { return type >= kFirstSpecific && type <= kLastType ? type - kFirstSpecific : -1; }
+
+int itemTypeFor(int costume) { return costume < 0 ? kMysteryType : std::min(kFirstSpecific + costume, kLastType); }
+
+const char* name(int costume) {
+    const auto& t = table();
+    if (costume >= 0 && costume < static_cast<int>(t.size())) return t[static_cast<size_t>(costume)].name;
+    static std::vector<std::string> made(kLastType - kFirstSpecific + 1);  // ours: "Costume NNN" past the table
+    if (costume < 0 || costume >= static_cast<int>(made.size())) return "Costume";
+    std::string& s = made[static_cast<size_t>(costume)];
+    if (s.empty()) {
+        char buf[16];
+        std::snprintf(buf, sizeof buf, "Costume %03d", costume);
+        s = buf;
+    }
+    return s.c_str();
+}
+
+int pick(int itemType, const std::function<int()>& rng) {
+    if (const int n = specificCostume(itemType); n >= 0) return n;
+    const auto& t = table();
+    for (int guard = 0; guard < 100000; ++guard) {
+        const int r = ((rng() % kRandomRange) + kRandomRange) % kRandomRange;
+        const Entry& e = t[static_cast<size_t>(r)];
+        if (e.random && e.index >= 0) return e.index;
+    }
+    return 0;  // ours: a broken rng never hangs the game
+}
+
+int sheetFor(int costume, bool facingLeft) {
+    if (!facingLeft) return costume;
+    switch (costume) {
+        case 5: case 145: case 149: case 151: return costume + 1;  // Demo FUN_005e95f0 (confirmed list)
+        default: return costume;
+    }
+}
+
+std::string animationFor(const std::string& a) {
+    // Inferred from the names: Mario's "Run" is his walk cycle (drawPlayer uses it below run speed).
+    if (a == "Run") return "Walk";
+    if (a == "RunMax") return "Run";
+    for (const char* same : {"Skid", "Jump", "JumpDown", "Crouch", "Swim", "SwimIdle", "Climb", "ClimbIdle", "Victory"})
+        if (a == same) return a;
+    return "Idle";
+}
+
+namespace {
+fs::path costumeDir(const std::string& data) { return fs::path(data) / "Resources" / "Sprite" / "Costumes"; }
+
+// "Costume123.png" -> 123; anything else (Costume162@2x.png, CostumeSummary.png) -> -1.
+int numberOf(const std::string& file) {
+    if (file.size() != 14 || file.rfind("Costume", 0) != 0 || file.substr(10) != ".png") return -1;
+    int n = 0;
+    for (size_t i = 7; i < 10; ++i) {
+        if (file[i] < '0' || file[i] > '9') return -1;
+        n = n * 10 + (file[i] - '0');
+    }
+    return n;
+}
+
+std::string fileStem(int id) {
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "Costume%03d", id);
+    return buf;
+}
+}  // namespace
+
+std::vector<int> available(const std::vector<std::string>& dataDirs) {
+    std::set<int> ids;
+    for (const auto& d : dataDirs) {
+        std::error_code ec;
+        for (const auto& f : fs::directory_iterator(costumeDir(d), ec))
+            if (const int n = numberOf(f.path().filename().string()); n >= 0) ids.insert(n);
+    }
+    return {ids.begin(), ids.end()};
+}
+
+bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
+    if (id < 0) return false;
+    const std::string stem = fileStem(id);
+    for (const auto& d : dataDirs) {  // newest first: the caller's order
+        const fs::path dir = costumeDir(d);
+        if (!fs::exists(dir / (stem + ".png"))) continue;
+        Sheet s;
+        s.id = id;
+        s.dataDir = d;
+        try {
+            if (fs::exists(dir / (stem + ".sprite"))) {
+                s.sheet = loadSprite(dir.string(), stem);
+                s.ownLayout = true;
+            }
+        } catch (...) {
+            s.sheet = {};
+        }
+        if (s.sheet.frames.empty()) {
+            // The shared layout: this folder's Costume.sprite, else any other folder's (newest first).
+            std::vector<std::string> order{d};
+            for (const auto& o : dataDirs) if (o != d) order.push_back(o);
+            for (const auto& o : order) {
+                const fs::path sd = fs::path(o) / "Resources" / "Sprite";
+                if (!fs::exists(sd / "Costume.sprite")) continue;
+                try { s.sheet = loadSprite(sd.string(), "Costume"); } catch (...) { s.sheet = {}; }
+                if (!s.sheet.frames.empty()) break;
+            }
+            s.ownLayout = false;
+        }
+        if (s.sheet.frames.empty()) return false;
+        // Older data (2019 / v7.8): Costume.sprite is a 23-frame strip (24x24) with no animation names. The frames
+        // are in the same order as the Demo's named layout (idle, crouch, walk x3, run x3, skid, jump, fall, swim,
+        // climb, victory, head; compared by eye), so they borrow the newest named sheet's animations (inferred).
+        if (s.sheet.animations.empty())
+            for (const auto& o : dataDirs) {
+                const fs::path sd = fs::path(o) / "Resources" / "Sprite";
+                if (!fs::exists(sd / "Costume.sprite")) continue;
+                SpriteSheet named;
+                try { named = loadSprite(sd.string(), "Costume"); } catch (...) { continue; }
+                if (named.animations.empty() || named.frames.size() != s.sheet.frames.size()) continue;
+                s.sheet.animations = named.animations;
+                break;
+            }
+        if (s.sheet.animations.empty()) {  // ours: no named layout anywhere -> frame 0 as Idle
+            s.sheet.animations["Idle"].frames = {0};
+        }
+        s.sheet.image = (dir / stem).string();
+        out = std::move(s);
+        return true;
+    }
+    return false;
+}
+
+}  // namespace mvr::costume

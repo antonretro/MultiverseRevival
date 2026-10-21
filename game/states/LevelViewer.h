@@ -24,6 +24,7 @@
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
 #include "game/player/HealthPoint.h"
+#include "game/player/Costume.h"
 #include "game/player/Player.h"
 #include "game/render/Backdrop.h"
 #include "game/states/StyleRules.h"
@@ -163,6 +164,10 @@ public:
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
     const PlayerInput& heldInput() const { return input_; }
+    // Mystery Mushroom costume Mario wears (game/player/Costume.h), -1 = none. wearCostume(): also for tests and
+    // previews (big Mario in that costume; -1 takes it off).
+    int costume() const { return costume_; }
+    void wearCostume(int id);
     // --- Theme previews (game/states/LevelViewerPreview.cpp, editor Theme menu) ---
     // Between beginPreview() and endPreview() the viewer shows a small sample stage (ground, blocks, a pipe, a
     // Goomba) instead of the open level; endPreview() puts the level back exactly as it was.
@@ -314,6 +319,8 @@ private:
     PlayerInput input_;
     SpriteSheet mario_, marioBig_, marioFire_;
     bool fire_ = false;           // Fire Mario (implies big)
+    int costume_ = -1;            // Mystery Mushroom costume (power state 5; implies big), -1 = none
+    costume::Sheet costumeSheets_[2];  // [0] the costume, [1] its pre-mirrored copy for facing left (if any)
     int throwTicks_ = 0;          // > 0 while the throw pose shows
     std::vector<Fireball> fireballs_;
     void updateFireballs(bool runPressed);

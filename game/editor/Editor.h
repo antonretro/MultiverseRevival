@@ -19,6 +19,9 @@ struct SDL_Renderer;
 
 namespace mvr {
 
+// paletteEntry() plus the set-costume items 2801+N (named after the costume; game/editor/EditorCostumes.cpp).
+const PaletteEntry* editorEntry(int type);
+
 // The in-app level editor, laid out like the original SFMB MapEditor v8.3 (docs/editor.md) but drawn in the game's own
 // UI style, inside the game: building and play-testing use the same engine.
 //
@@ -74,7 +77,7 @@ public:
     static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
 
 private:
-    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot };
     enum class Drag { None, Object, Region, RegionMove, Resize };
     struct ObjRef {
@@ -150,6 +153,15 @@ private:
     void jumpTo(const ListEntry& e);
     void handleListEvent(const SDL_Event& e);
     void drawObjectList();
+    // Mystery shroom costume picker (game/editor/EditorCostumes.cpp). cellIndex: the block cell to change, or -1 for
+    // the armed palette type.
+    void openCostumePicker(int cellIndex);
+    void applyCostume(int id);
+    void handleCostumeEvent(const SDL_Event& e);
+    void drawCostumePicker();
+    struct CostumeThumb { SDL_Texture* tex = nullptr; int w = 0, h = 0; };
+    SDL_Texture* costumeThumb(int id, bool make);  // frame 0 of the sheet, made once (memory only)
+    void freeCostumeThumbs();
     struct ManageRow { std::string label, detail; int kind = 0, index = -1; };  // kind 0 template, 1 pixel art, 2 style
     std::vector<ManageRow> manageRows() const;
     void handleManageEvent(const SDL_Event& e);
@@ -241,6 +253,10 @@ private:
     std::string listFilter_;
     int listFocus_ = 0, listScroll_ = 0;
     int manageFocus_ = 0;
+    // costume picker
+    std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
+    std::map<int, CostumeThumb> costumeThumbs_;
+    int costumeFocus_ = 0, costumeScroll_ = 0, costumeCell_ = -1;
     // theme menu
     std::vector<std::string> themeStyles_;
     std::map<std::string, std::vector<std::string>> styleThemes_;

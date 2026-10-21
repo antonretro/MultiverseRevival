@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/audio/Audio.h"
@@ -295,6 +296,7 @@ void LevelViewer::respawn() {
         player_.setBig(false);
         fire_ = false;
         boomerang_ = false;
+        costume_ = -1;
     }
     keepPower_ = false;
     goal_ = Goal::None;
@@ -389,6 +391,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
         }
         items_.emplace_back(kind, tx, ty);
         items_.back().setWinged(itemType == 2049);  // 2049 = RottenMushroom with the Winged flag (+0x65; confirmed)
+        items_.back().setType(itemType);  // 2800 / 2801+N: a Mushroom that gives a costume (MysteryMushroom; confirmed)
     };
 
     if (id == 2 || id == 3) {  // "?" block or hidden block
@@ -457,6 +460,14 @@ void LevelViewer::updateItems() {
             collectV78Item(it);
             continue;
         }
+        // Mystery shroom (2800) / a set costume (2801+N): game/player/Costume.h has the rule and its sources.
+        if (costume::isCostumeItem(it.type())) {
+            playSE("PowerUp");
+            score_ += costume::kPoints;
+            const int id = costume::pick(it.type(), [] { return std::rand(); });
+            if (costume_ != id) wearCostume(id);
+            continue;
+        }
         // Getting an item (ControllableObject::vfunction169): "PowerUp" for power-ups (confirmed name and caller),
         // "1UP" for the green mushroom (inferred: the name is not a plain string in v7.8). Star: Starman BGM only.
         if (it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower) playSE("PowerUp");
@@ -477,7 +488,22 @@ void LevelViewer::updateItems() {
             default: break;
         }
     }
+    // A flower form replaces the costume (power 4 etc.; confirmed); a small Mario (time up, give up) has none.
+    if (fire_ || boomerang_ || !player_.big()) costume_ = -1;
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
+}
+
+void LevelViewer::wearCostume(int id) {
+    costume_ = id;
+    if (id < 0) return;
+    player_.setBig(true);
+    fire_ = boomerang_ = false;
+    for (int k = 0; k < 2; ++k) {
+        const int sheet = k == 0 ? id : costume::sheetFor(id, true);
+        costumeSheets_[k] = {};
+        if (k == 1 && sheet == id) continue;
+        if (!costume::load(dataDirs_, sheet, costumeSheets_[k])) costumeSheets_[k] = {};
+    }
 }
 
 // emergingOnly: items still rising out of their block, drawn before the tiles so the block covers them (as in the
@@ -494,7 +520,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         SDL_Texture* wtex = nullptr;
         if (const int wf = it.wingFrame(tick_); wf >= 0 && sheetWithFrame("Item", wf, wsh, wtex))
             drawFrame(wsh, wtex, wf, it.x(), it.y(), cx, cy);  // winged Rotten Mushroom: wings behind it (ItemObjectBase vf49)
-        const int fi = it.frame(tick_);
+        const int fi = costume::isCostumeItem(it.type()) ? costume::kMysteryItemFrame : it.frame(tick_);
         if (fi >= static_cast<int>(sheet->frames.size())) {
             if (sheetWithFrame("Item", fi, wsh, wtex)) drawFrame(wsh, wtex, fi, it.x(), it.y(), cx, cy);
             continue;
@@ -570,10 +596,17 @@ void LevelViewer::hurtPlayer() {
             case HealthPoint::Hit::DropToBig:
                 player_.setBig(hp_.hp == 2 && power == 2);  // flower form at 2 HP -> Big, else small
                 fire_ = boomerang_ = false;
+                costume_ = -1;  // HP mode in costume: like a big Mario (ours)
                 invincibleTicks_ = HealthPoint::kInvincibleTicks;
                 playSE("PowerDown");
                 return;
         }
+    } else if (costume_ >= 0 && player_.big()) {  // costume -> small, "PowerDownHelmet" (Demo FUN_005e5d30; confirmed)
+        player_.setBig(false);
+        costume_ = -1;
+        invincibleTicks_ = 120;
+        playSE("PowerDownHelmet");
+        return;
     } else if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
         player_.setBig(false);  // fire or big -> small (classic SMB rule; inferred)
         fire_ = boomerang_ = false;
@@ -1562,7 +1595,15 @@ void LevelViewer::updateMusic() {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
-    const SpriteSheet& look = (boomerang_ && !marioBoomerang_.frames.empty()) ? marioBoomerang_
+    // Costume: its own sheet (the pre-mirrored copy when facing left); while dying Mario's own frames (ours: the
+    // costume sheets have no death frame).
+    const bool facingLeft = player_.facing() < 0;
+    const costume::Sheet* worn = nullptr;
+    if (costume_ >= 0 && player_.big() && !fire_ && !boomerang_ && dyingTicks_ == 0) {
+        worn = facingLeft && !costumeSheets_[1].sheet.frames.empty() ? &costumeSheets_[1] : &costumeSheets_[0];
+        if (worn->sheet.frames.empty()) worn = nullptr;
+    }
+    const SpriteSheet& look = worn ? worn->sheet : (boomerang_ && !marioBoomerang_.frames.empty()) ? marioBoomerang_
                              : (fire_ && !marioFire_.frames.empty()) ? marioFire_
                              : (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
     if (look.frames.empty()) return;
@@ -1579,6 +1620,8 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     else if (player_.skidding()) animName = "Skid";
     else if (std::fabs(player_.vx()) > 2.9f) animName = "RunMax";
     else if (std::fabs(player_.vx()) > 0.05f) animName = "Run";
+    const std::string costumeAnim = worn ? costume::animationFor(animName) : std::string();
+    if (worn) animName = costumeAnim.c_str();
     const SpriteAnimation* anim = look.animation(animName);
     if (!anim || anim->frames.empty()) anim = look.animation("Idle");
     if (!anim || anim->frames.empty()) return;
@@ -1588,7 +1631,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
 
     const double px = prevPX_ + (player_.x() - prevPX_) * alpha;
     const double py = prevPY_ + (player_.y() - prevPY_) * alpha;
-    const bool flip = player_.facing() < 0;
+    const bool flip = facingLeft;
     const float ox = flip ? f.w - f.ox : f.ox;
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{static_cast<int>(std::lround(px - ox)) - cx, static_cast<int>(std::lround(py - f.oy)) - cy, f.w, f.h};
@@ -1640,11 +1683,11 @@ void LevelViewer::render(double alpha) {
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
-        for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_})
+        for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
             if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);
         drawPlayer(cx, cy, alpha);
         if (frozenTicks_ > 0)
-            for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_})
+            for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
     drawSnow(cx, cy);
