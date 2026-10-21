@@ -1289,3 +1289,222 @@ but no class or constant; those are marked as such.
 - Linked objects: not checked
 - Evidence: not found
 - Third pass: Demo 2.1 name: E_HeavyIceBros, in demo 2.1 name table in FUN_0042c6d0 (MarioDemo21/decomp/_global.c ~l.28450-28700, no id, enemy name list). No class.
+
+### 3085 Eerie · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `MetaEnemy` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Demo 2.1 name: E_Eerie and L"Eerie" (FUN_0051fff0 callers, _global.c l.8049/8066), in demo 2.1 name table in FUN_0042c6d0 (MarioDemo21/decomp/_global.c ~l.28450-28700, no id, enemy name list). No class.
+
+### 3076 RugbyBall · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: not in any build: no RugbyBall name found in the three decomps or demo name table.
+
+### 3080 Pokey · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `Pokey` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: Demo 2.1 name: E_Pokey (also L"Pokey" at _global.c l.7595), in demo 2.1 name table in FUN_0042c6d0 (MarioDemo21/decomp/_global.c ~l.28450-28700, no id, enemy name list). No class.
+
+## Gizmos
+
+### 6023 Door · levels 101 · todo
+- Class [C]: `Door` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 004ff720, 78 not named; vftable 2019 007a757c
+- Virtual slots 2019 (first 6, unnamed vfunction): 004ff820, 004ffa70, 004fff60, 004fff20, 00500130, 005002c0
+- Editor/property strings: ['DoorLocked', 'DoorUnlock', 'Locked', 'PSwitchDoor', 'PairIndex', 'ResetStage']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 11 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @004ffbd0 size 843: ints 57, 58, 59, 60, 61, 62, 63, 120 [C]
+  - vfunction42 @005002c0 size 582: float 00785d2c=1.0, 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 007a7568=9.183601463842301e-39, 007a7570=3.030617616063033e-39, 00883a78=-0.002943414729088545 [C]; ints 5243800, 5243972, 4294901760, 4294967295 [C]
+  - vfunction40 @00500130 size 394: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction2 @004ff820 size 348: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Locked, PSwitchDoor, PairIndex, ResetStage
+- Sprite / sound literals in bodies (L"..."): none
+
+### 6009 Text · levels 81 · todo
+- Class [C]: `WarpZoneText` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005972e0, 78 not named; vftable 2019 007d1794
+- Virtual slots 2019 (first 6, unnamed vfunction): 00597420, 00597460, 00597650, 00597690, 00597840, 00597a00
+- Editor/property strings: ['ActionType', 'Color', 'Design', 'IsFront', 'Scale', 'Shadow', 'Text']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction42 @00597a00 size 531: float 00785d2c=1.0, 0078f8a0=8.0, 0079027c=16.0, 00883a78=-0.002943414729088545 [C]; ints 14, 48, 5864011, 5864091, 2432696319, 4294967295 [C]; strings Design
+  - vfunction2 @00597460 size 481: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings ActionType, Color, IsFront, Scale, Shadow, Text
+  - vfunction40 @00597840 size 446: float 0078f8a0=8.0, 0079027c=16.0, 00883a78=-0.002943414729088545 [C]; ints 5863563, 5863689, 5863907, 5863928, 4294967295 [C]
+  - vfunction32 @00597690 size 427: float 0078f89c=0.10000000149011612, 0078f8a0=8.0, 00883a78=-0.002943414729088545 [C]; ints 5863252, 4294967295 [C]
+- Sprite / sound literals in bodies (L"..."): none
+
+### 6025 OneWay Wall · levels 44 · todo
+- Class [C]: `OneWayWall` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a0c50, 78 not named; vftable 2019 007d5ad4
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a0d30, 005a0df0, 005a0e80, 005a0d70, 005a0e30, 005a0e00
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 7 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction40 @005a0e80 size 450: float 007a54fc=90.0, 007a5500=180.0, 007c8b0c=270.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction175 @005a0d70 size 109: no literals
+  - vfunction223 @005a0e30 size 77: no literals
+  - ? @005a0cf0 size 56: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 6024 Cannon · levels 32 · todo
+- Class [C]: `Cannon` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 0059fdf0, 78 not named; vftable 2019 007d56a4
+- Virtual slots 2019 (first 6, unnamed vfunction): 0059ff90, 005a0170, 005a0900, 005a0180, 005a0130, 005a00f0
+- Editor/property strings: ['Cannon', 'Chance', 'Direction', 'FireType', 'Ignited', 'Interval']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction50 @005a0180 size 1820: float 007899f8=2.0, 00789a10=-0.0, 0078f8a0=8.0, 00790278=3.0, 00790e8c=1.5, 00793ad0=10.0, 007bfe64=0.699999988079071, 008774c0=nan [C]; ints 16, 63, 64, 3022, 3047, 5009, 5898890, 5899093 [C]; linked ids 3022, 3047; strings Cannon, Ignited
+  - vfunction40 @005a0900 size 840: float 00785d2c=1.0, 007899f8=2.0, 00790e90=4.0, 007b4630=45.0, 00883a78=-0.002943414729088545 [C]; ints 28, 4294967295 [C]
+  - vfunction2 @0059ff90 size 348: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Chance, Direction, FireType, Interval
+  - vfunction196 @005a00f0 size 64: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 6030 Conveyor Belt · levels 20 · todo
+- Class [C]: `ConveyorBelt` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a4040, 78 not named; vftable 2019 007d6f60
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a4180, 005a42c0, 005a4320, 005a48e0, 005a4b70, 005a4820
+- Editor/property strings: ['Design', 'Direction', 'Length', 'Speed', '䖋评겈', '쒃謌쑅袋¬']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction36 @005a4320 size 1271: float 00785d28=0.0, 00785d2c=1.0, 00789dcc=0.5, 00790e90=4.0, 00790eb0=-1.0, 00793568=0.33000001311302185, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction42 @005a4b70 size 690: float 00785d2c=1.0, 0078f8a0=8.0, 00790e90=4.0, 007a22f4=6.0, 007a22fc=12.0, 007d6f54=9.183601463842301e-39, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design, 䖋评겈, 쒃謌쑅袋¬
+  - vfunction2 @005a4180 size 305: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Direction, Length, Speed
+  - vfunction244 @005a4860 size 115: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 3045 Skewer · levels 16 · todo
+- Class [C]: `Skewer` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 0058bea0, 78 not named; vftable 2019 007ceb08
+- Virtual slots 2019 (first 6, unnamed vfunction): 0058c000, 0058c530, 0058e600, 0058d6e0, 0058e5e0, 0058c1a0
+- Editor/property strings: ['Direction', 'Pressed', 'YoshiStompImmune']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 18 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction112 @0058d0c0 size 1267: float 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 00790e94=5.0, 007cef18=0.4950000047683716, 007cef1c=384.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction49 @0058cc10 size 1180: float 0078f8a0=8.0, 0078f8a4=48.0, 0079027c=16.0, 00790eb0=-1.0, 007917d0=24.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @0058d6e0 size 990: float 0079027c=16.0, 00790eb0=-1.0, 007a54fc=90.0, 007a5500=180.0, 007a5504=-90.0, 00883a78=-0.002943414729088545 [C]; ints 117, 118, 4294967295 [C]
+  - vfunction230 @0058c540 size 797: float 0078f8a0=8.0, 00790eb0=-1.0, 007a2304=-8.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+- Sprite / sound literals in bodies (L"..."): none
+
+### 1022 Message Block · levels 12 · todo
+- Class [C]: `MapObjectMessageBlock` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: MapObject factory `00541af0` (2019); ctor 2019 005f6c60, 78 006a54a0; vftable 2019 007e9770
+- Virtual slots 2019 (first 6, unnamed vfunction): 005f6d30, 005f6d60, 005f6e50, 005f6e60, 005f6f50
+- Editor/property strings: ['Message']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 7 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @005f6d60 size 233: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Message
+  - vfunction4 @005f6e60 size 226: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - ? @005f6c60 size 153: float 007e9768=0.0 [C]; ints 1022, 4294967295 [C]; linked ids 1022
+  - vfunction9 @005f6f50 size 89: ints 15 [C]
+- Sprite / sound literals in bodies (L"..."): none
+
+### 6044 Animated Pixel Art · levels 11 · todo
+- Class [I]: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005468d0, 78 0044a200; vftable 2019 007b4f40
+- Virtual slots 2019 (first 6, unnamed vfunction): 00546a40, 00546a80, 00547290, 005474a0, 00547660, 00547820
+- Editor/property strings: ['Behavior', 'Design', 'FlipH', 'FlipV', 'IsFront', 'Opacity', 'PixelArtID', 'Scale']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @00546a80 size 518: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Behavior, FlipH, FlipV, IsFront, Opacity, PixelArtID, Scale
+  - vfunction40 @00547660 size 445: float 00883a78=-0.002943414729088545 [C]; ints 14, 16, 48, 4294967295 [C]
+  - vfunction32 @005474a0 size 423: float 00790e98=32.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction42 @00547820 size 409: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 1627389951, 4294967295 [C]; strings Design
+- Sprite / sound literals in bodies (L"..."): none
+
+### 6033 Burner · levels 8 · todo
+- Class [C]: `Burner` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a56e0, 78 not named; vftable 2019 007d7790
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a5810, 005a5b20, 005a5d10, 005a5b70, 005a5bc0, 005a5b30
+- Editor/property strings: ['Action', 'Bullet', 'Direction']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction40 @005a5d10 size 823: float 00785d2c=1.0, 007a54fc=90.0, 00883a78=-0.002943414729088545 [C]; ints 28, 4294967295 [C]; strings Bullet
+  - vfunction2 @005a5810 size 267: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Action, Direction
+  - vfunction113 @005a5bc0 size 266: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction49 @005a5b70 size 75: no literals
+- Sprite / sound literals in bodies (L"..."): none
+
+### 6059 Magnet · levels 3 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: not in any build: 'Magnet' only as state L"HeldByMagnet" (demo) and no Magnet class.
+
+### 6062 On/Off Button · levels 2 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+- Third pass: not in any build: no On/Off Button class; OnOff only as a switch string in 4 demo/7.8 files.
+
+### 6063 Pixel Art Wall · levels 2 · todo
+- Class [I]: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005468d0, 78 0044a200; vftable 2019 007b4f40
+- Virtual slots 2019 (first 6, unnamed vfunction): 00546a40, 00546a80, 00547290, 005474a0, 00547660, 00547820
+- Editor/property strings: ['Behavior', 'Design', 'FlipH', 'FlipV', 'IsFront', 'Opacity', 'PixelArtID', 'Scale']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @00546a80 size 518: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Behavior, FlipH, FlipV, IsFront, Opacity, PixelArtID, Scale
+  - vfunction40 @00547660 size 445: float 00883a78=-0.002943414729088545 [C]; ints 14, 16, 48, 4294967295 [C]
+  - vfunction32 @005474a0 size 423: float 00790e98=32.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction42 @00547820 size 409: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 1627389951, 4294967295 [C]; strings Design
+- Sprite / sound literals in bodies (L"..."): none
