@@ -1,11 +1,14 @@
 // Checks for the bitmap font metrics, UiMenu navigation and Hud number formatting.
 // Run: build/mvr_ui_tests [path/to/Resources/Sprite]   (exit code 0 = all passed)
 // Without a path it uses a synthetic font; with one it also checks the original FontPP.sprite.
+#include <cmath>
 #include <cstdio>
 #include "engine/platform/Screen.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
 #include "game/ui/Hud.h"
+#include "game/states/LevelViewer.h"
+#include "game/states/StageCamera.h"
 
 using namespace mvr;
 
@@ -66,6 +69,77 @@ int main(int argc, char** argv) {
         s.uiSize = ScreenLayout::Small;
         s.update(832, 480);
         CHECK(s.uiScale == 1, "Small UI never goes below 1x");
+    }
+    {
+        // Options > View (saved as "AspectRatio"): Original stays 416x240; Fill widens to the window; Large shows more.
+        ScreenLayout s;
+        s.update(1920, 1080);
+        CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 4, "Original view: 416x240 at 4x in 1080p");
+        s.viewMode = ScreenLayout::ViewFill;
+        s.update(1920, 1080);
+        CHECK(s.worldW == 480 && s.worldH == 240 && s.worldX == 0, "Fill view: 480x240 at 4x, no side bars in 1080p");
+        s.update(1248, 720);
+        CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 3, "Fill in a 16:10-ish 3x window keeps 416 wide");
+        s.viewMode = ScreenLayout::ViewLarge;
+        s.update(1920, 1080);
+        CHECK(s.worldW == 640 && s.worldH == 360 && s.worldScale == 3, "Large view: 640x360 at 3x in 1080p");
+        s.update(1248, 720);
+        CHECK(s.worldW == 624 && s.worldH == 360 && s.worldScale == 2, "Large view: 624x360 at 2x in a 3x window");
+        int wx, wy;
+        CHECK(s.uiToWorld(s.uiW - 1, s.uiH - 1, wx, wy) && wx == 623 && wy == 359, "Large: the bottom-right UI point is the last world pixel");
+        // Editor zoom: a bigger world target drawn into the same rectangle.
+        s.viewMode = ScreenLayout::ViewOriginal;
+        s.update(1248, 720);
+        s.setZoom(50);
+        CHECK(s.worldW == 832 && s.worldH == 480 && s.worldPx == 1.5, "Zoom 50%: 832x480 world drawn at 1.5 px per pixel");
+        CHECK(s.uiToWorld(312, 180, wx, wy) && wx == 416 && wy == 240, "Zoom 50%: the UI centre is the world centre");
+        s.setZoom(25);
+        CHECK(s.worldW == 1664 && s.worldH == 960, "Zoom 25%: four times the view");
+        s.setZoom(100);
+        CHECK(s.worldW == 416 && s.worldPx == 3.0, "Zoom back to 100%");
+    }
+    {
+        // The original's stage camera (game/states/StageCamera.h, Demo FUN_0059eaa0).
+        StageCamera c;
+        c.levelW = 256 * 16;
+        c.levelH = 256;
+        c.start(100, 208);
+        CHECK(c.x == 0 && c.y == 0, "Start near the left edge: camera at 0,0 (clamped)");
+        c.x = 1000;
+        c.follow(1000 + 208 + 20, 208);  // inside the +-26 px dead zone
+        CHECK(c.x == 1000, "Inside the dead zone the camera stays still");
+        c.follow(1000 + 208 + 26 + 80, 208);  // 80 px past the zone edge
+        CHECK(c.x == 1010, "Past the dead zone it moves 1/8 of the distance (80 -> 10 px)");
+        double last = c.x;
+        bool steady = true;
+        for (int i = 0; i < 300; ++i) {  // Mario standing still: the camera settles and never oscillates
+            c.follow(1500, 208);
+            if (c.x < last) steady = false;
+            last = c.x;
+        }
+        CHECK(steady && std::fabs(c.x + 208 + 26 - 1500) < 0.01, "Standing still: it eases in from one side and stops at the zone edge");
+        const int p0 = LevelViewer::cameraPixel(c.x, c.x, 0.5), p1 = LevelViewer::cameraPixel(c.x, c.x, 1.0);
+        CHECK(p0 == p1, "A settled camera draws at the same whole pixel every frame");
+        c.canGoBack = false;
+        const double before = c.x;
+        c.follow(before + 10, 208);
+        CHECK(c.x == before, "CanGoBack off: never scrolls left");
+        c.canGoBack = true;
+        c.levelH = 512;  // two pages high
+        c.y = 256;
+        c.follow(c.x + 208, 320);  // a jump in the bottom screen: py < levelH - 16 - 240 + 48 is false
+        CHECK(c.y == 256, "A jump in the bottom screen does not move the camera up");
+        c.y = 0;
+        c.follow(c.x + 208, 120 + 15 + 600);
+        CHECK(c.y == 8, "Falling: at most 8 px a frame (dy capped at 64, then 1/8)");
+        c.autoScroll = 4;  // Horz Normal: 2 px a frame
+        const double ax = c.x;
+        c.follow(0, 0);
+        CHECK(c.x == ax + 2, "AutoScroll 4 adds 2 px a frame");
+        c.autoScroll = 0;
+        c.stopX = 50 * 16;
+        c.follow(4000, 300);
+        CHECK(c.x <= 50 * 16 - 416, "A CameraStop is the camera's right edge");
     }
     if (argc > 1) {
         BitmapFont font = BitmapFont::load(argv[1]);

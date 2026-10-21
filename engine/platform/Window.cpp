@@ -1,4 +1,5 @@
 #include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
 #include <SDL.h>
 
 namespace mvr {
@@ -23,6 +24,8 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
         return false;
     }
     world_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
+    worldW_ = kVirtualWidth;
+    worldH_ = kVirtualHeight;
     if (!world_) {
         SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
         return false;
@@ -42,24 +45,42 @@ void Window::close() {
 }
 
 void Window::beginWorld() {
+    // Lay out the frame first: the world target's size depends on the window, the View option and the editor zoom.
+    SDL_SetRenderTarget(renderer_, nullptr);
+    int ow = 0, oh = 0;
+    SDL_GetRendererOutputSize(renderer_, &ow, &oh);
+    ScreenLayout& s = screenLayout();
+    s.update(ow, oh);
+    // HD textures: the target gets 2 real pixels per game pixel (only when the window shows it at least that big), so
+    // @2x pictures keep their detail; everything else is drawn 2x with sharp pixels (SDL_RenderSetScale below).
+    const int hd = hdWorld_ && s.worldPx >= 2.0 ? 2 : 1;
+    if (s.worldW * hd != worldW_ || s.worldH * hd != worldH_) {
+        if (world_) SDL_DestroyTexture(world_);
+        world_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, s.worldW * hd, s.worldH * hd);
+        worldW_ = s.worldW * hd;
+        worldH_ = s.worldH * hd;
+    }
+    // Zoomed out (editor) the target is drawn at a fractional scale: smooth it; otherwise keep pixels sharp.
+    if (world_)
+        SDL_SetTextureScaleMode(world_, s.worldPx != static_cast<int>(s.worldPx) || s.worldPx < 1.0 ? SDL_ScaleModeLinear
+                                                                                                     : SDL_ScaleModeNearest);
     SDL_SetRenderTarget(renderer_, world_);
-    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_RenderSetScale(renderer_, static_cast<float>(hd), static_cast<float>(hd));
     SDL_RenderSetViewport(renderer_, nullptr);
+    setWorldHdScale(hd);
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderClear(renderer_);
 }
 
 void Window::endWorld() {
+    setWorldHdScale(1);
     SDL_SetRenderTarget(renderer_, nullptr);
     SDL_RenderSetScale(renderer_, 1, 1);
     SDL_RenderSetViewport(renderer_, nullptr);
-    int ow = 0, oh = 0;
-    SDL_GetRendererOutputSize(renderer_, &ow, &oh);
-    ScreenLayout& s = screenLayout();
-    s.update(ow, oh);
+    const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderClear(renderer_);
-    SDL_Rect dst{s.worldX, s.worldY, kVirtualWidth * s.worldScale, kVirtualHeight * s.worldScale};
+    SDL_Rect dst{s.worldX, s.worldY, s.viewW * s.worldScale, s.viewH * s.worldScale};
     SDL_RenderCopy(renderer_, world_, nullptr, &dst);
 }
 

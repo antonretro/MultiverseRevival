@@ -150,9 +150,13 @@ void refreshObjects(Level& lv) {
 }
 
 Level loadLevel(const std::string& path) {
+    return levelFromJson(parseLevelFile(codec::readFile(path)), path);
+}
+
+Level levelFromJson(nlohmann::json data, const std::string& path) {
     Level lv;
     lv.path = path;
-    lv.raw = parseLevelFile(codec::readFile(path));
+    lv.raw = std::move(data);
     const json& j = lv.raw;
 
     lv.version = str(j, "Version");

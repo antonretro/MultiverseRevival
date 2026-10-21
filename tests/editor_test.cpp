@@ -2,10 +2,13 @@
 // Run: build/mvr_editor_tests <game data folder> [more folders]   (needs the original data; nothing is written to it)
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <string>
 #include "engine/assets/Level.h"
+#include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
@@ -45,6 +48,262 @@ static int count(const nlohmann::json& raw, const char* group, int type) {
     if (auto it = raw.find(group); it != raw.end() && it->is_array())
         for (const auto& o : *it) n += o.value("Type", 0) == type;
     return n;
+}
+
+static void key(Editor& ed, SDL_Keycode k, Uint16 mod = KMOD_NONE) {
+    SDL_SetModState(static_cast<SDL_Keymod>(mod));
+    ed.handleEvent(keyDown(k));
+    SDL_SetModState(KMOD_NONE);
+}
+static void typeText(Editor& ed, const char* s) {
+    SDL_Event text{};
+    text.type = SDL_TEXTINPUT;
+    SDL_strlcpy(text.text.text, s, sizeof text.text.text);
+    ed.handleEvent(text);
+}
+// Mouse down at one UI point, move to another, up there.
+static void drag(Editor& ed, int x0, int y0, int x1, int y1) {
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, x0, y0));
+    ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x0, y0));
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, (x0 + x1) / 2, (y0 + y1) / 2));
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, x1, y1));
+    ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, x1, y1));
+    ed.tick();
+}
+// UI point of a world pixel at zoom 100 (identity layout in the tests).
+static int sxOf(LevelViewer& v, int wx) { return wx - static_cast<int>(std::floor(v.cameraX())); }
+static int syOf(LevelViewer& v, int wy) { return wy - static_cast<int>(std::floor(v.cameraY())); }
+// Home tab command button: x of its centre, walking the labels like the editor does.
+static int homeButtonX(const UiSkin& skin, const char* label) {
+    static const char* const order[] = {"New", "Open", "Save", "Save as", "Undo", "Redo", "Manage", "Start test",
+                                        "From start", "In game", "Inputs", "Trail", "Boundary", "Zoom +", "Zoom -",
+                                        "Objects", "Stage", "Theme", "Exit"};
+    int x = 2;
+    for (const char* l : order) {
+        const int w = skin.font().textWidth(l) + 6;
+        if (std::string(l) == label) return x + w / 2;
+        x += w + 2;
+    }
+    return -1;
+}
+static size_t findLevel(LevelViewer& v, const char* part) {
+    for (size_t i = 0; i < v.levelCount(); ++i)
+        if (v.levelLabel(i).find(part) != std::string::npos) return i;
+    return static_cast<size_t>(-1);
+}
+
+// Zoom, stages, object list, region move, multi-select, resize handles, live text edit, manage, in-game test.
+static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin, const fs::path& saveDir) {
+    const int homeY = Editor::kTabH + 2 + 7;
+    // --- Zoom ---
+    key(ed, SDLK_MINUS);
+    key(ed, SDLK_MINUS);
+    CHECK(ed.zoom() == 50 && screenLayout().worldW == 832 && screenLayout().worldH == 480,
+          "- twice: zoom 50%, the canvas shows 832x480 world pixels");
+    key(ed, SDLK_d);  // draw (Brick armed by the fill check)
+    {
+        const int sx = 100, sy = (200 - static_cast<int>(std::floor(viewer.cameraY()))) / 2;  // world row ~200
+        const int wx = sx * 2 + static_cast<int>(std::floor(viewer.cameraX()));
+        const int wy = sy * 2 + static_cast<int>(std::floor(viewer.cameraY()));
+        CHECK(wy >= 0 && wy < viewer.level().heightTiles * 16, "Zoom 50%: the test point is inside the level");
+        const uint16_t before = viewer.level().tileAt(wx / 16, wy / 16);
+        click(ed, sx, sy);
+        CHECK(viewer.level().tileAt(wx / 16, wy / 16) == 1 && before != 1, "Zoom 50%: a click paints the tile under the mouse");
+        key(ed, SDLK_z, KMOD_LCTRL);
+    }
+    key(ed, SDLK_F5);
+    CHECK(ed.playtesting() && screenLayout().worldW == 416, "Play-test runs at normal size");
+    key(ed, SDLK_F5);
+    CHECK(!ed.playtesting() && screenLayout().worldW == 832, "Back from the test the zoom comes back");
+    key(ed, SDLK_0, KMOD_LCTRL);
+    CHECK(ed.zoom() == 100 && screenLayout().worldW == 416, "Ctrl+0: zoom 100%");
+
+    // --- Object list (Ctrl+F): search "goomba", Enter selects it, Del removes it ---
+    const int goombas = count(viewer.levelData(), "Enemy", 3001);
+    key(ed, SDLK_f, KMOD_LCTRL);
+    typeText(ed, "goomba");
+    key(ed, SDLK_RETURN);
+    key(ed, SDLK_DELETE);
+    CHECK(goombas == 1 && count(viewer.levelData(), "Enemy", 3001) == 0, "Ctrl+F, type goomba, Enter, Del: the Goomba is gone");
+    key(ed, SDLK_z, KMOD_LCTRL);
+    CHECK(count(viewer.levelData(), "Enemy", 3001) == 1, "Undo brings it back");
+
+    // --- Select a tile region and drag it 3 tiles right ---
+    key(ed, SDLK_s);
+    viewer.editTile(5, 9, 1);
+    viewer.editTile(6, 9, 2);
+    {
+        const int y = syOf(viewer, 9 * 16 + 8);
+        drag(ed, sxOf(viewer, 5 * 16 + 8), y, sxOf(viewer, 6 * 16 + 8), y);  // region 5..6
+        drag(ed, sxOf(viewer, 5 * 16 + 8), y, sxOf(viewer, 8 * 16 + 8), y);  // move by +3
+        CHECK(viewer.level().tileAt(8, 9) == 1 && viewer.level().tileAt(9, 9) == 2 && viewer.level().tileAt(5, 9) == 0,
+              "Dragging inside a selected region moves its tiles");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(viewer.level().tileAt(5, 9) == 1 && viewer.level().tileAt(8, 9) == 0, "One undo puts the region back");
+        key(ed, SDLK_ESCAPE);
+    }
+
+    // --- Shift+click two enemies, drag one: both move ---
+    viewer.addObject("Enemy", 3001, 8 * 16 + 8, 9 * 16 + 8);
+    viewer.addObject("Enemy", 3001, 10 * 16 + 8, 9 * 16 + 8);
+    viewer.objectsChanged();
+    {
+        auto& en = viewer.levelData()["Enemy"];
+        const size_t a = en.size() - 2, b = en.size() - 1;
+        const double ax = en[a].value("X", 0.0), bx = en[b].value("X", 0.0);
+        const int y = syOf(viewer, 9 * 16 + 8);
+        SDL_SetModState(KMOD_LSHIFT);
+        click(ed, sxOf(viewer, 8 * 16 + 8), y);
+        click(ed, sxOf(viewer, 10 * 16 + 8), y);
+        SDL_SetModState(KMOD_NONE);
+        drag(ed, sxOf(viewer, 10 * 16 + 8), y, sxOf(viewer, 12 * 16 + 8), y);
+        CHECK(en[a].value("X", 0.0) == ax + 32 && en[b].value("X", 0.0) == bx + 32, "Shift+click two enemies, drag one: both move 2 tiles");
+        key(ed, SDLK_ESCAPE);
+    }
+
+    // --- Resize handle: a 2-long pipe dragged to 5 ---
+    viewer.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 4}, {"Y", 6}, {"Length", 2}, {"Direction", 1}});
+    viewer.objectsChanged();
+    {
+        auto& mo = viewer.levelData()["MapObject"];
+        const size_t p = mo.size() - 1;
+        click(ed, sxOf(viewer, 4 * 16 + 4), syOf(viewer, 6 * 16 + 4));            // select it
+        drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 7 * 16 + 15), sxOf(viewer, 5 * 16), syOf(viewer, 10 * 16 + 8));
+        CHECK(mo[p].value("Length", 0) == 5, "Dragging a pipe's handle down sets Length 5");
+        key(ed, SDLK_ESCAPE);
+    }
+
+    // --- F2 live text edit on a Text object ---
+    viewer.addObject("EventObject", 6009, 6 * 16 + 8, 8 * 16 + 8);
+    viewer.objectsChanged();
+    {
+        auto& ev = viewer.levelData()["EventObject"];
+        const size_t t = ev.size() - 1;
+        click(ed, sxOf(viewer, 6 * 16 + 8), syOf(viewer, 8 * 16 + 8));
+        key(ed, SDLK_F2);
+        for (int i = 0; i < 40; ++i) key(ed, SDLK_BACKSPACE);
+        typeText(ed, "Hello");
+        key(ed, SDLK_RETURN);
+        CHECK(ev[t].value("Text", std::string()) == "Hello", "F2 edits a Text object's text in place");
+        key(ed, SDLK_ESCAPE);
+    }
+
+    // --- Sub-stages on the new level: 1 opens Sub1 (new), paint, ` back, save, both are in the file ---
+    key(ed, SDLK_1);
+    CHECK(viewer.stage() == 1 && viewer.level().widthTiles == 256, "1: Sub1 opens (a new 16-page sub-stage)");
+    viewer.editTile(3, 5, 6);
+    key(ed, SDLK_BACKQUOTE);
+    CHECK(viewer.stage() == 0 && viewer.level().tileAt(3, 5) != 6, "`: back on the main stage, its tiles untouched");
+    key(ed, SDLK_s, KMOD_LCTRL);  // saved before: no name prompt
+    {
+        const Level back = loadLevel((saveDir / "Test Level.sfmb_map").string());
+        const auto& subs = back.raw["SubStage"];
+        bool ok = subs.is_array() && subs.size() == 1 && subs[0].value("Name", std::string()) == "Sub1";
+        if (ok) ok = levelFromJson(subs[0]).tileAt(3, 5) == 6;
+        CHECK(ok, "Saved level holds Sub1 with its tile");
+    }
+
+    // --- In game: Home > "In game" saves and asks for the normal game flow ---
+    ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, 4, 4));  // Home tab
+    {
+        const int x = homeButtonX(skin, "In game");
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, x, homeY));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, homeY));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, x, homeY));
+        CHECK(ed.tick() == Editor::Action::PlayInGame && viewer.levelLabel(ed.playLevelIndex()).find("Test Level") != std::string::npos,
+              "Home > In game saves and starts the level in the game");
+    }
+
+    // --- A shipped level with sub-stages (Demo 2.1: [DEMO] 1-4 Skewer Sanctum) ---
+    if (size_t i = findLevel(viewer, "Skewer Sanctum"); i != static_cast<size_t>(-1)) {
+        viewer.openLevel(i);
+        const std::string file = viewer.currentFile();
+        const Level source = loadLevel(file);
+        ed.open();
+        CHECK(viewer.stageExists(1) && viewer.stageExists(2) && !viewer.stageExists(3), "Skewer Sanctum has Sub1 and Sub2");
+        key(ed, SDLK_2);
+        CHECK(viewer.stage() == 2 && viewer.level().widthTiles == 2 * 16, "2: Sub2 opens at its own size (MaxPage 2)");
+        key(ed, SDLK_BACKQUOTE);
+        key(ed, SDLK_s, KMOD_LCTRL);  // a shipped level: asks for a name
+        for (int k = 0; k < 64; ++k) key(ed, SDLK_BACKSPACE);
+        typeText(ed, "Skewer copy");
+        key(ed, SDLK_RETURN);
+        const fs::path out = saveDir / "Skewer copy.sfmb_map";
+        CHECK(fs::exists(out), "Saved a copy of Skewer Sanctum");
+        if (fs::exists(out)) {
+            const Level back = loadLevel(out.string());
+            const auto& a = back.raw["SubStage"];
+            const auto& b = source.raw["SubStage"];
+            bool same = a.is_array() && b.is_array() && a.size() == b.size() && back.tiles == source.tiles;
+            for (size_t k = 0; same && k < a.size(); ++k)
+                same = levelFromJson(a[k]).tiles == levelFromJson(b[k]).tiles && a[k]["MapObject"] == b[k]["MapObject"] &&
+                       a[k]["EventObject"] == b[k]["EventObject"] && a[k].value("Name", "") == b[k].value("Name", "");
+            CHECK(same, "Saving keeps the main stage and both sub-stages as they were");
+        }
+    } else {
+        CHECK(false, "Skewer Sanctum (Demo 2.1) not found");
+    }
+
+    // --- Custom enemy templates and pixel art are kept on save; Manage lists and removes them ---
+    if (size_t i = findLevel(viewer, "Liftyard Grotto"); i != static_cast<size_t>(-1)) {
+        viewer.openLevel(i);
+        const Level source = loadLevel(viewer.currentFile());
+        ed.open();
+        key(ed, SDLK_s, KMOD_LCTRL);
+        for (int k = 0; k < 64; ++k) key(ed, SDLK_BACKSPACE);
+        typeText(ed, "Liftyard copy");
+        key(ed, SDLK_RETURN);
+        const Level back = loadLevel((saveDir / "Liftyard copy.sfmb_map").string());
+        CHECK(back.raw["CustomEnemyTemplate"] == source.raw["CustomEnemyTemplate"] && back.raw["Texture"] == source.raw["Texture"],
+              "Custom enemy templates and pixel art are kept on save");
+        const size_t n = viewer.levelData()["CustomEnemyTemplate"].size();
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, 4, 4));  // Home tab
+        const int x = homeButtonX(skin, "Manage");
+        click(ed, x, homeY);
+        key(ed, SDLK_DELETE);
+        CHECK(viewer.levelData()["CustomEnemyTemplate"].size() + 1 == n, "Manage: Del removes the first enemy template");
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(viewer.levelData()["CustomEnemyTemplate"].size() == n, "Undo brings the template back");
+    } else {
+        CHECK(false, "Liftyard Grotto (Demo 2.1) not found");
+    }
+
+    // --- Theme menu (Ctrl+T): pick the next style, its first theme; previews are made and cached as PNG ---
+    {
+        const auto names = viewer.styleNames();
+        const std::string before = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const auto at = std::find(names.begin(), names.end(), before);
+        const int cur = at == names.end() ? 0 : static_cast<int>(at - names.begin());
+        const int target = cur + 1 < static_cast<int>(names.size()) ? cur + 1 : cur - 1;
+        key(ed, SDLK_t, KMOD_LCTRL);
+        ed.renderUi();             // queues the visible cards
+        for (int i = 0; i < 6; ++i) ed.tick();
+        key(ed, SDLK_TAB);         // to the style list
+        key(ed, target > cur ? SDLK_DOWN : SDLK_UP);
+        for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }  // its theme list and first pictures
+        key(ed, SDLK_RIGHT);       // to the cards
+        key(ed, SDLK_RETURN);      // use the first theme
+        const std::string style = names[static_cast<size_t>(target)];
+        CHECK(viewer.levelData().value("GameTheme", std::string()) == style && !viewer.previewing(),
+              "Theme menu: Tab, Down, Right, Enter switches the level to the next style");
+        CHECK(!viewer.levelData().value("Theme", std::string()).empty() &&
+                  viewer.levelData().value("Theme", std::string()) == viewer.themeName(), "...and to that style's first theme");
+        const fs::path previews = saveDir.parent_path() / "ThemePreviews";
+        bool png = false;
+        if (fs::exists(previews))
+            for (const auto& f : fs::recursive_directory_iterator(previews)) png = png || f.path().extension() == ".png";
+        CHECK(png, "Theme previews are saved as PNG in ThemePreviews/<Style>/");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(viewer.levelData().value("GameTheme", std::string("SMB")) == before, "Undo puts the style back");
+    }
+
+    // Every pop-up and overlay draws (smoke test).
+    ed.renderWorld(1.0);
+    ed.renderUi();
+    key(ed, SDLK_f, KMOD_LCTRL);
+    ed.renderUi();
+    key(ed, SDLK_ESCAPE);
 }
 
 int main(int argc, char** argv) {
@@ -93,7 +352,7 @@ int main(int argc, char** argv) {
         CHECK(viewer.level().tileAt(tx, ty) == 0, "Right click erases");
 
         // Pick a palette button: the Enemy tab, first button (Goomba), then place one.
-        // Tabs: Home, General, Blocks, Items, Enemy… — find Enemy's x by walking the tab labels like the editor does.
+        // Tabs: Home, General, Blocks, Items, Enemyâ€¦ â€” find Enemy's x by walking the tab labels like the editor does.
         int x = 2;
         for (const char* name : {"Home", "General", "Blocks", "Items"}) x += skin.font().textWidth(name) + 8 + 1;
         click(ed, x + 4, 4);                    // Enemy tab
@@ -163,6 +422,7 @@ int main(int argc, char** argv) {
             for (const auto& o : back.objects) enemiesBack += o.group == "Enemy" && o.type == 3001;
             CHECK(enemiesBack == 1, "Saved level keeps the Goomba");
         }
+        newFeatureChecks(ed, viewer, skin, saveDir);
     }
     fs::remove_all(saveDir);
     SDL_DestroyRenderer(r);

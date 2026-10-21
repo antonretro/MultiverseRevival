@@ -42,6 +42,8 @@ struct Level {
 
 // Loads a level from disk. Throws std::runtime_error with a readable message on failure.
 Level loadLevel(const std::string& path);
+// The same from already-parsed level JSON (e.g. one entry of a level's "SubStage" list). `path` is only for messages.
+Level levelFromJson(nlohmann::json data, const std::string& path = {});
 // Re-reads lv.objects from lv.raw (after the editor changed the object lists).
 void refreshObjects(Level& lv);
 

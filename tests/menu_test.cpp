@@ -137,12 +137,41 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.uiSize == 2, "UiScale is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // View
+        CHECK(o.valueText(OptionsScreen::kView) == "Original", "View starts at Original (416x240)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.viewMode == 1,
+              "Right: View = Fill window");
+        o.update(press(&UiInput::right));
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.viewMode == 2,
+              "Large is the largest view");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.viewMode == 2 && o.config.toJson().find("\"AspectRatio\"") != std::string::npos,
+                  "View is saved as AspectRatio");
+        }
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.fullscreen,
               "Confirm toggles full screen");
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::right));
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
+        o.update(press(&UiInput::down));
+        CHECK(o.config.hdTextures && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed &&
+                  !o.config.hdTextures, "HD textures is on by default and Confirm turns it off");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(!back.hdTextures, "loadHDTexture is saved and loaded");
+        }
+        o.update(press(&UiInput::down));  // Reduce motion
+        CHECK(!o.config.reduceMotion && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed &&
+                  o.config.reduceMotion, "Reduce motion is off by default and Confirm turns it on");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.reduceMotion, "ReduceMotion is saved and loaded");
+        }
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
         o.update(press(&UiInput::down));

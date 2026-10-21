@@ -9,6 +9,7 @@
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/ObjectSprites.h"
+#include "game/states/StageCamera.h"
 
 namespace mvr {
 
@@ -54,8 +55,11 @@ void LevelViewer::openLevel(size_t index) {
     } catch (const std::exception& ex) {
         error_ = ex.what();
         level_ = Level{};
+        takeSubStages();
         return;
     }
+    takeSubStages();  // the main stage opens; sub-stages wait in subStages_ (LevelViewerStages.cpp)
+    pristineTiles_.clear();
     setupLevel();
 }
 
@@ -286,7 +290,7 @@ void LevelViewer::respawn() {
     player_.spawn(spawnX_, spawnY_);
     prevPX_ = player_.x();
     prevPY_ = player_.y();
-    followCamera();
+    followCamera(true);
     prevCamX_ = camX_;
     prevCamY_ = camY_;
 }
@@ -448,14 +452,14 @@ void LevelViewer::drawItems(int cx, int cy) {
                 if (fi >= static_cast<int>(bullets->frames.size())) continue;
                 const SpriteFrame& f = bullets->frames[fi];
                 SDL_Rect src{f.x, f.y, f.w, f.h};
-                SDL_Rect dst{static_cast<int>(fb.x() - f.w / 2.0f) - cx, static_cast<int>(fb.y() - f.h / 2.0f) - cy, f.w, f.h};
+                SDL_Rect dst{static_cast<int>(std::lround(fb.x() - f.w / 2.0f)) - cx, static_cast<int>(std::lround(fb.y() - f.h / 2.0f)) - cy, f.w, f.h};
                 drawTexture(renderer_, btex, &src, &dst);
             }
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) {
             SDL_Rect src{T, 0, 8, 8};
-            SDL_Rect dst{static_cast<int>(d.x) - 4 - cx, static_cast<int>(d.y) - 4 - cy, 8, 8};
+            SDL_Rect dst{static_cast<int>(std::lround(d.x)) - 4 - cx, static_cast<int>(std::lround(d.y)) - 4 - cy, 8, 8};
             drawTexture(renderer_, tiles, &src, &dst);
         }
 }
@@ -473,7 +477,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     for (Fireball& f : fireballs_) {
         f.tick(collide, stageGravity_);
-        if (f.x() < camX_ - T || f.x() > camX_ + Window::kVirtualWidth + T || f.y() > level_.heightTiles * T) f.pop();
+        if (f.x() < camX_ - T || f.x() > camX_ + screenLayout().worldW + T || f.y() > level_.heightTiles * T) f.pop();
         if (!f.alive()) continue;
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
@@ -516,6 +520,7 @@ void LevelViewer::reportDeath() {
 void LevelViewer::continueAfterDeath() {
     deathReported_ = false;
     event_ = Event::None;
+    if (stage_ != 0) switchStage(0);  // a life lost in a sub-stage starts again from the main stage (inferred)
     respawn();
 }
 
@@ -588,7 +593,16 @@ void LevelViewer::buildStructures() {
             p.length = o.value("Length", 0);
             p.direction = o.value("Direction", 0);
             p.color = color;
-            if (p.direction != 0) { if (p.length <= 0) p.length = 2; pipes_.push_back(p); continue; }  // outlined for now
+            // A pipe that is a stage's way in (sub-stages: "UseAsExitIndex" n, e.g. Skewer Sanctum's Sub1 pipe) works
+            // like a PipeExit marker on the tile above its head (inferred: the head is at (X, Y)).
+            if (const int ex = o.value("UseAsExitIndex", -1); ex >= 0 && !pipeExits_.count(ex)) pipeExits_[ex] = {x, y - 1};
+            if (p.direction != 0) {  // outlined for now; a StageName still warps (Down / Right entry, inferred)
+                if (p.length <= 0) p.length = 2;
+                pipes_.push_back(p);
+                if (const std::string to = o.value("StageName", std::string()); !to.empty() && (p.direction == 1 || p.direction == 2))
+                    warps_.push_back({p.direction == 1 ? Warp::Down : Warp::Right, x, y, to, o.value("ExitIndex", 0), o.value("PipeType", 0)});
+                continue;
+            }
             if (p.length <= 0) p.length = runDown(x, y);
             for (int dy = 0; dy < p.length; ++dy) { add(x, y + dy, dy == 0 ? 14 : 30); add(x + 1, y + dy, dy == 0 ? 15 : 31); }
             if (o.contains("StageName") || o.contains("PipeType"))
@@ -636,7 +650,7 @@ void LevelViewer::drawStructures(int cx, int cy) {
         if (!sheet) continue;
         SDL_Rect src{col * T, row * T, T, T};
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
-        if (dst.x + T < 0 || dst.x > Window::kVirtualWidth || dst.y + T < 0 || dst.y > Window::kVirtualHeight) continue;
+        if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
         drawTexture(renderer_, sheet, &src, &dst);
     }
     for (const Pipe& p : pipes_) {  // pipes facing other directions: outline until MapObjectPipe is rebuilt
@@ -689,7 +703,7 @@ bool LevelViewer::enterPipe() {
                      player_.x() + Player::kHalfWidth >= w.x * T - 0.5f && player_.x() < w.x * T;
         if (!inside) continue;
         if (!w.stage.empty()) {
-            returnStage_ = fs::path(levelFiles_[current_]).stem().string();
+            returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
             playSE("PipeEnter");  // GameStateEnterPipe::vfunction3 (confirmed)
             goToStage(w.stage, w.exitIndex);
             return true;
@@ -706,6 +720,7 @@ bool LevelViewer::enterPipe() {
 
 // Load another stage from the same folder and place Mario at its PipeExit (or its start point). Keeps power-ups.
 void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
+    if (goToSubStage(stage, exitIndex)) return;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
     const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
     for (size_t i = 0; i < levelFiles_.size(); ++i) {
         const fs::path p(levelFiles_[i]);
@@ -757,7 +772,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         const int py = tileCoords ? static_cast<int>(o.y) * T : static_cast<int>(o.y) - T;
         if (placeholder_ && placeholder_(o, px - cx, py - cy)) continue;
         SDL_Rect r{px - cx, py - cy, T, T};
-        if (r.x + T < 0 || r.y + T < 0 || r.x > Window::kVirtualWidth || r.y > Window::kVirtualHeight) continue;
+        if (r.x + T < 0 || r.y + T < 0 || r.x > screenLayout().worldW || r.y > screenLayout().worldH) continue;
         if (o.group == "Enemy") SDL_SetRenderDrawColor(renderer_, 220, 40, 40, 255);
         else if (o.group == "MapObject") SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
         else SDL_SetRenderDrawColor(renderer_, 200, 80, 220, 255);
@@ -799,8 +814,10 @@ void LevelViewer::loadPlayerSprites() {
 }
 
 // The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
-// level's last 16-pixel row stays below the screen. Status: inferred from the layer formulas.
-static constexpr int kCameraBottomMargin = 256;
+// level's last 16-pixel row stays below the screen. Status: inferred from the layer formulas. A taller view (Options >
+// View) keeps the same 16-pixel row hidden; a level shorter than the view sits on the screen bottom (camera Y < 0, ours).
+static double cameraMaxY(int levelH) { return levelH - (screenLayout().worldH + 16); }
+static double cameraMinY(int levelH) { return std::min(0.0, cameraMaxY(levelH)); }
 
 void LevelViewer::findSpawn() {
     // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates),
@@ -903,6 +920,7 @@ void LevelViewer::applySettings() {
     level_.title = level_.raw.value("Title", std::string());
     resolveLegacyTheme(level_);
     level_.gameTheme = level_.raw.value("GameTheme", std::string());
+    inheritMainSettings();  // a sub-stage without its own style / theme uses the main stage's
     auto bg = level_.raw.find("BackgroundColor");
     level_.backgroundColor = bg != level_.raw.end() && bg->is_number() ? bg->get<int>() : -1;
     const double camX = camX_, camY = camY_;
@@ -1063,6 +1081,7 @@ void LevelViewer::newLevel(const std::string& name) {
               {"Theme", lv.theme}, {"MaxPage", 16}, {"MaxVerticalPage", 1}, {"Time", 300},
               {"MapObject", nlohmann::json::array({{{"Type", 1003}, {"X", 3}, {"Y", lv.heightTiles - 4}}})}};
     level_ = std::move(lv);
+    takeSubStages();
     refreshObjects(level_);
     // A new level is not a file yet: it joins the list when the editor saves it.
     newName_ = name;
@@ -1080,12 +1099,14 @@ void LevelViewer::editTile(int tx, int ty, uint16_t id) {
 }
 
 void LevelViewer::setCamera(double x, double y) {
-    const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
+    const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
     // The editor's ribbon (31 px) and status bar (10 px) cover the screen edges: let a free camera go that far past
     // the level's top and bottom so every row can be reached.
-    const double maxY = std::max(0, level_.heightTiles * T - Window::kVirtualHeight) + 16;
+    // A level shorter than the view (Options > View, editor zoom) may also sit on the screen bottom.
+    const double fit = level_.heightTiles * T - screenLayout().worldH;
+    const double maxY = std::max(0.0, fit) + 16;
     camX_ = prevCamX_ = std::clamp(x, 0.0, maxX);
-    camY_ = prevCamY_ = std::clamp(y, -32.0, maxY);
+    camY_ = prevCamY_ = std::clamp(y, std::min(-32.0, fit - 16), maxY);
 }
 
 void LevelViewer::startPlaytest(float feetX, float feetY) {
@@ -1120,9 +1141,13 @@ void LevelViewer::editTiles(const std::vector<std::array<int, 3>>& edits) {
 }
 
 void LevelViewer::saveLevelAs(const std::string& path) {
-    Level copy = level_;
-    copy.tiles = pristineTiles_.empty() ? level_.tiles : pristineTiles_;
-    saveLevel(copy, path);
+    // The main stage with every sub-stage (the open one as edited), LevelViewerStages.cpp.
+    const std::vector<uint8_t> bytes = encodeBJson(documentJson());
+    SDL_RWops* f = SDL_RWFromFile(path.c_str(), "wb");
+    if (!f) throw std::runtime_error("cannot write " + path);
+    const size_t n = SDL_RWwrite(f, bytes.data(), 1, bytes.size());
+    SDL_RWclose(f);
+    if (n != bytes.size()) throw std::runtime_error("write failed: " + path);
 }
 
 bool LevelViewer::drawTile(uint16_t id, int x, int y) {
@@ -1202,19 +1227,36 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
     }
 }
 
-void LevelViewer::followCamera() {
-    const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
-    const double maxY = std::max(0, level_.heightTiles * T - kCameraBottomMargin);
-    camX_ = std::clamp(static_cast<double>(player_.x()) - Window::kVirtualWidth / 2.0, 0.0, maxX);
-    // Keep Mario in the lower part of the screen, like the original's single-row levels.
-    camY_ = std::clamp(static_cast<double>(player_.y()) - Window::kVirtualHeight * 0.65, 0.0, maxY);
+// The original's stage camera (game/states/StageCamera.h): dead zone, 1/8 easing, auto-scroll, CameraStop, clamps.
+// snap = start of a stage / respawn (no easing).
+void LevelViewer::followCamera(bool snap) {
+    StageCamera c;
+    c.viewW = screenLayout().worldW;
+    c.viewH = screenLayout().worldH;
+    c.levelW = level_.widthTiles * T;
+    c.levelH = level_.heightTiles * T;
+    const nlohmann::json& j = level_.raw;
+    auto flag = [&](const char* k) { auto it = j.find(k); return it == j.end() || !it->is_boolean() || it->get<bool>(); };
+    c.canGoBack = flag("CanGoBack");
+    c.canGoDown = flag("CanGoDown");
+    c.autoScroll = j.value("AutoScroll", 0);
+    c.customX = j.value("AutoScrollXSpeed", 0.0);
+    c.customY = j.value("AutoScrollYSpeed", 0.0);
+    for (const PlacedObject& o : level_.objects)  // MapObjectCameraStop: right edge = its tile X * 16 [C]
+        if (o.group == "MapObject" && o.type == 1011) { c.stopX = o.x * T; break; }
+    c.x = camX_;
+    c.y = camY_;
+    if (snap) c.start(player_.x(), player_.y());
+    else c.follow(player_.x(), player_.y());
+    camX_ = c.x;
+    camY_ = c.y;
 }
 
 void LevelViewer::updateEnemies() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
     for (Enemy& e : enemies_)
-        if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + Window::kVirtualWidth + T) e.activate(player_.x());
+        if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
     for (Enemy& e : enemies_) e.tick(collide, stageGravity_, player_.x());
 
     // Sliding shells knock out every other enemy they touch.
@@ -1284,7 +1326,7 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
         const float ox = fx ? f.w - f.ox : f.ox;
         SDL_Rect src{f.x, f.y, f.w, f.h};
         SDL_Rect dst{static_cast<int>(std::lround(e.x() - ox)) - cx, static_cast<int>(std::lround(e.y() - f.oy)) - cy, f.w, f.h};
-        if (dst.x + dst.w < 0 || dst.x > Window::kVirtualWidth || dst.y > Window::kVirtualHeight || dst.y + dst.h < 0) continue;
+        if (dst.x + dst.w < 0 || dst.x > screenLayout().worldW || dst.y > screenLayout().worldH || dst.y + dst.h < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
         drawTextureEx(renderer_, useTex, &src, &dst, 0, flip);
     }
@@ -1317,7 +1359,7 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
 }
 
 void LevelViewer::panCamera(double dx) {
-    const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
+    const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
 }
 
@@ -1407,10 +1449,10 @@ void LevelViewer::tick() {
         const bool fast = SDL_GetModState() & KMOD_SHIFT;
         camX_ += scrollX_ * (fast ? 12.0 : 4.0);
         camY_ += scrollY_ * (fast ? 12.0 : 4.0);
-        const double maxX = std::max(0, level_.widthTiles * T - Window::kVirtualWidth);
-        const double maxY = std::max(0, level_.heightTiles * T - kCameraBottomMargin);
+        const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
+        const double minY = cameraMinY(level_.heightTiles * T), maxY = std::max(minY, cameraMaxY(level_.heightTiles * T));
         camX_ = std::clamp(camX_, 0.0, maxX);
-        camY_ = std::clamp(camY_, 0.0, maxY);
+        camY_ = std::clamp(camY_, minY, maxY);
     }
 }
 
@@ -1469,8 +1511,11 @@ void LevelViewer::render(double alpha) {
     SDL_RenderClear(renderer_);
     if (!error_.empty()) return;
 
-    const int cx = static_cast<int>(prevCamX_ + (camX_ - prevCamX_) * alpha);
-    const int cy = static_cast<int>(prevCamY_ + (camY_ - prevCamY_) * alpha);
+    // One interpolated camera, rounded to whole pixels; every sprite is drawn at lround(world pos) - camera, so
+    // Mario, enemies, items and tiles move together (truncating the camera while rounding sprites made Mario
+    // shimmer by a pixel against the world).
+    const int cx = cameraPixel(prevCamX_, camX_, alpha);
+    const int cy = cameraPixel(prevCamY_, camY_, alpha);
 
     backdrop_.drawLayers(renderer_, *textures_, cx, cy, tick_);
     backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
@@ -1481,8 +1526,8 @@ void LevelViewer::render(double alpha) {
         SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
         const int maxId = perRow * (sheetH / T);
-        for (int ty = cy / T; ty <= (cy + Window::kVirtualHeight) / T; ++ty)
-            for (int tx = cx / T; tx <= (cx + Window::kVirtualWidth) / T; ++tx) {
+        for (int ty = cy / T; ty <= (cy + screenLayout().worldH) / T; ++ty)
+            for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
                 if (id == 0 || id >= maxId) continue;

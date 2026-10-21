@@ -222,7 +222,8 @@ private:
 class OptionsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Changed, Controls, Back };
-    enum Item { kBGM, kSE, kZoom, kUiSize, kFullscreen, kSkipIntro, kControls, kBack, kItemCount };
+    // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
+    enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 

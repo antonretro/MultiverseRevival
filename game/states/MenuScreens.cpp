@@ -541,11 +541,14 @@ OptionsScreen::OptionsScreen() {
     menu_.add("S.E:");
     menu_.add("Window size");
     menu_.add("UI size");
+    menu_.add("View");
     menu_.add("Full screen");
     menu_.add("Skip stage intro");
+    menu_.add("HD textures");
+    menu_.add("Reduce motion");
     menu_.add("Controls");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 58, 192, 12, 6);
+    menu_.layout(kW / 2 - 96, 44, 192, 12, 3);
 }
 
 void OptionsScreen::open() {
@@ -559,8 +562,11 @@ std::string OptionsScreen::valueText(int item) const {
     case kSE: return std::to_string(config.volumeSE);
     case kZoom: return std::to_string(config.zoom) + "x";
     case kUiSize: return config.uiSize == 1 ? "Large" : config.uiSize == 2 ? "Small" : "Normal";
+    case kView: return config.viewMode == 1 ? "Fill window" : config.viewMode == 2 ? "Large" : "Original";
     case kFullscreen: return config.fullscreen ? "On" : "Off";
     case kSkipIntro: return config.skipStageIntro ? "On" : "Off";
+    case kHdTextures: return config.hdTextures ? "On" : "Off";
+    case kReduceMotion: return config.reduceMotion ? "On" : "Off";
     default: return {};
     }
 }
@@ -568,8 +574,8 @@ std::string OptionsScreen::valueText(int item) const {
 OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
     sound_.clear();
     const int item = menu_.focus();
-    const bool valueRow = item <= kSkipIntro;
-    if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro)))) {
+    const bool valueRow = item <= kReduceMotion;
+    if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures || item == kReduceMotion)))) {
         const int dir = in.left ? -1 : 1;
         GameConfig before = config;
         switch (item) {
@@ -582,8 +588,11 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
             config.uiSize = order[std::clamp(at + dir, 0, 2)];
             break;
         }
+        case kView: config.viewMode = std::clamp(config.viewMode + dir, 0, 2); break;  // Original < Fill < Large
         case kFullscreen: config.fullscreen = !config.fullscreen; break;
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
+        case kHdTextures: config.hdTextures = !config.hdTextures; break;
+        case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         default: break;
         }
         if (config.toJson() == before.toJson()) return Action::None;
@@ -603,9 +612,9 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     drawWindow(r, skin, win, "OPTIONS");
     // Buttons first (boxes, plain labels for Controls / Back), then label + value on value rows.
     UiMenu shown = menu_;
-    for (int i = kBGM; i <= kSkipIntro; ++i) shown.items[i].label.clear();
+    for (int i = kBGM; i <= kReduceMotion; ++i) shown.items[i].label.clear();
     shown.draw(r, skin);
-    for (int i = kBGM; i <= kSkipIntro; ++i) {
+    for (int i = kBGM; i <= kReduceMotion; ++i) {
         const UiRect& rc = menu_.items[i].rect;
         const bool focused = menu_.focus() == i;
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
@@ -618,6 +627,11 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                        : menu_.focus() == kSE ? "Change volume of Sound-effect"
                        : menu_.focus() == kZoom ? "Window = 416x240 times this"
                        : menu_.focus() == kUiSize ? "Size of menus, HUD and editor"
+                       : menu_.focus() == kView ? (config.viewMode == 1   ? "240 tall, as wide as the window"
+                                                   : config.viewMode == 2 ? "See more of the level"
+                                                                          : "416x240, like the original")
+                       : menu_.focus() == kHdTextures ? "Sharper @2x pictures where a style has them"
+                       : menu_.focus() == kReduceMotion ? "No sweep when the editor changes style"
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
 }

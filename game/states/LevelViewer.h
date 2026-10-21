@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -100,6 +101,11 @@ public:
     // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
     void setPlaceholderDrawer(std::function<bool(const PlacedObject&, int sx, int sy)> fn) { placeholder_ = std::move(fn); }
     const std::vector<std::string>& spriteDirs() const { return spriteDirs_; }
+    // The open style's and its BaseTheme's own Sprite folders (level's data folder first), e.g. for the editor palette.
+    const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
+    const std::string& themeName() const { return level_.theme; }
+    const std::string& styleName() const { return level_.gameTheme; }
+    const std::vector<std::string>& dataDirs() const { return dataDirs_; }
     // Editor "Hide from screen": skip drawing tiles / objects.
     void setHidden(bool tiles, bool objects) { hideTiles_ = tiles; hideObjects_ = objects; }
     std::string currentFile() const;     // path of the open level ("" for a new, unsaved one)
@@ -129,12 +135,53 @@ public:
     // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
     void panCamera(double dx);
 
+    // --- Sub-stages (game/states/LevelViewerStages.cpp) ---
+    // A level holds a main stage and up to four sub-stages in its "SubStage" list (each a whole stage: own tiles,
+    // objects, size, theme; "Name" = "Sub1".."Sub4", confirmed from the shipped levels). Pipes and doors go there
+    // through StageName. levelData() / level() are the open stage; saving writes them all back.
+    static constexpr int kStageCount = 5;  // Main, Sub1..Sub4
+    int stage() const { return stage_; }
+    static std::string stageName(int stage) { return stage == 0 ? "Main" : "Sub" + std::to_string(stage); }
+    bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
+    // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
+    void switchStage(int stage);
+    // The whole level as saved: main stage + "SubStage" list with the open stage's edits.
+    nlohmann::json documentJson() const;
+    // Editor show-trail / show-inputs: the player's feet and the keys held now.
+    float playerX() const { return player_.x(); }
+    float playerY() const { return player_.y(); }
+    const PlayerInput& heldInput() const { return input_; }
+    // --- Theme previews (game/states/LevelViewerPreview.cpp, editor Theme menu) ---
+    // Between beginPreview() and endPreview() the viewer shows a small sample stage (ground, blocks, a pipe, a
+    // Goomba) instead of the open level; endPreview() puts the level back exactly as it was.
+    void beginPreview();
+    void endPreview();
+    bool previewing() const { return preview_ != nullptr; }
+    std::vector<std::string> previewThemes(const std::string& style);  // that style's theme names
+    // Draws the sample stage in style/theme into `target` (a 416x240 render target). False on failure.
+    bool renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target);
+    // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).
+    static int cameraPixel(double prev, double cur, double alpha) { return static_cast<int>(std::lround(prev + (cur - prev) * alpha)); }
+
 private:
+    struct PreviewSave;
+    std::shared_ptr<PreviewSave> preview_;
+    void loadPreviewStage(const std::string& style, const std::string& theme);
+    int stage_ = 0;
+    nlohmann::json subStages_ = nlohmann::json::array();  // the level's SubStage list (the open sub-stage's edits are in level_)
+    Level mainStage_;                                       // the main stage while a sub-stage is open
+    void takeSubStages();                                   // after loading: SubStage moves out of level_.raw
+    nlohmann::json subStageJson(const Level& lv) const;     // a sub-stage's level as stored in the list
+    void storeSubStage(nlohmann::json& list, const Level& lv) const;
+    Level openStageLevel() const;                           // level_ with its edited tiles (not the play state)
+    void inheritMainSettings();                             // a sub-stage without GameTheme / Theme uses the main's
+    bool goToSubStage(const std::string& stage, int exitIndex);
+
     TileCollision collisionAt(int tx, int ty) const;
     void respawn();
     void findSpawn();       // start point from MapObject 1003 / Design.PlayBot
     void setupLevel();
-    void followCamera();
+    void followCamera(bool snap = false);
     void drawPlayer(int cx, int cy, double alpha);
 
     SDL_Renderer* renderer_;

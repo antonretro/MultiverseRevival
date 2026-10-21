@@ -41,3 +41,6 @@ recovery/data/
 
 # Personal play package (contains original game data)
 /dist/
+
+# Editor Theme menu pictures (renders of original art)
+ThemePreviews/

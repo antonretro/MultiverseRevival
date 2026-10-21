@@ -140,7 +140,7 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
 }
 
 void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const {
-    const int W = Window::kVirtualWidth, H = Window::kVirtualHeight;
+    const int W = screenLayout().worldW, H = screenLayout().worldH;
     const double LH = levelH_;
     const double t = static_cast<double>(tick);
     for (const Layer& l : layers_) {
@@ -161,17 +161,20 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, int camX, int camY
         x = std::fmod(x, static_cast<double>(w));
         if (x > 0) x -= w;
 
-        // Vertical. LH-256 is the lowest camera Y in the original.
+        // Vertical. LH-256 is the lowest camera Y in the original (a 240 screen + 16): camMax is that for the
+        // runtime view height (Options > View); with the 416x240 view the formulas are the original's. A level
+        // shorter than a taller view sits on the screen bottom (camera Y < 0).
+        const double camMax = LH - (H + 16);
         double y;
         if (l.fixedTo == Slide2019) {
-            y = LH <= 256 ? H - h : (H - h) * (camY / (LH - 256));
+            y = camMax <= 0 ? (LH - 16 - camY) - h : (H - h) * (camY / camMax);
         } else if (l.fixedTo == TopAndBottom) {
             // Image top at the screen top with the camera at the level top, bottom at the bottom with the camera
             // at the level bottom. The extra -16 is skipped when a config flag is 1 (flag not identified).
-            if (LH <= 256) y = LH - h - 16;
-            else y = (H - h - 16) + (1.0 - camY / (LH - 256)) * std::max(0, h - H);
+            if (camMax <= 0) y = LH - h - 16 - camY;
+            else y = (H - h - 16) + (1.0 - camY / camMax) * std::max(0, h - H);
         } else {
-            y = (1.0 - l.ratioY) * (camY - (LH - 256)) + (LH - h - camY);
+            y = (1.0 - l.ratioY) * (camY - camMax) + (LH - h - camY);
             if (l.fixedTo == BottomRepeat) y += t * l.autoY;
         }
 
@@ -194,7 +197,7 @@ void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int
     if (!decoSheet_ || decorations_.empty()) return;
     SDL_Texture* img = tex.get(decoSheet_->image);
     if (!img) return;
-    const int W = Window::kVirtualWidth, H = Window::kVirtualHeight;
+    const int W = screenLayout().worldW, H = screenLayout().worldH;
     for (const Decoration& d : decorations_) {
         const SpriteAnimation* a = decoSheet_->animation(d.anim);
         if (!a || a->frames.empty()) continue;

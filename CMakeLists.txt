@@ -84,6 +84,7 @@ target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image
 # --- Game ---
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
+    game/editor/EditorTheme.cpp
     game/editor/PaletteData.cpp
     game/objects/Enemy.cpp
     game/objects/Fireball.cpp
@@ -93,6 +94,8 @@ add_library(mvr_game STATIC
     game/player/Player.cpp
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
+    game/states/LevelViewerStages.cpp
+    game/states/LevelViewerPreview.cpp
     game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
     game/states/StyleRules.cpp

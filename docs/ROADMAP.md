@@ -6,7 +6,7 @@ One job at a time, in this order. Each job: build → all tests pass → screens
 Legend: [x] done · [~] started, not finished · [ ] to do
 
 ## 0. Finish what is half-done (uncommitted work in the checkout)
-- [~] View size (Original / Fill / Large), editor zoom, theme menu + previews + switch animation, camera fix (shimmer, original camera rules)
+- [x] View size (Original / Fill / Large), editor zoom, theme menu + previews + switch animation, camera fix (shimmer, original camera rules)
 - [~] Levels hub (My Levels / Game Levels / Online stub)
 - [~] Theme sweep follow-ups: hide v3 copies, merge "E" add-on styles, newest data wins (folder order Demo 2.1 → 7.8 → 2019)
 - [~] 7.8 objects: Heart, Heart Container, Boomerang Flower, Poison / Rotten Mushroom, Ice Bros, Ball 'n' Chain, Roto Disc,
@@ -52,8 +52,8 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 
 ## 4. Level editor
 - [x] Original layout, full palette, tools, properties, stage settings, undo, save, play-test
-- [~] Zoom, theme menu, sub-stages, object list, resize handles, live text edit (half-done, see 0)
-- [ ] Custom enemy template manager, pixel art editor, game theme manager
+- [x] Zoom, theme menu, sub-stages, object list, region move, multi-select, resize handles, live text edit, In game test
+- [~] Custom enemy template manager, pixel art editor, game theme manager (basic Manage list: view / remove, data kept; editing not yet)
 - [ ] Lock / hide polish, copy between levels, auto-save recovery screen
 
 ## 5. 2019 / 7.8 features

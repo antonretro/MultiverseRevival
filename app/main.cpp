@@ -204,6 +204,10 @@ int main(int argc, char** argv) {
     audio.setVolumes(config.volumeBGM, config.volumeSE);
     auto applyWindow = [&] {
         mvr::screenLayout().uiSize = config.uiSize;
+        mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
+        window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
+        editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
+        viewer.setHdTextures(config.hdTextures);
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());
         if (!w) return;
         SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
@@ -259,7 +263,7 @@ int main(int argc, char** argv) {
             return;
         }
         viewer.tick();
-        const double maxX = std::max(0, viewer.level().widthTiles * 16 - mvr::Window::kVirtualWidth);
+        const double maxX = std::max(0, viewer.level().widthTiles * 16 - mvr::screenLayout().worldW);
         attractX = std::min(attractX + kAttractSpeed, maxX);
         viewer.setCamera(attractX, viewer.cameraY());
         if (attractX >= maxX && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);

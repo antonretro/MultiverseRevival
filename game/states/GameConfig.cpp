@@ -76,8 +76,10 @@ std::string GameConfig::toJson() const {
     j["ZoomFactor"] = zoom;
     j["BorderlessWindow"] = fullscreen;
     j["UiScale"] = uiSize;
+    j["AspectRatio"] = viewMode;
     j["SkipStageIntro"] = skipStageIntro;
     j["loadHDTexture"] = hdTextures;
+    j["ReduceMotion"] = reduceMotion;
     nlohmann::ordered_json k;
     for (int a = 0; a < kActionCount; ++a) k[actionName(a)] = SDL_GetKeyName(keys[a]);
     j["InputKeyCode"] = k;
@@ -107,8 +109,10 @@ bool GameConfig::fromJson(std::string_view text) {
     num("ZoomFactor", zoom, 1, kMaxZoom);
     flag("BorderlessWindow", fullscreen);
     num("UiScale", uiSize, 0, 2);
+    num("AspectRatio", viewMode, 0, 2);
     flag("SkipStageIntro", skipStageIntro);
     flag("loadHDTexture", hdTextures);
+    flag("ReduceMotion", reduceMotion);
     if (auto it = j.find("InputKeyCode"); it != j.end() && it->is_object())
         for (int a = 0; a < kActionCount; ++a)
             if (auto k = it->find(actionName(a)); k != it->end() && k->is_string()) {
