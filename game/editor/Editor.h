@@ -228,6 +228,11 @@ private:
     void pickVariant(const DockHit& b, int mouseButton);
     void toggleFavourite(int type);
     bool drawEntryIcon(const PaletteEntry& e, int x, int y);  // tiles in the level's tile sheet, else the palette icon
+    // Objects whose behaviour isn't built (objectStatus Todo; tiles always count as built) are greyed out and can't be
+    // placed unless View > Show unfinished objects is on. Levels holding them still load and save them unchanged.
+    bool unfinished(int type) const { return type >= 1000 && objectStatus(type) == ObjectStatus::Todo; }
+    bool placeable(int type) const { return showUnfinished_ || !unfinished(type); }
+    std::string statusNote(int type) const;  // tool-tip suffix: "", "  (partly built)", "  - Not in the game yet"
     bool handleModernEvent(const SDL_Event& e);  // true when the menu bar / tools / dock used it
     void drawModern();
     void drawToolGlyph(int i, UiRect rc, bool on);
@@ -275,6 +280,7 @@ private:
     std::string search_;
     bool searching_ = false;           // typing goes to the search box
     std::vector<int> recent_, favs_;   // palette types
+    bool showUnfinished_ = false;      // View > Show unfinished objects (testers): Todo objects can be placed
     bool showRecent_ = false;          // View > Recent row (off: nothing in the dock moves while you use it)
     int recentNext_ = 0;               // Recent is fixed slots: a new type fills the next slot, nothing reorders
     int panX_ = 0, panY_ = 0;          // Hand tool drag start (UI units) and camera then

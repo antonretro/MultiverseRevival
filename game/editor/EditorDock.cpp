@@ -55,7 +55,7 @@ const std::vector<DockItem> kMenuItems[] = {
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
-     {"recent", "Recent row", ""}, {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""}},
+     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"settings", "Stage settings...", ""},
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
@@ -84,6 +84,7 @@ void Editor::loadUiPrefs() {
         if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>();
         if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>();
         showRecent_ = j.value("ShowRecent", false);
+        showUnfinished_ = j.value("ShowUnfinished", false);
         recentNext_ = j.value("RecentNext", 0);
     } catch (const std::exception&) {
     }
@@ -95,7 +96,7 @@ void Editor::saveUiPrefs() const {
         fs::create_directories(saveDir_);
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 2}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"RecentNext", recentNext_}}.dump(1);
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"RecentNext", recentNext_}}.dump(1);
     } catch (const std::exception&) {
     }
 }
@@ -132,7 +133,7 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "hideobj" && hideObjects_) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale_ == 1) || (id == "uimed" && uiScale_ == 2) || (id == "uilarge" && uiScale_ == 3) ||
-           (id == "recent" && showRecent_) || (id == "collapse" && dockShut_) || (id == "classic" && classic_) ||
+           (id == "recent" && showRecent_) || (id == "unfinished" && showUnfinished_) || (id == "collapse" && dockShut_) || (id == "classic" && classic_) ||
            (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
 }
 
@@ -148,6 +149,11 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "uilarge") setUiScale(3);
     else if (id == "collapse") { dockShut_ = !dockShut_; saveUiPrefs(); }
     else if (id == "recent") { showRecent_ = !showRecent_; saveUiPrefs(); }
+    else if (id == "unfinished") {
+        showUnfinished_ = !showUnfinished_;
+        saveUiPrefs();
+        toast(showUnfinished_ ? "Unfinished objects can be placed (testing)" : "Unfinished objects are greyed out");
+    }
     else if (id == "classic") setClassicLayout(!classic_);
     else if (id == "draw") tool_ = Tool::Draw;
     else if (id == "pick") tool_ = Tool::Pick;
@@ -166,6 +172,10 @@ void Editor::pasteHere() {
 }
 
 void Editor::armEntry(const PaletteEntry& e, bool fromPalette) {
+    if (!placeable(e.type)) {
+        toast(std::string(e.name) + ": not in the game yet (View > Show unfinished objects)");
+        return;
+    }
     const PaletteEntry before = current_;
     current_ = e;
     tool_ = Tool::Draw;
@@ -412,7 +422,21 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
 // types from the open style's DesignPalette (paletteSheet reloads on a style / theme change).
 bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
-    return drawIcon(e.icon, x, y);
+    const bool off = !placeable(e.type);
+    const bool drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
+    if (off) fill(r_, {x, y, 16, 16}, 0x1C1F25, 0x70);  // greyed: not in the game yet
+    else if (e.type >= 1000 && objectStatus(e.type) == ObjectStatus::Partial) fill(r_, {x, y + 13, 3, 3}, 0xFF8C1A);  // partly built
+    else if (unfinished(e.type)) fill(r_, {x, y + 13, 3, 3}, 0xE04040);  // unfinished, placeable for testing
+    return drawn;
+}
+
+std::string Editor::statusNote(int type) const {
+    if (type < 1000) return "";
+    switch (objectStatus(type)) {
+        case ObjectStatus::Todo: return showUnfinished_ ? "  (unfinished: testing only)" : "  - Not in the game yet";
+        case ObjectStatus::Partial: return "  (partly built)";
+        default: return "";
+    }
 }
 
 std::string Editor::iconSource(int type) const {
@@ -696,7 +720,7 @@ void Editor::drawModern() {
             if (std::find(favs_.begin(), favs_.end(), entry.type) != favs_.end()) fill(r_, {h.rc.x, h.rc.y, 3, 3}, 0xFFD800);
             if (hover) {
                 frame(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, 0xFFFFFF);
-                hoverName_ = std::string(entry.name) + (nVariants > 1 ? "  (right-click: next type)" : "");
+                hoverName_ = std::string(entry.name) + statusNote(entry.type) + (nVariants > 1 ? "  (right-click: next type)" : "");
             }
         } else if (c.rfind("theme:", 0) == 0) {
             const std::string style = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();

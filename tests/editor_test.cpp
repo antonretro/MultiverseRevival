@@ -142,6 +142,38 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.applySettings();
         CHECK(ed.iconSource(3001) == goomba0, "Switching back restores the icons");
     }
+    // Unfinished objects (objectStatus Todo) are greyed out and can't be placed unless View > Show unfinished objects.
+    {
+        int todo = 0;
+        std::string name;
+        for (const auto& tab : paletteTabs())
+            for (const auto& p : tab.panels)
+                for (const auto& btn : p.buttons)
+                    for (const auto& v : btn.variants)
+                        if (!todo && v.type >= 1000 && v.type < 60000 && objectStatus(v.type) == ObjectStatus::Todo &&
+                            viewer.styleRules().allows(v.type)) { todo = v.type; name = v.name; }
+        CHECK(todo != 0, "The palette has an unfinished object to test with");
+        if (todo) {
+            const char* group = groupName(groupOfType(todo));
+            const int before = count(viewer.levelData(), group, todo);
+            press("search");
+            typeText(ed, name.c_str());
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            CHECK(press("pal:" + std::to_string(todo)), "Search lists the unfinished object (greyed)");
+            click(ed, 120, 60);
+            CHECK(count(viewer.levelData(), group, todo) == before, "An unfinished object can't be armed or placed");
+            CHECK(press("menu:2") && press("item:unfinished"), "View > Show unfinished objects");
+            press("pal:" + std::to_string(todo));
+            click(ed, 120, 60);
+            CHECK(count(viewer.levelData(), group, todo) == before + 1, "With Show unfinished on it can be placed (testing)");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            press("menu:2");
+            press("item:unfinished");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            press("pal:1");
+        }
+    }
     // Tools: eraser from the strip.
     click(ed, 100, cy);
     CHECK(press("tool:erase"), "Tool strip: eraser");

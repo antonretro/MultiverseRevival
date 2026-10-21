@@ -11,6 +11,7 @@ $v78 = "$root\recovery\data\v7.8"
 $v522 = "$root\recovery\data\v5.22"
 
 Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
+& python -I "$root/site/tools/gen_objects.py" --status-only | Out-Null  # editor: objects light up as they get built
 $out = & "$env:SystemRoot\System32\cmd.exe" /c "$root\build.bat" 2>&1
 $errs = $out | Select-String -Pattern 'error:|undefined reference|FAILED' | Select-Object -First 8
 if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) }; exit 1 }

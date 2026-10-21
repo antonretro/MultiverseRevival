@@ -507,6 +507,10 @@ void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const int tx = wx / T, ty = wy / T;
     const ObjectGroup g = groupOfType(current_.type);
     if (locked(g)) return;
+    if (!placeable(current_.type)) {  // armed by Pick or the classic ribbon: not in the game yet
+        if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (View > Show unfinished objects)");
+        return;
+    }
     if (g == ObjectGroup::Tile) {
         if (viewer_.level().tileAt(tx, ty) == current_.type) return;
         if (startOfStroke) pushUndo();
@@ -1845,7 +1849,7 @@ void Editor::drawRibbon() {
         if (variants.size() > 1) fillRect(r_, {b.rc.x + 13, b.rc.y + 13, 3, 3}, 0xFF, 0xD8, 0x00, 0xFF);  // drop-down mark
         if (hover) {
             outline(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, 0xFF, 0xD8, 0x00);
-            hoverName_ = std::string(entry.name) + (variants.size() > 1 ? "  (right-click: next)" : "");
+            hoverName_ = std::string(entry.name) + statusNote(entry.type) + (variants.size() > 1 ? "  (right-click: next)" : "");
         }
     }
 }
