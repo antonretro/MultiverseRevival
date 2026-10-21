@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: object batch 2 (Bowser, axe, bridge, princess, Bill Blaster, Chain Chomp, springs, Pixel Art, Goal Post), jumping on slopes, editor UI size + icons that follow the style",
+  now: "Working on: object batch 3 (Cannon, Fire / Boomerang Bro, Wiggler, keys, clock, P-Switch), jumping on slopes, editor UI size + icons that follow the style",
   next: ["Doors, keys, sub-stages, warp zones", "Water / lava / auto-scroll", "Rest of the enemies", "Power-up forms, gizmos, vehicles"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -52,13 +52,13 @@ window.MVR = {
       { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
       { name: "Every theme of every style drawn (23 styles, 491 themes, newest data first, gallery, HD @2x)", status: "done", size: 2 },
-      { name: "Enemies: 17 of ~60 working (Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro added)", status: "partial", part: 17 / 60, size: 5 },
+      { name: "Enemies: 19 of ~60 working (Bowser and Chain Chomp added; Bill Blasters fire Bullet Bills)", status: "partial", part: 19 / 60, size: 5 },
       { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", part: 6 / 40, size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
-      { name: "Gizmos: lifts, doors, vines, springs, conveyors, hazards, on/off", status: "todo", size: 5 },
+      { name: "Gizmos: 12 of ~50 working (vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art); lifts, doors, conveyors, on/off to do", status: "partial", part: 12 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
       { name: "Sub-stages, doors, warps, auto-scroll, liquids, weather, lighting", status: "todo", size: 3 },
-      { name: "Bosses (Bowser, Bowser Jr., Boom Boom, Dry Bowser)", status: "todo", size: 3 },
+      { name: "Bosses: Bowser and the castle axe ending work; Bowser Jr., Boom Boom, Dry Bowser to do", status: "partial", part: 1 / 4, size: 3 },
     ]},
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
       { name: "Saving levels the original game can open", status: "done", size: 2 },
@@ -158,6 +158,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-21", title: "Objects batch 2: the castle ending",
+      text: "Axe, Boss Bridge and Bowser play out the SMB1 castle: the chain snaps, the bridge drops a tile every 4 ticks, Bowser falls and the stage clears. Bowser walks, hops, breathes fire and throws hammers (six fireballs kill him); Bill Blasters, Chain Chomps, the Princess, Goal Posts, springs and trampolines, walls, water pools and the levels' own Pixel Art all work. Unknown ids solved: 1020 is the old castle Wall, 1023 a Water pool, 6040 Pixel Art." },
     { date: "2026-10-21", title: "Objects batch 1",
       text: "Fire Bar, Podoboo, Thwomp, Dry Bones, Hammer Bro, the checkpoint flag, vines, signs and the 10 / 30 / 50 coins now work in play, picked by how many levels use them. Numbers come from the decomp where found (marked confirmed / inferred in the source); each has a test." },
     { date: "2026-10-21", title: "New editor layout",
