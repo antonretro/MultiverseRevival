@@ -134,6 +134,12 @@ void LevelViewer::setupLevel() {
     }
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
 
+    // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
+    // folders and sheets (the slow part: they come from disk) and redo just the themed bits.
+    const std::string styleKey = style + "|" + base;
+    const bool reuseStyle = preview_ && textures_ && previewStyleKey_ == styleKey;
+    previewStyleKey_ = preview_ ? styleKey : std::string();
+    if (!reuseStyle) {
     spriteDirs_.clear();
     styleSpriteDirs_.clear();
     enemySheets_.clear();
@@ -163,18 +169,21 @@ void LevelViewer::setupLevel() {
         // SMB folders before the shared ones inside group 3 keep the old order there.
         textures_->setSearchTiers(std::move(tiers));
     }
+    }
     {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
         tileLookup_ = tile;
         if (!tile.image.empty()) theme_.tileImage = tile.image;
     }
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
+    if (!reuseStyle) {
     Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
                                SoundLibrary::styleDirs(roots, style, base, "BGM"));
     objectSheets_.clear();
     themedImages_.clear();
     layerSheets_.clear();
     loadPlayerSprites();
+    }
     backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
                    [this](int tx, int ty) {
                        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return -1;

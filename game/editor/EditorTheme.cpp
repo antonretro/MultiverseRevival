@@ -113,6 +113,7 @@ void Editor::applyTheme(const std::string& style, const std::string& theme) {
 
 // A cheap fingerprint of a style's files: names, sizes and dates of its ThemeSettings and Sprite folder, per data folder.
 std::string Editor::styleHash(const std::string& style) const {
+    if (auto it = styleHashes_.find(style); it != styleHashes_.end()) return it->second;  // the folder walk is slow
     std::ostringstream h;
     std::error_code ec;
     for (const std::string& root : viewer_.dataDirs()) {
@@ -140,6 +141,7 @@ SDL_Texture* Editor::previewFor(const std::string& style, const std::string& the
         previewQueued_.insert(k);
         previewQueue_.push_back({style, theme});
     }
+    previewSeen_.insert(k);  // drawn this frame: tickThemeMenu makes these first
     return nullptr;
 }
 
@@ -188,12 +190,27 @@ void Editor::tickThemeMenu() {
         styleThemes_[cur] = viewer_.previewThemes(cur);
         return;
     }
-    if (!previewQueue_.empty()) {
-        auto [style, theme] = previewQueue_.front();
-        previewQueue_.erase(previewQueue_.begin());
+    // Pictures on a time budget: cards on screen (the focused style's) first, then other seen ones (style icons), then the
+    // rest of the queue. A cached picture takes well under a millisecond; a fresh render a few.
+    const Uint64 start = SDL_GetPerformanceCounter();
+    const double freq = static_cast<double>(SDL_GetPerformanceFrequency());
+    bool made = false;
+    while (!previewQueue_.empty()) {
+        size_t pick = previewQueue_.size();
+        for (int pass = 0; pass < 3 && pick == previewQueue_.size(); ++pass)
+            for (size_t i = 0; i < previewQueue_.size(); ++i) {
+                const auto& q = previewQueue_[i];
+                const bool seen = previewSeen_.count(key(q.first, q.second)) > 0;
+                if (pass == 0 ? (seen && q.first == cur) : pass == 1 ? seen : true) { pick = i; break; }
+            }
+        auto [style, theme] = previewQueue_[pick];
+        previewQueue_.erase(previewQueue_.begin() + static_cast<std::ptrdiff_t>(pick));
         makePreview(style, theme);
-        return;
+        made = true;
+        if ((SDL_GetPerformanceCounter() - start) / freq * 1000.0 >= 8.0) break;
     }
+    previewSeen_.clear();
+    if (made) return;
     for (const std::string& s : themeStyles_)
         if (!styleThemes_.count(s)) {
             styleThemes_[s] = viewer_.previewThemes(s);

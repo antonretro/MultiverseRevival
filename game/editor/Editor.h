@@ -261,7 +261,8 @@ private:
     std::vector<std::string> themeStyles_;
     std::map<std::string, std::vector<std::string>> styleThemes_;
     std::map<std::string, SDL_Texture*> previews_;  // "style|theme" -> card picture
-    std::set<std::string> previewFailed_, previewQueued_;
+    std::set<std::string> previewFailed_, previewQueued_, previewSeen_;
+    mutable std::map<std::string, std::string> styleHashes_;  // styleHash memo
     std::vector<std::pair<std::string, std::string>> previewQueue_;
     std::map<std::string, bool> cacheValid_;        // style -> its ThemePreviews/<Style> PNGs match the data
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;

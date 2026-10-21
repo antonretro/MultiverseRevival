@@ -183,6 +183,7 @@ public:
 private:
     struct PreviewSave;
     std::shared_ptr<PreviewSave> preview_;
+    std::string previewStyleKey_;  // style+base of the last preview stage: same key = keep the style assets
     void loadPreviewStage(const std::string& style, const std::string& theme);
     int stage_ = 0;
     nlohmann::json subStages_ = nlohmann::json::array();  // the level's SubStage list (the open sub-stage's edits are in level_)
