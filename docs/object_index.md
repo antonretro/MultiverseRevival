@@ -748,3 +748,254 @@ sound names, linked objects, and named update/draw/collision functions (the deco
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+
+### 3041 Magikoopa · levels 7 · todo
+- Class [C]: `MagiKoopa` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 005857c0, 78 not named; vftable 2019 007cd3b8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00585ad0, 00586150, 005858d0, 00586190, 00586570, 00586700
+- Editor/property strings: ['Kicked', 'Pressed', 'YoshiStomp']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 3034 Fish Bone · levels 6 · todo
+- Class [C]: `FishBone` (2019 yes, 78 yes, demo CheepCheep)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 00587780, 78 not named; vftable 2019 007cdcf8
+- Virtual slots 2019 (first 6, unnamed vfunction): 005879c0, 00588590, 005878d0, 00587ab0, 00587cb0, 00587eb0
+- Editor/property strings: ['Pressed']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 3036 Rocky Wrench · levels 6 · todo
+- Class [C]: `RockyWrench` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 0057f3e0, 78 not named; vftable 2019 007cc104
+- Virtual slots 2019 (first 6, unnamed vfunction): 0057fa70, 0057fd40, 005804e0, 0057f640, 00580730, 005803c0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 3044 Stretch · levels 5 · todo
+- Class [C]: `Stretch` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 0058add0, 78 not named; vftable 2019 007ce670
+- Virtual slots 2019 (first 6, unnamed vfunction): 0058af90, 0058af30, 0058b200, 0058b470, 0058b7a0, 0058b750
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 3051 Aggressive Piranha Plant · levels 4 · todo
+- Class [I]: `PiranhaPlant` (2019 yes, 78 yes, demo PiranhaPlant)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 004f1a50, 78 not named; vftable 2019 007a62e8
+- Virtual slots 2019 (first 6, unnamed vfunction): 004f22f0, 004f1f10, 004f2c20, 004f2fe0, 004f3700, 004f3530
+- Editor/property strings: ['Kicked', 'Pressed', 'YoshiStompImmune']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 3083 Rex · levels 4 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3074 Goombud · levels 3 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `Galoomba` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3078 Heavy Fire Bro · levels 3 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `HammerBro` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3031 Chargin' Chuck · levels 2 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3068 Custom Enemy · levels 2 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `MetaEnemy` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3084 Jumping Piranha Plant · levels 1 · todo
+- Class [I]: `PiranhaPlant` (2019 yes, 78 yes, demo PiranhaPlant)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 004f1a50, 78 not named; vftable 2019 007a62e8
+- Virtual slots 2019 (first 6, unnamed vfunction): 004f22f0, 004f1f10, 004f2c20, 004f2fe0, 004f3700, 004f3530
+- Editor/property strings: ['Kicked', 'Pressed', 'YoshiStompImmune']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 3075 Boulder · levels 1 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3082 Dry Bowser · levels 1 · todo
+- Class [I]: `Bowser` (2019 yes, 78 yes, demo Bowser)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 00567360, 78 not named; vftable 2019 007c5498
+- Virtual slots 2019 (first 6, unnamed vfunction): 005674a0, 00567f60, 005682a0, 005690d0, 005676f0, 00568330
+- Editor/property strings: ["Bowser(%ls)\\'s HP = %d/10000\\n", 'CanFire', 'CanThrowHammer', 'HitBlock', 'Kicked', 'PowerUp', 'Pressed', 'RealType', 'Winged', 'YoshiStompImmune']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 3077 Heavy Boomerang Bro · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `HammerBro` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3079 Heavy Ice Bro · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `HammerBro` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3085 Eerie · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `MetaEnemy` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3076 RugbyBall · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 3080 Pokey · levels 0 · todo
+- Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Demo factory gives `Pokey` [I]
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+## Gizmos
+
+### 6023 Door · levels 101 · todo
+- Class [C]: `Door` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 004ff720, 78 not named; vftable 2019 007a757c
+- Virtual slots 2019 (first 6, unnamed vfunction): 004ff820, 004ffa70, 004fff60, 004fff20, 00500130, 005002c0
+- Editor/property strings: ['DoorLocked', 'DoorUnlock', 'Locked', 'PSwitchDoor', 'PairIndex', 'ResetStage']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6009 Text · levels 81 · todo
+- Class [C]: `WarpZoneText` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005972e0, 78 not named; vftable 2019 007d1794
+- Virtual slots 2019 (first 6, unnamed vfunction): 00597420, 00597460, 00597650, 00597690, 00597840, 00597a00
+- Editor/property strings: ['ActionType', 'Color', 'Design', 'IsFront', 'Scale', 'Shadow', 'Text']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6025 OneWay Wall · levels 44 · todo
+- Class [C]: `OneWayWall` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a0c50, 78 not named; vftable 2019 007d5ad4
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a0d30, 005a0df0, 005a0e80, 005a0d70, 005a0e30, 005a0e00
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6024 Cannon · levels 32 · todo
+- Class [C]: `Cannon` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 0059fdf0, 78 not named; vftable 2019 007d56a4
+- Virtual slots 2019 (first 6, unnamed vfunction): 0059ff90, 005a0170, 005a0900, 005a0180, 005a0130, 005a00f0
+- Editor/property strings: ['Cannon', 'Chance', 'Direction', 'FireType', 'Ignited', 'Interval']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6030 Conveyor Belt · levels 20 · todo
+- Class [C]: `ConveyorBelt` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a4040, 78 not named; vftable 2019 007d6f60
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a4180, 005a42c0, 005a4320, 005a48e0, 005a4b70, 005a4820
+- Editor/property strings: ['Design', 'Direction', 'Length', 'Speed', '䖋评겈', '쒃謌쑅袋¬']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 3045 Skewer · levels 16 · todo
+- Class [C]: `Skewer` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 0058bea0, 78 not named; vftable 2019 007ceb08
+- Virtual slots 2019 (first 6, unnamed vfunction): 0058c000, 0058c530, 0058e600, 0058d6e0, 0058e5e0, 0058c1a0
+- Editor/property strings: ['Direction', 'Pressed', 'YoshiStompImmune']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 1022 Message Block · levels 12 · todo
+- Class [C]: `MapObjectMessageBlock` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: MapObject factory `00541af0` (2019); ctor 2019 005f6c60, 78 006a54a0; vftable 2019 007e9770
+- Virtual slots 2019 (first 6, unnamed vfunction): 005f6d30, 005f6d60, 005f6e50, 005f6e60, 005f6f50
+- Editor/property strings: ['Message']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
