@@ -127,6 +127,7 @@ private:
     int frame_ = 0;                  // frames since reset()
     int lastCard_ = kNewGame;        // the card focus returns to from the small buttons
     bool pendingAny_ = false, pendingClick_ = false, pendingMove_ = false;  // from pointer()
+    int ptrX_ = -1, ptrY_ = -1;  // last pointer spot; -1 = none since the menu opened (a resting mouse doesn't steal focus)
     double glow_[kItemCount] = {};   // 0..1 focus ease per item
     SpriteSheet cards_;              // the Demo's Etc sheet (spriteDir), for the card pictures
     std::string cardsPng_;

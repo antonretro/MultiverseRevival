@@ -168,6 +168,12 @@ void TitleScreen::pointer(int x, int y, bool click) {
         if (click) pendingAny_ = true;
         return;
     }
+    // Hover follows the mouse only once it moves after the menu opens (ours): a mouse resting on a button
+    // at start would otherwise take the focus from NEW GAME. A click always counts.
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    if (!moved && !click) return;
     const int i = menu_.hit(x, y);
     if (i < 0) return;
     if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; if (isCard(i)) lastCard_ = i; }
@@ -214,6 +220,7 @@ void TitleScreen::reset() {
 
 void TitleScreen::showMenu() {
     pressStart_ = false;
+    ptrX_ = ptrY_ = -1;
     leave_ = kLeaveFrames;
     slide_ = kMenuSlideFrames + 8;
     frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);
@@ -254,6 +261,7 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
             frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);  // a press skips the logo drop
             menu_.setFocus(kNewGame);
             lastCard_ = kNewGame;
+            ptrX_ = ptrY_ = -1;
             sound_ = MenuSound::Confirm;
         }
         return Action::None;
@@ -481,8 +489,6 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         skin.text(r, b.label, b.rect.x + dx + b.rect.w / 2, b.rect.y + 2, focused ? UiColor::TextFocus : UiColor::Text,
                   BitmapFont::Align::Center);
     }
-    // One-line hint under the cards (ours).
-    skin.text(r, hint(menu_.focus()), kW / 2, kCardY + kCardH + 22, kHint, BitmapFont::Align::Center);
 }
 
 void TitleScreen::drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) const {

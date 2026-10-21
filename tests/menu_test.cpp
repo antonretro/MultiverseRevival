@@ -52,8 +52,11 @@ int main(int, char**) {
         t.update(press(&UiInput::left));
         CHECK(t.menu().focus() == TitleScreen::kNewGame, "Left returns to the last card");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::NewGame, "NEW GAME starts a game");
-        // Mouse: hover focuses (MenuTok), a click activates.
+        // Mouse: a resting pointer doesn't steal focus; moving onto a card focuses it (MenuTok), a click activates.
         t.pointer(300, 150, false);
+        t.update(kIdle);
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "A mouse resting on a card at start keeps NEW GAME");
+        t.pointer(301, 150, false);
         t.update(kIdle);
         CHECK(t.menu().focus() == TitleScreen::kEditor && t.sound() == MenuSound::Move, "Hovering a card focuses it");
         t.pointer(300, 150, true);
