@@ -239,6 +239,9 @@ int main(int argc, char** argv) {
 
         // ONLINE
         hub.setTab(LevelsHub::Tab::Online);
+        CHECK(hub.totalCount() == 0, "ONLINE shows \"Loading stage list\" for a frame before fetching");
+        hub.update({});
+        hub.update({});
         CHECK(hub.totalCount() == 8, "ONLINE lists the service's stages");
         hub.filter().creator = "PipeFan";
         hub.applyFilter();

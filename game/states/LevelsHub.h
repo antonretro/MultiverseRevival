@@ -162,6 +162,7 @@ private:
     std::vector<StageMeta> online_;
     std::vector<LevelInfo> onlinePreview_;  // per online_ entry: its preview file as a LevelInfo (for pictures)
     bool gameScanned_ = false, onlineFetched_ = false;
+    int onlineWait_ = 0;  // frames until the ONLINE list is fetched (one "Loading stage list" frame first)
     std::string onlineError_;
 
     Tab tab_ = Tab::Mine;

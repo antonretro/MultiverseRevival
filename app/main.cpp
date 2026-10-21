@@ -106,8 +106,52 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // Boot loading screen. Original (Game.c, 2019 @ "Loading..." / v7.8 the same): a black screen with "Loading..."
+    // at (W/2 - 40, 116) in white [C], then "Loading... %d" redrawn every 500 ms while the load thread runs [C]; its %d
+    // counts those half-second ticks [C]. Ours: the load runs in steps on this thread and %d is the % done [I]; the
+    // screen only appears when booting takes over 100 ms and then stays at least 0.3 s, so a fast start shows nothing.
+    const Uint32 bootStart = SDL_GetTicks();
+    Uint32 bootShownAt = 0;
+    std::unique_ptr<mvr::TextureCache> bootTex;
+    std::unique_ptr<mvr::UiSkin> bootSkin;
+    auto bootFrame = [&](int pct) {
+        if (!bootShownAt && SDL_GetTicks() - bootStart < 100) return;
+        SDL_PumpEvents();  // keeps the window responsive (not "not responding") while loading
+        if (!bootSkin) {
+            try {
+                const std::string sd = (std::filesystem::path(dataDirs.front()) / "Resources" / "Sprite").string();
+                bootTex = std::make_unique<mvr::TextureCache>(window.renderer());
+                bootTex->setSearchPaths({sd});
+                bootSkin = std::make_unique<mvr::UiSkin>(mvr::UiSkin::load(*bootTex, sd));
+            } catch (const std::exception&) {
+                return;  // no font: stay black
+            }
+        }
+        if (!bootShownAt) bootShownAt = SDL_GetTicks();
+        SDL_Renderer* r = window.renderer();
+        window.beginWorld();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        window.endWorld();
+        window.beginUi();
+        window.beginMenuArea();
+        const std::string text = pct <= 0 ? std::string("Loading...") : "Loading... " + std::to_string(std::min(pct, 100));
+        bootSkin->text(r, text, mvr::Hud::kScreenW / 2 - 40, 116);
+        window.endMenuArea();
+        window.endUi();
+        window.present();
+    };
+    auto bootDone = [&] {
+        if (bootShownAt)
+            while (SDL_GetTicks() - bootShownAt < 300) { bootFrame(100); SDL_Delay(16); }  // min 0.3 s once shown (ours)
+        bootSkin.reset();
+        bootTex.reset();
+    };
+    bootFrame(0);
+
     auto viewerPtr = std::make_unique<mvr::LevelViewer>(window.renderer(), dataDirs);  // destroyed before the window (owns textures)
     mvr::LevelViewer& viewer = *viewerPtr;
+    bootFrame(40);
     SDL_Log("%s", viewer.status().c_str());
 
     // Snapshot mode (testing): --snapshot <folder> (or MVR_SNAPSHOT) renders every level once at its start
@@ -158,6 +202,7 @@ int main(int argc, char** argv) {
     menuTex->setSearchPaths({spriteDir});
     mvr::UiSkin skin = mvr::UiSkin::load(*menuTex, spriteDir);
     mvr::Hud hud = mvr::Hud::load(spriteDir);
+    bootFrame(50);
     auto title = std::make_unique<mvr::TitleScreen>();
     title->load(spriteDir);
     for (size_t i = 1; i < dataDirs.size() && !title->releaseLogo(); ++i) {
@@ -182,7 +227,9 @@ int main(int argc, char** argv) {
     if (fs::exists(saveDir))
         for (const auto& f : fs::directory_iterator(saveDir))
             if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
+    bootFrame(60);
     auto editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
+    bootFrame(70);
     // LEVELS hub (title menu): MyLevels, every game level by pack, and online stages. Online is the offline sample
     // service for now (MyLevels/.online_mock, made on first run); the revival server plugs in as another IStageService.
     const std::string mockDir = (fs::path(saveDir) / ".online_mock").string();
@@ -238,8 +285,10 @@ int main(int argc, char** argv) {
     pads.useAxis = config.padAxis;
     std::vector<mvr::PadEvent> padEvents;
     // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
+    bootFrame(80);
     mvr::Audio& audio = mvr::Audio::get();
     audio.init();
+    bootFrame(95);
     audio.setVolumes(config.volumeBGM, config.volumeSE);
     auto applyWindow = [&] {
         mvr::screenLayout().uiSize = config.uiSize;
@@ -258,6 +307,8 @@ int main(int argc, char** argv) {
         }
     };
     applyWindow();
+    bootFrame(100);
+    bootDone();
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
     enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,

@@ -112,7 +112,7 @@ void LevelsHub::ensureOnline(bool force) {
 void LevelsHub::open() {
     rescanMine();
     if (tab_ == Tab::Game) ensureGame();
-    if (tab_ == Tab::Online) ensureOnline();
+    if (tab_ == Tab::Online && !onlineFetched_) onlineWait_ = 2;
     popup_ = Popup::None;
     zone_ = Zone::List;
     pending_ = Action::None;
@@ -138,7 +138,9 @@ void LevelsHub::setTab(Tab t) {
     firstOf_[old] = first_;
     tab_ = t;
     if (t == Tab::Game) ensureGame();
-    if (t == Tab::Online) ensureOnline();
+    // The list is fetched after one frame showing "Loading stage list, Please wait." (2019 string, confirmed; the
+    // original shows it while the server answers).
+    if (t == Tab::Online && !onlineFetched_) onlineWait_ = 2;
     focus_ = focusOf_[static_cast<int>(t)];
     first_ = firstOf_[static_cast<int>(t)];
     zone_ = Zone::List;
@@ -280,6 +282,10 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
     ++frame_;
     if (toastFrames_ > 0 && --toastFrames_ == 0) toast_.clear();
     tickMeta();
+    if (onlineWait_ > 0 && --onlineWait_ == 0 && tab_ == Tab::Online) {
+        ensureOnline();
+        applyFilter();
+    }
     if (pending_ != Action::None) {
         const Action a = pending_;
         pending_ = Action::None;
@@ -1004,7 +1010,9 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     for (int v = 0; v < kRows && first_ + v < n; ++v)
         drawRow(r, skin, first_ + v, rowRect(v), popup_ == Popup::None && zone_ == Zone::List && first_ + v == focus_);
     if (n > kRows) skin.scrollbar(r, {kListX + kListW - 10, kListY, 10, kListH}, first_, kRows, n);
-    if (tab_ == Tab::Online && !onlineError_.empty()) {
+    if (tab_ == Tab::Online && !onlineFetched_) {
+        skin.text(r, "Loading stage list, Please wait.", kW / 2, kListY + kListH / 2 - 4, UiColor::Text, BitmapFont::Align::Center);
+    } else if (tab_ == Tab::Online && !onlineError_.empty()) {
         skin.text(r, onlineError_, kW / 2, kListY + kListH / 2 - 4, kRed, BitmapFont::Align::Center);
     } else if (shown_.empty() && tab_ != Tab::Mine) {
         skin.text(r, "No results", kW / 2, kListY + kListH / 2 - 8, UiColor::Text, BitmapFont::Align::Center);
