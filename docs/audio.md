@@ -81,6 +81,8 @@ win over it (selector FUN_005b4890, C). Demo 2.1's `WholeStage` flag makes the a
 ## Not done
 
 - AvatarPaint / Challenge / Profile tracks: those screens are not rebuilt.
-- Demo 2.1 MIDI music blocks with `Resources/Soundfont/default.SF2` (needs a MIDI synth; SDL_mixer MIDI is off).
+- Demo 2.1 MIDI music blocks with `Resources/Soundfont/default.SF2`: the pitch, length and General MIDI program are the
+  original's, but the sound comes from our own small synth (`engine/audio/NoteSynth.*`, `Audio::playNote`), not the sound
+  font (SDL_mixer MIDI is off). See `game/objects/NoteBlock.h`.
 - Falling in a pit cuts the `Death` jingle at once (the play state reports the death on the same frame).
 - Combo1..7 (stomp chains), Score, Clock, door, Yoshi, helmet, shoe, P-switch sounds: those objects are not rebuilt yet.

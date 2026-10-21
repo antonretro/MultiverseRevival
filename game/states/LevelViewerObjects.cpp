@@ -42,6 +42,7 @@ void LevelViewer::spawnV78Objects() {
     grinders_.clear();
     spawnBatch1();
     spawnBatch2();
+    spawnNotes();
     bumpers_.clear();
     snows_.clear();
     bgmAreas_.clear();
@@ -295,6 +296,7 @@ void LevelViewer::updateV78Objects() {
 
     updateBatch1();  // Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint (LevelViewerBatch1.cpp)
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
+    updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
 }
 
 // Pickups of the v7.8 items (ControllableObject::vfunction169). Heart / Heart Container scores and sounds: see

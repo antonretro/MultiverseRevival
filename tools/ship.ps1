@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_
 $fail = 0
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levels|costume|playmodes|batch1|batch2') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levels|costume|playmodes|batch1|batch2|noteblock') { $args2 = @($demo, $v522) }
     $res = & $exe.FullName @args2 2>&1
     if ($LASTEXITCODE -ne 0) { $fail++; "FAIL $($exe.BaseName)"; $res | Select-String 'FAIL' | Select-Object -First 4 | ForEach-Object { "  $($_.Line)" } }
 }

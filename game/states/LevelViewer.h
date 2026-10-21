@@ -23,6 +23,7 @@
 #include "game/objects/RotoDisc.h"
 #include "game/states/Batch1State.h"
 #include "game/states/Batch2State.h"
+#include "game/states/NoteState.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
 #include "game/player/HealthPoint.h"
@@ -434,7 +435,13 @@ private:
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
     void drawPixelArt(int cx, int cy, bool front);
+    // Note Block, Music Block, Marimba Block, Music Block Tuner (game/states/LevelViewerNotes.cpp, rules in game/objects/NoteBlock.h).
+    NoteState notes_;
+    void spawnNotes();
+    void updateNotes();                         // after updateBatch2: landing bounce and side bumps
+    void noteHit(int tx, int ty, int dir);      // dir: -1 from below, 0 side, +1 landed on
 public:
+    const NoteState& notes() const { return notes_; }
     const Batch2State& batch2() const { return b2_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     bool playerInWater() const { return player_.inWater(); }

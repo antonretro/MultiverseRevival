@@ -1,0 +1,181 @@
+// Behaviour checks for Note Block (tile 4), Music Block (168), Marimba Block (256) and the Music Block Tuner (6061),
+// against the numbers quoted in game/objects/NoteBlock.h.
+// Run: build/mvr_noteblock_tests [game data folder ...]   (exit code 0 = all passed; the folders add the checks that play
+// the blocks inside the game: landing bounce, head bonk, side bump, pitch by row, tuned instrument)
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "engine/audio/NoteSynth.h"
+#include "game/objects/NoteBlock.h"
+#include "game/states/LevelViewer.h"
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+static void rules() {
+    CHECK(noteKind(4) == NoteKind::Note && noteKind(168) == NoteKind::Music && noteKind(256) == NoteKind::Marimba, "Tiles 4 / 168 / 256 are the note, music and marimba blocks");
+    CHECK(noteKind(2) == NoteKind::None && noteKind(169) == NoteKind::None && noteKind(0) == NoteKind::None, "Other tiles are not");
+    CHECK(tileCollision(4) == TileCollision::Solid && tileCollision(168) == TileCollision::Solid && tileCollision(256) == TileCollision::Solid, "All three are solid");
+    // FUN_0058cc60: key = octave * 12 + (levelHeight - ty - 3); small Mario octave 4, big octave 2.
+    CHECK(noteKey(15, 12, false) == 48 && noteKey(15, 11, false) == 49 && noteKey(15, 10, false) == 50, "One semitone per row, higher up is higher (small Mario: 48 at row 12 of 15)");
+    CHECK(noteKey(15, 12, true) == 24 && noteKey(15, 12, false) - noteKey(15, 12, true) == 24, "Big Mario plays two octaves lower");
+    CHECK(note::kLength == 30 && note::kMarimba == 12, "Length 30 ticks; Marimba is General MIDI program 12");
+    CHECK(std::string(programName(0)) == "Piano 1" && std::string(programName(12)) == "Marimba" && std::string(programName(127)) == "Gun Shot" && std::string(programName(128)).empty(), "The 128 General MIDI names (first / Marimba / last)");
+    CHECK(programByName("marimba") == 12 && programByName("Honky Tonk") == 3 && programByName("33") == 33 && programByName("nope") == -1 && programByName("200") == -1, "Names are read without case; numbers 0..127 pass; the rest fails");
+    int distinct = 0;
+    for (int i = 0; i < 128; ++i) distinct += programByName(programName(i)) == i;
+    CHECK(distinct == 128, "Every name maps back to its own program");
+    std::vector<NoteTuner> tuners{{100, 0, 12}, {200, 0, 40}};
+    CHECK(tunedProgram(tuners, 50) == 0 && tunedProgram(tuners, 100) == 12 && tunedProgram(tuners, 150) == 12 && tunedProgram(tuners, 300) == 40, "A block uses the nearest Tuner to its left, Piano 1 before any");
+    NoteState s;
+    s.anims.push_back({3, 4, 4, -1});
+    s.anims.push_back({5, 6, 3, 1});
+    CHECK(s.offset(3, 4) == -4 && s.offset(5, 6) == note::kDip && s.offset(0, 0) == 0, "Hit from below goes up 4, landing dips 2");
+}
+
+static void synth() {
+    const std::vector<int16_t> a = renderNote(0, 60, 500, 100, 44100), b = renderNote(12, 72, 500, 100, 44100);
+    CHECK(a.size() > 44100 / 2 && a.size() < 44100, "A 500 ms note renders about 0.56 s of audio");
+    int peak = 0;
+    for (int16_t v : a) peak = std::max(peak, std::abs(static_cast<int>(v)));
+    CHECK(peak > 1000 && peak < 32767, "...audible but not clipping");
+    int zeroA = 0, zeroB = 0;
+    for (size_t i = 1; i < a.size(); ++i) zeroA += (a[i - 1] < 0) != (a[i] < 0);
+    for (size_t i = 1; i < b.size(); ++i) zeroB += (b[i - 1] < 0) != (b[i] < 0);
+    CHECK(zeroB > zeroA * 3 / 2, "An octave up crosses zero about twice as often");
+    CHECK(std::fabs(noteFrequency(69) - 440.0f) < 0.01f && std::fabs(noteFrequency(81) - 880.0f) < 0.1f, "A4 = 440 Hz");
+}
+
+// --- Inside the game: a blank level (ground top at y = 208) ---
+static void key(LevelViewer& v, SDL_Keycode k, bool down) {
+    SDL_Event e{};
+    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    e.key.keysym.sym = k;
+    e.key.keysym.scancode = SDL_GetScancodeFromKey(k);
+    v.handleEvent(e);
+}
+
+static void put(LevelViewer& v, const char* group, nlohmann::json o) {
+    nlohmann::json& list = v.levelData()[group];
+    if (!list.is_array()) list = nlohmann::json::array();
+    list.push_back(std::move(o));
+    v.objectsChanged();
+}
+
+static void dump(const LevelViewer& v) {
+    std::printf("info: y %.1f hits %d:", v.playerY(), v.notes().hits);
+    for (const NoteState::Hit& h : v.notes().log) std::printf(" (%d,%d d%d k%d p%d)", h.tx, h.ty, h.dir, h.key, h.program);
+    std::puts("");
+}
+
+static float minYAfter(LevelViewer& v, int ticks, int skip) {
+    float minY = 1e9f;
+    for (int i = 0; i < ticks; ++i) {
+        v.tick();
+        if (i > skip) minY = std::fmin(minY, v.playerY());
+    }
+    return minY;
+}
+
+static void inGame(const std::vector<std::string>& dirs) {
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("note block test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    {
+        LevelViewer v(r, dirs);
+
+        // Landing on a Note Block: it bounces Mario; holding jump bounces higher.
+        float low = 0, high = 0;
+        for (int held = 0; held < 2; ++held) {
+            v.newLevel("noteland");
+            v.editTile(10, 11, 4);  // top at y = 176
+            v.startPlaytest(168, 120);
+            if (held) key(v, SDLK_z, true);
+            const float minY = minYAfter(v, 90, 40);
+            key(v, SDLK_z, false);
+            (held ? high : low) = minY;
+            CHECK(!v.notes().log.empty() && v.notes().log[0].kind == NoteKind::Note && v.notes().log[0].dir == 1, held ? "Landing on a Note Block hits it (jump held)" : "Landing on a Note Block hits it");
+        }
+        CHECK(low < 176 - 40, "Landing bounces Mario up (vy -7.4, about 4 tiles)");
+        CHECK(high < low - 20, "Holding jump bounces him higher (-10.7)");
+
+        // Head bonk from below: Mario jumps into a Note Block over him.
+        v.newLevel("notehead");
+        v.editTile(10, 10, 4);  // underside at y = 176
+        v.startPlaytest(168, 208);
+        for (int i = 0; i < 5; ++i) v.tick();  // settle on the ground
+        key(v, SDLK_z, true);
+        for (int i = 0; i < 30; ++i) v.tick();
+        key(v, SDLK_z, false);
+        dump(v);
+        bool below = false;
+        for (const NoteState::Hit& h : v.notes().log) below = below || (h.dir == -1 && h.tx == 10 && h.ty == 10);
+        CHECK(below, "Jumping into a Note Block from below bonks it");
+        CHECK(v.level().tileAt(10, 10) == 4, "...and the block stays a Note Block");
+
+        // Side bump: walking into a Marimba Block.
+        v.newLevel("noteside");
+        v.editTile(11, 12, 256);  // beside Mario, on the ground row
+        v.startPlaytest(168, 208);
+        key(v, SDLK_RIGHT, true);
+        for (int i = 0; i < 30; ++i) v.tick();
+        key(v, SDLK_RIGHT, false);
+        bool side = false;
+        for (const NoteState::Hit& h : v.notes().log) side = side || (h.dir == 0 && h.tx == 11);
+        CHECK(side, "Walking into a block bumps it from the side");
+        CHECK(v.playerX() < 11 * 16, "...and Mario cannot pass it");
+
+        // Pitch by row: the higher block plays a higher key; Marimba block uses program 12 whatever the Tuner says.
+        v.newLevel("notepitch");
+        put(v, "EventObject", {{"Type", 6061}, {"X", 16.0}, {"Y", 208.0}, {"Instrument", "Harp"}});
+        v.editTile(10, 11, 168);
+        v.editTile(10, 8, 168);
+        v.startPlaytest(168, 150);  // falls on the low block, bounces into the high one
+        key(v, SDLK_z, true);
+        for (int i = 0; i < 60; ++i) v.tick();
+        key(v, SDLK_z, false);
+        dump(v);
+        const NoteState::Hit *lowHit = nullptr, *highHit = nullptr;
+        for (const NoteState::Hit& h : v.notes().log) {
+            if (h.ty == 11 && !lowHit) lowHit = &h;
+            if (h.ty == 8 && !highHit) highHit = &h;
+        }
+        CHECK(lowHit && lowHit->kind == NoteKind::Music && lowHit->program == 46 && lowHit->key == noteKey(v.level().heightTiles, 11, false), "Music Block: tuned to Harp (46), key by row");
+        CHECK(lowHit && highHit && highHit->dir == -1 && highHit->key == lowHit->key + 3, "...the block three rows up (hit from below) plays three semitones higher");
+        CHECK(v.notes().tuners.size() == 1 && v.notes().tuners[0].program == 46, "The Tuner's Instrument name is read");
+
+        v.newLevel("notemarimba");
+        put(v, "EventObject", {{"Type", 6061}, {"X", 16.0}, {"Y", 208.0}, {"Instrument", "Harp"}});
+        v.editTile(10, 11, 256);
+        v.startPlaytest(168, 120);
+        for (int i = 0; i < 60; ++i) v.tick();
+        CHECK(!v.notes().log.empty() && v.notes().log[0].kind == NoteKind::Marimba && v.notes().log[0].program == note::kMarimba, "Marimba Block: always the Marimba, the Tuner does not change it");
+
+        // Plain tiles do nothing.
+        v.newLevel("noteplain");
+        v.editTile(10, 11, 6);
+        v.startPlaytest(168, 120);
+        for (int i = 0; i < 90; ++i) v.tick();
+        CHECK(v.notes().hits == 0, "A hard block is not a note block");
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+}
+
+int main(int argc, char** argv) {
+    rules();
+    synth();
+    if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
+    std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
+    return failures ? 1 : 0;
+}

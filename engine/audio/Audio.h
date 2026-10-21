@@ -31,6 +31,8 @@ public:
     void setSearchDirs(std::vector<std::string> soundDirs, std::vector<std::string> bgmDirs);
 
     void playSE(const std::string& name);
+    // A synthesized General MIDI note (music blocks; engine/audio/NoteSynth.h). Cached per program / note / length / velocity.
+    void playNote(int program, int note, int lengthMs, int velocity);
     // Starts a track unless it is already the current one. loop = false plays it once (jingles).
     // An empty name or a missing file stops the music.
     void playBGM(const std::string& name, bool loop = true);
@@ -57,6 +59,7 @@ private:
     SoundLibrary lib_;
     std::vector<std::string> soundDirs_, bgmDirs_;
     std::unordered_map<std::string, Mix_Chunk*> chunks_;          // SE cache (nullptr = not found)
+    std::unordered_map<uint64_t, Mix_Chunk*> notes_;              // synthesized notes
     std::unordered_map<std::string, int> lastChannel_;            // SE name -> channel it last played on
     std::vector<std::pair<std::string, std::shared_ptr<Music>>> musicCache_;  // a few recent tracks
     std::shared_ptr<Music> music_;                                // read by the audio thread under SDL_LockAudio

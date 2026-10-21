@@ -64,6 +64,7 @@ target_include_directories(miniz PUBLIC ${miniz_SOURCE_DIR})
 # --- Engine: reusable code ---
 add_library(mvr_engine STATIC
     engine/audio/Audio.cpp
+    engine/audio/NoteSynth.cpp
     engine/audio/SoundLibrary.cpp
     engine/core/GameLoop.cpp
     engine/platform/Window.cpp
@@ -117,6 +118,7 @@ add_library(mvr_game STATIC
     game/objects/Snow.cpp
     game/objects/Spring.cpp
     game/objects/SpeechPoint.cpp
+    game/objects/NoteBlock.cpp
     game/objects/Thwomp.cpp
     game/physics/TileCollision.cpp
     game/player/Costume.cpp
@@ -125,6 +127,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerBatch2.cpp
+    game/states/LevelViewerNotes.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
@@ -281,6 +284,12 @@ add_executable(mvr_batch2_tests tests/batch2_objects_test.cpp)
 target_link_libraries(mvr_batch2_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch2_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Note Block, Music Block, Marimba Block, Music Block Tuner: build/mvr_noteblock_tests [game data folder ...]
+add_executable(mvr_noteblock_tests tests/noteblock_test.cpp)
+target_link_libraries(mvr_noteblock_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_noteblock_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Batch 2 objects in real levels: build/mvr_batch2_snapshot <out folder> <game data folder> [more folders]
 add_executable(mvr_batch2_snapshot tests/batch2_snapshot.cpp)

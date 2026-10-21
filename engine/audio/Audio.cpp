@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "engine/audio/NoteSynth.h"
+
 namespace mvr {
 
 // One decoded track. pos/finished/paused belong to the audio thread while it is current.
@@ -57,6 +59,8 @@ void Audio::shutdown() {
     musicCache_.clear();
     for (auto& [n, c] : chunks_) if (c) Mix_FreeChunk(c);
     chunks_.clear();
+    for (auto& [k, c] : notes_) if (c) Mix_FreeChunk(c);
+    notes_.clear();
     Mix_CloseAudio();
     Mix_Quit();
     SDL_DestroyMutex(g_lock);
@@ -109,6 +113,28 @@ void Audio::playSE(const std::string& name) {
         Mix_HaltChannel(it->second);
     const int ch = Mix_PlayChannel(-1, c, 0);
     if (ch >= 0) lastChannel_[name] = ch;
+}
+
+// Music-block notes: rendered once (mono), then expanded to the device format. Not cut off by the same note again.
+void Audio::playNote(int program, int note, int lengthMs, int velocity) {
+    if (!open_ || volumeSE_ == 0) return;
+    const uint64_t key = (static_cast<uint64_t>(program & 127) << 40) | (static_cast<uint64_t>(note & 127) << 32) |
+                         (static_cast<uint64_t>(lengthMs & 0xFFFF) << 16) | static_cast<uint64_t>(velocity & 127);
+    Mix_Chunk*& c = notes_[key];
+    if (!c) {
+        const std::vector<int16_t> mono = renderNote(program, note, lengthMs, velocity, freq_);
+        const int ch = std::max(1, channels_);
+        c = static_cast<Mix_Chunk*>(SDL_calloc(1, sizeof(Mix_Chunk)));
+        if (!c) return;
+        c->alen = static_cast<Uint32>(mono.size() * ch * sizeof(int16_t));
+        c->abuf = static_cast<Uint8*>(SDL_malloc(c->alen));
+        c->allocated = 1;
+        c->volume = MIX_MAX_VOLUME;
+        auto* dst = reinterpret_cast<int16_t*>(c->abuf);
+        for (size_t i = 0; i < mono.size(); ++i)
+            for (int k = 0; k < ch; ++k) dst[i * ch + k] = mono[i];
+    }
+    Mix_PlayChannel(-1, c, 0);
 }
 
 std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {

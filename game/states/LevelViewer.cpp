@@ -356,6 +356,7 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
 void LevelViewer::hitBlock(int tx, int ty) {
     const uint16_t id = level_.tileAt(tx, ty);
+    if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
     const int index = ty * level_.widthTiles + tx;
     auto content = blockContents_.find(index);
     const bool hasItem = content != blockContents_.end();
@@ -436,6 +437,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
 }
 
 int LevelViewer::bumpOffset(int tx, int ty) const {
+    if (const int n = notes_.offset(tx, ty)) return n;
     for (const Bump& b : bumps_)
         if (b.tx == tx && b.ty == ty) return -std::min(b.t, 8 - b.t) / 2 * 2;  // up 8 px and back over 8 ticks (inferred)
     return 0;
