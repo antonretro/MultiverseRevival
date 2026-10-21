@@ -400,6 +400,14 @@ std::vector<Editor::DockHit> Editor::layoutDock() const {
 
 bool Editor::findButton(const std::string& id, int& x, int& y) const {
     auto at = [&](UiRect rc) { x = rc.x + rc.w / 2; y = rc.y + rc.h / 2; return true; };
+    if (ctx_.open) {  // right-click menu actions: "ctx:<id>" (rows below the settings and a 3-unit gap)
+        const UiRect rc = contextRect();
+        const int nf = static_cast<int>(contextFields().size());
+        const auto acts = contextActions();
+        for (size_t i = 0; i < acts.size(); ++i)
+            if (id == "ctx:" + acts[i].first)
+                return at({rc.x, rc.y + 16 + nf * kRow + (nf ? 3 : 0) + static_cast<int>(i) * kRow, rc.w, kRow - 2});
+    }
     for (int m = 0; m < 5; ++m)
         if (id == "menu:" + std::to_string(m)) return at(menuTitleRect(m));
     if (menuOpen_ >= 0) {

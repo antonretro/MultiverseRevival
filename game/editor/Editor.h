@@ -71,6 +71,8 @@ public:
     // UI pass (Window::beginUi, UI units): ribbon, status bar, property panel, pop-ups. Mouse events must already be
     // in UI units (Window::toUi).
     void renderUi();
+    // Right-click menu on a placed object / block / tile (EditorContext.cpp): its properties, Delete, Copy, ...
+    bool contextOpen() const { return ctx_.open; }
     // A play-test transition is running (enter: circle open; goal / death / Esc: fade out, then back, fade in).
     bool transitioning() const { return fx_.active(); }
 
@@ -93,14 +95,15 @@ public:
     bool classicLayout() const { return classic_; }
     void setUiScale(int s);  // 1 Small, 2 Medium (default), 3 Large
     int uiScale() const { return uiScale_; }
-    // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
-    // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...) "pal:<type>" (Recent / Favourites /
+    // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...), "ctx:<id>" (an open right-click menu's
+    // action: delete, copy, select, pick, fill, clear, costume), "pal:<type>" (Recent / Favourites /
     // search results) or "cell:N" (the Nth button of the category grid). False when it is not on screen.
     bool findButton(const std::string& id, int& x, int& y) const;
     // Where a palette type's icon comes from now: "tiles:<style>/<theme>" (tiles are drawn with the level's own tile
     // sheet) or the DesignPalette file of the open style / theme. Follows style and theme switches.
     std::string iconSource(int type) const;
+    // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
     int layoutScale() const { return !classic_ && mode_ == Mode::Edit ? uiScale_ : 0; }
 
     static constexpr int kMenuH = 12, kToolW = 18, kDockW = 184, kDockTabH = 12, kDockShutW = 12;
@@ -144,6 +147,23 @@ private:
     // clear walk, death 20 frames like GameStateDie. Back in the editor at the camera spot, level as edited.
     void endPlaytest(int frames);
     void drawUi();
+    // --- right-click menu (EditorContext.cpp). Original: MapEditor's right-click opens a context menu (its "Fill here
+    // with selected Tile" command is known, docs/editor.md [C]); the rows here are ours. Right-drag erases. ---
+    struct Context {
+        bool open = false;
+        int kind = 0;  // 0 object, 1 block contents (item), 2 tile
+        ObjRef ref;
+        int tx = 0, ty = 0, wx = 0, wy = 0;  // cell and world point clicked
+        int x = 0, y = 0;                    // top-left (UI units)
+        int focus = 0;                       // row: fields first, then actions
+    };
+    bool openContext(int sx, int sy);  // false when nothing is there
+    std::vector<Field> contextFields() const;
+    std::vector<std::pair<std::string, std::string>> contextActions() const;  // {id, label}
+    UiRect contextRect() const;
+    bool handleContextEvent(const SDL_Event& e);  // true when used (the menu is open)
+    void contextAction(const std::string& id);
+    void drawContext();
     void toast(std::string text);
     void command(const std::string& id);
     void switchStage(int stage);
@@ -307,6 +327,9 @@ private:
     // canvas state
     int mouseX_ = -1, mouseY_ = -1;
     bool leftDown_ = false, rightDown_ = false;
+    bool rightDragged_ = false;          // right button: a drag erases, a click opens the menu
+    int rightSX_ = 0, rightSY_ = 0, rightWX_ = 0, rightWY_ = 0;
+    Context ctx_;
     Drag drag_ = Drag::None;
     int dragStartX_ = 0, dragStartY_ = 0;  // world px
     int moveDX_ = 0, moveDY_ = 0;          // region move: tiles

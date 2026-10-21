@@ -88,6 +88,7 @@ add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/editor/EditorCostumes.cpp
     game/editor/EditorDock.cpp
+    game/editor/EditorContext.cpp
     game/editor/ObjectStatus.cpp
     game/editor/EditorTheme.cpp
     game/editor/PaletteData.cpp

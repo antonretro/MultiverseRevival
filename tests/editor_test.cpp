@@ -520,7 +520,23 @@ int main(int argc, char** argv) {
         SDL_SetModState(KMOD_NONE);
         CHECK(viewer.level().tileAt(tx, ty) == 121, "Ctrl+Y redoes it");
         click(ed, sx, sy, SDL_BUTTON_RIGHT);
-        CHECK(viewer.level().tileAt(tx, ty) == 0, "Right click erases");
+        CHECK(ed.contextOpen() && viewer.level().tileAt(tx, ty) == 121, "Right click on a tile opens its menu (nothing erased)");
+        {
+            int mx = 0, my = 0;
+            CHECK(ed.findButton("ctx:delete", mx, my), "The menu has Delete");
+            click(ed, mx, my);
+        }
+        CHECK(!ed.contextOpen() && viewer.level().tileAt(tx, ty) == 0, "Menu > Delete erases the tile");
+        click(ed, sx, sy);  // paint two tiles, right-drag across them
+        click(ed, sx + 16, sy);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, sx, sy));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx, sy, SDL_BUTTON_RIGHT));
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, sx + 16, sy));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx + 16, sy, SDL_BUTTON_RIGHT));
+        CHECK(!ed.contextOpen() && viewer.level().tileAt(tx, ty) == 0 && viewer.level().tileAt(tx + 1, ty) == 0,
+              "Right-drag still erases");
+        click(ed, sx, sy, SDL_BUTTON_RIGHT);
+        CHECK(!ed.contextOpen(), "Right click on empty space: no menu");
 
         // Pick a palette button: the Enemy tab, first button (Goomba), then place one.
         // Tabs: Home, General, Blocks, Slopes (ours), Items, Enemyâ€¦ â€” find Enemy's x by walking the tab labels like the editor does.
@@ -530,6 +546,21 @@ int main(int argc, char** argv) {
         click(ed, 2 + 8, Editor::kTabH + 2 + 8);  // first button
         click(ed, sx + 64, sy);
         CHECK(count(viewer.levelData(), "Enemy", 3001) == 1, "Enemy tab + first button + click places a Goomba");
+        // Right-click the Goomba: its settings and actions; Delete removes it, Ctrl+Z brings it back.
+        click(ed, sx + 64, sy, SDL_BUTTON_RIGHT);
+        {
+            int mx = 0, my = 0;
+            CHECK(ed.contextOpen() && ed.findButton("ctx:delete", mx, my) && ed.findButton("ctx:select", mx, my),
+                  "Right click on an enemy opens its menu");
+            ed.findButton("ctx:delete", mx, my);
+            click(ed, mx, my);
+            CHECK(count(viewer.levelData(), "Enemy", 3001) == 0, "Menu > Delete removes the enemy");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(count(viewer.levelData(), "Enemy", 3001) == 1, "Undo brings it back");
+            click(ed, sx + 64, sy, SDL_BUTTON_RIGHT);
+            key(ed, SDLK_ESCAPE);
+            CHECK(!ed.contextOpen(), "Esc closes the menu (the enemy stays selected for W below)");
+        }
         // W toggles Winged on the selected (just placed) enemy.
         ed.handleEvent(keyDown(SDLK_w));
         const auto& enemies = viewer.levelData()["Enemy"];

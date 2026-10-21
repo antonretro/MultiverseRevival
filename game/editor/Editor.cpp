@@ -301,6 +301,7 @@ void Editor::togglePlaytest(bool fromStart) {
     editStage_ = viewer_.stage();
     trail_.clear();
     trailStage_ = editStage_;
+    ctx_.open = false;
     viewer_.setStopAtGoal(true);  // the clear sequence reports Event::Cleared: the test ends there
     viewer_.startPlaytest(x, y);
     mode_ = Mode::Playtest;
@@ -1372,6 +1373,7 @@ void Editor::handleEvent(const SDL_Event& event) {
     }
 
     // ---- Edit mode ----
+    if (ctx_.open && handleContextEvent(e)) return;
     if (modern() && handleModernEvent(e)) return;
     if (e.type == SDL_KEYDOWN && !e.key.repeat) {
         if (ctrl) {
@@ -1564,8 +1566,14 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                         default: break;
                     }
                 }
-            } else if (rightDown_) {
-                eraseAt(wx, wy);
+            } else if (rightDown_) {  // right-drag erases (a right-click without a drag opens the menu)
+                if (!rightDragged_ && (std::abs(mouseX_ - rightSX_) > 3 || std::abs(mouseY_ - rightSY_) > 3 ||
+                                       wx / T != rightWX_ / T || wy / T != rightWY_ / T)) {
+                    rightDragged_ = true;
+                    pushUndo();
+                    eraseAt(rightWX_, rightWY_);
+                }
+                if (rightDragged_) eraseAt(wx, wy);
             }
             return;
         }
@@ -1577,7 +1585,10 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 drag_ = Drag::None;
                 moveDX_ = moveDY_ = 0;
             }
-            if (e.button.button == SDL_BUTTON_RIGHT) rightDown_ = false;
+            if (e.button.button == SDL_BUTTON_RIGHT) {
+                if (rightDown_ && !rightDragged_) openContext(rightSX_, rightSY_);  // nothing there: nothing to do
+                rightDown_ = false;
+            }
             return;
         case SDL_MOUSEBUTTONDOWN: break;
         default: return;
@@ -1629,10 +1640,13 @@ void Editor::handleEditEvent(const SDL_Event& e) {
     int wx, wy;
     if (!worldAt(mouseX_, mouseY_, wx, wy)) return;
     if (button == SDL_BUTTON_MIDDLE) { pick(wx, wy); return; }
-    if (button == SDL_BUTTON_RIGHT) {  // right button erases in every tool (the original opens a context menu)
-        pushUndo();
+    if (button == SDL_BUTTON_RIGHT) {  // a click opens the menu on release, a drag erases (every tool)
         rightDown_ = true;
-        eraseAt(wx, wy);
+        rightDragged_ = false;
+        rightSX_ = mouseX_;
+        rightSY_ = mouseY_;
+        rightWX_ = wx;
+        rightWY_ = wy;
         return;
     }
     if (button != SDL_BUTTON_LEFT) return;
@@ -2133,8 +2147,9 @@ void Editor::drawUi() {
         default: break;
     }
     SDL_RenderSetViewport(r_, nullptr);
+    if (ctx_.open && mode_ == Mode::Edit) drawContext();
     if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, UiColor::Text, BitmapFont::Align::Center);
-    if (modern() && mode_ == Mode::Edit) drawTooltip();
+    if (modern() && mode_ == Mode::Edit && !ctx_.open) drawTooltip();
 }
 
 }  // namespace mvr
