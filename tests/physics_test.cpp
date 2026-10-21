@@ -388,6 +388,14 @@ int main() {
         PlayerInput in; in.right = true;
         for (int i = 0; i < 300 && p.x() < 240; ++i) p.tick(in, gentle, 0.33f);
         CHECK(p.onGround() && std::fabs(p.y() - 304.0f) < 0.01f, "Walking up a gentle slope (2 tiles wide, 1 high) ends on the top (y 304)");
+        for (float fx : {168.0f, 176.0f, 184.0f}) {  // one straight line across both halves: 1 up per 2 across
+            Player q;
+            q.spawn(fx, 200);
+            for (int i = 0; i < 100; ++i) q.tick({}, gentle, 0.33f);
+            const float want = 304.0f + 16.0f - (fx - 160.0f) / 2.0f;  // tile row 19 top 304, rises 1 px per 2 px from x 160
+            std::printf("gentle line x %.0f: y %.2f want %.2f\n", fx, q.y(), want);
+            CHECK(q.onGround() && std::fabs(q.y() - want) < 0.6f, "Gentle slope is one straight line across both tiles");
+        }
     }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

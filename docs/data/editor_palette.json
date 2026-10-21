@@ -263,25 +263,13 @@
       [
        {
         "type": 770,
-        "name": "Gentle slope / low (ours)",
-        "icon": -1,
-        "cmd": 0
-       },
-       {
-        "type": 771,
-        "name": "Gentle slope / high (ours)",
+        "name": "Gentle slope / (ours): both halves",
         "icon": -1,
         "cmd": 0
        },
        {
         "type": 772,
-        "name": "Gentle slope \\ high (ours)",
-        "icon": -1,
-        "cmd": 0
-       },
-       {
-        "type": 773,
-        "name": "Gentle slope \\ low (ours)",
+        "name": "Gentle slope \\ (ours): both halves",
         "icon": -1,
         "cmd": 0
        }

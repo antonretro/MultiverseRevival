@@ -482,6 +482,17 @@ void Editor::resizeTo(int wx, int wy) {
     if (changed) viewer_.objectsChanged();
 }
 
+// Gentle slopes (ours) are one piece of two tiles (770 + 771 "/", 772 + 773 "\\"). Overwriting or erasing one half
+// takes the other half with it, so a ramp is never left with a stray half.
+static void clearSlopePartner(LevelViewer& v, int tx, int ty) {
+    const uint16_t id = v.level().tileAt(tx, ty);
+    if (id < 770 || id > 773) return;
+    const bool left = id == 770 || id == 772;
+    const int px = left ? tx + 1 : tx - 1;
+    const uint16_t want = static_cast<uint16_t>(left ? id + 1 : id - 1);
+    if (v.level().tileAt(px, ty) == want) v.editTile(px, ty, 0);
+}
+
 void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const int tx = wx / T, ty = wy / T;
     const ObjectGroup g = groupOfType(current_.type);
@@ -489,6 +500,12 @@ void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     if (g == ObjectGroup::Tile) {
         if (viewer_.level().tileAt(tx, ty) == current_.type) return;
         if (startOfStroke) pushUndo();
+        clearSlopePartner(viewer_, tx, ty);
+        if (current_.type == 770 || current_.type == 772) {  // gentle slope: both halves in one go, the right half one tile on
+            clearSlopePartner(viewer_, tx + 1, ty);
+            viewer_.editTiles({{tx, ty, current_.type}, {tx + 1, ty, current_.type + 1}});
+            return;
+        }
         viewer_.editTile(tx, ty, static_cast<uint16_t>(current_.type));
         return;
     }
@@ -520,7 +537,10 @@ void Editor::eraseAt(int wx, int wy) {
         viewer_.setItemAt(tx, ty, 0);
         return;
     }
-    if (!lockTiles_ && viewer_.level().tileAt(tx, ty) != 0) viewer_.editTile(tx, ty, 0);
+    if (!lockTiles_ && viewer_.level().tileAt(tx, ty) != 0) {
+        clearSlopePartner(viewer_, tx, ty);
+        viewer_.editTile(tx, ty, 0);
+    }
 }
 
 // "Fill here with selected Tile": flood fill (4-way) of the touching area of the same tile.

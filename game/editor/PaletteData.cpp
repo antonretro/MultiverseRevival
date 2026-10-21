@@ -42,7 +42,7 @@ const std::vector<PaletteTab>& paletteTabs() {
         {"Slopes", "Slopes", {
             {"Slopes", {
                 {{{768, "Slope 45 / (ours)", -1}, {769, "Slope 45 \\ (ours)", -1}}},
-                {{{770, "Gentle slope / low (ours)", -1}, {771, "Gentle slope / high (ours)", -1}, {772, "Gentle slope \\ high (ours)", -1}, {773, "Gentle slope \\ low (ours)", -1}}},
+                {{{770, "Gentle slope / (ours): both halves", -1}, {772, "Gentle slope \\ (ours): both halves", -1}}},
             }},
         }},
         {"Items", "Items", {
