@@ -256,7 +256,16 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
 // it while the feet centre is still on the slope line. Let it pass (no wall, no pop): the feet keep following the line
 // and meet the flat top exactly when the centre gets there.
 bool Player::stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top) {
-    if (!slopeContact_) return false;
+    // The slope has to be under the feet centre (also while jumping off it); a plain wall elsewhere stays a wall.
+    const int cx = static_cast<int>(std::floor(x_ / T));
+    if (cx == tx) {  // the feet centre has crossed onto the flat block: meet its top (the line ends exactly there, so at most a pixel or two)
+        if (y_ - ty * T > std::fabs(vx_) + 2.0f) return false;
+        for (int yy = top; yy < ty; ++yy)
+            if (collisionAt(tx, yy) == TileCollision::Solid) return false;
+        y_ = static_cast<float>(ty * T);
+        return true;
+    }
+    if (!isSlope(collisionAt(cx, ty)) && !isSlope(collisionAt(cx, ty - 1))) return false;
     if (y_ - ty * T > kHalfWidth + std::fabs(vx_) + 2.0f) return false;
     for (int yy = top; yy < ty; ++yy)
         if (collisionAt(tx, yy) == TileCollision::Solid) return false;
@@ -322,7 +331,9 @@ void Player::moveY(const SolidFn& collisionAt) {
         const int ty = static_cast<int>(std::floor((y_ + probe) / T));
         const int centreTx = static_cast<int>(std::floor(x_ / T));
         for (int tx = left; tx <= right; ++tx) {
-            if (onSlope && tx != centreTx) continue;  // on a slope only the tile under the feet centre is the floor
+            // On a slope, or falling onto one, only the tile under the feet centre is the floor: the body's edge may
+            // already be over the fill block beside the ramp, whose top is higher than the line under the centre.
+            if ((onSlope || isSlope(collisionAt(centreTx, ty))) && tx != centreTx) continue;
             const TileCollision c = collisionAt(tx, ty);
             const bool lands = c == TileCollision::Solid || (c == TileCollision::SemiSolid && prevY <= ty * T + 0.01f);
             if (lands) { y_ = static_cast<float>(ty * T); vy_ = 0; grounded = true; break; }

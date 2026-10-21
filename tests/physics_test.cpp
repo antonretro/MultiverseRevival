@@ -441,6 +441,72 @@ int main() {
             CHECK(std::fabs(p.y() - (dir == 0 ? topY : 320.0f)) < 0.01f, "Walking a long ramp ends flat on the far side");
         }
     }
+    // Jumping off and onto ramps (ours): from the middle of a 4-tile 45 deg / 8-tile gentle ramp, going up and going down.
+    // Same jump height as on flat ground, never stuck on take-off, lands on the line (no snap over 1 px).
+    for (int kind = 0; kind < 2; ++kind) {
+        const bool steep = kind == 0;
+        const int n = steep ? 4 : 8;
+        const float topY = steep ? 320.0f - 16.0f * n : 320.0f - 8.0f * n;
+        auto ramp = [&](int tx, int ty) {
+            const int i = tx - 10;
+            if (i >= 0 && i < n) {
+                if (steep) {
+                    if (ty == 19 - i) return TileCollision::SlopeSteepUp;
+                    return ty > 19 - i ? TileCollision::Solid : TileCollision::None;
+                }
+                const int row = 19 - i / 2;
+                if (ty == row) return (i % 2 == 0) ? TileCollision::SlopeGentleUpLow : TileCollision::SlopeGentleUpHigh;
+                return ty > row ? TileCollision::Solid : TileCollision::None;
+            }
+            if (i >= n) return ty >= (steep ? 20 - n : 20 - n / 2) ? TileCollision::Solid : TileCollision::None;
+            return ty >= 20 ? TileCollision::Solid : TileCollision::None;
+        };
+        auto lineY = [&](float x) {
+            const float y = 320.0f - (x - 160.0f) * (steep ? 1.0f : 0.5f);
+            return std::max(topY, std::min(320.0f, y));
+        };
+        // Flat reference: same walk, same jump, no ramp.
+        auto flatPeak = [&](bool right) {
+            Player p;
+            p.spawn(400, 320);
+            PlayerInput in; in.right = right; in.left = !right;
+            for (int i = 0; i < 40; ++i) p.tick(in, floorAt, 0.33f);
+            const float y0 = p.y();
+            float top = y0;
+            for (int t = 0; t < 120; ++t) { in.jump = t < 60; p.tick(in, floorAt, 0.33f); top = std::min(top, p.y()); if (t > 2 && p.onGround()) break; }
+            return y0 - top;
+        };
+        for (int dir = 0; dir < 2; ++dir) {  // 0: up the ramp (right), 1: down the ramp (left)
+            Player p;
+            if (dir == 0) p.spawn(150, 320); else p.spawn((10 + n) * 16 + 8, topY);
+            PlayerInput in; in.right = dir == 0; in.left = dir == 1;
+            for (int i = 0; i < 40; ++i) p.tick(in, ramp, 0.33f);
+            const float y0 = p.y();
+            const bool onRamp = p.onGround() && std::fabs(p.y() - lineY(p.x())) < 0.01f && p.y() < 320.0f && p.y() > topY;
+            CHECK(onRamp, "Jump test starts in the middle of the ramp, on the line");
+            float top = y0, prevY = y0;
+            bool stuck = false, landed = false;
+            float snap = 0;
+            for (int t = 0; t < 160; ++t) {
+                in.jump = t < 60;
+                p.tick(in, ramp, 0.33f);
+                if (t == 0 || t == 1) stuck = stuck || p.onGround();  // still grounded right after the press: eaten jump
+                top = std::min(top, p.y());
+                if (t > 2 && p.onGround()) {
+                    snap = std::fabs(p.y() - lineY(p.x()));
+                    landed = true;
+                    (void)prevY;
+                    break;
+                }
+                prevY = p.y();
+            }
+            const float peak = y0 - top, ref = flatPeak(dir == 0);
+            std::printf("jump %s %s: peak %.2f (flat %.2f), landing snap %.3f\n", steep ? "45" : "gentle", dir ? "down" : "up", peak, ref, snap);
+            CHECK(!stuck, "Jumping off a ramp is not eaten by the ground snap");
+            CHECK(std::fabs(peak - ref) < 0.6f, "Jump height from a ramp equals the flat-ground jump");
+            CHECK(landed && snap < 1.0f, "Landing on a ramp meets the line (no snap over 1 px)");
+        }
+    }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }
