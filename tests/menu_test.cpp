@@ -48,15 +48,21 @@ int main(int, char**) {
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Editor, "Editor opens");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kNewGame, "Right from the last card wraps to NEW GAME");
+        t.update(press(&UiInput::down));
+        CHECK(t.menu().focus() == TitleScreen::kOptions, "Down hops to the small row (nearest: OPTIONS)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "OPTIONS opens");
+        t.update(press(&UiInput::right));
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Credits, "Right: CREDITS opens");
+        t.update(press(&UiInput::right));
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Right: CLOSE GAME quits");
+        t.update(press(&UiInput::right));
+        CHECK(t.menu().focus() == TitleScreen::kOptions, "Right wraps to OPTIONS");
+        {
+            const UiRect o = t.menu().items[TitleScreen::kOptions].rect, c = t.menu().items[TitleScreen::kNewGame].rect;
+            CHECK(o.y > c.y + c.h, "The small row sits under the cards");
+        }
         t.update(press(&UiInput::up));
-        CHECK(t.menu().focus() == TitleScreen::kCredits, "Up hops from the cards to the small buttons");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Credits, "Credits opens");
-        t.update(press(&UiInput::down));
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Close game quits");
-        t.update(press(&UiInput::down));
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "Down wraps to OPTIONS");
-        t.update(press(&UiInput::left));
-        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Left returns to the last card");
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Up returns to the last card");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::NewGame, "NEW GAME starts a game");
         // Mouse: a resting pointer doesn't steal focus; moving onto a card focuses it (MenuTok), a click activates.
         t.pointer(400, 150, false);
@@ -297,7 +303,7 @@ int main(int, char**) {
         CHECK(it[TitleScreen::kContinue].rect.w == 0 && it[TitleScreen::kStagePack].rect.w > 0 && it[TitleScreen::kChallenge].rect.w > 0,
               "The disabled CONTINUE stub is not shown; Stage Pack and Challenge are");
         CHECK(it[TitleScreen::kNewGame].rect.x == 12 && it[TitleScreen::kStagePack].rect.x == 172 &&
-                  it[TitleScreen::kEditor].rect.x == 332 && it[TitleScreen::kEditor].rect.w == 72 && it[TitleScreen::kEditor].rect.y == 137,
+                  it[TitleScreen::kEditor].rect.x == 332 && it[TitleScreen::kEditor].rect.w == 72 && it[TitleScreen::kEditor].rect.y == 124,
               "Five cards fit side by side (72x46, pitch 80), no overlap");
         for (int i = 0; i < TitleScreen::kItemCount; ++i) CHECK(TitleScreen::hint(i)[0] != 0, "Every title item has a hint");
     }

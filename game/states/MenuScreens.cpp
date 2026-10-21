@@ -84,19 +84,19 @@ double easeOutCubic(double t) { const double u = t - 1.0; return u * u * u + 1.0
 
 // Menu: the three picture cards of Title.ui (Stage Pack / Single Stage / Stage World, confirmed) are
 // our play entries: NEW GAME (Stage World picture), LEVELS (Single Stage picture, the old STAGE
-// SELECT), Stage Pack and Challenge (their own pictures). Editor is ours (a card
-// drawn by code). OPTIONS / Credits / Close game are small buttons; Credits sits top-right like
-// Title.ui's "Credits" button (336, 6) and the other two stack under it (ours).
+// SELECT), STAGE PACK and CHALLENGE (their own pictures). EDITOR is ours (a card
+// drawn by code). OPTIONS / CREDITS / CLOSE GAME are small buttons in one row under the cards (ours; Title.ui
+// has a lone "Credits" button top-right at (336, 6)). Every label is upper case like NEW GAME (ours).
 TitleScreen::TitleScreen() {
     menu_.add("NEW GAME");
     menu_.add("CONTINUE", -1, false);   // "CONTINUE (%s)": needs profiles / saves
     menu_.add("LEVELS");               // was "STAGE SELECT": opens the LEVELS hub (game/states/LevelsHub.h)
-    menu_.add("Stage Pack");            // "Select Stage Pack" (game/states/PlayModeScreens.h)
-    menu_.add("Challenge");             // Challenge mode (game/levels/PlayModes.h)
-    menu_.add("Editor");                // the in-app editor (game/editor/Editor)
+    menu_.add("STAGE PACK");            // "Select Stage Pack" (game/states/PlayModeScreens.h)
+    menu_.add("CHALLENGE");             // Challenge mode (game/levels/PlayModes.h)
+    menu_.add("EDITOR");                // the in-app editor (game/editor/Editor)
     menu_.add("OPTIONS");
-    menu_.add("Credits");               // Title.ui button text "Credits", tooltip "See credits"
-    menu_.add("Close game");
+    menu_.add("CREDITS");               // Title.ui button text "Credits", tooltip "See credits"
+    menu_.add("CLOSE GAME");
     relayout();
 }
 
@@ -160,13 +160,18 @@ void TitleScreen::relayout() {
     const int h = (w * kCardH + kCardW / 2) / kCardW;
     const int pitch = n <= 3 ? kCardPitch : w + 8;
     const int x0 = n <= 3 ? 40 + (3 - n) * kCardPitch / 2 : (kW - (w + pitch * (n - 1))) / 2;
-    const int y = kCardY + (kCardH - h) / 2;
+    // Shrunk cards sit 4 px above Title.ui's card top so the small row fits over the footer (ours).
+    const int y = n <= 3 ? kCardY + (kCardH - h) / 2 : kCardY - 4;
     for (int k = 0; k < n; ++k) menu_.items[cards[k]].rect = {x0 + k * pitch, y, w, h};
-    int row = 0;
-    for (int i : {kCredits, kOptions, kQuit}) {
-        if (!menu_.items[i].enabled) continue;
-        menu_.items[i].rect = {kW - 8 - kSmallW, 6 + row++ * (kSmallH + 4), kSmallW, kSmallH};
-    }
+    // Small buttons: one centred row under the card labels (ours).
+    std::vector<int> small;
+    for (int i : {kOptions, kCredits, kQuit})
+        if (menu_.items[i].enabled) small.push_back(i);
+    constexpr int kGap = 10;
+    const int ns = static_cast<int>(small.size());
+    const int sx = (kW - (ns * kSmallW + (ns - 1) * kGap)) / 2;
+    const int sy = std::min(y + h + 20, kH - 48);  // under the card labels, clear of the footer credits
+    for (int k = 0; k < ns; ++k) menu_.items[small[k]].rect = {sx + k * (kSmallW + kGap), sy, kSmallW, kSmallH};
 }
 
 void TitleScreen::pointer(int x, int y, bool click) {
@@ -280,7 +285,7 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
         return Action::None;
     }
     // Navigation (ours; Demo 2.1's UIContainer steps previous / next with MenuTok, confirmed): left / right
-    // step along the cards, up / down hop between the cards and the small buttons.
+    // step along a row (cards, or the small buttons under them), up / down hop between the two rows.
     const int f0 = menu_.focus();
     auto stepIn = [&](bool cards, int d) {
         int i = menu_.focus();
@@ -295,14 +300,21 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
     else if (isCard(f0)) {
         if (in.left) stepIn(true, -1);
         else if (in.right) stepIn(true, 1);
-        else if (in.up || in.down) {
-            const int s = menu_.items[kCredits].enabled ? kCredits : kOptions;
-            if (menu_.items[s].enabled) menu_.setFocus(s);
+        else if (in.up || in.down) {  // the small button nearest under the card
+            const UiRect& c = menu_.items[f0].rect;
+            int best = -1, bestD = 1 << 30;
+            for (int i : {kOptions, kCredits, kQuit}) {
+                if (!menu_.items[i].enabled) continue;
+                const UiRect& b = menu_.items[i].rect;
+                const int d = std::abs((b.x + b.w / 2) - (c.x + c.w / 2));
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            if (best >= 0) menu_.setFocus(best);
         }
     } else {
-        if (in.up) stepIn(false, -1);
-        else if (in.down) stepIn(false, 1);
-        else if (in.left) menu_.setFocus(lastCard_);
+        if (in.left) stepIn(false, -1);
+        else if (in.right) stepIn(false, 1);
+        else if (in.up || in.down) menu_.setFocus(lastCard_);
     }
     if (menu_.focus() != f0 || moved) {
         if (e == UiMenu::Event::None) e = UiMenu::Event::Moved;
@@ -490,22 +502,23 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                   focused ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center);
     }
     // Small buttons: the UIButton box (0xB0000000), yellow label and a '>' cursor when focused.
-    for (int i : {kCredits, kOptions, kQuit}) {
+    // They rise in after the cards (ours).
+    for (int i : {kOptions, kCredits, kQuit}) {
         const UiButton& b = menu_.items[i];
         if (!b.enabled) continue;
-        const double s = easeOutCubic(std::clamp(static_cast<double>(slide_ - 6) / kMenuSlideFrames, 0.0, 1.0));
-        const int dx = static_cast<int>(std::lround((1.0 - s) * 80));
+        const double s = easeOutCubic(std::clamp(static_cast<double>(slide_ - order * 3) / kMenuSlideFrames, 0.0, 1.0));
+        const int dy = static_cast<int>(std::lround((1.0 - s) * 60));
         const bool focused = i == menu_.focus();
         SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(r, 0, 0, 0, 0xB0);
-        SDL_Rect bx{b.rect.x + dx - 2, b.rect.y - 2, b.rect.w + 4, b.rect.h + 4};
+        SDL_Rect bx{b.rect.x - 2, b.rect.y + dy - 2, b.rect.w + 4, b.rect.h + 4};
         SDL_RenderFillRect(r, &bx);
         if (focused) {
             SDL_SetRenderDrawColor(r, 0xFF, 0xD8, 0x00, 0xC0);
             SDL_RenderDrawRect(r, &bx);
-            skin.text(r, ">", b.rect.x + dx + 1 + (frame_ / 16) % 2, b.rect.y + 2, UiColor::TextFocus);
+            skin.text(r, ">", b.rect.x + 1 + (frame_ / 16) % 2, b.rect.y + dy + 2, UiColor::TextFocus);
         }
-        skin.text(r, b.label, b.rect.x + dx + b.rect.w / 2, b.rect.y + 2, focused ? UiColor::TextFocus : UiColor::Text,
+        skin.text(r, b.label, b.rect.x + b.rect.w / 2, b.rect.y + dy + 2, focused ? UiColor::TextFocus : UiColor::Text,
                   BitmapFont::Align::Center);
     }
 }

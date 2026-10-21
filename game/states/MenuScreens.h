@@ -68,7 +68,7 @@ public:
     static constexpr int kLogoBottom = 104;  // Demo 2.1 single-frame logo / TitleLogo.png; placed by eye
     // Picture menu (Title.ui of v5.22, confirmed): 100x64 ImageButtons on sheet "Etc" at y = 128, x = 40 / 150 / 260.
     static constexpr int kCardW = 100, kCardH = 64, kCardY = 128, kCardPitch = 110;
-    static constexpr int kSmallW = 72, kSmallH = 12;  // small text buttons (Credits at x 336, y 6 in Title.ui)
+    static constexpr int kSmallW = 80, kSmallH = 12;  // small text buttons in a row under the cards (ours)
     static constexpr int kPressStartY = 156; // placed by eye
     // Animation lengths in 60 Hz frames (ours).
     static constexpr int kLogoDropFrames = 28, kLogoBounceFrames = 14;
