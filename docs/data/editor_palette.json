@@ -218,6 +218,32 @@
      ]
     },
     {
+     "panel": "Etc",
+     "buttons": [
+      [
+       {
+        "type": 145,
+        "name": "Vertical Line",
+        "icon": 7,
+        "cmd": 33008
+       }
+      ],
+      [
+       {
+        "type": 1026,
+        "name": "Wall",
+        "icon": 26,
+        "cmd": 33128
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "category": "Slopes",
+   "panels": [
+    {
      "panel": "Slopes",
      "buttons": [
       [
@@ -258,27 +284,6 @@
         "name": "Gentle slope \\ low (ours)",
         "icon": -1,
         "cmd": 0
-       }
-      ]
-     ]
-    },
-    {
-     "panel": "Etc",
-     "buttons": [
-      [
-       {
-        "type": 145,
-        "name": "Vertical Line",
-        "icon": 7,
-        "cmd": 33008
-       }
-      ],
-      [
-       {
-        "type": 1026,
-        "name": "Wall",
-        "icon": 26,
-        "cmd": 33128
        }
       ]
      ]

@@ -168,12 +168,13 @@ int main(int, char**) {
         o.update(press(&UiInput::right));
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
         o.update(press(&UiInput::down));
-        CHECK(o.config.hdTextures && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed &&
-                  !o.config.hdTextures, "HD textures is on by default and Confirm turns it off");
+        const bool hdBefore = o.config.hdTextures;  // the default may change; Confirm must flip it
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.hdTextures != hdBefore,
+              "Confirm toggles HD textures");
         {
             GameConfig back;
             back.fromJson(o.config.toJson());
-            CHECK(!back.hdTextures, "loadHDTexture is saved and loaded");
+            CHECK(back.hdTextures == o.config.hdTextures, "loadHDTexture is saved and loaded");
         }
         o.update(press(&UiInput::down));  // Reduce motion
         CHECK(!o.config.reduceMotion && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed &&

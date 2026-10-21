@@ -34,13 +34,15 @@ const std::vector<PaletteTab>& paletteTabs() {
                 {{{1016, "River Bridge", 22}}},
                 {{{6005, "Boss Bridge", 92}}},
             }},
-            {"Slopes", {
-                {{{768, "Slope 45 / (ours)", -1}, {769, "Slope 45 \\ (ours)", -1}}},
-                {{{770, "Gentle slope / low (ours)", -1}, {771, "Gentle slope / high (ours)", -1}, {772, "Gentle slope \\ high (ours)", -1}, {773, "Gentle slope \\ low (ours)", -1}}},
-            }},
             {"Etc", {
                 {{{145, "Vertical Line", 7}}},
                 {{{1026, "Wall", 26}}},
+            }},
+        }},
+        {"Slopes", "Slopes", {
+            {"Slopes", {
+                {{{768, "Slope 45 / (ours)", -1}, {769, "Slope 45 \\ (ours)", -1}}},
+                {{{770, "Gentle slope / low (ours)", -1}, {771, "Gentle slope / high (ours)", -1}, {772, "Gentle slope \\ high (ours)", -1}, {773, "Gentle slope \\ low (ours)", -1}}},
             }},
         }},
         {"Items", "Items", {

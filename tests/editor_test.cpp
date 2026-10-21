@@ -376,9 +376,9 @@ int main(int argc, char** argv) {
         CHECK(viewer.level().tileAt(tx, ty) == 0, "Right click erases");
 
         // Pick a palette button: the Enemy tab, first button (Goomba), then place one.
-        // Tabs: Home, General, Blocks, Items, Enemyâ€¦ â€” find Enemy's x by walking the tab labels like the editor does.
+        // Tabs: Home, General, Blocks, Slopes (ours), Items, Enemyâ€¦ â€” find Enemy's x by walking the tab labels like the editor does.
         int x = 2;
-        for (const char* name : {"Home", "General", "Themes", "Blocks", "Items"}) x += skin.font().textWidth(name) + 8 + 1;
+        for (const char* name : {"Home", "General", "Themes", "Blocks", "Slopes", "Items"}) x += skin.font().textWidth(name) + 8 + 1;
         click(ed, x + 4, 4);                    // Enemy tab
         click(ed, 2 + 8, Editor::kTabH + 2 + 8);  // first button
         click(ed, sx + 64, sy);
@@ -390,7 +390,7 @@ int main(int argc, char** argv) {
 
         // Items tab, first button (Coin): an item goes into a cell Index.
         x = 2;
-        for (const char* name : {"Home", "General", "Themes", "Blocks"}) x += skin.font().textWidth(name) + 8 + 1;
+        for (const char* name : {"Home", "General", "Themes", "Blocks", "Slopes"}) x += skin.font().textWidth(name) + 8 + 1;
         click(ed, x + 4, 4);
         click(ed, 2 + 8, Editor::kTabH + 2 + 8);
         click(ed, sx + 96, sy);
