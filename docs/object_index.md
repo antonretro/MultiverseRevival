@@ -1001,3 +1001,207 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+
+### 6044 Animated Pixel Art · levels 11 · todo
+- Class [I]: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005468d0, 78 0044a200; vftable 2019 007b4f40
+- Virtual slots 2019 (first 6, unnamed vfunction): 00546a40, 00546a80, 00547290, 005474a0, 00547660, 00547820
+- Editor/property strings: ['Behavior', 'Design', 'FlipH', 'FlipV', 'IsFront', 'Opacity', 'PixelArtID', 'Scale']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 6033 Burner · levels 8 · todo
+- Class [C]: `Burner` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a56e0, 78 not named; vftable 2019 007d7790
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a5810, 005a5b20, 005a5d10, 005a5b70, 005a5bc0, 005a5b30
+- Editor/property strings: ['Action', 'Bullet', 'Direction']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6059 Magnet · levels 3 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 6062 On/Off Button · levels 2 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 6063 Pixel Art Wall · levels 2 · todo
+- Class [I]: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005468d0, 78 0044a200; vftable 2019 007b4f40
+- Virtual slots 2019 (first 6, unnamed vfunction): 00546a40, 00546a80, 00547290, 005474a0, 00547660, 00547820
+- Editor/property strings: ['Behavior', 'Design', 'FlipH', 'FlipV', 'IsFront', 'Opacity', 'PixelArtID', 'Scale']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 6065 Crate · levels 2 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 6054 Banzai Bill Blaster · levels 0 · todo
+- Class [I]: `BillBlaster` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 00599fc0, 78 not named; vftable 2019 007d30a0
+- Virtual slots 2019 (first 6, unnamed vfunction): 0059b270, 0059ae70, 0059afb0, 0059a460, 0059a740, 0059a4d0
+- Editor/property strings: ['Cannon', 'Ignited']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 3069 Banzai Bill · levels 0 · todo
+- Class [I]: `BulletBill` (2019 yes, 78 yes, demo BulletBill)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 0056fb20, 78 not named; vftable 2019 007c81c8
+- Virtual slots 2019 (first 6, unnamed vfunction): 0056fc50, 0056fd10, 0056fd60, 0056fdd0, 0056fd90, 0056fbf0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 3037 Cannon Ball · levels 0 · todo
+- Class [C]: `CannonBall` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Enemy factory `0049fae0` (2019); ctor 2019 00580850, 78 not named; vftable 2019 007cc518
+- Virtual slots 2019 (first 6, unnamed vfunction): 00580920
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 176 On/Off Switch · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 178 On Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 183 Off Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 85 Water · levels 0 · todo
+- Class [I]: `MapObjectWater` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: unknown `?` (2019); ctor 2019 005f6fb0, 78 006a5e10; vftable 2019 007e97a0
+- Virtual slots 2019 (first 6, unnamed vfunction): 005f7020
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 82 Poison Water · levels 0 · todo
+- Class [I]: `MapObjectPoisonWater` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: unknown `?` (2019); ctor 2019 005f7050, 78 006a5eb0; vftable 2019 007e97d0
+- Virtual slots 2019 (first 6, unnamed vfunction): 005f70c0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 83 Lava · levels 0 · todo
+- Class [I]: `MapObjectLava` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: unknown `?` (2019); ctor 2019 005f70f0, 78 006a5f50; vftable 2019 007e9800
+- Virtual slots 2019 (first 6, unnamed vfunction): 005f7160
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+## Events
+
+### 6032 NPC · levels 84 · todo
+- Class [C]: `NonPlayerCharacter` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 00543a10, 78 not named; vftable 2019 007b48ec
+- Virtual slots 2019 (first 6, unnamed vfunction): 00543bd0, 00543c10, 00544040, 00546860, 00545370, 005443b0
+- Editor/property strings: ['ActionAfterEvent', 'Cannon', 'ItemAfterEvent', 'Kicked', 'Message', 'NpcType', 'PowerUpSmoke', 'ProportionalPitch', 'Trigger', 'WordWrap']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6035 Object Generator · levels 29 · todo
+- Class [C]: `ObjectGenerator` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a6910, 78 not named; vftable 2019 007d818c
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a6970, 005a69b0, 005a6ba0
+- Editor/property strings: ['Chance', 'GeneratePosition', 'GenerateType', 'Interval', 'MaxCount', 'Range']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6028 Goal Box · levels 26 · todo
+- Class [C]: `GoalBox` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 005a2c40, 78 not named; vftable 2019 007d66d0
+- Virtual slots 2019 (first 6, unnamed vfunction): 005a36e0, 005a3180, 005a2dc0, 005a3350, 005a2e00, 005a30c0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 1017 Enemy Stop · levels 26 · todo
+- Class [C]: `MapObjectEnemyStop` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: MapObject factory `00541af0` (2019); ctor 2019 005f4d40, 78 006a32c0; vftable 2019 007e9310
+- Virtual slots 2019 (first 6, unnamed vfunction): 005f4dd0, 005f4e10, 005f4e50
+- Editor/property strings: ['Design']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 6004 Bowser Fire Generator · levels 22 · todo
+- Class [C]: `BowserFireShooter` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Event factory `004a0e30` (2019); ctor 2019 00594100, 78 not named; vftable 2019 007d019c
+- Virtual slots 2019 (first 6, unnamed vfunction): 00594770, 00594220, 00594630, 00594270, 005941f0
+- Editor/property strings: ['BowserFire', 'Bullet']
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
