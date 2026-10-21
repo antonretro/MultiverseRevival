@@ -408,3 +408,184 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+
+### 2030 Hammer Suit · levels 5 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 2106 Hammer Suit or Mushroom · levels 5 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2032 Penguin Suit · levels 5 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 2102 Blue Shell or Mushroom · levels 3 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2026 Weird shroom · levels 3 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 2110 Cloud Flower or Mushroom · levels 2 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2042 Boomerang Flower · levels 2 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 6047 Red Pow Block · levels 2 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2051 3UP · levels 1 · todo
+- Class [I]: `Mushroom1UP` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 00555700, 78 0059ba90; vftable 2019 007bd2c8
+- Virtual slots 2019 (first 6, unnamed vfunction): 005557a0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [I]
+
+### 2029 Frog Suit · levels 1 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 2107 Tanooki Suit or Mushroom · levels 1 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2111 Boomerang Flower or Mushroom · levels 1 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2103 Weird shroom or Mushroom · levels 1 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2112 Bubble Flower or Mushroom · levels 1 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2105 Frog Suit or Mushroom · levels 0 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 2031 Tanooki Suit · levels 0 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 2034 Cloud Flower · levels 0 · partial
+- Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
+- Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
+- Editor/property strings: []
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: [C]
+
+### 2052 Bubble Flower · levels 0 · partial
+- Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 6048 Yellow Pow Block · levels 0 · todo
+- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
+
+### 80 P Block · levels 0 · todo
+- Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
+- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
+- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
+- Sprite sheet, frames, sound effects: not extracted
+- Linked objects: not checked
+- Evidence: not found
