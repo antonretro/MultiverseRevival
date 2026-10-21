@@ -158,6 +158,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-21", title: "Mario's hitbox follows his form",
+      text: "Mario's collision box now matches who he is: small Mario is 16 px tall (the original's setting; we had 14), big Mario uses his style's height (28, 29 or 32), and crouching shrinks him to 10 (7 when small) as in the Demo. A worn costume gets the height of its own picture, so tall costumes bump low ceilings sooner (this part is our own measure: the original has no per-costume size). Growing under a low ceiling keeps him crouched until there is room. Tiles, slopes, enemies, stomps and items all use the new box; a new test covers it." },
     { date: "2026-10-21", title: "Note, Music and Marimba blocks",
       text: "Note Blocks now bounce Mario when he lands (-7.4, -10.7 with jump held: our guess, borrowed from the Spring) and bump from below and the sides. Music Blocks play a note on every hit: one semitone per tile row, an octave lower for big Mario, and the instrument set by the Music Block Tuner from the original's 128 General MIDI names (all from the Demo 2.1 decomp). The sound comes from our own small synth, not the original sound font. Marimba Blocks (256) always play the marimba (our reading). The object list no longer counts a tile as done just because its number appears somewhere in the code; it needs real behaviour." },
     { date: "2026-10-21", title: "Objects batch 2: the castle ending",
