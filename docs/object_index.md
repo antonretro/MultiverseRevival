@@ -29,6 +29,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction4 @005f69c0 size 323: no literals
+  - vfunction9 @005f6b50 size 263: ints 14, 15 [C]
+  - vfunction2 @005f6560 size 262: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings SubType, Width
+  - vfunction6 @005f6670 size 225: no literals
 
 ### 6003 Lift · levels 268 · todo
 - Class [C]: `Bridge` (2019 yes, 78 yes, demo base / unnamed)
@@ -40,6 +45,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 15 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction42 @00593620 size 1825: float 00785d2c=1.0, 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design
+  - vfunction36 @005922f0 size 1522: float 00785d28=0.0, 0078f89c=0.10000000149011612, 007c2928=0.8999999761581421, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction110 @005929f0 size 915: float 00785d2c=1.0, 007899f8=2.0, 00789a10=-0.0, 0078f89c=0.10000000149011612, 00790278=3.0, 00883a78=-0.002943414729088545 [C]
+  - vfunction170 @00592020 size 705: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 1016 River Bridge · levels 238 · todo
 - Class [C]: `MapObjectRiverBridge` (2019 yes, 78 yes, demo base / unnamed)
@@ -51,6 +61,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 10 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction4 @005f4a50 size 432: ints 32, 33, 34, 48, 49, 50 [C]
+  - vfunction9 @005f4c20 size 279: ints 15, 32, 33, 34, 48, 49, 50 [C]
+  - vfunction2 @005f4860 size 233: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Width
+  - ? @005f4760 size 169: ints 1016, 4294967295 [C]; linked ids 1016; strings MapObject
 
 ### 1019 Mushroom Island · levels 142 · todo
 - Class [C]: `MapObjectMushroomIsland` (2019 yes, 78 yes, demo base / unnamed)
@@ -62,6 +77,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction4 @005f5970 size 740: no literals
+  - vfunction9 @005f5ca0 size 657: float 00883a78=-0.002943414729088545 [C]; ints 14, 15, 22, 23, 38, 39 [C]
+  - vfunction6 @005f5750 size 297: no literals
+  - vfunction2 @005f5640 size 262: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings SubType, Width
 
 ### 1013 Island · levels 74 · todo
 - Class [C]: `MapObjectIsland` (2019 yes, 78 yes, demo base / unnamed)
@@ -73,6 +93,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction9 @005f3c20 size 561: float 00883a78=-0.002943414729088545 [C]; ints 14, 15, 71, 72, 73 [C]
+  - vfunction4 @005f3a40 size 471: no literals
+  - vfunction2 @005f3810 size 233: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Width
+  - vfunction6 @005f3900 size 225: no literals
 
 ### 6010 Sky Lift · levels 16 · todo
 - Class [C]: `SkyBridge` (2019 yes, 78 yes, demo base / unnamed)
@@ -84,6 +109,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 10 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction36 @00597e90 size 1401: float 00785d28=0.0, 007899f8=2.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction42 @00598500 size 356: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design
+  - vfunction2 @00597d50 size 235: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Length
+  - vfunction49 @00598410 size 117: float 00785d2c=1.0 [C]
 
 ### 1027 Solid · levels 13 · todo
 - Class: not found. Looked at: MapObject factory `00541af0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -103,6 +133,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 5 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction9 @005f6100 size 358: ints 14 [C]
+  - vfunction4 @005f6020 size 211: no literals
+  - vfunction7 @005f5fe0 size 61: no literals
+  - ? @005f5f80 size 28: no literals
 
 ### 6 Hard Brick · levels 0 · todo
 - Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -141,6 +176,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 10 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction36 @005a5080 size 655: float 00785d28=0.0, 007899f8=2.0, 0078f89c=0.10000000149011612, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @005a54d0 size 526: float 00785d2c=1.0, 0078f8a0=8.0, 0079027c=16.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction204 @005a4f70 size 221: float 00883a78=-0.002943414729088545 [C]
+  - vfunction60 @005a5310 size 122: float 00790e90=4.0, 007abdc0=0.25 [C]
 
 ### 152 Flip Block · levels 0 · todo
 - Class [I]: `FlipBlock` (2019 yes, 78 yes, demo base / unnamed)
@@ -152,6 +192,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 5 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction49 @005acb50 size 402: float 00883a78=-0.002943414729088545 [C]; ints 126, 5950686, 4294967289, 4294967290, 4294967291, 4294967292, 4294967293, 4294967295 [C]
+  - vfunction40 @005accf0 size 329: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction230 @005ac9f0 size 296: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction223 @005acb20 size 46: no literals
 
 ### 120 Ice · levels 0 · todo
 - Class [I]: `FrozenIce` (2019 yes, 78 yes, demo base / unnamed)
@@ -163,6 +208,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 22 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction36 @005a94d0 size 1125: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 0078f89c=0.10000000149011612, 00790e90=4.0, 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction145 @005aa010 size 675: float 00785d28=0.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings %s Hits %s(0x%08x)\n
+  - vfunction143 @005a9d90 size 625: float 00785d28=0.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings %s Hits %s(0x%08x)\n
+  - vfunction60 @005a9a40 size 551: float 00785d2c=1.0, 00790e90=4.0, 00790eac=-0.5, 007d9564=0.004999999888241291, 007d9568=-0.019999999552965164 [C]
 
 ### 66 Spike · levels 0 · todo
 - Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -274,6 +324,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 13 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction57 @00500b40 size 1062: float 00793564=0.20000000298023224 [C]
+  - vfunction32 @00500fd0 size 487: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction45 @00500740 size 294: ints 5244961, 4294967295 [C]; strings Coin
+  - vfunction223 @005009c0 size 171: no literals
 
 ### 2101 Super Leaf or Murhroom · levels 37 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -293,6 +348,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 11 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction32 @0055b070 size 697: float 00883a78=-0.002943414729088545 [C]; ints 5042, 5616131, 5616172, 5616263, 5616329, 5616389, 5616411 [C]; strings ItemPop
+  - vfunction40 @0055b3a0 size 557: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction87 @0055ace0 size 453: float 00785d2c=1.0, 00789dcc=0.5, 00790e90=4.0, 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 5042 [C]
+  - vfunction78 @0055aef0 size 379: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 5042 [C]
 
 ### 2025 Key · levels 27 · todo
 - Class [C]: `DoorKey` (2019 yes, 78 yes, demo base / unnamed)
@@ -304,6 +364,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 17 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction125 @005587a0 size 1044: float 00785d28=0.0, 00790e88=0.30000001192092896, 00790eb4=-2.0, 00883a78=-0.002943414729088545 [C]
+  - vfunction124 @00558bc0 size 1011: float 007917e0=-4.0, 00793568=0.33000001311302185, 00793ad4=60.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction32 @00559240 size 799: float 00785d2c=1.0, 00790eb0=-1.0 [C]; ints 5015, 5608446, 5608497 [C]; strings ItemPop
+  - vfunction78 @00559050 size 487: no literals
 
 ### 6041 Light Block · levels 27 · todo
 - Class [C]: `LightBlock` (2019 yes, 78 yes, demo base / unnamed)
@@ -315,6 +380,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 22 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction35 @005ac380 size 703: float 0078f89c=0.10000000149011612, 00790278=3.0, 00790e88=0.30000001192092896, 007a5cdc=20.0 [C]; ints 40 [C]
+  - vfunction145 @005abe70 size 692: float 00785d28=0.0, 007899f8=2.0, 00790eac=-0.5, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings %s Hits %s(0x%08x)\n
+  - vfunction40 @005ac660 size 652: float 00883a78=-0.002943414729088545 [C]; ints 255, 4278190080, 4294967295 [C]
+  - vfunction143 @005abbe0 size 650: float 00785d28=0.0, 007899f8=2.0, 00790eac=-0.5, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings %s Hits %s(0x%08x)\n
 
 ### 6020 P-Switch · levels 24 · todo
 - Class [C]: `PSwitch` (2019 yes, 78 yes, demo base / unnamed)
@@ -326,6 +396,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 17 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction45 @0059de90 size 381: float 00790278=3.0 [C]; ints 20, 720, 5889794 [C]; strings Cannon
+  - vfunction230 @0059e060 size 366: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @0059e6c0 size 337: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction122 @0059e3d0 size 255: float 00785d2c=1.0, 00790eac=-0.5, 007bfe64=0.699999988079071 [C]
 
 ### 2104 Propeller shroom or Mushroom · levels 20 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -345,6 +420,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 19 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction145 @005a1d20 size 631: float 00785d28=0.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings %s Hits %s(0x%08x)\n
+  - vfunction148 @005a1860 size 610: float 00883a78=-0.002943414729088545 [C]; ints 5904923, 5905065, 4294967295 [C]; strings Cannon
+  - vfunction143 @005a1ad0 size 589: float 00785d28=0.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings %s Hits %s(0x%08x)\n
+  - vfunction156 @005a15c0 size 573: float 00785d2c=1.0, 00790278=3.0, 00790eb0=-1.0, 007917e0=-4.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 2108 Penguin Suit or Mushroom · levels 14 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -364,6 +444,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2027 Propeller shroom · levels 10 · partial
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
@@ -375,6 +460,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2033 Ice Flower · levels 10 · partial
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
@@ -386,6 +476,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2018 Mega shroom · levels 10 · todo
 - Class [C]: `GiantMushroom` (2019 yes, 78 yes, demo base / unnamed)
@@ -397,6 +492,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction225 @00556b30 size 799: float 00785d28=0.0, 00785d2c=1.0, 00789dcc=0.5, 00790270=0.0, 00790e90=4.0, 00790e98=32.0, 00793584=80.0, 00883a78=-0.002943414729088545 [C]; ints 16 [C]
+  - vfunction32 @00557030 size 769: float 00785d2c=1.0, 007899f8=2.0, 00789a10=-0.0, 00790eb0=-1.0, 007a22f4=6.0 [C]; ints 5599695 [C]; strings %f -> %f\n, ItemPop
+  - vfunction230 @00556900 size 557: float 00785d2c=1.0, 00789a10=-0.0, 0079027c=16.0, 00790e98=32.0, 007bea50=13.0, 007bea54=26.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @00557340 size 542: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 2021 Blue Shell · levels 7 · partial
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
@@ -408,6 +508,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2030 Hammer Suit · levels 5 · partial
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
@@ -419,6 +524,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2106 Hammer Suit or Mushroom · levels 5 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -438,6 +548,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2102 Blue Shell or Mushroom · levels 3 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -457,6 +572,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2110 Cloud Flower or Mushroom · levels 2 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -492,6 +612,9 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @005557a0 size 68: ints 4294967295 [C]
+  - ? @00555740 size 28: no literals
 
 ### 2029 Frog Suit · levels 1 · partial
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
@@ -503,6 +626,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2107 Tanooki Suit or Mushroom · levels 1 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -554,6 +682,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2034 Cloud Flower · levels 0 · partial
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
@@ -565,6 +698,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction94 @00555950 size 518: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction223 @005558b0 size 92: no literals
+  - vfunction46 @00555910 size 54: no literals
+  - ? @00555850 size 28: no literals
 
 ### 2052 Bubble Flower · levels 0 · partial
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -610,6 +748,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 7 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction52 @0057ba90 size 426: float 00789dcc=0.5, 00790eac=-0.5, 007917dc=-3.0 [C]; ints 16 [C]
+  - vfunction45 @0057b6a0 size 387: float 00789dcc=0.5, 00790eac=-0.5, 00790eb4=-2.0, 007a2300=-6.0, 007c733c=-4.5 [C]; ints 5748702, 5748738, 5748756 [C]; strings Pressed
+  - vfunction223 @0057b990 size 176: ints 112, 114 [C]
+  - vfunction265 @0057b8f0 size 131: float 0079027c=16.0 [C]
 
 ### 3029 Boomerang Bro · levels 37 · todo
 - Class [C]: `BoomerangBrothers` (2019 yes, 78 yes, demo HammerBro)
@@ -621,6 +764,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction45 @0057ae70 size 678: float 00789dcc=0.5, 00790eac=-0.5, 00790eb4=-2.0, 007a2300=-6.0, 007c733c=-4.5 [C]; ints 5746659, 5746688, 5746787, 5746832, 5746907, 5746954 [C]; strings Pressed
+  - vfunction52 @0057b410 size 426: float 00789dcc=0.5, 00790eac=-0.5, 007917dc=-3.0 [C]; ints 16 [C]
+  - vfunction223 @0057b2f0 size 202: ints 108 [C]
+  - vfunction264 @0057b1f0 size 131: float 007a5cdc=20.0 [C]
 
 ### 3039 Wiggler · levels 34 · todo
 - Class [C]: `Wiggler` (2019 yes, 78 yes, demo base / unnamed)
@@ -632,6 +780,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 29 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction52 @00583f50 size 1329: float 00785d28=0.0, 00789dcc=0.5, 0079027c=16.0, 00790eb0=-1.0, 00793560=0.125, 00883a78=-0.002943414729088545 [C]
+  - vfunction45 @00582690 size 1101: float 00785d2c=1.0, 00789dcc=0.5, 00790eb0=-1.0, 007917e0=-4.0 [C]; ints 16, 58, 72, 5777857, 5778015 [C]; strings Kicked, Pressed, YoshiStomp
+  - vfunction230 @00582dc0 size 743: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @00584c90 size 730: float 00790e90=4.0, 00883a78=-0.002943414729088545 [C]; ints 13, 39, 4294967295 [C]
 
 ### 3016 Lakitu · levels 23 · todo
 - Class [C]: `Lakitu` (2019 yes, 78 yes, demo base / unnamed)
@@ -643,6 +796,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 14 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction40 @0056dc50 size 1049: float 0078f8a0=8.0, 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 71, 72, 4294967295 [C]
+  - vfunction45 @0056cba0 size 473: float 007899f8=2.0, 00790eb0=-1.0, 00790eb4=-2.0 [C]
+  - vfunction110 @0056d520 size 358: float 007899f8=2.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction2 @0056c9d0 size 264: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings ThrowType, Winged
 
 ### 3012 Red Cheep Cheep · levels 21 · todo
 - Class [C]: `RedCheepCheep` (2019 yes, 78 yes, demo CheepCheep)
@@ -654,6 +812,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction63 @0056ab00 size 640: float 00785d28=0.0, 0078f8a4=48.0, 00790e90=4.0, 00790eb0=-1.0, 007abdc0=0.25, 00883a78=-0.002943414729088545 [C]
+  - vfunction45 @0056a960 size 179: float 007899f8=2.0, 007abdc0=0.25, 007c5d94=-0.25 [C]; ints 21 [C]
+  - vfunction223 @0056aa20 size 146: ints 63 [C]
+  - ? @0056a900 size 28: no literals
 
 ### 3010 Blooper · levels 21 · todo
 - Class [C]: `Bloober` (2019 yes, 78 yes, demo base / unnamed)
@@ -665,6 +828,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 12 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction64 @00569c00 size 446: float 007899f8=2.0, 00789dcc=0.5, 00790e8c=1.5, 007917e0=-4.0, 007c30f0=-1.5, 007c58f4=36.0, 007c5d94=-0.25 [C]
+  - vfunction223 @00569780 size 333: float 00785d28=0.0 [C]; ints 59, 60 [C]
+  - vfunction45 @00569640 size 234: float 00789dcc=0.5 [C]; ints 5674736, 5674772, 5674790 [C]; strings Pressed
+  - vfunction226 @00569940 size 210: float 00883a78=-0.002943414729088545 [C]; ints 4294967289, 4294967291, 4294967295 [C]
 
 ### 3011 Cheep Cheep · levels 20 · todo
 - Class [C]: `CheepCheep` (2019 yes, 78 yes, demo CheepCheep)
@@ -676,6 +844,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 14 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction63 @0056a650 size 575: float 00785d28=0.0, 0078f8a4=48.0, 00790e90=4.0, 00790eb0=-1.0, 007abdc0=0.25, 00883a78=-0.002943414729088545 [C]
+  - vfunction46 @0056a170 size 405: float 00785d2c=1.0, 00790eb0=-1.0, 007917e0=-4.0, 00793ad0=10.0, 007a672c=-7.0, 007abdc0=0.25, 007c5d94=-0.25, 007c6230=-8.199999809265137 [C]
+  - vfunction60 @0056a310 size 402: float 00789dcc=0.5, 00790e90=4.0, 007917d0=24.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction226 @0056a090 size 191: float 00883a78=-0.002943414729088545 [C]; ints 4294967291, 4294967295 [C]
 
 ### 3022 Bob-omb · levels 17 · todo
 - Class [C]: `Bobomb` (2019 yes, 78 yes, demo HammerBro)
@@ -687,6 +860,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 26 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction45 @00572940 size 1822: float 007899f8=2.0, 00789dcc=0.5, 00790278=3.0, 00790e88=0.30000001192092896, 00790e94=5.0, 00790ea8=-0.30000001192092896, 00790eac=-0.5, 00790eb0=-1.0 [C]; ints 16, 58, 70, 256, 5712503, 4294967295 [C]; strings Kicked, Pressed, 䶋࿼冶蕥瓒謠ﱅ䃆e䶋诼謑ﱍ芋Ș
+  - vfunction223 @00573af0 size 837: float 00785d28=0.0 [C]; ints 86, 87, 88, 89, 90, 91, 162, 163 [C]
+  - vfunction32 @005747b0 size 422: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction122 @00574420 size 402: float 00785d2c=1.0, 00790eac=-0.5, 007a671c=0.75 [C]
 
 ### 3023 Sledge Bro · levels 14 · todo
 - Class [C]: `SledgeBrothers` (2019 yes, 78 yes, demo HammerBro)
@@ -698,6 +876,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 13 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction112 @00575090 size 516: float 00785d28=0.0, 00785d2c=1.0, 00789dcc=0.5, 00790e90=4.0, 00790e94=5.0, 007a671c=0.75, 007abdc0=0.25 [C]
+  - vfunction111 @005752a0 size 510: float 00785d28=0.0, 00785d2c=1.0, 00789dcc=0.5, 00790e94=5.0, 00790eb0=-1.0, 007a671c=0.75, 007abdc0=0.25 [C]
+  - vfunction60 @00574e30 size 287: float 00785d2c=1.0, 00790e94=5.0 [C]
+  - vfunction122 @00574f90 size 250: ints 5722043, 5722113, 5722139 [C]; strings Cannon
 
 ### 3032 Bowser Jr. · levels 11 · todo
 - Class [C]: `BowserJunior` (2019 yes, 78 yes, demo base / unnamed)
@@ -709,6 +892,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 25 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction57 @0057cdf0 size 1027: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 00789dcc=0.5, 0079027c=16.0, 00790e90=4.0, 00790e94=5.0, 00790eb0=-1.0 [C]; ints 4294967295 [C]
+  - vfunction46 @0057c870 size 695: float 00785d2c=1.0, 00790ea0=-0.10000000149011612, 00790eb0=-1.0, 007917dc=-3.0, 007917e0=-4.0, 007b463c=-5.0 [C]
+  - vfunction107 @0057d4f0 size 673: float 00785d28=0.0, 00785d2c=1.0, 0078f89c=0.10000000149011612, 00790e90=4.0, 007a6718=0.05000000074505806, 007cbbc8=1.7999999523162842, 007cbbcc=-1.7999999523162842 [C]; ints 5756227, 5756276, 5756369, 5756800 [C]; strings BoomerangSpin
+  - vfunction40 @0057db50 size 587: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 3033 Boo · levels 10 · todo
 - Class [C]: `Boo` (2019 yes, 78 yes, demo base / unnamed)
@@ -720,6 +908,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 17 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction40 @0057eea0 size 1339: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 00790e90=4.0, 00790eb0=-1.0, 00793580=40.0, 007a5cd8=0.017453288659453392, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction115 @0057e720 size 1151: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 00789dc8=0.02500000037252903, 00789dcc=0.5, 0078f898=0.009999999776482582, 0078f89c=0.10000000149011612, 00790e90=4.0 [C]
+  - vfunction110 @0057ec60 size 467: float 00789a10=-0.0, 0078f898=0.009999999776482582, 007a671c=0.75 [C]
+  - vfunction2 @0057e230 size 300: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings CirclingBuddies, PowerUp, Winged
 
 ### 3060 Goombrat · levels 8 · todo
 - Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -739,6 +932,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 20 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction93 @00581770 size 906: float 00883a78=-0.002943414729088545 [C]; ints 18, 5773456, 5773614, 5773711, 5773822, 5773915, 5774013, 5774060 [C]; strings Cannon
+  - vfunction57 @00581490 size 735: float 00785d28=0.0, 0078f89c=0.10000000149011612, 00790278=3.0, 00790e90=4.0, 00790eb0=-1.0, 007a2300=-6.0, 007c39c0=0.15000000596046448 [C]
+  - vfunction45 @00580a70 size 704: float 00785d2c=1.0, 00790eb0=-1.0, 007917dc=-3.0, 007917e0=-4.0 [C]; ints 16, 18, 5770127, 5770365 [C]; strings HitBlock, Kicked, Pressed
+  - vfunction52 @00581d00 size 688: float 00785d28=0.0, 007899f8=2.0, 00789a10=-0.0, 0078f89c=0.10000000149011612, 00790e8c=1.5, 007b8d90=2.5, 007ccde8=0.03999999910593033 [C]
 
 ### 3035 Monty Mole · levels 7 · todo
 - Class [C]: `MontyMole` (2019 yes, 78 yes, demo base / unnamed)
@@ -750,6 +948,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction57 @00587200 size 626: float 00785d28=0.0, 007899f8=2.0, 00790e90=4.0, 00790eb4=-2.0, 007c39c0=0.15000000596046448, 007cd2f8=0.019999999552965164 [C]
+  - vfunction45 @00586da0 size 497: float 007917dc=-3.0 [C]; ints 58, 118, 5795340 [C]; strings Kicked, Pressed, YoshiStomp
+  - vfunction52 @00587530 size 353: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]
+  - vfunction46 @005870d0 size 304: float 00785d28=0.0, 0078f89c=0.10000000149011612, 00790ea0=-0.10000000149011612, 00790eb0=-1.0, 007917dc=-3.0 [C]
 
 ### 3041 Magikoopa · levels 7 · todo
 - Class [C]: `MagiKoopa` (2019 yes, 78 yes, demo base / unnamed)
@@ -761,6 +964,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 17 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @00585c10 size 645: ints 150, 151, 152 [C]
+  - vfunction45 @005858d0 size 510: float 007917dc=-3.0 [C]; ints 58, 118, 5790012 [C]; strings Kicked, Pressed, YoshiStomp
+  - vfunction57 @005862b0 size 422: float 00785d28=0.0, 00790e90=4.0, 007c39c0=0.15000000596046448 [C]
+  - vfunction225 @00585ae0 size 294: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 00793ad0=10.0 [C]
 
 ### 3034 Fish Bone · levels 6 · todo
 - Class [C]: `FishBone` (2019 yes, 78 yes, demo CheepCheep)
@@ -772,6 +980,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 11 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction128 @00588180 size 1036: float 00785d28=0.0, 007899f8=2.0, 00790eb0=-1.0, 007a54fc=90.0, 007a5500=180.0, 007c8b0c=270.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @00588590 size 715: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction63 @00587eb0 size 708: float 007899f8=2.0, 00790eb0=-1.0, 007a7168=64.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction60 @00587cb0 size 500: float 00789dcc=0.5, 00790e90=4.0, 007917d0=24.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 3036 Rocky Wrench · levels 6 · todo
 - Class [C]: `RockyWrench` (2019 yes, 78 yes, demo base / unnamed)
@@ -783,6 +996,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 20 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction126 @0057fde0 size 637: float 00785d2c=1.0, 00789dcc=0.5, 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 00790eac=-0.5, 00883a78=-0.002943414729088545 [C]; ints 5009 [C]
+  - vfunction40 @005804e0 size 586: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction45 @0057f640 size 573: float 00785d2c=1.0, 0079027c=16.0, 00790eac=-0.5, 00790eb4=-2.0 [C]
+  - vfunction111 @00580200 size 306: float 00785d2c=1.0, 0079027c=16.0, 00790eac=-0.5, 00793ad0=10.0 [C]
 
 ### 3044 Stretch · levels 5 · todo
 - Class [C]: `Stretch` (2019 yes, 78 yes, demo base / unnamed)
@@ -794,6 +1012,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 15 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction52 @0058b7a0 size 1777: float 00785d28=0.0, 007899f8=2.0, 0079027c=16.0, 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction49 @0058b470 size 583: float 007899f8=2.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction153 @0058b290 size 466: float 00793ad0=10.0, 007cea80=-10.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction223 @0058b080 size 303: ints 122, 172, 176 [C]
 
 ### 3051 Aggressive Piranha Plant · levels 4 · todo
 - Class [I]: `PiranhaPlant` (2019 yes, 78 yes, demo PiranhaPlant)
@@ -805,6 +1028,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 31 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction45 @004f1f10 size 542: float 007899f8=2.0, 00789dcc=0.5, 00790eb0=-1.0, 007917dc=-3.0 [C]; ints 58, 5185515, 5185805, 5185823 [C]; strings Kicked, Pressed, YoshiStompImmune
+  - vfunction223 @004f2740 size 540: float 007a11b8=30.0 [C]; ints 45, 47, 49, 51 [C]
+  - vfunction50 @004f3700 size 532: no literals
+  - vfunction226 @004f2960 size 496: float 00785d28=0.0, 0078f8a0=8.0, 00790e90=4.0, 007917c8=14.0, 007a22fc=12.0, 007a6724=18.0, 00883a78=-0.002943414729088545 [C]; ints 4294967294, 4294967295 [C]
 
 ### 3083 Rex · levels 4 · todo
 - Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -859,6 +1087,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 31 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction45 @004f1f10 size 542: float 007899f8=2.0, 00789dcc=0.5, 00790eb0=-1.0, 007917dc=-3.0 [C]; ints 58, 5185515, 5185805, 5185823 [C]; strings Kicked, Pressed, YoshiStompImmune
+  - vfunction223 @004f2740 size 540: float 007a11b8=30.0 [C]; ints 45, 47, 49, 51 [C]
+  - vfunction50 @004f3700 size 532: no literals
+  - vfunction226 @004f2960 size 496: float 00785d28=0.0, 0078f8a0=8.0, 00790e90=4.0, 007917c8=14.0, 007a22fc=12.0, 007a6724=18.0, 00883a78=-0.002943414729088545 [C]; ints 4294967294, 4294967295 [C]
 
 ### 3075 Boulder · levels 1 · todo
 - Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -878,6 +1111,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 27 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction57 @005687a0 size 1119: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 00790eb0=-1.0, 007a22fc=12.0 [C]; ints 4294967295 [C]
+  - vfunction45 @005676f0 size 734: float 00789dcc=0.5, 00790eac=-0.5, 007917dc=-3.0 [C]; ints 58, 5666965, 5667263 [C]; strings Pressed, YoshiStompImmune
+  - vfunction40 @005690d0 size 719: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction52 @00568e30 size 657: float 00789dcc=0.5, 007c58f0=0.4000000059604645, 007c58f8=-0.4000000059604645 [C]
 
 ### 3077 Heavy Boomerang Bro · levels 0 · todo
 - Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -935,6 +1173,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 11 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @004ffbd0 size 843: ints 57, 58, 59, 60, 61, 62, 63, 120 [C]
+  - vfunction42 @005002c0 size 582: float 00785d2c=1.0, 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 007a7568=9.183601463842301e-39, 007a7570=3.030617616063033e-39, 00883a78=-0.002943414729088545 [C]; ints 5243800, 5243972, 4294901760, 4294967295 [C]
+  - vfunction40 @00500130 size 394: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction2 @004ff820 size 348: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Locked, PSwitchDoor, PairIndex, ResetStage
 
 ### 6009 Text · levels 81 · todo
 - Class [C]: `WarpZoneText` (2019 yes, 78 yes, demo base / unnamed)
@@ -946,6 +1189,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction42 @00597a00 size 531: float 00785d2c=1.0, 0078f8a0=8.0, 0079027c=16.0, 00883a78=-0.002943414729088545 [C]; ints 14, 48, 5864011, 5864091, 2432696319, 4294967295 [C]; strings Design
+  - vfunction2 @00597460 size 481: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings ActionType, Color, IsFront, Scale, Shadow, Text
+  - vfunction40 @00597840 size 446: float 0078f8a0=8.0, 0079027c=16.0, 00883a78=-0.002943414729088545 [C]; ints 5863563, 5863689, 5863907, 5863928, 4294967295 [C]
+  - vfunction32 @00597690 size 427: float 0078f89c=0.10000000149011612, 0078f8a0=8.0, 00883a78=-0.002943414729088545 [C]; ints 5863252, 4294967295 [C]
 
 ### 6025 OneWay Wall · levels 44 · todo
 - Class [C]: `OneWayWall` (2019 yes, 78 yes, demo base / unnamed)
@@ -957,6 +1205,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 7 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction40 @005a0e80 size 450: float 007a54fc=90.0, 007a5500=180.0, 007c8b0c=270.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction175 @005a0d70 size 109: no literals
+  - vfunction223 @005a0e30 size 77: no literals
+  - ? @005a0cf0 size 56: no literals
 
 ### 6024 Cannon · levels 32 · todo
 - Class [C]: `Cannon` (2019 yes, 78 yes, demo base / unnamed)
@@ -968,6 +1221,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction50 @005a0180 size 1820: float 007899f8=2.0, 00789a10=-0.0, 0078f8a0=8.0, 00790278=3.0, 00790e8c=1.5, 00793ad0=10.0, 007bfe64=0.699999988079071, 008774c0=nan [C]; ints 16, 63, 64, 3022, 3047, 5009, 5898890, 5899093 [C]; linked ids 3022, 3047; strings Cannon, Ignited
+  - vfunction40 @005a0900 size 840: float 00785d2c=1.0, 007899f8=2.0, 00790e90=4.0, 007b4630=45.0, 00883a78=-0.002943414729088545 [C]; ints 28, 4294967295 [C]
+  - vfunction2 @0059ff90 size 348: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Chance, Direction, FireType, Interval
+  - vfunction196 @005a00f0 size 64: no literals
 
 ### 6030 Conveyor Belt · levels 20 · todo
 - Class [C]: `ConveyorBelt` (2019 yes, 78 yes, demo base / unnamed)
@@ -979,6 +1237,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction36 @005a4320 size 1271: float 00785d28=0.0, 00785d2c=1.0, 00789dcc=0.5, 00790e90=4.0, 00790eb0=-1.0, 00793568=0.33000001311302185, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction42 @005a4b70 size 690: float 00785d2c=1.0, 0078f8a0=8.0, 00790e90=4.0, 007a22f4=6.0, 007a22fc=12.0, 007d6f54=9.183601463842301e-39, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design, 䖋评겈, 쒃謌쑅袋¬
+  - vfunction2 @005a4180 size 305: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Direction, Length, Speed
+  - vfunction244 @005a4860 size 115: no literals
 
 ### 3045 Skewer · levels 16 · todo
 - Class [C]: `Skewer` (2019 yes, 78 yes, demo base / unnamed)
@@ -990,6 +1253,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 18 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction112 @0058d0c0 size 1267: float 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 00790e94=5.0, 007cef18=0.4950000047683716, 007cef1c=384.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction49 @0058cc10 size 1180: float 0078f8a0=8.0, 0078f8a4=48.0, 0079027c=16.0, 00790eb0=-1.0, 007917d0=24.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @0058d6e0 size 990: float 0079027c=16.0, 00790eb0=-1.0, 007a54fc=90.0, 007a5500=180.0, 007a5504=-90.0, 00883a78=-0.002943414729088545 [C]; ints 117, 118, 4294967295 [C]
+  - vfunction230 @0058c540 size 797: float 0078f8a0=8.0, 00790eb0=-1.0, 007a2304=-8.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 1022 Message Block · levels 12 · todo
 - Class [C]: `MapObjectMessageBlock` (2019 yes, 78 yes, demo base / unnamed)
@@ -1001,6 +1269,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 7 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @005f6d60 size 233: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Message
+  - vfunction4 @005f6e60 size 226: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - ? @005f6c60 size 153: float 007e9768=0.0 [C]; ints 1022, 4294967295 [C]; linked ids 1022
+  - vfunction9 @005f6f50 size 89: ints 15 [C]
 
 ### 6044 Animated Pixel Art · levels 11 · todo
 - Class [I]: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
@@ -1012,6 +1285,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @00546a80 size 518: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Behavior, FlipH, FlipV, IsFront, Opacity, PixelArtID, Scale
+  - vfunction40 @00547660 size 445: float 00883a78=-0.002943414729088545 [C]; ints 14, 16, 48, 4294967295 [C]
+  - vfunction32 @005474a0 size 423: float 00790e98=32.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction42 @00547820 size 409: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 1627389951, 4294967295 [C]; strings Design
 
 ### 6033 Burner · levels 8 · todo
 - Class [C]: `Burner` (2019 yes, 78 yes, demo base / unnamed)
@@ -1023,6 +1301,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction40 @005a5d10 size 823: float 00785d2c=1.0, 007a54fc=90.0, 00883a78=-0.002943414729088545 [C]; ints 28, 4294967295 [C]; strings Bullet
+  - vfunction2 @005a5810 size 267: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Action, Direction
+  - vfunction113 @005a5bc0 size 266: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction49 @005a5b70 size 75: no literals
 
 ### 6059 Magnet · levels 3 · todo
 - Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -1050,6 +1333,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 8 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @00546a80 size 518: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Behavior, FlipH, FlipV, IsFront, Opacity, PixelArtID, Scale
+  - vfunction40 @00547660 size 445: float 00883a78=-0.002943414729088545 [C]; ints 14, 16, 48, 4294967295 [C]
+  - vfunction32 @005474a0 size 423: float 00790e98=32.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction42 @00547820 size 409: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 1627389951, 4294967295 [C]; strings Design
 
 ### 6065 Crate · levels 2 · todo
 - Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -1069,6 +1357,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 10 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction50 @0059a740 size 1839: float 00785d2c=1.0, 007899f8=2.0, 00789dcc=0.5, 00790278=3.0, 00790e8c=1.5, 00790eac=-0.5, 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 16, 20, 63, 3022, 3047, 5009, 5875738, 5875780 [C]; linked ids 3022, 3047; strings Cannon, Ignited
+  - vfunction40 @0059afb0 size 704: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 28, 4294967295 [C]
+  - vfunction60 @0059a4d0 size 356: float 00785d2c=1.0, 00790e90=4.0 [C]
+  - vfunction33 @0059ae70 size 307: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 3069 Banzai Bill · levels 0 · todo
 - Class [I]: `BulletBill` (2019 yes, 78 yes, demo BulletBill)
@@ -1080,6 +1373,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction45 @0056fc50 size 92: no literals
+  - vfunction46 @0056fd10 size 77: float 00790e8c=1.5, 007c30f0=-1.5 [C]
+  - vfunction224 @0056fcc0 size 72: ints 14, 44 [C]
+  - vfunction181 @0056fbf0 size 63: no literals
 
 ### 3037 Cannon Ball · levels 0 · todo
 - Class [C]: `CannonBall` (2019 yes, 78 yes, demo base / unnamed)
@@ -1091,6 +1389,9 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - ? @005808c0 size 28: no literals
+  - vfunction223 @00580920 size 16: no literals
 
 ### 176 On/Off Switch · levels 0 · todo
 - Class: not found. Looked at: unknown `?` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -1126,6 +1427,9 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction1 @005f7020 size 46: no literals
+  - ? @005f7000 size 28: no literals
 
 ### 82 Poison Water · levels 0 · todo
 - Class [I]: `MapObjectPoisonWater` (2019 yes, 78 yes, demo base / unnamed)
@@ -1137,6 +1441,10 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 3 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - ? @005f7050 size 78: ints 82, 98, 1024 [C]; linked ids 1024
+  - vfunction1 @005f70c0 size 46: no literals
+  - ? @005f70a0 size 28: no literals
 
 ### 83 Lava · levels 0 · todo
 - Class [I]: `MapObjectLava` (2019 yes, 78 yes, demo base / unnamed)
@@ -1148,6 +1456,9 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction1 @005f7160 size 46: no literals
+  - ? @005f7140 size 28: no literals
 
 ## Events
 
@@ -1161,6 +1472,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 25 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction148 @005444a0 size 2355: float 0078f8a0=8.0, 0079027c=16.0, 00883a78=-0.002943414729088545 [C]; ints 5522943, 5523001, 5523115, 5523178, 5523659, 5523982, 5524174, 5524371 [C]; strings Cannon
+  - vfunction42 @005456b0 size 818: float 00790e90=4.0, 00883a78=-0.002943414729088545 [C]; ints 5527291, 5527502, 5527992, 4294967295 [C]
+  - vfunction137 @00544fd0 size 682: float 00785d28=0.0, 00877538=2.802596928649634e-42, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @00545490 size 529: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 6035 Object Generator · levels 29 · todo
 - Class [C]: `ObjectGenerator` (2019 yes, 78 yes, demo base / unnamed)
@@ -1172,6 +1488,10 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 3 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @005a69b0 size 481: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Chance, GeneratePosition, GenerateType, Interval, MaxCount, Range
+  - vfunction1 @005a6970 size 49: no literals
+  - vfunction3 @005a6ba0 size 16: no literals
 
 ### 6028 Goal Box · levels 26 · todo
 - Class [C]: `GoalBox` (2019 yes, 78 yes, demo base / unnamed)
@@ -1183,6 +1503,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction40 @005a3350 size 856: float 00785d2c=1.0, 007899f8=2.0, 0078f898=0.009999999776482582, 00790eb0=-1.0, 007a22f4=6.0, 007abdc0=0.25, 007b6ebc=0.8500000238418579, 007d6aa8=0.550000011920929 [C]; ints 1895825407, 4294967295 [C]
+  - vfunction115 @005a2ea0 size 540: float 007a6718=0.05000000074505806, 00883a78=-0.002943414729088545 [C]; ints 5015, 5017, 4294967295 [C]
+  - vfunction32 @005a3180 size 435: float 0079027c=16.0, 00790eac=-0.5, 007a22fc=12.0, 00883a78=-0.002943414729088545 [C]; ints 5001 [C]
+  - vfunction49 @005a30c0 size 161: float 007a22f4=6.0 [C]; ints 2002, 2003, 2004, 2005 [C]; linked ids 2002, 2003, 2004, 2005
 
 ### 1017 Enemy Stop · levels 26 · todo
 - Class [C]: `MapObjectEnemyStop` (2019 yes, 78 yes, demo base / unnamed)
@@ -1194,6 +1519,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction9 @005f4e50 size 245: float 00785d2c=1.0 [C]; ints 46 [C]; strings Design
+  - vfunction4 @005f4dd0 size 60: no literals
+  - vfunction5 @005f4e10 size 56: no literals
+  - ? @005f4d80 size 28: no literals
 
 ### 6004 Bowser Fire Generator · levels 22 · todo
 - Class [C]: `BowserFireShooter` (2019 yes, 78 yes, demo base / unnamed)
@@ -1205,6 +1535,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 6 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction49 @00594270 size 952: float 00883a78=-0.002943414729088545 [C]; ints 5849998, 5850288, 5850633, 4294967295 [C]; strings BowserFire
+  - vfunction42 @00594630 size 308: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction4 @00594770 size 85: strings Bullet
+  - vfunction36 @00594220 size 75: no literals
 
 ### 6053 Camera Boundary · levels 18 · todo
 - Class [I]: `MapObjectCameraStop` (2019 yes, 78 yes, demo base / unnamed)
@@ -1216,6 +1551,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 4 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction9 @005f3670 size 245: float 00785d2c=1.0 [C]; ints 46 [C]; strings Design
+  - vfunction4 @005f35d0 size 82: no literals
+  - vfunction5 @005f3630 size 56: no literals
+  - ? @005f3580 size 28: no literals
 
 ### 6016 WarpZone Flag · levels 10 · todo
 - Class [C]: `WarpZoneFlag` (2019 yes, 78 yes, demo base / unnamed)
@@ -1227,6 +1567,10 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 3 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction32 @0059b820 size 782: float 007b3794=256.0, 007d38b4=0.0, 007d38b8=6.305843089461677e-44, 00883a78=-0.002943414729088545 [C]; ints 112, 4294967295 [C]; strings WELCOME TO WARP ZONE!
+  - vfunction42 @0059bb30 size 463: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design, WarpZoneFlag, 䗇ü
+  - ? @0059b7c0 size 28: no literals
 
 ### 6056 Boundary Warp · levels 5 · todo
 - Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -1246,6 +1590,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 25 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction148 @005444a0 size 2355: float 0078f8a0=8.0, 0079027c=16.0, 00883a78=-0.002943414729088545 [C]; ints 5522943, 5523001, 5523115, 5523178, 5523659, 5523982, 5524174, 5524371 [C]; strings Cannon
+  - vfunction42 @005456b0 size 818: float 00790e90=4.0, 00883a78=-0.002943414729088545 [C]; ints 5527291, 5527502, 5527992, 4294967295 [C]
+  - vfunction137 @00544fd0 size 682: float 00785d28=0.0, 00877538=2.802596928649634e-42, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
+  - vfunction40 @00545490 size 529: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 
 ### 6038 Wind · levels 2 · todo
 - Class [C]: `Wind` (2019 yes, 78 yes, demo base / unnamed)
@@ -1257,6 +1606,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 7 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction2 @005a6fa0 size 481: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Duration, Force, Height, Interval, SubType, Width
+  - vfunction42 @005a7a60 size 442: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design
+  - vfunction32 @005a7940 size 284: float 0078f898=0.009999999776482582, 00790278=3.0 [C]; ints 20 [C]
+  - vfunction232 @005a7840 size 131: ints 16 [C]
 
 ### 6039 Rain · levels 2 · todo
 - Class [C]: `Rain` (2019 yes, 78 yes, demo base / unnamed)
@@ -1268,6 +1622,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [C]
+- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction42 @005a8660 size 442: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design
+  - vfunction2 @005a7d70 size 348: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Height, IsSoftRain, Width, WithDarkSky
+  - vfunction32 @005a8500 size 347: no literals
+  - vfunction232 @005a83d0 size 131: ints 16 [C]
 
 ### 2050 Magic Orb · levels 0 · todo
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -1366,6 +1725,11 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 14 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction223 @0056f440 size 463: ints 35, 36, 37, 41 [C]
+  - vfunction36 @0056f810 size 423: float 00785d2c=1.0, 007899f8=2.0, 00883a78=-0.002943414729088545 [C]
+  - vfunction204 @0056f1f0 size 178: float 00883a78=-0.002943414729088545 [C]
+  - vfunction115 @0056fa50 size 172: float 007a6718=0.05000000074505806 [C]
 
 ### 9002 Spiny Shell · levels 0 · todo
 - Class [I]: `Spiny` (2019 yes, 78 yes, demo base / unnamed)
@@ -1377,3 +1741,8 @@ Not extracted: sprite sheet and frame names (no literal names in the class files
 - Sprite sheet, frames, sound effects: not extracted
 - Linked objects: not checked
 - Evidence: [I]
+- Second pass: 13 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
+  - vfunction115 @0056ea50 size 1078: float 00785d2c=1.0, 00790e8c=1.5, 00790eb0=-1.0, 007a6718=0.05000000074505806, 007c30f0=-1.5, 00883a78=-0.002943414729088545 [C]; ints 4006, 4294967295 [C]
+  - vfunction45 @0056e200 size 639: float 007917dc=-3.0 [C]; ints 58, 70, 96, 5694516 [C]; strings Kicked, Pressed, YoshiStompImmune
+  - vfunction223 @0056e600 size 540: ints 21, 23, 27, 31 [C]
+  - vfunction46 @0056e930 size 286: float 00785d2c=1.0, 00790eb0=-1.0, 00790eb4=-2.0, 00883a78=-0.002943414729088545 [C]
