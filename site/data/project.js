@@ -22,7 +22,7 @@ window.MVR = {
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
   now: "LEVELS hub in: my levels, game levels by pack, online browse on a stand-in service",
-  next: ["More enemies and power-ups in play", "BGM Area objects and MIDI music blocks", "Editor: sub-stages and object list"],
+  next: ["More enemies and suits in play", "MIDI music blocks", "Editor: sub-stages and object list"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -52,8 +52,9 @@ window.MVR = {
       { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
       { name: "Every theme of every style drawn (23 styles, 491 themes, newest data first, gallery, HD @2x)", status: "done", size: 2 },
-      { name: "Enemies: 8 of ~60 working", status: "partial", size: 5 },
-      { name: "Power-ups: 5 of ~40 working (suits, shells, flowers to do)", status: "partial", size: 4 },
+      { name: "Enemies: 12 of ~60 working", status: "partial", size: 5 },
+      { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", size: 4 },
+      { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       { name: "Gizmos: lifts, doors, vines, springs, conveyors, hazards, on/off", status: "todo", size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
       { name: "Sub-stages, doors, warps, auto-scroll, liquids, weather, lighting", status: "todo", size: 3 },
@@ -163,6 +164,8 @@ window.MVR = {
       text: "The title menu's LEVELS opens three tabs in the style of the original's stage lists: MY LEVELS (your own levels with New, Play, Edit, Rename, Duplicate and Delete), GAME LEVELS (all 631 levels grouped by pack, with Edit a copy) and ONLINE (browse, search, sort by the original's ten options, like, rate, download once and play forever). Every row shows a picture of the level, made when it first scrolls into view. Online runs on a few made-up sample stages until the revival server is up. Works with keys, mouse and pad (with an on-screen keyboard)." },
     { date: "2026-10-20", title: "Every theme draws",
       text: "All 34 styles' themes (581 names, 1129 pairs over Demo 2.1, Classic 2019 and v7.8) now draw with the original's picture lookup: style folder, then its base style, then the shared one, with Overworld and per-theme fallbacks (confirmed from the Demo code). 2019 styles list their themes the Demo's way (8 built-ins plus every Tile picture) with their own sky colours. Yoshi's Island and others no longer borrow SMB's clouds. A test tool draws a sample stage for each pair and a new gallery page shows them all (pictures stay on your PC). HD textures: v7.8's sharper @2x pictures for NSMBU, NSMBWii and NSMBR, behind an Options switch." },
+    { date: "2026-10-20", title: "The v7.x objects",
+      text: "The objects that the 2019 package's 7.x-made levels use now work: the HP system (hearts on the HUD, Heart and Heart Container), Boomerang Mario, Poison and Rotten Mushrooms, Ice Bros (their ice freezes Mario), Ball 'N' Chain, Roto Disc, Grinder, Bumper, Snow, BGM Areas and Speech Points with typed-out bubbles. Behaviour comes from the Demo 2.1 and v7.8 code, and the source marks which numbers are confirmed. Every level that uses them plays without errors. The snowflake picture and the frozen-Mario tint are our own stand-ins." },
     { date: "2026-10-20", title: "Play with a gamepad",
       text: "Xbox, PlayStation, Switch Pro and most other pads work and can be plugged in or out at any time. Like the original, the pad drives the game's own keys: d-pad or stick to move, A to jump, X or B to run, Start to pause, and A / B in every menu. Pad buttons can be changed in Options > Controls (a new GAMEPAD tab) and are saved next to the keys. Prompts show A/B or Cross/Circle to match the pad. The editor has a simple stick cursor. The original's own default button map is not traced." },
     { date: "2026-10-20", title: "A polished title screen",

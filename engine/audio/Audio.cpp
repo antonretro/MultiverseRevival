@@ -119,7 +119,9 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
             musicCache_.insert(musicCache_.begin(), {name, m});
             return m;
         }
-    const std::string path = lib_.findMusic(name, bgmDirs_);
+    // A name with a folder in it is a file path (6050 BGM Area "Style:Name" tracks, resolved by the caller).
+    const bool isPath = name.find_first_of("/\\") != std::string::npos;
+    const std::string path = isPath ? name : lib_.findMusic(name, bgmDirs_);
     if (path.empty()) { SDL_Log("Audio: no BGM \"%s\"", name.c_str()); return nullptr; }
     Mix_Chunk* pcm = Mix_LoadWAV(path.c_str());
     if (!pcm) { SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError()); return nullptr; }

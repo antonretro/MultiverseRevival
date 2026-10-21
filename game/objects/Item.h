@@ -12,9 +12,25 @@ namespace mvr {
 //   rises out of block    vy = -0.5 while the state timer < 0x1e                          (confirmed @ 0x005d9bc0)
 //   gravity               ApplyGravity(1, 4) / (0.5, 4)                                   (confirmed calls; scale inferred)
 //   star bounce           inferred (-4 on landing)
+// Added around v7.8 (v7.8 item factory FUN_00527e80, Demo 2.1 004b8b60 cases 0x7f8-0x801; v7.8 class names):
+//   2040 Heart, 2041 HeartContainer   stay where they come out (no walking), base gravity          (confirmed: no
+//                                     Mushroom base; the Heart's own pop-and-auto-collect state 0x27 is not used for
+//                                     block contents here: inferred)
+//   2042 BoomerangFlower              moves like the Fire Flower (FlowerItemBase)                   (confirmed)
+//   2047 PoisonMushroom               walks like the Mushroom (speed 1)                             (confirmed class;
+//                                                                                                   speed inferred)
+//   2048 / 2049 RottenMushroom        chases Mario: accel 0.1 toward him, 0.2 when going the wrong
+//                                     way, max 1; flees a starred Mario; gravity 0.6 (winged 0.2),
+//                                     max fall 4 (FUN_005a6300, vfunction65 @ 0x005a6ad0)           (confirmed; max 1 and
+//                                                                                                   flee test inferred)
+//                                     blocked by a wall on the ground: hops (state 7)               (confirmed; hop speed
+//                                                                                                   -4 placed by eye)
+//   frames (Item.sprite; Heart vf238 @ 0x005a4fd0, HeartContainer @ 0x005a5520, BoomerangFlower @ 0x0059c020,
+//   Poison @ 0x005a6030, Rotten @ 0x005a6610 / wings vf242 @ 0x005a6740)                             (confirmed)
 class Item {
 public:
-    enum class Kind { Coin, Mushroom, OneUp, FireFlower, Star };
+    enum class Kind { Coin, Mushroom, OneUp, FireFlower, Star, Heart, HeartContainer, BoomerangFlower, PoisonMushroom,
+                      RottenMushroom };
     enum class State { Emerging, Active, Gone };
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
 
@@ -22,6 +38,13 @@ public:
     Item(Kind kind, int blockTx, int blockTy);
 
     void tick(const CollisionFn& collisionAt, float stageGravity);
+    // Rotten Mushroom: where Mario is, and whether it should run away (star).
+    void setTarget(float marioX, bool flee) { targetX_ = marioX; flee_ = flee; }
+    void setWinged(bool w) { winged_ = w; }
+    bool winged() const { return winged_; }
+    // Hurts Mario on touch instead of being a pickup (Poison / Rotten Mushroom).
+    bool harmful() const { return kind_ == Kind::PoisonMushroom || kind_ == Kind::RottenMushroom; }
+    int wingFrame(uint64_t tick) const;  // Rotten (winged) wing frame, or -1
     void collect() { state_ = State::Gone; }
 
     Kind kind() const { return kind_; }
@@ -44,7 +67,9 @@ private:
     State state_ = State::Emerging;
     float x_, y_, vx_ = 1.0f, vy_ = 0, startY_;
     int timer_ = 0;
-    bool onGround_ = false;
+    bool onGround_ = false, blocked_ = false;
+    bool winged_ = false, flee_ = false;
+    float targetX_ = 0;
 };
 
 }  // namespace mvr

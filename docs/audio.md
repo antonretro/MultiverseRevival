@@ -71,9 +71,15 @@ C = name and caller seen in the v7.8 decomp; N = name confirmed (file / preload 
 | Editor | silence while editing, stage music while play-testing | I (v7.8 has no editor track) |
 | Pause / its options / restart question | stage music paused | C |
 
+## BGM Area (EventObject 6050)
+
+`game/objects/BgmArea.*`: while Mario's centre is inside the area (x ± Width·8, Height·16 up), its `BGM` replaces the stage
+track; leaving gives the stage track back, with no fade (v7.8 BgmArea vf38 @ 0x00463a70, C). `"Name"` is a track of the
+stage's style, `"Style:Name[:flag]"` that style's track (C; the third part is ignored). P-switch, Starman and Giant music
+win over it (selector FUN_005b4890, C). Demo 2.1's `WholeStage` flag makes the area the whole stage (key C, meaning I).
+
 ## Not done
 
-- `BGM Area` objects (EventObject 6050, `BGM` + `WholeStage`): change the track inside a stage.
 - AvatarPaint / Challenge / Profile tracks: those screens are not rebuilt.
 - Demo 2.1 MIDI music blocks with `Resources/Soundfont/default.SF2` (needs a MIDI synth; SDL_mixer MIDI is off).
 - Falling in a pit cuts the `Death` jingle at once (the play state reports the death on the same frame).

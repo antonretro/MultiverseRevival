@@ -19,8 +19,20 @@ int Item::frame(uint64_t tick) const {
         case Kind::OneUp: return 3;
         case Kind::FireFlower: return 4 + static_cast<int>(tick / 4) % 4;
         case Kind::Star: return 8 + static_cast<int>(tick / 4) % 3;
+        case Kind::Heart: { static const int a[] = {0, 0, 0, 0, 0, 1, 2, 1}; return 0x43 + a[(tick % 64) / 8]; }   // 67-69
+        case Kind::HeartContainer: { static const int a[] = {0, 1, 2, 1}; return 0x46 + a[(tick % 64) / 16]; }  // 70-72
+        case Kind::BoomerangFlower: return 0x49;  // 73 (0x49 + (t & 1) / 2)
+        case Kind::PoisonMushroom: return 0x4a;   // 74
+        case Kind::RottenMushroom: return 0x4b;   // 75
     }
     return 2;
+}
+
+// Wings of the winged Rotten Mushroom: 0x53 / 0x54; on the ground 0x54 when t % 32 > 15, in the air when t % 12 > 5.
+int Item::wingFrame(uint64_t tick) const {
+    if (!winged_ || state_ == State::Emerging) return -1;
+    if (onGround_) return tick % 32 > 15 ? 0x54 : 0x53;
+    return tick % 12 > 5 ? 0x54 : 0x53;
 }
 
 void Item::tick(const CollisionFn& c, float stageGravity) {
@@ -39,20 +51,33 @@ void Item::tick(const CollisionFn& c, float stageGravity) {
         if (y_ <= startY_ - T) {
             y_ = startY_ - T;
             state_ = State::Active;
-            vx_ = (kind_ == Kind::FireFlower) ? 0.0f : 1.0f;
+            vx_ = (kind_ == Kind::FireFlower || kind_ == Kind::BoomerangFlower || kind_ == Kind::Heart ||
+                   kind_ == Kind::HeartContainer || kind_ == Kind::RottenMushroom) ? 0.0f : 1.0f;
             if (kind_ == Kind::Star) vy_ = -4.0f;
         }
         return;
     }
 
-    if (kind_ == Kind::FireFlower) return;  // flowers stay put
-    vy_ = std::min(vy_ + stageGravity, 4.0f);
+    if (kind_ == Kind::FireFlower || kind_ == Kind::BoomerangFlower) return;  // flowers stay put
+    if (kind_ == Kind::RottenMushroom) {
+        // Chase (or flee) Mario's x.
+        const float m = 1.0f;
+        const float dir = ((targetX_ >= x_) != flee_) ? 1.0f : -1.0f;
+        if (vx_ * dir < 0) vx_ += dir * 0.2f * m;
+        else vx_ += dir * 0.1f * m;
+        vx_ = std::clamp(vx_, -m, m);
+        if (blocked_ && onGround_) vy_ = -4.0f;  // hop over the wall (speed placed by eye)
+        vy_ = std::min(vy_ + (winged_ ? 0.2f : 0.6f), 4.0f);
+    } else {
+        vy_ = std::min(vy_ + stageGravity, 4.0f);
+    }
     moveX(c);
     moveY(c);
     if (y_ > 4096) state_ = State::Gone;
 }
 
 void Item::moveX(const CollisionFn& c) {
+    blocked_ = false;
     x_ += vx_;
     const float half = 7.0f;
     const int top = static_cast<int>(std::floor((y_ - 14) / T));
@@ -61,7 +86,8 @@ void Item::moveX(const CollisionFn& c) {
     for (int ty = top; ty <= bottom; ++ty)
         if (c(tx, ty) == TileCollision::Solid) {
             x_ = vx_ > 0 ? tx * T - half : (tx + 1) * T + half;
-            vx_ = -vx_;
+            blocked_ = true;
+            vx_ = kind_ == Kind::RottenMushroom ? 0.0f : -vx_;  // the chaser keeps pushing toward Mario
             return;
         }
 }
@@ -69,6 +95,7 @@ void Item::moveX(const CollisionFn& c) {
 void Item::moveY(const CollisionFn& c) {
     const float prevY = y_;
     y_ += vy_;
+    onGround_ = false;
     if (vy_ < 0) return;
     const float half = 7.0f;
     const int ty = static_cast<int>(std::floor(y_ / T));
@@ -77,6 +104,7 @@ void Item::moveY(const CollisionFn& c) {
         if (k == TileCollision::Solid || (k == TileCollision::SemiSolid && prevY <= ty * T + 0.01f)) {
             y_ = static_cast<float>(ty * T);
             vy_ = (kind_ == Kind::Star) ? -4.0f : 0.0f;  // stars keep bouncing
+            onGround_ = kind_ != Kind::Star;
             return;
         }
     }

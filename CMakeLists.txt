@@ -91,15 +91,25 @@ add_library(mvr_game STATIC
     game/levels/LevelLibrary.cpp
     game/levels/LevelThumbnails.cpp
     game/levels/StageService.cpp
+    game/objects/BallNChain.cpp
+    game/objects/BgmArea.cpp
+    game/objects/Boomerang.cpp
+    game/objects/Bumper.cpp
     game/objects/Enemy.cpp
     game/objects/Fireball.cpp
+    game/objects/Grinder.cpp
+    game/objects/IceBrothers.cpp
     game/objects/Item.cpp
     game/objects/ObjectSprites.cpp
+    game/objects/RotoDisc.cpp
+    game/objects/Snow.cpp
+    game/objects/SpeechPoint.cpp
     game/physics/TileCollision.cpp
     game/player/Costume.cpp
     game/player/Player.cpp
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
+    game/states/LevelViewerObjects.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
     game/states/LevelsHub.cpp
@@ -213,6 +223,20 @@ add_executable(mvr_theme_sweep tests/theme_sweep.cpp)
 target_link_libraries(mvr_theme_sweep PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_theme_sweep PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Objects added around v7.8 (items + HP, Ice Bros, Ball 'N' Chain, Roto Disc, Grinder, Bumper, Snow, BGM Area,
+# Speech Point): build/mvr_v78_tests
+add_executable(mvr_v78_tests tests/v78_objects_test.cpp)
+target_link_libraries(mvr_v78_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_v78_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# v7.8 objects in real levels: play each level that uses them, then a PNG next to each object (original art: keep local)
+# build/mvr_v78_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_v78_snapshot tests/v78_snapshot.cpp)
+target_link_libraries(mvr_v78_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_v78_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # LEVELS hub: level lists, rename / duplicate / delete, edit a copy, the offline stage service, hub navigation:
 # build/mvr_levels_tests [game data folder ...]

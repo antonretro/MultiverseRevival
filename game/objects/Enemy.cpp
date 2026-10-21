@@ -114,6 +114,10 @@ const char* Enemy::sheetKey(int type) {
         case 3026: return "E_FirePiranhaPlant";
         case 3020: return "E_Muncher";
         case 3019: return "E_BulletBill";
+        case 3054: return "E_IceBros";     // v7.8 classes (game/objects/IceBrothers, BallNChain, RotoDisc, Grinder)
+        case 3056: return "E_BallNChain";
+        case 3064: return "E_RotoDisc";
+        case 3048: return "E_Grinder";
         default: return nullptr;  // aliases 3005 / 3009 are not in the table: always Enemy.sprite
     }
 }

@@ -1,0 +1,549 @@
+// LevelViewer: the objects added around v7.8 — Ice Bros (3054), Ball 'N' Chain (3056), Roto Disc (3064), Grinder (3048),
+// Bumper (6045 / 6034), Snow (6046), BGM Area (6050), Speech Point (6043), the HP system and Boomerang Mario.
+// Behaviour lives in game/objects/* and game/player/HealthPoint.h (with the evidence labels); this file places the
+// objects, runs their contact rules against Mario and draws them.
+#include "game/states/LevelViewer.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include "engine/audio/Audio.h"
+#include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+static constexpr int T = Level::kTileSize;
+
+// MSVC rand() (the original's random source): seed * 214013 + 2531011, bits 16..30.
+unsigned LevelViewer::objRand() {
+    objRand_ = objRand_ * 214013u + 2531011u;
+    return (objRand_ >> 16) & 0x7fff;
+}
+
+bool LevelViewer::isV78Object(const std::string& group, int type) {
+    if (group == "Enemy") return type == 3054 || type == 3056 || type == 3064 || type == 3048;
+    if (group == "EventObject") return type == 6045 || type == 6034 || type == 6046 || type == 6050 || type == 6043;
+    return false;
+}
+
+static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float t2, float r2, float b2) {
+    return l1 <= r2 && l2 <= r1 && t1 <= b2 && t2 <= b1;
+}
+
+// Placed objects with their properties come straight from the level data (top-level Enemy / EventObject lists, the
+// same lists level_.objects is built from). Property defaults are the originals' (see each class).
+void LevelViewer::spawnV78Objects() {
+    iceBros_.clear();
+    iceBalls_.clear();
+    ballNChains_.clear();
+    rotoDiscs_.clear();
+    grinders_.clear();
+    bumpers_.clear();
+    snows_.clear();
+    bgmAreas_.clear();
+    speechPoints_.clear();
+    boomerangs_.clear();
+    skulls_.clear();
+    loseHpTicks_ = 0;
+    frozenTicks_ = 0;
+    areaBgm_.clear();
+    areaBgmFile_.clear();
+    hp_.setup(level_.raw.value("AbilityFlag", 0), level_.raw.value("InitialHP", 3), level_.raw.value("MaxHP", 3));
+
+    auto num = [](const nlohmann::json& o, const char* key, double def) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_number() ? it->get<double>() : def;
+    };
+    auto flag = [](const nlohmann::json& o, const char* key, bool def) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_boolean() ? it->get<bool>() : def;
+    };
+    auto str = [](const nlohmann::json& o, const char* key) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_string() ? it->get<std::string>() : std::string();
+    };
+    const float bottom = static_cast<float>(level_.heightTiles * T);
+    if (auto it = level_.raw.find("Enemy"); it != level_.raw.end() && it->is_array()) {
+        unsigned seed = 3054;
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(num(o, "X", 0)), y = static_cast<float>(num(o, "Y", 0));
+            switch (type) {
+                case 3054:
+                    iceBros_.emplace_back(x, y, seed++);
+                    iceBros_.back().setLevelBottom(bottom);
+                    break;
+                case 3056: {
+                    const int mode = static_cast<int>(num(o, "MoveMode", 0));
+                    ballNChains_.emplace_back(x, y, static_cast<int>(num(o, "Length", 3)), static_cast<float>(num(o, "Speed", 1.0)),
+                                              static_cast<float>(num(o, "InitialAngle", 45)),
+                                              static_cast<BallNChain::MoveMode>(std::clamp(mode, 0, 2)));
+                    break;
+                }
+                case 3064:
+                    rotoDiscs_.emplace_back(x, y, static_cast<int>(num(o, "Length", 3)), static_cast<float>(num(o, "Speed", 2.25)),
+                                            static_cast<float>(num(o, "InitialAngle", 45)));
+                    break;
+                case 3048: grinders_.emplace_back(x, y); break;
+                default: break;
+            }
+        }
+    }
+    if (auto it = level_.raw.find("EventObject"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(num(o, "X", 0)), y = static_cast<float>(num(o, "Y", 0));
+            const int w = static_cast<int>(num(o, "Width", type == 6043 ? 1 : 10));
+            const int h = static_cast<int>(num(o, "Height", type == 6043 ? 1 : 16));
+            switch (type) {
+                case 6045: bumpers_.emplace_back(x, y, false); break;
+                case 6034: bumpers_.emplace_back(x, y, true); break;
+                case 6046: snows_.emplace_back(x, y, w, h); break;
+                case 6050: {
+                    BgmArea a(x, y, w, h, str(o, "BGM"), flag(o, "WholeStage", false));
+                    // Overlapping another BGM Area that has a BGM: disabled (the editor's rule; later one loses, inferred).
+                    for (const BgmArea& b : bgmAreas_)
+                        if (!b.bgm().empty() && b.overlaps(a)) a.enabled = false;
+                    bgmAreas_.push_back(std::move(a));
+                    break;
+                }
+                case 6043:
+                    speechPoints_.emplace_back(x, y, w, h, str(o, "Message"), static_cast<int>(num(o, "SpeechType", 0)),
+                                               flag(o, "ShowHint", true), flag(o, "Repeat", false),
+                                               static_cast<int>(num(o, "DelayForEachCharacter", 4)), flag(o, "PauseGame", false));
+                    break;
+                default: break;
+            }
+        }
+    }
+}
+
+// "Name" = a track of the stage's style (the normal BGM lookup); "Style:Name" = that style's BGM folder, across the
+// data folders (the level's own first), then the shared Resources/BGM.
+std::string LevelViewer::resolveAreaBgm(const BgmArea& a) const {
+    if (a.style().empty() || levelFiles_.empty()) return a.track();
+    std::vector<std::string> roots{dataDirs_[levelRoots_[current_]]};
+    for (const auto& d : dataDirs_) if (d != roots.front()) roots.push_back(d);
+    SoundLibrary lib;
+    const std::string path = lib.findMusic(a.track(), SoundLibrary::styleDirs(roots, a.style(), "", "BGM"));
+    return path.empty() ? a.track() : path;
+}
+
+bool LevelViewer::updateSpeech() {
+    const float px = player_.x(), py = player_.y(), ph = player_.height();
+    bool pause = false;
+    for (SpeechPoint& s : speechPoints_) {
+        // The original overlaps Mario's box with the area; Mario's centre is used here (inferred, same for 1-tile areas).
+        const bool inside = !s.gone() && dyingTicks_ == 0 && s.contains(px, py - ph * 0.5f);
+        s.tick(inside);
+        if (s.pausing()) pause = true;
+    }
+    return pause;
+}
+
+void LevelViewer::updateBoomerangs(bool runPressed) {
+    if (boomerang_ && runPressed && boomerangs_.empty() && dyingTicks_ == 0 && frozenTicks_ == 0) {
+        const float dir = static_cast<float>(player_.facing());
+        boomerangs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing(), player_.vx());
+        throwTicks_ = 8;
+    }
+    const float px = player_.x(), py = player_.y(), ph = player_.height();
+    for (Boomerang& b : boomerangs_) {
+        b.tick();
+        if (b.spinSound()) playSE("BoomerangSpin");
+        if (b.x() < camX_ - 2 * T || b.x() > camX_ + screenLayout().worldW + 2 * T || b.y() < camY_ - 4 * T ||
+            b.y() > camY_ + screenLayout().worldH + 2 * T) { b.pop(); continue; }
+        if (b.catchable() && boxesOverlap(b.x() - 6, b.y() - 6, b.x() + 6, b.y() + 6, px - Player::kHalfWidth, py - ph, px + Player::kHalfWidth, py)) {
+            b.pop();  // caught
+            continue;
+        }
+        // Hits: knocks out what it touches. The original boomerang then bounces off and drops (vx ±1, vy -2); here it
+        // just ends (simplified).
+        for (Enemy& e : enemies_) {
+            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
+            if (std::fabs(e.x() - b.x()) < e.halfWidth() + 6 && b.y() > e.y() - e.height() - 6 && b.y() < e.y() + 6) {
+                e.knockAway(b.x());
+                score_ += 200;
+                playSE("Kicked");
+                b.pop();
+                break;
+            }
+        }
+        if (!b.alive()) continue;
+        for (IceBrothers& i : iceBros_)
+            if (!i.knockedAway() && std::fabs(i.x() - b.x()) < i.halfWidth() + 6 && b.y() > i.y() - i.height() - 6 && b.y() < i.y() + 6) {
+                i.knockAway(b.x());
+                score_ += 1000;
+                playSE("Kicked");
+                b.pop();
+                break;
+            }
+    }
+    boomerangs_.erase(std::remove_if(boomerangs_.begin(), boomerangs_.end(), [](const Boomerang& b) { return !b.alive(); }), boomerangs_.end());
+}
+
+void LevelViewer::updateV78Objects() {
+    auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+    const float px = player_.x(), py = player_.y(), ph = player_.height();
+    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const bool alive = dyingTicks_ == 0;
+
+    // Frozen Mario: 120 ticks, counting twice as fast in the last 60 (FrozenIce @ 0x0045e640, confirmed).
+    if (frozenTicks_ > 0) frozenTicks_ = std::max(0, frozenTicks_ - (frozenTicks_ < 60 ? 2 : 1));
+
+    // Ice Bros: woken near the screen (activation range inferred, like the walkers).
+    for (IceBrothers& b : iceBros_) {
+        if (b.gone() || b.x() < camX_ - 4 * T || b.x() > camX_ + screenLayout().worldW + 4 * T) continue;
+        if (b.tick(collide, px)) iceBalls_.emplace_back(b.handX(), b.handY(), b.facing());
+        if (!alive || b.knockedAway()) continue;
+        // Fireballs knock it out.
+        for (Fireball& f : fireballs_)
+            if (f.alive() && std::fabs(b.x() - f.x()) < b.halfWidth() + 4 && f.y() > b.y() - b.height() - 4 && f.y() < b.y() + 4) {
+                b.knockAway(f.x());
+                f.pop();
+                score_ += 1000;
+                playSE("Kicked");
+                break;
+            }
+        if (b.knockedAway()) continue;
+        if (!boxesOverlap(ml, mt, mr, mb, b.x() - b.halfWidth(), b.y() - b.height(), b.x() + b.halfWidth(), b.y())) continue;
+        if (starTicks_ > 0) { b.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (player_.vy() > 0 && prevPY_ <= b.y() - b.height() * 0.5f) {
+            b.knockAway(px);  // stomped: one hit (inferred)
+            player_.bounce(input_.jump);
+            score_ += 1000;
+            playSE("Pressed");
+        } else {
+            hurtPlayer();
+            if (dyingTicks_ > 0) return;
+        }
+    }
+    for (IceBall& ball : iceBalls_) {
+        ball.tick(collide);
+        if (ball.x() < camX_ - 4 * T || ball.x() > camX_ + screenLayout().worldW + 4 * T) ball.pop();
+        if (!ball.alive() || !alive) continue;
+        if (boxesOverlap(ml, mt, mr, mb, ball.x() - 4, ball.y() - 8, ball.x() + 4, ball.y())) {
+            // Freeze unless Mario can't be frozen (vfunction197 @ 0x00672a90): dying, starred, blinking, already frozen.
+            if (starTicks_ <= 0 && invincibleTicks_ <= 0 && frozenTicks_ == 0) {
+                frozenTicks_ = 120;
+                playSE("Freeze");
+            } else {
+                playSE("IceBallBreak");
+            }
+            ball.pop();
+        }
+    }
+    iceBalls_.erase(std::remove_if(iceBalls_.begin(), iceBalls_.end(), [](const IceBall& b) { return !b.alive(); }), iceBalls_.end());
+
+    // Rotating / standing hazards: always harmful.
+    auto hazard = [&] {
+        hurtPlayer();
+        return dyingTicks_ > 0;
+    };
+    for (BallNChain& b : ballNChains_) {
+        b.tick();
+        float l, t, r, bt;
+        b.hitbox(l, t, r, bt);
+        if (alive && boxesOverlap(ml, mt, mr, mb, l, t, r, bt) && hazard()) return;
+    }
+    for (RotoDisc& d : rotoDiscs_) {
+        d.tick();
+        const float h = RotoDisc::kSize / 2;
+        if (alive && boxesOverlap(ml, mt, mr, mb, d.x() - h, d.y() - RotoDisc::kSize, d.x() + h, d.y()) && hazard()) return;
+    }
+    for (Grinder& g : grinders_) {
+        g.tick();
+        if (alive && g.touches(ml, mt, mr, mb) && hazard()) return;
+    }
+
+    // Bumpers push Mario away from their centre.
+    for (Bumper& b : bumpers_) {
+        b.tick(objRand());
+        float l, t, r, bt;
+        b.hitbox(l, t, r, bt);
+        if (!alive || !boxesOverlap(ml, mt, mr, mb, l, t, r, bt)) continue;
+        Bumper::Push p;
+        if (b.touch(px, py - ph * 0.5f, player_.vx(), player_.vy(), player_.facing(), p)) {
+            player_.push(p.vx, p.vy);
+            if (!p.fromAbove) playSE("JumpBumper");
+        }
+    }
+
+    // Weather and music areas.
+    for (Snow& s : snows_)
+        s.tick(s.contains(px, py - ph * 0.5f), tick_, static_cast<float>(camX_), static_cast<float>(camY_),
+               static_cast<float>(screenLayout().worldW), static_cast<float>(screenLayout().worldH));
+    std::string area;
+    for (const BgmArea& a : bgmAreas_)
+        if (a.enabled && !a.bgm().empty() && a.contains(px, py - ph * 0.5f)) { area = a.bgm(); areaBgmFile_ = resolveAreaBgm(a); break; }
+    areaBgm_ = area;
+    if (area.empty()) areaBgmFile_.clear();
+
+    // Poison skulls float up and fade (5065 EffectPoisonSkull @ 0x00444160: vy -0.5, x0.9 per tick for 60 ticks,
+    // removed at 80; confirmed).
+    for (PoisonSkull& s : skulls_) {
+        ++s.t;
+        if (s.t <= 60) { s.y += s.vy; s.vy *= 0.9f; }
+    }
+    skulls_.erase(std::remove_if(skulls_.begin(), skulls_.end(), [](const PoisonSkull& s) { return s.t >= 80; }), skulls_.end());
+}
+
+// Pickups of the v7.8 items (ControllableObject::vfunction169). Heart / Heart Container scores and sounds: see
+// HealthPoint.h. Boomerang Flower: like the Fire Flower, power state 0x12.
+void LevelViewer::collectV78Item(const Item& it) {
+    switch (it.kind()) {
+        case Item::Kind::Heart:
+            playSE("HPGet");
+            if (hp_.enabled) {
+                hp_.heart();
+                score_ += 500;
+            } else {
+                score_ += 200;
+            }
+            break;
+        case Item::Kind::HeartContainer:
+            playSE("HPMaxGet");
+            if (hp_.enabled) {
+                const int before = hp_.hp;
+                hp_.container();
+                score_ += 1000;
+                if (hp_.hp > before) { loseHpTicks_ = HealthPoint::kLoseHpTicks; loseHpBlink_ = false; }  // the "+" LoseHP
+            } else {
+                score_ += 200;
+            }
+            break;
+        case Item::Kind::BoomerangFlower:
+            playSE("PowerUp");
+            score_ += 1000;
+            player_.setBig(true);
+            fire_ = false;
+            boomerang_ = true;
+            break;
+        default: break;
+    }
+}
+
+// Sheet picture for the open theme, the same lookup the other sheets use (themedTexture: per folder group, so a
+// picture never comes from a data folder whose sheet layout differs).
+SDL_Texture* LevelViewer::sheetTexture(const std::string& prefix, const SpriteSheet* sheet) {
+    return sheet ? themedTexture(prefix, sheet) : nullptr;
+}
+
+// The 2019 package's shared sheets stop before the frames added in v7.x (Enemy 179, Item 67, Effect 136 frames, against
+// 198 / 76 / 137 in v7.8 and 244 / 85 / 162 in Demo 2.1, with the same rects for the frames used here). Those levels
+// were made with a 7.x editor, so the newer sheet (and its own folder's picture) stands in. Status: inferred.
+bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex) {
+    sheet = objectSheet(name);
+    if (sheet && fi >= 0 && fi < static_cast<int>(sheet->frames.size())) {
+        tex = themedTexture(name, sheet);
+        return tex != nullptr;
+    }
+    for (const std::string& root : dataDirs_) {
+        const fs::path dir = fs::path(root) / "Resources" / "Sprite";
+        const std::string key = dir.string() + "|" + name;
+        auto it = wideSheets_.find(key);
+        if (it == wideSheets_.end()) {
+            WideSheet w;
+            if (fs::exists(dir / (name + ".sprite"))) try { w.sheet = loadSprite(dir.string(), name); } catch (...) {}
+            w.tex = std::make_unique<TextureCache>(renderer_);
+            w.tex->setSearchPaths({dir.string()});
+            it = wideSheets_.emplace(key, std::move(w)).first;
+        }
+        WideSheet& w = it->second;
+        if (fi < 0 || fi >= static_cast<int>(w.sheet.frames.size())) continue;
+        sheet = &w.sheet;
+        tex = w.tex->get(name + theme_.name);
+        if (!tex) tex = w.tex->get(name + "Overworld");
+        if (!tex) tex = w.tex->get(w.sheet.image);
+        if (tex) return true;
+    }
+    return false;
+}
+
+void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
+                            bool flipX, double angle, float scale) {
+    if (!sheet || !tex || fi < 0 || fi >= static_cast<int>(sheet->frames.size())) return;
+    const SpriteFrame& f = sheet->frames[fi];
+    const float ox = (flipX ? f.w - f.ox : f.ox) * scale, oy = f.oy * scale;
+    SDL_Rect src{f.x, f.y, f.w, f.h};
+    SDL_Rect dst{static_cast<int>(std::lround(x - ox)) - cx, static_cast<int>(std::lround(y - oy)) - cy,
+                 static_cast<int>(std::lround(f.w * scale)), static_cast<int>(std::lround(f.h * scale))};
+    if (dst.x + dst.w < -32 || dst.x > screenLayout().worldW + 32 || dst.y + dst.h < -32 || dst.y > screenLayout().worldH + 32) return;
+    SDL_RenderCopyEx(renderer_, tex, &src, &dst, angle, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+}
+
+void LevelViewer::drawV78Objects(int cx, int cy) {
+    // E_<Name> sheet animation frame (EnemySpriteVersion 2 styles), else the Enemy.sprite frame.
+    auto enemyFrame = [&](int type, const char* anim, int legacy, float x, float y, bool flip, double angle = 0) {
+        if (const ESheet* es = enemySheet(type))
+            if (const SpriteAnimation* a = es->sheet.animation(anim); a && !a->frames.empty()) {
+                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+                drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle);
+                return;
+            }
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle);
+    };
+
+    for (const IceBrothers& b : iceBros_) {
+        if (b.gone()) continue;
+        enemyFrame(3054, b.knockedAway() ? "Die" : b.holding() ? "AimWeapon" : "Idle", b.frame(tick_), b.x(), b.y(), b.facing() > 0);
+    }
+    for (const BallNChain& b : ballNChains_) {
+        const auto& pts = b.points();
+        // Chain links (points 1 .. Length-2), then the ball at (p0.x, p0.y + 8). The pivot itself is not drawn.
+        for (size_t i = pts.size() - 1; i-- > 1;) enemyFrame(3056, "Chain", 0xb6, pts[i].x, pts[i].y, false);
+        enemyFrame(3056, "Ball", 0xb5, pts[0].x, pts[0].y + 8, false);
+    }
+    for (const RotoDisc& d : rotoDiscs_) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
+    for (const Grinder& g : grinders_) enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f));
+
+    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+        SDL_Texture* btex = textures_->get(bullets->image);
+        for (const IceBall& b : iceBalls_) drawFrame(bullets, btex, IceBall::kFrame, b.x(), b.y(), cx, cy);
+        for (const Boomerang& b : boomerangs_) {
+            const int fi = b.frame();
+            if (fi >= static_cast<int>(bullets->frames.size())) continue;
+            const SpriteFrame& f = bullets->frames[fi];
+            drawFrame(bullets, btex, fi, b.x() - f.w / 2.0f + f.ox, b.y() - f.h / 2.0f + f.oy, cx, cy);
+        }
+    }
+    if (const SpriteSheet* mo = objectSheet("MapObject")) {
+        SDL_Texture* tex = sheetTexture("MapObject", mo);
+        for (const Bumper& b : bumpers_) {
+            const float s = b.scale() * b.size() / 48.0f;  // V1 is drawn smaller (40 px box; scale inferred)
+            drawFrame(mo, tex, b.frame(), b.x(), b.y(), cx, cy, false, 0, s);
+        }
+    }
+    for (const PoisonSkull& s : skulls_) {
+        const SpriteSheet* fx = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame("Effect", 0x88, fx, tex)) drawFrame(fx, tex, 0x88, s.x, s.y, cx, cy);
+    }
+}
+
+// The original's flake is a 32x32 white six-armed snowflake embedded in the exe (EffectSnow::vf8); it is not copied.
+// This draws a stand-in of the same size and shape once (placed by eye).
+void LevelViewer::drawSnow(int cx, int cy) {
+    bool any = false;
+    for (const Snow& s : snows_) any = any || !s.flakes().empty();
+    if (!any) return;
+    if (!flakeTex_) {
+        flakeTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 32, 32);
+        if (!flakeTex_) return;
+        std::vector<uint32_t> px(32 * 32, 0);
+        auto plot = [&](int x, int y) { if (x >= 0 && y >= 0 && x < 32 && y < 32) px[static_cast<size_t>(y) * 32 + x] = 0xFFFEFEFF; };
+        for (int arm = 0; arm < 6; ++arm) {
+            const float a = arm * 3.14159265f / 3.0f, c = std::cos(a), s = std::sin(a);
+            for (int r = 0; r <= 14; ++r) {
+                plot(static_cast<int>(std::lround(15.5f + c * r)), static_cast<int>(std::lround(15.5f + s * r)));
+                plot(static_cast<int>(std::lround(16.0f + c * r)), static_cast<int>(std::lround(15.5f + s * r)));
+            }
+            for (int r = 1; r <= 4; ++r)  // little side twigs
+                for (float side : {-1.0f, 1.0f}) {
+                    const float b = a + side * 0.7f;
+                    plot(static_cast<int>(std::lround(15.5f + c * 9 + std::cos(b) * r)), static_cast<int>(std::lround(15.5f + s * 9 + std::sin(b) * r)));
+                }
+        }
+        SDL_UpdateTexture(flakeTex_, nullptr, px.data(), 32 * 4);
+        SDL_SetTextureBlendMode(flakeTex_, SDL_BLENDMODE_BLEND);
+    }
+    for (const Snow& s : snows_)
+        for (const Snow::Flake& f : s.flakes()) {
+            const int size = std::max(1, static_cast<int>(std::lround(32 * f.scale)));
+            SDL_Rect dst{static_cast<int>(f.x) - cx - size / 2, static_cast<int>(f.y) - cy - size / 2, size, size};
+            SDL_SetTextureAlphaMod(flakeTex_, static_cast<Uint8>(std::clamp(f.alpha, 0, 255)));
+            SDL_RenderCopyEx(renderer_, flakeTex_, nullptr, &dst, f.rot, nullptr, SDL_FLIP_NONE);
+        }
+}
+
+// Speech bubble: Etc.sprite 9-slice panel + tail, the world font in 0xFF2E2E4B, text wrapped at 200 px (v7.8 SpeechPoint
+// draw FUN_00462350 / FUN_00575e60, confirmed). Bubble position: centred over the point's area (placed by eye).
+// v7.8's Etc.sprite has the panel at 0x25..0x2d; the Demo 2.1 sheet has the same pieces further on, so the panel is
+// found by its shape (equal square corners, a 1-2 px centre).
+void LevelViewer::drawSpeech(int cx, int cy) {
+    if (speechPoints_.empty()) return;
+    const SpriteSheet* etc = objectSheet("Etc");
+    SDL_Texture* tex = etc ? textures_->get(etc->image) : nullptr;
+    if (!etc || !tex) return;
+    int base = -1;
+    for (int i = 0; i + 11 < static_cast<int>(etc->frames.size()); ++i) {
+        const auto& f = etc->frames;
+        const int c = f[i].w;
+        if (c >= 3 && c <= 8 && f[i].h == c && f[i + 2].w == c && f[i + 2].h == c && f[i + 6].w == c && f[i + 6].h == c &&
+            f[i + 8].w == c && f[i + 8].h == c && f[i + 4].w <= 2 && f[i + 4].h <= 2) { base = i; break; }
+    }
+    if (!speechFontTried_) {
+        speechFontTried_ = true;
+        try { speechFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+    }
+    for (const SpeechPoint& s : speechPoints_) {
+        if (s.gone()) continue;
+        if (!s.active()) {
+            if (s.showHint() && base >= 0 && playing_)
+                drawFrame(etc, tex, base + 11, s.x(), (s.top() + s.y()) * 0.5f + 4, cx, cy);  // hint icon (0x30)
+            continue;
+        }
+        if (base < 0 || !speechFont_.loaded()) continue;
+        // Word wrap at 200 px.
+        std::string text = s.visibleText(), wrapped, line, word;
+        auto flushWord = [&] {
+            if (word.empty()) return;
+            const std::string tryLine = line.empty() ? word : line + " " + word;
+            if (!line.empty() && speechFont_.textWidth(tryLine) > 200) { wrapped += line + "\n"; line = word; }
+            else line = tryLine;
+            word.clear();
+        };
+        for (char c : text) {
+            if (c == ' ') flushWord();
+            else if (c == '\n') { flushWord(); wrapped += line + "\n"; line.clear(); }
+            else word += c;
+        }
+        flushWord();
+        wrapped += line;
+        const float scale = s.speechType() == 2 ? 2.0f : 1.0f;
+        const int tw = std::max(8, speechFont_.textWidth(wrapped)), th = std::max(8, speechFont_.textHeight(wrapped));
+        const int pw = static_cast<int>((tw + 10) * scale), phh = static_cast<int>((th + 10) * scale);
+        const int left = static_cast<int>(s.x()) - cx - pw / 2;
+        const int top = static_cast<int>(s.top()) - cy - phh - 8;
+        // 9-slice: corners 5x5, edges stretched.
+        auto piece = [&](int idx, int x, int y, int w, int h) {
+            const SpriteFrame& f = etc->frames[static_cast<size_t>(base + idx)];
+            SDL_Rect src{f.x, f.y, f.w, f.h}, dst{x, y, w, h};
+            SDL_RenderCopy(renderer_, tex, &src, &dst);
+        };
+        const int c = static_cast<int>(etc->frames[static_cast<size_t>(base)].w * scale);  // corner size
+        piece(0, left, top, c, c);
+        piece(1, left + c, top, pw - 2 * c, c);
+        piece(2, left + pw - c, top, c, c);
+        piece(3, left, top + c, c, phh - 2 * c);
+        piece(4, left + c, top + c, pw - 2 * c, phh - 2 * c);
+        piece(5, left + pw - c, top + c, c, phh - 2 * c);
+        piece(6, left, top + phh - c, c, c);
+        piece(7, left + c, top + phh - c, pw - 2 * c, c);
+        piece(8, left + pw - c, top + phh - c, c, c);
+        {
+            const SpriteFrame& f = etc->frames[static_cast<size_t>(base + (s.speechType() == 0 ? 10 : 9))];  // tail
+            SDL_Rect src{f.x, f.y, f.w, f.h};
+            SDL_Rect dst{static_cast<int>(s.x()) - cx - static_cast<int>(f.w * scale / 2), top + phh - 1,
+                         static_cast<int>(f.w * scale), static_cast<int>(f.h * scale)};
+            SDL_RenderCopy(renderer_, tex, &src, &dst);
+        }
+        if (scale == 1.0f) speechFont_.draw(renderer_, *textures_, wrapped, left + 5, top + 5, 0xFF2E2E4B);
+        else {
+            // Type 2 is drawn at scale 2 (text too): render through the renderer scale.
+            float sx = 1, sy = 1;
+            SDL_RenderGetScale(renderer_, &sx, &sy);
+            SDL_RenderSetScale(renderer_, sx * 2, sy * 2);
+            speechFont_.draw(renderer_, *textures_, wrapped, (left + c) / 2, (top + c) / 2, 0xFF2E2E4B);
+            SDL_RenderSetScale(renderer_, sx, sy);
+        }
+    }
+}
+
+}  // namespace mvr

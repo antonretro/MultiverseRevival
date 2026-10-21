@@ -24,6 +24,15 @@ void Player::bounce(bool jumpHeld) {
     onGround_ = false;
 }
 
+void Player::push(float vx, float vy) {
+    vx_ = vx;
+    vy_ = vy;
+    holdTicks_ = 0;
+    airTicks_ = 0;
+    jumpState_ = false;
+    onGround_ = false;
+}
+
 // Walk state (Demo 2.1 005d80a0). Status: confirmed, except the surface friction hook (vfunc+0x4d0, 00569930: x0.2
 // on tile 0x78 / slippery stages, x0.5 on some stages) which is taken as x1 here: ice is not built yet.
 void Player::walk(const PlayerInput& in, bool water) {

@@ -89,12 +89,31 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     const int P = kPitch;
     const int c = std::clamp(static_cast<int>(v.character), 0, 4);
 
+    // HP row — v7.8 FUN_0054a210: FUN_0054a500(16, H + 6) with H = HUDHPSectionHeight; when it draws, the left
+    // column starts at H + 20 instead of 14 (confirmed). Label frame 33 at (x + 4, y + 8), then one frame per slot,
+    // each advancing by its width (confirmed; the half-label-width start is from the call, rounding inferred).
+    int top = 14;
+    if (v.hpSlots > 0) {
+        const int hy = v.hpSectionHeight + 6 + 8;
+        int hx = 16 + 4;
+        frame(r, tex, 33, hx, hy);
+        if (33 < static_cast<int>(sheet_.frames.size())) hx += (sheet_.frames[33].w + 1) / 2 + 4;
+        for (int i = 0; i < v.hpSlots; ++i) {
+            const int f = i < v.hp ? 34 : i < v.hpMax ? 35 : 36;
+            if (f >= static_cast<int>(sheet_.frames.size())) break;
+            frame(r, tex, f, hx + static_cast<int>(sheet_.frames[f].ox), hy);
+            hx += sheet_.frames[f].w;
+        }
+        top = v.hpSectionHeight + 20;
+    }
+    const int dy = top - 14;
+
     // Lives — FUN_00481010(16, 14): text at (x+4, y), head at (x+4, y+8).
-    text(r, tex, " *" + digits(v.lives, 3), 20, 14, tick);
-    frame(r, tex, kHeadFrame[c], 20, 22);
+    text(r, tex, " *" + digits(v.lives, 3), 20, 14 + dy, tick);
+    frame(r, tex, kHeadFrame[c], 20, 22 + dy);
 
     // Coins — FUN_00480600(16, 28).
-    text(r, tex, "$*" + digits(v.coins, 2), 16, 28, tick);
+    text(r, tex, "$*" + digits(v.coins, 2), 16, 28 + dy, tick);
 
     // P-meter — FUN_004817F0(16, 42), pitch fixed at 8: speed/10 lit arrows, the rest at half
     // alpha; at speed >= 70 all six flash white/red every 12 frames.
@@ -103,7 +122,7 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
         const bool full = v.pMeter >= 70;
         for (int i = 0; i < 6; ++i) {
             const char arrow = full && (tick / 12) % 2 ? '\x02' : '\x01';
-            text(r, tex, std::string(1, arrow), 16 + i * 8, 42, tick, full || i < lit ? 0xFFFFFFFF : 0x80FFFFFF, 8);
+            text(r, tex, std::string(1, arrow), 16 + i * 8, 42 + dy, tick, full || i < lit ? 0xFFFFFFFF : 0x80FFFFFF, 8);
         }
     }
 

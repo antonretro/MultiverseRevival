@@ -25,6 +25,10 @@ struct HudValues {
     int pSwitch = -1;        // "P%03d" counter (P-switch timer?); < 0 hides it
     bool showReserve = false;  // reserve-item box at the top centre
     std::string worldName;   // Classic layout only (the modern HUD has no world name)
+    // HP system (v7.8 FUN_0054a500): drawn only in HP mode (hpSlots > 0). hp full hearts, then empty ones up to hpMax,
+    // then locked slots up to hpSlots (the stage MaxHP). hpSectionHeight = ThemeSetting "HUDHPSectionHeight"
+    // (default -1, Demo 2.1 ThemeSetting ctor @_global.c:328452, confirmed).
+    int hp = 0, hpMax = 0, hpSlots = 0, hpSectionHeight = -1;
 };
 
 // The in-level HUD at the original 416x240 resolution.
@@ -34,7 +38,7 @@ struct HudValues {
 //   19..22 "[ ~ ` ]" (white)            23 white arrow    24 red arrow (P-meter)
 //   25 Mario head (anchor 6,12)         26 'x'            27 reserve-item box 28x28 (anchor 14,28)
 //   28 '/'   29 GAME OVER  30 TIME UP  31 STAGE CLEAR  32 HURRY UP (banners)
-//   33..36 hearts (double / full / dark / empty)   37 ':'  38 '.'  39 stopwatch
+//   33 HP label  34 full heart  35 empty heart  36 locked slot (v7.8 FUN_0054a500, confirmed)   37 ':'  38 '.'  39 stopwatch
 //   40 Luigi head  41 Toad head  42 unknown "?" head  43 Peach head
 //
 // Original (2019 build): HUD dispatcher FUN_00480E80 picks the classic HUD FUN_00480030 or the
