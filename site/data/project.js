@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: wall jump for the styles that have it",
+  now: "Working on: Doors, keys, sub-stages, warp zones",
   next: ["Doors, keys, sub-stages, warp zones", "Water / lava / auto-scroll", "Rest of the enemies", "Power-up forms, gizmos, vehicles"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -158,6 +158,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-21", title: "Wall slide and wall jump",
+      text: "In the NSMB, NSMBR, NSMBU, NSMBWii and Odyssey styles, pressing into a wall while falling slows Mario to a slide, and jump kicks him off the wall with a short lockout on steering back. This is our own addition: the Demo has WallSlide and WallJump state names but no rules or style list we could find, and the classic styles never had it. Numbers are ours (slide 1.25 px/tick, kick 2, 8 tick lockout). Options file key WallJump (default on) turns it off." },
     { date: "2026-10-21", title: "Mario's hitbox follows his form",
       text: "Mario's collision box now matches who he is: small Mario is 16 px tall (the original's setting; we had 14), big Mario uses his style's height (28, 29 or 32), and crouching shrinks him to 10 (7 when small) as in the Demo. A worn costume gets the height of its own picture, so tall costumes bump low ceilings sooner (this part is our own measure: the original has no per-costume size). Growing under a low ceiling keeps him crouched until there is room. Tiles, slopes, enemies, stomps and items all use the new box; a new test covers it." },
     { date: "2026-10-21", title: "Note, Music and Marimba blocks",
