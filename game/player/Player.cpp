@@ -344,6 +344,11 @@ void Player::moveY(const SolidFn& collisionAt) {
             slopeContact_ = false;
         }
     } else {
+        // Slopes (ours): rising slower than the ramp climbs (the jump's top, running up the ramp): the line would pass
+        // through the feet. Push them out along it; the rise goes on from the line.
+        const float tolUp = std::fabs(vx_) + 2.0f;
+        float sUp = 0;
+        if (slopeFloor(collisionAt, y_ - tolUp - 1.0f, y_, sUp, y_ - tolUp, y_ - 0.001f)) y_ = sUp;
         // Head bonk. Hidden blocks only count when the head was below them last tick.
         // The hit block is the one under Mario's centre, else the other one he touches. Status: inferred.
         const int ty = static_cast<int>(std::floor((y_ - height()) / T));

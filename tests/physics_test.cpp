@@ -44,6 +44,27 @@ static Result jump(bool right, bool run, int runUp, int holdTicks) {
     return r;
 }
 
+// Ramp fixture for the fuzz test (ours): ramp tiles from tile column 10, solid fill below them and under the flat top;
+// 45 deg (n tiles) or gentle (n tiles, 2 per rise); floor top at y 320.
+static TileCollision rampTile(bool steep, int n, int tx, int ty) {
+    const int i = tx - 10;
+    if (i >= 0 && i < n) {
+        if (steep) {
+            if (ty == 19 - i) return TileCollision::SlopeSteepUp;
+            return ty > 19 - i ? TileCollision::Solid : TileCollision::None;
+        }
+        const int row = 19 - i / 2;
+        if (ty == row) return (i % 2 == 0) ? TileCollision::SlopeGentleUpLow : TileCollision::SlopeGentleUpHigh;
+        return ty > row ? TileCollision::Solid : TileCollision::None;
+    }
+    if (i >= n) return ty >= (steep ? 20 - n : 20 - n / 2) ? TileCollision::Solid : TileCollision::None;
+    return ty >= 20 ? TileCollision::Solid : TileCollision::None;
+}
+static float rampLine(bool steep, int n, float x) {
+    const float top = steep ? 320.0f - 16.0f * n : 320.0f - 8.0f * n;
+    return std::max(top, std::min(320.0f, 320.0f - (x - 160.0f) * (steep ? 1.0f : 0.5f)));
+}
+
 int main() {
     const Result tap = jump(false, false, 0, 3);
     const Result stand = jump(false, false, 0, 60);
@@ -506,6 +527,82 @@ int main() {
             CHECK(std::fabs(peak - ref) < 0.6f, "Jump height from a ramp equals the flat-ground jump");
             CHECK(landed && snap < 1.0f, "Landing on a ramp meets the line (no snap over 1 px)");
         }
+    }
+    // Fuzz (ours): random runs, jumps and falls over 45 deg and gentle ramps, both directions. The feet never end below the
+    // slope line, and the body never ends inside solid blocks beyond the slope-end pass allowance.
+    {
+        unsigned rng = 12345;
+        auto rnd = [&](int m) { rng = rng * 1664525u + 1013904223u; return static_cast<int>((rng >> 8) % static_cast<unsigned>(m)); };
+        int belowLine = 0, inSolid = 0, ticks = 0;
+        float worstBelow = 0, worstSolid = 0;
+        for (int run = 0; run < 800; ++run) {
+            const bool steep = run % 2 == 0;
+            const int n = steep ? 4 + rnd(3) : 6 + 2 * rnd(3);
+            auto coll = [&](int tx, int ty) { return rampTile(steep, n, tx, ty); };
+            Player p;
+            const float sx = 60.0f + rnd(300);
+            p.spawn(sx, run % 4 < 2 ? std::min(40.0f + rnd(200), rampLine(steep, n, sx) - 20.0f) : rampLine(steep, n, sx));  // above the ramp (falls in) or on it / on the floor beside it
+            PlayerInput in;
+            int hold = 0, jumpHold = 0;
+            for (int t = 0; t < 900; ++t) {
+                if (hold-- <= 0) {
+                    hold = 5 + rnd(40);
+                    const int d = rnd(3);
+                    in.left = d == 0; in.right = d == 1;
+                    in.run = rnd(2) == 0;
+                    in.down = rnd(6) == 0;
+                }
+                if (jumpHold-- <= 0) { in.jump = rnd(3) == 0; jumpHold = 3 + rnd(40); }
+                p.tick(in, coll, 0.33f);
+                ++ticks;
+                const float line = rampLine(steep, n, p.x());
+                if (p.y() > line + 0.05f) { ++belowLine; worstBelow = std::max(worstBelow, p.y() - line); if (belowLine < 4) std::printf("  below line: run %d t %d x %.2f y %.2f line %.2f vx %.2f vy %.2f\n", run, t, p.x(), p.y(), line, p.vx(), p.vy()); }
+                // Body box vs solid tiles (allowance: the front edge may sit in the flat block beside the ramp's top, up to half the body width).
+                const float x0 = p.x() - Player::kHalfWidth + 0.01f, x1 = p.x() + Player::kHalfWidth - 0.01f;
+                const float y0 = p.y() - p.height() + 0.01f, y1 = p.y() - 0.01f;
+                for (int ty = static_cast<int>(std::floor(y0 / 16)); ty <= static_cast<int>(std::floor(y1 / 16)); ++ty)
+                    for (int tx = static_cast<int>(std::floor(x0 / 16)); tx <= static_cast<int>(std::floor(x1 / 16)); ++tx) {
+                        if (tx < 0 || coll(tx, ty) != TileCollision::Solid) continue;
+                        const float ox = std::min(x1, tx * 16.0f + 16) - std::max(x0, tx * 16.0f);
+                        const float oy = std::min(y1, ty * 16.0f + 16) - std::max(y0, ty * 16.0f);
+                        const float depth = oy;
+                        if (ox > 6.2f && oy > 0.5f) { ++inSolid; worstSolid = std::max(worstSolid, depth); if (inSolid < 4) std::printf("  in solid: run %d t %d x %.2f y %.2f tile %d,%d depth %.2f\n", run, t, p.x(), p.y(), tx, ty, depth); }
+                    }
+            }
+        }
+        std::printf("fuzz: %d ticks, below line %d (worst %.2f), inside solid %d (worst %.2f)\n", ticks, belowLine, worstBelow, inSolid, worstSolid);
+        CHECK(belowLine == 0, "Fuzz: the feet never end below the slope line");
+        CHECK(inSolid == 0, "Fuzz: the body never ends inside solid blocks");
+    }
+    // Landing fuzz (ours): hard falls (vy up to 14) with sideways speed onto 45 deg and gentle ramps, including their ends
+    // and joins. Landing puts the feet exactly on the line (or the flat top) and never below it.
+    {
+        unsigned rng = 777;
+        auto rnd = [&](int m) { rng = rng * 1664525u + 1013904223u; return static_cast<int>((rng >> 8) % static_cast<unsigned>(m)); };
+        int bad = 0, lands = 0;
+        float worst = 0;
+        for (int run = 0; run < 4000; ++run) {
+            const bool steep = run % 2 == 0;
+            const int n = steep ? 3 + rnd(4) : 4 + 2 * rnd(3);
+            auto coll = [&](int tx, int ty) { return rampTile(steep, n, tx, ty); };
+            Player p;
+            const float sx = 140.0f + rnd(static_cast<int>(16 * n + 120));  // from before the ramp to past its top
+            p.spawn(sx, rampLine(steep, n, sx) - 8.0f - rnd(90));
+            p.push((rnd(7) - 3) * 1.0f, 2.0f + rnd(13));
+            PlayerInput in;
+            for (int t = 0; t < 60; ++t) {
+                p.tick(in, coll, 0.33f);
+                const float line = rampLine(steep, n, p.x());
+                if (p.y() > line + 0.05f) { ++bad; worst = std::max(worst, p.y() - line); if (bad < 4) std::printf("  sunk: run %d t %d x %.2f y %.2f line %.2f vy %.2f\n", run, t, p.x(), p.y(), line, p.vy()); }
+                if (p.onGround()) {
+                    ++lands;
+                    if (std::fabs(p.y() - line) > 0.05f) { ++bad; worst = std::max(worst, std::fabs(p.y() - line)); if (bad < 4) std::printf("  off line: run %d x %.2f y %.2f line %.2f\n", run, p.x(), p.y(), line); }
+                    break;
+                }
+            }
+        }
+        std::printf("landing fuzz: %d landings, bad %d (worst %.2f)\n", lands, bad, worst);
+        CHECK(bad == 0 && lands > 3500, "Landing fuzz: hard falls end exactly on the line, never below it");
     }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
