@@ -1,7 +1,10 @@
----
+﻿---
 name: multiverse-ship
 description: Build, test, commit, refresh play copies and back up Multiverse Revival. Use after every finished piece of work.
 ---
+
+
+**Fast path (use this):** `powershell -ExecutionPolicy Bypass -File tools\ship.ps1` = build + every test + copy exe to dist and Downloads + backup bundle, 4-line output. Then commit only your files. Only fall back to the manual steps below if it fails and you need detail.
 
 # Ship
 
@@ -25,3 +28,4 @@ copy build\MultiverseRevival.exe "$env:USERPROFILE\Downloads\Multiverse Revival\
 git bundle create "D:\02 Game Development\Backups\MultiverseRevival.bundle" --all
 ```
 Don't touch `Data\` / `data_folders.txt` in the copies. Update the tracker (`multiverse-tracker`).
+

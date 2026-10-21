@@ -7,6 +7,13 @@ description: Step-by-step recipe for adding an enemy, item or gizmo (map object 
 
 Load `multiverse-find` first for paths and build/test commands.
 
+0. **Read the index first.** `grep -n "^## .*<type id>\|<Name>" docs/object_index.md` gives the class or inline
+   handler, the update/draw/collision addresses, constants [C], sprite/sound names and linked ids for every object, plus a
+   Systems section (hitbox, wall jump, liquids, warps, forms, vehicles). Use it and skip steps 2-3 and the decomp hunt
+   in 5. Only search the decomp when the entry is missing or wrong, then FIX the entry in the index in the same commit.
+   No index entry for a new id? Run the `multiverse-index` skill first (Haiku, cheap). Batches: about 4 objects, one
+   game-code writer in the checkout at a time, never list a file in CMakeLists.txt before it exists.
+
 1. **Type id + name.** `grep -n '"name": "<Name>"' -B3 docs/data/editor_palette.json` → `type`, `icon`. Group by id: 1xxx MapObject, 2xxx Item, 3xxx Enemy, 6xxx EventObject, 8xxx Vehicle, 9xxx Helmet (`groupOfType` in `game/editor/Palette.h`). The sibling note `factories.md` already lists id → class for both builds.
 2. **Class.** In the 2019 decomp the factories are `FUN_0049fae0` (enemies), `FUN_004a23c0` (items), `FUN_00541af0` (map objects), `FUN_004a0e30` (events):
    `grep -n "case 0x<hex id>\|== 0x<hex id>" -A6 recovery/export/Mario2019/decomp/_global.c` near the factory → ctor → vftable → class name. Then read `recovery/export/Mario2019/decomp/<Class>.c` (and `MarioDemo21/decomp/<Class>.c` if the demo has it; the demo is the base engine, prefer it when they differ).
