@@ -1841,8 +1841,7 @@ void Editor::drawRibbon() {
         const PaletteEntry& entry = variants[static_cast<size_t>(vi)];
         const bool chosen = tool_ == Tool::Draw && entry.type == current_.type;
         if (chosen) fillRect(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, 0x70, 0x58, 0x10, 0xFF);
-        if (isSlopeTile(static_cast<uint16_t>(entry.type))) viewer_.drawTile(static_cast<uint16_t>(entry.type), b.rc.x, b.rc.y);  // ours: shown as the tile itself
-        else if (!drawIcon(entry.icon, b.rc.x, b.rc.y)) outline(r_, {b.rc.x, b.rc.y, 16, 16}, 0x80, 0x80, 0x80);
+        if (!drawEntryIcon(entry, b.rc.x, b.rc.y)) outline(r_, {b.rc.x, b.rc.y, 16, 16}, 0x80, 0x80, 0x80);  // ours: tiles as the tile itself
         if (variants.size() > 1) fillRect(r_, {b.rc.x + 13, b.rc.y + 13, 3, 3}, 0xFF, 0xD8, 0x00, 0xFF);  // drop-down mark
         if (hover) {
             outline(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, 0xFF, 0xD8, 0x00);

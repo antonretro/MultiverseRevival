@@ -95,7 +95,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     ed.tick();
     CHECK(!ed.classicLayout() && ed.uiScale() == 2 && screenLayout().editorUi == 2 && screenLayout().uiScale == 1,
           "New layout: UI scale Medium by default (1 px per unit in a 240-line window)");
-    auto press = [&](const char* id) {
+    auto press = [&](const std::string& id) {
         const bool found = ed.findButton(id, x, y);
         if (found) click(ed, x, y);
         return found;
@@ -115,12 +115,32 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     key(ed, SDLK_z, KMOD_LCTRL);
     press("search");
     ed.handleEvent(keyDown(SDLK_ESCAPE));  // clears the search
-    CHECK(ed.findButton("pal:1", x, y), "Brick is in Recent");
+    CHECK(!ed.findButton("pal:1", x, y), "Recent is off by default (nothing in the dock moves)");
+    CHECK(press("menu:2") && press("item:recent") && ed.findButton("pal:1", x, y), "View > Recent row shows Brick");
+    {  // fixed slots: arming more types never moves Brick
+        const int bx = x, by = y;
+        for (int c : {1, 2, 3}) press("cell:" + std::to_string(c));  // arm three more from the category grid
+        CHECK(ed.findButton("pal:1", x, y) && x == bx && y == by, "Recent keeps its slots: Brick stays put");
+    }
     click(ed, x, y, SDL_BUTTON_MIDDLE);
     {
         std::ifstream in(saveDir / "editor_ui.json");
         const auto j = nlohmann::json::parse(in, nullptr, false);
         CHECK(j.is_object() && j.value("Favourites", nlohmann::json::array()).size() == 1, "Middle-click pins Brick to Favourites (saved)");
+    }
+    // Icons follow the style: tiles from the level's tile sheet, enemies from the style's DesignPalette.
+    {
+        const std::string tile0 = ed.iconSource(1), goomba0 = ed.iconSource(3001);
+        const std::string oldStyle = viewer.levelData().value("GameTheme", std::string("SMB"));
+        viewer.levelData()["GameTheme"] = "NSMBU";
+        viewer.applySettings();
+        const std::string tile1 = ed.iconSource(1), goomba1 = ed.iconSource(3001);
+        CHECK(tile1 != tile0 && tile1.find("NSMBU") != std::string::npos, "Style switch: tile icons come from the new style");
+        CHECK(goomba1 != goomba0 && goomba1.find("NSMBU") != std::string::npos, "Style switch: enemy icons from the new style's palette");
+        ed.renderUi();
+        viewer.levelData()["GameTheme"] = oldStyle;
+        viewer.applySettings();
+        CHECK(ed.iconSource(3001) == goomba0, "Switching back restores the icons");
     }
     // Tools: eraser from the strip.
     click(ed, 100, cy);
@@ -128,6 +148,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     click(ed, 100, cy);
     CHECK(viewer.level().tileAt(wx / 16, wy / 16) != 1, "Eraser from the tool strip erases");
     // The dock covers the right of the canvas until it is collapsed (Tab).
+    press("pal:1");  // Brick again (Recent / Favourites)
     press("tool:draw");
     const int dx = 330, dwx = dx + static_cast<int>(std::floor(viewer.cameraX()));
     click(ed, dx, cy);

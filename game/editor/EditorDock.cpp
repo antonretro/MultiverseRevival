@@ -55,7 +55,7 @@ const std::vector<DockItem> kMenuItems[] = {
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
-     {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""}},
+     {"recent", "Recent row", ""}, {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"settings", "Stage settings...", ""},
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
@@ -83,6 +83,8 @@ void Editor::loadUiPrefs() {
         dockShut_ = j.value("Collapsed", false);
         if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>();
         if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>();
+        showRecent_ = j.value("ShowRecent", false);
+        recentNext_ = j.value("RecentNext", 0);
     } catch (const std::exception&) {
     }
     if (!classic_) tab_ = 3;  // the first palette category
@@ -92,7 +94,8 @@ void Editor::saveUiPrefs() const {
     try {
         fs::create_directories(saveDir_);
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
-            << json{{"Version", 2}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"Favourites", favs_}, {"Recent", recent_}}.dump(1);
+            << json{{"Version", 2}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"Favourites", favs_}, {"Recent", recent_},
+                  {"ShowRecent", showRecent_}, {"RecentNext", recentNext_}}.dump(1);
     } catch (const std::exception&) {
     }
 }
@@ -129,7 +132,7 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "hideobj" && hideObjects_) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale_ == 1) || (id == "uimed" && uiScale_ == 2) || (id == "uilarge" && uiScale_ == 3) ||
-           (id == "collapse" && dockShut_) || (id == "classic" && classic_) ||
+           (id == "recent" && showRecent_) || (id == "collapse" && dockShut_) || (id == "classic" && classic_) ||
            (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
 }
 
@@ -144,6 +147,7 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "uimed") setUiScale(2);
     else if (id == "uilarge") setUiScale(3);
     else if (id == "collapse") { dockShut_ = !dockShut_; saveUiPrefs(); }
+    else if (id == "recent") { showRecent_ = !showRecent_; saveUiPrefs(); }
     else if (id == "classic") setClassicLayout(!classic_);
     else if (id == "draw") tool_ = Tool::Draw;
     else if (id == "pick") tool_ = Tool::Pick;
@@ -165,10 +169,13 @@ void Editor::armEntry(const PaletteEntry& e, bool fromPalette) {
     const PaletteEntry before = current_;
     current_ = e;
     tool_ = Tool::Draw;
-    recent_.erase(std::remove(recent_.begin(), recent_.end(), e.type), recent_.end());
-    recent_.insert(recent_.begin(), e.type);
-    if (recent_.size() > 8) recent_.resize(8);
-    saveUiPrefs();
+    if (std::find(recent_.begin(), recent_.end(), e.type) == recent_.end()) {  // fixed slots: never reorders
+        constexpr size_t kSlots = 9;
+        if (recent_.size() < kSlots) recent_.push_back(e.type);
+        else recent_[static_cast<size_t>(recentNext_++ % static_cast<int>(kSlots))] = e.type;
+        recentNext_ %= static_cast<int>(kSlots);
+        saveUiPrefs();
+    }
     if (fromPalette && costume::isCostumeItem(current_.type)) {  // the armed Mystery shroom clicked again picks a costume
         if (costume::isCostumeItem(before.type)) { current_ = before; openCostumePicker(-1); }
         else toast("Mystery shroom: click again or C to pick a costume");
@@ -316,7 +323,12 @@ std::vector<Editor::DockHit> Editor::layoutDock() const {
             if (found.empty()) label("(nothing)");
             grid(entryCells(found));
         }
-        if (!recent_.empty()) { label("Recent"); grid(entryCells(recent_)); }
+        if (showRecent_) {  // one fixed row (9 slots), reserved even while empty, so the grid below never shifts
+            label("Recent");
+            const int y0 = y;
+            grid(entryCells(recent_));
+            y = y0 + kCell + 3;
+        }
         label("Favourites");
         if (favs_.empty()) { label("(middle-click to pin)"); y += 2; }
         grid(entryCells(favs_));
@@ -388,9 +400,32 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
     }
     for (const DockHit& t : layoutTools())
         if (id == "tool:" + t.cmd) return at(t.rc);
-    for (const DockHit& h : layoutDock())
-        if ((h.cmd == "pal" ? "pal:" + std::to_string(h.entry.type) : h.cmd) == id) return at(h.rc);
+    int cell = 0;
+    for (const DockHit& h : layoutDock()) {
+        const std::string key = h.cmd == "pal" ? "pal:" + std::to_string(h.entry.type) : h.tab >= 3 ? "cell:" + std::to_string(cell++) : h.cmd;
+        if (key == id) return at(h.rc);
+    }
     return false;
+}
+
+// Icons follow the level's style and theme: tiles are drawn from the level's own tile sheet (what gets placed), other
+// types from the open style's DesignPalette (paletteSheet reloads on a style / theme change).
+bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
+    if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
+    return drawIcon(e.icon, x, y);
+}
+
+std::string Editor::iconSource(int type) const {
+    const std::string style = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    if (groupOfType(type) == ObjectGroup::Tile) return "tiles:" + style + "/" + viewer_.themeName();
+    std::vector<std::string> dirs = viewer_.styleSpriteDirs();  // paletteSheet's search order
+    for (const auto& d : viewer_.spriteDirs())
+        if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+    std::error_code ec;
+    for (const std::string& name : {"DesignPalette" + viewer_.themeName(), std::string("DesignPalette")})
+        for (const auto& d : dirs)
+            if (fs::exists(fs::path(d) / (name + ".png"), ec)) return (fs::path(d) / (name + ".png")).string();
+    return "";
 }
 
 // ---------------------------------------------------------------- input
@@ -656,8 +691,7 @@ void Editor::drawModern() {
             }
             const bool chosen = tool_ == Tool::Draw && entry.type == current_.type;
             fill(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, chosen ? kAccent : kPanelDark);
-            if (isSlopeTile(static_cast<uint16_t>(entry.type))) viewer_.drawTile(static_cast<uint16_t>(entry.type), h.rc.x, h.rc.y);
-            else if (!drawIcon(entry.icon, h.rc.x, h.rc.y)) frame(r_, h.rc, 0x808080);
+            if (!drawEntryIcon(entry, h.rc.x, h.rc.y)) frame(r_, h.rc, 0x808080);
             if (nVariants > 1) fill(r_, {h.rc.x + 13, h.rc.y + 13, 3, 3}, 0xFFD800);  // more types: right-click
             if (std::find(favs_.begin(), favs_.end(), entry.type) != favs_.end()) fill(r_, {h.rc.x, h.rc.y, 3, 3}, 0xFFD800);
             if (hover) {

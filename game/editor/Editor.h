@@ -92,9 +92,12 @@ public:
     int uiScale() const { return uiScale_; }
     // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
-    // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...) or "pal:<type>" (Recent / Favourites /
-    // search results). False when it is not on screen.
+    // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...) "pal:<type>" (Recent / Favourites /
+    // search results) or "cell:N" (the Nth button of the category grid). False when it is not on screen.
     bool findButton(const std::string& id, int& x, int& y) const;
+    // Where a palette type's icon comes from now: "tiles:<style>/<theme>" (tiles are drawn with the level's own tile
+    // sheet) or the DesignPalette file of the open style / theme. Follows style and theme switches.
+    std::string iconSource(int type) const;
     int layoutScale() const { return !classic_ && mode_ == Mode::Edit ? uiScale_ : 0; }
 
     static constexpr int kMenuH = 12, kToolW = 18, kDockW = 184, kDockTabH = 12, kDockShutW = 12;
@@ -224,6 +227,7 @@ private:
     void armEntry(const PaletteEntry& e, bool fromPalette);
     void pickVariant(const DockHit& b, int mouseButton);
     void toggleFavourite(int type);
+    bool drawEntryIcon(const PaletteEntry& e, int x, int y);  // tiles in the level's tile sheet, else the palette icon
     bool handleModernEvent(const SDL_Event& e);  // true when the menu bar / tools / dock used it
     void drawModern();
     void drawToolGlyph(int i, UiRect rc, bool on);
@@ -271,6 +275,8 @@ private:
     std::string search_;
     bool searching_ = false;           // typing goes to the search box
     std::vector<int> recent_, favs_;   // palette types
+    bool showRecent_ = false;          // View > Recent row (off: nothing in the dock moves while you use it)
+    int recentNext_ = 0;               // Recent is fixed slots: a new type fills the next slot, nothing reorders
     int panX_ = 0, panY_ = 0;          // Hand tool drag start (UI units) and camera then
     double panCamX_ = 0, panCamY_ = 0;
     bool panning_ = false;
