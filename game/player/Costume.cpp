@@ -189,6 +189,7 @@ int specificCostume(int type) { return type >= kFirstSpecific && type <= kLastTy
 int itemTypeFor(int costume) { return costume < 0 ? kMysteryType : std::min(kFirstSpecific + costume, kLastType); }
 
 const char* name(int costume) {
+    if (costume == kPaintra) return "Paintra";  // ours
     const auto& t = table();
     if (costume >= 0 && costume < static_cast<int>(t.size())) return t[static_cast<size_t>(costume)].name;
     static std::vector<std::string> made(kLastType - kFirstSpecific + 1);  // ours: "Costume NNN" past the table
@@ -259,8 +260,43 @@ std::vector<int> available(const std::vector<std::string>& dataDirs) {
     return {ids.begin(), ids.end()};
 }
 
+std::string oursDir() {
+    std::vector<fs::path> tries;
+    if (char* base = SDL_GetBasePath()) {
+        tries.push_back(fs::path(base) / "Ours");
+        tries.push_back(fs::path(base) / ".." / "data" / "ours");
+        SDL_free(base);
+    }
+    tries.push_back(fs::path("data") / "ours");
+    for (const auto& t : tries) {
+        std::error_code ec;
+        if (fs::exists(costumeDir(t.string()) / (fileStem(kPaintra) + ".png"), ec)) return t.string();
+    }
+    return {};
+}
+
+std::vector<int> oursAvailable() {
+    const std::string d = oursDir();
+    return d.empty() ? std::vector<int>{} : std::vector<int>{kPaintra};
+}
+
 bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
     if (id < 0) return false;
+    if (id >= kPaintra) {  // ours: its own folder and layout
+        const std::string d = oursDir();
+        if (d.empty()) return false;
+        const fs::path dir = costumeDir(d);
+        const std::string st = fileStem(id);
+        Sheet s;
+        s.id = id;
+        s.dataDir = d;
+        s.ownLayout = true;
+        try { s.sheet = loadSprite(dir.string(), st); } catch (...) { return false; }
+        if (s.sheet.frames.empty() || !fs::exists(dir / (st + ".png"))) return false;
+        s.sheet.image = (dir / st).string();
+        out = std::move(s);
+        return true;
+    }
     const std::string stem = fileStem(id);
     for (const auto& d : dataDirs) {  // newest first: the caller's order
         const fs::path dir = costumeDir(d);

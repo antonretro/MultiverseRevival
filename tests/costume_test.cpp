@@ -85,6 +85,14 @@ static void tableChecks() {
     CHECK(costume::sheetFor(5, true) == 6 && costume::sheetFor(5, false) == 5 && costume::sheetFor(151, true) == 152 &&
               costume::sheetFor(7, true) == 7,
           "Asymmetric costumes (5, 145, 149, 151) use the mirrored sheet facing left");
+    {  // ours: Paintra (Anthony's own art, data/ours), costume 164
+        costume::Sheet pt;
+        bool ok = costume::load({}, costume::kPaintra, pt) && std::string(costume::name(costume::kPaintra)) == "Paintra";
+        for (const char* an : {"Idle", "Walk", "Run", "Jump", "JumpDown", "Climb"})
+            ok &= ok && pt.sheet.animation(an) && !pt.sheet.animation(an)->frames.empty();
+        const float h = ok ? costume::visibleHeight(pt) : 0;
+        CHECK(ok && h >= 16 && h <= 32, "Paintra (ours, 164) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
+    }
     CHECK(costume::animationFor("Run") == "Walk" && costume::animationFor("RunMax") == "Run" &&
               costume::animationFor("DieFreeze") == "Idle",
           "Mario's animation names map onto the costume sheet's");

@@ -44,6 +44,11 @@ constexpr int kLastType = 2990;       // 0xbae
 constexpr int kRandomRange = 163;     // rand() % 0xa3: the last table entry (163) never comes up at random
 constexpr int kMysteryItemFrame = 27; // Item.sprite frame 0x1b
 constexpr int kPoints = 1000;
+// Ours (not in any original build): costumes past the original 164 live in our own data folder (data/ours, shipped as
+// "Ours" next to the exe), drawn from Anthony's own art. 164 = Paintra (tools/make_paintra_costume.py).
+constexpr int kPaintra = 164;
+std::string oursDir();                      // the folder holding Resources/Sprite/Costumes/Costume164.png, or ""
+std::vector<int> oursAvailable();           // our extra costume numbers that exist on disk
 
 struct Entry {
     int index;         // costume number, or < 0 for a mirrored copy (not picked at random)

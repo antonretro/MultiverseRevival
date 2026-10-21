@@ -53,6 +53,7 @@ void Editor::openCostumePicker(int cellIndex) {
             if (id < static_cast<int>(t.size()) && t[static_cast<size_t>(id)].index < 0) continue;
             costumeIds_.push_back(id);
         }
+        for (int id : costume::oursAvailable()) costumeIds_.push_back(id);  // ours: Paintra
     }
     costumeCell_ = cellIndex;
     const int type = cellIndex >= 0 ? viewer_.itemAt(cellIndex % std::max(1, viewer_.level().widthTiles),

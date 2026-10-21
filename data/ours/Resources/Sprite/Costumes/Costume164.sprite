@@ -1,0 +1,124 @@
+{
+	"Frames": [
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "0 0 21 23"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "22 0 43 23"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "44 0 65 23"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "66 0 87 23"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "88 0 109 23"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "110 0 131 23"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "0 24 21 47"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "22 24 43 47"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "44 24 65 47"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "66 24 87 47"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "88 24 109 47"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "110 24 131 47"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "0 48 21 71"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "22 48 43 71"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "44 48 65 71"
+		},
+		{
+			"Offset": "10.0 23.0",
+			"Rect": "66 48 87 71"
+		}
+	],
+	"NamedAnimations": [
+		{
+			"Frames": "0,1,2",
+			"Name": "Idle"
+		},
+		{
+			"Frames": "0",
+			"Name": "Crouch"
+		},
+		{
+			"Frames": "3,4,5,6,7,8",
+			"Name": "Walk"
+		},
+		{
+			"Frames": "3,4,5,6,7,8",
+			"Name": "Run"
+		},
+		{
+			"Frames": "3",
+			"Name": "Skid"
+		},
+		{
+			"Frames": "9",
+			"Name": "Jump"
+		},
+		{
+			"Frames": "10",
+			"Name": "JumpDown"
+		},
+		{
+			"Frames": "11,12,13,14,15",
+			"Name": "Climb"
+		},
+		{
+			"Frames": "11",
+			"Name": "ClimbIdle"
+		},
+		{
+			"Frames": "10",
+			"Name": "Swim"
+		},
+		{
+			"Frames": "10",
+			"Name": "SwimIdle"
+		},
+		{
+			"Frames": "9",
+			"Name": "Victory"
+		},
+		{
+			"Frames": "0",
+			"Name": "Head"
+		}
+	],
+	"SubPositions": "",
+	"Version": "Neoarc's Sprite v2.0"
+}

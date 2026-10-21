@@ -29,7 +29,11 @@ if ($fail) { "$fail test exe(s) failed"; exit 1 }
 
 if (-not $NoCopy) {
     foreach ($d in "$root\dist\Multiverse Revival", "$env:USERPROFILE\Downloads\Multiverse Revival") {
-        if (Test-Path $d) { Copy-Item "$root\build\MultiverseRevival.exe" $d -Force }
+        if (Test-Path $d) {
+            Copy-Item "$root\build\MultiverseRevival.exe" $d -Force
+            New-Item -ItemType Directory -Force "$d\Ours" | Out-Null
+            Copy-Item "$root\data\ours\*" "$d\Ours" -Recurse -Force  # our own costumes (Paintra)
+        }
     }
     "play copies updated"
 }
