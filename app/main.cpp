@@ -491,6 +491,15 @@ int main(int argc, char** argv) {
                     window.toUi(h);
                     if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
                 }
+                if (screen == Screen::Title && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
+                    SDL_Event h = e;  // title picture menu: hover focuses, left click activates
+                    window.toUi(h);
+                    const bool motion = e.type == SDL_MOUSEMOTION;
+                    title->pointer((motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX,
+                                   (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY,
+                                   !motion && h.button.button == SDL_BUTTON_LEFT);
+                    continue;
+                }
                 if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
                 const SDL_Keycode sym = e.key.keysym.sym;
                 const int action = config.actionForKey(sym);

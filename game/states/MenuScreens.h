@@ -66,9 +66,9 @@ public:
     static constexpr const char* kBgm = "Title";  // BGM name GameStateTitle plays (inferred)
     static constexpr int kLogoY[3] = {24, 66, 99};  // release layout, confirmed
     static constexpr int kLogoBottom = 104;  // Demo 2.1 single-frame logo / TitleLogo.png; placed by eye
-    static constexpr int kPanelTop = 114;    // placed by eye
-    static constexpr int kRowPitch = 11;     // placed by eye
-    static constexpr int kPanelW = 176;      // placed by eye
+    // Picture menu (Title.ui of v5.22, confirmed): 100x64 ImageButtons on sheet "Etc" at y = 128, x = 40 / 150 / 260.
+    static constexpr int kCardW = 100, kCardH = 64, kCardY = 128, kCardPitch = 110;
+    static constexpr int kSmallW = 72, kSmallH = 12;  // small text buttons (Credits at x 336, y 6 in Title.ui)
     static constexpr int kPressStartY = 156; // placed by eye
     // Animation lengths in 60 Hz frames (ours).
     static constexpr int kLogoDropFrames = 28, kLogoBounceFrames = 14;
@@ -90,6 +90,9 @@ public:
     bool loadImageLogo(const std::string& pngPath);
     // True when the loaded logo is the three-part release logo.
     bool releaseLogo() const;
+    // Mouse: (x, y) in menu-area units (0..415, 0..239). Hover focuses a card / button; a click
+    // activates it (or leaves the press-start page). Applied on the next update().
+    void pointer(int x, int y, bool click);
     // Footer text, e.g. "Revival build 214 (1212af9)".
     void setVersion(std::string v) { version_ = std::move(v); }
 
@@ -115,13 +118,21 @@ public:
 
 private:
     void relayout();
-    UiRect panelRect() const;
+    bool isCard(int item) const;
+    // Demo / v7.8 Etc frame holding the card picture of an item, or -1 (ours: drawn by code).
+    int cardFrame(int item) const;
+    void drawCard(SDL_Renderer* r, const UiSkin& skin, int item, int dx, int dy, double glow) const;
     UiMenu menu_;
     bool pressStart_ = true;
     int frame_ = 0;                  // frames since reset()
+    int lastCard_ = kNewGame;        // the card focus returns to from the small buttons
+    bool pendingAny_ = false, pendingClick_ = false, pendingMove_ = false;  // from pointer()
+    double glow_[kItemCount] = {};   // 0..1 focus ease per item
+    SpriteSheet cards_;              // the Demo's Etc sheet (spriteDir), for the card pictures
+    std::string cardsPng_;
+    mutable SDL_Texture* cardsTex_ = nullptr;
     int leave_ = kLeaveFrames;       // frames since the press-start page was left
-    int slide_ = kMenuSlideFrames;   // frames since the menu started sliding in
-    double focusY_ = -1;             // focus bar y, eased toward the focused row
+    int slide_ = kMenuSlideFrames + 8;   // frames since the menu started sliding in
     SpriteSheet etc_, hud_;
     std::string logoPng_, version_;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
