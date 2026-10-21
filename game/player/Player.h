@@ -46,6 +46,9 @@ public:
     // Pushed by an object (6045 Bumper, ControllableObject::vf168): new speed, airborne. Status: confirmed speeds come
     // from the caller; leaving the ground and the fall state while rising are inferred.
     void push(float vx, float vy);
+    // Moving platforms (game/objects/Lift.h): carried by it / standing on a deck whose top is feetY. Status: inferred.
+    void shift(float dx, float dy) { x_ += dx; y_ += dy; }
+    void standOn(float feetY) { y_ = feetY; vy_ = 0; onGround_ = true; }
     void tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity);
 
     float x() const { return x_; }

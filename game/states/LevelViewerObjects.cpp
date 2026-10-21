@@ -44,6 +44,7 @@ void LevelViewer::spawnV78Objects() {
     spawnBatch1();
     spawnBatch2();
     spawnBatch3();
+    spawnPlatforms();
     spawnNotes();
     bumpers_.clear();
     snows_.clear();
@@ -299,6 +300,7 @@ void LevelViewer::updateV78Objects() {
 
     updateBatch1();  // Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint (LevelViewerBatch1.cpp)
     updateBatch3();  // Enemy Generator, Loop Handler / Flag (LevelViewerBatch3.cpp)
+    updatePlatforms();  // Lift, Sky Lift (LevelViewerPlatforms.cpp)
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
 }
@@ -445,6 +447,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     }
     drawBatch1(cx, cy);
     drawBatch2(cx, cy);
+    drawPlatforms(cx, cy);
 }
 
 // The original's flake is a 32x32 white six-armed snowflake embedded in the exe (EffectSnow::vf8); it is not copied.

@@ -130,6 +130,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
+    game/states/LevelViewerPlatforms.cpp
     game/states/LevelViewerNotes.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerStages.cpp
@@ -300,6 +301,18 @@ add_executable(mvr_batch2_tests tests/batch2_objects_test.cpp)
 target_link_libraries(mvr_batch2_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch2_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Platforms (Semi Solid, River Bridge, Solid, Lift, Sky Lift): build/mvr_platforms_tests [game data folder ...]
+add_executable(mvr_platforms_tests tests/platforms_test.cpp)
+target_link_libraries(mvr_platforms_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_platforms_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Platforms in real levels: build/mvr_platforms_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_platforms_snapshot tests/platforms_snapshot.cpp)
+target_link_libraries(mvr_platforms_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_platforms_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Batch 3 objects (Enemy Generator, Grinder V1, Loop Handler, Loop Flag): build/mvr_batch3_tests [game data folder ...]
 add_executable(mvr_batch3_tests tests/batch3_objects_test.cpp)

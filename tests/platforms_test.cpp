@@ -1,0 +1,263 @@
+// Behaviour checks for the platform objects: Semi Solid 1021, River Bridge 1016, Solid 1027 (tile placement,
+// game/objects/Platforms.h) and Lift 6003 / Sky Lift 6010 (game/objects/Lift.h) against the decomp numbers quoted there.
+// Run: build/mvr_platforms_tests [game data folder ...]   (exit code 0 = all passed; the folders add the in-game checks)
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "game/objects/Lift.h"
+#include "game/objects/Platforms.h"
+#include "game/states/LevelViewer.h"
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+static bool nearf(float a, float b, float eps = 0.05f) { return std::fabs(a - b) < eps; }
+
+static const PlatformCell* cellAt(const std::vector<PlatformCell>& v, int tx, int ty) {
+    for (const PlatformCell& c : v)
+        if (c.tx == tx && c.ty == ty) return &c;
+    return nullptr;
+}
+
+static void semiSolid() {
+    // Ground at row 10 (tile 0x79) under columns 0..9; platform at (2, 4), Width 4.
+    auto tileAt = [](int tx, int ty) { return ty >= 10 && tx >= 0 && tx < 10 ? 0x79 : 0; };
+    auto v = semiSolidCells(2, 4, 4, 0, 0, false, 20, tileAt);
+    int rows = 0;
+    for (const PlatformCell& c : v) rows = std::max(rows, c.ty - 4 + 1);
+    CHECK(rows == 6, "Semi Solid: the stem runs down to the row above the ground (6 rows)");
+    CHECK(cellAt(v, 2, 4)->tile == 0x37 && cellAt(v, 3, 4)->tile == 0x38 && cellAt(v, 5, 4)->tile == 0x39, "Semi Solid: top row 0x37 0x38 0x39");
+    CHECK(cellAt(v, 3, 4)->coll == PlatformCell::Coll::Semi && cellAt(v, 3, 5)->coll == PlatformCell::Coll::None, "Semi Solid: only the top row is a floor");
+    CHECK(cellAt(v, 2, 9)->tile == 0x67 && cellAt(v, 5, 9)->tile == 0x69, "Semi Solid: bottom row 0x67..0x69");
+    CHECK(cellAt(v, 2, 5)->tile == 0x47, "Semi Solid: first body row, left edge, is 0x47");
+    CHECK(cellAt(v, 3, 5)->tile == 0x58 && cellAt(v, 3, 6)->tile == 0x48, "Semi Solid: body rows alternate (checker)");
+    auto s2 = semiSolidCells(2, 4, 3, 0, 2, false, 20, tileAt);
+    CHECK(cellAt(s2, 2, 4)->tile == 0x3D && cellAt(s2, 4, 4)->tile == 0x3F, "Semi Solid: SubType 2 shifts the art by 6");
+    CHECK(semiSolidCells(0, 0, 0, 3, 0, false, 20, tileAt).size() == 2 * 3, "Semi Solid: Width below 2 becomes 2; a level's Height wins");
+    auto body = semiSolidCells(2, 4, 3, 2, 0, true, 20, tileAt);
+    CHECK(body.size() == 6 && cellAt(body, 2, 4)->coll == PlatformCell::Coll::None, "Semi Solid: IsBodyPartOnly has no floor (guess)");
+    CHECK(tileCollision(0x37) == TileCollision::SemiSolid && tileCollision(0x3F) == TileCollision::SemiSolid, "Semi Solid: the cap tiles are one-way in the tile table");
+}
+
+static void riverBridge() {
+    auto empty = [](int, int) { return 0; };
+    auto v = riverBridgeCells(5, 8, 3, empty);
+    CHECK(cellAt(v, 5, 8)->tile == 0x30 && cellAt(v, 6, 8)->tile == 0x31 && cellAt(v, 7, 8)->tile == 0x32, "River Bridge: deck 0x30 0x31 0x32");
+    CHECK(cellAt(v, 5, 7)->tile == 0x20 && cellAt(v, 6, 7)->tile == 0x21 && cellAt(v, 7, 7)->tile == 0x22, "River Bridge: rail 0x20 0x21 0x22 above");
+    CHECK(cellAt(v, 6, 8)->coll == PlatformCell::Coll::Semi && cellAt(v, 6, 7)->coll == PlatformCell::Coll::None, "River Bridge: the deck is one-way, the rail decoration");
+    auto one = riverBridgeCells(0, 1, 1, empty);
+    CHECK(one.size() == 2 && cellAt(one, 0, 1)->tile == 0x31, "River Bridge: 1 wide is a single 0x31");
+    auto wall = [](int tx, int) { return tx == 4 ? 0x79 : 0; };
+    CHECK(riverBridgeCells(0, 3, -1, wall).size() == 8, "River Bridge: Width -1 runs to the first non-empty tile (4 wide)");
+    CHECK(riverBridgeCells(0, 3, -1, empty).size() == 32, "River Bridge: auto width stops at 16");
+    auto occupied = [](int tx, int) { return tx == 1 ? 0x79 : 0; };
+    CHECK(cellAt(riverBridgeCells(0, 3, 3, occupied), 1, 3) == nullptr, "River Bridge: no deck over an occupied tile");
+}
+
+static void solid() {
+    auto tileAt = [](int tx, int ty) { return tx == 3 && ty == 1 ? 0x79 : 0; };
+    auto v = solidCells(2, 0, 4, 3, 0, tileAt);
+    CHECK(v.size() == 4 * 3 - 1, "Solid: a 4 x 3 area minus the ground cell");
+    CHECK(cellAt(v, 2, 0)->tile == 242 && cellAt(v, 5, 0)->tile == 244 && cellAt(v, 2, 2)->tile == 248 && cellAt(v, 5, 2)->tile == 250, "Solid: corners of SubType 0 art 242..250");
+    CHECK(cellAt(v, 4, 1)->tile == 246 && cellAt(v, 3, 1) == nullptr, "Solid: middle tile 246, ground kept");
+    auto none = [](int, int) { return 0; };
+    CHECK(cellAt(solidCells(0, 0, 3, 3, 1, none), 1, 1)->tile == 25, "Solid: SubType 1 centre is tile 25");
+    CHECK(solidCells(0, 0, 0, 0, 0, none).size() == 4, "Solid: size is at least 2 x 2");
+    CHECK(cellAt(v, 2, 0)->coll == PlatformCell::Coll::Solid && tileCollision(242) == TileCollision::Solid && tileCollision(8) == TileCollision::Solid, "Solid: all cells block");
+}
+
+static Lift make(int type, float x = 100, float y = 100, int len = 3, bool shortSz = false) {
+    Lift::Params p;
+    p.type = type;
+    p.length = len;
+    p.shortSize = shortSz;
+    return Lift(Lift::Kind::Lift, x, y, p, 240);
+}
+
+static void lifts() {
+    std::vector<Lift> v;
+    v.push_back(make(0));
+    for (int i = 0; i < 10; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), 100) && nearf(v[0].x(), 100), "Lift 0: stands still");
+    CHECK(nearf(v[0].width(), 48) && nearf(v[0].height(), 9) && nearf(make(0, 0, 0, 3, true).width(), 24), "Lift: Length 3 = 48 wide (24 short), 9 tall");
+    CHECK(nearf(v[0].left(), 76) && nearf(v[0].right(), 124), "Lift: X is the centre");
+    CHECK(!make(0, 0, 0, 0).exists(), "Lift: Length 0 makes nothing");
+
+    v = {make(1, 100, 10)};
+    for (int i = 0; i < 10; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), 0) && nearf(v[0].dy(), -1), "Lift 1: rises 1 px per tick");
+    for (int i = 0; i < 17; ++i) v[0].step(v);
+    CHECK(v[0].y() > 200, "Lift 1: wraps from the top edge to the bottom");
+    v = {make(2, 100, 250)};
+    float lowest = 1e9f;
+    for (int i = 0; i < 30; ++i) { v[0].step(v); lowest = std::min(lowest, v[0].y()); }
+    CHECK(lowest < 0, "Lift 2: sinks and wraps from the bottom to the top");
+
+    // Vertical sine: 6 s, 104 px: half a period (180 ticks) is the far end, a full one is home again.
+    v = {make(3)};
+    for (int i = 0; i < 180; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), 204, 0.1f), "Lift 3: after half the MoveDuration it has gone MoveDistance (104) down");
+    for (int i = 0; i < 180; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), 100, 0.1f), "Lift 3: back at the start after MoveDuration");
+    v = {make(5)};
+    for (int i = 0; i < 180; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), -4, 0.1f), "Lift 5: goes up instead");
+    v = {make(4)};
+    for (int i = 0; i < 180; ++i) v[0].step(v);
+    CHECK(nearf(v[0].x(), 204, 0.1f) && nearf(v[0].y(), 100), "Lift 4: goes right");
+    v = {make(6)};
+    for (int i = 0; i < 180; ++i) v[0].step(v);
+    CHECK(nearf(v[0].x(), -4, 0.1f), "Lift 6: goes left");
+    Lift::Params fast;
+    fast.type = 3;
+    fast.moveDistance = 32;
+    fast.moveDuration = 1.0f;
+    std::vector<Lift> f = {Lift(Lift::Kind::Lift, 0, 0, fast, 240)};
+    for (int i = 0; i < 30; ++i) f[0].step(f);
+    CHECK(nearf(f[0].y(), 32, 0.1f), "Lift 3: MoveDuration 1 s and MoveDistance 32 reach the end at 30 ticks");
+
+    v = {make(9)};
+    v[0].riders = 0;
+    for (int i = 0; i < 5; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), 100), "Lift 9: empty, it does not move");
+    v[0].riders = 1;
+    for (int i = 0; i < 5; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), 110), "Lift 9: 2 px per tick while ridden");
+    v[0].riders = 0;
+    v[0].step(v);
+    CHECK(nearf(v[0].y(), 110), "Lift 9: stays where it sank");
+
+    // Pulley pair: 7 on the left, 8 up to 128 px to the right.
+    v = {make(7, 100, 100), make(8, 160, 100), make(8, 300, 100)};
+    linkPulleys(v);
+    CHECK(v[0].partner() == 1 && v[1].partner() == 0 && v[2].partner() == -1, "Pulleys: a 7 pairs with the 8 within 128 px to its right");
+    CHECK(nearf(v[0].pulleyY(), 20) && nearf(v[1].pulleyY(), 20), "Pulleys: AnchorHeight 80 above, one shared pulley");
+    v[0].riders = 1;
+    for (int i = 0; i < 10; ++i) { v[0].step(v); v[1].step(v); }
+    CHECK(nearf(v[0].y(), 120) && nearf(v[1].y(), 80), "Pulleys: the ridden one goes down 2 px per tick, the other up");
+    v[0].riders = 0;
+    v[1].riders = 0;
+    v[0].step(v);
+    v[1].step(v);
+    CHECK(nearf(v[0].y(), 120) && nearf(v[1].y(), 80), "Pulleys: equal riders (none) stop both");
+    v[0].riders = 1;
+    for (int i = 0; i < 20; ++i) { v[0].step(v); v[1].step(v); }
+    CHECK(nearf(v[0].pulleyY(), 20) && nearf(v[1].pulleyY(), 20), "Pulleys: the pulley height stays shared");
+    for (int i = 0; i < 45 && !v[1].fallen(); ++i) { v[0].step(v); v[1].step(v); }
+    CHECK(v[0].fallen() && v[1].fallen() && v[0].partner() < 0, "Pulleys: the rope breaks when a platform reaches the pulley, both fall");
+    const float y0 = v[0].y();
+    v[0].step(v);
+    CHECK(nearf(v[0].y() - y0, 3), "Pulleys: a fallen platform drops 3 px per tick");
+
+    Lift::Params sp;
+    sp.length = 4;
+    std::vector<Lift> s = {Lift(Lift::Kind::SkyLift, 50, 60, sp, 240)};
+    for (int i = 0; i < 30; ++i) s[0].step(s);
+    CHECK(nearf(s[0].x(), 80) && nearf(s[0].width(), 64) && nearf(s[0].height(), 8), "Sky Lift: 1 px per tick to the right, Length * 16 wide, 8 tall");
+}
+
+// --- Inside the game: a blank level (ground top at y = 208) ---
+static void put(LevelViewer& v, const char* group, nlohmann::json o) {
+    nlohmann::json& list = v.levelData()[group];
+    if (!list.is_array()) list = nlohmann::json::array();
+    list.push_back(std::move(o));
+    v.objectsChanged();
+}
+
+static void key(LevelViewer& v, SDL_Keycode k, bool down) {
+    SDL_Event e{};
+    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    e.key.keysym.sym = k;
+    e.key.keysym.scancode = SDL_GetScancodeFromKey(k);
+    v.handleEvent(e);
+}
+
+static void inGame(const std::vector<std::string>& dirs) {
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("platforms test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    {
+        LevelViewer v(r, dirs);
+        v.setStopAtGoal(true);
+
+        // Semi Solid: Mario drops onto it and stands on top.
+        v.newLevel("platsemi");
+        put(v, "MapObject", {{"Type", 1021}, {"X", 5}, {"Y", 9}, {"Width", 4}});
+        v.startPlaytest(5 * 16 + 24, 100);
+        for (int i = 0; i < 80; ++i) v.tick();
+        CHECK(std::fabs(v.playerY() - 9 * 16) < 0.5f, "In game: Mario lands on top of a Semi Solid (y = 144)");
+        // From below: jump through it (platform at y = 176, Mario's jump rises about 64).
+        v.newLevel("platsemi2");
+        put(v, "MapObject", {{"Type", 1021}, {"X", 5}, {"Y", 11}, {"Width", 4}});
+        v.startPlaytest(5 * 16 + 24, 208);
+        for (int i = 0; i < 10; ++i) v.tick();
+        key(v, SDLK_z, true);
+        float minY = 1e9f;
+        for (int i = 0; i < 60; ++i) { v.tick(); minY = std::min(minY, v.playerY()); }
+        key(v, SDLK_z, false);
+        for (int i = 0; i < 60; ++i) v.tick();
+        CHECK(minY < 11 * 16 - 8 && std::fabs(v.playerY() - 11 * 16) < 0.5f, "In game: Mario jumps up through a Semi Solid from below and lands on it");
+
+        // Solid: blocks from the side.
+        v.newLevel("platsolid");
+        put(v, "MapObject", {{"Type", 1027}, {"X", 8}, {"Y", 10}, {"Width", 3}, {"Height", 3}});
+        v.startPlaytest(60, 208);
+        key(v, SDLK_RIGHT, true);
+        for (int i = 0; i < 200; ++i) v.tick();
+        key(v, SDLK_RIGHT, false);
+        CHECK(v.playerX() < 8 * 16, "In game: a Solid area stops Mario from walking through");
+
+        // River Bridge: one-way deck.
+        v.newLevel("platbridge");
+        put(v, "MapObject", {{"Type", 1016}, {"X", 6}, {"Y", 9}, {"Width", 4}});
+        v.startPlaytest(6 * 16 + 20, 100);
+        for (int i = 0; i < 80; ++i) v.tick();
+        CHECK(std::fabs(v.playerY() - 9 * 16) < 0.5f, "In game: Mario stands on a River Bridge deck");
+
+        // Lift 4 (right): Mario lands and is carried.
+        v.newLevel("platlift");
+        put(v, "EventObject", {{"Type", 6003}, {"X", 100.0}, {"Y", 150.0}, {"BridgeType", 4}, {"Length", 3}, {"MoveDistance", 104}, {"MoveDuration", 6.0}});
+        v.startPlaytest(100, 100);
+        for (int i = 0; i < 60; ++i) v.tick();
+        CHECK(v.platforms().lifts.size() == 1 && v.platforms().standing == 0, "In game: Mario lands on a Lift");
+        CHECK(std::fabs(v.playerY() - v.platforms().lifts[0].top()) < 0.5f, "In game: feet on the deck");
+        const float x0 = v.playerX();
+        for (int i = 0; i < 60; ++i) v.tick();
+        CHECK(v.playerX() > x0 + 5 && v.platforms().standing == 0, "In game: a side-to-side Lift carries Mario along");
+        key(v, SDLK_z, true);
+        for (int i = 0; i < 6; ++i) v.tick();
+        CHECK(v.playerY() < v.platforms().lifts[0].top() - 4 && v.platforms().standing == -1, "In game: Mario can jump off the Lift");
+        key(v, SDLK_z, false);
+
+        // Lift 9 sinks while ridden; Sky Lift moves right.
+        v.newLevel("platlift9");
+        put(v, "EventObject", {{"Type", 6003}, {"X", 100.0}, {"Y", 100.0}, {"BridgeType", 9}});
+        put(v, "EventObject", {{"Type", 6010}, {"X", 250.0}, {"Y", 100.0}, {"Length", 3}});
+        v.startPlaytest(100, 60);
+        for (int i = 0; i < 40; ++i) v.tick();
+        CHECK(v.platforms().lifts[0].top() > 110.0f, "In game: a type 9 Lift sinks under Mario");
+        CHECK(v.platforms().lifts[1].x() > 250.0f + 30, "In game: the Sky Lift moves right on its own");
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+}
+
+int main(int argc, char** argv) {
+    semiSolid();
+    riverBridge();
+    solid();
+    lifts();
+    if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
+    std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
+    return failures ? 1 : 0;
+}

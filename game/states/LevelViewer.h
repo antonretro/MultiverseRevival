@@ -19,6 +19,7 @@
 #include "game/objects/Boomerang.h"
 #include "game/objects/Bumper.h"
 #include "game/objects/Grinder.h"
+#include "game/objects/Lift.h"
 #include "game/objects/IceBrothers.h"
 #include "game/objects/RotoDisc.h"
 #include "game/states/Batch1State.h"
@@ -285,7 +286,7 @@ private:
     bool enterPipe();
     void goToStage(const std::string& stage, int exitIndex);
     bool keepPower_ = false;  // carry power-up state into the next stage
-    std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes)
+    std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
     void buildStructures();
     void drawStructures(int cx, int cy);
     void drawObjects(int cx, int cy);
@@ -444,6 +445,13 @@ private:
     static bool isBatch3Object(const std::string& group, int type);
     void spawnBatch3();
     void updateBatch3();  // after updateBatch2: generators spawn, the castle maze loops
+    // Platforms (game/states/LevelViewerPlatforms.cpp): Semi Solid, River Bridge, Solid (tiles), Lift, Sky Lift (moving).
+    PlatformState plat_;
+    static bool isPlatformObject(const std::string& group, int type);
+    void addPlatformCells(const nlohmann::json& o);
+    void spawnPlatforms();
+    void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
+    void drawPlatforms(int cx, int cy);
     // Note Block, Music Block, Marimba Block, Music Block Tuner (game/states/LevelViewerNotes.cpp, rules in game/objects/NoteBlock.h).
     NoteState notes_;
     void spawnNotes();
@@ -453,6 +461,7 @@ public:
     const NoteState& notes() const { return notes_; }
     const Batch2State& batch2() const { return b2_; }
     const Batch3State& batch3() const { return b3_; }
+    const PlatformState& platforms() const { return plat_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     bool playerInWater() const { return player_.inWater(); }
 };

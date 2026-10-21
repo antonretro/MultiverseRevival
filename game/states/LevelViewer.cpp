@@ -345,7 +345,10 @@ std::string LevelViewer::status() const {
 TileCollision LevelViewer::collisionAt(int tx, int ty) const {
     if (tx < 0 || tx >= level_.widthTiles) return TileCollision::Solid;
     if (ty < 0 || ty >= level_.heightTiles) return TileCollision::None;
-    if (structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx]) return TileCollision::Solid;
+    if (const uint8_t s = structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx]) {
+        if (s == 1) return TileCollision::Solid;
+        if (tileCollision(level_.tileAt(tx, ty)) != TileCollision::Solid) return TileCollision::SemiSolid;  // 2: one-way (platform objects)
+    }
     const uint16_t id = level_.tileAt(tx, ty);
     if (id == 3) return TileCollision::Hidden;  // hidden block (passable in the original table; revealed by a head-hit)
     return tileCollision(id);
@@ -771,6 +774,8 @@ void LevelViewer::buildStructures() {
                 pipeTiles_.push_back({mc.tx, mc.ty, mc.tile, 0});
                 if (mc.solid) solidify(mc.tx, mc.ty);
             }
+        } else if (isPlatformObject("MapObject", type)) {  // Semi Solid, River Bridge, Solid (LevelViewerPlatforms.cpp)
+            addPlatformCells(o);
         }
     }
 }
@@ -905,6 +910,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (isBatch1Object(o.group, o.type)) continue;  // batch 1 objects draw themselves (drawBatch1)
         if (playing_ && isBatch3Object(o.group, o.type)) continue;  // invisible in play (editor shows them)
         if (isBatch2Object(o.group, o.type)) continue;  // batch 2 objects draw themselves (drawBatch2, pipe tiles)
+        if (isPlatformObject(o.group, o.type)) continue;  // platforms: tiles / drawPlatforms
         // v7.8 objects draw themselves (drawV78Objects); their invisible areas (Snow, BGM Area, Speech Point) show only
         // in the editor.
         if (isV78Object(o.group, o.type) && (playing_ || o.group == "Enemy" || o.type == 6045 || o.type == 6034)) continue;

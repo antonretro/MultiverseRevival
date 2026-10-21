@@ -22,56 +22,31 @@ but no class or constant; those are marked as such.
 
 ## Blocks, Platforms
 
-### 1021 Semi Solid · levels 355 · todo
+### 1021 Semi Solid · levels 355 · done
 - Class [C]: `MapObjectSemiSolid` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: MapObject factory `00541af0` (2019); ctor 2019 005f6450, 78 006a4b50; vftable 2019 007e96ec
-- Virtual slots 2019 (first 6, unnamed vfunction): 005f6530, 005f6560, 005f68d0, 005f69c0, 005f6670, 005f68e0
-- Editor/property strings: ['MapObject', 'SubType', 'Width']
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [C]
-- Second pass: 9 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - vfunction4 @005f69c0 size 323: no literals
-  - vfunction9 @005f6b50 size 263: ints 14, 15 [C]
-  - vfunction2 @005f6560 size 262: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings SubType, Width
-  - vfunction6 @005f6670 size 225: no literals
-- Sprite / sound literals in bodies (L"..."): none
+- Roles [C] (read at batch 4): vf2 @005f6560 properties (Width, SubType); vf6 @005f6670 size; vf4 @005f69c0 places tiles (top row -> tile layer via FUN_0049c100, rows below -> decoration layer FUN_0049b830); vf9 @005f6b50 draws; FUN_005f6760 picks the piece; FUN_005f6920 the tile id; vf11 @005f6b10 cycles SubType 0..2
+- Size [C]: Width default 3, min 2; height 1 + rows below until a whole row of the width is blocked (blocked = tile class not None, or tile 0x31), at most 256; levels of newer builds also carry Height (used when present [I]) and IsBodyPartOnly (no top cap [guess])
+- Pieces [C]: 12 per sub type: row 0 left/mid/right = 0x37 0x38 0x39 (+3 per SubType, 0..2); bottom row 0x67 0x68 0x69; middle rows alternate 0x47-49 / 0x57-59 by (column + row) parity. Only the top row collides (one-way: tile table 0x37-0x3F)
+- Sprite sheet / sound: none: the pieces are theme tile-sheet tiles (rows 3-6, columns 7-15)
+- Evidence: [C] game/objects/Platforms.h, tests/platforms_test.cpp (mvr_platforms_tests)
 
-### 6003 Lift · levels 268 · todo
+### 6003 Lift · levels 268 · done
 - Class [C]: `Bridge` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Event factory `004a0e30` (2019); ctor 2019 005918d0, 78 not named; vftable 2019 007cfd2c
-- Virtual slots 2019 (first 6, unnamed vfunction): 00591a40, 00591b50, 00591f70, 00593280, 005922f0, 005932d0
-- Editor/property strings: ['AnchorHeight', 'BridgeType', 'Design', 'IsShortSize', 'Length', 'MoveDistance', 'MoveDuration']
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [C]
-- Second pass: 15 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - vfunction42 @00593620 size 1825: float 00785d2c=1.0, 0078f8a0=8.0, 0079027c=16.0, 00790e90=4.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design
-  - vfunction36 @005922f0 size 1522: float 00785d28=0.0, 0078f89c=0.10000000149011612, 007c2928=0.8999999761581421, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
-  - vfunction110 @005929f0 size 915: float 00785d2c=1.0, 007899f8=2.0, 00789a10=-0.0, 0078f89c=0.10000000149011612, 00790278=3.0, 00883a78=-0.002943414729088545 [C]
-  - vfunction170 @00592020 size 705: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
-- Sprite / sound literals in bodies (L"..."): none
+- Properties [C]: BridgeType 0, Length 3, IsShortSize false, MoveDistance 104 (0x68), MoveDuration 6.0 s (DAT_007a22f4), AnchorHeight 80 (DAT_00793584)
+- Roles [C] (read at batch 4): vf2 @00591b50 properties; vf232 @00591f80 size (Length * 16, or * 8 short; 9 tall); vf49 @00592950 init (Length < 1 -> no platform); vf110 @005929f0 per-type speed (switch on type - 1); vf36 @005922f0 move + carry riders; vf60 @005928f0 fall (3 px/tick); vf42 @00593620 / FUN_00593330 draw (8 px pieces: 8 left, 9 mid, 10 right); FUN_00591d90 pairs pulleys
+- BridgeType [C]: 0 still; 1 up 1 px/tick wrapping at -16 (FUN_00592df0); 2 down 1 px/tick (FUN_00592db0); 3/5 vertical sine (MoveDistance down/up and back over MoveDuration; FUN_00592e30 / 593170, phase -90 / +90, 360 / (duration * 60) degrees per tick); 4/6 horizontal sine right/left (FUN_00593060 / 592f50); 7/8 pulley pair (partner = other type within 128 px in X; more riders goes down 2 px/tick, the other up; anchor <= 0 breaks the rope, both fall 3 px/tick); 9 down 2 px/tick while ridden. Types 10-14 appear only in newer levels: still [guess]
+- Sprite sheet: the deck pieces' sheet was not identified; we cut the deck from the style's one-way platform tiles (placed by eye [guess])
+- Evidence: [C] game/objects/Lift.h, tests/platforms_test.cpp
 
-### 1016 River Bridge · levels 238 · todo
+### 1016 River Bridge · levels 238 · done
 - Class [C]: `MapObjectRiverBridge` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: MapObject factory `00541af0` (2019); ctor 2019 005f4760, 78 006a2ce0; vftable 2019 007e92d0
-- Virtual slots 2019 (first 6, unnamed vfunction): 005f4830, 005f4860, 005f49d0, 005f4a50, 005f4c00, 005f4950
-- Editor/property strings: ['MapObject', 'Width']
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [C]
-- Second pass: 10 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - vfunction4 @005f4a50 size 432: ints 32, 33, 34, 48, 49, 50 [C]
-  - vfunction9 @005f4c20 size 279: ints 15, 32, 33, 34, 48, 49, 50 [C]
-  - vfunction2 @005f4860 size 233: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Width
-  - ? @005f4760 size 169: ints 1016, 4294967295 [C]; linked ids 1016; strings MapObject
-- Sprite / sound literals in bodies (L"..."): none
+- Roles [C] (read at batch 4): vf6 @005f4950 auto width; vf4 @005f4a50 writes tiles (param 4: deck into the tile layer, param 5: rail into the decoration layer); vf9 @005f4c20 draws. No update function: it does not sag or fall in the 2019 code [C]
+- Width [C]: property Width, default -1 = the empty tiles right of X, at most 16
+- Tiles [C]: deck 0x30 left / 0x31 mid / 0x32 right (0x31 if 1 wide) at (X, Y), only over empty tiles; rail 0x20 / 0x21 / 0x22 at (X, Y - 1), decoration. The deck tiles are one-way in the tile table
+- Evidence: [C] game/objects/Platforms.h, tests/platforms_test.cpp
 
 ### 1019 Mushroom Island · levels 142 · todo
 - Class [C]: `MapObjectMushroomIsland` (2019 yes, 78 yes, demo base / unnamed)
@@ -107,31 +82,20 @@ but no class or constant; those are marked as such.
   - vfunction6 @005f3900 size 225: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 6010 Sky Lift · levels 16 · todo
+### 6010 Sky Lift · levels 16 · done
 - Class [C]: `SkyBridge` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Event factory `004a0e30` (2019); ctor 2019 00597c20, 78 not named; vftable 2019 007d1bf4
-- Virtual slots 2019 (first 6, unnamed vfunction): 00597d10, 00597d50, 00597e40, 00598490, 00597e90, 005984d0
-- Editor/property strings: ['Design', 'Length']
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [C]
-- Second pass: 10 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - vfunction36 @00597e90 size 1401: float 00785d28=0.0, 007899f8=2.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
-  - vfunction42 @00598500 size 356: float 00785d2c=1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Design
-  - vfunction2 @00597d50 size 235: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Length
-  - vfunction49 @00598410 size 117: float 00785d2c=1.0 [C]
-- Sprite / sound literals in bodies (L"..."): none
+- Properties [C]: Length (default 3); size Length * 16 wide, 8 tall (vf232 @00597e50)
+- Roles [C] (read at batch 4): vf49 @00598410 init: speed x = 1.0 and the moving state; vf36 @00597e90 moves by the speed and carries riders (as the Lift); vf42 @00598500 draw (an editor marker, frame 7 of Design.sprite, 12 px above); FUN_00598670 draws the deck
+- Moves right 1 px per tick from the start [C]; one-way deck, riders only Mario [I]
+- Evidence: [C] game/objects/Lift.h, tests/platforms_test.cpp
 
-### 1027 Solid · levels 13 · todo
-- Class: not found. Looked at: MapObject factory `00541af0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: not found
-- Fourth pass: Found: class `MapObjectSolid`, demo map-object factory FUN_00511360 (_global.c l.196916). [C] Demo only; 2019/7.8 have no MapObjectSolid.
+### 1027 Solid · levels 13 · done
+- Class [C]: `MapObjectSolid` (Demo 2.1 only: map-object factory 00511360 case 0x403, _global.c l.196916; v5.22 / v7.8 have no class, the levels still carry the object)
+- Roles [C] (read at batch 4): FUN_0051f430 places tiles (0x240 marker first, then the art unless the stage has ground there: 0x79 or 0xB8..0xFE); FUN_0051f590 size floor 2 x 2; FUN_0051f5b0 draws; FUN_0051f640 picks the piece
+- Properties [C]: Width 3, Height 3, SubType 0 (max 1)
+- Art [C]: SubType 0 tiles 242..250 (3 x 3: corners, edges, middle); SubType 1 tiles 8 9 10 / 24 25 26 / 40 41 42. All solid. The 0x240 marker has no collision in our table and is dropped [I]
+- Evidence: [C] game/objects/Platforms.h, tests/platforms_test.cpp
 
 ### 1026 Wall · levels 8 · todo
 - Class [I]: `MapObjectWall` (2019 yes, 78 yes, demo base / unnamed)
