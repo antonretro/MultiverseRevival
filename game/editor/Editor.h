@@ -73,6 +73,8 @@ public:
     void renderUi();
     // Right-click menu on a placed object / block / tile (EditorContext.cpp): its properties, Delete, Copy, ...
     bool contextOpen() const { return ctx_.open; }
+    // The hover bubble's lines (one per line; empty when none shows), for tests.
+    std::string hoverText();
     // A play-test transition is running (enter: circle open; goal / death / Esc: fade out, then back, fade in).
     bool transitioning() const { return fx_.active(); }
 
@@ -164,6 +166,11 @@ private:
     bool handleContextEvent(const SDL_Event& e);  // true when used (the menu is open)
     void contextAction(const std::string& id);
     void drawContext();
+    // Hover bubble (ours): the mouse / pad cursor resting ~0.4 s on a placed object or a block with contents shows
+    // what it is (icon, name, contents, a few settings) and "Right-click to edit". Read-only: editing stays on right-click.
+    void drawHoverBubble();
+    bool hoverContent(std::vector<std::string>& lines, int& iconType);
+    uint64_t hoverSince_ = 0;  // tick of the last mouse move
     void toast(std::string text);
     void command(const std::string& id);
     void switchStage(int stage);

@@ -5,6 +5,7 @@
 // (docs/editor.md [C]). Everything else here (the rows, settings in the menu, the drag rule) is ours.
 #include <SDL.h>
 #include <algorithm>
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "game/editor/Editor.h"
 #include "game/player/Costume.h"
@@ -227,6 +228,75 @@ void Editor::drawContext() {
         const UiRect row{rc.x + 2, y - 1, rc.w - 4, kRow};
         if (static_cast<int>(fields.size() + i) == ctx_.focus) fill(r_, row, kAccent);
         skin_.text(r_, actions[i].second, rc.x + 5, y, UiColor::Text, BitmapFont::Align::Left, false);
+    }
+}
+
+std::string Editor::hoverText() {
+    std::vector<std::string> lines;
+    int icon = 0;
+    if (!hoverContent(lines, icon)) return "";
+    std::string s;
+    for (const auto& l : lines) s += (s.empty() ? std::string() : std::string(1, '\n')) + l;
+    return s;
+}
+
+bool Editor::hoverContent(std::vector<std::string>& lines, int& iconType) {
+    constexpr uint64_t kRest = 24;  // 0.4 s at 60 Hz (ours)
+    if (ticks_ - hoverSince_ < kRest || leftDown_ || rightDown_ || menuOpen_ >= 0 || searching_ || ctx_.open) return false;
+    int wx, wy;
+    if (!worldAt(mouseX_, mouseY_, wx, wy)) return false;
+    const int tx = wx / T, ty = wy / T;
+    if (ObjRef ref = objectAt(wx, wy); ref.valid()) {
+        const json* o = objectJson(ref);
+        if (!o) return false;
+        iconType = o->value("Type", 0);
+        const PaletteEntry* p = editorEntry(iconType);
+        lines.push_back(p ? p->name : std::to_string(iconType));
+        int shown = 0;
+        for (const Field& f : objectFields(*o)) {  // a few settings, the ones that differ from nothing / off
+            if (shown == 3) break;
+            const std::string v = fieldValue(f, *o);
+            if (v.empty() || v == "Off" || v == "None" || v == "0") continue;
+            lines.push_back(f.label + ": " + v);
+            ++shown;
+        }
+    } else if (const int item = hideItems_ ? 0 : viewer_.itemAt(tx, ty)) {
+        const PaletteEntry* blk = editorEntry(viewer_.level().tileAt(tx, ty));
+        const PaletteEntry* p = editorEntry(item);
+        iconType = item;
+        lines.push_back(std::string("Block: ") + (blk ? blk->name : "?"));
+        lines.push_back(std::string("Contains: ") + (p ? p->name : std::to_string(item)));
+    } else {
+        return false;  // plain tiles: no bubble (moving over ground would flash one everywhere)
+    }
+    lines.push_back(PadPrompts::active ? std::string(padButtonLabel(PadButton::B, PadPrompts::style)) + ": edit"
+                                       : std::string("Right-click to edit"));
+    return true;
+}
+
+void Editor::drawHoverBubble() {
+    std::vector<std::string> lines;
+    int iconType = 0;
+    if (!hoverContent(lines, iconType)) return;
+    const auto& f = skin_.font();
+    int w = 0;
+    for (const auto& l : lines) w = std::max(w, f.textWidth(l));
+    const int iconW = 20;
+    w += iconW + 8;
+    const int h = std::max(20, static_cast<int>(lines.size()) * 10 + 6);
+    int x = mouseX_ + 12, y = mouseY_ + 12;
+    if (x + w > canvasRight()) x = mouseX_ - w - 6;
+    if (y + h > canvasBottom()) y = mouseY_ - h - 6;
+    x = std::max(canvasLeft(), x);
+    y = std::max(canvasTop(), y);
+    fill(r_, {x + 2, y + 2, w, h}, 0x000000, 0x60);
+    fill(r_, {x, y, w, h}, kPanel, 0xF0);
+    frame(r_, {x, y, w, h}, kLine);
+    if (const PaletteEntry* p = editorEntry(iconType)) drawEntryIcon(*p, x + 3, y + 3);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const bool last = i + 1 == lines.size();
+        skin_.text(r_, lines[i], x + iconW + 4, y + 4 + static_cast<int>(i) * 10,
+                   i == 0 ? UiColor::TextFocus : last ? UiColor::TextDisabled : UiColor::Text, BitmapFont::Align::Left, false);
     }
 }
 

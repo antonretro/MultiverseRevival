@@ -560,6 +560,13 @@ int main(int argc, char** argv) {
             click(ed, sx + 64, sy, SDL_BUTTON_RIGHT);
             key(ed, SDLK_ESCAPE);
             CHECK(!ed.contextOpen(), "Esc closes the menu (the enemy stays selected for W below)");
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx + 64, sy));
+            CHECK(ed.hoverText().empty(), "No hover bubble while the mouse moves");
+            for (int i = 0; i < 30; ++i) ed.tick();
+            const std::string bubble = ed.hoverText();
+            CHECK(bubble.find("Goomba") != std::string::npos && bubble.find("Right-click to edit") != std::string::npos,
+                  "Resting on the enemy shows a bubble: name + Right-click to edit");
+            ed.renderUi();
         }
         // W toggles Winged on the selected (just placed) enemy.
         ed.handleEvent(keyDown(SDLK_w));

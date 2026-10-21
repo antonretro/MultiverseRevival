@@ -1270,6 +1270,7 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
 void Editor::handleEvent(const SDL_Event& event) {
     SDL_Event e = event;  // mouse in UI units; pop-ups get it relative to the menu area
     if (fxTicks_ > 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) fxTicks_ = 0;  // any input skips the sweep
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) hoverSince_ = ticks_;  // the hover bubble waits for a rest
     if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme) {  // the Theme menu uses the whole canvas
         const ScreenLayout& s = screenLayout();
         if (e.type == SDL_MOUSEMOTION) { e.motion.x -= s.menuX; e.motion.y -= s.menuY; }
@@ -2148,6 +2149,7 @@ void Editor::drawUi() {
     }
     SDL_RenderSetViewport(r_, nullptr);
     if (ctx_.open && mode_ == Mode::Edit) drawContext();
+    else if (mode_ == Mode::Edit) drawHoverBubble();
     if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, UiColor::Text, BitmapFont::Align::Center);
     if (modern() && mode_ == Mode::Edit && !ctx_.open) drawTooltip();
 }
