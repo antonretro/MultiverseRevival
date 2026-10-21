@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: Note Block, Music Block, Tuner, Marimba",
+  now: "Working on: wall jump for the styles that have it",
   next: ["Doors, keys, sub-stages, warp zones", "Water / lava / auto-scroll", "Rest of the enemies", "Power-up forms, gizmos, vehicles"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [

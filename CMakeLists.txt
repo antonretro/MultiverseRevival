@@ -226,6 +226,13 @@ target_link_libraries(mvr_costume_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_costume_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Mario's hitbox per form, crouch and costume: build/mvr_hitbox_tests
+add_executable(mvr_hitbox_tests tests/hitbox_test.cpp)
+target_link_libraries(mvr_hitbox_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_hitbox_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Mario's jump heights against the original's rules: build/mvr_physics_tests
 add_executable(mvr_physics_tests tests/physics_test.cpp)
 target_link_libraries(mvr_physics_tests PRIVATE mvr_game)

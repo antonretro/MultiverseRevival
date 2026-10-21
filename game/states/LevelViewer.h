@@ -352,6 +352,7 @@ private:
     PlayerInput input_;
     SpriteSheet mario_, marioBig_, marioFire_;
     bool fire_ = false;           // Fire Mario (implies big)
+    float costumeHitHeight_ = 0;  // worn costume's hitbox height (costume::visibleHeight), 0 = none
     int costume_ = -1;            // Mystery Mushroom costume (power state 5; implies big), -1 = none
     costume::Sheet costumeSheets_[2];  // [0] the costume, [1] its pre-mirrored copy for facing left (if any)
     int throwTicks_ = 0;          // > 0 while the throw pose shows
