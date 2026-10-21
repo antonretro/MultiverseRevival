@@ -571,16 +571,18 @@
         "cmd": 33117
        },
        {
-        "type": 2800,
-        "name": "Mystery shroom",
-        "icon": 47,
-        "cmd": 33081
-       },
-       {
         "type": 2018,
         "name": "Mega shroom",
         "icon": 46,
         "cmd": 33077
+       }
+      ],
+      [
+       {
+        "type": 2800,
+        "name": "Mystery shroom",
+        "icon": 47,
+        "cmd": 33081
        }
       ],
       [

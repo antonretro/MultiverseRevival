@@ -65,7 +65,8 @@ const std::vector<PaletteTab>& paletteTabs() {
             {"Modern", {
                 {{{2021, "Blue Shell", 40}, {2102, "Blue Shell or Mushroom", 41}}},
                 {{{2027, "Propeller shroom", 44}, {2104, "Propeller shroom or Mushroom", 45}}},
-                {{{2033, "Ice Flower", 60}, {2109, "Ice Flower or Mushroom", 61}, {2034, "Cloud Flower", 62}, {2110, "Cloud Flower or Mushroom", 63}, {2042, "Boomerang Flower", 154}, {2111, "Boomerang Flower or Mushroom", 155}, {2026, "Weird shroom", 42}, {2103, "Weird shroom or Mushroom", 43}, {2052, "Bubble Flower", 204}, {2112, "Bubble Flower or Mushroom", 205}, {2800, "Mystery shroom", 47}, {2018, "Mega shroom", 46}}},
+                {{{2033, "Ice Flower", 60}, {2109, "Ice Flower or Mushroom", 61}, {2034, "Cloud Flower", 62}, {2110, "Cloud Flower or Mushroom", 63}, {2042, "Boomerang Flower", 154}, {2111, "Boomerang Flower or Mushroom", 155}, {2026, "Weird shroom", 42}, {2103, "Weird shroom or Mushroom", 43}, {2052, "Bubble Flower", 204}, {2112, "Bubble Flower or Mushroom", 205}, {2018, "Mega shroom", 46}}},
+                {{{2800, "Mystery shroom", 47}}},
                 {{{2028, "Clock", 51}}},
             }},
             {"Object", {
