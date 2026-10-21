@@ -64,11 +64,25 @@ public:
     // What happened to the player, reported once after the death animation (or a fall into a
     // pit). The level then stays frozen until continueAfterDeath(). The menus decide what follows
     // (original: Die -> StageIntro, TimeUp state, GameOver -> Title).
-    enum class Event { None, Died, TimeUp, GameOver };
+    // Cleared: the goal sequence ended on a stage whose NextStageName is not one of this level's sub-stages, while
+    // setStopAtGoal(true) (Stage Pack / Challenge runs: the caller picks the next stage). Frozen until respawn.
+    enum class Event { None, Died, TimeUp, GameOver, Cleared };
     Event takeEvent() { Event e = event_; event_ = Event::None; return e; }
     void continueAfterDeath();
     // Fresh lives / coins / score for NEW GAME and after GAME OVER.
     void newGame();
+    // Run modes (game/states/PlayModes.h): report Event::Cleared at the goal instead of walking on by NextStageName.
+    void setStopAtGoal(bool on) { stopAtGoal_ = on; }
+    // Challenge: stage time limit as a % of the level's own (100 = normal). Applies from the next respawn.
+    void setTimePercent(int pct) { timePercent_ = pct; }
+    int timeLeft() const { return timeLeft_; }
+    // The cleared stage's "NextStageName" (after Event::Cleared).
+    const std::string& clearedNext() const { return clearedNext_; }
+    int score() const { return score_; }
+    int coins() const { return coins_; }
+    void setRunStats(int lives, int coins, int score) { lives_ = lives; coins_ = coins; score_ = score; }
+    // Opens the next stage of a run: lives, coins, score and Mario's power-up carry over.
+    void openNextStage(size_t index);
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
@@ -200,6 +214,7 @@ private:
     Level openStageLevel() const;                           // level_ with its edited tiles (not the play state)
     void inheritMainSettings();                             // a sub-stage without GameTheme / Theme uses the main's
     bool goToSubStage(const std::string& stage, int exitIndex);
+    bool isOwnStage(const std::string& stage) const;  // "Sub1".."Sub4" (or the main stage) of this level
 
     TileCollision collisionAt(int tx, int ty) const;
     void respawn();
@@ -294,6 +309,9 @@ private:
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     Event event_ = Event::None;
     bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
+    bool stopAtGoal_ = false, clearedReported_ = false;
+    int timePercent_ = 100;
+    std::string clearedNext_;
     void reportDeath();
     float deathVy_ = 0;
     int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes

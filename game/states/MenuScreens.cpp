@@ -83,15 +83,15 @@ double easeOutCubic(double t) { const double u = t - 1.0; return u * u * u + 1.0
 
 // Menu: the three picture cards of Title.ui (Stage Pack / Single Stage / Stage World, confirmed) are
 // our play entries: NEW GAME (Stage World picture), LEVELS (Single Stage picture, the old STAGE
-// SELECT), Stage Pack and Challenge (their own pictures, stubs until built). Editor is ours (a card
+// SELECT), Stage Pack and Challenge (their own pictures). Editor is ours (a card
 // drawn by code). OPTIONS / Credits / Close game are small buttons; Credits sits top-right like
 // Title.ui's "Credits" button (336, 6) and the other two stack under it (ours).
 TitleScreen::TitleScreen() {
     menu_.add("NEW GAME");
     menu_.add("CONTINUE", -1, false);   // "CONTINUE (%s)": needs profiles / saves
     menu_.add("LEVELS");               // was "STAGE SELECT": opens the LEVELS hub (game/states/LevelsHub.h)
-    menu_.add("Stage Pack", -1, false); // "Select Stage Pack": not built yet
-    menu_.add("Challenge", -1, false);  // Challenge mode: not built yet
+    menu_.add("Stage Pack");            // "Select Stage Pack" (game/states/PlayModeScreens.h)
+    menu_.add("Challenge");             // Challenge mode (game/levels/PlayModes.h)
     menu_.add("Editor");                // the in-app editor (game/editor/Editor)
     menu_.add("OPTIONS");
     menu_.add("Credits");               // Title.ui button text "Credits", tooltip "See credits"
@@ -106,7 +106,7 @@ TitleScreen::~TitleScreen() {
 
 const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
-    case kNewGame: return "Start from the first stage";
+    case kNewGame: return "Play the Classic stage pack";
     case kContinue: return "Carry on with a saved game";
     case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return "Play a pack of stages";
@@ -153,9 +153,13 @@ void TitleScreen::relayout() {
     for (UiButton& b : menu_.items) b.rect = {kW / 2, -kH, 0, 0};
     const int n = static_cast<int>(cards.size());
     // Up to three cards sit where Title.ui puts them (x = 40 / 150 / 260; fewer are centred); more squeeze together.
-    const int pitch = n <= 3 ? kCardPitch : std::max(60, (kW - 8 - kCardW) / (n - 1));
-    const int x0 = n <= 3 ? 40 + (3 - n) * kCardPitch / 2 : (kW - (kCardW + pitch * (n - 1))) / 2;
-    for (int k = 0; k < n; ++k) menu_.items[cards[k]].rect = {x0 + k * pitch, kCardY, kCardW, kCardH};
+    // More than three: the cards shrink (same 100:64 shape) so all fit side by side without overlapping (ours).
+    const int w = n <= 3 ? kCardW : std::min(kCardW, (kW - 16) / n - 8);
+    const int h = (w * kCardH + kCardW / 2) / kCardW;
+    const int pitch = n <= 3 ? kCardPitch : w + 8;
+    const int x0 = n <= 3 ? 40 + (3 - n) * kCardPitch / 2 : (kW - (w + pitch * (n - 1))) / 2;
+    const int y = kCardY + (kCardH - h) / 2;
+    for (int k = 0; k < n; ++k) menu_.items[cards[k]].rect = {x0 + k * pitch, y, w, h};
     int row = 0;
     for (int i : {kCredits, kOptions, kQuit}) {
         if (!menu_.items[i].enabled) continue;
@@ -328,7 +332,7 @@ void TitleScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int item, int dx
     const UiRect rc = menu_.items[item].rect;
     // Focused card grows by 6 px (ours); the rest sit slightly dimmed.
     const int grow = static_cast<int>(std::lround(6.0 * glow));
-    SDL_Rect dst{rc.x + dx - grow / 2, rc.y + dy - grow / 2, kCardW + grow, kCardH + grow * 64 / 100};
+    SDL_Rect dst{rc.x + dx - grow / 2, rc.y + dy - grow / 2, rc.w + grow, rc.h + grow * rc.h / std::max(1, rc.w)};
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     // Title.ui ImageButton RenderBox = true: the 0xB0000000 button box, a little larger than the picture (inferred size).
     SDL_SetRenderDrawColor(r, 0, 0, 0, 0xB0);
@@ -363,7 +367,7 @@ void TitleScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int item, int dx
             SDL_RenderFillRect(r, &hi);
         }
         SDL_SetRenderDrawColor(r, 0xF8, 0xD0, 0x30, 0xFF);  // a "?" block and the grid cursor around it
-        SDL_Rect q{dst.x + 38, dst.y + 14, 16, 16};
+        SDL_Rect q{dst.x + dst.w / 2 - 8, dst.y + (dst.h - 14) / 2 - 8, 16, 16};
         SDL_RenderFillRect(r, &q);
         skin.text(r, "?", q.x + 5, q.y + 4, 0xFF804000, BitmapFont::Align::Left, false);
         SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, 0xFF);
@@ -467,7 +471,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const int dy = static_cast<int>(std::lround((1.0 - s) * 90)) - hop;
         drawCard(r, skin, i, 0, dy, glow_[i]);
         const UiRect rc = menu_.items[i].rect;
-        skin.text(r, menu_.items[i].label, rc.x + rc.w / 2, rc.y + kCardH + 7 + dy,
+        skin.text(r, menu_.items[i].label, rc.x + rc.w / 2, rc.y + rc.h + 7 + dy,
                   focused ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center);
     }
     // Small buttons: the UIButton box (0xB0000000), yellow label and a '>' cursor when focused.

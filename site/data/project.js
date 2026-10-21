@@ -2,7 +2,7 @@
 // Plain JS (not JSON) so the site works when opened straight from disk (file://).
 // Status values: "done" | "partial" | "todo".
 window.MVR = {
-  updated: "2026-10-20",
+  updated: "2026-10-21",
 
   builds: [
     { version: "5.22.0.4422", date: "2019-11-17", label: "2019 build", compiler: "VS2017 (14.16)", project: "MarioV3",
@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "LEVELS hub in: my levels, game levels by pack, online browse on a stand-in service",
+  now: "Stage Pack and Challenge cards work: NEW GAME plays the Classic pack, Challenge flies a random run of stages",
   next: ["More enemies and suits in play", "MIDI music blocks", "Editor: sub-stages and object list"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -63,6 +63,7 @@ window.MVR = {
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
       { name: "Saving levels the original game can open", status: "done", size: 2 },
       { name: "LEVELS hub: my levels, game levels by pack, online browse (offline stub service)", status: "done", size: 3 },
+      { name: "Stage Pack + Challenge modes: packs in order (StagePack.json / NextStageName), lives + score carried, rocket challenge with local leaderboard", status: "done", size: 2 },
       { name: "Paint / erase / pick tiles, undo, play-test, save", status: "done", size: 2 },
       { name: "Original layout: ribbon tabs, full original palette (DesignPalette icons), tools, status bar", status: "done", size: 2 },
       { name: "Place, move and delete every object type (select, drag, region copy/cut/paste, fill)", status: "done", size: 3 },

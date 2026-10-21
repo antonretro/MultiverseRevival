@@ -11,7 +11,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Theme sweep follow-ups: hide v3 copies, merge "E" add-on styles, newest data wins (folder order Demo 2.1 → 7.8 → 2019)
 - [x] 7.8 objects: Heart, Heart Container, Boomerang Flower, Poison / Rotten Mushroom, Ice Bros, Ball 'n' Chain, Roto Disc,
       Grinder, Bumper, Snow, BGM Area, Speech Point
-- [ ] NEW GAME → pick a stage pack, play it in order with lives and score carried over
+- [x] NEW GAME → pick a stage pack, play it in order with lives and score carried over (Stage Pack card too)
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
@@ -30,7 +30,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
 - [ ] Doors, keys, sub-stage travel in play, warp zones, boundary warps
 - [ ] Auto-scroll, liquids (water / lava / poison layers), wind, rain, lighting modes (dark cave, lighthouse…)
-- [ ] HP mode, challenge mode, mini game
+- [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
 
 ## 3. Content (largest part)
 - [~] Enemies: 10 of ~60 (batches below)
@@ -65,7 +65,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       likes, ratings, reports, comments; levels kept locally after download
 - [ ] Online tab in the Levels hub talks to the revival server
 - [ ] Shop / inventory (7.3) — optional
-- [ ] Challenge mode leaderboard (7.7) — optional
+- [x] Challenge mode leaderboard (7.7) — local only (never a server)
 
 ## 6. Platforms
 - [x] Windows build + one-folder play package

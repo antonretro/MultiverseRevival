@@ -132,6 +132,13 @@ void LevelViewer::switchStage(int stage) {
 
 // Play: a pipe or door whose StageName is a sub-stage ("Sub1"), "Main" or this level's own name opens that stage and
 // puts Mario at the exit with that index. Returns false for other names (another level file).
+bool LevelViewer::isOwnStage(const std::string& stage) const {
+    if (stage.empty()) return false;
+    for (int s = 0; s < kStageCount; ++s)
+        if (stage == stageName(s) && stageExists(s)) return true;
+    return stage_ != 0 && current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == stage;
+}
+
 bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     int target = -1;
     for (int s = 0; s < kStageCount; ++s)

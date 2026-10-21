@@ -89,6 +89,7 @@ add_library(mvr_game STATIC
     game/editor/EditorTheme.cpp
     game/editor/PaletteData.cpp
     game/levels/LevelLibrary.cpp
+    game/levels/PlayModes.cpp
     game/levels/LevelThumbnails.cpp
     game/levels/StageService.cpp
     game/objects/BallNChain.cpp
@@ -113,6 +114,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
     game/states/LevelsHub.cpp
+    game/states/PlayModeScreens.cpp
     game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
     game/states/StyleRules.cpp
@@ -251,4 +253,11 @@ add_executable(mvr_levels_tests tests/levels_test.cpp)
 target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# build/mvr_playmodes_tests [data folder ...]: Stage Pack order / lives carry-over, Challenge rules
+add_executable(mvr_playmodes_tests tests/playmodes_test.cpp)
+target_link_libraries(mvr_playmodes_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_playmodes_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

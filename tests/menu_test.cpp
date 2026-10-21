@@ -38,7 +38,13 @@ int main(int, char**) {
         CHECK(t.sound() == MenuSound::Move, "Moving cues MenuTok");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StageSelect, "LEVELS opens");
         t.update(press(&UiInput::right));
-        CHECK(t.menu().focus() == TitleScreen::kEditor, "Right skips the Stage Pack / Challenge stubs");
+        CHECK(t.menu().focus() == TitleScreen::kStagePack, "Right reaches the Stage Pack card (enabled)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StagePack, "Stage Pack opens");
+        t.update(press(&UiInput::right));
+        CHECK(t.menu().focus() == TitleScreen::kChallenge, "Right reaches the Challenge card (enabled)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Challenge, "Challenge opens");
+        t.update(press(&UiInput::right));
+        CHECK(t.menu().focus() == TitleScreen::kEditor, "Right reaches Editor");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Editor, "Editor opens");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kNewGame, "Right from the last card wraps to NEW GAME");
@@ -53,13 +59,13 @@ int main(int, char**) {
         CHECK(t.menu().focus() == TitleScreen::kNewGame, "Left returns to the last card");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::NewGame, "NEW GAME starts a game");
         // Mouse: a resting pointer doesn't steal focus; moving onto a card focuses it (MenuTok), a click activates.
-        t.pointer(300, 150, false);
+        t.pointer(400, 150, false);
         t.update(kIdle);
         CHECK(t.menu().focus() == TitleScreen::kNewGame, "A mouse resting on a card at start keeps NEW GAME");
-        t.pointer(301, 150, false);
+        t.pointer(401, 150, false);
         t.update(kIdle);
         CHECK(t.menu().focus() == TitleScreen::kEditor && t.sound() == MenuSound::Move, "Hovering a card focuses it");
-        t.pointer(300, 150, true);
+        t.pointer(400, 150, true);
         CHECK(t.update(kIdle) == TitleScreen::Action::Editor, "Clicking a card opens it");
         t.update(press(&UiInput::cancel));
         CHECK(t.pressStart(), "Back returns to the press-start page");
@@ -288,11 +294,11 @@ int main(int, char**) {
         for (int i = 0; i < 300; ++i) { t.update(kIdle); rests = rests && t.logoOffsetY() >= -1 && t.logoOffsetY() <= 1; }
         CHECK(rests, "After the drop and hop the logo only bobs 1 px");
         const auto& it = t.menu().items;
-        CHECK(it[TitleScreen::kContinue].rect.w == 0 && it[TitleScreen::kStagePack].rect.w == 0,
-              "Disabled stubs are not shown");
-        CHECK(it[TitleScreen::kNewGame].rect.x == 40 && it[TitleScreen::kStageSelect].rect.x == 150 &&
-                  it[TitleScreen::kEditor].rect.x == 260 && it[TitleScreen::kEditor].rect.y == TitleScreen::kCardY,
-              "Three cards sit at Title.ui's x = 40 / 150 / 260, y = 128");
+        CHECK(it[TitleScreen::kContinue].rect.w == 0 && it[TitleScreen::kStagePack].rect.w > 0 && it[TitleScreen::kChallenge].rect.w > 0,
+              "The disabled CONTINUE stub is not shown; Stage Pack and Challenge are");
+        CHECK(it[TitleScreen::kNewGame].rect.x == 12 && it[TitleScreen::kStagePack].rect.x == 172 &&
+                  it[TitleScreen::kEditor].rect.x == 332 && it[TitleScreen::kEditor].rect.w == 72 && it[TitleScreen::kEditor].rect.y == 137,
+              "Five cards fit side by side (72x46, pitch 80), no overlap");
         for (int i = 0; i < TitleScreen::kItemCount; ++i) CHECK(TitleScreen::hint(i)[0] != 0, "Every title item has a hint");
     }
     {

@@ -20,6 +20,7 @@
 #include <SDL_image.h>
 #include <algorithm>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -33,11 +34,13 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
+#include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/LevelsHub.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/PlayModeScreens.h"
 #include "game/ui/Hud.h"
 #include "game/ui/SceneTransition.h"
 #ifdef MVR_HAVE_BUILD_H
@@ -204,6 +207,19 @@ int main(int argc, char** argv) {
     mvr::StageIntroCard intro;
     mvr::ResultBanner result;
     intro.load(spriteDir);
+    // Stage Pack / Challenge runs (title cards; game/levels/PlayModes.h, game/states/PlayModeScreens.h).
+    enum class Run { None, Pack, Challenge };
+    Run run = Run::None;
+    std::vector<mvr::StagePackInfo> packs;
+    bool packsScanned = false;
+    size_t packIndex = 0;
+    std::string runStage;  // the run's stage being played
+    mvr::StagePackScreen packScreen;
+    mvr::ChallengeScreen challengeScreen;
+    mvr::ChallengePlanetScreen planetScreen;
+    mvr::RunSummaryScreen summary;
+    mvr::ChallengeRun challenge;
+    mvr::ChallengeRecords records;
 
     // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
     std::string configPath = "config.json";
@@ -215,6 +231,7 @@ int main(int argc, char** argv) {
     }
     mvr::GameConfig config;
     config.load(configPath);
+    records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     mvr::GamePad pads;
     pads.init(padMappings);
     pads.useAxis = config.padAxis;
@@ -242,7 +259,8 @@ int main(int argc, char** argv) {
     applyWindow();
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
-    enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor };
+    enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,
+                        StagePack, Challenge, Planet, Summary };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
@@ -320,6 +338,79 @@ int main(int argc, char** argv) {
     auto startFromTitle = [&](size_t index) {
         transition(Fx::CircleClose, 30, [&, index] { viewer.newGame(); startLevel(index); });
     };
+    // --- Stage Pack / Challenge runs ---
+    auto ensurePacks = [&] {
+        if (packsScanned) return;
+        packs = mvr::scanStagePacks(dataDirs, saveDir);
+        packsScanned = true;
+    };
+    auto endRun = [&] {
+        run = Run::None;
+        viewer.setStopAtGoal(false);
+        viewer.setTimePercent(100);
+    };
+    // Opens a run's stage (stage intro next). keepPower: Mario's power-up carries over (lives / score always do).
+    auto openRunStage = [&](const std::string& path, bool keepPower) {
+        runStage = path;
+        viewer.setStopAtGoal(true);
+        const size_t idx = viewer.addLevelFile(path);
+        lastPlayed = idx;
+        viewer.setPlaceholderDrawer(nullptr);
+        if (keepPower) viewer.openNextStage(idx);
+        else viewer.openLevel(idx);
+        viewer.setPlaying(true);
+        viewer.releaseInput();
+        attractFx.clear();
+        showIntro();
+    };
+    auto startPack = [&](size_t i) {
+        ensurePacks();
+        const std::string first = i < packs.size() ? mvr::firstStage(packs[i]) : std::string();
+        if (first.empty()) return false;
+        packIndex = i;
+        run = Run::Pack;
+        fromHub = false;
+        viewer.setTimePercent(100);
+        transition(Fx::CircleClose, 30, [&, first] { viewer.newGame(); openRunStage(first, false); });
+        return true;
+    };
+    auto openPackPicker = [&] {
+        ensurePacks();
+        packScreen.open(packs, static_cast<int>(packIndex));
+        screen = Screen::StagePack;
+    };
+    auto openChallenge = [&] {
+        challengeScreen.open(&records);
+        screen = Screen::Challenge;
+    };
+    auto openPlanet = [&] {
+        mvr::LevelInfo li = mvr::levelInfoFor(challenge.current(), mvr::LevelSource::Game, "");
+        mvr::loadMeta(li);
+        planetScreen.open(challenge, li.title.empty() ? li.name : li.title, li.creator);
+        screen = Screen::Planet;
+    };
+    // ChallengeSummary: the run's score (stages cleared) goes to the local leaderboard.
+    auto finishChallenge = [&](const std::string& head) {
+        const int cleared = challenge.clearedCount();
+        const bool best = records.submit(challenge.difficulty(), challenge.lifeMode(), cleared, mvr::formatDate(std::time(nullptr)));
+        if (best && !records.save()) SDL_Log("Could not save the challenge records");
+        summary.open(head, {std::string(mvr::challengeDifficultyName(challenge.difficulty())) + "  " +
+                                mvr::challengeLifeModeName(challenge.lifeMode()),
+                            "Cleared " + std::to_string(cleared) + (best ? "  New best!" : ""),
+                            "Score " + std::to_string(viewer.score())});
+        challenge.end();
+        screen = Screen::Summary;
+    };
+    // Back from a run to its picker, the attract stage behind it.
+    auto runToPicker = [&] {
+        const Run was = run;
+        endRun();
+        openAttract();
+        fx.start(Fx::FadeIn, 40);
+        if (was == Run::Challenge) openChallenge();
+        else openPackPicker();
+    };
+
     auto toTitle = [&](bool pressStart) {
         openAttract();
         if (pressStart) title->reset();
@@ -496,6 +587,24 @@ int main(int argc, char** argv) {
                     window.toUi(h);
                     if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
                 }
+                if ((screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Summary) &&
+                    (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
+                    if (e.type == SDL_MOUSEWHEEL) {
+                        if (screen == Screen::StagePack) packScreen.wheel(e.wheel.y);
+                        continue;
+                    }
+                    SDL_Event h = e;  // run screens: hover focuses, left click activates
+                    window.toUi(h);
+                    const bool motion = e.type == SDL_MOUSEMOTION;
+                    const int mx = (motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
+                    const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
+                    const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
+                    if (screen == Screen::StagePack) packScreen.pointer(mx, my, click);
+                    else if (screen == Screen::Challenge) challengeScreen.pointer(mx, my, click);
+                    else if (screen == Screen::Planet) planetScreen.pointer(mx, my, click);
+                    else if (click) summary.click();
+                    continue;
+                }
                 if (screen == Screen::Title && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
                     SDL_Event h = e;  // title picture menu: hover focuses, left click activates
                     window.toUi(h);
@@ -554,23 +663,84 @@ int main(int argc, char** argv) {
             fx.tick();
             if (fx.blocksInput()) return;
             const bool overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
-                                   screen == Screen::Credits ||
+                                   screen == Screen::Credits || screen == Screen::StagePack || screen == Screen::Challenge ||
+                                   screen == Screen::Planet || (screen == Screen::Summary && !viewer.playing()) ||
                                    ((screen == Screen::Options || screen == Screen::Controls) && optionsReturn == Screen::Title);
             if (overTitle) tickAttract();
             switch (screen) {
                 case Screen::Title:
                     switch (title->update(in)) {
-                        case mvr::TitleScreen::Action::NewGame: fromHub = false; startFromTitle(0); break;
+                        case mvr::TitleScreen::Action::NewGame:  // ROADMAP: NEW GAME plays the default stage pack
+                            endRun();
+                            fromHub = false;
+                            ensurePacks();
+                            if (!startPack(mvr::defaultStagePack(packs))) startFromTitle(0);
+                            break;
+                        case mvr::TitleScreen::Action::StagePack: endRun(); openPackPicker(); break;
+                        case mvr::TitleScreen::Action::Challenge: endRun(); openChallenge(); break;
                         case mvr::TitleScreen::Action::StageSelect:  // the "LEVELS" row
+                            endRun();
                             levelsHub->open();
                             screen = Screen::Levels;
                             break;
                         case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
                         case mvr::TitleScreen::Action::Credits: credits.open(); screen = Screen::Credits; break;
-                        case mvr::TitleScreen::Action::Editor: fromHub = false; editor->open(); screen = Screen::Editor; break;
+                        case mvr::TitleScreen::Action::Editor: endRun(); fromHub = false; editor->open(); screen = Screen::Editor; break;
                         case mvr::TitleScreen::Action::Quit: quit = true; break;
                         default: break;
                     }
+                    break;
+                case Screen::StagePack:
+                    switch (packScreen.update(in)) {
+                        case mvr::StagePackScreen::Action::Back: title->showMenu(); screen = Screen::Title; break;
+                        case mvr::StagePackScreen::Action::Play: startPack(static_cast<size_t>(packScreen.selected())); break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Challenge:
+                    switch (challengeScreen.update(in)) {
+                        case mvr::ChallengeScreen::Action::Back: title->showMenu(); screen = Screen::Title; break;
+                        case mvr::ChallengeScreen::Action::Start: {
+                            // Planets: the single stages of every data folder (files straight in Map/) and MY LEVELS
+                            // (ours: the original drew rated Stage World uploads).
+                            std::vector<std::string> pool;
+                            for (const mvr::LevelInfo& lv : mvr::scanGameLevels(dataDirs))
+                                if (lv.group.size() >= 13 && lv.group.compare(lv.group.size() - 13, 13, "Single stages") == 0) pool.push_back(lv.path);
+                            for (const mvr::LevelInfo& lv : mvr::scanMyLevels(saveDir)) pool.push_back(lv.path);
+                            if (pool.empty()) break;
+                            challenge.start(std::move(pool), challengeScreen.difficulty(), challengeScreen.lifeMode(), SDL_GetTicks() ^ static_cast<uint32_t>(std::time(nullptr)));
+                            const mvr::ChallengeRules rules = challenge.rules();
+                            run = Run::Challenge;
+                            fromHub = false;
+                            viewer.newGame();
+                            viewer.setRunStats(rules.startLives, 0, 0);
+                            viewer.setTimePercent(rules.timePercent);
+                            openPlanet();
+                            break;
+                        }
+                        default: break;
+                    }
+                    break;
+                case Screen::Planet:
+                    switch (planetScreen.update(in)) {
+                        case mvr::ChallengePlanetScreen::Action::Go: {
+                            const std::string path = challenge.current();
+                            const bool keep = challenge.rules().keepPower;
+                            transition(Fx::CircleClose, 30, [&, path, keep] { openRunStage(path, keep); });
+                            break;
+                        }
+                        case mvr::ChallengePlanetScreen::Action::Skip:
+                            if (challenge.skip()) {
+                                if (challenge.finished()) finishChallenge("To be continued...");
+                                else openPlanet();
+                            }
+                            break;
+                        case mvr::ChallengePlanetScreen::Action::Quit: endRun(); challenge.end(); openChallenge(); break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Summary:
+                    if (summary.update(in) == mvr::RunSummaryScreen::Action::Done) runToPicker();
                     break;
                 case Screen::Levels:
                     switch (levelsHub->update(in)) {
@@ -660,6 +830,29 @@ int main(int argc, char** argv) {
                             result.open(mvr::ResultBanner::Kind::GameOver);
                             screen = Screen::Result;
                             break;
+                        case mvr::LevelViewer::Event::Cleared:
+                            if (run == Run::Pack && packIndex < packs.size()) {
+                                const std::string next = mvr::nextStage(packs[packIndex], runStage, viewer.clearedNext());
+                                if (next.empty()) {
+                                    transition(Fx::FadeOut, 30, [&] {
+                                        const mvr::StagePackInfo& p = packs[packIndex];
+                                        summary.open("STAGE PACK CLEAR!", {p.name, "Score " + std::to_string(viewer.score()),
+                                                                           "Coins " + std::to_string(viewer.coins()) + "   Lives " + std::to_string(viewer.lives())});
+                                        screen = Screen::Summary;
+                                    });
+                                } else {
+                                    transition(Fx::FadeOut, 20, [&, next] { openRunStage(next, true); });
+                                }
+                            } else if (run == Run::Challenge) {
+                                challenge.cleared();
+                                mvr::playSE("ClapLong");  // GameStateChallengeMode (name confirmed; when it plays: inferred)
+                                transition(Fx::FadeOut, 30, [&] {
+                                    if (challenge.finished()) { finishChallenge("To be continued..."); return; }
+                                    openAttract();
+                                    openPlanet();
+                                });
+                            }
+                            break;
                         default: break;
                     }
                     break;
@@ -670,6 +863,12 @@ int main(int argc, char** argv) {
                         } else if (result.kind() == mvr::ResultBanner::Kind::TimeUp) {
                             viewer.continueAfterDeath();  // GameStateTimeUp -> StageIntro
                             showIntro();
+                        } else if (run == Run::Pack) {
+                            viewer.newGame();  // a pack's game over goes back to the pack list (inferred)
+                            runToPicker();
+                        } else if (run == Run::Challenge) {
+                            openAttract();
+                            finishChallenge("Challenge over");  // GameStateChallengeSummary
                         } else {
                             viewer.newGame();  // GameStateGameOver -> Title
                             toTitle(true);
@@ -707,6 +906,7 @@ int main(int argc, char** argv) {
                             transition(Fx::FadeOut, 30, [&] {  // ours
                                 toTitle(false);
                                 if (fromHub) { levelsHub->resume(); screen = Screen::Levels; }  // a LEVELS stage goes back there
+                                else if (run != Run::None) runToPicker();  // a run goes back to its list (progress lost)
                             });
                             break;
                         default: break;
@@ -733,6 +933,10 @@ int main(int argc, char** argv) {
                 case Screen::Pause: menu = &pause; break;
                 case Screen::Confirm: menu = &confirm; break;
                 case Screen::Result: menu = &result; break;
+                case Screen::StagePack: menu = &packScreen; break;
+                case Screen::Challenge: menu = &challengeScreen; break;
+                case Screen::Planet: menu = &planetScreen; break;
+                case Screen::Summary: menu = &summary; break;
                 default: break;
             }
             if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
@@ -741,7 +945,9 @@ int main(int argc, char** argv) {
             // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
             const bool inOptions = screen == Screen::Options || screen == Screen::Controls;
             if (screen == Screen::Title || (inOptions && optionsReturn == Screen::Title)) audio.playBGM(mvr::TitleScreen::kBgm);
-            else if (screen == Screen::StageSelect || screen == Screen::Levels) audio.playBGM(mvr::LevelsHub::kBgm);
+            else if (screen == Screen::StageSelect || screen == Screen::Levels || screen == Screen::StagePack) audio.playBGM(mvr::LevelsHub::kBgm);
+            else if (screen == Screen::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
+            else if (screen == Screen::Planet) audio.playBGM(mvr::challengeBgm(challenge.difficulty()));  // confirmed names
             else if (screen == Screen::Credits) audio.playBGM("CreditsMenu");
             else if (screen == Screen::Intro) audio.stopBGM();
             else if (screen == Screen::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
@@ -765,7 +971,8 @@ int main(int argc, char** argv) {
                 default: viewer.render(alpha); break;
             }
             if (screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
-                screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls)
+                screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls ||
+                screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet)
                 attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
             window.endWorld();
 
@@ -816,6 +1023,10 @@ int main(int argc, char** argv) {
                     menuArea([&] { pause.draw(r, skin); confirm.draw(r, skin); });
                     break;
                 case Screen::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
+                case Screen::StagePack: skin.dim(r, uw, uh); menuArea([&] { packScreen.draw(r, skin); }); break;
+                case Screen::Challenge: skin.dim(r, uw, uh); menuArea([&] { challengeScreen.draw(r, skin); }); break;
+                case Screen::Planet: skin.dim(r, uw, uh); menuArea([&] { planetScreen.draw(r, skin); }); break;
+                case Screen::Summary: menuArea([&] { summary.draw(r, skin); }); break;
             }
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
             window.endUi();

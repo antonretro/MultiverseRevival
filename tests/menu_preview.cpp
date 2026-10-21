@@ -6,9 +6,11 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <vector>
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/PlayModeScreens.h"
 #include "game/ui/Hud.h"
 
 using namespace mvr;
@@ -63,6 +65,7 @@ int main(int argc, char** argv) {
         shot("title_press", [&] { backdrop(); title.draw(r, skin); });
         title.update(any);
         title.update(down);
+        for (int i = 0; i < 200; ++i) title.update(UiInput{});  // let the logo land and the cards slide in
         shot("title", [&] { backdrop(); title.draw(r, skin); });
 
         StageSelectScreen stages;
@@ -70,6 +73,29 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 60; ++i) levels.push_back(std::to_string(i + 1) + ". SMB/" + std::to_string(i / 4 + 1) + "-" + std::to_string(i % 4 + 1));
         stages.open(levels, 6);
         shot("stageselect", [&] { backdrop(); skin.dim(r, W, H); stages.draw(r, skin); });
+        {
+            std::vector<StagePackInfo> packs(4);
+            const char* names[] = {"Classic SuperMarioBros. StagePack", "Beginner Brothers", "SMB4 - Demo 1", "My pack"};
+            for (int i = 0; i < 4; ++i) { packs[i].name = names[i]; packs[i].group = "Demo 2.1"; packs[i].stages.resize(8 + i); }
+            packs[1].creator = "Pixelcraftian";
+            StagePackScreen ps;
+            ps.open(packs, 1);
+            shot("stagepack", [&] { backdrop(); skin.dim(r, W, H); ps.draw(r, skin); });
+            ChallengeRecords rec;
+            rec.submit(ChallengeDifficulty::Normal, ChallengeLifeMode::Lives, 4, "2026-10-21");
+            ChallengeScreen cs;
+            cs.open(&rec);
+            shot("challenge", [&] { backdrop(); skin.dim(r, W, H); cs.draw(r, skin); });
+            ChallengeRun run;
+            run.start({"a", "b", "c"}, ChallengeDifficulty::Normal, ChallengeLifeMode::Lives, 1);
+            ChallengePlanetScreen pl;
+            pl.open(run, "Desert Temples", "someone");
+            shot("planet", [&] { backdrop(); skin.dim(r, W, H); pl.draw(r, skin); });
+            RunSummaryScreen sum;
+            sum.open("STAGE PACK CLEAR!", {"Beginner Brothers", "Score 12345", "Coins 42   Lives 3"});
+            for (int i = 0; i < 40; ++i) sum.update({});
+            shot("packclear", [&] { backdrop(); sum.draw(r, skin); });
+        }
 
         PauseMenu pause;
         pause.open();

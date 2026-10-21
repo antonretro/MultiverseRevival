@@ -300,6 +300,7 @@ void LevelViewer::respawn() {
     spawnEnemies();
     dyingTicks_ = 0;
     deathReported_ = false;
+    clearedReported_ = false;
     event_ = Event::None;
     if (!keepPower_) {
         player_.setBig(false);
@@ -310,6 +311,7 @@ void LevelViewer::respawn() {
     keepPower_ = false;
     goal_ = Goal::None;
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
+    if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
     goalTicks_ = 0;
     flagDrop_ = 0;
@@ -650,6 +652,14 @@ void LevelViewer::newGame() {
     lives_ = 3;
     coins_ = 0;
     score_ = 0;
+}
+
+void LevelViewer::openNextStage(size_t index) {
+    keepPower_ = true;
+    const bool big = player_.big(), fire = fire_;
+    openLevel(index);
+    player_.setBig(big);
+    fire_ = fire;
 }
 
 void LevelViewer::giveUpLife() {
@@ -1553,7 +1563,9 @@ void LevelViewer::tick() {
                 animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
             } else if (goalTicks_ > 60) {
                 const std::string next = level_.raw.value("NextStageName", std::string());
-                if (!next.empty()) goToStage(next, -1);
+                if (stopAtGoal_ && !isOwnStage(next)) {  // a run: the caller opens the next stage (Event::Cleared)
+                    if (!clearedReported_) { clearedReported_ = true; clearedNext_ = next; event_ = Event::Cleared; }
+                } else if (!next.empty()) goToStage(next, -1);
                 else { goal_ = Goal::None; respawn(); }
             }
             followCamera();
