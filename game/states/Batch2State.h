@@ -1,0 +1,60 @@
+#pragma once
+#include <string>
+#include <vector>
+#include "game/objects/BillBlaster.h"
+#include "game/objects/BossBridge.h"
+#include "game/objects/Bowser.h"
+#include "game/objects/ChainChomp.h"
+#include "game/objects/GoalPost.h"
+#include "game/objects/MapObjectTiles.h"
+#include "game/objects/PixelArt.h"
+#include "game/objects/Princess.h"
+#include "game/objects/Spring.h"
+
+struct SDL_Texture;
+
+namespace mvr {
+
+// The objects of "batch 2" (the next most-used ones): Boss Bridge 6005, Axe 6006, Bowser 3008 (+ his flames), Bill Blaster
+// 1018 (+ Bullet Bills it fires), Chain Chomp 3021, Princess 6007, Goal Post 6029, Spring 6017, Trampoline 6008, Wall
+// 1020, Water 1023, Pixel Art 6040. Their rules live in game/objects/*; game/states/LevelViewerBatch2.cpp places, runs and
+// draws them.
+struct Batch2State {
+    Batch2State() = default;
+    Batch2State(const Batch2State&) = delete;
+    Batch2State& operator=(const Batch2State&) = delete;
+
+    std::vector<BossBridge> bridges;
+    std::vector<BossBridgeAxe> axes;
+    std::vector<Bowser> bowsers;
+    std::vector<BowserFire> flames;
+    std::vector<BillBlaster> blasters;
+    std::vector<ChainChomp> chomps;
+    std::vector<Spring> springs;
+    std::vector<GoalPost> goalPosts;
+    std::vector<Princess> princesses;
+    std::vector<PixelArt> arts;
+    std::vector<PixelArtImage> images;
+    std::vector<SDL_Texture*> artTextures;  // one per image, made when first drawn
+    std::vector<WaterRect> water;
+
+    // The stage-ending sequences (GameStateCutBridge, GameStateHitGoalPost, GameStateRescuePrincess).
+    enum class Seq { None, Cut, PostHit, Rescue } seq = Seq::None;
+    int seqTicks = 0;
+    int cutBridge = -1;       // index of the bridge being cut, -1 = none to cut
+    bool emptyAnnounced = false;
+    int emptyAt = 0;
+    bool walk = false;        // Mario walks on after the castle jingle starts
+    bool keepJingle = false;  // the sequence's own jingle plays; the stage-clear jingle must not replace it
+    std::string thanks;       // the Princess's ThankWord
+
+    // Back to nothing placed (the textures are the caller's to destroy first).
+    void reset() {
+        bridges.clear(); axes.clear(); bowsers.clear(); flames.clear(); blasters.clear(); chomps.clear(); springs.clear();
+        goalPosts.clear(); princesses.clear(); arts.clear(); images.clear(); artTextures.clear(); water.clear();
+        seq = Seq::None; seqTicks = 0; cutBridge = -1; emptyAnnounced = false; emptyAt = 0; walk = false; keepJingle = false;
+        thanks.clear();
+    }
+};
+
+}  // namespace mvr

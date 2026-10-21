@@ -95,9 +95,13 @@ add_library(mvr_game STATIC
     game/levels/LevelThumbnails.cpp
     game/levels/StageService.cpp
     game/objects/BallNChain.cpp
+    game/objects/BillBlaster.cpp
+    game/objects/BossBridge.cpp
+    game/objects/Bowser.cpp
     game/objects/BgmArea.cpp
     game/objects/Boomerang.cpp
     game/objects/Bumper.cpp
+    game/objects/ChainChomp.cpp
     game/objects/DryBone.cpp
     game/objects/Enemy.cpp
     game/objects/FireBar.cpp
@@ -107,9 +111,11 @@ add_library(mvr_game STATIC
     game/objects/IceBrothers.cpp
     game/objects/Item.cpp
     game/objects/ObjectSprites.cpp
+    game/objects/PixelArt.cpp
     game/objects/Podoboo.cpp
     game/objects/RotoDisc.cpp
     game/objects/Snow.cpp
+    game/objects/Spring.cpp
     game/objects/SpeechPoint.cpp
     game/objects/Thwomp.cpp
     game/physics/TileCollision.cpp
@@ -118,6 +124,7 @@ add_library(mvr_game STATIC
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
+    game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
@@ -267,6 +274,19 @@ add_executable(mvr_batch1_snapshot tests/batch1_snapshot.cpp)
 target_link_libraries(mvr_batch1_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch1_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Batch 2 objects (Boss Bridge + Axe, Bowser, Bill Blaster, Chain Chomp, Princess, Goal Post, Spring, Trampoline, Wall,
+# Water, Pixel Art): build/mvr_batch2_tests [game data folder ...] (the folders add the in-game checks)
+add_executable(mvr_batch2_tests tests/batch2_objects_test.cpp)
+target_link_libraries(mvr_batch2_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_batch2_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Batch 2 objects in real levels: build/mvr_batch2_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_batch2_snapshot tests/batch2_snapshot.cpp)
+target_link_libraries(mvr_batch2_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_batch2_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # LEVELS hub: level lists, rename / duplicate / delete, edit a copy, the offline stage service, hub navigation:
 # build/mvr_levels_tests [game data folder ...]

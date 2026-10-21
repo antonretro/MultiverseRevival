@@ -1,0 +1,513 @@
+// LevelViewer: "batch 2" objects: Boss Bridge (6005) + Axe (6006) + Bowser (3008), Bill Blaster (1018), Chain Chomp
+// (3021), Princess (6007), Goal Post (6029), Spring (6017), Trampoline (6008), Wall (1020), Water (1023), Pixel Art (6040).
+// Behaviour and its evidence labels live in game/objects/{BossBridge,Bowser,BillBlaster,ChainChomp,GoalPost,Princess,
+// Spring,PixelArt,MapObjectTiles}.h; this file places the objects from the level data, runs their contact rules against
+// Mario, runs the three stage-ending sequences and draws them.
+#include "game/states/LevelViewer.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include "engine/audio/Audio.h"
+#include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
+
+namespace mvr {
+
+static constexpr int T = Level::kTileSize;
+
+static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float t2, float r2, float b2) {
+    return l1 <= r2 && l2 <= r1 && t1 <= b2 && t2 <= b1;
+}
+
+bool LevelViewer::isBatch2Object(const std::string& group, int type) {
+    if (group == "Enemy") return type == 3008 || type == 3021;
+    if (group == "EventObject") return type == 6005 || type == 6006 || type == 6007 || type == 6008 || type == 6017 || type == 6029 || type == 6040;
+    if (group == "MapObject") return type == 1018 || type == 1020 || type == 1023;
+    return false;
+}
+
+// Cells of the tile-shaped map objects (Bill Blaster stack, Wall, Water); buildStructures draws and solidifies them.
+std::vector<MapCell> LevelViewer::batch2Cells(const nlohmann::json& o) const {
+    const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
+    auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
+    std::vector<MapCell> cells;
+    if (type == 1020) cells = wallCells(x, y, o.value("Width", 1));
+    else if (type == 1023) waterCells(x, y, tileAt, cells);
+    else if (type == 1018) cells = blasterCells(x, y, blasterLength(x, y, o.value("Height", 2), tileAt));
+    return cells;
+}
+
+void LevelViewer::setStructureSolid(int tx, int ty, bool solid) {
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
+    const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
+    if (i < structureSolid_.size()) structureSolid_[i] = solid ? 1 : 0;
+}
+
+bool LevelViewer::inBatch2Water(float x, float y) const {
+    for (const WaterRect& w : b2_.water)
+        if (w.contains(x, y)) return true;
+    return false;
+}
+
+void LevelViewer::spawnBatch2() {
+    for (SDL_Texture* t : b2_.artTextures)
+        if (t) SDL_DestroyTexture(t);
+    b2_.reset();
+    Batch2State& b = b2_;
+    auto num = [](const nlohmann::json& o, const char* key, double def) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_number() ? it->get<double>() : def;
+    };
+    auto flag = [](const nlohmann::json& o, const char* key, bool def) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_boolean() ? it->get<bool>() : def;
+    };
+    auto str = [](const nlohmann::json& o, const char* key) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_string() ? it->get<std::string>() : std::string();
+    };
+    const float bottom = static_cast<float>(level_.heightTiles * T);
+    const bool classic = player_.classicPack();
+    auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
+
+    if (auto it = level_.raw.find("Enemy"); it != level_.raw.end() && it->is_array()) {
+        unsigned seed = 3008;
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(num(o, "X", 0)), y = static_cast<float>(num(o, "Y", 0));
+            if (type == 3008) {
+                b.bowsers.emplace_back(x, y, flag(o, "CanFire", false), flag(o, "CanThrowHammer", false), flag(o, "PowerUp", false),
+                                       static_cast<int>(num(o, "RealType", 8)), classic, seed++);
+                b.bowsers.back().setLevelBottom(bottom);
+            } else if (type == 3021) {
+                b.chomps.emplace_back(x, y, flag(o, "ChainedToStake", true), flag(o, "PowerUp", false), 3021 + seed++);
+                b.chomps.back().setLevelBottom(bottom);
+            }
+        }
+    }
+    if (auto it = level_.raw.find("EventObject"); it != level_.raw.end() && it->is_array()) {
+        unsigned seed = 6005;
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(num(o, "X", 0)), y = static_cast<float>(num(o, "Y", 0));
+            switch (type) {
+                case 6005: {
+                    b.bridges.emplace_back(x, y, static_cast<int>(num(o, "Length", 5)), flag(o, "Chain", true), seed++);
+                    const BossBridge& br = b.bridges.back();
+                    for (int i = 0; i < br.length(); ++i) setStructureSolid(br.tileX() + i, br.tileY(), true);
+                    break;
+                }
+                case 6006: b.axes.push_back({x, y}); break;
+                case 6007: {
+                    Princess p{x, y};
+                    p.isReal = flag(o, "IsReal", true);
+                    p.thankWord = str(o, "ThankWord");
+                    b.princesses.push_back(p);
+                    break;
+                }
+                case 6008:
+                case 6017: {
+                    b.springs.emplace_back(type == 6008 ? Spring::Kind::Trampoline : Spring::Kind::Spring, x, y, flag(o, "IsHorizontal", false));
+                    // Solid at rest and while it recovers (a tile column; the squash lets Mario sink).
+                    const Spring& s = b.springs.back();
+                    const int tx = static_cast<int>(std::floor(s.x() / T)), ty = static_cast<int>(std::floor((s.y() - 1) / T));
+                    for (int k = 0; k < (type == 6008 ? 2 : 1); ++k) setStructureSolid(tx, ty - k, true);
+                    break;
+                }
+                case 6029: b.goalPosts.emplace_back(x, y); break;
+                case 6040:
+                    b.arts.emplace_back(x, y, str(o, "PixelArtID"), flag(o, "IsFront", true), static_cast<int>(num(o, "Opacity", 100)),
+                                        static_cast<int>(num(o, "Scale", 2)), flag(o, "FlipH", false), flag(o, "FlipV", false),
+                                        static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)));
+                    break;
+                default: break;
+            }
+        }
+    }
+    if (!b.arts.empty())
+        if (auto it = level_.raw.find("Texture"); it != level_.raw.end()) b.images = loadPixelArtImages(*it);
+    b.artTextures.assign(b.images.size(), nullptr);
+
+    if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {
+        unsigned seed = 1018;
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
+            if (type == 1018) {
+                const int len = blasterLength(x, y, o.value("Height", 2), tileAt);
+                b.blasters.emplace_back(x * T + T / 2.0f, static_cast<float>((y + len) * T), len, o.value("FireType", 13), o.value("Interval", 10),
+                                        o.value("Chance", 100), o.value("MaxCount", 5), seed++);
+            } else if (type == 1023) {
+                std::vector<MapCell> unused;
+                b.water.push_back(waterCells(x, y, tileAt, unused));
+            }
+        }
+    }
+}
+
+// The nearest bridge to the axe that is not being cut (GameStateCutBridge::vf3), or -1.
+static int nearestBridge(const std::vector<BossBridge>& bridges, const BossBridgeAxe& axe) {
+    int best = -1;
+    float bestD = 1e30f;
+    for (size_t i = 0; i < bridges.size(); ++i) {
+        if (bridges[i].cutting()) continue;
+        const float cx = (bridges[i].left() + bridges[i].right()) * 0.5f, cy = bridges[i].y();
+        const float d = (cx - axe.x) * (cx - axe.x) + (cy - axe.y) * (cy - axe.y);
+        if (d < bestD) { bestD = d; best = static_cast<int>(i); }
+    }
+    return best;
+}
+
+void LevelViewer::updateBatch2() {
+    Batch2State& b = b2_;
+    auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+    const float px = player_.x(), py = player_.y(), ph = player_.height();
+    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const bool alive = dyingTicks_ == 0;
+    const float stageH = static_cast<float>(level_.heightTiles * T);
+    const float levelW = static_cast<float>(level_.widthTiles * T);
+    auto hazard = [&] {
+        hurtPlayer();
+        return dyingTicks_ > 0;
+    };
+    auto fireballHit = [&](float ex, float ey, float halfW, float h) -> bool {
+        for (Fireball& f : fireballs_)
+            if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
+        return false;
+    };
+    const bool started = b.seq != Batch2State::Seq::None;
+
+    // Pixel art: behaviours only.
+    for (PixelArt& a : b.arts) {
+        int w = 16, h = 16;
+        for (const PixelArtImage& im : b.images)
+            if (im.id == a.id()) { w = im.width; h = im.height; break; }
+        a.tick(px, py - ph * 0.5f, w, h);
+    }
+    if (started) return;
+
+    // Axe -> cut the nearest bridge (GameStateCutBridge).
+    for (BossBridgeAxe& axe : b.axes) {
+        if (axe.used || !alive || !axe.touches(ml, mt, mr, mb)) continue;
+        axe.used = true;
+        b.seq = Batch2State::Seq::Cut;
+        b.seqTicks = 0;
+        b.cutBridge = nearestBridge(b.bridges, axe);
+        b.emptyAnnounced = b.cutBridge < 0;
+        b.emptyAt = 0;
+        b.walk = false;
+        if (b.cutBridge >= 0) {
+            BossBridge& br = b.bridges[static_cast<size_t>(b.cutBridge)];
+            br.startCut();
+            for (Bowser& w : b.bowsers)  // whoever stands on the bridge is held until it is gone
+                if (!w.dying() && w.x() >= br.left() - 32 && w.x() <= br.right() + 32) w.hold();
+        }
+        return;
+    }
+    // Goal post bar -> HitGoalPost.
+    for (GoalPost& g : b.goalPosts) {
+        g.tick();
+        if (!alive || !g.touch(ml, mt, mr, mb)) continue;
+        score_ += g.score();
+        b.seq = Batch2State::Seq::PostHit;
+        b.seqTicks = 0;
+        b.keepJingle = true;
+        Audio::get().playBGM("HitGoalPost", false);  // GameStateHitGoalPost::vf3 (confirmed name)
+        return;
+    }
+    // Princess -> rescue.
+    for (Princess& p : b.princesses) {
+        if (p.rescued || !alive || !p.touches(ml, mt, mr, mb)) continue;
+        p.rescued = true;
+        b.seq = Batch2State::Seq::Rescue;
+        b.seqTicks = 0;
+        b.thanks = p.thankWord;
+        return;
+    }
+
+    // Bill Blasters.
+    const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
+    for (BillBlaster& bb : b.blasters) {
+        const bool inRange = bb.x() >= camL - 128 && bb.x() <= camR + 128;
+        const int dir = px < bb.x() ? -1 : 1;
+        const int aheadTx = static_cast<int>(std::floor((bb.x() + dir * T) / T)), muzzleTy = static_cast<int>(std::floor(bb.muzzleY() / T));
+        const TileCollision ahead = collisionAt(aheadTx, muzzleTy);  // FUN_0048ed90 != 0: any solid class blocks
+        const bool blocked = ahead != TileCollision::None && ahead != TileCollision::Hidden;
+        int existing = 0;
+        for (const Enemy& e : enemies_)
+            if (e.type() == bb.id() && e.state() != Enemy::State::Gone) ++existing;
+        const BillBlaster::Shot s = bb.tick(inRange, blocked, existing, px);
+        if (!s.fired) continue;
+        Enemy::Kind kind = Enemy::Kind::Goomba;
+        static const int kKinds[][2] = {{3001, 0}, {3002, 1}, {3009, 1}, {3004, 2}, {3017, 3}, {3018, 4}, {3019, 6}};
+        bool known = false;
+        for (const auto& k : kKinds)
+            if (k[0] == s.id) { kind = static_cast<Enemy::Kind>(k[1]); known = true; }
+        if (!known) continue;  // items and the other enemies of the FireType table are not rebuilt yet
+        enemies_.emplace_back(kind, s.x, s.y);
+        enemies_.back().setType(s.id);
+        enemies_.back().setLevelBottom(stageH);
+        enemies_.back().launch(s.id == 3019 ? s.dir * BillBlaster::kBillSpeed : s.dir * 0.5f);
+        playSE("Cannon");  // BillBlaster::vf50 (confirmed name)
+    }
+    for (Enemy& e : enemies_)  // shots that left the stage
+        if (e.kind() == Enemy::Kind::BulletBill && (e.x() < -64 || e.x() > levelW + 64)) e.remove();
+
+    // Bowser.
+    for (Bowser& w : b.bowsers) {
+        if (w.gone()) continue;
+        const Bowser::Output out = w.tick(collide, stageGravity_, px);
+        if (out.fire) {
+            b.flames.emplace_back(w.fireX(), w.fireY(), w.facing(), w.nextFireTarget());
+            playSE("BowserFire");  // FUN_005693a0 (confirmed name)
+        }
+        if (out.hammer) b1_.hammers.emplace_back(w.handX(), w.handY(), w.facing());
+        if (w.dying() || !alive) continue;
+        if (fireballHit(w.x(), w.y(), w.halfWidth(), w.height())) {
+            if (w.hurt()) { score_ += 5000; playSE("Kicked"); }  // vf161: 5000 points, "Kicked"; "HitBlock" while he lives
+            else playSE("HitBlock");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, w.x() - w.halfWidth(), w.y() - w.height(), w.x() + w.halfWidth(), w.y()) || !w.harmful()) continue;
+        if (starTicks_ > 0) {
+            if (w.flash() == 0) {
+                if (w.hurt()) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
+            }
+        } else if (hazard()) return;
+    }
+    for (BowserFire& f : b.flames) {
+        f.tick();
+        if (!f.alive() || !alive) continue;
+        if (f.x() < camL - 96 || f.x() > camR + 96) { f.pop(); continue; }
+        if (boxesOverlap(ml, mt, mr, mb, f.x() - BowserFire::kHalfWidth, f.y() - BowserFire::kHeight, f.x() + BowserFire::kHalfWidth, f.y())) {
+            f.pop();
+            if (hazard()) return;
+        }
+    }
+    b.flames.erase(std::remove_if(b.flames.begin(), b.flames.end(), [](const BowserFire& f) { return !f.alive(); }), b.flames.end());
+    b.bowsers.erase(std::remove_if(b.bowsers.begin(), b.bowsers.end(), [](const Bowser& w) { return w.gone(); }), b.bowsers.end());
+
+    // Chain Chomps.
+    for (ChainChomp& c : b.chomps) {
+        if (c.gone() || c.x() < camL - 6 * T || c.x() > camR + 6 * T) continue;
+        c.tick(collide, stageGravity_, px, py - ph * 0.5f);
+        if (c.dying() || !alive) continue;
+        fireballHit(c.x(), c.y(), c.halfWidth(), c.height());  // fireballs just burst on it (vf181 lists no fire source)
+        if (!boxesOverlap(ml, mt, mr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y())) continue;
+        if (starTicks_ > 0) { c.knockAway(px); score_ += 200; playSE("Kicked"); }
+        else if (hazard()) return;
+    }
+    b.chomps.erase(std::remove_if(b.chomps.begin(), b.chomps.end(), [](const ChainChomp& c) { return c.gone(); }), b.chomps.end());
+
+    // Springs and trampolines.
+    for (Spring& s : b.springs) {
+        const int tx = static_cast<int>(std::floor(s.x() / T)), ty = static_cast<int>(std::floor((s.y() - 1) / T));
+        const int cellsN = s.kind() == Spring::Kind::Trampoline ? 2 : 1;
+        bool rider = false;
+        if (alive && !s.squashing()) {
+            const float top = s.y() - cellsN * 16.0f;
+            if (!s.horizontal()) {
+                rider = player_.onGround() && std::fabs(py - top) < 1.5f && std::fabs(px - s.x()) < Spring::kHalfWidth + Player::kHalfWidth - 1;
+            } else if (std::fabs(px - s.x()) < Spring::kHalfWidth + Player::kHalfWidth + 1 && py > s.y() - 16 && py - ph < s.y()) {
+                const int dir = px < s.x() ? -1 : 1;
+                rider = (dir < 0 && player_.vx() > 0.2f) || (dir > 0 && player_.vx() < -0.2f);
+                if (rider) s.setPushDir(dir);
+            }
+        }
+        const bool wasSquashing = s.squashing();
+        const bool launched = s.tick(rider);
+        if (!wasSquashing && s.squashing())
+            for (int k = 0; k < cellsN; ++k) setStructureSolid(tx, ty - k, false);  // lets him be pressed down
+        if (s.squashing() && alive && !s.horizontal()) player_.spawn(px, s.y() - s.height() + 2.0f);  // FUN_00596b80: rider = top + 2
+        if (launched) {
+            for (int k = 0; k < cellsN; ++k) setStructureSolid(tx, ty - k, true);
+            if (alive && !s.horizontal()) {
+                player_.spawn(px, py - Spring::kLift);
+                const float v = (input_.jump ? Spring::kLaunchHeld : Spring::kLaunch) * (player_.inWater() ? 0.3f : 1.0f);  // vf195: x0.3
+                player_.push(0, v);
+                playSE("HitGround");
+            } else if (alive) {
+                player_.push(s.pushDir() * -Spring::kLaunchHeld * 0.7f, -1.0f);  // ours: sideways shove at about the same speed
+                playSE("HitGround");
+            }
+        }
+    }
+}
+
+// The three stage-ending sequences. True while one runs (Mario's physics and the world are frozen but for what the
+// sequence animates).
+bool LevelViewer::runBatch2Sequence() {
+    Batch2State& b = b2_;
+    auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+    ++b.seqTicks;
+    PlayerInput in;
+    in.right = b.walk;
+    player_.tick(in, collide, stageGravity_);
+    if (b.walk) animClock_ += std::max(0.15f, std::fabs(player_.vx()) * 0.12f);
+    auto finish = [&] {
+        b.seq = Batch2State::Seq::None;
+        goal_ = Goal::Done;
+        goalTicks_ = 0;
+    };
+    switch (b.seq) {
+        case Batch2State::Seq::Cut: {
+            if (b.cutBridge >= 0) {
+                BossBridge& br = b.bridges[static_cast<size_t>(b.cutBridge)];
+                const int before = br.length();
+                const bool ev = br.tick(stageGravity_);
+                if (ev && br.age() == 1) playSE("BreakBridge");  // age 0: the chain snaps (vf103, confirmed name)
+                if (br.length() < before) setStructureSolid(br.tileX() + br.length(), br.tileY(), false);
+                if (br.empty() && !b.emptyAnnounced) {
+                    b.emptyAnnounced = true;
+                    b.emptyAt = b.seqTicks;
+                    playSE("BowserFall");  // GameStateCutBridge::vf4 (confirmed name)
+                    for (Bowser& w : b.bowsers) w.release();
+                }
+            }
+            const auto bowserCollide = collide;
+            for (Bowser& w : b.bowsers) w.tick(bowserCollide, stageGravity_, player_.x());
+            if (b.emptyAnnounced) {
+                const int dt = b.seqTicks - b.emptyAt;
+                if (dt == BossBridge::kJingleDelay) {
+                    Audio::get().playBGM("CastleComplete", false);  // GameStateCutBridge::vf4 (confirmed name)
+                    b.keepJingle = true;
+                    b.walk = true;
+                }
+                if (dt >= BossBridge::kJingleDelay + BossBridge::kEndDelay) finish();
+            }
+            break;
+        }
+        case Batch2State::Seq::PostHit:
+            if (b.seqTicks >= GoalPost::kEndTicks) finish();
+            break;
+        case Batch2State::Seq::Rescue:
+            if (b.seqTicks >= Princess::kRescueTicks) finish();
+            break;
+        default: finish(); break;
+    }
+    followCamera();
+    return true;
+}
+
+// --- drawing ---
+
+static SDL_Texture* artTexture(SDL_Renderer* r, Batch2State& b, size_t i) {
+    if (i >= b.artTextures.size()) return nullptr;
+    if (!b.artTextures[i]) {
+        PixelArtImage& im = b.images[i];
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormatFrom(im.rgba.data(), im.width, im.height, 32, im.width * 4, SDL_PIXELFORMAT_RGBA32);
+        if (!s) return nullptr;
+        b.artTextures[i] = SDL_CreateTextureFromSurface(r, s);
+        SDL_FreeSurface(s);
+        if (b.artTextures[i]) SDL_SetTextureBlendMode(b.artTextures[i], SDL_BLENDMODE_BLEND);
+    }
+    return b.artTextures[i];
+}
+
+void LevelViewer::drawPixelArt(int cx, int cy, bool front) {
+    Batch2State& b = b2_;
+    for (const PixelArt& a : b.arts) {
+        if (a.front() != front || !a.visible()) continue;
+        size_t idx = b.images.size();
+        for (size_t i = 0; i < b.images.size(); ++i)
+            if (b.images[i].id == a.id()) { idx = i; break; }
+        if (idx == b.images.size()) continue;  // no such picture (the editor would show a placeholder)
+        SDL_Texture* tex = artTexture(renderer_, b, idx);
+        if (!tex) continue;
+        const PixelArtImage& im = b.images[idx];
+        const int s = a.drawScale();
+        const WorldDst dst = worldDst(a.x(), a.y(), im.width * s, im.height * s, cx, cy);
+        if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(a.alpha()));
+        SDL_Rect src{0, 0, im.width, im.height};
+        drawTextureEx(renderer_, tex, &src, dst, a.angle(), (a.flipH() ? SDL_FLIP_HORIZONTAL : 0) | (a.flipV() ? SDL_FLIP_VERTICAL : 0));
+    }
+}
+
+void LevelViewer::drawBatch2Front(int cx, int cy) {
+    if (hideObjects_) return;
+    drawPixelArt(cx, cy, true);
+    // The princess's thanks.
+    if (b2_.seq == Batch2State::Seq::Rescue && !b2_.thanks.empty()) {
+        if (!speechFontTried_) {
+            speechFontTried_ = true;
+            try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+        }
+        if (speechFont_.loaded()) {
+            std::string text;
+            for (size_t i = 0; i < b2_.thanks.size(); ++i) {  // "\n" in the file is a literal backslash-n
+                if (b2_.thanks[i] == '\\' && i + 1 < b2_.thanks.size() && b2_.thanks[i + 1] == 'n') { text += '\n'; ++i; }
+                else text += b2_.thanks[i];
+            }
+            speechFont_.draw(renderer_, *textures_, text, screenLayout().worldW / 2, screenLayout().worldH / 3, 0xFFFFFFFF, BitmapFont::Align::Center, true);
+        }
+    }
+}
+
+void LevelViewer::drawBatch2(int cx, int cy) {
+    Batch2State& b = b2_;
+    auto blit = [&](const SpriteSheet* sh, SDL_Texture* tex, int fi, float x, float y, bool fx, bool fy) {
+        if (!sh || !tex || fi < 0 || fi >= static_cast<int>(sh->frames.size())) return;
+        const SpriteFrame& f = sh->frames[static_cast<size_t>(fi)];
+        const float ox = fx ? f.w - f.ox : f.ox;
+        SDL_Rect src{f.x, f.y, f.w, f.h};
+        const WorldDst dst = worldDst(x - ox, y - f.oy, f.w, f.h, cx, cy);
+        if (dst.ix + dst.iw < -32 || dst.ix > screenLayout().worldW + 32 || dst.iy > screenLayout().worldH + 32 || dst.iy + dst.ih < -32) return;
+        drawTextureEx(renderer_, tex, &src, dst, 0, (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0));
+    };
+    auto sprite = [&](const char* sheetName, int fi, float x, float y, bool fx = false, bool fy = false) {
+        const SpriteSheet* sh = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame(sheetName, fi, sh, tex)) blit(sh, tex, fi, x, y, fx, fy);
+    };
+
+    drawPixelArt(cx, cy, false);
+
+    // MapObject.sprite things.
+    for (const BossBridge& br : b.bridges) {
+        for (int i = 0; i < br.length(); ++i) sprite("MapObject", BossBridge::kTileFrame, br.x() + i * 16.0f, br.y());
+        if (br.chain()) sprite("MapObject", BossBridge::kChainFrame, br.chainX(), br.chainY());
+        for (const BossBridge::Piece& p : br.pieces()) sprite("MapObject", p.frame, p.x, p.y);
+    }
+    for (const BossBridgeAxe& a : b.axes)
+        if (!a.used) sprite("MapObject", a.frame(tick_), a.x, a.y);
+    for (const Princess& p : b.princesses) sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x()));
+    for (const Spring& s : b.springs) sprite("MapObject", s.frame(), s.x(), s.y());
+    for (const GoalPost& g : b.goalPosts) {
+        for (int i = 0; i < 9; ++i) {
+            sprite("MapObject", 77, g.x() - 16, g.y() - 16.0f * i);
+            sprite("MapObject", 79, g.x() + 16, g.y() - 16.0f * i);
+        }
+        sprite("MapObject", 76, g.x() - 16, g.y() - GoalPost::kHeight);
+        sprite("MapObject", 78, g.x() + 16, g.y() - GoalPost::kHeight);
+        sprite("MapObject", 80, g.x(), g.barY());
+    }
+
+    // Enemy.sprite things.
+    for (const ChainChomp& c : b.chomps) {
+        if (c.gone()) continue;
+        if (c.chained()) {
+            sprite("Enemy", 0x44, c.stakeX(), c.stakeY());  // the stake
+            for (int i = ChainChomp::kLinks - 1; i >= 0; --i) sprite("Enemy", 0x43, c.links()[i].x, c.links()[i].y + 4);
+        }
+        sprite("Enemy", c.frame(), c.x(), c.y(), c.flipX(), c.dying());
+    }
+    for (const Bowser& w : b.bowsers) {
+        if (w.gone()) continue;
+        if (w.flash() > 0 && (w.flash() & 2)) continue;  // blinks while hurt (placed by eye)
+        sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() > 0, w.flipY());
+    }
+
+    // Bullet.sprite things: flames, the hammer in Bowser's hand.
+    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+        SDL_Texture* btex = textures_->get(bullets->image);
+        for (const BowserFire& f : b.flames) blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() > 0, false);
+        for (const Bowser& w : b.bowsers)
+            if (!w.gone() && w.holdingHammer()) blit(bullets, btex, 6, w.handX(), w.handY(), false, false);
+    }
+}
+
+}  // namespace mvr

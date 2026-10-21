@@ -44,7 +44,8 @@ private:
 //   patrol     home x ± 8 (± 16 Winged) at ± 0.5; inside, every 180 ticks rand % 3 -> stop / left / right;
 //              outside, pushed back at 0.5                                                           (confirmed)
 //   facing     always toward Mario                                                                  (confirmed)
-//   air        gravity 0.5, max fall 4 (vfunction70(0.5, 4.0))                                     (confirmed args)
+//   air        gravity = 0.5 x stage gravity, max fall 4 (vfunction70(0.5, 4.0) is ApplyGravity(scale,
+//              max): vy += scale * stage gravity, like Player::applyGravity and HammerBro) (confirmed args)
 //   throw      idle: 1 in N per tick starts a throw; ball held for counter 1..15, released at 16,
 //              back to idle at 48. N = 120 in Demo 2.1 (field +0x168; 60 for Hammer Bro)            (loop confirmed;
 //                                                                                                     N = chance inferred)
@@ -59,7 +60,7 @@ public:
     IceBrothers(float feetX, float feetY, unsigned seed = 3054);
 
     // Returns true on the tick it lets go of a ball (spawn one at handX/handY toward facing()).
-    bool tick(const CollisionFn& c, float marioX);
+    bool tick(const CollisionFn& c, float marioX, float stageGravity = 0.33f);
     void knockAway(float fromX);
 
     float x() const { return x_; }

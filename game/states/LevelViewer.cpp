@@ -239,7 +239,7 @@ void LevelViewer::setupLevel() {
         if (layer == 2) surface = (level_.heightTiles - std::max(level_.raw.value("LiquidLayerHeight", 1), 1)) * T - 8.0f;
         else if (layer == 0 && underwaterTheme) surface = -1e9f;
         waterSurfaceY_ = surface;
-        player_.setWater([this](float, float y) { return y >= waterSurfaceY_; });
+        player_.setWater([this](float x, float y) { return y >= waterSurfaceY_ || inBatch2Water(x, y); });  // + 1023 Water pools
     }
 
     findSpawn();
@@ -753,6 +753,11 @@ void LevelViewer::buildStructures() {
             }
             for (int dx = 0; dx < len; ++dx) { add(x + dx, y, dx == 0 ? 11 : 12); add(x + dx, y + 1, dx == 0 ? 27 : 28); }
             warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
+        } else if (type == 1018 || type == 1020 || type == 1023) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
+            for (const MapCell& mc : batch2Cells(o)) {
+                pipeTiles_.push_back({mc.tx, mc.ty, mc.tile, 0});
+                if (mc.solid) solidify(mc.tx, mc.ty);
+            }
         }
     }
 }
@@ -885,6 +890,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
         if (isBatch1Object(o.group, o.type)) continue;  // batch 1 objects draw themselves (drawBatch1)
+        if (isBatch2Object(o.group, o.type)) continue;  // batch 2 objects draw themselves (drawBatch2, pipe tiles)
         // v7.8 objects draw themselves (drawV78Objects); their invisible areas (Snow, BGM Area, Speech Point) show only
         // in the editor.
         if (isV78Object(o.group, o.type) && (playing_ || o.group == "Enemy" || o.type == 6045 || o.type == 6034)) continue;
@@ -1551,6 +1557,7 @@ void LevelViewer::tick() {
             if (dyingTicks_ > 180 && !deathReported_) reportDeath();
             return;
         }
+        if (goal_ == Goal::None && b2_.seq != Batch2State::Seq::None && runBatch2Sequence()) return;  // castle / goal post / princess endings
         if (goal_ != Goal::None) {
             // Flagpole sequence: slide down, walk to the goal point, then the next stage. Status: inferred.
             ++goalTicks_;
@@ -1644,7 +1651,8 @@ void LevelViewer::updateMusic() {
     } else if (goal_ == Goal::Slide) {
         a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
     } else if (goal_ != Goal::None) {
-        a.playBGM("LevelComplete", false);  // GameStateFlagDown::vfunction4 (confirmed)
+        if (!b2_.keepJingle) a.playBGM("LevelComplete", false);  // GameStateFlagDown::vfunction4 (confirmed); the castle / goal post jingles stay
+
     } else if (hurryUp_) {
         if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(starTicks_ > 0 ? "Starman" : theme_.bgm); }  // "HurryUp" (confirmed name)
     } else if (starTicks_ > 0) {
@@ -1767,6 +1775,7 @@ void LevelViewer::render(double alpha) {
             for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
+    drawBatch2Front(cx, cy);
     drawSnow(cx, cy);
     if (!hideObjects_) drawSpeech(cx, cy);
 }

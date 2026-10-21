@@ -39,6 +39,9 @@ public:
     void knockAway(float fromX);
     // First activation: Bullet Bills fly toward Mario.
     void activate(float marioX = -1e9f);
+    // Fired from a Bill Blaster: awake at once and moving at vx (Bullet Bill 2.0 straight; others walk off at their pace).
+    void launch(float vx) { active_ = true; vx_ = vx; }
+    void remove() { state_ = State::Gone; }
 
     Kind kind() const { return kind_; }
     State state() const { return state_; }

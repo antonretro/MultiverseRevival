@@ -1,0 +1,67 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
+
+namespace mvr {
+
+// 6040 Pixel Art: a picture drawn by the level's author (the editor's "Manage PixelArt"), placed as a decoration. The
+// pictures live in the level file's "Texture" list: {ID, Width, Height, DataType "ZippedBase64", Data = base64(zlib(RGBA))}.
+// Original: PixelArt (EventFactory case 0x1798 = 6040) ctor @ 0x005468d0, properties vf2 @ 0x00546a80, size vf232
+// @ 0x005472a0, tick vf32 @ 0x005474a0, draw vf40 @ 0x00547660, editor draw vf42 @ 0x00547820. Status: confirmed unless marked.
+//   properties   PixelArtID, IsFront, Opacity (percent, default 100), Scale (default 2), FlipH, FlipV, Behavior (0), Angle (0)
+//                                                                                                                (confirmed names, defaults)
+//   pixels       RGBA, 4 bytes a pixel, rows top to bottom (the first pixel of "Hard1" is 1f1f1fff)               (confirmed from the files)
+//   size         the picture's size times Scale; Scale is clamped to 2 .. 16 when it is drawn (a stored 1 draws at 2)  (confirmed)
+//   position     (X, Y) is the picture's top-left corner in pixels                                                (inferred; checked against real levels)
+//   opacity      Opacity * 255 / 100 in the alpha channel                                                         (confirmed)
+//   layer        IsFront draws on layer 0x30 (above the enemies and Mario), otherwise 0xe (with the tiles)          (confirmed numbers; relative order inferred)
+//   behaviour    0 and 1: always shown; 2: it breaks into pieces when Mario comes within 32 px (here it just
+//                disappears); 3: blinks, 16 ticks on and 16 off by its age; anything else (4 in the shipped levels):
+//                plain                                                                                             (confirmed switch; effects inferred)
+struct PixelArtImage {
+    std::string id;
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba;
+};
+
+// The level's pictures by ID (empty or broken entries are skipped).
+std::vector<PixelArtImage> loadPixelArtImages(const nlohmann::json& textures);
+
+class PixelArt {
+public:
+    PixelArt(float x, float y, std::string id, bool front, int opacity, int scale, bool flipH, bool flipV, float angle, int behavior)
+        : x_(x), y_(y), id_(std::move(id)), front_(front), opacity_(opacity), scale_(scale), flipH_(flipH), flipV_(flipV), angle_(angle), behavior_(behavior) {}
+
+    // Mario's centre (for Behavior 2). imageW/H: the picture's size in pixels (scaled by drawScale()).
+    void tick(float marioX, float marioY, int imageW, int imageH);
+
+    const std::string& id() const { return id_; }
+    float x() const { return x_; }
+    float y() const { return y_; }
+    bool front() const { return front_; }
+    int opacity() const { return opacity_; }
+    int alpha() const { return opacity_ * 255 / 100; }
+    int drawScale() const { return scale_ < 2 ? 2 : scale_ > 16 ? 16 : scale_; }
+    bool flipH() const { return flipH_; }
+    bool flipV() const { return flipV_; }
+    float angle() const { return angle_; }
+    int behavior() const { return behavior_; }
+    bool visible() const { return !gone_ && !blinkOff_; }
+    bool gone() const { return gone_; }
+    static constexpr float kBreakDistance = 32.0f;  // DAT_00790e98
+
+private:
+    float x_, y_;
+    std::string id_;
+    bool front_;
+    int opacity_, scale_;
+    bool flipH_, flipV_;
+    float angle_;
+    int behavior_;
+    int age_ = 0;
+    bool gone_ = false, blinkOff_ = false;
+};
+
+}  // namespace mvr

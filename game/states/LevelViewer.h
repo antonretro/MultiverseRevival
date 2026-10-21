@@ -22,6 +22,7 @@
 #include "game/objects/IceBrothers.h"
 #include "game/objects/RotoDisc.h"
 #include "game/states/Batch1State.h"
+#include "game/states/Batch2State.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
 #include "game/player/HealthPoint.h"
@@ -419,6 +420,24 @@ private:
     void updateBatch1();  // after updateV78Objects; may hurt / kill Mario
     bool climbVine();     // true while Mario hangs on a vine (replaces his physics tick)
     void drawBatch1(int cx, int cy);
+
+    // Batch 2 objects (game/states/LevelViewerBatch2.cpp): Boss Bridge, Axe, Bowser, Bill Blaster, Chain Chomp, Princess,
+    // Goal Post, Spring, Trampoline, Wall, Water, Pixel Art.
+    Batch2State b2_;
+    static bool isBatch2Object(const std::string& group, int type);
+    std::vector<MapCell> batch2Cells(const nlohmann::json& o) const;  // Bill Blaster stack / Wall / Water cells
+    void setStructureSolid(int tx, int ty, bool solid);
+    bool inBatch2Water(float x, float y) const;
+    void spawnBatch2();
+    void updateBatch2();          // after updateBatch1; may hurt / kill Mario or start an ending sequence
+    bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
+    void drawBatch2(int cx, int cy);
+    void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
+    void drawPixelArt(int cx, int cy, bool front);
+public:
+    const Batch2State& batch2() const { return b2_; }
+    const std::vector<Enemy>& enemies() const { return enemies_; }
+    bool playerInWater() const { return player_.inWater(); }
 };
 
 }  // namespace mvr

@@ -41,6 +41,7 @@ void LevelViewer::spawnV78Objects() {
     rotoDiscs_.clear();
     grinders_.clear();
     spawnBatch1();
+    spawnBatch2();
     bumpers_.clear();
     snows_.clear();
     bgmAreas_.clear();
@@ -199,7 +200,7 @@ void LevelViewer::updateV78Objects() {
     // Ice Bros: woken near the screen (activation range inferred, like the walkers).
     for (IceBrothers& b : iceBros_) {
         if (b.gone() || b.x() < camX_ - 4 * T || b.x() > camX_ + screenLayout().worldW + 4 * T) continue;
-        if (b.tick(collide, px)) iceBalls_.emplace_back(b.handX(), b.handY(), b.facing());
+        if (b.tick(collide, px, stageGravity_)) iceBalls_.emplace_back(b.handX(), b.handY(), b.facing());
         if (!alive || b.knockedAway()) continue;
         // Fireballs knock it out.
         for (Fireball& f : fireballs_)
@@ -293,6 +294,7 @@ void LevelViewer::updateV78Objects() {
     skulls_.erase(std::remove_if(skulls_.begin(), skulls_.end(), [](const PoisonSkull& s) { return s.t >= 80; }), skulls_.end());
 
     updateBatch1();  // Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint (LevelViewerBatch1.cpp)
+    updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
 }
 
 // Pickups of the v7.8 items (ControllableObject::vfunction169). Heart / Heart Container scores and sounds: see
@@ -436,6 +438,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         if (sheetWithFrame("Effect", 0x88, fx, tex)) drawFrame(fx, tex, 0x88, s.x, s.y, cx, cy);
     }
     drawBatch1(cx, cy);
+    drawBatch2(cx, cy);
 }
 
 // The original's flake is a 32x32 white six-armed snowflake embedded in the exe (EffectSnow::vf8); it is not copied.

@@ -46,11 +46,11 @@ void IceBrothers::knockAway(float fromX) {
     throwCounter_ = 0;
 }
 
-bool IceBrothers::tick(const CollisionFn& c, float marioX) {
+bool IceBrothers::tick(const CollisionFn& c, float marioX, float stageGravity) {
     if (gone_) return false;
     ++timer_;
     if (knocked_) {
-        vy_ = std::min(vy_ + 0.5f, 4.0f);
+        vy_ = std::min(vy_ + 0.5f * stageGravity, 4.0f);
         x_ += vx_;
         y_ += vy_;
         if (y_ > levelBottom_ + 64) gone_ = true;
@@ -67,7 +67,7 @@ bool IceBrothers::tick(const CollisionFn& c, float marioX) {
         vx_ = pick == 0 ? 0.0f : pick == 1 ? -0.5f : 0.5f;
     }
     moveX(c);
-    vy_ = std::min(vy_ + 0.5f, 4.0f);
+    vy_ = std::min(vy_ + 0.5f * stageGravity, 4.0f);
     moveY(c);
     if (y_ > levelBottom_ + 64) gone_ = true;
 
