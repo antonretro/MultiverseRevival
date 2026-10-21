@@ -355,7 +355,7 @@ int main() {
         for (int i = 0; i < 400 && p.x() < 260; ++i) {
             p.tick(in, steep, 0.33f);
             if (!p.onGround()) airborne = true;
-            if (std::fabs(p.y() - prevY) > Player::kHalfWidth + 3.0f) airborne = true;  // the one step onto the flat top is up to half the body width
+            if (std::fabs(p.y() - prevY) > 3.01f) airborne = true;  // 45 deg at walking speed: never more than the speed
             prevY = p.y();
         }
         std::printf("steep slope up: x %.1f y %.1f\n", p.x(), p.y());
@@ -395,6 +395,50 @@ int main() {
             const float want = 304.0f + 16.0f - (fx - 160.0f) / 2.0f;  // tile row 19 top 304, rises 1 px per 2 px from x 160
             std::printf("gentle line x %.0f: y %.2f want %.2f\n", fx, q.y(), want);
             CHECK(q.onGround() && std::fabs(q.y() - want) < 0.6f, "Gentle slope is one straight line across both tiles");
+        }
+    }
+    // Smoothness on long ramps (ours): up and down a 4-tile 45 deg ramp and a 4-pair (8 tile) gentle ramp, flat ground at
+    // both ends. Every tick: on the ground, and y changes by no more than the x change times the slope (+ epsilon).
+    for (int kind = 0; kind < 2; ++kind) {
+        const bool steep = kind == 0;
+        const int n = steep ? 4 : 8;  // ramp tiles; flat top at x = 10 + n
+        const int topRow = steep ? 16 : 19;  // flat top row; floor row 20
+        auto ramp = [&](int tx, int ty) {
+            const int i = tx - 10;
+            if (i >= 0 && i < n) {
+                if (steep) {
+                    if (ty == 19 - i) return TileCollision::SlopeSteepUp;
+                    return ty > 19 - i ? TileCollision::Solid : TileCollision::None;
+                }
+                const int row = 19 - i / 2;
+                if (ty == row) return (i % 2 == 0) ? TileCollision::SlopeGentleUpLow : TileCollision::SlopeGentleUpHigh;
+                return ty > row ? TileCollision::Solid : TileCollision::None;
+            }
+            if (i >= n) return ty >= (steep ? 20 - n : 20 - n / 2) ? TileCollision::Solid : TileCollision::None;
+            return ty >= 20 ? TileCollision::Solid : TileCollision::None;
+        };
+        (void)topRow;
+        const float slope = steep ? 1.0f : 0.5f;
+        for (int dir = 0; dir < 2; ++dir) {
+            Player p;
+            const float topY = steep ? 320.0f - 16.0f * n : 320.0f - 8.0f * n;
+            if (dir == 0) p.spawn(100, 320); else p.spawn((10 + n) * 16 + 60, topY);
+            PlayerInput in; in.right = dir == 0; in.left = dir == 1; in.run = true;
+            for (int i = 0; i < 3; ++i) p.tick(in, ramp, 0.33f);
+            float px = p.x(), py = p.y(), worst = 0;
+            bool air = false;
+            for (int i = 0; i < 600; ++i) {
+                p.tick(in, ramp, 0.33f);
+                if (!p.onGround()) air = true;
+                worst = std::max(worst, std::fabs(p.y() - py) - std::fabs(p.x() - px) * slope);
+                px = p.x(); py = p.y();
+                if (dir == 0 && p.x() > (10 + n) * 16 + 40) break;
+                if (dir == 1 && p.x() < 100) break;
+            }
+            std::printf("ramp %s %s: end y %.2f, worst jump over slope %.3f\n", steep ? "45" : "gentle", dir ? "down" : "up", p.y(), worst);
+            CHECK(!air, "Walking a long ramp never leaves the ground");
+            CHECK(worst < 0.05f, "Walking a long ramp: y follows the slope line every tick (no steps)");
+            CHECK(std::fabs(p.y() - (dir == 0 ? topY : 320.0f)) < 0.01f, "Walking a long ramp ends flat on the far side");
         }
     }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);

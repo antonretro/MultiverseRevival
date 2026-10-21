@@ -252,14 +252,14 @@ void Player::tick(const PlayerInput& in, const SolidFn& isSolid, float stageGrav
 
 // Axis-separated collision against the tile grid. Status: inferred (original uses Collider objects).
 // Walls and ceilings: Solid only. Floors: Solid, or SemiSolid when the feet were at/above its top last tick.
-// Slopes (our own, Inferred): walking off the flat end of a slope puts the feet a pixel or two inside the ground
-// block beside it; lift onto it instead of treating it as a wall.
+// Slopes (our own, Inferred): at the flat end of a slope the body's front edge is already inside the ground block beside
+// it while the feet centre is still on the slope line. Let it pass (no wall, no pop): the feet keep following the line
+// and meet the flat top exactly when the centre gets there.
 bool Player::stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top) {
     if (!slopeContact_) return false;
-    if (y_ - ty * T > kHalfWidth + std::fabs(vx_) + 2.0f) return false;  // the body's front edge reaches the flat first
+    if (y_ - ty * T > kHalfWidth + std::fabs(vx_) + 2.0f) return false;
     for (int yy = top; yy < ty; ++yy)
         if (collisionAt(tx, yy) == TileCollision::Solid) return false;
-    y_ = static_cast<float>(ty * T);
     return true;
 }
 
@@ -315,12 +315,14 @@ void Player::moveY(const SolidFn& collisionAt) {
         float s = 0;
         const bool stuck = onGround_ && vy_ < 0.01f;
         const float minY = stuck ? y_ - tol : prevY - tol;
-        const float maxY = stuck ? y_ + tol + kHalfWidth : y_;  // + half width: stepping off a flat end the body's rear edge leaves first
-        const bool onSlope = slopeFloor(collisionAt, std::min(prevY, y_) - tol, y_ + tol + kHalfWidth, s, minY, maxY);
+        const float maxY = stuck ? y_ + tol : y_;
+        const bool onSlope = slopeFloor(collisionAt, std::min(prevY, y_) - tol, y_ + tol, s, minY, maxY);
         // Just left a slope onto flat ground: the floor beside its foot may be a pixel or two below, stay on it.
         const float probe = !onSlope && slopeContact_ && onGround_ ? tol : 0.0f;
         const int ty = static_cast<int>(std::floor((y_ + probe) / T));
+        const int centreTx = static_cast<int>(std::floor(x_ / T));
         for (int tx = left; tx <= right; ++tx) {
+            if (onSlope && tx != centreTx) continue;  // on a slope only the tile under the feet centre is the floor
             const TileCollision c = collisionAt(tx, ty);
             const bool lands = c == TileCollision::Solid || (c == TileCollision::SemiSolid && prevY <= ty * T + 0.01f);
             if (lands) { y_ = static_cast<float>(ty * T); vy_ = 0; grounded = true; break; }
