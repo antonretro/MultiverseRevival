@@ -21,7 +21,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Title screen polished: attract scroll, logo shine, scene fades and circle wipe; next: more enemies and suits",
+  now: "LEVELS hub in: my levels, game levels by pack, online browse on a stand-in service",
   next: ["More enemies and power-ups in play", "BGM Area objects and MIDI music blocks", "Editor: sub-stages and object list"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -61,6 +61,7 @@ window.MVR = {
     ]},
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
       { name: "Saving levels the original game can open", status: "done", size: 2 },
+      { name: "LEVELS hub: my levels, game levels by pack, online browse (offline stub service)", status: "done", size: 3 },
       { name: "Paint / erase / pick tiles, undo, play-test, save", status: "done", size: 2 },
       { name: "Original layout: ribbon tabs, full original palette (DesignPalette icons), tools, status bar", status: "done", size: 2 },
       { name: "Place, move and delete every object type (select, drag, region copy/cut/paste, fill)", status: "done", size: 3 },
@@ -154,6 +155,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-20", title: "A home for levels",
+      text: "The title menu's LEVELS opens three tabs in the style of the original's stage lists: MY LEVELS (your own levels with New, Play, Edit, Rename, Duplicate and Delete), GAME LEVELS (all 631 levels grouped by pack, with Edit a copy) and ONLINE (browse, search, sort by the original's ten options, like, rate, download once and play forever). Every row shows a picture of the level, made when it first scrolls into view. Online runs on a few made-up sample stages until the revival server is up. Works with keys, mouse and pad (with an on-screen keyboard)." },
     { date: "2026-10-20", title: "Every theme draws",
       text: "All 34 styles' themes (581 names, 1129 pairs over Demo 2.1, Classic 2019 and v7.8) now draw with the original's picture lookup: style folder, then its base style, then the shared one, with Overworld and per-theme fallbacks (confirmed from the Demo code). 2019 styles list their themes the Demo's way (8 built-ins plus every Tile picture) with their own sky colours. Yoshi's Island and others no longer borrow SMB's clouds. A test tool draws a sample stage for each pair and a new gallery page shows them all (pictures stay on your PC). HD textures: v7.8's sharper @2x pictures for NSMBU, NSMBWii and NSMBR, behind an Options switch." },
     { date: "2026-10-20", title: "Play with a gamepad",

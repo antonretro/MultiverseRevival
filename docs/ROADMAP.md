@@ -7,7 +7,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 
 ## 0. Finish what is half-done (uncommitted work in the checkout)
 - [x] View size (Original / Fill / Large), editor zoom, theme menu + previews + switch animation, camera fix (shimmer, original camera rules)
-- [~] Levels hub (My Levels / Game Levels / Online stub)
+- [x] Levels hub (My Levels / Game Levels / Online stub)
 - [~] Theme sweep follow-ups: hide v3 copies, merge "E" add-on styles, newest data wins (folder order Demo 2.1 → 7.8 → 2019)
 - [~] 7.8 objects: Heart, Heart Container, Boomerang Flower, Poison / Rotten Mushroom, Ice Bros, Ball 'n' Chain, Roto Disc,
       Grinder, Bumper, Snow, BGM Area, Speech Point
