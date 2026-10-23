@@ -1,4 +1,4 @@
-﻿---
+---
 name: multiverse-ship
 description: Build, test, commit, refresh play copies and back up Multiverse Revival. Use after every finished piece of work.
 ---

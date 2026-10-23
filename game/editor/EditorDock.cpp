@@ -1,4 +1,4 @@
-﻿// The editor's modern layout (ours, Adobe / Mario Maker style): menu bar, tool strip and a right dock with Objects |
+// The editor's modern layout (ours, Adobe / Mario Maker style): menu bar, tool strip and a right dock with Objects |
 // Props | Layers tabs, drawn at the editor UI scale (ScreenLayout::editorUi) so it stays small and sharp at the
 // window's resolution in the game's own font. The classic ribbon (Editor.cpp) stays as View > Classic layout.
 // Everything here drives the same editor actions as the ribbon (command(), shownVariants(), handlePanelEvent()).
