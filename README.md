@@ -37,6 +37,20 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
   that round-trip real files. Our own saves stay readable by the original where the format allows.
 - **Faithful mode first:** physics/movement must match the original. Improvements go behind options.
 
+## Slope art (ours)
+
+Slopes are our own addition. The game draws one by taking the theme's own ground-top tile and moving its top edge
+down the diagonal (a shear), so every style keeps its grass, bevel or edge treatment instead of showing a cut block.
+If a style still looks off, generate editable sheets and paint over them:
+
+```
+python -I tools/gen_slopes.py --data recovery/data/v7.8 --out data/ours/slopes
+python -I tools/gen_slopes.py --data recovery/data/v7.8 --style SMW --preview temp/slopes.png
+```
+
+The game loads `data/ours/slopes/<Style>__<TileImage>.png` (96x16: the six slope ids 768-773). A missing sheet falls
+back to the automatic shear. Generated sheets come from the original art, so they stay out of git.
+
 ## Layout
 
 ```

@@ -36,7 +36,9 @@ struct Batch2State {
     std::vector<PixelArt> arts;
     std::vector<PixelArtImage> images;
     std::vector<SDL_Texture*> artTextures;  // one per image, made when first drawn
-    std::vector<WaterRect> water;
+    std::vector<WaterRect> water;  // swim zones: Water 1023, River 1014 with CanSwim, Poison / Lava (original registers both)
+    std::vector<WaterRect> hurt;   // damage zones: Poison Water 1024, River 1014 with CanHurt
+    std::vector<WaterRect> lava;   // instant death: Lava 1025 (ours: the original hurt zone likely kills; inferred)
 
     // The stage-ending sequences (GameStateCutBridge, GameStateHitGoalPost, GameStateRescuePrincess).
     enum class Seq { None, Cut, PostHit, Rescue } seq = Seq::None;
@@ -51,7 +53,8 @@ struct Batch2State {
     // Back to nothing placed (the textures are the caller's to destroy first).
     void reset() {
         bridges.clear(); axes.clear(); bowsers.clear(); flames.clear(); blasters.clear(); chomps.clear(); springs.clear();
-        goalPosts.clear(); princesses.clear(); arts.clear(); images.clear(); artTextures.clear(); water.clear();
+        goalPosts.clear(); princesses.clear(); arts.clear(); images.clear(); artTextures.clear();
+        water.clear(); hurt.clear(); lava.clear();
         seq = Seq::None; seqTicks = 0; cutBridge = -1; emptyAnnounced = false; emptyAt = 0; walk = false; keepJingle = false;
         thanks.clear();
     }

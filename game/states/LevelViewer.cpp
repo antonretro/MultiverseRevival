@@ -175,6 +175,17 @@ void LevelViewer::setupLevel() {
             const bool shared = p.parent_path().filename() == "Resources";
             tiers[shared ? 2 : st == style ? 0 : st == base ? 1 : 2].push_back(d);
         }
+        // Slope overrides (ours): data/ours/slopes/<Style>__<tile image>.png. The generator (tools/gen_slopes.py)
+        // writes these; a missing sheet keeps the automatic shear.
+        std::vector<fs::path> oursTries;
+        if (char* base = SDL_GetBasePath()) {
+            oursTries.push_back(fs::path(base) / "Ours" / "Slopes");
+            oursTries.push_back(fs::path(base) / ".." / "data" / "ours" / "slopes");
+            SDL_free(base);
+        }
+        oursTries.push_back(fs::path("data") / "ours" / "slopes");
+        for (const fs::path& p : oursTries)
+            if (vfs::exists(p)) { tiers[0].insert(tiers[0].begin(), p.string()); break; }
         // SMB folders before the shared ones inside group 3 keep the old order there.
         textures_->setSearchTiers(std::move(tiers));
     }
@@ -610,7 +621,14 @@ void LevelViewer::updateFireballs(bool runPressed) {
     fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
 }
 
-void LevelViewer::hurtPlayer() {
+void LevelViewer::hurtPlayer(bool lethal) {
+    if (lethal) {  // lava and pits: no power-down step, and a star does not save Mario (inferred)
+        starTicks_ = 0;
+        dyingTicks_ = 1;
+        deathVy_ = -4.0f;
+        loseLife();
+        return;
+    }
     if (invincibleTicks_ > 0) return;
     if (hp_.enabled) {  // HP mode (game/player/HealthPoint.h): one heart per hit, the power-up drops only at 1-2 HP
         const int power = powerLevel();
@@ -1346,12 +1364,31 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
     SDL_Rect dst{x, y, T, T};
     if (slope) {
+        // A slope sheet for this theme (ours; tools/gen_slopes.py or hand art) wins over the automatic shear.
+        const std::string styleName = shownStyle_.empty() ? level_.gameTheme : shownStyle_;
+        if (!styleName.empty() && !theme_.tileImage.empty())
+            if (SDL_Texture* ov = textures_->get(styleName + "__" + theme_.tileImage)) {
+                int sw = 0, sh = 0;
+                SDL_QueryTexture(ov, nullptr, nullptr, &sw, &sh);
+                const int per = std::max(1, sw / T);
+                const int idx = static_cast<int>(slopeId) - 768;
+                if (idx >= 0 && idx < per * (sh / T)) {
+                    SDL_Rect s{(idx % per) * T, (idx / per) * T, T, T};
+                    SDL_Rect d{x, y, T, T};
+                    drawTexture(renderer_, ov, &s, &d);
+                    return true;
+                }
+            }
         int l = 0, r = 0;
         slopeHeights(tileCollision(slopeId), l, r);
+        // Shear, not crop (ours; fixed after SMB1 was the only style that read well): the source tile's top row follows
+        // the slope surface, and the rows below it fill the body. Cropping instead removed the top edge, so the slope
+        // showed the tile's flat interior at the surface and looked like a cut block in every style with a bevel or
+        // grass cap.
         for (int c = 0; c < T; ++c) {
             const int h = l + static_cast<int>((r - l) * (c + 0.5f) / T);
             if (h >= T) continue;
-            SDL_Rect s{src.x + c, src.y + h, 1, T - h};  // cut along the diagonal, the tile keeps its own texture
+            SDL_Rect s{src.x + c, src.y, 1, T - h};  // top row anchored at the surface
             SDL_Rect d{x + c, y + h, 1, T - h};
             drawTexture(renderer_, sheet, &s, &d);
         }

@@ -43,6 +43,11 @@ int main(int argc, char** argv) {
     lv.raw = {{"Version", "Neoarc's Mario Map v2.4"}, {"Title", lv.title}, {"Creator", "Multiverse Revival"}, {"GameTheme", lv.gameTheme},
               {"Theme", lv.theme}, {"MaxPage", 16}, {"MaxVerticalPage", 1}, {"Time", 300},
               {"MapObject", nlohmann::json::array({{{"Type", 1003}, {"X", 3}, {"Y", lv.heightTiles - 4}}})}};
+    {   // Which display shape the auto-tile gives a flat ground-top cell (tools/gen_slopes.py uses the same one).
+        const auto shapes = GroundAutoTile::shape(lv, 0);
+        std::printf("flat top shape %u, body %u\n", shapes[static_cast<size_t>(g - 1) * lv.widthTiles + 5],
+                    shapes[static_cast<size_t>(g) * lv.widthTiles + 5]);
+    }
     saveLevel(lv, out);
     const Level back = loadLevel(out);
     int failures = 0;

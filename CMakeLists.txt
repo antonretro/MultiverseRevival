@@ -332,6 +332,12 @@ target_link_libraries(mvr_batch2_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch2_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Slope look per style: build/mvr_slope_snapshot <out.png> <game data folder> [style]
+add_executable(mvr_slope_snapshot tests/slope_snapshot.cpp)
+target_link_libraries(mvr_slope_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_slope_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # LEVELS hub: level lists, rename / duplicate / delete, edit a copy, the offline stage service, hub navigation:
 # build/mvr_levels_tests [game data folder ...]
 add_executable(mvr_levels_tests tests/levels_test.cpp)

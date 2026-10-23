@@ -23,7 +23,7 @@ static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float
 bool LevelViewer::isBatch2Object(const std::string& group, int type) {
     if (group == "Enemy") return type == 3008 || type == 3021;
     if (group == "EventObject") return type == 6005 || type == 6006 || type == 6007 || type == 6008 || type == 6017 || type == 6029 || type == 6040;
-    if (group == "MapObject") return type == 1018 || type == 1020 || type == 1023;
+    if (group == "MapObject") return type == 1014 || type == 1018 || type == 1020 || type == 1023 || type == 1024 || type == 1025;
     return false;
 }
 
@@ -34,6 +34,9 @@ std::vector<MapCell> LevelViewer::batch2Cells(const nlohmann::json& o) const {
     std::vector<MapCell> cells;
     if (type == 1020) cells = wallCells(x, y, o.value("Width", 1));
     else if (type == 1023) waterCells(x, y, tileAt, cells);
+    else if (type == 1024) liquidCells(x, y, tileAt, cells, kPoisonTop, kPoisonBody);
+    else if (type == 1025) liquidCells(x, y, tileAt, cells, kLavaTop, kLavaBody);
+    else if (type == 1014) riverCells(x, y, tileAt, cells);
     else if (type == 1018) cells = blasterCells(x, y, blasterLength(x, y, o.value("Height", 2), tileAt));
     return cells;
 }
@@ -143,6 +146,22 @@ void LevelViewer::spawnBatch2() {
             } else if (type == 1023) {
                 std::vector<MapCell> unused;
                 b.water.push_back(waterCells(x, y, tileAt, unused));
+            } else if (type == 1024 || type == 1025) {
+                // MapObjectWaterBase::vfunction4: offset_0x24 (swim zone) and offset_0x25 (hurt zone) are both 1 for
+                // Poison Water and Lava, so each registers both; vfunction9 draws the class's own top / body tiles.
+                std::vector<MapCell> unused;
+                const bool lava = type == 1025;
+                const WaterRect r = liquidCells(x, y, tileAt, unused, lava ? kLavaTop : kPoisonTop,
+                                                lava ? kLavaBody : kPoisonBody);
+                b.water.push_back(r);
+                (lava ? b.lava : b.hurt).push_back(r);
+            } else if (type == 1014) {
+                // MapObjectRiver::vfunction4 registers the swim / hurt zone only when its own CanSwim / CanHurt is set
+                // (defaults 0 in the ctor; the level stores the properties).
+                std::vector<MapCell> unused;
+                const WaterRect r = riverCells(x, y, tileAt, unused);
+                if (flag(o, "CanSwim", false)) b.water.push_back(r);
+                if (flag(o, "CanHurt", false)) b.hurt.push_back(r);
             }
         }
     }
@@ -179,6 +198,17 @@ void LevelViewer::updateBatch2() {
         return false;
     };
     const bool started = b.seq != Batch2State::Seq::None;
+
+    // Liquids that hurt: Poison Water 1024, Lava 1025, and a River 1014 with CanHurt. The zones are pixel rects; test
+    // Mario's centre so only a real dip counts. Lava kills outright, poison takes the usual hit (inferred; the original
+    // registers the same hurt zone for both, MapObjectWaterBase::vfunction4 @0x00637e20).
+    if (alive && !started) {
+        const float mx = px, my = py - ph * 0.5f;
+        for (const WaterRect& h : b.lava)
+            if (h.contains(mx, my)) { hurtPlayer(true); return; }
+        for (const WaterRect& h : b.hurt)
+            if (h.contains(mx, my)) { hurtPlayer(); return; }
+    }
 
     // Pixel art: behaviours only.
     for (PixelArt& a : b.arts) {

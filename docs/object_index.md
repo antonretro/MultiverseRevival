@@ -1548,51 +1548,42 @@ but no class or constant; those are marked as such.
 - Evidence: not found
 - Fourth pass: Inline handler (no class): demo FUN_004f6bd0 (_global.c l.177311), 2019 FUN_0048a4d0 (l.93293). [I] Off block.
 
-### 85 Water · levels 0 · todo
-- Class [I]: `MapObjectWater` (2019 yes, 78 yes, demo base / unnamed)
-- Factory: unknown `?` (2019); ctor 2019 005f6fb0, 78 006a5e10; vftable 2019 007e97a0
-- Virtual slots 2019 (first 6, unnamed vfunction): 005f7020
-- Editor/property strings: []
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [I]
-- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - vfunction1 @005f7020 size 46: no literals
-  - ? @005f7000 size 28: no literals
-- Sprite / sound literals in bodies (L"..."): none
+### 1014 River · levels 37 · done
+- Class [C]: `MapObjectRiver` (2019 yes, 78 yes, demo base / unnamed)
+- Factory [C]: MapObject factory 00541af0 (2019); ctor 2019 005f3e60
+- Roles [C]: vfunction4 @005f41d0 writes tiles and zones; vfunction6 @005f4070 sizes it (max 16x16); vfunction9 @005f4440 draws
+- Tiles [C]: top 0x55 (85) over body 0x65 (101); a body cell that already holds a tile is left alone (param 2 of the write)
+- Zones [C]: it calls the swim / hurt registration only when its own CanSwim / CanHurt properties are set (both default 0)
+- Game: `riverCells` in game/objects/MapObjectTiles.h; spawned and drawn by LevelViewerBatch2.cpp. Status: done.
 
-### 82 Poison Water · levels 0 · todo
-- Class [I]: `MapObjectPoisonWater` (2019 yes, 78 yes, demo base / unnamed)
-- Factory: unknown `?` (2019); ctor 2019 005f7050, 78 006a5eb0; vftable 2019 007e97d0
-- Virtual slots 2019 (first 6, unnamed vfunction): 005f70c0
-- Editor/property strings: []
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [I]
-- Second pass: 3 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - ? @005f7050 size 78: ints 82, 98, 1024 [C]; linked ids 1024
-  - vfunction1 @005f70c0 size 46: no literals
-  - ? @005f70a0 size 28: no literals
-- Sprite / sound literals in bodies (L"..."): none
+### 1015 Sky Exit · levels 12 · todo
+- Class [C]: `MapObjectSkyExit` (2019 yes); ctor 2019 005f45b0; vfunction4 @005f4640, vfunction9 @005f4680
+- Behaviour [C]: vfunction4 sets stage +0xfc = X * 16 + 8 and stage +0x100 = 0; it writes no tiles
+- Draw [C]: vfunction9 draws the "Design" sprite at the object's position (0xb, 0, 0 frame arguments)
+- The consumer of stage +0xfc (where the sky exit is used) is not found yet, so the game does not place it. 12 levels.
 
-### 83 Lava · levels 0 · todo
-- Class [I]: `MapObjectLava` (2019 yes, 78 yes, demo base / unnamed)
-- Factory: unknown `?` (2019); ctor 2019 005f70f0, 78 006a5f50; vftable 2019 007e9800
-- Virtual slots 2019 (first 6, unnamed vfunction): 005f7160
-- Editor/property strings: []
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [I]
-- Second pass: 2 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - vfunction1 @005f7160 size 46: no literals
-  - ? @005f7140 size 28: no literals
-- Sprite / sound literals in bodies (L"..."): none
+### 1023 Water · levels 57 · done
+- Class [C]: `MapObjectWater` (2019 yes, 78 yes, demo base / unnamed)
+- Factory [C]: MapObject factory 00541af0 (2019); ctor 2019 005f6fb0, 78 006a5e10; vftable 2019 007e97a0
+- Roles [C]: vfunction4 writes the tiles and registers the zones; vfunction6 @00637cc0 sizes it (max 16x16); vfunction9 draws
+- Tiles [C]: top 0x55 (85) over body 0x65 (101), over empty cells
+- Zones [C]: offset_0x24 (swim) = 1, offset_0x25 (hurt) = 0; swim zone starts at Y + 8
+- Game: `waterCells` in game/objects/MapObjectTiles.h; spawned and drawn by LevelViewerBatch2.cpp. Status: done.
+
+### 1024 Poison Water · levels 30 · done
+- Class [C]: `MapObjectPoisonWater` (2019 yes, 78 yes, demo base / unnamed)
+- Factory [C]: MapObject factory 00541af0 (2019); ctor 2019 005f7050, 78 006a5eb0; vftable 2019 007e97d0
+- Tiles [C]: top 0x52 (82) over body 0x62 (98), over empty cells; vfunction6 is inherited from MapObjectWaterBase
+- Zones [C]: offset_0x24 (swim) = 1, offset_0x25 (hurt) = 1, so it registers both
+- Game: `liquidCells` with kPoisonTop / kPoisonBody; treats the hurt zone as a normal hit. Status: done.
+
+### 1025 Lava · levels 27 · done
+- Class [C]: `MapObjectLava` (2019 yes, 78 yes, demo base / unnamed)
+- Factory [C]: MapObject factory 00541af0 (2019); ctor 2019 005f70f0, 78 006a5f50; vftable 2019 007e9800
+- Tiles [C]: top 0x53 (83) over body 0x63 (99), over empty cells
+- Zones [C]: offset_0x24 (swim) = 1, offset_0x25 (hurt) = 1, so it registers both
+- Game: `liquidCells` with kLavaTop / kLavaBody; kills outright (inferred: the original hurt zone has no tile-specific amount). Status: done.
+
 
 ## Events
 

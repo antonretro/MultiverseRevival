@@ -309,6 +309,37 @@ static void mapTiles() {
     CHECK(blasterLength(10, 10, -1, tileAt) == 3 && blasterLength(10, 10, 2, tileAt) == 3 && blasterLength(10, 10, 0, tileAt) == 1, "Blaster length 1 + Height; -1 runs down to the first tile");
     const auto stack = blasterCells(10, 10, 3);
     CHECK(stack.size() == 3 && stack[0].tile == 119 && stack[1].tile == 135 && stack[2].tile == 151 && stack[2].ty == 12, "Blaster cells 119 / 135 / 151");
+
+    // 1024 Poison Water and 1025 Lava: the same size scan as Water, their own top / body tiles.
+    std::vector<MapCell> poison;
+    const WaterRect pz = liquidCells(4, 5, tileAt, poison, kPoisonTop, kPoisonBody);
+    int pt = 0, pb = 0;
+    for (const MapCell& c : poison) { pt += c.tile == 82; pb += c.tile == 98; }
+    CHECK(poison.size() == 16 * 8 && pt == 16 && pb == 112, "Poison Water: 16 x 8, 0x52 over 0x62");
+    CHECK(nearf(pz.top, 88) && nearf(pz.bottom, 208), "Poison Water: its hurt / swim zone starts at y + 8");
+    std::vector<MapCell> lavaCells;
+    liquidCells(4, 5, tileAt, lavaCells, kLavaTop, kLavaBody);
+    int lt = 0, lb = 0;
+    for (const MapCell& c : lavaCells) { lt += c.tile == 83; lb += c.tile == 99; }
+    CHECK(lavaCells.size() == 16 * 8 && lt == 16 && lb == 112, "Lava: 16 x 8, 0x53 over 0x63");
+
+    // 1014 River: body cells that already hold a tile are left alone (vfunction4 param 2); the top row is always written.
+    auto riverTiles = [](int tx, int ty) {
+        if (ty >= 13) return 1;
+        if (ty == 6 && tx == 5) return 85;  // already a water-top cell: the scan allows it, the body pass leaves it
+        return 0;
+    };
+    std::vector<MapCell> river;
+    riverCells(4, 5, riverTiles, river);
+    int riverTop = 0, riverBody = 0;
+    bool written = false;
+    for (const MapCell& c : river) {
+        riverTop += c.tile == 85;
+        riverBody += c.tile == 101;
+        if (c.tx == 5 && c.ty == 6) written = true;
+    }
+    CHECK(river.size() == 16 * 8 - 1 && riverTop == 16 && riverBody == 111 && !written,
+          "River: only empty body cells are filled (a cell already holding 85 is left alone)");
 }
 
 // --- Inside the game: a blank level (ground top at y = 208), objects added through the level data ---

@@ -17,6 +17,7 @@ recovery/reports/funcnames_*.txt
 recovery/reports/network_strings_*.txt
 recovery/reports/_*.txt
 recovery/reports/*.json
+recovery/reports/v78/
 
 # Game assets (themes, music, sounds, levels, sprites) — load from a user-supplied copy
 /assets/
@@ -44,3 +45,9 @@ recovery/data/
 
 # Editor Theme menu pictures (renders of original art)
 ThemePreviews/
+
+# Generated slope sheets (derived from the theme's own tiles; regenerate with tools/gen_slopes.py)
+data/ours/slopes/
+
+# Local screenshots and scratch output
+temp/

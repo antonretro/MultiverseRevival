@@ -29,7 +29,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Touch controls (Android)
 - [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
 - [ ] Doors, keys, sub-stage travel in play, warp zones, boundary warps
-- [ ] Auto-scroll, liquids (water / lava / poison layers), wind, rain, lighting modes (dark cave, lighthouse…)
+- [~] Auto-scroll; liquids (water 1023, poison 1024, lava 1025, river 1014) done; wind, rain, lighting modes (dark cave, lighthouse…)
 - [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
 
 ## 3. Content (largest part)
@@ -79,7 +79,9 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       frozen objects, galleries, playable Wario / Yoshi
 - [~] Slopes (ours: no build we have has them; the 9.6 official feature is not in our data): 45 deg and 2-wide gentle slopes, 
       collision, shaved-block art for every style, editor Slopes panel, Mario walks / jumps on them. Evidence: Inferred.
-- [ ] Slopes next: SMW-based speeds and sliding, enemies / items on slopes, auto-slope editor tool, real slope art per style
+- [~] Slopes art per style: the ground tile's own top edge now follows the slope (shear, not a crop); optional
+      data/ours/slopes/<Style>__<TileImage>.png sheets from tools/gen_slopes.py for hand fixes. Next: SMW speeds and
+      sliding, enemies / items on slopes, auto-slope editor tool
 - [ ] Accessibility: reduce motion, colour-blind-friendly UI hints
 
 ## Release check (1.0)

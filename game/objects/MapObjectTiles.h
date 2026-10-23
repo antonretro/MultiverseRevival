@@ -49,9 +49,20 @@ inline std::vector<MapCell> wallCells(int x, int y, int width) {
     return v;
 }
 
-// Water at tile (x, y). tileAt(tx, ty) is the stage's tile id (0 = empty). Fills size and cells; returns the swim zone.
-inline WaterRect waterCells(int x, int y, const std::function<int(int, int)>& tileAt, std::vector<MapCell>& cells) {
-    auto free = [&](int tx, int ty) { const int t = tileAt(tx, ty); return t == 0 || t == kWaterTop; };
+// The other liquids of the same family (MapObject factory): 1024 Poison Water (top 0x52, body 0x62), 1025 Lava
+// (top 0x53, body 0x63). Both derive from MapObjectWaterBase and only change the two tile ids and the flags:
+// ctor 2019 @0x005f7050 / @0x005f70f0, vftable 0x007e97d0 / 0x007e9800.  Status: confirmed.
+constexpr int kPoisonTop = 82, kPoisonBody = 98, kLavaTop = 83, kLavaBody = 99;
+// 1014 River (MapObjectRiver ctor @0x005f3e60, vfunction6 @0x005f4070, vfunction4 @0x005f41d0): same scan as water but
+// it only fills body cells that are still empty, and it is inert unless its CanSwim / CanHurt properties are set.
+constexpr int kRiverTop = 85, kRiverBody = 101;
+
+// Shared size scan of MapObjectWaterBase::vfunction6 @0x00637cc0 and MapObjectRiver::vfunction6 @0x005f4070:
+// width runs right while the cell is empty or the class's top tile (max 16); height runs down while every cell of
+// those columns is empty or the top tile (max 16). `top` is the class's own top tile.  Status: confirmed.
+inline WaterRect liquidCells(int x, int y, const std::function<int(int, int)>& tileAt, std::vector<MapCell>& cells,
+                             int top, int body, bool bodyOnlyEmpty = false) {
+    auto free = [&](int tx, int ty) { const int t = tileAt(tx, ty); return t == 0 || t == top; };
     int w = 1;
     for (int tx = x + 1; tx < x + 16 && free(tx, y); ++tx) ++w;
     int h = 1;
@@ -62,8 +73,21 @@ inline WaterRect waterCells(int x, int y, const std::function<int(int, int)>& ti
         ++h;
     }
     for (int dy = 0; dy < h; ++dy)
-        for (int dx = 0; dx < w; ++dx) cells.push_back({x + dx, y + dy, dy == 0 ? kWaterTop : kWaterBody, false});
+        for (int dx = 0; dx < w; ++dx) {
+            if (dy > 0 && bodyOnlyEmpty && tileAt(x + dx, y + dy) != 0) continue;
+            cells.push_back({x + dx, y + dy, dy == 0 ? top : body, false});
+        }
     return {static_cast<float>(x * 16), static_cast<float>(y * 16 + 8), static_cast<float>((x + w) * 16), static_cast<float>((y + h) * 16)};
+}
+
+// Water at tile (x, y). tileAt(tx, ty) is the stage's tile id (0 = empty). Fills size and cells; returns the swim zone.
+inline WaterRect waterCells(int x, int y, const std::function<int(int, int)>& tileAt, std::vector<MapCell>& cells) {
+    return liquidCells(x, y, tileAt, cells, kWaterTop, kWaterBody);
+}
+
+// River at tile (x, y): the same shape, but body cells already holding a tile are left alone.
+inline WaterRect riverCells(int x, int y, const std::function<int(int, int)>& tileAt, std::vector<MapCell>& cells) {
+    return liquidCells(x, y, tileAt, cells, kRiverTop, kRiverBody, true);
 }
 
 // How many tiles tall a Bill Blaster at (x, y) is: 1 + Height, or with Height -1 1 + the empty tiles below (at most 16).

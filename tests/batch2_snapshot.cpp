@@ -17,7 +17,7 @@
 namespace fs = std::filesystem;
 using namespace mvr;
 
-static const std::set<int> kIds = {1018, 1020, 1023, 3008, 3021, 6005, 6006, 6007, 6008, 6017, 6029, 6040};
+static const std::set<int> kIds = {1014, 1018, 1020, 1023, 1024, 1025, 3008, 3021, 6005, 6006, 6007, 6008, 6017, 6029, 6040};
 static constexpr int kMaxShotsPerType = 5;
 
 static std::string safe(std::string s) {

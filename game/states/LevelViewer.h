@@ -334,7 +334,7 @@ private:
     int starTicks_ = 0;        // star power left: Starman BGM
     bool hurryUp_ = false;     // the HurryUp jingle is playing (100 time left)
     void updateMusic();
-    void hurtPlayer();
+    void hurtPlayer(bool lethal = false);  // lethal: lava and pits, skipping the power-down step
     void loseLife();
 
     // Blocks and items. Level "Item" entries sit inside blocks: Index = ty * width + tx.
