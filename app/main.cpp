@@ -26,6 +26,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <sys/stat.h>
 #include "engine/audio/Audio.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/GamePad.h"
@@ -49,6 +50,13 @@
 #endif
 
 int main(int argc, char** argv) {
+#ifdef __WIIU__
+    mkdir("fs:/vol/external01/wiiu", 0777);
+    mkdir("fs:/vol/external01/wiiu/apps", 0777);
+    mkdir("fs:/vol/external01/wiiu/apps/multiverse", 0777);
+    freopen("fs:/vol/external01/wiiu/apps/multiverse/log.txt", "w", stderr);
+    setvbuf(stderr, nullptr, _IOLBF, 0);
+#endif
     // The single-file build: game data appended to this exe is read in place of loose folders (engine/platform/Vfs.h).
     mvr::vfs::mountSelf();
     std::vector<std::string> dataDirs;
@@ -98,9 +106,13 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
 
     if (dataDirs.empty()) {
+#ifndef __WIIU__
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Multiverse Revival",
                                  "Point me at your copy of the game:\n\nMultiverseRevival.exe \"C:\\path\\to\\game folder\"\n\n"
                                  "(the folder that contains Resources). Or list the folders in data_folders.txt next to the exe, or set MVR_DATA.", nullptr);
+#else
+        SDL_Log("No dataDirs found! Check data_folders.txt in sd:/wiiu/apps/multiverse/");
+#endif
         window.close();
         return 0;
     }

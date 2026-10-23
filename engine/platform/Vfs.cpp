@@ -174,6 +174,20 @@ size_t packFileCount() { return pack().files.size(); }
 
 std::string baseDir() {
     static const std::string dir = [] {
+#ifdef __WIIU__
+        const char* sd_candidates[] = {
+            "fs:/vol/external01/wiiu/apps/multiverse/",
+            "sd:/wiiu/apps/multiverse/",
+            "fs:/vol/content/",
+            nullptr
+        };
+        for (int i = 0; sd_candidates[i]; ++i) {
+            std::error_code ec;
+            if (fs::exists(std::string(sd_candidates[i]) + "data_folders.txt", ec)) {
+                return std::string(sd_candidates[i]);
+            }
+        }
+#endif
         std::string d;
         if (char* b = SDL_GetBasePath()) { d = b; SDL_free(b); }
         return d;
