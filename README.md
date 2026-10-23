@@ -1,6 +1,6 @@
 # Multiverse Revival
 
-A private preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc).
+A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc), shared publicly with neoarc's permission.
 The goal: rebuild the game as clean, cross-platform C++ (Windows, **macOS**, Linux), recover what each released
 build contains, and assemble an "ultimate" version with improvements, custom characters and a private revival server.
 
