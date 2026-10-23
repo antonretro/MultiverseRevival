@@ -307,7 +307,7 @@ but no class or constant; those are marked as such.
   - ? @0055bbf0 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2024 KeyCoin · levels 42 · todo
+### 2024 KeyCoin · levels 42 · done
 - Class [C]: `DoorKeyCoin` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 00500510, 78 0059eec0; vftable 2019 007a79ec
 - Virtual slots 2019 (first 6, unnamed vfunction): 00500fd0, 00500740, 00500ac0, 00500b40, 00500f70, 00500b10
@@ -323,6 +323,8 @@ but no class or constant; those are marked as such.
   - vfunction45 @00500740 size 294: ints 5244961, 4294967295 [C]; strings Coin
   - vfunction223 @005009c0 size 171: no literals
 - Sprite / sound literals in bodies (L"..."): none
+- Game: a KeyCoin is a normal coin (DoorKeyCoin::vfunction45 @00500740 plays "Coin"): item 2024 maps to
+  Item::Kind::Coin in LevelViewer::hitBlock. Status: done.
 
 ### 2101 Super Leaf or Murhroom · levels 37 · partial
 - Class [I]: `SuperLeaf` (2019 yes, 78 yes, demo base / unnamed)
@@ -358,7 +360,7 @@ but no class or constant; those are marked as such.
   - vfunction78 @0055aef0 size 379: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 5042 [C]
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2025 Key · levels 27 · todo
+### 2025 Key · levels 27 · partial
 - Class [C]: `DoorKey` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 00557f20, 78 005a0170; vftable 2019 007beeb8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00558100, 00559240, 00559560, 005581e0, 00558560, 00559050
@@ -374,6 +376,10 @@ but no class or constant; those are marked as such.
   - vfunction32 @00559240 size 799: float 00785d2c=1.0, 00790eb0=-1.0 [C]; ints 5015, 5608446, 5608497 [C]; strings ItemPop
   - vfunction78 @00559050 size 487: no literals
 - Sprite / sound literals in bodies (L"..."): ItemPop
+- Draw [C]: vfunction223 @00558260 uses Item.sprite frames 0x16-0x19 (22-25)
+- Game: Item::Kind::Key (frames 22-25, stays over its block, base gravity); collected into a key inventory; the
+  pickup sound "DoorKey" is ControllableObject's item case 0x7e9 [C]. The original key flies to a door and unlocks it
+  (vfunction46 @00558560); the inventory is our stand-in [I]. Status: partial.
 
 ### 6041 Light Block · levels 27 · todo
 - Class [C]: `LightBlock` (2019 yes, 78 yes, demo base / unnamed)
@@ -392,7 +398,7 @@ but no class or constant; those are marked as such.
   - vfunction143 @005abbe0 size 650: float 00785d28=0.0, 007899f8=2.0, 00790eac=-0.5, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings %s Hits %s(0x%08x)\n
 - Sprite / sound literals in bodies (L"..."): none
 
-### 6020 P-Switch · levels 24 · todo
+### 6020 P-Switch · levels 24 · partial
 - Class [C]: `PSwitch` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Event factory `004a0e30` (2019); ctor 2019 0059dc30, 78 not named; vftable 2019 007d414c
 - Virtual slots 2019 (first 6, unnamed vfunction): 0059e650, 0059e310, 0059e6c0, 0059de90, 0059e380, 0059e4d0
@@ -408,6 +414,11 @@ but no class or constant; those are marked as such.
   - vfunction40 @0059e6c0 size 337: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
   - vfunction122 @0059e3d0 size 255: float 00785d2c=1.0, 00790eac=-0.5, 007bfe64=0.699999988079071 [C]
 - Sprite / sound literals in bodies (L"..."): none
+- Behaviour [C]: vfunction45 @0059de90 (event 0x38) sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks and plays
+  "Cannon"; Draw [C]: vfunction223 @0059e120 uses MapObject.sprite 54/55 (idle) and 56 (pressed)
+- Game: LevelViewerDoors.cpp (updateDoors): standing on it arms 720 ticks, counts down once per tick, P doors (6023
+  PSwitchDoor) need the timer; while it runs spinning coins and Big Coins hold their first frame [C]. Conveyor belts
+  also stop in the original, but conveyors are not built yet. Status: partial.
 
 ### 2104 Propeller shroom or Mushroom · levels 20 · partial
 - Class [I]: `PropellerMushroom` (2019 yes, 78 yes, demo base / unnamed)
@@ -1275,7 +1286,7 @@ but no class or constant; those are marked as such.
 
 ## Gizmos
 
-### 6023 Door · levels 101 · todo
+### 6023 Door · levels 101 · partial
 - Class [C]: `Door` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Event factory `004a0e30` (2019); ctor 2019 004ff720, 78 not named; vftable 2019 007a757c
 - Virtual slots 2019 (first 6, unnamed vfunction): 004ff820, 004ffa70, 004fff60, 004fff20, 00500130, 005002c0
@@ -1291,6 +1302,13 @@ but no class or constant; those are marked as such.
   - vfunction40 @00500130 size 394: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
   - vfunction2 @004ff820 size 348: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]; strings Locked, PSwitchDoor, PairIndex, ResetStage
 - Sprite / sound literals in bodies (L"..."): none
+- Pairing [C]: FUN_00468fb0 walks the stage's event list and takes the first other door with the same PairIndex;
+  GameStateEnterDoor plays "DoorOpen", and Door::vfunction32 @004fff60 plays "DoorUnlock" on a key unlock
+- Draw [C]: vfunction223 @004ffbd0 uses MapObject.sprite 57 (closed), 60 (locked), 61 (key-opened), 120/124 (P door,
+  switch off), 121/125/126 (P door, switch on)
+- Game: game/objects/Door.h + LevelViewerDoors.cpp: parse, pair, draw, Up to travel (also across sub-stages by
+  StageName), locked doors take a key, P doors need the P-switch timer. ResetStage is a full respawn, the open
+  animation and the "lost doors" error sound are omitted. Status: partial.
 
 ### 6009 Text · levels 81 · todo
 - Class [C]: `WarpZoneText` (2019 yes, 78 yes, demo base / unnamed)

@@ -18,6 +18,7 @@
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
 #include "game/objects/Bumper.h"
+#include "game/objects/Door.h"
 #include "game/objects/Grinder.h"
 #include "game/objects/Lift.h"
 #include "game/objects/IceBrothers.h"
@@ -170,6 +171,8 @@ public:
     size_t addLevelFile(const std::string& path);
     // Drop held keys (opening a menu mid-run must not leave Mario walking).
     void releaseInput() { input_ = {}; scrollX_ = scrollY_ = 0; }
+    // Testing: the input the play loop reads on the next tick (no window or keyboard needed).
+    void setTestInput(const PlayerInput& in) { input_ = in; }
     void openLevel(size_t index);
     // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
     void panCamera(double dx);
@@ -186,6 +189,19 @@ public:
     void switchStage(int stage);
     // The whole level as saved: main stage + "SubStage" list with the open stage's edits.
     nlohmann::json documentJson() const;
+    // Doors (6023), keys (Item 2025) and P-switches (6020). Read-only, for tests and the snapshot tools.
+    size_t doorCount() const { return doors_.size(); }
+    float doorX(size_t i) const { return i < doors_.size() ? doors_[i].x : 0.0f; }
+    float doorY(size_t i) const { return i < doors_.size() ? doors_[i].y : 0.0f; }
+    int doorPair(size_t i) const { return i < doors_.size() ? doors_[i].pair : 0; }
+    std::string doorStage(size_t i) const { return i < doors_.size() ? doors_[i].stage : std::string(); }
+    bool doorLocked(size_t i) const { return i < doors_.size() && doors_[i].locked && !doorUnlocked(stage_, doors_[i].pair); }
+    size_t pSwitchCount() const { return pSwitches_.size(); }
+    int keyCount() const { return keys_; }
+    // Testing / tools: hand Mario keys (the real pickup is a block item 2025, awkward to stage in a unit test).
+    void giveKeys(int n) { keys_ += n; if (keys_ < 0) keys_ = 0; }
+    int lockedDoorPairs() const;  // locked door pairs still closed in this stage (HUD key bar max)
+    int pSwitchTicks() const { return pSwitchTicks_; }
     // Editor show-trail / show-inputs: the player's feet and the keys held now.
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
@@ -284,6 +300,23 @@ private:
     std::vector<std::pair<int, int>> checkpoints_;            // MapObject 1008 (tiles)
     std::string returnStage_;                                 // stage to go back to through a PipeType-1 pipe
     int returnExit_ = 0;
+
+    // Doors (game/states/LevelViewerDoors.cpp): EventObject 6023, keys (Item 2025), P-switches (6020).
+    std::vector<DoorInfo> doors_;
+    std::vector<PSwitchInfo> pSwitches_;
+    std::vector<std::pair<int, int>> unlockedDoors_;  // (stage, PairIndex) opened with a key, kept across stages
+    int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
+    bool pSwitchArmed_ = true, prevUp_ = false;
+    void spawnDoors();
+    void resetDoors();  // new level / death / playtest: no keys, no unlocked doors, no P timer
+    void updateDoors();
+    bool enterDoor();  // Up on a door: unlock with a key if needed, then go to its pair
+    void drawDoors(int cx, int cy);
+    bool doorUnlocked(int stage, int pair) const;
+    void unlockDoorPair(int stage, int pair) { unlockedDoors_.push_back({stage, pair}); }
+    int findStageIndex(const std::string& name) const;
+    const nlohmann::json* stageObjectsJson(int stage) const;
+    bool findDoorInStage(int stage, int pair, float excludeX, float excludeY, float& outX, float& outY) const;
 
     // Flagpole (EventObject 6001) and GoalPoint (6002), in pixels. Status: inferred sequence (slide 2 px/tick,
     // walk to the goal, next stage = "NextStageName").

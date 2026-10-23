@@ -54,6 +54,7 @@ void LevelViewer::openLevel(size_t index) {
     current_ = index;
     newName_.clear();
     error_.clear();
+    resetDoors();
     try {
         level_ = loadLevel(levelFiles_[index]);
     } catch (const std::exception& ex) {
@@ -397,11 +398,12 @@ void LevelViewer::hitBlock(int tx, int ty) {
     auto spawnItem = [&](int itemType) {
         Item::Kind kind = Item::Kind::Coin;
         switch (itemType) {
-            case 2001: case 2023: case 2036: kind = Item::Kind::Coin; break;
+            case 2001: case 2023: case 2024: case 2036: kind = Item::Kind::Coin; break;
             case 2002: kind = Item::Kind::Mushroom; break;
             case 2003: kind = Item::Kind::OneUp; break;
             case 2004: kind = Item::Kind::FireFlower; break;
             case 2005: kind = Item::Kind::Star; break;
+            case 2025: kind = Item::Kind::Key; break;  // DoorKey: collected into the key inventory (see LevelViewerDoors.cpp)
             case 2100: kind = player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom; break;  // progressive
             // v7.8 items. Power-up items are gated: FireFlower when the style doesn't support the power-up (v7.8 item
             // factory FUN_00527e80 + FUN_0058a300(0x12), Demo FUN_005bd2c0(0x12); confirmed).
@@ -494,6 +496,12 @@ void LevelViewer::updateItems() {
             if (dyingTicks_ > 0) return;
             continue;
         }
+        if (it.kind() == Item::Kind::Key) {
+            it.collect();
+            ++keys_;
+            playSE("DoorKey");  // ControllableObject pickup case 0x7e9 (confirmed name and caller)
+            continue;
+        }
         it.collect();
         if (it.kind() == Item::Kind::Heart || it.kind() == Item::Kind::HeartContainer || it.kind() == Item::Kind::BoomerangFlower ||
             it.kind() == Item::Kind::BigCoin) {
@@ -562,7 +570,13 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         SDL_Texture* wtex = nullptr;
         if (const int wf = it.wingFrame(tick_); wf >= 0 && sheetWithFrame("Item", wf, wsh, wtex))
             drawFrame(wsh, wtex, wf, it.x(), it.y(), cx, cy);  // winged Rotten Mushroom: wings behind it (ItemObjectBase vf49)
-        const int fi = costume::isCostumeItem(it.type()) ? costume::kMysteryItemFrame : it.frame(tick_);
+        const int fi0 = costume::isCostumeItem(it.type()) ? costume::kMysteryItemFrame : it.frame(tick_);
+        // While the P timer runs, a spinning coin holds frame 1 and a Big Coin holds its first frame
+        // (StaticCoin::vfunction223 @00555dc0, BigCoin::vfunction223 @0055c7c0; confirmed).
+        const int fi = pSwitchTicks_ > 0 && it.kind() == Item::Kind::Coin ? 1
+                      : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
+                          ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
+                          : fi0;
         if (fi >= static_cast<int>(sheet->frames.size())) {
             if (sheetWithFrame("Item", fi, wsh, wtex)) drawFrame(wsh, wtex, fi, it.x(), it.y(), cx, cy);
             continue;
@@ -683,6 +697,7 @@ void LevelViewer::reportDeath() {
 void LevelViewer::continueAfterDeath() {
     deathReported_ = false;
     event_ = Event::None;
+    resetDoors();  // keys are items in the stage: a lost life starts with none and every door closed
     if (stage_ != 0) switchStage(0);  // a life lost in a sub-stage starts again from the main stage (inferred)
     respawn();
 }
@@ -691,6 +706,7 @@ void LevelViewer::newGame() {
     lives_ = 3;
     coins_ = 0;
     score_ = 0;
+    resetDoors();
 }
 
 void LevelViewer::openNextStage(size_t index) {
@@ -926,6 +942,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
     for (const PlacedObject& o : level_.objects) {
         if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001 || o.type == 1006 || o.type == 1009 || o.type == 1010)) continue;  // start, pipes, pipe exits
         if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
+        if (isDoorObject(o.group, o.type)) continue;  // doors / P-switches draw themselves (drawDoors)
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
         if (isBatch1Object(o.group, o.type)) continue;  // batch 1 objects draw themselves (drawBatch1)
@@ -1284,6 +1301,7 @@ void LevelViewer::setCamera(double x, double y) {
 void LevelViewer::startPlaytest(float feetX, float feetY) {
     playing_ = true;
     goal_ = Goal::None;
+    resetDoors();
     findSpawn();
     if (feetX >= 0) {  // the editor's "Start test" begins at the PlayBot position
         spawnX_ = feetX;
@@ -1295,6 +1313,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
 void LevelViewer::stopPlaytest() {
     playing_ = false;
     input_ = {};
+    resetDoors();
     findSpawn();
     respawn();  // restores the tiles as edited (blocks hit during the test come back)
     playing_ = false;
@@ -1661,6 +1680,8 @@ void LevelViewer::tick() {
         }
         prevJumpHeld_ = input_.jump;
         if (enterPipe()) return;
+        if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
+        prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
         for (const auto& [cxT, cyT] : checkpoints_)
             if (std::fabs(player_.x() - (cxT * T + T / 2.0f)) < T && player_.y() > cyT * T - 2 * T && player_.y() <= (cyT + 1) * T + 1) {
@@ -1889,6 +1910,13 @@ void LevelViewer::renderHud() {
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
         hv.worldName = worldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
+        // Keys: the original HUD collectible bar (FUN_00481300) is the stage counter; our key inventory stands in for
+        // the flying key, so show keys held against the locked pairs still closed (LevelViewerDoors.cpp).
+        const int keyNeeded = lockedDoorPairs();
+        if (keys_ > 0 || keyNeeded > 0) {
+            hv.collected = keys_;
+            hv.collectMax = std::max(keyNeeded, keys_);
+        }
         hud_.draw(renderer_, *hudTextures_, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);

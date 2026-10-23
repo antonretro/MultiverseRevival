@@ -1,0 +1,257 @@
+// LevelViewer: doors (EventObject 6023), keys (Item 2025) and P-switches (EventObject 6020).
+//
+// Evidence
+//   Door       EventObject 6023, class 0x1787. Properties Locked (+0xf4), PairIndex (+0xfc), ResetStage (+0x100),
+//              PSwitchDoor (+0x101), StageName (Door::vfunction2 @ 0x004ff820). Pairing: FUN_00468fb0 walks the stage's
+//              event list and takes the first other door with the same PairIndex. Entering: GameStateEnterDoor; on a
+//              key unlock the door calls event 0x5c, clears Locked on itself and on its pair and plays "DoorUnlock"
+//              (Door::vfunction32 @ 0x004fff60); "DoorLocked" / "DoorOpen" are the other two names (Game.c preload).
+//              Door frames: MapObject.sprite 57 (closed), 60 (locked), 61 (opened with a key), 120/124 (P door frame
+//              when its switch is off, locked/open), 121/125/126 (P door, switch on) — Door::vfunction223 @ 0x004ffbd0.
+//   Key        Item 2025 (DoorKey). Item.sprite frames 22-25 (DoorKey::vfunction223 @ 0x00558260). Collecting one here
+//              adds a key; a locked door spends one and unlocks both doors of the pair. The original's key flies to a
+//              door and unlocks it (DoorKey::vfunction46 @ 0x00558560); the inventory is our stand-in (inferred).
+//   KeyCoin    Item 2024 (DoorKeyCoin): a coin (vfunction45 @ 0x00500740 plays "Coin", case 0x24). Mapped to Coin.
+//   P-Switch   EventObject 6020. Event 0x38 sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks and plays "Cannon"
+//              (PSwitch::vfunction204 @ 0x0059dd20); the timer counts down once per tick (FUN_0047fd30 @ 0x0047fd30).
+//              MapObject.sprite 54/55 (idle) and 56 (pressed) — PSwitch::vfunction223 @ 0x0059e120.
+// The P timer also freezes spinning coins (Item draw in LevelViewer::drawItems) and conveyor belts; the exact P-switch
+// block / coin swap of the classic games is not in this engine's PSwitch (event 0x38 only sets the timer).
+// ResetStage reloads the stage in the original; ours is a full respawn (inferred).
+#include "game/states/LevelViewer.h"
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include "engine/audio/Audio.h"
+#include "engine/render/TextureCache.h"
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+static constexpr int T = Level::kTileSize;
+static constexpr int kPSwitchTicks = 0x2d0;  // 720 ticks (confirmed)
+static constexpr float kDoorHalfWidth = 8.0f;
+static constexpr float kDoorHeight = 32.0f;
+
+bool LevelViewer::doorUnlocked(int stage, int pair) const {
+    for (const auto& u : unlockedDoors_)
+        if (u.first == stage && u.second == pair) return true;
+    return false;
+}
+
+// The original's HUD collectible bar (FUN_00481300) draws a stage counter from Stage+0x338. Keys are the stage's
+// collectible here, so the bar shows keys held / locked pairs still closed (our stand-in for the flying key).
+int LevelViewer::lockedDoorPairs() const {
+    std::vector<int> pairs;
+    for (const DoorInfo& d : doors_)
+        if (d.locked && !doorUnlocked(stage_, d.pair) &&
+            std::find(pairs.begin(), pairs.end(), d.pair) == pairs.end())
+            pairs.push_back(d.pair);
+    return static_cast<int>(pairs.size());
+}
+
+void LevelViewer::spawnDoors() {
+    doors_ = parseDoors(level_.raw);
+    pSwitches_ = parsePSwitches(level_.raw);
+    doorCooldown_ = 0;
+    pSwitchTicks_ = 0;  // GameStateStageIntro clears the stage P timer @0x11c (confirmed)
+    pSwitchArmed_ = true;
+}
+
+void LevelViewer::resetDoors() {
+    keys_ = 0;
+    unlockedDoors_.clear();
+    pSwitchTicks_ = 0;
+    pSwitchArmed_ = true;
+    doorCooldown_ = 0;
+    prevUp_ = false;
+}
+
+// The StageName of a pipe or door ("Main", "Sub1".."Sub4", or this level file's own name).
+int LevelViewer::findStageIndex(const std::string& name) const {
+    if (name.empty()) return -1;
+    if (name == "Main") return 0;
+    for (int s = 1; s < kStageCount; ++s)
+        if (name == stageName(s) && stageExists(s)) return s;
+    if (current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == name) return 0;
+    return -1;
+}
+
+// A stage's raw object lists, whether it is open or waiting in mainStage_ / subStages_.
+const nlohmann::json* LevelViewer::stageObjectsJson(int stage) const {
+    if (stage == stage_) return &level_.raw;
+    if (stage == 0) return mainStage_.raw.is_object() ? &mainStage_.raw : nullptr;
+    if (stage < 0 || stage >= kStageCount) return nullptr;
+    const std::string name = stageName(stage);
+    if (subStages_.is_array())
+        for (const auto& s : subStages_)
+            if (s.is_object() && s.value("Name", std::string()) == name) return &s;
+    return nullptr;
+}
+
+bool LevelViewer::findDoorInStage(int stage, int pair, float excludeX, float excludeY, float& outX, float& outY) const {
+    const nlohmann::json* raw = stageObjectsJson(stage);
+    if (!raw) return false;
+    for (const DoorInfo& d : parseDoors(*raw)) {
+        if (d.pair != pair) continue;
+        if (std::fabs(d.x - excludeX) < 0.01f && std::fabs(d.y - excludeY) < 0.01f) continue;
+        outX = d.x;
+        outY = d.y;
+        return true;
+    }
+    return false;
+}
+
+void LevelViewer::updateDoors() {
+    if (pSwitchTicks_ > 0) --pSwitchTicks_;
+    if (doorCooldown_ > 0) --doorCooldown_;
+
+    bool onSwitch = false;
+    if (dyingTicks_ == 0) {
+        const float ml = player_.x() - Player::kHalfWidth, mr = player_.x() + Player::kHalfWidth;
+        const float mt = player_.y() - player_.height(), mb = player_.y();
+        for (const PSwitchInfo& s : pSwitches_)
+            if (ml <= s.x + 8.0f && s.x - 8.0f <= mr && mt <= s.y && s.y - 16.0f <= mb) {
+                onSwitch = true;
+                break;
+            }
+    }
+    if (onSwitch && pSwitchTicks_ <= 0 && pSwitchArmed_) {
+        pSwitchTicks_ = kPSwitchTicks;
+        pSwitchArmed_ = false;
+        playSE("Cannon");  // PSwitch::vfunction204 (confirmed)
+    }
+    if (!onSwitch) pSwitchArmed_ = true;
+}
+
+// Up on a door. Locked doors need a key (spent on the pair); P doors need the stage P timer. Pairing and the
+// sub-stage travel follow Door / GameStateEnterDoor; the key inventory and the exact frame of the teleport are ours.
+bool LevelViewer::enterDoor() {
+    if (!playing_ || !input_.up || prevUp_ || doorCooldown_ > 0 || dyingTicks_ > 0) return false;
+    const float px = player_.x(), py = player_.y();
+    for (size_t i = 0; i < doors_.size(); ++i) {
+        const DoorInfo& d = doors_[i];
+        if (std::fabs(px - d.x) > kDoorHalfWidth + Player::kHalfWidth) continue;
+        if (py < d.y - kDoorHeight || py > d.y + 2.0f) continue;
+
+        const bool locked = d.locked && !doorUnlocked(stage_, d.pair);
+        if (d.pSwitchDoor && pSwitchTicks_ <= 0) {
+            playSE("DoorLocked");  // Game.c preload (confirmed name)
+            prevUp_ = true;
+            doorCooldown_ = 20;
+            return true;
+        }
+        if (locked && keys_ <= 0) {
+            playSE("DoorLocked");
+            prevUp_ = true;
+            doorCooldown_ = 20;
+            return true;
+        }
+
+        int destStage = stage_;
+        float tx = 0, ty = 0;
+        bool found = false;
+        if (!d.stage.empty()) {
+            const int s = findStageIndex(d.stage);
+            if (s >= 0) {
+                destStage = s;
+                found = findDoorInStage(destStage, d.pair, -1e9f, -1e9f, tx, ty);
+            }
+        } else {
+            found = findDoorInStage(stage_, d.pair, d.x, d.y, tx, ty);
+            // A door without StageName can still be the return end of a door elsewhere that names this stage.
+            if (!found) {
+                for (int s = 0; s < kStageCount && !found; ++s) {
+                    if (s == stage_ || !stageExists(s)) continue;
+                    const nlohmann::json* raw = stageObjectsJson(s);
+                    if (!raw) continue;
+                    for (const DoorInfo& o : parseDoors(*raw)) {
+                        if (o.pair != d.pair || findStageIndex(o.stage) != stage_) continue;
+                        destStage = s;
+                        tx = o.x;
+                        ty = o.y;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (found && locked) {
+            --keys_;
+            unlockDoorPair(stage_, d.pair);
+            unlockDoorPair(destStage, d.pair);
+            doors_[i].locked = false;
+            playSE("DoorUnlock");  // Door::vfunction32 (confirmed name)
+        }
+        playSE("DoorOpen");  // GameStateEnterDoor (confirmed name)
+        if (!found) {
+            // "Error: Lost doors (Critical)" in the original; the door animates but does not move Mario.
+            prevUp_ = true;
+            doorCooldown_ = 20;
+            return true;
+        }
+
+        if (destStage != stage_) {
+            const bool big = player_.big(), fire = fire_;
+            keepPower_ = true;
+            switchStage(destStage);
+            spawnX_ = tx;
+            spawnY_ = ty;
+            keepPower_ = true;
+            player_.setBig(big);
+            fire_ = fire;
+            respawn();
+            player_.setBig(big);
+            fire_ = fire;
+        } else if (d.resetStage) {
+            // ResetStage reloads the stage in the original (GameStateEnterDoor's ResetDoor path, inferred). Keeping
+            // the spawn point as it was so the door does not become a checkpoint.
+            const float sx = spawnX_, sy = spawnY_;
+            spawnX_ = tx;
+            spawnY_ = ty;
+            keepPower_ = true;
+            respawn();
+            spawnX_ = sx;
+            spawnY_ = sy;
+        } else {
+            player_.spawn(tx, ty);
+            prevPX_ = player_.x();
+            prevPY_ = player_.y();
+            followCamera(true);
+        }
+        prevUp_ = true;
+        doorCooldown_ = 20;
+        return true;
+    }
+    return false;
+}
+
+void LevelViewer::drawDoors(int cx, int cy) {
+    if (doors_.empty() && pSwitches_.empty()) return;
+    const SpriteSheet* mo = objectSheet("MapObject");
+    SDL_Texture* tex = mo ? sheetTexture("MapObject", mo) : nullptr;
+    if (!mo || !tex) return;
+    for (size_t i = 0; i < doors_.size(); ++i) {
+        const DoorInfo& d = doors_[i];
+        const bool opened = doorUnlocked(stage_, d.pair);
+        int frame;
+        if (d.pSwitchDoor) {
+            if (pSwitchTicks_ <= 0) frame = d.locked ? 124 : 120;       // the switch is off: frame / locked frame
+            else frame = d.locked && !opened ? 125 : opened ? 126 : 121;  // the switch is on: P door
+        } else if (d.locked && !opened) {
+            frame = 60;  // red keyhole
+        } else if (opened) {
+            frame = 61;  // green keyhole (opened with a key)
+        } else {
+            frame = 57;  // closed green door
+        }
+        drawFrame(mo, tex, frame, d.x, d.y, cx, cy);
+    }
+    for (const PSwitchInfo& s : pSwitches_) {
+        const int frame = pSwitchTicks_ > 0 ? 56 : 54 + static_cast<int>((tick_ / 12) % 2);
+        drawFrame(mo, tex, frame, s.x, s.y, cx, cy);
+    }
+}
+
+}  // namespace mvr

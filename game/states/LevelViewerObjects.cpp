@@ -46,6 +46,7 @@ void LevelViewer::spawnV78Objects() {
     spawnBatch3();
     spawnPlatforms();
     spawnNotes();
+    spawnDoors();  // EventObject 6023 doors, 6020 P-switches (LevelViewerDoors.cpp)
     bumpers_.clear();
     snows_.clear();
     bgmAreas_.clear();
@@ -303,6 +304,7 @@ void LevelViewer::updateV78Objects() {
     updatePlatforms();  // Lift, Sky Lift (LevelViewerPlatforms.cpp)
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
+    updateDoors();   // doors / P-switch timer (LevelViewerDoors.cpp)
 }
 
 // Pickups of the v7.8 items (ControllableObject::vfunction169). Heart / Heart Container scores and sounds: see
@@ -448,6 +450,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     drawBatch1(cx, cy);
     drawBatch2(cx, cy);
     drawPlatforms(cx, cy);
+    drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
 }
 
 // The original's flake is a 32x32 white six-armed snowflake embedded in the exe (EffectSnow::vf8); it is not copied.

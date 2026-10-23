@@ -24,6 +24,8 @@ int Item::frame(uint64_t tick) const {
         case Kind::BoomerangFlower: return 0x49;  // 73 (0x49 + (t & 1) / 2)
         case Kind::PoisonMushroom: return 0x4a;   // 74
         case Kind::RottenMushroom: return 0x4b;   // 75
+        // DoorKey::vfunction223 @ 0x00558260 (2019 build): 0x16..0x19, one frame each 4 ticks (confirmed).
+        case Kind::Key: return 0x16 + static_cast<int>(tick / 4) % 4;
         // BigCoin::vf223 @ 0x0055c7c0 (v5.22): 0x37 / 0x3b / 0x3f + (t % 40) / 10 for 2037 / 2038 / 2039 (confirmed).
         case Kind::BigCoin: return 0x37 + 4 * (type_ == 2038 ? 1 : type_ == 2039 ? 2 : 0) + static_cast<int>(tick % 40) / 10;
     }
@@ -54,7 +56,8 @@ void Item::tick(const CollisionFn& c, float stageGravity) {
             y_ = startY_ - T;
             state_ = State::Active;
             vx_ = (kind_ == Kind::FireFlower || kind_ == Kind::BoomerangFlower || kind_ == Kind::Heart ||
-                   kind_ == Kind::HeartContainer || kind_ == Kind::RottenMushroom || kind_ == Kind::BigCoin) ? 0.0f : 1.0f;
+                   kind_ == Kind::HeartContainer || kind_ == Kind::RottenMushroom || kind_ == Kind::BigCoin ||
+                   kind_ == Kind::Key) ? 0.0f : 1.0f;
             if (kind_ == Kind::Star) vy_ = -4.0f;
         }
         return;

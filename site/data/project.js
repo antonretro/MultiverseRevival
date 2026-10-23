@@ -55,9 +55,9 @@ window.MVR = {
       { name: "Enemies: 20 of ~60 working (Bowser and Chain Chomp added; Bill Blasters fire Bullet Bills; the old Grinder)", status: "partial", part: 20 / 60, size: 5 },
       { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", part: 6 / 40, size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
-      { name: "Gizmos: 24 of ~50 working (Semi Solid, Solid, River Bridge, Lift (types 0-9, pulleys), Sky Lift, Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner); doors, conveyors, on/off to do", status: "partial", part: 24 / 50, size: 5 },
+      { name: "Gizmos: 26 of ~50 working (Semi Solid, Solid, River Bridge, Lift (types 0-9, pulleys), Sky Lift, Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner, Doors, P-Switches); conveyors, on/off to do", status: "partial", part: 26 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
-      { name: "Sub-stages, doors, warps, auto-scroll, weather, lighting (liquids done: water, poison, lava, river)", status: "partial", part: 0.5, size: 3 },
+      { name: "Sub-stage travel, doors, keys and P-switch doors done; warp zones, auto-scroll, weather, lighting to do (liquids done: water, poison, lava, river)", status: "partial", part: 0.7, size: 3 },
       { name: "Bosses: Bowser and the castle axe ending work; Bowser Jr., Boom Boom, Dry Bowser to do", status: "partial", part: 1 / 4, size: 3 },
     ]},
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
@@ -158,6 +158,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-23", title: "Doors, keys and P-switches",
+      text: "Doors (6023) pair by PairIndex exactly like the original and are entered with Up: both ends are drawn with the original frames (closed, red keyhole, green keyhole, and the P-door variants) and a door with a StageName carries Mario into that sub-stage. Locked doors need a key; collecting a Key (2025) puts one in the HUD's key bar and opening a locked door spends it and opens both ends. P-switches (6020) arm the stage timer for the original 720 ticks and play their own sound; P doors only open while that timer runs, and spinning coins hold their first frame just like the original. Key Coins (2024) are counted as normal coins. The key inventory is our stand-in for the original key that flies to a door." },
     { date: "2026-10-23", title: "Liquids and slopes for every style",
       text: "Poison Water (1024), Lava (1025) and Rivers (1014) now use the original's own tiles and zones: poison and lava both register a swim and a hurt zone, a river only does when its CanSwim / CanHurt properties say so, and its body tiles never overwrite a tile that is already there. Slopes stop looking like cut blocks in every style: the game shears the theme's own ground-top tile so its grass, bevel or edge follows the diagonal, and an optional 96x16 sheet per theme (data/ours/slopes, made by tools/gen_slopes.py) can be painted over for the odd style. Liquids count 57 water, 30 poison, 27 lava and 37 river levels." },
     { date: "2026-10-21", title: "Platforms: Semi Solid, Solid, River Bridge, Lift, Sky Lift",

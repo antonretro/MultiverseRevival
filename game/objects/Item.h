@@ -12,6 +12,9 @@ namespace mvr {
 //   rises out of block    vy = -0.5 while the state timer < 0x1e                          (confirmed @ 0x005d9bc0)
 //   gravity               ApplyGravity(1, 4) / (0.5, 4)                                   (confirmed calls; scale inferred)
 //   star bounce           inferred (-4 on landing)
+//   2025 DoorKey          stays where it comes out, base gravity; frames 22-25               (confirmed class
+//                         DoorKey::vfunction223 @ 0x00558260; speed inferred)
+//   2024 DoorKeyCoin      a coin (DoorKeyCoin::vfunction45 @ 0x00500740 plays "Coin")        (confirmed)
 // Added around v7.8 (v7.8 item factory FUN_00527e80, Demo 2.1 004b8b60 cases 0x7f8-0x801; v7.8 class names):
 //   2040 Heart, 2041 HeartContainer   stay where they come out (no walking), base gravity          (confirmed: no
 //                                     Mushroom base; the Heart's own pop-and-auto-collect state 0x27 is not used for
@@ -31,7 +34,7 @@ class Item {
 public:
     enum class Kind { Coin, Mushroom, OneUp, FireFlower, Star, Heart, HeartContainer, BoomerangFlower, PoisonMushroom,
                       RottenMushroom,
-                      BigCoin };
+                      BigCoin, Key };
     enum class State { Emerging, Active, Gone };
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
 

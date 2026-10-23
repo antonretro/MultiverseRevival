@@ -28,7 +28,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Gamepad
 - [ ] Touch controls (Android)
 - [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
-- [ ] Doors, keys, sub-stage travel in play, warp zones, boundary warps
+- [~] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play done; warp zones, boundary warps left
 - [~] Auto-scroll; liquids (water 1023, poison 1024, lava 1025, river 1014) done; wind, rain, lighting modes (dark cave, lighthouse…)
 - [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
 
@@ -42,7 +42,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [~] Power-ups: 5 of ~40
   - [ ] Super Leaf, Tanooki, Frog, Hammer, Penguin suits
   - [ ] Blue Shell, Propeller, Ice, Cloud, Boomerang, Bubble, Weird, Mystery, Mega Mushroom
-  - [ ] Star power, 3-UP, coin variants, Clock, Key / Key Coin
+  - [ ] Star power, 3-UP, coin variants, Clock
   - [x] Costumes: all of them (Resources/Sprite/Costumes, ~160 sheets) via the Mystery Mushroom (2800) and the
         "Costume" character; costume picker in the editor / character select
 - [ ] Gizmos: lifts (15 types), sky lift, bridges, vines, springs, trampolines, bumpers, conveyors, one-way walls,

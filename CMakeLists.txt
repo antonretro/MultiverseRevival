@@ -105,6 +105,7 @@ add_library(mvr_game STATIC
     game/objects/Boomerang.cpp
     game/objects/Bumper.cpp
     game/objects/ChainChomp.cpp
+    game/objects/Door.cpp
     game/objects/DryBone.cpp
     game/objects/Enemy.cpp
     game/objects/FireBar.cpp
@@ -128,6 +129,7 @@ add_library(mvr_game STATIC
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
+    game/states/LevelViewerDoors.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
     game/states/LevelViewerPlatforms.cpp
@@ -358,4 +360,18 @@ add_executable(mvr_mario_anim_tests tests/mario_anim_test.cpp)
 target_link_libraries(mvr_mario_anim_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_mario_anim_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Doors 6023 / keys 2025 / P-switches 6020: parse, pairing, stage names: build/mvr_door_tests
+add_executable(mvr_door_tests tests/door_test.cpp)
+target_link_libraries(mvr_door_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_door_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# build/mvr_door_snapshot <out folder> <data folder>...: door / P-switch pictures from real levels (local only)
+add_executable(mvr_door_snapshot tests/door_snapshot.cpp)
+target_link_libraries(mvr_door_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_door_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
