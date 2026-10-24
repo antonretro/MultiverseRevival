@@ -12,10 +12,10 @@ ObjectStatus objectStatus(int type) {
         case 3029: case 3030: case 3031: case 3032: case 3033: case 3034: case 3035: case 3036: case 3037: case 3039:
         case 3041: case 3042: case 3044: case 3045: case 3051: case 3060: case 3068: case 3069: case 3074: case 3075:
         case 3076: case 3077: case 3078: case 3079: case 3080: case 3082: case 3083: case 3084: case 3085: case 6004:
-        case 6009: case 6016: case 6024: case 6025: case 6026: case 6028: case 6030: case 6032: case 6033: case 6035:
-        case 6038: case 6039: case 6041: case 6044: case 6047: case 6048: case 6052: case 6053: case 6054: case 6056:
-        case 6059: case 6061: case 6062: case 6063: case 6065: case 8001: case 8002: case 8003: case 8004: case 8005:
-        case 8006: case 8007: case 9001: case 9002:
+        case 6024: case 6025: case 6026: case 6028: case 6030: case 6032: case 6033: case 6035: case 6038: case 6039:
+        case 6041: case 6044: case 6047: case 6048: case 6052: case 6053: case 6054: case 6059: case 6061: case 6062:
+        case 6063: case 6065: case 8001: case 8002: case 8003: case 8004: case 8005: case 8006: case 8007: case 9001:
+        case 9002:
             return ObjectStatus::Todo;
         case 2021: case 2022: case 2026: case 2027: case 2029: case 2030: case 2031: case 2032: case 2033: case 2034:
         case 2042: case 2052: case 2101: case 2102: case 2103: case 2104: case 2105: case 2106: case 2107: case 2108:

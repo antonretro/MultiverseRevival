@@ -12,6 +12,7 @@
 #include "game/objects/RotoDisc.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
+#include "game/objects/WarpZone.h"
 #include "game/player/HealthPoint.h"
 #include "game/states/StyleRules.h"
 
@@ -272,6 +273,36 @@ static void speech() {
     CHECK(r.contains(0, 10) && !r.contains(9, 10), "Area x +- Width*8, Height*16 up");
 }
 
+static void warpZone() {
+    // 6009: the text appears when the camera reaches its 256 px page (page 3 is x 768..1023, text at 1000).
+    WarpZoneText t(1000, 80, "WARP", false, false, 0, 0xFF00FF, 1.0f);
+    t.tick(0, 416);
+    CHECK(!t.visible(), "Warp Zone text hidden until its page reaches the camera");
+    t.tick(600, 416);
+    CHECK(t.shown && t.visible(), "Warp Zone text shown when the page reaches the camera");
+
+    // Action 1: hidden for the first 24 of every 48 ticks.
+    WarpZoneText blink(0, 80, "BLINK", false, false, 1, 0xFFFFFF, 1.0f);
+    blink.tick(0, 416);
+    CHECK(!blink.visible(), "Blink text starts hidden");
+    for (int i = 0; i < 23; ++i) blink.tick(0, 416);
+    CHECK(blink.visible(), "Blink text shows at tick 24");
+    for (int i = 0; i < 24; ++i) blink.tick(0, 416);
+    CHECK(!blink.visible(), "Blink text hides again at tick 48");
+
+    // Action 2: falls 0.5 px per tick once shown.
+    WarpZoneText fall(0, 80, "FALL", false, false, 2, 0xFFFFFF, 1.0f);
+    fall.tick(0, 416);
+    const float before = fall.y;
+    fall.tick(0, 416);
+    CHECK(std::fabs((before - fall.y) - 0.5f) < 0.001f, "Falling text drops 0.5 px per tick");
+
+    // 6056 defaults follow the editor (Width 16, Height 1) and Direction only accepts 0/1.
+    BoundaryWarp b;
+    CHECK(b.widthTiles == 16 && b.heightTiles == 1 && b.direction == 0 && !b.used,
+          "Boundary Warp defaults: 16 x 1 tiles, direction 0");
+}
+
 int main() {
     ballNChain();
     rotoDisc();
@@ -284,6 +315,7 @@ int main() {
     snow();
     bgmArea();
     speech();
+    warpZone();
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

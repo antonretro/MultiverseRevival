@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: Warp Zone flag, level text and boundary warps",
-  next: ["WarpZone Flag (6016), Text (6009) and Boundary Warp (6056)", "Enemy batches A-D", "Automated 631-level sweep", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
+  now: "Enemy batches A-D (Fire Bro, Boomerang Bro, Wiggler, Clock, Cannon, Lakitu, Yoshi first)",
+  next: ["Enemy batches A-D", "Automated 631-level sweep", "Remaining items and power-up forms", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -57,7 +57,7 @@ window.MVR = {
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       { name: "Gizmos: 26 of ~50 working (Semi Solid, Solid, River Bridge, Lift (types 0-9, pulleys), Sky Lift, Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner, Doors, P-Switches); conveyors, on/off to do", status: "partial", part: 26 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
-      { name: "Sub-stage travel, doors, keys and P-switch doors done; warp zones (flag, text, boundary) and auto-scroll to do (liquids done: water, poison, lava, river)", status: "partial", part: 0.75, size: 3 },
+      { name: "Sub-stage travel, doors, keys, P-switch doors and warp zones (flag, text, boundary) done; auto-scroll to do (liquids done: water, poison, lava, river)", status: "partial", part: 0.9, size: 3 },
       { name: "Bosses: Bowser and the castle axe ending work; Bowser Jr., Boom Boom, Dry Bowser to do", status: "partial", part: 1 / 4, size: 3 },
     ]},
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
@@ -130,7 +130,7 @@ window.MVR = {
     { area: "Rebuild", name: "Game states (title, play, pause…)", status: "partial" },
     { area: "Rebuild", name: "Audio (SE + BGM, .bgm loops, volumes)", status: "partial" },
     { area: "Rebuild", name: "Input (keyboard and gamepad done; touch)", status: "partial" },
-    { area: "Rebuild", name: "Doors, keys, P-switch doors and sub-stage travel", status: "done" },
+    { area: "Rebuild", name: "Doors, keys, P-switch doors, sub-stage travel and warp zones (6009 / 6016 / 6056)", status: "done" },
     { area: "Rebuild", name: "Liquids: water, poison, lava and river zones", status: "done" },
     { area: "Rebuild", name: "In-app level editor",              status: "done" },
     { area: "Rebuild", name: "Revival server (stage sharing)",   status: "partial" },

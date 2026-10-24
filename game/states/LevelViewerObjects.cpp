@@ -25,7 +25,9 @@ unsigned LevelViewer::objRand() {
 
 bool LevelViewer::isV78Object(const std::string& group, int type) {
     if (group == "Enemy") return type == 3054 || type == 3056 || type == 3064 || type == 3048 || type == 3027;
-    if (group == "EventObject") return type == 6045 || type == 6034 || type == 6046 || type == 6050 || type == 6043;
+    if (group == "EventObject")
+        return type == 6045 || type == 6034 || type == 6046 || type == 6050 || type == 6043 || type == 6009 ||
+               type == 6016 || type == 6056;
     return false;
 }
 
@@ -51,6 +53,10 @@ void LevelViewer::spawnV78Objects() {
     snows_.clear();
     bgmAreas_.clear();
     speechPoints_.clear();
+    warpTexts_.clear();
+    warpFlags_.clear();
+    boundaryWarps_.clear();
+    warpCooldown_ = 0;
     boomerangs_.clear();
     skulls_.clear();
     loseHpTicks_ = 0;
@@ -124,6 +130,30 @@ void LevelViewer::spawnV78Objects() {
                                                flag(o, "ShowHint", true), flag(o, "Repeat", false),
                                                static_cast<int>(num(o, "DelayForEachCharacter", 4)), flag(o, "PauseGame", false));
                     break;
+                case 6009: {
+                    const long long color = static_cast<long long>(num(o, "Color", -1));
+                    warpTexts_.emplace_back(x, y, str(o, "Text"), flag(o, "IsFront", false), flag(o, "Shadow", false),
+                                            static_cast<int>(num(o, "ActionType", 0)), static_cast<unsigned>(color),
+                                            static_cast<float>(num(o, "Scale", 1.0)));
+                    break;
+                }
+                case 6016:
+                    warpFlags_.push_back({x, y, false});
+                    break;
+                case 6056: {
+                    BoundaryWarp b;
+                    b.x = x;
+                    b.y = y;
+                    b.widthTiles = std::max(1, static_cast<int>(num(o, "Width", 16)));
+                    b.heightTiles = std::max(1, static_cast<int>(num(o, "Height", 1)));
+                    b.direction = static_cast<int>(num(o, "Direction", 0)) == 1 ? 1 : 0;
+                    b.index = static_cast<int>(num(o, "Index", 0));
+                    b.targetIndex = static_cast<int>(num(o, "TargetIndex", 0));
+                    b.stage = str(o, "StageName");
+                    b.endOfStage = flag(o, "IsEndOfStage", false);
+                    boundaryWarps_.push_back(std::move(b));
+                    break;
+                }
                 default: break;
             }
         }
@@ -305,6 +335,101 @@ void LevelViewer::updateV78Objects() {
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
     updateDoors();   // doors / P-switch timer (LevelViewerDoors.cpp)
+    updateWarpZones();  // 6009 text show/blink/fall, 6016 flag spawn, 6056 boundary warp
+}
+
+// 6009 text / 6016 flag / 6056 boundary warp. Text pages and the camera page are 256 px, like the original
+// (the show rule in WarpZoneText::vfunction32). The boundary warp's exact trigger band is off-screen in the
+// original's collision box; here the object's own top/bottom line is used, which is where the shipped levels
+// put it (inferred from the five Demo 2.1 warps: all have Y at the line they enter from).
+void LevelViewer::updateWarpZones() {
+    const float worldW = static_cast<float>(screenLayout().worldW);
+    for (WarpZoneText& t : warpTexts_) t.tick(static_cast<float>(camX_), worldW);
+
+    for (WarpZoneFlag& f : warpFlags_) {
+        if (f.fired) continue;
+        const int page = static_cast<int>(std::floor(f.x / 256.0f));
+        if (static_cast<int>(std::floor(camX_ / 256.0)) < page) continue;
+        warpTexts_.emplace_back(static_cast<float>(page * 256 + 40), 112.0f, "WELCOME TO WARP ZONE!", false, false, 0,
+                                0xFFFFFFFFu, 1.0f);
+        f.fired = true;
+    }
+
+    if (warpCooldown_ > 0) --warpCooldown_;
+    if (warpCooldown_ > 0 || dyingTicks_ > 0 || !playing_) return;
+
+    const float px = player_.x(), py = player_.y(), ph = player_.height();
+    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    for (BoundaryWarp& b : boundaryWarps_) {
+        if (b.used) continue;
+        const float half = b.widthTiles * T * 0.5f;
+        if (mr < b.x - half || ml > b.x + half) continue;
+        const bool hit = b.direction == 0 ? (mt <= b.y) : (mb >= b.y + b.heightTiles * T);
+        if (!hit) continue;
+        b.used = true;
+        if (!b.stage.empty()) {
+            if (goToSubStage(b.stage, b.targetIndex)) { warpCooldown_ = 80; return; }
+            continue;
+        }
+        for (const BoundaryWarp& other : boundaryWarps_) {
+            if (&other == &b) continue;
+            if (other.index != b.targetIndex || other.targetIndex != b.index) continue;
+            player_.spawn(other.x, other.direction == 0 ? other.y + 16.0f : other.y);
+            prevPX_ = player_.x();
+            prevPY_ = player_.y();
+            warpCooldown_ = 80;
+            followCamera(true);
+            return;
+        }
+    }
+}
+
+// The world font is shared with the Speech Point bubbles; it is loaded on first use.
+void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
+    if (warpTexts_.empty()) return;
+    if (!speechFontTried_) {
+        speechFontTried_ = true;
+        try { speechFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+    }
+    if (!speechFont_.loaded()) return;
+    const int worldW = screenLayout().worldW, worldH = screenLayout().worldH;
+    for (const WarpZoneText& t : warpTexts_) {
+        if (t.front != front || !t.visible() || t.text.empty()) continue;
+        const float sxf = t.x - 8.0f - static_cast<float>(cx);
+        const float syf = t.y - 16.0f - static_cast<float>(cy);
+        const int tw = speechFont_.textWidth(t.text), th = speechFont_.textHeight(t.text);
+        if (sxf + tw * t.scale < -16 || syf + th * t.scale < -16 || sxf > worldW + 16 || syf > worldH + 16) continue;
+        const unsigned argb = t.color | 0xFF000000u;
+        if (t.scale <= 0.0f) continue;
+        if (std::fabs(t.scale - 1.0f) < 0.001f) {
+            speechFont_.draw(renderer_, *textures_, t.text, static_cast<int>(std::lround(sxf)),
+                             static_cast<int>(std::lround(syf)), argb, BitmapFont::Align::Left, t.shadow);
+        } else {
+            float sx = 1, sy = 1;
+            SDL_RenderGetScale(renderer_, &sx, &sy);
+            SDL_RenderSetScale(renderer_, sx * t.scale, sy * t.scale);
+            speechFont_.draw(renderer_, *textures_, t.text, static_cast<int>(std::lround(sxf / t.scale)),
+                             static_cast<int>(std::lround(syf / t.scale)), argb, BitmapFont::Align::Left, t.shadow);
+            SDL_RenderSetScale(renderer_, sx, sy);
+        }
+    }
+}
+
+// The flag and boundary warp are invisible in play (the flag only spawns its text). In the editor they get a
+// small outline so they can still be found and moved; the original draws Design frame 0x37 for both.
+void LevelViewer::drawWarpZoneMarkers(int cx, int cy) {
+    if (playing_) return;
+    SDL_SetRenderDrawColor(renderer_, 255, 210, 80, 255);
+    for (const WarpZoneFlag& f : warpFlags_) {
+        SDL_Rect r{static_cast<int>(f.x) - 8 - cx, static_cast<int>(f.y) - 16 - cy, 16, 16};
+        SDL_RenderDrawRect(renderer_, &r);
+    }
+    SDL_SetRenderDrawColor(renderer_, 120, 220, 255, 255);
+    for (const BoundaryWarp& b : boundaryWarps_) {
+        const int w = b.widthTiles * T, h = b.heightTiles * T;
+        SDL_Rect r{static_cast<int>(b.x) - w / 2 - cx, static_cast<int>(b.y) - cy, w, h};
+        SDL_RenderDrawRect(renderer_, &r);
+    }
 }
 
 // Pickups of the v7.8 items (ControllableObject::vfunction169). Heart / Heart Container scores and sounds: see
@@ -451,6 +576,8 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     drawBatch2(cx, cy);
     drawPlatforms(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
+    drawWarpZoneText(cx, cy, false);
+    drawWarpZoneMarkers(cx, cy);
 }
 
 // The original's flake is a 32x32 white six-armed snowflake embedded in the exe (EffectSnow::vf8); it is not copied.

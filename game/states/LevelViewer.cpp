@@ -942,6 +942,8 @@ void LevelViewer::drawObjects(int cx, int cy) {
     for (const PlacedObject& o : level_.objects) {
         if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001 || o.type == 1006 || o.type == 1009 || o.type == 1010)) continue;  // start, pipes, pipe exits
         if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
+        if (o.group == "EventObject" &&
+            (o.type == 6009 || o.type == 6016 || o.type == 6056)) continue;  // warp zone text / flag / boundary warp (drawWarpZone*)
         if (isDoorObject(o.group, o.type)) continue;  // doors / P-switches draw themselves (drawDoors)
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
@@ -1894,6 +1896,7 @@ void LevelViewer::render(double alpha) {
             for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
+    drawWarpZoneText(cx, cy, true);  // 6009 IsFront texts draw over Mario
     drawBatch2Front(cx, cy);
     drawSnow(cx, cy);
     if (!hideObjects_) drawSpeech(cx, cy);

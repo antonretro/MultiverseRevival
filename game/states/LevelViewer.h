@@ -29,6 +29,7 @@
 #include "game/states/NoteState.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
+#include "game/objects/WarpZone.h"
 #include "game/player/HealthPoint.h"
 #include "game/player/Costume.h"
 #include "game/player/Player.h"
@@ -453,6 +454,15 @@ private:
     void drawV78Objects(int cx, int cy);
     void drawSpeech(int cx, int cy);
     void drawSnow(int cx, int cy);
+
+    // Warp zone objects (LevelViewerObjects.cpp): 6009 level text, 6016 warp flag, 6056 boundary warp.
+    std::vector<WarpZoneText> warpTexts_;
+    std::vector<WarpZoneFlag> warpFlags_;
+    std::vector<BoundaryWarp> boundaryWarps_;
+    int warpCooldown_ = 0;
+    void updateWarpZones();
+    void drawWarpZoneText(int cx, int cy, bool front);
+    void drawWarpZoneMarkers(int cx, int cy);  // editor-only flag / boundary markers
     SDL_Texture* sheetTexture(const std::string& prefix, const SpriteSheet* sheet);
     // The level's own <name>.sprite when it has frame fi, else the first data folder whose sheet does, with that
     // folder's picture (2019-package levels load the 2019 sheets, which end before the v7.x frames).

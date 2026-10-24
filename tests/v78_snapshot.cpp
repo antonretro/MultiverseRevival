@@ -15,7 +15,7 @@
 namespace fs = std::filesystem;
 using namespace mvr;
 
-static const std::set<int> kIds = {2040, 2041, 2042, 2047, 2048, 2049, 3048, 3054, 3056, 3064, 6043, 6045, 6046, 6050};
+static const std::set<int> kIds = {2040, 2041, 2042, 2047, 2048, 2049, 3048, 3054, 3056, 3064, 6009, 6016, 6043, 6045, 6046, 6050, 6056};
 
 static std::string safe(std::string s) {
     for (char& c : s)
