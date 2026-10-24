@@ -16,6 +16,7 @@
 #include <sstream>
 #include "engine/audio/Audio.h"
 #include "engine/platform/Screen.h"
+#include "engine/render/RenderTarget.h"
 #include "game/editor/Editor.h"
 
 namespace mvr {
@@ -159,7 +160,7 @@ void Editor::makePreview(const std::string& style, const std::string& theme) {
     SDL_Surface* small = nullptr;
     if (cacheValid_[style] && vfs::exists(png)) small = vfs::loadSurface(png);
     if (!small) {
-        if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+        if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
         if (!viewer_.renderPreview(style, theme, previewTarget_)) { previewFailed_.insert(k); return; }
         SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, ScreenLayout::kWorldW, ScreenLayout::kWorldH, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -378,7 +379,7 @@ void Editor::captureFrame() {
     if (lastFrame_) SDL_QueryTexture(lastFrame_, nullptr, nullptr, &lw, &lh);
     if (!lastFrame_ || lw != w || lh != h) {
         if (lastFrame_) SDL_DestroyTexture(lastFrame_);
-        lastFrame_ = SDL_CreateTexture(r_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+        lastFrame_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, w, h);
         if (!lastFrame_) return;
     }
     float sx = 1, sy = 1;

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <filesystem>
 #include "engine/platform/Screen.h"
+#include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include "game/states/LevelViewer.h"
 
@@ -93,7 +94,7 @@ void LevelThumbnails::work(LevelViewer& viewer, int count) {
     for (; count > 0 && !queue_.empty(); --count) {
         const auto [k, path] = queue_.front();
         queue_.erase(queue_.begin());
-        if (!target_) target_ = SDL_CreateTexture(r_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+        if (!target_) target_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, W, H);
         if (!target_) { failed_.insert(k); continue; }
         // The viewer reads the world size from the shared layout: render at the original 416x240 for every picture.
         ScreenLayout& layout = screenLayout();

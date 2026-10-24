@@ -1,4 +1,5 @@
 #include "engine/platform/Window.h"
+#include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include <SDL.h>
 
@@ -31,7 +32,7 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
         SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;
     }
-    world_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
+    world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
     worldW_ = kVirtualWidth;
     worldH_ = kVirtualHeight;
     if (!world_) {
@@ -65,7 +66,7 @@ void Window::beginWorld() {
         // least 1.5 real pixels (drawn at half size by the same rects).
         if (s.screenW != worldW_ || s.screenH != worldH_) {
             if (world_) SDL_DestroyTexture(world_);
-            world_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, s.screenW, s.screenH);
+            world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.screenW, s.screenH);
             worldW_ = s.screenW;
             worldH_ = s.screenH;
         }
@@ -86,7 +87,7 @@ void Window::beginWorld() {
     const int hd = hdWorld_ && s.worldPx >= 2.0 ? 2 : 1;
     if (s.worldW * hd != worldW_ || s.worldH * hd != worldH_) {
         if (world_) SDL_DestroyTexture(world_);
-        world_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, s.worldW * hd, s.worldH * hd);
+        world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * hd, s.worldH * hd);
         worldW_ = s.worldW * hd;
         worldH_ = s.worldH * hd;
     }
