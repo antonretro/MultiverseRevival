@@ -2,7 +2,7 @@
 // Plain JS (not JSON) so the site works when opened straight from disk (file://).
 // Status values: "done" | "partial" | "todo".
 window.MVR = {
-  updated: "2026-10-21",
+  updated: "2026-10-23",
 
   builds: [
     { version: "5.22.0.4422", date: "2019-11-17", label: "2019 build", compiler: "VS2017 (14.16)", project: "MarioV3",
@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: Hotel Mario costume, hint blocks",
-  next: ["Hotel Mario costume", "Hint blocks (Message Block, Text)", "Music audit + BGM picker", "Pixel art editor", "Avatar painter", "Batch 4 objects", "Start as costume"],
+  now: "Working on: Warp Zone flag, level text and boundary warps",
+  next: ["WarpZone Flag (6016), Text (6009) and Boundary Warp (6056)", "Enemy batches A-D", "Automated 631-level sweep", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -57,7 +57,7 @@ window.MVR = {
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       { name: "Gizmos: 26 of ~50 working (Semi Solid, Solid, River Bridge, Lift (types 0-9, pulleys), Sky Lift, Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner, Doors, P-Switches); conveyors, on/off to do", status: "partial", part: 26 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },
-      { name: "Sub-stage travel, doors, keys and P-switch doors done; warp zones, auto-scroll, weather, lighting to do (liquids done: water, poison, lava, river)", status: "partial", part: 0.7, size: 3 },
+      { name: "Sub-stage travel, doors, keys and P-switch doors done; warp zones (flag, text, boundary) and auto-scroll to do (liquids done: water, poison, lava, river)", status: "partial", part: 0.75, size: 3 },
       { name: "Bosses: Bowser and the castle axe ending work; Bowser Jr., Boom Boom, Dry Bowser to do", status: "partial", part: 1 / 4, size: 3 },
     ]},
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [
@@ -78,6 +78,7 @@ window.MVR = {
     ]},
     { phase: "6. Platforms & extras", blurb: "Beyond the original.", items: [
       { name: "Windows build + one-folder play package", status: "done", size: 1 },
+      { name: "Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run still to do)", status: "partial", size: 4 },
       { name: "macOS build", status: "todo", size: 2 },
       { name: "Android build (touch)", status: "todo", size: 3 },
       { name: "High refresh rate (144 Hz+) smoothness, more video settings", status: "todo", size: 1 },
@@ -111,26 +112,29 @@ window.MVR = {
     { area: "Rebuild", name: "Window 416×240, fixed 60 Hz loop, VSync", status: "done" },
     { area: "Rebuild", name: "Tile rendering + original ground auto-tiling", status: "done" },
     { area: "Rebuild", name: "Object sprites (Goomba, Koopas drawn; rest outlined)", status: "partial" },
-    { area: "Rebuild", name: "Level loading, all versions (290/290 v5.22, 94/94 v8.3)", status: "done" },
+    { area: "Rebuild", name: "Level loading, all versions (631/631 across 2019, 7.8 and Demo 2.1)", status: "done" },
     { area: "Rebuild", name: "Player movement + physics (Demo 2.1 walk / skid / air / jump / swim states, Mario's own constants)", status: "done" },
     { area: "Rebuild", name: "Player sprite + animations (Idle, Run, RunMax, Skid, Jump)", status: "done" },
     { area: "Rebuild", name: "Camera follow + start point (MapObject 1003)", status: "done" },
     { area: "Rebuild", name: "Tile collision types from the original table (solid / one-way / passable)", status: "done" },
     { area: "Rebuild", name: "Pipes: upright, sideways, body pieces; enter with Down / walk in; bonus rooms + return (other directions outlined)", status: "partial" },
     { area: "Rebuild", name: "Flagpole + goal walk + next stage (NextStageName), checkpoints", status: "done" },
-    { area: "Rebuild", name: "Collision + map objects",          status: "todo" },
-    { area: "Rebuild", name: "Enemies: Goomba, Koopas, Buzzy, Spiny, Piranha, Bullet Bill (8 of 43 types)", status: "partial" },
+    { area: "Rebuild", name: "Tile collision + map objects (platforms, liquids, doors; remaining gizmos in the object batches)", status: "partial" },
+    { area: "Rebuild", name: "Enemies: 17 of 49 palette types working (Goomba, Koopas, Buzzy, Spiny, Piranha, Dry Bone, Hammer Bro, Ice Bro, Bowser, Chain Chomp and more); batches A-D to do", status: "partial" },
     { area: "Rebuild", name: "Automated tests (build/mvr_tests)", status: "partial" },
     { area: "Rebuild", name: "Blocks: ? / brick / hidden, bump, break (big), coins, multi-coin bricks", status: "done" },
-    { area: "Rebuild", name: "Items + Fire Mario: Mushroom, 1-UP, Star, Fire Flower, fireballs (star power todo)", status: "partial" },
+    { area: "Rebuild", name: "Items + Fire Mario: Mushroom, 1-UP, Star, Fire Flower, fireballs (star invincibility works; enemy knock-out still to do)", status: "partial" },
     { area: "Rebuild", name: "Big Mario: grow, shrink + blink when hit", status: "done" },
     { area: "Rebuild", name: "HUD in game (original Hud.sprite): lives, coins, score, timer, P-meter, banners", status: "done" },
     { area: "Rebuild", name: "UI kit: original font, panels, buttons (merged from ui-kit session)", status: "done" },
     { area: "Rebuild", name: "Game states (title, play, pause…)", status: "partial" },
     { area: "Rebuild", name: "Audio (SE + BGM, .bgm loops, volumes)", status: "partial" },
     { area: "Rebuild", name: "Input (keyboard and gamepad done; touch)", status: "partial" },
-    { area: "Rebuild", name: "In-app level editor",              status: "todo" },
-    { area: "Rebuild", name: "Revival server (stage sharing)",   status: "todo" },
+    { area: "Rebuild", name: "Doors, keys, P-switch doors and sub-stage travel", status: "done" },
+    { area: "Rebuild", name: "Liquids: water, poison, lava and river zones", status: "done" },
+    { area: "Rebuild", name: "In-app level editor",              status: "done" },
+    { area: "Rebuild", name: "Revival server (stage sharing)",   status: "partial" },
+    { area: "Rebuild", name: "Wii U build (Aroma .wuhb; needs an on-console run)", status: "partial" },
     { area: "Rebuild", name: "macOS build",                      status: "todo" },
     { area: "Rebuild", name: "Android build",                    status: "todo" },
   ],
@@ -158,6 +162,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-10-23", title: "Wii U build",
+      text: "The game now builds as a Wii U Aroma package (MultiverseRevival.wuhb): it reads its data folders and writes log.txt on the SD card, runs fullscreen at the console's own resolution, and the build script compiles the engine, game and bundled SDL2_image / mixer. A Wii U-specific colour bug is fixed: the port creates render targets as RGBA8888 because its GX2 renderer stores GPU output as RGBA but swizzles sampled textures by their SDL format, which put alpha (255) in blue and made the whole world and every level thumbnail blue. Native build and tests pass; the first on-console run is still to do." },
     { date: "2026-10-23", title: "Doors, keys and P-switches",
       text: "Doors (6023) pair by PairIndex exactly like the original and are entered with Up: both ends are drawn with the original frames (closed, red keyhole, green keyhole, and the P-door variants) and a door with a StageName carries Mario into that sub-stage. Locked doors need a key; collecting a Key (2025) puts one in the HUD's key bar and opening a locked door spends it and opens both ends. P-switches (6020) arm the stage timer for the original 720 ticks and play their own sound; P doors only open while that timer runs, and spinning coins hold their first frame just like the original. Key Coins (2024) are counted as normal coins. The key inventory is our stand-in for the original key that flies to a door." },
     { date: "2026-10-23", title: "Liquids and slopes for every style",

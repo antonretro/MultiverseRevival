@@ -28,18 +28,19 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Gamepad
 - [ ] Touch controls (Android)
 - [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
-- [~] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play done; warp zones, boundary warps left
-- [~] Auto-scroll; liquids (water 1023, poison 1024, lava 1025, river 1014) done; wind, rain, lighting modes (dark cave, lighthouse…)
+- [x] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play
+- [ ] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
+- [~] Auto-scroll; [x] liquids (water 1023, poison 1024, lava 1025, river 1014); wind, rain, lighting modes (dark cave, lighthouse…)
 - [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
 
 ## 3. Content (largest part)
-- [~] Enemies: 20 of ~60 (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
+- [~] Enemies: 17 of 49 palette types working (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
   - [ ] Batch A: Hammer / Boomerang / Fire / Ice / Sledge Bros, Lakitu, Podoboo, Thwomp
   - [ ] Batch B: Cheep Cheeps, Blooper, Fish Bone, Bob-omb, Chain Chomp, Boo, Stretch, Eerie
   - [ ] Batch C: Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Dry Bones, Muncher, plant variants
   - [ ] Batch D: bosses — Boom Boom, Bowser, Bowser Jr., Dry Bowser
   - [ ] Custom Enemy (3068) from templates
-- [~] Power-ups: 5 of ~40
+- [~] Power-ups: 6 of ~40
   - [ ] Super Leaf, Tanooki, Frog, Hammer, Penguin suits
   - [ ] Blue Shell, Propeller, Ice, Cloud, Boomerang, Bubble, Weird, Mystery, Mega Mushroom
   - [ ] Star power, 3-UP, coin variants, Clock
@@ -69,6 +70,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 
 ## 6. Platforms
 - [x] Windows build + one-folder play package
+- [~] Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run to do)
 - [ ] macOS build
 - [ ] Android build (touch)
 - [ ] Browser build (WebAssembly; player picks their own game folder) — optional
