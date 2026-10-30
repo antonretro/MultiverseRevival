@@ -33,6 +33,29 @@ public:
     // Star: run max MaxRunSpeedInvincible outside the Classic pack (walk 005d80a0, obj+0x6c timer > 0). Confirmed.
     void setInvincible(bool s) { invincible_ = s; }
 
+    // Power-up form abilities (game/player/PowerUp.h). Each is set by LevelViewer when the form changes.
+    //   Frog: swim state horizontal max 1.75 and accel 0.1 instead of 1.0 / 0.05 (005de020; confirmed values in
+    //         Physics.h WaterRules).
+    void setFrog(bool on) { frog_ = on; }
+    //   Raccoon / Tanooki float: while the jump button is held and Mario falls, the fall speed is capped (ours: 1.0;
+    //         the original's RaccoonFloat animation exists, its cap was not read) -> inferred.
+    void setFloat(bool on) { float_ = on; }
+    static constexpr float kFloatFallSpeed = 1.0f;
+    //   Cloud / Bubble: one extra jump in the air (jumpPressed, then airTicks reset). Ours (NSMB rule) -> inferred.
+    void setExtraJumps(int n) { extraJumps_ = extraJumpsMax_ = n; }
+    //   Propeller: a normal jump starts a spin that carries Mario up for kSpinTicks ticks. Ours -> inferred.
+    void setPropeller(bool on) { propeller_ = on; }
+    static constexpr int kSpinTicks = 45;
+    static constexpr float kSpinRiseSpeed = -1.5f;
+    bool spinning() const { return spinTicks_ > 0; }
+    //   Mega Mushroom: body doubles (the giant sheet is 2x); heights scale with it. Ours -> inferred.
+    void setGiant(bool on);
+    bool giant() const { return giant_; }
+    //   Penguin slide / Blue Shell dash: set the ground speed directly (LevelViewer owns the timer and the animation).
+    void slide(float vx) { vx_ = vx; }
+    // True for the tick an extra (cloud) jump was used, so the caller can play its sound / animation.
+    bool tookExtraJump() { const bool t = extraJumped_; extraJumped_ = false; return t; }
+
     // collisionAt(tx, ty): collision class of the tile at tile coordinates (level edges report Solid).
     using SolidFn = std::function<TileCollision(int tx, int ty)>;
     // waterAt(x, y): is this world point in water. Mario tests his body centre. Status: inferred point (the original
@@ -117,9 +140,14 @@ private:
     bool swimming_ = false;   // the swim state (005de020)
     bool inWater_ = false;
     bool classicPack_ = false, invincible_ = false;
+    bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false;
+    int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, costumeHeight_ = 0, curH_ = kSmallHeight;
     bool crouching_ = false;
-    float standHeight() const { return big_ ? (costumeHeight_ > 0 ? costumeHeight_ : bigHeight_) : smallHeight_; }
+    float standHeight() const {
+        const float s = giant_ ? 2.0f : 1.0f;
+        return (big_ ? (costumeHeight_ > 0 ? costumeHeight_ : bigHeight_) : smallHeight_) * s;
+    }
     float crouchHeight() const { return big_ ? kCrouchBig : kCrouchSmall; }
     bool headBlocked(const SolidFn& isSolid, float h) const;
     void fitHeight(const PlayerInput& in, const SolidFn& isSolid);

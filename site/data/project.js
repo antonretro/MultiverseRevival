@@ -2,7 +2,7 @@
 // Plain JS (not JSON) so the site works when opened straight from disk (file://).
 // Status values: "done" | "partial" | "todo".
 window.MVR = {
-  updated: "2026-10-23",
+  updated: "2026-10-29",
 
   builds: [
     { version: "5.22.0.4422", date: "2019-11-17", label: "2019 build", compiler: "VS2017 (14.16)", project: "MarioV3",
@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Enemy batches A-D (Fire Bro, Boomerang Bro, Wiggler, Clock, Cannon, Lakitu, Yoshi first)",
-  next: ["Enemy batches A-D", "Automated 631-level sweep", "Remaining items and power-up forms", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
+  now: "The 11 object ids still missing from real levels (2017, 1015 Sky Exit, 2811, 2959, 2908, 2822, 2812, 6060, 6036, 2019)",
+  next: ["Missing object ids from levels", "Enemy batches A-D (Boomerang Bro, Wiggler, Cannon, Lakitu, Yoshi first)", "Automated 631-level sweep", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -53,7 +53,7 @@ window.MVR = {
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
       { name: "Every theme of every style drawn (23 styles, 491 themes, newest data first, gallery, HD @2x)", status: "done", size: 2 },
       { name: "Enemies: 20 of ~60 working (Bowser and Chain Chomp added; Bill Blasters fire Bullet Bills; the old Grinder)", status: "partial", part: 20 / 60, size: 5 },
-      { name: "Power-ups: 6 of ~40 working (suits, shells, most flowers to do)", status: "partial", part: 6 / 40, size: 4 },
+      { name: "Power-ups: every suit item id and sheet in game (Fire, Boomerang, Ice, Raccoon, Tanooki, Frog, Hammer, Penguin, Shell, Propeller, Cloud, Bubble, Weird, Mega, Clock); signature ability per form, some rules ours", status: "partial", part: 0.85, size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       { name: "Gizmos: 26 of ~50 working (Semi Solid, Solid, River Bridge, Lift (types 0-9, pulleys), Sky Lift, Enemy Generator, castle Loop Handler / Flag, vines, checkpoint, signs, Boss Bridge + Axe, Goal Post, Princess, Spring, Trampoline, Blaster, Wall, Water, Pixel Art, Note / Music / Marimba blocks, Music Block Tuner, Doors, P-Switches); conveyors, on/off to do", status: "partial", part: 26 / 50, size: 5 },
       { name: "Vehicles (Yoshi, Shoe, Clown Car, Cloud) and helmets", status: "todo", size: 3 },

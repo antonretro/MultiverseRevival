@@ -43,6 +43,11 @@ public:
     void launch(float vx) { active_ = true; vx_ = vx; }
     void remove() { state_ = State::Gone; }
 
+    // Frozen by an Ice Ball (Mario's ice form): stands still like a block for `ticks` (ours: the frozen-enemy rule
+    // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.
+    void freeze(int ticks) { frozenTicks_ = ticks; }
+    bool frozen() const { return frozenTicks_ > 0; }
+
     Kind kind() const { return kind_; }
     State state() const { return state_; }
     bool active() const { return active_; }
@@ -85,6 +90,7 @@ private:
     float levelBottom_ = 4096;
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
+    int frozenTicks_ = 0;
     int type_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)
 };

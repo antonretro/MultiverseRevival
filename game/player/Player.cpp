@@ -6,6 +6,11 @@ namespace mvr {
 
 static constexpr int T = 16;
 
+void Player::setGiant(bool on) {
+    giant_ = on;
+    curH_ = standHeight();
+}
+
 void Player::spawn(float feetX, float feetY) {
     x_ = feetX;
     y_ = feetY;
@@ -121,9 +126,10 @@ void Player::airControl(const PlayerInput& in, bool water) {
     }
 }
 
-// Swim state, horizontal part and speed caps (005de020). Confirmed (frog / carrying values not used: no such forms yet).
+// Swim state, horizontal part and speed caps (005de020). Confirmed (frog: max 1.75 / accel 0.1, the original's frog
+// values named in Physics.h WaterRules; the frog form is set by LevelViewer).
 void Player::swimControl(const PlayerInput& in) {
-    const float max = water_.swimMax, a = water_.swimAccel;
+    const float max = frog_ ? 1.75f : water_.swimMax, a = frog_ ? 0.1f : water_.swimAccel;
     if (facing_ < 0) {
         if (in.left) { if (vx_ > -max) vx_ -= a; }
         else if (in.right) { facing_ = 1; if (vx_ < max) vx_ += a * water_.turnFromLeft; }
@@ -190,6 +196,11 @@ int Player::wallSide(const SolidFn& isSolid, const PlayerInput& in) const {
 void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGravity) {
     PlayerInput in = in0;
     fitHeight(in, isSolid);
+    // Propeller spin (ours): while it lasts the rise speed is held, whatever the jump state would do.
+    if (spinTicks_ > 0 && !swimming_) {
+        --spinTicks_;
+        vy_ = kSpinRiseSpeed;
+    }
     // Wall slide / kick: falling in the air against a wall you press into. The kick pushes away and blocks steering back.
     wallSliding_ = false;
     int wall = 0;
@@ -238,6 +249,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
                 holdTicks_ = props_.jumpHoldTicks + tier;
                 jumpState_ = true;
                 onGround_ = false;
+                if (propeller_) spinTicks_ = kSpinTicks;  // Propeller: the jump carries Mario up (ours)
             }
             skidState_ = false;
         }
@@ -257,6 +269,14 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         swimControl(in);
     } else {
         airControl(in, false);
+        // Cloud / Bubble extra jump (ours): a jump press in the air spends one and restarts the jump state.
+        if (jumpPressed && extraJumps_ > 0) {
+            vy_ = props_.jumpSpeed;
+            holdTicks_ = props_.jumpHoldTicks;
+            jumpState_ = true;
+            --extraJumps_;
+            extraJumped_ = true;
+        }
     }
 
     // Move first, then gravity for the next tick: the original's per-frame update runs the collision move before the
@@ -267,6 +287,8 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     if (onGround_) {
         jumpState_ = false;
         swimming_ = false;
+        extraJumps_ = extraJumpsMax_;  // cloud / bubble jumps refill on landing
+        spinTicks_ = 0;
         return;
     }
     skidState_ = false;
@@ -302,6 +324,8 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     } else {
         jumpState_ = false;
         applyGravity(jump_.fallGravityScale, jump_.maxFallSpeed, stageGravity, water);
+        // Raccoon / Tanooki float (ours): holding jump while falling caps the fall speed.
+        if (float_ && in.jump && vy_ > kFloatFallSpeed) vy_ = kFloatFallSpeed;
     }
     if (wallSliding_ && vy_ > kWallSlideSpeed) vy_ = kWallSlideSpeed;  // slide (ours)
 }

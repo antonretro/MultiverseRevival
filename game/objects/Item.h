@@ -15,6 +15,10 @@ namespace mvr {
 //   2025 DoorKey          stays where it comes out, base gravity; frames 22-25               (confirmed class
 //                         DoorKey::vfunction223 @ 0x00558260; speed inferred)
 //   2024 DoorKeyCoin      a coin (DoorKeyCoin::vfunction45 @ 0x00500740 plays "Coin")        (confirmed)
+//   2018-2052 power-ups   a generic Suit item (the type says which form; game/player/PowerUp.h) plus the Clock, which
+//                         freezes the enemies. SuitItemBase keeps a walking item (ItemObjectBase +0x4 = 1), the flowers
+//                         stay put; the Clock does not walk either (its ctor leaves +0x4 alone). Confirmed structure,
+//                         frames from each class's vfunction238 (see PowerUp.h).
 // Added around v7.8 (v7.8 item factory FUN_00527e80, Demo 2.1 004b8b60 cases 0x7f8-0x801; v7.8 class names):
 //   2040 Heart, 2041 HeartContainer   stay where they come out (no walking), base gravity          (confirmed: no
 //                                     Mushroom base; the Heart's own pop-and-auto-collect state 0x27 is not used for
@@ -34,7 +38,7 @@ class Item {
 public:
     enum class Kind { Coin, Mushroom, OneUp, FireFlower, Star, Heart, HeartContainer, BoomerangFlower, PoisonMushroom,
                       RottenMushroom,
-                      BigCoin, Key };
+                      BigCoin, Key, Suit, Clock };
     enum class State { Emerging, Active, Gone };
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
 

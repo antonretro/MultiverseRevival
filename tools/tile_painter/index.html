@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SML1 Tile Painter</title>
+<style>
+  :root {
+    --bg: #14161b;
+    --panel: #1d2027;
+    --panel2: #252932;
+    --line: #363b47;
+    --text: #e8eaf0;
+    --muted: #9aa3b2;
+    --accent: #ffd44d;
+    --accent2: #55d6ff;
+    --good: #5bd68a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; letter-spacing: .2px; }
+  header .hint { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  button {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 7px 12px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover { border-color: #525a6b; background: #2d323d; }
+  button.primary { background: #365a3f; border-color: #4b7a58; }
+  button.primary:hover { background: #3f6a4a; }
+  button.danger { background: #4a2a2e; border-color: #6a3a40; }
+  button.danger:hover { background: #5a3338; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { font-size: 12px; color: var(--muted); min-width: 180px; }
+  #status.ok { color: var(--good); }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  aside {
+    width: 430px;
+    min-width: 330px;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .tabs { display: flex; gap: 6px; padding: 10px 10px 0; }
+  .tabs button { padding: 6px 10px; font-size: 13px; }
+  .tabs button.active { background: #3a4150; border-color: #5b667d; color: #fff; }
+  .selected-bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-bottom: 1px solid var(--line);
+    min-height: 56px;
+  }
+  #selPreview {
+    width: 40px; height: 40px; image-rendering: pixelated;
+    background: #0e1014; border: 1px solid var(--line); border-radius: 5px;
+    flex: 0 0 auto;
+  }
+  #selText { font-size: 13px; color: var(--muted); }
+  #selText b { color: var(--text); }
+  .palette {
+    overflow: auto;
+    padding: 10px 12px 20px;
+    flex: 1;
+  }
+  .group-title {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); margin: 14px 0 8px;
+  }
+  .group-title:first-child { margin-top: 0; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+    gap: 6px;
+  }
+  .tile-btn {
+    position: relative;
+    padding: 0;
+    background: #101217;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .tile-btn img {
+    width: 100%; height: 100%; object-fit: contain;
+    image-rendering: pixelated;
+    display: block;
+  }
+  .tile-btn span {
+    position: absolute; left: 2px; top: 1px;
+    font-size: 10px; line-height: 1.2;
+    color: var(--accent2);
+    background: rgba(0,0,0,.72);
+    padding: 0 3px; border-radius: 3px;
+    pointer-events: none;
+  }
+  .tile-btn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .tile-btn:hover { border-color: #5b667d; }
+
+  section.stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px;
+    min-width: 0;
+    overflow: auto;
+  }
+  .canvas-wrap {
+    position: relative;
+    background: #0e1014;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.35);
+    max-width: 100%;
+  }
+  canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    cursor: crosshair;
+    border-radius: 8px;
+  }
+  .stage-info { color: var(--muted); font-size: 12px; text-align: center; }
+  .stage-info b { color: var(--text); }
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    aside { width: auto; min-width: 0; max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    section.stage { padding: 10px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>SML1 Tile Painter</h1>
+  <span class="hint">Pick a tile, paint the grid, then Save.</span>
+  <span class="spacer"></span>
+  <button id="eraser" title="Erase (or right-click a cell)">Eraser</button>
+  <button id="clear" class="danger">Clear</button>
+  <button id="save" class="primary">Save</button>
+  <span id="status"></span>
+</header>
+<main>
+  <aside>
+    <div class="tabs">
+      <button data-tab="ground" class="active">Ground</button>
+      <button data-tab="pipe">Pipes</button>
+      <button data-tab="blocks">Blocks</button>
+    </div>
+    <div class="selected-bar">
+      <img id="selPreview" alt="">
+      <div id="selText">Nothing selected. Click a tile.</div>
+    </div>
+    <div class="palette" id="palette"></div>
+  </aside>
+  <section class="stage">
+    <div class="canvas-wrap">
+      <canvas id="board" width="768" height="320"></canvas>
+    </div>
+    <div class="stage-info">
+      <b>24 &times; 10</b> tiles &middot; drag to paint &middot; right-click to erase &middot;
+      hover: <span id="hover">-</span>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const COLS = 24, ROWS = 10, CELL = 32;
+  const canvas = document.getElementById('board');
+  canvas.width = COLS * CELL;
+  canvas.height = ROWS * CELL;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  const cells = new Array(COLS * ROWS).fill(null);
+  let selected = null;          // {group, index, label}
+  let erasing = false;
+  let painting = false;
+  let lastCell = -1;
+  const imgCache = new Map();
+  const paletteData = [];
+  let activeTab = 'ground';
+
+  const statusEl = document.getElementById('status');
+  const selPreview = document.getElementById('selPreview');
+  const selText = document.getElementById('selText');
+  const hoverEl = document.getElementById('hover');
+  const paletteEl = document.getElementById('palette');
+  const eraserBtn = document.getElementById('eraser');
+
+  function setStatus(text, ok) {
+    statusEl.textContent = text || '';
+    statusEl.className = ok ? 'ok' : '';
+  }
+
+  function tileUrl(group, i) {
+    return `/tile?group=${encodeURIComponent(group)}&i=${i}`;
+  }
+
+  function getImage(group, i) {
+    const key = group + ':' + i;
+    let entry = imgCache.get(key);
+    if (!entry) {
+      const img = new Image();
+      entry = { img, ready: false };
+      img.onload = () => { entry.ready = true; drawAll(); };
+      img.src = tileUrl(group, i);
+      imgCache.set(key, entry);
+    }
+    return entry;
+  }
+
+  function drawCell(i) {
+    const x = (i % COLS) * CELL;
+    const y = Math.floor(i / COLS) * CELL;
+    // sky / transparent background
+    ctx.fillStyle = '#9ccdf5';
+    ctx.fillRect(x, y, CELL, CELL);
+    const cell = cells[i];
+    if (cell) {
+      const entry = getImage(cell.group, cell.index);
+      if (entry.ready) {
+        ctx.drawImage(entry.img, x, y, CELL, CELL);
+      } else {
+        ctx.fillStyle = 'rgba(255,212,77,.18)';
+        ctx.fillRect(x, y, CELL, CELL);
+      }
+    }
+    // grid
+    ctx.strokeStyle = 'rgba(0,0,0,.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + .5, y + .5, CELL - 1, CELL - 1);
+  }
+
+  function drawAll() {
+    for (let i = 0; i < cells.length; i++) drawCell(i);
+  }
+
+  function cellAt(ev) {
+    const r = canvas.getBoundingClientRect();
+    const x = (ev.clientX - r.left) * (canvas.width / r.width);
+    const y = (ev.clientY - r.top) * (canvas.height / r.height);
+    const c = Math.floor(x / CELL), row = Math.floor(y / CELL);
+    if (c < 0 || c >= COLS || row < 0 || row >= ROWS) return -1;
+    return row * COLS + c;
+  }
+
+  function apply(i) {
+    if (i < 0) return;
+    if (erasing || !selected) {
+      cells[i] = null;
+    } else {
+      cells[i] = { group: selected.group, index: selected.index, label: selected.label };
+    }
+    drawCell(i);
+  }
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    canvas.setPointerCapture(ev.pointerId);
+    painting = true;
+    lastCell = -1;
+    if (ev.button === 2) { erasing = true; }
+    const i = cellAt(ev);
+    if (i >= 0) { apply(i); lastCell = i; }
+  });
+  canvas.addEventListener('pointermove', ev => {
+    const i = cellAt(ev);
+    if (i >= 0) {
+      hoverEl.textContent = `${i % COLS}, ${Math.floor(i / COLS)}`;
+    } else {
+      hoverEl.textContent = '-';
+    }
+    if (painting && i >= 0 && i !== lastCell) {
+      apply(i);
+      lastCell = i;
+    }
+  });
+  const endPaint = ev => {
+    painting = false;
+    lastCell = -1;
+    if (ev.button === 2) erasing = false;
+  };
+  canvas.addEventListener('pointerup', endPaint);
+  canvas.addEventListener('pointercancel', endPaint);
+  canvas.addEventListener('pointerleave', () => { hoverEl.textContent = '-'; });
+
+  function selectTile(group, index, label) {
+    selected = { group, index, label };
+    erasing = false;
+    eraserBtn.classList.remove('danger');
+    selPreview.src = tileUrl(group, index);
+    selPreview.style.visibility = 'visible';
+    selText.innerHTML = `<b>${label}</b><br>${group} #${index}`;
+    for (const b of document.querySelectorAll('.tile-btn')) {
+      b.classList.toggle('active', b.dataset.group === group && Number(b.dataset.index) === index);
+    }
+  }
+
+  function makeTileButton(group, index, label, size) {
+    const b = document.createElement('button');
+    b.className = 'tile-btn';
+    b.dataset.group = group;
+    b.dataset.index = index;
+    b.title = `${label} (${group} #${index})`;
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.src = tileUrl(group, index);
+    img.alt = label;
+    b.appendChild(img);
+    const s = document.createElement('span');
+    s.textContent = label;
+    b.appendChild(s);
+    b.addEventListener('click', () => selectTile(group, index, label));
+    return b;
+  }
+
+  function addGroup(parent, title, group, labels, sizeClass) {
+    const h = document.createElement('div');
+    h.className = 'group-title';
+    h.textContent = title;
+    parent.appendChild(h);
+    const g = document.createElement('div');
+    g.className = 'grid';
+    labels.forEach((label, i) => g.appendChild(makeTileButton(group, i, label)));
+    parent.appendChild(g);
+  }
+
+  function renderPalette() {
+    paletteEl.innerHTML = '';
+    if (activeTab === 'ground') {
+      const g = paletteData.find(x => x.id === 'ground');
+      const labels = Array.from({length: g.frames}, (_, i) => String(i));
+      addGroup(paletteEl, `Ground strip — ${g.frames} tiles`, 'ground', labels);
+    } else if (activeTab === 'pipe') {
+      const g = paletteData.find(x => x.id === 'pipeq');
+      addGroup(paletteEl, 'Pipe pieces — 16×16 quadrants', 'pipeq', g.labels);
+    } else {
+      for (const [gid, title] of [['brick', 'Brick'], ['question', 'Question block'], ['used', 'Used block'], ['hard', 'Hard / rock block']]) {
+        const g = paletteData.find(x => x.id === gid);
+        addGroup(paletteEl, `${title} — ${g.frames}`, gid, Array.from({length: g.frames}, (_, i) => String(i)));
+      }
+    }
+  }
+
+  document.querySelectorAll('.tabs button').forEach(b => {
+    b.addEventListener('click', () => {
+      activeTab = b.dataset.tab;
+      document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x === b));
+      renderPalette();
+    });
+  });
+
+  eraserBtn.addEventListener('click', () => {
+    erasing = !erasing;
+    if (erasing) {
+      selected = null;
+      eraserBtn.classList.add('danger');
+      selPreview.style.visibility = 'hidden';
+      selText.innerHTML = '<b>Eraser</b><br>click or drag to clear';
+      for (const b of document.querySelectorAll('.tile-btn')) b.classList.remove('active');
+    } else {
+      eraserBtn.classList.remove('danger');
+      selText.textContent = 'Nothing selected. Click a tile.';
+    }
+  });
+
+  document.getElementById('clear').addEventListener('click', () => {
+    if (!confirm('Clear the whole board?')) return;
+    cells.fill(null);
+    drawAll();
+    setStatus('Cleared');
+  });
+
+  document.getElementById('save').addEventListener('click', async () => {
+    const payload = {
+      cols: COLS,
+      rows: ROWS,
+      cells: cells.map(c => c ? `${c.group}:${c.index}` : null),
+    };
+    setStatus('Saving…');
+    try {
+      const res = await fetch('/save', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setStatus('Saved ✓ ' + data.json, true);
+    } catch (err) {
+      setStatus('Save failed: ' + err.message);
+    }
+  });
+
+  // Keep a copy of the exact grid on the clipboard too.
+  window.addEventListener('keydown', ev => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
+      ev.preventDefault();
+      document.getElementById('save').click();
+    }
+    if (ev.key === 'Escape') {
+      erasing = false;
+      selected = null;
+      eraserBtn.classList.remove('danger');
+    }
+  });
+
+  fetch('/api/palette')
+    .then(r => r.json())
+    .then(data => {
+      paletteData.push(...data.groups);
+      renderPalette();
+      drawAll();
+      setStatus('Ready');
+    })
+    .catch(err => setStatus('Palette load failed: ' + err.message));
+})();
+</script>
+</body>
+</html>

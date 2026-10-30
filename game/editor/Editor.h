@@ -6,6 +6,7 @@
 #include <set>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "engine/render/TextureCache.h"
@@ -20,6 +21,8 @@ struct SDL_Renderer;
 
 namespace mvr {
 
+class TrueTypeFont;
+
 // paletteEntry() plus the set-costume items 2801+N (named after the costume; game/editor/EditorCostumes.cpp).
 const PaletteEntry* editorEntry(int type);
 
@@ -29,7 +32,7 @@ const PaletteEntry* editorEntry(int type);
 // Two layouts (View > Classic layout switches; saved in MyLevels/editor_ui.json with the UI scale and favourites):
 //   Modern (default, ours; Adobe / Mario Maker style, game/editor/EditorDock.cpp), drawn at the editor UI scale
 //   (View > UI scale Small / Medium / Large, ScreenLayout::editorUi):
-//     menu bar        File · Edit · View · Stage · Play drop-downs with each command's key
+//     menu bar        File Â· Edit Â· View Â· Stage Â· Play drop-downs with each command's key
 //     tool strip      left: Select, Draw, Eraser, Fill, Pick, Hand (drag scrolls), Test start, Zoom + / -
 //     dock            right, tabs Objects | Props | Layers; Tab key or the arrow collapses it.
 //                     Objects: search box, category chips (the ribbon tabs + Themes), Recent and Favourites rows
@@ -39,13 +42,13 @@ const PaletteEntry* editorEntry(int type);
 //   Classic: the original ribbon below.
 // Screen (the world view follows Options > View and the editor zoom; the UI is drawn over it at the UI scale,
 // engine/platform/Screen.h):
-//   ribbon tabs     Home · General · Blocks · Items · Enemy · Gizmos · Events · Etc (the original ribbon's tabs)
+//   ribbon tabs     Home Â· General Â· Blocks Â· Items Â· Enemy Â· Gizmos Â· Events Â· Etc (the original ribbon's tabs)
 //   ribbon strip    Home/General: command buttons; palette tabs: the original's buttons with DesignPalette icons,
 //                   grouped by panel. A button holding several types (the original's drop-down) shows a corner mark;
 //                   right-click it to pick the next type. Tab key hides the ribbon. Hovering a button shows its key.
 //   canvas          the level (zoom 100 / 75 / 50 / 25 %: Ctrl+wheel, = and -, Home tab buttons; ours)
 //   property panel  the selected object's settings (right side)
-//   status bar      mode · object name · GAME x,y · TILE x,y · stage · camera (the original's status bar fields)
+//   status bar      mode Â· object name Â· GAME x,y Â· TILE x,y Â· stage Â· camera (the original's status bar fields)
 //
 // Tools (original): Select (drag an object, drag a tile region, drag inside a region to move it, Shift+click adds
 // objects to the selection, drag a selected pipe / platform / lift's yellow handle to resize it), Draw (armed by a
@@ -108,7 +111,7 @@ public:
     // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
     int layoutScale() const { return !classic_ && mode_ == Mode::Edit ? uiScale_ : 0; }
 
-    static constexpr int kMenuH = 12, kToolW = 18, kDockW = 184, kDockTabH = 12, kDockShutW = 12;
+    static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
     static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
 
@@ -144,6 +147,8 @@ private:
     void save(bool askName, std::function<void()> then = nullptr);
     bool saveTo(const std::string& name);
     void newLevel();
+    void importLevel();  // native file picker: copy a .map / .sfmb_map into MyLevels and open it
+    void exportLevel();  // native save picker: write a shareable .map (plain JSON)
     void togglePlaytest(bool fromStart = false);  // immediate (starting opens with a circle)
     // Ends the test behind a fade (ours; MapEditor.exe isn't decompiled): Esc / F5 quick, goal 30 frames after the
     // clear walk, death 20 frames like GameStateDie. Back in the editor at the camera spot, level as edited.
@@ -180,8 +185,14 @@ private:
 
     // --- canvas ---
     bool worldAt(int sx, int sy, int& wx, int& wy) const;  // screen -> world pixels, false over the UI
-    int canvasTop() const { return !classic_ ? kMenuH : ribbon_ ? kTabH + kStripH : 0; }
-    int canvasLeft() const { return classic_ ? 0 : kToolW; }
+    int canvasTop() const { return !classic_ ? kMenuH + kToolbarH : ribbon_ ? kTabH + kStripH : 0; }
+    int canvasLeft() const { return classic_ ? 0 : paletteW(); }
+    int paletteW() const;
+    int inspectorW() const;
+    int bottomH() const;
+    UiRect paletteRect() const;
+    UiRect inspectorRect() const;
+    UiRect bottomRect() const;
     int canvasRight() const;
     int canvasBottom() const;
     ObjRef objectAt(int wx, int wy) const;
@@ -271,6 +282,10 @@ private:
     void drawModern();
     void drawToolGlyph(int i, UiRect rc, bool on);
     void drawTooltip();
+    // Smooth text for the modern layout (TrueTypeFont); falls back to the pixel font when no face was found.
+    void uiText(std::string_view s, int x, int y, unsigned argb = 0xFFFFFFFF,
+                BitmapFont::Align a = BitmapFont::Align::Left, bool shadow = false, int size = 9);
+    int uiTextW(std::string_view s, int size = 9) const;
     void pasteHere();
     void loadUiPrefs();
     void saveUiPrefs() const;
@@ -299,6 +314,7 @@ private:
     LevelViewer& viewer_;
     const UiSkin& skin_;
     std::string saveDir_;
+    std::unique_ptr<TrueTypeFont> uiFont_;
     Mode mode_ = Mode::Edit;
     Tool tool_ = Tool::Draw;
     UiMenu menu_;
@@ -308,13 +324,15 @@ private:
     bool classic_ = false;
     int uiScale_ = 2;  // Medium
     int menuOpen_ = -1;                // open drop-down (0 File .. 4 Play), -1 none
-    int dockTab_ = 0;                  // 0 Objects, 1 Props, 2 Layers
+    int dockTab_ = 0;                  // 0 / 1 Props, 2 Layers (Objects is always the left palette)
     bool dockShut_ = false;            // collapsed to a thin strip
+    bool bottomShut_ = false;          // Themes / assets strip collapsed
     int dockScroll_ = 0, layerScroll_ = 0;
     std::string search_;
     bool searching_ = false;           // typing goes to the search box
     std::vector<int> recent_, favs_;   // palette types
     bool showUnfinished_ = false;      // View > Show unfinished objects (testers): Todo objects can be placed
+    bool smoothFont_ = true;           // View > Smooth UI font (TrueType); off = the game's pixel font
     bool showRecent_ = false;          // View > Recent row (off: nothing in the dock moves while you use it)
     int recentNext_ = 0;               // Recent is fixed slots: a new type fills the next slot, nothing reorders
     int panX_ = 0, panY_ = 0;          // Hand tool drag start (UI units) and camera then
@@ -401,6 +419,7 @@ private:
     int toastTicks_ = 0;
     std::string hoverName_;
     uint64_t ticks_ = 0;
+    std::array<SDL_Texture*, 10> toolIcons_{};  // cached antialiased vector toolbar art
 };
 
 }  // namespace mvr

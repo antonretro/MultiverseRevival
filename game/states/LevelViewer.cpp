@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
@@ -325,8 +326,7 @@ void LevelViewer::respawn() {
     event_ = Event::None;
     if (!keepPower_) {
         player_.setBig(false);
-        fire_ = false;
-        boomerang_ = false;
+        clearForm();
         costume_ = -1;
         player_.setCostumeHeight(0);
     }
@@ -338,6 +338,9 @@ void LevelViewer::respawn() {
     goalTicks_ = 0;
     flagDrop_ = 0;
     fireballs_.clear();
+    marioIceBalls_.clear();
+    marioHammers_.clear();
+    tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
     throwTicks_ = 0;
     player_.spawn(spawnX_, spawnY_);
     prevPX_ = player_.x();
@@ -397,27 +400,34 @@ void LevelViewer::hitBlock(int tx, int ty) {
     };
     auto spawnItem = [&](int itemType) {
         Item::Kind kind = Item::Kind::Coin;
+        // Power-up suits (PowerUp.h): a Suit item when the style supports it, else the Fire Flower the original swaps
+        // in (v7.8 item factory + FUN_0058a300(0x12), Demo FUN_005bd2c0(0x12); confirmed). "X or Mushroom" (2101+)
+        // gives the Mushroom while Mario is small, exactly like 2100.
+        if (itemType == 2028) {
+            kind = Item::Kind::Clock;
+        } else if (powerup::isProgressive(itemType)) {
+            kind = !player_.big() ? Item::Kind::Mushroom
+                   : styleRules_.allows(itemType) ? Item::Kind::Suit : Item::Kind::FireFlower;
+        } else if (powerup::formForItem(itemType) != powerup::Form::None) {
+            kind = styleRules_.allows(itemType) ? Item::Kind::Suit : Item::Kind::FireFlower;
+        } else
         switch (itemType) {
             case 2001: case 2023: case 2024: case 2036: kind = Item::Kind::Coin; break;
             case 2002: kind = Item::Kind::Mushroom; break;
             case 2003: kind = Item::Kind::OneUp; break;
+            case 2051: kind = Item::Kind::OneUp; break;  // 3-UP Moon: three lives (coin/3-UP item ids confirmed)
             case 2004: kind = Item::Kind::FireFlower; break;
             case 2005: kind = Item::Kind::Star; break;
             case 2025: kind = Item::Kind::Key; break;  // DoorKey: collected into the key inventory (see LevelViewerDoors.cpp)
             case 2100: kind = player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom; break;  // progressive
-            // v7.8 items. Power-up items are gated: FireFlower when the style doesn't support the power-up (v7.8 item
-            // factory FUN_00527e80 + FUN_0058a300(0x12), Demo FUN_005bd2c0(0x12); confirmed).
+            // v7.8 items.
             case 2040: kind = Item::Kind::Heart; break;
             case 2041: kind = Item::Kind::HeartContainer; break;
             case 2042: kind = styleRules_.supportsPowerUp("Boomerang") ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower; break;
-            case 2111:  // "Boomerang Flower or Mushroom" (inferred like 2100)
-                kind = !player_.big() ? Item::Kind::Mushroom
-                       : styleRules_.supportsPowerUp("Boomerang") ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower;
-                break;
             case 2037: case 2038: case 2039: kind = Item::Kind::BigCoin; break;  // 10 / 30 / 50 Coin (BigCoin)
             case 2047: kind = Item::Kind::PoisonMushroom; break;
             case 2048: case 2049: kind = Item::Kind::RottenMushroom; break;
-            default: kind = Item::Kind::Mushroom; break;  // power-ups not rebuilt yet
+            default: kind = Item::Kind::Mushroom; break;
         }
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
@@ -503,6 +513,23 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
+        if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
+            playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
+            score_ += 1000;
+            freezeEnemies(600);
+            continue;
+        }
+        if (it.kind() == Item::Kind::Suit) {  // a power-up suit (PowerUp.h)
+            powerup::Form f = powerup::formForItem(it.type());
+            if (f == powerup::Form::None) f = powerup::progressiveFormForItem(it.type(), true);
+            if (f != powerup::Form::None) {
+                setForm(f);
+                score_ += 1000;
+                // The original's own pick-up sounds (Resources/Sound): Mega and Weird have their own, the rest PowerUp.
+                playSE(f == powerup::Form::Giant ? "PowerUpMega" : f == powerup::Form::Weird ? "PowerUpWeird" : "PowerUp");
+            }
+            continue;
+        }
         if (it.kind() == Item::Kind::Heart || it.kind() == Item::Kind::HeartContainer || it.kind() == Item::Kind::BoomerangFlower ||
             it.kind() == Item::Kind::BigCoin) {
             collectV78Item(it);
@@ -528,16 +555,15 @@ void LevelViewer::updateItems() {
             case Item::Kind::FireFlower:
                 score_ += 1000;
                 player_.setBig(true);
-                fire_ = true;
-                boomerang_ = false;
+                setForm(powerup::Form::Fire);
                 break;
-            case Item::Kind::OneUp: ++lives_; break;
+            case Item::Kind::OneUp: lives_ += it.type() == 2051 ? 3 : 1; break;  // 3-UP Moon gives three
             case Item::Kind::Star: invincibleTicks_ = starTicks_ = 600; break;  // star power: inferred duration, no enemy kills yet
             default: break;
         }
     }
     // A flower form replaces the costume (power 4 etc.; confirmed); a small Mario (time up, give up) has none.
-    if (fire_ || boomerang_ || !player_.big()) { costume_ = -1; player_.setCostumeHeight(0); }
+    if (hasForm() || !player_.big()) { costume_ = -1; player_.setCostumeHeight(0); }
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
 }
 
@@ -545,7 +571,7 @@ void LevelViewer::wearCostume(int id) {
     costume_ = id;
     if (id < 0) { player_.setCostumeHeight(0); return; }
     player_.setBig(true);
-    fire_ = boomerang_ = false;
+    clearForm();
     for (int k = 0; k < 2; ++k) {
         const int sheet = k == 0 ? id : costume::sheetFor(id, true);
         costumeSheets_[k] = {};
@@ -597,6 +623,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                 SDL_Rect src{f.x, f.y, f.w, f.h};
                 drawTexture(renderer_, btex, &src, worldDst(fb.x() - f.w / 2.0f, fb.y() - f.h / 2.0f, f.w, f.h, cx, cy));
             }
+    drawFormProjectiles(cx, cy);
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) {
@@ -611,7 +638,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
 // Goombas/Koopas and pop; they vanish off-screen.
 void LevelViewer::updateFireballs(bool runPressed) {
     if (throwTicks_ > 0) --throwTicks_;
-    if (fire_ && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0) {
+    if (form_ == powerup::Form::Fire && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0) {
         const float dir = static_cast<float>(player_.facing());
         fireballs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing());
         throwTicks_ = 8;
@@ -657,7 +684,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
             case HealthPoint::Hit::ShrinkToSmall:
             case HealthPoint::Hit::DropToBig:
                 player_.setBig(hp_.hp == 2 && power == 2);  // flower form at 2 HP -> Big, else small
-                fire_ = boomerang_ = false;
+                clearForm();
                 costume_ = -1;
                 player_.setCostumeHeight(0);  // HP mode in costume: like a big Mario (ours)
                 invincibleTicks_ = HealthPoint::kInvincibleTicks;
@@ -673,7 +700,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
         return;
     } else if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
         player_.setBig(false);  // fire or big -> small (classic SMB rule; inferred)
-        fire_ = boomerang_ = false;
+        clearForm();
         invincibleTicks_ = 120;
         playSE("PowerDown");  // ControllableObject::vfunction269 (confirmed)
         return;
@@ -711,17 +738,18 @@ void LevelViewer::newGame() {
 
 void LevelViewer::openNextStage(size_t index) {
     keepPower_ = true;
-    const bool big = player_.big(), fire = fire_;
+    const bool big = player_.big();
+    const powerup::Form form = form_;
     openLevel(index);
     player_.setBig(big);
-    fire_ = fire;
+    setForm(form);
 }
 
 void LevelViewer::giveUpLife() {
     if (dyingTicks_ > 0 || deathReported_ || !playing_) return;
     invincibleTicks_ = 0;
     player_.setBig(false);
-    fire_ = false;
+    clearForm();
     hurtPlayer();
 }
 
@@ -735,6 +763,7 @@ std::string LevelViewer::levelLabel(size_t index) const {
 void LevelViewer::buildStructures() {
     pipes_.clear();
     pipeTiles_.clear();
+    backTiles_.clear();
     warps_.clear();
     pipeExits_.clear();
     checkpoints_.clear();
@@ -806,9 +835,11 @@ void LevelViewer::buildStructures() {
             }
             for (int dx = 0; dx < len; ++dx) { add(x + dx, y, dx == 0 ? 11 : 12); add(x + dx, y + 1, dx == 0 ? 27 : 28); }
             warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
-        } else if (type == 1018 || type == 1020 || type == 1023) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
+        } else if (type == 1018 || type == 1020 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
             for (const MapCell& mc : batch2Cells(o)) {
-                pipeTiles_.push_back({mc.tx, mc.ty, mc.tile, 0});
+                // Water is background scenery: behind the tile layer, so ground tiles win. Blaster / Wall stay in front.
+                if (type == 1023 || type == 1024 || type == 1025 || type == 1014) backTiles_.push_back({mc.tx, mc.ty, mc.tile, 0});
+                else pipeTiles_.push_back({mc.tx, mc.ty, mc.tile, 0});
                 if (mc.solid) solidify(mc.tx, mc.ty);
             }
         } else if (isPlatformObject("MapObject", type)) {  // Semi Solid, River Bridge, Solid (LevelViewerPlatforms.cpp)
@@ -820,6 +851,76 @@ void LevelViewer::buildStructures() {
 // Green pipes come from the theme's tile sheet (vertical head 14/15, body 30/31; horizontal mouth 11/27, body 12/28).
 // Coloured ones (Color 1–3) come from Pipe.png, where each colour is a 5-tile-wide block: vertical pipe in columns 3–4
 // (head row 0, body row 1), horizontal pipe in columns 0–2. Status: placed by eye; Color 1/2/3 -> orange/blue/red is a guess.
+// Water, one-way platforms and bridges: drawn after the backdrop and before the tiles, so the level's ground always
+// covers them (Anthony's Athletic tree/platform was sitting in front of the ground when this was in pipeTiles_).
+void LevelViewer::drawBackStructures(int cx, int cy) {
+    SDL_Texture* tiles = textures_->get(theme_.tileImage);
+    if (!tiles) return;
+    for (int priority : {14, 15}) for (const PipeTile& pt : backTiles_) {
+        if (pt.priority != priority) continue;
+        if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
+        SDL_Rect src{(pt.tileId % 16) * T, (pt.tileId / 16) * T, T, T};
+        SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
+        if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
+        drawTexture(renderer_, tiles, &src, &dst);
+    }
+}
+
+// Demo BgLiquidBase::draw @0060c820: water top frames 1..4 / body 17..20,
+// poison 33..36 / 49..52, lava 65..68 / 81..84, advancing every 20 ticks.
+// MapObjectWaterBase::draw @00638090 submits one top row and body below it.
+bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX) {
+    int base = id == 82 || id == 98 ? 32 : id == 83 || id == 99 ? 64 : 0;
+    const bool body = id == 98 || id == 99 || id == 101;
+    const auto found = textures_->findThemed("Liquid", theme_.suffixes("Liquid"), "Liquid");
+    SDL_Texture* image = found.image.empty() ? nullptr : textures_->get(found.image);
+    if (image) {
+        int width = 0, height = 0; SDL_QueryTexture(image, nullptr, nullptr, &width, &height);
+        const int phase = static_cast<int>((tick_ / 20 + worldTileX) % 4 + 4) % 4;
+        const int frame = base + (body ? 17 : 1) + phase;
+        const int cols = std::max(1, width / T);
+        if (frame >= cols * (height / T)) return false;
+        SDL_Rect src{frame % cols * T, frame / cols * T, T, T}, dst{x,y,T,T};
+        drawTexture(renderer_, image, &src, &dst);
+        return true;
+    }
+    // Original packages without Liquid.png keep their native tile-sheet graphics.
+    return drawTile(static_cast<uint16_t>(id), x, y);
+}
+
+void LevelViewer::drawLiquids(int cx, int cy) {
+    // A cell map removes overlapping pool submissions and prevents inner surface seams.
+    std::map<std::pair<int,int>, int> cells;
+    auto liquid = [](int id) { return id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101; };
+    for (const auto& t : backTiles_) if (liquid(t.tileId)) cells[{t.tx,t.ty}] = t.tileId;
+    for (int y = std::max(0,cy / T - 1); y < std::min(level_.heightTiles,(cy + screenLayout().worldH) / T + 2); ++y)
+        for (int x = std::max(0,cx / T - 1); x < std::min(level_.widthTiles,(cx + screenLayout().worldW) / T + 2); ++x) {
+            const int id = level_.tileAt(x,y); if (liquid(id)) cells[{x,y}] = id;
+        }
+    const int layer = level_.raw.value("LiquidLayer",0);
+    if (layer >= 2 && layer <= 4) {
+        // BgLiquidBase rect @0060ce80; the surface art starts eight pixels above the swim zone.
+        const int top = layer == 2 ? 85 : layer == 3 ? 82 : 83;
+        const int surfaceY = (level_.heightTiles - std::max(1,level_.raw.value("LiquidLayerHeight",1))) * T - T;
+        for (int y = std::max(surfaceY, cy / T * T - T); y <= cy + screenLayout().worldH; y += T)
+            for (int x = cx / T - 1; x <= (cx + screenLayout().worldW) / T + 1; ++x)
+                drawLiquidTile(y == surfaceY ? top : top + 16, x*T-cx,y-cy,x);
+    }
+    for (const auto& [pos, id] : cells) {
+        const auto [x,y] = pos;
+        if (x*T+T < cx || x*T > cx+screenLayout().worldW || y*T+T < cy || y*T > cy+screenLayout().worldH) continue;
+        int drawId = id;
+        if (id == 82 || id == 83 || id == 85) {
+            auto above = cells.find({x,y-1});
+            if (above != cells.end() && (above->second == id || above->second == id+16)) drawId += 16;
+        }
+        // Solid terrain covers embedded pools, just as the original stage tile writes do.
+        const int tile = level_.tileAt(x,y);
+        if (tile && !liquid(tile) && tileCollision(static_cast<uint16_t>(tile)) == TileCollision::Solid) continue;
+        drawLiquidTile(drawId,x*T-cx,y*T-cy,x);
+    }
+}
+
 void LevelViewer::drawStructures(int cx, int cy) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     SDL_Texture* coloured = textures_->get("Pipe");
@@ -919,7 +1020,8 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
     for (size_t i = 0; i < levelFiles_.size(); ++i) {
         const fs::path p(levelFiles_[i]);
         if (p.parent_path() != dir || p.stem().string() != stage) continue;
-        const bool big = player_.big(), fire = fire_;
+        const bool big = player_.big();
+        const powerup::Form form = form_;
         keepPower_ = true;
         openLevel(i);
         if (auto e = pipeExits_.find(exitIndex); e != pipeExits_.end()) {
@@ -928,11 +1030,11 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
             spawnY_ = static_cast<float>((e->second.second + 1) * T);
             keepPower_ = true;
             player_.setBig(big);
-            fire_ = fire;
+            setForm(form);
             respawn();
         }
         player_.setBig(big);
-        fire_ = fire;
+        setForm(form);
         return;
     }
     SDL_Log("Stage '%s' not found next to %s", stage.c_str(), levelFiles_[current_].c_str());
@@ -1014,8 +1116,9 @@ void LevelViewer::loadPlayerSprites() {
     };
     mario_ = load("MarioSmall");
     marioBig_ = load("MarioBig");
-    marioFire_ = load("MarioFire");
-    marioBoomerang_ = load("MarioBoomerang");
+    // Every power-up form's sheet (PowerUp.h); a missing sheet falls back to big / small Mario when drawn.
+    for (int i = 1; i < static_cast<int>(powerup::Form::Count); ++i)
+        formSheets_[static_cast<size_t>(i)] = load(powerup::sheetName(static_cast<powerup::Form>(i)));
 }
 
 // The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
@@ -1335,6 +1438,24 @@ void LevelViewer::editTiles(const std::vector<std::array<int, 3>>& edits) {
 
 void LevelViewer::saveLevelAs(const std::string& path) {
     // The main stage with every sub-stage (the open one as edited), LevelViewerStages.cpp.
+    const nlohmann::json doc = documentForSave();
+    const std::vector<uint8_t> bytes = encodeBJson(doc);
+    SDL_RWops* f = SDL_RWFromFile(path.c_str(), "wb");
+    if (!f) throw std::runtime_error("cannot write " + path);
+    const size_t n = SDL_RWwrite(f, bytes.data(), 1, bytes.size());
+    SDL_RWclose(f);
+    if (n != bytes.size()) throw std::runtime_error("write failed: " + path);
+}
+
+void LevelViewer::saveLevelJson(const std::string& path) {
+    const nlohmann::json doc = documentForSave();
+    std::ofstream out(path, std::ios::binary);
+    if (!out) throw std::runtime_error("cannot write " + path);
+    out << doc.dump(1) << "\n";
+    if (!out) throw std::runtime_error("write failed: " + path);
+}
+
+nlohmann::json LevelViewer::documentForSave() const {
     nlohmann::json doc = documentJson();
     // A level opened as an old style (SMWE, SMB2v3, ...) is shown under the merged style; if the style and theme were
     // not changed, the file keeps its original values so the original game still opens it.
@@ -1344,12 +1465,7 @@ void LevelViewer::saveLevelAs(const std::string& path) {
         if (origTheme_.is_null()) doc.erase("Theme");
         else doc["Theme"] = origTheme_;
     }
-    const std::vector<uint8_t> bytes = encodeBJson(doc);
-    SDL_RWops* f = SDL_RWFromFile(path.c_str(), "wb");
-    if (!f) throw std::runtime_error("cannot write " + path);
-    const size_t n = SDL_RWwrite(f, bytes.data(), 1, bytes.size());
-    SDL_RWclose(f);
-    if (n != bytes.size()) throw std::runtime_error("write failed: " + path);
+    return doc;
 }
 
 bool LevelViewer::drawTile(uint16_t id, int x, int y) {
@@ -1536,6 +1652,12 @@ void LevelViewer::updateEnemies() {
         const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth;
         const bool overlapY = py > e.y() - e.height() && py - player_.height() < e.y();
         if (!overlapX || !overlapY) continue;
+        if (e.frozen()) {  // a frozen enemy is harmless and can be knocked away like a kicked shell (ours)
+            e.knockAway(px);
+            score_ += 200;
+            playSE("Kicked");
+            continue;
+        }
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
@@ -1585,7 +1707,9 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
         const WorldDst dst = worldDst(e.x() - ox, e.y() - f.oy, f.w, f.h, cx, cy);
         if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
+        if (e.frozen()) SDL_SetTextureColorMod(useTex, 150, 205, 255);  // frozen: pale blue (ours)
         drawTextureEx(renderer_, useTex, &src, dst, 0, flip);
+        if (e.frozen()) SDL_SetTextureColorMod(useTex, 255, 255, 255);
     }
 }
 
@@ -1703,10 +1827,11 @@ void LevelViewer::tick() {
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
-            if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); fire_ = boomerang_ = false; hp_.hp = 1; hurtPlayer(); return; }
+            if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
             if (timeLeft_ == 100) { hurryUp_ = true; Audio::get().restartBGM("HurryUp", false); }  // 100 left: inferred
         }
         updateItems();
+        updateFormAbilities(input_.run && !prevRun_ && frozenTicks_ == 0);
         updateBoomerangs(input_.run && !prevRun_ && frozenTicks_ == 0);
         updateFireballs(input_.run && !prevRun_ && frozenTicks_ == 0);
         prevRun_ = input_.run;
@@ -1751,8 +1876,14 @@ void LevelViewer::updateMusic() {
 // while run is held, "Walk" below speed 2.0, "Run" above (confirmed; the run-held reading of the +0x470 check is ours).
 std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dyingTicks_ > 0) return "DieFreeze";
-    if (throwTicks_ > 0 && fire_) return "ThrowFire";
-    if (throwTicks_ > 0 && boomerang_) return "ThrowBoomerang";
+    if (throwTicks_ > 0 && form_ == powerup::Form::Fire) return "ThrowFire";
+    if (throwTicks_ > 0 && form_ == powerup::Form::Boomerang) return "ThrowBoomerang";
+    if (throwTicks_ > 0 && form_ == powerup::Form::Ice) return "ThrowIce";
+    if (throwTicks_ > 0 && form_ == powerup::Form::Hammer) return "ThrowHammer";
+    if (tailTicks_ > 0 && (form_ == powerup::Form::Raccoon || form_ == powerup::Form::Tanooki)) return "RaccoonAttack";
+    if (dashTicks_ > 0 && form_ == powerup::Form::Shell) return "ShellSlide";
+    if (dashTicks_ > 0 && form_ == powerup::Form::Penguin) return "PenguinSlide";
+    if (player_.spinning() && form_ == powerup::Form::Propeller) return "PropellerJump";
     if (b1_.vine >= 0) return b1_.climbMoving ? "Climb" : "ClimbIdle";
     if (!player_.onGround()) return player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
     if (player_.crouching()) return "Crouch";
@@ -1790,9 +1921,7 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
 }
 
 LevelViewer::MarioPose LevelViewer::marioPose() const {
-    const SpriteSheet& look = (boomerang_ && !marioBoomerang_.frames.empty()) ? marioBoomerang_
-                             : (fire_ && !marioFire_.frames.empty()) ? marioFire_
-                             : (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
+    const SpriteSheet& look = marioLook();
     const std::string a = playerAnimName(look);
     return poseFor(look, a, a);
 }
@@ -1802,13 +1931,11 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     // costume sheets have no death frame).
     const bool facingLeft = player_.facing() < 0;
     const costume::Sheet* worn = nullptr;
-    if (costume_ >= 0 && player_.big() && !fire_ && !boomerang_ && dyingTicks_ == 0) {
+    if (costume_ >= 0 && player_.big() && !hasForm() && dyingTicks_ == 0) {
         worn = facingLeft && !costumeSheets_[1].sheet.frames.empty() ? &costumeSheets_[1] : &costumeSheets_[0];
         if (worn->sheet.frames.empty()) worn = nullptr;
     }
-    const SpriteSheet& look = worn ? worn->sheet : (boomerang_ && !marioBoomerang_.frames.empty()) ? marioBoomerang_
-                             : (fire_ && !marioFire_.frames.empty()) ? marioFire_
-                             : (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
+    const SpriteSheet& look = worn ? worn->sheet : marioLook();
     if (look.frames.empty()) return;
     SDL_Texture* sheet = textures_->get(look.image);
     if (!sheet) return;
@@ -1826,8 +1953,10 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     const bool flip = facingLeft;
     const float ox = flip ? f.w - f.ox : f.ox;
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    drawTextureEx(renderer_, sheet, &src, worldDst(px - ox, py - f.oy, f.w, f.h, cx, cy), 0,
-                  flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    // Mega Mushroom: the big sheet drawn at 2x, feet kept in place (ours; the MarioGiant sheet is laid out at 4x).
+    WorldDst dst = player_.giant() ? worldDst(px - ox * 2.0f, py - f.oy * 2.0f, f.w * 2, f.h * 2, cx, cy)
+                                   : worldDst(px - ox, py - f.oy, f.w, f.h, cx, cy);
+    drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 void LevelViewer::render(double alpha) {
@@ -1855,12 +1984,14 @@ void LevelViewer::render(double alpha) {
         ~SubpixelReset() { setWorldSubpixel(0, 0); }
     } subpixelReset;
 
-    backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_);
-    backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
+    if (showSceneLayer(SceneLayer::Background)) backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_);
+    if (showSceneLayer(SceneLayer::Decorations)) backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy);  // water / one-way platforms sit behind the tile layer
 
-    drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
+    if (showSceneLayer(SceneLayer::Liquids)) drawLiquids(cx, cy);
+    if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
-    if (SDL_Texture* sheet = hideTiles_ ? nullptr : textures_->get(theme_.tileImage)) {
+    if (SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage)) {
         int sheetW = 0, sheetH = 0;
         SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
@@ -1871,6 +2002,7 @@ void LevelViewer::render(double alpha) {
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
                 if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
                 if (id == 0 || id >= maxId) continue;
+                if (id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101) continue;
                 if (id == 3 && playing_) continue;  // hidden blocks are invisible in play
                 SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
                 SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
@@ -1879,26 +2011,26 @@ void LevelViewer::render(double alpha) {
     }
 
     if (!hideObjects_) {
-        drawEnemies(cx, cy, true);  // Piranha Plants sit behind pipes
-        drawStructures(cx, cy);
-        drawObjects(cx, cy);
-        drawEnemies(cx, cy, false);
-        drawV78Objects(cx, cy);
+        if (showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, true);  // Piranha Plants behind pipes
+        if (showSceneLayer(SceneLayer::Objects)) { drawStructures(cx, cy); drawObjects(cx, cy); drawV78Objects(cx, cy); }
     }
-    drawItems(cx, cy, false);
+    if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, false);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, false);
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
-        for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
+        for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
             if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);
         drawPlayer(cx, cy, alpha);
         if (frozenTicks_ > 0)
-            for (SpriteSheet* sh : {&mario_, &marioBig_, &marioFire_, &marioBoomerang_, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
+            for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
-    drawWarpZoneText(cx, cy, true);  // 6009 IsFront texts draw over Mario
-    drawBatch2Front(cx, cy);
-    drawSnow(cx, cy);
+    if (showSceneLayer(SceneLayer::Foreground)) {
+        drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors
+        drawBatch2Front(cx, cy);
+        drawSnow(cx, cy);
+    }
     if (!hideObjects_) drawSpeech(cx, cy);
 }
 

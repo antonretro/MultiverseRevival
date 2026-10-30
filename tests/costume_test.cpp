@@ -195,6 +195,7 @@ int main(int argc, char** argv) {
         LevelViewer viewer(r, dirs);
         const fs::path saveDir = fs::temp_directory_path() / "mvr_costume_test";
         Editor ed(r, viewer, skin, saveDir.string());
+        ed.setClassicLayout(true);  // the canvas starts at x = 0 (the modern layout puts the dock on the left)
         ed.open();
         key(ed, SDLK_n, KMOD_LCTRL);  // a new 16-page level: ground, start point, nothing else
 

@@ -184,7 +184,7 @@ bool LevelViewer::updateSpeech() {
 }
 
 void LevelViewer::updateBoomerangs(bool runPressed) {
-    if (boomerang_ && runPressed && boomerangs_.empty() && dyingTicks_ == 0 && frozenTicks_ == 0) {
+    if (form_ == powerup::Form::Boomerang && runPressed && boomerangs_.empty() && dyingTicks_ == 0 && frozenTicks_ == 0) {
         const float dir = static_cast<float>(player_.facing());
         boomerangs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing(), player_.vx());
         throwTicks_ = 8;
@@ -460,8 +460,7 @@ void LevelViewer::collectV78Item(const Item& it) {
             playSE("PowerUp");
             score_ += 1000;
             player_.setBig(true);
-            fire_ = false;
-            boomerang_ = true;
+            setForm(powerup::Form::Boomerang);
             break;
         case Item::Kind::BigCoin:  // 10 / 30 / 50 Coin: BigCoin::vf87 @ 0x0055cbb0 hands its value (0xa / 0x1e / 0x32) to the coin counter
             playSE("Coin");        // sound inferred (no sound call is visible in vf87)

@@ -1,10 +1,20 @@
 #include "game/objects/Item.h"
 #include <algorithm>
 #include <cmath>
+#include "game/player/PowerUp.h"
 
 namespace mvr {
 
 static constexpr int T = 16;
+
+// The form a Suit item gives. Progressive ids (2101-2112) resolved as if Mario were big; LevelViewer only makes a Suit
+// out of them when he is (small Mario gets the Mushroom instead).
+static powerup::Form suitForm(int type) {
+    const powerup::Form f = powerup::formForItem(type);
+    return f != powerup::Form::None ? f : powerup::progressiveFormForItem(type, true);
+}
+
+static bool staysPut(powerup::Form f) { return f != powerup::Form::None && powerup::info(f).flower; }
 
 Item::Item(Kind kind, int blockTx, int blockTy)
     : kind_(kind), x_(blockTx * T + T / 2.0f), y_((blockTy + 1) * T), startY_((blockTy + 1) * T) {
@@ -28,6 +38,12 @@ int Item::frame(uint64_t tick) const {
         case Kind::Key: return 0x16 + static_cast<int>(tick / 4) % 4;
         // BigCoin::vf223 @ 0x0055c7c0 (v5.22): 0x37 / 0x3b / 0x3f + (t % 40) / 10 for 2037 / 2038 / 2039 (confirmed).
         case Kind::BigCoin: return 0x37 + 4 * (type_ == 2038 ? 1 : type_ == 2039 ? 2 : 0) + static_cast<int>(tick % 40) / 10;
+        // Suit items / Clock: the frame their own class's vfunction238 gives (PowerUp.h has the addresses).
+        case Kind::Suit: {
+            const int f = powerup::itemFrameForType(type_, true);
+            return f >= 0 ? f : 2;
+        }
+        case Kind::Clock: return 0x24;  // Clock::vfunction238 @ 0x005a30a0, state 0x24 (confirmed)
     }
     return 2;
 }
@@ -55,15 +71,17 @@ void Item::tick(const CollisionFn& c, float stageGravity) {
         if (y_ <= startY_ - T) {
             y_ = startY_ - T;
             state_ = State::Active;
-            vx_ = (kind_ == Kind::FireFlower || kind_ == Kind::BoomerangFlower || kind_ == Kind::Heart ||
-                   kind_ == Kind::HeartContainer || kind_ == Kind::RottenMushroom || kind_ == Kind::BigCoin ||
-                   kind_ == Kind::Key) ? 0.0f : 1.0f;
+            const bool stays = kind_ == Kind::FireFlower || kind_ == Kind::BoomerangFlower || kind_ == Kind::Heart ||
+                               kind_ == Kind::HeartContainer || kind_ == Kind::RottenMushroom || kind_ == Kind::BigCoin ||
+                               kind_ == Kind::Key || kind_ == Kind::Clock || (kind_ == Kind::Suit && staysPut(suitForm(type_)));
+            vx_ = stays ? 0.0f : 1.0f;
             if (kind_ == Kind::Star) vy_ = -4.0f;
         }
         return;
     }
 
-    if (kind_ == Kind::FireFlower || kind_ == Kind::BoomerangFlower || kind_ == Kind::BigCoin) return;  // flowers and Big Coins stay put
+    if (kind_ == Kind::FireFlower || kind_ == Kind::BoomerangFlower || kind_ == Kind::BigCoin ||
+        kind_ == Kind::Clock || (kind_ == Kind::Suit && staysPut(suitForm(type_)))) return;  // flowers, Big Coins and the Clock stay put
     if (kind_ == Kind::RottenMushroom) {
         // Chase (or flee) Mario's x.
         const float m = 1.0f;

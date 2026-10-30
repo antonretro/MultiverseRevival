@@ -31,7 +31,8 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
-        pipeTiles_.push_back({c.tx, c.ty, c.tile, 0});
+        // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
+        backTiles_.push_back({c.tx, c.ty, c.tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;

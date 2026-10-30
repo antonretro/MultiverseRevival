@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SML1 Asset Labeler - Multiverse Revival</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">MVR</span>
+      <div>
+        <h1>SML1 Asset Labeler</h1>
+        <p id="subtitle">Loading the pack...</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="progress" title="Guided questions answered">
+        <div class="progress-bar"><i id="progressFill"></i></div>
+        <span id="progressText">0 / 0</span>
+      </div>
+      <button id="saveBtn" class="primary" type="button">Save labels</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="guided" type="button">Guided questions</button>
+    <button class="tab" data-tab="sprites" type="button">All sprites</button>
+    <button class="tab" data-tab="sounds" type="button">All sounds</button>
+    <button class="tab" data-tab="export" type="button">Export JSON</button>
+  </nav>
+
+  <main>
+    <section id="guided" class="page active">
+      <div class="intro card">
+        <h2>What am I looking at?</h2>
+        <p>
+          Each card asks one thing about the SML1 pack. Pick the picture or sound that matches.
+          The likely answer is already selected where I could guess it, so you mostly just confirm
+          or correct. You can skip anything you are not sure about; nothing here is final.
+        </p>
+        <p class="muted">
+          Your answers save automatically to <code>tools/asset_labeler/labels.json</code>.
+          The style builder reads that file.
+        </p>
+      </div>
+      <div id="questions" class="questions"></div>
+    </section>
+
+    <section id="sprites" class="page">
+      <div class="toolbar card">
+        <input id="spriteSearch" type="search" placeholder="Search file name, e.g. ground, pipe, mario, boo">
+        <select id="spriteCategory">
+          <option value="all">All categories</option>
+          <option value="tiles">Tiles &amp; blocks</option>
+          <option value="background">Backgrounds</option>
+          <option value="player">Player</option>
+          <option value="enemy">Enemies</option>
+          <option value="item">Items &amp; effects</option>
+          <option value="ui">HUD &amp; UI</option>
+          <option value="other">Other</option>
+        </select>
+        <label class="check"><input id="onlyUnlabeled" type="checkbox"> Only unlabeled</label>
+        <span id="spriteCount" class="muted"></span>
+      </div>
+      <div id="spriteGrid" class="asset-grid"></div>
+      <div class="load-more"><button id="loadMore" type="button">Load more</button></div>
+    </section>
+
+    <section id="sounds" class="page">
+      <div class="toolbar card">
+        <input id="soundSearch" type="search" placeholder="Search sound name, e.g. jump, coin, clear">
+        <span id="soundCount" class="muted"></span>
+      </div>
+      <div id="soundList" class="sound-list"></div>
+    </section>
+
+    <section id="export" class="page">
+      <div class="card">
+        <h2>Labels file</h2>
+        <p class="muted">This is exactly what the builder will read.</p>
+        <div class="export-actions">
+          <button id="downloadBtn" type="button">Download labels.json</button>
+          <button id="copyBtn" type="button">Copy JSON</button>
+          <button id="reloadBtn" type="button">Discard changes and reload</button>
+        </div>
+        <pre id="jsonPreview" class="json"></pre>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

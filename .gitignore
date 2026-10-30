@@ -51,3 +51,7 @@ data/ours/slopes/
 
 # Local screenshots and scratch output
 temp/
+
+# Asset labeler contact-sheet cache (labels.json itself is kept)
+tools/asset_labeler/.thumbs/
+tools/tile_painter/out/

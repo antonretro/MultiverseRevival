@@ -33,6 +33,7 @@
 #include "game/player/HealthPoint.h"
 #include "game/player/Costume.h"
 #include "game/player/Player.h"
+#include "game/player/PowerUp.h"
 #include "game/render/Backdrop.h"
 #include "game/states/StageCamera.h"
 #include "game/states/StyleRules.h"
@@ -60,6 +61,13 @@ public:
     // The world at 416x240 (Window::beginWorld). The HUD is drawn separately, in the UI pass (Window::beginUi).
     void render(double alpha);
     void renderHud();
+    // Editor-only inspection; gameplay always restores the full original scene.
+    enum class SceneLayer { Background, Decorations, Platforms, Liquids, Tiles, Objects, Items, Enemies, Foreground, Count };
+    static constexpr std::array<const char*, 9> sceneLayerNames = {"Background", "Scenery", "Platforms", "Liquids", "Terrain", "Objects / pipes", "Items", "Characters", "Foreground"};
+    bool sceneLayerVisible(SceneLayer layer) const { return sceneLayers_[static_cast<size_t>(layer)]; }
+    void setSceneLayerVisible(SceneLayer layer, bool on) { sceneLayers_[static_cast<size_t>(layer)] = on; }
+    bool showSceneLayer(SceneLayer layer) const { return playing_ || sceneLayerVisible(layer); }
+
     std::string status() const;
 
     size_t levelCount() const { return levelFiles_.size(); }
@@ -161,10 +169,14 @@ public:
     double cameraY() const { return camY_; }
     // Play-test from the start point / back to editing with the level as edited.
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
+    // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
+    void giveForm(powerup::Form form);
     void editTiles(const std::vector<std::array<int, 3>>& edits);  // many tiles at once {tx, ty, id}, one re-shape
     void stopPlaytest();
     // Saves the open level as .sfmb_map. Throws std::runtime_error.
     void saveLevelAs(const std::string& path);
+    // Saves as plain JSON (.map): the format the original editor writes and the original game reads, for sharing.
+    void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
     int tileSheetCount();  // tiles in the open theme's sheet
@@ -190,6 +202,8 @@ public:
     void switchStage(int stage);
     // The whole level as saved: main stage + "SubStage" list with the open stage's edits.
     nlohmann::json documentJson() const;
+    // documentJson() plus the old-style style/theme restore, shared by the .sfmb_map and .map writers.
+    nlohmann::json documentForSave() const;
     // Doors (6023), keys (Item 2025) and P-switches (6020). Read-only, for tests and the snapshot tools.
     size_t doorCount() const { return doors_.size(); }
     float doorX(size_t i) const { return i < doors_.size() ? doors_[i].x : 0.0f; }
@@ -276,6 +290,10 @@ private:
     nlohmann::json themeDefs_;  // the style's GameThemeDefinitions
     std::string newName_;       // set while a new, unsaved level is open
     bool hideTiles_ = false, hideObjects_ = false;
+    std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
+    bool drawLiquidTile(int id, int x, int y, int worldTileX);
+    void drawLiquids(int cx, int cy);
+
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     Backdrop backdrop_;  // parallax layers + ground decorations
     std::string error_;
@@ -291,8 +309,11 @@ private:
     // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
     struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
-    struct PipeTile { int tx, ty, tileId, color; };
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; };
     std::vector<PipeTile> pipeTiles_;
+    // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
+    // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
+    std::vector<PipeTile> backTiles_;
     // Enterable pipes. Down: stand on the head and press Down. Right: walk into a sideways mouth.
     // StageName set -> go there (spawn at its PipeExit with ExitIndex); empty + PipeType 1 -> back to where you came from.
     struct Warp { enum Dir { Down, Right } dir; int x, y; std::string stage; int exitIndex, pipeType; };
@@ -331,6 +352,7 @@ private:
     bool keepPower_ = false;  // carry power-up state into the next stage
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
     void buildStructures();
+    void drawBackStructures(int cx, int cy);
     void drawStructures(int cx, int cy);
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
@@ -397,8 +419,16 @@ private:
     bool playing_ = true;
     Player player_;
     PlayerInput input_;
-    SpriteSheet mario_, marioBig_, marioFire_;
-    bool fire_ = false;           // Fire Mario (implies big)
+    SpriteSheet mario_, marioBig_;
+    // Every power-up form's sheet (MarioIce, MarioTanooki, ...), loaded once at level start (PowerUp.h has the list).
+    std::array<SpriteSheet, static_cast<size_t>(powerup::Form::Count)> formSheets_;
+    const SpriteSheet* formSheet() const;
+    // The sheet to draw: the current form's, else big / small Mario (costume handling stays in drawPlayer).
+    const SpriteSheet& marioLook() const;
+    powerup::Form form_ = powerup::Form::None;  // current suit (implies big); None = small / Super only
+    void setForm(powerup::Form f);              // applies the sheet flags to the player (frog, float, jumps, giant)
+    void clearForm() { setForm(powerup::Form::None); }
+    bool hasForm() const { return form_ != powerup::Form::None; }
     float costumeHitHeight_ = 0;  // worn costume's hitbox height (costume::visibleHeight), 0 = none
     int costume_ = -1;            // Mystery Mushroom costume (power state 5; implies big), -1 = none
     costume::Sheet costumeSheets_[2];  // [0] the costume, [1] its pre-mirrored copy for facing left (if any)
@@ -431,14 +461,24 @@ private:
     std::vector<BgmArea> bgmAreas_;
     std::vector<SpeechPoint> speechPoints_;
     std::vector<Boomerang> boomerangs_;
+    // Form abilities (PowerUp.h): Mario's ice balls, thrown hammers, the tail-attack window, the slide/dash timer and
+    // the Mega Mushroom timer. IceBall / ThrownHammer are the original's own projectile classes (game/objects).
+    std::vector<IceBall> marioIceBalls_;
+    std::vector<ThrownHammer> marioHammers_;
+    int tailTicks_ = 0;    // Raccoon / Tanooki tail attack window
+    int dashTicks_ = 0;    // Penguin slide / Blue Shell dash
+    int giantTicks_ = 0;   // Mega Mushroom time left
+    int clockTicks_ = 0;   // Clock item: enemies stand still
+    void updateFormAbilities(bool runPressed);
+    void updateFormProjectiles();
+    void drawFormProjectiles(int cx, int cy);
+    void freezeEnemies(int ticks);  // Clock item
     struct PoisonSkull { float x, y, vy; int t; };  // 5065 EffectPoisonSkull
     std::vector<PoisonSkull> skulls_;
     HealthPoint hp_;
     int loseHpTicks_ = 0;      // GameStateLoseHP: world frozen, Mario blinks
     bool loseHpBlink_ = true;  // false for an HP gain ("+")
     int frozenTicks_ = 0;      // frozen by an Ice Bro's ball
-    bool boomerang_ = false;   // Boomerang Mario (implies big)
-    SpriteSheet marioBoomerang_;
     std::string areaBgm_;      // BGM of the BGM Area Mario is in ("" = none)
     std::string areaBgmFile_;  // the same, resolved to a file for "Style:Name"
     SDL_Texture* flakeTex_ = nullptr;
@@ -472,7 +512,7 @@ private:
     void drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
                    bool flipX = false, double angle = 0, float scale = 1.0f);
     // Power level for the HP rules: 0 small, 1 big, 2 flower form.
-    int powerLevel() const { return (fire_ || boomerang_) ? 2 : player_.big() ? 1 : 0; }
+    int powerLevel() const { return hasForm() ? 2 : player_.big() ? 1 : 0; }
     void collectV78Item(const Item& it);
     std::string resolveAreaBgm(const BgmArea& a) const;
 

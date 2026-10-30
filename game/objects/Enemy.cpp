@@ -156,10 +156,15 @@ void Enemy::knockAway(float fromX) {
     sink_ = 0;
     vy_ = kKnockUp;
     vx_ = (x_ >= fromX) ? 1.0f : -1.0f;
+    frozenTicks_ = 0;  // a frozen enemy that is kicked breaks free and falls away
 }
 
 void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
     if (state_ == State::Gone || !active_) return;
+    if (frozenTicks_ > 0) {  // frozen: no movement at all, like the original's FrozenIce block (inferred)
+        if (--frozenTicks_ == 0) state_ = State::Walk;
+        return;
+    }
     if (vx_ != 0) faceLeft_ = vx_ < 0;
     if (kickGrace_ > 0) --kickGrace_;
 

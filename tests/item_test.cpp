@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstdio>
 #include "game/objects/Item.h"
+#include "game/objects/Enemy.h"
 #include "game/player/Player.h"
+#include "game/player/PowerUp.h"
 #include "game/states/StyleRules.h"
 
 using namespace mvr;
@@ -81,6 +83,60 @@ int main() {
         const StyleRules smbll = StyleRules::from(nlohmann::json{{"SupportedPowerUps", ""}});
         CHECK(!smbll.allows(2022) && smbll.allows(2005), "Empty list: classic items only");
         CHECK(StyleRules::from(nlohmann::json::object()).allows(2042), "No key: everything allowed");
+    }
+
+    // ---- Power-up forms (game/player/PowerUp.h): every suit item id, its frame and the sheet it wears ----
+    {
+        using namespace mvr::powerup;
+        CHECK(formForItem(2033) == Form::Ice, "2033 Ice Flower gives the Ice form");
+        CHECK(formForItem(2022) == Form::Raccoon && formForItem(2031) == Form::Tanooki,
+              "Super Leaf and Tanooki Suit are separate forms");
+        CHECK(formForItem(2029) == Form::Frog && formForItem(2030) == Form::Hammer && formForItem(2032) == Form::Penguin,
+              "Frog, Hammer and Penguin suits");
+        CHECK(formForItem(2021) == Form::Shell && formForItem(2027) == Form::Propeller && formForItem(2034) == Form::Cloud,
+              "Blue Shell, Propeller and Cloud");
+        CHECK(formForItem(2018) == Form::Giant && formForItem(2026) == Form::Weird && formForItem(2052) == Form::Bubble,
+              "Mega, Weird and Bubble");
+        CHECK(formForItem(2002) == Form::None && formForItem(2028) == Form::None, "Mushroom and Clock are not suits");
+        CHECK(progressiveFormForItem(2109, false) == Form::None && progressiveFormForItem(2109, true) == Form::Ice,
+              "Ice Flower or Mushroom: Mushroom while small, Ice while big");
+        CHECK(isProgressive(2112) && !isProgressive(2052), "2101-2112 are the progressive ids");
+        CHECK(itemFrame(Form::Ice) == 0x2d && itemFrame(Form::Boomerang) == 0x49 && itemFrame(Form::Cloud) == 0x31,
+              "Item frames: Ice 0x2d, Boomerang 0x49, Cloud 0x31 (v7.8 class vfunction238)");
+        CHECK(itemFrame(Form::Frog) == 0x29 && itemFrame(Form::Hammer) == 0x2a && itemFrame(Form::Tanooki) == 0x2b &&
+                  itemFrame(Form::Penguin) == 0x2c,
+              "Item frames: Frog 0x29, Hammer 0x2a, Tanooki 0x2b, Penguin 0x2c (SuitItemBase)");
+        CHECK(std::string(sheetName(Form::Ice)) == "MarioIce" && std::string(sheetName(Form::Tanooki)) == "MarioTanooki" &&
+                  std::string(sheetName(Form::Bubble)) == "MarioBubble",
+              "Every form names its own Mario sheet");
+        CHECK(info(Form::Ice).flower && !info(Form::Frog).flower, "Flowers stay put; suits walk like a Mushroom");
+
+        Item ice(Item::Kind::Suit, 5, 9);
+        ice.setType(2033);
+        CHECK(ice.frame(0) == 0x2d, "Ice Flower item draws frame 0x2d");
+        Item frog(Item::Kind::Suit, 5, 9);
+        frog.setType(2029);
+        for (int i = 0; i < 32; ++i) frog.tick(room, g);
+        const float fx = frog.x();
+        frog.tick(room, g);
+        CHECK(std::fabs(frog.x() - fx - 1.0f) < 0.01f, "A Frog Suit item walks out of the block");
+        for (int i = 0; i < 32; ++i) ice.tick(room, g);
+        const float ix = ice.x();
+        ice.tick(room, g);
+        CHECK(std::fabs(ice.x() - ix) < 0.01f, "An Ice Flower stays where it came out");
+        Item clock(Item::Kind::Clock, 5, 9);
+        clock.setType(2028);
+        CHECK(clock.frame(0) == 0x24, "Clock item draws frame 0x24");
+
+        Enemy e(Enemy::Kind::Goomba, 5 * 16, 9 * 16);
+        e.activate(100.0f);
+        e.freeze(10);
+        CHECK(e.frozen(), "An Ice Ball freezes an enemy");
+        const float ex = e.x();
+        for (int i = 0; i < 5; ++i) e.tick(room, g, 100);
+        CHECK(std::fabs(e.x() - ex) < 0.01f, "A frozen enemy stands still");
+        for (int i = 0; i < 6; ++i) e.tick(room, g, 100);
+        CHECK(!e.frozen(), "The freeze wears off");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

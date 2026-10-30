@@ -77,9 +77,10 @@ static int sxOf(LevelViewer& v, int wx) { return wx - static_cast<int>(std::floo
 static int syOf(LevelViewer& v, int wy) { return wy - static_cast<int>(std::floor(v.cameraY())); }
 // Home tab command button: x of its centre, walking the labels like the editor does.
 static int homeButtonX(const UiSkin& skin, const char* label) {
+    // Must match kHome in game/editor/Editor.cpp (positions are the running total of label widths + 2).
     static const char* const order[] = {"New", "Open", "Save", "Save as", "Undo", "Redo", "Manage", "Start test",
                                         "From start", "In game", "Inputs", "Trail", "Boundary", "Zoom +", "Zoom -",
-                                        "Objects", "Stage", "Theme", "Exit"};
+                                        "Objects", "Stage", "Theme", "Exit", "New UI"};
     int x = 2;
     for (const char* l : order) {
         const int w = skin.font().textWidth(l) + 6;
@@ -108,9 +109,10 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     typeText(ed, "brick");
     ed.handleEvent(keyDown(SDLK_RETURN));
     CHECK(press("pal:1"), "Search 'brick' lists Brick");
+    const int cx = 150;
     const int cy = 120, wy = cy + static_cast<int>(std::floor(viewer.cameraY()));
-    const int wx = 100 + static_cast<int>(std::floor(viewer.cameraX()));
-    click(ed, 100, cy);
+    const int wx = cx + static_cast<int>(std::floor(viewer.cameraX()));
+    click(ed, cx, cy);
     CHECK(viewer.level().tileAt(wx / 16, wy / 16) == 1, "The armed search result paints");
     key(ed, SDLK_z, KMOD_LCTRL);
     press("search");
@@ -175,9 +177,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         }
     }
     // Tools: eraser from the strip.
-    click(ed, 100, cy);
+    click(ed, cx, cy);
     CHECK(press("tool:erase"), "Tool strip: eraser");
-    click(ed, 100, cy);
+    click(ed, cx, cy);
     CHECK(viewer.level().tileAt(wx / 16, wy / 16) != 1, "Eraser from the tool strip erases");
     // The dock covers the right of the canvas until it is collapsed (Tab).
     press("pal:1");  // Brick again (Recent / Favourites)

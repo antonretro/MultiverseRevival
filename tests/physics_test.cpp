@@ -665,6 +665,73 @@ int main() {
         std::printf("landing fuzz: %d landings, bad %d (worst %.2f)\n", lands, bad, worst);
         CHECK(bad == 0 && lands > 3500, "Landing fuzz: hard falls end exactly on the line, never below it");
     }
+    // ---- Power-up movement (game/player/PowerUp.h; the rules are ours, the constants marked in Player.h) ----
+    {
+        Player p;
+        p.spawn(100, 320);
+        PlayerInput in;
+        for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);   // settle (no jump yet)
+        p.setFloat(true);
+        in.jump = true;
+        float worstFall = 0.0f;
+        bool sawFall = false;
+        for (int i = 0; i < 300 && !(i > 4 && p.onGround()); ++i) {
+            p.tick(in, floorAt, 0.33f);
+            if (p.vy() > 0) { sawFall = true; worstFall = std::max(worstFall, p.vy()); }
+        }
+        CHECK(sawFall && worstFall <= Player::kFloatFallSpeed + 0.001f,
+              "Raccoon float: holding jump caps the fall speed");
+    }
+    {
+        auto noTiles = [](int, int) { return TileCollision::None; };
+        auto water = [](float, float) { return true; };
+        Player plain;
+        plain.setWater(water);
+        plain.spawn(100, 320);
+        Player frog;
+        frog.setWater(water);
+        frog.setFrog(true);
+        frog.spawn(100, 320);
+        PlayerInput in;
+        in.right = true;
+        for (int i = 0; i < 120; ++i) {
+            plain.tick(in, noTiles, 0.33f);
+            frog.tick(in, noTiles, 0.33f);
+        }
+        std::printf("swim max: normal %.2f, frog %.2f\n", plain.vx(), frog.vx());
+        CHECK(frog.vx() > plain.vx() + 0.5f && frog.vx() > 1.7f,
+              "Frog Suit swims faster (1.75 vs 1.0 px/tick)");
+    }
+    {
+        Player p;
+        p.spawn(100, 320);
+        p.setExtraJumps(1);
+        PlayerInput in;
+        for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+        in.jump = true;
+        for (int i = 0; i < 12; ++i) p.tick(in, floorAt, 0.33f);
+        in.jump = false;
+        p.tick(in, floorAt, 0.33f);
+        in.jump = true;
+        p.tick(in, floorAt, 0.33f);
+        CHECK(p.vy() < -1.0f, "Cloud / Bubble: a second jump in the air pushes Mario up again");
+        CHECK(!p.onGround(), "The extra jump does not put Mario back on the floor");
+    }
+    {
+        Player p;
+        p.spawn(100, 320);
+        p.setPropeller(true);
+        PlayerInput in;
+        for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+        in.jump = true;
+        int rising = 0;
+        for (int i = 0; i < 120 && !(i > 4 && p.onGround()); ++i) {
+            p.tick(in, floorAt, 0.33f);
+            if (p.vy() < 0) ++rising;
+        }
+        std::printf("propeller: %d rising ticks\n", rising);
+        CHECK(rising >= 25, "Propeller: the jump spins upward for a while");
+    }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }

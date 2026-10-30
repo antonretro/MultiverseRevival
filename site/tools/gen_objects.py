@@ -82,8 +82,7 @@ def is_tile(t):
 
 # Power-up items that spawn and can be picked up, but whose Mario form is not built yet (falls back to a mushroom /
 # fire flower): shown as "partial". Update this list as forms land (multiverse-add-powerup).
-FORM_NOT_BUILT = {2021, 2022, 2026, 2027, 2029, 2030, 2031, 2032, 2033, 2034, 2042, 2052,
-                  2101, 2102, 2103, 2104, 2105, 2106, 2107, 2108, 2109, 2110, 2111, 2112}
+FORM_NOT_BUILT = {2026, 2103}  # Weird Mushroom: sheet and item wired, its effect is not decoded yet
 out = []
 for cat in pal['categories']:
     for panel in cat['panels']:

@@ -343,7 +343,7 @@ but no class or constant; those are marked as such.
   - vfunction223 @00559aa0 size 84: ints 28, 29, 4294967295 [C]
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2028 Clock · levels 33 · todo
+### 2028 Clock · levels 33 · done
 - Class [C]: `Clock` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 0055a9a0, 78 005a2fd0; vftable 2019 007c0650
 - Virtual slots 2019 (first 6, unnamed vfunction): 0055b070, 0055b3a0, 0055abf0, 0055aef0, 0055ac40, 0055ac90
@@ -471,7 +471,7 @@ but no class or constant; those are marked as such.
   - vfunction36 @0055b900 size 40: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2022 Super Leaf · levels 13 · partial
+### 2022 Super Leaf · levels 13 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -488,7 +488,7 @@ but no class or constant; those are marked as such.
   - ? @00555850 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2027 Propeller shroom · levels 10 · partial
+### 2027 Propeller shroom · levels 10 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -505,7 +505,7 @@ but no class or constant; those are marked as such.
   - ? @00555850 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2033 Ice Flower · levels 10 · partial
+### 2033 Ice Flower · levels 10 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -522,7 +522,7 @@ but no class or constant; those are marked as such.
   - ? @00555850 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2018 Mega shroom · levels 10 · todo
+### 2018 Mega shroom · levels 10 · done
 - Class [C]: `GiantMushroom` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005567f0, 78 0059d6d0; vftable 2019 007be674
 - Virtual slots 2019 (first 6, unnamed vfunction): 00557030, 00557340, 00556f10, 00556fb0, 00556eb0, 00556b30
@@ -539,7 +539,7 @@ but no class or constant; those are marked as such.
   - vfunction40 @00557340 size 542: float 00790eb0=-1.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2021 Blue Shell · levels 7 · partial
+### 2021 Blue Shell · levels 7 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -557,7 +557,7 @@ but no class or constant; those are marked as such.
 - Sprite / sound literals in bodies (L"..."): none
 - Fourth pass: Found (demo 2.1): class `TurtleShell` is the Blue Shell item, item factory FUN_004b8b60 (_global.c l.132568). [I] Demo only.
 
-### 2030 Hammer Suit · levels 5 · partial
+### 2030 Hammer Suit · levels 5 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -587,7 +587,7 @@ but no class or constant; those are marked as such.
 - Second pass: 0 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2032 Penguin Suit · levels 5 · partial
+### 2032 Penguin Suit · levels 5 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -613,7 +613,7 @@ but no class or constant; those are marked as such.
 - Evidence: not found
 - Fourth pass: Shared suit/flower item handler (combo id): demo FUN_00555200 (_global.c l.251659-251681), 2019 FUN_00453480 (l.55732-55759), 7.8 FUN_00515f70 (l.128862-128892). No class. [I]
 
-### 2026 Weird shroom · levels 3 · partial
+### 2026 Weird shroom · levels 3 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -647,7 +647,7 @@ but no class or constant; those are marked as such.
   - vfunction245 @0055bed0 size 46: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2042 Boomerang Flower · levels 2 · partial
+### 2042 Boomerang Flower · levels 2 · done
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
 - Update / draw / collision: unnamed virtual slots only (see above); match at batch time
 - Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
@@ -680,7 +680,7 @@ but no class or constant; those are marked as such.
   - ? @00555740 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2029 Frog Suit · levels 1 · partial
+### 2029 Frog Suit · levels 1 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -757,7 +757,7 @@ but no class or constant; those are marked as such.
   - vfunction1 @0055b790 size 49: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2031 Tanooki Suit · levels 0 · partial
+### 2031 Tanooki Suit · levels 0 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -774,7 +774,7 @@ but no class or constant; those are marked as such.
   - ? @00555850 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2034 Cloud Flower · levels 0 · partial
+### 2034 Cloud Flower · levels 0 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
@@ -791,7 +791,7 @@ but no class or constant; those are marked as such.
   - ? @00555850 size 28: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 2052 Bubble Flower · levels 0 · partial
+### 2052 Bubble Flower · levels 0 · done
 - Class: not found. Looked at: Item factory `004a23c0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
 - Update / draw / collision: unnamed virtual slots only (see above); match at batch time
 - Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time

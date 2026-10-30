@@ -29,7 +29,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Touch controls (Android)
 - [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
 - [x] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play
-- [ ] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
+- [x] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
 - [~] Auto-scroll; [x] liquids (water 1023, poison 1024, lava 1025, river 1014); wind, rain, lighting modes (dark cave, lighthouse…)
 - [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
 
@@ -40,10 +40,14 @@ Legend: [x] done · [~] started, not finished · [ ] to do
   - [ ] Batch C: Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Dry Bones, Muncher, plant variants
   - [ ] Batch D: bosses — Boom Boom, Bowser, Bowser Jr., Dry Bowser
   - [ ] Custom Enemy (3068) from templates
-- [~] Power-ups: 6 of ~40
-  - [ ] Super Leaf, Tanooki, Frog, Hammer, Penguin suits
-  - [ ] Blue Shell, Propeller, Ice, Cloud, Boomerang, Bubble, Weird, Mystery, Mega Mushroom
-  - [ ] Star power, 3-UP, coin variants, Clock
+- [~] Power-ups: every suit item id, frame and Mario sheet in game (2018-2034, 2042, 2052, progressive 2101-2112); a
+      signature ability per form, some rules ours (marked in code)
+  - [x] Super Leaf (raccoon), Tanooki Suit (float + tail attack), Frog Suit (1.75 swim), Hammer Suit (thrown hammers),
+        Penguin Suit (slide + ice balls)
+  - [x] Blue Shell (dash), Propeller (spin jump), Ice Flower (ice balls freeze enemies), Cloud (extra jump),
+        Boomerang (existing), Bubble (extra jump; Demo 2.1 sheet), Weird (sheet only, effect unknown), Mystery
+        Mushroom (costumes), Mega Mushroom (2x size + timer)
+  - [x] Star power (existing), 3-UP Moon (2051), 10 / 30 / 50 Coin (2037-2039), Clock (2028: freezes every enemy)
   - [x] Costumes: all of them (Resources/Sprite/Costumes, ~160 sheets) via the Mystery Mushroom (2800) and the
         "Costume" character; costume picker in the editor / character select
 - [ ] Gizmos: lifts (15 types), sky lift, bridges, vines, springs, trampolines, bumpers, conveyors, one-way walls,

@@ -146,7 +146,8 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     if (target < 0 && stage_ != 0 && current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == stage)
         target = 0;
     if (target < 0) return false;
-    const bool big = player_.big(), fire = fire_;
+    const bool big = player_.big();
+    const powerup::Form form = form_;
     keepPower_ = true;
     if (target != stage_) switchStage(target);
     if (auto e = pipeExits_.find(exitIndex); e != pipeExits_.end()) {
@@ -155,10 +156,10 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     }
     keepPower_ = true;
     player_.setBig(big);
-    fire_ = fire;
+    setForm(form);
     respawn();
     player_.setBig(big);
-    fire_ = fire;
+    setForm(form);
     return true;
 }
 

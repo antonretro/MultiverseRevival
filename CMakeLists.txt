@@ -67,9 +67,10 @@ add_library(mvr_engine STATIC
     engine/audio/NoteSynth.cpp
     engine/audio/SoundLibrary.cpp
     engine/core/GameLoop.cpp
-    engine/platform/Window.cpp
+    engine/platform/Window.cpp 
     engine/platform/GamePad.cpp
-    engine/platform/Vfs.cpp
+    engine/platform/FileDialog.cpp
+    engine/platform/Vfs.cpp    
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
     engine/assets/LevelWriter.cpp
@@ -79,10 +80,14 @@ add_library(mvr_engine STATIC
     engine/assets/Theme.cpp
     engine/render/TextureCache.cpp
     engine/ui/BitmapFont.cpp
+    engine/ui/TrueTypeFont.cpp
     engine/ui/UiKit.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
+if(WIN32)
+    target_link_libraries(mvr_engine PUBLIC comdlg32)
+endif()
 
 # --- Game ---
 add_library(mvr_game STATIC
@@ -126,6 +131,7 @@ add_library(mvr_game STATIC
     game/physics/TileCollision.cpp
     game/player/Costume.cpp
     game/player/Player.cpp
+    game/player/PowerUp.cpp
     game/render/Backdrop.cpp
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
@@ -135,6 +141,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerPlatforms.cpp
     game/states/LevelViewerNotes.cpp
     game/states/LevelViewerObjects.cpp
+    game/states/LevelViewerPowerUps.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
     game/states/LevelsHub.cpp
@@ -149,6 +156,12 @@ target_link_libraries(mvr_game PUBLIC mvr_engine)
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
 add_executable(MultiverseRevival app/main.cpp)
+# Use the user's locally supplied downloader icon when available.
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/recovery/data/branding/multiverse-revival.ico")
+    enable_language(RC)
+    target_sources(MultiverseRevival PRIVATE app/windows_icon.rc)
+    target_include_directories(MultiverseRevival PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 # Revival build number for the title footer: commit count + short hash at configure time (build.bat configures every build).
 execute_process(COMMAND git rev-list --count HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     OUTPUT_VARIABLE MVR_BUILD_COUNT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -283,6 +296,12 @@ add_executable(mvr_v78_snapshot tests/v78_snapshot.cpp)
 target_link_libraries(mvr_v78_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_v78_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Every power-up form drawn in game: build/mvr_powerup_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_powerup_snapshot tests/powerup_snapshot.cpp)
+target_link_libraries(mvr_powerup_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_powerup_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Batch 1 objects (Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin):
 # build/mvr_batch1_tests [game data folder ...] (the folders add the in-game checks)

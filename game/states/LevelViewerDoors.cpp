@@ -193,17 +193,18 @@ bool LevelViewer::enterDoor() {
         }
 
         if (destStage != stage_) {
-            const bool big = player_.big(), fire = fire_;
+            const bool big = player_.big();
+            const powerup::Form form = form_;
             keepPower_ = true;
             switchStage(destStage);
             spawnX_ = tx;
             spawnY_ = ty;
             keepPower_ = true;
             player_.setBig(big);
-            fire_ = fire;
+            setForm(form);
             respawn();
             player_.setBig(big);
-            fire_ = fire;
+            setForm(form);
         } else if (d.resetStage) {
             // ResetStage reloads the stage in the original (GameStateEnterDoor's ResetDoor path, inferred). Keeping
             // the spawn point as it was so the door does not become a checkpoint.

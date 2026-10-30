@@ -4,12 +4,16 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include "engine/audio/Audio.h"
 #include "engine/platform/GamePad.h"
+#include "engine/platform/FileDialog.h"
+#include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/TrueTypeFont.h"
 
 namespace mvr {
 
@@ -102,6 +106,7 @@ json fieldDefault(const std::string& key) {
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
     if (key == "Time") return 300;
+    if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return 1;
     return nullptr;
@@ -131,10 +136,22 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
     for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
         menu_.add(label);
     menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
+    {
+        std::vector<std::string> faces;
+        if (const char* win = std::getenv("WINDIR")) {
+            const std::string dir = std::string(win) + "/Fonts/";
+            faces.push_back(dir + "segoeui.ttf");
+            faces.push_back(dir + "seguisb.ttf");
+            faces.push_back(dir + "arial.ttf");
+        }
+        faces.push_back(vfs::baseDir() + "Resources/Font/ui.ttf");
+        uiFont_ = TrueTypeFont::load(r_, faces, 44);
+    }
     loadUiPrefs();
 }
 
 Editor::~Editor() {
+    for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
     freeCostumeThumbs();
     for (SDL_Texture* t : {previewTarget_, lastFrame_, fxFrame_}) if (t) SDL_DestroyTexture(t);
@@ -268,6 +285,52 @@ void Editor::newLevel() {
     open();
 }
 
+// Import: pick any .map / .sfmb_map with the OS dialog, copy it into MyLevels (so its styles and Resources still
+// resolve) and open it. Unsaved work is silently auto-saved first, like the timed auto-save does.
+void Editor::importLevel() {
+    const std::string src = openFileDialog("Import a Multiverse level",
+                                           "Multiverse levels (*.map;*.sfmb_map)\0*.map;*.sfmb_map\0All files (*.*)\0*.*\0",
+                                           fs::path(saveDir_).string());
+    if (src.empty()) return;
+    try {
+        fs::create_directories(saveDir_);
+        if (dirty_ && !viewer_.previewing()) {
+            const fs::path autoDir = fs::path(saveDir_) / ".AutoSave";
+            fs::create_directories(autoDir);
+            viewer_.saveLevelAs((autoDir / (viewer_.worldName() + ".sfmb_map")).string());
+        }
+        const fs::path from(src);
+        fs::path dst = fs::path(saveDir_) / from.filename();
+        for (int n = 2; fs::exists(dst); ++n)
+            dst = fs::path(saveDir_) / (from.stem().string() + " (" + std::to_string(n) + ")" + from.extension().string());
+        std::error_code ec;
+        fs::copy_file(from, dst, fs::copy_options::overwrite_existing, ec);
+        if (ec) throw std::runtime_error(ec.message());
+        viewer_.addLevelFile(dst.string());
+        viewer_.openLevel(viewer_.levelCount() - 1);
+        open();
+        toast("Imported " + dst.filename().string());
+    } catch (const std::exception& ex) {
+        toast(std::string("Import failed: ") + ex.what());
+    }
+}
+
+// Export: write a plain-JSON .map (what the original editor writes and the original game reads), so the level can be
+// shared or dropped into the original's Map folder. .sfmb_map (bJson) stays available as the second filter type.
+void Editor::exportLevel() {
+    const std::string path = saveFileDialog("Export level",
+                                            "Multiverse level (*.map)\0*.map\0Binary level (*.sfmb_map)\0*.sfmb_map\0",
+                                            viewer_.worldName() + ".map", fs::path(saveDir_).string());
+    if (path.empty()) return;
+    try {
+        if (fs::path(path).extension() == ".sfmb_map") viewer_.saveLevelAs(path);
+        else viewer_.saveLevelJson(path);
+        toast("Exported " + fs::path(path).filename().string());
+    } catch (const std::exception& ex) {
+        toast(std::string("Export failed: ") + ex.what());
+    }
+}
+
 // "In game" (the original saves, then starts Mario.exe -t "<path>"): save, then play it in the normal game flow.
 void Editor::playInGame() {
     save(false, [this] {
@@ -348,6 +411,8 @@ void Editor::command(const std::string& id) {
         mode_ = Mode::Open;
     } else if (id == "save") save(false);
     else if (id == "saveas") save(true);
+    else if (id == "import") importLevel();
+    else if (id == "export") exportLevel();
     else if (id == "undo") undo();
     else if (id == "redo") redo();
     else if (id == "test") togglePlaytest(false);
@@ -384,16 +449,16 @@ void Editor::command(const std::string& id) {
 
 // ---------------------------------------------------------------- canvas helpers
 
-int Editor::canvasBottom() const { return uiH() - kStatusH; }
+int Editor::canvasBottom() const { return classic_ ? uiH() - kStatusH : bottomRect().y; }
 
 UiRect Editor::propertyRect() const {
-    if (modern()) {  // the dock's Props tab: rows start 16 below (the panel's title line)
-        const UiRect d = dockRect();
-        return {d.x, d.y + kDockTabH, d.w, d.h - kDockTabH};
+    if (modern()) {  // the inspector's Props tab: rows start 16 below (the panel's title line)
+        const UiRect d = inspectorRect();
+        return {d.x, d.y + kPanelTabH, d.w, d.h - kPanelTabH};
     }
     return {uiW() - 152, canvasTop() + 2, 150, canvasBottom() - canvasTop() - 4};
 }
-int Editor::canvasRight() const { return classic_ ? uiW() : uiW() - (dockShut_ ? kDockShutW : kDockW); }
+int Editor::canvasRight() const { return classic_ ? uiW() : uiW() - inspectorW(); }
 UiRect Editor::settingsRect() const { return {58, 12, W - 116, H - 24}; }
 
 bool Editor::worldAt(int sx, int sy, int& wx, int& wy) const {
@@ -863,7 +928,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         else if (it->is_number_float()) { x.kind = Field::Float; x.step = 0.1; }
         else if (it->is_number()) x.kind = Field::Int;
         else if (it->is_string()) x.kind = Field::Text;
-        else continue;  // nested data (custom enemy templates…) is not editable here yet
+        else continue;  // nested data (custom enemy templatesâ€¦) is not editable here yet
         f.push_back(std::move(x));
     }
     return f;
@@ -881,6 +946,7 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"Gravity", "Gravity", Field::Float, {}, {}, 0.01, 0.01, 2});
     f.push_back({"AutoScroll", "Auto scroll", Field::Enum, kAutoScroll});
     f.push_back({"LiquidLayer", "Liquid", Field::Enum, kLiquid});
+    f.push_back({"LiquidLayerHeight", "Liquid height", Field::Int, {}, {}, 1, 1, 256});
     f.push_back({"Environment", "Environment", Field::Enum, kEnvironment});
     f.push_back({"NextStageName", "Next stage", Field::Text});
     f.push_back({"CanGoBack", "Can go back", Field::Bool});
@@ -1916,7 +1982,10 @@ void Editor::drawStatus() {
          std::to_string(static_cast<int>(camY_));
     if (zoom_ != 100) s += "   " + std::to_string(zoom_) + "%";
     if (dirty_) s += "   *";
-    skin_.text(r_, s, 3, y + 1, UiColor::Text, BitmapFont::Align::Left, false);
+    if (!classic_ && smoothFont_ && uiFont_ && uiFont_->valid())
+        uiText(s, 3, y + 1, UiColor::Text, BitmapFont::Align::Left, false, 8);
+    else
+        skin_.text(r_, s, 3, y + 1, UiColor::Text, BitmapFont::Align::Left, false);
 }
 
 void Editor::drawOverlays() {
