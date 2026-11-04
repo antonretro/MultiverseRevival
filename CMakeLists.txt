@@ -395,6 +395,13 @@ if(MINGW)
     target_link_options(mvr_door_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Release check: every level of every data folder auto-played headless (crashes, hangs, load errors, missing art / music):
+# build/mvr_release_check <out dir> <data folder>...   (tools\ship.ps1 -ReleaseCheck)
+add_executable(mvr_release_check tests/release_check.cpp)
+target_link_libraries(mvr_release_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_release_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # build/mvr_door_snapshot <out folder> <data folder>...: door / P-switch pictures from real levels (local only)
 add_executable(mvr_door_snapshot tests/door_snapshot.cpp)
 target_link_libraries(mvr_door_snapshot PRIVATE mvr_game SDL2::SDL2main)

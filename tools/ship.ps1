@@ -3,7 +3,8 @@
 # Prints one line per step; on failure prints only the failing lines and exits 1. Does NOT commit.
 # -Single: also make the one-file game (exe + every data folder packed in, tools/make_pack.py) from the Downloads
 # play copy, check it (mvr_vfs_check) and write it to Downloads\MultiverseRevival.exe. Never written while it runs.
-param([switch]$NoCopy, [switch]$NoBackup, [switch]$Single)
+# -ReleaseCheck: also auto-play every level of every version (tests/release_check.cpp, ~40 min) -> build\release_check\report.md.
+param([switch]$NoCopy, [switch]$NoBackup, [switch]$Single, [switch]$ReleaseCheck)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -50,6 +51,13 @@ if ($Single) {
     $running = Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $one }
     if ($running) { "single exe built ($tmp) but $one is running - not replaced" }
     else { Move-Item $tmp $one -Force; "single exe: $one ($([math]::Round((Get-Item $one).Length / 1MB)) MB)" }
+}
+if ($ReleaseCheck) {
+    $res = & "$root\build\mvr_release_check.exe" "$root\build\release_check" $demo $v78 $v522 2>&1
+    $code = $LASTEXITCODE
+    $res | Select-Object -Last 2
+    if ($code -ne 0) { "RELEASE CHECK: crashes / hangs found - see build\release_check\report.md"; exit 1 }
+    "release check ok (build\release_check\report.md)"
 }
 if (-not $NoBackup) {
     & $git bundle create "D:\02 Game Development\Backups\MultiverseRevival.bundle" --all 2>&1 | Out-Null

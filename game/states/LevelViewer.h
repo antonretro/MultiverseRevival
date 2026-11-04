@@ -76,6 +76,8 @@ public:
     int lives() const { return lives_; }
     std::string worldName() const;  // shown on the stage intro card and in the HUD
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
+    const std::string& levelPath(size_t index) const { return levelFiles_[index]; }  // full file path
+    size_t levelRoot(size_t index) const { return levelRoots_[index]; }  // which data folder it came from
 
     // What happened to the player, reported once after the death animation (or a fall into a
     // pit). The level then stays frozen until continueAfterDeath(). The menus decide what follows
@@ -219,6 +221,7 @@ public:
     int lockedDoorPairs() const;  // locked door pairs still closed in this stage (HUD key bar max)
     int pSwitchTicks() const { return pSwitchTicks_; }
     // Editor show-trail / show-inputs: the player's feet and the keys held now.
+    const std::string& themeBgm() const { return theme_.bgm; }  // the stage's music name (release check)
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
     float playerVx() const { return player_.vx(); }

@@ -40,6 +40,8 @@ public:
     void stopBGM();
     void pauseBGM(bool paused);  // GameStatePause: FMOD Channel::setPaused on the BGM channel (confirmed)
     const std::string& bgm() const { return bgmName_; }
+    // Full path of the track `name` in the current BGM folders ("" = none). Works without a device (release check).
+    std::string bgmPath(const std::string& name) { return lib_.findMusic(name, bgmDirs_); }
     bool bgmFinished() const;    // a loop = false track ran to its end
     // Play position / loop points of the current track in ms (-1 = none). For tests.
     int bgmPositionMs() const;
