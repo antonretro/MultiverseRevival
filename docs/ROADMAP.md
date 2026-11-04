@@ -34,14 +34,14 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
 
 ## 3. Content (largest part)
-- [~] Enemies: 17 of 49 palette types working (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
-  - [ ] Batch A: Hammer / Boomerang / Fire / Ice / Sledge Bros, Lakitu, Podoboo, Thwomp
-  - [ ] Batch B: Cheep Cheeps, Blooper, Fish Bone, Bob-omb, Chain Chomp, Boo, Stretch, Eerie
-  - [ ] Batch C: Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Dry Bones, Muncher, plant variants
-  - [ ] Batch D: bosses — Boom Boom, Bowser, Bowser Jr., Dry Bowser
+- [~] Enemies: 17 of 49 palette types working (32 left) (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
+  - [~] Batch A: done Hammer Bro, Ice Bro, Podoboo, Thwomp; left Boomerang / Fire / Sledge / Heavy Bros, Lakitu
+  - [~] Batch B: done Chain Chomp; left Cheep Cheeps, Blooper, Fish Bone, Bob-omb, Boo, Stretch, Eerie
+  - [~] Batch C: done Dry Bones, Muncher, Piranha / Fire Piranha; left Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Aggressive / Jumping Piranha
+  - [~] Batch D: bosses: done Bowser; left Boom Boom, Bowser Jr., Dry Bowser
   - [ ] Custom Enemy (3068) from templates
 - [~] Power-ups: every suit item id, frame and Mario sheet in game (2018-2034, 2042, 2052, progressive 2101-2112); a
-      signature ability per form, some rules ours (marked in code)
+      signature ability per form, some rules ours (marked in code); objects page: 45 of 53 item types done, 2 partial (Weird shroom), 6 to do (POW / P / Light blocks)
   - [x] Super Leaf (raccoon), Tanooki Suit (float + tail attack), Frog Suit (1.75 swim), Hammer Suit (thrown hammers),
         Penguin Suit (slide + ice balls)
   - [x] Blue Shell (dash), Propeller (spin jump), Ice Flower (ice balls freeze enemies), Cloud (extra jump),

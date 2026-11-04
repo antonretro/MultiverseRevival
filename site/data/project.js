@@ -2,7 +2,7 @@
 // Plain JS (not JSON) so the site works when opened straight from disk (file://).
 // Status values: "done" | "partial" | "todo".
 window.MVR = {
-  updated: "2026-10-29",
+  updated: "2026-11-04",
 
   builds: [
     { version: "5.22.0.4422", date: "2019-11-17", label: "2019 build", compiler: "VS2017 (14.16)", project: "MarioV3",
@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "The 11 object ids still missing from real levels (2017, 1015 Sky Exit, 2811, 2959, 2908, 2822, 2812, 6060, 6036, 2019)",
-  next: ["Missing object ids from levels", "Enemy batches A-D (Boomerang Bro, Wiggler, Cannon, Lakitu, Yoshi first)", "Automated 631-level sweep", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
+  now: "All object ids used by real levels are now handled (Vine item, Sky Exit, Frozen Ice, Loop Resetter, Yoshi Egg, costume ids); the Yoshi vehicle (8001) and the 32 remaining enemies are next",
+  next: ["Enemy batches A-D (Boomerang Bro, Wiggler, Cannon, Lakitu, Yoshi first)", "Automated 631-level sweep", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
