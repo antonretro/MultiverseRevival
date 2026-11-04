@@ -21,8 +21,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "All object ids used by real levels are now handled (Vine item, Sky Exit, Frozen Ice, Loop Resetter, Yoshi Egg, costume ids); the Yoshi vehicle (8001) and the 32 remaining enemies are next",
-  next: ["Enemy batches A-D (Boomerang Bro, Wiggler, Cannon, Lakitu, Yoshi first)", "Automated 631-level sweep", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
+  now: "Release check done: all 631 levels (Demo 2.1 94, v7.8 247, 2019 290) auto-played with 0 crashes; fixing the missing music and backdrop pictures and the enemies still to build is next",
+  next: ["Enemy batches A-D (Boomerang Bro, Wiggler, Cannon, Lakitu, Yoshi first)", "Rerun the release check (tools\ship.ps1 -ReleaseCheck, ~35 min) with the camera / unknown-object fixes", "Missing BGM (ClassicSnow, IceLand, 3DWorld, Mushroom, Gray, Sky) and FarBackground Castle / Underground / Underwater pictures", "Message blocks / hint text", "Music audit + BGM picker", "Pixel art editor", "Avatar painter"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -162,6 +162,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-11-04", title: "Release check: every level, every version",
+      text: "New tool mvr_release_check (tools\ship.ps1 -ReleaseCheck) loads and auto-plays every level in a guarded child process: 60 s running right with jumps plus a standing pass, with a crash filter, hang watchdog, and checks for load errors, NaN positions, camera bounds, missing sprites and music, and unbuilt objects. First full run over 631 levels (Demo 2.1: 94, v7.8: 247, 2019: 290): 0 crashes, 0 hangs, 0 load errors, 0 NaN. Findings: 23 missing BGM tracks, 77 missing backdrop pictures (Castle, Underground, Underwater), 970 placements of not-yet-built objects. Report in docs/release_check.md." },
     { date: "2026-10-23", title: "Wii U build",
       text: "The game now builds as a Wii U Aroma package (MultiverseRevival.wuhb): it reads its data folders and writes log.txt on the SD card, runs fullscreen at the console's own resolution, and the build script compiles the engine, game and bundled SDL2_image / mixer. A Wii U-specific colour bug is fixed: the port creates render targets as RGBA8888 because its GX2 renderer stores GPU output as RGBA but swizzles sampled textures by their SDL format, which put alpha (255) in blue and made the whole world and every level thumbnail blue. Native build and tests pass; the first on-console run is still to do." },
     { date: "2026-10-23", title: "Doors, keys and P-switches",
