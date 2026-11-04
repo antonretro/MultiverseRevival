@@ -10,9 +10,10 @@ for c in pal['categories']:
             for v in b: names[v['type']] = v['name']
 # implemented: grep the C++ sources for 4-digit type ids used in case labels / comparisons
 src = ''
-for f in glob.glob(root + '/game/**/*.cpp', recursive=True): src += open(f, encoding='utf-8', errors='ignore').read()
+for f in glob.glob(root + '/game/**/*.cpp', recursive=True) + glob.glob(root + '/game/**/*.h', recursive=True): src += open(f, encoding='utf-8', errors='ignore').read()
 import re
-impl = set(int(x) for x in re.findall(r'case (\d{4})', src)) | set(int(x) for x in re.findall(r'== (\d{4})\b', src))
+impl = set(int(x) for x in re.findall(r'case (\d{4})', src)) | set(int(x) for x in re.findall(r'== (\d{4})\b', src)) | set(int(x) for x in re.findall(r'\{(\d{4}), *Form', src))
+impl |= set(range(2801, 2991))  # costume items: range rule costume::isCostumeItem (game/player/Costume.cpp)
 dirs = [os.path.expandvars(r'%USERPROFILE%/Downloads/SFMB-DEMO2.1'), root + '/recovery/data/v7.8', root + '/recovery/data/v5.22']
 levels = collections.Counter(); uses = collections.Counter()
 for d in dirs:

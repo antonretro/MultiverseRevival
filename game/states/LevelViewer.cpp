@@ -399,6 +399,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
                 e.knockAway(tx * T + T / 2.0f);
     };
     auto spawnItem = [&](int itemType) {
+        if (itemType == 2019) { spawnYoshiEgg(tx, ty); return; }  // Yoshi Egg (YoshiEgg.h)
         if (itemType == 2017) { growVine(tx, ty); return; }  // Vine item: grows a climbable vine (GrowingVine.h)
         Item::Kind kind = Item::Kind::Coin;
         // Power-up suits (PowerUp.h): a Suit item when the style supports it, else the Fire Flower the original swaps

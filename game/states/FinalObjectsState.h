@@ -6,6 +6,7 @@
 #include "game/objects/GrowingVine.h"
 #include "game/objects/LoopResetter.h"
 #include "game/objects/SkyExit.h"
+#include "game/objects/YoshiEgg.h"
 
 namespace mvr {
 
@@ -16,10 +17,12 @@ struct FinalObjectsState {
     std::vector<Growing> growing;
     std::vector<FrozenIce> ices;
     std::vector<LoopResetter> resetters;
+    std::vector<YoshiEgg> eggs;
+    int eggsHatched = 0;
     bool hasSkyExit = false;
     SkyExit skyExit;
     int skyReturns = 0, iceBreaks = 0, mazeResets = 0;  // counters for tests
-    void reset() { growing.clear(); ices.clear(); resetters.clear(); hasSkyExit = false; skyReturns = iceBreaks = mazeResets = 0; }
+    void reset() { growing.clear(); ices.clear(); resetters.clear(); eggs.clear(); eggsHatched = 0; hasSkyExit = false; skyReturns = iceBreaks = mazeResets = 0; }
 };
 
 }  // namespace mvr

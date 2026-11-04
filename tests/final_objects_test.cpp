@@ -7,6 +7,8 @@
 #include "game/objects/LoopHandler.h"
 #include "game/objects/LoopResetter.h"
 #include "game/objects/SkyExit.h"
+#include "game/objects/YoshiEgg.h"
+#include "game/player/Costume.h"
 
 static int failures = 0;
 #define CHECK(cond, msg) do { if (!(cond)) { ++failures; std::printf("FAIL %s\n", msg); } } while (0)
@@ -58,11 +60,37 @@ static void resetter() {
     CHECK(r.tick(true), "fires again after the 36-tick cooldown");
 }
 
+static void egg() {
+    YoshiEgg e(40, 100);
+    bool hatched = false;
+    int at = 0;
+    for (int i = 1; i <= 100 && !hatched; ++i) { hatched = e.tick(); at = i; }
+    CHECK(hatched && at == 42 && e.hatched(), "Yoshi Egg hatches at tick 42 (confirmed)");
+    YoshiEgg h(0, 100);
+    for (int i = 0; i < 29; ++i) h.tick();
+    CHECK(h.y() == 100, "no hop before tick 30");
+    h.tick();
+    h.tick();
+    CHECK(h.y() < 100, "hops after tick 30");
+    CHECK(!e.tick(), "a hatched egg does nothing");
+}
+
+static void costumes() {
+    // Costume items 2801 + N (rule in Costume.h): the five ids still counted missing in real levels.
+    const struct { int type, costume; } c[] = {{2811, 10}, {2812, 11}, {2822, 21}, {2908, 107}, {2959, 158}};
+    for (const auto& k : c) {
+        CHECK(costume::isCostumeItem(k.type), "costume item id is recognised");
+        CHECK(costume::specificCostume(k.type) == k.costume, "costume number = type - 2801");
+    }
+}
+
 int main() {
     vine();
     skyExit();
     ice();
     resetter();
+    egg();
+    costumes();
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

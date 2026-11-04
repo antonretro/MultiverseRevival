@@ -42,9 +42,18 @@ void LevelViewer::growVine(int tx, int ty) {
     playSE("Vine");
 }
 
+// A block that held item 2019 was hit: a Yoshi Egg pops out (YoshiEgg.h).
+void LevelViewer::spawnYoshiEgg(int tx, int ty) {
+    fin_.eggs.emplace_back(tx * T + T / 2.0f, static_cast<float>(ty * T));
+    playSE("ItemPop");
+}
+
 void LevelViewer::updateFinal() {
     for (auto& g : fin_.growing)
         if (g.vine.tick() && g.index < b1_.vines.size()) b1_.vines[g.index] = VineLadder(g.vine.x(), g.vine.y(), g.vine.tiles());
+    for (YoshiEgg& e : fin_.eggs)
+        if (e.tick()) ++fin_.eggsHatched;  // hatches into Yoshi (8001), which is not built yet
+    fin_.eggs.erase(std::remove_if(fin_.eggs.begin(), fin_.eggs.end(), [](const YoshiEgg& e) { return e.hatched(); }), fin_.eggs.end());
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
     const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
@@ -75,6 +84,17 @@ bool LevelViewer::skyExitFall() {
 }
 
 void LevelViewer::drawFinal(int cx, int cy) {
+    // Yoshi Egg: a white egg with green spots (placed by eye; the original's art is not named).
+    for (const YoshiEgg& e : fin_.eggs) {
+        SDL_SetRenderDrawColor(renderer_, 250, 250, 240, 255);
+        SDL_Rect r{static_cast<int>(e.x()) - 5 - cx, static_cast<int>(e.y()) - 14 - cy, 10, 14};
+        SDL_RenderFillRect(renderer_, &r);
+        SDL_SetRenderDrawColor(renderer_, 60, 190, 80, 255);
+        SDL_Rect sp{r.x + 2, r.y + 4, 3, 3};
+        SDL_RenderFillRect(renderer_, &sp);
+        SDL_Rect sp2{r.x + 6, r.y + 8, 3, 3};
+        SDL_RenderFillRect(renderer_, &sp2);
+    }
     if (!playing_) return;  // in the editor the generic object marker is shown
     for (const FrozenIce& ice : fin_.ices) {
         if (ice.gone()) continue;

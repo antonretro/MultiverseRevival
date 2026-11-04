@@ -551,6 +551,7 @@ private:
     void updateFinal();
     void drawFinal(int cx, int cy);
     void growVine(int tx, int ty);
+    void spawnYoshiEgg(int tx, int ty);
     bool skyExitFall();
     // Platforms (game/states/LevelViewerPlatforms.cpp): Semi Solid, River Bridge, Solid (tiles), Lift, Sky Lift (moving).
     PlatformState plat_;
