@@ -26,6 +26,7 @@
 #include "game/states/Batch1State.h"
 #include "game/states/Batch2State.h"
 #include "game/states/Batch3State.h"
+#include "game/states/FinalObjectsState.h"
 #include "game/states/NoteState.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
@@ -543,6 +544,14 @@ private:
     static bool isBatch3Object(const std::string& group, int type);
     void spawnBatch3();
     void updateBatch3();  // after updateBatch2: generators spawn, the castle maze loops
+    // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.
+    FinalObjectsState fin_;
+    static bool isFinalObject(const std::string& group, int type);
+    void spawnFinal();
+    void updateFinal();
+    void drawFinal(int cx, int cy);
+    void growVine(int tx, int ty);
+    bool skyExitFall();
     // Platforms (game/states/LevelViewerPlatforms.cpp): Semi Solid, River Bridge, Solid (tiles), Lift, Sky Lift (moving).
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
@@ -559,6 +568,7 @@ public:
     const NoteState& notes() const { return notes_; }
     const Batch2State& batch2() const { return b2_; }
     const Batch3State& batch3() const { return b3_; }
+    const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     bool playerInWater() const { return player_.inWater(); }

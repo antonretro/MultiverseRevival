@@ -399,6 +399,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
                 e.knockAway(tx * T + T / 2.0f);
     };
     auto spawnItem = [&](int itemType) {
+        if (itemType == 2017) { growVine(tx, ty); return; }  // Vine item: grows a climbable vine (GrowingVine.h)
         Item::Kind kind = Item::Kind::Coin;
         // Power-up suits (PowerUp.h): a Suit item when the style supports it, else the Fire Flower the original swaps
         // in (v7.8 item factory + FUN_0058a300(0x12), Demo FUN_005bd2c0(0x12); confirmed). "X or Mushroom" (2101+)
@@ -1050,7 +1051,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
         if (isBatch1Object(o.group, o.type)) continue;  // batch 1 objects draw themselves (drawBatch1)
-        if (playing_ && isBatch3Object(o.group, o.type)) continue;  // invisible in play (editor shows them)
+        if (playing_ && (isBatch3Object(o.group, o.type) || isFinalObject(o.group, o.type))) continue;  // invisible in play (editor shows them)
         if (isBatch2Object(o.group, o.type)) continue;  // batch 2 objects draw themselves (drawBatch2, pipe tiles)
         if (isPlatformObject(o.group, o.type)) continue;  // platforms: tiles / drawPlatforms
         // v7.8 objects draw themselves (drawV78Objects); their invisible areas (Snow, BGM Area, Speech Point) show only
@@ -1823,7 +1824,7 @@ void LevelViewer::tick() {
             goalTicks_ = 0;
             return;
         }
-        if (player_.y() > level_.heightTiles * T + 48) { loseLife(); reportDeath(); return; }  // fell into a pit
+        if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;

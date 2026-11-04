@@ -399,26 +399,14 @@ but no class or constant; those are marked as such.
 - Sprite / sound literals in bodies (L"..."): none
 
 ### 6020 P-Switch · levels 24 · partial
-- Class [C]: `PSwitch` (2019 yes, 78 yes, demo base / unnamed)
-- Factory: Event factory `004a0e30` (2019); ctor 2019 0059dc30, 78 not named; vftable 2019 007d414c
-- Virtual slots 2019 (first 6, unnamed vfunction): 0059e650, 0059e310, 0059e6c0, 0059de90, 0059e380, 0059e4d0
-- Editor/property strings: ['Cannon']
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: [C]
-- Second pass: 17 virtual bodies of 16+ bytes; role names are not in the decomp, so the largest are listed as candidates [I]
-  - vfunction45 @0059de90 size 381: float 00790278=3.0 [C]; ints 20, 720, 5889794 [C]; strings Cannon
-  - vfunction230 @0059e060 size 366: float 00785d28=0.0, 00785d2c=1.0, 007899f8=2.0, 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
-  - vfunction40 @0059e6c0 size 337: float 00883a78=-0.002943414729088545 [C]; ints 4294967295 [C]
-  - vfunction122 @0059e3d0 size 255: float 00785d2c=1.0, 00790eac=-0.5, 007bfe64=0.699999988079071 [C]
-- Sprite / sound literals in bodies (L"..."): none
-- Behaviour [C]: vfunction45 @0059de90 (event 0x38) sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks and plays
-  "Cannon"; Draw [C]: vfunction223 @0059e120 uses MapObject.sprite 54/55 (idle) and 56 (pressed)
-- Game: LevelViewerDoors.cpp (updateDoors): standing on it arms 720 ticks, counts down once per tick, P doors (6023
-  PSwitchDoor) need the timer; while it runs spinning coins and Big Coins hold their first frame [C]. Conveyor belts
-  also stop in the original, but conveyors are not built yet. Status: partial.
+- Class [C]: `PSwitch` (2019 yes, 78 yes, demo base / unnamed). Factory [C]: event factory `004a0e30` (2019), `case 0x1784` -> `PSwitch::PSwitch`; ctor 2019 0059dc30 (133 bytes), dtor 0059dcc0; vftable 2019 007d414c. Base EventObjectBase; id 0x1784 = 6020 in offset_0x20.
+- Press trigger [C]: vfunction204 @0059dd20 (210 bytes). A touching object whose type id is not 4000..4998 presses it, if it is on the ground (vfunction167), the switch is not already pressed (offset_0x8 == 0) and its state is not 0x24, 0x25, 0x29..0x2c. The press is vfunction45(0x38).
+- Press effect [C]: vfunction45 @0059de90 (381 bytes), case 0x38: sets offset_0x8 = 1, calls FUN_00494d30 and FUN_00444330 (the P effect, not named), sets the owner stage +0x11c (stage = offset_0xa8 +0xa8) to 0x2d0 = 720 ticks, then plays `L"Cannon"` through FUN_004cabb0 [C literal; the sound name is not confirmed at play].
+- Bounce / states [C]: case 0x55 (hit from below): field_0x44 = 20 ticks, vfunction20 with the other object's +0x68 as x and DAT_00790278 = 3.0 as y, flag 1, then state 9. Case 0x56 -> state 9. Cases 0x37, 0x6a, 0x6b: field_0x44 = 20, then the base class.
+- Can press [C]: vfunction187 @0059de10 returns 1 when state is outside 0x24..0x25 and offset_0x8 < 1. vfunction182 @0059de50 returns 1 when not pressed and the ground check passes [name I].
+- Draw: vfunction223 @0059e120 uses sprite frames 54 / 55 (idle) and 56 (pressed) (earlier pass).
+- Constants [C]: timer 720 ticks; bounce wait 20 ticks; bounce speed 3.0; collision flags offset_0x40[1..3] = 2, 16, 127 [I].
+- Game: LevelViewerDoors.cpp (updateDoors) arms 720 ticks and counts down once per tick; P doors (6023 PSwitchDoor) need the timer; spinning coins and Big Coins hold their first frame while it runs. Conveyor belts are not built yet. Status: partial.
 
 ### 2104 Propeller shroom or Mushroom · levels 20 · partial
 - Class [I]: `PropellerMushroom` (2019 yes, 78 yes, demo base / unnamed)
@@ -826,6 +814,50 @@ but no class or constant; those are marked as such.
 - Linked objects: not checked
 - Evidence: not found
 - Fourth pass: Inline handler (no class): demo FUN_00477cf0 (_global.c l.83133), 2019 FUN_004cfd80 (l.133730). [I] P block (inactive).
+
+### 2017 Vine · levels 24 · todo
+- Class [C]: `Vine` (2019 yes; demo factory also has `case 0x7e1`). Factory [C]: item factory `004a23c0` (2019), `case 0x7e1` -> `Vine::Vine`; ctor 2019 00556200 (97 bytes), dtor 00556270. Base ItemObjectBase; id 0x7e1 = 2017 in offset_0x20.
+- Roles [C]: vfunction40 @005565d0 (530 bytes) = draw; vfunction33 @005564e0 (230 bytes) = per-tick step (state 0x24 -> vfunction84, state 0x25 -> vfunction85); vfunction232 @00556330 = climb rect (returns height, +0x10 when Mario is in the climb state at Mario+0xa8 +0x60); vfunction245 @005562d0 = true unless state is 0x24.
+- Constants [C]: spawn state 0x24 (offset_0x24), offset_0x2c = 2, Vine_data+0x0 = length in px (from the level), Vine_data+0x4 = -1; draw step 16 px (DAT_0079027c = 16.0); draw scale 1.0 (DAT_00785d2c).
+- Draw frames [C]: top cap frame 0xb, body frame 0xc every 16 px, layer/flag 0xe (arguments to FUN_00473a20).
+- Sound [C] literal: `L"Vine"` passed to FUN_004cabb0 in the state 0x24 and 0x25 branches of vfunction33 (sound name [I]).
+- Linked ids: none found. Not in docs/data/editor_palette.json (no palette entry). Game: no `2017` / `0x7e1` handler in game/.
+- Evidence: addresses [C]; climb behaviour [I]. Status: todo.
+
+### 2019 Yoshi Egg · levels 1 · todo
+- Class [C]: `YoshiEgg` (2019 yes). Factory [C]: item factory `004a23c0` (2019), `case 0x7e3` -> `YoshiEgg::YoshiEgg`; ctor 2019 0055cfa0 (71 bytes), dtor 0055cff0. Base ItemObjectBase; id 0x7e3 = 2019 in offset_0x20.
+- Roles [C]: vfunction84 @0055d0a0 (per-tick hook): at timer 30 (0x1e) sets offset_0x70 = -1.5 (DAT_007c30f0, a hop); at timer 42 (0x2a) calls vfunction45 with offset_0x2c. vfunction50 @0055d100: at timer 42 calls FUN_0048c4d0(x, y, 0x1f41, 0), which spawns item 8001 (Yoshi, a vehicle) at the egg, then vfunction45(0x76). vfunction223 @0055d050 returns -1 while state 0x24 with timer < 30, -1 while state 0x25 with timer < 4, else 0x10 (meaning [I]).
+- Constants [C]: state 0x24 at spawn; offset_0x2c = 2; hop at 30 ticks; hatch at 42 ticks; hop speed -1.5.
+- Linked ids [C]: hatches into 8001 Yoshi (0x1f41). 8001 is in the palette (game/editor/PaletteData.cpp). 2019 itself is not in docs/data/editor_palette.json.
+- Sprite / sound literals: none in the class body. Levels: 1 top-level use (Showcase161102.map); a second use sits in SubStage[1] of Showcase161209.map, which the level counter does not scan.
+- Evidence: addresses and constants [C]; hatch meaning [I]. Status: todo.
+
+### 2811 Silver Mario costume · levels 4 · partial
+- Class: none. No `case 0xafb` in the 2019 item factory `004a23c0` (its cases are 2001-2005 and 2017-2039) and none in the demo factory [C]. Costume items 2801..2990 keep their type and the collect code gives costume N = type - 2801 (note in game/player/Costume.h, 2019 Stage.c:2370) [C].
+- Costume number 10 = `Silver Mario` [C] (game/player/Costume.cpp table, from demo FUN_00557da0).
+- Linked: collect gives power state 5 (costume), sound "PowerUp", 1000 points (Costume.h) [C].
+- Levels: 4 (v7.8 2, v5.22 2, top-level counter). Game: range rule `isCostumeItem` (game/player/Costume.cpp:186); no literal id, so the editor counts it todo.
+- Evidence: costume name and number [C]. Status: partial.
+
+### 2812 Golden Mario costume · levels 2 · partial
+- Class: none. Same range rule as 2811 (no literal case in either factory) [C]. Costume number 11 = `Golden Mario` [C] (game/player/Costume.cpp).
+- Levels: 2 (v7.8 1, v5.22 1). Linked and sound: as 2811 (power state 5, "PowerUp") [C].
+- Evidence: name and number [C]. Status: partial.
+
+### 2822 Kart Mario costume · levels 2 · partial
+- Class: none. Same range rule as 2811 [C]. Costume number 21 = `Kart Mario` [C] (game/player/Costume.cpp).
+- Levels: 2 (v7.8 1, v5.22 1; also one SubStage[1] use in Showcase161209.map, not counted). Linked and sound: as 2811 [C].
+- Evidence: name and number [C]. Status: partial.
+
+### 2908 Cat Mario costume · levels 2 · partial
+- Class: none. Same range rule as 2811 [C]. Costume number 107 = `Cat Mario` [C] (game/player/Costume.cpp).
+- Levels: 2 (v7.8 1, v5.22 1). Linked and sound: as 2811 [C].
+- Evidence: name and number [C]. Status: partial.
+
+### 2959 Jumpman costume · levels 2 · partial
+- Class: none. Same range rule as 2811 [C]. Costume number 158 = `Jumpman` [C] (game/player/Costume.cpp).
+- Levels: 2 (v7.8 1, v5.22 1). Linked and sound: as 2811 [C].
+- Evidence: name and number [C]. Status: partial.
 
 ## Enemy
 
@@ -1575,10 +1607,12 @@ but no class or constant; those are marked as such.
 - Game: `riverCells` in game/objects/MapObjectTiles.h; spawned and drawn by LevelViewerBatch2.cpp. Status: done.
 
 ### 1015 Sky Exit · levels 12 · todo
-- Class [C]: `MapObjectSkyExit` (2019 yes); ctor 2019 005f45b0; vfunction4 @005f4640, vfunction9 @005f4680
-- Behaviour [C]: vfunction4 sets stage +0xfc = X * 16 + 8 and stage +0x100 = 0; it writes no tiles
-- Draw [C]: vfunction9 draws the "Design" sprite at the object's position (0xb, 0, 0 frame arguments)
-- The consumer of stage +0xfc (where the sky exit is used) is not found yet, so the game does not place it. 12 levels.
+- Class [C]: `MapObjectSkyExit` (2019 yes). Factory [C]: MapObject factory `00541af0` (2019), `case 0x3f7` -> `MapObjectSkyExit::MapObjectSkyExit`; ctor 2019 005f45b0 (51 bytes), dtor 005f45f0. Base MapObjectBase; id 0x3f7 = 1015 in offset_0x18.
+- Behaviour [C]: vfunction4 @005f4640 (63 bytes) writes the owner stage +0xfc = X * 16 + 8 (X from the object's field_0x10, in tiles) and stage +0x100 = 0. It writes no tiles.
+- Consumer [C]: ControllableObject::ProcessFallOutOfStage @006110c0 (551 bytes, logs "fall out of stage!"). When stage +0x2dc == 3 and stage +0x460 != 0, it calls FUN_0046ad80 (223 bytes). That reads stage +0xfc, moves the camera / scroll to that X (virtual 0x350), and calls FUN_0047cce0(X - 80, 0), so a fall from a sky stage returns to the exit column. Meaning of mode 3 and flag +0x460 [I].
+- Draw [C]: vfunction9 @005f4680 (221 bytes) draws the `L"Design"` sprite (FUN_00478470) at the object's position; default frame 0x2d when none is given.
+- Palette: no type 1015 entry in docs/data/editor_palette.json, so the editor cannot place it. The rebuild has no `0x3f7` handler. Levels: 12 (4 per data folder).
+- Evidence: factory, write, consumer and draw [C]; sky-mode meaning [I]. Status: todo.
 
 ### 1023 Water · levels 57 · done
 - Class [C]: `MapObjectWater` (2019 yes, 78 yes, demo base / unnamed)
@@ -1790,6 +1824,20 @@ but no class or constant; those are marked as such.
 - Linked objects: not checked
 - Evidence: not found
 - Fourth pass: Found (demo 2.1): class `MagicOrb`, item factory FUN_004b8b60 (_global.c l.133119). [C] Demo only.
+
+### 6036 FrozenIce · levels 1 · todo
+- Class [C]: `FrozenIce` (2019 yes). Factory [C]: event factory `004a0e30` (2019), `case 0x1794` -> `FrozenIce::FrozenIce`; ctor 2019 005a8820 (403 bytes). Base EventObjectBase; id 0x1794 = 6036 in offset_0x20.
+- Roles [C]: vfunction204 @005a8a80 (340 bytes) = touch. Ignores type ids 4000..4998 and states 0x24, 0x25, 0x29..0x2c. For a touching object when the player is not in power state 0xe (Mega): it is added to the held list (field_0x30), so it is frozen. Under Mega, vfunction45(0x6e) is sent instead (shatter). Largest body (005a94d0, 1125 bytes) = freeze / melt update [I]. 005a9d90 and 005aa010 = "Hits" handlers (debug text). 005aa700 (229 bytes) = Process; logs "Frozen target ... dead condition" (frozenice.cpp line 100). 005a9940 (242 bytes) plays the break sound.
+- Constants [C]: offset_0x3c = 600 (copied to offset_0xc, the life timer); offset_0x40 = 420 (0x1a4); offset_0x44 = 120 (0x78); offset_0x48 = 150 (0x96); offset_0x4c = 16 (0x10); collision flags offset_0x40[1..3] = 2, 16, 127 (same as PSwitch) [I]. Floats: 4.0 (DAT_00790e90), -1.0 (DAT_00790eb0), 32.0 (DAT_00790e98, px per tile for the ice offsets), 0.1 (DAT_0078f89c), -0.02 (DAT_007d9568), 0.005 (DAT_007d9564), 2.0 (DAT_007899f8), -0.5 (DAT_00790eac).
+- Sound [C]: `L"FrozenBlockBreak"` (005a9940). Sprite literals: none.
+- Linked: the frozen object is held by this block. Game: game/objects/Enemy.h line 47 notes the 6036 handling was not decoded. Not in docs/data/editor_palette.json.
+- Levels: 1 (v5.22, `-LWOif5hWS_AYv7AsuYr.map`, two instances, Force 7.5). Evidence: addresses and constants [C]; freeze rules [I]. Status: todo.
+
+### 6060 LoopResetter · levels 1 · todo
+- Class [C] (demo 2.1 only): `LoopResetter`. Factory [C]: demo event factory `004cdfc0`, `case 0x17ac` -> `LoopResetter::vftable`, object 0x134 bytes (FUN_00699920), base EventObjectBase; sets puVar6[0xd] = 0x17ac. Editor name `L"LoopResetter"` with `L"Index"` in the demo (_global.c around line 17450).
+- Not in the 2019 build: no `case 0x17ac` in the Mario2019 event factory `004a0e30` [C]. Ctor, vftable and vfunctions are not named in the demo export.
+- Behaviour [I]: the name points at the loop maze (LoopHandler 6014 / LoopFlag 6015, see game/objects/LoopHandler.h). Not verified.
+- Levels: 1 (demo 7-4.sfmb_map, 5 instances at X 720, 968, 968, 1232, 2032). Not in docs/data/editor_palette.json. Evidence: factory and name [C]; behaviour [I]. Status: todo.
 
 ## Etc
 

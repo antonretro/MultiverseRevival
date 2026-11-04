@@ -48,6 +48,7 @@ public:
         flags_.push_back(flagId);
         return true;
     }
+    void clearFlags() { flags_.clear(); }  // 6060 LoopResetter (LoopResetter.h)
     int flagCount() const { return static_cast<int>(flags_.size()); }
     int required() const { return required_; }
     int nextPage() const { return nextPage_; }

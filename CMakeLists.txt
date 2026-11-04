@@ -138,6 +138,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerDoors.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
+    game/states/LevelViewerFinal.cpp
     game/states/LevelViewerPlatforms.cpp
     game/states/LevelViewerNotes.cpp
     game/states/LevelViewerObjects.cpp
@@ -289,6 +290,12 @@ add_executable(mvr_v78_tests tests/v78_objects_test.cpp)
 target_link_libraries(mvr_v78_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_v78_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The last object ids missing from real levels (Vine item, Sky Exit, Frozen Ice, Loop Resetter, ...): build/mvr_final_tests
+add_executable(mvr_final_tests tests/final_objects_test.cpp)
+target_link_libraries(mvr_final_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_final_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # v7.8 objects in real levels: play each level that uses them, then a PNG next to each object (original art: keep local)
 # build/mvr_v78_snapshot <out folder> <game data folder> [more folders]

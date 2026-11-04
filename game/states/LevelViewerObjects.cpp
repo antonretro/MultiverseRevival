@@ -46,6 +46,7 @@ void LevelViewer::spawnV78Objects() {
     spawnBatch1();
     spawnBatch2();
     spawnBatch3();
+    spawnFinal();
     spawnPlatforms();
     spawnNotes();
     spawnDoors();  // EventObject 6023 doors, 6020 P-switches (LevelViewerDoors.cpp)
@@ -330,6 +331,7 @@ void LevelViewer::updateV78Objects() {
     skulls_.erase(std::remove_if(skulls_.begin(), skulls_.end(), [](const PoisonSkull& s) { return s.t >= 80; }), skulls_.end());
 
     updateBatch1();  // Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint (LevelViewerBatch1.cpp)
+    updateFinal();   // Vine item growth, Frozen Ice, Loop Resetter (LevelViewerFinal.cpp)
     updateBatch3();  // Enemy Generator, Loop Handler / Flag (LevelViewerBatch3.cpp)
     updatePlatforms();  // Lift, Sky Lift (LevelViewerPlatforms.cpp)
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
@@ -573,6 +575,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     }
     drawBatch1(cx, cy);
     drawBatch2(cx, cy);
+    drawFinal(cx, cy);
     drawPlatforms(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
     drawWarpZoneText(cx, cy, false);
