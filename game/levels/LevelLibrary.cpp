@@ -27,7 +27,12 @@ bool isLevelFile(const fs::path& p) {
 }
 
 int64_t toUnix(fs::file_time_type t) {
+#ifdef _LIBCPP_VERSION  // libc++ (Android NDK) has no clock_cast: shift by the two clocks' "now"
+    const auto sys = std::chrono::system_clock::now() +
+                     std::chrono::duration_cast<std::chrono::system_clock::duration>(t - fs::file_time_type::clock::now());
+#else
     const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(t);
+#endif
     return std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
 }
 

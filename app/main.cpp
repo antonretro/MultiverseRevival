@@ -57,6 +57,12 @@ int main(int argc, char** argv) {
     freopen("fs:/vol/external01/wiiu/apps/multiverse/log.txt", "w", stderr);
     setvbuf(stderr, nullptr, _IOLBF, 0);
 #endif
+#ifdef __ANDROID__
+    // TV box: Back comes to us as a key (Esc below) instead of closing the app; landscape only.
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");  // pads through Android input: no USB permission pop-up
+#endif
     // The single-file build: game data appended to this exe is read in place of loose folders (engine/platform/Vfs.h).
     mvr::vfs::mountSelf();
     std::vector<std::string> dataDirs;
@@ -310,6 +316,9 @@ int main(int argc, char** argv) {
         viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());
         if (!w) return;
+#ifdef __ANDROID__
+        return;  // always full screen
+#endif
         SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
         if (!config.fullscreen) {
             SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
@@ -639,6 +648,20 @@ int main(int argc, char** argv) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) return false;
+#ifdef __ANDROID__
+                // TV remote: Back = Esc; OK (d-pad centre) = Enter in menus, Jump while playing; Menu / Play = Enter.
+                if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && e.key.keysym.sym == SDLK_AC_BACK)
+                    e.key.keysym.sym = SDLK_ESCAPE, e.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+                if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) &&
+                    (e.key.keysym.sym == SDLK_SELECT || e.key.keysym.sym == SDLK_KP_ENTER)) {
+                    const bool playing = screen == Screen::Play || (screen == Screen::Editor && editor->playtesting());
+                    e.key.keysym.sym = playing ? defaultKeys[mvr::GameConfig::kJump] : SDLK_RETURN;
+                    e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+                }
+                if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) &&
+                    (e.key.keysym.sym == SDLK_MENU || e.key.keysym.sym == SDLK_AUDIOPLAY))
+                    e.key.keysym.sym = SDLK_RETURN, e.key.keysym.scancode = SDL_SCANCODE_RETURN;
+#endif
                 if (pads.handleEvent(e, padEvents)) {
                     for (const mvr::PadEvent& p : padEvents) onPad(p);
                     padEvents.clear();

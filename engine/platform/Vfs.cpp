@@ -29,6 +29,7 @@ struct Pack {
     bool tried = false, on = false;
     std::string baseKey;  // lower-case generic base folder with a trailing '/'
     std::ifstream f;
+    SDL_RWops* rw = nullptr;  // Android: the pack is an uncompressed APK asset, read in place
     std::mutex m;
     std::unordered_map<std::string, File> files;  // lower-case relative path -> blob
     std::unordered_map<std::string, std::vector<Child>> dirs;  // lower-case relative folder ("" = base) -> children
@@ -84,9 +85,14 @@ bool readPack(const File& fl, std::vector<uint8_t>& out) {
     std::vector<uint8_t> blob(fl.stored);
     {
         std::lock_guard<std::mutex> lock(pk.m);
-        pk.f.clear();
-        pk.f.seekg(static_cast<std::streamoff>(fl.off));
-        if (!pk.f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
+        if (pk.rw) {
+            if (SDL_RWseek(pk.rw, static_cast<Sint64>(fl.off), RW_SEEK_SET) < 0) return false;
+            if (!blob.empty() && SDL_RWread(pk.rw, blob.data(), 1, blob.size()) != blob.size()) return false;
+        } else {
+            pk.f.clear();
+            pk.f.seekg(static_cast<std::streamoff>(fl.off));
+            if (!pk.f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
+        }
     }
     if (fl.method == 0) { out = std::move(blob); return true; }
     out.resize(fl.raw);
@@ -110,23 +116,18 @@ template <class T> T rd(const uint8_t*& p) { T v; std::memcpy(&v, p, sizeof v); 
 
 }  // namespace
 
-bool mount(const fs::path& file, const fs::path& base) {
+namespace {
+// Reads the footer + index through `readAt` (offset, buffer, bytes) and fills the pack's tables.
+template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name) {
     Pack& pk = pack();
-    pk.tried = true;
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return false;
-    f.seekg(0, std::ios::end);
-    const int64_t size = f.tellg();
     if (size < kFooter) return false;
     uint8_t foot[kFooter];
-    f.seekg(size - kFooter);
-    if (!f.read(reinterpret_cast<char*>(foot), kFooter) || std::memcmp(foot + 24, kMagic, 8) != 0) return false;
+    if (!readAt(static_cast<uint64_t>(size - kFooter), foot, kFooter) || std::memcmp(foot + 24, kMagic, 8) != 0) return false;
     const uint8_t* q = foot;
     const uint64_t start = rd<uint64_t>(q), indexOff = rd<uint64_t>(q), indexSize = rd<uint64_t>(q);
     if (indexOff + indexSize > static_cast<uint64_t>(size)) return false;
     std::vector<uint8_t> index(indexSize);
-    f.seekg(static_cast<std::streamoff>(indexOff));
-    if (!f.read(reinterpret_cast<char*>(index.data()), static_cast<std::streamsize>(indexSize))) return false;
+    if (!readAt(indexOff, index.data(), static_cast<size_t>(indexSize))) return false;
     const uint8_t* p = index.data();
     const uint8_t* end = p + index.size();
     const uint32_t count = rd<uint32_t>(p);
@@ -156,17 +157,51 @@ bool mount(const fs::path& file, const fs::path& base) {
             parent = up;
         }
     }
+    SDL_Log("vfs: %u packed files mounted from %s", count, name.c_str());
+    return true;
+}
+}  // namespace
+
+bool mount(const fs::path& file, const fs::path& base) {
+    Pack& pk = pack();
+    pk.tried = true;
+    std::ifstream f(file, std::ios::binary);
+    if (!f) return false;
+    f.seekg(0, std::ios::end);
+    const int64_t size = f.tellg();
+    auto readAt = [&f](uint64_t off, void* dst, size_t n) {
+        f.clear();
+        f.seekg(static_cast<std::streamoff>(off));
+        return static_cast<bool>(f.read(static_cast<char*>(dst), static_cast<std::streamsize>(n)));
+    };
+    if (!mountWith(readAt, size, file.string())) return false;
     pk.f = std::move(f);
     pk.baseKey = genericBase(base);
     pk.on = true;
-    SDL_Log("vfs: %u packed files mounted from %s", count, file.string().c_str());
     return true;
 }
 
 bool mountSelf() {
     if (pack().tried) return pack().on;
+#ifdef __ANDROID__
+    // The pack ships as assets/mvr.pack (stored, not deflated, so seeks are cheap); SDL opens relative paths from
+    // the APK's assets. Its paths are relative to baseDir() (internal storage), where loose files would sit.
+    Pack& pk = pack();
+    pk.tried = true;
+    SDL_RWops* rw = SDL_RWFromFile("mvr.pack", "rb");
+    if (!rw) { SDL_Log("vfs: no mvr.pack asset: %s", SDL_GetError()); return false; }
+    auto readAt = [rw](uint64_t off, void* dst, size_t n) {
+        return SDL_RWseek(rw, static_cast<Sint64>(off), RW_SEEK_SET) >= 0 && SDL_RWread(rw, dst, 1, n) == n;
+    };
+    if (!mountWith(readAt, SDL_RWsize(rw), "assets/mvr.pack")) { SDL_RWclose(rw); return false; }
+    pk.rw = rw;
+    pk.baseKey = genericBase(baseDir());
+    pk.on = true;
+    return true;
+#else
     const fs::path exe = exePath();
     return !exe.empty() && mount(exe, exe.parent_path());
+#endif
 }
 
 bool mounted() { return pack().on; }
@@ -189,6 +224,11 @@ std::string baseDir() {
         }
 #endif
         std::string d;
+#ifdef __ANDROID__
+        // No exe folder on Android: internal app storage is both the pack's base and the writable folder.
+        if (const char* in = SDL_AndroidGetInternalStoragePath()) d = std::string(in) + "/";
+        return d;
+#endif
         if (char* b = SDL_GetBasePath()) { d = b; SDL_free(b); }
         return d;
     }();

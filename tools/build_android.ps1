@@ -1,0 +1,74 @@
+# Builds the Android TV APK of Multiverse Revival: libmain.so for armeabi-v7a + arm64-v8a (NDK + CMake + Ninja),
+# the data pack (tools/make_pack.py, stored uncompressed in the APK's assets), the TV banner/icons, then gradle.
+# Output: %USERPROFILE%\Downloads\MultiverseRevival.apk. Optional: -Install (adb install -r + launch on the box).
+#
+#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a]
+param(
+    [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
+    [string[]]$DataFolders = @('Data/Demo 2.1', 'Data/v7.8', 'Data/Classic 2019'),
+    [string[]]$Abis = @('armeabi-v7a', 'arm64-v8a'),
+    [string]$Out = "$env:USERPROFILE\Downloads\MultiverseRevival.apk",
+    [switch]$SkipPack,
+    [switch]$Install
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+$sdk = "$env:LOCALAPPDATA\Android\Sdk"
+$ndk = Get-ChildItem "$sdk\ndk" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+if (-not $ndk) { throw "No NDK in $sdk\ndk" }
+$env:PATH = "$env:APPDATA\Python\Python312\Scripts;$env:PATH"  # pip cmake + ninja
+$stage = Join-Path $repo 'build\android'
+New-Item -ItemType Directory -Force "$stage\assets", "$stage\jniLibs" | Out-Null
+
+# 1. Native code, one CMake build folder per ABI.
+foreach ($abi in $Abis) {
+    $bd = "$stage\cmake-$abi"
+    cmake -S $repo -B $bd -G Ninja -DCMAKE_BUILD_TYPE=Release `
+        "-DCMAKE_TOOLCHAIN_FILE=$($ndk.FullName)\build\cmake\android.toolchain.cmake" `
+        "-DANDROID_ABI=$abi" -DANDROID_PLATFORM=21 -DANDROID_STL=c++_static
+    if ($LASTEXITCODE) { throw "cmake configure failed ($abi)" }
+    cmake --build $bd --target MultiverseRevival
+    if ($LASTEXITCODE) { throw "build failed ($abi)" }
+    New-Item -ItemType Directory -Force "$stage\jniLibs\$abi" | Out-Null
+    $strip = Get-ChildItem "$($ndk.FullName)\toolchains\llvm\prebuilt\*\bin\llvm-strip.exe" | Select-Object -First 1
+    & $strip.FullName --strip-unneeded -o "$stage\jniLibs\$abi\libmain.so" "$bd\libmain.so"
+}
+# Drop ABIs that were not asked for this time.
+Get-ChildItem "$stage\jniLibs" -Directory | Where-Object { $Abis -notcontains $_.Name } | Remove-Item -Recurse -Force
+
+# 2. Data pack (paths relative to internal storage; read in place from assets/mvr.pack).
+if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
+    $list = "$stage\data_folders.txt"
+    (@('# Android pack: data folders, newest first') + $DataFolders) -join "`n" | Set-Content -Encoding ascii $list
+    $empty = "$stage\empty.bin"
+    [IO.File]::WriteAllBytes($empty, [byte[]]@())
+    python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out "$stage\assets\mvr.pack"
+    if ($LASTEXITCODE) { throw 'make_pack failed' }
+}
+
+# 3. TV banner + launcher icons from the title logo (game art: build folder only).
+python -I "$repo\tools\android_art.py" --logo "$PlayFolder\TitleLogo.png" --out "$stage\res"
+if ($LASTEXITCODE) { throw 'android_art failed' }
+
+# 4. Gradle (cached 8.9 distribution; AGP 8.7.2).
+$proj = Join-Path $repo 'platform\android'
+"sdk.dir=$($sdk -replace '\\', '/')" | Set-Content -Encoding ascii "$proj\local.properties"
+$gradle = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.9-*\*\gradle-8.9\bin\gradle.bat" | Select-Object -First 1
+if (-not $gradle) { throw 'Gradle 8.9 not found in ~/.gradle/wrapper/dists' }
+$count = (& "C:\Program Files\Git\cmd\git.exe" -C $repo rev-list --count HEAD).Trim()
+$hash = (& "C:\Program Files\Git\cmd\git.exe" -C $repo rev-parse --short HEAD).Trim()
+Push-Location $proj
+try {
+    & $gradle.FullName --no-daemon -q assembleRelease "-PmvrVersionCode=$count" "-PmvrVersionName=0.1.$count ($hash)"
+    if ($LASTEXITCODE) { throw 'gradle failed' }
+} finally { Pop-Location }
+Copy-Item "$proj\app\build\outputs\apk\release\app-release.apk" $Out -Force
+Write-Host ("APK -> $Out ({0:N0} MB)" -f ((Get-Item $Out).Length / 1MB))
+
+# 5. Optional: install on the TV box and start it.
+if ($Install) {
+    $adb = "$sdk\platform-tools\adb.exe"
+    & $adb install -r $Out
+    if ($LASTEXITCODE) { throw 'adb install failed' }
+    & $adb shell am start -n com.antonretro.multiverse/.MultiverseActivity
+}

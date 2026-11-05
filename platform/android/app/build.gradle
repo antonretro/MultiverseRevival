@@ -1,0 +1,39 @@
+// Multiverse Revival for Android TV boxes. Native code and the data pack are built by tools/build_android.ps1
+// into ../../build/android (libmain.so per ABI, assets/mvr.pack, TV banner + icon); gradle only packages them.
+plugins { id 'com.android.application' }
+
+def out = file('../../../build/android')
+
+android {
+    namespace 'com.antonretro.multiverse'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.antonretro.multiverse'
+        minSdk 21
+        targetSdk 35
+        versionCode Integer.parseInt(project.findProperty('mvrVersionCode') ?: '1')
+        versionName project.findProperty('mvrVersionName') ?: '0.1'
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+    }
+    sourceSets {
+        main {
+            jniLibs.srcDirs = [new File(out, 'jniLibs')]
+            assets.srcDirs = [new File(out, 'assets')]
+            res.srcDirs = ['src/main/res', new File(out, 'res')]
+        }
+    }
+    // The pack is read in place with seeks (engine/platform/Vfs.cpp): keep it stored, never deflated.
+    androidResources { noCompress += ['pack'] }
+    packaging { jniLibs { useLegacyPackaging true } }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug  // private builds for Anthony and neoarc only
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}

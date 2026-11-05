@@ -76,7 +76,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Windows build + one-folder play package
 - [~] Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run to do)
 - [ ] macOS build
-- [ ] Android build (touch)
+- [~] Android build: TV box APK done (remote + pad, pack in assets, armv7 + arm64); touch controls to do
 - [ ] Browser build (WebAssembly; player picks their own game folder) — optional
 
 ## 7. Extras ("ultimate version", labelled ours)

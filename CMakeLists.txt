@@ -156,7 +156,14 @@ add_library(mvr_game STATIC
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
+if(ANDROID)
+    # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
+    add_library(MultiverseRevival SHARED app/main.cpp)
+    set_target_properties(MultiverseRevival PROPERTIES OUTPUT_NAME main)
+    target_link_libraries(MultiverseRevival PRIVATE mvr_game android log GLESv2 OpenSLES)
+else()
 add_executable(MultiverseRevival app/main.cpp)
+endif()
 # Use the user's locally supplied downloader icon when available.
 if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/recovery/data/branding/multiverse-revival.ico")
     enable_language(RC)
@@ -175,7 +182,9 @@ if(MVR_BUILD_COUNT)
     target_include_directories(MultiverseRevival PRIVATE ${CMAKE_BINARY_DIR}/generated)
     target_compile_definitions(MultiverseRevival PRIVATE MVR_HAVE_BUILD_H)
 endif()
-target_link_libraries(MultiverseRevival PRIVATE mvr_game SDL2::SDL2main)
+if(NOT ANDROID)
+    target_link_libraries(MultiverseRevival PRIVATE mvr_game SDL2::SDL2main)
+endif()
 if(WIN32)
     set_target_properties(MultiverseRevival PROPERTIES WIN32_EXECUTABLE ON)
     if(MINGW)
@@ -184,6 +193,10 @@ if(WIN32)
 endif()
 if(APPLE)
     set_target_properties(MultiverseRevival PROPERTIES MACOSX_BUNDLE ON)
+endif()
+
+if(ANDROID)
+    return()  # the APK needs only libmain.so
 endif()
 
 # --- Tests (no window needed): build/mvr_tests ---

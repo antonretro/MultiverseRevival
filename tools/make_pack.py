@@ -23,7 +23,7 @@ import zlib
 STORE_EXT = {'.png', '.ogg', '.mp3', '.jpg'}
 
 
-def collect(src, ours):
+def collect(src, ours, lst=None):
     files = {}  # rel path -> absolute source
     order = []
 
@@ -40,7 +40,7 @@ def collect(src, ours):
                 p = os.path.join(dp, f)
                 add((rel_root + '/' + os.path.relpath(p, root).replace('\\', '/')).lstrip('/'), p)
 
-    lst = os.path.join(src, 'data_folders.txt')
+    lst = lst or os.path.join(src, 'data_folders.txt')
     folders = []
     with open(lst, encoding='utf-8-sig') as fh:
         for line in fh:
@@ -69,9 +69,10 @@ def main():
     ap.add_argument('--src', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--ours')
+    ap.add_argument('--list', help='data_folders.txt to use (and pack) instead of the one in --src')
     a = ap.parse_args()
 
-    entries = collect(a.src, a.ours)
+    entries = collect(a.src, a.ours, a.list)
     tmp = a.out + '.tmp'
     shutil.copyfile(a.exe, tmp)
     start = os.path.getsize(tmp)

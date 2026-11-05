@@ -80,7 +80,7 @@ window.MVR = {
       { name: "Windows build + one-folder play package", status: "done", size: 1 },
       { name: "Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run still to do)", status: "partial", size: 4 },
       { name: "macOS build", status: "todo", size: 2 },
-      { name: "Android build (touch)", status: "todo", size: 3 },
+      { name: "Android build (TV box APK done: remote + pad, data pack in assets; touch to do)", status: "partial", size: 3 },
       { name: "High refresh rate (144 Hz+) smoothness, more video settings", status: "todo", size: 1 },
       { name: "Slopes (ours): 45 deg + gentle, art follows each style's own ground tile (editable sheets), smooth walk / jump, editor Slopes tab", status: "done", size: 2 },
       { name: "Paintra character (Tomataro costume)", status: "done", size: 2 },
@@ -136,7 +136,7 @@ window.MVR = {
     { area: "Rebuild", name: "Revival server (stage sharing)",   status: "partial" },
     { area: "Rebuild", name: "Wii U build (Aroma .wuhb; needs an on-console run)", status: "partial" },
     { area: "Rebuild", name: "macOS build",                      status: "todo" },
-    { area: "Rebuild", name: "Android build",                    status: "todo" },
+    { area: "Rebuild", name: "Android build (TV box; touch to do)", status: "partial" },
   ],
 
   // v5.22 code map (from docs/subsystems_2019.md).
