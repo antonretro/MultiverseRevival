@@ -119,12 +119,15 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       is drawn at full video resolution with crisp big pixels, off the world's pixel grid (Anthony: blurry looked
       weird; ignore the grid when things grow). The camera upscale is crisp (nearest). Things that STAY big should still
       rest on whole sizes (2x, 3x...).
-- [ ] **Juice (effects) everywhere** - automatic (`ep.auto_fx`): dust when a run starts or skids, a dust ring on every
-      landing on solid ground, power-up sparkles whenever someone grows or changes form. By hand: `ep.score(t, x, y, 200)`
+- [ ] **Juice (effects) everywhere** - automatic (`ep.auto_fx`): dust when a run starts or skids, two small dust puffs on
+      big landings (a ring looked weird), power-up sparkles whenever someone grows or changes form. By hand: `ep.score(t, x, y, 200)`
       (score pop-ups in the style's own digits - every stomp gets one, combos count up 100, 200, 400...),
       `ep.sparkles(t, actor)`, and the effects `ring`, `smoke`, `sparkle`, `burst`, `twinkle`, `star_hit`, `puff`,
       `boom`, `coinpop`, `debris`, `sweat`. Effects use each style's own sprite (fallback: the classic one) and play
       from their first frame. Map of all 136 effect frames: `out/effects_sheet.png` (regenerate with the snippet in git log).
+- [ ] **End screen = blank YouTube slots** (`cards.end_card`, last 8 s of every episode): two empty video boxes and an
+      empty subscribe circle exactly where YouTube's clickable elements go - nothing baked in, so it never shows an
+      out-of-date video. Placement guide: `cards.end_screen_guide()` -> `Videos/Multiverse Mayhem/Channel art`.
 - [ ] **Channel title font:** counters and the logo use `text.title()` / `text.counter()` (Gill Sans Ultra Bold, gold
       gradient, thick outline, shine, shadow - Anthony's pick). Gold counter: blue was too faint on light skies.
 - [ ] **Scenes connect:** the story is obvious from the picture (e.g. the mushroom goes straight to Mario and he
@@ -221,3 +224,5 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 51 | Growing sprites had uneven pixels, then (smooth fix) looked blurry | Scaled on the low-res world grid | Scaled actors are drawn crisp at video resolution as their own layer (`Episode.frame`); camera stays crisp |
 | 52 | Noob looked like he faced the wrong way | 3/4 yaw -38 was nearly front-on | Gameplay yaw -62 (mostly side-on) in `noob3d.py` |
 | 53 | Not enough effects | Effects only placed by hand | Automatic juice (run dust, landing rings, power-up sparkles) + `ep.score` pop-ups |
+| 54 | Odd rings around characters on landing | The 'ring' effect reads as a shockwave, not dust | Two small dust puffs, big landings only |
+| 55 | End card had a baked-in 'watch next' thumbnail | Pointed at one fixed episode | Blank slots matching YouTube's end-screen elements |

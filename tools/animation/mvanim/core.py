@@ -239,8 +239,9 @@ class Actor:
                 self.set_anim(t + dur, land)
         lv_ = self.ep.level_at(t)
         on_ground = lv_ is not None and lv_.floor_y(x1) is not None and abs(lv_.floor_y(x1) - y1) < 2
-        if self.kind == 'char' and land and h >= 20 and on_ground and self.ep.auto_fx:   # dust ring on solid ground
-            self.ep.effect(t + dur, 'ring', x1, y1 - 3, dur=0.25, log=False)
+        if self.kind == 'char' and land and h >= 40 and on_ground and self.ep.auto_fx:   # big landing: two dust puffs
+            for dx in (-7, 7):                         # (a ring read as weird - Anthony)
+                self.ep.effect(t + dur, 'puff', x1 + dx, y1 - 2, dur=0.25, log=False)
         if sfx:
             self.ep.sfx(t, sfx, theme=self.theme(t))
             if self.ep.auto_voices and self.kind == 'char' and self.who and A.voices(self.who, 'jump'):

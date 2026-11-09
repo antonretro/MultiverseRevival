@@ -170,28 +170,40 @@ def _pointer(size):
     return im
 
 
-def end_card(ep, t0, dur, next_title, preview=None, **_old):
-    """YouTube-style end screen over the blurred last scene: 'WATCH NEXT' video box (left) and a channel-logo
-    subscribe circle (right), where YouTube's clickable end-screen elements get placed on upload.
-    preview: a PIL image or a path (loaded when first drawn; a '?' placeholder if missing)."""
-    from PIL import ImageFilter
-    import os
-    ep.sfx(t0 + 0.15, 'ItemPop'); ep.sfx(t0 + 0.45, 'ItemPop')
-    ep.sfx(t0 + 1.55, 'MenuTak'); ep.sfx(t0 + 1.6, 'Coin')
-    cache = {}
+# YouTube end-screen slots (fractions of the 16:9 frame) - the boxes in the video line up with the clickable
+# elements added in YouTube Studio > Editor > End screen. Shared by the card and the placement guide.
+END_SLOTS = {
+    'video1': (0.045, 0.27, 0.41, None),                                        # x, y, w (h follows 16:9)
+    'video2': (0.545, 0.27, 0.41, None),
+    'subscribe': (0.5, 0.80, 0.085, None),                                      # centre x, centre y, radius (of H)
+}
 
-    def prev_img(w, h):
-        key = (w, h)
-        if key not in cache:
-            src = preview
-            if isinstance(src, str):
-                src = Image.open(src).convert('RGB') if os.path.exists(src) else None
-            if src is None:
-                ph = Image.new('RGBA', (w, h), (25, 25, 45, 255))
-                X.paste_center(ph, X.label('?', int(h * 0.6), X.YELLOW, 'impact'), w / 2, h / 2)
-                src = ph
-            cache[key] = _cover(src, w, h)
-        return cache[key]
+
+def end_slots(W, H):
+    """Pixel boxes of the end-screen slots for a W x H frame."""
+    out = {}
+    for k in ('video1', 'video2'):
+        x, y, w, _ = END_SLOTS[k]
+        bw = int(W * w); bh = bw * 9 // 16
+        out[k] = (int(W * x), int(H * y), bw, bh)
+    cx, cy, r, _ = END_SLOTS['subscribe']
+    out['subscribe'] = (int(W * cx), int(H * cy), int(H * r))
+    return out
+
+
+def end_card(ep, t0, dur, next_title=None, preview=None, **_old):
+    """YouTube end screen over the blurred last scene: two BLANK video slots and a blank subscribe circle exactly
+    where YouTube's clickable elements go ('Best for viewer', 'Most recent upload', 'Subscribe'). Nothing baked in,
+    so it never shows an out-of-date video. Placement guide: out/end_screen_guide.png (cards.end_screen_guide)."""
+    from PIL import ImageFilter
+    ep.sfx(t0 + 0.15, 'ItemPop'); ep.sfx(t0 + 0.45, 'ItemPop'); ep.sfx(t0 + 0.75, 'Coin')
+
+    def slot_box(w, h, k, a):
+        box = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(box)
+        d.rounded_rectangle((0, 0, w - 1, h - 1), radius=int(22 * k), fill=(10, 10, 30, int(150 * a)),
+                            outline=(255, 255, 255, int(235 * a)), width=max(3, int(6 * k)))
+        return box
 
     def fn(img, t, ep):
         W, H = img.size
@@ -199,57 +211,47 @@ def end_card(ep, t0, dur, next_title, preview=None, **_old):
         k = (W if portrait else H) / 1080
         u = t - t0
         a_in = ease(min(1.0, u / 0.35), 'out')
-        blurred = img.filter(ImageFilter.GaussianBlur(10 * k))
-        img.paste(blurred)
+        img.paste(img.filter(ImageFilter.GaussianBlur(10 * k)))
         img.alpha_composite(Image.new('RGBA', img.size, (8, 8, 24, int(120 * a_in))))
-        # title
-        X.paste_center(img, X.label('THANKS FOR WATCHING!', int(64 * k), X.WHITE, 'black', stroke=int(6 * k)),
-                       W / 2, H * (0.12 if not portrait else 0.10) - 60 * k * (1 - a_in))
-        # watch-next box
-        bw = int(W * (0.46 if not portrait else 0.84))
-        bh = bw * 9 // 16
-        bx = int(W * 0.06) if not portrait else (W - bw) // 2
-        by = int(H * 0.25) if not portrait else int(H * 0.17)
-        slide = int(-W * 0.6 * (1 - ease(min(1.0, max(0.0, (u - 0.1) / 0.35)), 'out')))
-        border = max(4, int(7 * k))
-        shadow = Image.new('RGBA', (bw + border * 2, bh + border * 2), (0, 0, 0, 0))
-        ImageDraw.Draw(shadow).rounded_rectangle((0, 0, shadow.size[0] - 1, shadow.size[1] - 1), radius=int(28 * k), fill=(255, 255, 255, 255))
-        X.composite(img, shadow, bx - border + slide, by - border)
-        X.composite(img, _rounded(prev_img(bw, bh), int(24 * k)), bx + slide, by)
-        tag = X.pill('WATCH NEXT', int(34 * k), bg=(230, 30, 30, 255), color=X.WHITE)
-        X.composite(img, tag, bx + slide + int(18 * k), by - tag.size[1] // 2)
-        X.paste_center(img, X.label(next_title, int(50 * k), X.YELLOW, 'black', stroke=int(5 * k), max_w=bw),
-                       bx + slide + bw / 2, by + bh + 60 * k)
-        # subscribe circle with the channel logo
-        cx = W * 0.76 if not portrait else W / 2
-        cy = H * 0.47 if not portrait else H * 0.66
-        r = int((H * 0.19) if not portrait else W * 0.2)
-        pop = ease(min(1.0, max(0.0, (u - 0.4) / 0.35)), 'back')
+        X.paste_center(img, X.title('THANKS FOR WATCHING!', int(70 * k), X.GOLD), W / 2, H * 0.13 - 60 * k * (1 - a_in))
+        if portrait:                                   # (Shorts have no end screens; keep it simple)
+            return
+        sl = end_slots(W, H)
+        for n, (key, label) in enumerate((('video1', 'WATCH NEXT'), ('video2', 'MORE MAYHEM'))):
+            a = ease(min(1.0, max(0.0, (u - 0.1 - n * 0.2) / 0.3)), 'out')
+            if a <= 0:
+                continue
+            x, y, w, h = sl[key]
+            X.composite(img, slot_box(w, h, k, a), x, y + int(30 * k * (1 - a)))
+            tag = X.pill(label, int(34 * k), bg=(230, 30, 30, 255), color=X.WHITE)
+            X.composite(img, tag, x + int(18 * k), y - tag.size[1] // 2 + int(30 * k * (1 - a)))
+        cx, cy, r = sl['subscribe']
+        pop = ease(min(1.0, max(0.0, (u - 0.5) / 0.35)), 'back')
         if pop > 0.02:
             rr = max(2, int(r * pop))
-            disc = Image.new('RGBA', (rr * 2 + 1, rr * 2 + 1), (0, 0, 0, 0))
-            dd = ImageDraw.Draw(disc)
-            dd.ellipse((0, 0, rr * 2, rr * 2), fill=(255, 255, 255, 255))
-            inner = int(rr * 0.92)
-            logo = Image.new('RGBA', (inner * 2, inner * 2), (92, 148, 252, 255))
-            blk = A.tile(None, 2).resize((int(inner * 1.15), int(inner * 1.15)), Image.NEAREST)
-            logo.alpha_composite(blk, ((inner * 2 - blk.size[0]) // 2, (inner * 2 - blk.size[1]) // 2))
-            m = Image.new('L', logo.size, 0)
-            ImageDraw.Draw(m).ellipse((0, 0, inner * 2 - 1, inner * 2 - 1), fill=255)
-            logo.putalpha(m)
-            disc.alpha_composite(logo, (rr - inner, rr - inner))
-            X.paste_center(img, disc, cx, cy)
-        if u > 0.7:
-            clicked = u > 1.55
-            pressed = 1.5 < u < 1.62
-            label = 'SUBSCRIBED' if clicked else 'SUBSCRIBE'
-            btn = X.pill(label, int(46 * k), bg=(90, 90, 100, 255) if clicked else (230, 30, 30, 255), color=X.WHITE)
-            X.paste_center(img, X.scaled(btn, 0.92 if pressed else 1.0), cx, cy + r + 60 * k)
-            X.paste_center(img, X.label(CHANNEL, int(32 * k), X.WHITE, 'black', stroke=int(4 * k)), cx, cy + r + 130 * k)
-            # a cursor glides in and clicks the button
-            if u < 2.6:
-                pu = ease(min(1.0, (u - 0.7) / 0.8), 'inout')
-                px = cx + 260 * k * (1 - pu) + 20 * k
-                py = cy + r + 200 * k * (1 - pu) + 60 * k
-                X.composite(img, _pointer(int(56 * k)), px, py)
+            ring = Image.new('RGBA', (rr * 2 + 1, rr * 2 + 1), (0, 0, 0, 0))
+            ImageDraw.Draw(ring).ellipse((0, 0, rr * 2, rr * 2), fill=(10, 10, 30, 150), outline=(255, 255, 255, 235),
+                                         width=max(3, int(6 * k)))
+            X.paste_center(img, ring, cx, cy)
+            X.paste_center(img, X.label('SUBSCRIBE', int(30 * k), X.WHITE, 'black', stroke=int(4 * k)),
+                           cx + r + int(110 * k), cy)
     return ep.overlay(t0, t0 + dur, fn, z=95)
+
+
+def end_screen_guide(path, W=1920, H=1080):
+    """A 1920x1080 picture of where to drag each YouTube end-screen element (with % positions)."""
+    img = Image.new('RGB', (W, H), (30, 34, 60))
+    d = ImageDraw.Draw(img)
+    sl = end_slots(W, H)
+    f = X.font('black', 30)
+    for key, name in (('video1', 'Element 1: Video > Best for viewer'), ('video2', 'Element 2: Video > Most recent upload')):
+        x, y, w, h = sl[key]
+        d.rounded_rectangle((x, y, x + w, y + h), radius=20, outline=(255, 255, 255), width=6)
+        d.text((x + 20, y + 20), name, font=f, fill=(255, 220, 0))
+        d.text((x + 20, y + 60), f'left {x / W:.0%}  top {y / H:.0%}  width {w / W:.0%}', font=f, fill=(255, 255, 255))
+    cx, cy, r = sl['subscribe']
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(255, 255, 255), width=6)
+    d.text((cx + r + 20, cy - 34), 'Element 3: Subscribe', font=f, fill=(255, 220, 0))
+    d.text((cx + r + 20, cy + 4), f'centre {cx / W:.0%} across, {cy / H:.0%} down', font=f, fill=(255, 255, 255))
+    d.text((40, 30), 'YouTube Studio > Content > (video) > Editor > End screen: last 8 seconds', font=f, fill=(255, 255, 255))
+    img.save(path)

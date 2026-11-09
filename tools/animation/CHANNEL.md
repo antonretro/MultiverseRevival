@@ -44,3 +44,13 @@ After a month, check Analytics > Audience > "When your viewers are on YouTube" a
 never a YouTube download with a watermark). Episodes stay on YouTube; a 30-60 s clip can point to them.
 
 Finished episodes are a buffer, not a batch: keep 2-3 weeks ahead.
+
+## End screens (episodes only - YouTube Shorts can't have them)
+Every episode ends with 8 s of blank slots. In YouTube Studio > Content > the video > **Editor > End screen**:
+1. Start the end screen at the **last 8 seconds** (where "THANKS FOR WATCHING!" appears).
+2. Add **Element > Video > Best for viewer** and drag it onto the left box ("WATCH NEXT").
+3. Add **Element > Video > Most recent upload** onto the right box ("MORE MAYHEM").
+4. Add **Element > Subscribe** onto the circle.
+Positions: `Channel art/End screen guide (where to put the YouTube elements).png`. Once one episode is set up, later
+ones can use **Import from video** to copy the same end screen in one click.
+
