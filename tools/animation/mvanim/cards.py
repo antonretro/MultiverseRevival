@@ -109,10 +109,29 @@ def logo_sting(ep, t0, dur=2.6, still=False):
         u = t - t0
         L = layer(W, H, u)
         fade = 1.0 if u < dur - 0.35 else max(0.0, (dur - u) / 0.35)
-        if fade < 1.0:
+        if fade < 1.0:                     # fade to BLACK (never back to the scene that was under the logo)
+            img.alpha_composite(Image.new('RGBA', img.size, (0, 0, 0, 255)))
             L.putalpha(L.getchannel('A').point(lambda v, f=fade: int(v * f)))
         img.alpha_composite(L)
+    fade_in(ep, t0 + dur)                  # ...then the next scene fades in from black
     return ep.overlay(t0, t0 + dur, fn, z=90)
+
+
+def fade_in(ep, t0, dur=0.35):
+    """Black that clears over dur: the start of a new scene."""
+    def fn(img, t, ep):
+        a = 1.0 - min(1.0, max(0.0, (t - t0) / dur))
+        img.alpha_composite(Image.new('RGBA', img.size, (0, 0, 0, int(255 * a))))
+    return ep.overlay(t0, t0 + dur, fn, z=89)
+
+
+def fade_cut(ep, t, half=0.3):
+    """Scene change: fade to black ending at t, cut (move the camera / actors at t), fade in from black."""
+    def fn(img, tt, ep):
+        a = min(1.0, max(0.0, (tt - (t - half)) / half))
+        img.alpha_composite(Image.new('RGBA', img.size, (0, 0, 0, int(255 * a))))
+    ep.overlay(t - half, t, fn, z=89)
+    return fade_in(ep, t, half)
 
 
 def to_be_continued(ep, t0, dur=3.0, text='TO BE CONTINUED...'):

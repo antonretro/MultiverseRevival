@@ -18,6 +18,8 @@ Characters in `tools/animation/art/` load before any game art and look the same 
    - True face normals from the rotated corners (limb ends must show when they swing).
    - Per-part outline, rounded corners (shave the corner pixel), bevel per face (light top-left, dark bottom-right,
      NO extra-dark corner pixel), fill gaps between faces (no seam down the face), one bevel around round parts.
+   - Roblox characters (R6): legs stay straight and flush under the body in every pose except walk/run swings -
+     no leg kicked out in front when jumping, falling, crouching or skidding.
    - Raised arms go up and OUTWARD, never across the face. Frame cell big enough for T-pose / lying down.
    - Anchor = lowest visible row (feet on the ground). Gameplay frames: 3/4 view facing right. For a strict 2D look
      (e.g. 64 Mario) render pure side view.

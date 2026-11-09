@@ -113,6 +113,8 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Characters look at what's happening:** standing characters turn to face the action automatically
       (`check.auto_look`, runs before every check/contact/render; `looks_away` flags leftovers). Opt out for a joke
       with `ep.allow(t0, t1, 'looks_away')` or `actor.no_auto_look = True`.
+- [ ] **Scene changes fade through black** (`cards.fade_cut(ep, t)`; the logo sting already does): never fade back to
+      the shot that was under a card.
 - [ ] **Scenes connect:** the story is obvious from the picture (e.g. the mushroom goes straight to Mario and he
       visibly grabs it - no detours that make it unclear who got what).
 
@@ -201,3 +203,6 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 45 | Lines said by characters out of shot (silently dropped) | Bubble owner off camera | `speaker_offscreen` check |
 | 46 | Characters facing away from the action | Nobody turned to look | `check.auto_look` + `looks_away` check |
 | 47 | Unclear mushroom scene (went to Luigi, then back) | Detour gag hid who got it | Story rule: the picture makes it obvious; Mario grabs it directly |
+| 48 | After the intro logo, the old scene faded back in, then cut | Logo faded to the scene still under it | Logo fades to black, next scene fades in (`cards.fade_in`); scene changes use `cards.fade_cut` |
+| 49 | Noob kicked a leg out in front when jumping/crouching | Poses swung the legs like Mario's | Roblox rule in `noob3d.py`: legs flush under the body except walking/running |
+| 50 | Noob's OOF played Mario's power-down | No Roblox oof clip supplied yet | Anthony supplies the clip -> `art/sfx/voices/Noob/oof.mp3` |
