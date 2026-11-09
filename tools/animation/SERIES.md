@@ -20,6 +20,7 @@ A "network" that airs several shows in one shared multiverse:
 Every show still follows the rules below (standalone, two layers of humour, never made-for-kids).
 
 ## The rules of the show
+The full checklist (story, Shorts, picture, sound, thumbnails, release) is in `README.md` → *Production rules*.
 - **Signature sounds.** Each character keeps a small set of voice lines (`art/sfx/voices/<Who>/`) that repeat across
   episodes until they become catchphrases (SMG4's trick). The big library (`art/source/sounds/`) is for one-off gags.
   Family-friendly only; never other YouTubers' own edited clips (e.g. SMG4's).

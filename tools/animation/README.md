@@ -57,3 +57,49 @@ ep.hud_label = 'GARY JUMPS'; ep.hud_style = False; ep.count(t)
 
 Style names: None (SMB1), SMB2, SMB3, SMW, NSMB, NSMBWii, NSMBU, NSMBR, SML2, YoshiIsland, WarioLand, WL2, MarioInKA, City,
 CandyArcade, MarioArcade, SMA4, SMAS, SMBS, SMEW, SMO. See `.claude/skills/multiverse-mayhem-episode` for the episode recipe.
+
+## Production rules (checklist for every video)
+Anthony's rules, collected from his feedback. Follow all of them; the glitch checker enforces the visual ones.
+
+**Story and writing**
+- [ ] **Standalone:** makes sense to someone who never saw another video. No lore, no "previously", no recurring names
+      in titles or set-ups ("a GOOMBA", not "Gary"). If an earlier event matters, show it happening on screen.
+- [ ] **Show, don't tell:** captions only add what the picture can't (a punchline, an invisible twist like
+      "IT WAS POISON", context). Never narrate what's visible ("LUIGI: +1 COIN", "GIANT MARIO", "*T-POSES*").
+- [ ] **Two layers of humour:** slapstick anyone gets + jokes for older fans. Never "made for kids".
+- [ ] **Physical comedy** over text (falls, bonks, deaths with a 1-UP afterwards).
+- [ ] **Quality over quantity:** characters act and move (no standing around); every video clearly different.
+- [ ] **Family-friendly:** no swearing; never another YouTuber's own edited clips (e.g. SMG4's).
+- [ ] Crossover characters **can use power-ups**, in their own way (Mega / Fire / Star Noob).
+
+**Shorts**
+- [ ] **Original mini-episodes**, not cut-downs of a main episode (a teaser that stops at the twist is the exception).
+- [ ] **Start mid-action:** characters walk or run in from off-screen at frame one; nobody idles in frame first.
+- [ ] Short and loopable (10-20 s), one clear idea with a payoff, hook banner at the top.
+
+**Picture**
+- [ ] **Glitch checker at 0** (`mvanim/check.py`, also runs before every render): nobody inside each other or inside
+      scenery, nothing covered by bubbles or captions (characters and power-ups), no moonwalking, no leftover rotation,
+      captions clear of the HUD and inside the screen. Mark real contact (stomp, carry, bump) with `ep.allow_overlap`.
+- [ ] **Nobody walks through scenery;** leave ledges from the edge while rising; hop over people.
+- [ ] Characters **face** where they should (check the contact sheet).
+- [ ] **Bubbles are pixel art** in the game's own font, riding on the speaker's head; they only show on camera.
+- [ ] Camera close enough for character comedy (`Z = 1.6-1.8`); ground never cut off by a zoom.
+
+**Sound**
+- [ ] **Sounds follow the style on screen** (`ep.sfx` default); deaths use `ep.death(t)` for that style's own jingle.
+- [ ] **No voice from off-screen characters** (checked at mix time); `ep.emote(..., offscreen=True)` only for a
+      deliberate surprise shout before someone bursts in.
+- [ ] **Signature voice sets:** each character's lines in `art/sfx/voices/<Who>/` repeat until they're catchphrases;
+      voice blips cover any line without a clip. Mario turned into Wario talks like Wario.
+
+**Thumbnails and branding**
+- [ ] **One text only** (the title), on a **clean frame** (`ep.frame(t, clean=True)`: no HUD, captions or bubbles),
+      and the title never covers a face.
+- [ ] Polished, never cheap: no black ray-burst cards. Branding lives in `mvanim/cards.py`; banner/icon in `branding.py`
+      (banner design inside YouTube's 2560x423 strip, logo inside the 1546 phone-safe width).
+
+**Release**
+- [ ] Pace: **1 episode a week (Saturday) + 2 original Shorts (Tue, Thu)**, same time, scheduled; keep a 2-3 week buffer.
+- [ ] Never commit renders, ROM data or downloaded audio (Nintendo/Roblox assets): `out/`, `art/source/sounds/` and
+      `art/sfx/voices/` are git-ignored.
