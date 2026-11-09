@@ -76,5 +76,15 @@ Anthony's ideas (queued):
 - **Roblox world as a real Mario Multiverse style** (Anthony likes it): `art/themes/Roblox` follows the game's tile
   template, so it could ship as a custom style in Multiverse Revival (`data/ours`).
 
+**Formats (Anthony, Nov 9) - rotate them so the channel never looks like one template:**
+1. **"Every time X, Y happens"** - the core series (jumps, Goombas, coins...).
+2. **"What if ___ was in Mario's universe?"** - crossovers: Tung Tung Tung Sahur, the noob, a Minecraft creeper,
+   a Sonic-style speedster, Among Us-style crewmates (our own versions of meme characters, in the game's pixel style).
+3. **"Mario meets ___"** - a guest drops in and chaos follows (Tung Tung Tung Sahur is the first pick).
+4. **Challenges** - "Mario can't touch RED", "no jumping allowed", "every coin = bigger" (Short 1 already proves it).
+5. **Mario VS Luigi** - head-to-head platforming races / mini-games through the same course, split screen or side by
+   side, with a scoreboard (the HUD counter as the score); Luigi cheats, the course switches game styles mid-race,
+   rematch teases. Works as Shorts (one race) and episodes (best of 5).
+
 Next-episode ideas to pick from: Sonic-style speed gimmick, "Mario can't touch the color RED", a Minecraft-style block world,
 "Bowser joins the team", a tournament between styles (SMB1 Mario vs NSMBU Mario).
