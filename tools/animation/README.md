@@ -169,3 +169,4 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 35 | Commit nearly included downloaded Nintendo audio | `art/source/sounds` wasn't ignored | `.gitignore` covers sounds, voices, `out/` |
 | 36 | Luigi's laugh cut off at the end of Short 1 | Video length set from the action, not the audio | `render.full_length`: video lasts until the last heard voice line ends |
 | 37 | Mario silent while growing huge and being stomped | Only bubbles made voices; none were placed | Rule: big moments get a voice reaction (wahoo, ouch, MAMA MIA) |
+| 38 | Mario's MAMA MIA played as babble, not Anthony's real clip | Take-suffix lookup stripped letters, eating the 'a' of 'mamamia' | Exact suffix match + `assets.unreachable_voices()`: render stops if any voice file can't be found by its own name |

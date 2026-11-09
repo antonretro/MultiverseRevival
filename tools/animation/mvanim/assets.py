@@ -158,12 +158,31 @@ def voices(who, clip):
     d = os.path.join(VOICE_DIR, who)
     if not os.path.isdir(d):
         return []
+    import re
+    # take suffixes: yahoo2, yahoo_2, yahoo-b. (An rstrip of letters once ate the 'a' of 'mamamia' - never again.)
+    pat = re.compile(re.escape(clip) + r'([_-]?\d+|[_-][a-z])?', re.I)
     out = []
     for f in sorted(os.listdir(d)):
         stem, ext = os.path.splitext(f)
-        if ext.lower() in ('.wav', '.ogg', '.mp3') and stem.lower().rstrip('0123456789_-abc') == clip.lower():
+        if ext.lower() in ('.wav', '.ogg', '.mp3') and pat.fullmatch(stem):
             out.append(os.path.join(d, f))
     return out
+
+
+def unreachable_voices():
+    """Guard: voice files whose own line name can't find them (a lookup bug would silently use blips instead)."""
+    import re
+    bad = []
+    if os.path.isdir(VOICE_DIR):
+        for who in os.listdir(VOICE_DIR):
+            d = os.path.join(VOICE_DIR, who)
+            for f in (os.listdir(d) if os.path.isdir(d) else []):
+                stem, ext = os.path.splitext(f)
+                if ext.lower() in ('.wav', '.ogg', '.mp3'):
+                    line = re.sub(r'([_-]?\d+|[_-][a-z])$', '', stem)
+                    if os.path.join(d, f) not in voices(who, line):
+                        bad.append(f'{who}/{f}')
+    return bad
 
 
 def sound(name, theme=None):
