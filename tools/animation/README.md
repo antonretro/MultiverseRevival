@@ -95,6 +95,26 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] Characters **face** where they should (check the contact sheet).
 - [ ] **Bubbles are pixel art** in the game's own font, riding on the speaker's head; they only show on camera.
 - [ ] Camera close enough for character comedy (`Z = 1.6-1.8`); ground never cut off by a zoom.
+- [ ] **Blocks are solid:** nobody jumps through a block or brick. `Actor.jump` lowers any arc that would enter a
+      solid, so heads stop at the underside; don't do the "every jump changes the game" jumps under a block - step
+      out first. Decorative brick rows sit high enough for the tallest style's Mario standing on a Goomba.
+- [ ] **The hitbox is the visible sprite:** a block is hit only when the sprite's real top (fist/cap) touches its
+      underside at that moment (`bump_contact`) - nothing invisible above the head.
+- [ ] **Poses match the body:** no Jump/JumpDown pose while standing on the ground, no walking in mid-air
+      (`pose`); hops land back in the pose they had. **Nobody floats:** a character standing still in the air
+      (after dying, after a 1-up drop, beside a ledge) is a bug (`floating`) - land them on solid ground.
+- [ ] **Only styles that support everyone on screen:** switch to a game style only if every visible character has
+      their own sprite there (`style_sprite`: e.g. NSMBU has no Luigi/Toad, CandyArcade/City have no Toad). Our own
+      worlds (Roblox) may host visitors in their own look on purpose (`ep.allow(..., 'style_sprite')`).
+- [ ] **Long trips are runs:** nobody walks a long way slowly (`slow_walk`: over 2.5 s); run (speed 90+) or cut.
+- [ ] **Everything happens on camera:** jumps, block hits, effects and pickups (`offscreen_event`); move the camera
+      with the action. Off-screen only as a joke or an entrance (`ep.allow(t0, t1, 'offscreen_event')`).
+- [ ] **Everyone who talks is on screen** (`speaker_offscreen`); a group talking = frame all of them.
+- [ ] **Characters look at what's happening:** standing characters turn to face the action automatically
+      (`check.auto_look`, runs before every check/contact/render; `looks_away` flags leftovers). Opt out for a joke
+      with `ep.allow(t0, t1, 'looks_away')` or `actor.no_auto_look = True`.
+- [ ] **Scenes connect:** the story is obvious from the picture (e.g. the mushroom goes straight to Mario and he
+      visibly grabs it - no detours that make it unclear who got what).
 
 **Sound**  (full list of every voice line, download and game sound, and which video uses it: [SOUNDS.md](SOUNDS.md))
 - [ ] **Log every sound:** after sorting new downloads or making a video, run `python -I tools/animation/sound_catalog.py`
@@ -172,3 +192,12 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 36 | Luigi's laugh cut off at the end of Short 1 | Video length set from the action, not the audio | `render.full_length`: video lasts until the last heard voice line ends |
 | 37 | Mario silent while growing huge and being stomped | Only bubbles made voices; none were placed | Rule: big moments get a voice reaction (wahoo, ouch, MAMA MIA) |
 | 38 | Mario's MAMA MIA played as babble, not Anthony's real clip | Take-suffix lookup stripped letters, eating the 'a' of 'mamamia' | Exact suffix match + `assets.unreachable_voices()`: render stops if any voice file can't be found by its own name |
+| 39 | Mario jumped through the ? block (3 times) and through brick rows | Jumps ignored solids; checker dropped contacts shorter than 0.6 s | `Actor.jump` clears solids (measured in Jump pose and across style switches); `scenery` counts any contact |
+| 40 | Luigi/Toad frozen in the falling pose on the ground | `hop()` never landed back in a standing pose | `hop` restores the previous pose; `pose` check |
+| 41 | Toad floated above the pit after his 1-up | Dropped in over the gap | `floating` check; land on solid ground |
+| 42 | Luigi/Toad shown in NSMBU/CandyArcade/City in old-game sprites | Those styles have no Luigi/Toad sheets | `style_sprite` check; only styles that support everyone on screen |
+| 43 | Long slow walks | Walk speeds 30-60 over 200+ px | `slow_walk` check; run or cut |
+| 44 | Noob's REVENGE hit happened off camera | Camera didn't follow | `offscreen_event` check; camera follows the action |
+| 45 | Lines said by characters out of shot (silently dropped) | Bubble owner off camera | `speaker_offscreen` check |
+| 46 | Characters facing away from the action | Nobody turned to look | `check.auto_look` + `looks_away` check |
+| 47 | Unclear mushroom scene (went to Luigi, then back) | Detour gag hid who got it | Story rule: the picture makes it obvious; Mario grabs it directly |

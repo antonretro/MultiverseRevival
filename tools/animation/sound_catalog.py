@@ -24,6 +24,40 @@ NOTES = {
 NOT_FOR_VIDEOS = {'wario-so-we-have-all-of-franks-information.mp3': 'other YouTuber edit - skip'}
 
 
+HOTEL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), 'HotelMario-Decomp', 'extracted_audio')
+# Speakers of the famous intro (the rest of the transcripts are automatic: speaker unknown, wording may be off).
+HOTEL_SPEAKER = {'intro_cartoon_01': 'Mario', 'intro_cartoon_02': 'Luigi', 'intro_cartoon_03': 'Mario',
+                 'intro_cartoon_04': 'Mario', 'intro_cartoon_05': 'Bowser', 'intro_cartoon_06': 'Bowser',
+                 'intro_cartoon_07': 'Bowser', 'intro_cartoon_08': 'Bowser', 'intro_cartoon_09': 'Mario',
+                 'intro_cartoon_10': 'Luigi', 'intro_cartoon_11': 'Mario'}
+
+
+def hotel_mario():
+    """Hotel Mario (CD-i) audio extracted by the HotelMario-Decomp project (git-ignored there too)."""
+    if not os.path.isdir(HOTEL):
+        return []
+    L = ['', '## Hotel Mario (CD-i) audio', '',
+         f'Folder: `{HOTEL}` (from Anthony\'s own disc, extracted by HotelMario-Decomp). Not copied into the kit yet:',
+         'copy a clip into `art/sfx/voices/<Who>/` to use it. Transcripts are automatic - speaker "?" = not confirmed.', '',
+         '### Voice lines (`voices/lines/`)', '', '| File | Speaker | Says |', '|---|---|---|']
+    txt = os.path.join(HOTEL, 'voices', 'lines.txt')
+    for row in open(txt, encoding='utf-8').read().splitlines() if os.path.exists(txt) else []:
+        if row.startswith('==') or '.wav' not in row:
+            continue
+        f, rest = row.split('.wav', 1)
+        says = rest.split(']', 1)[-1].strip()
+        key = f[:len('intro_cartoon_01')] if f.startswith('intro_cartoon') else f
+        L.append(f'| {f}.wav | {HOTEL_SPEAKER.get(key, "?")} | {says} |')
+    L += ['', 'Whole cutscenes (uncut) are in `voices/` itself; `sfx/animation_blip.wav` is the only sound effect '
+          '(a 0.1 s blip).', '', '### Music (`music/`)',
+          'Each hotel has 4 music channels (ch12-ch15) that are DIFFERENT tunes (floor themes), checked by comparing them;',
+          'only Morton\'s ch13 and ch15 are near-identical.', '', '| File | Length |', '|---|---|']
+    md = os.path.join(HOTEL, 'music')
+    for f in sorted(os.listdir(md)) if os.path.isdir(md) else []:
+        L.append(f'| {f} | {dur(os.path.join(md, f))} |')
+    return L
+
+
 def md5(p):
     with open(p, 'rb') as f:
         return hashlib.md5(f.read()).hexdigest()
@@ -91,6 +125,7 @@ def main():
           '| Style / sound | Used in |', '|---|---|']
     for k in sorted(sfx_names):
         L.append(f'| {k} | {", ".join(sorted(sfx_names[k]))} |')
+    L += hotel_mario()
     with open(OUT, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(L) + '\n')
     print(OUT, f'{len(lib)} library files, {sum(1 for x in L if x.startswith("| ") )} rows')

@@ -194,6 +194,8 @@ def stills(ep, times, out_dir, prefix='still'):
 
 
 def contact(ep, times, out_path, cols=4, w=480):
+    from . import check
+    check.auto_look(ep)
     from PIL import Image, ImageDraw
     W, H = ep.out
     h = int(w * H / W)

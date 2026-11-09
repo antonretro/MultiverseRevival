@@ -24,7 +24,7 @@ import math
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -131,6 +131,8 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
                 continue
             owner = _screen_box(ep, t, bub.above)
             if not _on_screen(ep, owner):
+                if not getattr(bub, 'offscreen', False):     # a line nobody sees or hears: frame the speaker
+                    flag('speaker_offscreen', f'{bub.above.name} says "{bub.name[7:]}" off camera')
                 continue            # the renderer hides bubbles of off-camera speakers (framework rule)
             bbx = _screen_box(ep, t, bub)
             wx0, wy0, wx1, wy1 = bub.bounds(t, tight=True)          # bubble over blocks / bricks
@@ -197,11 +199,209 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
                 face = _step(a.faces, t)
                 if abs(xb - xa) > 0.8 and (xb - xa) * face < 0:
                     flag('wrong_way', f'{a.name} moves {"right" if xb > xa else "left"} facing the other way')
+            if a.kind == 'char' and not _riding(a, t):
+                p = _pose_problem(a, t, cells, blocks)
+                if p:
+                    flag(*p) if isinstance(p, tuple) else flag('pose', p)
+                miss = _missing_style_sprite(a, t)
+                if miss and _on_screen(ep, _screen_box(ep, t, a)):
+                    flag('style_sprite', miss)
             r = a.rot(t) % 360
             if min(r, 360 - r) > 5:
                 flag('rotated', f'{a.name} tilted {r:.0f} deg')
         t += step
     out += _pickups(ep)
+    out += _slow_walks(ep)
+    out += _offscreen_events(ep)
+    out += _block_hits(ep)
+    out += _looks_away(ep)
+    return out
+
+
+AIR_POSES = ('Jump', 'JumpDown', 'Fall', 'SpinJump')
+GROUND_POSES = ('Walk', 'Run', 'RunMax', 'Skid')
+
+
+def _pose_problem(a, t, cells, blocks):
+    """pose: the animation must match what the body is doing - no jump pose while standing on the ground, no walking
+    in mid-air."""
+    from .core import _step
+    an = _step(a.anims, t)
+    if not isinstance(an, str):
+        return None
+    x, y = a.xy(t)
+    ya, yb = a.xy(max(0.0, t - 0.05))[1], a.xy(t + 0.05)[1]
+    still = abs(yb - ya) < 0.5
+    ty = int(round(y / 16))
+    lv = a.ep.level_at(t)
+    edge = (lambda c: min(max(c, 0), lv.w - 1)) if lv is not None else (lambda c: c)   # ground continues past the ends
+    on = abs(y - ty * 16) <= 2 and any((edge(int(math.floor(xx / 16))), ty) in cells for xx in (x - 4, x, x + 4))
+    if not on:
+        for b in blocks:
+            bx0, by0, bx1, by1 = b.bounds(t)
+            if abs(by0 - y) <= 2 and bx0 - 4 <= x <= bx1 + 4:
+                on = True
+                break
+    if an in AIR_POSES and on and still:
+        return f'{a.name} in the {an} pose while standing on the ground'
+    if _step(a.looks, t):
+        return None                                   # disguised as a coin/item etc.: items may float
+    if not on and still and lv is not None and an not in AIR_POSES and an not in ('Climb', 'Swim', 'Fly'):
+        return ('floating', f'{a.name} floating in mid-air')
+    if an in GROUND_POSES and not on and still and not a.ep.level_at(t) is None:
+        return f'{a.name} {an} in mid-air'
+    return None
+
+
+def _missing_style_sprite(a, t):
+    """style_sprite: a character shown in a game style that has no sprite of them (they'd fall back to another
+    game's look). Only use styles that support everyone on screen."""
+    import os
+    from . import assets as A
+    from .core import _step
+    look = _step(a.looks, t)
+    if look or not a.who:
+        return None
+    theme = a.theme(t)
+    if not theme:
+        return None
+    name = f'{a.who}{_step(a.forms, t)}.png'
+    for p in (os.path.join(A.ART, 'themes', theme, name), os.path.join(A.ART, name),
+              os.path.join(A.THEMES, theme, 'Sprite', name)):
+        if os.path.exists(p):
+            return None
+    return f'{a.name}: {theme} has no {name[:-4]}'
+
+
+def _slow_walks(ep, max_dur=2.5):
+    """slow_walk: a character walking a long way slowly - make them run (or cut) instead."""
+    out = []
+    for t0, t1, dist, anim, a in getattr(ep, 'walk_log', []):
+        if a.kind == 'char' and anim == 'Walk' and t1 - t0 > max_dur and not _allowed(ep, t0, 'slow_walk'):
+            out.append((t0, 'slow_walk', f'{a.name} walks {dist:.0f} px in {t1 - t0:.1f} s'))
+    return out
+
+
+def _offscreen_events(ep):
+    """offscreen_event: jumps, block hits, effects and pickups happen on camera (unless allowed for a joke)."""
+    out = []
+    evs = list(getattr(ep, 'event_log', []))
+    for it in [a for a in ep.actors if a.kind == 'item']:            # pickups: the moment an item vanishes
+        for (k0, v0), (k1, v1) in zip(it.vis, it.vis[1:]):
+            if v0 and not v1 and k1 > 0:
+                evs.append((k1 - 0.02, 'pickup', it))
+    for t, what, a in evs:
+        if not (0 <= t < ep.length) or _allowed(ep, t, 'offscreen_event'):
+            continue
+        if any(o[0] <= t < o[1] and o[3] >= 85 for o in ep.overlays) or any(f0 <= t < f1 for f0, f1 in ep.freeze):
+            continue
+        try:
+            box = _screen_box(ep, t, a)
+        except Exception:
+            continue
+        if not _on_screen(ep, box):
+            out.append((t, 'offscreen_event', f'{a.name}: {what} off camera'))
+    return out
+
+
+def _block_hits(ep):
+    """bump_contact: a block only gets hit when a character's real sprite top touches its underside at that moment
+    (the hitbox IS the visible sprite - nothing above the head)."""
+    out = []
+    chars = [a for a in ep.actors if a.kind == 'char']
+    for t, what, blk in getattr(ep, 'event_log', []):
+        if what != 'block hit' or _allowed(ep, t, 'bump_contact'):
+            continue
+        bx0, by0, bx1, by1 = blk.bounds(t - 0.01)
+        ok = False
+        for c in chars:
+            if not c.visible(t):
+                continue
+            for dt in (-0.04, -0.02, 0.0, 0.02, 0.04):
+                x0, y0, x1, y1 = c.bounds(t + dt, tight=True)
+                if min(x1, bx1) - max(x0, bx0) > 2 and abs(y0 - by1) <= 3:
+                    ok = True
+                    break
+            if ok:
+                break
+        if not ok:
+            out.append((t, 'bump_contact', f'{blk.name} hit with no head touching it'))
+    return out
+
+
+def _attention_events(ep):
+    """(t, source, x) for every moment that should draw the eye: jumps, block hits, effects, pickups, someone
+    starting to speak."""
+    evs = [(t, a) for t, what, a in getattr(ep, 'event_log', [])]
+    for it in [a for a in ep.actors if a.kind == 'item']:
+        evs += [(k1 - 0.02, it) for (k0, v0), (k1, v1) in zip(it.vis, it.vis[1:]) if v0 and not v1 and k1 > 0]
+    for b in ep.actors:
+        if getattr(b, 'above', None) is not None and b.vis:
+            evs += [(k + 0.15, b.above) for k, v in b.vis if v and k > 0]
+    out = []
+    for t, src in sorted(evs, key=lambda e: e[0]):
+        if not (0 <= t < ep.length) or _allowed(ep, t, 'looks_away'):
+            continue
+        if any(o[0] <= t < o[1] and o[3] >= 85 for o in ep.overlays) or any(f0 <= t < f1 for f0, f1 in ep.freeze):
+            continue
+        try:
+            b = src.bounds(t)
+            if not _on_screen(ep, _screen_box(ep, t, src)):
+                continue
+        except Exception:
+            continue
+        out.append((t, src, (b[0] + b[2]) / 2))
+    return out
+
+
+def _watchers(ep, t, src, sx):
+    """Still, on-screen characters at t and the way they should face to look at src (evaluated live)."""
+    from .core import _step
+    res = []
+    for c in ep.actors:
+        if c.kind != 'char' or c is src or not c.visible(t) or _riding(c, t) or _step(c.looks, t)                 or getattr(c, 'no_auto_look', False):
+            continue
+        if any(r[2] is c for r in getattr(src, 'attached', []) if r[0] <= t < r[1]):
+            continue
+        cx, cy = c.xy(t)
+        if abs(c.xy(t + 0.1)[0] - c.xy(t - 0.1)[0]) > 0.5 or abs(c.xy(t + 0.1)[1] - cy) > 0.5:
+            continue                                          # moving: they face where they're going
+        if abs(sx - cx) < 10 or not _on_screen(ep, _screen_box(ep, t, c)):
+            continue
+        res.append((c, 1 if sx > cx else -1))
+    return res
+
+
+def auto_look(ep, min_gap=0.4):
+    """Framework rule: characters standing around turn to look at whatever happens (once per episode build).
+    Opt out for a moment with ep.allow(t0, t1, 'looks_away') or for an actor with actor.no_auto_look = True."""
+    from .core import _step
+    if getattr(ep, '_looked', False):
+        return
+    ep._looked = True
+    last = {}
+    for t, src, sx in _attention_events(ep):
+        for c, want in _watchers(ep, t, src, sx):
+            if _step(c.faces, t) != want and t - last.get(c, -9) >= min_gap:
+                c.face(t - 0.05, want)
+                last[c] = t
+
+
+def _looks_away(ep, window=0.5):
+    """looks_away: when something happens, characters standing still on screen face it. Facing ANY of the things
+    happening around that moment counts (someone between two events can only look at one)."""
+    from .core import _step
+    evs = _attention_events(ep)
+    out = []
+    for t, src, sx in evs:
+        for c, want in _watchers(ep, t, src, sx):
+            f = _step(c.faces, t)
+            if f == want:
+                continue
+            cx = c.xy(t)[0]
+            if any(abs(t2 - t) <= window and s2 is not c and (x2 - cx) * f > 0 for t2, s2, x2 in evs):
+                continue
+            out.append((t, 'looks_away', f'{c.name} faces away from {src.name}'))
     return out
 
 
@@ -226,6 +426,7 @@ def _pickups(ep):
 
 
 def report(ep, step=0.2, min_dur=0.6, quiet=False):
+    auto_look(ep)
     probs = scan(ep, step)
     runs = {}                       # (kind, what) -> list of [t0, t1]
     for t, k, w in probs:

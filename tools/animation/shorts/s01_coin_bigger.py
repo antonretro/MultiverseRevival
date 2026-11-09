@@ -36,7 +36,6 @@ def build():
     # he's huge now: Luigi shows up and can't believe it
     luigi.walk(t - 2.0, coin_x[5] + 66, speed=60)   # in the shot, well back from giant Mario: room for a real leap
     ep.cam_move(t, 0.5, cx=mario.xy(t)[0] + 30, z=0.85)
-    ep.emote(luigi, t + 0.5, t + 1.5, '!!!')      # once the camera has pulled back to show him
     ep.emote(mario, t + 0.4, t + 1.4, 'EZ')
     t += 1.6
     # the sixth coin: HUGE

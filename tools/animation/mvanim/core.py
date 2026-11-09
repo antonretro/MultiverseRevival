@@ -189,6 +189,7 @@ class Actor:
             k = look['kind'] if look else self.kind
             anim = ('Walk' if speed <= 90 else 'Run') if k == 'char' else ((look and look['species']) or self.species)
         end = self.move(t, dur, x=x, anim=anim, face=face)
+        self.ep.walk_log.append((t, end, abs(x - x0), anim, self))   # checked: long slow walks should be runs
         look = _step(self.looks, t)
         if (look['kind'] if look else self.kind) == 'char' and end_anim:
             self.set_anim(end, end_anim)
@@ -198,6 +199,9 @@ class Actor:
         x0, y0 = self.xy(t)
         x1 = x0 if x is None else x
         y1 = y0 if y is None else y
+        h = self._clear_h(t, x0, y0, x1, y1, h, dur)
+        if h > 12:
+            self.ep.event_log.append((t + dur / 2, 'jump', self))       # rule: heads stop at the underside of blocks, never pass through
         self._seg(t, t + dur, lambda u: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * u - h * 4 * u * (1 - u)))
         if x1 != x0:
             self.face(t, 1 if x1 > x0 else -1)
@@ -214,9 +218,62 @@ class Actor:
                 self.ep.voice(self, t, 'jump', vol=0.6)
         return t + dur
 
+    def _clear_h(self, t, x0, y0, x1, y1, h, dur=0.6):
+        """Lowers a jump's arc until the body never enters a solid tile or block (bumping the underside is fine)."""
+        if self.kind not in ('char', 'enemy') or h <= 0 or not getattr(self, 'solid_jumps', True):
+            return h
+        try:
+            bx0, by0, bx1, by1 = self.bounds(t, tight=True)
+            bh = by1 - by0
+            if self.kind == 'char':                    # measure in the Jump pose too (a raised fist is taller)
+                saved = list(self.anims)
+                for pose in ('Jump', 'JumpDown', 'SpinJump'):
+                    self.anims[:] = saved + [(t, pose)]
+                    self.anims.sort(key=lambda k: k[0])
+                    try:
+                        for dt in (1e-6, 0.05, 0.1, 0.15, dur * 0.4, dur * 0.6, dur * 0.8):   # style switches mid-jump
+                            j = self.bounds(t + dt, tight=True)
+                            bh = max(bh, j[3] - j[1])
+                    except Exception:
+                        pass
+                self.anims[:] = saved
+                bh += 1
+        except Exception:
+            return h
+        hw = max(1.0, (bx1 - bx0) / 2 - 2)
+        lv = self.ep.level_at(t)
+        blocks = [b.bounds(t) for b in self.ep.actors if b.kind == 'tile' and b.visible(t)]
+
+        def hits(hh):
+            for i in range(1, 40):
+                u = i / 40
+                x = x0 + (x1 - x0) * u
+                y = y0 + (y1 - y0) * u - hh * 4 * u * (1 - u)
+                top, bot = y - bh + 2, y - 2
+                if lv is not None:
+                    for tx in range(int(math.floor((x - hw) / 16)), int(math.floor((x + hw) / 16)) + 1):
+                        for ty in range(int(math.floor(top / 16)), int(math.floor(bot / 16)) + 1):
+                            if 0 <= tx < lv.w and 0 <= ty < lv.h and lv.grid[ty][tx]:
+                                return True
+                for c0, d0, c1, d1 in blocks:
+                    if min(x + hw, c1) - max(x - hw, c0) > 0 and min(bot, d1) - max(top, d0) > 0:
+                        return True
+            return False
+
+        if not hits(h) or hits(0):                    # clear already, or starting inside something: leave it
+            return h
+        lo, hi = 0.0, h
+        for _ in range(12):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if not hits(mid) else (lo, mid)
+        return lo
+
     def hop(self, t, h=8, dur=0.25, sfx=None):
-        """Small surprised hop in place."""
-        return self.jump(t, h=h, dur=dur, sfx=sfx, land=None)
+        """Small surprised hop in place. Lands back in the pose it had (rule: no jump pose left on the ground)."""
+        before = _step(self.anims, t - 1e-6)
+        if not isinstance(before, str) or before in ('Jump', 'JumpDown', 'Fall', 'SpinJump'):
+            before = 'Idle'
+        return self.jump(t, h=h, dur=dur, sfx=sfx, land=before)
 
     def shiver(self, t, dur=0.5, amp=1.5, rate=30):
         x0, y0 = self.xy(t)
@@ -362,6 +419,8 @@ class Episode:
         self.missing_voices = set()   # voice clips the script asks for that aren't in art/sfx/voices yet
         self._voice_count = {}
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
+        self.event_log = []      # (t, what, actor): jumps, block hits, effects - must happen on camera
+        self.walk_log = []       # (t0, t1, distance, anim, actor): every walk, for the slow_walk check
         self.speech = []         # (t, speaker, path, vol): bubble voices, heard only if the speaker is on camera
         self.blips = True        # speech bubbles babble in each character's synthesized voice (mvanim.blips)
         self.blip_vol = 0.45
@@ -410,6 +469,7 @@ class Episode:
     def effect(self, t, species, x, y, dur=0.3, z=30, **kw):
         a = Actor(self, f'fx{t:.2f}', 'effect', x=x, y=y, species=species, z=z, visible=False, **kw)
         a.show(t); a.hide(t + dur)
+        self.event_log.append((t + min(dur, 0.1) / 2, f'{species} effect', a))
         return a
 
     def block(self, name, x_tile, y_tile, kind='question', z=5):
@@ -422,6 +482,7 @@ class Episode:
         if to:
             blk.set_anim(t, {'used': 5, 'brick': 1}[to])
         self.sfx(t, 'HitBlock')
+        self.event_log.append((t, 'block hit', blk))
         return t + 0.14
 
     # ---- camera & effects -------------------------------------------------------------------------------------
@@ -573,7 +634,7 @@ class Episode:
         if not hires:
             img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)
-            b.above, b.clamp = actor, True
+            b.above, b.clamp, b.offscreen = actor, True, offscreen
             b.show(t0); b.hide(t1)
             b.grow(t0, 0.15, 0.3, 1.0, 'back')
             return t1

@@ -43,7 +43,7 @@ def build(portrait=False):
     def sparkle(t, a, n=2):
         x, y = a.xy(t)
         for i in range(n):
-            ep.effect(t + i * 0.12, 'star_hit', x - 8 + 16 * i, y - 22 + 6 * (i % 2), dur=0.12)
+            ep.effect(t + i * 0.12, 'star_hit', x - 5 + 10 * i, y - 22 + 6 * (i % 2), dur=0.12)   # close: stays on screen
 
     def hop(t, h=14, sfx='MagicBlast', move=True):
         """Gary hops: the counter goes up and something weird happens to Mario at t + 0.18."""
@@ -106,8 +106,7 @@ def build(portrait=False):
     t += 0.8
     t = gary.walk(t, 300, speed=45)
     gary.set_anim(t, ([0], 99))
-    ep.emote(mario, t, t + 0.9, '!')
-    ep.emote(luigi, t + 0.1, t + 0.9, '!')
+    ep.emote(luigi, t + 0.1, t + 0.9, '!')        # (Mario is out of this close shot: he doesn't talk here)
     luigi.face(t, 1); toad.face(t, 1)
     ep.emote(gary, t + 0.6, t + 1.8, ':)')
     ep.zoom_on(t + 0.6, 0, gary, z=2.2, hold=1.1, dy=-8)
@@ -374,7 +373,7 @@ def build(portrait=False):
     ep.switch(t + 0.08, 'SMW', music=None, count=False)
     t += 0.7
     gary.jump(t, h=40, dur=0.55)
-    ep.switch(t + 0.08, 'NSMBU', music=None, count=False)
+    ep.switch(t + 0.08, 'SMAS', music=None, count=False)       # Luigi + Toad are on screen: a style that has them
     t += 0.7
     gary.jump(t, h=40, dur=0.55)
     ep.switch(t + 0.08, 'SMB2', music=None, count=False)

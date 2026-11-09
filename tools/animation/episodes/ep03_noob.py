@@ -139,8 +139,8 @@ def build(portrait=False):
     t = oof(t)
     ep.caption(t - 0.4, t + 1.6, "HE DOESN'T LEARN", 'top', color=X.RED)
     gary.set_anim(t, 'goomba')
-    gary.walk(t + 0.6, 640, speed=50)
-    ep.emote(gary, t + 0.2, t + 1.2, '...')
+    gary.walk(t + 0.6, 640, speed=100)             # sulks off quickly (the others run past here next)
+    ep.emote(gary, t + 0.2, t + 0.8, '...')      # said before he walks out of shot
     t += 1.8
     M['oof_end'] = t
 
@@ -148,9 +148,9 @@ def build(portrait=False):
     M['physics'] = t
     ledge_x = 31.5 * 16
     ep.cam_move(t, 1.2, cx=ledge_x - 60, z=1.0)   # wide enough to see the high ledge
-    noob.walk(t, ledge_x - 60, speed=70)
-    mario.walk(t + 0.2, ledge_x - 120, speed=70)
-    luigi.walk(t + 0.3, ledge_x - 145, speed=70); toad.walk(t + 0.4, ledge_x - 170, speed=70)
+    noob.walk(t, ledge_x - 60, speed=100)                             # long trip: they run
+    mario.walk(t + 0.2, ledge_x - 120, speed=100)
+    luigi.walk(t + 0.3, ledge_x - 145, speed=100); toad.walk(t + 0.4, ledge_x - 170, speed=100)
     t += 2.6
     ep.emote(noob, t, t + 0.9, ':)')
     t += 0.9
@@ -224,10 +224,13 @@ def build(portrait=False):
     gary.show(tt); gary.flip_upside(tt, False); gary.at(tt, nx + 170, G, 'goomba', -1)
     gary.walk(tt, nx + 120, speed=40)
     tr = noob.walk(tt + 0.8, nx + 110, speed=140, anim='RunMax', end_anim='Idle')
+    cx0 = ep.camera_raw(tt + 0.8)[0]
+    ep.cam_move(tt + 0.8, tr - tt - 0.8, cx=max(cx0, nx + 70))   # the camera goes with him: the hit happens on screen
     gary.knock(tr, dx=150, sfx='Kicked'); ep.sfx(tr + 0.02, 'Combo3'); ep.shake(tr, 0.2, 3)
-    ep.effect(tr, 'star_hit', nx + 118, G - 10, dur=0.15)
+    ep.effect(tr, 'star_hit', nx + 114, G - 10, dur=0.15)
     ep.caption(tr + 0.2, tr + 1.8, 'REVENGE', 'top', color=X.GREEN)
-    noob.walk(tr + 1.6, nx, speed=120, anim='RunMax', end_anim='Idle')
+    tb = noob.walk(tr + 1.6, nx, speed=120, anim='RunMax', end_anim='Idle')
+    ep.cam_move(tr + 1.6, tb - tr - 1.6, cx=cx0)
     noob.face(tr + 2.4, 1)
     ep.music(star_end, 'Overworld', theme=BASE, vol=0.5)
     t = star_end + 0.4
@@ -261,8 +264,9 @@ def build(portrait=False):
         ep.shake(t + 0.3 + k * 0.45, 0.2, 5); ep.sfx(t + 0.3 + k * 0.45, 'HitGround', vol=0.7)
     t = bowser.walk(t + 0.2, bx0 + 70, speed=70)
     bowser.set_anim(t, 'bowser_fire'); ep.sfx(t, 'BowserFire')
+    ep.cam_move(t, 0.3, cx=bx0 - 40, z=1.0)        # pull back: everyone who reacts is on screen
     for a, d in ((mario, -1), (luigi, -1), (toad, -1)):
-        ep.emote(a, t + 0.2, t + 1.0, '!!!')
+        ep.emote(a, t + 0.3, t + 1.0, '!!!')
         ax, _ = a.xy(t)
         a.walk(t + 0.6, ax - 140, speed=150)
     t += 2.0

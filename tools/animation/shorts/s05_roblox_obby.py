@@ -28,6 +28,7 @@ def build():
     ep = make('Mario Tries a Roblox OBBY', ['MARIO TRIES A', 'ROBLOX OBBY'], lv, 'Roblox', music='Athletic', cx=75)
     pad = core.Actor(ep, 'spawnpad', 'image', x=SPAWN_X, y=G, image=spawn_pad(), z=3)
     noob = ep.char('noob', 'Noob', -30)
+    ep.allow(0, 99, 'style_sprite')            # our own Roblox world: Mario visiting in his own look IS the joke
     mario = ep.char('mario', 'Mario', -60)
     land = (KILL1 + 1) * 16 + 30                # safe ground after the kill bricks
 
@@ -41,7 +42,7 @@ def build():
 
     # the noob shows how it's done (both walk in from off-screen at frame one)
     t = 0.0
-    tn = noob.walk(t, KILL0 * 16 - 14, speed=70)
+    tn = noob.walk(t, KILL0 * 16 - 14, speed=100)
     mario.walk(t + 0.3, SPAWN_X + 30, speed=60)
     ep.follow(t, tn, noob, dx=-20)
     tn = noob.jump(tn, x=land, h=58, dur=1.3, sfx='JumpBig')      # floaty Roblox physics
@@ -72,6 +73,7 @@ def build():
     # the noob floats back and just carries him
     nb = SPAWN_X + 24
     noob.face(t, -1)
+    ep.allow(t, t + 1.3, 'offscreen_event')   # he floats IN from off camera: an entrance, not a missed moment
     t = noob.jump(t, x=KILL0 * 16 - 16, h=58, dur=1.3, sfx='JumpBig')
     ep.cam_move(t - 1.3, 1.3, cx=nb + 20)
     t = noob.walk(t, nb, speed=90, end_anim='CarryIdle')

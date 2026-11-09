@@ -11,11 +11,17 @@ The goal is that a glitch can never come back: every reported problem gets (1) a
 - Glitch checker (also runs before every render; report in `out/<name>_glitches.txt`):
   `python -I -c "import sys; sys.path[:0]=['episodes','shorts','.']; import NAME as E, mvanim.check as C; ep=E.build(); ep=ep[0] if isinstance(ep,tuple) else ep; C.report(ep)"`
   (from `tools/animation`; episodes take `build(False)` / `build(True)` for main / Short).
-  Kinds: overlap, bubble, caption, scenery, wrong_way, rotated, hud, caption_edge, bubble_scenery, hud_covers,
-  unreachable_pickup. Must be **0**. Mark real contact with `ep.allow_overlap(t0, t1)` / `ep.allow(t0, t1, kinds...)`.
+  Kinds: overlap, bubble, caption, scenery (any block contact), wrong_way, rotated, hud, caption_edge, bubble_scenery,
+  hud_covers, unreachable_pickup, pose (jump pose on the ground / walking in air), floating, style_sprite (style
+  has no sprite for a visible character), slow_walk, offscreen_event, bump_contact, speaker_offscreen, looks_away.
+  Framework guarantees: jumps never enter solids, hops land back in their pose, characters auto-turn to the action. Must be **0**. Mark real contact with `ep.allow_overlap(t0, t1)` / `ep.allow(t0, t1, kinds...)`.
 - Contact sheets: `contact` mode, then LOOK at them (facing, framing, anything covered, anything weird).
 - Voices: `[(t, who.name, ep.on_camera(who, t)) for t, who, p, v in ep.speech]` — nobody heard off camera.
 - Measure, don't guess: e.g. compare `luigi.bounds(t, tight=True)[3]` with `mario.bounds(t, tight=True)[1]` at each stomp.
+
+## Check every video at once
+`python -I tools/animation/check_all.py` (add new videos to its VIDEOS list); all must
+be 0 (TOTAL: 0) before any render. After a framework change, re-check ALL videos (and re-render the ones that changed).
 
 ## When Anthony reports a problem
 1. Reproduce it in a frame (`ep.frame(t)` crop) and find the cause.

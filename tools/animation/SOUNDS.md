@@ -237,3 +237,119 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | YoshiIsland / JumpBig.wav | Ep 1, Short 2 |
 | YoshiIsland / MagicBlast.wav | Ep 1, Short 2 |
 | YoshiIsland / Pressed.wav | Ep 1 |
+
+## Hotel Mario (CD-i) audio
+
+Folder: `C:\Users\Anthony\Documents\Projects\Game-Development\HotelMario-Decomp\extracted_audio` (from Anthony's own disc, extracted by HotelMario-Decomp). Not copied into the kit yet:
+copy a clip into `art/sfx/voices/<Who>/` to use it. Transcripts are automatic - speaker "?" = not confirmed.
+
+### Voice lines (`voices/lines/`)
+
+| File | Speaker | Says |
+|---|---|---|
+| ending_2_01_thanks_to_you_too_i_can_safely.wav | ? | Thanks to you too, I can safely rule the Mushroom Kingdom, free from the terrible Koopalin clan. |
+| ending_2_02_and_my_thanks_to_you_too.wav | ? | And my thanks to you too. |
+| ending_2_03_youre_the_best_player_ever.wav | ? | You're the best player ever! |
+| hotel1_morton_closing_cutscene_01_oh.wav | ? | Oh |
+| hotel1_morton_closing_cutscene_02_where_am_i.wav | ? | Where am I |
+| hotel1_morton_opening_cutscene_01_looks_kind_of_peaceful_looks_at_the.wav | ? | Looks kind of peaceful, looks at the saving when Koopas are involved. |
+| hotel2_roy_closing_cutscene_01_haha_heres_the_problem_too_many_toasters.wav | ? | Haha! Here's the problem! Too many toasters! |
+| hotel2_roy_closing_cutscene_02_you_know_what_they_say_all_toasters.wav | ? | You know what they say! All toasters toast toast! |
+| hotel2_roy_opening_cutscene_01_hey_princess.wav | ? | Hey, princess! |
+| hotel2_roy_opening_cutscene_02_how_are_we_going_to_find_the.wav | ? | How are we going to find the princess with the power going out? |
+| hotel2_roy_opening_cutscene_03_maybe_theres_a_switch_in_one_of.wav | ? | Maybe there's a switch in one of the rooms. |
+| hotel2_roy_opening_cutscene_04_me_to_check.wav | ? | ME TO CHECK! |
+| hotel3_larry_closing_cutscene_01_oh.wav | ? | Oh |
+| hotel3_larry_closing_cutscene_02_where_am_i.wav | ? | Where am I |
+| hotel3_larry_opening_cutscene_01_that_oughta_do_it.wav | ? | That oughta do it. |
+| hotel3_larry_opening_cutscene_02_whered_she_go.wav | ? | Where'd she go? |
+| hotel3_larry_opening_cutscene_03_gee_its_kinda_dark.wav | ? | Gee, it's kinda dark. |
+| hotel3_larry_opening_cutscene_04_you_bring_a_light.wav | ? | You bring a light? |
+| hotel3_larry_opening_cutscene_05_no.wav | ? | No. |
+| hotel3_larry_opening_cutscene_06_well_maybe_a_koopa_will_lend_us.wav | ? | Well, maybe a Koopa will lend us his. |
+| hotel3_larry_opening_cutscene_07_if_we_persuade_him.wav | ? | If we persuade him. |
+| hotel4_lemmy_closing_cutscene_01_oh.wav | ? | Oh |
+| hotel4_lemmy_opening_cutscene_01_get_ready_to_catch_her_shes_not.wav | ? | Get ready to catch her she's not coming down she's up there |
+| hotel4_lemmy_opening_cutscene_02_its_hard_to_see_through_those_clouds.wav | ? | It's hard to see through those clouds, I hope we can get rid of them get the hint |
+| hotel4_lemmy_opening_cutscene_03_you.wav | ? | You |
+| hotel5_ludwig_closing_cutscene_01_aha_maybe_this_will_keep_that_lizard.wav | ? | Aha! Maybe this will keep that lizard king from playing with the doors. |
+| hotel5_ludwig_opening_cutscene_01_hey_you_get_off_of_my_cloud.wav | ? | Hey, you! Get off of my cloud! |
+| hotel5_ludwig_opening_cutscene_02_its_been_one_of_those_days_come.wav | ? | It's been one of those days. Come on, Luigi! |
+| hotel5_ludwig_opening_cutscene_03_we_aint_afraid_of_no_koopas.wav | ? | We ain't afraid of no Koopas! |
+| hotel5_ludwig_opening_cutscene_04_wow_hurry.wav | ? | Wow! Hurry! |
+| hotel5_ludwig_opening_cutscene_05_you.wav | ? | You |
+| hotel7_wendy_closing_cutscene_01_so_this_is_where_wendys_hid_the.wav | ? | So this is where Wendy's hid the real coins. |
+| hotel7_wendy_opening_cutscene_01_spooky.wav | ? | Spooky. |
+| hotel7_wendy_opening_cutscene_02_wheres_the_princess.wav | ? | Where's the princess? |
+| hotel7_wendy_opening_cutscene_03_over_there.wav | ? | Over there. |
+| hotel7_wendy_opening_cutscene_04_look_wendys_hotel.wav | ? | Look, Wendy's hotel. |
+| hotel7_wendy_opening_cutscene_05_be_careful.wav | ? | Be careful. |
+| hotel7_wendy_opening_cutscene_06_when_you_pinch_wendys_pennies_they_pinch.wav | ? | When you pinch Wendy's pennies, they pinch back. |
+| hotel8_bowser_closing_cutscene_01_you_know_i_think_maybe_that_roy.wav | ? | You know, I think maybe that Roy is a pretty good sport after all. |
+| hotel8_bowser_closing_cutscene_02_what_do_you_mean.wav | ? | What do you mean? |
+| hotel8_bowser_closing_cutscene_03_see.wav | ? | See? |
+| hotel8_bowser_closing_cutscene_04_hes_waving_goodbye.wav | ? | He's waving goodbye. |
+| hotel8_bowser_closing_cutscene_05_all_right.wav | ? | All right! |
+| hotel8_bowser_closing_cutscene_06_all_right.wav | ? | All right! |
+| hotel8_bowser_opening_cutscene_01_that_wasnt_so_high_was_it.wav | ? | That wasn't so high, was it? |
+| hotel8_bowser_opening_cutscene_02_boys.wav | ? | Boys! |
+| hotel8_bowser_opening_cutscene_03_thats_that_creepy_bowsers_laugh.wav | ? | That's that creepy Bowser's laugh. |
+| hotel8_bowser_opening_cutscene_04_look.wav | ? | Look! |
+| hotel8_bowser_opening_cutscene_05_this_isnt_luigi.wav | ? | This isn't Luigi. |
+| hotel8_bowser_opening_cutscene_06_remember_where_theres_smoke.wav | ? | Remember where there's smoke. |
+| hotel8_bowser_opening_cutscene_07_theres_fire.wav | ? | There's fire. |
+| hotel8_bowser_opening_cutscene_08_you.wav | ? | You |
+| intro_cartoon_01_nice_of_the_princess_to_invite_us.wav | Mario | Nice of the princess to invite us over for a picnic, eh, Luigi? |
+| intro_cartoon_02_i_hope_she_made_lots_of_spaghetti.wav | Luigi | I hope she made lots of spaghetti! |
+| intro_cartoon_03_luigi_look.wav | Mario | Luigi, look! |
+| intro_cartoon_04_its_from_bowser.wav | Mario | It's from Bowser! |
+| intro_cartoon_05_dear_pesky_plumbers_the_koopalings_and_i.wav | Bowser | Dear pesky plumbers, the Koopalings and I have taken over the Mushroom Kingdom! |
+| intro_cartoon_06_the_princess_is_now_a_permanent_guest.wav | Bowser | The princess is now a permanent guest at one of my seven Koopa hotels! |
+| intro_cartoon_07_princess_is_now_a_permanent_guest_at.wav | Bowser | Princess is now a permanent guest at one of my seven Koopa hotels. |
+| intro_cartoon_08_i_dare_you_to_find_her_if.wav | Bowser | I dare you to find her if you can. |
+| intro_cartoon_09_we_gotta_find_the_princess.wav | Mario | We gotta find the princess. |
+| intro_cartoon_10_and_you_gotta_help_us.wav | Luigi | And you gotta help us. |
+| intro_cartoon_11_if_you_need_instructions_on_how_to.wav | Mario | If you need instructions on how to get through the hotels, check out the enclosed instruction book. |
+
+Whole cutscenes (uncut) are in `voices/` itself; `sfx/animation_blip.wav` is the only sound effect (a 0.1 s blip).
+
+### Music (`music/`)
+Each hotel has 4 music channels (ch12-ch15) that are DIFFERENT tunes (floor themes), checked by comparing them;
+only Morton's ch13 and ch15 are near-identical.
+
+| File | Length |
+|---|---|
+| hotel1_morton_ch12.mp3 | 130.1s |
+| hotel1_morton_ch13.mp3 | 135.2s |
+| hotel1_morton_ch14.mp3 | 135.1s |
+| hotel1_morton_ch15.mp3 | 132.6s |
+| hotel2_roy_ch12.mp3 | 130.0s |
+| hotel2_roy_ch13.mp3 | 136.3s |
+| hotel2_roy_ch14.mp3 | 135.3s |
+| hotel2_roy_ch15.mp3 | 132.5s |
+| hotel3_larry_ch12.mp3 | 130.0s |
+| hotel3_larry_ch13.mp3 | 137.7s |
+| hotel3_larry_ch14.mp3 | 134.1s |
+| hotel3_larry_ch15.mp3 | 132.5s |
+| hotel4_lemmy_ch12.mp3 | 130.0s |
+| hotel4_lemmy_ch13.mp3 | 134.5s |
+| hotel4_lemmy_ch14.mp3 | 133.0s |
+| hotel4_lemmy_ch15.mp3 | 132.5s |
+| hotel5_ludwig_ch12.mp3 | 130.0s |
+| hotel5_ludwig_ch13.mp3 | 135.9s |
+| hotel5_ludwig_ch14.mp3 | 135.9s |
+| hotel5_ludwig_ch15.mp3 | 132.6s |
+| hotel7_wendy_ch12.mp3 | 130.0s |
+| hotel7_wendy_ch13.mp3 | 135.6s |
+| hotel7_wendy_ch14.mp3 | 125.4s |
+| hotel7_wendy_ch15.mp3 | 132.5s |
+| hotel8_bowser_ch12.mp3 | 130.7s |
+| hotel8_bowser_ch13.mp3 | 136.0s |
+| hotel8_bowser_ch14.mp3 | 134.2s |
+| hotel8_bowser_ch15.mp3 | 133.1s |
+| intro_ch12.mp3 | 130.0s |
+| intro_ch13.mp3 | 130.0s |
+| intro_ch14.mp3 | 130.1s |
+| philips_logo_jingle.mp3 | 7.9s |
+| title_theme.mp3 | 41.1s |
+| title_theme_2.mp3 | 83.7s |
