@@ -18,6 +18,20 @@ def duration(path):
     return len(decode(path)) / SR
 
 
+def voice_end(ep):
+    """When the last voice line that is actually heard finishes (speech on camera + voices in ep.sounds)."""
+    ends = [t + duration(p) for t, who, p, v in getattr(ep, 'speech', []) if ep.on_camera(who, t + 0.05)]
+    ends += [s[0] + duration(s[1]) for s in ep.sounds
+             if os.sep + 'voices' + os.sep in os.path.normpath(s[1]) and not (len(s) > 3 and s[3])]
+    return max(ends, default=0.0)
+
+
+def full_length(ep):
+    """Rule: a voice line is never cut off by the end of the video - the last frame holds until it finishes."""
+    end = voice_end(ep)
+    return max(ep.length, end + 0.3) if end > ep.length - 0.3 else ep.length
+
+
 def mix(ep, length):
     n = int(length * SR) + SR
     buf = np.zeros((n, 2), dtype=np.float32)
@@ -96,7 +110,7 @@ def _qa(ep, out_path):
 def render(ep, out_path, length=None, start=0.0, end=None, fps=None, preview_scale=1.0):
     _qa(ep, out_path)
     fps = fps or ep.fps
-    length = length or ep.length
+    length = length or full_length(ep)
     end = length if end is None else end
     os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
     wav = out_path[:-4] + '.wav'
@@ -130,7 +144,7 @@ def render_cut(ep, segments, out_path, length=None, extra=None, fps=None):
     extra(img, t_cut, t_src) can draw on top of every frame (e.g. a fixed title banner)."""
     _qa(ep, out_path)
     fps = fps or ep.fps
-    length = length or ep.length
+    length = length or full_length(ep)
     audio = mix(ep, length)
     pieces = []
     for a, b in segments:

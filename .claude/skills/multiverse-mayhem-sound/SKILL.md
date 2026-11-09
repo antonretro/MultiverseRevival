@@ -16,6 +16,9 @@ description: Sound for Multiverse Mayhem — sort sound packs Anthony downloaded
 - Bubbles speak: real clip if supplied, else **voice blips** (`mvanim/blips.py`, one voice per character).
   Mario turned into Wario talks like Wario.
 - **No voice from off-screen characters** (checked at mix time); `ep.emote(..., offscreen=True)` only for a surprise shout.
+- **Never cut a voice line off:** renders last until the last heard line ends (`render.full_length`); keep the bubble up
+  for the whole clip.
+- **React out loud:** grows huge -> wahoo, hit -> ouch (every other hit if fast), shrunk/beaten -> MAMA MIA. No silent big moments.
 - `ep.sfx` follows the style on screen; deaths use `ep.death(t)` (the style's own BGM Death/Die, else its Die sound).
 - Every render is loudness-normalised to -14 LUFS.
 - Hotel Mario voices/music were extracted by the HotelMario-Decomp project (`extracted_audio`, git-ignored) — copy chosen

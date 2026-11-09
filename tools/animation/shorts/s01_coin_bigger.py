@@ -45,6 +45,7 @@ def build():
     sizes = [1.0, 1.45, 1.9, 2.35, 2.8, 4.3]          # his size after coins 1..6 (coin 6 = HUGE)
     mario.grow(t, 0.4, scale, sizes[-1], 'back')
     ep.shake(t, 0.6, 7); ep.sfx(t + 0.05, 'PowerUpMega'); ep.music_stop(t)
+    ep.voice('Mario', t + 0.15, 'wahoo', speaker=mario)   # he LOVES being huge
     ep.caption(t + 0.3, t + 2.0, 'ONE COIN TOO MANY', 'top', color=X.RED)
     ep.emote(luigi, t + 0.6, t + 1.6, '!!!')
     t += 1.8
@@ -76,6 +77,8 @@ def build():
         # contact: Luigi's feet are on Mario's head and stay there for a beat
         ep.sfx(t, 'Pressed'); ep.sfx(t + 0.02, f'Combo{k + 1}'); ep.count(t, by=-1)
         ep.effect(t, 'star_hit', mx, head(t) + 4, dur=0.12)
+        if k % 2 == 0:                             # every other stomp (the clip is longer than a bounce)
+            ep.voice('Mario', t + 0.03, 'ouch', speaker=mario)
         off = t + 0.14
         if k < 5:
             mario.grow(off, 0.15, sizes[5 - k], sizes[4 - k], 'out')
@@ -86,10 +89,10 @@ def build():
     luigi.face(t, -1)
     ep.cam_move(t, 0.4, cx=mx + 14, z=1.4)
     ep.music(t + 0.3, 'Overworld', theme=THEME, vol=0.5)
-    ep.emote(mario, t + 0.3, t + 1.5, '...')
-    ep.emote(luigi, t + 0.9, t + 2.3, 'HA HA')
+    ep.emote(mario, t + 0.3, t + 1.7, 'MAMA MIA')     # tiny again
+    ep.emote(luigi, t + 0.9, t + 3.8, 'HA HA')       # the bubble stays for his whole laugh
     luigi.hop(t + 0.9, 6); luigi.hop(t + 1.2, 6); luigi.hop(t + 1.5, 6)
-    t += 2.6
+    t += 4.1                                       # his laugh finishes before the end
     ep.length = t
     return ep
 

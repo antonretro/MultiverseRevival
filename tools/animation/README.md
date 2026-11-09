@@ -100,6 +100,11 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Sounds follow the style on screen** (`ep.sfx` default); deaths use `ep.death(t)` for that style's own jingle.
 - [ ] **No voice from off-screen characters** (checked at mix time); `ep.emote(..., offscreen=True)` only for a
       deliberate surprise shout before someone bursts in.
+- [ ] **Voice lines are never cut off:** the video runs until the last heard line finishes (`render.full_length` holds
+      the last frame), and a bubble stays up for the whole clip (e.g. Luigi's 2.9 s laugh).
+- [ ] **Characters react out loud:** every big moment to a character (grows huge, gets hit, gets shrunk) gets a
+      voice line from them (wahoo / ouch / mamamia...), not silence. For fast repeats (stomps every 0.5 s) voice
+      every other hit so clips don't pile up.
 - [ ] **Signature voice sets:** each character's lines in `art/sfx/voices/<Who>/` repeat until they're catchphrases;
       voice blips cover any line without a clip. Mario turned into Wario talks like Wario.
 
@@ -162,3 +167,5 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 33 | Render crashed "out of memory" | Disk full, so Windows couldn't grow the page file | Keep 2-3 GB free on C: before rendering |
 | 34 | render.py broke mid-render | Shell heredoc mangled a backslash; kit edited during a render | Edit tool for code; stop renders before editing |
 | 35 | Commit nearly included downloaded Nintendo audio | `art/source/sounds` wasn't ignored | `.gitignore` covers sounds, voices, `out/` |
+| 36 | Luigi's laugh cut off at the end of Short 1 | Video length set from the action, not the audio | `render.full_length`: video lasts until the last heard voice line ends |
+| 37 | Mario silent while growing huge and being stomped | Only bubbles made voices; none were placed | Rule: big moments get a voice reaction (wahoo, ouch, MAMA MIA) |
