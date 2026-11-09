@@ -20,6 +20,9 @@ A "network" that airs several shows in one shared multiverse:
 Every show still follows the rules below (standalone, two layers of humour, never made-for-kids).
 
 ## The rules of the show
+- **Signature sounds.** Each character keeps a small set of voice lines (`art/sfx/voices/<Who>/`) that repeat across
+  episodes until they become catchphrases (SMG4's trick). The big library (`art/source/sounds/`) is for one-off gags.
+  Family-friendly only; never other YouTubers' own edited clips (e.g. SMG4's).
 - **Quality over quantity.** One good episode a week beats a flood. Characters always act and move (no standing
   around), every episode is clearly different; never mass-produce near-identical videos.
 - **Kids AND adults.** Every episode has two layers: slapstick anyone gets (falls, bonks, transformations) and jokes
