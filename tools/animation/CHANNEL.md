@@ -20,15 +20,26 @@ Regenerate both with `python -I branding.py`.
 **Settings:** Audience → *No, it's not made for kids* (keeps comments, the bell and end screens working).
 Primary owner → move the channel to its own Google account so a strike can't touch AntonCraft / Anton Labs.
 
-## Release schedule (start: week of 2026-11-10)
-Steady rhythm, never several videos at once. Main episode every **Saturday**, original Shorts **Tuesday + Thursday**
-(the Thursday Short can tease that week's episode). Same time of day each upload; use YouTube Studio's *Schedule*.
+## Release schedule (launch: Monday 2026-11-10)
+Steady rhythm, never several videos at once. Episode every **Saturday 10 am ET**, original Shorts **Tuesday + Thursday
+3 pm ET** (launch week starts Monday). Same times every time; upload ahead and use YouTube Studio's *Schedule*.
+After a month, check Analytics > Audience > "When your viewers are on YouTube" and shift the times to match.
 
-| Week | Tue | Thu | Sat |
-|---|---|---|---|
-| Nov 10-14 | Short 1 | Short 2 | Ep 1 - Every Time Mario JUMPS |
-| Nov 17-21 | Short 3 | Short 4 | Ep 2 - Every Time a GOOMBA Jumps |
-| Nov 24-28 | Short 5 (Roblox obby) | Short 6 | Ep 3 - A Roblox NOOB Fell Into Mario's World |
-| Dec 1-5 | Short 7 | Short 8 | Ep 4 (new) |
+| Date | Time (ET) | Video |
+|---|---|---|
+| Mon Nov 10 | 3 pm | Short 1 - Every Coin Makes Mario BIGGER |
+| Thu Nov 13 | 3 pm | Short 2 - Mario in 10 Games in 10 Seconds |
+| Sat Nov 15 | 10 am | Ep 1 - Every Time Mario JUMPS, the GAME Changes |
+| Tue Nov 18 | 3 pm | Short 3 - Luigi FINALLY Gets a Power-Up |
+| Thu Nov 20 | 3 pm | Short 4 - Never Let a Goomba Eat THIS |
+| Sat Nov 22 | 10 am | Ep 2 - Every Time a GOOMBA Jumps, Mario Gets WEIRDER |
+| Tue Nov 25 | 3 pm | Short 5 - Mario Tries a Roblox OBBY |
+| Thu Nov 27 | 3 pm | Short 6 (to make) |
+| Sat Nov 29 | 10 am | Ep 3 - A Roblox NOOB Fell Into Mario's World |
+| Tue Dec 2 / Thu Dec 4 | 3 pm | Shorts 7 + 8 (to make) |
+| Sat Dec 6 | 10 am | Ep 4 (to make) |
+
+**Other platforms:** every Short also goes to TikTok and Instagram Reels (same handle, upload the original file -
+never a YouTube download with a watermark). Episodes stay on YouTube; a 30-60 s clip can point to them.
 
 Finished episodes are a buffer, not a batch: keep 2-3 weeks ahead.
