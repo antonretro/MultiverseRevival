@@ -20,6 +20,8 @@ A "network" that airs several shows in one shared multiverse:
 Every show still follows the rules below (standalone, two layers of humour, never made-for-kids).
 
 ## The rules of the show
+- **Quality over quantity.** One good episode a week beats a flood. Characters always act and move (no standing
+  around), every episode is clearly different; never mass-produce near-identical videos.
 - **Kids AND adults.** Every episode has two layers: slapstick anyone gets (falls, bonks, transformations) and jokes
   for older fans (game history, glitches, "not invited to HD", internet/Roblox culture). Never "made for kids".
 - **Title = the gimmick.** "Every time X does Y, Z happens" / "A ___ fell into Mario's world". The gimmick is visible in the
