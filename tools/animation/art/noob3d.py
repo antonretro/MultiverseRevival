@@ -91,8 +91,7 @@ def _mix(c, to, k):
 
 
 def bevel(layer, mask):
-    """Bevel the pixels under mask like a block: light 1 px edge top/left, dark edge bottom/right, darkest at the
-    bottom corners. Works on the layer's own colours (so one call can cover a whole cylinder head)."""
+    """Bevel the pixels under mask like a block: light 1 px edge top/left, dark edge bottom/right. Works on the layer's own colours (so one call can cover a whole cylinder head)."""
     import numpy as np
     a = np.array(mask) > 0
     if a.sum() < 20:
@@ -101,12 +100,10 @@ def bevel(layer, mask):
     up, down, left, right = p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]
     light = a & (~up | ~left)
     dark = a & (~down | ~right)
-    corner = a & ((~down & ~right) | (~down & ~left) | (~up & ~right))
     px = np.array(layer).astype(float)
     rgb = px[..., :3]
     rgb[light & ~dark] = rgb[light & ~dark] + (255 - rgb[light & ~dark]) * 0.28
-    rgb[dark] = rgb[dark] * 0.78
-    rgb[corner] = rgb[corner] * 0.62 / 0.78
+    rgb[dark] = rgb[dark] * 0.8
     px[..., :3] = rgb
     layer.paste(Image.fromarray(px.clip(0, 255).astype('uint8'), 'RGBA'))
 
