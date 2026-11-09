@@ -75,6 +75,7 @@ def build():
         # contact: Luigi's feet are on Mario's head and stay there for a beat
         ep.sfx(t, 'Pressed'); ep.sfx(t + 0.02, f'Combo{k + 1}'); ep.count(t, by=-1)
         ep.effect(t, 'star_hit', mx, head(t) + 4, dur=0.12)
+        ep.score(t + 0.05, mx + 14, head(t) - 6, [100, 200, 400, 800, 1000, 2000][k])
         if k % 2 == 0:                             # every other stomp (the clip is longer than a bounce)
             ep.voice('Mario', t + 0.03, 'ouch', speaker=mario)
         off = t + 0.14

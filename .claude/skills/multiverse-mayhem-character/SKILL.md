@@ -21,7 +21,7 @@ Characters in `tools/animation/art/` load before any game art and look the same 
    - Roblox characters (R6): legs stay straight and flush under the body in every pose except walk/run swings -
      no leg kicked out in front when jumping, falling, crouching or skidding.
    - Raised arms go up and OUTWARD, never across the face. Frame cell big enough for T-pose / lying down.
-   - Anchor = lowest visible row (feet on the ground). Gameplay frames: 3/4 view facing right. For a strict 2D look
+   - Anchor = lowest visible row (feet on the ground). Gameplay frames: mostly side-on (yaw about -62) facing right - a front-ish 3/4 view makes the facing unreadable. For a strict 2D look
      (e.g. 64 Mario) render pure side view.
 4. Animation names = MarioBig's (Idle, Walk, Run, RunMax, Jump, JumpDown, Skid, Crouch, LookUp, Kick, Climb, Swim,
    Carry*, SpinJump, GroundPound, ...) + extras (Front, Back, Turn, Wave, TPose, Dance, Oof, Shock).

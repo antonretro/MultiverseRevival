@@ -256,7 +256,7 @@ def render(yaw=0.0, arm_l=0.0, arm_r=0.0, leg_l=0.0, leg_r=0.0, out_l=0.0, out_r
     return canvas
 
 
-SIDE = -38   # the yaw used for gameplay frames: three-quarter view facing right
+SIDE = -62   # gameplay yaw: mostly side-on facing right, so which way he faces always reads (Anthony: -38 looked front-on)
 
 
 def build():

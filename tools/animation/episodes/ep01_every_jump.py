@@ -57,6 +57,7 @@ def build(portrait=False):
         target.at(t1)
         ep.sfx(t1, 'Pressed'); ep.sfx(t1 + 0.02, f'Combo{min(7, combo)}')
         ep.effect(t1, 'star_hit', tx, ty - 6, dur=0.12)
+        ep.score(t1 + 0.05, tx, ty - 24, [100, 200, 400, 800, 1000, 2000, 4000, 8000][min(combo, 8) - 1])
         if theme_bounce:
             ep.switch(t1 + 0.05, theme_bounce)
         t2 = who.jump(t1, x=land_x, y=ground, h=26, dur=0.42, sfx=None)

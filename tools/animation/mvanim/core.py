@@ -45,7 +45,11 @@ ITEM = {
 EFFECT = {
     'coinpop': ([0, 1, 2, 3], 3), 'debris': ([4, 5, 6, 7], 4), 'puff': ([32, 33, 34, 35], 4), 'star_hit': ([40], 99), 'oneup': ([14], 99),
     'boom': ([15, 16, 17, 18], 4), 'sweat': ([43], 99),
+    # juice (auto effects + helpers): each style's own look; empty frames fall back to the classic sheet
+    'ring': ([88, 89, 90], 3), 'smoke': ([91, 92, 93, 94, 95], 2), 'sparkle': ([46, 47, 48, 49, 50], 2),
+    'burst': ([28, 29, 30, 31], 2), 'twinkle': ([126, 127, 128], 3),
 }
+SCORE_DIGITS = {'1': 8, '2': 9, '4': 10, '5': 11, '8': 12, '0': 13}     # Effect-sheet frames of the score numbers
 
 
 def ease(u, kind='linear'):
@@ -205,6 +209,12 @@ class Actor:
             anim = ('Walk' if speed <= 90 else 'Run') if k == 'char' else ((look and look['species']) or self.species)
         end = self.move(t, dur, x=x, anim=anim, face=face)
         self.ep.walk_log.append((t, end, abs(x - x0), anim, self))   # checked: long slow walks should be runs
+        if self.kind == 'char' and speed >= 100 and abs(x - x0) > 24 and self.ep.auto_fx:   # run dust: start + skid
+            d = 1 if x > x0 else -1
+            _, y0_ = self.xy(t)
+            self.ep.effect(t, 'smoke', x0 - 8 * d, y0_ - 6, dur=0.3, log=False)
+            if end_anim:
+                self.ep.effect(end - 0.05, 'smoke', x + 6 * d, y0_ - 6, dur=0.3, log=False)
         look = _step(self.looks, t)
         if (look['kind'] if look else self.kind) == 'char' and end_anim:
             self.set_anim(end, end_anim)
@@ -227,6 +237,10 @@ class Actor:
                 self.set_anim(t + dur / 2, 'JumpDown')
             if land:
                 self.set_anim(t + dur, land)
+        lv_ = self.ep.level_at(t)
+        on_ground = lv_ is not None and lv_.floor_y(x1) is not None and abs(lv_.floor_y(x1) - y1) < 2
+        if self.kind == 'char' and land and h >= 20 and on_ground and self.ep.auto_fx:   # dust ring on solid ground
+            self.ep.effect(t + dur, 'ring', x1, y1 - 3, dur=0.25, log=False)
         if sfx:
             self.ep.sfx(t, sfx, theme=self.theme(t))
             if self.ep.auto_voices and self.kind == 'char' and self.who and A.voices(self.who, 'jump'):
@@ -326,6 +340,8 @@ class Actor:
     def set_form(self, t, form):
         self.forms.append((t, form))
         self.forms.sort(key=lambda k: k[0])
+        if self.kind == 'char' and self.ep.auto_fx and not str(form).startswith('Star') and t > 0:
+            self.ep.sparkles(t, self, n=3)
         return t
 
     def face(self, t, d):
@@ -340,7 +356,10 @@ class Actor:
         self.vis.append((t, False)); self.vis.sort(key=lambda k: k[0]); return t
 
     def grow(self, t, dur, s0, s1, kind='back'):
-        self.scales.append((t, t + dur, s0, s1, kind)); self.scales.sort(key=lambda k: k[0]); return t + dur
+        self.scales.append((t, t + dur, s0, s1, kind)); self.scales.sort(key=lambda k: k[0])
+        if self.kind in ('char', 'enemy') and s1 > s0 * 1.05 and s0 > 0.05 and self.ep.auto_fx:
+            self.ep.sparkles(t + dur * 0.5, self)          # growing = power-up glints
+        return t + dur
 
     def spin(self, t, dur, turns=1.0, r0=0.0):
         self.rots.append((t, t + dur, r0, r0 + 360 * turns)); self.rots.sort(key=lambda k: k[0]); return t + dur
@@ -382,6 +401,14 @@ class Actor:
             table = {'enemy': ENEMY, 'item': ITEM, 'effect': EFFECT}[kind]
             sheet = {'enemy': 'Enemy', 'item': 'Item', 'effect': 'Effect'}[kind]
             frames, d = (a if isinstance(a, tuple) else table[a] if a in table else table[species])
+            if kind == 'effect':                       # effects play from their first frame when they appear
+                shown = [k for k, v in self.vis if v and k <= t]
+                ticks = int((t - (max(shown) if shown else 0)) * TICK)
+                i = frames[min(ticks // d, len(frames) - 1)] if len(frames) > 1 and d < 99 else frames[0]
+                fr = A.sheet(sheet, theme).frame(i)
+                if fr[0].getbbox() is None:            # this style has no such effect: the classic one
+                    fr = A.sheet(sheet, None).frame(i)
+                return fr
             fr = A.sheet(sheet, theme).frame(frames[(ticks // d) % len(frames)])
             return _feet_fix(*fr) if kind == 'enemy' else fr
         if kind == 'tile':
@@ -435,6 +462,7 @@ class Episode:
         self._voice_count = {}
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
         self.event_log = []      # (t, what, actor): jumps, block hits, effects - must happen on camera
+        self.auto_fx = True      # automatic juice: run dust, landing rings, power-up sparkles
         self.walk_log = []       # (t0, t1, distance, anim, actor): every walk, for the slow_walk check
         self.speech = []         # (t, speaker, path, vol): bubble voices, heard only if the speaker is on camera
         self.blips = True        # speech bubbles babble in each character's synthesized voice (mvanim.blips)
@@ -481,11 +509,42 @@ class Episode:
     def item(self, name, species, x, y=None, **kw):
         return Actor(self, name, 'item', x=x, y=y, species=species, **kw)
 
-    def effect(self, t, species, x, y, dur=0.3, z=30, **kw):
+    def effect(self, t, species, x, y, dur=0.3, z=30, log=True, **kw):
         a = Actor(self, f'fx{t:.2f}', 'effect', x=x, y=y, species=species, z=z, visible=False, **kw)
         a.show(t); a.hide(t + dur)
-        self.event_log.append((t + min(dur, 0.1) / 2, f'{species} effect', a))
+        if log:                                        # auto 'juice' effects are decoration, not story events
+            self.event_log.append((t + min(dur, 0.1) / 2, f'{species} effect', a))
         return a
+
+    def score(self, t, x, y, n=100, dur=0.7):
+        """A score pop-up ('100', '200'...) in the style's own digits, floating up like in the games."""
+        theme = self.theme_at(t)
+        digs = []
+        for ch in str(n):
+            f = A.sheet('Effect', theme).frame(SCORE_DIGITS[ch])[0]
+            if f.getbbox() is None:
+                f = A.sheet('Effect', None).frame(SCORE_DIGITS[ch])[0]
+            digs.append(f.crop(f.getbbox()))
+        w = sum(d.size[0] for d in digs) + len(digs) - 1
+        h = max(d.size[1] for d in digs)
+        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        xx = 0
+        for d in digs:
+            img.alpha_composite(d, (xx, h - d.size[1])); xx += d.size[0] + 1
+        a = Actor(self, f'score{t:.2f}', 'image', x=x, y=y, image=img, z=31, visible=False)
+        a.show(t); a.move(t, dur, y=y - 18, kind='out'); a.hide(t + dur)
+        return a
+
+    def sparkles(self, t, actor, n=4, dur=0.35):
+        """Power-up glints around an actor (the style's own sparkle)."""
+        last = getattr(actor, '_sparkled', -9)
+        if abs(t - last) < 0.6:                        # form flickers (5 quick swaps) = one burst of glints
+            return
+        actor._sparkled = t
+        x0, y0, x1, y1 = actor.bounds(t, tight=True)
+        rnd = random.Random(int(t * 997) + n)
+        for i in range(n):
+            self.effect(t + i * 0.06, 'sparkle', rnd.uniform(x0, x1), rnd.uniform(y0, y1), dur=dur, log=False)
 
     def block(self, name, x_tile, y_tile, kind='question', z=5):
         tid = {'question': (W.QUESTION_ANIM, 8), 'brick': 1, 'used': 5, 'hard': 6}[kind]
