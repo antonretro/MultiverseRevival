@@ -111,6 +111,23 @@ def bevel(layer, mask):
     layer.paste(Image.fromarray(px.clip(0, 255).astype('uint8'), 'RGBA'))
 
 
+def fill_gaps(layer, mask):
+    """Any pixel inside the part's silhouette that no face covered takes a neighbour's colour (never the outline)."""
+    import numpy as np
+    px = np.array(layer)
+    inside = np.array(mask) > 0
+    for _ in range(3):
+        hole = inside & (px[..., 3] == 0)
+        if not hole.any():
+            break
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            src = np.roll(np.roll(px, dy, 0), dx, 1)
+            take = hole & (src[..., 3] > 0)
+            px[take] = src[take]
+            hole &= ~take
+    layer.paste(Image.fromarray(px, 'RGBA'))
+
+
 def draw_part(canvas, polys, outline, per_face=True):
     """polys: list of (points2d, colour). One part = its faces + its own outline."""
     W, H = canvas.size
@@ -119,12 +136,13 @@ def draw_part(canvas, polys, outline, per_face=True):
     layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
     for pts, col in polys:
-        md.polygon(pts, fill=255)
-        ld.polygon(pts, fill=col + (255,))
+        md.polygon(pts, fill=255, outline=255)
+        ld.polygon(pts, fill=col + (255,), outline=col + (255,))   # edges included: no seams between faces
         if per_face:
             fm = Image.new('L', (W, H), 0)
             ImageDraw.Draw(fm).polygon(pts, fill=255)
             bevel(layer, fm)
+    fill_gaps(layer, m)
     m = round_corners(m)
     if not per_face:
         bevel(layer, m)
