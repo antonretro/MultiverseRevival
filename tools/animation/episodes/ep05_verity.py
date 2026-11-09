@@ -1,0 +1,211 @@
+"""Multiverse Mayhem, episode 5: "Mario Meets VERITY!"
+
+Verity (Anthony's round yellow talking ball from Circle of Eggs, real voice clips) bounces into Mario's world:
+  hook   - "Hello, I'm Verity!" ... Mario: ?!
+  1      - Luigi: "A NEW POWER-UP?!"  Verity: "YES!"  Luigi grabs... Verity bounces off his head. "SO YOU'RE JUST A BALL?"
+           "EXACTLY!"
+  2      - Mario counts coins 1..5, Verity: "6 7!" - the counter jumps to 67.
+  3      - Goombas attack; Verity sings; the Goombas dance and wander off.
+  end    - everyone dances to Verity's theme song.
+Format: "Mario meets ___" (see SERIES.md). Standalone.
+
+    python -I episodes/ep05_verity.py contact | check | main | thumb
+"""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from mvanim import core, world, render, cards, text as X, assets as A
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'out')
+TITLE = 'Mario Meets VERITY!'
+G = 192
+Z = 1.6
+BASE = 'SMB3'
+SONG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art', 'sfx', 'verity_song.mp3')
+COINS = [262, 286, 310, 334, 358]
+
+
+def build(portrait=False):
+    view, out = ((150, 266), (1080, 1920)) if portrait else ((384, 216), (1920, 1080))
+    ep = core.Episode(TITLE, view=view, out=out, level=world.Level(70).ground(0, 69))
+    ep.hud_label = 'COINS'
+    ep.hud_style = False
+    M = {}
+    mario = ep.char('mario', 'Mario', -30)
+    luigi = ep.char('luigi', 'Luigi', -60, visible=False)
+    toad = ep.char('toad', 'Toad', -84, visible=False)
+    verity = ep.char('verity', 'Verity', 330, face=-1)
+    coins = [ep.item(f'coin{i}', 'coin', x, G - 2, visible=False) for i, x in enumerate(COINS)]
+
+    def clip_len(clip, take=0):
+        from mvanim import render as R
+        return R.duration(A.voices('Verity', clip)[take])
+
+    def say(t, text, clip=None, take=0):
+        """Verity talks: the talking face for the whole clip, the bubble for the whole clip."""
+        n = clip_len(clip, take) if clip else 1.0
+        verity.set_anim(t, 'Talk'); verity.set_anim(t + n, 'Idle')
+        ep.emote(verity, t, t + max(1.0, n), text)
+        return t + n
+
+    def hop_to(a, t, x, h=10, step=18, dur=0.28):
+        """Verity moves by hopping (a ball has no legs)."""
+        x0 = a.xy(t)[0]
+        d = 1 if x > x0 else -1
+        while abs(x - x0) > 1:
+            nx = x0 + d * min(step, abs(x - x0))
+            t = a.jump(t, x=nx, h=h, dur=dur, sfx=None, land='Idle')
+            x0 = nx
+        return t
+
+    # ---- COLD OPEN (hook) ---------------------------------------------------------------------------------------
+    ep.set_theme(0, BASE)
+    ep.music(0, 'Overworld', theme=BASE, vol=0.5)
+    ep.hud(0, False)
+    ep.cam_set(0, 190, None, Z)
+    t = mario.walk(0, 150, speed=100)
+    tv = hop_to(verity, 0.3, 206)
+    ep.sfx(tv, 'ItemPop')
+    t = max(t, tv) + 0.2
+    ep.emote(mario, t, t + 0.7, '?')
+    t += 0.8
+    M['hello'] = t
+    end = say(t, "HELLO, I'M VERITY!", 'hi')
+    ep.emote(mario, t + 1.2, t + 2.2, '!?')
+    mario.hop(t + 1.2, 10)
+    ep.caption(t + 2.4, end, 'MARIO MEETS VERITY', 'top', color=X.YELLOW)
+    t = end + 0.3
+    M['hook_end'] = t
+    cards.logo_sting(ep, t, 2.6)
+    t += 2.6
+    M['logo_end'] = t
+
+    # ---- SCENE 1: "A NEW POWER-UP?!" -------------------------------------------------------------------------
+    luigi.show(t); toad.show(t)
+    luigi.at(t, 40, G, 'Walk', 1); toad.at(t, 14, G, 'Walk', 1)
+    tl = luigi.walk(t, 120, speed=100)
+    toad.walk(t + 0.2, 96, speed=100)
+    t = tl + 0.2
+    ep.emote(luigi, t, t + 1.3, 'A NEW POWER-UP?!')
+    t += 1.4
+    t = say(t, 'YES!', 'yes') + 0.2
+    # Luigi grabs for it... and the ball bounces right off his head
+    vx = verity.xy(t)[0]
+    tl = luigi.walk(t, vx - 22, speed=110)
+    head = luigi.bounds(tl + 0.05, tight=True)[1]
+    land = verity.jump(tl, x=vx - 22, y=head, h=26, dur=0.4, sfx='JumpSmall', land=None)
+    verity.set_anim(land, 'Crouch')
+    ep.sfx(land, 'Pressed'); ep.effect(land, 'star_hit', vx - 22, head + 2, dur=0.12); ep.score(land + 0.05, vx - 8, head - 6, 100)
+    ep.allow_overlap(land - 0.1, land + 0.3)
+    luigi.set_anim(land + 0.06, 'Crouch'); luigi.set_anim(land + 0.6, 'Idle')
+    back = verity.jump(land, x=vx, y=G, h=22, dur=0.45, sfx=None)
+    ep.emote(luigi, land + 0.2, land + 1.2, 'OW')
+    luigi.walk(land + 1.3, 136, speed=70); luigi.face(land + 2.0, 1)       # backs off, rubbing his head
+    t = back + 1.6
+    ep.emote(toad, t, t + 1.5, "SO YOU'RE JUST A BALL?")
+    t += 1.6
+    t = say(t, 'EXACTLY!', 'exactly') + 0.6
+    M['scene1_end'] = t
+
+    # ---- SCENE 2: 6 7 ----------------------------------------------------------------------------------------------
+    for c in coins:
+        c.show(t)
+    ep.hud(t)
+    ep.cam_move(t, 0.6, cx=300)
+    verity.face(t, 1)
+    hop_to(verity, t, 236)
+    luigi.walk(t + 0.6, 200, speed=100); toad.walk(t + 0.8, 222, speed=100)   # the others tag along
+    t = mario.walk(t + 0.3, COINS[0] - 6, speed=90)
+    for i, c in enumerate(coins):
+        if i:
+            t = mario.walk(t, COINS[i] - 6, speed=90)
+        c.hide(t); ep.sfx(t, 'Coin'); ep.count(t)
+        t += 0.12
+    mario.set_anim(t, 'Idle')
+    t += 0.4
+    ep.emote(mario, t, t + 0.8, ':)')
+    t += 0.9
+    verity.face(t, 1)
+    M['six_seven'] = t
+    end = say(t, '6 7!', 'sixseven')
+    ep.count(end - 0.2, by=62)                       # the counter jumps to 67
+    ep.flash(end - 0.2, 0.2, (255, 240, 120), 0.4); ep.shake(end - 0.2, 0.3, 3)
+    mario.face(t + 0.3, -1)
+    ep.emote(mario, end + 0.1, end + 1.0, '?!')
+    ep.emote(toad, end + 0.6, end + 1.8, 'HA HA')
+    toad.hop(end + 0.6, 8); toad.hop(end + 1.0, 8)
+    t = end + 2.0
+    M['scene2_end'] = t
+
+    # ---- SCENE 3: the song -----------------------------------------------------------------------------------------
+    goombas = [ep.enemy(f'g{i}', 'goomba', 470 + i * 26, face=-1, visible=False) for i in range(3)]
+    for i, g in enumerate(goombas):
+        g.show(t); g.walk(t, 392 + i * 20, speed=40)
+    ep.cam_move(t, 0.8, cx=312)
+    t += 1.6
+    ep.emote(mario, t, t + 0.8, '!!!')
+    ep.emote(luigi, t + 0.2, t + 1.0, '!!!')
+    t += 1.0
+    vt = hop_to(verity, t, 330)
+    verity.face(vt, 1)
+    t = vt + 0.2
+    M['song'] = t
+    n = clip_len('melody')
+    ep.music_stop(t)
+    verity.set_anim(t, 'Talk'); verity.set_anim(t + n, 'Happy')
+    ep.voice('Verity', t, 'melody', speaker=verity)
+    ep.emote(verity, t, t + n, '~ LA LA LA ~')
+    for i, g in enumerate(goombas):                  # the Goombas stop... and start dancing
+        for k in range(int((n - 1.5) / 0.5)):
+            g.hop(t + 1.2 + k * 0.5 + i * 0.08, 7)
+    ep.emote(goombas[1], t + 2.5, t + 3.5, ':)')
+    t += n
+    for i, g in enumerate(goombas):                  # ...and wander off happy
+        g.face(t + 0.2, 1); g.walk(t + 0.2 + i * 0.1, 560, speed=60)
+    ep.emote(mario, t + 0.4, t + 1.4, 'COOL!')
+    t += 1.8
+    M['song_end'] = t
+
+    # ---- ending: everyone dances to Verity's theme ----
+    ep.music(t, SONG, vol=0.6)
+    ep.cam_move(t, 0.6, cx=290, z=1.8)
+    verity.set_anim(t, 'Dance')
+    for a in (mario, luigi, toad):
+        for k in range(6):
+            a.hop(t + 0.3 + k * 0.45, 8)
+    t += 3.2
+    M['dance_end'] = t
+    ep.hud(t, False)
+    cards.end_card(ep, t, 8.0)
+    t += 8.0
+    ep.length = t
+    return ep, M
+
+
+def thumbnail(ep, M):
+    tt = M['hello'] + 0.6
+    ep.hud(tt - 0.01, False)
+    ep.cam_set(tt - 0.005, 180, None, 2.6)
+    img = ep.frame(tt, clean=True)
+    W, H = img.size
+    X.paste_center(img, X.title('MARIO MEETS VERITY', 130, X.GOLD), W * 0.5, H * 0.15)
+    img.convert('RGB').save(os.path.join(OUT, 'ep05_thumb.png'))
+
+
+def main(argv):
+    mode = argv[1] if len(argv) > 1 else 'contact'
+    os.makedirs(OUT, exist_ok=True)
+    ep, M = build(False)
+    print(f'main length {ep.length:.1f}s', {k: round(v, 2) for k, v in M.items()})
+    if mode == 'contact':
+        render.contact(ep, [i * 2.0 for i in range(int(ep.length / 2))], os.path.join(OUT, 'ep05_contact_main.png'), cols=6, w=320)
+    elif mode == 'main':
+        render.render(ep, os.path.join(OUT, 'ep05_main.mp4'))
+    elif mode == 'thumb':
+        thumbnail(ep, M)
+    elif mode == 'check':
+        from mvanim import check
+        check.report(ep)
+
+
+if __name__ == '__main__':
+    main(sys.argv)

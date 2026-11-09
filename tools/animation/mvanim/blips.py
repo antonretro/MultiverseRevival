@@ -18,6 +18,7 @@ VOICES = {
     'Goomba': (120, 'square', 0.10, 0.12, 0.04),   # low grumble
     'Bowser': (85, 'saw', 0.12, 0.10, 0.04),       # deep growl
     'Wario':  (150, 'saw', 0.10, 0.20, 0.03),      # gruff, greedy
+    'Verity': (200, 'square', 0.07, 0.25, 0.025),  # a guy's voice, cheerful (real clips win when supplied)
 }
 
 

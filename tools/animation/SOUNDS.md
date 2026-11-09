@@ -14,37 +14,47 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 |---|---|---|---|---|---|---|
 | Bowser | laugh | laugh.mp3 | 2.8s | sm64_bowser_laugh-online-audio-converter.mp3 | HA HA, EZ | - |
 | Goomba | - | (none yet: blips) | | | | |
-| Luigi | huh | huh.mp3 | 4.2s | eh-luigi.mp3 | ?, ?!, !?, ??, ... | Ep 1 |
-| Luigi | laugh | laugh.mp3 | 2.9s | luigi-bingo-ho-ho-ho-ho.mp3 | HA HA, EZ | Ep 1, Ep 2, Short 1 |
+| Luigi | huh | huh.mp3 | 4.2s | eh-luigi.mp3 | ?, ?!, !?, ??, ... | Ep 1, Ep 4, Short 6 |
+| Luigi | laugh | laugh.mp3 | 2.9s | luigi-bingo-ho-ho-ho-ho.mp3 | HA HA, EZ | Ep 1, Ep 2, Ep 4, Short 1 |
 | Luigi | letsgo | letsgo.mp3 | 1.1s | luigi-here-we-go.mp3 | - | Short 1 |
-| Luigi | mamamia | mamamia.mp3 | 1.9s | luigi-mamma-miaaa.mp3 | MAMA MIA | - |
-| Luigi | nooo | nooo.mp3 | 1.0s | luigi-oh-no.mp3 | !!!, UH OH, MARIO?! | Ep 2, Ep 3, Short 1 |
-| Luigi | ouch | ouch.mp3 | 1.6s | luigi-ow-wowowowowowow.mp3 | OW | - |
+| Luigi | mamamia | mamamia.mp3 | 1.9s | luigi-mamma-miaaa.mp3 | MAMA MIA | Short 6 |
+| Luigi | nooo | nooo.mp3 | 1.0s | luigi-oh-no.mp3 | !!!, UH OH, MARIO?! | Ep 2, Ep 3, Ep 4, Ep 5, Short 1 |
+| Luigi | ouch | ouch.mp3 | 1.6s | luigi-ow-wowowowowowow.mp3 | OW | Ep 4, Ep 5 |
 | Luigi | scream | scream.mp3 | 1.2s | luigi-screaming-mario.mp3 | AAAAA! | - |
 | Luigi | scream | scream2.mp3 | 1.9s | luigi-anguish-sound.mp3 | AAAAA! | - |
 | Luigi | wahoo | wahoo.mp3 | 0.4s | luigi-oh-yeah_zeGlIIu.mp3 | !, !!, COOL! | Ep 1, Ep 2, Ep 3, Short 3 |
 | Luigi | yahoo | yahoo.mp3 | 2.2s | luigi-yahoo.mp3 | PHEW | - |
 | Luigi | yahoo | yahoo2.mp3 | 1.8s | luigi-yahoo-mario-party.mp3 | PHEW | - |
-| Mario | hi | hi.mp3 | 1.3s | hello-mario-audiotrimmer.mp3 | HI :), HELLO?? | - |
+| Mario | hi | hi.mp3 | 1.3s | hello-mario-audiotrimmer.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
 | Mario | letsgo | letsgo.mp3 | 0.9s | sm64_mario_lets_go.mp3 | - | - |
 | Mario | mamamia | mamamia.mp3 | 1.5s | mamma-mia_caQRETK.mp3 | MAMA MIA | Ep 2, Short 1 |
-| Mario | nooo | nooo.mp3 | 3.0s | mario-falling-waaa.mp3 | !!!, UH OH, MARIO?! | Ep 3 |
+| Mario | nooo | nooo.mp3 | 3.0s | mario-falling-waaa.mp3 | !!!, UH OH, MARIO?! | Ep 3, Ep 5, Short 7 |
 | Mario | ouch | ouch.mp3 | 0.8s | sm64-mario-pain.mp3 | OW | Ep 2, Short 1 |
 | Mario | ouch | ouch2.mp3 | 0.8s | sm64_mario_oof.mp3 | OW | Short 1 |
 | Mario | scream | scream.mp3 | 2.0s | super-mario-64-falling_OsiUrqJ.mp3 | AAAAA! | - |
-| Mario | wahoo | wahoo.mp3 | 1.0s | sm64_mario_whoa.mp3 | !, !!, COOL! | Ep 1, Ep 2, Ep 3, Short 1, Short 3 |
-| Mario | wahoo | wahoo2.mp3 | 1.4s | mario-64-here-we-go-voice.mp3 | !, !!, COOL! | Ep 1, Ep 3 |
-| Mario | yahoo | yahoo.mp3 | 0.9s | sm64_mario_yahoo-online-audio-converter.mp3 | PHEW | Ep 1 |
+| Mario | wahoo | wahoo.mp3 | 1.0s | sm64_mario_whoa.mp3 | !, !!, COOL! | Ep 1, Ep 3, Ep 4, Ep 5, Short 1, Short 3, Short 6, Short 7, Short 8 |
+| Mario | wahoo | wahoo2.mp3 | 1.4s | mario-64-here-we-go-voice.mp3 | !, !!, COOL! | Ep 1, Ep 3, Short 6, Short 7, Short 8 |
+| Mario | yahoo | yahoo.mp3 | 0.9s | sm64_mario_yahoo-online-audio-converter.mp3 | PHEW | Ep 1, Ep 4, Short 7 |
 | Noob | - | (none yet: blips) | | | | |
-| Toad | hi | hi.mp3 | 1.1s | hello-toad.mp3 | HI :), HELLO?? | - |
-| Toad | hi | hi2.mp3 | 8.4s | my-name-is-toad.mp3 | HI :), HELLO?? | - |
+| Toad | hi | hi.mp3 | 1.1s | hello-toad.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
+| Toad | hi | hi2.mp3 | 8.4s | my-name-is-toad.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
 | Toad | scream | scream.mp3 | 7.8s | toad-scream.mp3 | AAAAA! | Ep 1, Ep 2 |
 | Toad | scream | scream2.mp3 | 2.1s | toad-screaming.mp3 | AAAAA! | - |
 | Toad | wahoo | wahoo.mp3 | 1.4s | toad-oh-yeah.mp3 | !, !!, COOL! | Ep 1, Ep 2 |
 | Toad | yahoo | yahoo.mp3 | 1.9s | toad-yahoooo.mp3 | PHEW | - |
-| Wario | hi | hi.mp3 | 6.5s | it-is-i-wario-land-on-the-pc.mp3 | HI :), HELLO?? | - |
-| Wario | huh | huh.mp3 | 1.8s | wario_oh_my_god_-_mario_party.mp3 | ?, ?!, !?, ??, ... | Ep 1, Ep 2, Short 2 |
-| Wario | laugh | laugh.mp3 | 2.2s | wario-eh-eh-eh-eh.mp3 | HA HA, EZ | - |
+| Verity | biome | biome.mp3 | 1.4s | ? | - | - |
+| Verity | creeper | creeper.mp3 | 1.7s | ? | - | - |
+| Verity | exactly | exactly.mp3 | 1.7s | ? | EXACTLY! | Ep 5 |
+| Verity | four | four.mp3 | 0.7s | ? | - | - |
+| Verity | givesup | givesup.mp3 | 5.5s | ? | - | - |
+| Verity | hi | hi.mp3 | 6.0s | ? | HI :), HELLO??, HELLO, I'M VERITY! | Ep 5 |
+| Verity | hi | hi2.mp3 | 5.6s | ? | HI :), HELLO??, HELLO, I'M VERITY! | - |
+| Verity | melody | melody.mp3 | 8.7s | ? | - | Ep 5 |
+| Verity | sixseven | sixseven.mp3 | 1.4s | ? | 6 7! | Ep 5 |
+| Verity | yes | yes.mp3 | 0.9s | ? | YES! | Ep 5 |
+| Wario | hi | hi.mp3 | 6.5s | it-is-i-wario-land-on-the-pc.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
+| Wario | huh | huh.mp3 | 1.8s | wario_oh_my_god_-_mario_party.mp3 | ?, ?!, !?, ??, ... | Ep 1, Ep 2, Ep 4, Short 2, Short 8 |
+| Wario | laugh | laugh.mp3 | 2.2s | wario-eh-eh-eh-eh.mp3 | HA HA, EZ | Ep 4 |
 | Wario | nooo | nooo.mp3 | 1.8s | bit-crunched-wario-this-stupid-video-game.mp3 | !!!, UH OH, MARIO?! | - |
 | Wario | yahoo | yahoo.mp3 | 2.3s | wario-time.mp3 | PHEW | - |
 
@@ -140,20 +150,15 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 
 | Style / sound | Used in |
 |---|---|
-| CandyArcade / JumpBig.wav | Ep 1 |
-| CandyArcade / Pressed.wav | Ep 1 |
 | MarioArcade / JumpBig.wav | Ep 1 |
 | MarioInKA / JumpBig.wav | Ep 1, Short 2 |
 | MarioInKA / Pressed.wav | Ep 1 |
-| NSMB / Combo4.wav | Ep 1 |
-| NSMB / Pressed.wav | Ep 1 |
-| NSMBU / JumpBig.wav | Ep 1, Ep 2, Short 2 |
-| NSMBU / MagicBlast.wav | Ep 1, Ep 2, Short 2 |
+| NSMBU / JumpBig.wav | Ep 1, Short 2 |
+| NSMBU / MagicBlast.wav | Ep 1, Short 2 |
 | Resources / 1UP.wav | Ep 1, Short 5 |
-| Resources / Cannon.wav | Ep 1 |
-| Resources / CheckPoint.wav | Short 5 |
+| Resources / CheckPoint.wav | Ep 4, Short 5 |
 | Resources / CircleOut.wav | Ep 3 |
-| Resources / ClapLong.wav | Ep 1, Ep 3 |
+| Resources / ClapLong.wav | Ep 1, Ep 3, Ep 4, Short 6 |
 | Resources / Combo1.wav | Ep 1, Ep 2, Short 1 |
 | Resources / Combo2.wav | Ep 1, Ep 2, Short 1 |
 | Resources / Combo3.wav | Ep 1, Ep 2, Short 1 |
@@ -169,48 +174,61 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | Resources / ItemStackStore.wav | Ep 1, Short 5 |
 | Resources / JumpBig.wav | Ep 1, Short 2, Short 5 |
 | Resources / JumpSmall.wav | Ep 1 |
-| Resources / MagicBlast.wav | Ep 1, Ep 2, Short 2, Short 4 |
-| Resources / MenuTak.wav | Ep 3 |
+| Resources / MagicBlast.wav | Ep 1, Ep 2, Ep 4, Short 2, Short 4, Short 8 |
+| Resources / MenuTak.wav | Ep 4 |
 | Resources / NotCorrect.wav | Ep 1, Ep 3, Short 2 |
-| Resources / PowerUp.wav | Ep 1 |
+| Resources / Pause.wav | Ep 4 |
+| Resources / PipeEnter.wav | Short 6, Short 8 |
+| Resources / PowerUp.wav | Ep 4 |
 | Resources / PowerUpMega.wav | Ep 2, Short 1, Short 4 |
 | Resources / PowerUpWeird.wav | Ep 1, Ep 2, Short 4 |
-| Resources / SceneCut.wav | Ep 1, Ep 2, Ep 3 |
+| Resources / Pressed.wav | Ep 1 |
+| Resources / SceneCut.wav | Ep 1, Ep 2, Ep 3, Ep 4, Ep 5 |
 | Resources / YoshiSpit.wav | Ep 2 |
 | Resources / YoshiSwallow.wav | Ep 2 |
 | Resources / YoshiTongue.wav | Ep 2 |
 | SMA4 / JumpBig.wav | Ep 1 |
 | SMA4 / Kicked.wav | Ep 1 |
 | SMA4 / MagicBlast.wav | Ep 1 |
+| SMAS / JumpBig.wav | Ep 1, Ep 2 |
+| SMAS / MagicBlast.wav | Ep 1, Ep 2 |
 | SMB2 / CutScene.wav | Ep 2 |
 | SMB2 / JumpBig.wav | Ep 1, Short 2 |
 | SMB2 / MagicBlast.wav | Ep 1, Ep 2, Short 2 |
-| SMB3 / 1UP.wav | Ep 2 |
-| SMB3 / Coin.wav | Ep 1, Ep 2, Short 1, Short 4 |
-| SMB3 / HitBlock.wav | Ep 2 |
-| SMB3 / ItemPop.wav | Ep 1, Ep 2 |
+| SMB3 / 1UP.wav | Ep 2, Ep 4, Ep 5 |
+| SMB3 / Cannon.wav | Ep 1 |
+| SMB3 / Coin.wav | Ep 1, Ep 2, Ep 5, Short 1, Short 4 |
+| SMB3 / Die.wav | Short 7 |
+| SMB3 / HitBlock.wav | Ep 2, Ep 5 |
+| SMB3 / ItemPop.wav | Ep 1, Ep 2, Ep 5 |
 | SMB3 / ItemStackStore.wav | Ep 2 |
-| SMB3 / JumpBig.wav | Ep 1, Ep 2, Short 1, Short 2 |
-| SMB3 / JumpSmall.wav | Ep 1, Ep 2, Short 4 |
-| SMB3 / MenuTak.wav | Ep 1, Ep 2 |
-| SMB3 / NotCorrect.wav | Ep 2 |
-| SMB3 / Pause.wav | Ep 1 |
+| SMB3 / JumpBig.wav | Ep 1, Ep 2, Ep 4, Short 1, Short 2, Short 6, Short 7 |
+| SMB3 / JumpSmall.wav | Ep 1, Ep 2, Ep 5, Short 4, Short 6, Short 8 |
+| SMB3 / MenuTak.wav | Ep 4 |
+| SMB3 / NotCorrect.wav | Ep 2, Short 8 |
+| SMB3 / Pause.wav | Ep 1, Ep 4 |
 | SMB3 / PowerDown.wav | Ep 1, Ep 2, Short 1, Short 4 |
-| SMB3 / PowerUp.wav | Ep 2, Short 1 |
-| SMB3 / Pressed.wav | Ep 1, Ep 2, Short 1 |
+| SMB3 / PowerUp.wav | Ep 1, Ep 2, Ep 4, Short 1, Short 6 |
+| SMB3 / Pressed.wav | Ep 1, Ep 5, Short 1 |
 | SMBS / JumpBig.wav | Ep 1, Short 2 |
 | SMBS / Pressed.wav | Ep 1 |
+| SMEW / Combo4.wav | Ep 1 |
 | SMEW / Combo5.wav | Ep 1 |
 | SMEW / JumpBig.wav | Ep 1 |
 | SMEW / MagicBlast.wav | Ep 1 |
+| SMEW / Pressed.wav | Ep 1 |
 | SML2 / 1UP.wav | Ep 1 |
+| SML2 / CheckPoint.wav | Ep 4 |
 | SML2 / Die.ogg | Ep 1 |
-| SML2 / JumpBig.wav | Ep 1, Short 2 |
-| SML2 / JumpSmall.wav | Ep 1 |
-| SMW / 1UP.wav | Ep 1, Ep 3 |
+| SML2 / JumpBig.wav | Ep 1, Ep 4, Short 2 |
+| SML2 / JumpSmall.wav | Ep 1, Short 8 |
+| SML2 / Pause.wav | Ep 4 |
+| SML2 / PipeEnter.wav | Short 8 |
+| SML2 / PowerUp.wav | Ep 4 |
+| SMW / 1UP.wav | Ep 1, Ep 3, Ep 4 |
 | SMW / BowserFall.wav | Ep 3 |
 | SMW / BowserFire.wav | Ep 3 |
-| SMW / CheckPoint.wav | Ep 3 |
+| SMW / CheckPoint.wav | Ep 3, Ep 4 |
 | SMW / Coin.wav | Ep 3 |
 | SMW / Combo1.wav | Ep 1 |
 | SMW / Combo3.wav | Ep 3 |
@@ -219,24 +237,32 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | SMW / HitBlock.wav | Ep 3, Short 3 |
 | SMW / HitGround.wav | Ep 3 |
 | SMW / ItemPop.wav | Ep 3, Short 3 |
-| SMW / JumpBig.wav | Ep 1, Ep 2, Ep 3, Short 2 |
-| SMW / JumpSmall.wav | Ep 3, Short 3 |
+| SMW / JumpBig.wav | Ep 1, Ep 2, Ep 3, Ep 4, Short 2 |
+| SMW / JumpSmall.wav | Ep 3, Short 3, Short 8 |
 | SMW / Kicked.wav | Ep 3 |
-| SMW / MagicBlast.wav | Ep 1, Ep 2, Ep 3, Short 2 |
-| SMW / PipeEnter.wav | Ep 3 |
+| SMW / MagicBlast.wav | Ep 1, Ep 2, Ep 3, Ep 4, Short 2, Short 8 |
+| SMW / PipeEnter.wav | Ep 3, Short 8 |
 | SMW / PowerDown.wav | Ep 3, Short 3 |
-| SMW / PowerUp.wav | Ep 3 |
+| SMW / PowerUp.wav | Ep 3, Ep 4 |
 | SMW / PowerUpMega.wav | Ep 3 |
-| SMW / Pressed.wav | Ep 1 |
+| SMW / Pressed.wav | Ep 1, Ep 4 |
 | SMW / ThrowFireball.wav | Ep 3 |
-| WarioLand / 1UP.wav | Ep 1 |
-| WarioLand / Coin.wav | Ep 1 |
-| WarioLand / HitBlock.wav | Ep 1 |
-| WarioLand / ItemPop.wav | Ep 1 |
-| WarioLand / JumpBig.wav | Ep 1 |
-| YoshiIsland / JumpBig.wav | Ep 1, Short 2 |
-| YoshiIsland / MagicBlast.wav | Ep 1, Short 2 |
-| YoshiIsland / Pressed.wav | Ep 1 |
+| WarioLand / 1UP.wav | Ep 1, Ep 4 |
+| WarioLand / Coin.wav | Ep 1, Ep 4 |
+| WarioLand / HitBlock.wav | Ep 1, Ep 4 |
+| WarioLand / ItemPop.wav | Ep 1, Ep 4 |
+| WarioLand / JumpBig.wav | Ep 1, Ep 4 |
+| WarioLand / Pause.wav | Ep 4 |
+| WarioLand / PipeEnter.wav | Short 8 |
+| YoshiIsland / 1UP.wav | Ep 4 |
+| YoshiIsland / CheckPoint.wav | Ep 4 |
+| YoshiIsland / JumpBig.wav | Ep 1, Ep 4, Short 2 |
+| YoshiIsland / JumpSmall.wav | Short 8 |
+| YoshiIsland / MagicBlast.wav | Ep 1, Ep 4, Short 2, Short 8 |
+| YoshiIsland / Pause.wav | Ep 4 |
+| YoshiIsland / PipeEnter.wav | Short 8 |
+| YoshiIsland / PowerUp.wav | Ep 4 |
+| YoshiIsland / Pressed.wav | Ep 1, Ep 4 |
 
 ## Hotel Mario (CD-i) audio
 

@@ -40,6 +40,7 @@ The full checklist (story, Shorts, picture, sound, thumbnails, release) is in `R
 - **Look:** polished, never cheap. Shared branding in `mvanim/cards.py` (game-style stripe logo, blurred end screen).
 
 ## Cast
+- **Verity** - Anthony's round yellow talking ball (Circle of Eggs). Our own pixel art (`art/verity.py`), hops instead of walking, talking face while speaking, a guy's voice: real clips in `art/sfx/voices/Verity/` (hi, yes, exactly, sixseven, melody, givesup, creeper, biome, four) + theme song `art/sfx/verity_song.mp3`.
 | Character | Who they are | Running gags |
 |---|---|---|
 | Mario | The hero, cursed by whatever the episode's rule is | Overreacts; never wins cleanly |
@@ -57,6 +58,7 @@ Our own character art lives in `art/` (the noob is a real 3D model rendered to p
 | 2 | Every Time a GOOMBA Jumps, Mario Gets WEIRDER! | A Goomba's hops transform Mario | The Goomba and Mario swap bodies |
 | 3 | A Roblox NOOB Fell Into Mario's World! | The noob (SNES / SMW style): respawns, Roblox physics, T-pose | A portal pulls Mario into Roblox |
 | 4 | Mario VS Luigi, But Every Round Is a DIFFERENT GAME! | Best-of-5 races, a new game each round, live scoreboard | Wario Land: Wario VS Waluigi - WARIO WINS |
+| 5 | Mario Meets VERITY! | Verity (Anthony's talking ball, real voice clips): power-up bounce, 6 7, the song | Everyone dances to Verity's theme song |
 | - | *Idea:* Mario Fell Into ROBLOX! | Mario in a blocky obby world; now HE is the outsider | ? |
 | 5 | *Idea:* Every Time the Noob Says "OOF"… | Each oof spawns another noob | ? |
 

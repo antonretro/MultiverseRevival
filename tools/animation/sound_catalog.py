@@ -8,11 +8,13 @@ sys.path[:0] = [os.path.join(HERE, 'episodes'), os.path.join(HERE, 'shorts'), HE
 from mvanim import assets as A, core as C, render as R
 
 VOICES = os.path.join(HERE, 'art', 'sfx', 'voices')
-LIBRARY = os.path.join(HERE, 'art', 'source', 'sounds')
+LIBRARY = os.path.join(HERE, 'art', 'source', 'sounds')   # (+ subfolders, e.g. verity/)
 OUT = os.path.join(HERE, 'SOUNDS.md')
 VIDEOS = [('Ep 1', 'ep01_every_jump', False), ('Ep 2', 'ep02_gary_jumps', False), ('Ep 3', 'ep03_noob', False),
+          ('Ep 4', 'ep04_mario_vs_luigi', False), ('Ep 5', 'ep05_verity', False),
           ('Short 1', 's01_coin_bigger', None), ('Short 2', 's02_ten_games', None), ('Short 3', 's03_luigi_powerup', None),
-          ('Short 4', 's04_goomba_eats', None), ('Short 5', 's05_roblox_obby', None)]
+          ('Short 4', 's04_goomba_eats', None), ('Short 5', 's05_roblox_obby', None), ('Short 6', 's06_mario_vs_luigi', None),
+          ('Short 7', 's07_cant_touch_red', None), ('Short 8', 's08_every_pipe', None)]
 
 # What the cryptically named downloads are. Fill in "?" after listening.
 NOTES = {

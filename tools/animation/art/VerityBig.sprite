@@ -1,0 +1,220 @@
+{
+	"Frames": [
+		{
+			"Offset": "15 34",
+			"Rect": "0 0 30 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "31 0 61 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "62 0 92 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "93 0 123 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "124 0 154 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "155 0 185 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "186 0 216 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "217 0 247 34"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "0 35 30 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "31 35 61 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "62 35 92 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "93 35 123 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "124 35 154 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "155 35 185 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "186 35 216 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "217 35 247 69"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "0 70 30 104"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "31 70 61 104"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "62 70 92 104"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "93 70 123 104"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "124 70 154 104"
+		},
+		{
+			"Offset": "15 34",
+			"Rect": "155 70 185 104"
+		}
+	],
+	"NamedAnimations": [
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Back"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "CarryCrouch"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "CarryIdle"
+		},
+		{
+			"Frames": "12",
+			"Name": "CarryJump"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "CarryLookUp"
+		},
+		{
+			"Frames": "8,9,10,11",
+			"Name": "CarryRun"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Climb"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "ClimbIdle"
+		},
+		{
+			"Frames": "14",
+			"Name": "Crouch"
+		},
+		{
+			"Frames": "20,21",
+			"Name": "Dance"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Front"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "GroundPound"
+		},
+		{
+			"Frames": "17,18",
+			"Name": "Happy"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Head"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Idle"
+		},
+		{
+			"Frames": "12",
+			"Name": "Jump"
+		},
+		{
+			"Frames": "13",
+			"Name": "JumpDown"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Kick"
+		},
+		{
+			"Frames": "16",
+			"Name": "LookUp"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Ride"
+		},
+		{
+			"Frames": "8,9,10,11",
+			"Name": "Run"
+		},
+		{
+			"Frames": "8,9,10,11",
+			"Name": "RunMax"
+		},
+		{
+			"Frames": "19",
+			"Name": "Shock"
+		},
+		{
+			"Frames": "15",
+			"Name": "Skid"
+		},
+		{
+			"Frames": "12",
+			"Name": "SpinJump"
+		},
+		{
+			"Frames": "8,9,10,11",
+			"Name": "Swim"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "SwimIdle"
+		},
+		{
+			"Frames": "4,5,6,7",
+			"Name": "Talk"
+		},
+		{
+			"Frames": "8,9,10,11",
+			"Name": "Walk"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "WallSlide"
+		},
+		{
+			"Frames": "0,1,2,3",
+			"Name": "Wave"
+		}
+	],
+	"SubPositions": "",
+	"Version": "Neoarc's Sprite v2.0"
+}

@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, 'episodes'), os.path.join(HERE, 'shorts'), HERE]
 import mvanim.check as C
 
-VIDEOS = [('ep01_every_jump', False), ('ep02_gary_jumps', False), ('ep03_noob', False), ('ep04_mario_vs_luigi', False),
+VIDEOS = [('ep01_every_jump', False), ('ep02_gary_jumps', False), ('ep03_noob', False), ('ep04_mario_vs_luigi', False), ('ep05_verity', False),
           ('s01_coin_bigger', None), ('s02_ten_games', None), ('s03_luigi_powerup', None),
           ('s04_goomba_eats', None), ('s05_roblox_obby', None), ('s06_mario_vs_luigi', None),
           ('s07_cant_touch_red', None), ('s08_every_pipe', None)]

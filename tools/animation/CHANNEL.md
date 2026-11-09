@@ -39,6 +39,7 @@ After a month, check Analytics > Audience > "When your viewers are on YouTube" a
 | Tue Dec 2 | 3 pm | Short 7 - Mario Can't Touch RED |
 | Thu Dec 4 | 3 pm | Short 8 - Every Pipe Is a Different Game |
 | Sat Dec 6 | 10 am | Ep 4 - Mario VS Luigi, But Every Round Is a DIFFERENT GAME! |
+| Sat Dec 13 | 10 am | Ep 5 - Mario Meets VERITY! |
 
 **Other platforms:** every Short also goes to TikTok and Instagram Reels (same handle, upload the original file -
 never a YouTube download with a watermark). Episodes stay on YouTube; a 30-60 s clip can point to them.

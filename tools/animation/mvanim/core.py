@@ -33,6 +33,7 @@ BUBBLE_VOICE = {
     '!': 'wahoo', '!!': 'wahoo', '!!!': 'nooo',
     'HA HA': 'laugh', 'MAMA MIA': 'mamamia', 'AAAAA!': 'scream', 'OW': 'ouch', 'PHEW': 'yahoo', 'EZ': 'laugh',
     'OOF': 'oof', 'HI :)': 'hi', 'HELLO??': 'hi', 'UH OH': 'nooo', 'MARIO?!': 'nooo', 'COOL!': 'wahoo',
+    "HELLO, I'M VERITY!": 'hi', 'YES!': 'yes', 'EXACTLY!': 'exactly', '6 7!': 'sixseven',
 }
 
 # Styles whose Enemy sheet uses another frame layout: borrow a look-alike style's enemies.
@@ -808,6 +809,9 @@ class Episode:
         return t
 
     def music(self, t, name, theme=None, vol=0.55, offset=0.0):
+        if name and os.path.exists(name):              # a music file of our own (e.g. Verity's theme song)
+            self.music_keys.append((t, name, vol, offset)); self.music_keys.sort(key=lambda k: k[0])
+            return t
         p = A.bgm(name, theme) if name else None
         if name and not p:
             p = A.bgm(name) or A.bgm('Overworld', theme) or A.bgm('Overworld')
