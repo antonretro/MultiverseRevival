@@ -56,7 +56,8 @@ Our own character art lives in `art/` (the noob is a real 3D model rendered to p
 | 1 | Every Time Mario JUMPS, the GAME Changes! | Mario's jumps switch game styles | A Goomba eats the mushroom |
 | 2 | Every Time a GOOMBA Jumps, Mario Gets WEIRDER! | A Goomba's hops transform Mario | The Goomba and Mario swap bodies |
 | 3 | A Roblox NOOB Fell Into Mario's World! | The noob (SNES / SMW style): respawns, Roblox physics, T-pose | A portal pulls Mario into Roblox |
-| 4 | *Idea:* Mario Fell Into ROBLOX! | Mario in a blocky obby world; now HE is the outsider | ? |
+| 4 | Mario VS Luigi, But Every Round Is a DIFFERENT GAME! | Best-of-5 races, a new game each round, live scoreboard | Wario Land: Wario VS Waluigi - WARIO WINS |
+| - | *Idea:* Mario Fell Into ROBLOX! | Mario in a blocky obby world; now HE is the outsider | ? |
 | 5 | *Idea:* Every Time the Noob Says "OOF"… | Each oof spawns another noob | ? |
 
 Anthony's ideas (queued):
