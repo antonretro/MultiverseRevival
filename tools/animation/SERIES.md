@@ -69,5 +69,8 @@ Anthony's ideas (queued):
 - **The Mario Apparition / Wario Apparition** (Mario 64 creepypasta, feature episode): eyeless, darkened-palette Mario
   from our sprites; creepy-funny, close to the Blubby tone.
 
+- **Roblox world as a real Mario Multiverse style** (Anthony likes it): `art/themes/Roblox` follows the game's tile
+  template, so it could ship as a custom style in Multiverse Revival (`data/ours`).
+
 Next-episode ideas to pick from: Sonic-style speed gimmick, "Mario can't touch the color RED", a Minecraft-style block world,
 "Bowser joins the team", a tournament between styles (SMB1 Mario vs NSMBU Mario).

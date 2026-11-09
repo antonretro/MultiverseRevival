@@ -15,7 +15,7 @@ STYLE_NAMES = {
     'NSMBU': 'NEW SUPER MARIO BROS. U', 'NSMBR': 'NSMB REMASTERED', 'SML2': 'SUPER MARIO LAND 2', 'YoshiIsland': "YOSHI'S ISLAND",
     'WarioLand': 'WARIO LAND', 'WL2': 'WARIO LAND 2', 'MarioInKA': "KIRBY'S ADVENTURE", 'City': 'SUPER MARIO CITY',
     'CandyArcade': 'CANDY ARCADE', 'MarioArcade': 'MARIO BROS. ARCADE', 'SMA4': 'SUPER MARIO ADVANCE 4', 'SMAS': 'SUPER MARIO ALL-STARS',
-    'SMBS': 'SUPER MARIO BROS. SPECIAL', 'SMEW': 'SUPER MARIO EXTRA WORLD', 'SMO': 'SUPER MARIO ODYSSEY 8-BIT',
+    'SMBS': 'SUPER MARIO BROS. SPECIAL', 'Roblox': 'ROBLOX', 'SMEW': 'SUPER MARIO EXTRA WORLD', 'SMO': 'SUPER MARIO ODYSSEY 8-BIT',
 }
 
 # Enemy / item / effect frame sets on the shared sheets: name -> (frames, ticks per frame)
@@ -362,6 +362,8 @@ class Episode:
         self.missing_voices = set()   # voice clips the script asks for that aren't in art/sfx/voices yet
         self._voice_count = {}
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
+        self.blips = True        # speech bubbles babble in each character's synthesized voice (mvanim.blips)
+        self.blip_vol = 0.45
         self.caption_boxes = []  # (t0, t1, box(ep), text), for mvanim.check
         self.hud_style = True    # show the current game's name pill
         self.cam_set(0, view[0] / 2, self.base_cy)
@@ -548,12 +550,16 @@ class Episode:
     def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK, hires=False):
         """Reaction bubble above an actor. Default: drawn as game-resolution pixel art in the game's own font, so it
         zooms and scales with the scene. hires=True = the old smooth overlay."""
-        clip = BUBBLE_VOICE.get(text.strip().upper())
-        if clip and actor.kind in ('char', 'enemy'):   # bubbles speak (if Anthony supplied the clip)
-            who = actor.who if actor.kind == 'char' else actor.name.capitalize()
-            if actor.kind == 'enemy':
-                who = 'Bowser' if actor.species and actor.species.startswith('bowser') else 'Goomba'
-            self.voice(who, t0, clip)
+        if actor.kind in ('char', 'enemy'):           # bubbles speak
+            who = actor.who if actor.kind == 'char' else 'Goomba'
+            if actor.kind == 'enemy' and actor.species and actor.species.startswith('bowser'):
+                who = 'Bowser'
+            clip = BUBBLE_VOICE.get(text.strip().upper())
+            if clip and A.voices(who, clip):          # Anthony's real voice clip wins
+                self.voice(who, t0, clip)
+            elif self.blips:                           # otherwise the character babbles it (synthesized)
+                from . import blips as B
+                self.sounds.append((t0, B.blip(who, text), self.blip_vol))
         if not hires:
             img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)

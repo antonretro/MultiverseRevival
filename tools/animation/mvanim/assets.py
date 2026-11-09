@@ -25,6 +25,10 @@ ART = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', 'art'))  # 
 
 
 def _find(theme, fname):
+    if theme:                # our own game styles (e.g. 'Roblox'): art/themes/<Theme>/<file>
+        p = os.path.join(ART, 'themes', theme, fname)
+        if os.path.exists(p):
+            return p
     p = os.path.join(ART, fname)
     if os.path.exists(p):  # our own art looks the same in every style: he's not from this universe
         return p
