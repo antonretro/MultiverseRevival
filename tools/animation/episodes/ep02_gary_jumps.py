@@ -1,6 +1,6 @@
-"""Multiverse Mayhem, episode 2: "Every Time GARY Jumps, Mario Gets WEIRDER!"
+"""Multiverse Mayhem, episode 2: "Every Time a GOOMBA Jumps, Mario Gets WEIRDER!"
 
-Picks up from episode 1's cliffhanger: Gary the Goomba ate the Multiverse Mushroom. Every Gary hop does something weirder
+Standalone: a Goomba eats a weird mushroom on screen. Every Gary hop does something weirder
 to Mario: Weird Mushroom -> tiny -> giant -> a coin (Luigi pockets him) -> four Marios -> four Goombas ("IT'S-A ME") ->
 upside down -> HD-only -> Wario -> Kirby (who swallows Gary) -> the final hop swaps them: Gary IS Mario now.
 
@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from mvanim import core, world, render, cards, text as X
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'out')
-TITLE = 'Every Time GARY Jumps, Mario Gets WEIRDER!'
+TITLE = 'Every Time a GOOMBA Jumps, Mario Gets WEIRDER!'
 G = 192
 BASE = 'SMB3'
 Z = 1.8   # this episode is character comedy: the camera sits closer than episode 1
@@ -20,7 +20,7 @@ Z = 1.8   # this episode is character comedy: the camera sits closer than episod
 def make_level():
     lv = world.Level(160)
     lv.ground(0, 159)
-    lv.put(20, 8, 'brick').put(21, 8, 'question').put(22, 8, 'brick')
+    lv.put(26, 8, 'brick').put(27, 8, 'question').put(28, 8, 'brick')   # clear of giant Mario's head
     lv.put(48, 8, 'brick').put(49, 8, 'brick')
     lv.put(80, 7, 'question').put(81, 7, 'brick').put(82, 7, 'question')
     lv.put(112, 8, 'brick').put(113, 8, 'brick').put(114, 8, 'brick')
@@ -30,7 +30,7 @@ def make_level():
 def build(portrait=False):
     view, out = ((150, 266), (1080, 1920)) if portrait else ((384, 216), (1920, 1080))
     ep = core.Episode(TITLE, view=view, out=out, level=make_level())
-    ep.hud_label = 'GARY JUMPS'
+    ep.hud_label = 'GOOMBA JUMPS'
     ep.hud_style = False
     M = {}
     cy = ep.base_cy
@@ -67,7 +67,7 @@ def build(portrait=False):
     ep.music(0, 'Overworld', theme=BASE, vol=0.5)
     ep.cam_set(0, 260, None, Z)
     ep.hud(0)
-    ep.caption(0.0, 1.8, 'EVERY TIME GARY JUMPS...', 'top')
+    ep.caption(0.0, 1.8, 'EVERY TIME A GOOMBA JUMPS...', 'top')
     t = 0.3
     w = hop(t); mario.set_form(w, 'Weird'); ep.sfx(w, 'PowerUpWeird', vol=0.5)
     t += 0.55
@@ -95,11 +95,18 @@ def build(portrait=False):
     # ================= SET-UP =================
     ep.music(t, 'Overworld', theme=BASE, vol=0.5)
     gary.at(t, 420, G, 'goomba', -1)
-    ep.caption(t, t + 2.0, 'PREVIOUSLY: GARY ATE THE MUSHROOM', 'top', color=X.YELLOW)
-    t = gary.walk(t + 0.2, 300, speed=45)
+    shroom = ep.item('shroom', 'mystery', 330, G, visible=False)
+    shroom.show(t)
+    ep.caption(t + 0.3, t + 2.2, 'A GOOMBA FOUND A WEIRD MUSHROOM', 'top', color=X.YELLOW)
+    t = gary.walk(t + 0.2, 334, speed=45)
+    shroom.hide(t); ep.sfx(t, 'PowerUpWeird')
+    gary.grow(t, 0.3, 1.0, 1.4, 'out'); gary.grow(t + 0.3, 0.3, 1.4, 1.0, 'inout')
+    ep.flash(t + 0.1, 0.2, (200, 120, 255), 0.3)
+    for k in range(3):
+        sparkle(t + 0.2 + k * 0.3, gary, 1)
+    t += 0.8
+    t = gary.walk(t, 300, speed=45)
     gary.set_anim(t, ([0], 99))
-    for k in range(4):
-        sparkle(t - 2.0 + k * 0.6, gary, 1)
     ep.emote(mario, t, t + 0.9, '!')
     ep.emote(luigi, t + 0.1, t + 0.9, '!')
     luigi.face(t, 1); toad.face(t, 1)
@@ -129,6 +136,7 @@ def build(portrait=False):
     ep.emote(mario, t + 0.1, t + 1.2, '...')
     ep.caption(t + 0.2, t + 2.2, 'TINY MARIO (WEIGHS 2 GRAMS)', 'top', color=X.YELLOW)
     ride0 = t
+    ep.allow_overlap(t - 0.2, t + 3.0)            # tiny Mario riding the Goomba
     t = gary.walk(t + 0.6, 360, speed=40)
     gary.set_anim(t, ([0], 99))
     mario.ride(ride0, t + 0.6, gary, dx=0, dy=-14)
@@ -142,6 +150,7 @@ def build(portrait=False):
     M['giant'] = t
     w = hop(t)
     mario.grow(w, 0.45, 0.35, 3.0, 'back'); ep.sfx(w, 'PowerUpMega'); ep.shake(w, 0.5, 5)
+    ep.allow_overlap(w - 0.4, w + 2.6)            # giant Mario looming over the Goomba
     ep.music(w, 'Giant', vol=0.5)
     ep.cam_move(w, 0.4, cx=350, z=1.0)
     t = w + 0.9
@@ -212,7 +221,9 @@ def build(portrait=False):
 
     # 5. Four Marios
     M['clones'] = t
-    clones = [ep.char(f'clone{i}', 'Mario', 310 + dx, visible=False) for i, dx in enumerate((-36, 30, 56))]
+    luigi.walk(t - 1.0, 236, speed=90); toad.walk(t - 1.0, 212, speed=90); gary.walk(t - 1.0, 404, speed=90)
+    mx0, _ = mario.xy(t)
+    clones = [ep.char(f'clone{i}', 'Mario', mx0 + dx, visible=False) for i, dx in enumerate((-52, -26, 24))]
     w = hop(t)
     for i, c in enumerate(clones):
         c.show(w + 0.08 * i); c.at(w, None, G, 'Idle', 1)
@@ -232,6 +243,7 @@ def build(portrait=False):
         c.become(w, 'enemy', species='goomba')
         c.at(w + 0.27, None, G)
     ep.sfx(w, 'Pressed')
+    ep.allow_overlap(w - 0.3, w + 5.5)            # the Goomba crowd is the joke
     t = w + 0.8
     ep.caption(t - 0.3, t + 1.8, 'NOW THEY ARE ALL GOOMBAS', 'top', color=X.YELLOW)
     ep.emote(gary, t + 0.4, t + 1.8, 'BROTHERS?!')
@@ -245,12 +257,13 @@ def build(portrait=False):
     t = w + 1.8
     mario.become(t)
     puff(t, mario); ep.sfx(t, 'PowerUp')
+    mario.walk(t + 0.3, 290, speed=60)            # make room for Luigi's plan
     t += 0.8
     M['clones_end'] = t
 
     # 5b. Luigi's plan: hold Gary up so he can't jump. He wiggles anyway.
     M['hold'] = t
-    ep.caption(t, t + 2.0, "LUIGI'S PLAN: DON'T LET GARY JUMP", 'top', color=X.GREEN)
+    ep.caption(t, t + 2.0, "LUIGI'S PLAN: DON'T LET IT JUMP", 'top', color=X.GREEN)
     gx, _ = gary.xy(t)
     t = luigi.walk(t + 0.3, gx - 4, speed=70, end_anim='CarryIdle')
     ep.sfx(t, 'ItemStackStore')
@@ -270,7 +283,10 @@ def build(portrait=False):
     ep.emote(toad, t + 0.6, t + 2.0, 'TWO LUIGIS??')
     t += 2.2
     gary.ride(hold0, t, luigi, dx=0, dy=-30)
+    ep.allow_overlap(hold0 - 0.5, t + 0.3)        # Luigi holding the Goomba up
     gary.move(t, 0.25, y=G, kind='in')
+    gary.walk(t + 0.4, 372, speed=50)             # and it wanders off a bit
+    luigi.walk(t + 0.5, 250, speed=50)
     luigi.set_anim(t, 'Idle')
     ep.sfx(t + 0.25, 'HitGround', vol=0.5)
     t += 0.6
@@ -284,7 +300,7 @@ def build(portrait=False):
     ep.glitch(w, 0.4)
     t = w + 0.5
     ep.caption(t, t + 2.0, 'MARIO.EXE HAS STOPPED WORKING', 'top', color=X.RED)
-    t = mario.walk(t + 0.3, 280, speed=30)
+    t = mario.walk(t + 0.3, 310, speed=30)
     t += 0.6
     mario.flip_upside(t, False)
 
@@ -304,7 +320,9 @@ def build(portrait=False):
     mario.lock_theme(w, 'WarioLand')
     ep.music(w, 'Overworld', theme='WarioLand', vol=0.55)
     t = w + 0.4
-    ep.zoom_on(t, 0, mario, z=2.2, hold=1.4)
+    mx_, _ = mario.xy(t); tx_, _ = toad.xy(t)
+    ep.cam_move(t, 0.12, cx=(mx_ + tx_) / 2, z=1.9, kind='out')     # Mario AND screaming Toad in shot
+    ep.cam_move(t + 1.5, 0.25, cx=320, z=Z)
     ep.caption(t + 0.2, t + 1.8, 'OH NO. NOT HIM.', 'top', color=X.RED)
     ep.emote(toad, t + 0.5, t + 1.8, 'AAAAA!')
     toad.hop(t + 0.5, h=12)
@@ -326,7 +344,7 @@ def build(portrait=False):
     gary.hide(t + 0.35)
     mario.grow(t + 0.35, 0.25, 1.0, 1.5, 'back')
     t += 0.8
-    ep.caption(t, t + 1.8, 'KIRBY MARIO ATE GARY', 'top', color=X.GREEN)
+    ep.caption(t, t + 1.8, 'KIRBY MARIO ATE THE GOOMBA', 'top', color=X.GREEN)
     ep.emote(luigi, t + 0.2, t + 1.4, '!!!')
     t += 2.0
     gary.show(t); gary.at(t, mario.xy(t)[0] + 10, G - 10)
@@ -354,7 +372,7 @@ def build(portrait=False):
     mario.become(w, 'enemy', species='goomba'); mario.lock_theme(w, 'world')
     gary.become(w, 'char', who='Mario')
     t += 1.0
-    ep.caption(t, t + 2.2, 'WAIT... GARY IS MARIO NOW', 'top', color=X.YELLOW)
+    ep.caption(t, t + 2.2, 'WAIT... THE GOOMBA IS MARIO NOW', 'top', color=X.YELLOW)
     ep.emote(gary, t + 0.3, t + 1.4, '!!!')
     ep.emote(mario, t + 1.0, t + 2.4, 'MAMA MIA')
     t += 2.4
@@ -407,7 +425,7 @@ def short_segments(M):
 
 def short_banner(img, tc, ts):
     W, H = img.size
-    X.paste_center(img, X.label('EVERY TIME GARY JUMPS\nMARIO GETS WEIRDER', int(W * 0.075), X.WHITE, 'impact', stroke=int(W * 0.007)),
+    X.paste_center(img, X.label('EVERY TIME A GOOMBA JUMPS\nMARIO GETS WEIRDER', int(W * 0.075), X.WHITE, 'impact', stroke=int(W * 0.007)),
                    W / 2, H * 0.09)
 
 
@@ -419,7 +437,7 @@ def thumbnail(ep, M):
     swap = ep.frame(M['swap'] + 3.0)
     img.paste(swap.crop((W // 4, 0, W // 4 + W // 2, H)), (W // 2, 0))
     ImageDraw.Draw(img).line([(W // 2, 0), (W // 2, H)], fill=(255, 255, 255, 255), width=10)
-    X.paste_center(img, X.label('GARY JUMPS =\nMARIO GETS WEIRD', 130, X.YELLOW, 'impact', stroke=12), W / 2, H * 0.2)
+    X.paste_center(img, X.label('GOOMBA JUMPS =\nMARIO GETS WEIRD', 130, X.YELLOW, 'impact', stroke=12), W / 2, H * 0.2)
     X.paste_center(img, X.label('???', 200, X.RED, 'impact', stroke=14), W * 0.86, H * 0.62)
     img.convert('RGB').save(os.path.join(OUT, 'ep02_thumb.png'))
 

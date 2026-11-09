@@ -312,19 +312,22 @@ def build():
     return frames, names
 
 
-def save(frames, names):
+def save(frames, names, form='Big', extras=True):
     cols = 10
     rows = -(-len(frames) // cols)
+    feet = frames[names['Idle'][0]].getbbox()[3]     # anchor = his lowest visible row, so he stands ON the ground
     sheet = Image.new('RGBA', (cols * (FW + 1), rows * (FH + 1)), (0, 0, 0, 0))
     fr = []
     for i, f in enumerate(frames):
         x, y = (i % cols) * (FW + 1), (i // cols) * (FH + 1)
         sheet.alpha_composite(f, (x, y))
-        fr.append({'Offset': f'{OX} {OY}', 'Rect': f'{x} {y} {x + FW} {y + FH}'})
+        fr.append({'Offset': f'{OX} {feet}', 'Rect': f'{x} {y} {x + FW} {y + FH}'})
     na = [{'Frames': ','.join(map(str, v)), 'Name': k} for k, v in sorted(names.items())]
     meta = {'Frames': fr, 'NamedAnimations': na, 'SubPositions': '', 'Version': "Neoarc's Sprite v2.0"}
-    sheet.save(os.path.join(HERE, 'NoobBig.png'))
-    json.dump(meta, open(os.path.join(HERE, 'NoobBig.sprite'), 'w', newline='\n'), indent='\t')
+    sheet.save(os.path.join(HERE, f'Noob{form}.png'))
+    json.dump(meta, open(os.path.join(HERE, f'Noob{form}.sprite'), 'w', newline='\n'), indent='\t')
+    if not extras:
+        return sheet
     os.makedirs(COSTUME_DIR, exist_ok=True)
     for ext in ('png', 'sprite'):
         shutil.copy(os.path.join(HERE, f'NoobBig.{ext}'), os.path.join(COSTUME_DIR, f'Costume{COSTUME_ID:03d}.{ext}'))
@@ -342,7 +345,35 @@ def save(frames, names):
     return sheet
 
 
+# Power-up forms: same model, other colours / size (like Mario's forms). Used as ep.char(..., 'Noob', form=...).
+BASE_PALETTE = dict(PALETTE)
+FORMS = {
+    'Big': ({}, 7),
+    'Small': ({}, 5),                                                        # after taking a hit
+    'Fire': ({'shirt': ((236, 236, 240), (186, 186, 200), (255, 255, 255)),
+              'pants': ((222, 44, 40), (160, 24, 22), (252, 96, 90))}, 7),   # Fire Mario colours
+    'Star1': ({'shirt': ((226, 40, 40), (160, 24, 22), (252, 96, 90)),
+               'pants': ((250, 210, 50), (214, 160, 24), (250, 226, 120))}, 7),
+    'Star2': ({'skin': ((255, 255, 255), (200, 200, 210), (255, 255, 255)),
+               'shirt': ((40, 170, 60), (24, 120, 40), (90, 210, 110))}, 7),
+    'Star3': ({'shirt': ((40, 40, 50), (20, 20, 30), (80, 80, 90)),
+               'pants': ((250, 140, 30), (200, 100, 20), (255, 180, 80))}, 7),
+}
+
+
+def build_form(form):
+    global U, LEG, PALETTE
+    over, unit = FORMS[form]
+    PALETTE = dict(BASE_PALETTE, **over)
+    U, LEG = unit, 2 * unit
+    try:
+        return build()
+    finally:
+        PALETTE, U, LEG = dict(BASE_PALETTE), 7, 14
+
+
 if __name__ == '__main__':
-    f, n = build()
-    sh = save(f, n)
-    print(f'{len(f)} frames, {len(n)} animations, sheet {sh.size}')
+    for form in FORMS:
+        f, n = build_form(form)
+        sh = save(f, n, form, extras=(form == 'Big'))
+        print(f'Noob{form}: {len(f)} frames, {len(n)} animations, sheet {sh.size}')

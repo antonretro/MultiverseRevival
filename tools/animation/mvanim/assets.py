@@ -146,6 +146,10 @@ def has(theme, fname):
 
 
 def sound(name, theme=None):
+    for ext in ('.wav', '.ogg', '.mp3'):  # our own sounds first (art/sfx/<Name>.wav|ogg|mp3)
+        p = os.path.join(ART, 'sfx', name + ext)
+        if os.path.exists(p):
+            return p
     if theme:
         p = os.path.join(THEMES, theme, 'Sound', name + '.wav')
         if os.path.exists(p):

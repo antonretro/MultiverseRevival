@@ -9,7 +9,7 @@ scares Bowser off with a T-pose. Then a portal opens... and pulls MARIO into Rob
 import math, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from PIL import Image, ImageDraw
-from mvanim import core, world, render, cards, text as X
+from mvanim import core, world, render, cards, text as X, assets as A
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'out')
 TITLE = "A Roblox NOOB Fell Into Mario's World!"
@@ -21,7 +21,7 @@ Z = 1.6
 def make_level():
     lv = world.Level(140)
     lv.ground(0, 139)
-    lv.put(13, 8, 'brick').put(14, 8, 'question').put(15, 8, 'brick')
+    lv.put(4, 8, 'brick').put(5, 8, 'question').put(6, 8, 'brick')   # away from where people talk
     for x in range(30, 34):
         lv.put(x, 5, 'brick')          # the high ledge only Roblox physics can reach
     lv.put(60, 8, 'question').put(61, 8, 'question')
@@ -52,10 +52,11 @@ def build(portrait=False):
     bowser = ep.enemy('bowser', 'bowser', 700, face=-1, visible=False, z=8)
     portal = core.Actor(ep, 'portal', 'image', x=260, y=G, image=portal_image(), visible=False, z=6)
 
-    def oof(t, respawn_x=200):
+    def oof(t, respawn_x=250):
         """Noob touches something: OOF, lies flat, fades, respawns at the spawn point."""
+        ep.allow_overlap(t - 0.6, t + 0.8)       # bumping the Goomba is the joke
         noob.set_anim(t, 'Oof')
-        ep.sfx(t, 'PowerDown'); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
+        ep.sfx(t, 'Oof' if A.sound('Oof') else 'PowerDown'); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
         ep.count(t)
         ep.caption(t + 0.1, t + 1.2, 'OOF', 'upper', color=X.RED)
         noob.fade(t + 0.8, 0.4, 1.0, 0.0)
@@ -84,7 +85,7 @@ def build(portrait=False):
     ep.music_stop(t)
     ep.caption(t + 0.1, t + 2.4, "A ROBLOX NOOB FELL INTO MARIO'S WORLD", 'top', color=X.YELLOW)
     ep.zoom_on(t + 0.2, 0, noob, z=2.6, dy=-6)
-    ep.emote(mario, t + 0.6, t + 1.8, '!!!'); ep.emote(luigi, t + 0.7, t + 1.8, '!!!')
+    ep.emote(mario, t + 0.6, t + 1.8, '!!!')
     t += 2.4
     M['hook_end'] = t
     cards.logo_sting(ep, t, 2.6)
@@ -95,7 +96,6 @@ def build(portrait=False):
 
     # ================= SCENE 1: meet the noob =================
     ep.music(t, 'Overworld', theme=BASE, vol=0.5)
-    ep.caption(t, t + 2.2, '(GARY AND MARIO SWAPPED BACK. LONG STORY.)', 'top')
     t += 0.6
     t = luigi.walk(t, 205, speed=50)
     ep.emote(luigi, t, t + 1.0, 'HELLO??')
@@ -148,47 +148,96 @@ def build(portrait=False):
     ledge_x = 31.5 * 16
     ep.cam_move(t, 1.2, cx=ledge_x - 60, z=1.0)   # wide enough to see the high ledge
     noob.walk(t, ledge_x - 60, speed=70)
-    mario.walk(t + 0.2, ledge_x - 90, speed=70)
-    luigi.walk(t + 0.3, ledge_x - 120, speed=70); toad.walk(t + 0.4, ledge_x - 140, speed=70)
+    mario.walk(t + 0.2, ledge_x - 120, speed=70)
+    luigi.walk(t + 0.3, ledge_x - 145, speed=70); toad.walk(t + 0.4, ledge_x - 170, speed=70)
     t += 2.6
     ep.emote(noob, t, t + 0.9, ':)')
     t += 0.9
     noob.jump(t, x=ledge_x, y=5 * 16, h=70, dur=1.5, sfx='JumpBig')   # floaty
-    ep.caption(t + 0.3, t + 2.0, 'ROBLOX PHYSICS', 'top', color=X.YELLOW)
+    ep.caption(t + 0.3, t + 2.0, 'ROBLOX PHYSICS', 'bottom', color=X.YELLOW)
     t += 1.6
     ep.emote(noob, t, t + 1.0, 'ez')
     ep.emote(mario, t + 0.3, t + 1.1, '!')
     t += 1.2
-    mario.jump(t, x=ledge_x - 40, h=40, dur=0.55)                    # Mario can't
+    mario.jump(t, x=ledge_x - 70, h=40, dur=0.55)                    # Mario can't
     ep.sfx(t + 0.35, 'NotCorrect')
     t += 0.7
     ep.emote(mario, t, t + 1.1, '...')
+    mario.walk(t + 0.6, ledge_x - 118, speed=60)  # back off: Mega Noob needs the room
     t += 1.3
-    noob.jump(t, x=ledge_x - 70, y=G, h=20, dur=1.0, sfx=None)
-    t += 1.2
+    t = noob.walk(t, 30 * 16 - 1, speed=50)                         # to the ledge's left edge
+    noob.jump(t, x=30 * 16 - 25, y=G, h=50, dur=0.9, sfx='JumpSmall')   # lands clear of the ledge and the others
+    t += 1.1
+    noob.face(t, 1)
     ep.cam_move(t, 0.5, z=Z)
     M['physics_end'] = t
 
-    # ================= SCENE 4: Mario items don't work on him =================
+    # ================= SCENE 4: power-ups (they work on him... his way) =================
     M['items'] = t
     nx, _ = noob.xy(t)
-    for k, (sp, label) in enumerate((('mushroom', 'ERROR: ITEM NOT SUPPORTED'), ('flower', 'ERROR: STILL NOT SUPPORTED'),
-                                      ('star', 'ERROR 404: STAR NOT FOUND'))):
-        it = ep.item(f'gift{k}', sp, nx - 30, G - 30, visible=False)
+    toad.face(t, 1)
+
+    def give(t, species, label):
+        it = ep.item(f'gift_{species}', species, nx - 30, G - 30, visible=False)
         it.show(t); it.at(t, *toad.xy(t))
         ep.emote(toad, t, t + 0.8, 'TRY THIS!')
         tt = it.move(t + 0.3, 0.5, x=nx, y=G - 10, arc=24)
         it.hide(tt)
-        ep.sfx(tt, 'NotCorrect')
-        noob.set_anim(tt, 'Shock')
-        ep.caption(tt, tt + 1.5, label, 'top', color=X.RED)
-        noob.set_anim(tt + 1.0, 'Idle')
-        t = tt + 1.6
+        return tt
+
+    # mushroom -> MEGA NOOB
+    tt = give(t, 'mushroom', 'MEGA NOOB')
+    ep.sfx(tt, 'PowerUpMega'); ep.shake(tt, 0.4, 4)
+    noob.grow(tt, 0.5, 1.0, 1.8, 'back')
+    noob.set_anim(tt + 0.5, 'Shock')
+    ep.caption(tt + 0.2, tt + 1.8, 'MEGA NOOB', 'top', color=X.YELLOW)
+    ep.emote(mario, tt + 0.5, tt + 1.5, '!!')
+    noob.set_anim(tt + 1.6, 'Idle')
+    noob.grow(tt + 1.8, 0.3, 1.8, 1.0, 'inout'); ep.sfx(tt + 1.8, 'PowerDown', vol=0.6)
+    t = tt + 2.3
+    # fire flower -> FIRE NOOB, fireball
+    tt = give(t, 'flower', 'FIRE NOOB')
+    ep.sfx(tt, 'PowerUp')
+    for k in range(6):
+        noob.set_form(tt + k * 0.07, 'Fire' if k % 2 == 0 else 'Big')
+    noob.set_form(tt + 0.42, 'Fire')
+    ep.caption(tt + 0.2, tt + 1.8, 'FIRE NOOB', 'top', color=X.RED)
+    noob.set_anim(tt + 0.7, 'Kick')
+    fb = ep.enemy('fireball', 'piranha', nx + 12, y=G - 18, visible=False, z=12)
+    fb.set_anim(tt + 0.7, ([77, 78], 4))
+    fb.show(tt + 0.7); fb.grow(tt + 0.7, 0.01, 0.6, 0.6)
+    ep.sfx(tt + 0.7, 'ThrowFireball')
+    for k in range(4):                                      # bouncing along the ground
+        fb.move(tt + 0.7 + k * 0.25, 0.25, x=nx + 12 + 40 * (k + 1), y=G - 6, arc=12)
+    fb.hide(tt + 1.7)
+    noob.set_anim(tt + 1.0, 'Idle')
+    ep.emote(luigi, tt + 1.0, tt + 2.0, 'COOL!')
+    t = tt + 2.2
+    # star -> STAR NOOB, and the Goomba that kept oofing him gets payback
+    tt = give(t, 'star', 'STAR NOOB')
+    ep.music(tt, 'Starman', vol=0.55)
+    ep.caption(tt + 0.2, tt + 1.8, 'STAR NOOB', 'top', color=X.YELLOW)
+    star_end = tt + 4.2
+    k = 0
+    while tt + k * 0.07 < star_end:
+        noob.set_form(tt + k * 0.07, ('Star1', 'Star2', 'Star3', 'Fire')[k % 4])
+        k += 1
+    noob.set_form(star_end, 'Big')
+    gary.show(tt); gary.flip_upside(tt, False); gary.at(tt, nx + 170, G, 'goomba', -1)
+    gary.walk(tt, nx + 120, speed=40)
+    tr = noob.walk(tt + 0.8, nx + 110, speed=140, anim='RunMax', end_anim='Idle')
+    gary.knock(tr, dx=150, sfx='Kicked'); ep.sfx(tr + 0.02, 'Combo3'); ep.shake(tr, 0.2, 3)
+    ep.effect(tr, 'star_hit', nx + 118, G - 10, dur=0.15)
+    ep.caption(tr + 0.2, tr + 1.8, 'REVENGE', 'top', color=X.GREEN)
+    noob.walk(tr + 1.6, nx, speed=120, anim='RunMax', end_anim='Idle')
+    noob.face(tr + 2.4, 1)
+    ep.music(star_end, 'Overworld', theme=BASE, vol=0.5)
+    t = star_end + 0.4
     M['items_end'] = t
 
     # ================= SCENE 5: dance battle =================
     M['dance'] = t
-    ep.music(t, 'Starman', vol=0.5)
+    ep.music(t, 'Athletic', theme=BASE, vol=0.5)
     ep.caption(t, t + 2.0, 'DANCE BATTLE', 'center', color=X.YELLOW, size=int(ep.out[1] * (0.05 if portrait else 0.08)))
     noob.set_anim(t, 'Dance')
     for k in range(10):                      # Mario's "dancing": jump, crouch, jump, crouch
@@ -205,7 +254,7 @@ def build(portrait=False):
     # ================= SCENE 6: Bowser vs the T-pose =================
     M['bowser'] = t
     ep.music_stop(t)
-    noob.set_anim(t, 'Idle')
+    noob.set_anim(t, 'Idle'); noob.face(t, 1)
     ep.shake(t, 0.3, 4); ep.sfx(t, 'HitGround')
     ep.music(t + 0.4, 'Boss', theme=BASE, vol=0.55)
     bx0, _ = noob.xy(t)
@@ -251,8 +300,11 @@ def build(portrait=False):
     ep.emote(noob, t + 0.6, t + 1.6, '!! home')
     ep.emote(mario, t + 0.8, t + 1.8, '?')
     t += 1.9
-    mario.walk(t, px - 20, speed=40)            # curious Mario...
-    t += 1.2
+    mx_, _ = mario.xy(t)
+    tj = mario.walk(t, bx0 - 26, speed=40)        # curious Mario hops over the noob...
+    tj = mario.jump(tj, x=bx0 + 26, h=52, dur=0.7)
+    mario.walk(tj, px - 20, speed=40)
+    t = tj + (px - 20 - bx0 - 26) / 40 + 0.1
     mario.move(t, 0.7, x=px, y=G - 10, kind='in')
     mario.spin(t, 0.7, 2)
     mario.grow(t, 0.7, 1.0, 0.0, 'in')
@@ -277,7 +329,7 @@ def build(portrait=False):
     for a, dx in ((mario, -40), (luigi, -14), (toad, 10), (noob, 40)):
         a.at(t, 300 + dx, G, 'Idle', 1)
     ep.cam_set(t, 300, None, Z)
-    cards.end_card(ep, t, 8.0, 'EVERY TIME GARY JUMPS, MARIO GETS WEIRDER', preview=os.path.join(OUT, 'ep02_thumb.png'))
+    cards.end_card(ep, t, 8.0, 'EVERY TIME A GOOMBA JUMPS, MARIO GETS WEIRDER', preview=os.path.join(OUT, 'ep02_thumb.png'))
     t += 8.0
     ep.length = t
     return ep, M
@@ -288,7 +340,8 @@ def short_segments(M):
         (0.0, M['hook_end'] - 0.2),
         (M['oof'] + 2.4, M['oof'] + 7.0),
         (M['physics'] + 3.5, M['physics_end'] - 1.2),
-        (M['items'], M['items'] + 2.4),
+        (M['items'], M['items'] + 3.0),
+        (M['items_end'] - 4.6, M['items_end'] - 1.6),
         (M['bowser'] + 2.3, M['bowser_end'] - 1.0),
         (M['portal'], M['tbc_end']),
     ]

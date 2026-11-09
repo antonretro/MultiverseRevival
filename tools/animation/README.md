@@ -21,6 +21,7 @@ Needs Python 3 with Pillow and numpy, plus ffmpeg on PATH.
 | `mvanim/core.py` | `Episode` timeline + `Actor`s, camera, style switches, captions, bubbles, HUD, effects |
 | `mvanim/text.py` | Hi-res captions, reaction bubbles, pills |
 | `mvanim/cards.py` | Channel branding: `logo_sting`, `to_be_continued`, `end_card` |
+| `mvanim/check.py` | Coverage check: characters inside each other, bubbles or captions covering someone (`report(ep)`) |
 | `mvanim/render.py` | Audio mix (music keys + SFX), `render` (MP4), `render_cut` (Shorts from segments), `contact`, `stills` |
 
 ## Episode API in one screen
@@ -41,7 +42,7 @@ mario.lock_theme(t, 'SMB3')         # stays in one style while the world changes
 ep.switch(t, 'SMW')                 # flash + glitch + sfx + that style's Overworld music + jump counter
 ep.set_theme / set_level / music(t, 'Overworld', theme=...) / music_stop / sfx(t, 'Coin')
 ep.caption(t0, t1, 'TEXT', 'top'|'upper'|'center'|'bottom', color=X.YELLOW)
-ep.emote(actor, t0, t1, '?!')       # comic bubble that follows the actor
+ep.emote(actor, t0, t1, '?!')       # pixel-art bubble in the game font, rides on the actor's head
 ep.cam_set / cam_move(t, dur, cx, cy, z) / zoom_on(t, 0, actor, z=2, hold=1) / follow(t0, t1, actor)
 ep.shake / flash / glitch / hold(t0, t1) / hud(t, on) / set_jumps(t, n) / overlay(t0, t1, fn)
 ```

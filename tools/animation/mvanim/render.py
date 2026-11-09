@@ -56,7 +56,18 @@ def write_wav(path, data):
         w.writeframes(pcm.tobytes())
 
 
+def _qa(ep, out_path):
+    from . import check
+    probs = check.report(ep, quiet=True)
+    with open(out_path[:-4] + '_glitches.txt', 'w', encoding='utf-8') as f:
+        for t0, t1, k, w in probs:
+            f.write(f'{t0:6.1f}-{t1:5.1f}s  {k:16s} {w}' + chr(10))
+    print(f'  glitch check: {len(probs)} problem(s)' + (f' -> {out_path[:-4]}_glitches.txt' if probs else ''), file=sys.stderr)
+    return probs
+
+
 def render(ep, out_path, length=None, start=0.0, end=None, fps=None, preview_scale=1.0):
+    _qa(ep, out_path)
     fps = fps or ep.fps
     length = length or ep.length
     end = length if end is None else end
@@ -88,6 +99,7 @@ def render(ep, out_path, length=None, start=0.0, end=None, fps=None, preview_sca
 def render_cut(ep, segments, out_path, length=None, extra=None, fps=None):
     """Render a cut made of (t0, t1) pieces of the episode back to back (used for the Shorts version).
     extra(img, t_cut, t_src) can draw on top of every frame (e.g. a fixed title banner)."""
+    _qa(ep, out_path)
     fps = fps or ep.fps
     length = length or ep.length
     audio = mix(ep, length)

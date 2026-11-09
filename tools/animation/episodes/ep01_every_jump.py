@@ -226,7 +226,7 @@ def build(portrait=False):
     ep.music(t + 2.0, 'Overworld', theme='SMB3', vol=0.5)
     t += 2.0
     mario.face(t, 1); luigi.face(t, 1)
-    luigi.at(t, 470); toad.at(t, 445)
+    luigi.at(t, 420); toad.at(t, 396)           # behind Mario, not in his way
     tw = mario.walk(t, STEP_X - 8, speed=32)      # tip-toe to the step
     ep.follow(t, tw, mario, dx=40)
     luigi.walk(t + 0.5, STEP_X - 40, speed=32)
@@ -239,15 +239,16 @@ def build(portrait=False):
     t = mario.jump(t, x=STEP_X + 10, y=G1, h=20, dur=0.35, sfx='JumpSmall')
     ep.switch(t - 0.3, 'SML2')
     ep.emote(mario, t + 0.1, t + 1.0, '!')
+    mario.walk(t + 1.0, STEP_X + 46, speed=40)    # makes room on the step for the others
     ep.caption(t + 0.3, t + 2.2, 'WHERE DID THE COLORS GO', 'top')
     t += 2.3
-    luigi.jump(t - 1.6, x=STEP_X + 4, y=G1, h=20, dur=0.4, sfx=None)
-    toad.jump(t - 1.2, x=STEP_X - 20 + 24, y=G1, h=20, dur=0.4, sfx=None)
+    luigi.jump(t - 1.6, x=STEP_X + 24, y=G1, h=20, dur=0.4, sfx=None)
+    toad.jump(t - 1.2, x=STEP_X + 4, y=G1, h=20, dur=0.4, sfx=None)
     edge = PIT[0] * 16 - 10
     tw = mario.walk(t, edge, speed=40)
     ep.follow(t, tw, mario, dx=40)
     luigi.walk(t + 0.3, edge - 26, speed=40)
-    toad.walk(t + 0.5, edge - 50, speed=40)
+    toad.walk(t + 0.5, edge - 62, speed=40)
     t = tw
     ep.cam_set(t, edge + 50, cy)
     ep.emote(mario, t + 0.2, t + 1.2, '?')
@@ -258,6 +259,7 @@ def build(portrait=False):
     t = luigi.walk(t, edge - 2, speed=50, end_anim='CarryIdle')
     ep.sfx(t, 'ItemStackStore')
     carry0 = t
+    ep.allow_overlap(t - 0.6, t + 0.1)            # Luigi picks Mario up
     t += 0.4
     land = (PIT[1] + 1) * 16 + 24
     luigi.jump(t, x=land, y=G1, h=52, dur=0.85, sfx='JumpBig', land='CarryIdle')
@@ -407,8 +409,6 @@ def build(portrait=False):
     ep.cam_move(t, 0.6, cx=mx + 80)
     M['gary_mush'] = t
     t = gary.walk(t + 0.2, mx + 128, speed=40)
-    ep.emote(mario, t - 0.3, t + 0.9, '!!!')
-    ep.emote(luigi, t - 0.2, t + 0.9, '!!!')
     mush2.hide(t)
     ep.sfx(t, 'PowerUpWeird')
     gary.grow(t, 0.4, 1.0, 1.6, 'back')
@@ -433,7 +433,7 @@ def build(portrait=False):
     mario.set_anim(t, 'Idle'); luigi.set_anim(t, 'Idle'); toad.set_anim(t, 'Idle'); gary.set_anim(t, 'goomba')
     gary.grow(t, 0.01, 1.6, 1.0, 'linear')
     ep.cam_set(t, gx, cy, 1.0)
-    cards.end_card(ep, t, 8.0, 'EVERY TIME GARY JUMPS, MARIO GETS WEIRDER', preview=os.path.join(OUT, 'ep02_thumb.png'))
+    cards.end_card(ep, t, 8.0, 'EVERY TIME A GOOMBA JUMPS, MARIO GETS WEIRDER', preview=os.path.join(OUT, 'ep02_thumb.png'))
     t += 8.0
     ep.length = t
     return ep, M

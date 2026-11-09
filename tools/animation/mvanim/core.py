@@ -54,6 +54,20 @@ def ease(u, kind='linear'):
     return u
 
 
+_FEET = {}
+
+
+def _feet_fix(img, ox, oy):
+    """Framework rule: a character never sinks into the floor. Some style sheets (and our own art) have visible pixels
+    below the feet anchor; lift the anchor to the lowest visible row so they stand on the ground."""
+    k = id(img)
+    if k not in _FEET:
+        bb = img.getbbox()
+        _FEET[k] = bb[3] if bb else 0
+    bottom = _FEET[k]
+    return (img, ox, bottom) if bottom > oy else (img, ox, oy)
+
+
 def _step(keys, t, default=None):
     v = default
     for k, val in keys:
@@ -85,10 +99,15 @@ class Actor:
         self.alphas = []
         self.attached = []  # (t0, t1, other, dx, dy): rides on another actor (carried, held)
         self.looks = [(-1e9, None)]  # (t, None | dict(kind, who, form, species)): drawn as something else
+        self.above = None            # actor this one floats above (pixel speech bubbles)
+        self.clamp = False           # keep fully inside the camera view
         ep.actors.append(self)
 
     # ---- state at time t -------------------------------------------------------------------------------
     def xy(self, t):
+        if self.above is not None:      # sit on top of another actor's head, whatever its size/pose
+            x0, y0, x1, y1 = self.above.bounds(t, tight=True)
+            return (x0 + x1) / 2, y0 - 1
         for t0, t1, other, dx, dy in self.attached:
             if t0 <= t < t1:
                 ox, oy = other.xy(t)
@@ -274,14 +293,15 @@ class Actor:
                 i = frames[(ticks // d) % len(frames)]
             else:
                 i = sh.anim(a, ticks, speed=7)
-            return sh.frame(i)
+            return _feet_fix(*sh.frame(i))
         if kind in ('enemy', 'item', 'effect'):
             if kind == 'enemy':
                 theme = ENEMY_STYLE_FALLBACK.get(theme, theme)
             table = {'enemy': ENEMY, 'item': ITEM, 'effect': EFFECT}[kind]
             sheet = {'enemy': 'Enemy', 'item': 'Item', 'effect': 'Effect'}[kind]
             frames, d = (a if isinstance(a, tuple) else table[a] if a in table else table[species])
-            return A.sheet(sheet, theme).frame(frames[(ticks // d) % len(frames)])
+            fr = A.sheet(sheet, theme).frame(frames[(ticks // d) % len(frames)])
+            return _feet_fix(*fr) if kind == 'enemy' else fr
         if kind == 'tile':
             tid = a if isinstance(a, int) else (a[0][(ticks // a[1]) % len(a[0])] if isinstance(a, tuple) else self.tid)
             return A.tile(theme, tid), 8, 16
@@ -293,10 +313,17 @@ class Actor:
     def visible(self, t):
         return _step(self.vis, t)
 
-    def bounds(self, t):
+    def bounds(self, t, tight=False):
+        """World box of the sprite at t. tight=True: only its visible pixels (frames can have empty padding)."""
         img, ox, oy = self.sprite(t)
         s = self.scale(t)
         x, y = self.xy(t)
+        if tight:
+            bb = img.getbbox() or (0, 0, img.size[0], img.size[1])
+            if _step(self.faces, t) < 0:
+                bb = (img.size[0] - bb[2], bb[1], img.size[0] - bb[0], bb[3])
+                ox = img.size[0] - ox
+            return x + (bb[0] - ox) * s, y + (bb[1] - oy) * s, x + (bb[2] - ox) * s, y + (bb[3] - oy) * s
         return x - ox * s, y - oy * s, x + (img.size[0] - ox) * s, y + (img.size[1] - oy) * s
 
 
@@ -320,6 +347,9 @@ class Episode:
         self.bg_override = []    # (t, color) solid background (for black limbo / end card)
         self.freeze = []         # (t0, t1): hold the frame drawn at t0
         self.hud_label = 'JUMPS'
+        self.overlap_ok = []     # (t0, t1) intentional overlaps, for mvanim.check
+        self.allowed = []        # (t0, t1, kinds) intentional moments, for mvanim.check
+        self.caption_boxes = []  # (t0, t1, box(ep), text), for mvanim.check
         self.hud_style = True    # show the current game's name pill
         self.cam_set(0, view[0] / 2, self.base_cy)
 
@@ -442,6 +472,14 @@ class Episode:
     def overlay(self, t0, t1, fn, z=50):
         self.overlays.append((t0, t1, fn, z)); return t1
 
+    def allow(self, t0, t1, *kinds):
+        """Mark an intentional moment for the glitch checker (mvanim.check): only these kinds, or all if none given."""
+        self.allowed.append((t0, t1, kinds)); return t1
+
+    def allow_overlap(self, t0, t1):
+        """Mark a moment where characters are meant to overlap (stomp, carry, touching): the coverage check skips it."""
+        self.overlap_ok.append((t0, t1)); return t1
+
     def hold(self, t0, t1):
         self.freeze.append((t0, t1)); return t1
 
@@ -481,21 +519,53 @@ class Episode:
             if ep.out[1] > ep.out[0]:  # portrait: keep clear of the Shorts banner and HUD
                 spots = {'top': H * 0.35, 'upper': H * 0.41, 'center': H * 0.47, 'bottom': H * 0.84}
             else:
-                spots = {'top': H * 0.14, 'upper': H * 0.27, 'center': H * 0.45, 'bottom': H * 0.86}
+                spots = {'top': H * 0.17, 'upper': H * 0.28, 'center': H * 0.45, 'bottom': H * 0.86}
             cy = y if y is not None else spots[pos]
             X.paste_center(img, X.scaled(lab, s), ep.out[0] / 2, cy, a)
+        def box(ep, text=text):
+            lab = X.label(text, size, color, font, max_w=maxw)
+            H = ep.out[1]
+            spots = ({'top': H * 0.35, 'upper': H * 0.41, 'center': H * 0.47, 'bottom': H * 0.84} if ep.out[1] > ep.out[0]
+                     else {'top': H * 0.17, 'upper': H * 0.28, 'center': H * 0.45, 'bottom': H * 0.86})
+            cy = y if y is not None else spots[pos]
+            return (ep.out[0] / 2 - lab.size[0] / 2, cy - lab.size[1] / 2, ep.out[0] / 2 + lab.size[0] / 2, cy + lab.size[1] / 2)
+        self.caption_boxes.append((t0, t1, box, text))
         return self.overlay(t0, t1, fn, z=60)
 
-    def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK):
-        size = size or int(self.out[1] * (0.05 if self.out[0] > self.out[1] else 0.03))
+    def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK, hires=False):
+        """Reaction bubble above an actor. Default: drawn as game-resolution pixel art in the game's own font, so it
+        zooms and scales with the scene. hires=True = the old smooth overlay."""
+        if not hires:
+            img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
+            b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)
+            b.above, b.clamp = actor, True
+            b.show(t0); b.hide(t1)
+            b.grow(t0, 0.15, 0.3, 1.0, 'back')
+            return t1
+        return self._emote_hires(actor, t0, t1, text, size, fill, color)
+
+    def _emote_hires(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK):
+        fixed = size
+        short_side = min(self.out)
 
         def fn(img, t, ep):
-            b = X.bubble(text, size, fill, color)
             x0, y0, x1, y1 = actor.bounds(t)
             sx, sy = ep.to_screen(t, (x0 + x1) / 2, y0)
+            if fixed:
+                bsize = fixed
+            else:  # follows the character's size on screen, so zoom-ins grow the bubble with the shot
+                _, sy1 = ep.to_screen(t, 0, y1)
+                char_h = max(1.0, sy1 - sy)
+                bsize = int(min(max(char_h * 0.3, short_side * 0.03), short_side * 0.065)) // 2 * 2
+            b = X.bubble(text, bsize, fill, color)
             u = (t - t0) / 0.15
             s = 0.4 + 0.6 * ease(u, 'back') if u < 1 else 1.0
-            X.paste_center(img, X.scaled(b, s), sx, sy - b.size[1] * 0.55 - 6)
+            sb = X.scaled(b, s)
+            W_, H_ = img.size
+            m = int(W_ * 0.015)          # keep the whole bubble on screen
+            cx = min(max(sx, sb.size[0] / 2 + m), W_ - sb.size[0] / 2 - m)
+            cy = max(sy - b.size[1] * 0.55 - 6, sb.size[1] / 2 + m)
+            X.paste_center(img, sb, cx, cy)
         return self.overlay(t0, t1, fn, z=55)
 
     def to_screen(self, t, wx, wy):
@@ -569,6 +639,11 @@ class Episode:
                 img.putalpha(img.getchannel('A').point(lambda v, al=al: int(v * al)))
             x, y = a.xy(t)
             px, py = round(x - ox) - ix0, round(y - oy) - iy0
+            if a.clamp:                 # stay inside the visible view
+                vl, vt = math.ceil(x0 - ix0) + 1, math.ceil(y0 - iy0) + 1
+                vr = math.floor(x0 - ix0 + vw) - 1
+                px = min(max(px, vl), vr - img.size[0])
+                py = max(py, vt)
             if px > cw or py > ch or px + img.size[0] < 0 or py + img.size[1] < 0:
                 continue
             X.composite(canvas, img, px, py)

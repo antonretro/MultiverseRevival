@@ -116,3 +116,58 @@ def composite(dst, img, x, y):
     if r <= l or b <= t:
         return
     dst.alpha_composite(img, (x + l, y + t), (l, t, r, b))
+
+
+# ---- the game's own pixel font (Font.png + FontPP.sprite, proportional), for in-world pixel bubbles ----
+@lru_cache(maxsize=1)
+def _font_frames():
+    from . import assets as A
+    d = A.load_json(A.SPR + '/FontPP.sprite')
+    img = Image.open(A.SPR + '/Font.png').convert('RGBA')
+    out = []
+    for f in d['Frames']:
+        x1, y1, x2, y2 = [int(float(v)) for v in f['Rect'].split()]
+        out.append(img.crop((x1, y1, max(x2, x1 + 1), max(y2, y1 + 1))))
+    return out
+
+
+@lru_cache(maxsize=512)
+def pixel_text(text, color=(16, 16, 24, 255)):
+    """Text in the game's proportional pixel font, recoloured; 1 px between letters, 9 px lines."""
+    fr = _font_frames()
+    lines = text.split(chr(10))
+
+    def glyph(ch):
+        c = ord(ch)
+        return fr[c] if c < len(fr) else fr[ord('?')]
+    widths = [sum((3 if ch == ' ' else glyph(ch).size[0]) + 1 for ch in l) - 1 for l in lines]
+    W, H = max(1, max(widths)), 9 * len(lines) - 1
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    for li, l in enumerate(lines):
+        x = (W - widths[li]) // 2
+        for ch in l:
+            if ch == ' ':
+                x += 4
+                continue
+            g = glyph(ch)
+            solid = Image.new('RGBA', g.size, color)
+            img.paste(solid, (x, li * 9), g.getchannel('A'))
+            x += g.size[0] + 1
+    return img
+
+
+@lru_cache(maxsize=512)
+def pixel_bubble(text, fill=(255, 255, 255, 255), ink=(16, 16, 24, 255), outline=(16, 16, 24, 255)):
+    """A speech bubble drawn as game-resolution pixel art: rounded box, 1 px outline, tail pointing down."""
+    t = pixel_text(text.upper() if len(text) > 3 else text, ink)
+    pw, ph = t.size[0] + 6, t.size[1] + 5
+    pw = max(pw, 11)
+    tail = 3
+    img = Image.new('RGBA', (pw, ph + tail), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, pw - 1, ph - 1), radius=3, fill=fill, outline=outline)
+    cx = pw // 2
+    d.polygon([(cx - 2, ph - 2), (cx + 2, ph - 2), (cx, ph + tail - 1)], fill=fill)
+    d.line([(cx - 2, ph - 1), (cx, ph + tail - 1), (cx + 2, ph - 1)], fill=outline)
+    img.alpha_composite(t, ((pw - t.size[0]) // 2, 3))
+    return img
