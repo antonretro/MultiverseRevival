@@ -775,6 +775,7 @@ class Episode:
         if lv is not None and _step(self.bg_override, t) is None:
             limg = W.render(lv, theme)
             canvas.alpha_composite(limg.crop((ix0, iy0, ix0 + cw, iy0 + ch)))
+        cur, layers = canvas, []       # scaled actors split the world into layers (see 'hi' below)
         for a in sorted(self.actors, key=lambda a: a.z):
             if not a.visible(t):
                 continue
@@ -788,11 +789,9 @@ class Episode:
                 if fv != 'stand':  # 'stand' = upside down but still standing in the same spot
                     oy = img.size[1] - oy
             s = a.scale(t)
-            if abs(s - 1) > 0.01:
-                img = sharp_scale(img, (max(1, round(img.size[0] * s)), max(1, round(img.size[1] * s))))
-                ox, oy = ox * s, oy * s
+            hi = abs(s - 1) > 0.01          # scaled (growing, giant...): drawn at full video resolution, crisp
             r = a.rot(t)
-            if abs(r) > 0.5:
+            if abs(r) > 0.5 and not hi:
                 w0, h0 = img.size
                 img = img.rotate(-r, resample=Image.NEAREST, expand=True)
                 ox += (img.size[0] - w0) / 2
@@ -808,18 +807,40 @@ class Episode:
                 bx0, by0, bx1, by1 = a.above.bounds(t, tight=True)
                 if bx1 < x0 or bx0 > x0 + vw or by1 < y0 or by0 > y0 + vh:
                     continue
-            px, py = round(x - ox) - ix0, round(y - oy) - iy0
+            sw, sh = img.size[0] * (s if hi else 1), img.size[1] * (s if hi else 1)
+            px, py = x - ox * (s if hi else 1) - ix0, y - oy * (s if hi else 1) - iy0
+            if not hi:
+                px, py = round(px), round(py)
             if a.clamp:                 # stay inside the visible view
                 vl, vt = math.ceil(x0 - ix0) + 1, math.ceil(y0 - iy0) + 1
                 vr = math.floor(x0 - ix0 + vw) - 1
-                px = min(max(px, vl), vr - img.size[0])
+                px = min(max(px, vl), vr - sw)
                 py = max(py, vt)
-            if px > cw or py > ch or px + img.size[0] < 0 or py + img.size[1] < 0:
+            if px > cw or py > ch or px + sw < 0 or py + sh < 0:
                 continue
-            X.composite(canvas, img, px, py)
+            if hi:
+                layers.append(('hi', img, px, py, s, r))
+                cur = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+                layers.append(('lo', cur))
+            else:
+                X.composite(cur, img, px, py)
         canvas = self._native_fx(canvas, t)
         box = (x0 - ix0, y0 - iy0, x0 - ix0 + vw, y0 - iy0 + vh)
-        out = sharp_scale(canvas, self.out, box=box)
+        out = canvas.resize(self.out, Image.NEAREST, box=box)
+        k = self.out[0] / vw
+        for L in layers:
+            if L[0] == 'lo':
+                if L[1].getbbox():
+                    out.alpha_composite(L[1].resize(self.out, Image.NEAREST, box=box))
+                continue
+            _, img, px, py, sc, r = L                  # crisp big pixels at video resolution: no blur, no grid
+            big = img.resize((max(1, round(img.size[0] * sc * k)), max(1, round(img.size[1] * sc * k))), Image.NEAREST)
+            if abs(r) > 0.5:
+                w0, h0 = big.size
+                big = big.rotate(-r, resample=Image.NEAREST, expand=True)
+                px -= (big.size[0] - w0) / 2 / k
+                py -= (big.size[1] - h0) / 2 / k
+            X.composite(out, big, round((px + ix0 - x0) * k), round((py + iy0 - y0) * k))
         for f in self.flashes:
             if f[0] <= t_real < f[0] + f[1]:
                 k = 1 - (t_real - f[0]) / f[1]

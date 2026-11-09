@@ -115,10 +115,10 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       with `ep.allow(t0, t1, 'looks_away')` or `actor.no_auto_look = True`.
 - [ ] **Scene changes fade through black** (`cards.fade_cut(ep, t)`; the logo sting already does): never fade back to
       the shot that was under a card.
-- [ ] **Pixel art scales cleanly** (`core.sharp_scale`, used for every sprite and the camera): whole sizes (1x, 2x,
-      3x) stay crisp; in-between sizes (mid-grow, a 1.6x zoom) are crisp-upscaled then smoothly shrunk - never
-      uneven or jittery pixels. Things that STAY big should rest on whole sizes; everything is crisp pixel art by
-      default (never blur the whole picture).
+- [ ] **Scaled things are crisp, never blurry:** anything with a scale other than 1x (growing, giant, a bubble popping in)
+      is drawn at full video resolution with crisp big pixels, off the world's pixel grid (Anthony: blurry looked
+      weird; ignore the grid when things grow). The camera upscale is crisp (nearest). Things that STAY big should still
+      rest on whole sizes (2x, 3x...).
 - [ ] **Channel title font:** counters and the logo use `text.title()` / `text.counter()` (Gill Sans Ultra Bold, gold
       gradient, thick outline, shine, shadow - Anthony's pick). Gold counter: blue was too faint on light skies.
 - [ ] **Scenes connect:** the story is obvious from the picture (e.g. the mushroom goes straight to Mario and he
@@ -212,4 +212,4 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 48 | After the intro logo, the old scene faded back in, then cut | Logo faded to the scene still under it | Logo fades to black, next scene fades in (`cards.fade_in`); scene changes use `cards.fade_cut` |
 | 49 | Noob kicked a leg out in front when jumping/crouching | Poses swung the legs like Mario's | Roblox rule in `noob3d.py`: legs flush under the body except walking/running |
 | 50 | Noob's OOF played Mario's power-down | No Roblox oof clip supplied yet | Anthony supplies the clip -> `art/sfx/voices/Noob/oof.mp3` |
-| 51 | Growing / zoomed sprites had uneven, jittery pixels | Nearest-neighbour at fractional scales | `sharp_scale`: crisp at whole sizes, smooth in between |
+| 51 | Growing sprites had uneven pixels, then (smooth fix) looked blurry | Scaled on the low-res world grid | Scaled actors are drawn crisp at video resolution as their own layer (`Episode.frame`); camera stays crisp |
