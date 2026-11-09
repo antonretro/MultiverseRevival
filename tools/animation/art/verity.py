@@ -1,39 +1,39 @@
-"""Verity (Anthony's character from Circle of Eggs): a round yellow ball with a black line face that switches to a
-talking face while Verity speaks. Drawn here as pixel art (our own art) with Mario-compatible animation names, so it
-works as ep.char(name, 'Verity', x). Writes art/VerityBig.png/.sprite and out/verity_preview.png.
+"""Verity (Anthony's character): a bright yellow ball with two tall oval eyes and a long thin smile on the side he faces
+(from Anthony's references), a talking mouth while he speaks, and the creepy HUGE smile with teeth ("on day 3 his face
+changes... if you get close he gives a big, huge smile"). Plus his cardboard box. Our own pixel art with Mario-compatible
+animation names: ep.char(name, 'Verity', x).
+Writes art/VerityBig.png/.sprite, art/VerityBox.png, art/VerityBoxOpen.png and out/verity_preview.png.
 
     python -I tools/animation/art/verity.py
 """
-import json, math, os
+import json, os
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FW, FH = 30, 34                       # frame cell
 OX = FW // 2
 R = 10                                # ball radius (20 px across, Mario-sized)
-YELLOW = (255, 220, 40)
-SHADE = (222, 168, 18)
-DEEP = (176, 120, 10)
-LIGHT = (255, 246, 170)
-INK = (34, 24, 6)
+YELLOW = (252, 228, 24)
+SHADE = (228, 194, 10)
+DEEP = (186, 150, 4)
+LIGHT = (255, 250, 150)
+INK = (26, 20, 4)
+TEETH = (250, 250, 240)
 
 
-def ball(sx=1.0, sy=1.0, face='idle', look=0, blink=False, lift=0):
-    """One frame. sx/sy squash-stretch, face idle/talk/wow/happy, look = face shift (+ = towards facing)."""
+def ball(sx=1.0, sy=1.0, face='idle', blink=False, lift=0):
+    """One frame. sx/sy squash-stretch; face: idle / talk / wow / happy / grin / grintalk."""
     img = Image.new('RGBA', (FW, FH), (0, 0, 0, 0))
     rx, ry = R * sx, R * sy
-    cx, cy = OX - 0.5, FH - 1 - ry - lift          # sits on the bottom row
+    cx, cy = OX - 0.5, FH - 1 - ry - lift
     px = img.load()
     for y in range(FH):
         for x in range(FW):
             dx, dy = (x + 0.5 - (cx + 0.5)) / rx, (y + 0.5 - (cy + 0.5)) / ry
-            d = dx * dx + dy * dy
-            if d <= 1.0:
-                # light from the top-left: highlight, base, shade, deep shade at the bottom-right rim
-                lit = -dx * 0.55 - dy * 0.8
-                c = LIGHT if lit > 0.62 else YELLOW if lit > -0.25 else SHADE if lit > -0.7 else DEEP
+            if dx * dx + dy * dy <= 1.0:
+                lit = -dx * 0.5 - dy * 0.8
+                c = LIGHT if lit > 0.66 else YELLOW if lit > -0.3 else SHADE if lit > -0.72 else DEEP
                 px[x, y] = c + (255,)
-    # outline: any empty pixel touching the ball
     out = img.copy()
     po = out.load()
     for y in range(FH):
@@ -43,26 +43,54 @@ def ball(sx=1.0, sy=1.0, face='idle', look=0, blink=False, lift=0):
                 po[x, y] = INK + (255,)
     img = out
     d = ImageDraw.Draw(img)
-    fx, fy = cx + 1.5 + look, cy - 1                   # face centre (a little towards the facing side)
-    ex = 3.2 * sx
-    for s in (-1, 1):                                 # eyes
-        x = round(fx + s * ex)
+    # the face sits on the side he faces (right; the renderer mirrors it): eyes near the right rim
+    ex0, ex1, ey = round(cx + 3.5 * sx), round(cx + 7.0 * sx), round(cy - 3.5 * sy)
+    for ex in (ex0, ex1):
         if blink:
-            d.line((x - 1, round(fy - 2), x + 1, round(fy - 2)), fill=INK)
+            d.line((ex - 1, ey + 1, ex, ey + 1), fill=INK)
         elif face == 'happy':
-            d.line((x - 1, round(fy - 1), x, round(fy - 2)), fill=INK); d.line((x, round(fy - 2), x + 1, round(fy - 1)), fill=INK)
+            d.line((ex - 1, ey + 1, ex, ey), fill=INK); d.line((ex, ey, ex + 1, ey + 1), fill=INK)
+        elif face in ('grin', 'grintalk'):
+            d.rectangle((ex, ey - 1, ex, ey + 2), fill=INK)          # thinner, staring eyes
         else:
-            d.rectangle((x, round(fy - 4), x, round(fy - 2)), fill=INK)
-    my = round(fy + 2)
-    if face == 'talk':                                # open mouth
-        d.ellipse((round(fx - 2), my - 1, round(fx + 2), my + 3), fill=INK)
-        d.point((round(fx), my + 2), fill=(200, 40, 40))
+            d.ellipse((ex - 1, ey - 1, ex, ey + 2), fill=INK)         # tall oval eyes
+    my = round(cy + 2.5 * sy)
+    l, r_ = round(cx - 5 * sx), round(cx + 9.4 * sx)                # the long smile runs to the rim
+    if face in ('idle', 'happy'):
+        pts = [(l, my - 1), (l + 2, my + 1), (l + 6, my + 2), (r_ - 4, my + 2), (r_ - 1, my), (r_, my - 2)]
+        d.line(pts, fill=INK, width=1)
+    elif face == 'talk':
+        d.polygon([(l + 1, my), (r_ - 1, my - 1), (r_ - 3, my + 3), (l + 5, my + 3)], fill=INK)
+        d.line((l + 5, my + 2, r_ - 4, my + 2), fill=(200, 40, 40))
     elif face == 'wow':
-        d.ellipse((round(fx - 1), my - 1, round(fx + 1), my + 2), fill=INK)
-    else:                                             # smile line
-        d.line((round(fx - 3), my, round(fx - 1), my + 2), fill=INK)
-        d.line((round(fx - 1), my + 2, round(fx + 1), my + 2), fill=INK)
-        d.line((round(fx + 1), my + 2, round(fx + 3), my), fill=INK)
+        d.ellipse((round(cx + 3), my - 1, round(cx + 6), my + 3), fill=INK)
+    elif face in ('grin', 'grintalk'):                                 # the HUGE smile with teeth
+        top, bot = my - 1, my + (5 if face == 'grintalk' else 4)     # below the eyes, so the stare reads
+        d.polygon([(l - 2, top), (r_ + 1, top - 1), (r_ - 2, bot), (l + 3, bot)], fill=INK)
+        for x in range(l, r_ - 1, 2):
+            d.line((x, top, x, top + 1), fill=TEETH)                   # top teeth
+            d.point((x + 1, bot - 1), fill=TEETH)                      # bottom teeth
+    return img
+
+
+def box(open_=False, scale=1):
+    """His cardboard box (Minecraft-ish blocky cardboard with the dark slot). 26 x 22 px."""
+    W, H = 30, 26
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    front, side, top, tape, ink = (205, 150, 88), (172, 122, 68), (226, 178, 112), (186, 136, 78), (40, 26, 10)
+    y0 = 8
+    d.rectangle((2, y0, 22, H - 1), fill=front, outline=ink)                      # front face
+    d.polygon([(22, y0), (28, y0 - 5), (28, H - 6), (22, H - 1)], fill=side, outline=ink)   # right side
+    if open_:
+        d.polygon([(2, y0), (-2 + 2, y0 - 7), (9, y0 - 7), (11, y0)], fill=top, outline=ink)    # flaps open
+        d.polygon([(13, y0), (16, y0 - 8), (24, y0 - 8), (22, y0)], fill=top, outline=ink)
+        d.polygon([(22, y0), (28, y0 - 5), (30 - 1, y0 - 9), (24, y0 - 4)], fill=side, outline=ink)
+    else:
+        d.polygon([(2, y0), (8, y0 - 5), (28, y0 - 5), (22, y0)], fill=top, outline=ink)        # closed top
+        d.line((12, y0, 18, y0 - 5), fill=tape, width=2)                                         # tape
+    d.rectangle((9, y0 + 7, 15, y0 + 9), fill=ink)                                # the dark slot
+    d.point((4, H - 3), fill=ink); d.point((20, H - 3), fill=ink)                 # little stamp marks
     return img
 
 
@@ -78,18 +106,19 @@ def build():
 
     add('Idle', ball(), ball(), ball(), ball(blink=True))
     add('Talk', ball(face='talk'), ball(), ball(face='talk', sy=1.04), ball())
-    hop = [ball(sx=1.12, sy=0.86), ball(sx=0.92, sy=1.1, lift=3), ball(lift=5), ball(sx=0.95, sy=1.06, lift=3)]
-    add('Walk', *hop)
+    add('Walk', ball(sx=1.12, sy=0.86), ball(sx=0.92, sy=1.1, lift=3), ball(lift=5), ball(sx=0.95, sy=1.06, lift=3))
     for n in ('Run', 'RunMax', 'CarryRun', 'Swim'):
         same(n, 'Walk')
     add('Jump', ball(sx=0.88, sy=1.14))
     add('JumpDown', ball(sx=1.0, sy=1.02))
     add('Crouch', ball(sx=1.18, sy=0.8))
     add('Skid', ball(sx=1.1, sy=0.92, face='wow'))
-    add('LookUp', ball(look=1, face='wow'))
+    add('LookUp', ball(face='wow'))
     add('Happy', ball(face='happy'), ball(face='happy', sy=1.05, lift=1))
     add('Shock', ball(face='wow', sx=0.94, sy=1.08))
     add('Dance', ball(sx=1.08, sy=0.92, face='happy'), ball(sx=0.93, sy=1.08, lift=2, face='happy'))
+    add('Grin', ball(face='grin'), ball(face='grin', sx=1.02, sy=1.02))           # the creepy huge smile
+    add('GrinTalk', ball(face='grintalk'), ball(face='grin'))
     for n in ('Kick', 'Climb', 'ClimbIdle', 'SwimIdle', 'CarryIdle', 'CarryJump', 'CarryCrouch', 'CarryLookUp',
               'SpinJump', 'GroundPound', 'WallSlide', 'Front', 'Back', 'Wave', 'Head', 'Ride'):
         same(n, 'Idle' if n not in ('SpinJump', 'CarryJump') else 'Jump')
@@ -109,12 +138,16 @@ def save(frames, names):
     meta = {'Frames': fr, 'NamedAnimations': na, 'SubPositions': '', 'Version': "Neoarc's Sprite v2.0"}
     sheet.save(os.path.join(HERE, 'VerityBig.png'))
     json.dump(meta, open(os.path.join(HERE, 'VerityBig.sprite'), 'w', newline='\n'), indent='\t')
+    box(False).save(os.path.join(HERE, 'VerityBox.png'))
+    box(True).save(os.path.join(HERE, 'VerityBoxOpen.png'))
     S = 6
-    keys = ['Idle', 'Talk', 'Walk', 'Jump', 'Crouch', 'Happy', 'Shock', 'Dance']
-    prev = Image.new('RGBA', (8 * (FW + 2) * S, len(keys) * (FH + 2) * S), (0, 238, 255, 255))
+    keys = ['Idle', 'Talk', 'Walk', 'Happy', 'Shock', 'Grin', 'GrinTalk']
+    prev = Image.new('RGBA', (6 * (FW + 2) * S, (len(keys) + 1) * (FH + 2) * S), (130, 200, 255, 255))
     for r, k in enumerate(keys):
         for j, i in enumerate(names[k]):
             prev.alpha_composite(frames[i].resize((FW * S, FH * S), Image.NEAREST), (j * (FW + 2) * S, r * (FH + 2) * S))
+    for j, b in enumerate((box(False), box(True))):
+        prev.alpha_composite(b.resize((b.width * S, b.height * S), Image.NEAREST), (j * (FW + 8) * S, len(keys) * (FH + 2) * S))
     os.makedirs(os.path.join(HERE, '..', 'out'), exist_ok=True)
     prev.save(os.path.join(HERE, '..', 'out', 'verity_preview.png'))
 
@@ -122,4 +155,4 @@ def save(frames, names):
 if __name__ == '__main__':
     f, n = build()
     save(f, n)
-    print(f'VerityBig: {len(f)} frames, {len(n)} animations')
+    print(f'VerityBig: {len(f)} frames, {len(n)} animations (+ box)')

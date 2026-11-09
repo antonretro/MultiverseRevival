@@ -33,7 +33,11 @@ def build(portrait=False):
     mario = ep.char('mario', 'Mario', -30)
     luigi = ep.char('luigi', 'Luigi', -60, visible=False)
     toad = ep.char('toad', 'Toad', -84, visible=False)
-    verity = ep.char('verity', 'Verity', 330, face=-1)
+    verity = ep.char('verity', 'Verity', 206, face=-1, visible=False, z=4)   # starts INSIDE his box
+    from PIL import Image
+    ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art')
+    box_img, box_open = Image.open(os.path.join(ART, 'VerityBox.png')), Image.open(os.path.join(ART, 'VerityBoxOpen.png'))
+    vbox = core.Actor(ep, 'box', 'image', x=208, y=G, image=box_img, z=6)
     coins = [ep.item(f'coin{i}', 'coin', x, G - 2, visible=False) for i, x in enumerate(COINS)]
 
     def clip_len(clip, take=0):
@@ -62,12 +66,23 @@ def build(portrait=False):
     ep.music(0, 'Overworld', theme=BASE, vol=0.5)
     ep.hud(0, False)
     ep.cam_set(0, 190, None, Z)
-    t = mario.walk(0, 150, speed=100)
-    tv = hop_to(verity, 0.3, 206)
-    ep.sfx(tv, 'ItemPop')
-    t = max(t, tv) + 0.2
-    ep.emote(mario, t, t + 0.7, '?')
-    t += 0.8
+    t = mario.walk(0, 150, speed=100)                 # a box... next to Mario
+    ep.emote(mario, t + 0.1, t + 0.8, '?')
+    t += 0.9
+    t = mario.walk(t, 186, speed=60)
+    mario.set_anim(t, 'Kick'); ep.sfx(t, 'MenuTak')    # he opens it
+    mario.set_anim(t + 0.3, 'Idle')
+    vbox.set_anim(t + 0.1, box_open); ep.sfx(t + 0.1, 'ItemPop')
+    verity.show(t + 0.3); verity.at(t + 0.3, 208, G - 4, 'Idle', -1)
+    verity.move(t + 0.3, 0.5, y=G - 14, kind='out')    # ...and Verity peeks out
+    t += 1.0
+    ep.emote(mario, t, t + 0.6, '!')
+    out = verity.jump(t + 0.5, x=236, y=G, h=26, dur=0.5, sfx='JumpSmall')   # hops out of the box
+    ep.allow(t, out, 'scenery', 'floating', 'pose')
+    verity.face(out, -1)
+    vbox.hide(out + 0.4); ep.effect(out + 0.4, 'puff', 208, G - 8, dur=0.3, log=False); ep.sfx(out + 0.4, 'ItemPop', vol=0.5)   # the box folds away
+    mario.walk(out, 150, speed=80); mario.face(out + 0.5, 1)   # Mario backs off a bit
+    t = out + 0.6
     M['hello'] = t
     end = say(t, "HELLO, I'M VERITY!", 'hi')
     ep.emote(mario, t + 1.2, t + 2.2, '!?')
@@ -99,7 +114,7 @@ def build(portrait=False):
     luigi.set_anim(land + 0.06, 'Crouch'); luigi.set_anim(land + 0.6, 'Idle')
     back = verity.jump(land, x=vx, y=G, h=22, dur=0.45, sfx=None)
     ep.emote(luigi, land + 0.2, land + 1.2, 'OW')
-    luigi.walk(land + 1.3, 136, speed=70); luigi.face(land + 2.0, 1)       # backs off, rubbing his head
+    lw = luigi.walk(land + 1.3, 136, speed=70); luigi.face(lw + 0.05, 1)   # backs off, rubbing his head
     t = back + 1.6
     ep.emote(toad, t, t + 1.5, "SO YOU'RE JUST A BALL?")
     t += 1.6
@@ -174,6 +189,23 @@ def build(portrait=False):
             a.hop(t + 0.3 + k * 0.45, 8)
     t += 3.2
     M['dance_end'] = t
+    # ...then Mario gets close. And his face changes. (the big, huge smile)
+    vx = verity.xy(t)[0]
+    tm = mario.walk(t, vx - 26, speed=60)
+    mario.face(tm, 1)
+    ep.music_stop(tm + 0.2)
+    verity.face(tm, -1)
+    verity.set_anim(tm + 0.4, 'Grin')
+    M['grin'] = tm + 0.4
+    ep.sfx(tm + 0.4, 'Freeze'); ep.shake(tm + 0.4, 0.3, 2)
+    ep.zoom_on(tm + 0.4, 0.15, verity, z=3.2, hold=1.6, dy=-6)
+    ep.emote(mario, tm + 2.3, tm + 3.1, '!!!')
+    t = tm + 2.6
+    for a, d in ((mario, 0), (luigi, 0.1), (toad, 0.2)):       # RUN!
+        a.face(t + d, -1); a.walk(t + d, a.xy(t)[0] - 260, speed=170)
+    ep.caption(t + 0.3, t + 2.0, 'RUN!', 'top', color=X.RED)
+    ep.allow(t + 0.6, t + 2.4, 'speaker_offscreen', 'offscreen_event', 'looks_away')
+    t += 2.4
     ep.hud(t, False)
     cards.end_card(ep, t, 8.0)
     t += 8.0
@@ -182,9 +214,10 @@ def build(portrait=False):
 
 
 def thumbnail(ep, M):
-    tt = M['hello'] + 0.6
+    tt = M['grin'] + 0.3                                   # the creepy HUGE smile, Mario right next to him
     ep.hud(tt - 0.01, False)
-    ep.cam_set(tt - 0.005, 180, None, 2.6)
+    mx, vx = ep.actors[0].xy(tt)[0], [a for a in ep.actors if a.name == 'verity'][0].xy(tt)[0]
+    ep.cam_set(tt - 0.005, (mx + vx) / 2, None, 3.0)
     img = ep.frame(tt, clean=True)
     W, H = img.size
     X.paste_center(img, X.title('MARIO MEETS VERITY', 130, X.GOLD), W * 0.5, H * 0.15)
