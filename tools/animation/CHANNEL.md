@@ -34,7 +34,7 @@ After a month, check Analytics > Audience > "When your viewers are on YouTube" a
 | Thu Nov 20 | 3 pm | Short 4 - Never Let a Goomba Eat THIS |
 | Sat Nov 22 | 10 am | Ep 2 - Every Time a GOOMBA Jumps, Mario Gets WEIRDER |
 | Tue Nov 25 | 3 pm | Short 5 - Mario Tries a Roblox OBBY |
-| Thu Nov 27 | 3 pm | Short 6 (to make) |
+| Thu Nov 27 | 3 pm | Short 6 - Mario VS Luigi: First to the Star |
 | Sat Nov 29 | 10 am | Ep 3 - A Roblox NOOB Fell Into Mario's World |
 | Tue Dec 2 / Thu Dec 4 | 3 pm | Shorts 7 + 8 (to make) |
 | Sat Dec 6 | 10 am | Ep 4 (to make) |
