@@ -17,6 +17,7 @@ VOICES = {
     'Noob':   (180, 'square', 0.09, 0.0, 0.03),    # flat robotic buzz
     'Goomba': (120, 'square', 0.10, 0.12, 0.04),   # low grumble
     'Bowser': (85, 'saw', 0.12, 0.10, 0.04),       # deep growl
+    'Wario':  (150, 'saw', 0.10, 0.20, 0.03),      # gruff, greedy
 }
 
 

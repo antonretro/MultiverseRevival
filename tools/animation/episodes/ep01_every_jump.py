@@ -86,7 +86,7 @@ def build(portrait=False):
     ep.music_stop(t + 0.5)
     M['wario_tease'] = t
     ep.zoom_on(t + 0.6, 0, mario, z=2.4)
-    ep.emote(mario, t + 0.75, t + 1.9, '?!'); ep.voice('Mario', t + 0.8, 'mamamia')
+    ep.emote(mario, t + 0.75, t + 1.9, '?!'); ep.voice('Wario', t + 0.8, 'huh')       # he IS Wario now
     ep.sfx(t + 0.75, 'NotCorrect')
     t += 2.0
     M['hook_end'] = t

@@ -554,6 +554,8 @@ class Episode:
             who = actor.who if actor.kind == 'char' else 'Goomba'
             if actor.kind == 'enemy' and actor.species and actor.species.startswith('bowser'):
                 who = 'Bowser'
+            if who == 'Mario' and actor.theme(t0) in ('WarioLand', 'WL2'):
+                who = 'Wario'                          # Mario turned into Wario talks like Wario
             clip = BUBBLE_VOICE.get(text.strip().upper())
             if clip and A.voices(who, clip):          # Anthony's real voice clip wins
                 self.voice(who, t0, clip)
