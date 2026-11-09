@@ -63,6 +63,24 @@ def write_wav(path, data):
         w.writeframes(pcm.tobytes())
 
 
+def _finish(p, out_path):
+    """Close ffmpeg and FAIL LOUDLY if it broke (e.g. disk full): delete the half-written file so a broken video can
+    never be copied anywhere, and stop the script with a clear message."""
+    try:
+        p.stdin.close()
+    except OSError:
+        pass
+    code = p.wait()
+    ok = code == 0 and os.path.exists(out_path) and os.path.getsize(out_path) > 100_000
+    if not ok:
+        if os.path.exists(out_path):
+            os.remove(out_path)
+        import shutil
+        free = shutil.disk_usage(os.path.dirname(os.path.abspath(out_path))).free / 2 ** 20
+        raise SystemExit(f'RENDER FAILED for {os.path.basename(out_path)} (ffmpeg exit {code}, {free:.0f} MB free on the drive). '
+                         'Nothing was kept. Free disk space and run it again.')
+
+
 def _qa(ep, out_path):
     from . import check
     probs = check.report(ep, quiet=True)
@@ -96,12 +114,14 @@ def render(ep, out_path, length=None, start=0.0, end=None, fps=None, preview_sca
     for i in range(frames):
         t = start + i / fps
         img = ep.frame(t).convert('RGB')
-        p.stdin.write(img.tobytes())
+        try:
+            p.stdin.write(img.tobytes())
+        except (BrokenPipeError, OSError):
+            break
         if i % (fps * 10) == 0:
             el = time.time() - t0
             print(f'  {out_path}: {t:6.1f}s / {end:.1f}s  ({el:.0f}s elapsed)', file=sys.stderr, flush=True)
-    p.stdin.close()
-    p.wait()
+    _finish(p, out_path)
     return out_path
 
 
@@ -135,11 +155,13 @@ def render_cut(ep, segments, out_path, length=None, extra=None, fps=None):
             img = ep.frame(ts)
             if extra:
                 extra(img, tc + i / fps, ts)
-            p.stdin.write(img.convert('RGB').tobytes())
+            try:
+                p.stdin.write(img.convert('RGB').tobytes())
+            except (BrokenPipeError, OSError):
+                break
         tc += n / fps
         print(f'  {out_path}: cut at {tc:.1f}s', file=sys.stderr, flush=True)
-    p.stdin.close()
-    p.wait()
+    _finish(p, out_path)
     return out_path
 
 
