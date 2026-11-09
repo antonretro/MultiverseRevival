@@ -176,7 +176,7 @@ def build(portrait=False):
     mario.set_anim(hit, 'Jump')
     ep.allow_overlap(hit - 0.1, hit + 0.3)
     ep.sfx(hit, 'Pressed'); ep.effect(hit, 'star_hit', lx, head + 2, dur=0.12); ep.score(hit + 0.05, lx + 14, head - 4, 100)
-    luigi.set_anim(hit, 'Crouch'); luigi.set_anim(hit + 0.4, 'Idle')
+    luigi.set_anim(hit + 0.06, 'Crouch'); luigi.set_anim(hit + 0.45, 'Idle')   # squashed BY the landing
     ep.emote(luigi, hit + 0.2, hit + 1.0, 'OW')
     tm = mario.jump(hit, x=b + 21 * 16 + 70, y=G, h=70, dur=0.9, sfx='JumpBig')   # boosted clean over the pit
     tm = mario.walk(tm, b + 512, speed=124)

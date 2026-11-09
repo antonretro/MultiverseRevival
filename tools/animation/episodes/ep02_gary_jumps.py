@@ -195,8 +195,11 @@ def build(portrait=False):
     t = w + 0.6
     ep.emote(toad, t + 0.5, t + 1.4, '!')
     t = toad.walk(t + 0.6, mx, speed=60)
-    toad.jump(t + 0.2, h=12, dur=0.3, sfx='JumpSmall')
-    hit = t + 0.35
+    blk_bottom = mario.bounds(t + 0.1, tight=True)[3]          # the block's real underside
+    head = toad.bounds(t + 0.1, tight=True)[1]                  # Toad's real head top (his hitbox = his sprite)
+    toad.jump(t + 0.2, h=head - blk_bottom, dur=0.36, sfx='JumpSmall')
+    hit = t + 0.2 + 0.18                                        # at the top of the jump: head on the block
+    ep.event_log.append((hit, 'block hit', mario))              # so the glitch checker verifies the contact
     mario.move(hit, 0.06, y=G - 50, kind='out'); mario.move(hit + 0.06, 0.08, y=G - 44, kind='in')
     mario.set_anim(hit, 5)
     ep.sfx(hit, 'HitBlock'); ep.sfx(hit + 0.03, 'Coin')
@@ -234,7 +237,7 @@ def build(portrait=False):
     for c in [mario] + clones:
         c.become(w, 'enemy', species='goomba')
         c.at(w + 0.27, None, G)
-    ep.sfx(w, 'Pressed')
+    ep.sfx(w, 'PowerUpWeird')                     # a transformation, not a stomp ('Pressed' = feet on a head)
     ep.allow_overlap(w - 0.3, w + 5.5)            # the Goomba crowd is the joke
     t = w + 0.8
     ep.emote(gary, t + 0.4, t + 1.8, 'BROTHERS?!')

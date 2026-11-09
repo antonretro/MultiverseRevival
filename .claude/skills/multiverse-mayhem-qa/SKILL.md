@@ -13,7 +13,8 @@ The goal is that a glitch can never come back: every reported problem gets (1) a
   (from `tools/animation`; episodes take `build(False)` / `build(True)` for main / Short).
   Kinds: overlap, bubble, caption, scenery (any block contact), wrong_way, rotated, hud, caption_edge, bubble_scenery,
   hud_covers, unreachable_pickup, pose (jump pose on the ground / walking in air), floating, style_sprite (style
-  has no sprite for a visible character), slow_walk, offscreen_event, bump_contact, speaker_offscreen, looks_away.
+  has no sprite for a visible character), slow_walk, offscreen_event, bump_contact, speaker_offscreen, looks_away, stomp_contact (the stomp sound needs feet on a head). bump_contact also flags any
+  HitBlock sound without a checked block hit.
   Framework guarantees: jumps never enter solids, hops land back in their pose, characters auto-turn to the action. Must be **0**. Mark real contact with `ep.allow_overlap(t0, t1)` / `ep.allow(t0, t1, kinds...)`.
 - Contact sheets: `contact` mode, then LOOK at them (facing, framing, anything covered, anything weird).
 - Voices: `[(t, who.name, ep.on_camera(who, t)) for t, who, p, v in ep.speech]` — nobody heard off camera.

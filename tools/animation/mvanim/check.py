@@ -24,7 +24,7 @@ import math
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -214,6 +214,7 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
     out += _slow_walks(ep)
     out += _offscreen_events(ep)
     out += _block_hits(ep)
+    out += _sound_contacts(ep)
     out += _looks_away(ep)
     return out
 
@@ -402,6 +403,45 @@ def _looks_away(ep, window=0.5):
             if any(abs(t2 - t) <= window and s2 is not c and (x2 - cx) * f > 0 for t2, s2, x2 in evs):
                 continue
             out.append((t, 'looks_away', f'{c.name} faces away from {src.name}'))
+    return out
+
+
+def _sound_contacts(ep, tol=4):
+    """Sounds that promise contact must have it:
+    - HitBlock -> a block hit the checker can verify (ep.bump / a logged 'block hit') at that moment (bump_contact).
+    - Pressed (the stomp sound) -> someone's feet really on someone's head at that moment (stomp_contact)."""
+    out = []
+    hits = [t for t, w, a in getattr(ep, 'event_log', []) if w == 'block hit']
+    bodies = [a for a in ep.actors if a.kind in ('char', 'enemy')]
+    for t, name in getattr(ep, 'sfx_log', []):
+        if not (0 <= t < ep.length):
+            continue
+        if any(o[0] <= t < o[1] and o[3] >= 85 for o in ep.overlays):
+            continue                                   # the logo / cards animate their own blocks
+        if name == 'HitBlock' and not any(abs(h - t) < 0.06 for h in hits) and not _allowed(ep, t, 'bump_contact'):
+            out.append((t, 'bump_contact', 'HitBlock sound with no checked block hit (use ep.bump or log it)'))
+        if name == 'Pressed' and not _allowed(ep, t, 'stomp_contact'):
+            ok = False
+            for dt in (-0.04, -0.02, 0.0, 0.02, 0.04):
+                tt = t + dt
+                vis = [b for b in bodies if b.visible(tt)]
+                for a in vis:
+                    if a.kind != 'char':
+                        continue
+                    ax0, ay0, ax1, ay1 = a.bounds(tt, tight=True)
+                    for b in vis:
+                        if b is a:
+                            continue
+                        bx0, by0, bx1, by1 = b.bounds(tt, tight=True)
+                        if min(ax1, bx1) - max(ax0, bx0) > 2 and abs(ay1 - by0) <= tol:
+                            ok = True
+                            break
+                    if ok:
+                        break
+                if ok:
+                    break
+            if not ok:
+                out.append((t, 'stomp_contact', "stomp sound but nobody's feet are on anybody's head"))
     return out
 
 

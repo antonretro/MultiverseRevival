@@ -100,6 +100,13 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       out first. Decorative brick rows sit high enough for the tallest style's Mario standing on a Goomba.
 - [ ] **The hitbox is the visible sprite:** a block is hit only when the sprite's real top (fist/cap) touches its
       underside at that moment (`bump_contact`) - nothing invisible above the head.
+- [ ] **Every block hit goes through `ep.bump`** (or logs `ep.event_log.append((t, 'block hit', block))` when the
+      "block" is a disguised actor): the hit happens at the TOP of the jump, and the jump height is measured from the
+      character's real head (`bounds(t, tight=True)[1]`) to the block's real underside - never a guessed `h=12`.
+      The checker flags any HitBlock sound with no checked contact (`bump_contact`).
+- [ ] **Sounds that promise contact must have it:** the stomp sound `Pressed` means feet ON a head at that moment
+      (`stomp_contact`) - squash the target just AFTER the landing, never before; use other sounds for squishes that
+      aren't stomps (e.g. transformations: `PowerUpWeird`).
 - [ ] **Poses match the body:** no Jump/JumpDown pose while standing on the ground, no walking in mid-air
       (`pose`); hops land back in the pose they had. **Nobody floats:** a character standing still in the air
       (after dying, after a 1-up drop, beside a ledge) is a bug (`floating`) - land them on solid ground.
@@ -226,3 +233,5 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 53 | Not enough effects | Effects only placed by hand | Automatic juice (run dust, landing rings, power-up sparkles) + `ep.score` pop-ups |
 | 54 | Odd rings around characters on landing | The 'ring' effect reads as a shockwave, not dust | Two small dust puffs, big landings only |
 | 55 | End card had a baked-in 'watch next' thumbnail | Pointed at one fixed episode | Blank slots matching YouTube's end-screen elements |
+| 56 | Toad 'hit' the Mario-block from 8 px below it (Ep 2) | Hand-made block hit: guessed jump height, fixed hit time, no event for the checker | Jump measured head-to-underside, hit at the apex, logged; checker flags any HitBlock sound without a checked contact |
+| 57 | Mario 'stomped' Luigi while hovering 16 px above him (Ep 4); a stomp sound on a transformation (Ep 2) | Luigi crouched at the landing moment; sound reused for a non-stomp | `stomp_contact` check on every `Pressed`; crouch after contact; transformation sound |

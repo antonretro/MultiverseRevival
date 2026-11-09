@@ -464,6 +464,7 @@ class Episode:
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
         self.event_log = []      # (t, what, actor): jumps, block hits, effects - must happen on camera
         self.auto_fx = True      # automatic juice: run dust, landing rings, power-up sparkles
+        self.sfx_log = []        # (t, sound name)
         self.walk_log = []       # (t0, t1, distance, anim, actor): every walk, for the slow_walk check
         self.speech = []         # (t, speaker, path, vol): bubble voices, heard only if the speaker is on camera
         self.blips = True        # speech bubbles babble in each character's synthesized voice (mvanim.blips)
@@ -777,6 +778,7 @@ class Episode:
         if theme == 'world':
             theme = self.theme_at(t)
         p = A.sound(name, theme) or A.sound(name)
+        self.sfx_log.append((t, name))                 # the checker matches hit/stomp sounds to real contact
         if p:
             self.sounds.append((t, p, vol) if dur is None else (t, p, vol, dur))
         else:
