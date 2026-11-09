@@ -1,0 +1,27 @@
+---
+name: multiverse-mayhem-sound
+description: Sound for Multiverse Mayhem — sort sound packs Anthony downloaded into character voice sets, wire voice lines, voice blips, style-matched sound effects, death jingles, music, loudness. Use when he says he downloaded sounds/voices, wants SMG4-style voices, a sound is wrong ("generic death sound", "you can hear him off screen"), or asks about music.
+---
+
+# Multiverse Mayhem sound
+
+## Rules
+- **Never download sounds for him** (soundboards/rip sites are untrusted; Nintendo/Roblox audio is copyrighted). He downloads;
+  you sort. Skip other YouTubers' own edited clips (e.g. SMG4's) and anything with swearing.
+- Downloaded files land in `C:\Users\Anthony\Downloads` — copy them into the library `tools/animation/art/source/sounds/`
+  (git-ignored) and the voice lines into `tools/animation/art/sfx/voices/<Who>/<line>.mp3` (git-ignored; numbered takes
+  `yahoo2.mp3` rotate). Lines used by bubbles: huh, wahoo, nooo, laugh, mamamia, scream, ouch, yahoo, oof, hi, letsgo
+  (map in `core.BUBBLE_VOICE`). Characters so far: Mario, Luigi, Toad, Bowser, Wario.
+- **Signature sets:** a few lines per character that repeat until they're catchphrases.
+- Bubbles speak: real clip if supplied, else **voice blips** (`mvanim/blips.py`, one voice per character).
+  Mario turned into Wario talks like Wario.
+- **No voice from off-screen characters** (checked at mix time); `ep.emote(..., offscreen=True)` only for a surprise shout.
+- `ep.sfx` follows the style on screen; deaths use `ep.death(t)` (the style's own BGM Death/Die, else its Die sound).
+- Every render is loudness-normalised to -14 LUFS.
+- Hotel Mario voices/music were extracted by the HotelMario-Decomp project (`extracted_audio`, git-ignored) — copy chosen
+  clips into the library when needed.
+
+## Sorting a new batch
+List new audio in Downloads (newer than the last batch), check durations of unclear ones (`ffprobe`), map each clip to
+character + line, copy, print the per-character set, then check which lines episodes still miss
+(`ep.missing_voices`, printed on render). Re-render after, with enough disk space.

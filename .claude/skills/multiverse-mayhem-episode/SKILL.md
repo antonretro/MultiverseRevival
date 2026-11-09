@@ -5,6 +5,11 @@ description: Make a "Multiverse Mayhem" YouTube animation episode (16:9 main vid
 
 # Multiverse Mayhem episodes
 
+**Related skills:** `multiverse-mayhem-short` (Shorts), `multiverse-mayhem-qa` (checking + fixing reported problems),
+`multiverse-mayhem-character` (3D-modelled characters), `multiverse-mayhem-sound` (voices, sound packs, music),
+`multiverse-mayhem-release` (thumbnails, channel art, upload folder, schedule). All rules + the issues log live in
+`tools/animation/README.md`.
+
 Channel: **Multiverse Mayhem** (its own new channel, not AntonCraft: Nintendo strikes must not risk his main channel).
 Kit: `tools/animation/` (read its README first, it has the full API).
 Episodes: `tools/animation/episodes/epNN_<slug>.py`. Renders go to `tools/animation/out/` (git-ignored: they contain Nintendo art).
