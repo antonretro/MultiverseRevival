@@ -31,16 +31,55 @@ def logo_still(W, H, u=2.0):
     return img
 
 
+BANNER_W, BANNER_H = 2560, 1440      # YouTube template: TV shows all of it
+STRIP_H = 423                        # desktop shows a 2560 x 423 strip across the middle
+SAFE_W = 1546                        # phones show the middle 1546 x 423: logo + characters live here
+
+
 def banner():
-    W, H = 2560, 1440
-    img = logo_still(W, H)
-    # the safe area (what phones show): make sure the wordmark sits in it
+    """Built for YouTube's banner template: the whole design sits in the centre strip (y 508-931): six game worlds side
+    by side with their Mario + Goomba standing on the strip's bottom edge, a one-line wordmark above them. Above and
+    below the strip is just more scenery for TVs."""
+    W, H = BANNER_W, BANNER_H
+    top = (H - STRIP_H) // 2
+    bottom = top + STRIP_H
+    scale = 5
+    n = len(cards.LOGO_STYLES)
+    sw = -(-W // n)
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+    for i, th in enumerate(cards.LOGO_STYLES):
+        # each world's ground line sits just above the strip's bottom edge, so the characters stand inside it
+        s = cards._strip(th, sw, bottom + 110, scale)          # ground top ~45 px above the strip's bottom edge
+        img.alpha_composite(s, (i * sw, 0))
+        floor = s.crop((0, s.size[1] - 150 + 30, sw, s.size[1]))  # keep filling with that world's ground for TVs
+        y = bottom + 110
+        while y < H:
+            img.alpha_composite(floor, (i * sw, y))
+            y += floor.size[1]
+    k = 1.0
+    d = ImageDraw.Draw(img)
+    for i in range(1, n):
+        d.rectangle((i * sw - 3, 0, i * sw + 2, H), fill=(15, 15, 30, 255))
+    # wordmark band in the top part of the strip, centred, inside the phone-safe width
+    band_h = 150
+    band = Image.new('RGBA', (W, band_h), (0, 0, 0, 120))
+    img.alpha_composite(band, (0, top + 25))
+    multi = X.label('MULTIVERSE', 112, X.WHITE, 'black', stroke=9, stroke_color=(20, 30, 90, 255))
+    may = X.label('MAYHEM', 112, X.YELLOW, 'black', stroke=9, stroke_color=(150, 30, 20, 255))
+    gap = 26
+    total = multi.size[0] + gap + may.size[0]
+    assert total <= SAFE_W, 'wordmark wider than the phone-safe area'
+    x0 = (W - total) // 2
+    cy = top + 25 + band_h // 2
+    X.paste_center(img, multi, x0 + multi.size[0] / 2, cy)
+    X.paste_center(img, may, x0 + multi.size[0] + gap + may.size[0] / 2, cy)
     img.convert('RGB').save(os.path.join(OUT, 'channel_banner.png'))
-    prev = img.copy()
-    d = ImageDraw.Draw(prev)
-    sx0, sy0 = (W - 1546) // 2, (H - 423) // 2
-    d.rectangle((sx0, sy0, sx0 + 1546, sy0 + 423), outline=(255, 0, 0, 255), width=6)
-    prev.convert('RGB').resize((W // 2, H // 2)).save(os.path.join(OUT, 'channel_banner_safe_area_check.png'))
+    # previews: exactly what each device shows
+    full = img.convert('RGB')
+    full.resize((W // 4, H // 4)).save(os.path.join(OUT, 'banner_preview_tv.png'))
+    full.crop((0, top, W, bottom)).resize((W // 2, STRIP_H // 2)).save(os.path.join(OUT, 'banner_preview_desktop.png'))
+    sx = (W - SAFE_W) // 2
+    full.crop((sx, top, sx + SAFE_W, bottom)).resize((SAFE_W // 2, STRIP_H // 2)).save(os.path.join(OUT, 'banner_preview_phone.png'))
 
 
 def icon():
