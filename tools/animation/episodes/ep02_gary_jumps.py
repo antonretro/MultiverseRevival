@@ -199,7 +199,7 @@ def build(portrait=False):
     mario.move(w, 0.3, y=G - 44, kind='out')
     ep.sfx(w, 'ItemPop')
     t = w + 0.6
-    ep.caption(t, t + 1.8, 'MARIO IS A ? BLOCK', 'top', color=X.YELLOW)
+    ep.caption(t, t + 1.8, 'MARIO IS A ? BLOCK', 'bottom' if portrait else 'top', color=X.YELLOW)
     ep.emote(toad, t + 0.5, t + 1.4, '!')
     t = toad.walk(t + 0.6, mx, speed=60)
     toad.jump(t + 0.2, h=12, dur=0.3, sfx='JumpSmall')
@@ -210,7 +210,7 @@ def build(portrait=False):
     ep.effect(hit, 'coinpop', mx, G - 64, dur=0.45)
     ep.emote(mario, hit + 0.15, hit + 1.3, 'OW')
     ep.emote(toad, hit + 0.5, hit + 1.6, ':D')
-    ep.caption(hit + 0.3, hit + 2.2, '(MARIO IS EMPTY NOW)', 'top')
+    ep.caption(hit + 0.3, hit + 2.2, '(MARIO IS EMPTY NOW)', 'bottom' if portrait else 'top')
     toad.walk(hit + 1.0, mx - 40, speed=60)
     t = hit + 2.4
     w = hop(t, h=8)

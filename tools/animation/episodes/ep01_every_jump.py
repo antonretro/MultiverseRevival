@@ -86,7 +86,7 @@ def build(portrait=False):
     ep.music_stop(t + 0.5)
     M['wario_tease'] = t
     ep.zoom_on(t + 0.6, 0, mario, z=2.4)
-    ep.emote(mario, t + 0.75, t + 1.9, '?!')
+    ep.emote(mario, t + 0.75, t + 1.9, '?!'); ep.voice('Mario', t + 0.8, 'mamamia')
     ep.sfx(t + 0.75, 'NotCorrect')
     t += 2.0
     M['hook_end'] = t
@@ -282,7 +282,7 @@ def build(portrait=False):
     t += 1.0
     toad.move(t, 0.8, y=G1 + 280, kind='in', anim='JumpDown')   # ...straight down the pit
     ep.music_stop(t)
-    ep.sfx(t, 'Die')
+    ep.sfx(t, 'Die'); ep.voice('Toad', t - 0.3, 'scream')
     ep.emote(mario, t + 0.2, t + 1.3, '!!')
     ep.emote(luigi, t + 0.3, t + 1.3, '!!')
     ep.caption(t + 0.6, t + 2.6, 'TOAD DID NOT MAKE IT', 'top', color=X.RED)

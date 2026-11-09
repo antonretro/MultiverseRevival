@@ -62,6 +62,8 @@ def _qa(ep, out_path):
     with open(out_path[:-4] + '_glitches.txt', 'w', encoding='utf-8') as f:
         for t0, t1, k, w in probs:
             f.write(f'{t0:6.1f}-{t1:5.1f}s  {k:16s} {w}' + chr(10))
+    if getattr(ep, 'missing_voices', None):
+        print('  voice clips not supplied yet (silent): ' + ', '.join(sorted(ep.missing_voices)), file=sys.stderr)
     print(f'  glitch check: {len(probs)} problem(s)' + (f' -> {out_path[:-4]}_glitches.txt' if probs else ''), file=sys.stderr)
     return probs
 

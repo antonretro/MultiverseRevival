@@ -129,7 +129,7 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
                 continue
             owner = _screen_box(ep, t, bub.above)
             if not _on_screen(ep, owner):
-                flag('bubble_offscreen', f'"{bub.name[7:]}" for {bub.above.name}')
+                continue            # the renderer hides bubbles of off-camera speakers (framework rule)
             bbx = _screen_box(ep, t, bub)
             wx0, wy0, wx1, wy1 = bub.bounds(t, tight=True)          # bubble over blocks / bricks
             lv = ep.level_at(t)

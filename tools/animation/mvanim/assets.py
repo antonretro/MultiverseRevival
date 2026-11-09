@@ -145,6 +145,23 @@ def has(theme, fname):
     return os.path.exists(os.path.join(THEMES, theme, 'Sprite', fname))
 
 
+VOICE_DIR = os.path.join(ART, 'sfx', 'voices')
+
+
+def voices(who, clip):
+    """All takes of a character's voice clip: art/sfx/voices/<Who>/<clip>.wav, <clip>2.wav, <clip>_b.mp3 ...
+    (several takes = variety: the episode picks one per use)."""
+    d = os.path.join(VOICE_DIR, who)
+    if not os.path.isdir(d):
+        return []
+    out = []
+    for f in sorted(os.listdir(d)):
+        stem, ext = os.path.splitext(f)
+        if ext.lower() in ('.wav', '.ogg', '.mp3') and stem.lower().rstrip('0123456789_-abc') == clip.lower():
+            out.append(os.path.join(d, f))
+    return out
+
+
 def sound(name, theme=None):
     for ext in ('.wav', '.ogg', '.mp3'):  # our own sounds first (art/sfx/<Name>.wav|ogg|mp3)
         p = os.path.join(ART, 'sfx', name + ext)

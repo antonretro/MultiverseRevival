@@ -56,6 +56,7 @@ def build(portrait=False):
         """Noob touches something: OOF, lies flat, fades, respawns at the spawn point."""
         ep.allow_overlap(t - 0.6, t + 0.8)       # bumping the Goomba is the joke
         noob.set_anim(t, 'Oof')
+        ep.voice('Noob', t, 'oof')
         ep.sfx(t, 'Oof' if A.sound('Oof') else 'PowerDown'); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
         ep.count(t)
         ep.caption(t + 0.1, t + 1.2, 'OOF', 'upper', color=X.RED)

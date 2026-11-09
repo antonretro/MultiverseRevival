@@ -27,6 +27,14 @@ ENEMY = {
     'hammerbro_throw': ([98, 99], 10), 'sledgebro': ([100, 101], 12), 'bowser': ([104, 105], 14), 'bowser_fire': ([106, 107], 10),
     'boo': ([122], 99), 'boo_shy': ([123], 99), 'galoomba': ([168, 169], 16),
 }
+# Reaction bubbles that also say a voice line (art/sfx/voices/<Who>/<clip>.*), SMG4 style. Silent if not supplied.
+BUBBLE_VOICE = {
+    '?': 'huh', '?!': 'huh', '!?': 'huh', '??': 'huh', '...': 'huh',
+    '!': 'wahoo', '!!': 'wahoo', '!!!': 'nooo',
+    'HA HA': 'laugh', 'MAMA MIA': 'mamamia', 'AAAAA!': 'scream', 'OW': 'ouch', 'PHEW': 'yahoo', 'EZ': 'laugh',
+    'OOF': 'oof', 'HI :)': 'hi', 'HELLO??': 'hi', 'UH OH': 'nooo', 'MARIO?!': 'nooo', 'COOL!': 'wahoo',
+}
+
 # Styles whose Enemy sheet uses another frame layout: borrow a look-alike style's enemies.
 ENEMY_STYLE_FALLBACK = {'NSMBU': 'NSMBWii'}
 
@@ -202,6 +210,8 @@ class Actor:
                 self.set_anim(t + dur, land)
         if sfx:
             self.ep.sfx(t, sfx, theme=self.theme(t))
+            if self.ep.auto_voices and self.kind == 'char' and self.who and A.voices(self.who, 'jump'):
+                self.ep.voice(self, t, 'jump', vol=0.6)
         return t + dur
 
     def hop(self, t, h=8, dur=0.25, sfx=None):
@@ -349,6 +359,9 @@ class Episode:
         self.hud_label = 'JUMPS'
         self.overlap_ok = []     # (t0, t1) intentional overlaps, for mvanim.check
         self.allowed = []        # (t0, t1, kinds) intentional moments, for mvanim.check
+        self.missing_voices = set()   # voice clips the script asks for that aren't in art/sfx/voices yet
+        self._voice_count = {}
+        self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
         self.caption_boxes = []  # (t0, t1, box(ep), text), for mvanim.check
         self.hud_style = True    # show the current game's name pill
         self.cam_set(0, view[0] / 2, self.base_cy)
@@ -535,6 +548,12 @@ class Episode:
     def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK, hires=False):
         """Reaction bubble above an actor. Default: drawn as game-resolution pixel art in the game's own font, so it
         zooms and scales with the scene. hires=True = the old smooth overlay."""
+        clip = BUBBLE_VOICE.get(text.strip().upper())
+        if clip and actor.kind in ('char', 'enemy'):   # bubbles speak (if Anthony supplied the clip)
+            who = actor.who if actor.kind == 'char' else actor.name.capitalize()
+            if actor.kind == 'enemy':
+                who = 'Bowser' if actor.species and actor.species.startswith('bowser') else 'Goomba'
+            self.voice(who, t0, clip)
         if not hires:
             img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)
@@ -574,6 +593,20 @@ class Episode:
         return (wx - (cx - self.view[0] / z / 2)) * k, (wy - (cy - self.view[1] / z / 2)) * k
 
     # ---- sound ------------------------------------------------------------------------------------------------
+    def voice(self, who, t, clip, vol=0.9):
+        """A character voice line (SMG4 style): 'yahoo', 'mamamia', 'ouch', 'scream', 'laugh', ...
+        who = an actor or a name ('Mario'). Uses art/sfx/voices/<Who>/<clip>*.wav|ogg|mp3; with several takes it
+        rotates through them. If Anthony hasn't supplied the clip yet it's silent and listed in missing_voices."""
+        name = who.who if isinstance(who, Actor) and who.who else (who.name.capitalize() if isinstance(who, Actor) else who)
+        takes = A.voices(name, clip)
+        if not takes:
+            self.missing_voices.add(f'{name}/{clip}')
+            return t
+        k = self._voice_count.get((name, clip), 0)
+        self._voice_count[(name, clip)] = k + 1
+        self.sounds.append((t, takes[k % len(takes)], vol))
+        return t
+
     def sfx(self, t, name, theme=None, vol=0.8):
         p = A.sound(name, theme) or A.sound(name)
         if p:
@@ -638,6 +671,10 @@ class Episode:
                 img = img.copy()
                 img.putalpha(img.getchannel('A').point(lambda v, al=al: int(v * al)))
             x, y = a.xy(t)
+            if a.above is not None:     # a bubble only shows while its speaker is on camera
+                bx0, by0, bx1, by1 = a.above.bounds(t, tight=True)
+                if bx1 < x0 or bx0 > x0 + vw or by1 < y0 or by0 > y0 + vh:
+                    continue
             px, py = round(x - ox) - ix0, round(y - oy) - iy0
             if a.clamp:                 # stay inside the visible view
                 vl, vt = math.ceil(x0 - ix0) + 1, math.ceil(y0 - iy0) + 1
