@@ -11,6 +11,7 @@ are caught before a render instead of by viewers. Every render runs it and print
   caption_edge    a caption running off the screen edge
   bubble_offscreen a bubble for someone who is off screen
   bubble_scenery  a bubble drawn over blocks / bricks
+  unreachable_pickup a coin/power-up vanishing next to someone it isn't touching (e.g. too high for Small Mario)
 
 Intentional moments (stomp, carry, bumping an enemy, a crowd gag) are marked in the script:
   ep.allow_overlap(t0, t1)            -> overlap, bubble, caption
@@ -22,7 +23,7 @@ import math
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -193,6 +194,27 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
             if min(r, 360 - r) > 5:
                 flag('rotated', f'{a.name} tilted {r:.0f} deg')
         t += step
+    out += _pickups(ep)
+    return out
+
+
+def _pickups(ep):
+    """unreachable_pickup: an item (coin, power-up) that disappears next to a character must actually be touching that
+    character's body at that moment — e.g. coins floating above Small Mario's head can't be collected."""
+    out = []
+    chars = [a for a in ep.actors if a.kind == 'char']
+    for it in [a for a in ep.actors if a.kind == 'item']:
+        for (k0, v0), (k1, v1) in zip(it.vis, it.vis[1:]):
+            if not (v0 and not v1) or k1 <= 0:
+                continue
+            t = k1 - 0.02                                        # just before it vanishes
+            ib = it.bounds(t, tight=True)
+            near = [c for c in chars if c.visible(t) and abs(c.xy(t)[0] - it.xy(t)[0]) < 28]
+            if not near:
+                continue                                         # eaten by an enemy / thrown: not a pickup
+            if not any(_area(_inter(ib, c.bounds(t, tight=True))) > 0 for c in near) and \
+                    not _allowed(ep, t, 'unreachable_pickup'):
+                out.append((t, 'unreachable_pickup', f'{it.name} vanishes out of {near[0].name}\'s reach'))
     return out
 
 

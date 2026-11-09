@@ -14,14 +14,14 @@ def build():
     mario = ep.char('mario', 'Mario', -14, form='Small')   # starts off-screen, walks in at frame one
     luigi = ep.char('luigi', 'Luigi', 330, face=-1)
     coin_x = [70, 100, 132, 166, 202, 250]
-    coins = [ep.item(f'coin{i}', 'coin', x, G - 22) for i, x in enumerate(coin_x)]
+    coins = [ep.item(f'coin{i}', 'coin', x, G - 2) for i, x in enumerate(coin_x)]   # low enough for SMALL Mario to touch
 
     t = 0.0
     scale = 1.0
     ep.follow(t, 30, mario, dx=10)
     for i, (c, x) in enumerate(zip(coins, coin_x[:5])):
         mx, _ = mario.xy(t)
-        reach = x - 8 * scale                      # his front reaches the coin
+        reach = x - 5 * scale                      # his front overlaps the coin (he really touches it)
         t = mario.walk(t, reach, speed=45, end_anim='Idle')
         c.hide(t); ep.sfx(t, 'Coin'); ep.count(t)
         if i == 0:
@@ -39,7 +39,7 @@ def build():
     ep.emote(mario, t + 0.4, t + 1.4, 'EZ')
     t += 1.6
     # the last coin: one too many
-    t = mario.walk(t, coin_x[5] - 8 * scale, speed=35, end_anim='Idle')
+    t = mario.walk(t, coin_x[5] - 5 * scale, speed=35, end_anim='Idle')
     coins[5].hide(t); ep.sfx(t, 'Coin'); ep.count(t)
     mario.grow(t, 0.35, scale, scale + 0.6, 'out')
     ep.shake(t, 0.5, 6); ep.flash(t + 0.35, 0.25, (255, 255, 255), 0.6)

@@ -80,7 +80,9 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 **Picture**
 - [ ] **Glitch checker at 0** (`mvanim/check.py`, also runs before every render): nobody inside each other or inside
       scenery, nothing covered by bubbles or captions (characters and power-ups), no moonwalking, no leftover rotation,
-      captions clear of the HUD and inside the screen. Mark real contact (stomp, carry, bump) with `ep.allow_overlap`.
+      captions clear of the HUD and inside the screen, pickups actually touched. Mark real contact (stomp, carry, bump) with `ep.allow_overlap`.
+- [ ] **Pickups are reachable:** coins and power-ups sit where that character can actually touch them (Small Mario is
+      16 px tall: coins at his height, not above his head); the character visibly touches what they collect.
 - [ ] **Nobody walks through scenery;** leave ledges from the edge while rising; hop over people.
 - [ ] Characters **face** where they should (check the contact sheet).
 - [ ] **Bubbles are pixel art** in the game's own font, riding on the speaker's head; they only show on camera.
