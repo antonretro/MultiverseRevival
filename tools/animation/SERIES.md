@@ -10,6 +10,15 @@ If something happens because of an earlier episode, show it happening on screen 
 
 Made with the `mvanim` kit (see README.md) from Mario Multiverse's art, sound and music.
 
+## The channel: Multiverse Mayhem TV (@MultiverseMayhemTV)
+A "network" that airs several shows in one shared multiverse:
+- **Multiverse Mayhem** — the main cartoons (Mario chaos, the Roblox noob, crossovers).
+- **Blubby & Friends** — Anthony's own mascot (a blue felt puppet blueberry, reference `art/source/blubby_reference.png`),
+  presented as a mid-2000s kids' TV broadcast that's a little *off* (light mascot horror, older audience). Blubby is also
+  getting a Roblox mascot-horror game (Dandy's-World style); the videos and the game promote each other.
+- **Crossovers** tie it together: Blubby cameos in Mario episodes, the noob wanders onto Blubby's set, etc.
+Every show still follows the rules below (standalone, two layers of humour, never made-for-kids).
+
 ## The rules of the show
 - **Kids AND adults.** Every episode has two layers: slapstick anyone gets (falls, bonks, transformations) and jokes
   for older fans (game history, glitches, "not invited to HD", internet/Roblox culture). Never "made for kids".
