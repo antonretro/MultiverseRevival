@@ -13,11 +13,9 @@ def build():
     ep = make('Mario in 10 Games in 10 Seconds', ['MARIO IN 10 GAMES', 'IN 10 SECONDS'], lv, None,
               hud_label='GAME', cx=120, z=1.35)
     ep.hud_style = True                         # the game's name pops up with every jump
-    mario = ep.char('mario', 'Mario', 120)
+    mario = ep.char('mario', 'Mario', 40)       # runs in from off-screen
     ep.set_jumps(0, 1)
-    t = 0.8
-    ep.emote(mario, t, t + 0.7, '!')
-    t += 0.9
+    t = mario.walk(0.0, 120, speed=140, end_anim=None)
     for i, th in enumerate(STYLES):
         dur = 0.62 if i < len(STYLES) - 1 else 0.7
         mario.jump(t, h=34, dur=dur - 0.1)

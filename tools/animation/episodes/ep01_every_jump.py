@@ -284,7 +284,6 @@ def build(portrait=False):
     ep.death(t); ep.voice('Toad', t - 0.3, 'scream')    # SML2's own death jingle
     ep.emote(mario, t + 0.2, t + 1.3, '!!')
     ep.emote(luigi, t + 0.3, t + 1.3, '!!')
-    ep.caption(t + 0.6, t + 2.6, 'TOAD DID NOT MAKE IT', 'top', color=X.RED)
     ep.emote(luigi, t + 1.5, t + 2.6, '...')
     t += 2.8
     toad.at(t, land - 34, -80, 'JumpDown', 1)                    # extra life!
@@ -337,13 +336,11 @@ def build(portrait=False):
     # the montage: every stomp and every bounce is a new game
     t = stomp(t, mario, gary, gx - 6, 'CandyArcade', None, combo=1, kill=True, ground=G1)
     ep.zoom_on(t, 0, mario, z=2.0, hold=1.2)
-    ep.caption(t, t + 1.5, 'MARIO IS A... CAT??', 'top', color=X.YELLOW)
     t += 1.5
     t = stomp(t, mario, g2, base + 140, 'MarioInKA', None, combo=2, kill=True, ground=G1)
     lx, _ = luigi.xy(t)
     ep.cam_move(t, 0.2, cx=lx, z=2.0)
     ep.emote(luigi, t + 0.3, t + 1.6, '?!')
-    ep.caption(t + 0.2, t + 2.0, 'LUIGI IS KIRBY NOW', 'top', color=X.YELLOW)
     t = ep.cam_move(t + 1.9, 0.2, cx=base + 120, z=1.0)
     t = stomp(t, mario, g3, base + 168, 'SMBS', None, combo=3, kill=True, ground=G1)
     ep.caption(t - 0.6, t + 1.0, 'MY EYES!!!', 'top', color=X.RED)
@@ -384,7 +381,6 @@ def build(portrait=False):
     ep.cam_move(t, 0.3, cx=mx - 30, z=1.4)
     ep.emote(luigi, t + 0.3, t + 1.8, '?!')
     ep.emote(toad, t + 0.5, t + 1.8, '?!')
-    ep.caption(t + 0.3, t + 2.6, "WAIT... WE'RE ALL WARIO", 'top', color=X.YELLOW)
     t += 2.7
     ep.music(t, 'Overworld', theme='WarioLand', vol=0.55)
     ep.cam_move(t, 0.3, cx=mx, z=1.0)

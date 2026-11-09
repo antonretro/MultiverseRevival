@@ -11,14 +11,12 @@ THEME = 'SMB3'
 def build():
     lv = world.Level(60).ground(0, 59)
     ep = make('Every Coin Makes Mario BIGGER', ['EVERY COIN MAKES', 'MARIO BIGGER'], lv, THEME, hud_label='COINS', cx=75)
-    mario = ep.char('mario', 'Mario', 30, form='Small')
+    mario = ep.char('mario', 'Mario', -14, form='Small')   # starts off-screen, walks in at frame one
     luigi = ep.char('luigi', 'Luigi', 330, face=-1)
     coin_x = [70, 100, 132, 166, 202, 250]
     coins = [ep.item(f'coin{i}', 'coin', x, G - 22) for i, x in enumerate(coin_x)]
 
-    t = 0.6
-    ep.emote(mario, t, t + 1.0, '!')
-    t += 1.1
+    t = 0.0
     scale = 1.0
     ep.follow(t, 30, mario, dx=10)
     for i, (c, x) in enumerate(zip(coins, coin_x[:5])):
@@ -28,7 +26,6 @@ def build():
         c.hide(t); ep.sfx(t, 'Coin'); ep.count(t)
         if i == 0:
             mario.set_form(t, 'Big'); ep.sfx(t, 'PowerUp', vol=0.5)
-            ep.caption(t + 0.2, t + 1.6, '+1 COIN = BIGGER', 'top', color=X.YELLOW)
         else:
             mario.grow(t, 0.3, scale, scale + 0.45, 'back')
             scale += 0.45

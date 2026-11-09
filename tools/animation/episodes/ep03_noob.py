@@ -191,7 +191,6 @@ def build(portrait=False):
     ep.sfx(tt, 'PowerUpMega'); ep.shake(tt, 0.4, 4)
     noob.grow(tt, 0.5, 1.0, 1.8, 'back')
     noob.set_anim(tt + 0.5, 'Shock')
-    ep.caption(tt + 0.2, tt + 1.8, 'MEGA NOOB', 'top', color=X.YELLOW)
     ep.emote(mario, tt + 0.5, tt + 1.5, '!!')
     noob.set_anim(tt + 1.6, 'Idle')
     noob.grow(tt + 1.8, 0.3, 1.8, 1.0, 'inout'); ep.sfx(tt + 1.8, 'PowerDown', vol=0.6)
@@ -202,7 +201,6 @@ def build(portrait=False):
     for k in range(6):
         noob.set_form(tt + k * 0.07, 'Fire' if k % 2 == 0 else 'Big')
     noob.set_form(tt + 0.42, 'Fire')
-    ep.caption(tt + 0.2, tt + 1.8, 'FIRE NOOB', 'top', color=X.RED)
     noob.set_anim(tt + 0.7, 'Kick')
     fb = ep.enemy('fireball', 'piranha', nx + 12, y=G - 18, visible=False, z=12)
     fb.set_anim(tt + 0.7, ([77, 78], 4))
@@ -217,7 +215,6 @@ def build(portrait=False):
     # star -> STAR NOOB, and the Goomba that kept oofing him gets payback
     tt = give(t, 'star', 'STAR NOOB')
     ep.music(tt, 'Starman', vol=0.55)
-    ep.caption(tt + 0.2, tt + 1.8, 'STAR NOOB', 'top', color=X.YELLOW)
     star_end = tt + 4.2
     k = 0
     while tt + k * 0.07 < star_end:
@@ -264,7 +261,6 @@ def build(portrait=False):
         ep.shake(t + 0.3 + k * 0.45, 0.2, 5); ep.sfx(t + 0.3 + k * 0.45, 'HitGround', vol=0.7)
     t = bowser.walk(t + 0.2, bx0 + 70, speed=70)
     bowser.set_anim(t, 'bowser_fire'); ep.sfx(t, 'BowserFire')
-    ep.caption(t, t + 1.6, 'BOWSER', 'top', color=X.RED)
     for a, d in ((mario, -1), (luigi, -1), (toad, -1)):
         ep.emote(a, t + 0.2, t + 1.0, '!!!')
         ax, _ = a.xy(t)
@@ -275,7 +271,6 @@ def build(portrait=False):
     t += 0.5
     noob.set_anim(t, 'TPose'); ep.sfx(t, 'Freeze')
     ep.zoom_on(t, 0, noob, z=2.4, hold=1.6, dy=-8)
-    ep.caption(t + 0.2, t + 2.0, '*T-POSES*', 'top', color=X.YELLOW)
     t += 1.9
     bowser.set_anim(t, 'bowser')
     ep.emote(bowser, t, t + 1.0, '?')

@@ -52,6 +52,9 @@ Cast: Mario, Luigi (always loses, gets the "EZ" wins), Toad (dies first, has a 1
 - **Thumbnails: ONE text only** (the big title). Build them from `ep.frame(t, clean=True)` (no HUD counter, captions,
   bubbles or cards), no second "?!" label, no split images with leftover UI. The title must not cover a face: frame the
   shot (cam_set with a lower zoom) so the main character sits fully below it.
+- **Show, don't tell:** a caption must add what the picture can't (a punchline, an invisible twist like "IT WAS POISON",
+  context). Never narrate what's visible ("LUIGI: +1 COIN", "GIANT MARIO", "*T-POSES*" were all cut).
+- **Shorts start mid-action:** characters walk/run in from off-screen at frame one; nobody idles in frame first.
 - **Shorts are original mini-episodes** (same cast and gimmicks, different gags, under ~50 s), not cut-downs of the main
   video, so a Short viewer finds new things on the channel. A teaser Short that stops at the twist is the exception.
 - Pace: 1 main episode a week + 3-4 original Shorts.

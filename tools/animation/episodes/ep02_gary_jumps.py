@@ -97,7 +97,6 @@ def build(portrait=False):
     gary.at(t, 420, G, 'goomba', -1)
     shroom = ep.item('shroom', 'mystery', 330, G, visible=False)
     shroom.show(t)
-    ep.caption(t + 0.3, t + 2.2, 'A GOOMBA FOUND A WEIRD MUSHROOM', 'top', color=X.YELLOW)
     t = gary.walk(t + 0.2, 334, speed=45)
     shroom.hide(t); ep.sfx(t, 'PowerUpWeird')
     gary.grow(t, 0.3, 1.0, 1.4, 'out'); gary.grow(t + 0.3, 0.3, 1.4, 1.0, 'inout')
@@ -121,7 +120,6 @@ def build(portrait=False):
     t = w + 0.8
     mario.set_anim(t, 'LookUp')
     ep.emote(mario, t, t + 1.0, '?')
-    ep.caption(t + 0.2, t + 2.2, 'WEIRD MUSHROOM MARIO', 'top', color=X.YELLOW)
     luigi.hop(t + 0.6, h=6); luigi.hop(t + 0.9, h=6)
     ep.emote(luigi, t + 0.6, t + 1.8, 'HA HA')
     t += 2.2
@@ -134,7 +132,7 @@ def build(portrait=False):
     mario.set_form(w, 'Big'); mario.grow(w, 0.2, 1.0, 0.35, 'out'); ep.sfx(w, 'PowerDown')
     t += 0.6
     ep.emote(mario, t + 0.1, t + 1.2, '...')
-    ep.caption(t + 0.2, t + 2.2, 'TINY MARIO (WEIGHS 2 GRAMS)', 'top', color=X.YELLOW)
+    ep.caption(t + 0.2, t + 2.2, '(WEIGHS 2 GRAMS)', 'top', color=X.YELLOW)
     ride0 = t
     ep.allow_overlap(t - 0.2, t + 3.0)            # tiny Mario riding the Goomba
     t = gary.walk(t + 0.6, 360, speed=40)
@@ -154,7 +152,6 @@ def build(portrait=False):
     ep.music(w, 'Giant', vol=0.5)
     ep.cam_move(w, 0.4, cx=350, z=1.0)
     t = w + 0.9
-    ep.caption(t - 0.3, t + 1.6, 'GIANT MARIO', 'top', color=X.YELLOW)
     ep.emote(gary, t, t + 1.4, '!!!')
     for k in range(3):  # stomp... stomp...
         mario.walk(t + k * 0.45, 330 + 6 * (k + 1), speed=40)
@@ -169,13 +166,11 @@ def build(portrait=False):
     ep.music_stop(w)
     ep.cam_move(w, 0.4, cx=320, z=Z)
     t = w + 1.0
-    ep.caption(t - 0.4, t + 1.4, 'MARIO IS A COIN NOW', 'top', color=X.YELLOW)
     ep.emote(toad, t, t + 1.0, '!')
     t = luigi.walk(t + 0.4, 340, speed=70)
     mario.hide(t); ep.sfx(t, 'Coin')
     ep.effect(t, 'coinpop', 342, G - 30, dur=0.4)
     ep.music(t + 0.4, 'Overworld', theme=BASE, vol=0.5)
-    ep.caption(t + 0.3, t + 2.2, 'LUIGI: +1 COIN', 'top', color=X.GREEN)
     ep.emote(luigi, t + 0.3, t + 1.3, ':D')
     ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO")
     ep.emote(luigi, t + 2.5, t + 3.4, '!!!')
@@ -199,7 +194,6 @@ def build(portrait=False):
     mario.move(w, 0.3, y=G - 44, kind='out')
     ep.sfx(w, 'ItemPop')
     t = w + 0.6
-    ep.caption(t, t + 1.8, 'MARIO IS A ? BLOCK', 'bottom' if portrait else 'top', color=X.YELLOW)
     ep.emote(toad, t + 0.5, t + 1.4, '!')
     t = toad.walk(t + 0.6, mx, speed=60)
     toad.jump(t + 0.2, h=12, dur=0.3, sfx='JumpSmall')
@@ -230,7 +224,6 @@ def build(portrait=False):
         puff(w + 0.08 * i, c)
         ep.sfx(w + 0.08 * i, f'Combo{i + 1}', vol=0.6)
     t = w + 0.6
-    ep.caption(t, t + 1.6, 'MARIO x4', 'top', color=X.YELLOW)
     for i, c in enumerate([mario] + clones):
         ep.emote(c, t + 0.1 * i, t + 1.0, '?')
     t += 1.3
@@ -245,7 +238,6 @@ def build(portrait=False):
     ep.sfx(w, 'Pressed')
     ep.allow_overlap(w - 0.3, w + 5.5)            # the Goomba crowd is the joke
     t = w + 0.8
-    ep.caption(t - 0.3, t + 1.8, 'NOW THEY ARE ALL GOOMBAS', 'top', color=X.YELLOW)
     ep.emote(gary, t + 0.4, t + 1.8, 'BROTHERS?!')
     t += 2.0
     ep.emote(luigi, t, t + 1.4, 'WHICH ONE IS MARIO??')
@@ -335,7 +327,6 @@ def build(portrait=False):
     mario.become(w, 'char', who='Luigi'); mario.lock_theme(w, 'MarioInKA')
     ep.music(w, 'Overworld', theme='MarioInKA', vol=0.5)
     t = w + 0.5
-    ep.caption(t, t + 1.8, 'MARIO IS KIRBY', 'top', color=X.YELLOW)
     ep.emote(mario, t + 0.3, t + 1.3, ':O')
     t += 1.5
     gx, _ = gary.xy(t)
@@ -344,7 +335,6 @@ def build(portrait=False):
     gary.hide(t + 0.35)
     mario.grow(t + 0.35, 0.25, 1.0, 1.5, 'back')
     t += 0.8
-    ep.caption(t, t + 1.8, 'KIRBY MARIO ATE THE GOOMBA', 'top', color=X.GREEN)
     ep.emote(luigi, t + 0.2, t + 1.4, '!!!')
     t += 2.0
     gary.show(t); gary.at(t, mario.xy(t)[0] + 10, G - 10)
