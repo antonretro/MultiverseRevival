@@ -85,6 +85,10 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       body at that moment), never an estimate; hold a beat on contact so it reads.
 - [ ] **Room to act:** characters who are about to jump, run or react get space; don't park them against someone.
 - [ ] **Nobody behind the HUD or the Shorts title banner** (checker: `hud_covers`); frame high jumps with headroom.
+- [ ] **Stomps use the real ground-pound animation** (the sheet's `GroundPound`: spin at the top, slam butt-first,
+      hold the pose on contact), never a crouch.
+- [ ] **The ground continues off-screen:** no cliff edge where characters walk in (`world.Level` treats past-the-end
+      as more ground, unlike the game).
 - [ ] **Pickups are reachable:** coins and power-ups sit where that character can actually touch them (Small Mario is
       16 px tall: coins at his height, not above his head); the character visibly touches what they collect.
 - [ ] **Nobody walks through scenery;** leave ledges from the edge while rising; hop over people.
@@ -105,7 +109,56 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] Polished, never cheap: no black ray-burst cards. Branding lives in `mvanim/cards.py`; banner/icon in `branding.py`
       (banner design inside YouTube's 2560x423 strip, logo inside the 1546 phone-safe width).
 
+**Production safety**
+- [ ] Render only with enough disk space (2-3 GB free on C:). A full drive also starves memory (the page file can't grow).
+- [ ] A render that fails stops and deletes its partial file; copy a video to `Videos\Multiverse Mayhem` only if the
+      render exited OK.
+- [ ] Don't edit the kit while a background render is running (half-edited code breaks the next video); stop it first.
+- [ ] Edit Python with the Edit tool, not shell heredocs (backslash escapes get mangled).
+- [ ] Background shell commands use absolute paths; `rm` with a variable uses `"${VAR:?}"`.
+
 **Release**
 - [ ] Pace: **1 episode a week (Saturday) + 2 original Shorts (Tue, Thu)**, same time, scheduled; keep a 2-3 week buffer.
 - [ ] Never commit renders, ROM data or downloaded audio (Nintendo/Roblox assets): `out/`, `art/source/sounds/` and
       `art/sfx/voices/` are git-ignored.
+
+## Issues log (everything found so far, and what now prevents it)
+Add a row whenever something new goes wrong. "Guard" = what stops it coming back.
+
+| # | Issue (what Anthony saw) | Cause | Guard |
+|---|---|---|---|
+| 1 | Noob landed upside down after falling in | `spin()` keeps its final angle (1.5 turns = 180°) | Spin whole turns; checker `rotated` |
+| 2 | Noob (and Kirby-style sprites) sank into the floor | Visible pixels below the sprite's feet anchor | Framework: `core._feet_fix` lifts every char/enemy; noob sheet anchored on its lowest row |
+| 3 | Characters standing inside each other | Spawn/landing spots too close | Checker `overlap`; `ep.allow_overlap` only for real contact |
+| 4 | Characters walked through a pipe / cut through the ledge | Obstacle in a walking path; ledge exit too low | Checker `scenery`; leave ledges from the edge while rising |
+| 5 | Giant Mario's head inside a brick row | Scenery above a growth spot | Checker `scenery`; move scenery away |
+| 6 | Speech bubbles cut off at the screen edge, wrong scale on zoom | Hi-res overlay not tied to the scene | Pixel bubbles in-world (game font), clamped to the view |
+| 7 | Bubble over the ? blocks; bubble for someone off camera | Bubbles drawn anywhere | Checker `bubble_scenery`; bubbles only drawn while the speaker is on camera |
+| 8 | Captions grazing the counter | Caption 'top' too high | 'top' at 0.17 H; checker `hud` |
+| 9 | Caption covering the mushroom | Checker only watched characters | Checker covers items too |
+| 10 | Luigi bouncing behind the counter | No headroom for high jumps | Checker `hud_covers` (HUD + Shorts banner); frame high jumps |
+| 11 | Coins too high for Small Mario | Coins placed for Big Mario height | Checker `unreachable_pickup` |
+| 12 | Luigi's stomps didn't touch Mario | Aimed at an estimate (32 px × size) | Aim at the target's real sprite bounds; hold a beat on contact |
+| 13 | Luigi "crouched" when ground-pounding | Crouch used as an impact squash | Use the sheet's `GroundPound` animation |
+| 14 | Ground had a cliff edge where Mario walked in | Game rule: past the level end = no ground | `Level._g` continues the ground past the ends |
+| 15 | Mario stood right next to Luigi before his leap | No room to act | Rule: give characters room before a jump/reaction |
+| 16 | Zoom-ins cut off the ground | Zoom kept the same camera height | `cam_move`/`cam_set` keep the ground line at the same screen height |
+| 17 | Sky drew black / bright green | Far background's top is transparent | Sky colour from each style's `ColorSky` |
+| 18 | HD styles: Toad/Luigi stayed 8-bit | Style packs never shipped that art | Kept as a joke ("not invited to HD") |
+| 19 | NSMBU Goomba drew as another enemy | NSMBU Enemy sheet has another layout | `core.ENEMY_STYLE_FALLBACK` |
+| 20 | Poison mushroom drew as a red bag in SMW | SMW item sheet uses that slot for something else | `lock_theme(None)` on that item |
+| 21 | Noob: hands/feet ends wrong, seam down the face, dots on corners | Unrotated normals; gaps between faces; extra-dark corner pixels | Real 3D normals, gap filling, plain bevel (`art/noob3d.py`) |
+| 22 | "GAME: 11" in a 10-games Short | Off-by-one count | Counts checked in the script |
+| 23 | Off-screen Luigi heard saying "oh no" | Voices played regardless of camera | Speech checked on camera at mix time (`offscreen=True` for surprises) |
+| 24 | SML2 death played the generic SMB1 jingle | `sfx` defaulted to the base style | `sfx` follows the style on screen; `ep.death()` uses the style's own jingle |
+| 25 | Videos too quiet | Raw mix | Loudness normalised to -14 LUFS on every render |
+| 26 | Thumbnail had several texts / counter and captions in the background / title over a face | Thumbnails built from normal frames | `ep.frame(t, clean=True)`, one text, frame the shot |
+| 27 | Logo and end screen looked cheap (black ray bursts) | First design | Redesigned in `mvanim/cards.py`; rule: no ray bursts |
+| 28 | Banner didn't line up on YouTube; its ground repeated | Designed as a full 16:9 picture; floor rows copied | Built to YouTube's template (2560×423 strip, 1546 phone-safe); real auto-tiled ground |
+| 29 | Lore nobody would understand ("Gary") | Episodes chained by story | Standalone rule |
+| 30 | Captions narrating what's visible ("LUIGI: +1 COIN") | Over-explaining | Show-don't-tell rule (25 captions cut) |
+| 31 | Shorts were cut-downs of the episodes; Mario idled in frame at the start | First approach | Original Shorts; start mid-action |
+| 32 | Broken 1-second Short copied into Videos | Disk full mid-render; copy step didn't check | Render fails loudly and deletes the partial file; copy only on success |
+| 33 | Render crashed "out of memory" | Disk full, so Windows couldn't grow the page file | Keep 2-3 GB free on C: before rendering |
+| 34 | render.py broke mid-render | Shell heredoc mangled a backslash; kit edited during a render | Edit tool for code; stop renders before editing |
+| 35 | Commit nearly included downloaded Nintendo audio | `art/source/sounds` wasn't ignored | `.gitignore` covers sounds, voices, `out/` |

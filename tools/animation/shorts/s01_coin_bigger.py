@@ -3,6 +3,7 @@ Standalone, ~25 s, loops nicely (ends small, like it started)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import make, run, world, X
+from mvanim import assets as A
 
 G = 192
 THEME = 'SMB3'
@@ -61,7 +62,16 @@ def build():
     vh = ep.view[1] / 0.75
     top = head(t) - 40 - 34 - 0.34 * vh
     ep.cam_move(t, 0.4, cx=mx + 20, cy=top + vh / 2, z=0.75)
-    t = luigi.jump(t, x=mx, y=head(t + 0.8), h=40, dur=0.8, sfx='JumpBig', land='Crouch')   # a big leap from further back
+    # a real ground pound: spin at the top, then slam butt-first; the slam pose holds on contact
+    gp = A.sheet('LuigiBig', THEME).anims['GroundPound'][0]
+    POUND = (gp + [gp[-1]] * 40, 2)
+
+    def pound_jump(start, **kw):
+        end = luigi.jump(start, land=None, **kw)
+        luigi.set_anim(start + kw['dur'] * 0.5 + 0.001, POUND)     # from the top of the arc down
+        return end
+
+    t = pound_jump(t, x=mx, y=head(t + 0.8), h=40, dur=0.8, sfx='JumpBig')   # a big leap from further back
     for k in range(6):
         # contact: Luigi's feet are on Mario's head and stay there for a beat
         ep.sfx(t, 'Pressed'); ep.sfx(t + 0.02, f'Combo{k + 1}'); ep.count(t, by=-1)
@@ -69,7 +79,7 @@ def build():
         off = t + 0.14
         if k < 5:
             mario.grow(off, 0.15, sizes[5 - k], sizes[4 - k], 'out')
-            t = luigi.jump(off, x=mx, y=head(off + 0.42), h=22, dur=0.42, sfx=None, land='Crouch')
+            t = pound_jump(off, x=mx, y=head(off + 0.42), h=22, dur=0.42, sfx=None)
         else:                                      # last stomp: back to tiny Small Mario
             mario.set_form(off, 'Small'); ep.sfx(off + 0.05, 'PowerDown')
             t = luigi.jump(off, x=mx + 26, y=G, h=26, dur=0.5, sfx=None)

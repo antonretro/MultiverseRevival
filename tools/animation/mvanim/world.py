@@ -91,8 +91,9 @@ class Level:
 
     # --- drawing ----------------------------------------------------------------
     def _g(self, x, y):
-        if x < 0 or x >= self.w:
-            return False
+        # Cartoon rule (differs from the game, where x outside the level = no ground): the world continues past the
+        # level's ends, so the ground never shows a cliff edge where characters walk in from off-screen.
+        x = min(max(x, 0), self.w - 1)
         y = min(max(y, 0), self.h - 1)
         return self.grid[y][x] == GROUND
 
