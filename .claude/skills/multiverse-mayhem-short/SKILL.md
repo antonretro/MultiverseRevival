@@ -23,6 +23,12 @@ Existing Shorts: `tools/animation/shorts/s01_coin_bigger.py` ... `s05_roblox_obb
    `C:\Users\Anthony\Videos\Multiverse Mayhem\Shorts\Short N (Day Mon DD) - Title.mp4` ONLY if the render exited OK.
 7. Commit the script (never `out/`).
 
+## Camera patterns
+- **Two characters moving apart (races, chases):** a camera that frames BOTH every 0.1 s - centre between them, zoom
+  out as they spread (`want(t)` + chained `cam_move` in `s06_mario_vs_luigi.py`). Never chain `cam_move` after
+  `ep.follow` (cam_move starts from the raw camera, so the shot jumps).
+- **Punchlines:** cut close (z 1.6-1.8) on the one who gets the joke.
+
 ## Pitfalls already hit (see the Issues log)
 Luigi floating above the target, coins out of reach, characters behind the counter/banner, off-screen voices, idle openings,
 narrating captions, cliff edges where characters enter, off-by-one counters.
