@@ -11,6 +11,8 @@ If something happens because of an earlier episode, show it happening on screen 
 Made with the `mvanim` kit (see README.md) from Mario Multiverse's art, sound and music.
 
 ## The rules of the show
+- **Kids AND adults.** Every episode has two layers: slapstick anyone gets (falls, bonks, transformations) and jokes
+  for older fans (game history, glitches, "not invited to HD", internet/Roblox culture). Never "made for kids".
 - **Title = the gimmick.** "Every time X does Y, Z happens" / "A ___ fell into Mario's world". The gimmick is visible in the
   first 3 seconds (cold open) and in the thumbnail.
 - **Sound tells the story.** Hard music cuts, a game SFX on every joke, silence right before a punchline. No voices: reaction
