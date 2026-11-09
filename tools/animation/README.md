@@ -96,7 +96,9 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Bubbles are pixel art** in the game's own font, riding on the speaker's head; they only show on camera.
 - [ ] Camera close enough for character comedy (`Z = 1.6-1.8`); ground never cut off by a zoom.
 
-**Sound**
+**Sound**  (full list of every voice line, download and game sound, and which video uses it: [SOUNDS.md](SOUNDS.md))
+- [ ] **Log every sound:** after sorting new downloads or making a video, run `python -I tools/animation/sound_catalog.py`
+      to refresh SOUNDS.md; fill in any `?` once you know what a clip is.
 - [ ] **Sounds follow the style on screen** (`ep.sfx` default); deaths use `ep.death(t)` for that style's own jingle.
 - [ ] **No voice from off-screen characters** (checked at mix time); `ep.emote(..., offscreen=True)` only for a
       deliberate surprise shout before someone bursts in.

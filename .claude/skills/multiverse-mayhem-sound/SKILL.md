@@ -24,7 +24,13 @@ description: Sound for Multiverse Mayhem — sort sound packs Anthony downloaded
 - Hotel Mario voices/music were extracted by the HotelMario-Decomp project (`extracted_audio`, git-ignored) — copy chosen
   clips into the library when needed.
 
+## The catalog
+`tools/animation/SOUNDS.md` lists every voice line (who, line, file, length, which download it came from, bubble texts,
+videos), every download (what it is / assigned to / unused) and every game sound per video. It's generated: run
+`python -I tools/animation/sound_catalog.py` after ANY sound change or new video, and describe cryptic downloads in its
+`NOTES` dict. Check it first before saying a sound doesn't exist.
+
 ## Sorting a new batch
 List new audio in Downloads (newer than the last batch), check durations of unclear ones (`ffprobe`), map each clip to
 character + line, copy, print the per-character set, then check which lines episodes still miss
-(`ep.missing_voices`, printed on render). Re-render after, with enough disk space.
+(`ep.missing_voices`, printed on render). Re-render after, with enough disk space. Then refresh the catalog.
