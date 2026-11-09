@@ -302,7 +302,11 @@ def short_banner(img, tc, ts):
 
 def thumbnail(ep, M):
     from PIL import ImageDraw as D
-    img = ep.frame(M['bowser'] + 3.1)         # the T-pose vs Bowser
+    tt = M['bowser'] + 5.4                   # the T-pose vs Bowser
+    ep.hud(tt - 0.01, False)
+    nx, _ = ep.actors[3].xy(tt)              # the noob
+    ep.cam_set(tt - 0.005, nx + 45, None, 2.0)
+    img = ep.frame(tt)
     W, H = img.size
     X.paste_center(img, X.label('ROBLOX NOOB\nIN MARIO?!', 150, X.YELLOW, 'impact', stroke=12), W * 0.5, H * 0.2)
     img.convert('RGB').save(os.path.join(OUT, 'ep03_thumb.png'))
