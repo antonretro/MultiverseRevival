@@ -119,6 +119,8 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       3x) stay crisp; in-between sizes (mid-grow, a 1.6x zoom) are crisp-upscaled then smoothly shrunk - never
       uneven or jittery pixels. Things that STAY big should rest on whole sizes; everything is crisp pixel art by
       default (never blur the whole picture).
+- [ ] **Channel title font:** counters and the logo use `text.title()` / `text.counter()` (Gill Sans Ultra Bold, gold
+      gradient, thick outline, shine, shadow - Anthony's pick). Gold counter: blue was too faint on light skies.
 - [ ] **Scenes connect:** the story is obvious from the picture (e.g. the mushroom goes straight to Mario and he
       visibly grabs it - no detours that make it unclear who got what).
 

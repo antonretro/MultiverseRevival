@@ -81,10 +81,14 @@ def banner():
     band_h = 150
     band = Image.new('RGBA', (W, band_h), (0, 0, 0, 120))
     img.alpha_composite(band, (0, top + 25))
-    multi = X.label('MULTIVERSE', 112, X.WHITE, 'black', stroke=9, stroke_color=(20, 30, 90, 255))
-    may = X.label('MAYHEM', 112, X.YELLOW, 'black', stroke=9, stroke_color=(150, 30, 20, 255))
-    gap = 26
-    total = multi.size[0] + gap + may.size[0]
+    gap, size = 26, 112
+    while True:                                         # biggest size that fits the phone-safe width
+        multi = X.title('MULTIVERSE', size, X.SKY)      # the channel's Mario-style title font
+        may = X.title('MAYHEM', size, X.GOLD)
+        total = multi.size[0] + gap + may.size[0]
+        if total <= SAFE_W * 0.94 or size <= 40:
+            break
+        size -= 4
     assert total <= SAFE_W, 'wordmark wider than the phone-safe area'
     x0 = (W - total) // 2
     cy = top + 25 + band_h // 2

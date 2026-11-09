@@ -6,6 +6,7 @@ FONTS = {
     'impact': 'C:/Windows/Fonts/impact.ttf',
     'black': 'C:/Windows/Fonts/ariblk.ttf',
     'bold': 'C:/Windows/Fonts/segoeuib.ttf',
+    'mario': 'C:/Windows/Fonts/GILSANUB.TTF',     # Gill Sans Ultra Bold: the channel's Mario-style title font
 }
 
 YELLOW = (255, 221, 0, 255)
@@ -54,6 +55,47 @@ def label(text, size, color=WHITE, fontname='black', stroke=None, stroke_color=B
             d.text((x + stroke, y + stroke + 2), l, font=f, fill=(0, 0, 0, 170), stroke_width=stroke, stroke_fill=(0, 0, 0, 170))
         d.text((x, y), l, font=f, fill=color, stroke_width=stroke, stroke_fill=stroke_color)
     return img
+
+
+GOLD = ((255, 236, 90), (255, 140, 20), (60, 25, 5))         # gradient top, gradient bottom, outline
+SKY = ((255, 255, 255), (150, 210, 255), (10, 30, 90))
+
+
+@lru_cache(maxsize=256)
+def title(text, size, colors=GOLD):
+    """The channel's Mario-style title text (Anthony picked it): Gill Sans Ultra Bold, vertical gradient, thick dark
+    outline, shine on the top half, drop shadow. Used for the counter and the logo."""
+    import numpy as np
+    top, bot, outline = colors
+    f = font('mario', size)
+    ow, sh = max(2, int(size * 0.09)), max(2, int(size * 0.07))
+    d = ImageDraw.Draw(Image.new('L', (1, 1)))
+    x0, y0, x1, y1 = d.textbbox((0, 0), text, font=f, stroke_width=ow)
+    W, H = x1 - x0 + sh + 4, y1 - y0 + sh + 4
+    off = (2 - x0, 2 - y0)
+    mask = Image.new('L', (W, H)); ImageDraw.Draw(mask).text(off, text, font=f, fill=255)
+    stroke = Image.new('L', (W, H)); ImageDraw.Draw(stroke).text(off, text, font=f, fill=255, stroke_width=ow, stroke_fill=255)
+    img = Image.new('RGBA', (W, H))
+    shadow = Image.new('RGBA', (W, H), (0, 0, 0, 0)); shadow.putalpha(stroke.point(lambda v: int(v * 0.55)))
+    img.alpha_composite(shadow, (sh, sh))
+    o = Image.new('RGBA', (W, H), tuple(outline) + (255,)); o.putalpha(stroke); img.alpha_composite(o)
+    gx0, gy0, gx1, gy1 = mask.getbbox() or (0, 0, W, H)
+    ys = np.clip((np.arange(H) - gy0) / max(1, gy1 - gy0), 0, 1)[:, None]
+    g = np.zeros((H, W, 4), np.uint8)
+    for c in range(3):
+        g[..., c] = (top[c] * (1 - ys) + bot[c] * ys).astype(np.uint8)
+    m = np.array(mask)
+    g[..., 3] = m
+    img.alpha_composite(Image.fromarray(g, 'RGBA'))
+    hm = m.astype(float); hm[int(gy0 + (gy1 - gy0) * 0.38):, :] = 0
+    hl = Image.new('RGBA', (W, H), (255, 255, 255, 0)); hl.putalpha(Image.fromarray((hm * 0.35).astype(np.uint8)))
+    img.alpha_composite(hl)
+    return img
+
+
+def counter(text, size):
+    """The HUD counter ('JUMPS: 3') - one function for the renderer and the glitch checker."""
+    return title(text, int(size * 1.4), GOLD)          # gold pops on every sky (blue was too faint on light skies)
 
 
 @lru_cache(maxsize=256)

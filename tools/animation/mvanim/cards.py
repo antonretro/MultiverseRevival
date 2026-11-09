@@ -96,12 +96,10 @@ def logo_sting(ep, t0, dur=2.6, still=False):
             band = Image.new('RGBA', (W, int(H * (0.29 if W > H else 0.17))), (0, 0, 0, int(120 * a)))
             L.alpha_composite(band, (0, int(H * (0.33 if W > H else 0.37))))
             s1 = 1.25 - 0.25 * ease(min(1.0, (u - 1.0) / 0.2), 'back')
-            X.paste_center(L, X.scaled(X.label('MULTIVERSE', int(118 * k), X.WHITE, 'black', stroke=int(9 * k),
-                                               stroke_color=(20, 30, 90, 255)), s1), W / 2, H * (0.41 if W > H else 0.42))
+            X.paste_center(L, X.scaled(X.title('MULTIVERSE', int(118 * k), X.SKY), s1), W / 2, H * (0.41 if W > H else 0.42))
         if u >= 1.15:
             s2 = 1.35 - 0.35 * ease(min(1.0, (u - 1.15) / 0.22), 'back')
-            X.paste_center(L, X.scaled(X.label('MAYHEM', int(150 * k), X.YELLOW, 'black', stroke=int(11 * k),
-                                               stroke_color=(150, 30, 20, 255)), s2), W / 2, H * (0.55 if W > H else 0.49))
+            X.paste_center(L, X.scaled(X.title('MAYHEM', int(150 * k), X.GOLD), s2), W / 2, H * (0.55 if W > H else 0.49))
         return L
 
     def fn(img, t, ep):

@@ -14,6 +14,10 @@ Not "made for kids". Move the channel to its own Google account (strikes can aff
 `ep.frame(t, clean=True)` (no HUD, captions, bubbles, cards) + ONE big title text. Frame the shot so the title never covers a
 face (lower zoom). Pick the funniest single moment.
 
+## Channel font
+Gill Sans Ultra Bold with a gradient + thick outline + shine + shadow (`mvanim.text.title`, `X.GOLD` / `X.SKY`):
+the logo, the banner and the HUD counter. Captions and bubbles keep their own fonts.
+
 ## Channel art
 `python -I tools/animation/branding.py` -> `out/channel_icon.png` (800x800) and `out/channel_banner.png` (2560x1440, design
 inside the 2560x423 desktop strip, logo inside the 1546 phone-safe width; previews for desktop/phone/TV).

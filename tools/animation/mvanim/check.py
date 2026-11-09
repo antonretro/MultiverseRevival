@@ -67,7 +67,7 @@ def _hud_boxes(ep, t):
     size = int(H * (0.03 if portrait else 0.04))
     margin = int(H * 0.03)
     top = int(H * (0.17 if portrait else 0.03))
-    lab = X.pill(f'{ep.hud_label}: {_step(ep.jumps, t)}', size)
+    lab = X.counter(f'{ep.hud_label}: {_step(ep.jumps, t)}', size)
     boxes = []
     if portrait:
         boxes.append((W / 2 - lab.size[0] / 2, top, W / 2 + lab.size[0] / 2, top + lab.size[1]))

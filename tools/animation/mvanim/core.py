@@ -877,7 +877,7 @@ class Episode:
         last = max(k for k, v in self.jumps if k <= t)
         u = (t - last) / 0.3
         s = 1.5 - 0.5 * ease(u, 'out') if 0 <= u < 1 else 1.0
-        lab = X.pill(f'{self.hud_label}: {n}', size, bg=(0, 0, 0, 190), color=X.YELLOW)
+        lab = X.counter(f'{self.hud_label}: {n}', size)
         lab = X.scaled(lab, s)
         margin = int(H_ * 0.03)
         top = int(H_ * (0.17 if portrait else 0.03))
