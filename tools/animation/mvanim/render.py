@@ -40,7 +40,8 @@ def mix(ep, length):
             seg[:f] *= ramp
             seg[-f:] *= ramp[::-1]
         buf[a:b] += seg * vol
-    for snd in ep.sounds:
+    heard = [(t, p, v) for t, who, p, v in getattr(ep, 'speech', []) if ep.on_camera(who, t + 0.05)]
+    for snd in list(ep.sounds) + heard:
         t, path, vol = snd[:3]
         src = decode(path)
         if len(snd) > 3 and snd[3]:              # cut short with a quick fade (death jingles)

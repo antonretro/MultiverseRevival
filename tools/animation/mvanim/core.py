@@ -362,6 +362,7 @@ class Episode:
         self.missing_voices = set()   # voice clips the script asks for that aren't in art/sfx/voices yet
         self._voice_count = {}
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
+        self.speech = []         # (t, speaker, path, vol): bubble voices, heard only if the speaker is on camera
         self.blips = True        # speech bubbles babble in each character's synthesized voice (mvanim.blips)
         self.blip_vol = 0.45
         self.caption_boxes = []  # (t0, t1, box(ep), text), for mvanim.check
@@ -547,7 +548,8 @@ class Episode:
         self.caption_boxes.append((t0, t1, box, text))
         return self.overlay(t0, t1, fn, z=60)
 
-    def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK, hires=False):
+    def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK, hires=False,
+              offscreen=False):
         """Reaction bubble above an actor. Default: drawn as game-resolution pixel art in the game's own font, so it
         zooms and scales with the scene. hires=True = the old smooth overlay."""
         if actor.kind in ('char', 'enemy'):           # bubbles speak
@@ -557,11 +559,17 @@ class Episode:
             if who == 'Mario' and actor.theme(t0) in ('WarioLand', 'WL2'):
                 who = 'Wario'                          # Mario turned into Wario talks like Wario
             clip = BUBBLE_VOICE.get(text.strip().upper())
+            # Rule: no voice from an off-screen character, unless offscreen=True (a surprise shout before
+            # they burst in). The bubble itself only ever shows on camera.
+            spk = None if offscreen else actor
             if clip and A.voices(who, clip):          # Anthony's real voice clip wins
-                self.voice(who, t0, clip)
+                self.voice(who, t0, clip, speaker=spk)
             elif self.blips:                           # otherwise the character babbles it (synthesized)
                 from . import blips as B
-                self.sounds.append((t0, B.blip(who, text), self.blip_vol))
+                if spk is None:
+                    self.sounds.append((t0, B.blip(who, text), self.blip_vol))
+                else:
+                    self.speech.append((t0, spk, B.blip(who, text), self.blip_vol))
         if not hires:
             img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)
@@ -601,7 +609,16 @@ class Episode:
         return (wx - (cx - self.view[0] / z / 2)) * k, (wy - (cy - self.view[1] / z / 2)) * k
 
     # ---- sound ------------------------------------------------------------------------------------------------
-    def voice(self, who, t, clip, vol=0.9):
+    def on_camera(self, actor, t):
+        """Is any of the actor's visible sprite inside the camera view at t?"""
+        if not actor.visible(t):
+            return False
+        cx, cy, z = self.camera(t)
+        vw, vh = self.view[0] / z, self.view[1] / z
+        x0, y0, x1, y1 = actor.bounds(t, tight=True)
+        return x1 > cx - vw / 2 and x0 < cx + vw / 2 and y1 > cy - vh / 2 and y0 < cy + vh / 2
+
+    def voice(self, who, t, clip, vol=0.9, speaker=None):
         """A character voice line (SMG4 style): 'yahoo', 'mamamia', 'ouch', 'scream', 'laugh', ...
         who = an actor or a name ('Mario'). Uses art/sfx/voices/<Who>/<clip>*.wav|ogg|mp3; with several takes it
         rotates through them. If Anthony hasn't supplied the clip yet it's silent and listed in missing_voices."""
@@ -612,7 +629,10 @@ class Episode:
             return t
         k = self._voice_count.get((name, clip), 0)
         self._voice_count[(name, clip)] = k + 1
-        self.sounds.append((t, takes[k % len(takes)], vol))
+        if speaker is not None:   # only heard if the speaker is on camera then (checked at mix time)
+            self.speech.append((t, speaker, takes[k % len(takes)], vol))
+        else:
+            self.sounds.append((t, takes[k % len(takes)], vol))
         return t
 
     def sfx(self, t, name, theme='world', vol=0.8, dur=None):
