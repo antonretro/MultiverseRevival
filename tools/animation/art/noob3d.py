@@ -86,7 +86,32 @@ def round_corners(mask):
     return Image.fromarray((a * 255).astype('uint8'), 'L')
 
 
-def draw_part(canvas, polys, outline):
+def _mix(c, to, k):
+    return tuple(int(a + (b - a) * k) for a, b in zip(c, to))
+
+
+def bevel(layer, mask):
+    """Bevel the pixels under mask like a block: light 1 px edge top/left, dark edge bottom/right, darkest at the
+    bottom corners. Works on the layer's own colours (so one call can cover a whole cylinder head)."""
+    import numpy as np
+    a = np.array(mask) > 0
+    if a.sum() < 20:
+        return
+    p = np.pad(a, 1)
+    up, down, left, right = p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]
+    light = a & (~up | ~left)
+    dark = a & (~down | ~right)
+    corner = a & ((~down & ~right) | (~down & ~left) | (~up & ~right))
+    px = np.array(layer).astype(float)
+    rgb = px[..., :3]
+    rgb[light & ~dark] = rgb[light & ~dark] + (255 - rgb[light & ~dark]) * 0.28
+    rgb[dark] = rgb[dark] * 0.78
+    rgb[corner] = rgb[corner] * 0.62 / 0.78
+    px[..., :3] = rgb
+    layer.paste(Image.fromarray(px.clip(0, 255).astype('uint8'), 'RGBA'))
+
+
+def draw_part(canvas, polys, outline, per_face=True):
     """polys: list of (points2d, colour). One part = its faces + its own outline."""
     W, H = canvas.size
     m = Image.new('L', (W, H), 0)
@@ -96,7 +121,13 @@ def draw_part(canvas, polys, outline):
     for pts, col in polys:
         md.polygon(pts, fill=255)
         ld.polygon(pts, fill=col + (255,))
+        if per_face:
+            fm = Image.new('L', (W, H), 0)
+            ImageDraw.Draw(fm).polygon(pts, fill=255)
+            bevel(layer, fm)
     m = round_corners(m)
+    if not per_face:
+        bevel(layer, m)
     layer.putalpha(Image.composite(layer.getchannel('A'), Image.new('L', (W, H), 0), m))
     ring = m.filter(ImageFilter.MaxFilter(3))
     out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
@@ -174,7 +205,7 @@ def render(yaw=0.0, arm_l=0.0, arm_r=0.0, leg_l=0.0, leg_r=0.0, out_l=0.0, out_r
     torso_depth = None
     for depth, polys, tag in sorted(parts, key=lambda p: p[0]):
         if polys:
-            draw_part(canvas, polys, P['outline'])
+            draw_part(canvas, polys, P['outline'], per_face=tag != 'head')
     d = ImageDraw.Draw(canvas)
 
     def surface(px, py, pz):
