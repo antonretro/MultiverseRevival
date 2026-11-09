@@ -14,7 +14,7 @@ def build():
     ep = make('Every Coin Makes Mario BIGGER', ['EVERY COIN MAKES', 'MARIO BIGGER'], lv, THEME, hud_label='COINS', cx=75)
     mario = ep.char('mario', 'Mario', -14, form='Small')   # starts off-screen, walks in at frame one
     luigi = ep.char('luigi', 'Luigi', 330, face=-1)
-    coin_x = [70, 100, 132, 166, 202, 250]
+    coin_x = [70, 104, 150, 208, 278, 360]          # spaced out: bigger Mario never covers the next coin early
     coins = [ep.item(f'coin{i}', 'coin', x, G - 2) for i, x in enumerate(coin_x)]   # low enough for SMALL Mario to touch
 
     t = 0.0
@@ -25,27 +25,26 @@ def build():
         reach = x - 5 * scale                      # his front overlaps the coin (he really touches it)
         t = mario.walk(t, reach, speed=45, end_anim='Idle')
         c.hide(t); ep.sfx(t, 'Coin'); ep.count(t)
-        if i == 0:
-            mario.set_form(t, 'Big'); ep.sfx(t, 'PowerUp', vol=0.5)
-        else:
-            mario.grow(t, 0.3, scale, scale + 0.45, 'back')
-            scale += 0.45
-            if scale > 2.0:
-                ep.shake(t, 0.25, 3); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
+        mario.grow(t, 0.3, scale, scale + 1, 'back')       # Small Mario, whole sizes only (2x, 3x...): crisp at rest
+        scale += 1
+        ep.sfx(t, 'PowerUp', vol=0.5)
+        if scale > 3:
+            ep.shake(t, 0.25, 3); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
         t += 0.45
     # he's huge now: Luigi shows up and can't believe it
-    luigi.walk(t - 2.0, coin_x[5] + 66, speed=60)   # in the shot, well back from giant Mario: room for a real leap
+    luigi.walk(t - 2.0, coin_x[5] + 80, speed=90)   # in the shot, well back from giant Mario: room for a real leap
     ep.cam_move(t, 0.5, cx=mario.xy(t)[0] + 30, z=0.85)
     ep.emote(mario, t + 0.4, t + 1.4, 'EZ')
     t += 1.6
     # the sixth coin: HUGE
     t = mario.walk(t, coin_x[5] - 5 * scale, speed=35, end_anim='Idle')
     coins[5].hide(t); ep.sfx(t, 'Coin'); ep.count(t)
-    sizes = [1.0, 1.45, 1.9, 2.35, 2.8, 4.3]          # his size after coins 1..6 (coin 6 = HUGE)
+    sizes = [2, 3, 4, 5, 6, 8]                         # his size after coins 1..6 (coin 6 = HUGE); whole sizes only
     mario.grow(t, 0.4, scale, sizes[-1], 'back')
     ep.shake(t, 0.6, 7); ep.sfx(t + 0.05, 'PowerUpMega'); ep.music_stop(t)
     ep.voice('Mario', t + 0.15, 'wahoo', speaker=mario)   # he LOVES being huge
     ep.caption(t + 0.3, t + 2.0, 'ONE COIN TOO MANY', 'top', color=X.RED)
+    ep.cam_move(t + 0.2, 0.4, cx=(mario.xy(t)[0] + luigi.xy(t + 0.6)[0]) / 2, z=0.75)   # pull back: HUGE Mario AND Luigi
     ep.emote(luigi, t + 0.6, t + 1.6, '!!!')
     t += 1.8
     # Luigi fixes it the Mario way: six stomps, one per coin
@@ -83,7 +82,7 @@ def build():
             mario.grow(off, 0.15, sizes[5 - k], sizes[4 - k], 'out')
             t = pound_jump(off, x=mx, y=head(off + 0.42), h=22, dur=0.42, sfx=None)
         else:                                      # last stomp: back to tiny Small Mario
-            mario.set_form(off, 'Small'); ep.sfx(off + 0.05, 'PowerDown')
+            mario.grow(off, 0.15, sizes[0], 1, 'out'); ep.sfx(off + 0.05, 'PowerDown')   # back to normal Small Mario
             t = luigi.jump(off, x=mx + 26, y=G, h=26, dur=0.5, sfx=None)
     luigi.face(t, -1)
     ep.cam_move(t, 0.4, cx=mx + 14, z=1.4)
