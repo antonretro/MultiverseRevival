@@ -293,12 +293,18 @@ def build(portrait=False):
     t += 2.4
     M['toad_end'] = t
     M['celebrate'] = t - 0.3
-    t = mario.jump(t, h=40, dur=0.5, sfx='JumpSmall')   # celebrates... with a jump
-    ep.switch(t - 0.42, 'SMO')
+    mx0 = mario.xy(t)[0]
+    t = mario.walk(t, mx0 + 230, speed=120)            # runs ahead on his own to celebrate...
+    ep.follow(t - 1.9, t + 3.6, mario, dx=0)
+    t = mario.jump(t, h=40, dur=0.5, sfx='JumpSmall')   # ...with a jump
+    ep.switch(t - 0.42, 'City', music='UnderGround')     # (alone: Toad has no City sprite)
     ep.emote(mario, t + 0.2, t + 1.6, '...')
     ep.zoom_on(t + 0.2, 0, mario, z=2.0, hold=2.0)
-    ep.caption(t + 0.4, t + 2.6, 'MARIO MOVED TO THE CITY', 'top', color=X.YELLOW)
+    ep.caption(t + 0.4, t + 2.6, 'MARIO HAS GONE CORPORATE', 'top', color=X.YELLOW)
     t += 2.8
+    t = mario.jump(t, h=40, dur=0.5)                    # jumps straight back out of it
+    ep.switch(t - 0.42, 'SMB3')
+    t = mario.walk(t + 0.2, mx0, speed=110)
     M['corporate_end'] = t
 
     # ================= SCENE 4: CHAOS =================
