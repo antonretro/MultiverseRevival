@@ -3,7 +3,7 @@
 Time is in seconds. World units are game pixels (16 px tiles); y grows downward and an actor's y is its feet.
 Every actor method returns the time it finishes, so scripts chain:  t = mario.walk(t, 200); t = mario.jump(t, 260)
 """
-import math, random
+import math, os, random
 from PIL import Image, ImageDraw
 from . import assets as A, world as W, text as X
 
@@ -607,12 +607,38 @@ class Episode:
         self.sounds.append((t, takes[k % len(takes)], vol))
         return t
 
-    def sfx(self, t, name, theme=None, vol=0.8):
+    def sfx(self, t, name, theme='world', vol=0.8, dur=None):
+        """A sound effect. By default it's the version from the game style on screen at t (SML2 coins in SML2...),
+        falling back to the default sound. dur cuts it short."""
+        if theme == 'world':
+            theme = self.theme_at(t)
         p = A.sound(name, theme) or A.sound(name)
         if p:
-            self.sounds.append((t, p, vol))
+            self.sounds.append((t, p, vol) if dur is None else (t, p, vol, dur))
         else:
             print('missing sound', name)
+        return t
+
+    def death(self, t, vol=0.85, dur=3.2):
+        """Someone dies: the music cuts and the death jingle of the style on screen plays (the game plays BGM 'Death';
+        styles ship it as BGM Death/Die, or only a 'Die' sound) - never a generic one when the style has its own."""
+        theme = self.theme_at(t)
+        p = None
+        if theme:
+            for name in ('Death', 'Die'):
+                q = os.path.join(A.THEMES, theme, 'BGM')
+                for ext in ('.ogg', '.mp3'):
+                    if os.path.exists(os.path.join(q, name + ext)):
+                        p = os.path.join(q, name + ext)
+                        break
+                if p:
+                    break
+            if p is None:
+                s = os.path.join(A.THEMES, theme, 'Sound', 'Die.wav')
+                p = s if os.path.exists(s) else None
+        p = p or A.bgm('Death') or A.sound('Die')
+        self.music_stop(t)
+        self.sounds.append((t, p, vol, dur))
         return t
 
     def music(self, t, name, theme=None, vol=0.55, offset=0.0):

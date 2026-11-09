@@ -281,8 +281,7 @@ def build(portrait=False):
     toad.jump(t + 0.5, x=pit_mid, y=G1 + 6, h=34, dur=0.5, land=None)
     t += 1.0
     toad.move(t, 0.8, y=G1 + 280, kind='in', anim='JumpDown')   # ...straight down the pit
-    ep.music_stop(t)
-    ep.sfx(t, 'Die'); ep.voice('Toad', t - 0.3, 'scream')
+    ep.death(t); ep.voice('Toad', t - 0.3, 'scream')    # SML2's own death jingle
     ep.emote(mario, t + 0.2, t + 1.3, '!!')
     ep.emote(luigi, t + 0.3, t + 1.3, '!!')
     ep.caption(t + 0.6, t + 2.6, 'TOAD DID NOT MAKE IT', 'top', color=X.RED)

@@ -40,8 +40,14 @@ def mix(ep, length):
             seg[:f] *= ramp
             seg[-f:] *= ramp[::-1]
         buf[a:b] += seg * vol
-    for t, path, vol in ep.sounds:
+    for snd in ep.sounds:
+        t, path, vol = snd[:3]
         src = decode(path)
+        if len(snd) > 3 and snd[3]:              # cut short with a quick fade (death jingles)
+            src = src[:int(snd[3] * SR)].copy()
+            f = min(len(src), int(0.15 * SR))
+            if f:
+                src[-f:] *= np.linspace(1, 0, f, dtype=np.float32)[:, None]
         a = int(max(0, t) * SR)
         b = min(n, a + len(src))
         buf[a:b] += src[:b - a] * vol

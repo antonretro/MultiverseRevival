@@ -90,6 +90,9 @@ Cast: Mario, Luigi (always loses, gets the "EZ" wins), Toad (dies first, has a 1
 - Bubbles: pixel art in the game font, ride on the head's visible top, clamped inside the camera view.
 - Captions: landscape 'top' sits at 0.17 H so it clears the HUD row.
 - Every render runs the glitch checker first.
+- Sounds follow the style on screen: `ep.sfx(t, 'Coin')` plays that style's own coin (falls back to the default).
+  Deaths use `ep.death(t)`: the style's own death jingle (BGM Death/Die, else its Die sound) and a music cut —
+  never `sfx('Die')` (Anthony noticed SML2 deaths playing the generic SMB1 jingle).
 
 ## Gotchas (learned on ep01-ep03)
 - Write Python edits with the Edit tool, not shell heredocs: backslash escapes like a newline in a string get mangled
