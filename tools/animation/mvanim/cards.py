@@ -54,7 +54,7 @@ def _strip(theme, w, h, scale):
     return big.crop((0, big.size[1] - h, w, big.size[1]))
 
 
-def logo_sting(ep, t0, dur=2.6):
+def logo_sting(ep, t0, dur=2.6, still=False):
     """Channel intro: six game styles slide in as stripes, Mario bonks a big ? block, a coin pops,
     the MULTIVERSE / MAYHEM wordmark lands on a soft band, then it crossfades into the episode."""
     ep.sfx(t0 + 0.05, 'SceneCut', vol=0.6)
@@ -84,9 +84,9 @@ def logo_sting(ep, t0, dur=2.6):
         if u >= 0.35:
             pop = ease(min(1.0, (u - 0.35) / 0.25), 'back')
             bump = 34 * k * math.sin(min(1.0, (u - hit) / 0.16) * math.pi) if hit <= u < hit + 0.16 else 0
-            tile = _big_sprite(L, A.tile(None, 2 if u < hit else 5), sc)
+            tile = _big_sprite(L, A.tile(None, 2 if (u < hit or still) else 5), sc)
             X.paste_center(L, X.scaled(tile, pop), bx, by - bump)
-        if hit <= u < hit + 0.7:
+        if hit <= u < hit + 0.7 and not still:
             cu = (u - hit) / 0.7
             coin = A.sheet('Item').frame([1, 13, 14, 13][int(u * 20) % 4])[0]
             X.paste_center(L, _big_sprite(L, coin, sc), bx, by - 8 * sc - 150 * k * math.sin(cu * math.pi))
