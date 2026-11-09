@@ -2,8 +2,8 @@
 
 **Name:** Multiverse Mayhem
 
-**Handle:** `@MultiverseMayhem`
-If it's taken, in order: `@MultiverseMayhemTV`, `@MultiverseMayhemToons`, `@MultiverseMayhemHQ`
+**Handle:** `@MultiverseMayhemTV` (`@MultiverseMayhem` is held by an inactive channel with one old video).
+No "Mario" in the name or handle: Nintendo trademark.
 
 **Profile picture:** `out/channel_icon.png` (800×800). **Banner:** `out/channel_banner.png` (2560×1440, logo inside the area every device shows).
 Regenerate both with `python -I branding.py`.
