@@ -86,6 +86,21 @@ def _step(keys, t, default=None):
     return v
 
 
+def sharp_scale(img, size, box=None):
+    """Pixel-art scaling rule: whole-number scales stay crisp (nearest); in-between scales (a grow animation, a
+    1.6x zoom) are blown up to the next whole scale in crisp pixels, then smoothly shrunk to the exact size - so
+    pixels never come out uneven or jittery, and the art lands back crisp at 1x, 2x, 3x."""
+    bw, bh = (box[2] - box[0], box[3] - box[1]) if box else img.size
+    kx, ky = size[0] / bw, size[1] / bh
+    if abs(kx - round(kx)) < 0.01 and abs(ky - round(ky)) < 0.01 and min(kx, ky) >= 1:
+        return img.resize(size, Image.NEAREST, box=box)
+    up = max(1, math.ceil(max(kx, ky) - 0.01))
+    big = img.resize((max(1, round(bw * up)), max(1, round(bh * up))), Image.NEAREST, box=box)
+    if big.mode == 'RGBA':
+        return big.convert('RGBa').resize(size, Image.BILINEAR).convert('RGBA')
+    return big.resize(size, Image.BILINEAR)
+
+
 class Actor:
     def __init__(self, ep, name, kind, x=0, y=None, z=10, face=1, **kw):
         self.ep, self.name, self.kind, self.z = ep, name, kind, z
@@ -774,7 +789,7 @@ class Episode:
                     oy = img.size[1] - oy
             s = a.scale(t)
             if abs(s - 1) > 0.01:
-                img = img.resize((max(1, round(img.size[0] * s)), max(1, round(img.size[1] * s))), Image.NEAREST)
+                img = sharp_scale(img, (max(1, round(img.size[0] * s)), max(1, round(img.size[1] * s))))
                 ox, oy = ox * s, oy * s
             r = a.rot(t)
             if abs(r) > 0.5:
@@ -804,7 +819,7 @@ class Episode:
             X.composite(canvas, img, px, py)
         canvas = self._native_fx(canvas, t)
         box = (x0 - ix0, y0 - iy0, x0 - ix0 + vw, y0 - iy0 + vh)
-        out = canvas.resize(self.out, Image.NEAREST, box=box)
+        out = sharp_scale(canvas, self.out, box=box)
         for f in self.flashes:
             if f[0] <= t_real < f[0] + f[1]:
                 k = 1 - (t_real - f[0]) / f[1]
