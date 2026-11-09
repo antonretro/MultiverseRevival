@@ -487,14 +487,13 @@ def main(argv):
 
 def thumbnail(ep, M):
     from PIL import Image
-    wario = ep.frame(M['wario_tease'] + 0.9)          # Mario has just turned into Wario (camera centred on him)
+    wario = ep.frame(M['wario_tease'] + 0.9, clean=True)          # Mario has just turned into Wario (camera centred on him)
     W, H = wario.size
-    img = ep.frame(M['logo_end'] + 1.0)                # left half: plain SMB1 Mario
+    img = ep.frame(M['logo_end'] + 1.0, clean=True)                # left half: plain SMB1 Mario
     img.paste(wario.crop((W // 4, 0, W // 4 + W // 2, H)), (W // 2, 0))
     from PIL import ImageDraw
     ImageDraw.Draw(img).line([(W // 2, 0), (W // 2, H)], fill=(255, 255, 255, 255), width=10)
     X.paste_center(img, X.label('EVERY JUMP =\nNEW GAME', 150, X.YELLOW, 'impact', stroke=12), W / 2, H * 0.2)
-    X.paste_center(img, X.label('?!', 260, X.RED, 'impact', stroke=14), W * 0.86, H * 0.55)
     img.convert('RGB').save(os.path.join(OUT, 'ep01_thumb.png'))
 
 

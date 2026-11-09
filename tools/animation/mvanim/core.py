@@ -627,7 +627,8 @@ class Episode:
         return self.music(t, None)
 
     # ---- render one frame -------------------------------------------------------------------------------------
-    def frame(self, t):
+    def frame(self, t, clean=False):
+        """One output frame. clean=True: the scene only (no HUD, captions, bubbles, cards), for thumbnails."""
         t_real = t
         for t0, t1 in self.freeze:
             if t0 <= t < t1:
@@ -671,6 +672,8 @@ class Episode:
                 img = img.copy()
                 img.putalpha(img.getchannel('A').point(lambda v, al=al: int(v * al)))
             x, y = a.xy(t)
+            if clean and a.above is not None:
+                continue
             if a.above is not None:     # a bubble only shows while its speaker is on camera
                 bx0, by0, bx1, by1 = a.above.bounds(t, tight=True)
                 if bx1 < x0 or bx0 > x0 + vw or by1 < y0 or by0 > y0 + vh:
@@ -691,6 +694,8 @@ class Episode:
             if f[0] <= t_real < f[0] + f[1]:
                 k = 1 - (t_real - f[0]) / f[1]
                 out = Image.blend(out, Image.new('RGBA', self.out, f[2] + (255,)), f[3] * k)
+        if clean:
+            return out
         if _step(self.hud_on, t_real):
             self._hud(out, t_real)
         for t0, t1, fn, zz in sorted(self.overlays, key=lambda o: o[3]):

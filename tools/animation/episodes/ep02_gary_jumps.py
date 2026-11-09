@@ -430,15 +430,14 @@ def short_banner(img, tc, ts):
 
 
 def thumbnail(ep, M):
-    from PIL import ImageDraw
-    giant = ep.frame(M['giant'] + 1.1)
-    W, H = giant.size
-    img = giant.copy()
-    swap = ep.frame(M['swap'] + 3.0)
-    img.paste(swap.crop((W // 4, 0, W // 4 + W // 2, H)), (W // 2, 0))
-    ImageDraw.Draw(img).line([(W // 2, 0), (W // 2, H)], fill=(255, 255, 255, 255), width=10)
-    X.paste_center(img, X.label('GOOMBA JUMPS =\nMARIO GETS WEIRD', 130, X.YELLOW, 'impact', stroke=12), W / 2, H * 0.2)
-    X.paste_center(img, X.label('???', 200, X.RED, 'impact', stroke=14), W * 0.86, H * 0.62)
+    """One clean image (giant Mario towering over the tiny Goomba) + one title. No HUD, captions or bubbles."""
+    tt = M['giant'] + 1.2
+    gx, _ = [a for a in ep.actors if a.name == 'gary'][0].xy(tt)
+    mx, _ = [a for a in ep.actors if a.name == 'mario'][0].xy(tt)
+    ep.cam_set(tt - 0.005, (gx + mx) / 2 + 10, None, 1.25)   # whole giant Mario below the title
+    img = ep.frame(tt, clean=True)
+    W, H = img.size
+    X.paste_center(img, X.label('GOOMBA JUMPS =' + chr(10) + 'MARIO GETS WEIRD', 130, X.YELLOW, 'impact', stroke=12), W / 2, H * 0.19)
     img.convert('RGB').save(os.path.join(OUT, 'ep02_thumb.png'))
 
 

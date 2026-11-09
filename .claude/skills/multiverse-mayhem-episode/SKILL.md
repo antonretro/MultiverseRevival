@@ -49,6 +49,12 @@ Cast: Mario, Luigi (always loses, gets the "EZ" wins), Toad (dies first, has a 1
 - **Nobody walks through scenery** or lands inside someone. Leave ledges from the edge while rising; hop over people.
 - **Reaction bubbles are pixel art** at the game's resolution in the game's own font (`ep.emote` default), so they zoom
   and scale with the scene. Captions/HUD stay smooth UI text.
+- **Thumbnails: ONE text only** (the big title). Build them from `ep.frame(t, clean=True)` (no HUD counter, captions,
+  bubbles or cards), no second "?!" label, no split images with leftover UI. The title must not cover a face: frame the
+  shot (cam_set with a lower zoom) so the main character sits fully below it.
+- **Shorts are original mini-episodes** (same cast and gimmicks, different gags, under ~50 s), not cut-downs of the main
+  video, so a Short viewer finds new things on the channel. A teaser Short that stops at the twist is the exception.
+- Pace: 1 main episode a week + 3-4 original Shorts.
 - Characters face where they should (set `face()` after anything that turns them; check facing in the contact sheet).
 - Crossover characters (the noob) **can use power-ups**, in their own way (Mega / Fire / Star Noob).
 - Use real sounds where they matter (he wants the Roblox oof): he drops them in `art/sfx/`; never download them yourself.
