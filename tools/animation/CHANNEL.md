@@ -36,7 +36,8 @@ After a month, check Analytics > Audience > "When your viewers are on YouTube" a
 | Tue Nov 25 | 3 pm | Short 5 - Mario Tries a Roblox OBBY |
 | Thu Nov 27 | 3 pm | Short 6 - Mario VS Luigi: First to the Star |
 | Sat Nov 29 | 10 am | Ep 3 - A Roblox NOOB Fell Into Mario's World |
-| Tue Dec 2 / Thu Dec 4 | 3 pm | Shorts 7 + 8 (to make) |
+| Tue Dec 2 | 3 pm | Short 7 - Mario Can't Touch RED |
+| Thu Dec 4 | 3 pm | Short 8 - Every Pipe Is a Different Game |
 | Sat Dec 6 | 10 am | Ep 4 (to make) |
 
 **Other platforms:** every Short also goes to TikTok and Instagram Reels (same handle, upload the original file -

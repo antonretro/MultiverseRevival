@@ -7,7 +7,8 @@ import mvanim.check as C
 
 VIDEOS = [('ep01_every_jump', False), ('ep02_gary_jumps', False), ('ep03_noob', False),
           ('s01_coin_bigger', None), ('s02_ten_games', None), ('s03_luigi_powerup', None),
-          ('s04_goomba_eats', None), ('s05_roblox_obby', None), ('s06_mario_vs_luigi', None)]
+          ('s04_goomba_eats', None), ('s05_roblox_obby', None), ('s06_mario_vs_luigi', None),
+          ('s07_cant_touch_red', None), ('s08_every_pipe', None)]
 
 if __name__ == '__main__':
     only, total = sys.argv[1:], 0
