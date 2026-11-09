@@ -38,23 +38,38 @@ def build():
     ep.emote(luigi, t + 0.5, t + 1.5, '!!!')      # once the camera has pulled back to show him
     ep.emote(mario, t + 0.4, t + 1.4, 'EZ')
     t += 1.6
-    # the last coin: one too many
+    # the sixth coin: HUGE
     t = mario.walk(t, coin_x[5] - 5 * scale, speed=35, end_anim='Idle')
     coins[5].hide(t); ep.sfx(t, 'Coin'); ep.count(t)
-    mario.grow(t, 0.35, scale, scale + 0.6, 'out')
-    ep.shake(t, 0.5, 6); ep.flash(t + 0.35, 0.25, (255, 255, 255), 0.6)
-    ep.sfx(t + 0.35, 'PowerDown')
-    mario.grow(t + 0.4, 0.2, scale + 0.6, 1.0, 'in')
-    mario.set_form(t + 0.4, 'Small')
-    ep.music_stop(t + 0.35)
-    t += 0.9
-    ep.caption(t, t + 2.4, 'ONE COIN TOO MANY', 'top', color=X.RED)
-    ep.emote(mario, t + 0.3, t + 1.6, '...')
-    ep.cam_move(t, 0.4, cx=mario.xy(t)[0] + 25, z=1.3)
-    luigi.walk(t + 0.6, mario.xy(t)[0] + 34, speed=70)
-    ep.emote(luigi, t + 1.5, t + 2.7, 'HA HA')
-    luigi.hop(t + 1.5, 6); luigi.hop(t + 1.8, 6)
-    t += 3.0
+    sizes = [1.0, 1.45, 1.9, 2.35, 2.8, 4.3]          # his size after coins 1..6 (coin 6 = HUGE)
+    mario.grow(t, 0.4, scale, sizes[-1], 'back')
+    ep.shake(t, 0.6, 7); ep.sfx(t + 0.05, 'PowerUpMega'); ep.music_stop(t)
+    ep.caption(t + 0.3, t + 2.0, 'ONE COIN TOO MANY', 'top', color=X.RED)
+    ep.emote(luigi, t + 0.6, t + 1.6, '!!!')
+    t += 1.8
+    # Luigi fixes it the Mario way: six stomps, one per coin
+    mx, _ = mario.xy(t)
+    lx, _ = luigi.xy(t)
+    luigi.face(t, -1)
+    ep.allow(t - 0.1, t + 6.0, 'overlap', 'bubble')
+    ep.voice('Luigi', t, 'letsgo', speaker=luigi)
+    t = luigi.jump(t, x=mx, y=G - 32 * sizes[-1], h=30, dur=0.6, sfx='JumpBig', land='Jump')
+    for k in range(6):
+        ep.sfx(t, 'Pressed'); ep.sfx(t + 0.02, f'Combo{k + 1}'); ep.count(t, by=-1)
+        ep.effect(t, 'star_hit', mx, G - 32 * sizes[5 - k] + 4, dur=0.12)
+        if k < 5:
+            mario.grow(t, 0.15, sizes[5 - k], sizes[4 - k], 'out')
+            t = luigi.jump(t, x=mx, y=G - 32 * sizes[4 - k], h=22, dur=0.42, sfx=None, land='Jump')
+        else:                                          # last stomp: back to tiny Small Mario
+            mario.set_form(t, 'Small'); ep.sfx(t + 0.05, 'PowerDown')
+            t = luigi.jump(t, x=mx + 26, y=G, h=26, dur=0.5, sfx=None)
+    luigi.face(t, -1)
+    ep.cam_move(t, 0.4, cx=mx + 14, z=1.4)
+    ep.music(t + 0.3, 'Overworld', theme=THEME, vol=0.5)
+    ep.emote(mario, t + 0.3, t + 1.5, '...')
+    ep.emote(luigi, t + 0.9, t + 2.3, 'HA HA')
+    luigi.hop(t + 0.9, 6); luigi.hop(t + 1.2, 6); luigi.hop(t + 1.5, 6)
+    t += 2.6
     ep.length = t
     return ep
 
