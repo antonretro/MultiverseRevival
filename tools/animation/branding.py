@@ -36,6 +36,29 @@ STRIP_H = 423                        # desktop shows a 2560 x 423 strip across t
 SAFE_W = 1546                        # phones show the middle 1546 x 423: logo + characters live here
 
 
+def _world_column(theme, w, h, ground_y, scale):
+    """One game world, w x h px: sky, far background sitting on the ground, a deep auto-tiled ground starting at
+    ground_y, and that style's Mario + Goomba standing on it."""
+    from mvanim import world as Wd
+    from mvanim.core import ENEMY_STYLE_FALLBACK
+    wn, hn = -(-w // scale), -(-h // scale)
+    gy = ground_y // scale
+    c = Image.new('RGBA', (wn, hn), A.sky(theme) + (255,))
+    try:
+        far = A.sheet('Far', theme).image
+    except FileNotFoundError:
+        far = A.sheet('Far', None).image
+    X.composite(c, far, (wn - far.size[0]) // 2, gy + 16 - far.size[1])
+    rows = -(-(hn - gy) // 16) + 1
+    lv = Wd.Level(-(-wn // 16) + 2, height=rows + 1, ground_row=1, seed=3).ground(0, 999)
+    X.composite(c, Wd.render(lv, theme), -16, gy - 16)
+    m, ox, oy = A.sheet('MarioBig', theme).frame(0)
+    X.composite(c, m, wn // 2 - 10 - ox, gy - oy)
+    g, gox, goy = A.sheet('Enemy', ENEMY_STYLE_FALLBACK.get(theme, theme)).frame(0)
+    X.composite(c, g.transpose(Image.FLIP_LEFT_RIGHT), wn // 2 + 14 - (g.size[0] - gox), gy - goy)
+    return c.resize((wn * scale, hn * scale), Image.NEAREST).crop((0, 0, w, h))
+
+
 def banner():
     """Built for YouTube's banner template: the whole design sits in the centre strip (y 508-931): six game worlds side
     by side with their Mario + Goomba standing on the strip's bottom edge, a one-line wordmark above them. Above and
@@ -48,15 +71,9 @@ def banner():
     sw = -(-W // n)
     img = Image.new('RGBA', (W, H), (0, 0, 0, 255))
     for i, th in enumerate(cards.LOGO_STYLES):
-        # each world's ground line sits just above the strip's bottom edge, so the characters stand inside it
-        s = cards._strip(th, sw, bottom + 110, scale)          # ground top ~45 px above the strip's bottom edge
-        img.alpha_composite(s, (i * sw, 0))
-        floor = s.crop((0, s.size[1] - 150 + 30, sw, s.size[1]))  # keep filling with that world's ground for TVs
-        y = bottom + 110
-        while y < H:
-            img.alpha_composite(floor, (i * sw, y))
-            y += floor.size[1]
-    k = 1.0
+        # each world's ground line sits just above the strip's bottom edge (characters stand inside the strip);
+        # below it, real deep ground from the game's own auto-tiler: the grass/edge row once, solid earth underneath
+        img.alpha_composite(_world_column(th, sw, H, bottom - 45, scale), (i * sw, 0))
     d = ImageDraw.Draw(img)
     for i in range(1, n):
         d.rectangle((i * sw - 3, 0, i * sw + 2, H), fill=(15, 15, 30, 255))
