@@ -55,5 +55,19 @@ Our own character art lives in `art/` (the noob is a real 3D model rendered to p
 | 4 | *Idea:* Mario Fell Into ROBLOX! | Mario in a blocky obby world; now HE is the outsider | ? |
 | 5 | *Idea:* Every Time the Noob Says "OOF"… | Each oof spawns another noob | ? |
 
+Anthony's ideas (queued):
+- **Mario Breaks YouTube** — Mario smashes out of the video player and ends up in the YouTube page itself (progress bar,
+  skip-ad button, recommended videos, the scroll).
+- **Mario × Brainrot** — Tung Tung Tung Sahur (wooden log with stick limbs and a bat; model him in 3D like the noob,
+  reference to be saved as `art/source/tung_sahur_reference.png`) and other brainrot memes cross into Mario's world.
+  Meme characters with unclear ownership: same fan-content risk as Mario.
+
+- **Tung Tung Tung Sahur with his bat** chasing someone (brainrot, funny-scary). Two references from Anthony: a
+  detailed pixel one and a minimal one; save them in `art/source/`.
+- **Mario chased by the floating "Mario Teaches Typing" head** (feature episode). Build the head from Mario's own sprite
+  head scaled up huge, with tracking eyes and a flapping jaw, so it stays in the game's art style.
+- **The Mario Apparition / Wario Apparition** (Mario 64 creepypasta, feature episode): eyeless, darkened-palette Mario
+  from our sprites; creepy-funny, close to the Blubby tone.
+
 Next-episode ideas to pick from: Sonic-style speed gimmick, "Mario can't touch the color RED", a Minecraft-style block world,
 "Bowser joins the team", a tournament between styles (SMB1 Mario vs NSMBU Mario).

@@ -147,10 +147,12 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
 
         # captions
         huds = _hud_boxes(ep, t)
+        items = {a: _screen_box(ep, t, a) for a in vis if a.kind == 'item'}   # power-ups matter too
+        items = {a: b for a, b in items.items() if _on_screen(ep, b)}
         for c in getattr(ep, 'caption_boxes', []):
             if c[0] <= t < c[1]:
                 cb = c[2](ep)
-                for a, ba in boxes.items():
+                for a, ba in list(boxes.items()) + list(items.items()):
                     if _area(_inter(cb, ba)) / (_area(ba) or 1) > cover:
                         flag('caption', f'"{c[3]}" covers {a.name}')
                 if any(_area(_inter(cb, hb)) > 0 for hb in huds):
