@@ -11,6 +11,7 @@ are caught before a render instead of by viewers. Every render runs it and print
   caption_edge    a caption running off the screen edge
   bubble_offscreen a bubble for someone who is off screen
   bubble_scenery  a bubble drawn over blocks / bricks
+  hud_covers      a character behind the HUD counter or the Shorts title banner
   unreachable_pickup a coin/power-up vanishing next to someone it isn't touching (e.g. too high for Small Mario)
 
 Intentional moments (stomp, carry, bumping an enemy, a crowd gag) are marked in the script:
@@ -148,6 +149,12 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
 
         # captions
         huds = _hud_boxes(ep, t)
+        ui = list(huds)
+        if H > W:                                          # Shorts: the title banner across the top
+            ui.append((0, 0, W, H * 0.155))
+        for a, ba in boxes.items():                        # nobody hides behind the counter / banner
+            if any(_area(_inter(u, ba)) / (_area(ba) or 1) > cover for u in ui):
+                flag('hud_covers', f'{a.name} behind the HUD / title banner')
         items = {a: _screen_box(ep, t, a) for a in vis if a.kind == 'item'}   # power-ups matter too
         items = {a: b for a, b in items.items() if _on_screen(ep, b)}
         for c in getattr(ep, 'caption_boxes', []):

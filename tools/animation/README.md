@@ -81,6 +81,10 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Glitch checker at 0** (`mvanim/check.py`, also runs before every render): nobody inside each other or inside
       scenery, nothing covered by bubbles or captions (characters and power-ups), no moonwalking, no leftover rotation,
       captions clear of the HUD and inside the screen, pickups actually touched. Mark real contact (stomp, carry, bump) with `ep.allow_overlap`.
+- [ ] **Contact is real:** stomps, landings and pickups are aimed at the target's actual sprite (its visible top /
+      body at that moment), never an estimate; hold a beat on contact so it reads.
+- [ ] **Room to act:** characters who are about to jump, run or react get space; don't park them against someone.
+- [ ] **Nobody behind the HUD or the Shorts title banner** (checker: `hud_covers`); frame high jumps with headroom.
 - [ ] **Pickups are reachable:** coins and power-ups sit where that character can actually touch them (Small Mario is
       16 px tall: coins at his height, not above his head); the character visibly touches what they collect.
 - [ ] **Nobody walks through scenery;** leave ledges from the edge while rising; hop over people.

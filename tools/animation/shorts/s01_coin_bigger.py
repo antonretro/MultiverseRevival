@@ -33,7 +33,7 @@ def build():
                 ep.shake(t, 0.25, 3); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
         t += 0.45
     # he's huge now: Luigi shows up and can't believe it
-    luigi.walk(t - 2.0, coin_x[5] + 20, speed=60)   # in the shot, just past the last coin (out of Mario's way)
+    luigi.walk(t - 2.0, coin_x[5] + 66, speed=60)   # in the shot, well back from giant Mario: room for a real leap
     ep.cam_move(t, 0.5, cx=mario.xy(t)[0] + 30, z=0.85)
     ep.emote(luigi, t + 0.5, t + 1.5, '!!!')      # once the camera has pulled back to show him
     ep.emote(mario, t + 0.4, t + 1.4, 'EZ')
@@ -53,16 +53,26 @@ def build():
     luigi.face(t, -1)
     ep.allow(t - 0.1, t + 6.0, 'overlap', 'bubble')
     ep.voice('Luigi', t, 'letsgo', speaker=luigi)
-    t = luigi.jump(t, x=mx, y=G - 32 * sizes[-1], h=30, dur=0.6, sfx='JumpBig', land='Jump')
+
+    def head(at):                                  # the REAL top of Mario's visible sprite at that moment
+        return mario.bounds(at, tight=True)[1]
+
+    # frame it so Luigi's highest bounce stays well below the counter and the title banner
+    vh = ep.view[1] / 0.75
+    top = head(t) - 40 - 34 - 0.34 * vh
+    ep.cam_move(t, 0.4, cx=mx + 20, cy=top + vh / 2, z=0.75)
+    t = luigi.jump(t, x=mx, y=head(t + 0.8), h=40, dur=0.8, sfx='JumpBig', land='Crouch')   # a big leap from further back
     for k in range(6):
+        # contact: Luigi's feet are on Mario's head and stay there for a beat
         ep.sfx(t, 'Pressed'); ep.sfx(t + 0.02, f'Combo{k + 1}'); ep.count(t, by=-1)
-        ep.effect(t, 'star_hit', mx, G - 32 * sizes[5 - k] + 4, dur=0.12)
+        ep.effect(t, 'star_hit', mx, head(t) + 4, dur=0.12)
+        off = t + 0.14
         if k < 5:
-            mario.grow(t, 0.15, sizes[5 - k], sizes[4 - k], 'out')
-            t = luigi.jump(t, x=mx, y=G - 32 * sizes[4 - k], h=22, dur=0.42, sfx=None, land='Jump')
-        else:                                          # last stomp: back to tiny Small Mario
-            mario.set_form(t, 'Small'); ep.sfx(t + 0.05, 'PowerDown')
-            t = luigi.jump(t, x=mx + 26, y=G, h=26, dur=0.5, sfx=None)
+            mario.grow(off, 0.15, sizes[5 - k], sizes[4 - k], 'out')
+            t = luigi.jump(off, x=mx, y=head(off + 0.42), h=22, dur=0.42, sfx=None, land='Crouch')
+        else:                                      # last stomp: back to tiny Small Mario
+            mario.set_form(off, 'Small'); ep.sfx(off + 0.05, 'PowerDown')
+            t = luigi.jump(off, x=mx + 26, y=G, h=26, dur=0.5, sfx=None)
     luigi.face(t, -1)
     ep.cam_move(t, 0.4, cx=mx + 14, z=1.4)
     ep.music(t + 0.3, 'Overworld', theme=THEME, vol=0.5)
