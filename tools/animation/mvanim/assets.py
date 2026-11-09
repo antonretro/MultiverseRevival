@@ -1,0 +1,166 @@
+"""Loads Mario Multiverse sprites (.sprite JSON + PNG sheets) with per-theme overrides.
+
+The original art is read from a local copy of the game (recovery/data/v7.8/Resources); nothing is copied into git.
+"""
+import json, os
+from functools import lru_cache
+from PIL import Image
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'recovery', 'data', 'v7.8', 'Resources'))
+SPR = os.path.join(ROOT, 'Sprite')
+THEMES = os.path.join(ROOT, 'GameThemes')
+
+# Which PNG a sheet uses in the Overworld area, and which .sprite describes it.
+SHEETS = {
+    'Enemy': ('Enemy', 'EnemyOverworld'),
+    'Item': ('Item', 'ItemOverworld'),
+    'Effect': ('Effect', 'EffectOverworld'),
+    'MapObject': ('MapObject', 'MapObject'),
+    'Tile': (None, 'TileOverworld'),
+    'Far': (None, 'FarBackgroundOverworld'),
+}
+
+
+ART = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', 'art'))  # our own characters (e.g. NoobBig)
+
+
+def _find(theme, fname):
+    p = os.path.join(ART, fname)
+    if os.path.exists(p):  # our own art looks the same in every style: he's not from this universe
+        return p
+    if theme:
+        p = os.path.join(THEMES, theme, 'Sprite', fname)
+        if os.path.exists(p):
+            return p
+    p = os.path.join(SPR, fname)
+    return p if os.path.exists(p) else None
+
+
+_KEY = bytes([19, 82, 3, 15, 18, 44, 66, 77])  # recovery/tools/sfmb_json.py (key table @ 0x00797044)
+
+
+def load_json(path):
+    """Plain JSON or "Neoarc's Json Encrypted vX.Y|" + (json XOR key) + md5hex."""
+    data = open(path, 'rb').read()
+    if data.startswith(b"Neoarc's Json Encrypted"):
+        payload = data[data.index(b'|') + 1:-32]
+        data = bytes(b ^ _KEY[i % 8] for i, b in enumerate(payload))
+    text = data.decode('utf-8-sig', errors='replace')
+    if text.lstrip()[:1] != '{':  # old plain-text sprite: one frame per line (engine/assets/Sprite.cpp)
+        return {'Frames': [l for l in text.splitlines() if l.strip()]}
+    return json.loads(text)
+
+
+def _num(s):
+    return [float(v) for v in str(s).split()]
+
+
+class Sheet:
+    def __init__(self, image, frames, anims):
+        self.image = image
+        self.frames = frames      # list of (Image crop, ox, oy)
+        self.anims = anims        # name -> (list[int], delay)
+
+    def frame(self, i):
+        i = max(0, min(int(i), len(self.frames) - 1))
+        return self.frames[i]
+
+    def anim(self, name, t, speed=8, default=0):
+        a = self.anims.get(name)
+        if not a:
+            return default
+        fr, delay = a
+        d = delay or speed
+        return fr[(int(t) // d) % len(fr)]
+
+
+@lru_cache(maxsize=None)
+def sheet(name, theme=None):
+    """name: a sprite file name ('MarioBig', 'E_Bobomb') or a SHEETS key ('Enemy', 'Tile')."""
+    sname, pname = SHEETS.get(name, (name, name))
+    png = _find(theme, pname + '.png')
+    if png is None:
+        raise FileNotFoundError(f'{pname}.png ({theme})')
+    img = Image.open(png).convert('RGBA')
+    if sname is None:
+        return Sheet(img, [], {})
+    sp = _find(theme, sname + '.sprite')
+    # A theme .png laid out for a theme .sprite: prefer the .sprite that sits next to the png's theme when possible.
+    d = load_json(sp)
+    frames = []
+    for f in d.get('Frames', []):
+        if isinstance(f, str):  # 2019 variant / old text format: "x1 y1 x2 y2 ox oy [flag]"
+            v = _num(f)
+            if len(v) < 6:
+                continue
+            x1, y1, x2, y2 = [int(round(a)) for a in v[:4]]
+            ox, oy = v[4], v[5]
+        else:
+            x1, y1, x2, y2 = [int(round(v)) for v in _num(f['Rect'])]
+            ox, oy = _num(f.get('Offset', '0 0'))[:2]
+        frames.append((img.crop((x1, y1, max(x2, x1 + 1), max(y2, y1 + 1))), ox, oy))
+    anims = {}
+    for a in d.get('NamedAnimations', []) or []:
+        fr = [int(v) for v in str(a.get('Frames', '')).split(',') if v.strip() != '']
+        if fr:
+            anims[a['Name']] = (fr, int(a.get('Delay', 0) or 0))
+    return Sheet(img, frames, anims)
+
+
+@lru_cache(maxsize=None)
+def tile(theme, tid):
+    img = sheet('Tile', theme).image
+    cols = img.size[0] // 16
+    x, y = (tid % cols) * 16, (tid // cols) * 16
+    return img.crop((x, y, x + 16, y + 16))
+
+
+@lru_cache(maxsize=None)
+def settings(theme):
+    p = os.path.join(THEMES, theme or 'SMB', 'ThemeSettings.json')
+    try:
+        return load_json(p)
+    except (OSError, ValueError):
+        return {}
+
+
+def sky(theme):
+    """The style's ColorSky (0xRRGGBB, engine/assets/Theme.h), default 0x708BFF; else an opaque far-background top pixel."""
+    if theme is None:
+        return (92, 148, 252)  # SMB1 sky
+    c = settings(theme).get('ColorSky')
+    if c is None:
+        try:
+            px = sheet('Far', theme).image.getpixel((2, 2))
+            if px[3] == 255:
+                return px[:3]
+        except FileNotFoundError:
+            pass
+        c = 0x5C94FC if theme is None else 0x708BFF
+    c = int(c) & 0xFFFFFF
+    return (c >> 16) & 255, (c >> 8) & 255, c & 255
+
+
+def has(theme, fname):
+    return os.path.exists(os.path.join(THEMES, theme, 'Sprite', fname))
+
+
+def sound(name, theme=None):
+    if theme:
+        p = os.path.join(THEMES, theme, 'Sound', name + '.wav')
+        if os.path.exists(p):
+            return p
+    p = os.path.join(ROOT, 'Sound', name + '.wav')
+    return p if os.path.exists(p) else None
+
+
+def bgm(name, theme=None):
+    for ext in ('.ogg', '.mp3'):
+        if theme:
+            p = os.path.join(THEMES, theme, 'BGM', name + ext)
+            if os.path.exists(p):
+                return p
+        p = os.path.join(ROOT, 'BGM', name + ext)
+        if os.path.exists(p):
+            return p
+    return None

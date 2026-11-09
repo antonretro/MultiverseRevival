@@ -1,0 +1,148 @@
+"""Mixes an episode's sound + music and renders frames to an MP4 through ffmpeg."""
+import os, subprocess, sys, time, wave
+from functools import lru_cache
+import numpy as np
+
+SR = 44100
+
+
+@lru_cache(maxsize=None)
+def decode(path):
+    """Any audio file -> float32 stereo array at 44.1 kHz."""
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.float32).reshape(-1, 2)
+
+
+def duration(path):
+    return len(decode(path)) / SR
+
+
+def mix(ep, length):
+    n = int(length * SR) + SR
+    buf = np.zeros((n, 2), dtype=np.float32)
+    # music: each key plays until the next key (looping), with short fades so cuts don't click
+    keys = ep.music_keys + [(length, None, 0, 0)]
+    for (t, path, vol, off), (t_next, *_) in zip(keys, keys[1:]):
+        if not path or t_next <= t:
+            continue
+        src = decode(path)
+        if len(src) == 0:
+            continue
+        a, b = int(t * SR), min(n, int(t_next * SR))
+        need = b - a
+        start = int(off * SR) % len(src)
+        reps = (start + need) // len(src) + 1
+        seg = np.tile(src, (reps, 1))[start:start + need].copy()
+        f = min(len(seg), int(0.012 * SR))
+        if f > 0:
+            ramp = np.linspace(0, 1, f, dtype=np.float32)[:, None]
+            seg[:f] *= ramp
+            seg[-f:] *= ramp[::-1]
+        buf[a:b] += seg * vol
+    for t, path, vol in ep.sounds:
+        src = decode(path)
+        a = int(max(0, t) * SR)
+        b = min(n, a + len(src))
+        buf[a:b] += src[:b - a] * vol
+    buf = np.tanh(buf * 1.1) * 0.92
+    return buf[:int(length * SR)]
+
+
+def write_wav(path, data):
+    pcm = (np.clip(data, -1, 1) * 32767).astype('<i2')
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+
+
+def render(ep, out_path, length=None, start=0.0, end=None, fps=None, preview_scale=1.0):
+    fps = fps or ep.fps
+    length = length or ep.length
+    end = length if end is None else end
+    os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
+    wav = out_path[:-4] + '.wav'
+    audio = mix(ep, length)
+    write_wav(wav, audio[int(start * SR):int(end * SR)])
+    W, H = ep.out
+    ow, oh = int(W * preview_scale) // 2 * 2, int(H * preview_scale) // 2 * 2
+    cmd = ['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-',
+           '-i', wav, '-vf', f'scale={ow}:{oh}:flags=neighbor' if preview_scale != 1 else 'null',
+           '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+           '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out_path]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    frames = int((end - start) * fps)
+    t0 = time.time()
+    for i in range(frames):
+        t = start + i / fps
+        img = ep.frame(t).convert('RGB')
+        p.stdin.write(img.tobytes())
+        if i % (fps * 10) == 0:
+            el = time.time() - t0
+            print(f'  {out_path}: {t:6.1f}s / {end:.1f}s  ({el:.0f}s elapsed)', file=sys.stderr, flush=True)
+    p.stdin.close()
+    p.wait()
+    return out_path
+
+
+def render_cut(ep, segments, out_path, length=None, extra=None, fps=None):
+    """Render a cut made of (t0, t1) pieces of the episode back to back (used for the Shorts version).
+    extra(img, t_cut, t_src) can draw on top of every frame (e.g. a fixed title banner)."""
+    fps = fps or ep.fps
+    length = length or ep.length
+    audio = mix(ep, length)
+    pieces = []
+    for a, b in segments:
+        seg = audio[int(a * SR):int(b * SR)].copy()
+        f = min(len(seg), int(0.015 * SR))
+        if f:
+            r = np.linspace(0, 1, f, dtype=np.float32)[:, None]
+            seg[:f] *= r; seg[-f:] *= r[::-1]
+        pieces.append(seg)
+    wav = out_path[:-4] + '.wav'
+    write_wav(wav, np.concatenate(pieces))
+    W, H = ep.out
+    cmd = ['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-',
+           '-i', wav, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+           '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out_path]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    tc = 0.0
+    for a, b in segments:
+        n = int(round((b - a) * fps))
+        for i in range(n):
+            ts = a + i / fps
+            img = ep.frame(ts)
+            if extra:
+                extra(img, tc + i / fps, ts)
+            p.stdin.write(img.convert('RGB').tobytes())
+        tc += n / fps
+        print(f'  {out_path}: cut at {tc:.1f}s', file=sys.stderr, flush=True)
+    p.stdin.close()
+    p.wait()
+    return out_path
+
+
+def stills(ep, times, out_dir, prefix='still'):
+    os.makedirs(out_dir, exist_ok=True)
+    paths = []
+    for t in times:
+        p = os.path.join(out_dir, f'{prefix}_{t:07.2f}.png')
+        ep.frame(t).convert('RGB').save(p)
+        paths.append(p)
+    return paths
+
+
+def contact(ep, times, out_path, cols=4, w=480):
+    from PIL import Image, ImageDraw
+    W, H = ep.out
+    h = int(w * H / W)
+    rows = (len(times) + cols - 1) // cols
+    sheet = Image.new('RGB', (cols * w, rows * (h + 18)), (20, 20, 20))
+    d = ImageDraw.Draw(sheet)
+    for i, t in enumerate(times):
+        im = ep.frame(t).convert('RGB').resize((w, h), Image.BILINEAR)
+        x, y = (i % cols) * w, (i // cols) * (h + 18)
+        sheet.paste(im, (x, y + 18))
+        d.text((x + 4, y + 3), f'{t:.2f}s', fill=(255, 255, 0))
+    sheet.save(out_path)
+    return out_path

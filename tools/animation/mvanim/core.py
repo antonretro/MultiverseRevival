@@ -1,0 +1,652 @@
+"""Episode timeline: actors with keyframed moves, a camera, game-style switches, captions, bubbles, sound and music.
+
+Time is in seconds. World units are game pixels (16 px tiles); y grows downward and an actor's y is its feet.
+Every actor method returns the time it finishes, so scripts chain:  t = mario.walk(t, 200); t = mario.jump(t, 260)
+"""
+import math, random
+from PIL import Image, ImageDraw
+from . import assets as A, world as W, text as X
+
+TICK = 60  # game ticks per second (sprite animation speeds are in ticks)
+
+STYLE_NAMES = {
+    None: 'SUPER MARIO BROS.', 'SMB': 'SUPER MARIO BROS.', 'SMB2': 'SUPER MARIO BROS. 2', 'SMB3': 'SUPER MARIO BROS. 3',
+    'SMW': 'SUPER MARIO WORLD', 'NSMB': 'NEW SUPER MARIO BROS.', 'NSMBWii': 'NEW SUPER MARIO BROS. Wii',
+    'NSMBU': 'NEW SUPER MARIO BROS. U', 'NSMBR': 'NSMB REMASTERED', 'SML2': 'SUPER MARIO LAND 2', 'YoshiIsland': "YOSHI'S ISLAND",
+    'WarioLand': 'WARIO LAND', 'WL2': 'WARIO LAND 2', 'MarioInKA': "KIRBY'S ADVENTURE", 'City': 'SUPER MARIO CITY',
+    'CandyArcade': 'CANDY ARCADE', 'MarioArcade': 'MARIO BROS. ARCADE', 'SMA4': 'SUPER MARIO ADVANCE 4', 'SMAS': 'SUPER MARIO ALL-STARS',
+    'SMBS': 'SUPER MARIO BROS. SPECIAL', 'SMEW': 'SUPER MARIO EXTRA WORLD', 'SMO': 'SUPER MARIO ODYSSEY 8-BIT',
+}
+
+# Enemy / item / effect frame sets on the shared sheets: name -> (frames, ticks per frame)
+ENEMY = {
+    'goomba': ([0, 1], 16), 'goomba_flat': ([2], 99), 'koopa': ([5, 6], 8), 'koopa_shell': ([7], 99), 'koopa_spin': ([9, 10, 11, 12], 3),
+    'redkoopa': ([13, 14], 8), 'redkoopa_shell': ([15], 99), 'spiny': ([21, 22], 8), 'buzzy': ([34, 35], 8), 'piranha': ([45, 46], 8),
+    'drybones': ([53, 54], 8), 'blooper': ([59, 60], 12), 'cheep': ([61, 62], 8), 'chomp': ([65, 66], 6), 'lakitu': ([69], 99),
+    'bullet': ([85], 99), 'bobomb': ([86, 87], 8), 'thwomp': ([92], 99), 'thwomp_angry': ([94], 99), 'hammerbro': ([96, 97], 10),
+    'hammerbro_throw': ([98, 99], 10), 'sledgebro': ([100, 101], 12), 'bowser': ([104, 105], 14), 'bowser_fire': ([106, 107], 10),
+    'boo': ([122], 99), 'boo_shy': ([123], 99), 'galoomba': ([168, 169], 16),
+}
+# Styles whose Enemy sheet uses another frame layout: borrow a look-alike style's enemies.
+ENEMY_STYLE_FALLBACK = {'NSMBU': 'NSMBWii'}
+
+ITEM = {
+    'coin': ([1, 13, 14, 13], 4), 'mushroom': ([2], 99), 'oneup': ([3], 99), 'flower': ([4, 5, 6, 7], 4), 'star': ([8, 9, 10], 4),
+    'mystery': ([27], 99), 'leaf': ([28], 99), 'weird': ([31], 99), 'big_mushroom': ([54], 99), 'poison': ([74], 99), 'egg': ([16], 99),
+}
+EFFECT = {
+    'coinpop': ([0, 1, 2, 3], 3), 'debris': ([4, 5, 6, 7], 4), 'puff': ([32, 33, 34, 35], 4), 'star_hit': ([40], 99), 'oneup': ([14], 99),
+    'boom': ([15, 16, 17, 18], 4), 'sweat': ([43], 99),
+}
+
+
+def ease(u, kind='linear'):
+    u = min(1.0, max(0.0, u))
+    if kind == 'in':
+        return u * u
+    if kind == 'out':
+        return 1 - (1 - u) ** 2
+    if kind == 'inout':
+        return u * u * (3 - 2 * u)
+    if kind == 'back':  # overshoot then settle
+        c = 1.7
+        return 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2
+    return u
+
+
+def _step(keys, t, default=None):
+    v = default
+    for k, val in keys:
+        if k <= t:
+            v = val
+        else:
+            break
+    return v
+
+
+class Actor:
+    def __init__(self, ep, name, kind, x=0, y=None, z=10, face=1, **kw):
+        self.ep, self.name, self.kind, self.z = ep, name, kind, z
+        self.who = kw.get('who')            # char: 'Mario' / 'Luigi' / 'Toad'
+        self.form = kw.get('form', 'Big')   # char: 'Big', 'Small', 'Weird', 'Giant', 'Fire', ...
+        self.species = kw.get('species')    # enemy / item / effect frame set
+        self.image = kw.get('image')        # kind 'image'
+        self.tid = kw.get('tid')            # kind 'tile'
+        y = ep.gy if y is None else y
+        self.pos = [(-1e9, -1e9, (lambda u, x=x, y=y: (x, y)))]
+        self.anims = [(-1e9, kw.get('anim', 'Idle' if kind == 'char' else self.species))]
+        self.faces = [(-1e9, face)]
+        self.vis = [(-1e9, kw.get('visible', True))]
+        self.flipv = [(-1e9, False)]
+        self.scales = []   # (t0, t1, s0, s1, ease)
+        self.rots = []     # (t0, t1, r0, r1)
+        self.themes = [(-1e9, kw.get('theme', 'world'))]
+        self.forms = [(-1e9, self.form)]
+        self.alphas = []
+        self.attached = []  # (t0, t1, other, dx, dy): rides on another actor (carried, held)
+        self.looks = [(-1e9, None)]  # (t, None | dict(kind, who, form, species)): drawn as something else
+        ep.actors.append(self)
+
+    # ---- state at time t -------------------------------------------------------------------------------
+    def xy(self, t):
+        for t0, t1, other, dx, dy in self.attached:
+            if t0 <= t < t1:
+                ox, oy = other.xy(t)
+                return ox + dx * _step(other.faces, t), oy + dy
+        seg = self.pos[0]
+        for s in self.pos:
+            if s[0] <= t:
+                seg = s
+            else:
+                break
+        t0, t1, f = seg
+        u = 1.0 if t1 <= t0 else (t - t0) / (t1 - t0)
+        return f(min(1.0, max(0.0, u)))
+
+    def _ranged(self, keys, t, default):
+        v = default
+        for t0, t1, a, b, *e in keys:
+            if t >= t0:
+                u = 1.0 if t1 <= t0 else min(1.0, (t - t0) / (t1 - t0))
+                v = a + (b - a) * ease(u, e[0] if e else 'linear')
+        return v
+
+    def scale(self, t):
+        return self._ranged(self.scales, t, 1.0)
+
+    def rot(self, t):
+        return self._ranged(self.rots, t, 0.0)
+
+    def alpha(self, t):
+        return self._ranged(self.alphas, t, 1.0)
+
+    def theme(self, t):
+        th = _step(self.themes, t)
+        return self.ep.theme_at(t) if th == 'world' else th
+
+    # ---- building moves -----------------------------------------------------------------------------------
+    def _seg(self, t0, t1, f):
+        self.pos.append((t0, t1, f))
+        self.pos.sort(key=lambda s: s[0])
+
+    def at(self, t, x=None, y=None, anim=None, face=None):
+        cx, cy = self.xy(t)
+        x = cx if x is None else x
+        y = cy if y is None else y
+        self._seg(t, t, lambda u: (x, y))
+        if anim is not None:
+            self.set_anim(t, anim)
+        if face is not None:
+            self.face(t, face)
+        return t
+
+    def move(self, t, dur, x=None, y=None, kind='linear', anim=None, face=None, arc=0.0):
+        x0, y0 = self.xy(t)
+        x1 = x0 if x is None else x
+        y1 = y0 if y is None else y
+        self._seg(t, t + dur, lambda u: (x0 + (x1 - x0) * ease(u, kind),
+                                         y0 + (y1 - y0) * ease(u, kind) - arc * 4 * u * (1 - u)))
+        if anim is not None:
+            self.set_anim(t, anim)
+        if face is not None:
+            self.face(t, face)
+        elif x1 != x0 and self.kind in ('char', 'enemy'):
+            self.face(t, 1 if x1 > x0 else -1)
+        return t + dur
+
+    def walk(self, t, x, speed=60, anim=None, end_anim='Idle', face=None):
+        x0, _ = self.xy(t)
+        dur = abs(x - x0) / speed if speed else 0
+        if anim is None:
+            look = _step(self.looks, t)
+            k = look['kind'] if look else self.kind
+            anim = ('Walk' if speed <= 90 else 'Run') if k == 'char' else ((look and look['species']) or self.species)
+        end = self.move(t, dur, x=x, anim=anim, face=face)
+        look = _step(self.looks, t)
+        if (look['kind'] if look else self.kind) == 'char' and end_anim:
+            self.set_anim(end, end_anim)
+        return end
+
+    def jump(self, t, x=None, h=48, dur=0.6, y=None, sfx='JumpBig', land='Idle', spin=False):
+        x0, y0 = self.xy(t)
+        x1 = x0 if x is None else x
+        y1 = y0 if y is None else y
+        self._seg(t, t + dur, lambda u: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * u - h * 4 * u * (1 - u)))
+        if x1 != x0:
+            self.face(t, 1 if x1 > x0 else -1)
+        look = _step(self.looks, t)
+        if (look['kind'] if look else self.kind) == 'char':
+            self.set_anim(t, 'SpinJump' if spin else 'Jump')
+            if not spin:
+                self.set_anim(t + dur / 2, 'JumpDown')
+            if land:
+                self.set_anim(t + dur, land)
+        if sfx:
+            self.ep.sfx(t, sfx, theme=self.theme(t))
+        return t + dur
+
+    def hop(self, t, h=8, dur=0.25, sfx=None):
+        """Small surprised hop in place."""
+        return self.jump(t, h=h, dur=dur, sfx=sfx, land=None)
+
+    def shiver(self, t, dur=0.5, amp=1.5, rate=30):
+        x0, y0 = self.xy(t)
+        self._seg(t, t + dur, lambda u: (x0 + (amp * math.sin(u * dur * rate * 6.283) if u < 1 else 0), y0))
+        return t + dur
+
+    def knock(self, t, dx=24, sfx='Kicked'):
+        """Knocked away: pops up, flips upside down, falls off screen."""
+        x0, y0 = self.xy(t)
+        self._seg(t, t + 1.6, lambda u: (x0 + dx * u, y0 - 40 * math.sin(min(u * 3, 1) * math.pi / 2) + 320 * max(0, u - 0.25) ** 2))
+        self.flipv.append((t, True))
+        if sfx:
+            self.ep.sfx(t, sfx)
+        return t + 1.6
+
+    def ride(self, t0, t1, other, dx=0, dy=-28):
+        """Stick to another actor from t0 to t1 (carried over a head, held). After t1 the actor stays where it was."""
+        self.attached.append((t0, t1, other, dx, dy))
+        x, y = other.xy(t1)
+        self._seg(t1, t1, lambda u, x=x + dx * _step(other.faces, t1), y=y + dy: (x, y))
+        return t1
+
+    def become(self, t, kind=None, who=None, form='Big', species=None, anim=None):
+        """Draw this actor as another thing from t (kind 'char'/'enemy'/'item'); become(t) with no kind = itself again."""
+        look = None if kind is None else {'kind': kind, 'who': who, 'form': form, 'species': species}
+        self.looks.append((t, look)); self.looks.sort(key=lambda k: k[0])
+        self.set_anim(t, anim if anim is not None else ('Idle' if (kind or self.kind) == 'char' else (species or self.species)))
+        return t
+
+    def set_anim(self, t, a):
+        self.anims.append((t, a))
+        self.anims.sort(key=lambda k: k[0])
+        return t
+
+    def set_form(self, t, form):
+        self.forms.append((t, form))
+        self.forms.sort(key=lambda k: k[0])
+        return t
+
+    def face(self, t, d):
+        self.faces.append((t, d))
+        self.faces.sort(key=lambda k: k[0])
+        return t
+
+    def show(self, t):
+        self.vis.append((t, True)); self.vis.sort(key=lambda k: k[0]); return t
+
+    def hide(self, t):
+        self.vis.append((t, False)); self.vis.sort(key=lambda k: k[0]); return t
+
+    def grow(self, t, dur, s0, s1, kind='back'):
+        self.scales.append((t, t + dur, s0, s1, kind)); self.scales.sort(key=lambda k: k[0]); return t + dur
+
+    def spin(self, t, dur, turns=1.0, r0=0.0):
+        self.rots.append((t, t + dur, r0, r0 + 360 * turns)); self.rots.sort(key=lambda k: k[0]); return t + dur
+
+    def fade(self, t, dur, a0, a1):
+        self.alphas.append((t, t + dur, a0, a1)); self.alphas.sort(key=lambda k: k[0]); return t + dur
+
+    def lock_theme(self, t, theme):
+        """Keep this actor drawn in one style ('world' = follow the world again)."""
+        self.themes.append((t, theme)); self.themes.sort(key=lambda k: k[0]); return t
+
+    def flip_upside(self, t, v=True):
+        self.flipv.append((t, v)); self.flipv.sort(key=lambda k: k[0]); return t
+
+    # ---- drawing ------------------------------------------------------------------------------------------
+    def sprite(self, t):
+        """(image, ox, oy) at time t, unflipped and unscaled."""
+        theme = self.theme(t)
+        a = _step(self.anims, t)
+        ticks = int(t * TICK)
+        look = _step(self.looks, t)
+        kind = look['kind'] if look else self.kind
+        species = look['species'] if look and look['species'] else self.species
+        if kind == 'char':
+            form = look['form'] if look else _step(self.forms, t)
+            who = look['who'] if look else self.who
+            if not isinstance(a, (str, tuple)):
+                a = 'Idle'
+            sh = A.sheet(f'{who}{form}', theme)
+            if isinstance(a, tuple):
+                frames, d = a
+                i = frames[(ticks // d) % len(frames)]
+            else:
+                i = sh.anim(a, ticks, speed=7)
+            return sh.frame(i)
+        if kind in ('enemy', 'item', 'effect'):
+            if kind == 'enemy':
+                theme = ENEMY_STYLE_FALLBACK.get(theme, theme)
+            table = {'enemy': ENEMY, 'item': ITEM, 'effect': EFFECT}[kind]
+            sheet = {'enemy': 'Enemy', 'item': 'Item', 'effect': 'Effect'}[kind]
+            frames, d = (a if isinstance(a, tuple) else table[a] if a in table else table[species])
+            return A.sheet(sheet, theme).frame(frames[(ticks // d) % len(frames)])
+        if kind == 'tile':
+            tid = a if isinstance(a, int) else (a[0][(ticks // a[1]) % len(a[0])] if isinstance(a, tuple) else self.tid)
+            return A.tile(theme, tid), 8, 16
+        if kind == 'image':
+            img = a if isinstance(a, Image.Image) else self.image
+            return img, img.size[0] / 2, img.size[1]
+        raise ValueError(self.kind)
+
+    def visible(self, t):
+        return _step(self.vis, t)
+
+    def bounds(self, t):
+        img, ox, oy = self.sprite(t)
+        s = self.scale(t)
+        x, y = self.xy(t)
+        return x - ox * s, y - oy * s, x + (img.size[0] - ox) * s, y + (img.size[1] - oy) * s
+
+
+class Episode:
+    def __init__(self, title, view=(384, 216), out=(1920, 1080), fps=30, gy=192, level=None):
+        self.title, self.view, self.out, self.fps, self.gy = title, view, out, fps, gy
+        self.actors = []
+        self.theme_keys = [(-1e9, None)]
+        self.level_keys = [(-1e9, level)]
+        self.cam = []            # (t0, t1, (cx0, cy0, z0), (cx1, cy1, z1), ease)
+        self.cam_follow = []     # (t0, t1, actor, dx)
+        self.shakes = []         # (t0, t1, amp)
+        self.flashes = []        # (t0, dur, color)
+        self.glitches = []       # (t0, dur)
+        self.overlays = []       # (t0, t1, fn(img, t, ep), z)
+        self.sounds = []         # (t, path, vol)
+        self.music_keys = []     # (t, path or None, vol, offset)
+        self.jumps = [(-1e9, 0)]
+        self.hud_on = [(-1e9, False)]
+        self.length = 0
+        self.bg_override = []    # (t, color) solid background (for black limbo / end card)
+        self.freeze = []         # (t0, t1): hold the frame drawn at t0
+        self.hud_label = 'JUMPS'
+        self.hud_style = True    # show the current game's name pill
+        self.cam_set(0, view[0] / 2, self.base_cy)
+
+    # ---- world ----------------------------------------------------------------------------------------------
+    def theme_at(self, t):
+        return _step(self.theme_keys, t)
+
+    def level_at(self, t):
+        return _step(self.level_keys, t)
+
+    def set_theme(self, t, theme):
+        self.theme_keys.append((t, theme)); self.theme_keys.sort(key=lambda k: k[0]); return t
+
+    def set_level(self, t, level):
+        self.level_keys.append((t, level)); self.level_keys.sort(key=lambda k: k[0]); return t
+
+    def switch(self, t, theme, music='Overworld', sfx='MagicBlast', count=True, flash=True, music_vol=0.55, music_offset=0.0):
+        """The episode's core gag: the whole game changes style at t."""
+        self.set_theme(t, theme)
+        if flash:
+            self.flash(t, 0.22)
+            self.glitch(t - 0.05, 0.25)
+        if sfx:
+            self.sfx(t, sfx, vol=0.7)
+        if music:
+            self.music(t, music, theme=theme, vol=music_vol, offset=music_offset)
+        if count:
+            self.jumps.append((t, _step(self.jumps, t) + 1))
+            self.jumps.sort(key=lambda k: k[0])
+        return t
+
+    # ---- actors ---------------------------------------------------------------------------------------------
+    def char(self, name, who, x, form='Big', **kw):
+        return Actor(self, name, 'char', x=x, who=who, form=form, **kw)
+
+    def enemy(self, name, species, x, **kw):
+        return Actor(self, name, 'enemy', x=x, species=species, **kw)
+
+    def item(self, name, species, x, y=None, **kw):
+        return Actor(self, name, 'item', x=x, y=y, species=species, **kw)
+
+    def effect(self, t, species, x, y, dur=0.3, z=30, **kw):
+        a = Actor(self, f'fx{t:.2f}', 'effect', x=x, y=y, species=species, z=z, visible=False, **kw)
+        a.show(t); a.hide(t + dur)
+        return a
+
+    def block(self, name, x_tile, y_tile, kind='question', z=5):
+        tid = {'question': (W.QUESTION_ANIM, 8), 'brick': 1, 'used': 5, 'hard': 6}[kind]
+        return Actor(self, name, 'tile', x=x_tile * 16 + 8, y=(y_tile + 1) * 16, anim=tid, z=z)
+
+    def bump(self, blk, t, to='used'):
+        x, y = blk.xy(t)
+        blk.move(t, 0.06, y=y - 6, kind='out'); blk.move(t + 0.06, 0.08, y=y, kind='in')
+        if to:
+            blk.set_anim(t, {'used': 5, 'brick': 1}[to])
+        self.sfx(t, 'HitBlock')
+        return t + 0.14
+
+    # ---- camera & effects -------------------------------------------------------------------------------------
+    def cam_set(self, t, cx, cy=None, z=1.0):
+        if cy is None:  # keep the ground at its usual place on screen for this zoom
+            cy = self.gy - (self.gy - self.base_cy) / z
+        self.cam.append((t, t, (cx, cy, z), (cx, cy, z), 'linear')); self.cam.sort(key=lambda k: k[0]); return t
+
+    def cam_move(self, t, dur, cx=None, cy=None, z=None, kind='inout'):
+        c0 = self.camera_raw(t)
+        if cy is None and z is not None and z != c0[2]:
+            cy = self.gy - (self.gy - c0[1]) * c0[2] / z
+        c1 = (c0[0] if cx is None else cx, c0[1] if cy is None else cy, c0[2] if z is None else z)
+        self.cam.append((t, t + dur, c0, c1, kind)); self.cam.sort(key=lambda k: k[0]); return t + dur
+
+    def zoom_on(self, t, dur, actor, z=2.0, hold=None, back=0.25, dy=-16):
+        """Punch-in on an actor (reaction shots)."""
+        x, y = actor.xy(t)
+        c0 = self.camera_raw(t)
+        self.cam_move(t, 0.12, cx=x, cy=y + dy, z=z, kind='out')
+        if hold is not None:
+            self.cam_move(t + 0.12 + hold, back, cx=c0[0], cy=c0[1], z=c0[2])
+            return t + 0.12 + hold + back
+        return t + 0.12
+
+    def follow(self, t0, t1, actor, dx=0, lead=0):
+        self.cam_follow.append((t0, t1, actor, dx)); return t1
+
+    def camera_raw(self, t):
+        seg = None
+        for s in self.cam:
+            if s[0] <= t:
+                seg = s
+        t0, t1, c0, c1, k = seg
+        u = 1.0 if t1 <= t0 else ease((t - t0) / (t1 - t0), k)
+        return tuple(a + (b - a) * u for a, b in zip(c0, c1))
+
+    def camera(self, t):
+        cx, cy, z = self.camera_raw(t)
+        for t0, t1, actor, dx in self.cam_follow:
+            if t0 <= t < t1:
+                ax, _ = actor.xy(t)
+                cx = ax + dx
+        lv = self.level_at(t)
+        vw = self.view[0] / z
+        if lv is not None:
+            cx = min(max(cx, vw / 2), lv.w * 16 - vw / 2)
+        for t0, t1, amp in self.shakes:
+            if t0 <= t < t1:
+                k = (t1 - t) / (t1 - t0)
+                cx += amp * k * math.sin(t * 91.0)
+                cy += amp * k * math.cos(t * 77.0)
+        return cx, cy, z
+
+    def shake(self, t, dur=0.3, amp=4):
+        self.shakes.append((t, t + dur, amp)); return t
+
+    def flash(self, t, dur=0.2, color=(255, 255, 255), strength=0.85):
+        self.flashes.append((t, dur, color, strength)); return t
+
+    def glitch(self, t, dur=0.25):
+        self.glitches.append((t, dur)); return t
+
+    def overlay(self, t0, t1, fn, z=50):
+        self.overlays.append((t0, t1, fn, z)); return t1
+
+    def hold(self, t0, t1):
+        self.freeze.append((t0, t1)); return t1
+
+    def solid_bg(self, t, color):
+        self.bg_override.append((t, color)); self.bg_override.sort(key=lambda k: k[0]); return t
+
+    def count(self, t, by=1):
+        """Bump the HUD counter without changing the game style."""
+        self.jumps.append((t, _step(self.jumps, t) + by)); self.jumps.sort(key=lambda k: k[0]); return t
+
+    def set_jumps(self, t, n):
+        self.jumps.append((t, n)); self.jumps.sort(key=lambda k: k[0]); return t
+
+    @property
+    def base_cy(self):
+        """Camera centre y that puts the ground line at the usual height for this view (landscape or portrait)."""
+        portrait = self.view[1] > self.view[0]
+        return self.gy - self.view[1] * (0.24 if portrait else -0.5) + (0 if portrait else -self.view[1] + 32)
+
+    def cam_left(self, t, x_left, z=1.0):
+        return self.cam_set(t, x_left + self.view[0] / 2, self.base_cy, z)
+
+    def hud(self, t, on=True):
+        self.hud_on.append((t, on)); self.hud_on.sort(key=lambda k: k[0]); return t
+
+    # ---- text -------------------------------------------------------------------------------------------------
+    def caption(self, t0, t1, text, pos='top', size=None, color=X.WHITE, font='black', pop=True, y=None):
+        size = size or int(self.out[1] * (0.058 if self.out[0] > self.out[1] else 0.036))
+        maxw = int(self.out[0] * 0.9)
+
+        def fn(img, t, ep, text=text):
+            lab = X.label(text, size, color, font, max_w=maxw)
+            u = (t - t0) / 0.18
+            s = (1.35 - 0.35 * ease(u, 'out')) if pop and u < 1 else 1.0
+            a = min(1.0, (t1 - t) / 0.12) if t1 - t < 0.12 else 1.0
+            H = ep.out[1]
+            if ep.out[1] > ep.out[0]:  # portrait: keep clear of the Shorts banner and HUD
+                spots = {'top': H * 0.35, 'upper': H * 0.41, 'center': H * 0.47, 'bottom': H * 0.84}
+            else:
+                spots = {'top': H * 0.14, 'upper': H * 0.27, 'center': H * 0.45, 'bottom': H * 0.86}
+            cy = y if y is not None else spots[pos]
+            X.paste_center(img, X.scaled(lab, s), ep.out[0] / 2, cy, a)
+        return self.overlay(t0, t1, fn, z=60)
+
+    def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK):
+        size = size or int(self.out[1] * (0.05 if self.out[0] > self.out[1] else 0.03))
+
+        def fn(img, t, ep):
+            b = X.bubble(text, size, fill, color)
+            x0, y0, x1, y1 = actor.bounds(t)
+            sx, sy = ep.to_screen(t, (x0 + x1) / 2, y0)
+            u = (t - t0) / 0.15
+            s = 0.4 + 0.6 * ease(u, 'back') if u < 1 else 1.0
+            X.paste_center(img, X.scaled(b, s), sx, sy - b.size[1] * 0.55 - 6)
+        return self.overlay(t0, t1, fn, z=55)
+
+    def to_screen(self, t, wx, wy):
+        cx, cy, z = self.camera(t)
+        k = self.out[0] / (self.view[0] / z)
+        return (wx - (cx - self.view[0] / z / 2)) * k, (wy - (cy - self.view[1] / z / 2)) * k
+
+    # ---- sound ------------------------------------------------------------------------------------------------
+    def sfx(self, t, name, theme=None, vol=0.8):
+        p = A.sound(name, theme) or A.sound(name)
+        if p:
+            self.sounds.append((t, p, vol))
+        else:
+            print('missing sound', name)
+        return t
+
+    def music(self, t, name, theme=None, vol=0.55, offset=0.0):
+        p = A.bgm(name, theme) if name else None
+        if name and not p:
+            p = A.bgm(name) or A.bgm('Overworld', theme) or A.bgm('Overworld')
+        self.music_keys.append((t, p, vol, offset))
+        self.music_keys.sort(key=lambda k: k[0])
+        return t
+
+    def music_stop(self, t):
+        return self.music(t, None)
+
+    # ---- render one frame -------------------------------------------------------------------------------------
+    def frame(self, t):
+        t_real = t
+        for t0, t1 in self.freeze:
+            if t0 <= t < t1:
+                t = t0
+                break
+        cx, cy, z = self.camera(t)
+        vw, vh = self.view[0] / z, self.view[1] / z
+        x0, y0 = cx - vw / 2, cy - vh / 2
+        ix0, iy0 = math.floor(x0), math.floor(y0)
+        cw, ch = math.ceil(vw) + 2, math.ceil(vh) + 2
+        theme = self.theme_at(t)
+        canvas = self._background(t, theme, ix0, iy0, cw, ch)
+        lv = self.level_at(t)
+        if lv is not None and _step(self.bg_override, t) is None:
+            limg = W.render(lv, theme)
+            canvas.alpha_composite(limg.crop((ix0, iy0, ix0 + cw, iy0 + ch)))
+        for a in sorted(self.actors, key=lambda a: a.z):
+            if not a.visible(t):
+                continue
+            img, ox, oy = a.sprite(t)
+            if _step(a.faces, t) < 0:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+                ox = img.size[0] - ox
+            fv = _step(a.flipv, t)
+            if fv:
+                img = img.transpose(Image.FLIP_TOP_BOTTOM)
+                if fv != 'stand':  # 'stand' = upside down but still standing in the same spot
+                    oy = img.size[1] - oy
+            s = a.scale(t)
+            if abs(s - 1) > 0.01:
+                img = img.resize((max(1, round(img.size[0] * s)), max(1, round(img.size[1] * s))), Image.NEAREST)
+                ox, oy = ox * s, oy * s
+            r = a.rot(t)
+            if abs(r) > 0.5:
+                w0, h0 = img.size
+                img = img.rotate(-r, resample=Image.NEAREST, expand=True)
+                ox += (img.size[0] - w0) / 2
+                oy += (img.size[1] - h0) / 2
+            al = a.alpha(t)
+            if al < 0.99:
+                img = img.copy()
+                img.putalpha(img.getchannel('A').point(lambda v, al=al: int(v * al)))
+            x, y = a.xy(t)
+            px, py = round(x - ox) - ix0, round(y - oy) - iy0
+            if px > cw or py > ch or px + img.size[0] < 0 or py + img.size[1] < 0:
+                continue
+            X.composite(canvas, img, px, py)
+        canvas = self._native_fx(canvas, t)
+        box = (x0 - ix0, y0 - iy0, x0 - ix0 + vw, y0 - iy0 + vh)
+        out = canvas.resize(self.out, Image.NEAREST, box=box)
+        for f in self.flashes:
+            if f[0] <= t_real < f[0] + f[1]:
+                k = 1 - (t_real - f[0]) / f[1]
+                out = Image.blend(out, Image.new('RGBA', self.out, f[2] + (255,)), f[3] * k)
+        if _step(self.hud_on, t_real):
+            self._hud(out, t_real)
+        for t0, t1, fn, zz in sorted(self.overlays, key=lambda o: o[3]):
+            if t0 <= t_real < t1:
+                fn(out, t_real, self)
+        return out
+
+    def _background(self, t, theme, ix0, iy0, cw, ch):
+        solid = _step(self.bg_override, t)
+        if solid is not None:
+            return Image.new('RGBA', (cw, ch), solid)
+        try:
+            far = A.sheet('Far', theme).image
+        except FileNotFoundError:
+            far = A.sheet('Far', None).image
+        canvas = Image.new('RGBA', (cw, ch), A.sky(theme) + (255,))
+        fw, fh = far.size
+        # far background: bottom sits on the level's bottom, 1/3-speed parallax (2019 styles' ratio, Backdrop.cpp)
+        par = 1 / 3
+        bx = -((ix0 * par) % fw)
+        by = (self.gy + 32 - fh) - iy0
+        x = bx
+        while x < cw:
+            X.composite(canvas, far, x, by)
+            x += fw
+        return canvas
+
+    def _native_fx(self, canvas, t):
+        for g0, dur in self.glitches:
+            if g0 <= t < g0 + dur:
+                rnd = random.Random(int(t * 1000))
+                k = 1 - (t - g0) / dur
+                src = canvas.copy()
+                h = canvas.size[1]
+                y = 0
+                while y < h:
+                    bh = rnd.randint(2, 10)
+                    off = int(rnd.uniform(-1, 1) * 18 * k)
+                    strip = src.crop((0, y, canvas.size[0], y + bh))
+                    canvas.paste(strip, (off, y))
+                    y += bh
+        return canvas
+
+    def _hud(self, img, t):
+        W_, H_ = self.out
+        portrait = H_ > W_
+        size = int(H_ * (0.03 if portrait else 0.04))
+        n = _step(self.jumps, t)
+        last = max(k for k, v in self.jumps if k <= t)
+        u = (t - last) / 0.3
+        s = 1.5 - 0.5 * ease(u, 'out') if 0 <= u < 1 else 1.0
+        lab = X.pill(f'{self.hud_label}: {n}', size, bg=(0, 0, 0, 190), color=X.YELLOW)
+        lab = X.scaled(lab, s)
+        margin = int(H_ * 0.03)
+        top = int(H_ * (0.17 if portrait else 0.03))
+        if portrait:  # stacked and centred, under the Shorts banner
+            X.paste_center(img, lab, W_ / 2, top + lab.size[1] / 2)
+            top += lab.size[1] + 6
+        else:
+            img.alpha_composite(lab, (margin, top))
+        if not self.hud_style:
+            return
+        name = STYLE_NAMES.get(self.theme_at(t), str(self.theme_at(t)))
+        tl = max(k for k, v in self.theme_keys if k <= t)
+        u2 = (t - tl) / 0.25
+        s2 = 1.4 - 0.4 * ease(u2, 'out') if 0 <= u2 < 1 else 1.0
+        p = X.scaled(X.pill(name, int(size * 0.8), bg=(255, 255, 255, 220), color=X.BLACK), s2)
+        if portrait:
+            X.paste_center(img, p, W_ / 2, top + p.size[1] / 2)
+        else:
+            img.alpha_composite(p, (W_ - p.size[0] - margin, top))
