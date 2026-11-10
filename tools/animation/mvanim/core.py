@@ -145,6 +145,11 @@ def _step(keys, t, default=None):
     return v
 
 
+def _sharp_hd(img, size):
+    """HD art blown up sharply (Lanczos on premultiplied alpha, so no dark fringes)."""
+    return img.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')
+
+
 def sharp_scale(img, size, box=None):
     """Pixel-art scaling rule: whole-number scales stay crisp (nearest); in-between scales (a grow animation, a
     1.6x zoom) are blown up to the next whole scale in crisp pixels, then smoothly shrunk to the exact size - so
@@ -1018,13 +1023,13 @@ class Episode:
         canvas = self._native_fx(canvas, t)
         box = (x0 - ix0, y0 - iy0, x0 - ix0 + vw, y0 - iy0 + vh)
         smooth = theme in HD_STYLES
-        up = Image.BILINEAR if smooth else Image.NEAREST
+        up = Image.LANCZOS if smooth else Image.NEAREST       # HD styles: sharp (Lanczos), not soft bilinear
         out = canvas.resize(self.out, up, box=box)
         if hi_bg:
             bg = self._background_hi(theme, x0, y0, vw, smooth)
             if lvl_hd is not None:
                 box2 = tuple(int(round(v * 2)) for v in (x0, y0, x0 + vw, y0 + vh))
-                bg.alpha_composite(lvl_hd.crop(box2).resize(self.out, Image.BILINEAR))
+                bg.alpha_composite(_sharp_hd(lvl_hd.crop(box2), self.out))
             bg.alpha_composite(out)
             out = bg
         k = self.out[0] / vw
@@ -1034,7 +1039,7 @@ class Episode:
                     out.alpha_composite(L[1].resize(self.out, up, box=box))
                 continue
             _, img, px, py, sc, r, is_bubble = L       # crisp big pixels at video resolution: no blur, no grid
-            how = Image.BILINEAR if (smooth and not is_bubble) else Image.NEAREST
+            how = Image.LANCZOS if (smooth and not is_bubble) else Image.NEAREST
             big = img.resize((max(1, round(img.size[0] * sc * k)), max(1, round(img.size[1] * sc * k))), how)
             if abs(r) > 0.5:
                 w0, h0 = big.size
@@ -1094,7 +1099,7 @@ class Episode:
             cache.clear()
             src = cache[id(far_src)] = far_src.convert('RGBA')
         ss = src.size[0] / far.size[0]                 # 2 for the HD background, 1 otherwise
-        how = Image.BILINEAR if smooth else Image.NEAREST
+        how = Image.LANCZOS if smooth else Image.NEAREST
         out = Image.new('RGBA', (W_, H_), A.sky(theme) + (255,))
         fw, fh = far.size
         par = 1 / 3                                    # same 1/3-speed parallax as the game
