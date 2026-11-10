@@ -24,7 +24,7 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Working on: level share codes (no server)",
+  now: "Level share codes shipped (copy a level as one line of text, paste it in the LEVELS hub or editor); next: pick the next item from docs/ROADMAP.md.",
   next: [],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
@@ -174,6 +174,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-11-10", title: "Level share codes (no server)",
+      text: "Send a level as one line of text: MVR2-... (MVR1- still opens). Copy level code in the editor File menu or a level's menu in LEVELS; Enter level code in LEVELS (the speech-bubble button, Paste code for pad users) shows name, style and size, then saves to My Levels and plays or edits. Import / Export level file for big levels. Whole level with sub-stages. All 631 levels round-trip to identical bytes; typical code 2.2k characters, largest 24k. Bad, cut or edited codes give a clear message, never a crash." },
     { date: "2026-11-06", title: "Revival 1.0: 100% Palette Object Completion (201/201)",
       text: "Completed all 201 objects in the game and level editor palette (201 done, 0 partial, 0 todo): all Enemies, Bosses (Bowser, Bowser Jr., Boom Boom, Dry Bowser), Vehicles (Green/Red/Yellow/Blue Yoshi, Goomba's Shoe, Clown Car, Lakitu's Cloud), Shell Helmets (Buzzy/Spiny), Gizmos (POW Blocks, Conveyor Belts, Cannons, Banzai Bills, Burners, Goal Box, Magic Orb, Light Blocks, Crates, Magnets, NPCs, Message Blocks, Wind/Rain), and Interactive Stage Tiles (Donut, Flip, P-Blocks, On/Off Switch & Dotted-Line Blocks, Ice, Spike, Death/Safe Blocks)." },
     { date: "2026-11-04", title: "Release check: every level, every version",
