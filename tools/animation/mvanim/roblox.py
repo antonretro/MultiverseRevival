@@ -84,10 +84,15 @@ def fall_apart(ep, actor, t, ground=None, seed=5):
         p.show(t)
         dx = (px - x) * 1.6 + rnd.uniform(-10, 10)
         up = rnd.uniform(14, 26)
-        p.move(t, 0.55, x=px + dx, y=ground, arc=up)       # pops up and falls to the ground
-        p.spin(t, 0.55, rnd.choice((-1, 1)) * rnd.uniform(0.5, 1.2))
-        p.move(t + 0.55, 0.18, x=px + dx * 1.15, y=ground - 4, kind='out')   # a little bounce
-        p.move(t + 0.73, 0.18, x=px + dx * 1.25, y=ground, kind='in')
+        # lands at a clean angle, lying ON the ground: a piece is turned about its centre, so one that ends up on its
+        # side (90 / 270 degrees) is lowered by (height - width) / 2 - otherwise long parts float (a too-big hitbox)
+        turns = rnd.choice((-1, 1)) * rnd.choice((0.5, 0.75, 1.0, 1.25))
+        pw, ph = piece.size
+        land = ground + ((ph - pw) / 2 if (turns * 4) % 2 else 0)
+        p.move(t, 0.55, x=px + dx, y=land, arc=up)         # pops up and falls to the ground
+        p.spin(t, 0.55, turns)
+        p.move(t + 0.55, 0.18, x=px + dx * 1.15, y=land - 4, kind='out')   # a little bounce
+        p.move(t + 0.73, 0.18, x=px + dx * 1.25, y=land, kind='in')
         p.fade(t + 1.4, 0.5, 1.0, 0.0)
         p.hide(t + 1.95)
     ep.sfx(t, 'Kicked'); ep.sfx(t + 0.55, 'HitGround', vol=0.5)

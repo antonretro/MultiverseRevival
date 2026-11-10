@@ -395,7 +395,64 @@ def _watchers(ep, t, src, sx):
         if abs(sx - cx) < 10 or not _on_screen(ep, _screen_box(ep, t, c)):
             continue
         res.append((c, 1 if sx > cx else -1))
+    if res and src.kind == 'char' and any(abs(k + 0.15 - t) < 0.02 for c0, k in _speech_starts(ep) if c0 is src):
+        sides = _sides(ep, t, src)                        # someone starts a line in a group conversation:
+        if sides is not None:                             # everyone faces the other side, not their own speaker
+            edge, members = sides
+            res = [(c, (1 if edge > c.xy(t)[0] else -1) if c in members else w) for c, w in res]
     return res
+
+
+def _still(c, t):
+    return abs(c.xy(t + 0.1)[0] - c.xy(t - 0.1)[0]) <= 0.5 and abs(c.xy(t + 0.1)[1] - c.xy(t)[1]) <= 0.5
+
+
+def _sides(ep, t, sp, reach=170):
+    """Conversation groups when sp says a line: (boundary x, set of everyone in the conversation) or None.
+    Everyone in it faces the boundary - so they face the OTHER group, never their own side's speaker.
+    ep.conversation() sets the groups by hand; otherwise the still, on-screen characters near the speaker are split
+    at the clearly widest gap between them (Mario, Luigi, Toad | the noob)."""
+    for t0, t1, A, B in getattr(ep, 'conversations', []):
+        if t0 <= t < t1 and (sp in A or sp in B):
+            ax = [c.xy(t)[0] for c in A if c.visible(t)]
+            bx = [c.xy(t)[0] for c in B if c.visible(t)]
+            if ax and bx:
+                if sum(ax) / len(ax) <= sum(bx) / len(bx):
+                    edge = (max(ax) + min(bx)) / 2
+                else:
+                    edge = (max(bx) + min(ax)) / 2
+                return edge, set(A) | set(B)
+    sx = sp.xy(t)[0]
+    group = []
+    for c in ep.actors:
+        if c.kind != 'char' or not c.visible(t) or getattr(c, 'no_auto_look', False):
+            continue
+        if c is not sp and (abs(c.xy(t)[0] - sx) > reach or _riding(c, t) or not _still(c, t)):
+            continue
+        try:
+            if not _on_screen(ep, _screen_box(ep, t, c)):
+                continue
+        except Exception:
+            continue
+        group.append((c.xy(t)[0], c))
+    if len(group) < 3:
+        return None                                   # two people: they simply face each other
+    group.sort(key=lambda e: e[0])
+    gaps = sorted(((group[i + 1][0] - group[i][0], i) for i in range(len(group) - 1)), reverse=True)
+    g, i = gaps[0]
+    if g < 20 or (len(gaps) > 1 and g < 1.5 * gaps[1][0]):
+        return None                                   # no clear two sides: everyone looks at the speaker
+    return (group[i][0] + group[i + 1][0]) / 2, {c for _, c in group}
+
+
+def _speech_starts(ep):
+    """{(speaker, start time)} of every word line (not '!' / '?' reactions)."""
+    out = set()
+    for b in ep.actors:
+        sp = getattr(b, 'above', None)
+        if sp is not None and b.vis and _is_speech(b):
+            out |= {(sp, round(k, 3)) for k, v in b.vis if v and k > 0}
+    return out
 
 
 def _talks(ep, reach=170):
@@ -420,6 +477,15 @@ def _talks(ep, reach=170):
             if any(abs(ft - k) <= 0.15 and (sp, ft) not in auto for ft, fd in sp.faces):
                 continue                                  # the script chose who he talks to: it wins
             sx = sp.xy(t)[0]
+            sides = _sides(ep, t, sp, reach)
+            if sides is not None:                         # a group conversation: talk to the other side
+                edge, members = sides
+                want = 1 if edge > sx else -1
+                other = [o for o in members if o is not sp and (o.xy(t)[0] - edge) * want > 0]
+                if other:
+                    to = min(other, key=lambda o: abs(o.xy(t)[0] - sx))
+                    out.append((t, sp, to, want))
+                    continue
             recent = [(te, src, x) for te, src, x in events if t - 1.5 <= te <= t + 0.05 and src is not sp
                       and getattr(src, 'above', None) is not sp and abs(x - sx) > 6]
             if recent:                                    # a line about what just happened faces it

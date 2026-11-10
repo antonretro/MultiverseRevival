@@ -126,13 +126,14 @@ _FEET = {}
 
 def _feet_fix(img, ox, oy):
     """Framework rule: a character never sinks into the floor. Some style sheets (and our own art) have visible pixels
-    below the feet anchor; lift the anchor to the lowest visible row so they stand on the ground."""
+    below the feet anchor; lift the anchor to the lowest visible row so they stand on the ground. And never float:
+    frames with empty rows under the feet (the noob's landing) drop the anchor to the lowest visible row too."""
     k = id(img)
     if k not in _FEET:
         bb = img.getbbox()
         _FEET[k] = bb[3] if bb else 0
     bottom = _FEET[k]
-    return (img, ox, bottom) if bottom > oy else (img, ox, oy)
+    return (img, ox, bottom) if bottom else (img, ox, oy)
 
 
 def _step(keys, t, default=None):
@@ -143,6 +144,23 @@ def _step(keys, t, default=None):
         else:
             break
     return v
+
+
+def _scale_box(img, box, size, how):
+    """img's region box (fractional) scaled to size, placed EXACTLY: whole source pixels are scaled, then the
+    fractional camera offset is cut away in output pixels. (Pillow's resize(box=...) rounds a fractional box, which
+    drew the ground up to a game pixel off from the characters - the gap under their feet.)"""
+    W_, H_ = size
+    kx = ky = W_ / (box[2] - box[0])                   # ONE scale for both axes, exactly like the sprites (to_screen):
+    bx0, by0 = math.floor(box[0]), math.floor(box[1])  # a view not quite the video's shape used to stretch the ground
+    bx1, by1 = math.ceil(box[2]) + 1, math.ceil(box[1] + H_ / ky) + 1   # a few px lower than the feet
+    src = img.crop((bx0, by0, bx1, by1))
+    if how == 'hd':
+        big = _sharp_hd(src, (round((bx1 - bx0) * kx), round((by1 - by0) * ky)))
+    else:
+        big = src.resize((round((bx1 - bx0) * kx), round((by1 - by0) * ky)), how)
+    ox, oy = round((box[0] - bx0) * kx), round((box[1] - by0) * ky)
+    return big.crop((ox, oy, ox + W_, oy + H_))
 
 
 def _sharp_hd(img, size):
@@ -726,6 +744,11 @@ class Episode:
         """Mark an intentional moment for the glitch checker (mvanim.check): only these kinds, or all if none given."""
         self.allowed.append((t0, t1, kinds)); return t1
 
+    def conversation(self, t0, t1, side_a, side_b):
+        """Two groups talking to each other from t0 to t1: whoever speaks, everyone faces the OTHER group (teammates
+        never turn to look at their own side's speaker). Without this, groups are found automatically."""
+        self.__dict__.setdefault('conversations', []).append((t0, t1, list(side_a), list(side_b))); return t1
+
     def allow_overlap(self, t0, t1):
         """Mark a moment where characters are meant to overlap (stomp, carry, touching): the coverage check skips it."""
         self.overlap_ok.append((t0, t1)); return t1
@@ -1024,19 +1047,19 @@ class Episode:
         box = (x0 - ix0, y0 - iy0, x0 - ix0 + vw, y0 - iy0 + vh)
         smooth = theme in HD_STYLES
         up = Image.LANCZOS if smooth else Image.NEAREST       # HD styles: sharp (Lanczos), not soft bilinear
-        out = canvas.resize(self.out, up, box=box)
+        out = _scale_box(canvas, box, self.out, up)
         if hi_bg:
             bg = self._background_hi(theme, x0, y0, vw, smooth)
             if lvl_hd is not None:
-                box2 = tuple(int(round(v * 2)) for v in (x0, y0, x0 + vw, y0 + vh))
-                bg.alpha_composite(_sharp_hd(lvl_hd.crop(box2), self.out))
+                box2 = tuple(v * 2 for v in (x0, y0, x0 + vw, y0 + vh))
+                bg.alpha_composite(_scale_box(lvl_hd, box2, self.out, 'hd'))
             bg.alpha_composite(out)
             out = bg
         k = self.out[0] / vw
         for L in layers:
             if L[0] == 'lo':
                 if L[1].getbbox():
-                    out.alpha_composite(L[1].resize(self.out, up, box=box))
+                    out.alpha_composite(_scale_box(L[1], box, self.out, up))
                 continue
             _, img, px, py, sc, r, is_bubble = L       # crisp big pixels at video resolution: no blur, no grid
             how = Image.LANCZOS if (smooth and not is_bubble) else Image.NEAREST
