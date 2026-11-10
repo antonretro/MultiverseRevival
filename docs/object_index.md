@@ -2130,3 +2130,33 @@ Sources: 2019 decomp (v5.22 `Mario2019`) for 3035, 3041, 3036; demo 2.1 (`MarioD
 - [C] Constants used: 0.5 (`DAT_00c325e4`), 0.25 (`DAT_00c325b8`), 1.0 (`DAT_00c32638`), 2.0 (`DAT_00c326e0`), 4.0 (`DAT_00c327b8`), 0.0625 (`DAT_00c32584`). Meaning [unknown].
 - [unknown] Frames, sounds, projectiles, stomp result.
 - [C] No v5.22 or v7.8 level file contains type 3083 in its Enemy list, so no real JSON example exists.
+
+### B4 ghosts (3033 3085 3044 3034)
+
+Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (3034); Eerie (3085) only in the demo 2.1 (`MarioDemo21`). Behaviour bodies are unnamed Ghidra virtual slots, so the rules below come from the handful that could be read. Everything not read is [guess].
+
+**3033 Boo** (`Boo`, ctor `0057e0a0`, vftable `007cbc98`, enemy case 0xbd9)
+- [C] Stomp (`vfunction45` state 0x38): no state change, no kill. Plays "Pressed" (kick flag 3 plays "Kicked" and sets vy -3.0 `DAT_007917dc`; flag 4 plays "YoshiStompImmune"). So a plain stomp does nothing to Boo. Invulnerable to stomps [C].
+- [I] Hide rule (`vfunction115`, Boo not circling, not dead): when Boo's x <= Mario's x and Mario's facing flag (player +0xc4) is the one facing Boo, Boo goes to state 0x43 (hides, covers its face). Otherwise it chases. Polarity of the facing flag [I].
+- [C] Chase accel 0.025 (`DAT_00789dc8`), speed step 0.1 (`DAT_0078f89c`), cap 0.5 (`DAT_00789dcc`, used by the circling variant). Chase speed 0.65 in `ExtendedEnemies.h` is not confirmed [guess].
+- [C] Dead path: a state flag at Boo_data+0 toggles via `vfunction244`; a dead Boo runs state 0x76 and `FUN_0057e510`. What kills it (fireball, star) is not confirmed [guess]: the build treats Boo as touch-hurt only.
+- [C] Property keys in the loader: `PowerUp`, `Winged`, `CirclingBuddies` (3 buddies, offsets +100/+101/+0xf8 in the ctor). Circling mode is not built.
+- [C] Frames/sounds: none named in the functions read. Draw uses `FUN_00473a20` with a 300-tick, 30-step orbit for the circling variant.
+
+**3085 Eerie** (demo 2.1 only, class `Eerie`, factory `00461130` case 0xc0d, `_global.c` l.67605)
+- [C] Ctor: object size 700 (0x2bc), class id 0xc0d, flag at +0x3c = 1, +0x10 = 0x58, +0x2d = 0x101, collision record +4 = 5, +8 = 8, +0xc = 0x6b (107), float 0.7 at +0x78 (`0x3f333333`), +0x76 = 2, +0x8d = 3.
+- [C] Behaviour (sine wave, touch rule) not found: the vtable slots are unnamed in the demo and `Eerie::vftable` is referenced only at `_global.c` l.124550.
+- [guess] Sine glide at 1 px/tick horizontal, +-16 px vertical (already in `ExtendedEnemies.h`). Hurts on touch. Not stompable.
+
+**3044 Stretch** (`Stretch`, ctor `0058add0`, vftable `007ce670`)
+- [C] Pops: `vfunction112` (`0058b6c0`) sets state 0x62 when the timer (offset 0xb8) passes 4x Stretch_data+0. State 0x44 at timer > 120 (`vfunction49` / `vfunction111` paths).
+- [C] Attack (`vfunction49` `0058b470`): when the touch test (`vfunction15` 1 or 3) hits and `vfunction167` allows, it spawns object id 0xbd9 at its own position via the level-object factory and sets state 0x76 after. [I] 0xbd9 is the factory id for the object the Stretch spawns (not confirmed as Boo; ExtendedEnemies.h calls 0xbd9 Boo). Treat the spawned object as unknown.
+- [C] No stomp override in the class (no 0x38 handler), so the base stomp applies [I]. The build treats Stretch as touch-hurt only [guess].
+- [C] Sound/effect ids: 0x1391 (spawn effect), 0x44 (sound/effect class ref). Frames not named.
+
+**3034 Fish Bone** (`FishBone`, ctor `00587780`, vftable `007cdcf8`, enemy case 0xbda)
+- [C] Ctor: +0x20 = 0xbda, +0x40[1] = 3, +0x40[2] = 8, +0x40[3] = 0x7b (123 frame).
+- [C] Stomp (`vfunction45` 0x38): if the hit flag (+0x61) is set, it stops (x vel 0), vy = -0.5 (`DAT_00790eac`), plays "Pressed", state 9. Otherwise it passes to the base stomp [I]. Default flag 0 in the ctor, so the base rule applies: stompable [inferred].
+- [C] Touch hurts: the main tick (`vfunction60` `00587cb0`) sends state 0x76 when the hit test (`vfunction15` 3) passes after 2 ticks (`FishBone_data+4 > 2`) and vy >= 4.0 (`DAT_00790e90`).
+- [C] Once it is near Mario it turns to state 7 (charge): spawns an effect 0x13a8 and state 7 after a timer. The charge speed 2.2 and 96 px trigger in `ExtendedEnemies.h` are not confirmed [guess].
+- [C] Fish Bone vtable slot 223 (`005879d0`): offset_0xb8 bits drive the frame. Frames are not named.

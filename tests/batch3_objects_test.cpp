@@ -556,6 +556,39 @@ static void walkers() {
     CHECK(rs.squashedOnce(), "Rex: IsSquished starts it squashed (one stomp left)");
 }
 
+// --- B4 ghosts: 3033 Boo, 3044 Stretch, 3085 Eerie, 3034 Fish Bone (rules: docs/object_index.md, B4 ghosts) ---
+static void ghosts() {
+    bool s = false, h = false;
+
+    // Boo: invulnerable to stomps [C], so a fall onto it still just hurts. Hides (no contact) when Mario faces it [I].
+    BooEnemy boo(200, 208);
+    boo.tick(100.0f, 208.0f, true);  // Mario faces right, Boo is right of him: Mario faces Boo, so it hides
+    CHECK(boo.isHiding() && !boo.checkMario(boo.x(), 208.0f, 12, 16), "Boo: hides and does no harm while Mario faces it");
+    BooEnemy chase(200, 208);
+    chase.tick(100.0f, 208.0f, false);  // Mario faces left, away from Boo: Boo chases
+    CHECK(!chase.isHiding() && chase.checkMario(chase.x(), 204.0f, 12, 16), "Boo: chases, a touch hurts");
+    CHECK(chase.checkMario(chase.x(), 210.0f, 12, 16) && !chase.checkMario(chase.x() + 100.0f, 208.0f, 12, 16),
+          "Boo: a fall onto it hurts (invulnerable to stomps); no contact far away");
+
+    // Stretch: pops up for 80 of every 120 ticks from tick 40; only popped-up contact hurts [guess].
+    StretchEnemy st(100, 208);
+    CHECK(!st.emerged() && !st.checkMario(st.x(), 208.0f, 12, 16), "Stretch: hidden in the floor at the start, no contact");
+    for (int i = 0; i < 40; ++i) st.tick();
+    CHECK(st.emerged() && st.checkMario(st.x(), 208.0f, 12, 16), "Stretch: popped up at tick 40, a touch hurts");
+
+    // Eerie: touch hurts, glides horizontally [guess].
+    EerieEnemy ee(100, 100);
+    ee.tick();
+    CHECK(ee.checkMario(ee.x(), ee.y(), 12, 16) && !ee.checkMario(ee.x() + 60.0f, ee.y(), 12, 16),
+          "Eerie: touch hurts, no contact 60 px away");
+
+    // Fish Bone: a stomp from above kills it; a side touch hurts.
+    FishBone fb(200, 208);
+    CHECK(fb.checkMario(210.0f, 212.0f, 12, 16, false, s, h) && h && !s && !fb.gone(), "Fish Bone: side touch hurts");
+    CHECK(fb.checkMario(200.0f, 204.0f, 12, 16, true, s, h) && s && !h && fb.gone(), "Fish Bone: stomp from above kills it");
+    CHECK(!fb.checkMario(200.0f, 204.0f, 12, 16, true, s, h), "Fish Bone: no contact once it is dead");
+}
+
 int main(int argc, char** argv) {
     generator();
     grinderV1();
@@ -563,6 +596,7 @@ int main(int argc, char** argv) {
     expandedBatch3();
     stageGizmos();
     walkers();
+    ghosts();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

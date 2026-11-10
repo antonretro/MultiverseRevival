@@ -6,6 +6,12 @@
 
 namespace mvr {
 
+// Ghost touch box: a square of half size `half` centred on (gx, gy) against Mario's box (feet at my). Any overlap counts
+// [guess for the size]; ghosts never stomp.
+inline bool ghostTouch(float gx, float gy, float half, float mx, float my, float mw, float mh) {
+    return mx + mw * 0.5f > gx - half && mx - mw * 0.5f < gx + half && my > gy - half && my - mh < gy + half;
+}
+
 // 3033 Boo: shy ghost that freezes when watched and stalks Mario when his back is turned.
 // Original: Boo (v7.8 class name; Enemy case 3033 / 0xbd9).
 // ctor @ 0x00468100, stalk @ 0x00468450.
@@ -16,6 +22,11 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     bool isHiding() const { return hiding_; }
+
+    // Boo is invulnerable to stomps [C]: its stomp handler only plays "Pressed". Touch hurts, except while it hides [guess].
+    bool checkMario(float mx, float my, float mw, float mh) const {
+        return !hiding_ && ghostTouch(x_, y_, 8.0f, mx, my, mw, mh);
+    }
 
     // marioFacingRight: true if Mario faces +X, false if Mario faces -X
     void tick(float marioX, float marioY, bool marioFacingRight) {
@@ -49,6 +60,11 @@ public:
     float y() const { return y_; }
     bool emerged() const { return emerged_; }
 
+    // Hurts only while popped up. Touch only, no stomp [guess]: the class has no stomp handler (base rule only) [I].
+    bool checkMario(float mx, float my, float mw, float mh) const {
+        return emerged_ && ghostTouch(x_, y_, 8.0f, mx, my, mw, mh);
+    }
+
     void tick() {
         tick_++;
         x_ = startX_ + std::sin(tick_ * 0.04f) * 24.0f;
@@ -72,6 +88,11 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+
+    // Touch hurts, no stomp [guess].
+    bool checkMario(float mx, float my, float mw, float mh) const {
+        return ghostTouch(x_, y_, 8.0f, mx, my, mw, mh);
+    }
 
     void tick() {
         tick_++;
@@ -355,8 +376,10 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     bool charging() const { return charging_; }
+    bool gone() const { return gone_; }
 
     void tick(float marioX, float marioY) {
+        if (gone_) return;
         if (!charging_ && std::hypot(marioX - x_, marioY - y_) < 96.0f) {
             charging_ = true;
             vx_ = (marioX < x_) ? -2.2f : 2.2f;
@@ -364,11 +387,23 @@ public:
         x_ += charging_ ? vx_ : -0.4f;
     }
 
+    // Stomp from above kills it [inferred]: the class stomp handler only changes state when flag +0x61 is set, otherwise it
+    // falls to the base stomp, and the ctor leaves that flag at 0. Box: 16 x 16 around (x, y + 8) feet [guess].
+    // Side or any other touch hurts.
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        stompBounce = hurtMario = false;
+        if (gone_) return false;
+        if (!walkerTouch(x_, y_ + 8.0f, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        if (stompBounce) gone_ = true;
+        return true;
+    }
+
 private:
     float x_ = 0;
     float y_ = 0;
     float vx_ = -0.4f;
     bool charging_ = false;
+    bool gone_ = false;
 };
 
 // 3083 Rex (demo 2.1 only; behaviour unknown [unknown]): walks, turns at walls and ledges. The first stomp squashes it

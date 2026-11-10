@@ -668,6 +668,30 @@ void LevelViewer::updateBatch3() {
         }
     }
 
+    // Ghosts: Boo (3033), Stretch (3044), Eerie (3085) hurt on touch and cannot be stomped [C for Boo, guess for the rest].
+    // Fish Bone (3034) dies to a stomp, else hurts [inferred].
+    const float gw = Player::kHalfWidth * 2.0f;
+    for (const BooEnemy& boo : b3_.boos) {
+        if (boo.checkMario(px, py, gw, ph)) hurtPlayer();
+    }
+    for (const StretchEnemy& st : b3_.stretches) {
+        if (st.checkMario(px, py, gw, ph)) hurtPlayer();
+    }
+    for (const EerieEnemy& ee : b3_.eeries) {
+        if (ee.checkMario(px, py, gw, ph)) hurtPlayer();
+    }
+    for (FishBone& fb : b3_.fishBones) {
+        bool stomp = false, hurt = false;
+        if (fb.checkMario(px, py, gw, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
+
     // Skewers (3045).
     for (Skewer& sk : b3_.skewers) {
         if (sk.tick()) {
@@ -891,6 +915,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         for (const EnemyShot& b : mk.blasts()) enemyFrame(3041, "", 152, b.x, b.y, b.vx > 0);
     }
     for (const FishBone& fb : b3_.fishBones) {
+        if (fb.gone()) continue;
         enemyFrame(3034, "Swim", 0x7c + static_cast<int>((tick_ / 8) & 1), fb.x(), fb.y(), fb.charging() && player_.x() > fb.x());
     }
     for (const RexEnemy& rx : b3_.rexes) {
