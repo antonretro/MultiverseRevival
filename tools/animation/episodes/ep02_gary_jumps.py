@@ -133,7 +133,8 @@ def build(portrait=False):
     ep.allow_overlap(t - 0.2, t + 3.0)            # tiny Mario riding the Goomba
     t = gary.walk(t + 0.6, 360, speed=40)
     gary.set_anim(t, ([0], 99))
-    mario.ride(ride0, t + 0.6, gary, dx=0, dy=-14)
+    g_top = gary.bounds(ride0, tight=True)[1] - gary.xy(ride0)[1]      # Gary's REAL head top (measured, not guessed)
+    mario.ride(ride0, t + 0.6, gary, dx=0, dy=g_top)                   # feet ON his head, not inside it
     gary.shiver(t, 0.5, 2)
     ep.emote(gary, t, t + 0.8, 'SHOO')
     t += 0.6

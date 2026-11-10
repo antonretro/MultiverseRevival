@@ -135,6 +135,8 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **End screen = blank YouTube slots** (`cards.end_card`, last 8 s of every episode): two empty video boxes and an
       empty subscribe circle exactly where YouTube's clickable elements go - nothing baked in, so it never shows an
       out-of-date video. Placement guide: `cards.end_screen_guide()` -> `Videos/Multiverse Mayhem/Channel art`.
+- [ ] **Riders stand ON what they ride** (`ride_contact`): riding offsets come from the carrier's measured head top,
+      never a guessed number (tiny Mario on Gary was 2 px inside his head).
 - [ ] **The ground is a thin strip at the bottom** (like the real games): the camera never lets the ground line rise
       above 82% of the frame (80% in Shorts) - zoom-ins included (`Episode.camera`).
 - [ ] **Voice variety:** a line rotates between every real clip that fits it - the one heard longest ago wins, and
@@ -290,3 +292,5 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 72 | Ground filled up to half the screen in zoom-ins | Zooms kept the camera centre low | Camera floor: ground line at 82% / 80% of the frame |
 | 73 | Same 'Mamma mia' over and over | First matching clip always won | Rotating clip choice (`clip_options`) |
 | 74 | NSMB-style art looked blocky / pixelated | Smooth 3D-render art upscaled like pixel art | `HD_STYLES` scaled smoothly |
+| 75 | NSMBU stripe in the intro logo / banner still blocky | Stripes scaled like pixel art | Stripes use the HD smoothing too |
+| 76 | Tiny Mario's feet sunk into Gary's head (Ep 2) | Ride offset guessed (-14) for a 16 px head | Measured head top; `ride_contact` check |

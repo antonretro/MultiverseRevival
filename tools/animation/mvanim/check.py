@@ -24,7 +24,7 @@ import math, os
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0, 'throw_facing': 0}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0, 'throw_facing': 0, 'ride_contact': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -227,6 +227,7 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
     out += _camera_jumps(ep)
     out += _voice_lengths(ep)
     out += _throw_facing(ep)
+    out += _ride_contact(ep)
     return out
 
 
@@ -595,6 +596,27 @@ def _voice_lengths(ep, slack=0.6):
         n = R.duration(path)
         if n > (t1 - t0) + slack:
             out.append((t0, 'voice_too_long', f'{who.name} "{text}" lasts {t1 - t0:.1f} s but the clip is {n:.1f} s ({os.path.basename(path)})'))
+    return out
+
+
+def _ride_contact(ep):
+    """ride_contact: someone riding ON TOP of an enemy (or other non-carrying actor) stands exactly on its head -
+    feet neither sunk into it nor floating above it."""
+    out = []
+    for a in ep.actors:
+        for seg in getattr(a, 'attached', []):
+            t0, t1, carrier = seg[0], seg[1], seg[2]
+            if carrier.kind != 'enemy' or t1 - t0 < 0.2 or _allowed(ep, t0, 'ride_contact'):
+                continue
+            for k in range(1, 4):
+                t = t0 + (t1 - t0) * k / 4
+                if not (a.visible(t) and carrier.visible(t)):
+                    continue
+                gap = carrier.bounds(t, tight=True)[1] - a.bounds(t, tight=True)[3]
+                if abs(gap) > 1.5:
+                    out.append((t, 'ride_contact', f'{a.name} rides {carrier.name} {abs(gap):.0f} px '
+                                                   f'{"inside its head" if gap < 0 else "above its head"}'))
+                    break
     return out
 
 

@@ -56,7 +56,8 @@ def _world_column(theme, w, h, ground_y, scale):
     X.composite(c, m, wn // 2 - 10 - ox, gy - oy)
     g, gox, goy = A.sheet('Enemy', ENEMY_STYLE_FALLBACK.get(theme, theme)).frame(0)
     X.composite(c, g.transpose(Image.FLIP_LEFT_RIGHT), wn // 2 + 14 - (g.size[0] - gox), gy - goy)
-    return c.resize((wn * scale, hn * scale), Image.NEAREST).crop((0, 0, w, h))
+    from mvanim.core import HD_STYLES            # HD styles (NSMB / Wii / U) are smooth, pixel styles crisp
+    return c.resize((wn * scale, hn * scale), Image.BILINEAR if theme in HD_STYLES else Image.NEAREST).crop((0, 0, w, h))
 
 
 def banner():

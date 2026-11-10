@@ -50,7 +50,8 @@ def _strip(theme, w, h, scale):
     X.composite(c, m, wn // 2 - 10 - ox, gy - oy)
     g, gox, goy = A.sheet('Enemy', ENEMY_STYLE_FALLBACK.get(theme, theme)).frame(0)
     X.composite(c, g.transpose(Image.FLIP_LEFT_RIGHT), wn // 2 + 14 - (g.size[0] - gox), gy - goy)
-    big = c.resize((wn * scale, hn * scale), Image.NEAREST)
+    from .core import HD_STYLES                  # HD styles (NSMB / Wii / U) are smooth, pixel styles crisp
+    big = c.resize((wn * scale, hn * scale), Image.BILINEAR if theme in HD_STYLES else Image.NEAREST)
     return big.crop((0, big.size[1] - h, w, big.size[1]))
 
 
