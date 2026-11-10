@@ -176,12 +176,16 @@ public:
     enum class Action { None, Play, Back };
 
     void open(std::vector<std::string> levels, int current);
+    void pointer(int x, int y, bool click);
+    void wheel(int dy);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     int selected() const { return list_.focus(); }
 
 private:
     ListView list_;
+    int ptrX_ = -1, ptrY_ = -1, pendingWheel_ = 0;
+    bool pendingMove_ = false, pendingClick_ = false, pendingCancel_ = false;
 };
 
 // Yes / No pop-up. Default focus is the safe answer (No). Back = No.
@@ -192,11 +196,14 @@ public:
     enum class Action { None, Yes, No };
 
     void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!");
+    void pointer(int x, int y, bool click);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
 private:
     std::string question_;
+    int ptrX_ = -1, ptrY_ = -1;
+    bool pendingMove_ = false, pendingClick_ = false;
     UiMenu menu_;
 };
 
@@ -222,6 +229,7 @@ public:
     void open();
     // Back from a sub-screen (sound settings, the restart question): keeps focus and dim.
     void resume() { sound_.clear(); }
+    void pointer(int x, int y, bool click);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
@@ -231,6 +239,8 @@ public:
 private:
     UiMenu menu_;
     int dim_ = 0;
+    int ptrX_ = -1, ptrY_ = -1;
+    bool pendingMove_ = false, pendingClick_ = false;
 };
 
 // Options: "BGM: " / "S.E: " volumes (labels and hints "Change volume of BGM", "Change volume of
@@ -250,12 +260,16 @@ public:
     OptionsScreen();
     void open();
     void resume() { sound_.clear(); }
+    void pointer(int x, int y, bool click);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     GameConfig config;
     const UiMenu& menu() const { return menu_; }
     std::string valueText(int item) const;
+    void wheel(int dy);
+    int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
+    bool pendingMove_ = false, pendingClick_ = false;
 
 private:
     UiMenu menu_;
@@ -274,6 +288,7 @@ public:
     // True while waiting for a key: the caller passes the next key-down to capture() and the next
     // pad button to capturePad() instead of filling UiInput.
     bool waiting() const { return waiting_; }
+    void pointer(int x, int y, bool click);
     Action capture(int keycode);    // SDL_Keycode; Escape cancels (keyboard tab binds it)
     Action capturePad(int button);  // PadButton id; Back cancels (gamepad tab binds it)
     Action update(const UiInput& in);
@@ -288,6 +303,8 @@ private:
     UiMenu menu_;
     bool waiting_ = false;
     bool padTab_ = false;
+    int ptrX_ = -1, ptrY_ = -1;
+    bool pendingMove_ = false, pendingClick_ = false, pendingTab_ = false;
 };
 
 // "See credits": a scrolling credits page in a window. Content from Demo 2.1's credit strings
@@ -302,9 +319,13 @@ public:
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     const ListView& list() const { return list_; }
+    void pointer(int x, int y, bool click);
+    void wheel(int dy);
 
 private:
     ListView list_;
+    int ptrX_ = -1, ptrY_ = -1, pendingWheel_ = 0;
+    bool pendingMove_ = false, pendingClick_ = false, pendingCancel_ = false;
 };
 
 // Stage intro card: "WORLD <name>" and the character with "* <lives>" on black.

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "game/objects/Lift.h"
+#include "game/objects/MapObjectTiles.h"
 #include "game/objects/Platforms.h"
 #include "game/states/LevelViewer.h"
 
@@ -73,6 +74,72 @@ static void solid() {
     CHECK(cellAt(solidCells(0, 0, 3, 3, 1, none), 1, 1)->tile == 25, "Solid: SubType 1 centre is tile 25");
     CHECK(solidCells(0, 0, 0, 0, 0, none).size() == 4, "Solid: size is at least 2 x 2");
     CHECK(cellAt(v, 2, 0)->coll == PlatformCell::Coll::Solid && tileCollision(242) == TileCollision::Solid && tileCollision(8) == TileCollision::Solid, "Solid: all cells block");
+}
+
+static void mushroomIsland() {
+    auto tileAt = [](int tx, int ty) { return ty >= 10 && tx >= 0 && tx < 10 ? 0x79 : 0; };
+    // Odd width = 3, subType = 0
+    auto v3 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt);
+    CHECK(cellAt(v3, 2, 4)->tile == 0x23 && cellAt(v3, 3, 4)->tile == 0x24 && cellAt(v3, 4, 4)->tile == 0x25,
+          "Mushroom Island: cap row 0x23 0x24 0x25 for SubType 0");
+    CHECK(cellAt(v3, 3, 4)->coll == PlatformCell::Coll::Semi, "Mushroom Island: cap is one-way SemiSolid");
+    CHECK(cellAt(v3, 3, 5)->tile == 0x36 && cellAt(v3, 3, 6)->tile == 0x46,
+          "Mushroom Island: odd width stem at middle col (x+w/2), top 0x36, body 0x46");
+    CHECK(cellAt(v3, 3, 5)->coll == PlatformCell::Coll::None, "Mushroom Island: stem is decoration");
+    CHECK(cellAt(v3, 3, 10) == nullptr, "Mushroom Island: stops above ground");
+
+    // Even width = 4, subType = 1
+    auto v4 = mushroomIslandCells(2, 4, 4, 1, 20, tileAt);
+    CHECK(cellAt(v4, 2, 4)->tile == 0x33 && cellAt(v4, 5, 4)->tile == 0x35,
+          "Mushroom Island: SubType 1 cap row + 16 (0x33..0x35)");
+    CHECK(cellAt(v4, 3, 5)->tile == 0x16 && cellAt(v4, 4, 5)->tile == 0x17,
+          "Mushroom Island: even width has 2-col stalk top (0x16, 0x17)");
+    CHECK(cellAt(v4, 3, 6)->tile == 0x26 && cellAt(v4, 4, 6)->tile == 0x27,
+          "Mushroom Island: even width has 2-col stalk body (0x26, 0x27)");
+}
+
+static void island() {
+    auto tileAt = [](int tx, int ty) { return ty >= 10 && tx >= 0 && tx < 10 ? 0x79 : 0; };
+    auto v = islandCells(2, 4, 3, 20, tileAt);
+    CHECK(cellAt(v, 2, 4)->tile == 0x37 && cellAt(v, 3, 4)->tile == 0x38 && cellAt(v, 4, 4)->tile == 0x39,
+          "Island: cap row 0x37 0x38 0x39 (SemiSolid)");
+    CHECK(cellAt(v, 2, 4)->coll == PlatformCell::Coll::Semi, "Island: cap is SemiSolid");
+    CHECK(cellAt(v, 2, 5)->tile == 0x47 && cellAt(v, 3, 5)->tile == 0x48 && cellAt(v, 4, 5)->tile == 0x49,
+          "Island: body row 0x47 0x48 0x49 (decoration)");
+    CHECK(cellAt(v, 2, 5)->coll == PlatformCell::Coll::None, "Island: body is decoration");
+    CHECK(cellAt(v, 2, 10) == nullptr, "Island: stops above ground");
+}
+
+static void wall() {
+    auto v = wallCells(3, 2, 2);
+    CHECK(v.size() == 26, "Wall: 2 wide x 13 tall = 26 cells");
+    auto findMapCell = [&](int tx, int ty) -> const MapCell* {
+        for (const auto& c : v) if (c.tx == tx && c.ty == ty) return &c;
+        return nullptr;
+    };
+    CHECK(findMapCell(3, 2) && findMapCell(3, 2)->tile == 0x71 && findMapCell(4, 2)->tile == 0x71, "Wall: row 0 is tile 0x71");
+    CHECK(findMapCell(3, 3) && findMapCell(3, 3)->tile == 0x72 && findMapCell(3, 14)->tile == 0x72, "Wall: rows 1..12 are tile 0x72");
+    CHECK(findMapCell(3, 2)->solid, "Wall: solid collision");
+}
+
+static void oneWayWall() {
+    OneWayWall w(100, 100, 0);  // Facing Right
+    CHECK(w.direction() == 0 && w.angle() == 0.0f, "OneWayWall: dir 0 angle 0");
+    float l, t, r, b;
+    w.box(l, t, r, b);
+    CHECK(l == 84 && r == 116 && t == 68 && b == 100, "OneWayWall: 32x32 bounding box");
+    CHECK(w.frame(0) == 0x45 && w.frame(39) == 0x49, "OneWayWall: frames 69..73 ((tick%40)/8 + 0x45)");
+
+    // Test Right-facing wall (blocks leftward motion)
+    float px = 120, py = 80, vx = -2, vy = 0;
+    bool res = w.resolveMario(px, py, vx, vy, 8, 16, 125, 80);
+    CHECK(res && px == 116 + 8 && vx == 0, "OneWayWall (Right): blocks moving left into right edge");
+
+    // Test Up-facing wall (blocks falling motion, acts as floor)
+    OneWayWall wUp(100, 100, 3);
+    px = 100; py = 70; vx = 0; vy = 2;
+    res = wUp.resolveMario(px, py, vx, vy, 8, 16, 100, 65);
+    CHECK(res && py == 68 && vy == 0, "OneWayWall (Up): lands on top edge as semi-solid");
 }
 
 static Lift make(int type, float x = 100, float y = 100, int len = 3, bool shortSz = false) {
@@ -256,6 +323,10 @@ int main(int argc, char** argv) {
     semiSolid();
     riverBridge();
     solid();
+    mushroomIsland();
+    island();
+    wall();
+    oneWayWall();
     lifts();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);

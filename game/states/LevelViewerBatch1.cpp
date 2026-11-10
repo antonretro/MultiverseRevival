@@ -20,8 +20,9 @@ static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float
 }
 
 bool LevelViewer::isBatch1Object(const std::string& group, int type) {
-    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015;
+    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015 || type == 3030 || type == 3029 || type == 3023 || type == 3010 || type == 3011 || type == 3012 || type == 3016;
     if (group == "EventObject") return type == 6018 || type == 6019 || type == 6021 || type == 6022;
+    if (group == "Vehicle") return type == 8002;
     return false;
 }
 
@@ -54,7 +55,51 @@ void LevelViewer::spawnBatch1() {
                     b1_.hammerBros.emplace_back(x, y, 3015 + seed++);
                     b1_.hammerBros.back().setLevelBottom(bottom);
                     break;
+                case 3030:
+                    b1_.fireBros.emplace_back(x, y, 3030 + seed++);
+                    b1_.fireBros.back().setLevelBottom(bottom);
+                    break;
+                case 3029:
+                    b1_.boomerangBros.emplace_back(x, y, 3029 + seed++);
+                    b1_.boomerangBros.back().setLevelBottom(bottom);
+                    break;
+                case 3023:
+                    b1_.sledgeBros.emplace_back(x, y, 3023 + seed++);
+                    b1_.sledgeBros.back().setLevelBottom(bottom);
+                    break;
+                case 3010:
+                    b1_.bloopers.emplace_back(x, y);
+                    b1_.bloopers.back().setLevelBottom(bottom);
+                    break;
+                case 3011:
+                case 3012:
+                    b1_.cheepCheeps.emplace_back(x, y, type);
+                    b1_.cheepCheeps.back().setLevelBottom(bottom);
+                    break;
+                case 3016:
+                    b1_.lakitus.emplace_back(x, y);
+                    b1_.lakitus.back().setLevelBottom(bottom);
+                    break;
                 default: break;
+            }
+        }
+    }
+    if (auto it = level_.raw.find("Vehicle"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(num(o, "X", 0)), y = static_cast<float>(num(o, "Y", 0));
+            if (type == 8002) b1_.clouds.emplace_back(x, y);
+        }
+    }
+    if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            if (o.value("Type", 0) == 1008) {
+                const float cx = static_cast<float>(num(o, "X", 0) * T + T / 2);
+                const float cy = static_cast<float>((num(o, "Y", 0) + 1) * T);
+                b1_.flags.emplace_back(cx, cy, 0);
+                if (cx == spawnX_ && cy == spawnY_) b1_.flags.back().activate();
             }
         }
     }
@@ -64,7 +109,10 @@ void LevelViewer::spawnBatch1() {
             const int type = o.value("Type", 0);
             const float x = static_cast<float>(num(o, "X", 0)), y = static_cast<float>(num(o, "Y", 0));
             switch (type) {
-                case 6018: b1_.flags.emplace_back(x, y, static_cast<int>(num(o, "Direction", 0))); break;
+                case 6018:
+                    b1_.flags.emplace_back(x, y, static_cast<int>(num(o, "Direction", 0)));
+                    if (x == spawnX_ && y == spawnY_) b1_.flags.back().activate();
+                    break;
                 case 6019: b1_.vines.emplace_back(x, y, static_cast<int>(num(o, "Length", 3))); break;
                 case 6021: b1_.startSigns.push_back({x, y, 0}); break;
                 case 6022: b1_.signs.push_back({x, y, static_cast<int>(num(o, "SignDirection", 0)) & 7}); break;
@@ -142,13 +190,15 @@ void LevelViewer::updateBatch1() {
 
     // Checkpoints: the respawn point once touched (CheckPointFlag::vf32; confirmed).
     const bool classic = player_.classicPack();
-    for (CheckPointFlag& f : b.flags)
-        if (alive && f.touches(ml, mt, mr, mb, classic)) {
-            if (f.x() != spawnX_ || f.y() != spawnY_) playSE("CheckPoint");  // sound name confirmed (vf32)
+    for (CheckPointFlag& f : b.flags) {
+        f.tick();
+        if (alive && !f.touched() && f.touches(ml, mt, mr, mb, classic)) {
+            if (!classic && (f.x() != spawnX_ || f.y() != spawnY_)) playSE("CheckPoint");  // sound name confirmed (vf32)
             spawnX_ = f.x();
             spawnY_ = f.y();
             f.touch();
         }
+    }
 
     for (FireBar& fb : b.fireBars) {
         fb.tick();
@@ -221,6 +271,187 @@ void LevelViewer::updateBatch1() {
     b.hammers.erase(std::remove_if(b.hammers.begin(), b.hammers.end(), [](const ThrownHammer& h) { return !h.alive(); }), b.hammers.end());
     b.dryBones.erase(std::remove_if(b.dryBones.begin(), b.dryBones.end(), [](const DryBone& d) { return d.state() == DryBone::State::Gone; }), b.dryBones.end());
     b.hammerBros.erase(std::remove_if(b.hammerBros.begin(), b.hammerBros.end(), [](const HammerBro& h) { return h.gone(); }), b.hammerBros.end());
+
+    // 3030 Fire Bro
+    for (FireBrothers& fb : b.fireBros) {
+        if (fb.gone() || fb.x() < nearL || fb.x() > nearR) continue;
+        if (fb.tick(collide, stageGravity_, px)) {
+            b.fireBalls.emplace_back(fb.handX(), fb.handY(), fb.facing());
+            playSE("FireBall");
+        }
+        if (!alive || fb.knockedAway()) continue;
+        if (fireballHit(fb.x(), fb.y(), fb.halfWidth(), fb.height())) {
+            fb.knockAway(fb.x() - 1);
+            score_ += 1000;
+            playSE("Kicked");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, fb.x() - fb.halfWidth(), fb.y() - fb.height(), fb.x() + fb.halfWidth(), fb.y())) continue;
+        if (starTicks_ > 0) { fb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (fromAbove(fb.y(), fb.height())) {
+            fb.knockAway(px);
+            player_.bounce(input_.jump);
+            score_ += 1000;
+            playSE("Pressed");
+        } else if (hazard()) return;
+    }
+    for (Fireball& f : b.fireBalls) {
+        f.tick(collide, stageGravity_);
+        if (f.x() < nearL - 4 * T || f.x() > nearR + 4 * T || f.y() > stageH + 32) { f.pop(); continue; }
+        if (alive && boxesOverlap(ml, mt, mr, mb, f.x() - 4, f.y() - 8, f.x() + 4, f.y())) {
+            f.pop();
+            if (hazard()) return;
+        }
+    }
+    b.fireBalls.erase(std::remove_if(b.fireBalls.begin(), b.fireBalls.end(), [](const Fireball& f) { return !f.alive(); }), b.fireBalls.end());
+    b.fireBros.erase(std::remove_if(b.fireBros.begin(), b.fireBros.end(), [](const FireBrothers& fb) { return fb.gone(); }), b.fireBros.end());
+
+    // 3029 Boomerang Bro
+    for (BoomerangBrothers& bb : b.boomerangBros) {
+        if (bb.gone() || bb.x() < nearL || bb.x() > nearR) continue;
+        if (bb.tick(collide, stageGravity_, px)) {
+            b.boomerangs.emplace_back(bb.handX(), bb.handY(), bb.facing(), 0.0f);
+            playSE("Boomerang");
+        }
+        if (!alive || bb.knockedAway()) continue;
+        if (fireballHit(bb.x(), bb.y(), bb.halfWidth(), bb.height())) {
+            bb.knockAway(bb.x() - 1);
+            score_ += 1000;
+            playSE("Kicked");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, bb.x() - bb.halfWidth(), bb.y() - bb.height(), bb.x() + bb.halfWidth(), bb.y())) continue;
+        if (starTicks_ > 0) { bb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (fromAbove(bb.y(), bb.height())) {
+            bb.knockAway(px);
+            player_.bounce(input_.jump);
+            score_ += 1000;
+            playSE("Pressed");
+        } else if (hazard()) return;
+    }
+    for (Boomerang& bm : b.boomerangs) {
+        bm.tick();
+        if (bm.spinSound()) playSE("BoomerangSpin");
+        if (bm.x() < nearL - 4 * T || bm.x() > nearR + 4 * T || bm.y() > stageH + 32) { bm.pop(); continue; }
+        if (alive && boxesOverlap(ml, mt, mr, mb, bm.x() - 6, bm.y() - 6, bm.x() + 6, bm.y() + 6)) {
+            bm.pop();
+            if (hazard()) return;
+        }
+    }
+    b.boomerangs.erase(std::remove_if(b.boomerangs.begin(), b.boomerangs.end(), [](const Boomerang& bm) { return !bm.alive(); }), b.boomerangs.end());
+    b.boomerangBros.erase(std::remove_if(b.boomerangBros.begin(), b.boomerangBros.end(), [](const BoomerangBrothers& bb) { return bb.gone(); }), b.boomerangBros.end());
+
+    // 3023 Sledge Bro
+    for (SledgeBrothers& sb : b.sledgeBros) {
+        if (sb.gone() || sb.x() < nearL || sb.x() > nearR) continue;
+        const SledgeBrothers::Output out = sb.tick(collide, stageGravity_, px);
+        if (out.throwHammer) {
+            b.hammers.emplace_back(sb.handX(), sb.handY(), sb.facing());
+            playSE("Hammer");
+        }
+        if (out.quake) {
+            playSE("Cannon");
+            if (player_.onGround()) player_.bounce(false);
+        }
+        if (!alive || sb.knockedAway()) continue;
+        if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {
+            sb.knockAway(sb.x() - 1);
+            score_ += 1000;
+            playSE("Kicked");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, sb.x() - sb.halfWidth(), sb.y() - sb.height(), sb.x() + sb.halfWidth(), sb.y())) continue;
+        if (starTicks_ > 0) { sb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (fromAbove(sb.y(), sb.height())) {
+            sb.knockAway(px);
+            player_.bounce(input_.jump);
+            score_ += 1000;
+            playSE("Pressed");
+        } else if (hazard()) return;
+    }
+    b.sledgeBros.erase(std::remove_if(b.sledgeBros.begin(), b.sledgeBros.end(), [](const SledgeBrothers& sb) { return sb.gone(); }), b.sledgeBros.end());
+
+    // 3010 Blooper
+    for (Blooper& bl : b.bloopers) {
+        if (bl.gone() || bl.x() < nearL || bl.x() > nearR) continue;
+        bl.tick(collide, stageGravity_, px, py);
+        if (!alive || bl.knockedAway()) continue;
+        if (fireballHit(bl.x(), bl.y(), bl.halfWidth(), bl.height())) {
+            bl.knockAway(bl.x() - 1);
+            score_ += 1000;
+            playSE("Kicked");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, bl.x() - bl.halfWidth(), bl.y() - bl.height(), bl.x() + bl.halfWidth(), bl.y())) continue;
+        if (starTicks_ > 0) { bl.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (hazard()) return;  // cannot be stomped
+    }
+    b.bloopers.erase(std::remove_if(b.bloopers.begin(), b.bloopers.end(), [](const Blooper& bl) { return bl.gone(); }), b.bloopers.end());
+
+    // 3011 / 3012 Cheep Cheep
+    for (CheepCheep& cc : b.cheepCheeps) {
+        if (cc.gone() || cc.x() < nearL || cc.x() > nearR) continue;
+        cc.tick(collide, stageGravity_);
+        if (!alive || cc.knockedAway()) continue;
+        if (fireballHit(cc.x(), cc.y(), cc.halfWidth(), cc.height())) {
+            cc.knockAway(cc.x() - 1);
+            score_ += 200;
+            playSE("Kicked");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, cc.x() - cc.halfWidth(), cc.y() - cc.height(), cc.x() + cc.halfWidth(), cc.y())) continue;
+        if (starTicks_ > 0) { cc.knockAway(px); score_ += 200; playSE("Kicked"); continue; }
+        if (fromAbove(cc.y(), cc.height())) {
+            cc.knockAway(px);
+            player_.bounce(input_.jump);
+            score_ += 200;
+            playSE("Pressed");
+        } else if (hazard()) return;
+    }
+    b.cheepCheeps.erase(std::remove_if(b.cheepCheeps.begin(), b.cheepCheeps.end(), [](const CheepCheep& cc) { return cc.gone(); }), b.cheepCheeps.end());
+
+    // 3016 Lakitu
+    for (Lakitu& lk : b.lakitus) {
+        if (lk.gone() || lk.x() < nearL || lk.x() > nearR) continue;
+        const Lakitu::Output out = lk.tick(stageGravity_, px);
+        if (out.dropSpiny) {
+            enemies_.emplace_back(Enemy::Kind::Spiny, lk.x(), lk.y() + 8.0f);
+            enemies_.back().setType(3018);
+            enemies_.back().launch(0.0f);
+        }
+        if (out.dropCloud) {
+            b.clouds.emplace_back(out.cloudX, out.cloudY);
+        }
+        if (!alive || lk.knockedAway()) continue;
+        if (fireballHit(lk.x(), lk.y(), lk.halfWidth(), lk.height())) {
+            lk.knockAway(lk.x() - 1);
+            score_ += 800;
+            playSE("Kicked");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, lk.x() - lk.halfWidth(), lk.y() - lk.height(), lk.x() + lk.halfWidth(), lk.y())) continue;
+        if (starTicks_ > 0) { lk.knockAway(px); score_ += 800; playSE("Kicked"); continue; }
+        if (fromAbove(lk.y(), lk.height())) {
+            lk.knockAway(px);
+            player_.bounce(input_.jump);
+            score_ += 800;
+            playSE("Pressed");
+        } else if (hazard()) return;
+    }
+    b.lakitus.erase(std::remove_if(b.lakitus.begin(), b.lakitus.end(), [](const Lakitu& lk) { return lk.gone(); }), b.lakitus.end());
+
+    // 8002 Lakitu's Cloud
+    for (LakituCloud& c : b.clouds) {
+        const bool touch = alive && boxesOverlap(ml, mt, mr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y());
+        const float mx = (input_.right ? 1.5f : 0.0f) - (input_.left ? 1.5f : 0.0f);
+        const float my = (input_.down ? 1.5f : 0.0f) - (input_.up ? 1.5f : 0.0f);
+        c.tick(touch, mx, my);
+        if (touch) {
+            player_.spawn(c.x(), c.y());
+            player_.push(0.0f, 0.0f);
+        }
+    }
+    b.clouds.erase(std::remove_if(b.clouds.begin(), b.clouds.end(), [](const LakituCloud& c) { return c.expired(); }), b.clouds.end());
 }
 
 void LevelViewer::drawBatch1(int cx, int cy) {
@@ -245,6 +476,7 @@ void LevelViewer::drawBatch1(int cx, int cy) {
     for (const VineLadder& v : b.vines)
         for (int i = 0; i < v.length(); ++i) sprite("MapObject", v.frame(i), v.x(), v.rowY(i));
     for (const CheckPointFlag& f : b.flags) {
+        if (playing_ && player_.classicPack()) continue;
         int fi = f.frame(tick_);
         if (fi < 0 && !playing_) fi = 36;  // invisible in play, but the editor needs something to select
         sprite("MapObject", fi, f.x(), f.y());
@@ -274,15 +506,50 @@ void LevelViewer::drawBatch1(int cx, int cy) {
         if (h.gone()) continue;
         sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
     }
+    for (const FireBrothers& fb : b.fireBros) {
+        if (fb.gone()) continue;
+        sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
+    }
+    for (const BoomerangBrothers& bb : b.boomerangBros) {
+        if (bb.gone()) continue;
+        sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
+    }
+    for (const SledgeBrothers& sb : b.sledgeBros) {
+        if (sb.gone()) continue;
+        sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
+    }
+    for (const Blooper& bl : b.bloopers) {
+        if (bl.gone()) continue;
+        sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
+    }
+    for (const CheepCheep& cc : b.cheepCheeps) {
+        if (cc.gone()) continue;
+        sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() > 0, cc.knockedAway());
+    }
+    for (const Lakitu& lk : b.lakitus) {
+        if (lk.gone()) continue;
+        sprite("Enemy", lk.frame(tick_), lk.x(), lk.y(), lk.facing() < 0, lk.knockedAway());
+    }
+    for (const LakituCloud& c : b.clouds) {
+        sprite("Enemy", c.frame(tick_), c.x(), c.y());
+    }
 
-    // Bullet.sprite things: Fire Bar balls, hammers.
+    // Bullet.sprite things: Fire Bar balls, hammers, fireballs, boomerangs.
     if (const SpriteSheet* bullets = objectSheet("Bullet")) {
         SDL_Texture* btex = textures_->get(bullets->image);
         for (const FireBar& fb : b.fireBars)
             for (const FireBar::Ball& ball : fb.balls()) blit(bullets, btex, fb.frame(tick_), ball.x, ball.y, false, false);
         for (const HammerBro& h : b.hammerBros)
             if (!h.gone() && h.holding()) blit(bullets, btex, 6, h.handX(), h.handY(), false, false);
+        for (const SledgeBrothers& sb : b.sledgeBros)
+            if (!sb.gone() && sb.holding()) blit(bullets, btex, 6, sb.handX(), sb.handY(), false, false);
         for (const ThrownHammer& h : b.hammers) blit(bullets, btex, h.frame(), h.x(), h.y(), false, false);
+        for (const FireBrothers& fb : b.fireBros)
+            if (!fb.gone() && fb.holding()) blit(bullets, btex, 0, fb.handX(), fb.handY(), false, false);
+        for (const Fireball& f : b.fireBalls) blit(bullets, btex, f.frame(tick_), f.x(), f.y(), false, false);
+        for (const BoomerangBrothers& bb : b.boomerangBros)
+            if (!bb.gone() && bb.holding()) blit(bullets, btex, 21, bb.handX(), bb.handY(), false, false);
+        for (const Boomerang& bm : b.boomerangs) blit(bullets, btex, bm.frame(), bm.x(), bm.y(), false, false);
     }
 }
 

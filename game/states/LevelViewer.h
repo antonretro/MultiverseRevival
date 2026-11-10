@@ -12,6 +12,7 @@
 #include "engine/assets/Theme.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/Enemy.h"
+#include "game/levels/RoadmapData.h"
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
 #include "game/objects/BallNChain.h"
@@ -249,7 +250,22 @@ public:
     // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).
     static int cameraPixel(double prev, double cur, double alpha) { return static_cast<int>(std::lround(prev + (cur - prev) * alpha)); }
 
+public:
+    void enableGhost(bool on);
+    bool ghostEnabled() const { return ghost_.enabled; }
+    bool setRoadmapCharacter(int character); // 0 Mario, 1 Wario, 2 Yoshi (Revival rules).
+    int roadmapCharacter() const { return roadmapCharacter_; }
 private:
+    void resetRoadmap();
+    void updateRoadmap();
+    void drawRoadmap(int cx, int cy);
+    void finishGhost();
+    roadmap::GhostRun ghost_;
+    std::string ghostKey_;
+    bool ghostFinished_=false, roadmapPrevRun_=false;
+    int roadmapCharacter_=0, flutterTicks_=0, trackRider_=-1;
+    std::vector<roadmap::Track> tracks_;
+    std::array<costume::Sheet,2> characterSheets_;
     struct PreviewSave;
     std::shared_ptr<PreviewSave> preview_;
     std::string previewStyleKey_;  // style+base of the last preview stage: same key = keep the style assets
@@ -320,9 +336,16 @@ private:
     std::vector<PipeTile> backTiles_;
     // Enterable pipes. Down: stand on the head and press Down. Right: walk into a sideways mouth.
     // StageName set -> go there (spawn at its PipeExit with ExitIndex); empty + PipeType 1 -> back to where you came from.
-    struct Warp { enum Dir { Down, Right } dir; int x, y; std::string stage; int exitIndex, pipeType; };
+    struct Warp { enum Dir { Down, Right, Up, Left } dir = Down; int x = 0, y = 0; std::string stage; int exitIndex = 0, pipeType = 0; };
     std::vector<Warp> warps_;
-    std::unordered_map<int, std::pair<int, int>> pipeExits_;  // ExitIndex -> MapObject 1006 position (tiles)
+    struct PipeExit { int x = 0, y = 0, dir = 1; };
+    std::unordered_map<int, PipeExit> pipeExits_;             // ExitIndex -> pipe mouth position (tiles) + direction
+    static constexpr int kPipeAnimTicks = 28;
+    int pipeEnterTicks_ = 0, pipeExitTicks_ = 0;
+    bool pipeAnimHorz_ = false;
+    float pipeStartX_ = 0, pipeStartY_ = 0, pipeEndX_ = 0, pipeEndY_ = 0;
+    Warp pipeWarp_;
+    void spawnAtPipeExit(int exitIndex, bool big, powerup::Form form);
     std::vector<std::pair<int, int>> checkpoints_;            // MapObject 1008 (tiles)
     std::string returnStage_;                                 // stage to go back to through a PipeType-1 pipe
     int returnExit_ = 0;
@@ -346,11 +369,13 @@ private:
 
     // Flagpole (EventObject 6001) and GoalPoint (6002), in pixels. Status: inferred sequence (slide 2 px/tick,
     // walk to the goal, next stage = "NextStageName").
-    float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1;
+    float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1, goalY_ = 0;
+    bool goalBigCastle_ = false;
     enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;
     int goalTicks_ = 0;
     float flagDrop_ = 0;
     void drawFlagpole(int cx, int cy);
+    void drawCastleFront(int cx, int cy);
     bool enterPipe();
     void goToStage(const std::string& stage, int exitIndex);
     bool keepPower_ = false;  // carry power-up state into the next stage
@@ -547,6 +572,10 @@ private:
     static bool isBatch3Object(const std::string& group, int type);
     void spawnBatch3();
     void updateBatch3();  // after updateBatch2: generators spawn, the castle maze loops
+    void updateYoshi();   // mount / ride / dismount / tongue / colour abilities (LevelViewerBatch3.cpp)
+    bool yoshiAbsorbHit();  // hurtPlayer hook: a mounted Yoshi takes the hit and runs away
+    bool yoshiTongueReaches(float x, float y) const;  // the tongue tip is near this point (items are pulled in)
+    void drawBatch3(int cx, int cy);
     // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.
     FinalObjectsState fin_;
     static bool isFinalObject(const std::string& group, int type);

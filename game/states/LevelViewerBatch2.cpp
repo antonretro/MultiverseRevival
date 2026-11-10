@@ -23,7 +23,7 @@ static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float
 bool LevelViewer::isBatch2Object(const std::string& group, int type) {
     if (group == "Enemy") return type == 3008 || type == 3021;
     if (group == "EventObject") return type == 6005 || type == 6006 || type == 6007 || type == 6008 || type == 6017 || type == 6029 || type == 6040;
-    if (group == "MapObject") return type == 1014 || type == 1018 || type == 1020 || type == 1023 || type == 1024 || type == 1025;
+    if (group == "MapObject") return type == 1014 || type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025;
     return false;
 }
 
@@ -32,7 +32,7 @@ std::vector<MapCell> LevelViewer::batch2Cells(const nlohmann::json& o) const {
     const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
     auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
     std::vector<MapCell> cells;
-    if (type == 1020) cells = wallCells(x, y, o.value("Width", 1));
+    if (type == 1020 || type == 1026) cells = wallCells(x, y, o.value("Width", 1));
     else if (type == 1023) waterCells(x, y, tileAt, cells);
     else if (type == 1024) liquidCells(x, y, tileAt, cells, kPoisonTop, kPoisonBody);
     else if (type == 1025) liquidCells(x, y, tileAt, cells, kLavaTop, kLavaBody);

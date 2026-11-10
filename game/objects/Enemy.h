@@ -1,8 +1,10 @@
 #pragma once
 #include <cstdint>
+#include <algorithm>
 #include <functional>
 #include <vector>
 #include "game/physics/TileCollision.h"
+#include "game/objects/SpikeTop.h"
 
 namespace mvr {
 
@@ -21,7 +23,7 @@ namespace mvr {
 //   gravity/hitboxes/timers    inferred until the movement base class (GameObjectBase) is rebuilt
 class Enemy {
 public:
-    enum class Kind { Goomba, GreenKoopa, RedKoopa, Buzzy, Spiny, Piranha, BulletBill };
+    enum class Kind { Goomba, GreenKoopa, RedKoopa, Buzzy, Spiny, Piranha, BulletBill, SpikeTop };
     enum class State { Walk, Squashed, Shell, ShellSliding, KnockedAway, Gone };
 
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
@@ -45,7 +47,7 @@ public:
 
     // Frozen by an Ice Ball (Mario's ice form): stands still like a block for `ticks` (ours: the frozen-enemy rule
     // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.
-    void freeze(int ticks) { frozenTicks_ = ticks; }
+    void freeze(int ticks) { frozenTicks_ = std::max(0, ticks); }
     bool frozen() const { return frozenTicks_ > 0; }
 
     Kind kind() const { return kind_; }
@@ -53,8 +55,8 @@ public:
     bool active() const { return active_; }
     void setLevelBottom(float y) { levelBottom_ = y; }
     bool harmful() const;
-    bool stompable() const { return kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
-    bool fireproof() const { return kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
+    bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
+    bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
     bool behindScenery() const { return kind_ == Kind::Piranha; }  // drawn behind pipes
 
@@ -74,6 +76,7 @@ public:
     const char* animation(bool& animated) const;
     // E_<Name> sheet key for a type id (Demo 2.1 custom-skin table FUN_0042c6d0, confirmed), or nullptr.
     static const char* sheetKey(int type);
+    int surfaceDirection() const { return crawler_.direction; }
     bool flipX() const;
     bool flipY() const { return state_ == State::KnockedAway; }
 
@@ -83,6 +86,7 @@ private:
     bool groundAhead(const CollisionFn& c) const;
     bool hasShell() const { return kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy; }
 
+    SpikeTopCrawler crawler_;
     Kind kind_;
     State state_ = State::Walk;
     float x_, y_, vx_ = -0.5f, vy_ = 0;

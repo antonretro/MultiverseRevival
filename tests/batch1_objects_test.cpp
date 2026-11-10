@@ -9,9 +9,13 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "game/objects/Boomerang.h"
+#include "game/objects/BoomerangBrothers.h"
 #include "game/objects/CheckPointFlag.h"
 #include "game/objects/DryBone.h"
 #include "game/objects/FireBar.h"
+#include "game/objects/Fireball.h"
+#include "game/objects/FireBrothers.h"
 #include "game/objects/HammerBro.h"
 #include "game/objects/Item.h"
 #include "game/objects/Podoboo.h"
@@ -199,6 +203,89 @@ static void hammerBro() {
     CHECK(k.knockedAway() && (k.gone() || k.y() > 160), "Knocked out it falls away");
 }
 
+static void fireBro() {
+    auto ground = [](int, int ty) { return ty >= 10 ? TileCollision::Solid : TileCollision::None; };
+    FireBrothers fb(100, 160, 3030);
+    CHECK(fb.frame(0) == 112 && fb.frame(6) == 113, "Fire Bro frames 112/113 idle");
+    CHECK(nearf(fb.handY(), 160 - 16, 0.5f), "Fire Bro hand Y is y - 16");
+    int releases = 0;
+    for (int i = 0; i < 3000; ++i) {
+        if (fb.tick(ground, 0.33f, 300)) ++releases;
+    }
+    CHECK(releases > 10, "Fire Bro throws fireballs");
+}
+
+static void boomerangBro() {
+    auto ground = [](int, int ty) { return ty >= 10 ? TileCollision::Solid : TileCollision::None; };
+    BoomerangBrothers bb(100, 160, 3029);
+    CHECK(bb.frame(0) == 108 && bb.frame(6) == 109, "Boomerang Bro frames 108/109 idle");
+    CHECK(nearf(bb.handY(), 160 - 16, 0.5f), "Boomerang Bro hand Y is y - 16");
+    int releases = 0;
+    for (int i = 0; i < 6000; ++i) {
+        if (bb.tick(ground, 0.33f, 300)) ++releases;
+    }
+    CHECK(releases > 10, "Boomerang Bro throws boomerangs");
+}
+
+static void sledgeBro() {
+    auto ground = [](int, int ty) { return ty >= 10 ? TileCollision::Solid : TileCollision::None; };
+    SledgeBrothers sb(100, 160, 3023);
+    CHECK(sb.frame(0) == 100 && sb.frame(8) == 101, "Sledge Bro frames 100/101 walk");
+    CHECK(nearf(sb.handY(), 160 - 32, 0.5f), "Sledge Bro hand Y is y - 32");
+    CHECK(nearf(sb.halfWidth(), 14.0f) && nearf(sb.height(), 32.0f), "Sledge Bro is 28x32 wide/tall");
+    int releases = 0, quakes = 0;
+    for (int i = 0; i < 6000; ++i) {
+        auto out = sb.tick(ground, 0.33f, 300);
+        if (out.throwHammer) ++releases;
+        if (out.quake) ++quakes;
+    }
+    CHECK(releases > 5, "Sledge Bro throws hammers");
+    CHECK(quakes > 5, "Sledge Bro landing triggers quake");
+}
+
+static void blooper() {
+    auto ground = [](int, int ty) { return ty >= 10 ? TileCollision::Solid : TileCollision::None; };
+    Blooper bl(100, 100);
+    CHECK(bl.frame(0) == 59, "Blooper frame 59 closed tentacles");
+    CHECK(nearf(bl.halfWidth(), 8.0f) && nearf(bl.height(), 24.0f), "Blooper size 16x24");
+    // Tick while sinking: Mario is above, so it continues sinking until timer expires
+    bl.tick(ground, 0.33f, 150, 50);
+    CHECK(bl.y() > 100, "Blooper sinks downward");
+    // Simulate Mario below Blooper to trigger upward propulsion
+    bool sawPulse = false;
+    for (int i = 0; i < 50; ++i) {
+        bl.tick(ground, 0.33f, 150, 200);
+        if (bl.isPulsing() && bl.frame(0) == 60) sawPulse = true;
+    }
+    CHECK(sawPulse, "Blooper frame 60 pulsing upward");
+}
+
+static void cheepCheep() {
+    auto ground = [](int tx, int) { return tx >= 15 ? TileCollision::Solid : TileCollision::None; };
+    CheepCheep cc1(100, 100, 3011);
+    CHECK(cc1.frame(0) == 61 && cc1.frame(8) == 62, "Cheep Cheep 3011 frames 61/62");
+    CheepCheep cc2(100, 100, 3012);
+    CHECK(cc2.frame(0) == 63 && cc2.frame(8) == 64, "Red Cheep Cheep 3012 frames 63/64");
+    float startX = cc1.x();
+    cc1.tick(ground, 0.33f);
+    CHECK(cc1.x() < startX, "Cheep Cheep swims horizontally");
+}
+
+static void lakituAndCloud() {
+    Lakitu lk(100, 50);
+    CHECK(lk.frame(0) == 69, "Lakitu frame 69 normal hovering");
+    int spinies = 0;
+    for (int i = 0; i < 600; ++i) {
+        auto out = lk.tick(0.33f, 200);
+        if (out.dropSpiny) ++spinies;
+    }
+    CHECK(spinies >= 2, "Lakitu drops spinies");
+    LakituCloud c(100, 100);
+    CHECK(c.frame(0) == 69, "Cloud frame 69");
+    c.tick(true, 1.5f, -1.0f);
+    CHECK(c.x() > 100 && c.y() < 100, "Cloud carries player");
+}
+
 static void checkpointVineSigns() {
     CheckPointFlag f(100, 160);
     CHECK(f.touches(90, 140, 100, 160, false), "Checkpoint: a 32 x 32 box on the placed point");
@@ -325,6 +412,12 @@ int main(int argc, char** argv) {
     thwomp();
     dryBone();
     hammerBro();
+    fireBro();
+    boomerangBro();
+    sledgeBro();
+    blooper();
+    cheepCheep();
+    lakituAndCloud();
     checkpointVineSigns();
     bigCoin();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));

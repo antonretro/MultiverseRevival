@@ -415,7 +415,9 @@ void TitleScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int item, int dx
 
 void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) logoTex_ = vfs::loadTexture(r, logoPng_);
-    const int dy = logoOffsetY();
+    const double slideProgress = pressStart_ ? 0.0 : (leave_ < kLeaveFrames ? 0.0 : easeOutCubic(std::clamp(static_cast<double>(slide_) / kMenuSlideFrames, 0.0, 1.0)));
+    const int pressCenterDy = static_cast<int>(std::lround((1.0 - slideProgress) * 18.0));
+    const int dy = logoOffsetY() + pressCenterDy;
     const int settled = kLogoDropFrames + kLogoBounceFrames;
 
     // Logo pieces (src on the logo texture, dst on screen).
@@ -480,7 +482,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         } else if ((leave_ / 2) % 2) {
             return;  // quick flicker after the press
         }
-        fixed_.draw(r, skin.textures(), "PRESS ANY KEY TO START", kW / 2, kPressStartY, argb,
+        fixed_.draw(r, skin.textures(), "PRESS ANY KEY TO START", kW / 2, kPressStartY + pressCenterDy, argb,
                     BitmapFont::Align::Center, true);
         return;
     }
@@ -609,11 +611,44 @@ void StageSelectScreen::open(std::vector<std::string> levels, int current) {
     list_.rows = std::move(levels);
     list_.visible = 14;
     list_.setFocus(current);
+    ptrX_ = ptrY_ = -1;
+    pendingWheel_ = 0;
+    pendingMove_ = pendingClick_ = pendingCancel_ = false;
     sound_.clear();
 }
 
-StageSelectScreen::Action StageSelectScreen::update(const UiInput& in) {
+void StageSelectScreen::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    const UiRect win{40, 24, kW - 80, 196};
+    if (click && !win.contains(x, y)) { pendingCancel_ = true; return; }
+    if (!moved && !click) return;
+    const int listX = win.x + 10, listY = win.y + 14, listW = win.w - 30, pitch = 11;
+    if (x >= listX && x < listX + listW && y >= listY && y < listY + list_.visible * pitch) {
+        const int row = list_.first() + (y - listY) / pitch;
+        if (row >= 0 && row < static_cast<int>(list_.rows.size())) {
+            if (row != list_.focus()) { list_.setFocus(row); pendingMove_ = true; }
+            if (click) pendingClick_ = true;
+        }
+    }
+}
+
+void StageSelectScreen::wheel(int dy) {
+    pendingWheel_ += dy;
+}
+
+StageSelectScreen::Action StageSelectScreen::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingCancel_) in.cancel = true;
+    if (pendingClick_) in.confirm = true;
+    if (pendingWheel_ > 0) in.up = true;
+    else if (pendingWheel_ < 0) in.down = true;
+    const bool moved = pendingMove_;
+    pendingCancel_ = pendingClick_ = pendingMove_ = false;
+    pendingWheel_ = 0;
     sound_.clear();
+    if (moved) sound_ = MenuSound::Move;
     if (in.cancel) return Action::Back;
     if (in.confirm && !list_.rows.empty()) {
         sound_ = MenuSound::Confirm;
@@ -643,11 +678,29 @@ void ConfirmDialog::open(std::string question, std::string no, std::string yes) 
     const int w = std::max(guessWidth(menu_.items[0].label), guessWidth(menu_.items[1].label));
     menu_.layout(kW / 2 - w - 6, 128, w, 12, 12);
     menu_.setFocus(0);
+    ptrX_ = ptrY_ = -1;
+    pendingMove_ = pendingClick_ = false;
     sound_.clear();
 }
 
-ConfirmDialog::Action ConfirmDialog::update(const UiInput& in) {
+void ConfirmDialog::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    if (!moved && !click) return;
+    const int i = menu_.hit(x, y);
+    if (i < 0) return;
+    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+    if (click) pendingClick_ = true;
+}
+
+ConfirmDialog::Action ConfirmDialog::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingClick_) in.confirm = true;
+    const bool moved = pendingMove_;
+    pendingClick_ = pendingMove_ = false;
     sound_.clear();
+    if (moved) sound_ = MenuSound::Move;
     const UiMenu::Event e = menu_.update(in);
     if (e == UiMenu::Event::Cancelled) return Action::No;
     cue(e);
@@ -673,17 +726,35 @@ PauseMenu::PauseMenu() {
     menu_.add("Give up 1 life");
     menu_.add("Sound settings");
     menu_.add("Go to Title");
-    menu_.layout(kW / 2 - kMenuW / 2, 74, kMenuW, 12, 8);
+    menu_.layout(kW / 2 - kMenuW / 2, 64, kMenuW, 12, 8);
 }
 
 void PauseMenu::open() {
     menu_.setFocus(kContinue);
     dim_ = 0;
+    ptrX_ = ptrY_ = -1;
+    pendingMove_ = pendingClick_ = false;
     sound_ = MenuSound::Pause;
 }
 
-PauseMenu::Action PauseMenu::update(const UiInput& in) {
+void PauseMenu::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    if (!moved && !click) return;
+    const int i = menu_.hit(x, y);
+    if (i < 0) return;
+    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+    if (click) pendingClick_ = true;
+}
+
+PauseMenu::Action PauseMenu::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingClick_) in.confirm = true;
+    const bool moved = pendingMove_;
+    pendingClick_ = pendingMove_ = false;
     sound_.clear();
+    if (moved) sound_ = MenuSound::Move;
     if (dim_ < kDimTarget) dim_ += std::max(1, (kDimTarget - dim_) / 3);  // GameStatePause::vfunction4
     const UiMenu::Event e = menu_.update(in);
     if (e == UiMenu::Event::Cancelled) return Action::Continue;  // Esc resumes, no sound (original)
@@ -732,7 +803,31 @@ OptionsScreen::OptionsScreen() {
 
 void OptionsScreen::open() {
     menu_.setFocus(kBGM);
+    ptrX_ = ptrY_ = -1;
+    pendingDir_ = 0;
+    pendingMove_ = pendingClick_ = false;
     sound_.clear();
+}
+
+void OptionsScreen::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    if (!moved && !click) return;
+    const int i = menu_.hit(x, y);
+    if (i < 0) return;
+    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+    if (!click) return;
+    if (i <= kView) {
+        const UiRect& rc = menu_.items[i].rect;
+        pendingDir_ = (x >= rc.x + rc.w / 2 && x < rc.x + rc.w - 36) ? -1 : 1;
+    } else {
+        pendingClick_ = true;
+    }
+}
+
+void OptionsScreen::wheel(int dy) {
+    if (menu_.focus() <= kCamera && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
 }
 
 std::string OptionsScreen::valueText(int item) const {
@@ -752,8 +847,16 @@ std::string OptionsScreen::valueText(int item) const {
     }
 }
 
-OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
+OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingClick_) in.confirm = true;
+    if (pendingDir_ < 0) in.left = true;
+    else if (pendingDir_ > 0) in.right = true;
+    const bool moved = pendingMove_;
+    pendingClick_ = pendingMove_ = false;
+    pendingDir_ = 0;
     sound_.clear();
+    if (moved) sound_ = MenuSound::Move;
     const int item = menu_.focus();
     const bool valueRow = item <= kCamera;
     if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures ||
@@ -836,7 +939,25 @@ ControlsScreen::ControlsScreen() {
 void ControlsScreen::open() {
     menu_.setFocus(0);
     waiting_ = false;
+    ptrX_ = ptrY_ = -1;
+    pendingMove_ = pendingClick_ = pendingTab_ = false;
     sound_.clear();
+}
+
+void ControlsScreen::pointer(int x, int y, bool click) {
+    if (waiting_) return;
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    if (click && y >= 14 && y < 38 && x >= kW / 2 - 96 && x <= kW / 2 + 96) {
+        pendingTab_ = true;
+        return;
+    }
+    if (!moved && !click) return;
+    const int i = menu_.hit(x, y);
+    if (i < 0) return;
+    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+    if (click) pendingClick_ = true;
 }
 
 ControlsScreen::Action ControlsScreen::capture(int keycode) {
@@ -861,8 +982,14 @@ ControlsScreen::Action ControlsScreen::capturePad(int button) {
     return Action::Changed;
 }
 
-ControlsScreen::Action ControlsScreen::update(const UiInput& in) {
+ControlsScreen::Action ControlsScreen::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingClick_) in.confirm = true;
+    if (pendingTab_) in.right = true;
+    const bool moved = pendingMove_;
+    pendingClick_ = pendingMove_ = pendingTab_ = false;
     sound_.clear();
+    if (moved) sound_ = MenuSound::Move;
     if (waiting_) return Action::None;
     if (in.left || in.right) {  // switch tab
         padTab_ = !padTab_;
@@ -991,10 +1118,27 @@ void CreditsScreen::open() {
     list_.setFocus(0);
     while (list_.update({true}))  // back to the top
         ;
+    ptrX_ = ptrY_ = -1;
+    pendingWheel_ = 0;
+    pendingMove_ = pendingClick_ = pendingCancel_ = false;
     sound_.clear();
 }
 
-CreditsScreen::Action CreditsScreen::update(const UiInput& in) {
+void CreditsScreen::pointer(int, int, bool click) {
+    if (click) pendingClick_ = true;
+}
+
+void CreditsScreen::wheel(int dy) {
+    pendingWheel_ += dy;
+}
+
+CreditsScreen::Action CreditsScreen::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingClick_ || pendingCancel_) in.confirm = true;
+    if (pendingWheel_ > 0) in.up = true;
+    else if (pendingWheel_ < 0) in.down = true;
+    pendingClick_ = pendingCancel_ = pendingMove_ = false;
+    pendingWheel_ = 0;
     sound_.clear();
     if (in.cancel || in.confirm) return Action::Back;
     list_.update(in);
@@ -1028,7 +1172,7 @@ StageIntroCard::Action StageIntroCard::update(const UiInput&) {
 void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     fillBlack(r);
     TextureCache& tex = skin.textures();
-    fixed_.draw(r, tex, "WORLD " + world_, kW / 2 - 40, kWorldY);
+    fixed_.draw(r, tex, "WORLD " + world_, kW / 2, kWorldY, 0xFFFFFFFF, BitmapFont::Align::Center);
     drawSprite(r, tex, character_, 0, kW / 2 - 28, kLivesY + 8);  // feet on the text baseline
     fixed_.draw(r, tex, "*", kW / 2 - 8, kLivesY);
     fixed_.draw(r, tex, std::to_string(lives_), kW / 2 + 15, kLivesY);

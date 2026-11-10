@@ -111,6 +111,9 @@ const std::vector<PaletteTab>& paletteTabs() {
             {"Etc", {
                 {{{3068, "Custom Enemy", 161}}},
             }},
+            {"Revival roadmap", {
+                {{{3049, "Spike Top (Revival)", 35}}},
+            }},
         }},
         {"Gizmos", "Gizmos", {
             {"For movement", {

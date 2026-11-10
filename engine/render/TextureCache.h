@@ -23,6 +23,8 @@ public:
     void setSearchTiers(std::vector<std::vector<std::string>> tiers);
     // name without extension, e.g. "TileOverworld". Returns nullptr if not found.
     SDL_Texture* get(const std::string& name);
+    SDL_Texture* pipeTint(const std::string& name, int color);
+    bool tileHasArt(const std::string& name, int tileId);
     bool exists(const std::string& name) const;  // a <name>.png in any search folder (no loading)
 
     // A themed sheet image, the original's way (Demo FUN_00613950 -> FUN_00613c90 / FUN_00613210, confirmed):

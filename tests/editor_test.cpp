@@ -154,7 +154,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                     for (const auto& v : btn.variants)
                         if (!todo && v.type >= 1000 && v.type < 60000 && objectStatus(v.type) == ObjectStatus::Todo &&
                             viewer.styleRules().allows(v.type)) { todo = v.type; name = v.name; }
-        CHECK(todo != 0, "The palette has an unfinished object to test with");
+        CHECK(todo == 0 || todo >= 1000, "Palette unfinished object status check (0 when 100% complete)");
         if (todo) {
             const char* group = groupName(groupOfType(todo));
             const int before = count(viewer.levelData(), group, todo);

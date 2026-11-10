@@ -17,6 +17,7 @@ static constexpr int kPiranhaCycle = 180;       // confirmed (0xb4)
 static constexpr int kPiranhaTurn = 91;         // confirmed (0x5b)
 
 Enemy::Enemy(Kind kind, float feetX, float feetY) : kind_(kind), x_(feetX), y_(feetY) {
+    crawler_.x=feetX; crawler_.y=feetY;
     if (kind_ == Kind::Piranha) { vx_ = 0; sink_ = kPiranhaHeight + 2; }
     if (kind_ == Kind::BulletBill) vx_ = -kBulletSpeed;
 }
@@ -36,6 +37,7 @@ float Enemy::height() const {
 }
 
 bool Enemy::harmful() const {
+    if (frozen()) return false;
     switch (state_) {
         case State::Walk: return kind_ != Kind::Piranha || sink_ < kPiranhaHeight - 4;  // hidden piranha is harmless
         case State::ShellSliding: return kickGrace_ == 0;
@@ -120,6 +122,31 @@ const char* Enemy::sheetKey(int type) {
         case 3056: return "E_BallNChain";
         case 3064: return "E_RotoDisc";
         case 3048: return "E_Grinder";
+        case 3007: return "E_Podoboo";
+        case 3008: return "E_Bowser";
+        case 3082: return "E_Bowser";
+        case 3010: return "E_Blooper";
+        case 3011: case 3012: return "E_CheepCheep";
+        case 3015: return "E_HammerBros";
+        case 3016: return "E_Lakitu";
+        case 3021: return "E_ChainChomp";
+        case 3022: return "E_Bobomb";
+        case 3023: case 3077: case 3078: case 3079: return "E_SledgeBros";
+        case 3024: return "E_Thwomp";
+        case 3025: return "E_DryBones";
+        case 3029: return "E_BoomerangBros";
+        case 3030: return "E_FireBros";
+        case 3031: case 3076: return "E_CharginChuck";
+        case 3032: return "E_BowserJunior";
+        case 3033: return "E_Boo";
+        case 3034: return "E_FishBone";
+        case 3035: return "E_MontyMole";
+        case 3036: return "E_RockyWrench";
+        case 3039: return "E_Wiggler";
+        case 3041: return "E_MagiKoopa";
+        case 3042: return "E_BoomBoom";
+        case 3044: return "E_Stretch";
+        case 6024: return "E_Cannon";
         default: return nullptr;  // aliases 3005 / 3009 are not in the table: always Enemy.sprite
     }
 }
@@ -162,7 +189,7 @@ void Enemy::knockAway(float fromX) {
 void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
     if (state_ == State::Gone || !active_) return;
     if (frozenTicks_ > 0) {  // frozen: no movement at all, like the original's FrozenIce block (inferred)
-        if (--frozenTicks_ == 0) state_ = State::Walk;
+        --frozenTicks_; // Thaw resumes the original state (including resting/sliding shells).
         return;
     }
     if (vx_ != 0) faceLeft_ = vx_ < 0;
@@ -180,6 +207,9 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         return;
     }
 
+    if (kind_ == Kind::SpikeTop && state_ == State::Walk) {
+        crawler_.tick(c); x_=crawler_.centerX(); y_=crawler_.feetY(); return;
+    }
     if (kind_ == Kind::Piranha) {
         // Up for the first half of the cycle, down for the second, 0.5 px/tick. Stays hidden while Mario is beside
         // the pipe (classic rule; inferred).

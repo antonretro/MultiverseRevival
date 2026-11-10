@@ -185,6 +185,82 @@ TextureCache::Found TextureCache::findThemed(const std::string& base, const std:
     return {};
 }
 
+// Fallback for styles with no colored pipe atlas. NES swatches supply hue;
+// the current style supplies silhouette, saturation, luminance and alpha.
+SDL_Texture* TextureCache::pipeTint(const std::string& name, int color) {
+    if (color < 1 || color > 3) return get(name);
+    const std::string key = "#pipe:" + std::to_string(color) + ":" + name;
+    if (auto it = cache_.find(key); it != cache_.end()) return it->second;
+    constexpr int swatches[][3] = {{33, 173, 16}, {250, 1, 1}, {24, 0, 255}};
+    const auto& swatch = swatches[color - 1];
+    const int swatchMin = std::min({swatch[0], swatch[1], swatch[2]});
+    const int swatchRange = std::max({swatch[0], swatch[1], swatch[2]}) - swatchMin;
+    auto tint = [&](const std::filesystem::path& path) -> SDL_Texture* {
+        SDL_Surface* raw = vfs::loadSurface(path);
+        if (!raw) return nullptr;
+        SDL_Surface* pixels = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+        SDL_FreeSurface(raw);
+        if (!pixels) return nullptr;
+        for (int y = 0; y < pixels->h; ++y) {
+            auto* row = static_cast<Uint8*>(pixels->pixels) + y * pixels->pitch;
+            for (int x = 0; x < pixels->w; ++x) {
+                auto* p = row + x * 4;
+                if (!p[3]) continue;
+                const int low = std::min({p[0], p[1], p[2]});
+                const int range = std::max({p[0], p[1], p[2]}) - low;
+                for (int c = 0; c < 3; ++c)
+                    p[c] = static_cast<Uint8>(low + (range * (swatch[c] - swatchMin) + swatchRange / 2) / swatchRange);
+            }
+        }
+        SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer_, pixels);
+        SDL_FreeSurface(pixels);
+        return texture;
+    };
+    SDL_Texture* result = nullptr;
+    for (const auto& dir : dirs_) {
+        const auto path = std::filesystem::path(dir) / (name + ".png");
+        if (!vfs::exists(path)) continue;
+        result = tint(path);
+        const auto hdPath = std::filesystem::path(dir) / (name + "@2x.png");
+        if (result && hd_ && vfs::exists(hdPath))
+            if (SDL_Texture* partner = tint(hdPath)) hdPartners()[result] = partner;
+        break;
+    }
+    cache_[key] = result;
+    return result;
+}
+
+bool TextureCache::tileHasArt(const std::string& name, int tileId) {
+    const std::string prefix = "#tile:" + name + ":";
+    const std::string key = prefix + std::to_string(tileId);
+    if (auto it = exists_.find(key); it != exists_.end()) return it->second;
+    if (exists_.find(prefix) != exists_.end()) return false;
+    exists_[prefix] = true;
+    for (const auto& dir : dirs_) {
+        const auto path = std::filesystem::path(dir) / (name + ".png");
+        if (!vfs::exists(path)) continue;
+        SDL_Surface* raw = vfs::loadSurface(path);
+        if (!raw) break;
+        SDL_Surface* pixels = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+        SDL_FreeSurface(raw);
+        if (!pixels) break;
+        for (int row = 0; row < pixels->h / 16; ++row) {
+            for (int col = 0; col < std::min(16, pixels->w / 16); ++col) {
+                bool visible = false;
+                for (int y = 0; y < 16 && !visible; ++y) {
+                    const auto* p = static_cast<const Uint8*>(pixels->pixels) + (row * 16 + y) * pixels->pitch + col * 64;
+                    for (int x = 0; x < 16; ++x) if (p[x * 4 + 3] > 8) { visible = true; break; }
+                }
+                exists_[prefix + std::to_string(row * 16 + col)] = visible;
+            }
+        }
+        SDL_FreeSurface(pixels);
+        break;
+    }
+    const auto it = exists_.find(key);
+    return it != exists_.end() && it->second;
+}
+
 SDL_Texture* TextureCache::get(const std::string& name) {
     if (auto it = cache_.find(name); it != cache_.end()) return it->second;
     SDL_Texture* tex = nullptr;

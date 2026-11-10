@@ -1,7 +1,7 @@
-// Multiverse Revival â€” entry point.
+// Multiverse Revival — entry point.
 // Current milestone: level viewer. Loads every level from a user-supplied copy of the game and draws it.
 //
-// Usage: MultiverseRevival <game data folder> [more data foldersâ€¦] [--snapshot <folder>] [--pan <px>]
+// Usage: MultiverseRevival <game data folder> [more data folders…] [--snapshot <folder>] [--pan <px>]
 //   Each folder is an original game's root (the one containing Resources/). Several can be combined, e.g. Demo 2.1
 //   first (newest engine data) and the 2019 package second (its 34 game styles and ~290 levels). MVR_DATA may hold
 //   the same list separated by ';'. Original assets are never bundled with this project.
@@ -38,6 +38,7 @@
 #include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelViewer.h"
+#include "game/states/RoadmapHub.h"
 #include "engine/platform/Vfs.h"
 #include "game/states/LevelsHub.h"
 #include "game/states/GameConfig.h"
@@ -218,6 +219,7 @@ int main(int argc, char** argv) {
     auto menuTex = std::make_unique<mvr::TextureCache>(window.renderer());
     menuTex->setSearchPaths({spriteDir});
     mvr::UiSkin skin = mvr::UiSkin::load(*menuTex, spriteDir);
+    mvr::RoadmapHub workshop(viewer,dataDirs);
     mvr::Hud hud = mvr::Hud::load(spriteDir);
     bootFrame(50);
     auto title = std::make_unique<mvr::TitleScreen>();
@@ -233,9 +235,9 @@ int main(int argc, char** argv) {
         title->loadEditorCard((fs::path(base) / "EditorCard.png").string());  // the user's Editor card picture
     }
 #ifdef MVR_BUILD
-    title->setVersion("Revival build " MVR_BUILD);
+    title->setVersion("Revival 1.0 (build " MVR_BUILD ")");
 #else
-    title->setVersion("Revival dev build");
+    title->setVersion("Revival 1.0 dev build");
 #endif
     // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
     // Writable files go to vfs::userDir(): the exe's folder, or %APPDATA%\MultiverseRevival when that is read-only.
@@ -423,6 +425,7 @@ int main(int argc, char** argv) {
         packsScanned = true;
     };
     auto endRun = [&] {
+        workshop.cancelRun();
         run = Run::None;
         viewer.setStopAtGoal(false);
         viewer.setTimePercent(100);
@@ -588,6 +591,9 @@ int main(int argc, char** argv) {
             mvr::PadPrompts::active = true;
             mvr::PadPrompts::style = pads.style();
         }
+        if (workshop.active()) {
+            if(p.down){SDL_Keycode key=padDirKey(p.button);if(p.button==A)key=SDLK_RETURN;if(p.button==B||p.button==Back)key=SDLK_ESCAPE;if(p.button==LeftShoulder)key=SDLK_1;if(p.button==RightShoulder)key=SDLK_3;if(key!=SDLK_UNKNOWN)workshop.key(key);}return;
+        }
         if (screen == Screen::Editor) { onEditorPad(p); return; }
         if (screen == Screen::Play) {
             const int action = config.actionForPad(p.button);
@@ -648,6 +654,16 @@ int main(int argc, char** argv) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) return false;
+                if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
+                    if(workshop.active())workshop.key(SDLK_F6);
+                    else if(screen==Screen::Title||screen==Screen::Levels||screen==Screen::Play||screen==Screen::Pause||(screen==Screen::Editor&&!editor->playtesting()))workshop.open();
+                    continue;
+                }
+                if(workshop.active()){
+                    if(e.type==SDL_KEYDOWN&&!e.key.repeat)workshop.key(e.key.keysym.sym);
+                    // Keep controller events flowing through the existing pad mapper.
+                    if(e.type!=SDL_CONTROLLERBUTTONDOWN&&e.type!=SDL_CONTROLLERBUTTONUP&&e.type!=SDL_CONTROLLERAXISMOTION&&e.type!=SDL_CONTROLLERDEVICEADDED&&e.type!=SDL_CONTROLLERDEVICEREMOVED)continue;
+                }
 #ifdef __ANDROID__
                 // TV remote: Back = Esc; OK (d-pad centre) = Enter in menus, Jump while playing; Menu / Play = Enter.
                 if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && e.key.keysym.sym == SDLK_AC_BACK)
@@ -697,6 +713,29 @@ int main(int argc, char** argv) {
                     else if (click) summary.click();
                     continue;
                 }
+                if ((screen == Screen::Pause || screen == Screen::Confirm || screen == Screen::Options ||
+                     screen == Screen::Controls || screen == Screen::StageSelect || screen == Screen::Credits) &&
+                    (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
+                    if (e.type == SDL_MOUSEWHEEL) {
+                        if (screen == Screen::Options) options.wheel(e.wheel.y);
+                        else if (screen == Screen::StageSelect) stageSelect.wheel(e.wheel.y);
+                        else if (screen == Screen::Credits) credits.wheel(e.wheel.y);
+                        continue;
+                    }
+                    SDL_Event h = e;
+                    window.toUi(h);
+                    const bool motion = e.type == SDL_MOUSEMOTION;
+                    const int mx = (motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
+                    const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
+                    const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
+                    if (screen == Screen::Pause) pause.pointer(mx, my, click);
+                    else if (screen == Screen::Confirm) confirm.pointer(mx, my, click);
+                    else if (screen == Screen::Options) options.pointer(mx, my, click);
+                    else if (screen == Screen::Controls) controls.pointer(mx, my, click);
+                    else if (screen == Screen::StageSelect) stageSelect.pointer(mx, my, click);
+                    else if (screen == Screen::Credits) credits.pointer(mx, my, click);
+                    continue;
+                }
                 if (screen == Screen::Title && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
                     SDL_Event h = e;  // title picture menu: hover focuses, left click activates
                     window.toUi(h);
@@ -743,6 +782,11 @@ int main(int argc, char** argv) {
             return !quit;
         },
         .tick = [&] {
+            if(int launch=workshop.takeLaunch();launch>=0){
+                endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=Screen::Play;ui={};return;
+            }
+            if(workshop.active()){ui={};return;}
+
             const mvr::UiInput in = ui;
             const Screen ticked = screen;  // the screen that gets this frame's update (its sound cue is read below)
             ui = {};
@@ -929,6 +973,7 @@ int main(int argc, char** argv) {
                             screen = Screen::Result;
                             break;
                         case mvr::LevelViewer::Event::Cleared:
+                            if(workshop.cleared()){viewer.setPlaying(false);screen=Screen::Title;title->showMenu();break;}
                             if (run == Run::Pack && packIndex < packs.size()) {
                                 const std::string next = mvr::nextStage(packs[packIndex], runStage, viewer.clearedNext());
                                 if (next.empty()) {
@@ -1091,6 +1136,7 @@ int main(int argc, char** argv) {
                 case Screen::Title:
                     menuArea([&] { title->draw(r, skin); });
                     title->drawFooter(r, skin, uw, uh);
+                    skin.text(r,"F6: Revival workshop",8,8);
                     break;
                 case Screen::StageSelect: skin.dim(r, uw, uh); menuArea([&] { stageSelect.draw(r, skin); }); break;
                 case Screen::Levels:
@@ -1133,12 +1179,14 @@ int main(int argc, char** argv) {
                 case Screen::Summary: menuArea([&] { summary.draw(r, skin); }); break;
             }
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
+            if(workshop.active())menuArea([&]{workshop.draw(r,skin);});
             window.endUi();
             window.present();
         },
     });
 
     pads.shutdown();
+    workshop.shutdown();
     editor.reset();
     levelsHub.reset();  // saves the level info cache
     thumbs.reset();

@@ -1,5 +1,5 @@
-﻿cmake_minimum_required(VERSION 3.20)
-project(MultiverseRevival VERSION 0.1.0 LANGUAGES C CXX)
+cmake_minimum_required(VERSION 3.20)
+project(MultiverseRevival VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,25 +105,31 @@ add_library(mvr_game STATIC
     game/levels/StageService.cpp
     game/objects/BallNChain.cpp
     game/objects/BillBlaster.cpp
+    game/objects/Blooper.cpp
     game/objects/BossBridge.cpp
     game/objects/Bowser.cpp
     game/objects/BgmArea.cpp
     game/objects/Boomerang.cpp
+    game/objects/BoomerangBrothers.cpp
     game/objects/Bumper.cpp
     game/objects/ChainChomp.cpp
+    game/objects/CheepCheep.cpp
     game/objects/Door.cpp
     game/objects/DryBone.cpp
     game/objects/Enemy.cpp
     game/objects/FireBar.cpp
     game/objects/Fireball.cpp
+    game/objects/FireBrothers.cpp
     game/objects/Grinder.cpp
     game/objects/HammerBro.cpp
     game/objects/IceBrothers.cpp
     game/objects/Item.cpp
+    game/objects/Lakitu.cpp
     game/objects/ObjectSprites.cpp
     game/objects/PixelArt.cpp
     game/objects/Podoboo.cpp
     game/objects/RotoDisc.cpp
+    game/objects/SledgeBrothers.cpp
     game/objects/Snow.cpp
     game/objects/Spring.cpp
     game/objects/SpeechPoint.cpp
@@ -139,6 +145,8 @@ add_library(mvr_game STATIC
     game/states/LevelViewerDoors.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
+    game/states/LevelViewerRoadmap.cpp
+    game/states/RoadmapHub.cpp
     game/states/LevelViewerFinal.cpp
     game/states/LevelViewerPlatforms.cpp
     game/states/LevelViewerNotes.cpp
@@ -428,4 +436,14 @@ add_executable(mvr_door_snapshot tests/door_snapshot.cpp)
 target_link_libraries(mvr_door_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_door_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Revival roadmap extensions (our own rules and formats).
+add_executable(mvr_roadmap_tests tests/roadmap_test.cpp)
+target_link_libraries(mvr_roadmap_tests PRIVATE mvr_game)
+add_executable(mvr_roadmap_smoke tests/roadmap_smoke.cpp)
+target_link_libraries(mvr_roadmap_smoke PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_roadmap_tests PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_options(mvr_roadmap_smoke PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

@@ -1,9 +1,20 @@
-// LevelViewer: "batch 3" objects: Enemy Generator (6012), Loop Handler (6014), Loop Flag (6015). (Grinder V1, 3027, is the
-// V2 saw: LevelViewerObjects.cpp.) Behaviour and its evidence labels live in game/objects/{EnemyGenerator,LoopHandler,
-// LoopFlag,GrinderV1}.h; this file places the objects from the level data and runs them against Mario and the stage.
+// LevelViewer: "batch 3 & batch 4" objects:
+//   Events & Maze: Enemy Generator (6012), Object Generator (6035), Bowser Fire Generator (6004), Loop Handler (6014), Loop Flag (6015), Camera Boundary (6053).
+//   Stops & Finishes: Enemy Stop (1017), Goal Box (6028), Magic Orb (2050).
+//   Interactive Gizmos: Conveyor Belt (6030), Cannon (6024), Cannon Ball (3037), Skewer (3045), Burner (6033), Banzai Bill Blaster (6054), Banzai Bill (3069), Message Block (1022).
+//   Decorations & Switches: Animated Pixel Art (6044), Pixel Art Wall (6063), Magnet (6059), Crate (6065), Music Block Tuner (6061), On/Off Button (6062), Wind (6038), Rain (6039).
+//   Items & Blocks: POW Block (6026, 6047, 6048), Light Block (6041), Weird Mushroom (2026, 2103).
+//   Bosses: Bowser Jr. (3032), Boom Boom (3042), Dry Bowser (3082).
+//   Extended Enemies: Wiggler (3039), Bob-omb (3022), Boo (3033), Stretch (3044), Eerie (3085), Monty Mole (3035), Rocky Wrench (3036), Magikoopa (3041), Fish Bone (3034), Rex (3083), Chargin' Chuck (3031), RugbyBall (3076), Boulder (3075), Pokey (3080), Custom Enemy (3068).
+//   Classic Variants: Goombrat (3060), Goombud (3074), Aggressive Piranha (3051), Jumping Piranha (3084), Heavy Boomerang Bro (3077), Heavy Fire Bro (3078), Heavy Ice Bro (3079).
+//   Vehicles & Helmets: Yoshi (8001, 8005, 8006, 8007), Shoe (8004), Clown Car (8003), Buzzy Helmet (9001), Spiny Helmet (9002).
+//   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
 #include "game/states/LevelViewer.h"
+#include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 
 namespace mvr {
@@ -13,37 +24,342 @@ static constexpr int T = Level::kTileSize;
 bool enemyKind(int type, Enemy::Kind& kind);  // LevelViewer.cpp: the enemies the game can make
 
 bool LevelViewer::isBatch3Object(const std::string& group, int type) {
-    return group == "EventObject" && (type == 6012 || type == 6014 || type == 6015);
+    if (group == "MapObject") return type == 1017 || type == 1022;
+    if (group == "Enemy") {
+        return type == 3039 || type == 3022 || type == 3045 || type == 3037 ||
+               type == 3032 || type == 3042 || type == 3082 || type == 3033 ||
+               type == 3044 || type == 3085 || type == 3035 || type == 3036 ||
+               type == 3041 || type == 3034 || type == 3083 || type == 3031 ||
+               type == 3076 || type == 3075 || type == 3080 || type == 3068 ||
+               type == 3060 || type == 3074 || type == 3051 || type == 3084 ||
+               type == 3077 || type == 3078 || type == 3079 || type == 3069;
+    }
+    if (group == "Item") {
+        return type == 6026 || type == 6047 || type == 6048 || type == 6041 ||
+               type == 2050 || type == 2026 || type == 2103;
+    }
+    if (group == "Vehicle") {
+        return type == 8001 || type == 8005 || type == 8006 || type == 8007 ||
+               type == 8004 || type == 8003;
+    }
+    if (group == "Helmet") {
+        return type == 9001 || type == 9002;
+    }
+    return group == "EventObject" && (type == 6012 || type == 6035 || type == 6004 || type == 6014 ||
+                                      type == 6015 || type == 6028 || type == 6030 || type == 6024 ||
+                                      type == 6026 || type == 6047 || type == 6048 || type == 6041 ||
+                                      type == 6032 || type == 6052 || type == 6053 || type == 6033 ||
+                                      type == 6054 || type == 6044 || type == 6063 || type == 6059 ||
+                                      type == 6065 || type == 6061 || type == 6062 || type == 6038 ||
+                                      type == 6039 || type == 2050);
 }
 
 void LevelViewer::spawnBatch3() {
     b3_.reset();
-    auto it = level_.raw.find("EventObject");
-    if (it == level_.raw.end() || !it->is_array()) return;
     auto num = [](const nlohmann::json& o, const char* key, int def) {
         auto f = o.find(key);
-        return f != o.end() && f->is_number() ? f->get<int>() : def;
+        return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
     };
-    for (const auto& o : *it) {
-        if (!o.is_object()) continue;
-        const int type = o.value("Type", 0);
-        const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
-        if (type == 6012) {
-            EnemyGenerator::Params p;
-            p.enemyType = num(o, "EnemyType", -1);
-            p.generateType = num(o, "GenerateType", -1);
-            p.interval = num(o, "Interval", 1);
-            p.chance = num(o, "Chance", 100);
-            p.maxCount = num(o, "MaxCount", 3);
-            p.range = num(o, "Range", 0);
-            p.position = num(o, "GeneratePosition", 0);
-            b3_.generators.emplace_back(x, y, p);
-        } else if (type == 6014) {
-            b3_.handlers.emplace_back(x, y, num(o, "NextPage", -1), num(o, "RequiredCorrectWayCount", 0));
-        } else if (type == 6015) {
-            b3_.flags.emplace_back(x, y);
+    auto str = [](const nlohmann::json& o, const char* key, const char* def) {
+        auto f = o.find(key);
+        return f != o.end() && f->is_string() ? f->get<std::string>() : std::string(def);
+    };
+
+    if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            if (type == 1017) {
+                b3_.enemyStops.emplace_back(num(o, "X", 0), num(o, "Y", 0), num(o, "Width", 1), num(o, "Height", 1));
+            } else if (type == 1022) {
+                b3_.messageBlocks.emplace_back(num(o, "X", 0), num(o, "Y", 0), str(o, "Message", ""));
+            }
         }
     }
+
+    if (auto it = level_.raw.find("Enemy"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            switch (type) {
+                case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
+                case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
+                case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 1), num(o, "Length", 6)); break;
+                case 3032: b3_.bowserJrs.emplace_back(x, y); break;
+                case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
+                case 3082: b3_.dryBowsers.emplace_back(x, y); break;
+                case 3033: b3_.boos.emplace_back(x, y); break;
+                case 3044: b3_.stretches.emplace_back(x, y); break;
+                case 3085: b3_.eeries.emplace_back(x, y); break;
+                case 3035: b3_.montyMoles.emplace_back(x, y); break;
+                case 3036: b3_.rockyWrenches.emplace_back(x, y); break;
+                case 3041: b3_.magikoopas.emplace_back(x, y); break;
+                case 3034: b3_.fishBones.emplace_back(x, y); break;
+                case 3083: b3_.rexes.emplace_back(x, y); break;
+                case 3031:
+                case 3076: b3_.chucks.emplace_back(x, y); break;
+                case 3075: b3_.boulders.emplace_back(x, y); break;
+                case 3080: b3_.pokeys.emplace_back(x, y, num(o, "Length", 4)); break;
+                case 3069: b3_.banzaiBills.emplace_back(x, y); break;
+                case 3060:
+                case 3074:
+                case 3051:
+                case 3084:
+                case 3077:
+                case 3078:
+                case 3079:
+                case 3068:
+                    b3_.variants.emplace_back(type, x, y);
+                    break;
+                default: break;
+            }
+        }
+    }
+
+    if (auto it = level_.raw.find("Vehicle"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            switch (type) {
+                case 8001: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Green); break;
+                case 8005: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Red); break;
+                case 8006: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Yellow); break;
+                case 8007: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Blue); break;
+                case 8004: b3_.shoes.emplace_back(x, y); break;
+                case 8003: b3_.clownCars.emplace_back(x, y); break;
+                default: break;
+            }
+        }
+    }
+
+    if (auto it = level_.raw.find("Helmet"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            if (type == 9001) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Buzzy);
+            else if (type == 9002) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Spiny);
+        }
+    }
+
+    if (auto it = level_.raw.find("Item"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            if (type == 2050) b3_.magicOrbs.emplace_back(x, y);
+            else if (type == 2026 || type == 2103) b3_.weirdForm.active = true;
+        }
+    }
+
+    if (auto it = level_.raw.find("EventObject"); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            switch (type) {
+                case 6012:
+                case 6035: {
+                    EnemyGenerator::Params p;
+                    p.enemyType = num(o, "EnemyType", -1);
+                    p.generateType = num(o, "GenerateType", -1);
+                    p.interval = num(o, "Interval", 1);
+                    p.chance = num(o, "Chance", 100);
+                    p.maxCount = num(o, "MaxCount", 3);
+                    p.range = num(o, "Range", 0);
+                    p.position = num(o, "GeneratePosition", 0);
+                    b3_.generators.emplace_back(x, y, p);
+                    break;
+                }
+                case 6004: {
+                    EnemyGenerator::Params p;
+                    p.enemyType = 31;
+                    p.interval = num(o, "Interval", 4);
+                    p.chance = 100;
+                    p.maxCount = 2;
+                    p.range = 1;
+                    p.position = 2;
+                    b3_.generators.emplace_back(x, y, p);
+                    break;
+                }
+                case 6014:
+                    b3_.handlers.emplace_back(x, y, num(o, "NextPage", -1), num(o, "RequiredCorrectWayCount", 0));
+                    break;
+                case 6015:
+                    b3_.flags.emplace_back(x, y);
+                    break;
+                case 6028:
+                    b3_.goalBoxes.emplace_back(x, y);
+                    break;
+                case 2050:
+                    b3_.magicOrbs.emplace_back(x, y);
+                    break;
+                case 6030:
+                    b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1));
+                    break;
+                case 6024:
+                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3) * 60);
+                    break;
+                case 6033:
+                    b3_.burners.emplace_back(x, y, num(o, "Direction", 0));
+                    break;
+                case 6054:
+                    b3_.banzaiBills.emplace_back(x, y);
+                    break;
+                case 6026:
+                    b3_.powBlocks.emplace_back(x, y, PowBlock::Color::Blue);
+                    break;
+                case 6047:
+                    b3_.powBlocks.emplace_back(x, y, PowBlock::Color::Red);
+                    break;
+                case 6048:
+                    b3_.powBlocks.emplace_back(x, y, PowBlock::Color::Yellow);
+                    break;
+                case 6041:
+                    b3_.lightBlocks.emplace_back(x, y);
+                    break;
+                case 6032:
+                case 6052: {
+                    const auto trig = num(o, "Trigger", 0) == 1 ? NonPlayerCharacter::Trigger::UpButton
+                                                                : NonPlayerCharacter::Trigger::Touch;
+                    b3_.npcs.emplace_back(x, y, num(o, "NpcType", 0), trig, str(o, "Message", ""),
+                                          num(o, "ItemAfterEvent", 0), type == 6052);
+                    break;
+                }
+                case 6038:
+                    b3_.weather.windActive = true;
+                    break;
+                case 6039:
+                    b3_.weather.rainActive = true;
+                    break;
+                case 6044:
+                case 6063:
+                case 6059:
+                case 6065:
+                case 6061:
+                case 6062:
+                case 6053:
+                    b3_.gizmos.push_back({type, x, y, true});
+                    break;
+                default: break;
+            }
+        }
+    }
+}
+
+// Yoshi (8001 / 8005 / 8006 / 8007), see Vehicles.h for what is confirmed and what is a guess.
+// Landing on him from above mounts; Run + Down dismounts with a hop; Run = tongue (or spit when the mouth is full);
+// Yellow: Down in the air = ground-pound quake; Blue: hold Jump in the air with a shell in the mouth = flight.
+void LevelViewer::updateYoshi() {
+    auto& ys = b3_.yoshis;
+    const bool runEdge = input_.run && !b3_.yoshiPrevRun;
+    const bool downEdge = input_.down && !b3_.yoshiPrevDown;
+    b3_.yoshiPrevRun = input_.run;
+    b3_.yoshiPrevDown = input_.down;
+    const float stageH = static_cast<float>(level_.heightTiles * T);
+    const YoshiVehicle::SolidFn solid = [this](int tx, int ty) {
+        const TileCollision c = collisionAt(tx, ty);
+        return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+    };
+    for (YoshiVehicle& yv : ys) yv.tick(stageGravity_, stageH, solid);
+    if (b3_.yoshiRider >= static_cast<int>(ys.size())) b3_.yoshiRider = -1;
+    if (dyingTicks_ > 0) return;
+
+    if (b3_.yoshiRider < 0) {
+        for (size_t i = 0; i < ys.size(); ++i) {
+            if (ys[i].canMount(player_.x(), player_.y(), player_.vy())) {
+                ys[i].mount();
+                b3_.yoshiRider = static_cast<int>(i);
+                playSE("Stomp");
+                break;
+            }
+        }
+        return;
+    }
+
+    YoshiVehicle& yv = ys[b3_.yoshiRider];
+    if (!yv.mounted()) { b3_.yoshiRider = -1; return; }
+    yv.syncRider(player_.x(), player_.y(), player_.facing());
+
+    if ((input_.down && runEdge) || (input_.run && downEdge)) {  // dismount with a hop [guess]
+        yv.dismount();
+        player_.push(player_.vx(), -4.5f);
+        b3_.yoshiRider = -1;
+        return;
+    }
+    if (downEdge && !input_.run && !player_.onGround()) yv.startPound();  // Yellow only
+    if (yv.pounding() && !player_.onGround()) player_.push(player_.vx(), YoshiVehicle::kPoundVy);
+    if (yv.landQuake(player_.onGround())) {  // ground-pound landed: quake knocks out grounded enemies nearby [guess]
+        b3_.quakeTimer = 24;
+        playSE("Thwomp");
+        for (Enemy& e : enemies_) {
+            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
+            if (std::fabs(e.x() - player_.x()) < 96.0f && std::fabs(e.y() - player_.y()) < 8.0f) {
+                e.knockAway(player_.x());
+                score_ += 200;
+            }
+        }
+    }
+    if (player_.vy() > YoshiVehicle::kFlightVy && yv.flightTick(input_.jump, player_.onGround())) {
+        player_.push(player_.vx(), YoshiVehicle::kFlightVy);  // Blue: flight with a shell [guess]
+        ++b3_.yoshiFlightLift;
+    }
+
+    if (runEdge && !input_.down) {
+        if (yv.hasMouthItem()) {
+            yv.spit();
+            playSE("ThrowFireball");
+            if (yv.spitsTripleFire()) {  // Red: 3 fireballs [guess]
+                const int dir = player_.facing();
+                for (int k = 0; k < 3; ++k)
+                    fireballs_.emplace_back(player_.x() + dir * (10.0f + 7.0f * k), player_.y() - 10.0f - 5.0f * k, dir);
+            }
+        } else {
+            yv.startTongue();
+            playSE("YoshiTongue");
+        }
+    }
+
+    if (yv.tongueExtending()) {
+        const float tx = yv.tongueTipX(), ty = yv.tongueTipY();
+        for (Enemy& e : enemies_) {
+            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
+            const bool edible = e.kind() == Enemy::Kind::Goomba || e.kind() == Enemy::Kind::GreenKoopa ||
+                                e.kind() == Enemy::Kind::RedKoopa || e.kind() == Enemy::Kind::Buzzy;  // [guess]
+            if (!edible) continue;
+            if (std::fabs(e.x() - tx) < e.halfWidth() + 4.0f && ty > e.y() - e.height() - 2.0f && ty < e.y() + 2.0f) {
+                if (e.kind() != Enemy::Kind::Goomba) yv.eat(e.type()); else yv.retractTongue();
+                e.remove();
+                score_ += 100;
+                playSE("Kicked");
+                break;
+            }
+        }
+        for (const Item& it : items_)
+            if (it.collectable() && std::fabs(it.x() - tx) < 8.0f && std::fabs((it.y() - 7.0f) - ty) < 10.0f) { yv.retractTongue(); break; }
+    }
+}
+
+// Items the tongue touches are picked up as if Mario touched them (updateItems).
+bool LevelViewer::yoshiTongueReaches(float x, float y) const {
+    if (b3_.yoshiRider < 0 || b3_.yoshiRider >= static_cast<int>(b3_.yoshis.size())) return false;
+    const YoshiVehicle& yv = b3_.yoshis[b3_.yoshiRider];
+    return yv.mounted() && yv.tongueOut() && std::fabs(x - yv.tongueTipX()) < 8.0f && std::fabs(y - yv.tongueTipY()) < 10.0f;
+}
+
+// hurtPlayer hook: a mounted Yoshi takes the hit instead of Mario and is scared away; Mario keeps his power-up and is
+// invincible for a moment [guess]. The "Kicked" sound is the confirmed knock sound (Yoshi.c msg 0x37).
+bool LevelViewer::yoshiAbsorbHit() {
+    if (b3_.yoshiRider < 0 || b3_.yoshiRider >= static_cast<int>(b3_.yoshis.size())) return false;
+    YoshiVehicle& yv = b3_.yoshis[b3_.yoshiRider];
+    if (!yv.mounted()) return false;
+    yv.scareAway(player_.facing() > 0);
+    b3_.yoshiRider = -1;
+    invincibleTicks_ = 90;
+    playSE("Kicked");
+    return true;
 }
 
 void LevelViewer::updateBatch3() {
@@ -53,30 +369,39 @@ void LevelViewer::updateBatch3() {
     const float camL = static_cast<float>(camX_), camT = static_cast<float>(camY_);
     const float camR = camL + screenLayout().worldW, camB = camT + screenLayout().worldH;
     const float stageW = static_cast<float>(level_.widthTiles * T);
+    const float stageH = static_cast<float>(level_.heightTiles * T);
+    const bool isFalling = player_.vy() > 0;
 
-    // Enemy Generators.
+    if (b3_.quakeTimer > 0) --b3_.quakeTimer;
+
+    // Weather Wind (6038).
+    if (b3_.weather.windActive) {
+        player_.spawn(player_.x() + b3_.weather.windVx, player_.y());
+    }
+
+    // Enemy & Object Generators (6012, 6035, 6004).
     for (EnemyGenerator& g : b3_.generators) {
         const int id = g.spawnId();
         Enemy::Kind kind;
-        if (!enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }  // not an enemy we can make yet: runs, spawns nothing
+        if (!enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
-        if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;  // ours
+        if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
         int alive = 0;
         for (const Enemy& e : enemies_)
             if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
         const int rollA = static_cast<int>(objRand()), rollB = static_cast<int>(objRand());
         if (!g.tick(static_cast<int>(objRand()), alive)) {
-            g.place(camL, camT, camR, camB, stageW, rollA, rollB);  // keeps a Range 1 generator on the camera
+            g.place(camL, camT, camR, camB, stageW, rollA, rollB);
             continue;
         }
         g.place(camL, camT, camR, camB, stageW, rollA, rollB);
         enemies_.emplace_back(kind, g.spawnX(), g.spawnY());
         enemies_.back().setType(id);
-        enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
+        enemies_.back().setLevelBottom(stageH);
         enemies_.back().activate(px);
     }
 
-    // Loop Flags hand themselves to a Loop Handler, Loop Handlers send Mario back when the way was wrong.
+    // Loop Flags (6015) and Loop Handlers (6014).
     for (size_t i = 0; i < b3_.flags.size(); ++i) {
         LoopFlag& f = b3_.flags[i];
         if (!f.tick(f.touches(ml, mt, mr, mb))) continue;
@@ -90,6 +415,485 @@ void LevelViewer::updateBatch3() {
         player_.spawn(px + dx, py);
         camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, std::max(0.0, static_cast<double>(stageW - screenLayout().worldW)));
         break;
+    }
+
+    // Goal Boxes (6028) & Magic Orbs (2050).
+    for (GoalBox& gb : b3_.goalBoxes) {
+        gb.tick(static_cast<uint64_t>(tick_));
+        if (gb.checkHit(px, py, Player::kHalfWidth * 2.0f, ph)) {
+            playSE("Goal");
+            event_ = Event::Cleared;
+        }
+    }
+    for (MagicOrb& orb : b3_.magicOrbs) {
+        if (orb.checkCollect(px, py, Player::kHalfWidth * 2.0f, ph)) {
+            playSE("Goal");
+            event_ = Event::Cleared;
+        }
+    }
+
+    // Conveyor Belts (6030).
+    for (const ConveyorBelt& cb : b3_.conveyors) {
+        float nx = player_.x();
+        if (player_.onGround() && cb.applyMotion(nx, player_.y())) {
+            player_.spawn(nx, player_.y());
+        }
+    }
+
+    // POW Blocks (6026, 6047, 6048).
+    for (PowBlock& pow : b3_.powBlocks) {
+        if (pow.tick(stageGravity_, stageH)) {
+            playSE("Cannon");
+            b3_.quakeTimer = 24;
+            for (Enemy& e : enemies_) {
+                if (e.active() && e.state() != Enemy::State::Gone) {
+                    e.knockAway(true);
+                }
+            }
+        }
+    }
+
+    // Light Blocks (6041).
+    for (LightBlock& lb : b3_.lightBlocks) {
+        lb.tick(stageGravity_, stageH);
+    }
+
+    // Cannons (6024) and Cannon Balls (3037).
+    for (Cannon& c : b3_.cannons) {
+        if (c.tick()) {
+            playSE("Cannon");
+        }
+        for (CannonBall& ball : const_cast<std::vector<CannonBall>&>(c.balls())) {
+            bool stomp = false;
+            if (ball.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp)) {
+                if (stomp) {
+                    player_.bounce(input_.jump);
+                    playSE("Stomp");
+                } else {
+                    hurtPlayer();
+                }
+            }
+        }
+    }
+
+    // Burners (6033) & Banzai Bills (3069 / 6054).
+    for (BurnerHazard& br : b3_.burners) {
+        br.tick();
+        if (br.hurtsMario(px, py, Player::kHalfWidth * 2.0f, ph)) {
+            hurtPlayer();
+        }
+    }
+    for (BanzaiBill& bb : b3_.banzaiBills) {
+        bb.tick();
+    }
+
+    // Bosses (3032, 3042, 3082).
+    for (BowserJr& bj : b3_.bowserJrs) bj.tick(px);
+    for (BoomBoom& bm : b3_.boomBooms) bm.tick(px);
+    for (DryBowser& db : b3_.dryBowsers) db.tick();
+
+    // Ghost House & Extended Enemies.
+    for (BooEnemy& boo : b3_.boos) boo.tick(px, py, player_.facing() >= 0);
+    for (StretchEnemy& st : b3_.stretches) st.tick();
+    for (EerieEnemy& ee : b3_.eeries) ee.tick();
+    for (MontyMole& mm : b3_.montyMoles) mm.tick(px);
+    for (RockyWrench& rw : b3_.rockyWrenches) rw.tick();
+    for (Magikoopa& mk : b3_.magikoopas) mk.tick(px);
+    for (FishBone& fb : b3_.fishBones) fb.tick(px, py);
+    for (RexEnemy& rx : b3_.rexes) rx.tick();
+    for (ChargingChuck& cc : b3_.chucks) cc.tick(px);
+    for (BoulderEnemy& bl : b3_.boulders) bl.tick();
+    for (PokeyEnemy& pk : b3_.pokeys) pk.tick();
+
+    // Vehicles (8001, 8005, 8006, 8007, 8004, 8003).
+    updateYoshi();
+
+    // Wigglers (3039).
+    auto solidCheck = [this](int tx, int ty) {
+        for (const auto& es : b3_.enemyStops)
+            if (es.contains(tx, ty)) return true;
+        return collisionAt(tx, ty) == TileCollision::Solid;
+    };
+    for (Wiggler& w : b3_.wigglers) {
+        w.tick(solidCheck, stageGravity_, stageH);
+        bool stomp = false, hurt = false;
+        if (w.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
+
+    // Bob-ombs (3022).
+    for (Bobomb& b : b3_.bobombs) {
+        if (b.tick(solidCheck, stageGravity_, stageH)) {
+            playSE("Cannon");
+        }
+        bool stomp = false, hurt = false;
+        if (b.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Stomp");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
+
+    // Skewers (3045).
+    for (Skewer& sk : b3_.skewers) {
+        if (sk.tick()) {
+            playSE("Thwomp");
+        }
+        if (sk.checkMario(px, py, Player::kHalfWidth * 2.0f, ph)) {
+            hurtPlayer();
+        }
+    }
+
+    // NPCs (6032, 6052).
+    for (NonPlayerCharacter& npc : b3_.npcs) {
+        if (npc.isTalking()) {
+            if (npc.tickTalk()) {
+                playSE("Text");
+            }
+            if (input_.jump && !prevJumpHeld_ && npc.isTextComplete()) {
+                npc.finishTalk();
+            }
+        } else {
+            npc.checkTrigger(px, py, Player::kHalfWidth * 2.0f, ph, input_.up);
+        }
+    }
+    if (input_.jump && !prevJumpHeld_) {
+        for (MessageBlock& mb : b3_.messageBlocks) {
+            if (mb.activePopup()) mb.closePopup();
+        }
+    }
+}
+
+void LevelViewer::drawBatch3(int cx, int cy) {
+    auto enemyFrame = [&](int type, const char* anim, int legacy, float x, float y, bool flip, double angle = 0.0, float scale = 1.0f) {
+        if (const ESheet* es = enemySheet(type))
+            if (const SpriteAnimation* a = es->sheet.animation(anim); a && !a->frames.empty()) {
+                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+                drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle, scale);
+                return;
+            }
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle, scale);
+    };
+
+    const SpriteSheet* mo = objectSheet("MapObject");
+    SDL_Texture* moTex = mo ? sheetTexture("MapObject", mo) : nullptr;
+    const SpriteSheet* itemSheet = objectSheet("Item");
+    SDL_Texture* itemTex = itemSheet ? themedTexture("Item", itemSheet) : nullptr;
+
+    // Goal Boxes (6028) & Magic Orbs (2050).
+    for (const GoalBox& gb : b3_.goalBoxes) {
+        const SpriteSheet* s = mo;
+        SDL_Texture* t = moTex;
+        if (sheetWithFrame("MapObject", 0x4b, s, t)) drawFrame(s, t, 0x4b, gb.x(), gb.y(), cx, cy);
+        const int cardFi = 2 + gb.cardFrame();  // 2 = Mushroom, 3 = Flower, 4 = Star
+        if (itemSheet && itemTex) {
+            drawFrame(itemSheet, itemTex, cardFi, gb.x(), gb.hit() ? gb.cardY() : (gb.y() - 6.0f), cx, cy);
+        }
+    }
+    for (const MagicOrb& orb : b3_.magicOrbs) {
+        if (orb.collected()) continue;
+        const SpriteSheet* s = itemSheet;
+        SDL_Texture* t = itemTex;
+        if (sheetWithFrame("Item", 0x36, s, t)) drawFrame(s, t, 0x36, orb.x(), orb.y(), cx, cy);
+        else if (itemSheet && itemTex) drawFrame(itemSheet, itemTex, 4, orb.x(), orb.y(), cx, cy);
+    }
+
+    // Conveyor Belts (6030).
+    for (const ConveyorBelt& cb : b3_.conveyors) {
+        const int len = cb.length();
+        const int phase = static_cast<int>((tick_ / 4) % 4);
+        for (int i = 0; i < len; ++i) {
+            const float tx = cb.left() + i * T + T / 2.0f;
+            const float ty = cb.bottom();
+            const int baseFi = (i == 0) ? 0x56 : (i == len - 1) ? 0x5e : 0x5a;
+            const SpriteSheet* s = mo;
+            SDL_Texture* t = moTex;
+            if (sheetWithFrame("MapObject", baseFi + phase, s, t)) {
+                drawFrame(s, t, baseFi + phase, tx, ty, cx, cy, cb.direction() == 1);
+            } else {
+                drawTile(5, static_cast<int>(cb.left()) + i * T - cx, static_cast<int>(cb.top()) - cy);
+            }
+        }
+    }
+
+    // POW Blocks (6026, 6047, 6048) & Light Blocks (6041).
+    for (const PowBlock& pow : b3_.powBlocks) {
+        if (pow.isSpent()) continue;
+        const SpriteSheet* s = mo;
+        SDL_Texture* t = moTex;
+        const int fi = pow.color() == PowBlock::Color::Red ? 0x86 : pow.color() == PowBlock::Color::Yellow ? 0x89 : 0x4a;
+        if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, pow.x(), pow.y(), cx, cy);
+        else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, pow.x(), pow.y(), cx, cy);
+    }
+    for (const LightBlock& lb : b3_.lightBlocks) {
+        const SpriteSheet* s = mo;
+        SDL_Texture* t = moTex;
+        const int fi = 0x82 + static_cast<int>((tick_ / 16) & 1);
+        if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, lb.x(), lb.y(), cx, cy);
+        else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, lb.x(), lb.y(), cx, cy);
+    }
+
+    // Cannons (6024) & Cannon Balls (3037).
+    for (const Cannon& c : b3_.cannons) {
+        enemyFrame(6024, "Cannon", 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0);
+        enemyFrame(6024, "Idle", 0x88, c.x(), c.y(), false, 0.0);
+        for (const CannonBall& ball : c.balls()) {
+            if (!ball.active()) continue;
+            enemyFrame(3037, "Idle", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+        }
+    }
+
+    // Burners (6033) & Banzai Bills (3069 / 6054).
+    for (const BurnerHazard& br : b3_.burners) {
+        const SpriteSheet* s = mo;
+        SDL_Texture* t = moTex;
+        const double ang = br.direction() * 90.0;
+        if (sheetWithFrame("MapObject", 0x71, s, t)) drawFrame(s, t, 0x71, br.x(), br.y(), cx, cy, false, ang);
+        if (br.flaming()) {
+            const SpriteSheet* bs = nullptr;
+            SDL_Texture* bt = nullptr;
+            const int ffi = 0x23 + static_cast<int>((tick_ / 4) % 3);
+            if (sheetWithFrame("Bullet", ffi, bs, bt)) {
+                float fx = br.x(), fy = br.y();
+                if (br.direction() == 0) fx += 24.0f;
+                else if (br.direction() == 1) fy += 24.0f;
+                else if (br.direction() == 2) fx -= 24.0f;
+                else fy -= 24.0f;
+                drawFrame(bs, bt, ffi, fx, fy, cx, cy, false, ang);
+            }
+        }
+    }
+    for (const BanzaiBill& bb : b3_.banzaiBills) {
+        enemyFrame(3019, "Idle", 85, bb.x(), bb.y(), false, 0.0, 4.0f);
+    }
+
+    // Wigglers (3039).
+    for (const Wiggler& w : b3_.wigglers) {
+        if (!w.active()) continue;
+        const bool flip = !w.isFaceLeft();
+        const auto& segs = w.segments();
+        for (size_t i = segs.size(); i-- > 0;) {
+            const int segFi = (w.isAngry() ? 0x92 : 0x8d) + static_cast<int>(((tick_ / 8) + i) & 1);
+            enemyFrame(3039, w.isAngry() ? "AngryWalk" : "Walk", segFi, segs[i].x, segs[i].y, flip);
+        }
+        const int headFi = (w.isAngry() ? 0x91 : 0x8c);
+        enemyFrame(3039, w.isAngry() ? "AngryWalk" : "Walk", headFi, w.x(), w.y(), flip);
+    }
+
+    // Bob-ombs (3022).
+    for (const Bobomb& b : b3_.bobombs) {
+        if (b.isDead()) continue;
+        if (b.isExploding()) {
+            const SpriteSheet* fx = nullptr;
+            SDL_Texture* fxTex = nullptr;
+            if (sheetWithFrame("Effect", 0x16, fx, fxTex)) drawFrame(fx, fxTex, 0x16, b.x(), b.y(), cx, cy);
+            continue;
+        }
+        const int fi = b.isIgnited() ? (0xa2 + static_cast<int>((tick_ / 4) & 1)) : (0x56 + static_cast<int>((tick_ / 8) & 1));
+        enemyFrame(3022, b.isIgnited() ? "Lit" : "Walk", fi, b.x(), b.y(), b.vx() > 0);
+    }
+
+    // Skewers (3045).
+    for (const Skewer& sk : b3_.skewers) {
+        const float ext = std::max(16.0f, playing_ ? sk.extension() : 48.0f);
+        const double ang = (sk.direction() - 1) * 90.0;
+        float dx = 0.0f, dy = 0.0f;
+        if (sk.direction() == 0) dx = 1.0f;
+        else if (sk.direction() == 1) dy = 1.0f;
+        else if (sk.direction() == 2) dx = -1.0f;
+        else dy = -1.0f;
+        const int segs = std::max(1, static_cast<int>(ext / 16.0f));
+        for (int i = 0; i < segs - 1; ++i) {
+            enemyFrame(3045, "Body", (i & 1) ? 0x76 : 0x75, sk.x() + dx * (i * 16.0f + 8.0f), sk.y() + dy * (i * 16.0f + 8.0f), false, ang);
+        }
+        enemyFrame(3045, "Spike", 0x77, sk.x() + dx * ext, sk.y() + dy * ext, false, ang);
+    }
+
+    // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser).
+    for (const BowserJr& bj : b3_.bowserJrs) {
+        if (bj.defeated()) continue;
+        const bool spin = bj.state() == BowserJr::State::ShellSpin;
+        const int fi = spin ? (0x70 + static_cast<int>((tick_ / 4) % 4)) : (0x6c + static_cast<int>((tick_ / 8) & 1));
+        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() > bj.x());
+    }
+    for (const BoomBoom& bm : b3_.boomBooms) {
+        if (bm.defeated()) continue;
+        const bool shell = bm.state() == BoomBoom::State::SpikedShell;
+        const int fi = shell ? 0xb1 : (0xa9 + static_cast<int>((tick_ / 6) % 4));
+        enemyFrame(3042, shell ? "Shell" : "Walk", fi, bm.x(), bm.y(), player_.x() > bm.x());
+    }
+    for (const DryBowser& db : b3_.dryBowsers) {
+        if (db.defeated()) continue;
+        enemyFrame(3082, "Walk", 0x3b + static_cast<int>((tick_ / 12) & 1), db.x(), db.y(), player_.x() > db.x());
+    }
+
+    // Ghost House & Extended Enemies.
+    for (const BooEnemy& boo : b3_.boos) {
+        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7a : 0x7b, boo.x(), boo.y(), player_.x() > boo.x());
+    }
+    for (const StretchEnemy& st : b3_.stretches) {
+        if (playing_ && !st.emerged()) continue;
+        enemyFrame(3044, "Idle", 0x78 + static_cast<int>((tick_ / 8) & 1), st.x(), st.y(), player_.x() > st.x());
+    }
+    for (const EerieEnemy& ee : b3_.eeries) {
+        enemyFrame(3085, "Walk", 0x7b, ee.x(), ee.y(), false);
+    }
+    for (const MontyMole& mm : b3_.montyMoles) {
+        if (playing_ && mm.state() == MontyMole::State::Hidden) continue;
+        const int fi = mm.activeChase() ? (0x94 + static_cast<int>((tick_ / 6) & 1)) : 0x93;
+        enemyFrame(3035, mm.activeChase() ? "Walk" : "Idle", fi, mm.x(), mm.y(), player_.x() > mm.x());
+    }
+    for (const RockyWrench& rw : b3_.rockyWrenches) {
+        enemyFrame(3036, rw.peeking() ? "Attack" : "Idle", rw.peeking() ? 0x97 : 0x96, rw.x(), rw.y(), player_.x() > rw.x());
+    }
+    for (const Magikoopa& mk : b3_.magikoopas) {
+        if (playing_ && !mk.visible()) continue;
+        enemyFrame(3041, "Idle", 0xa8 + static_cast<int>((tick_ / 12) & 1), mk.x(), mk.y(), player_.x() > mk.x());
+    }
+    for (const FishBone& fb : b3_.fishBones) {
+        enemyFrame(3034, "Swim", 0x7c + static_cast<int>((tick_ / 8) & 1), fb.x(), fb.y(), fb.charging() && player_.x() > fb.x());
+    }
+    for (const RexEnemy& rx : b3_.rexes) {
+        if (rx.defeated()) continue;
+        enemyFrame(3083, "Walk", rx.squashedOnce() ? 0x10 : (0x0d + static_cast<int>((tick_ / 8) & 1)), rx.x(), rx.y(), false);
+    }
+    for (const ChargingChuck& cc : b3_.chucks) {
+        if (cc.defeated()) continue;
+        enemyFrame(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x());
+    }
+    for (const BoulderEnemy& bl : b3_.boulders) {
+        enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));
+    }
+    for (const PokeyEnemy& pk : b3_.pokeys) {
+        if (pk.defeated()) continue;
+        for (int s = 0; s < pk.segments(); ++s) {
+            enemyFrame(3080, "Walk", 21 + ((static_cast<int>(tick_ / 8) + s) & 1), pk.x(), pk.y() - s * 16.0f, false);
+        }
+    }
+    for (const VariantEnemy& v : b3_.variants) {
+        if (v.type == 3060 || v.type == 3074)
+            enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
+        else if (v.type == 3051 || v.type == 3084)
+            enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.y, false);
+        else if (v.type == 3077 || v.type == 3078 || v.type == 3079)
+            enemyFrame(3023, "Idle", 41 + static_cast<int>((tick_ / 12) & 1), v.x, v.y, false);
+        else
+            enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
+    }
+
+    // Vehicles (8001, 8005, 8006, 8007, 8004, 8003) & Helmets (9001, 9002).
+    const SpriteSheet* vehSheet = objectSheet("Vehicle");
+    SDL_Texture* vehTex = vehSheet ? themedTexture("Vehicle", vehSheet) : nullptr;
+    for (const YoshiVehicle& yv : b3_.yoshis) {
+        const SpriteSheet* s = vehSheet;
+        SDL_Texture* t = vehTex;
+        if (yv.gone()) continue;
+        if (sheetWithFrame("Vehicle", 0, s, t)) drawFrame(s, t, static_cast<int>((tick_ / 12) & 1), yv.x(), yv.y(), cx, cy, yv.facing() < 0);
+        if (yv.tongueOut() && yv.tongueLength() > 0) {  // tongue: a pink bar to the tip (placed by eye)
+            const int x0 = static_cast<int>(yv.x() + yv.facing() * YoshiVehicle::kHalfWidth) - cx;
+            const int x1 = static_cast<int>(yv.tongueTipX()) - cx;
+            const int ty = static_cast<int>(yv.tongueTipY()) - cy;
+            SDL_SetRenderDrawColor(renderer_, 230, 90, 120, 255);
+            SDL_Rect bar{std::min(x0, x1), ty - 1, std::abs(x1 - x0), 3};
+            SDL_RenderFillRect(renderer_, &bar);
+            SDL_Rect tip{x1 - 2, ty - 2, 5, 5};
+            SDL_RenderFillRect(renderer_, &tip);
+        }
+    }
+    for (const GoombaShoe& gs : b3_.shoes) {
+        const SpriteSheet* s = vehSheet;
+        SDL_Texture* t = vehTex;
+        if (sheetWithFrame("Vehicle", 0x20, s, t)) drawFrame(s, t, 0x20, gs.x(), gs.y(), cx, cy);
+    }
+    for (const ClownCar& cc : b3_.clownCars) {
+        const SpriteSheet* s = vehSheet;
+        SDL_Texture* t = vehTex;
+        const int fi = 0x19 + static_cast<int>((tick_ / 6) % 4);
+        if (sheetWithFrame("Vehicle", fi, s, t)) drawFrame(s, t, fi, cc.x(), cc.y(), cx, cy);
+    }
+    const SpriteSheet* helmSheet = objectSheet("Helmet");
+    SDL_Texture* helmTex = helmSheet ? themedTexture("Helmet", helmSheet) : nullptr;
+    for (const ShellHelmet& hm : b3_.helmets) {
+        if (hm.worn()) continue;
+        const int fi = (hm.kind() == ShellHelmet::Kind::Spiny) ? 4 : 0;
+        const SpriteSheet* s = helmSheet;
+        SDL_Texture* t = helmTex;
+        if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, hm.x(), hm.y(), cx, cy);
+    }
+
+    // NPCs (6032, 6052) & Message Blocks (1022).
+    for (const NonPlayerCharacter& npc : b3_.npcs) {
+        const SpriteSheet* s = nullptr;
+        SDL_Texture* t = nullptr;
+        const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
+        if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, player_.x() < npc.x());
+        else if (sheetWithFrame("MapObject", 3, s, t)) drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy);
+        if (npc.isTalking() && !npc.message().empty()) {
+            if (!speechFontTried_) {
+                speechFontTried_ = true;
+                try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+            }
+            if (speechFont_.loaded()) {
+                const std::string vis = npc.message().substr(0, std::min<size_t>(npc.message().size(), static_cast<size_t>(npc.revealedChars())));
+                const int tw = std::max(16, speechFont_.textWidth(vis)), th = std::max(10, speechFont_.textHeight(vis));
+                SDL_Rect box{static_cast<int>(npc.x()) - cx - tw / 2 - 5, static_cast<int>(npc.y()) - cy - 36 - th, tw + 10, th + 8};
+                SDL_SetRenderDrawColor(renderer_, 250, 250, 255, 240);
+                SDL_RenderFillRect(renderer_, &box);
+                SDL_SetRenderDrawColor(renderer_, 46, 46, 75, 255);
+                SDL_RenderDrawRect(renderer_, &box);
+                speechFont_.draw(renderer_, *textures_, vis, box.x + 5, box.y + 4, 0xFF2E2E4B);
+            }
+        }
+    }
+    for (const MessageBlock& mb : b3_.messageBlocks) {
+        if (!mb.activePopup() || mb.message().empty()) continue;
+        if (!speechFontTried_) {
+            speechFontTried_ = true;
+            try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+        }
+        if (speechFont_.loaded()) {
+            const int tw = std::max(32, speechFont_.textWidth(mb.message())), th = std::max(12, speechFont_.textHeight(mb.message()));
+            const int bx = screenLayout().worldW / 2 - tw / 2 - 8;
+            const int by = 44;
+            SDL_Rect box{bx, by, tw + 16, th + 12};
+            SDL_SetRenderDrawColor(renderer_, 20, 24, 38, 240);
+            SDL_RenderFillRect(renderer_, &box);
+            SDL_SetRenderDrawColor(renderer_, 240, 240, 255, 255);
+            SDL_RenderDrawRect(renderer_, &box);
+            speechFont_.draw(renderer_, *textures_, mb.message(), bx + 8, by + 6, 0xFFFFFFFF);
+        }
+    }
+
+    // Stage Gizmos (6044, 6063, 6059, 6065, 6062).
+    for (const StageGizmo& gz : b3_.gizmos) {
+        if (!gz.active) continue;
+        if (playing_ && (gz.type == 6053 || gz.type == 6061)) continue;  // invisible camera/tuner markers in play
+        const SpriteSheet* s = mo;
+        SDL_Texture* t = moTex;
+        const int fi = gz.type == 6062 ? (b3_.onOff.isOn ? 0x4a : 0x4b) : 0x4b;
+        if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, gz.x, gz.y, cx, cy);
+    }
+
+    // Weather Rain (6039).
+    if (b3_.weather.rainActive) {
+        SDL_SetRenderDrawColor(renderer_, 170, 205, 255, 160);
+        const int w = screenLayout().worldW, h = screenLayout().worldH;
+        for (int i = 0; i < 48; ++i) {
+            const int rx = ((i * 53 + static_cast<int>(tick_ * 4)) % (w + 32)) - 16;
+            const int ry = ((i * 37 + static_cast<int>(tick_ * 9)) % (h + 32)) - 16;
+            SDL_RenderDrawLine(renderer_, rx, ry, rx - 3, ry + 10);
+        }
     }
 }
 

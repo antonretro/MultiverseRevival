@@ -21,14 +21,27 @@ public:
     float y() const { return y_; }
     int direction() const { return dir_; }
     bool touched() const { return touched_; }
-    void touch() { touched_ = true; }
+    void touch() {
+        if (!touched_) {
+            touched_ = true;
+            flipTicks_ = 5;
+        }
+    }
+    void activate() {
+        touched_ = true;
+        flipTicks_ = 0;
+    }
+    void tick() {
+        if (flipTicks_ > 0) --flipTicks_;
+    }
     float boxTop(bool classic) const { return y_ - (classic ? 256.0f : 32.0f); }
     bool touches(float l, float t, float r, float b, bool classic) const {
         return l <= x_ + 16 && x_ - 16 <= r && t <= y_ && boxTop(classic) <= b;
     }
     int frame(uint64_t tick) const {
         const int t = static_cast<int>(tick);
-        switch (dir_) {
+        const int state = touched_ ? (flipTicks_ > 0 ? 1 : 2) : dir_;
+        switch (state) {
             case 1: return 39 + t % 3;
             case 2: return 42 + (t & 15) / 4;
             case 0: return 36 + (t % 12) / 4;
@@ -40,6 +53,7 @@ private:
     float x_, y_;
     int dir_;
     bool touched_ = false;
+    int flipTicks_ = 0;
 };
 
 // 6021 Start Point Sign and 6022 Sign: arrow signs, decoration only.

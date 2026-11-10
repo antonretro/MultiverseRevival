@@ -1,0 +1,95 @@
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include <string>
+
+namespace mvr {
+
+// 6032 NPC / 6052 NPC (PixelArt): interactive friendly character with dialogue box.
+// Original: NonPlayerCharacter (v7.8 class name; EventObjectFactory case 0x1790 / 0x17a4).
+// ctor @ 0x006a8000, vf2 (properties) @ 0x0045be00, dialogue @ 0x005ff680 (GameStateNpcTalk).
+// Status: confirmed unless marked.
+//   NpcType     costume / character model index                                      (confirmed)
+//   Trigger     0: touch to talk, 1: press Up to talk                                (confirmed)
+//   Message     text string displayed in speech bubble / dialog box                  (confirmed)
+//   Dialogue    typewriter text character reveal with "Text" sound                   (confirmed)
+class NonPlayerCharacter {
+public:
+    enum class Trigger { Touch = 0, UpButton = 1 };
+
+    NonPlayerCharacter(float x, float y, int npcType = 0, Trigger trigger = Trigger::Touch,
+                       std::string message = "", int itemAfter = 0, bool pixelArt = false)
+        : x_(x), y_(y), npcType_(npcType), trigger_(trigger),
+          message_(std::move(message)), itemAfter_(itemAfter), pixelArt_(pixelArt) {}
+
+    float x() const { return x_; }
+    float y() const { return y_; }
+    int npcType() const { return npcType_; }
+    Trigger trigger() const { return trigger_; }
+    const std::string& message() const { return message_; }
+    int itemAfterEvent() const { return itemAfter_; }
+    bool isPixelArt() const { return pixelArt_; }
+
+    bool isTalking() const { return talking_; }
+    int revealedChars() const { return revealedChars_; }
+    bool isTextComplete() const { return revealedChars_ >= static_cast<int>(message_.size()); }
+
+    // Initiates talk dialogue
+    void startTalk() {
+        talking_ = true;
+        revealedChars_ = 0;
+        charTimer_ = 0;
+    }
+
+    // Advances typewriter text. Returns true when a new character was revealed (triggers "Text" sound).
+    bool tickTalk() {
+        if (!talking_) return false;
+        if (revealedChars_ >= static_cast<int>(message_.size())) return false;
+
+        if (++charTimer_ >= 2) {  // reveal character every 2 ticks
+            charTimer_ = 0;
+            revealedChars_++;
+            return true;
+        }
+        return false;
+    }
+
+    // Dismisses dialogue
+    void finishTalk() {
+        talking_ = false;
+        talkedOnce_ = true;
+    }
+
+    // Checks proximity and trigger condition against Mario
+    bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp) {
+        if (talking_) return false;
+        const float nx1 = x_ - 12.0f, nx2 = x_ + 12.0f;
+        const float ny1 = y_ - 24.0f, ny2 = y_;
+        const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
+        const float my1 = my - mh, my2 = my;
+
+        if (mx2 > nx1 && mx1 < nx2 && my2 > ny1 && my1 < ny2) {
+            if (trigger_ == Trigger::Touch || (trigger_ == Trigger::UpButton && pressUp)) {
+                startTalk();
+                return true;
+            }
+        }
+        return false;
+    }
+
+private:
+    float x_ = 0;
+    float y_ = 0;
+    int npcType_ = 0;
+    Trigger trigger_ = Trigger::Touch;
+    std::string message_;
+    int itemAfter_ = 0;
+    bool pixelArt_ = false;
+
+    bool talking_ = false;
+    bool talkedOnce_ = false;
+    int revealedChars_ = 0;
+    int charTimer_ = 0;
+};
+
+}  // namespace mvr

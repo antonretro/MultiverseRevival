@@ -1,0 +1,152 @@
+#pragma once
+#include <algorithm>
+#include <cstdint>
+
+namespace mvr {
+
+// 3022 Bob-omb: walking explosive sentry that ignites and detonates.
+// Original: Bobomb (v7.8 class name; Enemy case 3022 / 0xbce).
+// ctor @ 0x006a8e00, properties @ 0x006a8f10, stomp/ignite @ 0x006a91c0 (vf53), explosion @ 0x006a96a0.
+// Status: confirmed unless marked.
+//   Ignition   stomp or fire ignites fuse; fuse burns for ~180 ticks (3 sec)          (confirmed)
+//   Flashing   flashes between normal and red/white while ignited                    (confirmed)
+//   Carrying   can be picked up and thrown while fuse is burning                     (confirmed)
+//   Explosion  plays "Cannon" sound, destroys blocks & enemies within radius         (confirmed)
+class Bobomb {
+public:
+    enum class State { Walk, Ignited, Exploding, Dead };
+
+    Bobomb(float x, float y, bool ignited = false, bool facingLeft = true)
+        : x_(x), y_(y), state_(ignited ? State::Ignited : State::Walk),
+          faceLeft_(facingLeft), vx_(facingLeft ? -0.5f : 0.5f) {}
+
+    float x() const { return x_; }
+    float y() const { return y_; }
+    float vx() const { return vx_; }
+    State state() const { return state_; }
+    bool isIgnited() const { return state_ == State::Ignited; }
+    bool isExploding() const { return state_ == State::Exploding; }
+    bool isDead() const { return state_ == State::Dead; }
+    bool isCarried() const { return carried_; }
+    int fuse() const { return fuse_; }
+
+    void setCarried(bool c) { carried_ = c; if (c) { vx_ = 0; vy_ = 0; } }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }
+
+    void ignite() {
+        if (state_ == State::Walk) {
+            state_ = State::Ignited;
+            fuse_ = 180;
+            vx_ = 0;
+        }
+    }
+
+    void throwBomb(float vx, float vy) {
+        carried_ = false;
+        vx_ = vx;
+        vy_ = vy;
+    }
+
+    template <typename CollisionFn>
+    bool tick(const CollisionFn& collide, float gravity, float stageFloor = 1000.0f) {
+        if (state_ == State::Dead) return false;
+        tickCount_++;
+
+        if (state_ == State::Exploding) {
+            if (++explosionTimer_ >= 20) {
+                state_ = State::Dead;
+            }
+            return false;
+        }
+
+        if (state_ == State::Ignited) {
+            if (--fuse_ <= 0) {
+                state_ = State::Exploding;
+                explosionTimer_ = 0;
+                return true;  // Trigger explosion
+            }
+        }
+
+        if (carried_) return false;
+
+        // Walk / flight physics
+        x_ += vx_;
+        if (state_ == State::Walk) {
+            const int checkTileX = static_cast<int>((faceLeft_ ? (x_ - 8.0f) : (x_ + 8.0f)) / 16.0f);
+            const int checkTileY = static_cast<int>((y_ - 8.0f) / 16.0f);
+            if (collide(checkTileX, checkTileY)) {
+                faceLeft_ = !faceLeft_;
+                vx_ = faceLeft_ ? -0.5f : 0.5f;
+            }
+        }
+
+        // Gravity
+        if (y_ < stageFloor) {
+            vy_ += gravity;
+            y_ += vy_;
+            if (y_ >= stageFloor) {
+                y_ = stageFloor;
+                vy_ = 0.0f;
+                vx_ *= 0.8f;
+            }
+        }
+        return false;
+    }
+
+    // Mario interaction: stomp ignites it and bounces Mario; walking into lit bomb picks it up / kicks it
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        if (state_ == State::Dead || state_ == State::Exploding || carried_) return false;
+        stompBounce = false;
+        hurtMario = false;
+
+        const float bx1 = x_ - 8.0f, bx2 = x_ + 8.0f;
+        const float by1 = y_ - 16.0f, by2 = y_;
+        const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
+        const float my1 = my - mh, my2 = my;
+
+        if (mx2 > bx1 && mx1 < bx2 && my2 > by1 && my1 < by2) {
+            if (state_ == State::Walk) {
+                if (isFalling && my <= by1 + 6.0f) {
+                    stompBounce = true;
+                    ignite();
+                    return true;
+                }
+                hurtMario = true;
+                return true;
+            } else if (state_ == State::Ignited) {
+                // Mario kicks / interacts with ignited bomb
+                vx_ = (mx < x_) ? 3.0f : -3.0f;
+                vy_ = -2.0f;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    int frameIndex() const {
+        if (state_ == State::Exploding) return 195;  // explosion cloud
+        if (state_ == State::Ignited) {
+            // Flash red/white when fuse is low
+            const int flashRate = fuse_ < 60 ? 4 : 8;
+            const int flash = (tickCount_ / flashRate) & 1;
+            return 190 + flash;
+        }
+        // Walking frames 188, 189
+        const int step = (tickCount_ >> 3) & 1;
+        return 188 + step;
+    }
+
+private:
+    float x_ = 0;
+    float y_ = 0;
+    float vx_ = -0.5f;
+    float vy_ = 0;
+    State state_ = State::Walk;
+    bool faceLeft_ = true;
+    bool carried_ = false;
+    int fuse_ = 180;
+    int explosionTimer_ = 0;
+    uint64_t tickCount_ = 0;
+};
+
+}  // namespace mvr

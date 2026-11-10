@@ -575,8 +575,8 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     }
     drawBatch1(cx, cy);
     drawBatch2(cx, cy);
+    drawBatch3(cx, cy);
     drawFinal(cx, cy);
-    drawPlatforms(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
     drawWarpZoneText(cx, cy, false);
     drawWarpZoneMarkers(cx, cy);

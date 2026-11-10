@@ -150,9 +150,11 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     const powerup::Form form = form_;
     keepPower_ = true;
     if (target != stage_) switchStage(target);
+    spawnAtPipeExit(exitIndex, big, form);
+    return true;
     if (auto e = pipeExits_.find(exitIndex); e != pipeExits_.end()) {
-        spawnX_ = static_cast<float>(e->second.first * T + T);
-        spawnY_ = static_cast<float>((e->second.second + 1) * T);
+        spawnX_ = static_cast<float>(e->second.x * T + T);
+        spawnY_ = static_cast<float>((e->second.y + 1) * T);
     }
     keepPower_ = true;
     player_.setBig(big);

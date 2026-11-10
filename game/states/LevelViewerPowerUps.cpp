@@ -47,6 +47,20 @@ void LevelViewer::setForm(powerup::Form f) {
     player_.setExtraJumps(f == powerup::Form::Cloud || f == powerup::Form::Bubble ? 1 : 0);
     player_.setPropeller(f == powerup::Form::Propeller);
     player_.setGiant(giant);
+    // A standing frame gives a stable size across animation changes. Measure the
+    // difference against the same style's normal big form and retain its body padding.
+    const float normalHeight = static_cast<float>(themeSettings_.raw().value("ControllableObjectBigHeight", 28));
+    auto standingHeight = [](const SpriteSheet& sheet) -> float {
+        const auto* idle = sheet.animation("Idle");
+        const int index = idle && !idle->frames.empty() ? idle->frames.front() : 0;
+        if (index < 0 || index >= static_cast<int>(sheet.frames.size())) return 0;
+        const auto& frame = sheet.frames[static_cast<size_t>(index)];
+        return frame.oy > 0 && frame.oy <= frame.h ? frame.oy : 0;
+    };
+    const float reference = standingHeight(marioBig_);
+    const SpriteSheet* suit = formSheet();
+    const float size = suit && !giant ? standingHeight(*suit) : 0;
+    player_.setBigHeight(size > 0 && reference > 0 ? std::clamp(normalHeight + size - reference, 16.0f, 48.0f) : normalHeight);
     giantTicks_ = giant ? 900 : 0;  // Mega Mushroom: 15 s (ours)
     if (!giant) tailTicks_ = dashTicks_ = 0;
 }

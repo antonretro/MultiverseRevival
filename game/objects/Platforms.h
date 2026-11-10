@@ -121,4 +121,79 @@ inline std::vector<PlatformCell> solidCells(int x, int y, int width, int height,
     return v;
 }
 
+// 1019 MapObjectMushroomIsland (v5.22 ctor @ 0x005f5590, ctor 78 006a3b10, vftable 0x007e957c,
+// size vf6 @ 0x005f5750, place vf4 @ 0x005f5970, draw vf9 @ 0x005f5ca0, piece FUN_005f5880 / FUN_005f5910).
+// Status: confirmed
+//   Width: default 3, min 2; SubType: 0..2
+//   Cap: row 0 left 0x23, mid 0x24, right 0x25 (+ 16 * SubType), one-way semi-solid
+//   Stem: rows below down to ground / stage bottom; odd width = 1 col at X + Width/2 (top 0x36, lower 0x46);
+//         even width = 2 cols at X + Width/2 - 1 and X + Width/2 (top 0x16/0x17, lower 0x26/0x27), decoration
+inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, int subType, int stageHeightTiles,
+                                                     const std::function<int(int, int)>& tileAt) {
+    if (width < 2) width = 2;
+    subType = std::clamp(subType, 0, 2);
+    std::vector<PlatformCell> v;
+    // Cap row:
+    const int capBase = subType * 16;
+    for (int col = 0; col < width; ++col) {
+        const int piece = (col == 0) ? 0x23 : (col == width - 1) ? 0x25 : 0x24;
+        v.push_back({x + col, y, capBase + piece, PlatformCell::Coll::Semi});
+    }
+    // Stalk / stem rows:
+    const bool odd = (width & 1) == 1;
+    for (int row = y + 1; row < stageHeightTiles; ++row) {
+        if (odd) {
+            const int sx = x + width / 2;
+            const int t = tileAt(sx, row);
+            if (tileCollision(static_cast<uint16_t>(t)) != TileCollision::None || t == 0x31) break;
+            const int tile = (row == y + 1) ? 0x36 : 0x46;
+            v.push_back({sx, row, tile, PlatformCell::Coll::None});
+        } else {
+            const int sx1 = x + width / 2 - 1;
+            const int sx2 = x + width / 2;
+            const int t1 = tileAt(sx1, row);
+            const int t2 = tileAt(sx2, row);
+            const bool b1 = tileCollision(static_cast<uint16_t>(t1)) != TileCollision::None || t1 == 0x31;
+            const bool b2 = tileCollision(static_cast<uint16_t>(t2)) != TileCollision::None || t2 == 0x31;
+            if (b1 && b2) break;
+            const int tile1 = (row == y + 1) ? 0x16 : 0x26;
+            const int tile2 = (row == y + 1) ? 0x17 : 0x27;
+            v.push_back({sx1, row, tile1, PlatformCell::Coll::None});
+            v.push_back({sx2, row, tile2, PlatformCell::Coll::None});
+        }
+    }
+    return v;
+}
+
+// 1013 MapObjectIsland (v5.22 ctor @ 0x005f3770, ctor 78 006a1af0, vftable 0x007e9174,
+// size vf6 @ 0x005f3900, place vf4 @ 0x005f3a40, draw vf9 @ 0x005f3c20).
+// Status: confirmed
+//   Width: default 3, min 2
+//   Cap: row 0 left 0x37, mid 0x38, right 0x39, one-way semi-solid
+//   Body: rows below down to ground; left 0x47, mid 0x48, right 0x49, decoration
+inline std::vector<PlatformCell> islandCells(int x, int y, int width, int stageHeightTiles,
+                                             const std::function<int(int, int)>& tileAt) {
+    if (width < 2) width = 2;
+    std::vector<PlatformCell> v;
+    // Cap row:
+    for (int col = 0; col < width; ++col) {
+        const int tile = (col == 0) ? 0x37 : (col == width - 1) ? 0x39 : 0x38;
+        v.push_back({x + col, y, tile, PlatformCell::Coll::Semi});
+    }
+    // Body rows:
+    for (int row = y + 1; row < y + 0x100; ++row) {
+        int blocked = 0;
+        for (int col = 0; col < width; ++col) {
+            const int t = tileAt(x + col, row);
+            if (tileCollision(static_cast<uint16_t>(t)) != TileCollision::None || t == 0x31) ++blocked;
+        }
+        if (blocked == width || row >= stageHeightTiles) break;
+        for (int col = 0; col < width; ++col) {
+            const int tile = (col == 0) ? 0x47 : (col == width - 1) ? 0x49 : 0x48;
+            v.push_back({x + col, row, tile, PlatformCell::Coll::None});
+        }
+    }
+    return v;
+}
+
 }  // namespace mvr

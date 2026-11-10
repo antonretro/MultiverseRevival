@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "game/objects/OneWayWall.h"
 
 namespace mvr {
 
@@ -161,12 +162,15 @@ inline void linkPulleys(std::vector<Lift>& v) {
     }
 }
 
+
+
 // What the viewer keeps for the moving platforms: the lifts, which one Mario stands on, and where his feet were.
 struct PlatformState {
     std::vector<Lift> lifts;
+    std::vector<OneWayWall> oneWayWalls;
     int standing = -1;
     float prevFeet = 0;
-    void reset() { lifts.clear(); standing = -1; prevFeet = 0; }
+    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; }
 };
 
 }  // namespace mvr

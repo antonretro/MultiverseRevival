@@ -1,19 +1,25 @@
 #pragma once
 #include <vector>
+#include "game/objects/Blooper.h"
+#include "game/objects/Boomerang.h"
+#include "game/objects/BoomerangBrothers.h"
 #include "game/objects/CheckPointFlag.h"
+#include "game/objects/CheepCheep.h"
 #include "game/objects/DryBone.h"
 #include "game/objects/FireBar.h"
+#include "game/objects/Fireball.h"
+#include "game/objects/FireBrothers.h"
 #include "game/objects/HammerBro.h"
+#include "game/objects/Lakitu.h"
 #include "game/objects/Podoboo.h"
+#include "game/objects/SledgeBrothers.h"
 #include "game/objects/Thwomp.h"
 #include "game/objects/VineLadder.h"
 
 namespace mvr {
 
-// The objects of "batch 1" (the most-used ones the first rebuild lacked): Fire Bar 3006, Podoboo 3007, Thwomp 3024,
-// Dry Bone 3025, Hammer Bro 3015, Checkpoint 6018, Vine 6019, Start Point Sign 6021, Sign 6022. Their rules live in
-// game/objects/*; game/states/LevelViewerBatch1.cpp places, runs and draws them. (The 10 / 30 / 50 Coin items are
-// Item::Kind::BigCoin.)
+// The objects of "batch 1" and expanded enemies/vehicles.
+// Their rules live in game/objects/*; game/states/LevelViewerBatch1.cpp places, runs and draws them.
 struct Batch1State {
     std::vector<FireBar> fireBars;
     std::vector<Podoboo> podoboos;
@@ -21,6 +27,15 @@ struct Batch1State {
     std::vector<DryBone> dryBones;
     std::vector<HammerBro> hammerBros;
     std::vector<ThrownHammer> hammers;
+    std::vector<FireBrothers> fireBros;
+    std::vector<Fireball> fireBalls;
+    std::vector<BoomerangBrothers> boomerangBros;
+    std::vector<Boomerang> boomerangs;
+    std::vector<SledgeBrothers> sledgeBros;
+    std::vector<Blooper> bloopers;
+    std::vector<CheepCheep> cheepCheeps;
+    std::vector<Lakitu> lakitus;
+    std::vector<LakituCloud> clouds;
     std::vector<CheckPointFlag> flags;
     std::vector<VineLadder> vines;
     std::vector<SignArrow> signs;       // 6022

@@ -13,11 +13,11 @@ namespace mvr {
 static constexpr int T = Level::kTileSize;
 
 bool LevelViewer::isPlatformObject(const std::string& group, int type) {
-    if (group == "MapObject") return type == 1021 || type == 1016 || type == 1027;
-    return group == "EventObject" && (type == 6003 || type == 6010);
+    if (group == "MapObject") return type == 1021 || type == 1016 || type == 1027 || type == 1019 || type == 1013;
+    return group == "EventObject" && (type == 6003 || type == 6010 || type == 6025);
 }
 
-// Writes the tiles of one 1021 / 1016 / 1027 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
+// Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
 void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
     auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
@@ -29,6 +29,8 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", 0), o.value("IsBodyPartOnly", false), level_.heightTiles, tileAt);
     else if (type == 1016) cells = riverBridgeCells(x, y, num("Width", -1), tileAt);
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
+    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), level_.heightTiles, tileAt);
+    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), level_.heightTiles, tileAt);
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
         // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
@@ -51,6 +53,10 @@ void LevelViewer::spawnPlatforms() {
     for (const auto& o : *it) {
         if (!o.is_object()) continue;
         const int type = o.value("Type", 0);
+        if (type == 6025) {
+            plat_.oneWayWalls.emplace_back(static_cast<float>(num(o, "X", 0)), static_cast<float>(num(o, "Y", 0)), static_cast<int>(num(o, "Direction", 0)));
+            continue;
+        }
         if (type != 6003 && type != 6010) continue;
         Lift::Params p;
         p.length = static_cast<int>(num(o, "Length", 3));
@@ -70,67 +76,110 @@ void LevelViewer::spawnPlatforms() {
 // After Mario's tick: lifts move, carry him, and catch him from above (one-way decks).
 void LevelViewer::updatePlatforms() {
     std::vector<Lift>& v = plat_.lifts;
-    if (v.empty()) return;
-    for (size_t i = 0; i < v.size(); ++i) v[i].riders = plat_.standing == static_cast<int>(i) ? 1 : 0;
-    for (Lift& l : v) l.step(v);
-    const float hw = Player::kHalfWidth, px = player_.x(), feet = player_.y();
-    if (plat_.standing >= 0) {
-        const Lift& l = v[static_cast<size_t>(plat_.standing)];
-        const bool over = px + hw > l.left() && px - hw < l.right();
-        if (l.fallen() || player_.vy() < 0 || !over || player_.swimming()) {
-            plat_.standing = -1;
-        } else {
-            player_.shift(l.dx(), 0);
-            player_.standOn(l.top());
-        }
-    }
-    if (plat_.standing < 0 && player_.vy() >= 0 && !player_.onGround() && !player_.swimming()) {
-        for (size_t i = 0; i < v.size(); ++i) {
-            const Lift& l = v[i];
-            if (l.fallen() || !(px + hw > l.left() && px - hw < l.right())) continue;
-            if (plat_.prevFeet <= l.prevTop() + 1.0f && feet >= l.top()) {
-                plat_.standing = static_cast<int>(i);
+    if (!v.empty()) {
+        for (size_t i = 0; i < v.size(); ++i) v[i].riders = plat_.standing == static_cast<int>(i) ? 1 : 0;
+        for (Lift& l : v) l.step(v);
+        const float hw = Player::kHalfWidth, px = player_.x(), feet = player_.y();
+        if (plat_.standing >= 0) {
+            const Lift& l = v[static_cast<size_t>(plat_.standing)];
+            const bool over = px + hw > l.left() && px - hw < l.right();
+            if (l.fallen() || player_.vy() < 0 || !over || player_.swimming()) {
+                plat_.standing = -1;
+            } else {
+                player_.shift(l.dx(), 0);
                 player_.standOn(l.top());
-                break;
+            }
+        }
+        if (plat_.standing < 0 && player_.vy() >= 0 && !player_.onGround() && !player_.swimming()) {
+            for (size_t i = 0; i < v.size(); ++i) {
+                const Lift& l = v[i];
+                if (l.fallen() || !(px + hw > l.left() && px - hw < l.right())) continue;
+                if (plat_.prevFeet <= l.prevTop() + 1.0f && feet >= l.top()) {
+                    plat_.standing = static_cast<int>(i);
+                    player_.standOn(l.top());
+                    break;
+                }
+            }
+        }
+        plat_.prevFeet = player_.y();
+    }
+
+    // 6025 One-Way Wall: blocks opposite direction, allows pass-through
+    if (dyingTicks_ == 0) {
+        float px = player_.x(), py = player_.y(), vx = player_.vx(), vy = player_.vy();
+        for (const OneWayWall& w : plat_.oneWayWalls) {
+            if (w.resolveMario(px, py, vx, vy, Player::kHalfWidth, player_.height(), prevPX_, prevPY_)) {
+                player_.spawn(px, py);
+                player_.push(vx, vy);
+                if (vy == 0 && w.direction() == 3) player_.standOn(w.y() - 32.0f);
             }
         }
     }
-    plat_.prevFeet = player_.y();
 }
 
 // The deck: Length x 8 px pieces cut from the style's one-way platform tiles (0x37 left cap, 0x38 middle, 0x39 right cap),
 // 9 px tall (the original's deck pieces are 8 px wide, FUN_00593330; the art is placed by eye: guess). A pulley pair also
 // draws its rope and pulley.
 void LevelViewer::drawPlatforms(int cx, int cy) {
-    if (plat_.lifts.empty()) return;
-    SDL_Texture* tiles = textures_->get(theme_.tileImage);
-    if (!tiles) return;
-    auto piece = [&](int tile, bool rightHalf, int dx, int dy, int h) {
-        SDL_Rect src{(tile % 16) * T + (rightHalf ? 8 : 0), (tile / 16) * T, 8, h};
-        SDL_Rect dst{dx - cx, dy - cy, 8, h};
-        if (dst.x + 8 < 0 || dst.x > screenLayout().worldW || dst.y + h < 0 || dst.y > screenLayout().worldH) return;
-        drawTexture(renderer_, tiles, &src, &dst);
-    };
-    for (const Lift& l : plat_.lifts) {
-        if (l.type() == 7 || l.type() == 8) {  // rope over the pulley
-            SDL_SetRenderDrawColor(renderer_, 224, 224, 224, 255);
-            const int mx = static_cast<int>(std::lround(l.x())), py = static_cast<int>(std::lround(l.pulleyY()));
-            SDL_RenderDrawLine(renderer_, mx - cx, py - cy, mx - cx, static_cast<int>(std::lround(l.top())) - cy);
-            if (l.partner() >= 0 && l.type() == 7) {
-                const Lift& o = plat_.lifts[static_cast<size_t>(l.partner())];
-                SDL_RenderDrawLine(renderer_, mx - cx, py - cy, static_cast<int>(std::lround(o.x())) - cx, py - cy);
+    if (!plat_.lifts.empty()) {
+        {
+            SDL_Texture* tiles = textures_->get(theme_.tileImage);
+            auto piece = [&](int tile, bool rightHalf, int dx, int dy, int h) {
+                SDL_Rect src{(tile % 16) * T + (rightHalf ? 8 : 0), (tile / 16) * T, 8, h};
+                SDL_Rect dst{dx - cx, dy - cy, 8, h};
+                if (dst.x + 8 < 0 || dst.x > screenLayout().worldW || dst.y + h < 0 || dst.y > screenLayout().worldH) return;
+                if (tiles && textures_->tileHasArt(theme_.tileImage, tile)) {
+                    drawTexture(renderer_, tiles, &src, &dst);
+                } else if (tiles && textures_->tileHasArt(theme_.tileImage, 0x38)) {
+                    src.x = (0x38 % 16) * T;
+                    src.y = (0x38 / 16) * T;
+                    drawTexture(renderer_, tiles, &src, &dst);
+                } else {
+                    // A visible deck still marks the real collision surface when the style has no lift cells.
+                    SDL_SetRenderDrawColor(renderer_, 110, 78, 46, 255);
+                    SDL_RenderFillRect(renderer_, &dst);
+                    SDL_SetRenderDrawColor(renderer_, 229, 187, 113, 255);
+                    SDL_RenderDrawLine(renderer_, dst.x, dst.y, dst.x + dst.w - 1, dst.y);
+                }
+            };
+            for (const Lift& l : plat_.lifts) {
+                if (l.type() == 7 || l.type() == 8) {  // rope over the pulley
+                    SDL_SetRenderDrawColor(renderer_, 224, 224, 224, 255);
+                    const int mx = static_cast<int>(std::lround(l.x())), py = static_cast<int>(std::lround(l.pulleyY()));
+                    SDL_RenderDrawLine(renderer_, mx - cx, py - cy, mx - cx, static_cast<int>(std::lround(l.top())) - cy);
+                    if (l.partner() >= 0 && l.type() == 7) {
+                        const Lift& o = plat_.lifts[static_cast<size_t>(l.partner())];
+                        SDL_RenderDrawLine(renderer_, mx - cx, py - cy, static_cast<int>(std::lround(o.x())) - cx, py - cy);
+                    }
+                    SDL_Rect wheel{mx - 2 - cx, py - 2 - cy, 5, 5};
+                    SDL_SetRenderDrawColor(renderer_, 120, 120, 130, 255);
+                    SDL_RenderFillRect(renderer_, &wheel);
+                }
+                const int n = static_cast<int>(l.width() / 8);
+                const int left = static_cast<int>(std::lround(l.left())), top = static_cast<int>(std::lround(l.top()));
+                const int h = static_cast<int>(l.height());
+                for (int i = 0; i < n; ++i) {
+                    if (n == 1 || (i > 0 && i < n - 1)) piece(0x38, false, left + i * 8, top, h);
+                    else if (i == 0) piece(0x37, false, left, top, h);
+                    else piece(0x39, true, left + i * 8, top, h);
+                }
             }
-            SDL_Rect wheel{mx - 2 - cx, py - 2 - cy, 5, 5};
-            SDL_SetRenderDrawColor(renderer_, 120, 120, 130, 255);
-            SDL_RenderFillRect(renderer_, &wheel);
         }
-        const int n = static_cast<int>(l.width() / 8);
-        const int left = static_cast<int>(std::lround(l.left())), top = static_cast<int>(std::lround(l.top()));
-        const int h = static_cast<int>(l.height());
-        for (int i = 0; i < n; ++i) {
-            if (n == 1 || (i > 0 && i < n - 1)) piece(0x38, false, left + i * 8, top, h);
-            else if (i == 0) piece(0x37, false, left, top, h);
-            else piece(0x39, true, left + i * 8, top, h);
+    }
+
+    // 6025 One-Way Wall
+    if (!plat_.oneWayWalls.empty()) {
+        const SpriteSheet* mo = objectSheet("Design");
+        SDL_Texture* moTex = mo ? sheetTexture("Design", mo) : nullptr;
+        for (const OneWayWall& w : plat_.oneWayWalls) {
+            if (!mo || !moTex) continue;
+            const int fi = w.frame(tick_);
+            if (fi >= 0 && fi < static_cast<int>(mo->frames.size())) {
+                const SpriteFrame& f = mo->frames[static_cast<size_t>(fi)];
+                SDL_Rect src{f.x, f.y, f.w, f.h};
+                WorldDst dst = worldDst(w.x() - 16.0f, w.y() - 32.0f, 32, 32, cx, cy);
+                drawTextureEx(renderer_, moTex, &src, dst, w.angle(), SDL_FLIP_NONE);
+            }
         }
     }
 }

@@ -1,19 +1,137 @@
 #pragma once
 #include <vector>
+#include "game/objects/Bobomb.h"
+#include "game/objects/Bosses.h"
+#include "game/objects/Cannon.h"
+#include "game/objects/ConveyorBelt.h"
 #include "game/objects/EnemyGenerator.h"
+#include "game/objects/EnemyStop.h"
+#include "game/objects/ExtendedEnemies.h"
+#include "game/objects/GizmosBatch4.h"
+#include "game/objects/GoalBox.h"
+#include "game/objects/LightBlock.h"
 #include "game/objects/LoopFlag.h"
 #include "game/objects/LoopHandler.h"
+#include "game/objects/NonPlayerCharacter.h"
+#include "game/objects/PowBlock.h"
+#include "game/objects/Skewer.h"
+#include "game/objects/StageTiles.h"
+#include "game/objects/Vehicles.h"
+#include "game/objects/Wiggler.h"
 
 namespace mvr {
 
-// The objects of "batch 3": Enemy Generator 6012, Grinder V1 3027 (placed like the V2 saw, see LevelViewerObjects.cpp),
-// Loop Handler 6014 and Loop Flag 6015. Rules live in game/objects/*; game/states/LevelViewerBatch3.cpp places and runs them.
+// Complete Batch 3 & Batch 4 state covering all remaining palette objects, vehicles, bosses, extended enemies, and stage tiles.
 struct Batch3State {
     std::vector<EnemyGenerator> generators;
     std::vector<LoopHandler> handlers;
     std::vector<LoopFlag> flags;
-    int loops = 0;  // how many times a maze loop has sent Mario back (tests)
-    void reset() { generators.clear(); handlers.clear(); flags.clear(); loops = 0; }
+    std::vector<EnemyStop> enemyStops;
+    std::vector<GoalBox> goalBoxes;
+    std::vector<ConveyorBelt> conveyors;
+    std::vector<PowBlock> powBlocks;
+    std::vector<Cannon> cannons;
+    std::vector<LightBlock> lightBlocks;
+    std::vector<NonPlayerCharacter> npcs;
+    std::vector<Wiggler> wigglers;
+    std::vector<Bobomb> bobombs;
+    std::vector<Skewer> skewers;
+
+    // Vehicles & Helmets
+    std::vector<YoshiVehicle> yoshis;
+    std::vector<GoombaShoe> shoes;
+    std::vector<ClownCar> clownCars;
+    std::vector<ShellHelmet> helmets;
+
+    // Bosses
+    std::vector<BowserJr> bowserJrs;
+    std::vector<BoomBoom> boomBooms;
+    std::vector<DryBowser> dryBowsers;
+
+    // Extended Enemies & Classic Variants
+    std::vector<BooEnemy> boos;
+    std::vector<StretchEnemy> stretches;
+    std::vector<EerieEnemy> eeries;
+    std::vector<MontyMole> montyMoles;
+    std::vector<RockyWrench> rockyWrenches;
+    std::vector<Magikoopa> magikoopas;
+    std::vector<FishBone> fishBones;
+    std::vector<RexEnemy> rexes;
+    std::vector<ChargingChuck> chucks;
+    std::vector<BoulderEnemy> boulders;
+    std::vector<PokeyEnemy> pokeys;
+    std::vector<VariantEnemy> variants;
+
+    // Gizmos, Hazards, Environments & Endings
+    std::vector<MessageBlock> messageBlocks;
+    std::vector<BurnerHazard> burners;
+    std::vector<BanzaiBill> banzaiBills;
+    std::vector<MagicOrb> magicOrbs;
+    std::vector<StageGizmo> gizmos;
+    WeatherEffect weather;
+
+    // Interactive Tile States
+    std::vector<DonutLiftState> donutBlocks;
+    std::vector<FlipBlockState> flipBlocks;
+    OnOffSystem onOff;
+    WeirdMarioForm weirdForm;
+
+    int loops = 0;      // how many times a maze loop has sent Mario back (tests)
+    int quakeTimer = 0; // screen earthquake shake ticks triggered by POW block
+    int yoshiRider = -1;          // index in yoshis of the Yoshi Mario rides, or -1
+    bool yoshiPrevDown = false;   // Down / Run held last tick (edge detection for dismount, tongue, ground-pound)
+    bool yoshiPrevRun = false;
+    int yoshiFlightLift = 0;      // test counter: ticks a Blue Yoshi lifted Mario
+
+    void reset() {
+        yoshiRider = -1;
+        yoshiPrevDown = yoshiPrevRun = false;
+        yoshiFlightLift = 0;
+        generators.clear();
+        handlers.clear();
+        flags.clear();
+        enemyStops.clear();
+        goalBoxes.clear();
+        conveyors.clear();
+        powBlocks.clear();
+        cannons.clear();
+        lightBlocks.clear();
+        npcs.clear();
+        wigglers.clear();
+        bobombs.clear();
+        skewers.clear();
+        yoshis.clear();
+        shoes.clear();
+        clownCars.clear();
+        helmets.clear();
+        bowserJrs.clear();
+        boomBooms.clear();
+        dryBowsers.clear();
+        boos.clear();
+        stretches.clear();
+        eeries.clear();
+        montyMoles.clear();
+        rockyWrenches.clear();
+        magikoopas.clear();
+        fishBones.clear();
+        rexes.clear();
+        chucks.clear();
+        boulders.clear();
+        pokeys.clear();
+        variants.clear();
+        messageBlocks.clear();
+        burners.clear();
+        banzaiBills.clear();
+        magicOrbs.clear();
+        gizmos.clear();
+        weather = WeatherEffect{};
+        donutBlocks.clear();
+        flipBlocks.clear();
+        onOff = OnOffSystem{};
+        weirdForm = WeirdMarioForm{};
+        loops = 0;
+        quakeTimer = 0;
+    }
 };
 
 }  // namespace mvr
