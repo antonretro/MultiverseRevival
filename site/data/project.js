@@ -55,7 +55,7 @@ window.MVR = {
       { name: "Style physics: SMB3 and SMW movement", status: "done", size: 2 },
       { name: "Style enemy sheets (E_<Name>), 2019 backgrounds and themes, per-style power-ups", status: "done", size: 2 },
       { name: "Every theme of every style drawn (23 styles, 491 themes, newest data first, gallery, HD @2x)", status: "done", size: 2 },
-      {name: "Enemies: 42 of 50 palette enemies fully working; 8 more spawn and draw but Mario cannot stomp or hurt them (Chuck, Rugby Ball, Boulder, Pokey, Goombrat / Goombud, Aggressive / Jumping Piranha, Heavy Bros, Custom Enemy 3068, bosses). See docs/AUDIT.md", status: "partial", part: 0.84, size: 5},
+      {name: "Enemies: 46 of 50 palette enemies fully working; 4 more spawn and draw but Mario cannot stomp or hurt them (Goombrat / Goombud, Aggressive / Jumping Piranha, Heavy Bros, Custom Enemy 3068, bosses). See docs/AUDIT.md", status: "partial", part: 0.92, size: 5},
       { name: "Power-ups: every suit item id and sheet in game (Fire, Boomerang, Ice, Raccoon, Tanooki, Frog, Hammer, Penguin, Shell, Propeller, Cloud, Bubble, Weird, Mega, Clock, POW/P/Light blocks); signature ability per form", status: "done", size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       {name: "Gizmos and tiles: 71 of 85 working (Animated Pixel Art real; Camera Boundary, Pixel Art Wall, Magnet, Crate are Revival guesses); donut, flip, ice, spike, death, safe, P blocks, on/off blocks, Music Block Tuner are solid or drawn only (docs/AUDIT.md)", status: "partial", part: 0.835, size: 5},

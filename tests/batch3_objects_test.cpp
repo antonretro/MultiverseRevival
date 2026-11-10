@@ -777,8 +777,59 @@ static void variants() {
     CHECK(!hb.checkMario(100.0f, 200.0f, 12, 16, false, s, h) && !h && !s, "Heavy Boomerang Bro: inert, no contact yet");
 }
 
+// --- B9 chuck group: 3031 Chargin' Chuck, 3076 Rugby Ball, 3075 Boulder, 3080 Pokey (rules: docs/object_index.md, B9) ---
+static void chuckGroup() {
+    bool s = false, h = false;
+
+    // Chargin' Chuck: 3 stomps [I, factory field 0x57]; a side touch hurts; he throws a Rugby Ball every 90 ticks [guess].
+    ChargingChuck cc(100, 208);
+    CHECK(cc.checkMario(100.0f, 208.0f, 12, 16, false, s, h) && h && !s && !cc.defeated(), "Chuck: side touch hurts");
+    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && !h && cc.hp() == 2, "Chuck: falling stomp bounces, hp 3 -> 2");
+    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && cc.hp() == 1, "Chuck: second stomp, hp 1");
+    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && cc.defeated(), "Chuck: third stomp defeats him");
+    CHECK(!cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && !s && !h, "Chuck: no contact once defeated");
+
+    ChargingChuck walker(100, 208);
+    bool threw = false;
+    int throwTick = -1;
+    for (int i = 1; i <= 90; ++i) {
+        if (walker.tick(300.0f)) { threw = true; throwTick = i; }
+    }
+    CHECK(threw && throwTick == 90 && walker.x() > 100.0f, "Chuck: charges right toward Mario and throws on tick 90");
+
+    // Rugby Ball: rolls on its own, hurts on any touch, never stomped; gone after its lifetime.
+    RugbyBallEnemy rb(100, 208, -2.0f);
+    rb.tick();
+    CHECK(nearf(rb.x(), 98.0f), "Rugby Ball: rolls at its speed");
+    CHECK(rb.checkMario(98.0f, 204.0f, 12, 16, true, s, h) && h && !s, "Rugby Ball: a falling stomp still hurts");
+    CHECK(rb.checkMario(98.0f, 208.0f, 12, 16, false, s, h) && h, "Rugby Ball: side touch hurts");
+    for (int i = 0; i < RugbyBallEnemy::kLifetime; ++i) rb.tick();
+    CHECK(rb.gone() && !rb.checkMario(98.0f, 208.0f, 12, 16, false, s, h), "Rugby Ball: gone after its lifetime, no contact");
+
+    // Boulder: rolls left, hurts on any touch, a stomp does nothing [guess].
+    BoulderEnemy bl(100, 208);
+    bl.tick();
+    CHECK(nearf(bl.x(), 98.5f), "Boulder: rolls left at 1.5 px a tick");
+    CHECK(bl.checkMario(98.5f, 196.0f, 12, 16, true, s, h) && h && !s, "Boulder: a falling stomp hurts, never stomped");
+    CHECK(bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h) && h, "Boulder: side touch hurts");
+    for (int i = 0; i < BoulderEnemy::kLifetime; ++i) bl.tick();
+    CHECK(bl.gone() && !bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h), "Boulder: gone after its lifetime, no contact");
+
+    // Pokey: 4 segments (16 px each, feet at the ground); a side touch hurts; a falling stomp on the top removes one segment.
+    PokeyEnemy pk(100, 208, 4);
+    CHECK(pk.checkMario(100.0f, 208.0f, 12, 16, false, s, h) && h && !s, "Pokey: side touch hurts");
+    CHECK(pk.checkMario(100.0f, 148.0f, 12, 16, true, s, h) && s && !h && pk.segments() == 3, "Pokey: falling stomp on the top bounces and removes a segment");
+    CHECK(pk.checkMario(100.0f, 170.0f, 12, 16, false, s, h) && h && pk.segments() == 3, "Pokey: a non-falling touch on the top still hurts");
+    pk.hitSegment();
+    pk.hitSegment();
+    CHECK(pk.segments() == 1 && !pk.defeated(), "Pokey: one segment left");
+    CHECK(pk.checkMario(100.0f, 196.0f, 12, 16, true, s, h) && s && pk.defeated(), "Pokey: last stomp defeats it");
+    CHECK(!pk.checkMario(100.0f, 208.0f, 12, 16, false, s, h) && !h, "Pokey: no contact once defeated");
+}
+
 int main(int argc, char** argv) {
     generator();
+    chuckGroup();
     grinderV1();
     loops();
     expandedBatch3();

@@ -475,11 +475,22 @@ public:
         if (hp_ > 0) --hp_;
     }
 
+    // Each stomp takes one hit (bounce + Kicked); the third kills him [I, factory field 0x57 = 3]. A side touch hurts.
+    // Box 24 x 26 px [guess].
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        stompBounce = hurtMario = false;
+        if (defeated()) return false;
+        if (!walkerTouch(x_, y_, 12.0f, 26.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        if (stompBounce) stomp();
+        return true;
+    }
+
+    // Charges toward Mario [guess speed 1.3 px a tick]. Returns true on the tick he throws a Rugby Ball (every 90 ticks [guess]).
     bool tick(float marioX) {
         if (defeated()) return false;
         const float dir = (marioX < x_) ? -1.0f : 1.0f;
         x_ += dir * 1.3f;
-        return (++throwTimer_ % 90 == 0); // throws RugbyBall (3076)
+        return (++throwTimer_ % 90 == 0);
     }
 
 private:
@@ -489,16 +500,53 @@ private:
     int throwTimer_ = 0;
 };
 
+// 3076 Rugby Ball: a placed ball or one Chargin' Chuck throws. It rolls on its own and hurts on any touch; never stomped [guess].
+// Original: RugbyBall (Enemy case 3076 / 0xc04, size 0x15c). Its motion code is not decompiled yet, so speed and lifetime are [guess].
+class RugbyBallEnemy {
+public:
+    static constexpr int kLifetime = 240;  // [guess] ticks before it rolls away
+    RugbyBallEnemy(float x, float y, float vx = -2.0f) : x_(x), y_(y), vx_(vx) {}
+    float x() const { return x_; }
+    float y() const { return y_; }
+    bool gone() const { return age_ >= kLifetime; }
+    void tick() { x_ += vx_; ++age_; }
+
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        stompBounce = hurtMario = false;
+        if (gone()) return false;
+        if (!walkerTouch(x_, y_, 6.0f, 8.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        stompBounce = false;
+        hurtMario = true;
+        return true;
+    }
+private:
+    float x_ = 0, y_ = 0, vx_ = -2.0f;
+    int age_ = 0;
+};
+
 // 3075 Boulder: rolling stone sphere hazard.
-// Original: Boulder (v7.8 class name; Enemy case 3075 / 0xc03).
+// Original: Boulder (v7.8 class name; Enemy case 3075 / 0xc03, size 0x160; factory field [0x56] = 1 [I]).
+// It rolls left and hurts on any touch. A stomp does nothing [guess]. Lifetime is [guess].
 class BoulderEnemy {
 public:
+    static constexpr int kLifetime = 480;  // [guess] ticks before it rolls away
     BoulderEnemy(float x, float y, float vx = -1.5f) : x_(x), y_(y), vx_(vx) {}
     float x() const { return x_; }
     float y() const { return y_; }
-    void tick() { x_ += vx_; }
+    bool gone() const { return age_ >= kLifetime; }
+    void tick() { x_ += vx_; ++age_; }
+
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        stompBounce = hurtMario = false;
+        if (gone()) return false;
+        if (!walkerTouch(x_, y_, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        stompBounce = false;
+        hurtMario = true;
+        return true;
+    }
 private:
     float x_ = 0, y_ = 0, vx_ = -1.5f;
+    int age_ = 0;
 };
 
 // 3080 Pokey: multi-segment desert cactus enemy.
@@ -515,6 +563,17 @@ public:
 
     void hitSegment() { if (segments_ > 0) --segments_; }
     void tick() { x_ += std::sin(++tick_ * 0.05f) * 0.3f; }
+
+    // The column is 16 px a segment, its feet at (x, y). A side touch hurts. A falling stomp on the top segment bounces Mario
+    // and removes that segment [guess]; the last one gone ends Pokey.
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        stompBounce = hurtMario = false;
+        if (defeated()) return false;
+        if (!walkerTouch(x_, y_, 8.0f, segments_ * 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        if (stompBounce) hitSegment();
+        else hurtMario = true;
+        return true;
+    }
 
 private:
     float x_ = 0, y_ = 0;

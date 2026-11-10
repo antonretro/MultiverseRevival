@@ -15,7 +15,7 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 - [x] B6 Classic variants [16]: Goombrat 3060, Goombud 3074, Aggressive Piranha 3051, Jumping Piranha 3084
 - [x] B7 Wearables [10]: Shoe 8004, Clown Car 8003, Buzzy Shell 9001, Spiny Shell 9002
 - [x] B8 Weird form [4]: Weird shroom 2026, Weird shroom or Mushroom 2103 (Player must read `WeirdMarioForm`)
-- [ ] B9 Chuck group [3]: Chargin' Chuck 3031, RugbyBall 3076, Boulder 3075, Pokey 3080
+- [x] B9 Chuck group [3]: Chargin' Chuck 3031, RugbyBall 3076, Boulder 3075, Pokey 3080
 - [ ] B10 Heavy Bros [3]: Heavy Boomerang 3077, Heavy Fire 3078, Heavy Ice 3079 (reuse the Bro classes)
 - [ ] B11 On/Off [2]: On/Off Switch 176, On Block 178, Off Block 183, On/Off Button 6062
 - [ ] B12 Custom Enemy [2]: Custom Enemy 3068 (run the level's CustomEnemyTemplate)

@@ -2204,3 +2204,11 @@ Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (30
 - Loss: a hit or a lost life goes through `LevelViewer::clearForm` -> `setForm(None)` -> `setWeird(false)` [C in code]. Original rule for losing a suit on hit: not checked here [guess: same as the other suits, Big -> Small].
 - Sprite: `MarioWeird` sheet (`Resources/Sprite/MarioWeird.sprite`) is used for the form look; the sheet is present in the demo 2.1 and v5.22 data folders [C] (checked by file listing).
 - Evidence: ids, frames, sounds [C]; jump and gravity numbers [guess]; the duration is none (lasts until a hit or a life lost) [guess].
+
+### B9 chuck group (3031 3076 3075 3080)
+- Decomp (Demo 2.1, [C]): enemy factory `FUN_00461130` cases 0xbd7 (3031, CharginChuck, size 0x168), 0xc03 (3075, Boulder, 0x160), 0xc04 (3076, RugbyBall, 0x15c), 0xc08 (3080, Pokey, ctor `FUN_004a5300`, 0x1bc), 0xc09 (PokeyBody segment, 0x1c4). Pokey and Chuck function bodies are unnamed in `_global.c`; state strings used: `ChargingChuckRun`, `ChargingChuckHit`, `ChargingChuckClap`, `Stomped`, `Length`.
+- Chargin' Chuck 3031: factory fields [0x10]=2, [0x4a]=75, [0x57]=3 (read as the stomp count) [I], [0x58]=2, [0x59]=10 [I]. Stomp count 3 [I]. Charge speed 1.3 px a tick, throw every 90 ticks, box 24 x 26 [guess].
+- Rugby Ball 3076: a thrown or placed ball; thrown by Chuck 12 px above his feet, speed 2.5 toward Mario [guess]; placed speed -2.0 [guess]; lifetime 240 ticks [guess]. Hurts on any touch, never stomped [guess]. Its motion code is not decompiled yet. Art: placeholder, Boulder frame 0xb5 [guess].
+- Boulder 3075: factory [0xe]=4, [0x56]=1, sprite frames 7/8/0xfb/1 [C]. Rolls left at 1.5 px a tick [guess], hurts on any touch, a stomp does nothing [guess], lifetime 480 ticks [guess].
+- Pokey 3080: ctor sets [0x69]=5, [0x6a]=25, [0x6b]=12.0, [0x6c]=1.5, [0x6d]=5.0, [0x6e]=5.0 [C]. The Length key is read at `FUN_004a51e0` [C]. Segments 16 px each, default 4 (existing code) [guess]. Side touch hurts; a falling stomp on the top bounces and removes the top segment; the last one ends Pokey [guess].
+- Evidence: ids, factories, Length key [C]; speeds, boxes, stomp rules, lifetimes [guess].

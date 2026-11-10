@@ -100,8 +100,8 @@ void LevelViewer::spawnBatch3() {
                 case 3041: b3_.magikoopas.emplace_back(x, y); break;
                 case 3034: b3_.fishBones.emplace_back(x, y); break;
                 case 3083: b3_.rexes.emplace_back(x, y, true, num(o, "IsSquished", 0) != 0); break;
-                case 3031:
-                case 3076: b3_.chucks.emplace_back(x, y); break;
+                case 3031: b3_.chucks.emplace_back(x, y); break;
+                case 3076: b3_.rugbyBalls.emplace_back(x, y); break;
                 case 3075: b3_.boulders.emplace_back(x, y); break;
                 case 3080: b3_.pokeys.emplace_back(x, y, num(o, "Length", 4)); break;
                 case 3069: b3_.banzaiBills.emplace_back(x, y); break;
@@ -731,9 +731,49 @@ void LevelViewer::updateBatch3() {
     for (StretchEnemy& st : b3_.stretches) st.tick();
     for (EerieEnemy& ee : b3_.eeries) ee.tick();
     for (FishBone& fb : b3_.fishBones) fb.tick(px, py);
-    for (ChargingChuck& cc : b3_.chucks) cc.tick(px);
+    for (ChargingChuck& cc : b3_.chucks) {
+        if (cc.tick(px)) b3_.rugbyBalls.emplace_back(cc.x(), cc.y() - 12.0f, px < cc.x() ? -2.5f : 2.5f);  // thrown [guess]
+    }
+    for (RugbyBallEnemy& rb : b3_.rugbyBalls) rb.tick();
     for (BoulderEnemy& bl : b3_.boulders) bl.tick();
     for (PokeyEnemy& pk : b3_.pokeys) pk.tick();
+    b3_.rugbyBalls.erase(std::remove_if(b3_.rugbyBalls.begin(), b3_.rugbyBalls.end(),
+                                        [](const RugbyBallEnemy& rb) { return rb.gone(); }), b3_.rugbyBalls.end());
+    b3_.boulders.erase(std::remove_if(b3_.boulders.begin(), b3_.boulders.end(),
+                                      [](const BoulderEnemy& bl) { return bl.gone(); }), b3_.boulders.end());
+
+    // B9 chuck group: Chargin' Chuck (3031) takes three stomps (bounce + Kicked) and hurts on a side touch. Rugby Balls (3076)
+    // and Boulders (3075) hurt on any touch and are never stomped. Pokey (3080) hurts on a side touch; a stomp removes its top segment.
+    for (ChargingChuck& cc : b3_.chucks) {
+        bool stomp = false, hurt = false;
+        if (cc.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
+    for (RugbyBallEnemy& rb : b3_.rugbyBalls) {
+        bool stomp = false, hurt = false;
+        if (rb.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
+    }
+    for (BoulderEnemy& bl : b3_.boulders) {
+        bool stomp = false, hurt = false;
+        if (bl.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
+    }
+    for (PokeyEnemy& pk : b3_.pokeys) {
+        bool stomp = false, hurt = false;
+        if (pk.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
 
     // Stage gizmos: Animated Pixel Art (6044, real), Pixel Art Wall (6063), Magnet (6059), Crate (6065), Camera Boundary
     // (6053): the last four are Revival-only guesses, see GizmosBatch4.h.
@@ -1160,6 +1200,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const ChargingChuck& cc : b3_.chucks) {
         if (cc.defeated()) continue;
         enemyFrame(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x());
+    }
+    for (const RugbyBallEnemy& rb : b3_.rugbyBalls) {
+        // Placeholder art: the Boulder frame, spun [guess]; no Rugby Ball frame is mapped yet.
+        enemyFrame(3076, "Idle", 0xb5, rb.x(), rb.y(), false, std::fmod(tick_ * 10.0, 360.0));
     }
     for (const BoulderEnemy& bl : b3_.boulders) {
         enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));

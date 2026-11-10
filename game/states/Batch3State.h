@@ -60,6 +60,7 @@ struct Batch3State {
     std::vector<FishBone> fishBones;
     std::vector<RexEnemy> rexes;
     std::vector<ChargingChuck> chucks;
+    std::vector<RugbyBallEnemy> rugbyBalls;
     std::vector<BoulderEnemy> boulders;
     std::vector<PokeyEnemy> pokeys;
     std::vector<VariantEnemy> variants;
@@ -126,6 +127,7 @@ struct Batch3State {
         fishBones.clear();
         rexes.clear();
         chucks.clear();
+        rugbyBalls.clear();
         boulders.clear();
         pokeys.clear();
         variants.clear();
