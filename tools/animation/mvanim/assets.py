@@ -112,6 +112,48 @@ def sheet(name, theme=None):
 
 
 @lru_cache(maxsize=None)
+@lru_cache(maxsize=None)
+def hd_sheet(name, theme):
+    """The game's HD texture (<file>@2x.png, double resolution) laid out by the same .sprite, or None. Frames come
+    out at 2x size with 2x offsets - the exact double of sheet(name, theme)."""
+    if not theme:
+        return None
+    sname, pname = SHEETS.get(name, (name, name))
+    p = os.path.join(THEMES, theme, 'Sprite', pname + '@2x.png')
+    if not os.path.exists(p):
+        return None
+    base = sheet(name, theme)
+    img = Image.open(p).convert('RGBA')
+    if sname is None:
+        return Sheet(img, [], {})
+    sp = _find(theme, sname + '.sprite')
+    d = load_json(sp)
+    frames = []
+    for f in d.get('Frames', []):
+        if isinstance(f, str):
+            v = _num(f)
+            if len(v) < 6:
+                continue
+            x1, y1, x2, y2 = [int(round(a)) for a in v[:4]]
+            ox, oy = v[4], v[5]
+        else:
+            x1, y1, x2, y2 = [int(round(v)) for v in _num(f['Rect'])]
+            ox, oy = _num(f.get('Offset', '0 0'))[:2]
+        frames.append((img.crop((x1 * 2, y1 * 2, max(x2, x1 + 1) * 2, max(y2, y1 + 1) * 2)), ox * 2, oy * 2))
+    return Sheet(img, frames, base.anims)
+
+
+def tile_hd(theme, tid):
+    """A 32 x 32 tile from the HD tile set, or None."""
+    sh = hd_sheet('Tile', theme)
+    if sh is None:
+        return None
+    img = sh.image
+    cols = img.size[0] // 32
+    x, y = (tid % cols) * 32, (tid // cols) * 32
+    return img.crop((x, y, x + 32, y + 32))
+
+
 def tile(theme, tid):
     img = sheet('Tile', theme).image
     cols = img.size[0] // 16

@@ -135,3 +135,29 @@ def _render(key, w, h, seed, theme):
 
 def render(level, theme):
     return _render(level.key(), level.w, level.h, level.seed, theme)
+
+
+@lru_cache(maxsize=8)
+def _render_hd(key, w, h, seed, theme):
+    lv = Level(w, h, seed=seed)
+    lv.grid = [list(r) for r in key]
+    img = Image.new('RGBA', (w * T * 2, h * T * 2), (0, 0, 0, 0))
+    for y in range(h):
+        for x in range(w):
+            tid = lv.grid[y][x]
+            if not tid:
+                continue
+            if tid == GROUND:
+                tid = lv._shape(x, y)
+            t = A.tile_hd(theme, tid)
+            if t is None:
+                return None
+            img.alpha_composite(t, (x * T * 2, y * T * 2))
+    return img
+
+
+def render_hd(level, theme):
+    """The level at double resolution from the style's HD tile set (None when the style has no HD tiles)."""
+    if A.hd_sheet('Tile', theme) is None:
+        return None
+    return _render_hd(level.key(), level.w, level.h, level.seed, theme)

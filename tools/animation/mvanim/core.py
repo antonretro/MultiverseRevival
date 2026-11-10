@@ -88,7 +88,7 @@ def clip_options(who, text):
 
 
 # Styles whose art is shrunk-down 3D renders, not pixel art: scaled up SMOOTHLY (pixel-art styles stay crisp)
-HD_STYLES = {'NSMB', 'NSMBWii', 'NSMBU'}
+HD_STYLES = {'NSMB', 'NSMBWii', 'NSMBU', 'NSMBR'}
 
 # Styles whose Enemy sheet uses another frame layout: borrow a look-alike style's enemies.
 ENEMY_STYLE_FALLBACK = {'NSMBU': 'NSMBWii'}
@@ -450,6 +450,7 @@ class Actor:
                 i = frames[(ticks // d) % len(frames)]
             else:
                 i = sh.anim(a, ticks, speed=7)
+            self._ref = (f'{who}{form}', theme, i)
             return _feet_fix(*sh.frame(i))
         if kind in ('enemy', 'item', 'effect'):
             if kind == 'enemy':
@@ -462,10 +463,14 @@ class Actor:
                 ticks = int((t - (max(shown) if shown else 0)) * TICK)
                 i = frames[min(ticks // d, len(frames) - 1)] if len(frames) > 1 and d < 99 else frames[0]
                 fr = A.sheet(sheet, theme).frame(i)
+                self._ref = (sheet, theme, i)
                 if fr[0].getbbox() is None:            # this style has no such effect: the classic one
                     fr = A.sheet(sheet, None).frame(i)
+                    self._ref = None
                 return fr
-            fr = A.sheet(sheet, theme).frame(frames[(ticks // d) % len(frames)])
+            i = frames[(ticks // d) % len(frames)]
+            fr = A.sheet(sheet, theme).frame(i)
+            self._ref = (sheet, theme, i)
             return _feet_fix(*fr) if kind == 'enemy' else fr
         if kind == 'tile':
             tid = a if isinstance(a, int) else (a[0][(ticks // a[1]) % len(a[0])] if isinstance(a, tuple) else self.tid)
@@ -474,6 +479,18 @@ class Actor:
             img = a if isinstance(a, Image.Image) else self.image
             return img, img.size[0] / 2, img.size[1]
         raise ValueError(self.kind)
+
+    def sprite_hd(self, t):
+        """The same frame as sprite(t) from the game's HD (@2x) texture - (image, ox, oy) at double size - or None."""
+        self._ref = None
+        img, ox, oy = self.sprite(t)
+        ref = getattr(self, '_ref', None)
+        if not ref:
+            return None
+        sh = A.hd_sheet(ref[0], ref[1])
+        if sh is None or ref[2] >= len(sh.frames):
+            return None
+        return sh.frame(ref[2])[0], ox * 2, oy * 2
 
     def visible(self, t):
         return _step(self.vis, t)
@@ -932,24 +949,31 @@ class Episode:
         hi_bg = _step(self.bg_override, t) is None     # sky + far background are drawn at video resolution (smooth)
         canvas = Image.new('RGBA', (cw, ch), (0, 0, 0, 0)) if hi_bg else self._background(t, theme, ix0, iy0, cw, ch)
         lv = self.level_at(t)
-        if lv is not None and _step(self.bg_override, t) is None:
+        use_hd = theme in HD_STYLES                    # the game's HD (@2x) textures where the style has them
+        lvl_hd = W.render_hd(lv, theme) if (use_hd and lv is not None and hi_bg) else None
+        if lv is not None and _step(self.bg_override, t) is None and lvl_hd is None:
             limg = W.render(lv, theme)
             canvas.alpha_composite(limg.crop((ix0, iy0, ix0 + cw, iy0 + ch)))
         cur, layers = canvas, []       # scaled actors split the world into layers (see 'hi' below)
         for a in sorted(self.actors, key=lambda a: a.z):
             if not a.visible(t):
                 continue
+            hd = a.sprite_hd(t) if a.kind in ('char', 'enemy', 'item', 'effect') and use_hd else None
             img, ox, oy = a.sprite(t)
             if _step(a.faces, t) < 0:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
                 ox = img.size[0] - ox
+                if hd:
+                    hd = (hd[0].transpose(Image.FLIP_LEFT_RIGHT), hd[1], hd[2])
             fv = _step(a.flipv, t)
             if fv:
                 img = img.transpose(Image.FLIP_TOP_BOTTOM)
                 if fv != 'stand':  # 'stand' = upside down but still standing in the same spot
                     oy = img.size[1] - oy
+                if hd:
+                    hd = (hd[0].transpose(Image.FLIP_TOP_BOTTOM), hd[1], hd[2])
             s = a.scale(t)
-            hi = abs(s - 1) > 0.01 or a.above is not None   # scaled things + speech bubbles: own crisp layer
+            hi = abs(s - 1) > 0.01 or a.above is not None or hd is not None   # own video-resolution layer
             r = a.rot(t)
             if abs(r) > 0.5 and not hi:
                 w0, h0 = img.size
@@ -979,7 +1003,14 @@ class Episode:
             if px > cw or py > ch or px + sw < 0 or py + sh < 0:
                 continue
             if hi:
-                layers.append(('hi', img, px, py, s, r, a.above is not None))
+                if hd is not None:                     # the game's HD texture: half scale = same size, 2x detail
+                    hd_img = hd[0]
+                    if al < 0.99:
+                        hd_img = hd_img.copy()
+                        hd_img.putalpha(hd_img.getchannel('A').point(lambda v, al=al: int(v * al)))
+                    layers.append(('hi', hd_img, px, py, s * 0.5, r, False))
+                else:
+                    layers.append(('hi', img, px, py, s, r, a.above is not None))
                 cur = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
                 layers.append(('lo', cur))
             else:
@@ -991,6 +1022,9 @@ class Episode:
         out = canvas.resize(self.out, up, box=box)
         if hi_bg:
             bg = self._background_hi(theme, x0, y0, vw, smooth)
+            if lvl_hd is not None:
+                box2 = tuple(int(round(v * 2)) for v in (x0, y0, x0 + vw, y0 + vh))
+                bg.alpha_composite(lvl_hd.crop(box2).resize(self.out, Image.BILINEAR))
             bg.alpha_composite(out)
             out = bg
         k = self.out[0] / vw
@@ -1050,13 +1084,17 @@ class Episode:
             far = A.sheet('Far', theme).image
         except FileNotFoundError:
             far = A.sheet('Far', None).image
-        key = (id(far), round(k, 3), smooth)
+        far_src = far
+        hd_far = A.hd_sheet('Far', theme) if theme in HD_STYLES else None
+        if hd_far is not None:
+            far_src = hd_far.image                     # the HD background (double resolution)
+        key = (id(far_src), round(k, 3), smooth)
         cache = self.__dict__.setdefault('_far_cache', {})
         big = cache.get(key)
         if big is None:
             if len(cache) > 4:                       # these are huge at video size: keep only a few (RAM)
                 cache.clear()
-            big = far.convert('RGBA').resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))),
+            big = far_src.convert('RGBA').resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))),
                              Image.BILINEAR if smooth else Image.NEAREST)
             cache[key] = big
         out = Image.new('RGBA', (W_, H_), A.sky(theme) + (255,))

@@ -142,9 +142,11 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Voice variety:** a line rotates between every real clip that fits it - the one heard longest ago wins, and
       nothing repeats within 10 s if anything else fits (`clip_options`). Only true spoken lines ("MAMA MIA", "YES!",
       "6 7!", "OOF") always use their own clip. Few clips = repeats: ask Anthony for more takes (huh, whoa, laughs).
-- [ ] **HD styles are smooth, pixel styles are crisp:** NSMB / NSMB Wii / NSMBU art is shrunk-down 3D renders (hundreds
-      of colours, not pixel art), so it's scaled up smoothly (`HD_STYLES`); SMB1/3, SMW, Yoshi's Island etc. stay
-      crisp. Speech bubbles are always crisp (their own video-resolution layer).
+- [ ] **HD styles use the game's own HD textures:** NSMBU / NSMB Wii / NSMB Remastered ship double-resolution
+      `@2x` art (Mario Multiverse draws them with `loadHDTexture`). The kit draws characters, enemies, items, effects,
+      ground tiles and backgrounds from those files at video resolution (`assets.hd_sheet`, `world.render_hd`,
+      `Actor.sprite_hd`) - sharp, never blocky or blurry. Same frame, same position: logic and checks stay at 1x.
+      Pixel-art styles stay crisp; speech bubbles always crisp.
 - [ ] **Real voices only - no synthesized beeps and boops.** A bubble plays the speaker's real clip that best fits the
       line (`core.best_clip`: exact line first, then by meaning - question -> huh/mamamia, laugh -> laugh, 'oh no' /
       scream -> scream/nooo, hit -> ouch, greeting -> hi, '!' -> wahoo/yahoo, other words -> mamamia/letsgo).
@@ -294,3 +296,4 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 74 | NSMB-style art looked blocky / pixelated | Smooth 3D-render art upscaled like pixel art | `HD_STYLES` scaled smoothly |
 | 75 | NSMBU stripe in the intro logo / banner still blocky | Stripes scaled like pixel art | Stripes use the HD smoothing too |
 | 76 | Tiny Mario's feet sunk into Gary's head (Ep 2) | Ride offset guessed (-14) for a 16 px head | Measured head top; `ride_contact` check |
+| 77 | NSMBU looked blurry (then blocky before that) | Used the small 1x art; the game uses its @2x HD textures | HD textures for HD styles (sprites, tiles, backgrounds) |
