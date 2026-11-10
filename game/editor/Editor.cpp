@@ -12,6 +12,7 @@
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
+#include "game/levels/LevelCode.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/TrueTypeFont.h"
 
@@ -331,6 +332,51 @@ void Editor::exportLevel() {
     }
 }
 
+// Level code: the open level as one line of text for chats (MVR2-..., game/levels/LevelCode.h) on the clipboard.
+void Editor::copyLevelCode() {
+    const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_tmp.sfmb_map";
+    std::string code, error;
+    bool ok = false;
+    try {
+        viewer_.saveLevelAs(tmp.string());
+        ok = levelFileToCode(tmp.string(), code, error);
+    } catch (const std::exception& ex) {
+        error = ex.what();
+    }
+    std::error_code ec;
+    fs::remove(tmp, ec);
+    if (!ok) { toast("Copy failed: " + error); return; }
+    SDL_SetClipboardText(code.c_str());
+    toast("Level code copied (" + std::to_string(code.size()) + " characters)");
+}
+
+// Enter a level code: read the clipboard, check it, save the level into MyLevels and open it. A bad code only toasts.
+void Editor::enterLevelCode() {
+    char* clip = SDL_GetClipboardText();
+    const std::string text = clip ? clip : "";
+    if (clip) SDL_free(clip);
+    const DecodedLevelCode d = decodeLevelCode(text);
+    if (!d.ok) { toast(d.error); return; }
+    if (dirty_ && !viewer_.previewing()) {
+        try {
+            const fs::path autoDir = fs::path(saveDir_) / ".AutoSave";
+            fs::create_directories(autoDir);
+            viewer_.saveLevelAs((autoDir / (viewer_.worldName() + ".sfmb_map")).string());
+        } catch (const std::exception&) {}
+    }
+    const FileResult r = saveDecodedLevel(d, saveDir_);
+    if (!r.ok) { toast(r.error); return; }
+    try {
+        viewer_.addLevelFile(r.path);
+        viewer_.openLevel(viewer_.levelCount() - 1);
+        open();
+        toast("Opened " + fs::path(r.path).stem().string() + " (" + d.info.style + ", " + std::to_string(d.info.pagesW) + "x" +
+              std::to_string(d.info.pagesH) + " pages)");
+    } catch (const std::exception& ex) {
+        toast(std::string("Could not open: ") + ex.what());
+    }
+}
+
 // "In game" (the original saves, then starts Mario.exe -t "<path>"): save, then play it in the normal game flow.
 void Editor::playInGame() {
     save(false, [this] {
@@ -413,6 +459,8 @@ void Editor::command(const std::string& id) {
     else if (id == "saveas") save(true);
     else if (id == "import") importLevel();
     else if (id == "export") exportLevel();
+    else if (id == "copycode") copyLevelCode();
+    else if (id == "entercode") enterLevelCode();
     else if (id == "undo") undo();
     else if (id == "redo") redo();
     else if (id == "test") togglePlaytest(false);
@@ -889,6 +937,8 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     } else if (type == 1022 || type == 6032 || type == 6052 || type == 6043) {
         add({"Message", "", Field::Text});
     } else if (type >= 3000 && type < 4000) {
+        add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
+        add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});
         add({"Winged", "", Field::Bool});
         add({"PowerUp", "", Field::Bool});
         add({"Direction", "", Field::Int, {}, {}, 1, 0, 3});

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
@@ -337,6 +338,7 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
             return Action::None;
         case kBarFilter: openFilter(); return Action::None;
         case kBarSearch: openSearch(); return Action::None;
+        case kBarShare: openShare(); return Action::None;
         default: return Action::None;
     }
 }
@@ -391,6 +393,8 @@ void LevelsHub::openActions() {
         // Downloaded files keep their "<Title> [<ID>]" name: that is how ONLINE knows it has them.
         if (lv->source == LevelSource::Downloaded) popMenu_.add("Delete");
     }
+    popMenu_.add("Copy level code");
+    popMenu_.add("Export level file");
     popMenu_.add("Back");
     popMenu_.layout(kW / 2 - 50, 0, 100, 12, 3);
     const UiRect b = popMenu_.bounds();
@@ -499,6 +503,8 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
 LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     sound_ = MenuSound::Confirm;
     const std::string name = fs::path(actionPath_).stem().string();
+    Action shareResult = Action::None;
+    if (runShareAction(label, shareResult)) return shareResult;
     if (label == "Back" || label == "Back to stage list" || label == "No, keep it") { closePopup(); return Action::None; }
     if (label == "Play" || label == "Edit") {
         closePopup();
@@ -571,6 +577,106 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         return Action::None;
     }
     return Action::None;
+}
+
+// --- level codes and files ---
+
+void LevelsHub::openShare() {
+    popTitle_ = "Level codes and files";
+    popMenu_ = UiMenu{};
+    popMenu_.add("Enter level code");
+    popMenu_.add("Import level file");
+    popMenu_.add("Back");
+    popMenu_.layout(kW / 2 - 70, 0, 140, 12, 3);
+    const UiRect b = popMenu_.bounds();
+    popMenu_.layout(kW / 2 - 70, kH / 2 - b.h / 2 + 6, 140, 12, 3);
+    popup_ = Popup::Actions;
+    sound_ = MenuSound::Confirm;
+}
+
+void LevelsHub::openCodeEntry() {
+    shared_ = DecodedLevelCode{};
+    popTitle_ = "Enter level code";
+    popup_ = Popup::Code;
+    popMenu_ = UiMenu{};
+    popMenu_.add("Paste code");
+    popMenu_.add("Back");
+    popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
+    char* clip = SDL_GetClipboardText();  // a code already on the clipboard is read right away
+    const bool has = clip && std::string(clip).find("MVR") != std::string::npos;
+    if (clip) SDL_free(clip);
+    if (has) pasteCode();
+}
+
+void LevelsHub::pasteCode() {
+    char* clip = SDL_GetClipboardText();
+    const std::string text = clip ? clip : "";
+    if (clip) SDL_free(clip);
+    shared_ = decodeLevelCode(text);
+    popMenu_ = UiMenu{};
+    if (shared_.ok) {
+        popMenu_.add("Save & Play");
+        popMenu_.add("Save & Edit");
+        popMenu_.add("Save to My Levels");
+    }
+    popMenu_.add("Paste code");
+    popMenu_.add("Back");
+    popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
+    sound_ = shared_.ok ? MenuSound::Confirm : MenuSound::Move;
+}
+
+// Share pop-up and Code window buttons, plus the row actions for codes / files. True when `label` was one of them.
+bool LevelsHub::runShareAction(const std::string& label, Action& result) {
+    result = Action::None;
+    if (label == "Enter level code") { openCodeEntry(); return true; }
+    if (label == "Paste code") { pasteCode(); return true; }
+    if (label == "Import level file") {
+        closePopup();
+        const std::string src = openFileDialog("Import a Multiverse level",
+                                               "Multiverse levels (*.map;*.sfmb_map)\0*.map;*.sfmb_map\0All files (*.*)\0*.*\0", myDir_);
+        if (src.empty()) return true;
+        const FileResult r = importLevelFile(src, myDir_);
+        if (!r.ok) { showToast(r.error); return true; }
+        setTab(Tab::Mine);
+        rescanMine();
+        applyFilter();
+        reselect(r.path);
+        showToast("Imported " + fs::path(r.path).stem().string());
+        return true;
+    }
+    if (label == "Save & Play" || label == "Save & Edit" || label == "Save to My Levels") {
+        const FileResult r = saveDecodedLevel(shared_, myDir_);
+        closePopup();
+        if (!r.ok) { showToast(r.error); return true; }
+        setTab(Tab::Mine);
+        rescanMine();
+        applyFilter();
+        reselect(r.path);
+        showToast("Saved " + fs::path(r.path).stem().string() + " to My Levels");
+        chosen_ = r.path;
+        if (label == "Save & Play") result = Action::Play;
+        else if (label == "Save & Edit") result = Action::Edit;
+        return true;
+    }
+    if (label == "Copy level code") {
+        std::string code, error;
+        closePopup();
+        if (!levelFileToCode(actionPath_, code, error)) { showToast(error); return true; }
+        SDL_SetClipboardText(code.c_str());
+        showToast("Level code copied (" + std::to_string(code.size()) + " characters)");
+        return true;
+    }
+    if (label == "Export level file") {
+        closePopup();
+        const std::string dst = saveFileDialog("Export level", "Binary level (*.sfmb_map)\0*.sfmb_map\0",
+                                               fs::path(actionPath_).stem().string() + ".sfmb_map", myDir_);
+        if (dst.empty()) return true;
+        std::string error;
+        if (!exportLevelFile(actionPath_, dst, error)) showToast("Export failed: " + error);
+        else showToast("Exported " + fs::path(dst).filename().string());
+        return true;
+    }
+    return false;
 }
 
 void LevelsHub::typeText(const std::string& text) {
@@ -745,6 +851,10 @@ bool LevelsHub::padButton(int button) {
 
 bool LevelsHub::handleEvent(const SDL_Event& e) {
     const ScreenLayout& s = screenLayout();
+    if (popup_ == Popup::Code && e.type == SDL_KEYDOWN && (e.key.keysym.mod & KMOD_CTRL) && e.key.keysym.sym == SDLK_v) {
+        pasteCode();
+        return true;
+    }
     // Text pop-up: every key is ours.
     if (popup_ == Popup::Text) {
         if (e.type == SDL_TEXTINPUT) {
@@ -892,6 +1002,7 @@ UiRect LevelsHub::barRect(int item) const {
         case kBarRandom: return {36, kBarY, 24, 24};
         case kBarFilter: return {kW - 88, kBarY, 24, 24};
         case kBarReset: return {kW - 60, kBarY, 24, 24};
+        case kBarShare: return {64, kBarY, 24, 24};
         default: return {kW - 32, kBarY, 24, 24};
     }
 }
@@ -1020,14 +1131,14 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         skin.text(r, "Sadly!", kW / 2, kListY + kListH / 2 + 2, kGrey, BitmapFont::Align::Center);
     }
     // Bottom bar
-    static const int kIcons[kBarCount] = {UiIcon::Back, 90, 99, UiIcon::Filter, UiIcon::Search};
+    static const int kIcons[kBarCount] = {UiIcon::Back, 90, 99, UiIcon::Filter, UiIcon::Search, UiIcon::Comment};
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
-                                                      "Configure stage filters", "Search stage"};
+                                                      "Configure stage filters", "Search stage", "Level codes and files"};
     for (int b = 0; b < kBarCount; ++b) {
         const UiRect rc = barRect(b);
         skin.icon(r, kIcons[b], rc.x, rc.y, popup_ == Popup::None && zone_ == Zone::Bar && barFocus_ == b);
     }
-    const int mid = 66, midW = kW - 88 - 4 - mid;
+    const int mid = 92, midW = kW - 88 - 4 - mid;
     skin.text(r, fit(font, summary(), midW), mid, kBarY + 3, UiColor::Text);
     std::string line2;
     if (!toast_.empty()) line2 = toast_;
@@ -1094,6 +1205,50 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
             drawKeyboard(r, skin, {win.x + 14, win.y + 18 + static_cast<int>(fields_.size()) * 14 + 4, 0, 0});
             skin.text(r, PadPrompts::active ? "A key  X del  Y space  Start done  B cancel" : "Type, Enter = done, Esc = cancel",
                       kW / 2, win.y + win.h - 16, kGrey, BitmapFont::Align::Center);
+            break;
+        }
+        case Popup::Code: {
+            const UiRect win{kW / 2 - 150, 30, 300, 180};
+            drawWindow(r, skin, win, popTitle_);
+            const int tw = win.w - 20;
+            int y = win.y + 16;
+            auto wrap = [&](const std::string& text, unsigned colour) {  // word wrap into the window, up to 4 lines
+                std::string line;
+                int lines = 0;
+                size_t i = 0;
+                while (i < text.size() && lines < 4) {
+                    size_t e = text.find(' ', i);
+                    if (e == std::string::npos) e = text.size();
+                    const std::string word = text.substr(i, e - i);
+                    if (!line.empty() && font.textWidth(line + " " + word) > tw) {
+                        skin.text(r, line, win.x + 10, y, colour);
+                        y += 10;
+                        ++lines;
+                        line.clear();
+                    }
+                    line += (line.empty() ? "" : " ") + word;
+                    i = e + 1;
+                }
+                if (!line.empty()) { skin.text(r, line, win.x + 10, y, colour); y += 10; }
+            };
+            if (shared_.ok) {
+                const LevelCodeInfo& in = shared_.info;
+                skin.text(r, fit(font, in.title.empty() ? "(no name)" : in.title, tw), win.x + 10, y, kYellow);
+                y += 12;
+                if (!in.creator.empty()) { skin.text(r, fit(font, "by " + in.creator, tw), win.x + 10, y, kGrey); y += 10; }
+                skin.text(r, fit(font, in.style + (in.theme.empty() ? "" : " / " + in.theme), tw), win.x + 10, y, UiColor::Text);
+                y += 10;
+                skin.text(r, std::to_string(in.pagesW) + " x " + std::to_string(in.pagesH) + " pages" +
+                                 (in.subStages > 0 ? ", " + std::to_string(in.subStages) + " sub-stage(s)" : std::string()),
+                          win.x + 10, y, UiColor::Text);
+            } else if (!shared_.error.empty()) {
+                wrap(shared_.error, kRed);
+                y += 4;
+                wrap("Copy the code again, then choose Paste code.", kGrey);
+            } else {
+                wrap("Copy a level code (MVR2-...) from a chat, then choose Paste code or press Ctrl+V.", UiColor::Text);
+            }
+            popMenu_.draw(r, skin);
             break;
         }
         case Popup::Detail: case Popup::Rate: {

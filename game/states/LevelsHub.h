@@ -5,6 +5,7 @@
 #include <vector>
 #include "engine/assets/Sprite.h"
 #include "engine/ui/UiKit.h"
+#include "game/levels/LevelCode.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/StageService.h"
 #include "game/states/MenuScreens.h"
@@ -107,10 +108,10 @@ public:
     Action submitText();
 
 private:
-    enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate };
+    enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
     enum class TextPurpose { Search, Rename };
-    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarCount };
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarCount };
 
     std::vector<LevelInfo>& list();
     const std::vector<LevelInfo>& list() const;
@@ -131,6 +132,12 @@ private:
     void openSearch();
     void openRename();
     void openFilter();
+    // Level codes and level files (game/levels/LevelCode.h): the share pop-up, the code entry window, paste (Ctrl+V or the
+    // Paste code button), and the row actions "Copy level code" / "Export level file".
+    void openShare();
+    void openCodeEntry();
+    void pasteCode();
+    bool runShareAction(const std::string& label, Action& result);
     void openDetail();
     void closePopup();
     void showToast(std::string t);
@@ -190,6 +197,7 @@ private:
     bool swallowText_ = false;  // drop the text event of the key that opened the search
     int rateStars_ = 3;
     std::string actionPath_;  // the file the open pop-up acts on
+    DecodedLevelCode shared_;  // what the Code window read from the clipboard (ok, or the error)
     std::string chosen_;
     std::string toast_;
     int toastFrames_ = 0;

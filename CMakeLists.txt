@@ -98,6 +98,7 @@ add_library(mvr_game STATIC
     game/editor/ObjectStatus.cpp
     game/editor/EditorTheme.cpp
     game/editor/PaletteData.cpp
+    game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
     game/levels/PlayModes.cpp
     game/levels/LevelThumbnails.cpp
@@ -237,6 +238,13 @@ add_executable(mvr_level_writer_tests tests/level_writer_test.cpp)
 target_link_libraries(mvr_level_writer_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_level_writer_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Level share codes: build/mvr_levelcode_tests <game data folder> [more]
+add_executable(mvr_levelcode_tests tests/levelcode_test.cpp)
+target_link_libraries(mvr_levelcode_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_levelcode_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Slope test level generator + round-trip check: build/mvr_slope_level [out]

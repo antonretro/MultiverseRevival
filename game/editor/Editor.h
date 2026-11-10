@@ -149,6 +149,8 @@ private:
     void newLevel();
     void importLevel();  // native file picker: copy a .map / .sfmb_map into MyLevels and open it
     void exportLevel();  // native save picker: write a shareable .map (plain JSON)
+    void copyLevelCode();   // level code (game/levels/LevelCode.h) of the open level -> clipboard
+    void enterLevelCode();  // level code from the clipboard -> MyLevels, opened
     void togglePlaytest(bool fromStart = false);  // immediate (starting opens with a circle)
     // Ends the test behind a fade (ours; MapEditor.exe isn't decompiled): Esc / F5 quick, goal 30 frames after the
     // clear walk, death 20 frames like GameStateDie. Back in the editor at the camera spot, level as edited.

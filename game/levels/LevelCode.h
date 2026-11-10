@@ -1,0 +1,52 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "game/levels/LevelLibrary.h"
+
+namespace mvr {
+
+// Level share codes: a whole level (with its sub-stages and every field the file holds) as one line of text that
+// can be pasted into a chat. No server. Ours; the original has no such thing.
+//
+//   "MVR1-" + base64url( crc32(body) as 4 bytes little-endian + zlib(body) ),   body = the .sfmb_map file bytes
+//   "MVR2-" the same, but body = the level JSON as MessagePack with every TileData stored as raw uint16 tiles
+//           instead of base64(zlib(...)) (a second compression of already compressed data wastes space) and the
+//           keys the writer adds anyway left out. Decodes back to the very same .sfmb_map bytes as MVR1 would.
+// The prefix is the version. Decoding never throws and never crashes: a bad code gives ok = false and a readable
+// error. Spaces and line breaks inside the code are ignored (chats wrap long lines).
+
+constexpr size_t kMaxLevelCodeChars = 4u << 20;   // longest text that is even looked at
+constexpr size_t kMaxLevelFileBytes = 16u << 20;  // longest level file a code may unpack to
+constexpr int kLatestLevelCodeVersion = 2;
+
+struct LevelCodeInfo {
+    std::string title, creator, style, theme;
+    int pagesW = 0, pagesH = 0;  // size in 16x16-tile pages
+    int subStages = 0;
+};
+
+struct DecodedLevelCode {
+    bool ok = false;
+    std::string error;            // readable reason when !ok
+    int version = 0;              // 1 or 2
+    std::vector<uint8_t> file;    // the .sfmb_map bytes
+    LevelCodeInfo info;
+};
+
+// File bytes of a .sfmb_map (as the writer produces them) -> code. Empty string when the bytes are not a readable level.
+std::string encodeLevelCode(const std::vector<uint8_t>& sfmbMapBytes, int version = kLatestLevelCodeVersion);
+// A level of any version (.map or .sfmb_map) -> code, through the level writer. False + error on a read problem.
+bool levelFileToCode(const std::string& path, std::string& code, std::string& error, int version = kLatestLevelCodeVersion);
+
+DecodedLevelCode decodeLevelCode(std::string_view text);
+
+// Writes a decoded code into <myDir> as "<title>.sfmb_map" (numbered when taken). Never overwrites.
+FileResult saveDecodedLevel(const DecodedLevelCode& d, const std::string& myDir);
+// Writes any level (.map / .sfmb_map) to `dst` as a .sfmb_map. "" in error = ok.
+bool exportLevelFile(const std::string& src, const std::string& dst, std::string& error);
+// Copies a .map / .sfmb_map into myDir under its own name (numbered when taken), normalised to .sfmb_map.
+FileResult importLevelFile(const std::string& src, const std::string& myDir);
+
+}  // namespace mvr
