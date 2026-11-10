@@ -23,5 +23,8 @@ if __name__ == '__main__':
         print(f'== {name}: {len(probs)}')
         for t0, t1, k, w in probs:
             print(f'  {t0:6.1f}-{t1:5.1f}s  {k:16s} {w}')
+        del ep, m                                   # free each video before the next (keeps RAM - and the
+        sys.modules.pop(name, None)                 # Windows swap file on C: - small)
+        import gc; gc.collect()
     print(f'TOTAL: {total}')
     sys.exit(1 if total else 0)

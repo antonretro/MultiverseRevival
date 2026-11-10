@@ -1046,7 +1046,7 @@ class Episode:
         cache = self.__dict__.setdefault('_far_cache', {})
         big = cache.get(key)
         if big is None:
-            if len(cache) > 40:
+            if len(cache) > 4:                       # these are huge at video size: keep only a few (RAM)
                 cache.clear()
             big = far.convert('RGBA').resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))),
                              Image.BILINEAR if smooth else Image.NEAREST)
