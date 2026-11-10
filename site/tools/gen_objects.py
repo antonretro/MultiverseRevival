@@ -93,8 +93,6 @@ STUB_BEHAVIOUR = {t: _EXT for t in (3031, 3076, 3075, 3080, 3077, 3078, 3079)}
 STUB_BEHAVIOUR[3068] = 'placed as a plain variant enemy; custom enemy templates are not run'
 for _t in (3069, 6054):
     STUB_BEHAVIOUR[_t] = 'Banzai Bill ticks and draws, no hurt / stomp'
-for _t in (8004, 8003, 9001, 9002):
-    STUB_BEHAVIOUR[_t] = 'vehicle / helmet ticks and draws (Vehicles.h); nothing ever mounts or equips it in play'
 for _t in (6061, 6062):
     STUB_BEHAVIOUR[_t] = 'stored as a StageGizmo and drawn as a placeholder frame; no behaviour (LevelViewerBatch3.cpp)'
 

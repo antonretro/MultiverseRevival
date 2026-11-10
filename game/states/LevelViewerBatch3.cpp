@@ -294,6 +294,7 @@ void LevelViewer::updateYoshi() {
     if (dyingTicks_ > 0) return;
 
     if (b3_.yoshiRider < 0) {
+        if (b3_.shoeRider >= 0 || b3_.clownRider >= 0) return;  // already riding the shoe or car
         for (size_t i = 0; i < ys.size(); ++i) {
             if (ys[i].canMount(player_.x(), player_.y(), player_.vy())) {
                 ys[i].mount();
@@ -386,6 +387,128 @@ bool LevelViewer::yoshiAbsorbHit() {
     invincibleTicks_ = 90;
     playSE("Kicked");
     return true;
+}
+
+// Goomba's Shoe (8004) and Clown Car (8003). Mounting by landing on them from above, Run + Down dismounts, and one hit breaks
+// them. Every rule here is [guess] (the 2019 riding code is not recovered; docs/object_index.md "B7 wearables").
+// Mount: Mario lands on the shoe or car. Shoe: hops every GoombaShoe::kHopInterval ticks on the ground. Car: Left/Right
+// steer, Jump rises, no Jump sinks slowly, and Mario sits in it.
+void LevelViewer::updateVehicles() {
+    const bool runEdge = input_.run && !b3_.vehPrevRun;
+    const bool downEdge = input_.down && !b3_.vehPrevDown;
+    b3_.vehPrevRun = input_.run;
+    b3_.vehPrevDown = input_.down;
+    auto& shoes = b3_.shoes;
+    auto& cars = b3_.clownCars;
+    for (GoombaShoe& gs : shoes) gs.tick();
+    for (ClownCar& cc : cars) cc.tick();
+    if (b3_.shoeRider >= static_cast<int>(shoes.size())) b3_.shoeRider = -1;
+    if (b3_.clownRider >= static_cast<int>(cars.size())) b3_.clownRider = -1;
+    if (dyingTicks_ > 0) return;
+    const float px = player_.x(), py = player_.y();
+    const bool dismountInput = (input_.down && runEdge) || (input_.run && downEdge);
+
+    // Goomba's Shoe
+    if (b3_.shoeRider < 0 && b3_.yoshiRider < 0 && b3_.clownRider < 0) {
+        for (size_t i = 0; i < shoes.size(); ++i) {
+            if (shoes[i].canMount(px, py, player_.vy())) {
+                shoes[i].mount();
+                b3_.shoeRider = static_cast<int>(i);
+                playSE("Stomp");
+                break;
+            }
+        }
+    } else if (b3_.shoeRider >= 0) {
+        GoombaShoe& gs = shoes[b3_.shoeRider];
+        if (!gs.mounted()) {
+            b3_.shoeRider = -1;
+        } else {
+            gs.syncRider(px, py);
+            if (dismountInput) {
+                gs.dismount();
+                player_.push(player_.vx(), -4.5f);  // hop off [guess]
+                b3_.shoeRider = -1;
+            } else if (gs.hopDue(player_.onGround())) {
+                player_.push(player_.vx(), -4.5f);  // the shoe hops with Mario [guess]
+                playSE("Kicked");
+            }
+        }
+    }
+
+    // Clown Car
+    if (b3_.clownRider < 0 && b3_.yoshiRider < 0 && b3_.shoeRider < 0) {
+        for (size_t i = 0; i < cars.size(); ++i) {
+            if (cars[i].canMount(px, py, player_.vy())) {
+                cars[i].mount();
+                b3_.clownRider = static_cast<int>(i);
+                playSE("Stomp");
+                break;
+            }
+        }
+    } else if (b3_.clownRider >= 0) {
+        ClownCar& cc = cars[b3_.clownRider];
+        if (!cc.mounted()) {
+            b3_.clownRider = -1;
+        } else if (dismountInput) {
+            cc.dismount();
+            player_.push(player_.vx(), -2.0f);  // Mario drops out of the car [guess]
+            b3_.clownRider = -1;
+        } else {
+            const int dx = (input_.right ? 1 : 0) - (input_.left ? 1 : 0);
+            const int dy = input_.jump ? -1 : 0;
+            cc.tickFlight(dx, dy);
+            player_.shift(cc.x() - px, cc.y() - py);  // Mario sits in the car, feet at its feet
+            player_.push(0.0f, 0.0f);                  // no fall of his own while he is in it
+        }
+    }
+}
+
+// Helmets (9001 Buzzy, 9002 Spiny): touching one wears it. Only one helmet is worn at a time [guess].
+void LevelViewer::updateHelmets() {
+    if (dyingTicks_ > 0 || b3_.helmetWorn >= 0) return;
+    const float px = player_.x(), py = player_.y();
+    for (size_t i = 0; i < b3_.helmets.size(); ++i) {
+        ShellHelmet& hm = b3_.helmets[i];
+        if (hm.worn() || hm.broken()) continue;
+        if (std::fabs(hm.x() - px) < 12.0f && std::fabs(hm.y() - py) < 16.0f) {
+            hm.equip();
+            b3_.helmetWorn = static_cast<int>(i);
+            playSE("PowerUp");
+            break;
+        }
+    }
+}
+
+bool LevelViewer::wearingSpinyHelmet() const {
+    return b3_.helmetWorn >= 0 && b3_.helmetWorn < static_cast<int>(b3_.helmets.size()) &&
+           b3_.helmets[b3_.helmetWorn].spikesOverhead();
+}
+
+// hurtPlayer hook (after yoshiAbsorbHit): one hit is taken by the car, else the shoe, else the helmet. Mario keeps his
+// power-up and is invincible for a moment [guess]. Returns true when the hit was absorbed.
+bool LevelViewer::wearableAbsorbHit() {
+    if (b3_.clownRider >= 0 && b3_.clownRider < static_cast<int>(b3_.clownCars.size())) {
+        b3_.clownCars[b3_.clownRider].breakOff();
+        b3_.clownRider = -1;
+        invincibleTicks_ = 90;
+        playSE("Kicked");
+        return true;
+    }
+    if (b3_.shoeRider >= 0 && b3_.shoeRider < static_cast<int>(b3_.shoes.size())) {
+        b3_.shoes[b3_.shoeRider].breakOff();
+        b3_.shoeRider = -1;
+        invincibleTicks_ = 90;
+        playSE("Kicked");
+        return true;
+    }
+    if (b3_.helmetWorn >= 0 && b3_.helmetWorn < static_cast<int>(b3_.helmets.size())) {
+        b3_.helmets[b3_.helmetWorn].breakOff();
+        b3_.helmetWorn = -1;
+        invincibleTicks_ = 90;
+        playSE("PowerDownHelmet");
+        return true;
+    }
+    return false;
 }
 
 void LevelViewer::updateBatch3() {
@@ -664,8 +787,10 @@ void LevelViewer::updateBatch3() {
         // Camera Boundary: clamp the camera while Mario is inside (applied again after the camera follows, see followCamera).
     }
 
-    // Vehicles (8001, 8005, 8006, 8007, 8004, 8003).
+    // Vehicles (8001, 8005, 8006, 8007, 8004, 8003) and Helmets (9001, 9002).
     updateYoshi();
+    updateVehicles();
+    updateHelmets();
 
     // Wigglers (3039).
     auto solidCheck = [this](int tx, int ty) {
@@ -1077,11 +1202,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         }
     }
     for (const GoombaShoe& gs : b3_.shoes) {
+        if (gs.broken()) continue;
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
         if (sheetWithFrame("Vehicle", 0x20, s, t)) drawFrame(s, t, 0x20, gs.x(), gs.y(), cx, cy);
     }
     for (const ClownCar& cc : b3_.clownCars) {
+        if (cc.broken()) continue;
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
         const int fi = 0x19 + static_cast<int>((tick_ / 6) % 4);
@@ -1090,10 +1217,15 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     const SpriteSheet* helmSheet = objectSheet("Helmet");
     SDL_Texture* helmTex = helmSheet ? themedTexture("Helmet", helmSheet) : nullptr;
     for (const ShellHelmet& hm : b3_.helmets) {
-        if (hm.worn()) continue;
+        if (hm.broken()) continue;
         const int fi = (hm.kind() == ShellHelmet::Kind::Spiny) ? 4 : 0;
         const SpriteSheet* s = helmSheet;
         SDL_Texture* t = helmTex;
+        if (hm.worn()) {  // worn: drawn on Mario's head, just above his feet-to-top height [guess, placed by eye]
+            if (sheetWithFrame("Helmet", fi, s, t))
+                drawFrame(s, t, fi, player_.x(), player_.y() - player_.height() - 2.0f, cx, cy);
+            continue;
+        }
         if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, hm.x(), hm.y(), cx, cy);
     }
 

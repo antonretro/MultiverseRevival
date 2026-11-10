@@ -178,17 +178,42 @@ private:
 // 8004 Shoe (Goomba's Shoe / Kuribo's Shoe): hopping boot vehicle immune to spikes and munchers.
 // Original: GoombaShoe (v7.8 class name; Vehicle case 8004 / 0x1f44).
 // ctor @ 0x00665120, hop @ 0x00665480.
+// Riding rules are [guess] (the 2019 mount / hop code is not recovered; see docs/object_index.md "B7 wearables").
 class GoombaShoe {
 public:
+    static constexpr float kHalfWidth = 8.0f;     // [guess]
+    static constexpr float kHeight = 16.0f;       // [guess] foot line sits this far above the shoe's feet
+    static constexpr int kHopInterval = 30;       // [guess] ticks between hops while ridden on the ground
+    static constexpr int kDismountCooldown = 30;  // [guess] so the hop does not land straight back in it
+
     GoombaShoe(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
     bool mounted() const { return mounted_; }
-    bool spikeImmune() const { return mounted_; }
+    bool broken() const { return broken_; }
+    bool spikeImmune() const { return mounted_; }  // [guess] spike blocks (tile 66) do not hurt a shoe rider
 
-    void mount() { mounted_ = true; }
-    void dismount() { mounted_ = false; }
+    // Mario (feet at mx, my, vertical speed mvy) lands on the shoe from above.
+    bool canMount(float mx, float my, float mvy) const {
+        return !mounted_ && !broken_ && cooldown_ == 0 && mvy > 0 &&
+               std::fabs(mx - x_) < kHalfWidth + 6.0f && my > y_ - kHeight && my < y_ - kHeight + 10.0f;
+    }
+
+    void mount() { mounted_ = true; hopTicks_ = 0; }
+    void dismount() { mounted_ = false; cooldown_ = kDismountCooldown; }
+    // One hit while ridden breaks the shoe [guess].
+    void breakOff() { mounted_ = false; broken_ = true; }
+
+    void tick() { if (cooldown_ > 0) --cooldown_; }
+
+    // True on the tick the rider should hop: counted only while on the ground.
+    bool hopDue(bool onGround) {
+        if (!mounted_ || !onGround) return false;
+        if (++hopTicks_ < kHopInterval) return false;
+        hopTicks_ = 0;
+        return true;
+    }
 
     void syncRider(float rx, float ry) {
         if (mounted_) { x_ = rx; y_ = ry; }
@@ -198,13 +223,23 @@ private:
     float x_ = 0;
     float y_ = 0;
     bool mounted_ = false;
+    bool broken_ = false;
+    int cooldown_ = 0;
+    int hopTicks_ = 0;
 };
 
 // 8003 Clown Car (Junior Clown Car): aerial propeller vehicle.
 // Original: ClownCar (v7.8 class name; Vehicle case 8003 / 0x1f43).
 // ctor @ 0x00663d00, flight @ 0x00664110.
+// Flight numbers are [guess]: Left/Right accelerate, Jump rises, with no Jump the car sinks slowly.
 class ClownCar {
 public:
+    static constexpr float kHalfWidth = 12.0f;    // [guess]
+    static constexpr float kHeight = 20.0f;       // [guess] foot line sits this far above the car's feet
+    static constexpr float kAccel = 0.15f;        // [guess]
+    static constexpr float kSink = 0.04f;         // [guess] per-tick pull down when Jump is not held
+    static constexpr float kMaxSpeed = 2.5f;      // [guess]
+
     ClownCar(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
@@ -212,21 +247,30 @@ public:
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool mounted() const { return mounted_; }
+    bool broken() const { return broken_; }
 
-    void mount() { mounted_ = true; }
-    void dismount() { mounted_ = false; }
+    // Mario (feet at mx, my, vertical speed mvy) lands on the car from above.
+    bool canMount(float mx, float my, float mvy) const {
+        return !mounted_ && !broken_ && cooldown_ == 0 && mvy > 0 &&
+               std::fabs(mx - x_) < kHalfWidth + 6.0f && my > y_ - kHeight && my < y_ - kHeight + 10.0f;
+    }
 
+    void mount() { mounted_ = true; vx_ = vy_ = 0.0f; }
+    void dismount() { mounted_ = false; vx_ = vy_ = 0.0f; cooldown_ = 30; }  // [guess] cooldown
+    // One hit while ridden breaks the car [guess].
+    void breakOff() { mounted_ = false; broken_ = true; }
+
+    void tick() { if (cooldown_ > 0) --cooldown_; }
+
+    // Mounted: inputX -1/0/1 (Left/none/Right), inputY -1 while Jump is held, else 0. Unmounted: hovers in place.
     void tickFlight(int inputX, int inputY) {
-        constexpr float kAccel = 0.15f;
-        constexpr float kMaxSpeed = 2.5f;
         if (mounted_) {
             vx_ = std::clamp(vx_ + inputX * kAccel, -kMaxSpeed, kMaxSpeed);
-            vy_ = std::clamp(vy_ + inputY * kAccel, -kMaxSpeed, kMaxSpeed);
             if (inputX == 0) vx_ *= 0.95f;
-            if (inputY == 0) vy_ *= 0.95f;
+            vy_ = std::clamp(vy_ + inputY * kAccel + kSink, -kMaxSpeed, kMaxSpeed);
         } else {
             vx_ *= 0.92f;
-            vy_ = std::min(vy_ + 0.08f, 1.0f);
+            vy_ *= 0.92f;
         }
         x_ += vx_;
         y_ += vy_;
@@ -238,6 +282,8 @@ private:
     float vx_ = 0;
     float vy_ = 0;
     bool mounted_ = false;
+    bool broken_ = false;
+    int cooldown_ = 0;
 };
 
 // 9001 BuzzyBeetle Shell Helmet & 9002 Spiny Shell Helmet: wearable head protection.
@@ -254,10 +300,14 @@ public:
     Kind kind() const { return kind_; }
     bool worn() const { return worn_; }
 
+    bool broken() const { return broken_; }
+
     void equip() { worn_ = true; }
-    void remove() { worn_ = false; }
+    // One hit absorbed: the helmet is used up [guess].
+    void breakOff() { worn_ = false; broken_ = true; }
 
     bool protectsHead() const { return worn_; }
+    // [guess] a worn Spiny helmet lets Mario stomp Spiny enemies (LevelViewer::updateEnemies).
     bool spikesOverhead() const { return worn_ && kind_ == Kind::Spiny; }
 
 private:
@@ -265,6 +315,7 @@ private:
     float y_ = 0;
     Kind kind_ = Kind::Buzzy;
     bool worn_ = false;
+    bool broken_ = false;
 };
 
 }  // namespace mvr

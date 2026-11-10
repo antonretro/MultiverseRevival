@@ -576,6 +576,10 @@ private:
     void updateYoshi();   // mount / ride / dismount / tongue / colour abilities (LevelViewerBatch3.cpp)
     bool yoshiAbsorbHit();  // hurtPlayer hook: a mounted Yoshi takes the hit and runs away
     bool yoshiTongueReaches(float x, float y) const;  // the tongue tip is near this point (items are pulled in)
+    void updateVehicles();  // Goomba's Shoe 8004 and Clown Car 8003: mount on landing, ride, dismount (LevelViewerBatch3.cpp)
+    void updateHelmets();   // Buzzy / Spiny shell helmets 9001 / 9002: touch to wear (LevelViewerBatch3.cpp)
+    bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
+    bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
     // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.
     FinalObjectsState fin_;

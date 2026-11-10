@@ -84,11 +84,18 @@ struct Batch3State {
     bool yoshiPrevDown = false;   // Down / Run held last tick (edge detection for dismount, tongue, ground-pound)
     bool yoshiPrevRun = false;
     int yoshiFlightLift = 0;      // test counter: ticks a Blue Yoshi lifted Mario
+    int shoeRider = -1;           // index in shoes of the Goomba's Shoe Mario wears, or -1 [guess rules]
+    int clownRider = -1;          // index in clownCars of the Clown Car Mario flies, or -1
+    int helmetWorn = -1;          // index in helmets of the helmet Mario wears, or -1
+    bool vehPrevDown = false;     // Down / Run held last tick for the shoe and car (their own edges)
+    bool vehPrevRun = false;
 
     void reset() {
         yoshiRider = -1;
         yoshiPrevDown = yoshiPrevRun = false;
         yoshiFlightLift = 0;
+        shoeRider = clownRider = helmetWorn = -1;
+        vehPrevDown = vehPrevRun = false;
         generators.clear();
         handlers.clear();
         flags.clear();

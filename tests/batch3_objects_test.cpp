@@ -277,6 +277,42 @@ static void expandedBatch3() {
     spinyHelm.equip();
     CHECK(spinyHelm.protectsHead() && spinyHelm.spikesOverhead(), "ShellHelmet: Spiny helmet protects and spikes overhead");
 
+    // B7 wearables (all rules [guess], see docs/object_index.md "B7 wearables")
+    GoombaShoe gsh(100, 208);
+    CHECK(gsh.canMount(100, 193, 2.0f) && !gsh.canMount(100, 193, -1.0f) && !gsh.canMount(140, 193, 2.0f),
+          "Goomba's Shoe: mounts only when Mario lands on it from above");
+    gsh.mount();
+    int hops = 0;
+    for (int i = 0; i < 60; ++i) hops += gsh.hopDue(true);
+    CHECK(hops == 2 && !gsh.hopDue(false), "Goomba's Shoe: hops every 30 ticks on the ground, never in the air");
+    gsh.dismount();
+    CHECK(!gsh.mounted() && !gsh.canMount(100, 193, 2.0f), "Goomba's Shoe: dismount blocks an instant re-mount");
+    for (int i = 0; i < 30; ++i) gsh.tick();
+    CHECK(gsh.canMount(100, 193, 2.0f), "Goomba's Shoe: can be mounted again after the cooldown");
+    GoombaShoe bsh(100, 208);
+    bsh.mount();
+    bsh.breakOff();
+    CHECK(bsh.broken() && !bsh.mounted() && !bsh.spikeImmune() && !bsh.canMount(100, 193, 2.0f), "Goomba's Shoe: one hit breaks it for good");
+    ClownCar cr(100, 200);
+    CHECK(cr.canMount(100, 185, 2.0f) && !cr.canMount(100, 185, -1.0f) && !cr.canMount(130, 185, 2.0f),
+          "Clown Car: mounts only when Mario lands on it from above");
+    cr.mount();
+    for (int i = 0; i < 20; ++i) cr.tickFlight(0, -1);
+    CHECK(cr.y() < 190.0f, "Clown Car: holding Jump rises");
+    ClownCar sinkCar(100, 200);
+    sinkCar.mount();
+    sinkCar.tickFlight(0, 0);
+    CHECK(sinkCar.vy() > 0.0f, "Clown Car: with no Jump it sinks slowly");
+    ClownCar hv(100, 200);
+    hv.tickFlight(1, 1);
+    CHECK(nearf(hv.x(), 100.0f) && nearf(hv.y(), 200.0f), "Clown Car: unmounted, it hovers in place");
+    cr.breakOff();
+    CHECK(cr.broken() && !cr.mounted(), "Clown Car: one hit breaks it");
+    ShellHelmet bh(100, 100, ShellHelmet::Kind::Buzzy);
+    bh.equip();
+    bh.breakOff();
+    CHECK(!bh.worn() && bh.broken() && !bh.protectsHead(), "ShellHelmet: one hit uses the helmet up");
+
     // 3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser (B5 bosses; numbers and [guess] labels in Bosses.h / Bowser.h)
     {
         bool st = false;
@@ -543,6 +579,63 @@ static void inGame(const std::vector<std::string>& dirs) {
         int alive = 0;
         for (const Enemy& e : v.enemies()) alive += e.type() == 3001 && e.state() != Enemy::State::Gone;
         CHECK(v.batch3().yoshiRider == 0 && alive == 0, "Yoshi in play: the tongue eats a Goomba");
+
+        // Goomba's Shoe: Mario lands on it, it moves with him, Run + Down dismounts.
+        v.newLevel("b7shoe");
+        put(v, "Vehicle", {{"Type", 8004}, {"X", 200.0}, {"Y", 208.0}});
+        v.startPlaytest(200, 150);
+        for (int i = 0; i < 90 && v.batch3().shoeRider < 0; ++i) v.tick();
+        CHECK(v.batch3().shoeRider == 0 && v.batch3().shoes[0].mounted(), "Goomba's Shoe in play: Mario falling onto it mounts");
+        ticks(5);
+        CHECK(std::fabs(v.batch3().shoes[0].x() - v.playerX()) < 0.5f && std::fabs(v.batch3().shoes[0].y() - v.playerY()) < 0.5f,
+              "Goomba's Shoe in play: the shoe moves with Mario");
+        key(SDLK_x, true); key(SDLK_DOWN, true);
+        ticks(2);
+        key(SDLK_x, false); key(SDLK_DOWN, false);
+        CHECK(v.batch3().shoeRider < 0 && !v.batch3().shoes[0].mounted(), "Goomba's Shoe in play: Run + Down dismounts");
+        ticks(5);
+
+        // Goomba's Shoe hit: the shoe breaks, Mario survives.
+        v.newLevel("b7shoehurt");
+        put(v, "Vehicle", {{"Type", 8004}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 232.0}, {"Y", 208.0}});
+        v.startPlaytest(200, 150);
+        for (int i = 0; i < 90 && v.batch3().shoeRider < 0; ++i) v.tick();
+        const bool shoeFirst = v.batch3().shoeRider == 0;
+        ev = LevelViewer::Event::None;
+        for (int i = 0; i < 300 && v.batch3().shoeRider == 0; ++i) { v.tick(); ev = v.takeEvent(); }
+        CHECK(shoeFirst && v.batch3().shoeRider < 0 && v.batch3().shoes[0].broken() && ev == LevelViewer::Event::None,
+              "Goomba's Shoe in play: a hit breaks the shoe and Mario survives");
+
+        // Clown Car: Mario lands in it, holding Jump rises and he rises with it.
+        v.newLevel("b7clown");
+        put(v, "Vehicle", {{"Type", 8003}, {"X", 200.0}, {"Y", 208.0}});
+        v.startPlaytest(200, 150);
+        for (int i = 0; i < 90 && v.batch3().clownRider < 0; ++i) v.tick();
+        CHECK(v.batch3().clownRider == 0 && v.batch3().clownCars[0].mounted(), "Clown Car in play: Mario falling into it mounts");
+        key(SDLK_z, true);
+        ticks(20);
+        key(SDLK_z, false);
+        CHECK(v.batch3().clownCars[0].y() < 200.0f && std::fabs(v.batch3().clownCars[0].y() - v.playerY()) < 0.5f,
+              "Clown Car in play: Jump lifts the car and Mario stays in it");
+        key(SDLK_x, true); key(SDLK_DOWN, true);
+        ticks(2);
+        key(SDLK_x, false); key(SDLK_DOWN, false);
+        CHECK(v.batch3().clownRider < 0 && !v.batch3().clownCars[0].mounted(), "Clown Car in play: Run + Down gets out");
+        ticks(5);
+
+        // Helmets: touching a Spiny helmet wears it; a hit then uses it up, Mario survives.
+        v.newLevel("b7helm");
+        put(v, "Helmet", {{"Type", 9002}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 232.0}, {"Y", 208.0}});
+        v.startPlaytest(200, 208);
+        ticks(2);
+        CHECK(v.batch3().helmetWorn == 0 && v.batch3().helmets[0].worn() && v.batch3().helmets[0].spikesOverhead(),
+              "Helmet in play: touching a Spiny helmet wears it");
+        ev = LevelViewer::Event::None;
+        for (int i = 0; i < 300 && v.batch3().helmetWorn == 0; ++i) { v.tick(); ev = v.takeEvent(); }
+        CHECK(v.batch3().helmetWorn < 0 && v.batch3().helmets[0].broken() && ev == LevelViewer::Event::None,
+              "Helmet in play: a hit uses the helmet up and Mario survives");
     }
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

@@ -2181,3 +2181,13 @@ Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (30
 - Editor strings: E_Goombrat, E_Goombud, E_AggressivePiranhaPlant, E_JumpingPiranhaPlant [C].
 - Sprite frames (v5.22 Enemy.sprite, `Frames`): 168 and 169 are 16 x 16 (Rect 102 379 135 395, offset 8 16) [C], used for the goomba walk; 45 and 46 are 16 x 24 (offset 8 23 / 8 24) [C], used for the piranha Idle.
 - Evidence: ids and class names [C]; behaviour [guess] unless marked.
+
+### B7 wearables (8004 8003 9001 9002)
+- Shoe 8004 (GoombaShoe) [C]: 2019 class `GoombaShoe`, ctor FUN_005b3bd0 (133 bytes). Settings keys in its loader: `PowerUp`, `Winged`, `ShoeType` (ShoeType is a 3-entry list). Kick branch (GoombaShoe.c:186-194): y-speed DAT_007917dc = -3.0 [C], x-speed = -2.0 (DAT_00790eb4) or +2.0 (DAT_007899f8) by side, plays `Kicked` [C]. Riding rules: not extracted. Mount/hop/spike rules are [guess] (see Vehicles.h).
+- Clown Car 8003 (ClownCar) [C]: 2019 class `ClownCar`, ctor FUN_005b1a30. Settings key `IsFireClownCar` (one-entry list) [C]. Constants in vfunction225 (ClownCar.c:93-170): 60.0 (DAT_00793ad4), 20.0 (DAT_007a5cdc), 500.0 (DAT_007db2b0) [I], meaning not pinned. Flight numbers not extracted; the fly rules are [guess].
+- Buzzy Shell helmet 9001 (HelmetBuzzyBeetle) [C]: ctor FUN_005c0970 sets object id 0x2329 = 9001 and the helmet base (type 9000, HelmetObjectBase FUN_00613ee0) plays `HelmetWear` [C].
+- Spiny Shell helmet 9002 (HelmetSpiny) [C]: ctor FUN_005c0b30 sets id 0x232a = 9002 and plays `HelmetWearSpike` [C].
+- Helmet filter vfunction247 [I]: HelmetSpiny (FUN_005c0c20) passes through object ids 0xbbe (3006), 0xbd3 (3027), 0xbe5 (3045) and blocks the rest; HelmetBuzzyBeetle (FUN_005c0a10) blocks only ids 0xbc2-0xbc6 and 0xbde. Meaning (which hits the helmet absorbs) not confirmed.
+- Wear event HelmetObjectBase vfunction250 (FUN_006140c0): when the param is set, plays sound 0x44 and spawns an effect [I].
+- Spike block (tile 66) immunity for the shoe: the tile is solid in TileCollision.cpp; the 2019 spike damage rule is not extracted [guess: shoe immune to spikes].
+- Rules used in code (all [guess] unless stated): Shoe mounts on landing from above, hops every 30 ticks on the ground, dismount Run+Down, one hit breaks it. Clown Car mounts on landing, Jump rises, no Jump sinks slowly, Mario follows it, one hit breaks it. Helmets are picked up by touch, one hit is absorbed, a Spiny helmet lets Mario stomp Spiny.

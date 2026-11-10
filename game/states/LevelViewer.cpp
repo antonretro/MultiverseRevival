@@ -682,6 +682,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
     }
     if (invincibleTicks_ > 0) return;
     if (yoshiAbsorbHit()) return;  // a mounted Yoshi takes the hit (LevelViewerBatch3.cpp)
+    if (wearableAbsorbHit()) return;  // a ridden car / shoe or a worn helmet takes the hit (LevelViewerBatch3.cpp)
     if (hp_.enabled) {  // HP mode (game/player/HealthPoint.h): one heart per hit, the power-up drops only at 1-2 HP
         const int power = powerLevel();
         switch (hp_.hurt(power)) {
@@ -1899,6 +1900,9 @@ void LevelViewer::updateEnemies() {
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
             if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; playSE("Pressed"); }
+            else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
+                e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
+            }
             else if (e.harmful()) { hurtPlayer(); if (dyingTicks_ > 0) return; }  // Spiny, Piranha: can't be stomped
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
