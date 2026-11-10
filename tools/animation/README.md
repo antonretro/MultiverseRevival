@@ -137,8 +137,9 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       out-of-date video. Placement guide: `cards.end_screen_guide()` -> `Videos/Multiverse Mayhem/Channel art`.
 - [ ] **The ground is a thin strip at the bottom** (like the real games): the camera never lets the ground line rise
       above 82% of the frame (80% in Shorts) - zoom-ins included (`Episode.camera`).
-- [ ] **Voice variety:** a line rotates between every real clip that fits it (least used first, never the same clip
-      twice in a row - `clip_options`); a bubble that literally says "MAMA MIA" stays that clip.
+- [ ] **Voice variety:** a line rotates between every real clip that fits it - the one heard longest ago wins, and
+      nothing repeats within 10 s if anything else fits (`clip_options`). Only true spoken lines ("MAMA MIA", "YES!",
+      "6 7!", "OOF") always use their own clip. Few clips = repeats: ask Anthony for more takes (huh, whoa, laughs).
 - [ ] **HD styles are smooth, pixel styles are crisp:** NSMB / NSMB Wii / NSMBU art is shrunk-down 3D renders (hundreds
       of colours, not pixel art), so it's scaled up smoothly (`HD_STYLES`); SMB1/3, SMW, Yoshi's Island etc. stay
       crisp. Speech bubbles are always crisp (their own video-resolution layer).
@@ -196,6 +197,8 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       (banner design inside YouTube's 2560x423 strip, logo inside the 1546 phone-safe width).
 
 **Production safety**
+- [ ] **One render at a time** (a lock file); check_all frees each video; caches stay small - big RAM use grows the
+      Windows swap file on C: and fills the disk.
 - [ ] Render only with enough disk space (2-3 GB free on C:). A full drive also starves memory (the page file can't grow).
 - [ ] A render that fails stops and deletes its partial file; copy a video to `Videos\Multiverse Mayhem` only if the
       render exited OK.
