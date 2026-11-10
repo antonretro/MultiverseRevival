@@ -67,6 +67,26 @@ def best_clip(who, text):
     return None
 
 
+def clip_options(who, text):
+    """Every real clip line of this character that fits the bubble, best first (for variety)."""
+    import re
+    u = text.strip().upper()
+    first = best_clip(who, text)
+    if first is None:
+        return []
+    if u in BUBBLE_VOICE:                              # an exact line ('MAMA MIA') stays that line
+        return [first]
+    groups = [['huh', 'mamamia', 'wahoo'], ['laugh', 'wahoo', 'yahoo'], ['scream', 'nooo', 'mamamia'], ['ouch', 'oof', 'nooo'],
+              ['hi', 'wahoo', 'yahoo'], ['wahoo', 'yahoo', 'letsgo'], ['mamamia', 'letsgo', 'wahoo', 'yahoo']]
+    for g in groups:
+        if first in g:
+            return [first] + [c for c in g if c != first and A.voices(who, c)]
+    return [first]
+
+
+# Styles whose art is shrunk-down 3D renders, not pixel art: scaled up SMOOTHLY (pixel-art styles stay crisp)
+HD_STYLES = {'NSMB', 'NSMBWii', 'NSMBU'}
+
 # Styles whose Enemy sheet uses another frame layout: borrow a look-alike style's enemies.
 ENEMY_STYLE_FALLBACK = {'NSMBU': 'NSMBWii'}
 
@@ -496,6 +516,7 @@ class Episode:
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
         self.event_log = []      # (t, what, actor): jumps, block hits, effects - must happen on camera
         self.auto_fx = True      # automatic juice: run dust, landing rings, power-up sparkles
+        self._last_clip = {}     # who -> the last voice line used (variety: never the same twice in a row)
         self.bubble_voices = []  # (t0, t1, clip path, speaker, text): the bubble must show the whole spoken line
         self.sfx_log = []        # (t, sound name)
         self.walk_log = []       # (t0, t1, distance, anim, actor): every walk, for the slow_walk check
@@ -651,6 +672,11 @@ class Episode:
         vw = self.view[0] / z
         if lv is not None:
             cx = min(max(cx, vw / 2), lv.w * 16 - vw / 2)
+        # rule (Anthony): the ground is a thin strip at the bottom, like the real games - zooms never push the
+        # ground line up the screen. Ground line at least 82% (landscape) / 80% (portrait) of the way down.
+        vh = self.view[1] / z
+        low = 0.80 if self.view[1] > self.view[0] else 0.82
+        cy = min(cy, self.gy + vh / 2 - low * vh)
         for t0, t1, amp in self.shakes:
             if t0 <= t < t1:
                 k = (t1 - t) / (t1 - t0)
@@ -742,7 +768,12 @@ class Episode:
                        'Bobomb' if 'bobomb' in sp else 'Goomba')
             if who == 'Mario' and actor.theme(t0) in ('WarioLand', 'WL2'):
                 who = 'Wario'                          # Mario turned into Wario talks like Wario
-            clip = best_clip(who, text)
+            opts = clip_options(who, text)
+            last = self._last_clip.get(who)
+            uses = lambda c: sum(n for (w, cl), n in self._voice_count.items() if w == who and cl == c)
+            clip = min(opts, key=lambda c: (c == last and len(opts) > 1, uses(c))) if opts else None
+            if clip:
+                self._last_clip[who] = clip
             # Rule: no voice from an off-screen character, unless offscreen=True (a surprise shout before
             # they burst in). The bubble itself only ever shows on camera.
             spk = None if offscreen else actor
@@ -910,7 +941,7 @@ class Episode:
                 if fv != 'stand':  # 'stand' = upside down but still standing in the same spot
                     oy = img.size[1] - oy
             s = a.scale(t)
-            hi = abs(s - 1) > 0.01          # scaled (growing, giant...): drawn at full video resolution, crisp
+            hi = abs(s - 1) > 0.01 or a.above is not None   # scaled things + speech bubbles: own crisp layer
             r = a.rot(t)
             if abs(r) > 0.5 and not hi:
                 w0, h0 = img.size
@@ -940,26 +971,29 @@ class Episode:
             if px > cw or py > ch or px + sw < 0 or py + sh < 0:
                 continue
             if hi:
-                layers.append(('hi', img, px, py, s, r))
+                layers.append(('hi', img, px, py, s, r, a.above is not None))
                 cur = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
                 layers.append(('lo', cur))
             else:
                 X.composite(cur, img, px, py)
         canvas = self._native_fx(canvas, t)
         box = (x0 - ix0, y0 - iy0, x0 - ix0 + vw, y0 - iy0 + vh)
-        out = canvas.resize(self.out, Image.NEAREST, box=box)
+        smooth = theme in HD_STYLES
+        up = Image.BILINEAR if smooth else Image.NEAREST
+        out = canvas.resize(self.out, up, box=box)
         if hi_bg:
-            bg = self._background_hi(theme, x0, y0, vw)
+            bg = self._background_hi(theme, x0, y0, vw, smooth)
             bg.alpha_composite(out)
             out = bg
         k = self.out[0] / vw
         for L in layers:
             if L[0] == 'lo':
                 if L[1].getbbox():
-                    out.alpha_composite(L[1].resize(self.out, Image.NEAREST, box=box))
+                    out.alpha_composite(L[1].resize(self.out, up, box=box))
                 continue
-            _, img, px, py, sc, r = L                  # crisp big pixels at video resolution: no blur, no grid
-            big = img.resize((max(1, round(img.size[0] * sc * k)), max(1, round(img.size[1] * sc * k))), Image.NEAREST)
+            _, img, px, py, sc, r, is_bubble = L       # crisp big pixels at video resolution: no blur, no grid
+            how = Image.BILINEAR if (smooth and not is_bubble) else Image.NEAREST
+            big = img.resize((max(1, round(img.size[0] * sc * k)), max(1, round(img.size[1] * sc * k))), how)
             if abs(r) > 0.5:
                 w0, h0 = big.size
                 big = big.rotate(-r, resample=Image.NEAREST, expand=True)
@@ -999,7 +1033,7 @@ class Episode:
             x += fw
         return canvas
 
-    def _background_hi(self, theme, x0, y0, vw):
+    def _background_hi(self, theme, x0, y0, vw, smooth=False):
         """Sky + far background straight at video resolution: the art keeps its crisp pixels, but its position is
         exact (sub-pixel), so the parallax glides instead of stepping in whole game pixels."""
         W_, H_ = self.out
@@ -1008,13 +1042,14 @@ class Episode:
             far = A.sheet('Far', theme).image
         except FileNotFoundError:
             far = A.sheet('Far', None).image
-        key = (id(far), round(k, 3))
+        key = (id(far), round(k, 3), smooth)
         cache = self.__dict__.setdefault('_far_cache', {})
         big = cache.get(key)
         if big is None:
             if len(cache) > 40:
                 cache.clear()
-            big = far.resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))), Image.NEAREST)
+            big = far.resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))),
+                             Image.BILINEAR if smooth else Image.NEAREST)
             cache[key] = big
         out = Image.new('RGBA', (W_, H_), A.sky(theme) + (255,))
         fw = far.size[0]

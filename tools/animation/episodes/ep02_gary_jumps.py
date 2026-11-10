@@ -208,7 +208,8 @@ def build(portrait=False):
     w = hop(t, h=8)
     mario.become(w); mario.move(w, 0.3, y=G, kind='in')
     ep.sfx(w + 0.3, 'HitGround')
-    t = w + 0.8
+    ep.emote(mario, w + 0.45, w + 1.6, 'HELLO!')          # he's himself again (Anthony's 'Hello Mario' clip)
+    t = w + 1.8
     M['block_end'] = t
 
     # 5. Four Marios

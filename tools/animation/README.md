@@ -135,6 +135,13 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **End screen = blank YouTube slots** (`cards.end_card`, last 8 s of every episode): two empty video boxes and an
       empty subscribe circle exactly where YouTube's clickable elements go - nothing baked in, so it never shows an
       out-of-date video. Placement guide: `cards.end_screen_guide()` -> `Videos/Multiverse Mayhem/Channel art`.
+- [ ] **The ground is a thin strip at the bottom** (like the real games): the camera never lets the ground line rise
+      above 82% of the frame (80% in Shorts) - zoom-ins included (`Episode.camera`).
+- [ ] **Voice variety:** a line rotates between every real clip that fits it (least used first, never the same clip
+      twice in a row - `clip_options`); a bubble that literally says "MAMA MIA" stays that clip.
+- [ ] **HD styles are smooth, pixel styles are crisp:** NSMB / NSMB Wii / NSMBU art is shrunk-down 3D renders (hundreds
+      of colours, not pixel art), so it's scaled up smoothly (`HD_STYLES`); SMB1/3, SMW, Yoshi's Island etc. stay
+      crisp. Speech bubbles are always crisp (their own video-resolution layer).
 - [ ] **Real voices only - no synthesized beeps and boops.** A bubble plays the speaker's real clip that best fits the
       line (`core.best_clip`: exact line first, then by meaning - question -> huh/mamamia, laugh -> laugh, 'oh no' /
       scream -> scream/nooo, hit -> ouch, greeting -> hi, '!' -> wahoo/yahoo, other words -> mamamia/letsgo).
@@ -277,3 +284,6 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 69 | Background moved in chunky pixel steps | Parallax on the low-res world grid | Background drawn at video resolution with exact offsets |
 | 70 | Coin row collected stop-start | One walk per coin | One continuous run, coins vanish as he reaches them |
 | 71 | Weird synthesized beeps for lines without a clip | Blip voices as the fallback | Best-matching real clip (`best_clip`), else silent; blips off |
+| 72 | Ground filled up to half the screen in zoom-ins | Zooms kept the camera centre low | Camera floor: ground line at 82% / 80% of the frame |
+| 73 | Same 'Mamma mia' over and over | First matching clip always won | Rotating clip choice (`clip_options`) |
+| 74 | NSMB-style art looked blocky / pixelated | Smooth 3D-render art upscaled like pixel art | `HD_STYLES` scaled smoothly |
