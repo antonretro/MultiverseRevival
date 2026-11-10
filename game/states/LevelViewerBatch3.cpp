@@ -6,7 +6,7 @@
 //   Items & Blocks: POW Block (6026, 6047, 6048), Light Block (6041), Weird Mushroom (2026, 2103).
 //   Bosses: Bowser Jr. (3032), Boom Boom (3042), Dry Bowser (3082).
 //   Extended Enemies: Wiggler (3039), Bob-omb (3022), Boo (3033), Stretch (3044), Eerie (3085), Monty Mole (3035), Rocky Wrench (3036), Magikoopa (3041), Fish Bone (3034), Rex (3083), Chargin' Chuck (3031), RugbyBall (3076), Boulder (3075), Pokey (3080), Custom Enemy (3068).
-//   Classic Variants: Goombrat (3060), Goombud (3074), Aggressive Piranha (3051), Jumping Piranha (3084), Heavy Boomerang Bro (3077), Heavy Fire Bro (3078), Heavy Ice Bro (3079).
+//   Classic Variants: Goombrat (3060), Goombud (3074), Aggressive Piranha (3051), Jumping Piranha (3084).
 //   Vehicles & Helmets: Yoshi (8001, 8005, 8006, 8007), Shoe (8004), Clown Car (8003), Buzzy Helmet (9001), Spiny Helmet (9002).
 //   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
 #include "game/states/LevelViewer.h"
@@ -31,8 +31,7 @@ bool LevelViewer::isBatch3Object(const std::string& group, int type) {
                type == 3044 || type == 3085 || type == 3035 || type == 3036 ||
                type == 3041 || type == 3034 || type == 3083 || type == 3031 ||
                type == 3076 || type == 3075 || type == 3080 || type == 3068 ||
-               type == 3060 || type == 3074 || type == 3051 || type == 3084 ||
-               type == 3077 || type == 3078 || type == 3079 || type == 3069;
+               type == 3060 || type == 3074 || type == 3051 || type == 3084 || type == 3069;
     }
     if (group == "Item") {
         return type == 6026 || type == 6047 || type == 6048 || type == 6041 ||
@@ -109,9 +108,6 @@ void LevelViewer::spawnBatch3() {
                 case 3074:
                 case 3051:
                 case 3084:
-                case 3077:
-                case 3078:
-                case 3079:
                 case 3068:
                     b3_.variants.emplace_back(type, x, y);
                     break;
@@ -922,8 +918,8 @@ void LevelViewer::updateBatch3() {
     }
 
     // Classic variants (B6): Goombrat (3060) and Goombud (3074) are stomped (bounce + Kicked) and hurt on side touch; the
-    // Aggressive (3051) and Jumping (3084) Piranha Plants are never stomped and hurt while out of the pipe. Heavy Bros and
-    // Custom Enemy have no behaviour yet and stay inert.
+    // Aggressive (3051) and Jumping (3084) Piranha Plants are never stomped and hurt while out of the pipe. Custom Enemy
+    // (3068) has no behaviour yet and stays inert.
     for (VariantEnemy& v : b3_.variants) {
         v.tick(solidCheck, stageH);
         bool stomp = false, hurt = false;
@@ -1220,8 +1216,6 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
         else if (v.type == 3051 || v.type == 3084)
             enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false);
-        else if (v.type == 3077 || v.type == 3078 || v.type == 3079)
-            enemyFrame(3023, "Idle", 41 + static_cast<int>((tick_ / 12) & 1), v.x, v.y, false);
         else
             enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
     }

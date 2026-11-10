@@ -10,6 +10,7 @@
 #include "game/objects/Fireball.h"
 #include "game/objects/FireBrothers.h"
 #include "game/objects/HammerBro.h"
+#include "game/objects/HeavyBrothers.h"
 #include "game/objects/Lakitu.h"
 #include "game/objects/Podoboo.h"
 #include "game/objects/SledgeBrothers.h"
@@ -32,6 +33,7 @@ struct Batch1State {
     std::vector<BoomerangBrothers> boomerangBros;
     std::vector<Boomerang> boomerangs;
     std::vector<SledgeBrothers> sledgeBros;
+    std::vector<HeavyBrothers> heavyBros;  // 3077 / 3078 / 3079
     std::vector<Blooper> bloopers;
     std::vector<CheepCheep> cheepCheeps;
     std::vector<Lakitu> lakitus;

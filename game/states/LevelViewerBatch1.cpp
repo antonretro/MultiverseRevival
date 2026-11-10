@@ -20,7 +20,7 @@ static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float
 }
 
 bool LevelViewer::isBatch1Object(const std::string& group, int type) {
-    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015 || type == 3030 || type == 3029 || type == 3023 || type == 3010 || type == 3011 || type == 3012 || type == 3016;
+    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015 || type == 3030 || type == 3029 || type == 3023 || type == 3010 || type == 3011 || type == 3012 || type == 3016 || type == 3077 || type == 3078 || type == 3079;
     if (group == "EventObject") return type == 6018 || type == 6019 || type == 6021 || type == 6022;
     if (group == "Vehicle") return type == 8002;
     return false;
@@ -66,6 +66,12 @@ void LevelViewer::spawnBatch1() {
                 case 3023:
                     b1_.sledgeBros.emplace_back(x, y, 3023 + seed++);
                     b1_.sledgeBros.back().setLevelBottom(bottom);
+                    break;
+                case 3077:
+                case 3078:
+                case 3079:
+                    b1_.heavyBros.emplace_back(type, x, y, static_cast<unsigned>(type + seed++));
+                    b1_.heavyBros.back().body.setLevelBottom(bottom);
                     break;
                 case 3010:
                     b1_.bloopers.emplace_back(x, y);
@@ -371,6 +377,48 @@ void LevelViewer::updateBatch1() {
     }
     b.sledgeBros.erase(std::remove_if(b.sledgeBros.begin(), b.sledgeBros.end(), [](const SledgeBrothers& sb) { return sb.gone(); }), b.sledgeBros.end());
 
+    // 3077 Heavy Boomerang Bro, 3078 Heavy Fire Bro, 3079 Heavy Ice Bro: the Sledge Bro body that throws its own
+    // projectile (HeavyBrothers.h). Two stomps defeat one [guess]; fireballs and star kill it at once.
+    for (HeavyBrothers& hb : b.heavyBros) {
+        SledgeBrothers& sb = hb.body;
+        if (sb.gone() || sb.x() < nearL || sb.x() > nearR) continue;
+        const SledgeBrothers::Output out = sb.tick(collide, stageGravity_, px);
+        if (out.throwHammer) {
+            switch (hb.kind) {
+                case HeavyBrothers::Kind::Boomerang:
+                    b.boomerangs.emplace_back(sb.handX(), sb.handY(), sb.facing(), 0.0f);
+                    playSE("Boomerang");
+                    break;
+                case HeavyBrothers::Kind::Fire:
+                    b.fireBalls.emplace_back(sb.handX(), sb.handY(), sb.facing());
+                    playSE("FireBall");
+                    break;
+                case HeavyBrothers::Kind::Ice:
+                    iceBalls_.emplace_back(sb.handX(), sb.handY(), sb.facing());
+                    break;
+            }
+        }
+        if (out.quake) {
+            playSE("Cannon");
+            if (player_.onGround()) player_.bounce(false);
+        }
+        if (!alive || sb.knockedAway()) continue;
+        if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {
+            sb.knockAway(sb.x() - 1);
+            score_ += 1000;
+            playSE("Kicked");
+            continue;
+        }
+        if (!boxesOverlap(ml, mt, mr, mb, sb.x() - sb.halfWidth(), sb.y() - sb.height(), sb.x() + sb.halfWidth(), sb.y())) continue;
+        if (starTicks_ > 0) { sb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (fromAbove(sb.y(), sb.height())) {
+            player_.bounce(input_.jump);
+            if (hb.stomp(px)) score_ += 1000;
+            playSE("Pressed");
+        } else if (hazard()) return;
+    }
+    b.heavyBros.erase(std::remove_if(b.heavyBros.begin(), b.heavyBros.end(), [](const HeavyBrothers& hb) { return hb.body.gone(); }), b.heavyBros.end());
+
     // 3010 Blooper
     for (Blooper& bl : b.bloopers) {
         if (bl.gone() || bl.x() < nearL || bl.x() > nearR) continue;
@@ -518,6 +566,10 @@ void LevelViewer::drawBatch1(int cx, int cy) {
         if (sb.gone()) continue;
         sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
     }
+    for (const HeavyBrothers& hb : b.heavyBros) {
+        if (hb.body.gone()) continue;
+        sprite("Enemy", hb.body.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
+    }
     for (const Blooper& bl : b.bloopers) {
         if (bl.gone()) continue;
         sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
@@ -543,6 +595,11 @@ void LevelViewer::drawBatch1(int cx, int cy) {
             if (!h.gone() && h.holding()) blit(bullets, btex, 6, h.handX(), h.handY(), false, false);
         for (const SledgeBrothers& sb : b.sledgeBros)
             if (!sb.gone() && sb.holding()) blit(bullets, btex, 6, sb.handX(), sb.handY(), false, false);
+        for (const HeavyBrothers& hb : b.heavyBros) {  // the held item is the Bro's own projectile [guess: frames as the normal Bros]
+            if (hb.body.gone() || !hb.body.holding()) continue;
+            const int f = hb.kind == HeavyBrothers::Kind::Boomerang ? 21 : hb.kind == HeavyBrothers::Kind::Fire ? 0 : IceBall::kFrame;
+            blit(bullets, btex, f, hb.body.handX(), hb.body.handY(), false, false);
+        }
         for (const ThrownHammer& h : b.hammers) blit(bullets, btex, h.frame(), h.x(), h.y(), false, false);
         for (const FireBrothers& fb : b.fireBros)
             if (!fb.gone() && fb.holding()) blit(bullets, btex, 0, fb.handX(), fb.handY(), false, false);

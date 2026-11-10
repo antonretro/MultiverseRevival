@@ -582,13 +582,13 @@ private:
 };
 
 // 3060 Goombrat, 3074 Goombud, 3051 Aggressive Piranha, 3084 Jumping Piranha,
-// 3077 Heavy Boomerang Bro, 3078 Heavy Fire Bro, 3079 Heavy Ice Bro, 3068 Custom Enemy.
+// 3068 Custom Enemy. (The Heavy Bros 3077-3079 are HeavyBrothers.h.)
 // Goombrat and Goombud walk like the Goomba: they turn at walls and ledges [guess], a stomp kills them (bounce + Kicked) and a
 // side touch hurts. Speed 0.5 is the Goomba walk speed [C, Enemy.cpp kWalkSpeed]; the rest is [guess].
 // Aggressive Piranha (3051) uses the Piranha Plant rhythm: 180-tick cycle, out for 91 ticks [C, Enemy.cpp]. Unlike the Piranha
 // Plant it does not hold back when Mario stands near the pipe [guess]. Jumping Piranha (3084) waits in the pipe, then leaps
 // with gravity [guess]. Both piranhas are never stomped, and any touch while they are out (rise > 4) hurts [I].
-// Heavy Bros and Custom Enemy have no behaviour yet: they are placed and drawn only.
+// Custom Enemy has no behaviour yet: it is placed and drawn only.
 struct VariantEnemy {
     static constexpr float kWalkSpeed = 0.5f;     // [guess] Goombrat / Goombud
     static constexpr float kPipeHeight = 24.0f;   // [I] 16 x 24 piranha frames
@@ -602,12 +602,9 @@ struct VariantEnemy {
     int type = 3060;
     float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth
     bool turnAtLedge = true;
-    bool heavyQuake = false;
 
     VariantEnemy(int t, float px, float py)
-        : type(t), x(px), y(py),
-          turnAtLedge(t == 3060 || t == 3074),
-          heavyQuake(t == 3077 || t == 3078 || t == 3079) {}
+        : type(t), x(px), y(py), turnAtLedge(t == 3060 || t == 3074) {}
 
     bool walks() const { return type == 3060 || type == 3074; }
     bool isPiranha() const { return type == 3051 || type == 3084; }

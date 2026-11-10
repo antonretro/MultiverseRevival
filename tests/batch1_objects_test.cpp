@@ -17,6 +17,7 @@
 #include "game/objects/Fireball.h"
 #include "game/objects/FireBrothers.h"
 #include "game/objects/HammerBro.h"
+#include "game/objects/HeavyBrothers.h"
 #include "game/objects/Item.h"
 #include "game/objects/Podoboo.h"
 #include "game/objects/Thwomp.h"
@@ -243,6 +244,29 @@ static void sledgeBro() {
     CHECK(quakes > 5, "Sledge Bro landing triggers quake");
 }
 
+static void heavyBro() {
+    auto ground = [](int, int ty) { return ty >= 10 ? TileCollision::Solid : TileCollision::None; };
+    // 3077 / 3078 / 3079 map to the Boomerang / Fire / Ice projectile [C: ctor writes 0xfa9 / -1 / 0xfab to +0x58].
+    CHECK(HeavyBrothers::kindOf(3077) == HeavyBrothers::Kind::Boomerang && HeavyBrothers::kindOf(3078) == HeavyBrothers::Kind::Fire &&
+              HeavyBrothers::kindOf(3079) == HeavyBrothers::Kind::Ice,
+          "Heavy Bros: 3077 Boomerang, 3078 Fire, 3079 Ice");
+    HeavyBrothers hb(3079, 100, 160, 3079);
+    CHECK(hb.body.frame(0) == 100 && hb.body.frame(8) == 101, "Heavy Bro body uses the Sledge Bro frames [guess]");
+    CHECK(nearf(hb.body.halfWidth(), 14.0f) && nearf(hb.body.height(), 32.0f), "Heavy Bro body is the Sledge Bro's 28x32");
+    CHECK(hb.stompsLeft() == 2, "Heavy Bro: 2 stomps to defeat [guess]");
+    CHECK(!hb.stomp(120.0f) && !hb.body.knockedAway(), "Heavy Bro: the first stomp does not defeat it");
+    CHECK(hb.stomp(120.0f) && hb.body.knockedAway(), "Heavy Bro: the second stomp knocks it away");
+    int releases = 0, quakes = 0;
+    HeavyBrothers thrower(3078, 100, 160, 3078);
+    for (int i = 0; i < 6000; ++i) {
+        auto out = thrower.body.tick(ground, 0.33f, 300);
+        if (out.throwHammer) ++releases;
+        if (out.quake) ++quakes;
+    }
+    CHECK(releases > 5, "Heavy Bro throws its projectile (the Sledge Bro throw loop)");
+    CHECK(quakes > 5, "Heavy Bro landing triggers the Sledge Bro quake");
+}
+
 static void blooper() {
     auto ground = [](int, int ty) { return ty >= 10 ? TileCollision::Solid : TileCollision::None; };
     Blooper bl(100, 100);
@@ -415,6 +439,7 @@ int main(int argc, char** argv) {
     fireBro();
     boomerangBro();
     sledgeBro();
+    heavyBro();
     blooper();
     cheepCheep();
     lakituAndCloud();

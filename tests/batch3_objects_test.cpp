@@ -771,10 +771,10 @@ static void variants() {
     CHECK(jp.rise() > 4.0f && jp.checkMario(300.0f, 208.0f - 2.0f, 12, 16, true, s, h) && h && !s,
           "Jumping Piranha: a falling stomp hurts instead, never stomped");
 
-    // Heavy Bros and Custom Enemy: no behaviour yet, no contact.
-    VariantEnemy hb(3077, 100, 208);
-    hb.tick(ground, 208.0f);
-    CHECK(!hb.checkMario(100.0f, 200.0f, 12, 16, false, s, h) && !h && !s, "Heavy Boomerang Bro: inert, no contact yet");
+    // Custom Enemy: no behaviour yet, no contact. (Heavy Bros 3077-3079 moved to batch 1, HeavyBrothers.h.)
+    VariantEnemy ce(3068, 100, 208);
+    ce.tick(ground, 208.0f);
+    CHECK(!ce.checkMario(100.0f, 200.0f, 12, 16, false, s, h) && !h && !s, "Custom Enemy: inert, no contact yet");
 }
 
 // --- B9 chuck group: 3031 Chargin' Chuck, 3076 Rugby Ball, 3075 Boulder, 3080 Pokey (rules: docs/object_index.md, B9) ---

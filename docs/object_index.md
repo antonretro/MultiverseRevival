@@ -2212,3 +2212,12 @@ Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (30
 - Boulder 3075: factory [0xe]=4, [0x56]=1, sprite frames 7/8/0xfb/1 [C]. Rolls left at 1.5 px a tick [guess], hurts on any touch, a stomp does nothing [guess], lifetime 480 ticks [guess].
 - Pokey 3080: ctor sets [0x69]=5, [0x6a]=25, [0x6b]=12.0, [0x6c]=1.5, [0x6d]=5.0, [0x6e]=5.0 [C]. The Length key is read at `FUN_004a51e0` [C]. Segments 16 px each, default 4 (existing code) [guess]. Side touch hurts; a falling stomp on the top bounces and removes the top segment; the last one ends Pokey [guess].
 - Evidence: ids, factories, Length key [C]; speeds, boxes, stomp rules, lifetimes [guess].
+
+### B10 heavy bros (3077 3078 3079)
+- Decomp (Demo 2.1, [C]): enemy factory `FUN_00461130` cases 0xc05 (3077, `HeavyBoomerangBro`), 0xc06 (3078, `HeavyFireBro`), 0xc07 (3079, `HeavyIceBro`). Each ctor calls base `FUN_004751f0` (not named), sets its own vftable (both slots), `+0x5a = 120` [C], and the id at `+0x34` (0xc05/0xc06/0xc07) [C]. Object size 0x16c for 3077 and 3078 [C].
+- Projectile field `+0x58` (the bullet class id, as the Bros use it): 3077 = 0xfa9 (4009 Boomerang) [C]; 3078 = -1 (none set; Fire uses the Fireball path) [I]; 3079 = 0xfab (4011 IceBall) [C]. The Boomerang and IceBall ids match `BoomerangBrothers` and `IceBrothers` in code.
+- Sprite names [C]: `E_HeavyBoomerangBros`, `E_HeavyFireBros`, `E_HeavyIceBros` (demo `_global.c` sprite table, around l.28675-28681). Frames: not mapped; the Revival uses the Sledge Bro frames 100-103 [guess].
+- Class bodies (update, throw, HP, stomp, quake) are not named in the demo export: the vftable names only. Hit points, stomp count, throw interval and the quake are [guess]. Revival rule (B10): the Sledge Bro body (`SledgeBrothers`: hop, landing quake, throw timer) plus the Bro's projectile; 2 stomps defeat it [guess]; a fireball or star kills it at once [guess].
+- Sledge Bro 3023 for comparison (2019 `SledgeBrothers`): constants as in `game/objects/SledgeBrothers.h` (hop -4.5, drop -2.0, throw chance 1 in 60, quake on landing) [C].
+- Evidence: ids, classes, ctor fields, sprite names [C]; stomp count, throw interval, art, and rules [guess].
+- Revival code: `game/objects/HeavyBrothers.h` (wrapper), `game/states/LevelViewerBatch1.cpp` (spawn, update, draw), `tests/batch1_objects_test.cpp` (`heavyBro`).
