@@ -1088,25 +1088,27 @@ class Episode:
         hd_far = A.hd_sheet('Far', theme) if theme in HD_STYLES else None
         if hd_far is not None:
             far_src = hd_far.image                     # the HD background (double resolution)
-        key = (id(far_src), round(k, 3), smooth)
-        cache = self.__dict__.setdefault('_far_cache', {})
-        big = cache.get(key)
-        if big is None:
-            if len(cache) > 4:                       # these are huge at video size: keep only a few (RAM)
-                cache.clear()
-            big = far_src.convert('RGBA').resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))),
-                             Image.BILINEAR if smooth else Image.NEAREST)
-            cache[key] = big
+        cache = self.__dict__.setdefault('_far_src', {})
+        src = cache.get(id(far_src))
+        if src is None:                                # converted once; never blown up whole (that used GBs of RAM)
+            cache.clear()
+            src = cache[id(far_src)] = far_src.convert('RGBA')
+        ss = src.size[0] / far.size[0]                 # 2 for the HD background, 1 otherwise
+        how = Image.BILINEAR if smooth else Image.NEAREST
         out = Image.new('RGBA', (W_, H_), A.sky(theme) + (255,))
-        fw = far.size[0]
+        fw, fh = far.size
         par = 1 / 3                                    # same 1/3-speed parallax as the game
         wx = -((x0 * par) % fw)                          # world-space offset of the first tile (fractional)
-        wy = (self.gy + 32 - far.size[1]) - y0
+        wy = (self.gy + 32 - fh) - y0
         sx, sy = wx * k, wy * k
-        step = big.size[0]
         x = sx
-        while x < W_:
-            X.composite(out, big, round(x), round(sy))
+        while x < W_:                                  # scale only the part of each tile that's on screen
+            ox0, ox1 = max(0.0, x), min(float(W_), x + fw * k)
+            oy0, oy1 = max(0.0, sy), min(float(H_), sy + fh * k)
+            if ox1 - ox0 >= 1 and oy1 - oy0 >= 1:
+                box = ((ox0 - x) / k * ss, (oy0 - sy) / k * ss, (ox1 - x) / k * ss, (oy1 - sy) / k * ss)
+                part = src.resize((max(1, round(ox1 - ox0)), max(1, round(oy1 - oy0))), how, box=box)
+                out.alpha_composite(part, (round(ox0), round(oy0)))
             x += fw * k
         return out
 
