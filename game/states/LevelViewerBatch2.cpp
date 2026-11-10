@@ -478,6 +478,25 @@ void LevelViewer::drawGizmoArt(int cx, int cy, bool front) {
     }
 }
 
+// 3068 Custom Enemy: the template's picture drawn over its box (feet at X/Y, box HitBoxWidth x HitBoxHeight) [guess for the fit].
+bool LevelViewer::drawCustomEnemyArt(const VariantEnemy& v, int cx, int cy) {
+    Batch2State& b = b2_;
+    const CustomEnemySpec& spec = v.custom();
+    if (spec.pictureId.empty()) return false;
+    size_t idx = b.images.size();
+    for (size_t i = 0; i < b.images.size(); ++i)
+        if (b.images[i].id == spec.pictureId) { idx = i; break; }
+    if (idx == b.images.size()) return false;
+    SDL_Texture* tex = artTexture(renderer_, b, idx);
+    if (!tex) return false;
+    const PixelArtImage& im = b.images[idx];
+    const WorldDst dst = worldDst(v.x - spec.halfWidth, v.y - spec.height, spec.halfWidth * 2.0f, spec.height, cx, cy);
+    if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) return true;
+    SDL_Rect src{0, 0, im.width, im.height};
+    drawTextureEx(renderer_, tex, &src, dst, 0, 0);
+    return true;
+}
+
 void LevelViewer::drawBatch2Front(int cx, int cy) {
     if (hideObjects_) return;
     drawPixelArt(cx, cy, true);

@@ -9,6 +9,7 @@
 #include <vector>
 #include "game/physics/TileCollision.h"
 #include "game/objects/Bobomb.h"
+#include "game/objects/CustomEnemy.h"
 #include "game/objects/Bosses.h"
 #include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
@@ -786,10 +787,61 @@ static void variants() {
     CHECK(jp.rise() > 4.0f && jp.checkMario(300.0f, 208.0f - 2.0f, 12, 16, true, s, h) && h && !s,
           "Jumping Piranha: a falling stomp hurts instead, never stomped");
 
-    // Custom Enemy: no behaviour yet, no contact. (Heavy Bros 3077-3079 moved to batch 1, HeavyBrothers.h.)
-    VariantEnemy ce(3068, 100, 208);
-    ce.tick(ground, 208.0f);
-    CHECK(!ce.checkMario(100.0f, 200.0f, 12, 16, false, s, h) && !h && !s, "Custom Enemy: inert, no contact yet");
+}
+
+// --- 3068 Custom Enemy: a walker built from the level's template (rules: game/objects/CustomEnemy.h, docs/object_index.md B12) ---
+static void customEnemy() {
+    bool s = false, h = false;
+    nlohmann::json tpls = nlohmann::json::array();
+    tpls.push_back({{"ID", "Walker1"}, {"PixelArtID", "Imported,Imported_1"}, {"WalkSpeed", 1.4}, {"HitBoxWidth", 14}, {"OnStomp", 0}});
+
+    // Resolving: the object's own keys win over the template; a missing template falls back to a walker.
+    nlohmann::json withTpl = {{"Type", 3068}, {"X", 100}, {"Y", 208}, {"TemplateID", "Walker1"}, {"PixelArtID", "Grrrol"}};
+    CustomEnemySpec a = resolveCustomEnemy(withTpl, &tpls);
+    CHECK(a.found && a.pictureId == "Grrrol", "Custom Enemy: the object's PixelArtID wins over the template's");
+    CHECK(nearf(a.walkSpeed, 1.4f) && nearf(a.halfWidth, 7.0f) && !a.stompable, "Custom Enemy: template WalkSpeed, HitBoxWidth 14 and OnStomp 0 are read");
+    nlohmann::json inlineObj = {{"Type", 3068}, {"PixelArtID", "Imported,Imported_1"}, {"WalkSpeed", 0.8}, {"HitBoxWidth", 26}, {"HitBoxHeight", 30}};
+    CustomEnemySpec b = resolveCustomEnemy(inlineObj, nullptr);
+    CHECK(b.found && b.pictureId == "Imported" && nearf(b.walkSpeed, 0.8f) && nearf(b.halfWidth, 13.0f) && nearf(b.height, 30.0f),
+          "Custom Enemy: inline keys (no template) give the first picture ID, WalkSpeed and box");
+    CustomEnemySpec m = resolveCustomEnemy(nlohmann::json{{"Type", 3068}, {"TemplateID", "Nope"}}, &tpls);
+    CHECK(!m.found && nearf(m.walkSpeed, 0.5f) && nearf(m.halfWidth, 8.0f) && nearf(m.height, 16.0f) && m.stompable,
+          "Custom Enemy: a missing template gives the placeholder walker (Goomba speed and box) [guess]");
+    CustomEnemySpec junk = resolveCustomEnemy(nlohmann::json(5), nullptr);
+    CHECK(!junk.found, "Custom Enemy: a non-object entry does not crash and gives the placeholder");
+
+    // Walking: 0.5 a tick by default, turns at a wall, does not turn at a ledge.
+    auto floorOnly = [](int, int ty) { return ty >= 13; };
+    VariantEnemy w(3068, 100, 208);
+    w.setCustom(m);
+    for (int i = 0; i < 10; ++i) w.tick(floorOnly, 208.0f);
+    CHECK(nearf(w.x, 95.0f), "Custom Enemy: placeholder walks left at 0.5 a tick");
+    VariantEnemy fast(3068, 100, 208);
+    fast.setCustom(a);
+    for (int i = 0; i < 10; ++i) fast.tick(floorOnly, 208.0f);
+    CHECK(nearf(fast.x, 86.0f), "Custom Enemy: the template's WalkSpeed 1.4 is used");
+    auto wall = [](int tx, int ty) { return ty >= 13 || (ty == 12 && tx <= 5); };  // a wall in front of x = 100
+    VariantEnemy wl(3068, 100, 208);
+    wl.setCustom(m);
+    wl.tick(wall, 208.0f);
+    wl.tick(wall, 208.0f);
+    CHECK(wl.x > 100.0f, "Custom Enemy: turns at a wall and walks right");
+    auto ledge = [](int tx, int ty) { return ty >= 13 && tx >= 12; };  // no ground in front of x = 100
+    VariantEnemy ld(3068, 100, 208);
+    ld.setCustom(m);
+    for (int i = 0; i < 10; ++i) ld.tick(ledge, 208.0f);
+    CHECK(ld.x < 100.0f, "Custom Enemy: keeps walking off a ledge (turns at walls only) [guess]");
+
+    // Contact: a side touch hurts; a stomp kills when the template is stompable, otherwise the touch hurts.
+    VariantEnemy sideHit(3068, 100, 208);
+    sideHit.setCustom(m);
+    CHECK(sideHit.checkMario(110.0f, 208.0f, 12, 16, false, s, h) && h && !s && !sideHit.gone(), "Custom Enemy: side touch hurts");
+    VariantEnemy stompable(3068, 100, 208);
+    stompable.setCustom(CustomEnemySpec{});
+    CHECK(stompable.checkMario(100.0f, 196.0f, 12, 16, true, s, h) && s && !h && stompable.gone(), "Custom Enemy: a falling stomp kills it (bounce)");
+    VariantEnemy noStomp(3068, 100, 208);
+    noStomp.setCustom(resolveCustomEnemy(nlohmann::json{{"Type", 3068}, {"OnStomp", 0}}, nullptr));
+    CHECK(noStomp.checkMario(100.0f, 196.0f, 12, 16, true, s, h) && h && !s && !noStomp.gone(), "Custom Enemy: OnStomp 0 makes a stomp hurt instead [guess]");
 }
 
 // --- B9 chuck group: 3031 Chargin' Chuck, 3076 Rugby Ball, 3075 Boulder, 3080 Pokey (rules: docs/object_index.md, B9) ---
@@ -852,6 +904,7 @@ int main(int argc, char** argv) {
     walkers();
     ghosts();
     variants();
+    customEnemy();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

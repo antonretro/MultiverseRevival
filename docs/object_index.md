@@ -1214,7 +1214,7 @@ but no class or constant; those are marked as such.
 - Evidence: not found
 - Fourth pass: Found (demo 2.1): class `CharginChuck`, enemy factory FUN_00461130 (_global.c l.66811). [C] Demo only.
 
-### 3068 Custom Enemy · levels 2 · todo
+### 3068 Custom Enemy · levels 2 · done (B12, see "### B12 custom enemy (3068)" at the end)
 - Class: not found. Looked at: Enemy factory `0049fae0` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
 - Demo factory gives `MetaEnemy` [I]
 - Update / draw / collision: unnamed virtual slots only (see above); match at batch time
@@ -2235,3 +2235,18 @@ Decomp read in batch B11 (2019 = recovery/export/Mario2019/decomp, _global.c; de
 - [guess] Objects standing in a block that turns solid: the decomp has a "stucked" loop (`[ONOFF] %ls (%ls, %ls) is stucked?`, `_global.c` l.103624) that calls two virtuals on overlapping objects. Not built; a block turning solid under Mario/enemy is not resolved (open gap).
 - Button 6062: demo event factory `case 0x17ae` (= 6062) at `MarioDemo21/decomp/_global.c` l.149568 builds an `OnOffButton` (size 0x134, EventObjectBase vftable, flag `+0x129 = 1`). No `OnOffButton::` method bodies are in the export, so its trigger is unknown. [guess] stepping on it (landing, like the P-Switch floor test in LevelViewerDoors.cpp) presses the same switch; it is not tied to the tile swap in the 2019 decomp.
 - Ours: `OnOffSystem` (game/objects/StageTiles.h) holds the flag and the 15-tick timer; `LevelViewer::pressOnOff` does the swap (setTile on each pair). 6062 frame 0x4a / 0x4b (on / off) is still the placeholder MapObject frame.
+
+
+### B12 custom enemy (3068)
+Status: walker runs from the template (B12, 2026-11-10). Code: `game/objects/CustomEnemy.h` (resolver), `ExtendedEnemies.h` (VariantEnemy walker), `LevelViewerBatch3.cpp` (spawn, stomp/hurt), `LevelViewerBatch2.cpp` `drawCustomEnemyArt` (picture).
+- [C] Demo 2.1 enemy factory `FUN_00461130`, `case 0xbfc` (= 3068) in `MarioDemo21/decomp/_global.c` ~l.67285-67322: builds a `CustomEnemy` (vftable `CustomEnemy::vftable`) with a `PixelArtMetaEnemy` base (`PixelArtMetaEnemy::vftable`, l.67285). The ctor names three picture lists: `PixelArtID-Walk`, `PixelArtID-Jump`, `PixelArtID-Throw`. Stored type id `0xbfc` at offset 0x34. Demo-only: 2019 has no `CustomEnemy` class.
+- [C] Level save/load of the template data: `FUN_00666160("CustomEnemyTemplate", "")` and `"Texture"` in the demo editor (`_global.c` ~l.283740-283800). The keys are the level's `CustomEnemyTemplate` list (matched by `ID`) and `Texture` (the pictures, see 6040).
+- [C] Enemy object keys seen in the shipped demo levels (5 files, 103 objects with Type 3068): always `Type`, `X`, `Y`, `PixelArtID` (103/103); also `BehaviorPreset`, `OnStomp` (93), `OnHitSpinJump` (93), `OnHitFireBall`/`OnHitIceBall`/`OnHitObject`/`OnHitShell` (51-53), `AbleToFlip` (53), `HitBoxWidth` (31), `HitBoxHeight` (40), `WalkSpeed` (28), `WalkStyle` (12), `Behavior` (70), `FlyStyle` (39), `Winged` (31), `WingPosition` (20), `AIUpdateFrequency` (28), `TemplateID` (28, Liftyard Grotto only), `CanPlayerStandOn` (39), `CanBeEaten`/`CanHurtPlayer` (28), `OnDie` (29), `TransformCondition`/`TransformID`/`TransformDelay`/`TransformConditionValue` (27-29), `PixelArtDelay` (11), `Weapon`/`WeaponChance`/`WeaponInterval` (9-11), `RollingSpeed`/`RollingStyle` (22), `ShowHPBar` (22), `PowerUp` (6), `JumpSpeed`/`JumpStyle` (2), `FlySpeed`/`FlyAngle` (6/4), `HP` (1), `CanInteractWithEnemies` (10).
+- [C] Template entries (`CustomEnemyTemplate`, 23 in the demo levels: Liftyard Grotto 6, Shell Whacker 13, Toxic Cave Exploration 2, BeginnerBrothers 4 1, BONUS 1): key `ID` (all), plus the same behaviour keys as the object. Examples: `ID` "BombKoopa" with `PixelArtID` "Bomb1" and `PixelArtID-Walk` "Bomb1,Bomb2"; `ID` "G_Lift_Go" with `Behavior` 3, `FlyStyle` 1, `FlyAngle` 90, `FlySpeed` 1, `TransformID` "G_Lift_Stand"; `ID` "FunnyBuddy" with `WalkStyle` 1, `OnStomp` 0, `CanPlayerStandOn` true.
+- [C] Instance-to-template reference: key `TemplateID` on the object (Liftyard Grotto: `TemplateID` "G_Lift_Stand"). Object keys are repeated in the object in every shipped case, so the object's own value is taken first [guess on precedence, the editor writes both].
+- [C] Picture ID lists are comma strings: "Imported,Imported_1", "B1,B2", "T3". The first entry is drawn [guess: frame animation not run].
+- [C] Count: the generator (`site/tools/gen_objects.py`, `[2 lv]`) and the 5 demo files found by scanning do not agree. The scan (`recovery/tools/sfmb_map.py load`) found no 3068 in the 2019 folders (v5.22, v7.8). Unresolved; the number in the palette does not change behaviour.
+- [guess] Semantics not confirmed by the decomp (no method bodies read): `OnStomp` 1 = stomp kills, 0 = hurts instead; `HitBoxWidth`/`HitBoxHeight` define the box; `WalkSpeed` is the walk speed (default 0.5, the Goomba walk); walkers turn at walls only.
+- [guess] Not run: flyers (`Behavior` 3, `FlyStyle`, `Winged`), lifts (`TransformID`), shells, fire/ice/spin-jump reactions (`OnHitFireBall` etc.), weapons, jumps and throws, `CanPlayerStandOn`. The enemy stays a walker for all of them (known gap).
+- Fallback: no template and no picture gives a walker at Goomba speed with the Goomba placeholder frame (3001 Walk) and the 16-px box.
+- Tests: `tests/batch3_objects_test.cpp` `customEnemy()`.

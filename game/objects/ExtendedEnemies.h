@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "game/objects/CustomEnemy.h"
 
 namespace mvr {
 
@@ -582,13 +583,13 @@ private:
 };
 
 // 3060 Goombrat, 3074 Goombud, 3051 Aggressive Piranha, 3084 Jumping Piranha,
-// 3068 Custom Enemy. (The Heavy Bros 3077-3079 are HeavyBrothers.h.)
+// 3068 Custom Enemy (walker; the template keys are read by CustomEnemy.h). (The Heavy Bros 3077-3079 are HeavyBrothers.h.)
 // Goombrat and Goombud walk like the Goomba: they turn at walls and ledges [guess], a stomp kills them (bounce + Kicked) and a
 // side touch hurts. Speed 0.5 is the Goomba walk speed [C, Enemy.cpp kWalkSpeed]; the rest is [guess].
+// Custom Enemy walks at its own speed, turns at walls only [guess], and is stomped only when its stompable flag is set.
 // Aggressive Piranha (3051) uses the Piranha Plant rhythm: 180-tick cycle, out for 91 ticks [C, Enemy.cpp]. Unlike the Piranha
 // Plant it does not hold back when Mario stands near the pipe [guess]. Jumping Piranha (3084) waits in the pipe, then leaps
 // with gravity [guess]. Both piranhas are never stomped, and any touch while they are out (rise > 4) hurts [I].
-// Custom Enemy has no behaviour yet: it is placed and drawn only.
 struct VariantEnemy {
     static constexpr float kWalkSpeed = 0.5f;     // [guess] Goombrat / Goombud
     static constexpr float kPipeHeight = 24.0f;   // [I] 16 x 24 piranha frames
@@ -606,7 +607,13 @@ struct VariantEnemy {
     VariantEnemy(int t, float px, float py)
         : type(t), x(px), y(py), turnAtLedge(t == 3060 || t == 3074) {}
 
-    bool walks() const { return type == 3060 || type == 3074; }
+    bool walks() const { return type == 3060 || type == 3074 || type == 3068; }
+    // Custom Enemy (3068): its resolved template data (picture, box, speed, stompable). Default for the other types.
+    void setCustom(const CustomEnemySpec& spec) { custom_ = spec; }
+    const CustomEnemySpec& custom() const { return custom_; }
+    float walkSpeed() const { return type == 3068 ? custom_.walkSpeed : kWalkSpeed; }
+    float halfWidth() const { return type == 3068 ? custom_.halfWidth : 8.0f; }
+    float boxHeight() const { return type == 3068 ? custom_.height : 16.0f; }
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
     float rise() const { return rise_; }
@@ -624,7 +631,7 @@ struct VariantEnemy {
                 (turnAtLedge && grounded_ && !solid(frontX, static_cast<int>(std::floor((y + 1.0f) / 16.0f))))) {
                 faceLeft_ = !faceLeft_;
             }
-            x += (faceLeft_ ? -1.0f : 1.0f) * kWalkSpeed;
+            x += (faceLeft_ ? -1.0f : 1.0f) * walkSpeed();
             grounded_ = walkerFall(x, y, vy_, solid, floorY);
         } else if (type == 3051) {
             const int t = cycle_;  // read then advance, as Enemy.cpp does
@@ -654,7 +661,11 @@ struct VariantEnemy {
         stompBounce = hurtMario = false;
         if (gone_) return false;
         if (walks()) {
-            if (!walkerTouch(x, y, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+            if (!walkerTouch(x, y, halfWidth(), boxHeight(), mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+            if (stompBounce && type == 3068 && !custom_.stompable) {  // no stomp: the touch hurts instead [guess]
+                stompBounce = false;
+                hurtMario = true;
+            }
             if (stompBounce) gone_ = true;
             return true;
         }
@@ -678,6 +689,7 @@ private:
     bool leaping_ = false;  // Jumping Piranha
     int leapWait_ = 0;
     float upSpeed_ = 0;
+    CustomEnemySpec custom_;
 };
 
 }  // namespace mvr
