@@ -46,6 +46,7 @@ void LevelViewer::setForm(powerup::Form f) {
     player_.setFloat(f == powerup::Form::Raccoon || f == powerup::Form::Tanooki);
     player_.setExtraJumps(f == powerup::Form::Cloud || f == powerup::Form::Bubble ? 1 : 0);
     player_.setPropeller(f == powerup::Form::Propeller);
+    player_.setWeird(f == powerup::Form::Weird);  // high jump, floaty gravity ([guess] numbers in Player.h)
     player_.setGiant(giant);
     // A standing frame gives a stable size across animation changes. Measure the
     // difference against the same style's normal big form and retain its body padding.

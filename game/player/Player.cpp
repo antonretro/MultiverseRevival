@@ -158,6 +158,7 @@ void Player::stroke(const PlayerInput& in, bool onBottom) {
 // ApplyGravity (vfunc+0x138 = 005663a0). Confirmed.
 void Player::applyGravity(float scale, float max, float stageGravity, bool water) {
     if (water) { scale *= water_.gravityScale; max *= water_.maxScale; }
+    else if (weird_) scale *= kWeirdGravityScale;  // Weird form: floaty in the air ([guess], see Player.h)
     vy_ += scale * stageGravity;
     if (max < vy_ && 0 < max) vy_ = max;
 }
@@ -245,7 +246,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
                 // Jump start: -4, minus 0.25 per speed tier (|vx| > 1, |vx| > 1.5); hold window 27 + tiers. Confirmed.
                 const float speed = std::fabs(vx_);
                 const int tier = (speed > 1.0f ? 1 : 0) + (speed > 1.5f ? 1 : 0);
-                vy_ = props_.jumpSpeed - jump_.speedTierBonus * tier;
+                vy_ = (props_.jumpSpeed - jump_.speedTierBonus * tier) * (weird_ ? kWeirdJumpScale : 1.0f);
                 holdTicks_ = props_.jumpHoldTicks + tier;
                 jumpState_ = true;
                 onGround_ = false;
@@ -271,7 +272,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         airControl(in, false);
         // Cloud / Bubble extra jump (ours): a jump press in the air spends one and restarts the jump state.
         if (jumpPressed && extraJumps_ > 0) {
-            vy_ = props_.jumpSpeed;
+            vy_ = props_.jumpSpeed * (weird_ ? kWeirdJumpScale : 1.0f);
             holdTicks_ = props_.jumpHoldTicks;
             jumpState_ = true;
             --extraJumps_;

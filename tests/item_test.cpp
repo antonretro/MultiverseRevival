@@ -1,5 +1,6 @@
 // Behaviour checks for items, head-hits and big Mario.
 // Run: build/mvr_item_tests   (exit code 0 = all passed)
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include "game/objects/Item.h"
@@ -137,6 +138,36 @@ int main() {
         CHECK(std::fabs(e.x() - ex) < 0.01f, "A frozen enemy stands still");
         for (int i = 0; i < 6; ++i) e.tick(room, g, 100);
         CHECK(!e.frozen(), "The freeze wears off");
+    }
+
+    // B8 Weird form: the Player's jump is higher while the form is on, and back to normal once it is off (a hit
+    // clears the form through LevelViewer::setForm(None), which calls setWeird(false)). Numbers are [guess].
+    {
+        auto apexAfterJump = [&](bool weird) {
+            Player p;
+            p.setWeird(weird);
+            p.spawn(100, 160);  // the room's floor is tile row 10 (feet y 160)
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, room, g);  // settle on the floor
+            in.jump = true;
+            float top = p.y();
+            for (int t = 0; t < 120; ++t) {
+                p.tick(in, room, g);
+                in.jump = t < 20;  // hold for the rise, then let go
+                top = std::min(top, p.y());
+            }
+            return 160.0f - top;
+        };
+        const float plain = apexAfterJump(false), weird = apexAfterJump(true);
+        CHECK(plain > 1.0f, "A normal jump leaves the ground");
+        CHECK(weird > plain * 1.5f, "The Weird form jumps clearly higher than a plain jump");
+        CHECK(std::fabs(apexAfterJump(false) - plain) < 0.01f, "Clearing the Weird form gives the plain jump again");
+        Player p;
+        p.setWeird(true);
+        p.setWeird(false);
+        CHECK(!p.weird() && std::fabs(apexAfterJump(false) - plain) < 0.01f, "setWeird(false) restores the plain jump");
+        CHECK(std::fabs(Player::kWeirdJumpScale - 1.25f) < 1e-6f && std::fabs(Player::kWeirdGravityScale - 0.78f) < 1e-6f,
+              "Weird form numbers: jump x1.25, gravity x0.78 ([guess], same as WeirdMarioForm)");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

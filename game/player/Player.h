@@ -48,6 +48,13 @@ public:
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
     bool spinning() const { return spinTicks_ > 0; }
+    //   Weird (2026 / 2103): lanky high-jump form. Ground and cloud jumps start at jumpSpeed x 1.25 and airborne
+    //         gravity is x 0.78 ("floaty"). Both numbers are [guess]: the original's Weird jump was not decoded (the
+    //         WeirdMushroom class only holds the item's frame and sound; ControllableObject's jump table is unread).
+    //         The values are the same ones WeirdMarioForm (game/objects/StageTiles.h) records.
+    void setWeird(bool on) { weird_ = on; }
+    bool weird() const { return weird_; }
+    static constexpr float kWeirdJumpScale = 1.25f, kWeirdGravityScale = 0.78f;
     //   Mega Mushroom: body doubles (the giant sheet is 2x); heights scale with it. Ours -> inferred.
     void setGiant(bool on);
     bool giant() const { return giant_; }
@@ -140,7 +147,7 @@ private:
     bool swimming_ = false;   // the swim state (005de020)
     bool inWater_ = false;
     bool classicPack_ = false, invincible_ = false;
-    bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false;
+    bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, costumeHeight_ = 0, curH_ = kSmallHeight;
     bool crouching_ = false;

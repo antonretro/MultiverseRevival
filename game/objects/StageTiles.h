@@ -64,6 +64,8 @@ struct OnOffSystem {
     }
 };
 
+// The Weird form itself is applied by LevelViewer::setForm -> Player::setWeird; these are the same numbers, kept here
+// as the record of the item's effect. [guess] (see Player.h).
 struct WeirdMarioForm {
     bool active = false;
     static constexpr float kJumpMultiplier = 1.25f;
