@@ -17,12 +17,15 @@ import sfmb_map, sfmb_json  # noqa: E402
 
 pal = json.load(open(os.path.join(ROOT, 'docs', 'data', 'editor_palette.json'), encoding='utf-8'))
 src = ''
+lines_by_file = {}
 for pat in ('game/**/*.cpp', 'game/**/*.h'):
     for f in glob.glob(os.path.join(ROOT, pat), recursive=True):
         rel = os.path.relpath(f, ROOT).replace('\\', '/')
         if rel.startswith('game/editor/') or 'MenuScreens' in rel or 'Levels' in rel:
             continue  # palette tables, property panels and menus name every id without making it work in play
-        src += open(f, encoding='utf-8', errors='ignore').read()
+        _txt = open(f, encoding='utf-8', errors='ignore').read()
+        src += _txt
+        lines_by_file[rel] = _txt.split(chr(10))
 ids = set()
 for rx in (r'case (\d{1,4})\b', r'== (\d{1,4})\b', r'\{\s*(\d{4})\s*,'):
     ids |= {int(x) for x in re.findall(rx, src)}
@@ -65,7 +68,38 @@ TILE_BEHAVIOUR = {
     769: ('game/physics/TileCollision.cpp', 'isSlopeTile(id)', 'slope (ours)'),
     770: ('game/physics/TileCollision.cpp', 'isSlopeTile(id)', 'gentle slope (ours)'),
     772: ('game/physics/TileCollision.cpp', 'isSlopeTile(id)', 'gentle slope (ours)'),
+    82: ('game/states/LevelViewer.cpp', 'id == 82 || id == 83 || id == 85', 'poison water: liquid tile (draw + swim/hurt)'),
+    83: ('game/states/LevelViewer.cpp', 'id == 82 || id == 83 || id == 85', 'lava: liquid tile (draw + hurt)'),
+    85: ('game/states/LevelViewer.cpp', 'id == 82 || id == 83 || id == 85', 'water tile: liquid (draw + swim)'),
 }
+
+# Tiles that are only SOLID in play (game/physics/TileCollision.cpp) - their special behaviour is not built. StageTiles.h has
+# state structs for donut / flip blocks and the Weird form, but nothing creates or ticks them (audited 2026-11-10), so they
+# do not count. Shown as "partial".
+TILE_PARTIAL = {
+    64: 'donut block: solid only, no shake/fall (DonutLiftState in StageTiles.h is never used)',
+    152: 'flip block: solid only, no spin (FlipBlockState in StageTiles.h is never used)',
+    120: 'ice block: solid only, not slippery', 66: 'spike block: solid only, does not hurt',
+    136: 'death block: solid only, does not kill', 138: 'safe block: solid only',
+    80: 'P block: solid only, P-Switch does not toggle it', 81: 'P block (inactive): solid only',
+    176: 'on/off switch: solid only, does not toggle', 178: 'on block: always solid',
+    183: 'off block: always solid', 145: 'vertical line: guide, drawn only',
+}
+
+# Objects that spawn and are drawn / ticked in play but whose interaction is missing (audited 2026-11-10 in
+# LevelViewerBatch3.cpp: no stomp, hurt, fireball, mount or switch code for them). Shown as "partial".
+_EXT = 'spawns, ticks and draws (ExtendedEnemies.h) but Mario cannot stomp, hurt or be hurt by it'
+STUB_BEHAVIOUR = {t: _EXT for t in (3033, 3044, 3085, 3035, 3036, 3041, 3034, 3083, 3031, 3076, 3075, 3080, 3060, 3074,
+                                    3051, 3084, 3077, 3078, 3079)}
+STUB_BEHAVIOUR[3068] = 'placed as a plain variant enemy; custom enemy templates are not run'
+for _t in (3032, 3042, 3082):
+    STUB_BEHAVIOUR[_t] = 'boss ticks and draws (Bosses.h) but cannot be hit and does not hurt Mario'
+for _t in (3069, 6054):
+    STUB_BEHAVIOUR[_t] = 'Banzai Bill ticks and draws, no hurt / stomp'
+for _t in (8001, 8005, 8006, 8007, 8004, 8003, 9001, 9002):
+    STUB_BEHAVIOUR[_t] = 'vehicle / helmet ticks and draws (Vehicles.h); nothing ever mounts or equips it in play'
+for _t in (6044, 6063, 6059, 6065, 6061, 6062, 6053):
+    STUB_BEHAVIOUR[_t] = 'stored as a StageGizmo and drawn as a placeholder frame; no behaviour (LevelViewerBatch3.cpp)'
 
 
 def tile_done(t):
@@ -82,7 +116,7 @@ def is_tile(t):
 
 # Power-up items that spawn and can be picked up, but whose Mario form is not built yet (falls back to a mushroom /
 # fire flower): shown as "partial". Update this list as forms land (multiverse-add-powerup).
-FORM_NOT_BUILT = {2026, 2103}  # Weird Mushroom: sheet and item wired, its effect is not decoded yet
+FORM_NOT_BUILT = {2026, 2103}  # Weird Mushroom: WeirdMarioForm exists but Player never reads it (audited 2026-11-10)
 out = []
 for cat in pal['categories']:
     for panel in cat['panels']:
@@ -92,8 +126,8 @@ for cat in pal['categories']:
                 if t >= 60000:
                     continue
                 out.append({'cat': cat['category'], 'panel': panel['panel'], 'type': t, 'name': v['name'],
-                            'status': ('done' if tile_done(t) else 'todo') if is_tile(t) else
-                                      ('partial' if t in FORM_NOT_BUILT else 'done') if t in ids else 'todo',
+                            'status': ('done' if tile_done(t) else 'partial' if t in TILE_PARTIAL else 'todo') if is_tile(t) else
+                                      ('partial' if t in FORM_NOT_BUILT or t in STUB_BEHAVIOUR else 'done') if t in ids else 'todo',
                             'levels': levels.get(t, 0)})
 cpp = ['// Generated by site/tools/gen_objects.py (do not edit): objects whose behaviour is not built yet ("todo") or only',
        '// partly ("partial"). Everything else, and every type not listed, counts as done.',
@@ -114,6 +148,44 @@ if old != text:
 if STATUS_ONLY:
     print('wrote game/editor/ObjectStatus.cpp')
     sys.exit(0)
+
+# docs/AUDIT.md: everything below the marker is rewritten from the classification above (one line per palette object).
+def evidence(t):
+    if is_tile(t):
+        ent = TILE_BEHAVIOUR.get(t)
+        if ent and tile_done(t):
+            ln = next((i + 1 for i, l in enumerate(open(os.path.join(ROOT, ent[0]), encoding='utf-8', errors='ignore').read().split(chr(10))) if ent[1] in l), 0)
+            return '%s:%d (%s)' % (ent[0], ln, ent[2])
+        return TILE_PARTIAL.get(t, 'missing')
+    if t in STUB_BEHAVIOUR:
+        why = STUB_BEHAVIOUR[t]
+    elif t in FORM_NOT_BUILT:
+        why = 'item spawns and is picked up; WeirdMarioForm is never read by Player'
+    else:
+        why = ''
+    rx = re.compile(r'(case %d\b|== %d\b|\{\s*%d\s*,)' % (t, t, t))
+    hits = []
+    for rel, ls in lines_by_file.items():
+        n = next((i + 1 for i, l in enumerate(ls) if rx.search(l)), 0)
+        if n:
+            hits.append('%s:%d' % (rel, n))
+    hits.sort(key=lambda h: (0 if '/objects/' in h else 1, h))
+    return (why + '; ' if why else '') + (', '.join(hits[:3]) or 'missing')
+
+if not STATUS_ONLY:
+    ap = os.path.join(ROOT, 'docs', 'AUDIT.md')
+    marker = '<!-- OBJECTS (generated by site/tools/gen_objects.py; do not edit below) -->'
+    head = open(ap, encoding='utf-8').read().split(marker)[0] if os.path.exists(ap) else ''
+    nd = sum(o['status'] == 'done' for o in out); npt = sum(o['status'] == 'partial' for o in out)
+    body = [marker, '', '## Palette objects (%d): %d built, %d partial, %d missing' % (len(out), nd, npt, len(out) - nd - npt),
+            '', 'Format: `type name [levels using it] STATUS - evidence`. Built = spawn + update + Mario/world interaction + draw in play.', '']
+    for cat in dict.fromkeys(o['cat'] for o in out):
+        body.append('### ' + cat)
+        for o in out:
+            if o['cat'] == cat:
+                body.append('- %d %s [%d lv] **%s** - %s' % (o['type'], o['name'], o['levels'], o['status'].upper().replace('TODO', 'MISSING'), evidence(o['type'])))
+        body.append('')
+    open(ap, 'w', encoding='utf-8', newline=chr(10)).write(head + chr(10).join(body))
 done = sum(1 for o in out if o['status'] == 'done')
 partial = sum(1 for o in out if o['status'] == 'partial')
 js = ('// Generated by site/tools/gen_objects.py: every palette object, done/todo, levels using it.\n'

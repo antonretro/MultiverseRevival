@@ -6,17 +6,12 @@ namespace mvr {
 
 ObjectStatus objectStatus(int type) {
     switch (type) {
-        case 64: case 66: case 80: case 81: case 82: case 83: case 85: case 120: case 136: case 138:
-        case 145: case 152: case 176: case 178: case 183: case 1013: case 1017: case 1019: case 1022: case 1026:
-        case 2050: case 3010: case 3011: case 3012: case 3016: case 3022: case 3023: case 3029: case 3030: case 3031:
-        case 3032: case 3033: case 3034: case 3035: case 3036: case 3037: case 3039: case 3041: case 3042: case 3044:
-        case 3045: case 3051: case 3060: case 3068: case 3069: case 3074: case 3075: case 3076: case 3077: case 3078:
-        case 3079: case 3080: case 3082: case 3083: case 3084: case 3085: case 6004: case 6024: case 6025: case 6026:
-        case 6028: case 6030: case 6032: case 6033: case 6035: case 6038: case 6039: case 6041: case 6044: case 6047:
-        case 6048: case 6052: case 6053: case 6054: case 6059: case 6061: case 6062: case 6063: case 6065: case 8001:
-        case 8002: case 8003: case 8004: case 8005: case 8006: case 8007: case 9001: case 9002:
-            return ObjectStatus::Todo;
-        case 2026: case 2103:
+        case 64: case 66: case 80: case 81: case 120: case 136: case 138: case 145: case 152: case 176:
+        case 178: case 183: case 2026: case 2103: case 3031: case 3032: case 3033: case 3034: case 3035: case 3036:
+        case 3041: case 3042: case 3044: case 3051: case 3060: case 3068: case 3069: case 3074: case 3075: case 3076:
+        case 3077: case 3078: case 3079: case 3080: case 3082: case 3083: case 3084: case 3085: case 6044: case 6053:
+        case 6054: case 6059: case 6061: case 6062: case 6063: case 6065: case 8001: case 8003: case 8004: case 8005:
+        case 8006: case 8007: case 9001: case 9002:
             return ObjectStatus::Partial;
         default: return ObjectStatus::Done;
     }

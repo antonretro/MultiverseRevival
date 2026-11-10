@@ -31,10 +31,10 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play
 - [x] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
 - [~] Auto-scroll; [x] liquids (water 1023, poison 1024, lava 1025, river 1014); wind, rain, lighting modes (dark cave, lighthouse…)
-- [ ] HP mode, challenge mode, mini game (challenge mode done: title Challenge card)
+- [~] HP mode (done), challenge mode (done: title Challenge card), mini game (to do)
 
 ## 3. Content (largest part)
-- [~] Enemies: 17 of 49 palette types working (32 left) (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
+- [~] Enemies: 27 of 50 palette enemies fully working, 23 spawn + draw only (see docs/AUDIT.md) (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
   - [~] Batch A: done Hammer Bro, Ice Bro, Podoboo, Thwomp; left Boomerang / Fire / Sledge / Heavy Bros, Lakitu
   - [~] Batch B: done Chain Chomp; left Cheep Cheeps, Blooper, Fish Bone, Bob-omb, Boo, Stretch, Eerie
   - [~] Batch C: done Dry Bones, Muncher, Piranha / Fire Piranha; left Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Aggressive / Jumping Piranha
@@ -55,7 +55,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       death / safe blocks, fire bars, Roto Discs, Ball 'n' Chain, blasters, cannons, grinders, skewers, burners,
       magnets, crates, message blocks, signs, text, pixel art (+ animated), NPCs, speech points, generators
 - [ ] Vehicles: Yoshi (4 colours), Shoe, Clown Car, Cloud; helmets (Buzzy / Spiny shell)
-- [ ] Goals: castle, Goal Box, Goal Post, Magic Orb, axe + bridge, princess
+- [x] Goals: castle, Goal Box, Goal Post, Magic Orb, axe + bridge, princess
 
 ## 4. Level editor
 - [x] Editor Themes tab
@@ -81,9 +81,15 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 
 ## 7. Extras ("ultimate version", labelled ours)
 - [x] Paintra character (Tomataro costume, #164)
-- [ ] neoarc's roadmap ideas: world maps (SMB1 / SMB3 / SMW style + editor), ghost runs, Spike Top, tracks,
-      frozen objects, galleries, playable Wario / Yoshi
-- [~] Slopes (ours: no build we have has them; the 9.6 official feature is not in our data): 45 deg and 2-wide gentle slopes, 
+- [~] World maps: node/path editor, local stage progression, SMB1/SMB3/SMW color presets; full overworld art, terrain and secrets remain.
+- [~] Ghost runs: local per-stage best silhouette replay; multi-substage races and sprite ghosts remain.
+- [~] Spike Top: surface crawler type 3049 in the palette; original sprite/guide variants remain.
+- [~] Tracks: waypoint authoring, loop/ping-pong, player-carrying platforms; object carriers and editor undo remain.
+- [~] Frozen objects: enemy authoring, safe standing, Run shatter, thaw-state preservation; arbitrary objects remain.
+- [~] Galleries: enemy icons and first-theme style previews; full themes, user and PixelArt galleries remain.
+- [~] Playable Wario / Yoshi: separate character visuals plus initial charge/flutter/eat abilities; full character systems remain.
+  Details and controls: [roadmap_features.md](roadmap_features.md). All are Revival additions, not recovered original parity.
+- [~] Slopes (ours: no build we have has them; the 9.6 official feature is not in our data): 45 deg and 2-wide gentle slopes,
       collision, shaved-block art for every style, editor Slopes panel, Mario walks / jumps on them. Evidence: Inferred.
 - [~] Slopes art per style: the ground tile's own top edge now follows the slope (shear, not a crop); optional
       data/ours/slopes/<Style>__<TileImage>.png sheets from tools/gen_slopes.py for hand fixes. Next: SMW speeds and
