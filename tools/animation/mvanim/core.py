@@ -36,6 +36,37 @@ BUBBLE_VOICE = {
     "HELLO, I'M VERITY!": 'hi', 'YES!': 'yes', 'EXACTLY!': 'exactly', '6 7!': 'sixseven',
 }
 
+def best_clip(who, text):
+    """The character's real voice clip that best fits what the bubble says (rule: real voices only, matched to the
+    line - never synthesized beeps). Exact lines first (BUBBLE_VOICE), then by meaning; None = stay silent."""
+    import re
+    u = text.strip().upper()
+    if u in BUBBLE_VOICE and A.voices(who, BUBBLE_VOICE[u]):
+        return BUBBLE_VOICE[u]
+    if not re.search(r'[A-Z0-9]', u):                  # pure punctuation reactions
+        if u.startswith('.'):
+            return None                                 # '...' is silence
+        options = (['huh', 'mamamia'] if '?' in u else []) + ['wahoo', 'yahoo']
+    elif re.search(r'\b(HA|HAHA|HEH|LOL|EZ)\b', u):
+        options = ['laugh', 'wahoo', 'yahoo']
+    elif re.search(r'^NO+\W*$|\b(OH NO|UH OH|HELP|RUN|MY EYES|A{3,}H*)\b', u):
+        options = ['scream', 'nooo', 'mamamia']
+    elif re.search(r'\b(OW|OUCH|OOF)\b', u):
+        options = ['ouch', 'oof', 'nooo']
+    elif re.search(r'\b(HI|HELLO|HEY)\b', u):
+        options = ['hi', 'wahoo', 'yahoo']
+    elif '?' in u:
+        options = ['huh', 'mamamia']
+    elif '!' in u:
+        options = ['wahoo', 'yahoo', 'letsgo']
+    else:
+        options = ['mamamia', 'letsgo', 'wahoo']
+    for c in options:
+        if A.voices(who, c):
+            return c
+    return None
+
+
 # Styles whose Enemy sheet uses another frame layout: borrow a look-alike style's enemies.
 ENEMY_STYLE_FALLBACK = {'NSMBU': 'NSMBWii'}
 
@@ -709,7 +740,7 @@ class Episode:
                 who = 'Bowser'
             if who == 'Mario' and actor.theme(t0) in ('WarioLand', 'WL2'):
                 who = 'Wario'                          # Mario turned into Wario talks like Wario
-            clip = BUBBLE_VOICE.get(text.strip().upper())
+            clip = best_clip(who, text)
             # Rule: no voice from an off-screen character, unless offscreen=True (a surprise shout before
             # they burst in). The bubble itself only ever shows on camera.
             spk = None if offscreen else actor
@@ -722,12 +753,7 @@ class Episode:
                     from .render import duration as _dur
                     t1 = max(t1, t0 + _dur(new) + 0.1)   # rule: the bubble stays up for the whole spoken clip
                     self.bubble_voices.append((t0, t1, new, actor, text))
-            elif self.blips:                           # otherwise the character babbles it (synthesized)
-                from . import blips as B
-                if spk is None:
-                    self.sounds.append((t0, B.blip(who, text), self.blip_vol))
-                else:
-                    self.speech.append((t0, spk, B.blip(who, text), self.blip_vol))
+            # no fitting real clip: the bubble stays silent (Anthony: no synthesized beeps and boops)
         if not hires:
             img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)

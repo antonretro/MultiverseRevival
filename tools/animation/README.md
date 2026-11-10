@@ -135,6 +135,10 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **End screen = blank YouTube slots** (`cards.end_card`, last 8 s of every episode): two empty video boxes and an
       empty subscribe circle exactly where YouTube's clickable elements go - nothing baked in, so it never shows an
       out-of-date video. Placement guide: `cards.end_screen_guide()` -> `Videos/Multiverse Mayhem/Channel art`.
+- [ ] **Real voices only - no synthesized beeps and boops.** A bubble plays the speaker's real clip that best fits the
+      line (`core.best_clip`: exact line first, then by meaning - question -> huh/mamamia, laugh -> laugh, 'oh no' /
+      scream -> scream/nooo, hit -> ouch, greeting -> hi, '!' -> wahoo/yahoo, other words -> mamamia/letsgo).
+      No fitting clip (e.g. Goombas, Koopas until Anthony finds sounds) -> the bubble is silent. '...' is silent.
 - [ ] **Talkers face who they talk to** (automatic in `check.auto_look`; `talks_away` flags leftovers): a line with
       words faces the person it's said to - or the thing that just happened if it's about that ("HA HA" at the one
       who got hit). Reactions ('!', '?!') face the action. If the script sets the facing at the line, it wins.
@@ -272,3 +276,4 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 68 | Box drawn with a 3D side in a 2D world | Copied the Minecraft box's 3D look | Flat front-only box |
 | 69 | Background moved in chunky pixel steps | Parallax on the low-res world grid | Background drawn at video resolution with exact offsets |
 | 70 | Coin row collected stop-start | One walk per coin | One continuous run, coins vanish as he reaches them |
+| 71 | Weird synthesized beeps for lines without a clip | Blip voices as the fallback | Best-matching real clip (`best_clip`), else silent; blips off |

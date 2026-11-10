@@ -13,7 +13,8 @@ description: Sound for Multiverse Mayhem — sort sound packs Anthony downloaded
   `yahoo2.mp3` rotate). Lines used by bubbles: huh, wahoo, nooo, laugh, mamamia, scream, ouch, yahoo, oof, hi, letsgo
   (map in `core.BUBBLE_VOICE`). Characters so far: Mario, Luigi, Toad, Bowser, Wario.
 - **Signature sets:** a few lines per character that repeat until they're catchphrases.
-- Bubbles speak: real clip if supplied, else **voice blips** (`mvanim/blips.py`, one voice per character).
+- Bubbles speak with the speaker's **real clip that best fits the line** (`core.best_clip`); no fitting clip =
+  silent. **No synthesized blips** (Anthony: no weird beeps and boops). Goomba/Koopa voices: when Anthony finds them.
   Mario turned into Wario talks like Wario.
 - **No voice from off-screen characters** (checked at mix time); `ep.emote(..., offscreen=True)` only for a surprise shout.
 - **Never cut a voice line off:** renders last until the last heard line ends (`render.full_length`); keep the bubble up

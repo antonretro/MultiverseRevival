@@ -230,7 +230,7 @@ def build(portrait=False):
     ep.emote(mario, t + 0.1, t + 1.0, 'COLORS?!')          # before Luigi joins him on the step
     mario.walk(t + 1.0, STEP_X + 46, speed=70)    # makes room on the step for the others
     t += 2.3
-    luigi.jump(t - 1.6, x=STEP_X + 24, y=G1, h=20, dur=0.4, sfx=None)
+    luigi.jump(t - 1.0, x=STEP_X + 24, y=G1, h=20, dur=0.4, sfx=None)   # after Mario's 'COLORS?!' line
     toad.jump(t - 1.2, x=STEP_X + 4, y=G1, h=20, dur=0.4, sfx=None)
     edge = PIT[0] * 16 - 10
     tw = mario.walk(t, edge, speed=60)
@@ -266,7 +266,6 @@ def build(portrait=False):
     ep.cam_move(t, 0.4, cx=pit_mid + 30)
     t += 0.6
     M['toad_jump'] = t - 0.3
-    ep.emote(toad, t, t + 0.6, 'HUP!')                    # (a short blip: he's about to leap out of shot)
     toad.jump(t + 0.5, x=pit_mid, y=G1 + 6, h=34, dur=0.5, land=None)
     t += 1.0
     toad.move(t, 0.8, y=G1 + 280, kind='in', anim='JumpDown')   # ...straight down the pit
