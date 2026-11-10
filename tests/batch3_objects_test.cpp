@@ -29,7 +29,9 @@
 #include "game/objects/StageTiles.h"
 #include "game/objects/Vehicles.h"
 #include "game/objects/Wiggler.h"
+#include "game/render/LightMask.h"
 #include "game/states/LevelViewer.h"
+#include "game/states/StageCamera.h"
 
 using namespace mvr;
 
@@ -1016,6 +1018,46 @@ static void blockTiles() {
     CHECK(ice.vx() > 0 && ice.vx() < plain.vx() * 0.5f, "Ice 120: the walk gains speed at kIceGrip (0.2) of the normal rate");
 }
 
+// R2 (ours): auto-scroll modes 14/15 have no speed, auto-scroll moves the view and the push carries Mario to the edge;
+// the dark-cave spans leave a lit disc round a light and dark everywhere else.
+static void autoScrollAndLight() {
+    StageCamera cam;
+    cam.viewW = 416;
+    cam.viewH = 240;
+    cam.levelW = 4096;
+    cam.levelH = 240;
+    double sx = 1, sy = 1;
+    for (int m : {0, 14, 15}) {
+        cam.autoScroll = m;
+        cam.autoSpeed(sx, sy);
+        CHECK(sx == 0 && sy == 0, ("AutoScroll " + std::to_string(m) + " has no speed (Dynamic / unused)").c_str());
+    }
+    cam.autoScroll = 3;  // Horz Slow: 1 px a frame [C]
+    cam.x = 100;
+    cam.y = 0;
+    cam.follow(50, 120);
+    CHECK(nearf(static_cast<float>(cam.x), 101), "AutoScroll 3 moves the view 1 px a frame whatever Mario does");
+    cam.autoScroll = 0;
+    CHECK(cam.scrollsRight() == false, "AutoScroll 0: the view does not scroll by itself");
+    cam.autoScroll = 6;
+    CHECK(cam.scrollsRight(), "AutoScroll 6 scrolls right");
+    CHECK(nearf(static_cast<float>(StageCamera::pushX(100, 6, 120)), 126), "Push: Mario behind the left edge is carried to the edge + half width");
+    CHECK(nearf(static_cast<float>(StageCamera::pushX(200, 6, 120)), 200), "Push: Mario inside the view is not moved");
+    cam.x = 3900;  // CameraStop-free right end of a 4096 level
+    cam.clamp();
+    CHECK(nearf(static_cast<float>(cam.x), 4096 - 416), "Auto-scroll stops at the level's right edge (clamp)");
+
+    // Dark cave spans
+    const std::vector<LightSource> one{{208, 120, 96}};
+    auto spans = darkSpans(120, 416, one);
+    CHECK(spans.size() == 2 && spans[0].first == 0 && spans[0].second == 112 && spans[1].first == 304 && spans[1].second == 416,
+          "Dark cave: a row through a 96 px light is lit from 112 to 304, dark outside");
+    CHECK(darkSpans(10, 416, one).size() == 1 && darkSpans(10, 416, one)[0].second == 416, "Dark cave: a row above the disc is fully dark");
+    const std::vector<LightSource> two{{100, 120, 40}, {120, 120, 40}};
+    CHECK(darkSpans(120, 416, two).size() == 2, "Dark cave: overlapping lights merge into one lit span");
+    CHECK(darkSpans(120, 416, {}).size() == 1, "Dark cave: no lights, the row is dark");
+}
+
 int main(int argc, char** argv) {
     generator();
     chuckGroup();
@@ -1031,6 +1073,7 @@ int main(int argc, char** argv) {
     banzaiBlaster();
     pBlocks();
     blockTiles();
+    autoScrollAndLight();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

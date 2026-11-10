@@ -286,6 +286,7 @@ private:
     void findSpawn();       // start point from MapObject 1003 / Design.PlayBot
     void setupLevel();
     void followCamera(bool snap = false);
+    void pushByAutoScroll();  // auto-scroll right carries Mario at the left edge; a crush hurts him (ours, [guess])
     void drawPlayer(int cx, int cy, double alpha);
     void stepPlayerAnim();                // once per tick: the animation age and walk step counters
 
@@ -320,6 +321,7 @@ private:
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
+    bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int cameraMode_ = StageCamera::Original;  // the game sets Revival from GameConfig (its default); tests keep Original
     StageCamera revival_;  // the Revival camera's lead / anchor between frames
@@ -596,6 +598,7 @@ private:
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
+    void drawDarkness(int cx, int cy);  // Environment 1 / 6 (dark cave): dark layer with lit discs, play only (ours)
     // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.
     FinalObjectsState fin_;
     static bool isFinalObject(const std::string& group, int type);

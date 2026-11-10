@@ -82,6 +82,7 @@ public:
     void tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity);
 
     float x() const { return x_; }
+    void setFeetX(float x) { x_ = x; }  // moved sideways by the caller (auto-scroll push); keeps speed and state
     float y() const { return y_; }
     float vx() const { return vx_; }
     float vy() const { return vy_; }

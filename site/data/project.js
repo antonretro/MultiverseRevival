@@ -60,7 +60,7 @@ window.MVR = {
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       {name: "Gizmos and tiles: all 85 working (several numbers are guesses, see docs/AUDIT.md)", status: "done", size: 5},
       {name: "Vehicles and helmets: Lakitu's Cloud, Yoshi (4 colours), Shoe, Clown Car and shell helmets work (mount / ride / wear numbers are guesses)", status: "done", size: 3},
-      {name: "Sub-stage travel, doors, keys, P-switch doors, warp zones, liquids and wind done; rain is visual only; auto-scroll and lighting modes to do", status: "partial", part: 0.9, size: 3},
+      {name: "Sub-stage travel, doors, keys, P-switch doors, warp zones, liquids and wind done; rain is visual only; auto-scroll (modes 1-13) and dark-cave lighting done; lighthouse beam to do", status: "partial", part: 0.9, size: 3},
       {name: "Bosses and goals: Bowser, axe + bridge, Goal Box / Post, Magic Orb, Princess work; Bowser Jr., Boom Boom, Dry Bowser can be fought (HP / stomp counts partly guessed)", status: "partial", part: 0.95, size: 3},
     ]},
     { phase: "4. Level editor", blurb: "Built into the game, matching the original MapEditor, in the game's UI style.", items: [

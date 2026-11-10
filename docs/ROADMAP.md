@@ -30,7 +30,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
 - [x] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play
 - [x] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
-- [~] Auto-scroll; [x] liquids (water 1023, poison 1024, lava 1025, river 1014); wind, rain, lighting modes (dark cave, lighthouse…)
+- [~] Auto-scroll (modes 1-13 move the view; Mario carried at the left edge and crushed when blocked is ours [guess]; modes 14/15 have no speed in the original); [x] liquids (water 1023, poison 1024, lava 1025, river 1014); wind, rain; lighting: dark cave (Environment 1, 6) darkness with lit discs round Mario and Light Blocks [guess strengths], lighthouse beam not built (no decomp beam)
 - [~] HP mode (done), challenge mode (done: title Challenge card), mini game (to do)
 
 ## 3. Content (largest part)

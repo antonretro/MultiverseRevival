@@ -17,6 +17,7 @@
 #include <filesystem>
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
+#include "game/render/LightMask.h"
 
 namespace mvr {
 
@@ -1394,6 +1395,28 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             SDL_RenderDrawLine(renderer_, rx, ry, rx - 3, ry + 10);
         }
     }
+}
+
+// Dark cave (ours): Environment 1 "Dark cave" and 6 "Dark cave (less)" (editor enum, confirmed) darken the play view,
+// except for a lit disc round Mario and each Light Block (radius 96, confirmed). Strengths and Mario's radius [guess].
+// Lighthouse (2) and the other environments are not drawn: the decomp has no lighthouse beam [C].
+void LevelViewer::drawDarkness(int cx, int cy) {
+    if (!playing_ || !error_.empty()) return;
+    const int env = level_.raw.value("Environment", 0);
+    const int alpha = env == 1 ? 200 : env == 6 ? 120 : 0;  // [guess]
+    if (alpha == 0) return;
+    constexpr float kMarioRadius = 80.0f;  // [guess]
+    std::vector<LightSource> lights;
+    lights.push_back({static_cast<float>(player_.x() - cx), static_cast<float>(player_.y() - player_.height() * 0.5f - cy), kMarioRadius});
+    for (const LightBlock& lb : b3_.lightBlocks) lights.push_back({lb.x() - cx, lb.y() - cy, lb.radius()});
+    const ScreenLayout& s = screenLayout();
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(alpha));
+    for (int y = 0; y < s.worldH; ++y)
+        for (const auto& [x0, x1] : darkSpans(y, s.worldW, lights)) {
+            const SDL_Rect r{x0, y, x1 - x0, 1};
+            SDL_RenderFillRect(renderer_, &r);
+        }
 }
 
 }  // namespace mvr

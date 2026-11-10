@@ -1837,6 +1837,7 @@ void LevelViewer::followCamera(bool snap) {
     c.autoScroll = j.value("AutoScroll", 0);
     c.customX = j.value("AutoScrollXSpeed", 0.0);
     c.customY = j.value("AutoScrollYSpeed", 0.0);
+    autoScrollRight_ = c.scrollsRight();
     for (const PlacedObject& o : level_.objects)  // MapObjectCameraStop: right edge = its tile X * 16 [C]
         if (o.group == "MapObject" && o.type == 1011) { c.stopX = o.x * T; break; }
     c.x = camX_;
@@ -1864,6 +1865,24 @@ void LevelViewer::followCamera(bool snap) {
                 g.clampCamera(camX_, camY_, c.viewW, c.viewH);
                 break;
             }
+}
+
+// Auto-scroll push (ours, [guess]): while the view scrolls right, Mario is carried along at its left edge. If a solid
+// tile blocks him at that edge he is crushed (a lethal hit, as lava and pits are).
+void LevelViewer::pushByAutoScroll() {
+    if (!playing_ || !autoScrollRight_ || dyingTicks_ > 0 || pipeEnterTicks_ > 0 || pipeExitTicks_ > 0 || goal_ != Goal::None) return;
+    const float hw = Player::kHalfWidth, feetY = player_.y(), feetX = player_.x();
+    const float nx = static_cast<float>(StageCamera::pushX(feetX, hw, camX_));
+    if (nx == feetX) return;
+    const int left = static_cast<int>(std::floor((nx - hw) / T)), right = static_cast<int>(std::floor((nx + hw - 1) / T));
+    const int top = static_cast<int>(std::floor((feetY - player_.height()) / T)), bottom = static_cast<int>(std::floor((feetY - 1) / T));
+    for (int ty = top; ty <= bottom; ++ty)
+        for (int tx = left; tx <= right; ++tx)
+            if (collisionAt(tx, ty) == TileCollision::Solid) {
+                hurtPlayer(true);
+                return;
+            }
+    player_.setFeetX(nx);
 }
 
 void LevelViewer::updateEnemies() {
@@ -2128,6 +2147,7 @@ void LevelViewer::tick() {
         updateEnemies();
         if (dyingTicks_ == 0) updateV78Objects();
         followCamera();
+        pushByAutoScroll();
     } else {
         const bool fast = SDL_GetModState() & KMOD_SHIFT;
         camX_ += scrollX_ * (fast ? 12.0 : 4.0);
@@ -2330,6 +2350,7 @@ void LevelViewer::render(double alpha) {
         drawSnow(cx, cy);
     }
     if (!hideObjects_) drawSpeech(cx, cy);
+    drawDarkness(cx, cy);
 }
 
 void LevelViewer::renderHud() {

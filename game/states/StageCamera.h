@@ -17,6 +17,10 @@ namespace mvr {
 //   auto-scroll AutoScroll 1-6: X 0.3 / 0.5 / 1 / 2 / 3 / 4 px a frame; 7-12: Y -0.1 / -0.15 / -0.3 / -0.5 /
 //              -1 / -2; 13: AutoScrollXSpeed / AutoScrollYSpeed; added straight, no easing; a zero axis
 //              follows as usual                                                                           [C]
+//              14 ("Dynamic" in the editor's list) and 15: no speed in the original's table (no case), so
+//              the view just follows as with 0 (ours: no separate behaviour)                              [C]
+//   push       auto-scroll right carries Mario along at the view's left edge (pushX); a solid tile
+//              blocking him there is a crush (Level Viewer)                                               [guess]
 //   clamp      X in [0, min(levelW, CameraStop X) - W]; Y in [0, levelH - 16 - H] (the lowest camera Y is
 //              levelH - 256 at H = 240, like BgLayer FUN_006102d0)                                            [C]
 //              A view taller than the level (Options > View, ours) sits on the level's bottom: Y < 0.        ours
@@ -68,6 +72,13 @@ struct StageCamera {
         else if (autoScroll >= 7 && autoScroll <= 12) sy = kY[autoScroll - 7];
         else if (autoScroll == 13) { sx = customX; sy = customY; }
     }
+    bool scrollsRight() const {
+        double sx, sy;
+        autoSpeed(sx, sy);
+        return sx > 0;
+    }
+    // Auto-scroll push (ours, [guess]): Mario's left edge cannot stay behind the view's left edge while it scrolls right.
+    static double pushX(double feetX, double halfW, double camX) { return feetX - halfW < camX ? camX + halfW : feetX; }
     double maxX() const {
         const double right = stopX >= 0 ? std::min<double>(levelW, stopX) : levelW;
         return std::max(0.0, right - viewW);
