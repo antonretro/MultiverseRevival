@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace mvr {
 
@@ -114,11 +116,151 @@ struct WeatherEffect {
     bool rainActive = false;
 };
 
-// 6044 Animated Pixel Art, 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6061 Music Block Tuner, 6062 On/Off Button.
+// 6044 Animated Pixel Art, 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary,
+// 6061 Music Block Tuner, 6062 On/Off Button (the last two are still placeholders).
+//
+// 6044 Animated Pixel Art: REAL. Original class PixelArtAnimation (Mario78 decomp, loader @00462c10). Property names
+//   PixelArtID / IsFront / Opacity / Scale / FlipH / FlipV / Behavior / Delay / AnimationBase are [C]; PixelArtID is a comma
+//   list of the level's pixel-art pictures = the frames [C]. The frame loop (one frame every Delay ticks, Delay default 8)
+//   is [guess]; Behavior (2 or 4 in levels) has no known meaning [unknown] -> always loops; AnimationBase is used as a
+//   frame offset [guess]; Scale is used as stored, minimum 1 [guess] (6040 clamps 2..16, 6044 levels store 1 or 4).
+// 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary: Revival-only, in no level file and with no decomp
+//   class, so everything about them is [guess] (see each function). They are kept small and safe on purpose.
 struct StageGizmo {
     int type = 0;
-    float x = 0, y = 0;
+    float x = 0, y = 0;  // top-left corner in pixels [inferred like 6040]
     bool active = true;
+
+    // 6044 / 6063 picture
+    std::vector<std::string> ids;  // PixelArtID split at commas
+    bool front = true;
+    int opacity = 100;
+    int scale = 1;
+    bool flipH = false, flipV = false;
+    int behavior = 0;
+    int delay = 8;
+    int animBase = 0;
+    // size in tiles (6053 area, 6063 when no picture is found, [guess]) and in pixels (6063: filled in from the picture)
+    int wTiles = 1, hTiles = 1;
+    float wPx = 0, hPx = 0;
+    // 6065 Crate state
+    float vx = 0, vy = 0;
+    bool onGround = false;
+    int age = 0;
+
+    void tick() { ++age; }
+
+    // 6044: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 8), then AnimationBase added. [guess]
+    int animFrame() const {
+        const int n = static_cast<int>(ids.size());
+        if (n <= 0) return -1;
+        const int d = delay < 1 ? 8 : delay;
+        return ((age / d + animBase) % n + n) % n;
+    }
+    const std::string& currentId() const {
+        static const std::string none;
+        const int f = animFrame();
+        return f < 0 ? none : ids[static_cast<size_t>(f)];
+    }
+
+    // Rectangle in pixels: Wall / Crate / Camera Boundary.
+    float left() const { return x; }
+    float top() const { return y; }
+    float width() const {
+        if (type == 6065) return 16.0f;
+        return wPx > 0 ? wPx : wTiles * 16.0f;
+    }
+    float height() const {
+        if (type == 6065) return 16.0f;
+        return hPx > 0 ? hPx : hTiles * 16.0f;
+    }
+    float right() const { return x + width(); }
+    float bottom() const { return y + height(); }
+
+    // 6053 Camera Boundary: is the point inside the rectangle (Mario's centre). [guess]
+    bool contains(float px, float py) const { return px >= left() && px < right() && py >= top() && py < bottom(); }
+
+    // 6053: clamp the camera's top-left so the view stays inside the rectangle; a rectangle smaller than the view
+    // centres the view on it. Only call while Mario is inside. [guess; the 1011 Camera Stop writes the camera limit
+    // as field*16 / field*16+16 in the original, this is the Revival rectangle version]
+    void clampCamera(double& camX, double& camY, int viewW, int viewH) const {
+        auto fit = [](double c, double lo, double hi, double view) {
+            if (hi - lo <= view) return lo + (hi - lo - view) * 0.5;
+            return std::min(std::max(c, lo), hi - view);
+        };
+        camX = fit(camX, left(), right(), viewW);
+        camY = fit(camY, top(), bottom(), viewH);
+    }
+
+    // 6059 Magnet: horizontal pull in px per tick on something whose centre is (tx, ty); 0 outside the range.
+    // Range 64 px each way, weak constant 0.4 px a tick, no pull inside 2 px of the magnet's centre. [guess]
+    static constexpr float kMagnetRange = 64.0f, kMagnetPull = 0.4f;
+    float magnetPull(float tx, float ty) const {
+        const float mx = x + 8.0f, my = y + 8.0f;
+        const float dx = mx - tx;
+        if (std::fabs(dx) > kMagnetRange || std::fabs(ty - my) > kMagnetRange || std::fabs(dx) < 2.0f) return 0.0f;
+        return dx > 0 ? kMagnetPull : -kMagnetPull;
+    }
+
+    // 6065 Crate: falls with gravity (cap 4 px/tick) against tile collision; solid(tx, ty) says whether a tile blocks. [guess]
+    using SolidFn = std::function<bool(int, int)>;
+    static constexpr float kCrateMaxFall = 4.0f;
+    // Try to move sideways by dx; returns how far it really moved (0 if a wall is in the way).
+    float pushX(float dx, const SolidFn& solid) {
+        if (dx == 0) return 0;
+        const int r0 = static_cast<int>(std::floor(y / 16.0f)), r1 = static_cast<int>(std::floor((y + height() - 0.01f) / 16.0f));
+        const float from = dx > 0 ? x + width() - 0.001f : x, to = dx > 0 ? x + width() + dx - 0.001f : x + dx;
+        const int c0 = static_cast<int>(std::floor(from / 16.0f)), c1 = static_cast<int>(std::floor(to / 16.0f));
+        for (int col = c0 + (dx > 0 ? 1 : -1); dx > 0 ? col <= c1 : col >= c1; col += dx > 0 ? 1 : -1)
+            for (int ty = r0; ty <= r1; ++ty)
+                if (solid(col, ty)) {  // stop flush against the first blocking tile
+                    const float flush = dx > 0 ? col * 16.0f - width() : (col + 1) * 16.0f;
+                    const float moved = flush - x;
+                    if ((dx > 0 && moved <= 0) || (dx < 0 && moved >= 0)) return 0;
+                    x = flush;
+                    return moved;
+                }
+        x += dx;
+        return dx;
+    }
+    void tickCrate(float gravity, float stageH, const SolidFn& solid) {
+        vy = std::min(vy + gravity, kCrateMaxFall);
+        const float nb = y + height() + vy;
+        const int row = static_cast<int>(std::floor(nb / 16.0f));
+        const int c0 = static_cast<int>(std::floor(x / 16.0f)), c1 = static_cast<int>(std::floor((x + width() - 0.01f) / 16.0f));
+        onGround = false;
+        if (vy > 0) {
+            for (int c = c0; c <= c1; ++c)
+                if (solid(c, row)) {
+                    y = row * 16.0f - height();
+                    vy = 0;
+                    onGround = true;
+                    break;
+                }
+        }
+        if (!onGround) y += vy;
+        if (y > stageH + 64.0f) { active = false; }  // fell out of the stage
+    }
 };
+
+// Mario against a solid rectangle (Pixel Art Wall, Crate). dx = how far Mario must move horizontally to leave it (0 if
+// none); landOn = he is standing on the top (feet within 6 px of the top, not rising), landY = the feet height then. [guess]
+struct SolidHit {
+    bool hit = false, landOn = false;
+    float dx = 0, landY = 0;
+};
+inline SolidHit resolveAgainstRect(float ml, float mt, float mr, float mb, float vy, float rl, float rt, float rr, float rb) {
+    SolidHit h;
+    if (!(ml < rr && mr > rl && mt < rb && mb > rt)) return h;
+    h.hit = true;
+    if (vy >= 0 && mb - rt <= 6.0f) {
+        h.landOn = true;
+        h.landY = rt;
+        return h;
+    }
+    const float mc = (ml + mr) * 0.5f, rc = (rl + rr) * 0.5f;
+    h.dx = mc < rc ? -(mr - rl) : (rr - ml);  // out to the side he came from
+    return h;
+}
 
 }  // namespace mvr

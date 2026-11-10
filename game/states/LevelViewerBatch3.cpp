@@ -240,9 +240,32 @@ void LevelViewer::spawnBatch3() {
                 case 6065:
                 case 6061:
                 case 6062:
-                case 6053:
-                    b3_.gizmos.push_back({type, x, y, true});
+                case 6053: {
+                    StageGizmo g{type, x, y, true};
+                    g.front = true;
+                    if (auto f = o.find("IsFront"); f != o.end() && f->is_boolean()) g.front = f->get<bool>();
+                    g.opacity = num(o, "Opacity", 100);
+                    g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
+                    if (type == 6063) g.scale = std::min(16, std::max(2, g.scale));  // like 6040's clamp [guess]
+                    if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
+                    if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
+                    g.behavior = num(o, "Behavior", 0);
+                    g.delay = num(o, "Delay", 8);
+                    g.animBase = num(o, "AnimationBase", 0);
+                    g.wTiles = std::max(1, num(o, "Width", 1));
+                    g.hTiles = std::max(1, num(o, "Height", 1));
+                    const std::string list = str(o, "PixelArtID", "");
+                    for (size_t s = 0; s <= list.size();) {
+                        size_t e = list.find(',', s);
+                        if (e == std::string::npos) e = list.size();
+                        std::string id = list.substr(s, e - s);
+                        const size_t a = id.find_first_not_of(" \t"), b = id.find_last_not_of(" \t");
+                        if (a != std::string::npos) g.ids.push_back(id.substr(a, b - a + 1));
+                        s = e + 1;
+                    }
+                    b3_.gizmos.push_back(std::move(g));
                     break;
+                }
                 default: break;
             }
         }
@@ -504,6 +527,58 @@ void LevelViewer::updateBatch3() {
     for (ChargingChuck& cc : b3_.chucks) cc.tick(px);
     for (BoulderEnemy& bl : b3_.boulders) bl.tick();
     for (PokeyEnemy& pk : b3_.pokeys) pk.tick();
+
+    // Stage gizmos: Animated Pixel Art (6044, real), Pixel Art Wall (6063), Magnet (6059), Crate (6065), Camera Boundary
+    // (6053): the last four are Revival-only guesses, see GizmosBatch4.h.
+    {
+        auto& gz = b3_.gizmos;
+        const float pcx = px, pcy = py - ph * 0.5f;
+        for (StageGizmo& g : gz) {
+            g.tick();
+            if (g.type == 6063 && g.wPx <= 0) {  // wall size = the picture's size times Scale, else Width/Height tiles
+                for (const PixelArtImage& im : b2_.images)
+                    if (!g.ids.empty() && im.id == g.ids[0]) { g.wPx = static_cast<float>(im.width * g.scale); g.hPx = static_cast<float>(im.height * g.scale); break; }
+            }
+        }
+        auto wallAt = [&](int tx, int ty) {
+            for (const StageGizmo& g : gz)
+                if (g.active && g.type == 6063 && tx * 16.0f < g.right() && tx * 16.0f + 16 > g.left() && ty * 16.0f < g.bottom() && ty * 16.0f + 16 > g.top()) return true;
+            return false;
+        };
+        const StageGizmo::SolidFn crateSolid = [&](int tx, int ty) {
+            const TileCollision c = collisionAt(tx, ty);
+            return c == TileCollision::Solid || c == TileCollision::SemiSolid || wallAt(tx, ty);
+        };
+        // Magnets pull Mario and crates sideways (weak, constant).
+        for (const StageGizmo& m : gz) {
+            if (!m.active || m.type != 6059) continue;
+            const float pull = m.magnetPull(pcx, pcy);
+            if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * Player::kHalfWidth) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
+                player_.shift(pull, 0);
+            for (StageGizmo& c : gz)
+                if (c.active && c.type == 6065) c.pushX(m.magnetPull(c.x + 8.0f, c.y + 8.0f), crateSolid);
+        }
+        // Crates fall and get pushed; walls and crates are solid for Mario.
+        for (StageGizmo& c : gz) {
+            if (!c.active || c.type != 6065) continue;
+            c.tickCrate(stageGravity_, stageH, crateSolid);
+        }
+        for (StageGizmo& g : gz) {
+            if (!g.active || (g.type != 6063 && g.type != 6065)) continue;
+            const float cx0 = player_.x(), cy0 = player_.y();
+            const SolidHit h = resolveAgainstRect(cx0 - Player::kHalfWidth, cy0 - ph, cx0 + Player::kHalfWidth, cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
+            if (!h.hit) continue;
+            if (h.landOn) { player_.standOn(h.landY); continue; }
+            float dx = h.dx;
+            if (g.type == 6065) {  // pushed at most 1 px a tick [guess]; what it cannot move blocks Mario
+                const float want = std::clamp(-dx, -1.0f, 1.0f);
+                const float moved = g.pushX(want, crateSolid);
+                dx += moved;
+            }
+            player_.shift(dx, 0);
+        }
+        // Camera Boundary: clamp the camera while Mario is inside (applied again after the camera follows, see followCamera).
+    }
 
     // Vehicles (8001, 8005, 8006, 8007, 8004, 8003).
     updateYoshi();
@@ -879,6 +954,29 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const StageGizmo& gz : b3_.gizmos) {
         if (!gz.active) continue;
         if (playing_ && (gz.type == 6053 || gz.type == 6061)) continue;  // invisible camera/tuner markers in play
+        if (gz.type == 6044 || gz.type == 6063) {  // the picture itself is drawn by drawGizmoArt; placeholder only if it is missing
+            bool found = false;
+            const std::string& id = gz.type == 6044 ? gz.currentId() : (gz.ids.empty() ? std::string() : gz.ids[0]);
+            for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
+            if (found || playing_) continue;
+        }
+        if (gz.type == 6065) {  // Crate: a plain wooden box (placed by eye; no original sprite known)
+            const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
+            SDL_Rect box{d.ix, d.iy, d.iw, d.ih};
+            SDL_SetRenderDrawColor(renderer_, 150, 100, 50, 255);
+            SDL_RenderFillRect(renderer_, &box);
+            SDL_SetRenderDrawColor(renderer_, 90, 55, 25, 255);
+            SDL_RenderDrawRect(renderer_, &box);
+            SDL_RenderDrawLine(renderer_, box.x, box.y, box.x + box.w - 1, box.y + box.h - 1);
+            SDL_RenderDrawLine(renderer_, box.x + box.w - 1, box.y, box.x, box.y + box.h - 1);
+            continue;
+        }
+        if (gz.type == 6053) {  // editor only: outline of the area
+            const WorldDst d = worldDst(gz.left(), gz.top(), gz.width(), gz.height(), cx, cy);
+            SDL_Rect box{d.ix, d.iy, d.iw, d.ih};
+            SDL_SetRenderDrawColor(renderer_, 255, 255, 0, 200);
+            SDL_RenderDrawRect(renderer_, &box);
+        }
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
         const int fi = gz.type == 6062 ? (b3_.onOff.isOn ? 0x4a : 0x4b) : 0x4b;

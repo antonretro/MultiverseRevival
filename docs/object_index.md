@@ -2056,3 +2056,34 @@ Same format as the object entries. Each line gives the decomp location of the st
 - Sprite/sound [C]: Yoshi.c vfunction2 (line 74) uses literals L"Hatched" and L"IsBaby" as two sprite/anim keys (indexed 0-1). Frame numbers are ints only. No sound name found in Yoshi.c. Kicked is an event name.
 - Egg [C]: YoshiEgg hatches into 8001 via FUN_0048c4d0(x,y,0x1f41,0) (see the 2019 Yoshi Egg entry above).
 - Header check [C]: `game/objects/Vehicles.h` comment addresses 0x00668a00 and 0x00669b10 do not exist in `recovery/export/Mario2019/functions.tsv`. 0x00669420 exists but is FUN_00669420 (size 58), not the tongue. Real addresses: Yoshi ctor 005ace40, YoshiTongue ctor 005b9780. Header comment is NOT trustworthy for addresses or the colour claims.
+
+### B2 gizmos (6053 6044 6063 6059 6065)
+
+Checked against level data (every .map/.sfmb_map under data/ and recovery/data) and the Mario2019 / Mario78 decomp. Corrections first:
+- The old 6044 "PixelArt" class mapping was wrong. The 2019 PixelArt class is factory case 0x1798 = **6040 Pixel Art** (`004a0e30`, `0x1798` at `_global.c` ~106767). 6044 is a separate class.
+- The old 6053 "MapObjectCameraStop" mapping was wrong. The decomp class is type **0x3f3 = 1011 "Camera Stop"** (map-object factory `00541af0`, `_global.c` ~190722). 6053 "Camera Boundary" is a Revival-only gizmo with no decomp class.
+- No level file contains 6053, 6059, 6063 or 6065. The earlier "levels 18 / 2 / 2 / 3" counts did not reproduce.
+
+| id | name | behaviour | evidence |
+|---|---|---|---|
+| 6044 | Animated Pixel Art | [C] class `PixelArtAnimation` (Mario78 decomp); behaviour per frame [unknown] | level data: 948 instances in v5.22 + v7.8 copies |
+| 6063 | Pixel Art Wall | [unknown] no class found; game draws placeholder | palette icon 200 (`PaletteData.cpp:147`); 0 instances |
+| 6059 | Magnet | [unknown] no class in 2019 or Mario78; demo only: holds objects, state `HeldByMagnet` [I] | palette icon 194 (`PaletteData.cpp:148`); 0 instances |
+| 6065 | Crate | [unknown] no class; demo strings `Crate` / `CrateSprite` in `FUN_0041c180` [I] | palette icon 203 (`PaletteData.cpp:149`); 0 instances |
+| 6053 | Camera Boundary | [unknown] Revival-only; decomp behaviour belongs to 1011 Camera Stop (below) | palette icon 162 (`PaletteData.cpp:175`); 0 instances |
+
+**6044 Animated Pixel Art** (decomp `Mario78/decomp/PixelArtAnimation.c`, loader at `@00462c10`, size 737)
+- Property keys read by the loader: `PixelArtID`, `IsFront`, `Opacity`, `Scale`, `FlipH`, `FlipV`, `Behavior`, `Delay`, `AnimationBase`. Parents: `PixelArtAttachable` and `EventObjectBase`.
+- JSON keys seen in levels, with values: `Type` 6044, `X`, `Y`, `PixelArtID` "Image1,Image2,Image3,Image4" (942 of 948), `Behavior` 4 (944) or 2 (2), `IsFront` true (944), `Scale` 1 (944) or 4 (2), `Delay` 8, 10 or 14 (rare), `AnimationBase` 0 (2).
+- Example: `{"Type": 6044, "X": 3336, "Y": 352, "IsFront": true, "PixelArtID": "Image1,Image2,Image3,Image4", "Behavior": 4, "Scale": 1}`.
+- `PixelArtID` is a comma list of frame/art names. `Delay` is read as a frame timer [C]. Meaning of `Behavior` values 2 and 4 is [unknown].
+- Sprite: frames come from the pixel-art resource named in `PixelArtID`. Sounds: none in literals.
+
+**Camera Stop 1011, the decomp class behind the Camera Boundary idea** (`Mario2019/decomp/MapObjectCameraStop.c`, Mario78 same name)
+- Ctor sets object type `0x3f3`. Level JSON has only `Type`, `X`, `Y` (238 instances). Values `field_0x10` / `field_0x14` come from elsewhere [unknown].
+- `vfunction4` (`@005f35d0`): if both fields are not -1, writes the camera limit on the level object: `+0xec = field_0x10 * 16` and `+0xf0 = field_0x14 * 16 + 16`. `vfunction5` (`@005f3630`) does the same without the -1 check. Behaviour [C].
+- `vfunction9` (`@005f3670`, editor draw): sprite frame 0x2E (46) via the "Design" resource. Sounds: none.
+
+**6063, 6059, 6065**: no decomp class. The game draws a placeholder frame (`game/states/LevelViewerBatch3.cpp:52-53`, `game/objects/GizmosBatch4.h:117`). Keys, frames and sounds are [unknown] until a level or decomp source is found.
+
+**6053 Camera Boundary**: not in any level file, so the JSON keys are [unknown]. Use the 1011 Camera Stop notes above only as a starting point. The editor and the play-mode skip (`LevelViewerBatch3.cpp:878-881`) hide it during play.

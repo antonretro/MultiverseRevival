@@ -98,7 +98,7 @@ for _t in (3069, 6054):
     STUB_BEHAVIOUR[_t] = 'Banzai Bill ticks and draws, no hurt / stomp'
 for _t in (8004, 8003, 9001, 9002):
     STUB_BEHAVIOUR[_t] = 'vehicle / helmet ticks and draws (Vehicles.h); nothing ever mounts or equips it in play'
-for _t in (6044, 6063, 6059, 6065, 6061, 6062, 6053):
+for _t in (6061, 6062):
     STUB_BEHAVIOUR[_t] = 'stored as a StageGizmo and drawn as a placeholder frame; no behaviour (LevelViewerBatch3.cpp)'
 
 

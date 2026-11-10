@@ -567,6 +567,7 @@ private:
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
     void drawPixelArt(int cx, int cy, bool front);
+    void drawGizmoArt(int cx, int cy, bool front);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
     // Batch 3 objects (game/states/LevelViewerBatch3.cpp): Enemy Generator, Loop Handler, Loop Flag (Grinder V1 is the V2 saw).
     Batch3State b3_;
     static bool isBatch3Object(const std::string& group, int type);

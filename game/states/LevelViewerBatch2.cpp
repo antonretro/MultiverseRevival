@@ -456,9 +456,32 @@ void LevelViewer::drawPixelArt(int cx, int cy, bool front) {
     }
 }
 
+// 6044 shows frame animFrame() of its PixelArtID list; 6063 shows the first picture. Same drawing as 6040 (scaled picture,
+// top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
+void LevelViewer::drawGizmoArt(int cx, int cy, bool front) {
+    Batch2State& b = b2_;
+    for (const StageGizmo& g : b3_.gizmos) {
+        if (!g.active || (g.type != 6044 && g.type != 6063) || g.front != front) continue;
+        const std::string& id = g.type == 6044 ? g.currentId() : (g.ids.empty() ? std::string() : g.ids[0]);
+        size_t idx = b.images.size();
+        for (size_t i = 0; i < b.images.size(); ++i)
+            if (b.images[i].id == id) { idx = i; break; }
+        if (idx == b.images.size()) continue;
+        SDL_Texture* tex = artTexture(renderer_, b, idx);
+        if (!tex) continue;
+        const PixelArtImage& im = b.images[idx];
+        const WorldDst dst = worldDst(g.x, g.y, im.width * g.scale, im.height * g.scale, cx, cy);
+        if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100));
+        SDL_Rect src{0, 0, im.width, im.height};
+        drawTextureEx(renderer_, tex, &src, dst, 0, (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0));
+    }
+}
+
 void LevelViewer::drawBatch2Front(int cx, int cy) {
     if (hideObjects_) return;
     drawPixelArt(cx, cy, true);
+    drawGizmoArt(cx, cy, true);
     // The princess's thanks.
     if (b2_.seq == Batch2State::Seq::Rescue && !b2_.thanks.empty()) {
         if (!speechFontTried_) {
@@ -494,6 +517,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     };
 
     drawPixelArt(cx, cy, false);
+    drawGizmoArt(cx, cy, false);
 
     // MapObject.sprite things.
     for (const BossBridge& br : b.bridges) {

@@ -1847,6 +1847,13 @@ void LevelViewer::followCamera(bool snap) {
     }
     camX_ = c.x;
     camY_ = c.y;
+    // Camera Boundary (6053, Revival-only [guess]): while Mario is inside the rectangle the view stays inside it.
+    if (playing_)
+        for (const StageGizmo& g : b3_.gizmos)
+            if (g.active && g.type == 6053 && g.contains(player_.x(), player_.y() - player_.height() * 0.5f)) {
+                g.clampCamera(camX_, camY_, c.viewW, c.viewH);
+                break;
+            }
 }
 
 void LevelViewer::updateEnemies() {

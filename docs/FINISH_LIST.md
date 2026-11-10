@@ -8,7 +8,7 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 ## Objects
 
 - [x] B1 Yoshi family [24]: Yoshi 8001, Red 8005, Yellow 8006, Blue 8007 (mount, ride, eat, colour abilities; `game/objects/Vehicles.h`, `YoshiEgg.h`)
-- [ ] B2 Stage gizmos [36]: Camera Boundary 6053, Animated Pixel Art 6044, Pixel Art Wall 6063, Magnet 6059, Crate 6065
+- [x] B2 Stage gizmos [36]: Camera Boundary 6053, Animated Pixel Art 6044, Pixel Art Wall 6063, Magnet 6059, Crate 6065
 - [ ] B3 Walkers [24]: Monty Mole 3035, Magikoopa 3041, Rocky Wrench 3036, Rex 3083
 - [ ] B4 Ghosts + Fish Bone [21]: Boo 3033, Eerie 3085, Stretch 3044, Fish Bone 3034
 - [ ] B5 Bosses [20]: Bowser Jr. 3032, Boom Boom 3042, Dry Bowser 3082

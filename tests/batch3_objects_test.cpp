@@ -309,6 +309,74 @@ static void expandedBatch3() {
     CHECK(!onOff.isTileSolid(178) && onOff.isTileSolid(183), "OnOff: toggling to OFF flips 178 and 183 solidity");
 }
 
+// --- B2 gizmos: 6044 Animated Pixel Art (real), 6063 / 6059 / 6065 / 6053 (Revival-only guesses) ---
+static void stageGizmos() {
+    StageGizmo a{6044, 0, 0, true};
+    a.ids = {"Image1", "Image2", "Image3", "Image4"};
+    a.delay = 10;
+    CHECK(a.currentId() == "Image1", "Animated Pixel Art: starts on the first frame");
+    for (int i = 0; i < 10; ++i) a.tick();
+    CHECK(a.animFrame() == 1 && a.currentId() == "Image2", "Animated Pixel Art: Delay 10 -> next frame after 10 ticks");
+    for (int i = 0; i < 30; ++i) a.tick();
+    CHECK(a.animFrame() == 0, "Animated Pixel Art: loops back after the last frame");
+    StageGizmo d{6044, 0, 0, true};
+    d.ids = {"A", "B"};
+    d.delay = 0;
+    for (int i = 0; i < 8; ++i) d.tick();
+    CHECK(d.animFrame() == 1, "Animated Pixel Art: missing Delay counts as 8");
+    d.animBase = 1;
+    CHECK(d.animFrame() == 0, "Animated Pixel Art: AnimationBase offsets the frame");
+    StageGizmo none{6044, 0, 0, true};
+    CHECK(none.animFrame() == -1, "Animated Pixel Art: no frames -> nothing to draw");
+
+    // Camera Boundary: area 10x8 tiles at (160, 0); a 416x240 view is clamped inside it.
+    StageGizmo cb{6053, 160, 0, true};
+    cb.wTiles = 40;
+    cb.hTiles = 20;
+    CHECK(cb.contains(200, 100) && !cb.contains(100, 100), "Camera Boundary: inside test");
+    double cx = 100, cy = -30;
+    cb.clampCamera(cx, cy, 416, 240);
+    CHECK(nearf(static_cast<float>(cx), 160.0f) && nearf(static_cast<float>(cy), 0.0f), "Camera Boundary: view pushed in from the left/top");
+    cx = 900;
+    cy = 200;
+    cb.clampCamera(cx, cy, 416, 240);
+    CHECK(nearf(static_cast<float>(cx), 160.0f + 640.0f - 416.0f) && nearf(static_cast<float>(cy), 320.0f - 240.0f), "Camera Boundary: view pushed in from the right/bottom");
+    StageGizmo small{6053, 0, 0, true};
+    cx = 0;
+    cy = 0;
+    small.clampCamera(cx, cy, 416, 240);
+    CHECK(nearf(static_cast<float>(cx), 8.0f - 208.0f), "Camera Boundary: area smaller than the view centres it");
+
+    // Pixel Art Wall is solid.
+    StageGizmo wall{6063, 100, 100, true};
+    wall.wPx = 32;
+    wall.hPx = 32;
+    SolidHit h = resolveAgainstRect(90, 110, 102, 126, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
+    CHECK(h.hit && !h.landOn && nearf(h.dx, -2.0f), "Pixel Art Wall: Mario overlapping from the left is pushed out left");
+    h = resolveAgainstRect(125, 110, 137, 126, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
+    CHECK(h.hit && nearf(h.dx, 7.0f), "Pixel Art Wall: from the right pushed out right");
+    h = resolveAgainstRect(110, 85, 122, 102, 1, wall.left(), wall.top(), wall.right(), wall.bottom());
+    CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f), "Pixel Art Wall: landing on top");
+    h = resolveAgainstRect(10, 10, 22, 26, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
+    CHECK(!h.hit, "Pixel Art Wall: no overlap, no hit");
+
+    // Crate: floor at tile row 13 (y = 208) and a wall at tile column 10.
+    auto solid = [](int tx, int ty) { return ty >= 13 || tx >= 10; };
+    StageGizmo crate{6065, 64, 100, true};
+    for (int i = 0; i < 80; ++i) crate.tickCrate(0.25f, 400, solid);
+    CHECK(crate.onGround && nearf(crate.y, 208.0f - 16.0f), "Crate: falls and rests on the floor");
+    CHECK(nearf(crate.pushX(5.0f, solid), 5.0f) && nearf(crate.x, 69.0f), "Crate: can be pushed sideways");
+    const float moved = crate.pushX(200.0f, solid);
+    CHECK(nearf(crate.x + 16.0f, 160.0f) && moved > 0, "Crate: stops flush against a wall tile");
+    CHECK(nearf(crate.pushX(5.0f, solid), 0.0f), "Crate: cannot be pushed into the wall");
+
+    // Magnet: weak constant pull toward it, only in range.
+    StageGizmo mg{6059, 100, 100, true};  // centre (108, 108)
+    CHECK(nearf(mg.magnetPull(150, 110), -0.4f) && nearf(mg.magnetPull(60, 100), 0.4f), "Magnet: pulls toward its centre from either side");
+    CHECK(nearf(mg.magnetPull(300, 108), 0.0f) && nearf(mg.magnetPull(150, 300), 0.0f), "Magnet: no pull out of range");
+    CHECK(nearf(mg.magnetPull(108.5f, 108), 0.0f), "Magnet: no jitter on top of it");
+}
+
 // --- Inside the game: a blank level (ground top at y = 208) ---
 static void put(LevelViewer& v, const char* group, nlohmann::json o) {
     nlohmann::json& list = v.levelData()[group];
@@ -358,7 +426,6 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 600 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Died, "Grinder V1: touching the saw kills small Mario");
 
-        // Yoshi: Mario falls onto him and mounts, Run + Down dismounts.
         auto key = [&](SDL_Keycode k, bool down) {
             SDL_Event e{};
             e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
@@ -366,6 +433,34 @@ static void inGame(const std::vector<std::string>& dirs) {
             v.handleEvent(e);
         };
         auto ticks = [&](int n) { for (int i = 0; i < n; ++i) v.tick(); };
+
+        // Pixel Art Wall (6063, guess): solid, Mario cannot walk into it.
+        v.newLevel("b3wall");
+        put(v, "EventObject", {{"Type", 6063}, {"X", 200.0}, {"Y", 176.0}, {"Width", 2}, {"Height", 2}});
+        v.startPlaytest(150, 208);
+        key(SDLK_RIGHT, true);
+        ticks(150);
+        key(SDLK_RIGHT, false);
+        CHECK(v.playerX() < 200.0f && v.playerX() > 150.0f, "Pixel Art Wall in play: Mario stops at the wall");
+
+        // Crate (6065, guess): Mario pushes it along the floor.
+        v.newLevel("b3crate");
+        put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 192.0}});
+        v.startPlaytest(150, 208);
+        key(SDLK_RIGHT, true);
+        ticks(150);
+        key(SDLK_RIGHT, false);
+        CHECK(!v.batch3().gizmos.empty() && v.batch3().gizmos[0].x > 210.0f && v.playerX() < v.batch3().gizmos[0].x,
+              "Crate in play: Mario pushes it and stays behind it");
+
+        // Camera Boundary (6053, guess): the view cannot go left of the area while Mario is inside it.
+        v.newLevel("b3camb");
+        put(v, "EventObject", {{"Type", 6053}, {"X", 300.0}, {"Y", 0.0}, {"Width", 40}, {"Height", 15}});
+        v.startPlaytest(500, 208);
+        ticks(30);
+        CHECK(v.cameraX() >= 300.0 - 0.01, "Camera Boundary in play: camera clamped to the area's left edge");
+
+        // Yoshi: Mario falls onto him and mounts, Run + Down dismounts.
         v.newLevel("b3yoshi");
         put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
@@ -416,6 +511,7 @@ int main(int argc, char** argv) {
     grinderV1();
     loops();
     expandedBatch3();
+    stageGizmos();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;
