@@ -10,8 +10,7 @@ ObjectStatus objectStatus(int type) {
         case 178: case 183: case 2026: case 2103: case 3031: case 3032: case 3033: case 3034: case 3035: case 3036:
         case 3041: case 3042: case 3044: case 3051: case 3060: case 3068: case 3069: case 3074: case 3075: case 3076:
         case 3077: case 3078: case 3079: case 3080: case 3082: case 3083: case 3084: case 3085: case 6044: case 6053:
-        case 6054: case 6059: case 6061: case 6062: case 6063: case 6065: case 8001: case 8003: case 8004: case 8005:
-        case 8006: case 8007: case 9001: case 9002:
+        case 6054: case 6059: case 6061: case 6062: case 6063: case 6065: case 8003: case 8004: case 9001: case 9002:
             return ObjectStatus::Partial;
         default: return ObjectStatus::Done;
     }

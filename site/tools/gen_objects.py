@@ -96,7 +96,7 @@ for _t in (3032, 3042, 3082):
     STUB_BEHAVIOUR[_t] = 'boss ticks and draws (Bosses.h) but cannot be hit and does not hurt Mario'
 for _t in (3069, 6054):
     STUB_BEHAVIOUR[_t] = 'Banzai Bill ticks and draws, no hurt / stomp'
-for _t in (8001, 8005, 8006, 8007, 8004, 8003, 9001, 9002):
+for _t in (8004, 8003, 9001, 9002):
     STUB_BEHAVIOUR[_t] = 'vehicle / helmet ticks and draws (Vehicles.h); nothing ever mounts or equips it in play'
 for _t in (6044, 6063, 6059, 6065, 6061, 6062, 6053):
     STUB_BEHAVIOUR[_t] = 'stored as a StageGizmo and drawn as a placeholder frame; no behaviour (LevelViewerBatch3.cpp)'

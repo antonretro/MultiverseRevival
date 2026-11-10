@@ -59,7 +59,7 @@ window.MVR = {
       { name: "Power-ups: every suit item id and sheet in game (Fire, Boomerang, Ice, Raccoon, Tanooki, Frog, Hammer, Penguin, Shell, Propeller, Cloud, Bubble, Weird, Mega, Clock, POW/P/Light blocks); signature ability per form", status: "done", size: 4 },
       { name: "v7.x objects: HP system, hearts, Boomerang Flower, Poison / Rotten shrooms, Bumper, Snow, BGM Area, Speech Point", status: "done", size: 3 },
       {name: "Gizmos and tiles: 66 of 85 working; donut, flip, ice, spike, death, safe, P blocks, on/off blocks, Magnet, Crate, Pixel Art Wall / Animated, Music Block Tuner, Camera Boundary are solid or drawn only (docs/AUDIT.md)", status: "partial", part: 0.776, size: 5},
-      {name: "Vehicles and helmets: Lakitu's Cloud works; Yoshi (4 colours), Shoe, Clown Car and shell helmets spawn and draw but nothing can mount or wear them", status: "partial", part: 0.15, size: 3},
+      {name: "Vehicles and helmets: Lakitu's Cloud and Yoshi (4 colours, mount / tongue / abilities) work; Shoe, Clown Car and shell helmets spawn and draw but nothing can mount or wear them", status: "partial", part: 0.55, size: 3},
       {name: "Sub-stage travel, doors, keys, P-switch doors, warp zones, liquids and wind done; rain is visual only; auto-scroll and lighting modes to do", status: "partial", part: 0.9, size: 3},
       {name: "Bosses and goals: Bowser, axe + bridge, Goal Box / Post, Magic Orb, Princess work; Bowser Jr., Boom Boom, Dry Bowser spawn and draw but cannot be fought", status: "partial", part: 0.6, size: 3},
     ]},

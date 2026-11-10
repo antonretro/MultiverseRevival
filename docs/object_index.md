@@ -2042,3 +2042,17 @@ Same format as the object entries. Each line gives the decomp location of the st
 
 ### Not found
 - `L"PoisonWater"`, `Hitbox`, `Riding`, `SubStage`: no string literal in any build; the matching behaviour (poison water is MapObjectPoisonWater, the riding is in the vehicle classes) is covered in the object entries.
+
+### 8001 Yoshi (vehicle)
+- Mount flag [I]: `Yoshi_data` offset 0x34 (name is an inference). Every riding branch tests it: vfunction40 (draw), 122 (move), 118, 56, 46 (Yoshi.c:933, 707, 805, 448, 515). Only write in the Yoshi decomp is the ctor (Yoshi.c:37, = 0). `_global.c:174847` writes byte +0x34 but in unrelated FUN_005248d0. Mount trigger (stomp/landing/grab) NOT FOUND.
+- Riding movement [C]: vfunction122 mounted branch reads rider state via vfunction16(…,3) and sends Yoshi msgs 2, 9, 0x59 (Yoshi.c:707-760). vfunction56 adds offset_0x6c with vfunction217 (±1 by facing) and sends msg 0x52 at a limit (Yoshi.c:448-505).
+- Constants [C] (2019 DAT via read_consts): 00785d2c=1.0, 00789dcc=0.5, 007a671c=0.75, 00790eac=-0.5, 00790eb0=-1.0, 007917dc=-3.0, 00790eb4=-2.0, 00790278=3.0, 00790e90=4.0, 007c30f0=-1.5, 007ce608=-0.9, 007a22f4=6.0, 007899f8=2.0. Which is speed/jump/gravity: [I], not pinned.
+- Kick/bounce [C] vfunction46 msg 0x37 when mounted (Yoshi.c:515-545): sets offset_0x6c to +3.0 or -3.0 by side, offset_0x70 = -2.0, facing from side, string L"Kicked", FUN_004cabb0. Meaning [I]: Yoshi is knocked by a hit and launched.
+- Hurt while riding [C]: no damage handler in Yoshi.c. The header claim "runs away" is NOT confirmed. Rider-damage route NOT FOUND.
+- Timers [I]: offset_0x0 counts down (when offset_0x4 set) and calls FUN_005af510(0) at 0; offset_0x20 counts down (Yoshi.c:400-448). vfunction223 uses offset_0x30 and 0x20 for animation frame choice (Yoshi.c:307-375).
+- Mode flag offset_0x2c [I]: toggled by vfunction244 (Yoshi.c:923). 0 vs non-0 selects idle vs tongue/eat code (vfunction36 FUN_005b0350; vfunction118 FUN_005af950).
+- Tongue [C] (YoshiTongue class, classes.tsv:517, ctor 005b9780): extends +4 per tick while Mario state (GameObject +0xb8) < 8 and nothing held; retracts -4 when > 0xc (YoshiTongue.c:137-160). Max length: NOT FOUND as constant. Grabbed object in BulletObjectBase +0x4. Special case if held type is 0x1f41 (8001) with state 0x29-0x2c (YoshiTongue.c:137-190). Which enemies/items can be eaten: NOT FOUND (vfunction6 at YoshiTongue.c:195 ignores type 0xfa4).
+- Colour [I]: no colour branch in Yoshi.c. 8005/8006/8007 share ctor 005ace40 and vftable 007da3bc. Red fire (YoshiFire, classes.tsv:516), yellow quake, blue flight are NOT confirmed from code. Colour likely comes from the spawn parameter; not traced.
+- Sprite/sound [C]: Yoshi.c vfunction2 (line 74) uses literals L"Hatched" and L"IsBaby" as two sprite/anim keys (indexed 0-1). Frame numbers are ints only. No sound name found in Yoshi.c. Kicked is an event name.
+- Egg [C]: YoshiEgg hatches into 8001 via FUN_0048c4d0(x,y,0x1f41,0) (see the 2019 Yoshi Egg entry above).
+- Header check [C]: `game/objects/Vehicles.h` comment addresses 0x00668a00 and 0x00669b10 do not exist in `recovery/export/Mario2019/functions.tsv`. 0x00669420 exists but is FUN_00669420 (size 58), not the tongue. Real addresses: Yoshi ctor 005ace40, YoshiTongue ctor 005b9780. Header comment is NOT trustworthy for addresses or the colour claims.
