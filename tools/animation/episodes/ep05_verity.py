@@ -37,18 +37,29 @@ def build(portrait=False):
     from PIL import Image
     ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art')
     box_img, box_open = Image.open(os.path.join(ART, 'VerityBox.png')), Image.open(os.path.join(ART, 'VerityBoxOpen.png'))
-    vbox = core.Actor(ep, 'box', 'image', x=208, y=G, image=box_img, z=6)
+    vbox = core.Actor(ep, 'box', 'image', x=208, y=G, image=box_img, z=6)            # flat, like the 2D world
     coins = [ep.item(f'coin{i}', 'coin', x, G - 2, visible=False) for i, x in enumerate(COINS)]
 
     def clip_len(clip, take=0):
         from mvanim import render as R
         return R.duration(A.voices('Verity', clip)[take])
 
+    # what each clip actually says, in order, with where each part starts (fraction of the clip). Rule: the bubble
+    # shows the WHOLE spoken line, not just its start.
+    LINES = {'hi': [("HELLO, I'M VERITY!", 0.0), ('ASK ME ANYTHING!', 0.45)]}
+
     def say(t, text, clip=None, take=0):
-        """Verity talks: the talking face for the whole clip, the bubble for the whole clip."""
+        """Verity talks: the talking face for the whole clip; bubbles cover the whole spoken line."""
         n = clip_len(clip, take) if clip else 1.0
         verity.set_anim(t, 'Talk'); verity.set_anim(t + n, 'Idle')
-        ep.emote(verity, t, t + max(1.0, n), text)
+        if clip in LINES:
+            ep.voice('Verity', t, clip, speaker=verity)
+            parts = LINES[clip]
+            for i, (words, f) in enumerate(parts):
+                f1 = parts[i + 1][1] if i + 1 < len(parts) else 1.0
+                ep.emote(verity, t + n * f, t + n * f1 + (0.2 if i == len(parts) - 1 else 0), words, silent=True)
+        else:
+            ep.emote(verity, t, t + max(1.0, n), text)
         return t + n
 
     def hop_to(a, t, x, h=10, step=18, dur=0.28):
@@ -128,13 +139,12 @@ def build(portrait=False):
     verity.face(t, 1)
     hop_to(verity, t, 236)
     luigi.walk(t + 0.6, 200, speed=100); toad.walk(t + 0.8, 222, speed=100)   # the others tag along
-    t = mario.walk(t + 0.3, COINS[0] - 6, speed=90)
-    for i, c in enumerate(coins):
-        if i:
-            t = mario.walk(t, COINS[i] - 6, speed=90)
-        c.hide(t); ep.sfx(t, 'Coin'); ep.count(t)
-        t += 0.12
-    mario.set_anim(t, 'Idle')
+    t0 = t + 0.3
+    x0 = mario.xy(t0)[0]
+    t = mario.walk(t0, COINS[-1] - 6, speed=90)          # one smooth run through the row (no stop-start)
+    for c, x in zip(coins, COINS):
+        tc = t0 + (x - 6 - x0) / 90                       # the moment his front reaches that coin
+        c.hide(tc); ep.sfx(tc, 'Coin'); ep.count(tc)
     t += 0.4
     ep.emote(mario, t, t + 0.8, ':)')
     t += 0.9

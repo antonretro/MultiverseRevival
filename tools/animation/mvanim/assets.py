@@ -191,6 +191,10 @@ def sound(name, theme=None):
         if os.path.exists(p):
             return p
     if theme:
+        for ext in ('.wav', '.ogg', '.mp3'):  # our own game styles' sounds (art/themes/Roblox/Sound/...)
+            p = os.path.join(ART, 'themes', theme, 'Sound', name + ext)
+            if os.path.exists(p):
+                return p
         p = os.path.join(THEMES, theme, 'Sound', name + '.wav')
         if os.path.exists(p):
             return p

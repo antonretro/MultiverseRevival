@@ -74,23 +74,23 @@ def ball(sx=1.0, sy=1.0, face='idle', blink=False, lift=0):
 
 
 def box(open_=False, scale=1):
-    """His cardboard box (Minecraft-ish blocky cardboard with the dark slot). 26 x 22 px."""
-    W, H = 30, 26
+    """His cardboard box, FLAT like the 2D world around it (no 3D side): the front, the dark slot, tape on the lid;
+    open = the two lid flaps standing up. 24 x 22 px."""
+    W, H = 24, 22
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    front, side, top, tape, ink = (205, 150, 88), (172, 122, 68), (226, 178, 112), (186, 136, 78), (40, 26, 10)
+    front, lid, edge, tape, ink = (205, 150, 88), (226, 178, 112), (178, 126, 70), (186, 136, 78), (40, 26, 10)
     y0 = 8
-    d.rectangle((2, y0, 22, H - 1), fill=front, outline=ink)                      # front face
-    d.polygon([(22, y0), (28, y0 - 5), (28, H - 6), (22, H - 1)], fill=side, outline=ink)   # right side
+    d.rectangle((0, y0, W - 1, H - 1), fill=front, outline=ink)
+    d.line((1, H - 3, W - 2, H - 3), fill=edge)                                   # a little shading at the bottom
     if open_:
-        d.polygon([(2, y0), (-2 + 2, y0 - 7), (9, y0 - 7), (11, y0)], fill=top, outline=ink)    # flaps open
-        d.polygon([(13, y0), (16, y0 - 8), (24, y0 - 8), (22, y0)], fill=top, outline=ink)
-        d.polygon([(22, y0), (28, y0 - 5), (30 - 1, y0 - 9), (24, y0 - 4)], fill=side, outline=ink)
+        d.rectangle((0, y0 - 7, 9, y0), fill=lid, outline=ink)                     # left flap up
+        d.rectangle((W - 10, y0 - 7, W - 1, y0), fill=lid, outline=ink)            # right flap up
     else:
-        d.polygon([(2, y0), (8, y0 - 5), (28, y0 - 5), (22, y0)], fill=top, outline=ink)        # closed top
-        d.line((12, y0, 18, y0 - 5), fill=tape, width=2)                                         # tape
-    d.rectangle((9, y0 + 7, 15, y0 + 9), fill=ink)                                # the dark slot
-    d.point((4, H - 3), fill=ink); d.point((20, H - 3), fill=ink)                 # little stamp marks
+        d.rectangle((0, y0 - 3, W - 1, y0), fill=lid, outline=ink)                 # closed lid
+        d.rectangle((W // 2 - 2, y0 - 3, W // 2 + 1, y0 + 3), fill=tape)            # tape
+    d.rectangle((W // 2 - 4, y0 + 6, W // 2 + 3, y0 + 8), fill=ink)               # the dark slot
+    d.point((3, H - 5), fill=ink); d.point((W - 4, H - 5), fill=ink)
     return img
 
 

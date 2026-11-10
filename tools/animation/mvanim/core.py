@@ -243,8 +243,8 @@ class Actor:
         if self.kind == 'char' and land and h >= 40 and on_ground and self.ep.auto_fx:   # big landing: two dust puffs
             for dx in (-7, 7):                         # (a ring read as weird - Anthony)
                 self.ep.effect(t + dur, 'puff', x1 + dx, y1 - 2, dur=0.25, log=False)
-        if sfx:
-            self.ep.sfx(t, sfx, theme=self.theme(t))
+        if sfx:                                        # a character from elsewhere keeps his own sounds (noob = Roblox)
+            self.ep.sfx(t, sfx, theme=getattr(self, 'sound_theme', None) or self.theme(t))
             if self.ep.auto_voices and self.kind == 'char' and self.who and A.voices(self.who, 'jump'):
                 self.ep.voice(self, t, 'jump', vol=0.6)
         return t + dur
@@ -688,10 +688,10 @@ class Episode:
         return self.overlay(t0, t1, fn, z=60)
 
     def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK, hires=False,
-              offscreen=False):
+              offscreen=False, silent=False):
         """Reaction bubble above an actor. Default: drawn as game-resolution pixel art in the game's own font, so it
         zooms and scales with the scene. hires=True = the old smooth overlay."""
-        if actor.kind in ('char', 'enemy'):           # bubbles speak
+        if actor.kind in ('char', 'enemy') and not silent:   # bubbles speak (silent: the voice is played separately)
             who = actor.who if actor.kind == 'char' else 'Goomba'
             if actor.kind == 'enemy' and actor.species and actor.species.startswith('bowser'):
                 who = 'Bowser'

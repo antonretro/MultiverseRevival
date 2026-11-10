@@ -9,7 +9,7 @@ scares Bowser off with a T-pose. Then a portal opens... and pulls MARIO into Rob
 import math, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from PIL import Image, ImageDraw
-from mvanim import core, world, render, cards, text as X, assets as A
+from mvanim import core, world, render, cards, roblox, text as X, assets as A
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'out')
 TITLE = "A Roblox NOOB Fell Into Mario's World!"
@@ -48,23 +48,22 @@ def build(portrait=False):
     luigi = ep.char('luigi', 'Luigi', 120)
     toad = ep.char('toad', 'Toad', 96)
     noob = ep.char('noob', 'Noob', 230, visible=False)
+    noob.sound_theme = 'Roblox'                     # he keeps his Roblox sounds (classic jump) in Mario's world
+    hp = roblox.Health(ep, noob)                    # Roblox overhead health bar
     gary = ep.enemy('gary', 'goomba', 600, face=-1, visible=False)
     bowser = ep.enemy('bowser', 'bowser', 700, face=-1, visible=False, z=8)
     portal = core.Actor(ep, 'portal', 'image', x=260, y=G, image=portal_image(), visible=False, z=6)
 
     def oof(t, respawn_x=250):
-        """Noob touches something: OOF, lies flat, fades, respawns at the spawn point."""
-        ep.allow_overlap(t - 0.6, t + 0.8)       # bumping the Goomba is the joke
-        noob.set_anim(t, 'Oof')
-        ep.voice('Noob', t, 'oof')
-        ep.sfx(t, 'Oof' if A.sound('Oof') else 'PowerDown'); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
+        """Health hits 0: OOF - he falls apart into his body parts (the Roblox death) and respawns at the spawn."""
+        ep.voice('Noob', t, 'oof')                  # the real Roblox oof (heard: he's on camera as it happens)
         ep.count(t)
-        ep.emote(noob, t + 0.1, t + 1.0, 'OOF')
-        noob.fade(t + 0.8, 0.4, 1.0, 0.0)
-        t += 1.3
-        noob.at(t, respawn_x, G, 'Front', 1)
+        end = roblox.fall_apart(ep, noob, t, ground=G)
+        t = end - 0.4
+        noob.show(t); noob.at(t, respawn_x, G, 'Front', 1)
         noob.fade(t, 0.3, 0.0, 1.0)
-        ep.sfx(t, 'CheckPoint')
+        hp.reset(t)
+        ep.sfx(t, 'CheckPoint', theme='Roblox')      # the Roblox spawn sound
         for i in range(3):
             ep.effect(t + i * 0.08, 'star_hit', respawn_x - 10 + 10 * i, G - 40 + 8 * (i % 2), dur=0.15)
         noob.set_anim(t + 0.5, 'Idle')
@@ -118,27 +117,37 @@ def build(portrait=False):
     t += 2.1
     M['meet_end'] = t
 
-    # ================= SCENE 2: OOF and respawn =================
+    # ================= SCENE 2: the Goomba, the health bar, OOF =================
     M['oof'] = t
     gary.show(t); gary.at(t, 380, G, 'goomba', -1)
-    t = gary.walk(t, 290, speed=40)
+    noob.walk(t + 0.6, 276, speed=50)                # the noob goes over to say hi (away from the others)
+    t = gary.walk(t, 316, speed=40)                  # a Goomba wanders up...
     gary.set_anim(t, ([0], 99))
-    ep.emote(noob, t, t + 0.9, 'hi')
+    t = max(t, noob.xy(t)[0] >= 275.5 and t or t + 0.6)
+    noob.face(t, 1)
     noob.set_anim(t, 'Wave')
+    ep.emote(noob, t, t + 0.9, 'hi')                 # ...the noob waves AT it, facing it
     t += 1.0
-    t = noob.walk(t, 278, speed=40)
-    t = oof(t)
+    noob.set_anim(t, 'Idle')
+    for k, dmg in enumerate((35, 35, 30)):           # it charges him: three hits, the bar drains
+        nx = noob.xy(t)[0]
+        gary.set_anim(t, 'goomba')
+        th = gary.walk(t, nx + 13, speed=130)
+        ep.allow_overlap(th - 0.15, th + 0.35)
+        ep.sfx(th, 'Kicked'); ep.effect(th, 'star_hit', nx + 6, G - 22, dur=0.12)
+        if hp.hit(th, dmg) > 0:
+            noob.jump(th, x=nx - 16, h=10, dur=0.3, sfx=None, land='Idle')    # knocked back
+            noob.face(th + 0.3, 1)
+            gary.walk(th + 0.1, nx + 46, speed=70, face=-1)                     # backs up for another go
+            t = th + 1.0
+        else:
+            gary.walk(th + 0.2, nx + 60, speed=70, face=-1)      # backs off, job done
+            t = oof(th)
     ep.emote(luigi, t - 0.3, t + 1.2, 'HE RESPAWNS?!')
-    ep.emote(mario, t, t + 1.4, 'I ONLY HAVE 3 LIVES')
-    t += 1.6
-    t = noob.walk(t, 278, speed=60)                 # he does not learn
-    t = oof(t)
-    t += 0.2
-    t = noob.walk(t, 278, speed=90)
-    t = oof(t)
+    ep.emote(mario, t + 0.4, t + 1.8, 'I ONLY HAVE 3 LIVES')
+    t += 2.0
     gary.set_anim(t, 'goomba')
     gary.walk(t + 0.6, 640, speed=100)             # sulks off quickly (the others run past here next)
-    ep.emote(gary, t + 0.2, t + 0.8, '...')      # said before he walks out of shot
     t += 1.8
     M['oof_end'] = t
 
