@@ -90,6 +90,35 @@ struct OnOffSystem {
     }
 };
 
+// P Block (B14). Tiles 80 (0x50, P Block) is solid and 81 (0x51, P Block inactive) is passable (TileCollision.cpp) [C].
+// The P-Switch (6020) sets the stage P timer to 720 ticks (LevelViewerDoors.cpp). While it runs, every inactive 81 in the
+// grid becomes a solid 80; when it runs out, those same tiles go back to 81. A solid 80 placed in the level stays solid.
+// Our rule, not read from the decomp: the P timer's end (FUN_0047fd30 @ 0x0047fd30 [C]) is the only trigger found for the
+// revert; the tile swap itself is not in the export [guess]. Tile index = ty * width + tx.
+struct PBlockSystem {
+    static constexpr uint16_t kSolid = 80, kInactive = 81;
+
+    bool on = false;               // the P timer is running
+    std::vector<size_t> turned;    // tile indices turned solid by the current press
+
+    // Indices of the inactive tiles that become solid now (the caller sets each one to kSolid).
+    std::vector<size_t> press(const std::vector<uint16_t>& tiles) {
+        on = true;
+        turned.clear();
+        for (size_t i = 0; i < tiles.size(); ++i)
+            if (tiles[i] == kInactive) turned.push_back(i);
+        return turned;
+    }
+
+    // Indices to revert to kInactive (the caller checks each is still kSolid). Clears the record.
+    std::vector<size_t> release() {
+        on = false;
+        std::vector<size_t> out;
+        out.swap(turned);
+        return out;
+    }
+};
+
 // The Weird form itself is applied by LevelViewer::setForm -> Player::setWeird; these are the same numbers, kept here
 // as the record of the item's effect. [guess] (see Player.h).
 struct WeirdMarioForm {

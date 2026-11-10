@@ -220,7 +220,7 @@ void LevelViewer::spawnBatch3() {
                     b3_.burners.emplace_back(x, y, num(o, "Direction", 0));
                     break;
                 case 6054:
-                    b3_.banzaiBills.emplace_back(x, y);
+                    b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
                     break;
                 case 6026:
                     b3_.powBlocks.emplace_back(x, y, PowBlock::Color::Blue);
@@ -643,9 +643,30 @@ void LevelViewer::updateBatch3() {
             hurtPlayer();
         }
     }
-    for (BanzaiBill& bb : b3_.banzaiBills) {
-        bb.tick();
+    // Banzai Bill Blasters (6054) fire while on screen; Banzai Bills (3069 and fired ones) hurt on a side touch and are
+    // knocked out by a falling stomp (bounce). Rules and evidence in game/objects/GizmosBatch4.h (B13).
+    for (BanzaiBillBlaster& bl : b3_.banzaiBlasters) {
+        const bool onScreen = bl.x() > camL - 64.0f && bl.x() < camR + 64.0f;
+        if (bl.tick(onScreen)) {
+            b3_.banzaiBills.push_back(bl.fire(px));
+            playSE("Cannon");
+        }
     }
+    for (BanzaiBill& bb : b3_.banzaiBills) {
+        bool stomp = false, hurt = false;
+        if (bb.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Stomp");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+        bb.tick(stageGravity_);
+    }
+    b3_.banzaiBills.erase(std::remove_if(b3_.banzaiBills.begin(), b3_.banzaiBills.end(),
+                                         [&](const BanzaiBill& bb) { return bb.gone(stageW, stageH); }),
+                          b3_.banzaiBills.end());
 
     // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser): stomp or fireball to hurt them, a touch hurts Mario.
     // Rules and evidence labels in game/objects/Bosses.h and Bowser.h. Their deaths do not end the level (the Bowser rule).
@@ -1103,8 +1124,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             }
         }
     }
+    for (const BanzaiBillBlaster& bl : b3_.banzaiBlasters) {
+        enemyFrame(6054, "Idle", 0x88, bl.x(), bl.y(), false, 0.0, 2.0f);  // placeholder frame [guess]
+    }
     for (const BanzaiBill& bb : b3_.banzaiBills) {
-        enemyFrame(3019, "Idle", 85, bb.x(), bb.y(), false, 0.0, 4.0f);
+        enemyFrame(3019, "Idle", 85, bb.x(), bb.y(), false, 0.0, 4.0f);  // placeholder: Bullet Bill frame until E_BanzaiBill art is mapped
     }
 
     // Wigglers (3039).

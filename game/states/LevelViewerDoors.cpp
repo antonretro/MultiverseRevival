@@ -15,8 +15,8 @@
 //   P-Switch   EventObject 6020. Event 0x38 sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks and plays "Cannon"
 //              (PSwitch::vfunction204 @ 0x0059dd20); the timer counts down once per tick (FUN_0047fd30 @ 0x0047fd30).
 //              MapObject.sprite 54/55 (idle) and 56 (pressed) — PSwitch::vfunction223 @ 0x0059e120.
-// The P timer also freezes spinning coins (Item draw in LevelViewer::drawItems) and conveyor belts; the exact P-switch
-// block / coin swap of the classic games is not in this engine's PSwitch (event 0x38 only sets the timer).
+// The P timer also freezes spinning coins (Item draw in LevelViewer::drawItems) and conveyor belts. P Blocks (tiles 81 ->
+// 80 while the timer runs) are swapped by pressPBlocks / releasePBlocks below (B14, rule [guess] in StageTiles.h).
 // ResetStage reloads the stage in the original; ours is a full respawn (inferred).
 #include "game/states/LevelViewer.h"
 #include <algorithm>
@@ -56,11 +56,27 @@ void LevelViewer::spawnDoors() {
     doorCooldown_ = 0;
     pSwitchTicks_ = 0;  // GameStateStageIntro clears the stage P timer @0x11c (confirmed)
     pSwitchArmed_ = true;
+    pBlocks_.release();  // a new level's tiles are fresh: forget the old turned indices without reverting them
+}
+
+// P Block swap (B14). Rule in StageTiles.h (PBlockSystem): inactive 81 -> solid 80 for the P timer, then back.
+void LevelViewer::pressPBlocks() {
+    const int w = level_.widthTiles;
+    for (size_t i : pBlocks_.press(level_.tiles))
+        setTile(static_cast<int>(i % w), static_cast<int>(i / w), PBlockSystem::kSolid);
+}
+
+void LevelViewer::releasePBlocks() {
+    const int w = level_.widthTiles;
+    for (size_t i : pBlocks_.release())
+        if (level_.tiles[i] == PBlockSystem::kSolid)
+            setTile(static_cast<int>(i % w), static_cast<int>(i / w), PBlockSystem::kInactive);
 }
 
 void LevelViewer::resetDoors() {
     keys_ = 0;
     unlockedDoors_.clear();
+    releasePBlocks();  // back to inactive before the timer is cleared (the tiles are still this level's)
     pSwitchTicks_ = 0;
     pSwitchArmed_ = true;
     doorCooldown_ = 0;
@@ -103,7 +119,7 @@ bool LevelViewer::findDoorInStage(int stage, int pair, float excludeX, float exc
 }
 
 void LevelViewer::updateDoors() {
-    if (pSwitchTicks_ > 0) --pSwitchTicks_;
+    if (pSwitchTicks_ > 0 && --pSwitchTicks_ == 0) releasePBlocks();  // the P timer ran out
     if (doorCooldown_ > 0) --doorCooldown_;
 
     bool onSwitch = false;
@@ -119,6 +135,7 @@ void LevelViewer::updateDoors() {
     if (onSwitch && pSwitchTicks_ <= 0 && pSwitchArmed_) {
         pSwitchTicks_ = kPSwitchTicks;
         pSwitchArmed_ = false;
+        pressPBlocks();
         playSE("Cannon");  // PSwitch::vfunction204 (confirmed)
     }
     if (!onSwitch) pSwitchArmed_ = true;

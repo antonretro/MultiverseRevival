@@ -894,6 +894,77 @@ static void chuckGroup() {
     CHECK(!pk.checkMario(100.0f, 208.0f, 12, 16, false, s, h) && !h, "Pokey: no contact once defeated");
 }
 
+// B13 Banzai Bill (3069) and Banzai Bill Blaster (6054); B14 P Block tiles 80 / 81. Rules are [guess] unless noted in the headers.
+static void banzaiBill() {
+    bool s = false, h = false;
+    BanzaiBill bb(200.0f, 208.0f, true);
+    bb.tick();
+    CHECK(nearf(bb.x(), 198.0f), "Banzai Bill: flies left at 2 px a tick");
+    CHECK(bb.checkMario(190.0f, 200.0f, 12, 16, false, s, h) && h && !s && !bb.stomped(), "Banzai Bill: side touch hurts");
+    CHECK(bb.checkMario(190.0f, 150.0f, 12, 16, true, s, h) && s && !h && bb.stomped(), "Banzai Bill: falling stomp bounces and knocks it out");
+    CHECK(!bb.checkMario(190.0f, 150.0f, 12, 16, true, s, h) && !s && !h, "Banzai Bill: no contact once stomped");
+    float fallY = bb.y();
+    bb.tick(0.25f);
+    CHECK(bb.y() > fallY, "Banzai Bill: a stomped bill falls");
+    int ticks = 0;
+    while (!bb.gone(416.0f, 240.0f) && ticks < 1000) { bb.tick(0.25f); ++ticks; }
+    CHECK(bb.gone(416.0f, 240.0f) && ticks > 0 && ticks < 1000, "Banzai Bill: a stomped bill is gone once it falls out below the stage");
+
+    BanzaiBill away(-200.0f, 208.0f, true);
+    CHECK(away.gone(416.0f, 240.0f), "Banzai Bill: a flying bill far off the left edge is gone");
+    BanzaiBill right(200.0f, 208.0f, false);
+    right.tick();
+    CHECK(nearf(right.x(), 202.0f), "Banzai Bill: faceLeft false flies right");
+}
+
+static void banzaiBlaster() {
+    BanzaiBillBlaster dflt(100.0f, 208.0f);
+    CHECK(dflt.period() == 300, "Banzai Blaster: default Interval 5 s = 300 ticks [guess]");
+
+    BanzaiBillBlaster bl(100.0f, 208.0f, 2);  // 2 s = 120 ticks
+    int fired = 0, first = -1;
+    for (int t = 1; t <= 240; ++t)
+        if (bl.tick(true)) {
+            ++fired;
+            if (first < 0) first = t;
+        }
+    CHECK(fired == 2 && first == 120, "Banzai Blaster: fires every Interval (2 s = 120 ticks) while on screen");
+
+    BanzaiBillBlaster off(100.0f, 208.0f, 2);
+    int offFired = 0;
+    for (int t = 0; t < 500; ++t) offFired += off.tick(false) ? 1 : 0;
+    int onFirst = -1;
+    for (int t = 1; t <= 120 && onFirst < 0; ++t)
+        if (off.tick(true)) onFirst = t;
+    CHECK(offFired == 0 && onFirst == 120, "Banzai Blaster: off screen it does not fire and its timer does not run");
+
+    BanzaiBill left = bl.fire(50.0f);
+    left.tick();
+    CHECK(nearf(left.x(), 66.0f), "Banzai Blaster: fires left at Mario when he is to the left (muzzle 32 px out)");
+    BanzaiBill right = bl.fire(300.0f);
+    right.tick();
+    CHECK(nearf(right.x(), 134.0f), "Banzai Blaster: fires right at Mario when he is to the right");
+}
+
+static void pBlocks() {
+    CHECK(tileCollision(80, false) == TileCollision::Solid && tileCollision(81, false) == TileCollision::None,
+          "P Block: 80 is solid, 81 (inactive) is passable (TileCollision)");
+
+    PBlockSystem pb;
+    std::vector<uint16_t> tiles = {81, 0, 80, 81, 81};
+    const std::vector<size_t> turned = pb.press(tiles);
+    CHECK(turned.size() == 3 && turned[0] == 0 && turned[1] == 3 && turned[2] == 4 && pb.on,
+          "P Block: a press lists the inactive 81s and leaves the placed 80 alone");
+    for (size_t i : turned) tiles[i] = PBlockSystem::kSolid;
+    CHECK(tiles[0] == 80 && tiles[3] == 80 && tiles[4] == 80 && tiles[2] == 80, "P Block: turned tiles are solid 80 while the timer runs");
+
+    const std::vector<size_t> back = pb.release();
+    CHECK(back.size() == 3 && !pb.on && pb.release().empty(), "P Block: release lists the same tiles once and clears the record");
+    for (size_t i : back)
+        if (tiles[i] == PBlockSystem::kSolid) tiles[i] = PBlockSystem::kInactive;
+    CHECK(tiles == std::vector<uint16_t>({81, 0, 80, 81, 81}), "P Block: the timer's end reverts them to 81; the placed 80 stays solid");
+}
+
 int main(int argc, char** argv) {
     generator();
     chuckGroup();
@@ -905,6 +976,9 @@ int main(int argc, char** argv) {
     ghosts();
     variants();
     customEnemy();
+    banzaiBill();
+    banzaiBlaster();
+    pBlocks();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

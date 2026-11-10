@@ -74,6 +74,8 @@ TILE_BEHAVIOUR = {
     176: ('game/states/LevelViewer.cpp', 'if (id == 0xB0) {  // On/Off Switch', 'on/off switch: bumped from below swaps the on/off blocks (LevelViewerOnOff.cpp)'),
     178: ('game/states/LevelViewerOnOff.cpp', 'OnOffSystem::partner(id)', 'on block: solid, swapped to dotted 179 by the switch'),
     183: ('game/states/LevelViewerOnOff.cpp', 'OnOffSystem::partner(id)', 'off block: dotted, swapped to solid 182 by the switch'),
+    80: ('game/states/LevelViewerDoors.cpp', 'PBlockSystem::kSolid', 'P block: solid; the P-Switch turns inactive 81 into it while its timer runs'),
+    81: ('game/states/LevelViewerDoors.cpp', 'PBlockSystem::kInactive', 'P block (inactive): passable; back to this when the P timer ends'),
 }
 
 # Tiles that are only SOLID in play (game/physics/TileCollision.cpp) - their special behaviour is not built. StageTiles.h has
@@ -84,7 +86,6 @@ TILE_PARTIAL = {
     152: 'flip block: solid only, no spin (FlipBlockState in StageTiles.h is never used)',
     120: 'ice block: solid only, not slippery', 66: 'spike block: solid only, does not hurt',
     136: 'death block: solid only, does not kill', 138: 'safe block: solid only',
-    80: 'P block: solid only, P-Switch does not toggle it', 81: 'P block (inactive): solid only',
     145: 'vertical line: guide, drawn only',
 }
 
@@ -92,8 +93,6 @@ TILE_PARTIAL = {
 # LevelViewerBatch3.cpp: no stomp, hurt, fireball, mount or switch code for them). Shown as "partial".
 _EXT = 'spawns, ticks and draws (ExtendedEnemies.h) but Mario cannot stomp, hurt or be hurt by it'
 STUB_BEHAVIOUR = {}
-for _t in (3069, 6054):
-    STUB_BEHAVIOUR[_t] = 'Banzai Bill ticks and draws, no hurt / stomp'
 for _t in (6061,):
     STUB_BEHAVIOUR[_t] = 'stored as a StageGizmo and drawn as a placeholder frame; no behaviour (LevelViewerBatch3.cpp)'
 

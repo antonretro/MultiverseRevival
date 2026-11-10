@@ -356,6 +356,9 @@ private:
     std::vector<std::pair<int, int>> unlockedDoors_;  // (stage, PairIndex) opened with a key, kept across stages
     int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
     bool pSwitchArmed_ = true, prevUp_ = false;
+    PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
+    void pressPBlocks();    // P-Switch press: inactive P blocks become solid
+    void releasePBlocks();  // P timer ran out (or a reset): those tiles go back to inactive
     void spawnDoors();
     void resetDoors();  // new level / death / playtest: no keys, no unlocked doors, no P timer
     void updateDoors();

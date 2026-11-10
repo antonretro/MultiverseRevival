@@ -69,6 +69,7 @@ struct Batch3State {
     std::vector<MessageBlock> messageBlocks;
     std::vector<BurnerHazard> burners;
     std::vector<BanzaiBill> banzaiBills;
+    std::vector<BanzaiBillBlaster> banzaiBlasters;
     std::vector<MagicOrb> magicOrbs;
     std::vector<StageGizmo> gizmos;
     WeatherEffect weather;
@@ -134,6 +135,7 @@ struct Batch3State {
         messageBlocks.clear();
         burners.clear();
         banzaiBills.clear();
+        banzaiBlasters.clear();
         magicOrbs.clear();
         gizmos.clear();
         weather = WeatherEffect{};

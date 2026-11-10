@@ -71,18 +71,101 @@ private:
     uint64_t tick_ = 0;
 };
 
-// 6054 Banzai Bill Blaster & 3069 Banzai Bill: giant 64x64 artillery and projectile.
-// Original: BanzaiBillBlaster (case 6054 / 0x17a6), BanzaiBill (case 3069 / 0xbfd).
+// 6054 Banzai Bill Blaster & 3069 Banzai Bill: giant artillery and projectile (B13).
+// Original [C]: demo event factory case 0x17a6 (= 6054) builds BanzaiBillBlaster (MarioDemo21 _global.c l.149421) and
+// stores 0xbfd (= 3069) as the fired id; enemy factory case 0xbfd (l.67333) builds BanzaiBill (ctor FUN_00478f60, l.67340).
+// The Banzai Bill's sprite key is E_BanzaiBill (l.28660). Behaviour bodies are not named in the export, so speed, size,
+// stomp, fire interval and despawn are [guess]; the Bullet Bill speed 2.0 is borrowed. See docs/object_index.md B13.
+//
+// Banzai Bill: flies straight across the stage. A side touch hurts Mario. A falling stomp bounces Mario and the bill
+// falls out of the stage (no more contact). Feet at (x, y), 64 px wide and 64 px tall [guess].
 class BanzaiBill {
 public:
+    static constexpr float kHalfWidth = 32.0f;  // [guess]
+    static constexpr float kHeight = 64.0f;     // [guess]
+    static constexpr float kSpeed = 2.0f;       // [guess] Bullet Bill speed (BillBlaster.h kBillSpeed)
+    static constexpr float kFallGravity = 0.25f;  // [guess] fall after a stomp
+
     BanzaiBill(float x, float y, bool faceLeft = true)
-        : x_(x), y_(y), vx_(faceLeft ? -2.0f : 2.0f) {}
+        : x_(x), y_(y), vx_(faceLeft ? -kSpeed : kSpeed) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
-    void tick() { x_ += vx_; }
+    bool stomped() const { return stomped_; }
+
+    // Mario's box (mx centre, my feet, mw wide, mh tall). Returns true on contact. stompOut: a falling touch from above
+    // (bounce, the bill is knocked out). hurtOut: any other touch.
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompOut, bool& hurtOut) {
+        stompOut = false;
+        hurtOut = false;
+        if (stomped_) return false;
+        const float bx1 = x_ - kHalfWidth, bx2 = x_ + kHalfWidth, by1 = y_ - kHeight, by2 = y_;
+        const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f, my1 = my - mh, my2 = my;
+        if (!(mx2 > bx1 && mx1 < bx2 && my2 > by1 && my1 < by2)) return false;
+        if (isFalling && my <= by1 + 8.0f) {
+            stompOut = true;
+            stomped_ = true;
+            vy_ = 0.0f;
+            return true;
+        }
+        hurtOut = true;
+        return true;
+    }
+
+    // Flying: moves sideways. After a stomp: falls with gravity (stageGravity, [guess] value).
+    void tick(float stageGravity = kFallGravity) {
+        if (stomped_) {
+            vy_ += stageGravity;
+            y_ += vy_;
+        } else {
+            x_ += vx_;
+        }
+    }
+
+    // Gone: a stomped bill below the stage, or a flying one that has left the stage sideways.
+    bool gone(float stageW, float stageH) const {
+        if (stomped_) return y_ > stageH + kHeight;
+        return x_ < -2.0f * kHalfWidth || x_ > stageW + 2.0f * kHalfWidth;
+    }
+
 private:
-    float x_ = 0, y_ = 0, vx_ = -2.0f;
+    float x_ = 0, y_ = 0, vx_ = -kSpeed, vy_ = 0;
+    bool stomped_ = false;
+};
+
+// 6054 Banzai Bill Blaster: fires a Banzai Bill toward Mario every Interval seconds while it is on screen.
+// Interval: the object's "Interval" key in seconds, default 5 [guess] (no level uses 6054, so the key name is unconfirmed).
+// Muzzle: the blaster's centre, feet at the blaster's bottom edge, toward the side Mario is on [guess].
+class BanzaiBillBlaster {
+public:
+    static constexpr int kTicksPerSecond = 60;
+    static constexpr int kDefaultIntervalSeconds = 5;  // [guess]
+
+    BanzaiBillBlaster(float x, float y, int intervalSeconds = kDefaultIntervalSeconds)
+        : x_(x), y_(y), period_(std::max(1, intervalSeconds) * kTicksPerSecond), timer_(period_) {}
+
+    float x() const { return x_; }
+    float y() const { return y_; }
+    int period() const { return period_; }
+
+    // onScreen: the blaster is in the camera range. Returns true on the tick a bill should be fired.
+    bool tick(bool onScreen) {
+        if (!onScreen) return false;
+        if (--timer_ > 0) return false;
+        timer_ = period_;
+        return true;
+    }
+
+    // The bill fired now, aimed at Mario's x.
+    BanzaiBill fire(float marioX) const {
+        const bool left = marioX < x_;
+        return BanzaiBill(x_ + (left ? -BanzaiBill::kHalfWidth : BanzaiBill::kHalfWidth), y_, left);
+    }
+
+private:
+    float x_ = 0, y_ = 0;
+    int period_ = 300;
+    int timer_ = 300;
 };
 
 // 2050 Magic Orb: SMB3 fortress boss clear orb.
