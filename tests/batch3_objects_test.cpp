@@ -9,6 +9,7 @@
 #include <vector>
 #include "game/objects/Bobomb.h"
 #include "game/objects/Bosses.h"
+#include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
 #include "game/objects/EnemyGenerator.h"
@@ -276,13 +277,54 @@ static void expandedBatch3() {
     spinyHelm.equip();
     CHECK(spinyHelm.protectsHead() && spinyHelm.spikesOverhead(), "ShellHelmet: Spiny helmet protects and spikes overhead");
 
-    // 3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser
-    BowserJr bj(200, 200);
-    CHECK(bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 2, "BowserJr: 1st stomp enters ShellSpin");
-    BoomBoom bm(200, 200);
-    CHECK(bm.stomp() && bm.state() == BoomBoom::State::SpikedShell && !bm.stompSafe(), "BoomBoom: hides in SpikedShell between stomps");
-    DryBowser db(200, 200);
-    CHECK(db.fireImmune() && db.hp() == 5, "DryBowser: immune to fire, 5 HP");
+    // 3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser (B5 bosses; numbers and [guess] labels in Bosses.h / Bowser.h)
+    {
+        bool st = false;
+        CHECK(bossTouch(200, 200, 12, 24, 200, 180, 12, 16, true, st) && st, "bossTouch: a falling Mario landing on the box top stomps it");
+        CHECK(bossTouch(200, 200, 12, 24, 215, 200, 12, 16, false, st) && !st, "bossTouch: a side touch hurts, no stomp");
+        CHECK(!bossTouch(200, 200, 12, 24, 300, 200, 12, 16, true, st), "bossTouch: no contact far away");
+        auto wait = [](auto& b, int n) { for (int i = 0; i < n; ++i) b.tick(100.0f, 0.4f, 240.0f); };
+
+        BowserJr bj(200, 200);
+        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 3000 && bj.flash() == 16,
+              "BowserJr: 1st stomp takes 2000 of 5000 HP, enters the shell and flashes");
+        CHECK(!bj.stomp() && bj.hp() == 3000, "BowserJr: a stomp during the flash does not count");
+        wait(bj, 16);
+        CHECK(bj.stomp() && bj.hp() == 1000, "BowserJr: stomp after the flash: 1000 HP left");
+        wait(bj, 16);
+        CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd stomp defeats him");
+        for (int i = 0; i < 200 && !bj.gone(); ++i) bj.tick(100.0f, 0.5f, 240.0f);
+        CHECK(bj.gone(), "BowserJr: falls out of the level after death");
+        BowserJr fire(0, 0);
+        CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
+        BowserJr walker(100, 200);
+        wait(walker, BowserJr::kCycle - 1);
+        CHECK(walker.state() == BowserJr::State::Patrol, "BowserJr: walks for 119 ticks");
+        wait(walker, 1);
+        CHECK(walker.state() == BowserJr::State::ShellSpin, "BowserJr: charges in the shell on tick 120");
+
+        BoomBoom bm(200, 200);
+        CHECK(bm.stomp() && bm.spiked() && bm.counter() == 3 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
+        wait(bm, 60);
+        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16, "BoomBoom: comes out of the shell flashing");
+        CHECK(!bm.stomp() && bm.counter() == 3, "BoomBoom: a stomp during the flash does not count");
+        wait(bm, 16);
+        bm.stomp(); wait(bm, 60); wait(bm, 16);
+        CHECK(bm.counter() == 6 && !bm.defeated(), "BoomBoom: second stomp, counter 6");
+        bm.stomp();
+        CHECK(bm.defeated() && bm.counter() == 9, "BoomBoom: the 3rd stomp defeats him (counter 9)");
+        BoomBoom wing(200, 200, true);
+        CHECK(wing.winged() && wing.limit() == 18, "BoomBoom: Winged needs 18 (six stomps)");
+        for (int i = 0; i < 5; ++i) { wing.stomp(); wait(wing, 80); }
+        CHECK(!wing.defeated() && wing.counter() == 15, "BoomBoom: winged takes five stomps and is still up");
+        wing.stomp();
+        CHECK(wing.defeated(), "BoomBoom: the sixth stomp defeats the winged one");
+
+        Bowser dry(200, 200, true, true, false, 8, true, 3082u);
+        for (int i = 0; i < 5; ++i) dry.hurt();
+        CHECK(dry.hp() == 1500 && !dry.dying(), "Dry Bowser: 1700 per fireball of 10000 HP; five hits leave 1500");
+        CHECK(dry.hurt() && dry.dying(), "Dry Bowser: the sixth hit collapses him (Bowser's death)");
+    }
 
     // 3033 Boo, 3035 Monty Mole, 3083 Rex, 3031 Chargin' Chuck
     BooEnemy boo(200, 150);

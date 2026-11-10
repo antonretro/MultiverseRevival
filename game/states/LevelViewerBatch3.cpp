@@ -88,7 +88,10 @@ void LevelViewer::spawnBatch3() {
                 case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 1), num(o, "Length", 6)); break;
                 case 3032: b3_.bowserJrs.emplace_back(x, y); break;
                 case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
-                case 3082: b3_.dryBowsers.emplace_back(x, y); break;
+                case 3082:  // Dry Bowser: the Bowser class, bones as hammers, fire breath [guess]
+                    b3_.dryBowsers.emplace_back(x, y, true, true, false, 8, true, 3082u);
+                    b3_.dryBowsers.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
+                    break;
                 case 3033: b3_.boos.emplace_back(x, y); break;
                 case 3044: b3_.stretches.emplace_back(x, y); break;
                 case 3085: b3_.eeries.emplace_back(x, y); break;
@@ -510,10 +513,95 @@ void LevelViewer::updateBatch3() {
         bb.tick();
     }
 
-    // Bosses (3032, 3042, 3082).
-    for (BowserJr& bj : b3_.bowserJrs) bj.tick(px);
-    for (BoomBoom& bm : b3_.boomBooms) bm.tick(px);
-    for (DryBowser& db : b3_.dryBowsers) db.tick();
+    // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser): stomp or fireball to hurt them, a touch hurts Mario.
+    // Rules and evidence labels in game/objects/Bosses.h and Bowser.h. Their deaths do not end the level (the Bowser rule).
+    {
+        const float bossW = Player::kHalfWidth * 2.0f;
+        auto fireballHit = [&](float ex, float ey, float halfW, float h) -> bool {
+            for (Fireball& f : fireballs_)
+                if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
+            return false;
+        };
+        for (BowserJr& bj : b3_.bowserJrs) {
+            bj.tick(px, stageGravity_, stageH);
+            if (bj.defeated()) continue;
+            if (fireballHit(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight)) {
+                if (bj.hurt(BowserJr::kFireDamage)) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
+                continue;
+            }
+            bool stomp = false;
+            if (bossTouch(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight, px, py, bossW, ph, isFalling, stomp)) {
+                if (stomp) {
+                    const bool counted = bj.stomp();
+                    player_.bounce(input_.jump);
+                    if (counted) playSE(bj.defeated() ? "Kicked" : "Stomp");
+                    if (counted && bj.defeated()) score_ += 5000;
+                } else {
+                    hurtPlayer();
+                }
+            }
+        }
+        for (BoomBoom& bm : b3_.boomBooms) {
+            bm.tick(px, stageGravity_, stageH);
+            if (bm.defeated()) continue;
+            bool stomp = false;
+            if (bossTouch(bm.x(), bm.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight, px, py, bossW, ph, isFalling, stomp)) {
+                if (stomp && !bm.spiked()) {
+                    const bool counted = bm.stomp();
+                    player_.bounce(input_.jump);
+                    if (counted) {
+                        score_ += bm.defeated() ? 2000 : 100;  // decomp points (confirmed)
+                        playSE(bm.defeated() ? "Kicked" : "Pressed");
+                    }
+                } else {
+                    hurtPlayer();  // side touch, or the spiked shell
+                }
+            }
+        }
+        const auto bossCollide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+        for (Bowser& db : b3_.dryBowsers) {
+            const Bowser::Output out = db.tick(bossCollide, stageGravity_, px);
+            if (out.fire) {
+                b3_.dryFlames.emplace_back(db.fireX(), db.fireY(), db.facing(), db.nextFireTarget());
+                playSE("BowserFire");
+            }
+            if (out.hammer) b1_.hammers.emplace_back(db.handX(), db.handY(), db.facing());
+            if (db.dying() || db.gone()) continue;
+            if (fireballHit(db.x(), db.y(), db.halfWidth(), db.height())) {
+                if (db.flash() == 0 && db.hurt()) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
+                continue;
+            }
+            bool stomp = false;
+            if (bossTouch(db.x(), db.y(), db.halfWidth(), db.height(), px, py, bossW, ph, isFalling, stomp)) {
+                if (stomp) {
+                    player_.bounce(input_.jump);
+                    if (db.flash() == 0) {
+                        playSE("Stomp");
+                        if (db.hurt(Bowser::kFireballDamage)) score_ += 5000;  // [guess] stomp damage
+                    }
+                } else {
+                    hurtPlayer();
+                }
+            }
+        }
+        for (BowserFire& f : b3_.dryFlames) {
+            f.tick();
+            if (!f.alive()) continue;
+            if (f.x() < camL - 96 || f.x() > camR + 96) { f.pop(); continue; }
+            if (ml < f.x() + BowserFire::kHalfWidth && mr > f.x() - BowserFire::kHalfWidth && mt < f.y() && mb > f.y() - BowserFire::kHeight) {
+                f.pop();
+                hurtPlayer();
+            }
+        }
+        b3_.dryFlames.erase(std::remove_if(b3_.dryFlames.begin(), b3_.dryFlames.end(), [](const BowserFire& f) { return !f.alive(); }),
+                            b3_.dryFlames.end());
+        b3_.dryBowsers.erase(std::remove_if(b3_.dryBowsers.begin(), b3_.dryBowsers.end(), [](const Bowser& w) { return w.gone(); }),
+                             b3_.dryBowsers.end());
+        b3_.bowserJrs.erase(std::remove_if(b3_.bowserJrs.begin(), b3_.bowserJrs.end(), [](const BowserJr& w) { return w.gone(); }),
+                            b3_.bowserJrs.end());
+        b3_.boomBooms.erase(std::remove_if(b3_.boomBooms.begin(), b3_.boomBooms.end(), [](const BoomBoom& w) { return w.gone(); }),
+                            b3_.boomBooms.end());
+    }
 
     // Ghost House & Extended Enemies.
     for (BooEnemy& boo : b3_.boos) boo.tick(px, py, player_.facing() >= 0);
@@ -870,21 +958,27 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser).
+    // Blinks while hurt (placed by eye, as Bowser 3008); a defeated boss falls flipped until he leaves the level.
     for (const BowserJr& bj : b3_.bowserJrs) {
-        if (bj.defeated()) continue;
+        if (bj.gone() || (bj.flash() > 0 && (bj.flash() & 2))) continue;
         const bool spin = bj.state() == BowserJr::State::ShellSpin;
         const int fi = spin ? (0x70 + static_cast<int>((tick_ / 4) % 4)) : (0x6c + static_cast<int>((tick_ / 8) & 1));
-        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() > bj.x());
+        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() > bj.x(), bj.flipY() ? 180.0 : 0.0);
     }
     for (const BoomBoom& bm : b3_.boomBooms) {
-        if (bm.defeated()) continue;
-        const bool shell = bm.state() == BoomBoom::State::SpikedShell;
+        if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
+        const bool shell = bm.spiked();
         const int fi = shell ? 0xb1 : (0xa9 + static_cast<int>((tick_ / 6) % 4));
-        enemyFrame(3042, shell ? "Shell" : "Walk", fi, bm.x(), bm.y(), player_.x() > bm.x());
+        enemyFrame(3042, shell ? "Shell" : "Walk", fi, bm.x(), bm.y(), player_.x() > bm.x(), bm.flipY() ? 180.0 : 0.0);
     }
-    for (const DryBowser& db : b3_.dryBowsers) {
-        if (db.defeated()) continue;
-        enemyFrame(3082, "Walk", 0x3b + static_cast<int>((tick_ / 12) & 1), db.x(), db.y(), player_.x() > db.x());
+    for (const Bowser& db : b3_.dryBowsers) {
+        if (db.gone() || (db.flash() > 0 && (db.flash() & 2))) continue;
+        enemyFrame(3082, "", db.frame(), db.x(), db.y(), db.facing() < 0, db.flipY() ? 180.0 : 0.0);  // Bowser's frames [guess]
+    }
+    for (const BowserFire& f : b3_.dryFlames) {
+        const SpriteSheet* fx = nullptr;
+        SDL_Texture* fxTex = nullptr;
+        if (sheetWithFrame("Bullet", f.frame(), fx, fxTex)) drawFrame(fx, fxTex, f.frame(), f.x(), f.y(), cx, cy, f.dir() > 0, 0.0);
     }
 
     // Ghost House & Extended Enemies.

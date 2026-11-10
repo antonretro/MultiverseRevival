@@ -2,6 +2,7 @@
 #include <vector>
 #include "game/objects/Bobomb.h"
 #include "game/objects/Bosses.h"
+#include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
 #include "game/objects/EnemyGenerator.h"
@@ -46,7 +47,8 @@ struct Batch3State {
     // Bosses
     std::vector<BowserJr> bowserJrs;
     std::vector<BoomBoom> boomBooms;
-    std::vector<DryBowser> dryBowsers;
+    std::vector<Bowser> dryBowsers;       // Dry Bowser 3082 runs the Bowser class (Bowser.h, Bosses.h)
+    std::vector<BowserFire> dryFlames;    // his fire breath
 
     // Extended Enemies & Classic Variants
     std::vector<BooEnemy> boos;
@@ -107,6 +109,7 @@ struct Batch3State {
         bowserJrs.clear();
         boomBooms.clear();
         dryBowsers.clear();
+        dryFlames.clear();
         boos.clear();
         stretches.clear();
         eeries.clear();

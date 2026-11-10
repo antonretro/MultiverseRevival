@@ -11,7 +11,7 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 - [x] B2 Stage gizmos [36]: Camera Boundary 6053, Animated Pixel Art 6044, Pixel Art Wall 6063, Magnet 6059, Crate 6065
 - [x] B3 Walkers [24]: Monty Mole 3035, Magikoopa 3041, Rocky Wrench 3036, Rex 3083
 - [x] B4 Ghosts + Fish Bone [21]: Boo 3033, Eerie 3085, Stretch 3044, Fish Bone 3034
-- [ ] B5 Bosses [20]: Bowser Jr. 3032, Boom Boom 3042, Dry Bowser 3082
+- [x] B5 Bosses [20]: Bowser Jr. 3032, Boom Boom 3042, Dry Bowser 3082
 - [ ] B6 Classic variants [16]: Goombrat 3060, Goombud 3074, Aggressive Piranha 3051, Jumping Piranha 3084
 - [ ] B7 Wearables [10]: Shoe 8004, Clown Car 8003, Buzzy Shell 9001, Spiny Shell 9002
 - [ ] B8 Weird form [4]: Weird shroom 2026, Weird shroom or Mushroom 2103 (Player must read `WeirdMarioForm`)

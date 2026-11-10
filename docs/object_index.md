@@ -2160,3 +2160,15 @@ Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (30
 - [C] Touch hurts: the main tick (`vfunction60` `00587cb0`) sends state 0x76 when the hit test (`vfunction15` 3) passes after 2 ticks (`FishBone_data+4 > 2`) and vy >= 4.0 (`DAT_00790e90`).
 - [C] Once it is near Mario it turns to state 7 (charge): spawns an effect 0x13a8 and state 7 after a timer. The charge speed 2.2 and 96 px trigger in `ExtendedEnemies.h` are not confirmed [guess].
 - [C] Fish Bone vtable slot 223 (`005879d0`): offset_0xb8 bits drive the frame. Frames are not named.
+
+### B5 bosses (3032 3042 3082)
+- [C] 3032 Bowser Jr.: class `BowserJunior`, EnemyFactory case 0xbd8 (ctor 0057bd50). HP: ctor +0x0 = 5000 and the editor line "BowserJunior(%ls)'s HP = %d/5000" (confirmed).
+- [C] 3032 hit / death `vf161` @ 0057cba0: flash 16 ticks (+0x8 = 0x10); "HitBlock" while alive; on death "Kicked" and 5000 points to the attacker. Damage amount comes from `vf247(0)`, not read yet [guess: stomp 2000, fire 1700].
+- [C] 3032 attack timer: reload 0x78 (120) or 0x50 (80) outside classic, counted down each tick; `FUN_0057dfe0` fires every 20 ticks while the timer is in 20 < t < 120 during an attack phase (what it spawns: not read). Phase counter +0x10 cycles 0..7. Revival uses a 120-tick walk then a 60-tick shell charge [guess].
+- [C] 3032 properties: PowerUp, Winged, CanFire, CanThrowHammer (vf2 @ 0057be60).
+- [C] 3042 Boom Boom: class `BoomBoom`, EnemyFactory case 0xbe2 (ctor 00580930). Stomp `vf45` event 0x38 @ 00580a70: hit counter +3, "Pressed", 100 points, flag only (no kill here). Event 0x3a: counter +1 and flash 16 ("HitBlock") until the limit (9, or 18 with the Winged flag +0x60), then "Kicked" and 2000 points. Kill point of the stomp chain not fully confirmed [guess: Revival kills on the stomp that reaches the limit].
+- [C] 3042 properties: Cannon, HitBlock, Kicked, Pressed (strings). Winged flag at +0x60.
+- [C] 3082 Dry Bowser: no case 0xc0a in the 2019 enemy factory (`_global.c`, switch around line 105775 has 0xbc0 Bowser and 0xbd8/0xbe2 only). The Bowser ctor (00567360) is only reached by case 0xbc0 (3008). Revival runs 3082 as the Bowser class with CanFire, CanThrowHammer, RealType 8 [guess].
+- [C] 3008 Bowser (the class used for 3082): HP 10000 (`Bowser(%ls)'s HP = %d/10000`), fireball 1700 (0x6a4) confirmed in Bowser.h. Stomp on Bowser prints "Pressed" and does no damage (decomp); Revival gives Dry Bowser stomp damage 1700 [guess, follows the B5 brief].
+- [I] Dry Bowser's bones are the Bowser hammers in Revival (`b1_.hammers`) [guess].
+- Evidence: 3032 [C] for numbers and sounds, behaviour [guess]; 3042 [C] for counter, points, sounds; 3082 [I] for the class, [guess] for the rest.

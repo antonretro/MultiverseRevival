@@ -92,8 +92,6 @@ _EXT = 'spawns, ticks and draws (ExtendedEnemies.h) but Mario cannot stomp, hurt
 STUB_BEHAVIOUR = {t: _EXT for t in (3031, 3076, 3075, 3080, 3060, 3074,
                                     3051, 3084, 3077, 3078, 3079)}
 STUB_BEHAVIOUR[3068] = 'placed as a plain variant enemy; custom enemy templates are not run'
-for _t in (3032, 3042, 3082):
-    STUB_BEHAVIOUR[_t] = 'boss ticks and draws (Bosses.h) but cannot be hit and does not hurt Mario'
 for _t in (3069, 6054):
     STUB_BEHAVIOUR[_t] = 'Banzai Bill ticks and draws, no hurt / stomp'
 for _t in (8004, 8003, 9001, 9002):
