@@ -24,7 +24,7 @@ import math, os
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0, 'throw_facing': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -124,6 +124,13 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
                 (a, ba), (b, bb) = items[i], items[j]
                 if _area(_inter(ba, bb)) / (min(_area(ba), _area(bb)) or 1) > body_overlap:
                     flag('overlap', f'{a.name} / {b.name}')
+                elif a.kind == 'char' and b.kind == 'char' and not _allowed(ep, t, 'overlap'):
+                    # too_close: two characters standing still squashed side by side (give everyone a little room)
+                    still = all(abs(c.xy(t + 0.1)[0] - c.xy(t - 0.1)[0]) < 0.5 for c in (a, b))
+                    wa, wb = a.bounds(t, tight=True), b.bounds(t, tight=True)
+                    gap = max(wb[0] - wa[2], wa[0] - wb[2])
+                    if still and gap < 3 and min(wa[3], wb[3]) - max(wa[1], wb[1]) > 4:
+                        flag('too_close', f'{a.name} / {b.name} squashed together')
 
         # bubbles
         for bub in vis:
@@ -219,6 +226,7 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
     out += _talks_away(ep)
     out += _camera_jumps(ep)
     out += _voice_lengths(ep)
+    out += _throw_facing(ep)
     return out
 
 
@@ -434,6 +442,31 @@ def _talks(ep, reach=170):
     return sorted(out, key=lambda e: e[0])
 
 
+THROW_SOUNDS = ('ThrowFireball', 'Throw', 'ThrowHammer', 'BowserFire')
+
+
+def _throws(ep):
+    """(t, thrower, direction): a throw sound + a projectile that appears then and flies one way; the thrower is the
+    nearest character to where it appears."""
+    out = []
+    for t, name in getattr(ep, 'sfx_log', []):
+        if name not in THROW_SOUNDS:
+            continue
+        for p in ep.actors:
+            if p.kind in ('char',) or not p.vis or not any(v and abs(k - t) < 0.06 for k, v in p.vis):
+                continue
+            x0, x1 = p.xy(t + 0.02)[0], p.xy(t + 0.3)[0]
+            if abs(x1 - x0) < 4:
+                continue
+            cands = [c for c in ep.actors if c.kind in ('char', 'enemy') and c is not p and c.visible(t)]
+            if not cands:
+                continue
+            thrower = min(cands, key=lambda c: abs(c.xy(t)[0] - x0) + abs(c.xy(t)[1] - p.xy(t + 0.02)[1]) * 0.5)
+            out.append((t, thrower, 1 if x1 > x0 else -1))
+            break
+    return out
+
+
 def auto_look(ep, min_gap=0.4):
     """Framework rule: characters standing around turn to look at whatever happens (once per episode build).
     Opt out for a moment with ep.allow(t0, t1, 'looks_away') or for an actor with actor.no_auto_look = True."""
@@ -444,6 +477,7 @@ def auto_look(ep, min_gap=0.4):
     last = {}
     # one pass in time order: talking (face who you talk to) and looking (face what happens) interleave correctly
     todo = [(t, 0, ('talk', sp, want)) for t, sp, to, want in _talks(ep)]
+    todo += [(t - 0.03, 0, ('talk', c, d)) for t, c, d in _throws(ep)]       # throwers face where it flies
     todo += [(t, 1, ('look', src, sx)) for t, src, sx in _attention_events(ep)]
     for t, _, item in sorted(todo, key=lambda e: (e[0], e[1])):
         if item[0] == 'talk':
@@ -464,6 +498,13 @@ def _talks_away(ep):
     from .core import _step
     return [(t, 'talks_away', f'{sp.name} talks to {to.name} facing away') for t, sp, to, want in _talks(ep)
             if _step(sp.faces, t + 0.05) != want]
+
+
+def _throw_facing(ep):
+    """throw_facing: someone throws a fireball (etc.) while facing the other way."""
+    from .core import _step
+    return [(t, 'throw_facing', f'{c.name} throws facing away from the shot') for t, c, d in _throws(ep)
+            if _step(c.faces, t + 0.01) != d and not _allowed(ep, t, 'throw_facing')]
 
 
 def _looks_away(ep, window=0.5):

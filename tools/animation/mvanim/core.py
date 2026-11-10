@@ -799,7 +799,13 @@ class Episode:
         styles ship it as BGM Death/Die, or only a 'Die' sound) - never a generic one when the style has its own."""
         theme = self.theme_at(t)
         p = None
-        if theme:
+        if theme:                                      # our own styles first (Roblox: the OOF)
+            for ext in ('.wav', '.ogg', '.mp3'):
+                q = os.path.join(A.ART, 'themes', theme, 'Sound', 'Die' + ext)
+                if os.path.exists(q):
+                    p = q
+                    break
+        if theme and p is None:
             for name in ('Death', 'Die'):
                 q = os.path.join(A.THEMES, theme, 'BGM')
                 for ext in ('.ogg', '.mp3'):

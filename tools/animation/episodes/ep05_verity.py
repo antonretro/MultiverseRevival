@@ -124,7 +124,7 @@ def build(portrait=False):
     luigi.set_anim(land + 0.06, 'Crouch'); luigi.set_anim(land + 0.6, 'Idle')
     back = verity.jump(land, x=vx, y=G, h=22, dur=0.45, sfx=None)
     ep.emote(luigi, land + 0.2, land + 1.2, 'OW')
-    lw = luigi.walk(land + 1.3, 136, speed=70); luigi.face(lw + 0.05, 1)   # backs off, rubbing his head
+    lw = luigi.walk(land + 1.3, 122, speed=70); luigi.face(lw + 0.05, 1)   # backs off, rubbing his head
     t = back + 1.6
     ep.emote(toad, t, t + 1.5, "SO YOU'RE JUST A BALL?")
     t += 1.6
@@ -137,8 +137,8 @@ def build(portrait=False):
     ep.hud(t)
     ep.cam_move(t, 0.6, cx=300)
     verity.face(t, 1)
-    hop_to(verity, t, 236)
-    luigi.walk(t + 0.6, 200, speed=100); toad.walk(t + 0.8, 222, speed=100)   # the others tag along
+    hop_to(verity, t, 240)
+    luigi.walk(t + 0.6, 186, speed=100); toad.walk(t + 0.8, 210, speed=100)   # the others tag along
     t0 = t + 0.3
     x0 = mario.xy(t0)[0]
     t = mario.walk(t0, COINS[-1] - 6, speed=90)          # one smooth run through the row (no stop-start)

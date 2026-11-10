@@ -96,7 +96,7 @@ def build(portrait=False):
     # ================= SCENE 1: meet the noob =================
     ep.music(t, 'Overworld', theme=BASE, vol=0.5)
     t += 0.6
-    t = luigi.walk(t, 205, speed=50)
+    t = luigi.walk(t, 196, speed=50)                 # (room between him and the noob)
     ep.emote(luigi, t, t + 1.0, 'HELLO??')
     t += 1.1
     noob.set_anim(t, 'Idle'); ep.sfx(t, 'ItemPop', vol=0.5)

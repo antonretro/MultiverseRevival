@@ -1,5 +1,5 @@
 """Short 5: MARIO TRIES A ROBLOX OBBY — the noob floats over the kill bricks with Roblox physics; Mario touches them,
-gets the Mario death jingle... and RESPAWNS on the spawn pad like a Roblox player. Twice. Then the noob just carries
+gets the Roblox OOF... and RESPAWNS on the spawn pad like a Roblox player. Twice. Then the noob just carries
 him over. Our own Roblox-style world (art/themes/Roblox). Standalone, ~20 s."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +30,8 @@ def build():
     noob = ep.char('noob', 'Noob', -30)
     ep.allow(0, 99, 'style_sprite')            # our own Roblox world: Mario visiting in his own look IS the joke
     mario = ep.char('mario', 'Mario', -60)
+    mario.sound_theme = 'SMB'                  # the outsider keeps his own Mario sounds in Roblox
+    noob.sound_theme = 'Roblox'
     land = (KILL1 + 1) * 16 + 30                # safe ground after the kill bricks
 
     def respawn(t):
@@ -91,12 +93,12 @@ def build():
     # fix Mario's ride to the real carry end
     mario.attached[-1] = (t, t2 + 0.2, noob, 0, -40)
     mario.pos = [s for s in mario.pos if not (s[0] == t + 3.4 and s[1] == t + 3.4)]
-    mario.at(t2 + 0.2, land + 20, G, 'Idle', 1)
+    mario.at(t2 + 0.2, land + 32, G, 'Idle', 1)       # set down with a little room
     noob.set_anim(t2 + 0.2, 'Idle')
     ep.cam_set(t1 + 1.3, noob.xy(t1 + 1.3)[0] + 10)              # hand-off from the follow
     ep.cam_move(max(t2 + 0.2, t1 + 1.3), 0.3, cx=land + 5)
     ep.emote(mario, t2 + 0.4, t2 + 1.6, 'YAHOO!')
-    mario.hop(t2 + 0.5, 8); ep.sfx(t2 + 0.6, '1UP')
+    mario.hop(t2 + 0.5, 8); ep.sfx(t2 + 0.6, 'Win', theme='Roblox')   # the old Roblox 'you win' sound
     t = t2 + 2.0
     ep.length = t
     return ep
