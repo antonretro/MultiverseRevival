@@ -1048,7 +1048,7 @@ class Episode:
         if big is None:
             if len(cache) > 40:
                 cache.clear()
-            big = far.resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))),
+            big = far.convert('RGBA').resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))),
                              Image.BILINEAR if smooth else Image.NEAREST)
             cache[key] = big
         out = Image.new('RGBA', (W_, H_), A.sky(theme) + (255,))
