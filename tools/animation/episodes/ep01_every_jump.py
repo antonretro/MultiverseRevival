@@ -114,7 +114,6 @@ def build(portrait=False):
     mush.show(t + 0.2)
     ep.sfx(t + 0.2, 'ItemPop')
     t = mush.move(t + 0.2, 0.55, y=128)
-    ep.caption(t, t + 2.0, 'THE MULTIVERSE MUSHROOM', 'top', color=X.YELLOW)
     ep.effect(t, 'star_hit', 160, 120, dur=0.15); ep.effect(t + 0.2, 'star_hit', 178, 116, dur=0.15)
     t = mush.move(t + 0.3, 0.22, x=186)           # slides off the block...
     t = mush.move(t, 0.25, x=200, y=G0, kind='in')
@@ -201,8 +200,7 @@ def build(portrait=False):
     luigi.walk(t, 410, speed=80)
     t = stomp(t + 0.7, luigi, gary, 500, combo=1, kill=True)
     luigi.set_anim(t, 'Idle')
-    ep.emote(luigi, t + 0.1, t + 1.3, 'EZ')
-    ep.caption(t + 0.2, t + 2.2, 'LUIGI: 1   MARIO: 0', 'top', color=X.GREEN)
+    ep.emote(luigi, t + 0.1, t + 1.3, 'EZ')         # his EZ says it all (no score caption - Anthony)
     t += 2.4
     M['scene2_end'] = t
 
@@ -354,8 +352,7 @@ def build(portrait=False):
     ep.sfx(t, 'Combo7')
     mx, _ = mario.xy(t)
     ep.effect(t, 'oneup', mx, G1 - 40, dur=1.0)
-    ep.sfx(t + 0.1, '1UP')
-    ep.caption(t, t + 1.4, 'COMBO x7!', 'top', color=X.GREEN)
+    ep.sfx(t + 0.1, '1UP')                         # the combo sounds + 1-UP show it: no 'COMBO x7!' caption
     t += 1.5
     M['chaos_end'] = t
 

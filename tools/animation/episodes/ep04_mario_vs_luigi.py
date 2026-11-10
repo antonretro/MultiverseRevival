@@ -63,7 +63,7 @@ def build(portrait=False):
         b = X.title(f'{"WALUIGI" if wl else "LUIGI"} {l}', int(H * 0.06), GREEN)
         img.alpha_composite(a, (int(W * 0.02), int(H * 0.02)))
         img.alpha_composite(b, (W - b.size[0] - int(W * 0.02), int(H * 0.02)))
-    ep.overlay(0, 1e6, board, z=70)
+    # no on-screen scoreboard (Anthony: not necessary - the races and reactions show who wins)
 
     # ---- helpers -------------------------------------------------------------------------------------------
     def over_pipe(a, t, b, h=56, dur=0.6, speed=120):
@@ -199,7 +199,6 @@ def build(portrait=False):
     ep.allow_overlap(fin - 0.5, fin + 4.0)
     ep.flash(fin, 0.15, (255, 255, 255), 0.9)
     ep.freeze.append((fin + 0.05, fin + 1.6))                              # photo finish
-    ep.caption(fin + 0.1, fin + 1.6, 'PHOTO FINISH', 'top', color=X.WHITE)
     ep.sfx(fin + 0.1, 'Pause')
     race_cam(go, fin)                                                   # first: the zoom starts where it ends
     t = fin + 1.6
@@ -258,7 +257,6 @@ def build(portrait=False):
     grab(mario, tm, 4, None)
     ep.hold(tm + 0.3, tm + 1.3)
     M['board_off'] = tm + 0.3
-    ep.caption(tm + 0.3, tm + 2.6, 'WARIO WINS', 'top', color=X.YELLOW, size=int(ep.out[1] * 0.11))
     ep.sfx(tm + 0.3, 'ClapLong', vol=0.7)
     t = tm + 1.4
     ep.zoom_on(t, 0.2, mario, z=2.3, hold=3.0)

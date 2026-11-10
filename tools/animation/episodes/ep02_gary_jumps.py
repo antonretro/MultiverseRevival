@@ -290,7 +290,6 @@ def build(portrait=False):
     mario.flip_upside(w, 'stand'); ep.sfx(w, 'Freeze')
     ep.glitch(w, 0.4)
     t = w + 0.5
-    ep.caption(t, t + 2.0, 'MARIO.EXE HAS STOPPED WORKING', 'top', color=X.RED)
     t = mario.walk(t + 0.3, 310, speed=30)
     t += 0.6
     mario.flip_upside(t, False)

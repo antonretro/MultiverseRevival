@@ -288,7 +288,6 @@ def build(portrait=False):
     t += 1.1
     bowser.walk(t, bx0 + 400, speed=60)
     ep.emote(bowser, t + 0.2, t + 1.2, '...')
-    ep.caption(t, t + 2.0, 'T-POSE: SUPER EFFECTIVE', 'top', color=X.GREEN)
     ep.music(t + 0.3, 'Overworld', theme=BASE, vol=0.5)
     for a, dx in ((mario, -30), (luigi, -55), (toad, -80)):
         a.walk(t + 0.6, bx0 + dx, speed=120)

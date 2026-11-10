@@ -168,8 +168,11 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       ANYTHING!"). Voice clips must say what the bubble says - no 4 s sentence behind a '?' (`voice_too_long`).
 - [ ] **No narration captions.** Never caption what the picture already shows ("MARIO MEETS VERITY", "THIS IS GARY",
       "MARIO WINS!"). A line a character would say becomes their speech bubble ("I'M FROM ROBLOX", "LOOPHOLE!").
-      Captions are only for game-style text (round countdown, scoreboard, COMBO, PHOTO FINISH, an error box) or a
-      reveal the picture can't show ("MARIO IS RED"). Explain motives through the characters ("NO JUMPING!").
+      No score, combo, label or joke captions either (Anthony removed "LUIGI: 1 MARIO: 0", "COMBO x7!", the Ep 4
+      scoreboard + "PHOTO FINISH" + "WARIO WINS", "THE MULTIVERSE MUSHROOM", "T-POSE: SUPER EFFECTIVE",
+      "MARIO.EXE HAS STOPPED WORKING": not necessary). Bubbles, sounds and the picture carry it. The only captions
+      left: a race's round title + 3-2-1-GO countdown, and a reveal the picture truly can't show ("MARIO IS RED").
+      Explain motives through the characters ("NO JUMPING!").
 - [ ] **Nobody squashed together** (`too_close`): standing characters keep a few pixels of room between them.
 - [ ] **The camera frames who's interacting:** `ep.focus(t, [actors...])` pans/zooms so exactly that group fills the
       shot (e.g. Verity + Mario + the Goombas). Races: a camera that frames both racers.
