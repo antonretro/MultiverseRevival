@@ -454,6 +454,10 @@ void LevelViewer::hitBlock(int tx, int ty) {
     if (false) {
     };
 
+    if (id == 152) {  // Flip Block (B15, LevelViewerBlockTiles.cpp): bounces and spins
+        hitFlipBlock(tx, ty);
+        return;
+    }
     if (id == 0xB0) {  // On/Off Switch (176): hit from below swaps the on/off blocks (LevelViewerOnOff.cpp) [C]
         pressOnOff();
         bump();
@@ -2076,6 +2080,7 @@ void LevelViewer::tick() {
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
         if (!climbVine()) { // Hanging on a vine replaces the physics tick.
+            player_.setSlippery(onIce());  // Ice 120 under the feet (LevelViewerBlockTiles.cpp)
             player_.setCostumeHeight(costume_ >= 0 ? costumeHitHeight_ : 0.0f);
             player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         }

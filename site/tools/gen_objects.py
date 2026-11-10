@@ -76,25 +76,25 @@ TILE_BEHAVIOUR = {
     183: ('game/states/LevelViewerOnOff.cpp', 'OnOffSystem::partner(id)', 'off block: dotted, swapped to solid 182 by the switch'),
     80: ('game/states/LevelViewerDoors.cpp', 'PBlockSystem::kSolid', 'P block: solid; the P-Switch turns inactive 81 into it while its timer runs'),
     81: ('game/states/LevelViewerDoors.cpp', 'PBlockSystem::kInactive', 'P block (inactive): passable; back to this when the P timer ends'),
+    64: ('game/states/LevelViewerBlockTiles.cpp', 'DonutLiftState', 'donut block: falls after 30 ticks on top, gone after the 16-tick fall (no respawn)'),
+    152: ('game/states/LevelViewerBlockTiles.cpp', 'hitFlipBlock(', 'flip block: head hit bounces and spins 240 ticks; passable meanwhile'),
+    120: ('game/states/LevelViewer.cpp', 'setSlippery(onIce())', 'ice block: ground grip x0.2 under the feet (Player::kIceGrip)'),
+    66: ('game/states/LevelViewerBlockTiles.cpp', 'boxTouchesTile(tileAt, left, right, top, bottom, kSpike', 'spike block: hurts on contact; a Goomba Shoe rider is immune [guess]'),
+    136: ('game/states/LevelViewerBlockTiles.cpp', 'kDeath, T)) {', 'death block: instant death like lava (hurtPlayer(true))'),
+    138: ('game/physics/TileCollision.cpp', 'case 0x8A', 'safe block: solid, no special rule found in the decomp'),
+    145: ('game/physics/TileCollision.cpp', '145 (0x91) Vertical Line', 'vertical line: passable guide, nothing drawn in play'),
 }
 
 # Tiles that are only SOLID in play (game/physics/TileCollision.cpp) - their special behaviour is not built. StageTiles.h has
 # state structs for donut / flip blocks and the Weird form, but nothing creates or ticks them (audited 2026-11-10), so they
 # do not count. Shown as "partial".
-TILE_PARTIAL = {
-    64: 'donut block: solid only, no shake/fall (DonutLiftState in StageTiles.h is never used)',
-    152: 'flip block: solid only, no spin (FlipBlockState in StageTiles.h is never used)',
-    120: 'ice block: solid only, not slippery', 66: 'spike block: solid only, does not hurt',
-    136: 'death block: solid only, does not kill', 138: 'safe block: solid only',
-    145: 'vertical line: guide, drawn only',
-}
+TILE_PARTIAL = {}
 
 # Objects that spawn and are drawn / ticked in play but whose interaction is missing (audited 2026-11-10 in
 # LevelViewerBatch3.cpp: no stomp, hurt, fireball, mount or switch code for them). Shown as "partial".
 _EXT = 'spawns, ticks and draws (ExtendedEnemies.h) but Mario cannot stomp, hurt or be hurt by it'
 STUB_BEHAVIOUR = {}
-for _t in (6061,):
-    STUB_BEHAVIOUR[_t] = 'stored as a StageGizmo and drawn as a placeholder frame; no behaviour (LevelViewerBatch3.cpp)'
+# 6061 Music Block Tuner: done (LevelViewerNotes.cpp spawnNotes / tunedProgram), so no stub entry.
 
 
 def tile_done(t):

@@ -1,0 +1,97 @@
+// LevelViewer: block tiles from B15 / B16. Donut Block 64 falls after Mario stands on it, Flip Block 152 bounces and
+// spins when hit from below, Ice 120 gives low ground grip, Spike 66 hurts on contact (not for a Goomba's Shoe rider),
+// Death Block 136 kills at once. Safe Block 138 and Vertical Line 145 have no play code (solid and passable in
+// TileCollision.cpp). Rules and evidence: game/objects/StageTiles.h and docs/object_index.md "B15 B16 block tiles".
+#include <algorithm>
+#include <cmath>
+#include "game/objects/StageTiles.h"
+#include "game/objects/Vehicles.h"
+#include "game/states/LevelViewer.h"
+
+namespace mvr {
+
+static constexpr int T = Level::kTileSize;
+static constexpr uint16_t kDonut = 64, kFlip = 152, kIce = 120, kSpike = 66, kDeath = 136;
+
+void LevelViewer::resetBlockTiles() {
+    donuts_.clear();
+    flipBlocks_.clear();
+}
+
+// Ice (120): the tile under Mario's feet decides the ground grip for the next walk tick.
+bool LevelViewer::onIce() const {
+    const int tx = static_cast<int>(std::floor(player_.x() / T));
+    const int ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
+    return level_.tileAt(tx, ty) == kIce;
+}
+
+void LevelViewer::hitFlipBlock(int tx, int ty) {
+    for (const FlipBlockState& f : flipBlocks_)
+        if (f.tx == tx && f.ty == ty) return;
+    FlipBlockState f;
+    f.tx = tx;
+    f.ty = ty;
+    flipBlocks_.push_back(f);
+    setTile(tx, ty, 0);  // passable while it bounces and spins [guess]; it returns to 152 in updateBlockTiles
+}
+
+void LevelViewer::updateBlockTiles() {
+    if (!playing_ || dyingTicks_ > 0) return;
+    const float left = player_.x() - Player::kHalfWidth, right = player_.x() + Player::kHalfWidth;
+    const float bottom = player_.y(), top = bottom - player_.height();
+
+    // Donut: the tile under the feet starts its timer while Mario stands on the ground.
+    const int ftx = static_cast<int>(std::floor(player_.x() / T));
+    const int fty = static_cast<int>(std::floor((bottom + 1.0f) / T));
+    if (player_.onGround() && level_.tileAt(ftx, fty) == kDonut) {
+        const bool known = std::any_of(donuts_.begin(), donuts_.end(),
+                                       [&](const DonutLiftState& d) { return d.tx == ftx && d.ty == fty; });
+        if (!known) {
+            DonutLiftState d;
+            d.tx = ftx;
+            d.ty = fty;
+            donuts_.push_back(d);
+        }
+    }
+    for (DonutLiftState& d : donuts_) {
+        d.tick(player_.onGround() && d.tx == ftx && d.ty == fty);
+        if (d.falling && level_.tileAt(d.tx, d.ty) == kDonut) setTile(d.tx, d.ty, 0);  // gone from the floor at once
+    }
+    donuts_.erase(std::remove_if(donuts_.begin(), donuts_.end(),
+                                 [](const DonutLiftState& d) { return d.falling && d.fallTicks >= DonutLiftState::kFallTicks; }),
+                   donuts_.end());
+
+    // Flip Block: the spin runs out; the block returns to 152 only when Mario is not inside it.
+    flipBlocks_.erase(std::remove_if(flipBlocks_.begin(), flipBlocks_.end(),
+                                     [&](FlipBlockState& f) {
+                                         const bool occupied = left < (f.tx + 1) * T && right > f.tx * T &&
+                                                               top < (f.ty + 1) * T && bottom > f.ty * T;
+                                         if (!f.tick(occupied)) return false;
+                                         setTile(f.tx, f.ty, kFlip);
+                                         return true;
+                                     }),
+                      flipBlocks_.end());
+
+    // Death Block: instant death like lava (no star or power-up saves Mario, hurtPlayer(true)).
+    const auto tileAt = [this](int tx, int ty) { return level_.tileAt(tx, ty); };
+    if (boxTouchesTile(tileAt, left, right, top, bottom, kDeath, T)) {
+        hurtPlayer(true);
+        return;
+    }
+    // Spike Block: a hit like an enemy touch. A Goomba's Shoe rider is immune [guess] (GoombaShoe::spikeImmune).
+    if (boxTouchesTile(tileAt, left, right, top, bottom, kSpike, T)) {
+        const bool shoeImmune = b3_.shoeRider >= 0 && b3_.shoeRider < static_cast<int>(b3_.shoes.size()) &&
+                                b3_.shoes[b3_.shoeRider].spikeImmune();
+        if (!shoeImmune) hurtPlayer();
+    }
+}
+
+void LevelViewer::drawBlockTiles(int cx, int cy) {
+    for (const DonutLiftState& d : donuts_)
+        if (d.falling) drawTile(kDonut, d.tx * T - cx, d.ty * T - cy + static_cast<int>(d.fallOffset()));
+    for (const FlipBlockState& f : flipBlocks_)
+        drawTile(static_cast<uint16_t>(FlipBlockState::frameFor(f.counter)), f.tx * T - cx,
+                 f.ty * T - cy + FlipBlockState::bounceOffset(f.counter));
+}
+
+}  // namespace mvr

@@ -381,8 +381,7 @@ static void expandedBatch3() {
     for (int i = 0; i < 30; ++i) donut.tick(true);
     CHECK(donut.falling, "DonutBlock: standing for 30 ticks triggers drop");
     FlipBlockState flip{6, 10};
-    flip.triggerSpin();
-    CHECK(flip.isSpinning(), "FlipBlock: spins for 90 ticks when hit");
+    CHECK(flip.counter == 0 && FlipBlockState::kSpinTicks == 240, "FlipBlock: a head hit starts the 240-tick spin");
     OnOffSystem onOff;
     CHECK(tileCollision(178) == TileCollision::Solid && tileCollision(182) == TileCollision::Solid &&
           tileCollision(179) == TileCollision::None && tileCollision(183) == TileCollision::None,
@@ -965,6 +964,58 @@ static void pBlocks() {
     CHECK(tiles == std::vector<uint16_t>({81, 0, 80, 81, 81}), "P Block: the timer's end reverts them to 81; the placed 80 stays solid");
 }
 
+// B15 / B16 block tiles (LevelViewerBlockTiles.cpp, StageTiles.h, Player ice grip).
+static TileCollision flatFloorB(int, int ty) { return ty >= 20 ? TileCollision::Solid : TileCollision::None; }
+
+static void blockTiles() {
+    CHECK(tileCollision(138, false) == TileCollision::Solid && tileCollision(145, false) == TileCollision::None,
+          "Safe Block 138 is solid and Vertical Line 145 is passable (TileCollision)");
+    CHECK(tileCollision(66, false) == TileCollision::Solid && tileCollision(136, false) == TileCollision::Solid &&
+              tileCollision(120, false) == TileCollision::Solid && tileCollision(152, false) == TileCollision::Solid,
+          "Spike 66, Death 136, Ice 120 and Flip 152 are solid tiles");
+
+    DonutLiftState d;
+    int standing = 0;
+    while (!d.falling && standing < 100) { d.tick(true); ++standing; }
+    CHECK(standing == DonutLiftState::kStandTicks && d.fallOffset() == 0.0f, "Donut: falls after kStandTicks on top");
+    int falls = 0;
+    while (!d.tick(false)) ++falls;
+    CHECK(falls + 1 == DonutLiftState::kFallTicks, "Donut: the fall is over after kFallTicks (16) ticks [C]");
+    DonutLiftState r;
+    for (int i = 0; i < 20; ++i) r.tick(true);
+    r.tick(false);
+    CHECK(r.standTicks == 0 && !r.falling, "Donut: stepping off resets the stand timer");
+
+    CHECK(FlipBlockState::bounceOffset(0) == -1 && FlipBlockState::bounceOffset(3) == -6 && FlipBlockState::bounceOffset(13) == 1 &&
+              FlipBlockState::bounceOffset(7) == -7 && FlipBlockState::bounceOffset(16) == 0,
+          "Flip: bounce offsets from the decomp table (16 ticks)");
+    CHECK(FlipBlockState::frameFor(0) == 152 && FlipBlockState::frameFor(8) == 153 &&
+              FlipBlockState::frameFor(31) == 155 && FlipBlockState::frameFor(32) == 152,
+          "Flip: spin frames 152..155 cycle every 32 ticks");
+    FlipBlockState f;
+    bool early = false;
+    for (int i = 0; i < FlipBlockState::kSpinTicks; ++i) early |= f.tick(false);
+    CHECK(!early && f.tick(true) == false && f.tick(false) == true,
+          "Flip: returns to 152 only after the 240-tick spin and only when empty");
+
+    auto grid = [](int tx, int ty) -> uint16_t { return tx == 2 && ty == 3 ? 66 : 0; };
+    CHECK(boxTouchesTile(grid, 36, 42, 36, 48, 66, 16), "Spike: standing on the spike touches it (feet tile)");
+    CHECK(!boxTouchesTile(grid, 36, 42, 20, 32, 66, 16), "Spike: standing one tile higher does not touch it");
+    CHECK(boxTouchesTile(grid, 47, 53, 42, 50, 66, 16), "Spike: a side touch counts");
+    CHECK(!boxTouchesTile(grid, 49, 55, 40, 46, 66, 16), "Spike: a box one tile away does not");
+    CHECK(!boxTouchesTile(grid, 36, 42, 36, 48, 136, 16), "Death: a spike is not a death block");
+
+    Player plain, ice;
+    plain.spawn(100, 320);
+    ice.spawn(100, 320);
+    ice.setSlippery(true);
+    PlayerInput in;
+    in.right = true;
+    for (int i = 0; i < 2; ++i) { plain.tick(in, flatFloorB, 0.33f); ice.tick(in, flatFloorB, 0.33f); }
+    for (int i = 0; i < 30; ++i) { plain.tick(in, flatFloorB, 0.33f); ice.tick(in, flatFloorB, 0.33f); }
+    CHECK(ice.vx() > 0 && ice.vx() < plain.vx() * 0.5f, "Ice 120: the walk gains speed at kIceGrip (0.2) of the normal rate");
+}
+
 int main(int argc, char** argv) {
     generator();
     chuckGroup();
@@ -979,6 +1030,7 @@ int main(int argc, char** argv) {
     banzaiBill();
     banzaiBlaster();
     pBlocks();
+    blockTiles();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

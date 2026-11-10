@@ -39,15 +39,17 @@ void Player::push(float vx, float vy) {
 }
 
 // Walk state (Demo 2.1 005d80a0). Status: confirmed, except the surface friction hook (vfunc+0x4d0, 00569930: x0.2
-// on tile 0x78 / slippery stages, x0.5 on some stages) which is taken as x1 here: ice is not built yet.
+// on tile 0x78 / slippery stages, x0.5 on some stages). Ice (B15): the x0.2 is applied to accel and decel on ground
+// only [guess: which quantity the hook scales]; the x0.5 stages are not modelled.
 void Player::walk(const PlayerInput& in, bool water) {
     const bool smb3 = mode_ == PhysicsMode::SMB3;
     const bool run = !water && in.run;
     const int f = facing_;
     const bool fwd = f > 0 ? in.right : in.left;
     const bool back = f > 0 ? in.left : in.right;
+    const float grip = (slippery_ && !water) ? kIceGrip : 1.0f;
 
-    float accel = props_.accelWalk;
+    float accel = props_.accelWalk * grip;
     float max = props_.maxWalkSpeed;
     if (water) {
         max = mode_ == PhysicsMode::SMW ? max / water_.walkDivSMW
@@ -55,7 +57,7 @@ void Player::walk(const PlayerInput& in, bool water) {
                                        : max / water_.walkDivClassic;
     }
     if (run) {
-        accel = props_.accelRun;
+        accel = props_.accelRun * grip;
         max = classicPack_ ? props_.maxRunSpeedClassic
             : invincible_  ? props_.maxRunSpeedInvincible
                            : props_.maxRunSpeedNonClassic;
@@ -63,7 +65,7 @@ void Player::walk(const PlayerInput& in, bool water) {
 
     if (!fwd || back) {
         // Slow down: DecelWalk (x2 above MaxWalkSpeed) against the motion.
-        const float decel = props_.decelWalk * (smb3 ? ground_.smb3Decel : 1.0f);
+        const float decel = props_.decelWalk * (smb3 ? ground_.smb3Decel : 1.0f) * grip;
         const float driftSkid = smb3 ? ground_.smb3DriftSkid : ground_.driftSkid;
         const float s = (vx_ * f < 0) ? (vx_ > 0 ? -1.0f : 1.0f) : static_cast<float>(-f);
         vx_ += s * decel * (std::fabs(vx_) <= props_.maxWalkSpeed ? 1.0f : 2.0f);

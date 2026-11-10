@@ -1,13 +1,15 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace mvr {
 
-// Interactive stage tile behaviors:
-//   64 (0x40) Donut Block: shakes for 30 ticks when stood upon, then falls.
-//   152 (0x98) Flip Block: spins for 90 ticks when hit from below (pass-through while spinning).
+// Interactive stage tile behaviors (B15, B16; rules and evidence in docs/object_index.md "B15 B16 block tiles"):
+//   64 (0x40) Donut Block: falls after Mario stands on it for kStandTicks, then is removed.
+//   152 (0x98) Flip Block: bounces and spins for 240 ticks when hit from below (passable while spinning).
 //   120 (0x78) Ice Block: low-friction slippery solid surface.
 //   66 (0x42) Spike Block: damages Mario on contact (unless wearing Goomba's Shoe 8004).
 //   136 (0x88) Death Block: instant-death hazard tile.
@@ -17,40 +19,72 @@ namespace mvr {
 //   176 (0xB0) On/Off Switch, 178 (0xB2) On Block, 183 (0xB7) Off Block: toggled solid/dotted blocks.
 //   85 (0x55) Water, 82 (0x52) Poison Water, 83 (0x53) Lava: liquid tiles.
 //   2026 / 2103 Weird Mushroom: lanky high-jump power-up form (1.25x jump boost, floaty gravity).
+// Donut Block (tile 64; object 0x178f = 6031 in the 2019 event factory [C]). Original: DonutBlock (ctor 005a4e30 [C]).
+// The decomp sets the fall timer to 16 ticks (offset_0x10 = 16.0 [C]) and removes the tile when it runs out
+// (vfunction104 -> FUN_0049c100(x, y, 0x40) and an event 0x76 [C]). No respawn code found [C]. The stand time before
+// the fall (30 ticks) is [guess].
 struct DonutLiftState {
+    static constexpr int kStandTicks = 30;  // [guess]
+    static constexpr int kFallTicks = 16;   // [C]
+
     int tx = 0, ty = 0;
     int standTicks = 0;
-    float fallY = 0.0f;
-    float vy = 0.0f;
+    int fallTicks = 0;
     bool falling = false;
 
+    // Returns true on the tick the fall is over (remove the entry; the tile was already made passable).
     bool tick(bool stoodOn) {
-        if (falling) {
-            vy = std::min(vy + 0.2f, 3.0f);
-            fallY += vy;
-            return true;
-        }
+        if (falling) return ++fallTicks >= kFallTicks;
         if (stoodOn) {
-            if (++standTicks >= 30) {
-                falling = true;
-                vy = 0.5f;
-                return true;
-            }
+            if (++standTicks >= kStandTicks) falling = true;
         } else {
             standTicks = 0;
         }
         return false;
     }
+    // How far the falling donut has dropped, in pixels (a [guess] parabola ending two tiles down).
+    float fallOffset() const { return falling ? static_cast<float>(fallTicks * fallTicks) * 0.125f : 0.0f; }
 };
 
+// Flip Block (tile 152; object 0x179a = 6042 [C]). Original: FlipBlock (ctor 005ac8f0, vfunction49 [C]). A head hit
+// bounces the block (16 offsets, table below [C]) and then it spins through frames 152..155 (vfunction223 [C]) until
+// the counter passes 0xf0 = 240 [C]. It returns to tile 152 only when nothing is inside it (FUN_004322c0 check [C]).
+// Mario can pass through while it spins: the tile is passable meanwhile [guess].
 struct FlipBlockState {
-    int tx = 0, ty = 0;
-    int spinTimer = 0;
+    static constexpr int kSpinTicks = 240;  // [C] 0xf0
+    static constexpr int kBounceTicks = 16;  // [C]
 
-    void triggerSpin() { spinTimer = 90; }
-    bool isSpinning() const { return spinTimer > 0; }
-    void tick() { if (spinTimer > 0) --spinTimer; }
+    int tx = 0, ty = 0;
+    int counter = 0;
+
+    // Y offset while bouncing (decomp table auStack_78[16 - counter], [C]); 0 after the bounce.
+    static int bounceOffset(int c) {
+        static constexpr int kTable[17] = {0, 0, 0, 1, -1, -3, -4, -5, -6, -7, -7, -7, -6, -6, -5, -3, -1};
+        return c >= 0 && c < kBounceTicks ? kTable[kBounceTicks - c] : 0;
+    }
+    // Tile sheet frame drawn for the counter: 152 + (counter mod 32) / 8 [C, vfunction223].
+    static int frameFor(int c) { return 152 + (c % 32) / 8; }
+
+    // Returns true on the tick the block should go back to tile 152 (spin over and nothing inside).
+    bool tick(bool occupied) {
+        ++counter;
+        return counter > kSpinTicks && !occupied;
+    }
 };
+
+// Spike (66) and Death Block (136) contact: true when the player's box, widened by 1 px, touches a tile with `id`.
+// The feet tile counts (standing on it touches it). tileAt(tx, ty) gives the tile id; left/right/top/bottom are pixels.
+inline bool boxTouchesTile(const std::function<uint16_t(int, int)>& tileAt, float left, float right, float top,
+                           float bottom, uint16_t id, int tileSize) {
+    const int tx0 = static_cast<int>(std::floor((left - 1.0f) / tileSize));
+    const int tx1 = static_cast<int>(std::floor((right + 1.0f) / tileSize));
+    const int ty0 = static_cast<int>(std::floor(top / tileSize));
+    const int ty1 = static_cast<int>(std::floor((bottom + 1.0f) / tileSize));
+    for (int ty = ty0; ty <= ty1; ++ty)
+        for (int tx = tx0; tx <= tx1; ++tx)
+            if (tileAt(tx, ty) == id) return true;
+    return false;
+}
 
 // On/Off switch state. Original: FUN_0049c440 (2019 decomp, _global.c l.103155) [C]: a press swaps every
 // 178 <-> 179 and 182 <-> 183 tile in the grid, toggles the global flag (+0x344, starts ON) and starts a 15-tick

@@ -357,6 +357,14 @@ private:
     int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
+    // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.
+    std::vector<DonutLiftState> donuts_;
+    std::vector<FlipBlockState> flipBlocks_;
+    void resetBlockTiles();
+    void updateBlockTiles();  // donut / flip timers, Death Block and Spike Block contact
+    void hitFlipBlock(int tx, int ty);  // head hit on tile 152
+    bool onIce() const;  // tile 120 under the feet
+    void drawBlockTiles(int cx, int cy);
     void pressPBlocks();    // P-Switch press: inactive P blocks become solid
     void releasePBlocks();  // P timer ran out (or a reset): those tiles go back to inactive
     void spawnDoors();

@@ -86,6 +86,10 @@ public:
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool onGround() const { return onGround_; }
+    // Ice (tile 120): the ground walk uses kIceGrip for its accel and decel (B15). Set by LevelViewer before each tick.
+    void setSlippery(bool on) { slippery_ = on; }
+    bool slippery() const { return slippery_; }
+    static constexpr float kIceGrip = 0.2f;  // x0.2 surface friction on tile 0x78 (Player.cpp walk note) [C]
     int facing() const { return facing_; }
     bool skidding() const { return skidding_; }
     bool inWater() const { return inWater_; }
@@ -140,6 +144,7 @@ private:
     WaterFn waterAt_;
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     bool onGround_ = false, skidding_ = false, prevJump_ = false, big_ = false;
+    bool slippery_ = false;
     bool headHit_ = false;
     bool slopeContact_ = false;  // stood on a slope surface last tick (lets moveX step onto the flat end of a slope)
     bool skidState_ = false;  // the skid state (005dbb70): runs until vx passes zero towards the facing side

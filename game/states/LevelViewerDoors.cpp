@@ -76,6 +76,7 @@ void LevelViewer::releasePBlocks() {
 void LevelViewer::resetDoors() {
     keys_ = 0;
     unlockedDoors_.clear();
+    resetBlockTiles();  // Donut and Flip timers start over (B15); the tiles themselves come back from pristineTiles_
     releasePBlocks();  // back to inactive before the timer is cleared (the tiles are still this level's)
     pSwitchTicks_ = 0;
     pSwitchArmed_ = true;

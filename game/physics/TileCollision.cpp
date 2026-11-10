@@ -38,6 +38,7 @@ TileCollision tileCollision(uint16_t id, bool themeMakesPlatformsSolid) {
                 return TileCollision::Solid;
         }
     }
+    // 145 (0x91) Vertical Line and the other unlisted ids: no entry above, so passable (the Vertical Line is a guide).
     return TileCollision::None;
 }
 

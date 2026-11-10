@@ -21,8 +21,8 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 - [x] B12 Custom Enemy [2]: Custom Enemy 3068 (run the level's CustomEnemyTemplate)
 - [x] B13 Banzai [0]: Banzai Bill 3069, Banzai Bill Blaster 6054
 - [x] B14 P blocks [0]: P Block 80, P Block (Inactive) 81 (P-Switch toggles them)
-- [ ] B15 Block tiles A [0]: Donut 64, Flip 152, Ice 120, Spike 66
-- [ ] B16 Block tiles B [0]: Death 136, Safe 138, Vertical Line 145, Music Block Tuner 6061
+- [x] B15 Block tiles A [0]: Donut 64, Flip 152, Ice 120, Spike 66
+- [x] B16 Block tiles B [0]: Death 136, Safe 138, Vertical Line 145, Music Block Tuner 6061
 
 ## Non-object roadmap items (after the objects)
 

@@ -150,6 +150,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerFinal.cpp
     game/states/LevelViewerPlatforms.cpp
     game/states/LevelViewerNotes.cpp
+    game/states/LevelViewerBlockTiles.cpp
     game/states/LevelViewerOnOff.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerPowerUps.cpp
