@@ -28,9 +28,8 @@ def build():
     shroom.lock_theme(0, None)                  # the classic purple poison mushroom (SMW's sheet has another item there)
     shroom.show(hit + 0.05); ep.sfx(hit + 0.05, 'ItemPop')
     t = shroom.move(hit + 0.05, 0.5, y=128)
-    ep.emote(luigi, t, t + 1.0, '!!')
+    ep.emote(luigi, t, t + 1.3, 'FINALLY!!')
     luigi.hop(t + 0.1, 6); luigi.hop(t + 0.4, 6)
-    ep.caption(t, t + 1.6, 'FINALLY!!', 'bottom', color=X.GREEN)
     # it slides off the block and right into him
     t = shroom.move(t + 0.4, 0.2, x=bx - 18)
     t = shroom.move(t, 0.25, x=bx - 24, y=G, kind='in')
@@ -40,7 +39,6 @@ def build():
     shroom.hide(t)
     ep.flash(t, 0.3, (190, 60, 220), 0.5)
     ep.sfx(t, 'PowerDown')
-    ep.caption(t + 0.2, t + 2.2, 'IT WAS POISON', 'bottom', color=X.RED)
     luigi.knock(t + 0.4, dx=-20, sfx=None)       # the classic death hop off the screen
     ep.death(t + 0.4)
     t += 2.2

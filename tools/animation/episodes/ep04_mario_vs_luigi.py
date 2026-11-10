@@ -99,7 +99,7 @@ def build(portrait=False):
         mario.at(t, b - 20, G, 'Idle', 1); luigi.at(t, b - 46, G, 'Idle', 1)
         mario.become(t); mario.set_form(t, 'Big'); luigi.set_form(t, 'Big')
         stars[r].show(t)
-        ep.cam_set(t, b + 10, None, Z)
+        ep.cam_set(t, b - 33, None, Z)                    # = where the race camera starts at GO (no jump)
         label = 'FINAL ROUND' if r == 4 else f'ROUND {r + 1}'
         ep.caption(t + 0.2, t + 1.4, label, 'center', color=X.YELLOW, size=int(ep.out[1] * 0.09))
         ep.sfx(t + 0.2, 'Pause')
@@ -125,10 +125,8 @@ def build(portrait=False):
     mario.at(0, b - 90, G, 'Walk', 1); luigi.at(0, b - 115, G, 'Walk', 1)
     mario.walk(0, b + 60, speed=120); luigi.walk(0, b + 36, speed=120)
     ep.cam_set(0, b - 20, None, 1.3); ep.cam_move(0, 1.6, cx=b + 40)
-    ep.caption(0.1, 1.7, 'MARIO VS LUIGI...', 'top')
     for i, th in enumerate(['SMW', 'SML2', 'YoshiIsland']):
         ep.switch(0.6 + i * 0.45, th, count=False)
-    ep.caption(1.7, 3.4, '...BUT EVERY ROUND IS A DIFFERENT GAME!', 'top', color=X.YELLOW)
     ep.switch(1.95, 'WarioLand', count=False, music=None)
     ep.zoom_on(2.1, 0.2, mario, z=2.2, hold=1.2)
     ep.emote(mario, 2.3, 3.2, '?!')                      # (in Wario Land he IS Wario)
@@ -203,6 +201,7 @@ def build(portrait=False):
     ep.freeze.append((fin + 0.05, fin + 1.6))                              # photo finish
     ep.caption(fin + 0.1, fin + 1.6, 'PHOTO FINISH', 'top', color=X.WHITE)
     ep.sfx(fin + 0.1, 'Pause')
+    race_cam(go, fin)                                                   # first: the zoom starts where it ends
     t = fin + 1.6
     luigi.walk(t, luigi.xy(t)[0] + 26, speed=80)                            # steps apart to argue
     luigi.face(t + 0.4, -1); mario.face(t + 0.4, 1)
@@ -211,8 +210,6 @@ def build(portrait=False):
     ep.emote(luigi, t + 0.6, t + 1.4, 'ME!')
     ep.emote(mario, t + 1.2, t + 2.0, 'ME!!')
     ep.emote(luigi, t + 1.6, t + 2.4, 'ME!!')
-    ep.caption(t + 2.4, t + 3.8, 'NOBODY CAN TELL THEM APART', 'bottom', color=X.WHITE)
-    race_cam(go, fin)
     t += 4.0
     M['r3_end'] = t
 
@@ -252,7 +249,6 @@ def build(portrait=False):
     M['r5'] = go
     ep.emote(mario, go - 1.0, go - 0.3, '?!')                                # Mario is Wario...
     ep.emote(luigi, go - 0.9, go - 0.2, '?!')                                # ...and Luigi is WALUIGI
-    ep.caption(go + 0.6, go + 2.4, 'WARIO VS WALUIGI?!', 'top', color=X.YELLOW)
     tm = over_pipe(mario, go, b, speed=128)
     tl = over_pipe(luigi, go + 0.15, b, speed=124)
     tm = over_pit(mario, tm, b, speed=128)

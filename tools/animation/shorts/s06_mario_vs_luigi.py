@@ -86,7 +86,6 @@ def build():
     ep.flash(win, 0.25, (255, 240, 120), 0.5)
     ep.voice('Mario', win + 0.1, 'wahoo', speaker=mario)
     mario.hop(win + 0.2, 10); mario.hop(win + 0.6, 10)
-    ep.caption(win + 0.2, win + 1.8, 'MARIO WINS!', 'bottom', color=X.YELLOW)
     t = win + 2.0
 
     # ---- meanwhile, at the START... ----

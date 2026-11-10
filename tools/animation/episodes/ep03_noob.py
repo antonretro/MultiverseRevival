@@ -59,7 +59,7 @@ def build(portrait=False):
         ep.voice('Noob', t, 'oof')
         ep.sfx(t, 'Oof' if A.sound('Oof') else 'PowerDown'); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
         ep.count(t)
-        ep.caption(t + 0.1, t + 1.2, 'OOF', 'upper', color=X.RED)
+        ep.emote(noob, t + 0.1, t + 1.0, 'OOF')
         noob.fade(t + 0.8, 0.4, 1.0, 0.0)
         t += 1.3
         noob.at(t, respawn_x, G, 'Front', 1)
@@ -84,7 +84,6 @@ def build(portrait=False):
     noob.set_anim(t, 'Oof')
     ep.shake(t, 0.4, 6); ep.sfx(t, 'HitGround'); ep.sfx(t + 0.02, 'BowserFall', vol=0.5)
     ep.music_stop(t)
-    ep.caption(t + 0.1, t + 2.4, "A ROBLOX NOOB FELL INTO MARIO'S WORLD", 'top', color=X.YELLOW)
     ep.zoom_on(t + 0.2, 0, noob, z=2.6, dy=-6)
     ep.emote(mario, t + 0.6, t + 1.8, '!!!')
     t += 2.4
@@ -114,7 +113,7 @@ def build(portrait=False):
     ep.emote(noob, t, t + 1.3, 'noob')
     noob.set_anim(t, 'Idle')
     t += 1.4
-    ep.caption(t, t + 1.8, "HE'S FROM ROBLOX", 'top', color=X.YELLOW)
+    ep.emote(noob, t, t + 1.6, "I'M FROM ROBLOX")
     ep.emote(toad, t + 0.5, t + 2.0, "WHAT'S A ROBLOX?")
     t += 2.1
     M['meet_end'] = t
@@ -129,7 +128,7 @@ def build(portrait=False):
     t += 1.0
     t = noob.walk(t, 278, speed=40)
     t = oof(t)
-    ep.caption(t - 0.3, t + 1.6, 'HE JUST... RESPAWNS?!', 'top', color=X.YELLOW)
+    ep.emote(luigi, t - 0.3, t + 1.2, 'HE RESPAWNS?!')
     ep.emote(mario, t, t + 1.4, 'I ONLY HAVE 3 LIVES')
     t += 1.6
     t = noob.walk(t, 278, speed=60)                 # he does not learn
@@ -137,7 +136,6 @@ def build(portrait=False):
     t += 0.2
     t = noob.walk(t, 278, speed=90)
     t = oof(t)
-    ep.caption(t - 0.4, t + 1.6, "HE DOESN'T LEARN", 'top', color=X.RED)
     gary.set_anim(t, 'goomba')
     gary.walk(t + 0.6, 640, speed=100)             # sulks off quickly (the others run past here next)
     ep.emote(gary, t + 0.2, t + 0.8, '...')      # said before he walks out of shot
@@ -155,7 +153,6 @@ def build(portrait=False):
     ep.emote(noob, t, t + 0.9, ':)')
     t += 0.9
     noob.jump(t, x=ledge_x, y=5 * 16, h=70, dur=1.5, sfx='JumpBig')   # floaty
-    ep.caption(t + 0.3, t + 2.0, 'ROBLOX PHYSICS', 'bottom', color=X.YELLOW)
     t += 1.6
     ep.emote(noob, t, t + 1.0, 'ez')
     ep.emote(mario, t + 0.3, t + 1.1, '!')
@@ -228,7 +225,6 @@ def build(portrait=False):
     ep.cam_move(tt + 0.8, tr - tt - 0.8, cx=max(cx0, nx + 70))   # the camera goes with him: the hit happens on screen
     gary.knock(tr, dx=150, sfx='Kicked'); ep.sfx(tr + 0.02, 'Combo3'); ep.shake(tr, 0.2, 3)
     ep.effect(tr, 'star_hit', nx + 114, G - 10, dur=0.15)
-    ep.caption(tr + 0.2, tr + 1.8, 'REVENGE', 'top', color=X.GREEN)
     tb = noob.walk(tr + 1.6, nx, speed=120, anim='RunMax', end_anim='Idle')
     ep.cam_move(tr + 1.6, tb - tr - 1.6, cx=cx0)
     noob.face(tr + 2.4, 1)
@@ -239,7 +235,7 @@ def build(portrait=False):
     # ================= SCENE 5: dance battle =================
     M['dance'] = t
     ep.music(t, 'Athletic', theme=BASE, vol=0.5)
-    ep.caption(t, t + 2.0, 'DANCE BATTLE', 'center', color=X.YELLOW, size=int(ep.out[1] * (0.05 if portrait else 0.08)))
+    ep.emote(noob, t, t + 1.4, 'DANCE BATTLE!')
     noob.set_anim(t, 'Dance')
     for k in range(10):                      # Mario's "dancing": jump, crouch, jump, crouch
         mario.set_anim(t + k * 0.35, 'Crouch' if k % 2 else 'LookUp')
@@ -247,7 +243,6 @@ def build(portrait=False):
     t += 2.4
     ep.emote(mario, t, t + 1.0, '...')
     mario.set_anim(t, 'Idle')
-    ep.caption(t + 0.3, t + 1.9, 'WINNER: THE NOOB', 'top', color=X.GREEN)
     ep.sfx(t + 0.3, 'ClapLong', vol=0.6)
     t += 2.0
     M['dance_end'] = t
@@ -265,6 +260,7 @@ def build(portrait=False):
     t = bowser.walk(t + 0.2, bx0 + 70, speed=70)
     bowser.set_anim(t, 'bowser_fire'); ep.sfx(t, 'BowserFire')
     ep.cam_move(t, 0.3, cx=bx0 - 40, z=1.0)        # pull back: everyone who reacts is on screen
+    ep.allow(t, t + 3.5, 'speaker_offscreen')       # they scream as they run off
     for a, d in ((mario, -1), (luigi, -1), (toad, -1)):
         ep.emote(a, t + 0.3, t + 1.0, '!!!')
         ax, _ = a.xy(t)
@@ -314,7 +310,6 @@ def build(portrait=False):
     ep.emote(luigi, t, t + 1.2, 'MARIO?!')
     ep.emote(noob, t + 0.3, t + 1.4, 'uh oh')
     portal.grow(t + 1.0, 0.4, 1.0, 0.0, 'in')
-    ep.caption(t + 0.2, t + 2.0, 'MARIO WENT TO ROBLOX', 'top', color=X.YELLOW)
     t += 1.6
     ep.hold(t, t + 3.0)
     cards.to_be_continued(ep, t, 3.0)

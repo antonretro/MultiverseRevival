@@ -5,7 +5,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw
 from common import make, run, world, X
-from mvanim import core
+from mvanim import core, cards
 
 G = 192
 SPAWN_X = 40
@@ -38,6 +38,7 @@ def build():
         ep.sfx(t, 'CheckPoint')
         for i in range(3):
             ep.effect(t + i * 0.07, 'star_hit', SPAWN_X - 8 + 8 * i, G - 30 + 6 * (i % 2), dur=0.15)
+        cards.fade_cut(ep, t, half=0.12)        # respawn = a quick cut, like Roblox's own
         ep.cam_set(t, 75)
 
     # the noob shows how it's done (both walk in from off-screen at frame one)
@@ -45,6 +46,7 @@ def build():
     tn = noob.walk(t, KILL0 * 16 - 14, speed=100)
     mario.walk(t + 0.3, SPAWN_X + 30, speed=60)
     ep.follow(t, tn, noob, dx=-20)
+    ep.cam_set(tn, noob.xy(tn)[0] - 20)                        # hand-off: the move starts where the follow ends
     tn = noob.jump(tn, x=land, h=58, dur=1.3, sfx='JumpBig')      # floaty Roblox physics
     ep.cam_move(tn - 1.3, 1.3, cx=land - 40)
     ep.emote(noob, tn + 0.1, tn + 1.0, 'ez')
@@ -83,7 +85,7 @@ def build():
     ep.sfx(t, 'ItemStackStore')
     t0 = t + 0.3
     t1 = noob.walk(t0, KILL0 * 16 - 16, speed=80, anim='CarryRun', end_anim='CarryIdle')
-    ep.follow(t0, t1 + 1.4, noob, dx=10)
+    ep.follow(t0, t1 + 1.3, noob, dx=10)
     t2 = noob.jump(t1, x=land, h=58, dur=1.3, sfx='JumpBig', land='CarryIdle')
     noob.set_anim(t1, 'CarryJump')
     # fix Mario's ride to the real carry end
@@ -91,7 +93,8 @@ def build():
     mario.pos = [s for s in mario.pos if not (s[0] == t + 3.4 and s[1] == t + 3.4)]
     mario.at(t2 + 0.2, land + 20, G, 'Idle', 1)
     noob.set_anim(t2 + 0.2, 'Idle')
-    ep.cam_set(t2 + 0.2, land + 5)
+    ep.cam_set(t1 + 1.3, noob.xy(t1 + 1.3)[0] + 10)              # hand-off from the follow
+    ep.cam_move(max(t2 + 0.2, t1 + 1.3), 0.3, cx=land + 5)
     ep.emote(mario, t2 + 0.4, t2 + 1.6, 'YAHOO!')
     mario.hop(t2 + 0.5, 8); ep.sfx(t2 + 0.6, '1UP')
     t = t2 + 2.0

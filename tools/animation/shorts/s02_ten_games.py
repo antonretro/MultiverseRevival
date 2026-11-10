@@ -26,7 +26,6 @@ def build():
     ep.cam_move(t, 0.15, cx=120, z=2.2, kind='out')
     ep.emote(mario, t + 0.2, t + 1.6, '?!')
     ep.sfx(t + 0.25, 'NotCorrect')
-    ep.caption(t + 0.5, t + 2.6, 'WAIT... WHO IS THIS', 'top', color=X.RED)
     t += 2.8
     ep.length = t
     return ep

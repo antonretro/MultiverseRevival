@@ -87,7 +87,6 @@ def build(portrait=False):
     end = say(t, "HELLO, I'M VERITY!", 'hi')
     ep.emote(mario, t + 1.2, t + 2.2, '!?')
     mario.hop(t + 1.2, 10)
-    ep.caption(t + 2.4, end, 'MARIO MEETS VERITY', 'top', color=X.YELLOW)
     t = end + 0.3
     M['hook_end'] = t
     cards.logo_sting(ep, t, 2.6)
@@ -199,11 +198,10 @@ def build(portrait=False):
     M['grin'] = tm + 0.4
     ep.sfx(tm + 0.4, 'Freeze'); ep.shake(tm + 0.4, 0.3, 2)
     ep.zoom_on(tm + 0.4, 0.15, verity, z=3.2, hold=1.6, dy=-6)
-    ep.emote(mario, tm + 2.3, tm + 3.1, '!!!')
+    ep.emote(mario, tm + 2.3, tm + 3.1, 'RUN!!!')                 # he's the one up close
     t = tm + 2.6
     for a, d in ((mario, 0), (luigi, 0.1), (toad, 0.2)):       # RUN!
         a.face(t + d, -1); a.walk(t + d, a.xy(t)[0] - 260, speed=170)
-    ep.caption(t + 0.3, t + 2.0, 'RUN!', 'top', color=X.RED)
     ep.allow(t + 0.6, t + 2.4, 'speaker_offscreen', 'offscreen_event', 'looks_away')
     t += 2.4
     ep.hud(t, False)

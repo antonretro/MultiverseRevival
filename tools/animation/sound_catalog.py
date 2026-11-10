@@ -22,6 +22,7 @@ NOTES = {
     'miss_2G4oN9I.mp3': '? (miss / fail sound)', 'tmpcoj3v_01.mp3': '?', 'tmpinha06b0.mp3': '?', 'toolur_jbdngw-1.mp3': '?',
     'wmplayer-2015-02-02-21-02-27-78-audio-extractor.mp3': '?', 'oaaahhhhhhoohh.mp3': 'long cry / wail',
     'schwop.mp3': 'swoosh', 'luigi-says.mp3': 'Luigi line (?)', 'bruh-meme-sound-effect_fkWbEqi.mp3': 'bruh meme',
+    'eh-luigi.mp3': "Hotel Mario: 'Nice of the princess to invite us over for a picnic, eh Luigi?' (4.2 s) - NOT a 'huh'",
 }
 NOT_FOR_VIDEOS = {'wario-so-we-have-all-of-franks-information.mp3': 'other YouTuber edit - skip'}
 

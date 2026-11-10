@@ -67,13 +67,11 @@ def build(portrait=False):
     ep.music(0, 'Overworld', theme=BASE, vol=0.5)
     ep.cam_set(0, 260, None, Z)
     ep.hud(0)
-    ep.caption(0.0, 1.8, 'EVERY TIME A GOOMBA JUMPS...', 'top')
     t = 0.3
     w = hop(t); mario.set_form(w, 'Weird'); ep.sfx(w, 'PowerUpWeird', vol=0.5)
     t += 0.55
     w = hop(t); mario.set_form(w, 'Big'); mario.grow(w, 0.2, 1.0, 0.4, 'out'); ep.sfx(w, 'PowerDown', vol=0.5)
     t += 0.55
-    ep.caption(1.8, 3.8, '...MARIO GETS WEIRDER!', 'top', color=X.YELLOW)
     w = hop(t); mario.grow(w, 0.3, 0.4, 2.6, 'back'); ep.sfx(w, 'PowerUpMega', vol=0.5); ep.shake(w, 0.4, 4)
     t += 0.7
     w = hop(t); mario.grow(w, 0.01, 2.6, 1.0); mario.become(w, 'item', species='coin'); ep.sfx(w, 'Coin')
@@ -131,7 +129,6 @@ def build(portrait=False):
     mario.set_form(w, 'Big'); mario.grow(w, 0.2, 1.0, 0.35, 'out'); ep.sfx(w, 'PowerDown')
     t += 0.6
     ep.emote(mario, t + 0.1, t + 1.2, '...')
-    ep.caption(t + 0.2, t + 2.2, '(WEIGHS 2 GRAMS)', 'top', color=X.YELLOW)
     ride0 = t
     ep.allow_overlap(t - 0.2, t + 3.0)            # tiny Mario riding the Goomba
     t = gary.walk(t + 0.6, 360, speed=40)
@@ -206,7 +203,6 @@ def build(portrait=False):
     ep.effect(hit, 'coinpop', mx, G - 64, dur=0.45)
     ep.emote(mario, hit + 0.15, hit + 1.3, 'OW')
     ep.emote(toad, hit + 0.5, hit + 1.6, ':D')
-    ep.caption(hit + 0.3, hit + 2.2, '(MARIO IS EMPTY NOW)', 'bottom' if portrait else 'top')
     toad.walk(hit + 1.0, mx - 40, speed=60)
     t = hit + 2.4
     w = hop(t, h=8)
@@ -257,7 +253,7 @@ def build(portrait=False):
 
     # 5b. Luigi's plan: hold Gary up so he can't jump. He wiggles anyway.
     M['hold'] = t
-    ep.caption(t, t + 2.0, "LUIGI'S PLAN: DON'T LET IT JUMP", 'top', color=X.GREEN)
+    ep.emote(luigi, t, t + 1.6, "DON'T LET IT JUMP!")
     gx, _ = gary.xy(t)
     t = luigi.walk(t + 0.3, gx - 4, speed=70, end_anim='CarryIdle')
     ep.sfx(t, 'ItemStackStore')
@@ -271,7 +267,6 @@ def build(portrait=False):
     ep.emote(gary, t, t + 0.6, '...')
     w = hop(t + 0.6, move=False)              # a tiny wiggle is enough
     mario.become(w, 'char', who='Luigi')
-    ep.caption(w + 0.2, w + 2.0, 'IT STILL COUNTS', 'top', color=X.RED)
     t = w + 0.9
     ep.emote(mario, t, t + 1.0, '?')
     ep.emote(toad, t + 0.6, t + 2.0, 'TWO LUIGIS??')
@@ -303,7 +298,6 @@ def build(portrait=False):
     w = hop(t)
     mario.lock_theme(w, 'NSMBU'); ep.sfx(w, 'PowerUp')
     t = w + 0.5
-    ep.caption(t, t + 2.0, 'ONLY MARIO GOT THE HD UPGRADE', 'top', color=X.YELLOW)
     ep.cam_move(t, 0.3, cx=262, z=2.2)
     ep.emote(luigi, t + 0.4, t + 1.9, 'NOT AGAIN...')
     t = ep.cam_move(t + 2.1, 0.3, cx=300, z=Z)
@@ -317,7 +311,6 @@ def build(portrait=False):
     mx_, _ = mario.xy(t); tx_, _ = toad.xy(t)
     ep.cam_move(t, 0.12, cx=(mx_ + tx_) / 2, z=1.9, kind='out')     # Mario AND screaming Toad in shot
     ep.cam_move(t + 1.5, 0.25, cx=320, z=Z)
-    ep.caption(t + 0.2, t + 1.8, 'OH NO. NOT HIM.', 'top', color=X.RED)
     ep.emote(toad, t + 0.5, t + 1.8, 'AAAAA!')
     toad.hop(t + 0.5, h=12)
     t += 2.0
@@ -364,7 +357,6 @@ def build(portrait=False):
     mario.become(w, 'enemy', species='goomba'); mario.lock_theme(w, 'world')
     gary.become(w, 'char', who='Mario')
     t += 1.0
-    ep.caption(t, t + 2.2, 'WAIT... THE GOOMBA IS MARIO NOW', 'top', color=X.YELLOW)
     ep.emote(gary, t + 0.3, t + 1.4, '!!!')
     ep.emote(mario, t + 1.0, t + 2.4, 'MAMA MIA')
     t += 2.4
@@ -380,7 +372,6 @@ def build(portrait=False):
     t += 0.7
     gary.jump(t, h=40, dur=0.55)
     ep.switch(t + 0.08, 'SMB2', music=None, count=False)
-    ep.caption(t - 0.6, t + 1.6, 'AND HE HAS MARIO\'S POWERS', 'top', color=X.RED)
     t += 1.0
     ep.hold(t, t + 3.0)
     cards.to_be_continued(ep, t, 3.0)

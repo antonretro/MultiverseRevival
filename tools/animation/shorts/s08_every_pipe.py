@@ -4,6 +4,7 @@ Format: "every time" gimmick (see SERIES.md). Mario only on screen (every style 
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import make, run, world, X
+from mvanim import cards
 
 G = 192
 PIPES = [3, 9, 15, 21, 27]                     # tile x of each 2-wide pipe (top row 10 = y 160)
@@ -32,7 +33,8 @@ def build():
         return t + 0.5
 
     def pop(t, i):
-        """Rise out of pipe i (in whatever he is now)."""
+        """Rise out of pipe i (in whatever he is now). Pipe travel = a quick fade, like the games."""
+        cards.fade_cut(ep, t, half=0.12)
         mario.at(t, top(i), 188, 'Idle', 1)
         mario.grow(t, 0.4, 0.0, 1.0, 'out')
         mario.move(t, 0.4, y=160, kind='out')

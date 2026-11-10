@@ -43,7 +43,6 @@ def build():
     mario.grow(t, 0.4, scale, sizes[-1], 'back')
     ep.shake(t, 0.6, 7); ep.sfx(t + 0.05, 'PowerUpMega'); ep.music_stop(t)
     ep.voice('Mario', t + 0.15, 'wahoo', speaker=mario)   # he LOVES being huge
-    ep.caption(t + 0.3, t + 2.0, 'ONE COIN TOO MANY', 'top', color=X.RED)
     ep.cam_move(t + 0.2, 0.4, cx=(mario.xy(t)[0] + luigi.xy(t + 0.6)[0]) / 2, z=0.75)   # pull back: HUGE Mario AND Luigi
     ep.emote(luigi, t + 0.6, t + 1.6, '!!!')
     t += 1.8

@@ -465,6 +465,7 @@ class Episode:
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
         self.event_log = []      # (t, what, actor): jumps, block hits, effects - must happen on camera
         self.auto_fx = True      # automatic juice: run dust, landing rings, power-up sparkles
+        self.bubble_voices = []  # (t0, t1, clip path, speaker, text): the bubble must show the whole spoken line
         self.sfx_log = []        # (t, sound name)
         self.walk_log = []       # (t0, t1, distance, anim, actor): every walk, for the slow_walk check
         self.speech = []         # (t, speaker, path, vol): bubble voices, heard only if the speaker is on camera
@@ -701,7 +702,14 @@ class Episode:
             # they burst in). The bubble itself only ever shows on camera.
             spk = None if offscreen else actor
             if clip and A.voices(who, clip):          # Anthony's real voice clip wins
+                n_before = len(self.speech) + len(self.sounds)
                 self.voice(who, t0, clip, speaker=spk)
+                new = (self.speech[-1][2] if len(self.speech) + len(self.sounds) > n_before and spk is not None
+                       else self.sounds[-1][1] if len(self.speech) + len(self.sounds) > n_before else None)
+                if new:
+                    from .render import duration as _dur
+                    t1 = max(t1, t0 + _dur(new) + 0.1)   # rule: the bubble stays up for the whole spoken clip
+                    self.bubble_voices.append((t0, t1, new, actor, text))
             elif self.blips:                           # otherwise the character babbles it (synthesized)
                 from . import blips as B
                 if spk is None:

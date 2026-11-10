@@ -32,7 +32,6 @@ def build():
     t = mario.jump(t + 0.5, x=180, h=46, dur=0.7)        # clean over the Koopa
     koopa.walk(t, 60, speed=30)
     ep.voice('Mario', t, 'yahoo', speaker=mario)
-    ep.caption(t + 0.1, t + 1.4, 'TOO EASY', 'bottom', color=X.GREEN)
     mario.face(t + 0.1, -1)
     ep.emote(mario, t + 0.3, t + 1.3, 'EZ')
     mario.hop(t + 0.4, 6); mario.hop(t + 0.75, 6)
@@ -45,6 +44,7 @@ def build():
     ep.emote(mario, t, t + 1.0, '!!!')
     ep.flash(t + 0.6, 0.3, (255, 40, 40), 0.6)
     mario.knock(t + 0.8, dx=0, sfx=None)                 # the classic death hop
+    ep.allow(t + 0.8, t + 3.4, 'speaker_offscreen')      # his scream carries him off screen
     ep.death(t + 0.8)
     t += 3.4
     ep.length = t

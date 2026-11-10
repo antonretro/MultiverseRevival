@@ -20,11 +20,11 @@ Intentional moments (stomp, carry, bumping an enemy, a crowd gag) are marked in 
 
     python -I -c "import sys; sys.path[:0]=['episodes','.']; import ep03_noob as E, mvanim.check as C; C.report(E.build(False)[0])"
 """
-import math
+import math, os
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -216,6 +216,9 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
     out += _block_hits(ep)
     out += _sound_contacts(ep)
     out += _looks_away(ep)
+    out += _talks_away(ep)
+    out += _camera_jumps(ep)
+    out += _voice_lengths(ep)
     return out
 
 
@@ -355,12 +358,25 @@ def _attention_events(ep):
     return out
 
 
+def _is_speech(b):
+    """A bubble with words is speech (said TO someone); '!', '?!', '...' are reactions to what just happened."""
+    return any(ch.isalpha() or ch.isdigit() for ch in b.name[7:])
+
+
+def _speaking(ep, c, t):
+    """Is c in the middle of saying a line (a word bubble is up)? Talking to someone beats looking at other things."""
+    for b in ep.actors:
+        if getattr(b, 'above', None) is c and (b.visible(t) or b.visible(t + 0.1)) and _is_speech(b):
+            return True
+    return False
+
+
 def _watchers(ep, t, src, sx):
     """Still, on-screen characters at t and the way they should face to look at src (evaluated live)."""
     from .core import _step
     res = []
     for c in ep.actors:
-        if c.kind != 'char' or c is src or not c.visible(t) or _riding(c, t) or _step(c.looks, t)                 or getattr(c, 'no_auto_look', False):
+        if c.kind != 'char' or c is src or not c.visible(t) or _riding(c, t) or _step(c.looks, t)                 or getattr(c, 'no_auto_look', False) or _speaking(ep, c, t):
             continue
         if any(r[2] is c for r in getattr(src, 'attached', []) if r[0] <= t < r[1]):
             continue
@@ -373,6 +389,51 @@ def _watchers(ep, t, src, sx):
     return res
 
 
+def _talks(ep, reach=170):
+    """(t, speaker, addressee) for every line a still character starts saying: the addressee is the nearest other
+    visible character (or enemy) on screen within reach."""
+    from .core import _step
+    out = []
+    events = _attention_events(ep)
+    for b in ep.actors:
+        sp = getattr(b, 'above', None)
+        if sp is None or sp.kind != 'char' or not b.vis or not _is_speech(b):
+            continue
+        for k, v in b.vis:
+            if not v or k <= 0 or k >= ep.length or _allowed(ep, k, 'talks_away'):
+                continue
+            t = k + 0.02
+            if not sp.visible(t) or _riding(sp, t) or _step(sp.looks, t) or getattr(sp, 'no_auto_look', False):
+                continue
+            if abs(sp.xy(t + 0.1)[0] - sp.xy(t - 0.1)[0]) > 0.5:
+                continue                                  # talking while walking: faces where he goes
+            auto = getattr(ep, '_auto_faces', set())
+            if any(abs(ft - k) <= 0.15 and (sp, ft) not in auto for ft, fd in sp.faces):
+                continue                                  # the script chose who he talks to: it wins
+            sx = sp.xy(t)[0]
+            recent = [(te, src, x) for te, src, x in events if t - 1.5 <= te <= t + 0.05 and src is not sp
+                      and getattr(src, 'above', None) is not sp and abs(x - sx) > 6]
+            if recent:                                    # a line about what just happened faces it
+                te, src, x = recent[-1]
+                out.append((t, sp, src, 1 if x > sx else -1))
+                continue
+            best = None
+            for o in ep.actors:
+                if o is sp or o.kind not in ('char', 'enemy') or not o.visible(t):
+                    continue
+                try:
+                    if not _on_screen(ep, _screen_box(ep, t, o)):
+                        continue
+                except Exception:
+                    continue
+                dx = o.xy(t)[0] - sx
+                if 6 < abs(dx) <= reach and (best is None or (o.kind, abs(dx)) < (best[0].kind, abs(best[1]))):
+                    best = (o, dx)
+            if best:
+                out.append((t, sp, best[0], 1 if best[1] > 0 else -1))
+    return sorted(out, key=lambda e: e[0])
+
+
 def auto_look(ep, min_gap=0.4):
     """Framework rule: characters standing around turn to look at whatever happens (once per episode build).
     Opt out for a moment with ep.allow(t0, t1, 'looks_away') or for an actor with actor.no_auto_look = True."""
@@ -381,11 +442,28 @@ def auto_look(ep, min_gap=0.4):
         return
     ep._looked = True
     last = {}
-    for t, src, sx in _attention_events(ep):
+    # one pass in time order: talking (face who you talk to) and looking (face what happens) interleave correctly
+    todo = [(t, 0, ('talk', sp, want)) for t, sp, to, want in _talks(ep)]
+    todo += [(t, 1, ('look', src, sx)) for t, src, sx in _attention_events(ep)]
+    for t, _, item in sorted(todo, key=lambda e: (e[0], e[1])):
+        if item[0] == 'talk':
+            _, sp, want = item
+            if _step(sp.faces, t) != want:
+                sp.face(t - 0.04, want)
+                ep._auto_faces = getattr(ep, '_auto_faces', set()) | {(sp, t - 0.04)}
+            continue
+        _, src, sx = item
         for c, want in _watchers(ep, t, src, sx):
             if _step(c.faces, t) != want and t - last.get(c, -9) >= min_gap:
                 c.face(t - 0.05, want)
                 last[c] = t
+
+
+def _talks_away(ep):
+    """talks_away: someone says a line while facing away from the character they're talking to."""
+    from .core import _step
+    return [(t, 'talks_away', f'{sp.name} talks to {to.name} facing away') for t, sp, to, want in _talks(ep)
+            if _step(sp.faces, t + 0.05) != want]
 
 
 def _looks_away(ep, window=0.5):
@@ -397,7 +475,7 @@ def _looks_away(ep, window=0.5):
     for t, src, sx in evs:
         for c, want in _watchers(ep, t, src, sx):
             f = _step(c.faces, t)
-            if f == want:
+            if f == want or _speaking(ep, c, t):            # mid-line: they face who they're talking to
                 continue
             cx = c.xy(t)[0]
             if any(abs(t2 - t) <= window and s2 is not c and (x2 - cx) * f > 0 for t2, s2, x2 in evs):
@@ -442,6 +520,40 @@ def _sound_contacts(ep, tol=4):
                     break
             if not ok:
                 out.append((t, 'stomp_contact', "stomp sound but nobody's feet are on anybody's head"))
+    return out
+
+
+def _camera_jumps(ep, fps=30, frac=0.12):
+    """camera_jump: the camera snaps somewhere between two frames with no cut to hide it (a fade, the logo, a card,
+    a freeze). Characters look like they teleport. Pan with cam_move, or cut through cards.fade_cut."""
+    out = []
+    n = int(ep.length * fps)
+    prev = ep.camera(0)
+    for i in range(1, n):
+        t = i / fps
+        cur = ep.camera(t)
+        vw = ep.view[0] / cur[2]
+        same_zoom = abs(cur[2] - prev[2]) < 0.05           # punch-in zooms are deliberate comedy cuts
+        jump = same_zoom and (abs(cur[0] - prev[0]) > frac * vw or abs(cur[1] - prev[1]) > frac * ep.view[1] / cur[2])
+        if jump and not _allowed(ep, t, 'camera_jump'):
+            hidden = any(o[0] - 0.02 <= t <= o[1] + 0.02 and o[3] >= 85 for o in ep.overlays) or                 any(f0 - 0.02 <= t <= f1 + 0.02 for f0, f1 in ep.freeze)
+            if not hidden:
+                out.append((t, 'camera_jump', f'camera snaps {abs(cur[0] - prev[0]):.0f} px with no cut'))
+        prev = cur
+    return out
+
+
+def _voice_lengths(ep, slack=0.6):
+    """voice_too_long: a bubble shorter than the voice clip it plays - the picture shows less than what's said
+    (e.g. a 4 s line behind a '?'). Use a short clip, or a bubble that shows the whole line for as long as it lasts."""
+    from . import render as R
+    out = []
+    for t0, t1, path, who, text in getattr(ep, 'bubble_voices', []):
+        if _allowed(ep, t0, 'voice_too_long'):
+            continue
+        n = R.duration(path)
+        if n > (t1 - t0) + slack:
+            out.append((t0, 'voice_too_long', f'{who.name} "{text}" lasts {t1 - t0:.1f} s but the clip is {n:.1f} s ({os.path.basename(path)})'))
     return out
 
 

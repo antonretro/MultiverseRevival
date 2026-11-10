@@ -75,12 +75,10 @@ def build(portrait=False):
     ep.set_theme(0, None)
     ep.music(0, 'Overworld', vol=0.5)
     ep.cam_set(0, 150, cy)
-    ep.caption(0.0, 1.6, 'EVERY TIME MARIO JUMPS...', 'top')
     for i, th in enumerate(['SMW', 'NSMBU', 'YoshiIsland', 'SMB3']):
         tj = 0.35 + i * 0.62
         mario.jump(tj, h=36, dur=0.5)
         ep.switch(tj + 0.08, th, count=False)
-    ep.caption(1.6, 3.6, '...THE GAME CHANGES!', 'top', color=X.YELLOW)
     t = 2.95
     mario.jump(t, h=36, dur=0.5)
     ep.switch(t + 0.08, 'WarioLand', count=False)
@@ -155,7 +153,6 @@ def build(portrait=False):
     t = luigi.jump(t, h=40, dur=0.55)            # Luigi tries it...
     ep.sfx(t + 0.05, 'NotCorrect')
     ep.emote(luigi, t + 0.1, t + 1.1, '?')
-    ep.caption(t + 0.1, t + 2.2, "(ONLY MARIO'S JUMPS COUNT)", 'top')
     toad.hop(t + 0.3); toad.hop(t + 0.6)
     ep.emote(toad, t + 0.3, t + 1.4, 'HA HA')
     t += 2.3
@@ -173,8 +170,6 @@ def build(portrait=False):
     gary.set_anim(t, ([0], 99))   # stands still
     t = max(t, t0 + 3.2)
     ep.emote(mario, t, t + 0.8, '!')
-    ep.caption(t + 0.3, t + 1.8, 'THIS IS GARY.', 'upper', color=X.YELLOW)
-    ep.caption(t + 1.8, t + 3.4, 'GARY IS ABOUT TO HAVE A BAD DAY.', 'upper', color=X.YELLOW)
     ep.zoom_on(t + 0.3, 0, gary, z=2.2, hold=1.4, dy=-8)
     t += 3.5
     M['gary_stomp'] = t - 0.3
@@ -183,7 +178,6 @@ def build(portrait=False):
     ep.emote(gary, t + 0.1, t + 1.3, '!!')
     mario.face(t, -1)
     ep.emote(mario, t + 0.4, t + 1.4, '?!')
-    ep.caption(t + 0.4, t + 2.4, 'NEW GAME = NEW GOOMBA', 'top', color=X.YELLOW)
     t += 2.0
     t = stomp(t, mario, gary, 440, theme_up='YoshiIsland', theme_bounce='SMB3', combo=2)
     gary.set_anim(t, 'goomba'); gary.hop(t + 0.05, h=10)
@@ -212,35 +206,36 @@ def build(portrait=False):
     t += 2.4
     M['scene2_end'] = t
 
-    # ================= SCENE 3: DON'T JUMP =================
-    ep.sfx(t, 'Pause')
-    ep.caption(t, t + 2.0, "NEW RULE: DON'T. JUMP.", 'center', color=X.RED, size=int(ep.out[1] * (0.05 if portrait else 0.085)))
-    ep.hold(t, t + 2.0)
-    ep.music_stop(t)
-    ep.music(t + 2.0, 'Overworld', theme='SMB3', vol=0.5)
-    t += 2.0
+    # ================= SCENE 3: NO MORE JUMPING =================
+    mario.face(t, -1)
+    ep.emote(mario, t, t + 1.6, 'NO JUMPING!')          # he decides it himself (no announcement card)
+    t += 1.8
+    ep.music_stop(t - 0.25)
+    cards.fade_cut(ep, t, half=0.25)
+    ep.music(t, 'Overworld', theme='SMB3', vol=0.5)
     mario.face(t, 1); luigi.face(t, 1)
-    mario.at(t, STEP_X - 90); luigi.at(t, STEP_X - 122); toad.at(t, STEP_X - 146)   # cut: start close to the step
+    mario.at(t, STEP_X - 90); luigi.at(t, STEP_X - 122); toad.at(t, STEP_X - 146)   # new shot near the step
+    ep.cam_set(t, STEP_X - 50, cy)
     tw = mario.walk(t, STEP_X - 8, speed=36)      # tip-toe to the step
     ep.follow(t, tw, mario, dx=40)
     luigi.walk(t + 0.2, STEP_X - 40, speed=40)
     toad.walk(t + 0.3, STEP_X - 64, speed=40)
     t = tw
-    ep.cam_set(t, STEP_X + 32, cy)
+    ep.cam_set(t, STEP_X + 32)                     # hand-off from the follow (same spot: dx 40 from STEP_X - 8)
     ep.emote(mario, t + 0.1, t + 1.3, '...')
     t += 1.4
     M['tiny_hop'] = t
     t = mario.jump(t, x=STEP_X + 10, y=G1, h=20, dur=0.35, sfx='JumpSmall')
     ep.switch(t - 0.3, 'SML2')
-    ep.emote(mario, t + 0.1, t + 1.0, '!')
+    ep.emote(mario, t + 0.1, t + 1.0, 'COLORS?!')          # before Luigi joins him on the step
     mario.walk(t + 1.0, STEP_X + 46, speed=70)    # makes room on the step for the others
-    ep.caption(t + 0.3, t + 2.2, 'WHERE DID THE COLORS GO', 'top')
     t += 2.3
     luigi.jump(t - 1.6, x=STEP_X + 24, y=G1, h=20, dur=0.4, sfx=None)
     toad.jump(t - 1.2, x=STEP_X + 4, y=G1, h=20, dur=0.4, sfx=None)
     edge = PIT[0] * 16 - 10
     tw = mario.walk(t, edge, speed=60)
-    ep.follow(t, tw, mario, dx=40)
+    ep.cam_move(t, 0.4, cx=mario.xy(t + 0.4)[0] + 40)          # ease into the follow (no snap)
+    ep.follow(t + 0.4, tw, mario, dx=40)
     luigi.walk(t + 0.2, edge - 26, speed=60)
     toad.walk(t + 0.3, edge - 62, speed=60)
     t = tw
@@ -259,7 +254,7 @@ def build(portrait=False):
     luigi.jump(t, x=land, y=G1, h=52, dur=0.85, sfx='JumpBig', land='CarryIdle')
     luigi.set_anim(t, 'CarryJump')
     ep.cam_move(t, 0.85, cx=land + 20)
-    ep.caption(t + 0.2, t + 2.0, 'LOOPHOLE!', 'top', color=X.GREEN)
+    ep.emote(luigi, t + 0.2, t + 1.4, 'LOOPHOLE!')
     t += 0.85
     t += 0.3
     mario.ride(carry0, t, luigi, dx=0, dy=-29)
@@ -271,7 +266,7 @@ def build(portrait=False):
     ep.cam_move(t, 0.4, cx=pit_mid + 30)
     t += 0.6
     M['toad_jump'] = t - 0.3
-    ep.emote(toad, t, t + 0.8, '!')
+    ep.emote(toad, t, t + 0.6, 'HUP!')                    # (a short blip: he's about to leap out of shot)
     toad.jump(t + 0.5, x=pit_mid, y=G1 + 6, h=34, dur=0.5, land=None)
     t += 1.0
     toad.move(t, 0.8, y=G1 + 280, kind='in', anim='JumpDown')   # ...straight down the pit
@@ -286,7 +281,6 @@ def build(portrait=False):
     ep.sfx(t, '1UP')
     ep.effect(t + 0.45, 'oneup', land + 44, G1 - 36, dur=1.2)
     ep.music(t + 0.5, 'Overworld', theme='SML2', vol=0.5)
-    ep.caption(t + 0.5, t + 2.4, 'TOAD HAD A 1-UP', 'top', color=X.GREEN)
     ep.sfx(t + 0.5, 'ClapLong', vol=0.6)
     ep.cam_move(t, 0.4, cx=land + 20)
     mario.face(t + 0.6, 1); luigi.face(t + 0.6, 1)
@@ -295,17 +289,18 @@ def build(portrait=False):
     M['celebrate'] = t - 0.3
     mx0 = mario.xy(t)[0]
     t = mario.walk(t, mx0 + 230, speed=120)            # runs ahead on his own to celebrate...
-    ep.follow(t - 1.9, t + 3.6, mario, dx=0)
+    ep.follow(t - 1.9, t + 6.0, mario, dx=0)                   # stays with him to the scene's end
     t = mario.jump(t, h=40, dur=0.5, sfx='JumpSmall')   # ...with a jump
     ep.switch(t - 0.42, 'City', music='UnderGround')     # (alone: Toad has no City sprite)
     ep.emote(mario, t + 0.2, t + 1.6, '...')
     ep.zoom_on(t + 0.2, 0, mario, z=2.0, hold=2.0)
-    ep.caption(t + 0.4, t + 2.6, 'MARIO HAS GONE CORPORATE', 'top', color=X.YELLOW)
     t += 2.8
     t = mario.jump(t, h=40, dur=0.5)                    # jumps straight back out of it
     ep.switch(t - 0.42, 'SMB3')
     t = mario.walk(t + 0.2, mx0, speed=110)
     M['corporate_end'] = t
+    cards.fade_cut(ep, t + 0.25, half=0.25)                # scene change: cut through black
+    t += 0.25
 
     # ================= SCENE 4: CHAOS =================
     base = land + 18
@@ -343,8 +338,7 @@ def build(portrait=False):
     ep.emote(luigi, t + 0.3, t + 1.6, '?!')
     t = ep.cam_move(t + 1.9, 0.2, cx=base + 120, z=1.0)
     t = stomp(t, mario, g3, base + 168, 'SMBS', None, combo=3, kill=True, ground=G1)
-    ep.caption(t - 0.6, t + 1.0, 'MY EYES!!!', 'top', color=X.RED)
-    ep.emote(toad, t - 0.4, t + 1.0, '!!!')
+    ep.emote(toad, t - 0.4, t + 1.0, 'MY EYES!!!')
     t += 1.0
     t = mario.jump(t, h=36, dur=0.45)
     ep.switch(t - 0.4, 'SMB2')
@@ -393,7 +387,7 @@ def build(portrait=False):
         t += 0.05
     ep.emote(mario, t + 0.2, t + 1.4, 'PHEW')
     ep.sfx(t + 0.2, '1UP')
-    ep.caption(t + 0.3, t + 2.3, 'HOME SWEET 8-BIT', 'top', color=X.YELLOW)
+    ep.emote(mario, t + 0.3, t + 1.8, 'HOME SWEET 8-BIT!')
     t += 2.4
     M['home'] = t
 
