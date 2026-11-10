@@ -631,6 +631,59 @@ static void ghosts() {
     CHECK(!fb.checkMario(200.0f, 204.0f, 12, 16, true, s, h), "Fish Bone: no contact once it is dead");
 }
 
+// --- B6 classic variants: 3060 Goombrat, 3074 Goombud, 3051 Aggressive Piranha, 3084 Jumping Piranha (rules: docs/object_index.md, B6) ---
+static void variants() {
+    bool s = false, h = false;
+    // Solid ground at y = 208 from tile column 12 on: a walker at x 184 is one step from a ledge (front tile column 11).
+    auto ground = [](int tx, int ty) { return ty >= 13 && tx >= 12; };
+    auto noFloor = [](int, int) { return false; };
+
+    // Goombrat walks at 0.5 a tick and turns at a ledge (grounded, no ground in front of the feet).
+    VariantEnemy gb(3060, 184, 208);
+    gb.tick(ground, 208.0f);  // first tick lands it, no ledge turn yet (not grounded before this tick)
+    CHECK(nearf(gb.x, 183.5f) && nearf(gb.y, 208.0f), "Goombrat: walks left at 0.5 a tick and lands on the ground");
+    gb.tick(ground, 208.0f);  // front column 10 has no ground: turns and steps back right
+    CHECK(nearf(gb.x, 184.0f), "Goombrat: turns at a ledge and walks back right");
+    CHECK(gb.checkMario(gb.x + 10.0f, 208.0f, 12, 16, false, s, h) && h && !s && !gb.gone(), "Goombrat: side touch hurts");
+    CHECK(gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && s && !h && gb.gone(), "Goombrat: a stomp kills it (bounce)");
+    CHECK(!gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && gb.gone(), "Goombrat: no contact once it is dead");
+
+    // Goombud: the same walker rule and stomp.
+    VariantEnemy gd(3074, 100, 208);
+    gd.tick(noFloor, 208.0f);
+    CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.gone(), "Goombud: a stomp kills it");
+
+    // Aggressive Piranha: out for 91 of 180 ticks [C]; rises 0.5 a tick up to the 24 px pipe height [guess].
+    VariantEnemy ap(3051, 300, 208);
+    CHECK(!ap.checkMario(300.0f, 198.0f, 12, 16, false, s, h) && !h, "Aggressive Piranha: hidden in the pipe at the start, no contact");
+    for (int i = 0; i < 60; ++i) ap.tick(noFloor, 400.0f);
+    CHECK(nearf(ap.rise(), 24.0f) && nearf(ap.drawY(), 184.0f), "Aggressive Piranha: fully out after 48 ticks, drawn 24 px above the pipe");
+    CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
+    CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
+    for (int i = 0; i < 120; ++i) ap.tick(noFloor, 400.0f);  // 180 in all: back in the pipe
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe at the end of its 180-tick cycle");
+
+    // Jumping Piranha: waits 120 ticks in the pipe [guess], then leaps with gravity and returns to the pipe.
+    VariantEnemy jp(3084, 300, 208);
+    for (int i = 0; i < 120; ++i) jp.tick(noFloor, 400.0f);
+    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: waits in the pipe for 120 ticks");
+    float peak = 0.0f;
+    for (int i = 0; i < 80; ++i) {
+        jp.tick(noFloor, 400.0f);
+        peak = std::max(peak, jp.rise());
+    }
+    CHECK(peak > 20.0f && peak < 26.0f, "Jumping Piranha: leaps to about the pipe height (peak 20-26 px) [guess]");
+    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: gravity brings it back into the pipe");
+    for (int i = 0; i < 200 && jp.rise() <= 4.0f; ++i) jp.tick(noFloor, 400.0f);  // next leap, until it is clearly out
+    CHECK(jp.rise() > 4.0f && jp.checkMario(300.0f, 208.0f - 2.0f, 12, 16, true, s, h) && h && !s,
+          "Jumping Piranha: a falling stomp hurts instead, never stomped");
+
+    // Heavy Bros and Custom Enemy: no behaviour yet, no contact.
+    VariantEnemy hb(3077, 100, 208);
+    hb.tick(ground, 208.0f);
+    CHECK(!hb.checkMario(100.0f, 200.0f, 12, 16, false, s, h) && !h && !s, "Heavy Boomerang Bro: inert, no contact yet");
+}
+
 int main(int argc, char** argv) {
     generator();
     grinderV1();
@@ -639,6 +692,7 @@ int main(int argc, char** argv) {
     stageGizmos();
     walkers();
     ghosts();
+    variants();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

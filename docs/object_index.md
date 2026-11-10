@@ -2172,3 +2172,12 @@ Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (30
 - [C] 3008 Bowser (the class used for 3082): HP 10000 (`Bowser(%ls)'s HP = %d/10000`), fireball 1700 (0x6a4) confirmed in Bowser.h. Stomp on Bowser prints "Pressed" and does no damage (decomp); Revival gives Dry Bowser stomp damage 1700 [guess, follows the B5 brief].
 - [I] Dry Bowser's bones are the Bowser hammers in Revival (`b1_.hammers`) [guess].
 - Evidence: 3032 [C] for numbers and sounds, behaviour [guess]; 3042 [C] for counter, points, sounds; 3082 [I] for the class, [guess] for the rest.
+
+### B6 variants (3060 3074 3051 3084)
+- 3060 Goombrat: demo 2.1 only [C]. Factory FUN_00461130 case 0xbf4 (`_global.c` ~l.67228). Ctor FUN_00699920(0x158) + Goombrat::vftable, flag +0x4e = 1, +0x54 = -1.0f [C]. Walk/turn/stomp bodies not resolved (vftable address not in the export) [guess]: walks, turns at ledges (the Revival `turnAtLedge`), stomp kills, side touch hurts [guess].
+- 3074 Goombud: demo 2.1 only [C]. Case 0xc02 (~l.67407) calls base FUN_00491d70 (the Galoomba ctor, sets type 0xbe3, then overwritten to 0xc02), Goombud::vftable, flag +0x4e = 1 [C]. Behaviour as Goombrat, stomp kills [guess].
+- 3051 Aggressive Piranha Plant: demo factory case 0xbeb (~l.67168) [C], ctor FUN_0046a580 (0x164 bytes). Revival class: PiranhaPlant base (2019 `PiranhaPlant.c` vfunction45 @004f1f10: stomp shows "Pressed", Kicked when a shell hits it, "YoshiStompImmune" for Yoshi) [C]. Not stompable, touch hurts [I, same as Piranha Plant]. Comes out even when Mario is near the pipe [guess].
+- 3084 Jumping Piranha Plant: demo factory case 0xc0c (~l.67586) [C]; class JumpingPiranhaPlant, ctor FUN_0046a580 (0x174 bytes), vftable JumpingPiranhaPlant::vftable, state word +0x168 = -1, +0x164 = 0 [C]. Leaps out of the pipe with gravity [guess]. Not stompable, touch hurts [I].
+- Editor strings: E_Goombrat, E_Goombud, E_AggressivePiranhaPlant, E_JumpingPiranhaPlant [C].
+- Sprite frames (v5.22 Enemy.sprite, `Frames`): 168 and 169 are 16 x 16 (Rect 102 379 135 395, offset 8 16) [C], used for the goomba walk; 45 and 46 are 16 x 24 (offset 8 23 / 8 24) [C], used for the piranha Idle.
+- Evidence: ids and class names [C]; behaviour [guess] unless marked.

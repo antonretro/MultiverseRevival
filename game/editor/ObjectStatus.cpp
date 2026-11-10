@@ -7,9 +7,8 @@ namespace mvr {
 ObjectStatus objectStatus(int type) {
     switch (type) {
         case 64: case 66: case 80: case 81: case 120: case 136: case 138: case 145: case 152: case 176:
-        case 178: case 183: case 2026: case 2103: case 3031: case 3051: case 3060: case 3068: case 3069: case 3074:
-        case 3075: case 3076: case 3077: case 3078: case 3079: case 3080: case 3084: case 6054: case 6061: case 6062:
-        case 8003: case 8004: case 9001: case 9002:
+        case 178: case 183: case 2026: case 2103: case 3031: case 3068: case 3069: case 3075: case 3076: case 3077:
+        case 3078: case 3079: case 3080: case 6054: case 6061: case 6062: case 8003: case 8004: case 9001: case 9002:
             return ObjectStatus::Partial;
         default: return ObjectStatus::Done;
     }

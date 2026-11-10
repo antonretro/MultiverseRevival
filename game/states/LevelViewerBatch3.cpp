@@ -756,6 +756,22 @@ void LevelViewer::updateBatch3() {
         }
     }
 
+    // Classic variants (B6): Goombrat (3060) and Goombud (3074) are stomped (bounce + Kicked) and hurt on side touch; the
+    // Aggressive (3051) and Jumping (3084) Piranha Plants are never stomped and hurt while out of the pipe. Heavy Bros and
+    // Custom Enemy have no behaviour yet and stay inert.
+    for (VariantEnemy& v : b3_.variants) {
+        v.tick(solidCheck, stageH);
+        bool stomp = false, hurt = false;
+        if (v.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
+
     // Ghosts: Boo (3033), Stretch (3044), Eerie (3085) hurt on touch and cannot be stomped [C for Boo, guess for the rest].
     // Fish Bone (3034) dies to a stomp, else hurts [inferred].
     const float gw = Player::kHalfWidth * 2.0f;
@@ -1030,10 +1046,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         }
     }
     for (const VariantEnemy& v : b3_.variants) {
+        if (v.gone()) continue;
         if (v.type == 3060 || v.type == 3074)
-            enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
+            enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
         else if (v.type == 3051 || v.type == 3084)
-            enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.y, false);
+            enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false);
         else if (v.type == 3077 || v.type == 3078 || v.type == 3079)
             enemyFrame(3023, "Idle", 41 + static_cast<int>((tick_ / 12) & 1), v.x, v.y, false);
         else

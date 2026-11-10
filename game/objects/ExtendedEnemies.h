@@ -524,9 +524,24 @@ private:
 
 // 3060 Goombrat, 3074 Goombud, 3051 Aggressive Piranha, 3084 Jumping Piranha,
 // 3077 Heavy Boomerang Bro, 3078 Heavy Fire Bro, 3079 Heavy Ice Bro, 3068 Custom Enemy.
+// Goombrat and Goombud walk like the Goomba: they turn at walls and ledges [guess], a stomp kills them (bounce + Kicked) and a
+// side touch hurts. Speed 0.5 is the Goomba walk speed [C, Enemy.cpp kWalkSpeed]; the rest is [guess].
+// Aggressive Piranha (3051) uses the Piranha Plant rhythm: 180-tick cycle, out for 91 ticks [C, Enemy.cpp]. Unlike the Piranha
+// Plant it does not hold back when Mario stands near the pipe [guess]. Jumping Piranha (3084) waits in the pipe, then leaps
+// with gravity [guess]. Both piranhas are never stomped, and any touch while they are out (rise > 4) hurts [I].
+// Heavy Bros and Custom Enemy have no behaviour yet: they are placed and drawn only.
 struct VariantEnemy {
+    static constexpr float kWalkSpeed = 0.5f;     // [guess] Goombrat / Goombud
+    static constexpr float kPipeHeight = 24.0f;   // [I] 16 x 24 piranha frames
+    static constexpr float kRiseSpeed = 0.5f;     // [guess] Aggressive Piranha rise / sink per tick
+    static constexpr int kPiranhaCycle = 180;     // [C] Enemy.cpp kPiranhaCycle
+    static constexpr int kPiranhaTurn = 91;       // [C] Enemy.cpp kPiranhaTurn
+    static constexpr int kLeapWait = 120;         // [guess] ticks in the pipe before a leap
+    static constexpr float kLeapSpeed = 2.7f;     // [guess] up speed; peak ~24 px, the pipe height
+    static constexpr float kLeapGravity = 0.15f;  // [guess] same gravity as the walkers [C, walkerFall]
+
     int type = 3060;
-    float x = 0, y = 0;
+    float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth
     bool turnAtLedge = true;
     bool heavyQuake = false;
 
@@ -534,6 +549,79 @@ struct VariantEnemy {
         : type(t), x(px), y(py),
           turnAtLedge(t == 3060 || t == 3074),
           heavyQuake(t == 3077 || t == 3078 || t == 3079) {}
+
+    bool walks() const { return type == 3060 || type == 3074; }
+    bool isPiranha() const { return type == 3051 || type == 3084; }
+    bool gone() const { return gone_; }
+    float rise() const { return rise_; }
+    // Where the sprite is drawn: a piranha is drawn rise_ above its pipe mouth.
+    float drawY() const { return isPiranha() ? y - rise_ : y; }
+
+    // solid(tx, ty): collision test. floorY: the lowest the walkers may fall.
+    template <typename SolidFn>
+    void tick(const SolidFn& solid, float floorY) {
+        if (gone_) return;
+        if (walks()) {
+            const float dir = faceLeft_ ? -1.0f : 1.0f;
+            const int frontX = static_cast<int>(std::floor((x + dir * 8.0f) / 16.0f));
+            if (solid(frontX, static_cast<int>(std::floor((y - 8.0f) / 16.0f))) ||
+                (turnAtLedge && grounded_ && !solid(frontX, static_cast<int>(std::floor((y + 1.0f) / 16.0f))))) {
+                faceLeft_ = !faceLeft_;
+            }
+            x += (faceLeft_ ? -1.0f : 1.0f) * kWalkSpeed;
+            grounded_ = walkerFall(x, y, vy_, solid, floorY);
+        } else if (type == 3051) {
+            const int t = cycle_;  // read then advance, as Enemy.cpp does
+            cycle_ = (cycle_ + 1) % kPiranhaCycle;
+            rise_ = t < kPiranhaTurn ? std::min(rise_ + kRiseSpeed, kPipeHeight) : std::max(rise_ - kRiseSpeed, 0.0f);
+        } else if (type == 3084) {
+            if (!leaping_) {
+                if (++leapWait_ >= kLeapWait) {
+                    leaping_ = true;
+                    leapWait_ = 0;
+                    upSpeed_ = kLeapSpeed;
+                }
+                return;
+            }
+            rise_ += upSpeed_;
+            upSpeed_ -= kLeapGravity;
+            if (rise_ <= 0.0f) {  // back in the pipe
+                rise_ = 0.0f;
+                upSpeed_ = 0.0f;
+                leaping_ = false;
+            }
+        }
+    }
+
+    // Walkers: a stomp kills them, a side touch hurts. Piranhas: never stomped, any touch while out hurts. Other types: no contact.
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        stompBounce = hurtMario = false;
+        if (gone_) return false;
+        if (walks()) {
+            if (!walkerTouch(x, y, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+            if (stompBounce) gone_ = true;
+            return true;
+        }
+        if (isPiranha()) {
+            if (rise_ <= 4.0f) return false;  // hidden in the pipe [guess]
+            if (!walkerTouch(x, y, 8.0f, rise_, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+            stompBounce = false;
+            hurtMario = true;
+            return true;
+        }
+        return false;
+    }
+
+private:
+    float vy_ = 0;
+    bool faceLeft_ = true;
+    bool grounded_ = false;
+    bool gone_ = false;
+    float rise_ = 0;        // piranhas: how far out of the pipe
+    int cycle_ = 0;         // Aggressive Piranha tick within its cycle
+    bool leaping_ = false;  // Jumping Piranha
+    int leapWait_ = 0;
+    float upSpeed_ = 0;
 };
 
 }  // namespace mvr
