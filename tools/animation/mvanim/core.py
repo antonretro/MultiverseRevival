@@ -67,6 +67,9 @@ def best_clip(who, text):
     return None
 
 
+EXACT_LINES = {'MAMA MIA', "HELLO, I'M VERITY!", 'YES!', 'EXACTLY!', '6 7!', 'OOF'}
+
+
 def clip_options(who, text):
     """Every real clip line of this character that fits the bubble, best first (for variety)."""
     import re
@@ -74,8 +77,8 @@ def clip_options(who, text):
     first = best_clip(who, text)
     if first is None:
         return []
-    if u in BUBBLE_VOICE:                              # an exact line ('MAMA MIA') stays that line
-        return [first]
+    if u in EXACT_LINES and A.voices(who, BUBBLE_VOICE[u]):
+        return [first]                                 # the bubble literally says what the clip says
     groups = [['huh', 'mamamia', 'wahoo'], ['laugh', 'wahoo', 'yahoo'], ['scream', 'nooo', 'mamamia'], ['ouch', 'oof', 'nooo'],
               ['hi', 'wahoo', 'yahoo'], ['wahoo', 'yahoo', 'letsgo'], ['mamamia', 'letsgo', 'wahoo', 'yahoo']]
     for g in groups:
@@ -516,6 +519,7 @@ class Episode:
         self.auto_voices = True  # characters say their 'jump' clip when they jump, if one exists
         self.event_log = []      # (t, what, actor): jumps, block hits, effects - must happen on camera
         self.auto_fx = True      # automatic juice: run dust, landing rings, power-up sparkles
+        self._clip_times = {}    # who -> {line: last time heard} (variety)
         self._last_clip = {}     # who -> the last voice line used (variety: never the same twice in a row)
         self.bubble_voices = []  # (t0, t1, clip path, speaker, text): the bubble must show the whole spoken line
         self.sfx_log = []        # (t, sound name)
@@ -771,7 +775,11 @@ class Episode:
             opts = clip_options(who, text)
             last = self._last_clip.get(who)
             uses = lambda c: sum(n for (w, cl), n in self._voice_count.items() if w == who and cl == c)
-            clip = min(opts, key=lambda c: (c == last and len(opts) > 1, uses(c))) if opts else None
+            heard = self._clip_times.setdefault(who, {})
+            # variety: the fitting clip heard longest ago wins; anything said in the last 6 s only if nothing else fits
+            clip = min(opts, key=lambda c: (t0 - heard.get(c, -99) < 10.0, heard.get(c, -99), uses(c))) if opts else None
+            if clip:
+                heard[clip] = t0
             if clip:
                 self._last_clip[who] = clip
             # Rule: no voice from an off-screen character, unless offscreen=True (a surprise shout before

@@ -98,7 +98,7 @@ def build():
     ep.sfx(t + 0.2, 'PipeEnter')
     ep.allow(t + 0.15, t + 0.75, 'scenery', 'pose')
     t += 0.9
-    ep.emote(luigi, t, t + 0.8, '?')
+    ep.emote(luigi, t, t + 0.8, '?', silent=True)       # he just looks around - his line is the MAMA MIA
     luigi.face(t + 0.9, -1); luigi.face(t + 1.3, 1)                        # looks around... it's the START
     t += 1.6
     ep.emote(luigi, t, t + 1.6, 'MAMA MIA')
