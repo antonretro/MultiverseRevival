@@ -25,6 +25,13 @@ description: Sound for Multiverse Mayhem — sort sound packs Anthony downloaded
 - Hotel Mario voices/music were extracted by the HotelMario-Decomp project (`extracted_audio`, git-ignored) — copy chosen
   clips into the library when needed.
 
+## Enemy voices
+`art/source/sounds/packs/` (Anthony's downloads, extracted per pack). Goomba = Super Mario Party clips (unnamed,
+sorted by sound shape - best guesses, swap any that sound wrong) + one Mario & Sonic clip; Koopa = Mario Power
+Tennis Koopa Troopa (named by moment: Damage -> ouch, PointGet -> wahoo, PointLose -> nooo, Provoke -> laugh...).
+Each enemy type speaks with its own set (`emote` picks Goomba / Koopa / Bobomb / Bowser by species). King Bob-omb
+(Mario Golf) is in the library unsorted; Bob-omb sfx (Wonder): BobombExplode, BobombFuse, BobombLight, BobombLand.
+
 ## Roblox sounds
 `art/source/sounds/roblox/` (Anthony's downloads). Noob voice: oof (the real Roblox death), hi, huh, scream, nooo.
 Roblox style sounds in `art/themes/Roblox/Sound/` (JumpBig/JumpSmall = classic jump, CheckPoint = spawn, Die = OOF,

@@ -13,34 +13,63 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | Who | Line | File | Length | From download | Bubble texts | Used in |
 |---|---|---|---|---|---|---|
 | Bowser | laugh | laugh.mp3 | 2.8s | sm64_bowser_laugh-online-audio-converter.mp3 | HA HA, EZ | - |
-| Goomba | - | (none yet: blips) | | | | |
-| Luigi | huh | huh.mp3 | 4.2s | eh-luigi.mp3 | ?, ?!, !?, ??, ... | Ep 1, Ep 4, Short 6 |
-| Luigi | laugh | laugh.mp3 | 2.9s | luigi-bingo-ho-ho-ho-ho.mp3 | HA HA, EZ | Ep 1, Ep 2, Ep 4, Short 1 |
+| Goomba | hi | hi.wav | 0.4s | ? | HI :), HELLO??, HELLO, I'M VERITY! | - |
+| Goomba | hi | hi2.wav | 0.3s | ? | HI :), HELLO??, HELLO, I'M VERITY! | - |
+| Goomba | huh | huh.wav | 0.5s | ? | ?, ?!, !?, ??, ... | Ep 2 |
+| Goomba | laugh | laugh.wav | 1.3s | ? | HA HA, EZ | Ep 1 |
+| Goomba | laugh | laugh2.wav | 1.3s | ? | HA HA, EZ | - |
+| Goomba | laugh | laugh3.wav | 1.8s | ? | HA HA, EZ | - |
+| Goomba | nooo | nooo.wav | 1.2s | ? | !!!, UH OH, MARIO?! | Ep 2, Short 4 |
+| Goomba | ouch | ouch.wav | 0.2s | ? | OW | - |
+| Goomba | ouch | ouch2.wav | 0.2s | ? | OW | - |
+| Goomba | ouch | ouch3.wav | 0.2s | ? | OW | - |
+| Goomba | scream | scream.wav | 0.9s | ? | AAAAA! | - |
+| Goomba | wahoo | wahoo.wav | 0.5s | ? | !, !!, COOL! | Ep 1, Ep 2, Ep 5, Short 4 |
+| Goomba | wahoo | wahoo2.wav | 0.6s | ? | !, !!, COOL! | Ep 1, Ep 2 |
+| Goomba | wahoo | wahoo3.wav | 0.5s | ? | !, !!, COOL! | Ep 1, Ep 2 |
+| Goomba | yahoo | yahoo.wav | 0.4s | ? | PHEW | - |
+| Goomba | yahoo | yahoo2.wav | 0.5s | ? | PHEW | - |
+| Koopa | hi | hi.wav | 0.4s | ? | HI :), HELLO??, HELLO, I'M VERITY! | - |
+| Koopa | huh | huh.wav | 0.2s | ? | ?, ?!, !?, ??, ... | - |
+| Koopa | laugh | laugh.wav | 0.4s | ? | HA HA, EZ | - |
+| Koopa | nooo | nooo.wav | 0.8s | ? | !!!, UH OH, MARIO?! | - |
+| Koopa | nooo | nooo2.wav | 1.0s | ? | !!!, UH OH, MARIO?! | - |
+| Koopa | ouch | ouch.wav | 0.4s | ? | OW | - |
+| Koopa | ouch | ouch2.wav | 0.4s | ? | OW | - |
+| Koopa | ouch | ouch3.wav | 0.4s | ? | OW | - |
+| Koopa | scream | scream.wav | 0.9s | ? | AAAAA! | - |
+| Koopa | wahoo | wahoo.wav | 0.3s | ? | !, !!, COOL! | - |
+| Koopa | wahoo | wahoo2.wav | 0.3s | ? | !, !!, COOL! | - |
+| Koopa | yahoo | yahoo.wav | 0.4s | ? | PHEW | - |
+| Koopa | yahoo | yahoo2.wav | 0.5s | ? | PHEW | - |
+| Luigi | laugh | laugh.mp3 | 2.9s | luigi-bingo-ho-ho-ho-ho.mp3 | HA HA, EZ | Ep 1, Ep 2, Ep 4, Short 1, Short 6 |
 | Luigi | letsgo | letsgo.mp3 | 1.1s | luigi-here-we-go.mp3 | - | Short 1 |
-| Luigi | mamamia | mamamia.mp3 | 1.9s | luigi-mamma-miaaa.mp3 | MAMA MIA | Short 6 |
+| Luigi | mamamia | mamamia.mp3 | 1.9s | luigi-mamma-miaaa.mp3 | MAMA MIA | Ep 1, Ep 2, Ep 3, Ep 4, Ep 5, Short 4, Short 6 |
 | Luigi | nooo | nooo.mp3 | 1.0s | luigi-oh-no.mp3 | !!!, UH OH, MARIO?! | Ep 2, Ep 3, Ep 4, Ep 5, Short 1 |
 | Luigi | ouch | ouch.mp3 | 1.6s | luigi-ow-wowowowowowow.mp3 | OW | Ep 4, Ep 5 |
 | Luigi | scream | scream.mp3 | 1.2s | luigi-screaming-mario.mp3 | AAAAA! | - |
 | Luigi | scream | scream2.mp3 | 1.9s | luigi-anguish-sound.mp3 | AAAAA! | - |
-| Luigi | wahoo | wahoo.mp3 | 0.4s | luigi-oh-yeah_zeGlIIu.mp3 | !, !!, COOL! | Ep 1, Ep 2, Ep 3, Short 3 |
+| Luigi | wahoo | wahoo.mp3 | 0.4s | luigi-oh-yeah_zeGlIIu.mp3 | !, !!, COOL! | Ep 1, Ep 2, Ep 3, Ep 4, Short 3, Short 6 |
 | Luigi | yahoo | yahoo.mp3 | 2.2s | luigi-yahoo.mp3 | PHEW | - |
 | Luigi | yahoo | yahoo2.mp3 | 1.8s | luigi-yahoo-mario-party.mp3 | PHEW | - |
 | Mario | hi | hi.mp3 | 1.3s | hello-mario-audiotrimmer.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
 | Mario | letsgo | letsgo.mp3 | 0.9s | sm64_mario_lets_go.mp3 | - | - |
-| Mario | mamamia | mamamia.mp3 | 1.5s | mamma-mia_caQRETK.mp3 | MAMA MIA | Ep 2, Short 1 |
+| Mario | mamamia | mamamia.mp3 | 1.5s | mamma-mia_caQRETK.mp3 | MAMA MIA | Ep 1, Ep 2, Ep 3, Ep 4, Ep 5, Short 1, Short 3, Short 5, Short 8 |
 | Mario | nooo | nooo.mp3 | 3.0s | mario-falling-waaa.mp3 | !!!, UH OH, MARIO?! | Ep 3, Ep 5, Short 7 |
 | Mario | ouch | ouch.mp3 | 0.8s | sm64-mario-pain.mp3 | OW | Ep 2, Short 1 |
 | Mario | ouch | ouch2.mp3 | 0.8s | sm64_mario_oof.mp3 | OW | Short 1 |
-| Mario | scream | scream.mp3 | 2.0s | super-mario-64-falling_OsiUrqJ.mp3 | AAAAA! | - |
-| Mario | wahoo | wahoo.mp3 | 1.0s | sm64_mario_whoa.mp3 | !, !!, COOL! | Ep 1, Ep 3, Ep 4, Ep 5, Short 1, Short 3, Short 6, Short 7, Short 8 |
-| Mario | wahoo | wahoo2.mp3 | 1.4s | mario-64-here-we-go-voice.mp3 | !, !!, COOL! | Ep 1, Ep 3, Short 6, Short 7, Short 8 |
+| Mario | scream | scream.mp3 | 2.0s | super-mario-64-falling_OsiUrqJ.mp3 | AAAAA! | Ep 5, Short 4 |
+| Mario | wahoo | wahoo.mp3 | 1.0s | sm64_mario_whoa.mp3 | !, !!, COOL! | Ep 1, Ep 2, Ep 3, Ep 4, Ep 5, Short 1, Short 3, Short 5, Short 6, Short 7, Short 8 |
+| Mario | wahoo | wahoo2.mp3 | 1.4s | mario-64-here-we-go-voice.mp3 | !, !!, COOL! | Ep 1, Ep 3, Ep 4, Ep 5, Short 1, Short 6, Short 7, Short 8 |
 | Mario | yahoo | yahoo.mp3 | 0.9s | sm64_mario_yahoo-online-audio-converter.mp3 | PHEW | Ep 1, Ep 4, Short 7 |
-| Noob | - | (none yet: blips) | | | | |
+| Noob | hi | hi.mp3 | 0.5s | ? | HI :), HELLO??, HELLO, I'M VERITY! | Ep 3 |
+| Noob | huh | huh.mp3 | 0.4s | ? | ?, ?!, !?, ??, ... | - |
+| Noob | nooo | nooo.mp3 | 0.9s | ? | !!!, UH OH, MARIO?! | Ep 3 |
+| Noob | oof | oof.mp3 | 1.0s | ? | OOF | Ep 3 |
+| Noob | scream | scream.mp3 | 1.9s | ? | AAAAA! | - |
 | Toad | hi | hi.mp3 | 1.1s | hello-toad.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
-| Toad | hi | hi2.mp3 | 8.4s | my-name-is-toad.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
-| Toad | scream | scream.mp3 | 7.8s | toad-scream.mp3 | AAAAA! | Ep 1, Ep 2 |
-| Toad | scream | scream2.mp3 | 2.1s | toad-screaming.mp3 | AAAAA! | - |
-| Toad | wahoo | wahoo.mp3 | 1.4s | toad-oh-yeah.mp3 | !, !!, COOL! | Ep 1, Ep 2 |
+| Toad | scream | scream2.mp3 | 2.1s | toad-screaming.mp3 | AAAAA! | Ep 1, Ep 2 |
+| Toad | wahoo | wahoo.mp3 | 1.4s | toad-oh-yeah.mp3 | !, !!, COOL! | Ep 1, Ep 2, Ep 3, Ep 5 |
 | Toad | yahoo | yahoo.mp3 | 1.9s | toad-yahoooo.mp3 | PHEW | - |
 | Verity | biome | biome.mp3 | 1.4s | ? | - | - |
 | Verity | creeper | creeper.mp3 | 1.7s | ? | - | - |
@@ -52,7 +81,6 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | Verity | melody | melody.mp3 | 8.7s | ? | - | Ep 5 |
 | Verity | sixseven | sixseven.mp3 | 1.4s | ? | 6 7! | Ep 5 |
 | Verity | yes | yes.mp3 | 0.9s | ? | YES! | Ep 5 |
-| Wario | hi | hi.mp3 | 6.5s | it-is-i-wario-land-on-the-pc.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
 | Wario | huh | huh.mp3 | 1.8s | wario_oh_my_god_-_mario_party.mp3 | ?, ?!, !?, ??, ... | Ep 1, Ep 2, Ep 4, Short 2, Short 8 |
 | Wario | laugh | laugh.mp3 | 2.2s | wario-eh-eh-eh-eh.mp3 | HA HA, EZ | Ep 4 |
 | Wario | nooo | nooo.mp3 | 1.8s | bit-crunched-wario-this-stupid-video-game.mp3 | !!!, UH OH, MARIO?! | - |
@@ -69,14 +97,14 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | bruh-meme-sound-effect_fkWbEqi.mp3 | 0.8s | bruh meme |
 | cartoon-metallic-stomp.mp3 | 0.8s | unused |
 | cheered_toad_up.mp3 | 4.2s | unused |
-| eh-luigi.mp3 | 4.2s | voice Luigi/huh.mp3 |
+| eh-luigi.mp3 | 4.2s | Hotel Mario: 'Nice of the princess to invite us over for a picnic, eh Luigi?' (4.2 s) - NOT a 'huh' |
 | enter-painting.mp3 | 2.6s | unused |
 | footstep-mario-64.mp3 | 2.4s | unused |
 | hello-little-stylus-hello-mario.mp3 | 8.5s | unused |
 | hello-mario-audiotrimmer.mp3 | 1.3s | voice Mario/hi.mp3 |
 | hello-toad.mp3 | 1.1s | voice Toad/hi.mp3 |
 | hey-stinky_arPrGiw.mp3 | 1.2s | unused |
-| it-is-i-wario-land-on-the-pc.mp3 | 6.5s | voice Wario/hi.mp3 |
+| it-is-i-wario-land-on-the-pc.mp3 | 6.5s | unused |
 | its-me-mario.mp3 | 4.1s | unused |
 | its-time-to-rock-and-roll.mp3 | 3.0s | unused |
 | losing-a-mini-game_1.mp3 | 2.1s | unused |
@@ -110,7 +138,7 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | miss_2G4oN9I.mp3 | 0.8s | ? (miss / fail sound) |
 | mk64_toad04.mp3 | 1.6s | unused |
 | mk64_toad07.mp3 | 1.4s | unused |
-| my-name-is-toad.mp3 | 8.4s | voice Toad/hi2.mp3 |
+| my-name-is-toad.mp3 | 8.4s | unused |
 | oaaahhhhhhoohh.mp3 | 1.3s | long cry / wail |
 | schwop.mp3 | 2.3s | swoosh |
 | sm64-mario-pain.mp3 | 0.8s | voice Mario/ouch.mp3 |
@@ -130,7 +158,7 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | tmpcoj3v_01.mp3 | 16.0s | ? |
 | tmpinha06b0.mp3 | 5.9s | ? |
 | toad-oh-yeah.mp3 | 1.4s | voice Toad/wahoo.mp3 |
-| toad-scream.mp3 | 7.8s | voice Toad/scream.mp3 |
+| toad-scream.mp3 | 7.8s | unused |
 | toad-screaming.mp3 | 2.1s | voice Toad/scream2.mp3 |
 | toad-yahoooo.mp3 | 1.9s | voice Toad/yahoo.mp3 |
 | toadette.mp3 | 3.6s | unused |
@@ -155,8 +183,8 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | MarioInKA / Pressed.wav | Ep 1 |
 | NSMBU / JumpBig.wav | Ep 1, Short 2 |
 | NSMBU / MagicBlast.wav | Ep 1, Short 2 |
-| Resources / 1UP.wav | Ep 1, Short 5 |
-| Resources / CheckPoint.wav | Ep 4, Short 5 |
+| Resources / 1UP.wav | Ep 1 |
+| Resources / CheckPoint.wav | Ep 4 |
 | Resources / CircleOut.wav | Ep 3 |
 | Resources / ClapLong.wav | Ep 1, Ep 3, Ep 4, Short 6 |
 | Resources / Combo1.wav | Ep 1, Ep 2, Short 1 |
@@ -166,8 +194,7 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | Resources / Combo5.wav | Short 1 |
 | Resources / Combo6.wav | Ep 1, Short 1 |
 | Resources / CutScene.wav | Ep 1, Ep 3 |
-| Resources / Death.ogg | Short 5 |
-| Resources / Freeze.wav | Ep 2, Ep 3 |
+| Resources / Freeze.wav | Ep 2, Ep 3, Ep 5 |
 | Resources / HitBlock.wav | Ep 1 |
 | Resources / HitGround.wav | Ep 2, Short 1 |
 | Resources / ItemPop.wav | Ep 1 |
@@ -187,6 +214,11 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | Resources / YoshiSpit.wav | Ep 2 |
 | Resources / YoshiSwallow.wav | Ep 2 |
 | Resources / YoshiTongue.wav | Ep 2 |
+| Roblox / CheckPoint.mp3 | Ep 3, Short 5 |
+| Roblox / Die.mp3 | Short 5 |
+| Roblox / JumpBig.mp3 | Ep 3, Short 5 |
+| Roblox / JumpSmall.mp3 | Ep 3 |
+| Roblox / Win.mp3 | Short 5 |
 | SMA4 / JumpBig.wav | Ep 1 |
 | SMA4 / Kicked.wav | Ep 1 |
 | SMA4 / MagicBlast.wav | Ep 1 |
@@ -204,9 +236,9 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | SMB3 / ItemStackStore.wav | Ep 2 |
 | SMB3 / JumpBig.wav | Ep 1, Ep 2, Ep 4, Short 1, Short 2, Short 6, Short 7 |
 | SMB3 / JumpSmall.wav | Ep 1, Ep 2, Ep 5, Short 4, Short 6, Short 8 |
-| SMB3 / MenuTak.wav | Ep 4 |
+| SMB3 / MenuTak.wav | Ep 4, Ep 5 |
 | SMB3 / NotCorrect.wav | Ep 2, Short 8 |
-| SMB3 / Pause.wav | Ep 1, Ep 4 |
+| SMB3 / Pause.wav | Ep 4 |
 | SMB3 / PowerDown.wav | Ep 1, Ep 2, Short 1, Short 4 |
 | SMB3 / PowerUp.wav | Ep 1, Ep 2, Ep 4, Short 1, Short 6 |
 | SMB3 / Pressed.wav | Ep 1, Ep 5, Short 1 |
@@ -228,7 +260,7 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | SMW / 1UP.wav | Ep 1, Ep 3, Ep 4 |
 | SMW / BowserFall.wav | Ep 3 |
 | SMW / BowserFire.wav | Ep 3 |
-| SMW / CheckPoint.wav | Ep 3, Ep 4 |
+| SMW / CheckPoint.wav | Ep 4 |
 | SMW / Coin.wav | Ep 3 |
 | SMW / Combo1.wav | Ep 1 |
 | SMW / Combo3.wav | Ep 3 |
@@ -238,7 +270,7 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | SMW / HitGround.wav | Ep 3 |
 | SMW / ItemPop.wav | Ep 3, Short 3 |
 | SMW / JumpBig.wav | Ep 1, Ep 2, Ep 3, Ep 4, Short 2 |
-| SMW / JumpSmall.wav | Ep 3, Short 3, Short 8 |
+| SMW / JumpSmall.wav | Short 3, Short 8 |
 | SMW / Kicked.wav | Ep 3 |
 | SMW / MagicBlast.wav | Ep 1, Ep 2, Ep 3, Ep 4, Short 2, Short 8 |
 | SMW / PipeEnter.wav | Ep 3, Short 8 |

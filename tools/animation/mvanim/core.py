@@ -736,8 +736,10 @@ class Episode:
         zooms and scales with the scene. hires=True = the old smooth overlay."""
         if actor.kind in ('char', 'enemy') and not silent:   # bubbles speak (silent: the voice is played separately)
             who = actor.who if actor.kind == 'char' else 'Goomba'
-            if actor.kind == 'enemy' and actor.species and actor.species.startswith('bowser'):
-                who = 'Bowser'
+            if actor.kind == 'enemy':                  # each enemy type has its own voice set
+                sp = (actor.species or '').lower()
+                who = ('Bowser' if sp.startswith('bowser') else 'Koopa' if 'koopa' in sp else
+                       'Bobomb' if 'bobomb' in sp else 'Goomba')
             if who == 'Mario' and actor.theme(t0) in ('WarioLand', 'WL2'):
                 who = 'Wario'                          # Mario turned into Wario talks like Wario
             clip = best_clip(who, text)
