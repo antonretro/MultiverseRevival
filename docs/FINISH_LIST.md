@@ -28,7 +28,7 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 
 - [x] R1 Camera Boundary rules in play + editor (if B2 left anything)
 - [x] R2 Auto-scroll (finish) and lighting modes (dark cave, lighthouse)
-- [ ] R3 Luigi / Toad / Peach as playable characters (+ per-style character limits)
+- [x] R3 Luigi / Toad / Peach as playable characters (+ per-style character limits) [selector, sheets, HUD, power-up limits done; per-character physics not decoded]
 - [ ] R4 HP mode polish + mini game (HP mode itself is built)
 - [ ] R5 Pixel art editor (Manage dialog: draw, not just view / remove)
 - [ ] R6 Avatar painter + profiles (2019)

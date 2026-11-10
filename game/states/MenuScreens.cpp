@@ -6,6 +6,7 @@
 #include <SDL_image.h>
 #include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
+#include "game/player/Character.h"
 #include "game/ui/Hud.h"
 
 namespace mvr {
@@ -796,6 +797,7 @@ OptionsScreen::OptionsScreen() {
     menu_.add("Reduce motion");
     menu_.add("Pixel-perfect");
     menu_.add("Camera");
+    menu_.add("Character");
     menu_.add("Controls");
     menu_.add("Back");
     menu_.layout(kW / 2 - 96, 40, 192, 12, 1);
@@ -827,7 +829,7 @@ void OptionsScreen::pointer(int x, int y, bool click) {
 }
 
 void OptionsScreen::wheel(int dy) {
-    if (menu_.focus() <= kCamera && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
+    if (menu_.focus() <= kCharacter && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
 }
 
 std::string OptionsScreen::valueText(int item) const {
@@ -843,6 +845,7 @@ std::string OptionsScreen::valueText(int item) const {
     case kReduceMotion: return config.reduceMotion ? "On" : "Off";
     case kPixelPerfect: return config.pixelPerfect ? "On" : "Off";
     case kCamera: return config.cameraMode == 0 ? "Original" : "Revival";
+    case kCharacter: return config.character;
     default: return {};
     }
 }
@@ -858,9 +861,10 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
     const int item = menu_.focus();
-    const bool valueRow = item <= kCamera;
+    const bool valueRow = item <= kCharacter;
     if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures ||
-                                                            item == kReduceMotion || item == kPixelPerfect || item == kCamera)))) {
+                                                            item == kReduceMotion || item == kPixelPerfect || item == kCamera ||
+                                                            item == kCharacter)))) {
         const int dir = in.left ? -1 : 1;
         GameConfig before = config;
         switch (item) {
@@ -880,6 +884,13 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kCamera: config.cameraMode = config.cameraMode == 0 ? 1 : 0; break;
+        case kCharacter: {  // Mario < Luigi < Toad < Peach (clamped, like the other rows)
+            int at = 0;
+            for (int i = 0; i < 4; ++i)
+                if (config.character == character::kNames[static_cast<size_t>(i)]) at = i;
+            config.character = character::kNames[static_cast<size_t>(std::clamp(at + dir, 0, 3))];
+            break;
+        }
         default: break;
         }
         if (config.toJson() == before.toJson()) return Action::None;
@@ -899,9 +910,9 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     drawWindow(r, skin, win, "OPTIONS");
     // Buttons first (boxes, plain labels for Controls / Back), then label + value on value rows.
     UiMenu shown = menu_;
-    for (int i = kBGM; i <= kCamera; ++i) shown.items[i].label.clear();
+    for (int i = kBGM; i <= kCharacter; ++i) shown.items[i].label.clear();
     shown.draw(r, skin);
-    for (int i = kBGM; i <= kCamera; ++i) {
+    for (int i = kBGM; i <= kCharacter; ++i) {
         const UiRect& rc = menu_.items[i].rect;
         const bool focused = menu_.focus() == i;
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
@@ -923,6 +934,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                                                                : "Smooth, fills the window")
                        : menu_.focus() == kCamera ? (config.cameraMode == 0 ? "Demo 2.1's camera"
                                                                             : "Looks ahead, calm when jumping")
+                       : menu_.focus() == kCharacter ? "Sprites and HUD head; a style can limit who plays"
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
 }

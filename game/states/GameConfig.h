@@ -32,6 +32,9 @@ struct GameConfig {
     bool hdTextures = true;
     bool wallJump = true;  // "WallJump" (ours, not in any original build): wall slide + wall jump in NSMB-family / Odyssey styles
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
+    // "Character" (ours): Mario, Luigi, Toad or Peach (game/player/Character.h). A style can still limit it
+    // (ThemeSettings "SupportedCharacters"); the level then plays as Mario.
+    std::string character = "Mario";
     // "PixelPerfect" (ours): the world at a whole-number scale of its 416x240-style view. Off (default, ours) = free
     // rendering at the window's real resolution with a smooth sub-pixel camera (engine/platform/Screen.h).
     bool pixelPerfect = false;

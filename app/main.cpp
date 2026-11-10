@@ -316,6 +316,7 @@ int main(int argc, char** argv) {
         mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel-perfect (off = free rendering)
         viewer.setWallJumpOption(config.wallJump);
         viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
+        viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());
         if (!w) return;
 #ifdef __ANDROID__

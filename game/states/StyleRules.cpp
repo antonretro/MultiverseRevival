@@ -18,6 +18,12 @@ StyleRules StyleRules::from(const nlohmann::json& j) {
         for (std::string name; std::getline(list, name, ',');)
             if (!(name = trim(name)).empty()) r.powerUps.insert(name);
     }
+    if (auto it = j.find("SupportedCharacters"); it != j.end() && it->is_string()) {
+        r.allCharacters = false;
+        std::stringstream list(it->get<std::string>());
+        for (std::string name; std::getline(list, name, ',');)
+            if (!(name = trim(name)).empty()) r.characters.insert(name);
+    }
     if (auto it = j.find("UnsupportedTypes"); it != j.end() && it->is_string()) {
         std::stringstream list(it->get<std::string>());
         for (std::string id; std::getline(list, id, ',');)
@@ -49,10 +55,14 @@ bool StyleRules::supportsPowerUp(const std::string& name, const std::string& cha
     return powerUps.count(character == "Mario" ? name : character + ":" + name) > 0;
 }
 
-bool StyleRules::allows(int type) const {
+bool StyleRules::characterAllowed(const std::string& character) const {
+    return allCharacters || characters.count(character) > 0;
+}
+
+bool StyleRules::allows(int type, const std::string& character) const {
     if (unsupportedTypes.count(type)) return false;
     const char* p = powerUpOf(type);
-    return !p || supportsPowerUp(p);
+    return !p || supportsPowerUp(p, character);
 }
 
 }  // namespace mvr

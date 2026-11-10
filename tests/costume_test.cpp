@@ -193,6 +193,20 @@ int main(int argc, char** argv) {
         tex.setSearchPaths({spriteDir});
         UiSkin skin = UiSkin::load(tex, spriteDir);
         LevelViewer viewer(r, dirs);
+        {
+            // R3 (ours): Options > Character picks the sheets (Luigi, Toad, Peach have their own in the demo data).
+            viewer.setCharacter("Luigi");
+            CHECK(viewer.character() == "Luigi" && viewer.smallPlayerSheet().image == "LuigiSmall",
+                  "Luigi plays with LuigiSmall");
+            viewer.setCharacter("Peach");
+            CHECK(viewer.character() == "Peach" && viewer.smallPlayerSheet().image == "PeachSmall",
+                  "Peach plays with PeachSmall (demo data has it)");
+            viewer.setCharacter("Toad");
+            CHECK(viewer.character() == "Toad" && viewer.smallPlayerSheet().image == "ToadSmall",
+                  "Toad plays with ToadSmall (v5.22 data has it)");
+            viewer.setCharacter("Mario");
+            CHECK(viewer.character() == "Mario" && viewer.smallPlayerSheet().image == "MarioSmall", "Mario is back");
+        }
         const fs::path saveDir = fs::temp_directory_path() / "mvr_costume_test";
         Editor ed(r, viewer, skin, saveDir.string());
         ed.setClassicLayout(true);  // the canvas starts at x = 0 (the modern layout puts the dock on the left)

@@ -136,6 +136,25 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::cancel)) == ConfirmDialog::Action::No, "Back answers No");
     }
     {
+        // Options > Character (R3, ours): cycles Mario < Luigi < Toad < Peach, saved in GameConfig "Character".
+        OptionsScreen o;
+        o.open();
+        for (int i = 0; i < OptionsScreen::kCharacter; ++i) o.update(press(&UiInput::down));
+        CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
+              "Right: Character = Luigi");
+        o.update(press(&UiInput::right));
+        o.update(press(&UiInput::right));
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.character == "Peach",
+              "Peach is the last character");
+        o.update(press(&UiInput::left));
+        CHECK(o.config.character == "Toad", "Left: back to Toad");
+        GameConfig saved;
+        CHECK(saved.fromJson(o.config.toJson()) && saved.character == "Toad", "Character is saved and loaded");
+        GameConfig bad;
+        CHECK(bad.fromJson(R"({"Character": "Wario"})") && bad.character == "Mario", "Unknown character keeps Mario");
+    }
+    {
         OptionsScreen o;
         o.open();
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "BGM at 100 cannot go higher");
@@ -221,6 +240,7 @@ int main(int, char**) {
             CHECK(bad.cameraMode == 1 && !bad.pixelPerfect, "Bad camera / pixel-perfect values clamp or keep defaults");
         }
         o.update(press(&UiInput::down));
+        o.update(press(&UiInput::down));  // past Character
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back leaves");

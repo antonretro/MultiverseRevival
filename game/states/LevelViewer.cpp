@@ -12,6 +12,7 @@
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/ObjectSprites.h"
+#include "game/player/Character.h"
 #include "game/player/PlayerAnim.h"
 #include "game/states/StageCamera.h"
 
@@ -413,9 +414,9 @@ void LevelViewer::hitBlock(int tx, int ty) {
             kind = Item::Kind::Clock;
         } else if (powerup::isProgressive(itemType)) {
             kind = !player_.big() ? Item::Kind::Mushroom
-                   : styleRules_.allows(itemType) ? Item::Kind::Suit : Item::Kind::FireFlower;
+                   : styleRules_.allows(itemType, character_) ? Item::Kind::Suit : Item::Kind::FireFlower;
         } else if (powerup::formForItem(itemType) != powerup::Form::None) {
-            kind = styleRules_.allows(itemType) ? Item::Kind::Suit : Item::Kind::FireFlower;
+            kind = styleRules_.allows(itemType, character_) ? Item::Kind::Suit : Item::Kind::FireFlower;
         } else
         switch (itemType) {
             case 2001: case 2023: case 2024: case 2036: kind = Item::Kind::Coin; break;
@@ -429,7 +430,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
             // v7.8 items.
             case 2040: kind = Item::Kind::Heart; break;
             case 2041: kind = Item::Kind::HeartContainer; break;
-            case 2042: kind = styleRules_.supportsPowerUp("Boomerang") ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower; break;
+            case 2042: kind = styleRules_.supportsPowerUp("Boomerang", character_) ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower; break;
             case 2037: case 2038: case 2039: kind = Item::Kind::BigCoin; break;  // 10 / 30 / 50 Coin (BigCoin)
             case 2047: kind = Item::Kind::PoisonMushroom; break;
             case 2048: case 2049: kind = Item::Kind::RottenMushroom; break;
@@ -1335,13 +1336,23 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
 // Mario sheets from the style folder. Old text-format sheets have no animation names; every style uses the same
 // frame layout (MarioSpriteVersion 3), so they borrow the named animations of the shared sheet.
 void LevelViewer::loadPlayerSprites() {
-    auto load = [&](const char* name) {
+    // The character in play: the chosen one when the style allows it, else Mario (StyleRules "SupportedCharacters").
+    character_ = styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+    auto hasSheet = [&](const std::string& name) {
+        for (const auto& root : dataDirs_)
+            if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
+        return false;
+    };
+    // "LuigiSmall" for Luigi; a character without its own sheet in the data (Peach has none) wears Mario's sheet.
+    auto load = [&](const char* marioSheet) {
+        std::string name = marioSheet;
+        if (character_ != "Mario" && hasSheet(character::sheetFor(character_, marioSheet))) name = character::sheetFor(character_, marioSheet);
         SpriteSheet s;
         if (const SpriteSheet* found = objectSheet(name)) s = *found;
         if (s.animations.empty())
             for (const auto& root : dataDirs_) {
                 const fs::path dir = fs::path(root) / "Resources" / "Sprite";
-                if (!vfs::exists(dir / (std::string(name) + ".sprite"))) continue;
+                if (!vfs::exists(dir / (name + ".sprite"))) continue;
                 try { s.animations = loadSprite(dir.string(), name).animations; } catch (...) {}
                 if (!s.animations.empty()) break;
             }
@@ -1359,6 +1370,11 @@ void LevelViewer::loadPlayerSprites() {
 // View) keeps the same 16-pixel row hidden; a level shorter than the view sits on the screen bottom (camera Y < 0, ours).
 static double cameraMaxY(int levelH) { return levelH - (screenLayout().worldH + 16); }
 static double cameraMinY(int levelH) { return std::min(0.0, cameraMaxY(levelH)); }
+
+void LevelViewer::setCharacter(const std::string& name) {
+    chosenCharacter_ = character::normalize(name);
+    if (!dataDirs_.empty()) loadPlayerSprites();
+}
 
 void LevelViewer::findSpawn() {
     // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates),
@@ -2357,6 +2373,7 @@ void LevelViewer::renderHud() {
     if (playing_ && hudLoaded_) {
         const ScreenLayout& s = screenLayout();
         HudValues hv;
+        hv.character = static_cast<HudValues::Character>(character::hudIndex(character_));  // Hud heads: Mario/Luigi/Toad/Peach
         hv.lives = lives_;
         hv.coins = coins_;
         hv.score = score_;

@@ -27,7 +27,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Sound and music
 - [x] Gamepad
 - [ ] Touch controls (Android)
-- [ ] Luigi, Toad, Peach (+ costumes, per-style character limits)
+- [~] Luigi, Toad, Peach (+ costumes, per-style character limits): Options > Character picks Mario / Luigi / Toad / Peach; Luigi and Toad play with their own sheets; Peach uses her own sheets where the data has them (Demo 2.1; v5.22 falls back to Mario's); styles can limit characters and per-character power-ups (SupportedCharacters / "Luigi:Ice"); no physics differences (the original's keys exist, their values were not extracted)
 - [x] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play
 - [x] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
 - [~] Auto-scroll (modes 1-13 move the view; Mario carried at the left edge and crushed when blocked is ours [guess]; modes 14/15 have no speed in the original); [x] liquids (water 1023, poison 1024, lava 1025, river 1014); wind, rain; lighting: dark cave (Environment 1, 6) darkness with lit discs round Mario and Light Blocks [guess strengths], lighthouse beam not built (no decomp beam)

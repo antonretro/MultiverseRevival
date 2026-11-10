@@ -144,6 +144,12 @@ public:
     void setHdTextures(bool on) { hdTextures_ = on; }
     // Options > Camera: StageCamera::Original (Demo 2.1) or StageCamera::Revival (ours, the default).
     void setCameraMode(int mode) { cameraMode_ = mode; }
+    // Options > Character (GameConfig "Character", ours): Mario, Luigi, Toad or Peach. The level plays as the chosen one
+    // when the style allows it (StyleRules::characterAllowed), else as Mario. Takes effect at once (sheets reload).
+    void setCharacter(const std::string& name);
+    // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
+    const std::string& character() const { return character_; }
+    const SpriteSheet& smallPlayerSheet() const { return mario_; }
     void setWallJumpOption(bool on) { wallJumpOption_ = on; player_.setWallJump(on && styleWallJump_); }  // GameConfig "WallJump" (ours)
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
@@ -296,6 +302,8 @@ private:
     std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
     std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
     StyleRules styleRules_;
+    std::string chosenCharacter_ = "Mario";  // GameConfig choice
+    std::string character_ = "Mario";        // in play: the choice, or Mario when the style does not allow it
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
     void loadPlayerSprites();
     std::unique_ptr<TextureCache> textures_;

@@ -8,6 +8,7 @@
 #include "game/player/Player.h"
 #include "game/player/PowerUp.h"
 #include "game/states/StyleRules.h"
+#include "game/player/Character.h"
 
 using namespace mvr;
 
@@ -84,6 +85,29 @@ int main() {
         const StyleRules smbll = StyleRules::from(nlohmann::json{{"SupportedPowerUps", ""}});
         CHECK(!smbll.allows(2022) && smbll.allows(2005), "Empty list: classic items only");
         CHECK(StyleRules::from(nlohmann::json::object()).allows(2042), "No key: everything allowed");
+    }
+    {
+        // R3 (ours): characters. Peach is not in the 2019 default list; a missing key allows all.
+        const StyleRules st = StyleRules::from(nlohmann::json{
+            {"SupportedCharacters", "Mario,Luigi,Toad"},
+            {"SupportedPowerUps", "Raccoon,Luigi:Raccoon,Toad:Ice"}});
+        CHECK(st.characterAllowed("Mario") && st.characterAllowed("Luigi") && st.characterAllowed("Toad"),
+              "Listed characters are allowed");
+        CHECK(!st.characterAllowed("Peach"), "Peach is blocked when the style does not list her");
+        CHECK(StyleRules().characterAllowed("Peach"), "No key: every character allowed");
+        CHECK(st.allows(2022) && st.allows(2022, "Luigi"), "Mario and Luigi have the Raccoon");
+        CHECK(!st.allows(2022, "Toad") && st.allows(2033, "Toad"), "Per-character lists: Toad has Ice only");
+        CHECK(!st.allows(2033, "Luigi") && !st.allows(2033), "Ice is not in Mario's or Luigi's list");
+        CHECK(st.allows(2002, "Toad") && st.allows(2004, "Toad"), "Mushroom and Fire Flower are for every character");
+    }
+    {
+        // Sheet names: the Mario prefix swapped for the character's (Demo builds: "Luigi%ls", "Toad%ls").
+        CHECK(mvr::character::sheetFor("Luigi", "MarioSmall") == "LuigiSmall", "LuigiSmall sheet name");
+        CHECK(mvr::character::sheetFor("Toad", "MarioRaccoon") == "ToadRaccoon", "ToadRaccoon sheet name");
+        CHECK(mvr::character::normalize("Wario") == "Mario" && mvr::character::normalize("Peach") == "Peach",
+              "Unknown characters become Mario");
+        CHECK(mvr::character::hudIndex("Toad") == 2 && mvr::character::hudIndex("Peach") == 3,
+              "HUD heads: Mario 0, Luigi 1, Toad 2, Peach 3");
     }
 
     // ---- Power-up forms (game/player/PowerUp.h): every suit item id, its frame and the sheet it wears ----
