@@ -13,6 +13,13 @@ are caught before a render instead of by viewers. Every render runs it and print
   bubble_scenery  a bubble drawn over blocks / bricks
   hud_covers      a character behind the HUD counter or the Shorts title banner
   unreachable_pickup a coin/power-up vanishing next to someone it isn't touching (e.g. too high for Small Mario)
+  edge_lurk       a character standing still half cut off by the screen edge (they should be in the shot or out)
+  flicker         a character popping out of view and back in at the screen edge (camera wobble)
+  bubble_overlap  two speech bubbles on top of each other
+  lying_turn      someone lying on the ground (Oof, Dead...) flips round
+  Also: pose, floating, style_sprite, slow_walk, offscreen_event, bump_contact, stomp_contact, speaker_offscreen,
+  looks_away, talks_away, throw_facing, voice_too_long, camera_jump, too_close, ride_contact (see each function).
+  Framing rules (auto_frame, conversations, bubbles): tools/animation/README.md "Production rules".
 
 Intentional moments (stomp, carry, bumping an enemy, a crowd gag) are marked in the script:
   ep.allow_overlap(t0, t1)            -> overlap, bubble, caption
@@ -24,7 +31,7 @@ import math, os
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0, 'throw_facing': 0, 'ride_contact': 0}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0, 'throw_facing': 0, 'ride_contact': 0, 'edge_lurk': 0, 'flicker': 0, 'bubble_overlap': 0, 'lying_turn': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -228,6 +235,87 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
     out += _voice_lengths(ep)
     out += _throw_facing(ep)
     out += _ride_contact(ep)
+    out += _edges(ep)
+    out += _bubble_pairs(ep)
+    out += _lying_turns(ep)
+    return out
+
+
+def _bubble_pairs(ep, fps=10):
+    """bubble_overlap: two speech bubbles on screen at once, drawn on top of each other (one hides the other's words).
+    Let one line finish before the next starts, or space the speakers out."""
+    out, told = [], set()
+    bubbles = [b for b in ep.actors if getattr(b, 'above', None) is not None and b.vis]
+    for i in range(int(ep.length * fps)):
+        t = i / fps
+        up = [b for b in bubbles if b.visible(t)]
+        for j, a in enumerate(up):
+            for b in up[j + 1:]:
+                if (a, b) in told:
+                    continue
+                try:
+                    p, q = a.bounds(t), b.bounds(t)
+                except Exception:
+                    continue
+                if min(p[2], q[2]) - max(p[0], q[0]) > 1 and min(p[3], q[3]) - max(p[1], q[1]) > 1 \
+                        and not _allowed(ep, t, 'bubble_overlap'):
+                    told.add((a, b))
+                    out.append((t, 'bubble_overlap', f'"{a.name[7:]}" and "{b.name[7:]}" bubbles on top of each other'))
+    return out
+
+
+def _lying_turns(ep):
+    """lying_turn: someone lying on the ground (Oof, Dead...) flips round - their body mirrors on the floor."""
+    from .core import _step
+    out = []
+    for c in ep.actors:
+        if c.kind != 'char':
+            continue
+        for k, (ft, d) in enumerate(c.faces[1:], 1):
+            if 0 < ft < ep.length and d != c.faces[k - 1][1] and _step(c.anims, ft) in LYING_POSES \
+                    and _step(c.anims, ft - 0.05) in LYING_POSES and not _allowed(ep, ft, 'lying_turn'):
+                out.append((ft, 'lying_turn', f'{c.name} flips round while lying on the ground'))
+    return out
+
+
+def _edges(ep, fps=20, lurk=0.6, gap=0.5):
+    """edge_lurk: a still character only partly in the shot (10-70 % of the body visible) for over `lurk` s - e.g.
+    someone waiting for their entrance just inside the frame. Walking in or out through the edge is fine.
+    flicker: a character leaves the view and comes back within `gap` s while nobody moves them (camera wobble)."""
+    from .core import _step
+    out = []
+    W, H = ep.out
+    n = int(ep.length * fps)
+    for a in ep.actors:
+        if a.kind not in BODIES or not a.vis:
+            continue
+        run0, last_on, gone, told = None, None, None, False
+        for i in range(n):
+            t = i / fps
+            if not a.visible(t) or any(o[0] <= t < o[1] and o[3] >= 85 for o in ep.overlays) or _riding(a, t):
+                run0, last_on, gone, told = None, None, None, False
+                continue
+            try:
+                x0, y0, x1, y1 = _screen_box(ep, t, a)
+            except Exception:
+                continue
+            area = max(1e-6, (x1 - x0) * (y1 - y0))
+            vis = max(0, min(x1, W) - max(x0, 0)) * max(0, min(y1, H) - max(y0, 0)) / area
+            still = abs(a.xy(t + 0.05)[0] - a.xy(t - 0.05)[0]) < 0.3 and abs(a.xy(t + 0.05)[1] - a.xy(t - 0.05)[1]) < 0.3
+            if 0.1 < vis < 0.7 and still:
+                run0 = t if run0 is None else run0
+                if t - run0 >= lurk and not told and not _allowed(ep, t, 'edge_lurk'):
+                    out.append((run0, 'edge_lurk', f'{a.name} stands half off the screen edge ({vis:.0%} visible)'))
+                    told = True                        # once per stretch
+            else:
+                run0, told = None, False
+            on = vis > 0.02
+            if on:
+                if gone is not None and t - gone <= gap and still and not _allowed(ep, t, 'flicker'):
+                    out.append((gone, 'flicker', f'{a.name} pops out of view and back in at the screen edge'))
+                gone, last_on = None, t
+            elif last_on is not None and gone is None:
+                gone = t
     return out
 
 
@@ -380,12 +468,16 @@ def _speaking(ep, c, t):
     return False
 
 
+LYING_POSES = ('Oof', 'Dead', 'Lie', 'Lying', 'Sleep', 'Flat', 'Squish')   # down on the ground: they never turn round
+
+
 def _watchers(ep, t, src, sx):
     """Still, on-screen characters at t and the way they should face to look at src (evaluated live)."""
     from .core import _step
     res = []
     for c in ep.actors:
-        if c.kind != 'char' or c is src or not c.visible(t) or _riding(c, t) or _step(c.looks, t)                 or getattr(c, 'no_auto_look', False) or _speaking(ep, c, t):
+        if c.kind != 'char' or c is src or not c.visible(t) or _riding(c, t) or _step(c.looks, t) \
+                or _step(c.anims, t) in LYING_POSES                 or getattr(c, 'no_auto_look', False) or _speaking(ep, c, t):
             continue
         if any(r[2] is c for r in getattr(src, 'attached', []) if r[0] <= t < r[1]):
             continue
@@ -534,10 +626,95 @@ def _throws(ep):
     return out
 
 
+def auto_frame(ep, max_shift=24, margin=4):
+    """Framework rule (Anthony): nobody stands half in the shot. After the script is built, every camera move that
+    ends with a still character cut by the frame edge is nudged (at most max_shift game px) to bring them fully in,
+    or push them fully out. Later moves that started from the old spot start from the new one (no snaps)."""
+    if getattr(ep, "_framed", False):
+        return
+    ep._framed = True
+    cams = sorted(ep.cam, key=lambda k: k[0])
+    # every smooth move starts where the camera really is (moves added out of order captured an old spot: a
+    # one-frame jump across the level). Cuts (zero-length moves) still cut.
+    from .core import ease
+    for i, (t0, t1, c0, c1, kind) in enumerate(cams):
+        if t1 <= t0 or i == 0:
+            continue
+        p0, p1, q0, q1, pk = cams[i - 1]
+        u = 1.0 if p1 <= p0 else ease(min(1.0, max(0.0, (t0 - p0) / (p1 - p0))), pk)
+        here = tuple(a + (b - a) * u for a, b in zip(q0, q1))
+        if any(abs(a - b) > 0.5 for a, b in zip(here, c0)):
+            cams[i] = (t0, t1, here, c1, kind)
+    for i, (t0, t1, c0, c1, kind) in enumerate(cams):
+        if t1 - t0 > 3:
+            continue                                   # long pans: the framing is moving anyway
+        end = cams[i + 1][0] if i + 1 < len(cams) else ep.length
+        times = [t1 + 0.05 + k * 0.25 for k in range(int((end - t1) / 0.25))] or [t1 + 0.05]
+        times = [s_ for s_ in times if not any(f0 <= s_ < f1 for f0, f1, *_ in ep.cam_follow)]
+        if not times:
+            continue
+        vw = ep.view[0] / c1[2]
+        boxes = {}
+        for s_ in times:                               # still, visible bodies over the hold
+            for a in ep.actors:
+                if a.kind in BODIES and a.visible(s_) and _still(a, s_):
+                    try:
+                        bb = a.bounds(s_, tight=True)
+                    except Exception:
+                        continue
+                    boxes.setdefault(s_, []).append((bb[0], bb[2]))
+
+        talk = []                                      # whoever speaks during the hold must stay in the shot
+        for bub in ep.actors:
+            sp = getattr(bub, "above", None)
+            if sp is not None:
+                for s_ in times:
+                    if bub.visible(s_) and sp.visible(s_):
+                        bb = sp.bounds(s_, tight=True)
+                        talk.append((bb[0], bb[2]))
+
+        def cuts(cx):
+            L, R = cx - vw / 2, cx + vw / 2
+            return [(b0, b1, e) for bs in boxes.values() for b0, b1 in bs for e in (L, R) if b0 < e < b1]
+
+        def keeps_talkers(cx):
+            L, R = cx - vw / 2, cx + vw / 2
+            return all(L <= b0 and b1 <= R for b0, b1 in talk if L - 40 < b1 and b0 < R + 40 and
+                       (c1[0] - vw / 2 <= b0 and b1 <= c1[0] + vw / 2))
+
+        cx = c1[0]
+        for _ in range(6):
+            now = cuts(cx)
+            if not now:
+                break
+            b0, b1, e = now[0]
+            L = cx - vw / 2
+            opts = ([cx - (e - b0) - margin, cx + (b1 - e) + margin] if e == L
+                    else [cx + (b1 - e) + margin, cx - (e - b0) - margin])     # bring them in first, else out
+            best = min((c for c in opts if abs(c - c1[0]) <= max_shift and keeps_talkers(c)), key=lambda c: len(cuts(c)),
+                       default=None)
+            if best is None or len(cuts(best)) >= len(now):
+                break
+            cx = best
+        if abs(cx - c1[0]) > 0.01:
+            old, new_ = c1, (cx, c1[1], c1[2])
+            cams[i] = (t0, t1, c0, new_, kind)
+            for j2 in range(i + 1, len(cams)):          # moves that began from the old framing begin from the new
+                s0, s1, d0, d1, k2 = cams[j2]
+                if all(abs(p_ - q_) < 0.01 for p_, q_ in zip(d0, old)):
+                    cams[j2] = (s0, s1, new_, d1 if s1 > s0 else new_, k2)
+                    if s1 > s0:
+                        break
+                else:
+                    break
+    ep.cam[:] = cams
+
+
 def auto_look(ep, min_gap=0.4):
     """Framework rule: characters standing around turn to look at whatever happens (once per episode build).
     Opt out for a moment with ep.allow(t0, t1, 'looks_away') or for an actor with actor.no_auto_look = True."""
     from .core import _step
+    auto_frame(ep)
     if getattr(ep, '_looked', False):
         return
     ep._looked = True

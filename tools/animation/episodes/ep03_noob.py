@@ -124,6 +124,7 @@ def build(portrait=False):
     t = gary.walk(t, 316, speed=40)                  # a Goomba wanders up...
     gary.set_anim(t, ([0], 99))
     t = max(t, noob.xy(t)[0] >= 275.5 and t or t + 0.6)
+    ep.focus(t - 0.5, [noob, gary], dur=0.5)         # rule: they interact, so the shot is THEM (noob = subject)
     noob.face(t, 1)
     noob.set_anim(t, 'Wave')
     ep.emote(noob, t, t + 0.9, 'hi')                 # ...the noob waves AT it, facing it
@@ -143,9 +144,10 @@ def build(portrait=False):
         else:
             gary.walk(th + 0.2, nx + 60, speed=70, face=-1)      # backs off, job done
             t = oof(th)
+    ep.focus(t - 0.9, [mario, luigi, toad, noob], dur=0.5)   # back to the group for their reactions
     ep.emote(luigi, t - 0.3, t + 1.2, 'HE RESPAWNS?!')
-    ep.emote(mario, t + 0.4, t + 1.8, 'I ONLY HAVE 3 LIVES')
-    t += 2.0
+    ep.emote(mario, t + 1.3, t + 2.7, 'I ONLY HAVE 3 LIVES')   # after Luigi's line (bubbles never overlap)
+    t += 2.9
     gary.set_anim(t, 'goomba')
     gary.walk(t + 0.6, 640, speed=100)             # sulks off quickly (the others run past here next)
     t += 1.8
@@ -303,7 +305,7 @@ def build(portrait=False):
     ep.glitch(t, 0.4); ep.sfx(t, 'CircleOut'); ep.shake(t, 0.5, 3)
     ep.cam_move(t, 0.4, cx=px - 50, z=Z)
     ep.emote(noob, t + 0.6, t + 1.6, '!! home')
-    ep.emote(mario, t + 0.8, t + 1.8, '?')
+    ep.emote(mario, t + 1.7, t + 2.6, '?')                # after the noob's line
     t += 1.9
     mx_, _ = mario.xy(t)
     tj = mario.walk(t, bx0 - 26, speed=40)        # curious Mario hops over the noob...

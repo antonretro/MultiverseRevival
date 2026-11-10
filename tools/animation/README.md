@@ -62,8 +62,10 @@ CandyArcade, MarioArcade, SMA4, SMAS, SMBS, SMEW, SMO. See `.claude/skills/multi
 Anthony's rules, collected from his feedback. Follow all of them; the glitch checker enforces the visual ones.
 
 **Story and writing**
-- [ ] **Standalone:** makes sense to someone who never saw another video. No lore, no "previously", no recurring names
-      in titles or set-ups ("a GOOMBA", not "Gary"). If an earlier event matters, show it happening on screen.
+- [ ] **Storylines can continue, every episode stands alone:** regular episodes may carry a story on (Mario meets
+      Sonic -> next time, Super Sonic), but each one is its own story that someone who never saw the earlier ones
+      fully understands. No "previously" recaps needed, no names the viewer must already know in titles or set-ups
+      ("a GOOMBA", not "Gary"); if an earlier event matters, show or re-establish it on screen. (Shorts: never continued.)
 - [ ] **Show, don't tell:** captions only add what the picture can't (a punchline, an invisible twist like
       "IT WAS POISON", context). Never narrate what's visible ("LUIGI: +1 COIN", "GIANT MARIO", "*T-POSES*").
 - [ ] **Two layers of humour:** slapstick anyone gets + jokes for older fans. Never "made for kids".
@@ -73,14 +75,19 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] Crossover characters **can use power-ups**, in their own way (Mega / Fire / Star Noob).
 
 **Shorts**
-- [ ] **Original mini-episodes**, not cut-downs of a main episode (a teaser that stops at the twist is the exception).
+- [ ] **Original mini-episodes**, not cut-downs of a main episode.
+- [ ] **Complete in itself:** a Short never ends on "to be continued" and never needs another video to make sense.
+- [ ] **Ask how it ends:** for every new Short, ask Anthony whether it should **loop** (the last frame flows back into
+      the first, so YouTube's repeat plays it like a GIF) or end differently from how it started. Say if the story
+      allows a loop and how; if it doesn't suit one, a normal ending is fine. Loop = last frame matches the first
+      (camera, positions, poses, counter, music), no fade or held end frame.
 - [ ] **Start mid-action:** characters walk or run in from off-screen at frame one; nobody idles in frame first.
-- [ ] Short and loopable (10-20 s), one clear idea with a payoff, hook banner at the top.
+- [ ] Short (10-20 s), one clear idea with a payoff, hook banner at the top.
 
 **Picture**
 - [ ] **Glitch checker at 0** (`mvanim/check.py`, also runs before every render): nobody inside each other or inside
-      scenery, nothing covered by bubbles or captions (characters and power-ups), no moonwalking, no leftover rotation,
-      captions clear of the HUD and inside the screen, pickups actually touched. Mark real contact (stomp, carry, bump) with `ep.allow_overlap`.
+      scenery, nothing covered by bubbles or captions (characters and power-ups), no moonwalking (`wrong_way`), no
+      leftover rotation, captions clear of the HUD and inside the screen (`caption_edge`), pickups actually touched. Mark real contact (stomp, carry, bump) with `ep.allow_overlap`.
 - [ ] **Contact is real:** stomps, landings and pickups are aimed at the target's actual sprite (its visible top /
       body at that moment), never an estimate; hold a beat on contact so it reads.
 - [ ] **Room to act:** characters who are about to jump, run or react get space; don't park them against someone.
@@ -124,7 +131,8 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       the shot that was under a card.
 - [ ] **Scaled things are crisp, never blurry:** anything with a scale other than 1x (growing, giant, a bubble popping in)
       is drawn at full video resolution with crisp big pixels, off the world's pixel grid (Anthony: blurry looked
-      weird; ignore the grid when things grow). The camera upscale is crisp (nearest). Things that STAY big should still
+      weird; ignore the grid when things grow). The camera upscale is crisp (nearest) for pixel styles, Lanczos for
+      HD styles. Things that STAY big should still
       rest on whole sizes (2x, 3x...).
 - [ ] **Juice (effects) everywhere** - automatic (`ep.auto_fx`): dust when a run starts or skids, two small dust puffs on
       big landings (a ring looked weird), power-up sparkles whenever someone grows or changes form. By hand: `ep.score(t, x, y, 200)`
@@ -168,6 +176,27 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **The camera never snaps** (`camera_jump`): pans are `cam_move`; scene changes cut through `cards.fade_cut`
       (pipe travel and respawns too); hand a follow over with `cam_set` at the follow's end; the countdown shot starts
       where the race camera starts. Punch-in zooms are fine.
+- [ ] **The subject is in the shot:** whoever acts (hits, gets hit, talks, reacts) is fully on screen and well inside
+      the frame, never at the edge. Two characters interacting = `ep.focus` on THEM; then `ep.focus` back to the
+      group for the reactions (the noob vs the Goomba).
+- [ ] **In or out, never half** (`edge_lurk`): nobody stands still half cut by the frame edge. The auto-framing pass
+      (`check.auto_frame`) nudges camera holds up to 24 px to fix it, never pushing a speaker out; punch-in zooms do
+      the same (`Episode._clear_edges`). Bigger problems: widen the shot or move the character.
+- [ ] **Entrances happen on camera:** off-camera characters wait far off screen and walk in toward who they meet,
+      facing them - never already standing at the edge, never walking in off camera. A `follow` overrides
+      `cam_move` x: end the follow (and `cam_set` where it was) before a pull-back.
+- [ ] **No flicker** (`flicker`): nobody pops out of view and back in. Every smooth camera move starts where the
+      camera really is (`auto_frame` re-chains moves added out of order - fixed a one-frame jump in Ep 4).
+- [ ] **Conversations face across:** in a group conversation everyone faces the OTHER group, whoever speaks -
+      teammates never turn to look at their own side's speaker (groups found from the gap between characters, or set
+      with `ep.conversation(t0, t1, side_a, side_b)`).
+- [ ] **Bubbles never cover each other** (`bubble_overlap`): a newer bubble stacks above an older one automatically,
+      but better: let one line finish before the next starts.
+- [ ] **Lying down = lying still** (`lying_turn`): someone in Oof / Dead / Lie never turns round (auto-look skips
+      `check.LYING_POSES`).
+- [ ] **Feet on the ground, always:** feet sit on the frame's lowest visible row (`_feet_fix`); sprites and ground
+      share one scale, placed exactly (`_scale_box` - the Shorts' view isn't quite the video's shape); fallen
+      pieces land at clean angles, lying on the floor (`roblox.fall_apart`).
 - [ ] **Rows of coins are one smooth run** - no stop-start at every coin.
 - [ ] **Props in the 2D world are flat** (Verity's box: front only, no 3D side); only 3D-modelled characters have depth.
 - [ ] **Backgrounds glide:** sky + far background are drawn at video resolution with an exact (sub-pixel) parallax
@@ -248,7 +277,7 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 26 | Thumbnail had several texts / counter and captions in the background / title over a face | Thumbnails built from normal frames | `ep.frame(t, clean=True)`, one text, frame the shot |
 | 27 | Logo and end screen looked cheap (black ray bursts) | First design | Redesigned in `mvanim/cards.py`; rule: no ray bursts |
 | 28 | Banner didn't line up on YouTube; its ground repeated | Designed as a full 16:9 picture; floor rows copied | Built to YouTube's template (2560×423 strip, 1546 phone-safe); real auto-tiled ground |
-| 29 | Lore nobody would understand ("Gary") | Episodes chained by story | Standalone rule |
+| 29 | Lore nobody would understand ("Gary") | Episodes chained by story | Standalone rule (stories may continue; each episode understandable alone) |
 | 30 | Captions narrating what's visible ("LUIGI: +1 COIN") | Over-explaining | Show-don't-tell rule (25 captions cut) |
 | 31 | Shorts were cut-downs of the episodes; Mario idled in frame at the start | First approach | Original Shorts; start mid-action |
 | 32 | Broken 1-second Short copied into Videos | Disk full mid-render; copy step didn't check | Render fails loudly and deletes the partial file; copy only on success |
@@ -297,3 +326,12 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 75 | NSMBU stripe in the intro logo / banner still blocky | Stripes scaled like pixel art | Stripes use the HD smoothing too |
 | 76 | Tiny Mario's feet sunk into Gary's head (Ep 2) | Ride offset guessed (-14) for a 16 px head | Measured head top; `ride_contact` check |
 | 77 | NSMBU looked blurry (then blocky before that) | Used the small 1x art; the game uses its @2x HD textures | HD textures for HD styles (sprites, tiles, backgrounds) |
+| 78 | HD (NSMB) styles still soft | Bilinear upscaling ~5x | Lanczos for HD styles |
+| 79 | Characters turned to look at their own teammate talking | Everyone faced every speaker | Conversation groups: everyone faces the other side (`ep.conversation`, auto from spacing) |
+| 80 | Gap under Mario's feet in the Shorts | Ground scaled with a slightly different vertical scale than sprites (view not the video's shape) | One scale, exact sub-pixel placement (`core._scale_box`) |
+| 81 | Noob floated on landing / fallen parts hovered (big hitbox) | Landing frame had empty rows under the feet; sideways parts placed as if upright | Feet always on the lowest visible row; parts land at clean angles on the floor |
+| 82 | Luigi stood half off screen facing away, then popped in (Short 1) | His walk-in happened off camera; `follow` pinned the camera on Mario | Checks `edge_lurk`, `flicker`; auto-framing pass; end the follow before a pull-back |
+| 83 | Noob vs Goomba fight at the edge of a wide shot (Ep 3) | No `ep.focus` on the interaction | `ep.focus` on who's interacting (QA skill framing rules) |
+| 84 | Noob flipped round while lying on the ground | Auto-look turned him to Mario's "!!!" | Lying poses never auto-turn; check `lying_turn` |
+| 85 | Two speech bubbles on top of each other | Lines overlapped in time | Newer bubble stacks above; check `bubble_overlap` |
+| 86 | One-frame camera jump across the level (Ep 4) | A zoom captured an old camera spot (moves added out of order) | Smooth moves start where the camera really is |

@@ -3,8 +3,16 @@
 Short, clickbait-titled cartoon episodes with a recurring cast, like *Animator vs. Animation*: every episode brings in
 **one new character or gimmick** and crosses it over with the cast.
 
-**Every episode must make sense on its own.** A new viewer lands on any video from search or Shorts, so: no lore, no
-"previously", no names the viewer has to already know in titles or set-ups. A character can have a one-off name inside a
+**Storylines can continue between regular episodes, but every episode must make sense on its own** (Anthony,
+2026-11-10). E.g. "Mario meets Sonic" brings Sonic into the world; a later "Super Sonic" episode carries that story on,
+but is its own story - someone who never saw the first one still understands it. A new viewer lands on any video from
+search or Shorts, so: no "previously" recaps the story depends on, no names the viewer has to already know in titles or
+set-ups.
+
+**Playlists = storylines.** Each storyline (e.g. the Sonic arc) gets its own YouTube playlist in story order, plus one
+"all episodes" playlist, so a viewer can binge a whole arc start to finish (autoplay runs straight into the next part)
+while anyone landing on a single episode still gets a complete story. Plan arcs as playlists: end each episode with a
+satisfying payoff that also makes the next part appealing (never a cliffhanger it depends on). A character can have a one-off name inside a
 joke ("This is Gary. Gary is about to have a bad day."), but titles say what you see ("a GOOMBA", "a Roblox NOOB").
 If something happens because of an earlier episode, show it happening on screen instead (ep02's Goomba eats the mushroom).
 

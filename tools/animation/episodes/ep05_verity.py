@@ -163,8 +163,8 @@ def build(portrait=False):
     # ---- SCENE 3: the song -----------------------------------------------------------------------------------------
     goombas = [ep.enemy(f'g{i}', 'goomba', 470 + i * 26, face=-1, visible=False) for i in range(3)]
     for i, g in enumerate(goombas):
-        g.show(t); g.walk(t, 392 + i * 20, speed=40)
-    ep.cam_move(t, 0.8, cx=312)
+        g.show(t); g.walk(t, 382 + i * 19, speed=40)   # they stop fully in the shot (never half off the edge)
+    ep.cam_move(t, 0.8, cx=306, z=1.4)                # wide enough for Luigi, Mario AND the Goombas
     t += 1.6
     ep.emote(mario, t, t + 0.8, '!!!')
     ep.emote(luigi, t + 0.2, t + 1.0, '!!!')

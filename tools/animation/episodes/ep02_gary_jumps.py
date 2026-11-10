@@ -161,7 +161,7 @@ def build(portrait=False):
     mario.grow(w, 0.01, 3.0, 1.0); mario.become(w, 'item', species='coin'); ep.sfx(w, 'Coin')
     mario.move(w, 0.3, y=G - 6, kind='in')
     ep.music_stop(w)
-    ep.cam_move(w, 0.4, cx=320, z=Z)
+    ep.cam_move(w, 0.4, cx=312, z=Z)
     t = w + 1.0
     ep.emote(toad, t, t + 1.0, '!')
     t = luigi.walk(t + 0.4, 340, speed=70)
@@ -302,7 +302,7 @@ def build(portrait=False):
     t = w + 0.5
     ep.cam_move(t, 0.3, cx=262, z=2.2)
     ep.emote(luigi, t + 0.4, t + 1.9, 'NOT AGAIN...')
-    t = ep.cam_move(t + 2.1, 0.3, cx=300, z=Z)
+    t = ep.cam_move(t + 2.1, 0.3, cx=312, z=Z)
 
     # 8. Wario
     M['wario'] = t
@@ -312,7 +312,7 @@ def build(portrait=False):
     t = w + 0.4
     mx_, _ = mario.xy(t); tx_, _ = toad.xy(t)
     ep.cam_move(t, 0.12, cx=(mx_ + tx_) / 2, z=1.9, kind='out')     # Mario AND screaming Toad in shot
-    ep.cam_move(t + 1.5, 0.25, cx=320, z=Z)
+    ep.cam_move(t + 1.5, 0.25, cx=312, z=Z)
     ep.emote(toad, t + 0.5, t + 1.8, 'AAAAA!')
     toad.hop(t + 0.5, h=12)
     t += 2.0

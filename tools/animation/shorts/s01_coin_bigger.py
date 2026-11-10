@@ -13,7 +13,7 @@ def build():
     lv = world.Level(60).ground(0, 59)
     ep = make('Every Coin Makes Mario BIGGER', ['EVERY COIN MAKES', 'MARIO BIGGER'], lv, THEME, hud_label='COINS', cx=75)
     mario = ep.char('mario', 'Mario', -14, form='Small')   # starts off-screen, walks in at frame one
-    luigi = ep.char('luigi', 'Luigi', 330, face=-1)
+    luigi = ep.char('luigi', 'Luigi', 600, face=-1)   # waits off camera; walks IN toward Mario (on camera) later
     coin_x = [70, 104, 150, 208, 278, 360]          # spaced out: bigger Mario never covers the next coin early
     coins = [ep.item(f'coin{i}', 'coin', x, G - 2) for i, x in enumerate(coin_x)]   # low enough for SMALL Mario to touch
 
@@ -32,7 +32,6 @@ def build():
             ep.shake(t, 0.25, 3); ep.sfx(t + 0.05, 'HitGround', vol=0.6)
         t += 0.45
     # he's huge now: Luigi shows up and can't believe it
-    luigi.walk(t - 2.0, coin_x[5] + 80, speed=90)   # in the shot, well back from giant Mario: room for a real leap
     ep.cam_move(t, 0.5, cx=mario.xy(t)[0] + 30, z=0.85)
     ep.emote(mario, t + 0.4, t + 1.4, 'EZ')
     t += 1.6
@@ -43,9 +42,14 @@ def build():
     mario.grow(t, 0.4, scale, sizes[-1], 'back')
     ep.shake(t, 0.6, 7); ep.sfx(t + 0.05, 'PowerUpMega'); ep.music_stop(t)
     ep.voice('Mario', t + 0.15, 'wahoo', speaker=mario)   # he LOVES being huge
-    ep.cam_move(t + 0.2, 0.4, cx=(mario.xy(t)[0] + luigi.xy(t + 0.6)[0]) / 2, z=0.75)   # pull back: HUGE Mario AND Luigi
-    ep.emote(luigi, t + 0.6, t + 1.6, '!!!')
-    t += 1.8
+    LX = coin_x[5] + 80                                # well back from giant Mario: room for a real leap
+    # stop following Mario here (the follow would pin the camera on him), then pull back: HUGE Mario... and Luigi
+    ep.cam_follow = [(a, min(b, t + 0.2), w, dx) for a, b, w, dx in ep.cam_follow]
+    ep.cam_set(t + 0.2, mario.xy(t)[0] + 10, None, ep.camera(t + 0.19)[2])
+    ep.cam_move(t + 0.2, 0.4, cx=(mario.xy(t)[0] + LX) / 2, z=0.75)
+    arrive = luigi.walk(t + 0.2, LX, speed=120, end_anim='Idle')     # walks in from the right, facing Mario
+    ep.emote(luigi, arrive + 0.1, arrive + 1.1, '!!!')
+    t = arrive + 1.3
     # Luigi fixes it the Mario way: six stomps, one per coin
     mx, _ = mario.xy(t)
     lx, _ = luigi.xy(t)

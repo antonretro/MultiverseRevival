@@ -10,8 +10,16 @@ Existing Shorts: `tools/animation/shorts/s01_coin_bigger.py` ... `s05_roblox_obb
 
 ## Recipe
 1. **Idea:** one clear, standalone gimmick with a payoff in a title-banner hook ("EVERY COIN MAKES / MARIO BIGGER").
-   Never a cut-down of a main episode (a teaser that stops at the twist is the only exception). Two layers of humour,
-   family-friendly, show don't tell.
+   Never a cut-down of a main episode. Two layers of humour, family-friendly, show don't tell.
+   **Complete in itself:** a Short never ends on "to be continued" or needs another video - it has its own payoff.
+1b. **Ask Anthony how it ends (every new Short, before writing it):** "Should this one LOOP (the last frame flows
+   straight back into the first, so it repeats like a GIF on YouTube) or end differently from how it started?"
+   Say whether his story allows a loop and suggest how (e.g. it ends with Mario walking off-screen right while the
+   opening has him walking in from the left, same pose/spot/music). If the story doesn't suit a loop, a normal
+   ending is fine - but always offer it.
+   Loop build: last frame = first frame (same camera, positions, poses, HUD/counter state, music bar); no fade, end
+   card or held last frame; voice lines finish before the end; check the seam by comparing `ep.frame(0)` with
+   `ep.frame(ep.length - 1/30)`.
 2. **Base:** `from common import make, run, world, X` — `make(title, [line1, line2], level, theme, hud_label=..., cx=..., z=...)`
    gives a 1080x1920 episode with the banner; `run(build(), 's0N_name', sys.argv)` gives `contact | check | render`.
 3. **Open mid-action:** every character starts off-screen and walks/runs in at frame one. Nobody idles in frame.

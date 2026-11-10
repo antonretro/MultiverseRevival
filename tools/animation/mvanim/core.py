@@ -212,7 +212,7 @@ class Actor:
     def xy(self, t):
         if self.above is not None:      # sit on top of another actor's head, whatever its size/pose
             x0, y0, x1, y1 = self.above.bounds(t, tight=True)
-            return (x0 + x1) / 2, y0 - 1
+            return self._stack((x0 + x1) / 2, y0 - 1, t)
         for t0, t1, other, dx, dy in self.attached:
             if t0 <= t < t1:
                 ox, oy = other.xy(t)
@@ -226,6 +226,25 @@ class Actor:
         t0, t1, f = seg
         u = 1.0 if t1 <= t0 else (t - t0) / (t1 - t0)
         return f(min(1.0, max(0.0, u)))
+
+    def _shown(self, t):
+        on = [k for k, v in self.vis if v and k <= t]
+        return max(on) if on else -1e9
+
+    def _stack(self, x, y, t):
+        """Rule (Anthony): bubbles never cover each other. A newer bubble that would land on an older one still up
+        sits on top of it instead (older bubbles keep their place)."""
+        if self.kind != "image" or self.image is None:
+            return x, y
+        w, h = self.image.size
+        mine = self._shown(t)
+        older = [o for o in self.ep.actors if o is not self and getattr(o, "above", None) is not None
+                 and o.visible(t) and (o._shown(t), id(o)) < (mine, id(self))]
+        for o in sorted(older, key=lambda o: o._shown(t)):
+            ox0, oy0, ox1, oy1 = o.bounds(t)
+            if min(x + w / 2, ox1) - max(x - w / 2, ox0) > 1 and y > oy0 and y - h < oy1:
+                y = oy0 - 1
+        return x, y
 
     def _ranged(self, keys, t, default):
         v = default
@@ -672,10 +691,37 @@ class Episode:
         c1 = (c0[0] if cx is None else cx, c0[1] if cy is None else cy, c0[2] if z is None else z)
         self.cam.append((t, t + dur, c0, c1, kind)); self.cam.sort(key=lambda k: k[0]); return t + dur
 
+    def _clear_edges(self, t, cx, z, keep, margin=4):
+        """Rule (Anthony): nobody stands half in the shot. Nudge a camera centre so every other character is fully in
+        or fully out of the frame, keeping `keep` (the subject) well inside. Returns the new centre x."""
+        vw = self.view[0] / z
+        for _ in range(4):
+            L, R = cx - vw / 2, cx + vw / 2
+            moved = False
+            for a in self.actors:
+                if a is keep or a.kind not in ('char', 'enemy') or not a.visible(t):
+                    continue
+                b0, _, b1, _ = a.bounds(t, tight=True)
+                for edge, sign in ((L, 1), (R, -1)):
+                    if b0 < edge < b1:
+                        k0, _, k1, _ = keep.bounds(t, tight=True)
+                        out_ = cx + ((b1 - edge) + margin if sign > 0 else -((edge - b0) + margin))   # push them out
+                        in_ = cx - ((edge - b0) + margin if sign > 0 else -((b1 - edge) + margin))    # or bring in
+                        for c in (in_, out_):                    # bring them in if the subject still fits
+                            if c - vw / 2 + 8 <= k0 and k1 <= c + vw / 2 - 8:
+                                cx, moved = c, True
+                                break
+                if moved:
+                    break
+            if not moved:
+                break
+        return cx
+
     def zoom_on(self, t, dur, actor, z=2.0, hold=None, back=0.25, dy=-16):
         """Punch-in on an actor (reaction shots)."""
         x, y = actor.xy(t)
         c0 = self.camera_raw(t)
+        x = self._clear_edges(t + 0.12, x, z, actor)
         self.cam_move(t, 0.12, cx=x, cy=y + dy, z=z, kind='out')
         if hold is not None:
             self.cam_move(t + 0.12 + hold, back, cx=c0[0], cy=c0[1], z=c0[2])
