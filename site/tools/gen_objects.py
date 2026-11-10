@@ -89,7 +89,7 @@ TILE_PARTIAL = {
 # Objects that spawn and are drawn / ticked in play but whose interaction is missing (audited 2026-11-10 in
 # LevelViewerBatch3.cpp: no stomp, hurt, fireball, mount or switch code for them). Shown as "partial".
 _EXT = 'spawns, ticks and draws (ExtendedEnemies.h) but Mario cannot stomp, hurt or be hurt by it'
-STUB_BEHAVIOUR = {t: _EXT for t in (3033, 3044, 3085, 3035, 3036, 3041, 3034, 3083, 3031, 3076, 3075, 3080, 3060, 3074,
+STUB_BEHAVIOUR = {t: _EXT for t in (3033, 3044, 3085, 3034, 3031, 3076, 3075, 3080, 3060, 3074,
                                     3051, 3084, 3077, 3078, 3079)}
 STUB_BEHAVIOUR[3068] = 'placed as a plain variant enemy; custom enemy templates are not run'
 for _t in (3032, 3042, 3082):

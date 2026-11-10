@@ -506,12 +506,63 @@ static void inGame(const std::vector<std::string>& dirs) {
     SDL_DestroyWindow(win);
 }
 
+// --- B3 walkers: 3035 Monty Mole, 3036 Rocky Wrench, 3041 Magikoopa, 3083 Rex (rules: docs/object_index.md, B3 walkers) ---
+static void walkers() {
+    auto ground = [](int, int ty) { return ty >= 13; };  // ground top at y = 208
+    bool s = false, h = false;
+
+    // Monty Mole: side touch hurts; a stomp squashes it (frame 128), then it is gone.
+    MontyMole mm(200, 208);
+    for (int i = 0; i < 5; ++i) mm.tick(ground, 400.0f, 100.0f);
+    CHECK(nearf(mm.y(), 208.0f) && (mm.frame() == 129 || mm.frame() == 130), "Monty Mole: stands on the ground, walk frame 129/130");
+    CHECK(mm.checkMario(mm.x() + 10.0f, 208.0f, 12, 16, false, s, h) && h && !s && !mm.gone(), "Monty Mole: side touch hurts");
+    CHECK(mm.checkMario(mm.x(), 196.0f, 12, 16, true, s, h) && s && !h && mm.squashed() && mm.frame() == 128,
+          "Monty Mole: stomp from above squashes it (frame 128)");
+    for (int i = 0; i < 30; ++i) mm.tick(ground, 400.0f, 100.0f);
+    CHECK(mm.gone() && !mm.checkMario(mm.x(), 196.0f, 12, 16, true, s, h), "Monty Mole: squashed then gone, no more contact");
+
+    // Rocky Wrench: hidden until it pops up; a stomp kills it; its Wrench throw hurts.
+    RockyWrench rw(300, 208);
+    CHECK(!rw.popped() && !rw.checkMario(300, 196, 12, 16, true, s, h), "Rocky Wrench: hidden at the start and cannot be stomped");
+    int thrown = 0;
+    for (int i = 0; i < 40; ++i) thrown += rw.tick(100.0f);
+    CHECK(rw.popped() && thrown == 1 && rw.wrenches().size() == 1, "Rocky Wrench: pops up and throws its first Wrench at tick 40");
+    const EnemyShot wr = rw.wrenches()[0];
+    CHECK(nearf(wr.vx, -1.0f) && nearf(wr.vy, -2.0f), "Rocky Wrench: Wrench flies toward Mario at vx -1.0, vy -2.0");
+    CHECK(rw.hurtsMario(wr.x, wr.y, 12, 16) && !rw.hurtsMario(wr.x, wr.y, 12, 16), "Rocky Wrench: a Wrench touching Mario hurts once");
+    CHECK(rw.checkMario(300, 196, 12, 16, true, s, h) && s && rw.gone(), "Rocky Wrench: stomp kills it once it is up");
+
+    // Magikoopa: side touch hurts; at tick 60 of the cycle its blast flies at Mario and hurts; a stomp kills it.
+    Magikoopa mk(200, 208);
+    CHECK(mk.checkMario(210.0f, 208.0f, 12, 16, false, s, h) && h && !s && !mk.gone(), "Magikoopa: side touch hurts");
+    Magikoopa mg(200, 208);
+    for (int i = 0; i < 59; ++i) mg.tick(100.0f, 208.0f);
+    CHECK(mg.blasts().empty(), "Magikoopa: no blast before tick 60 of its cycle");
+    mg.tick(100.0f, 208.0f);
+    CHECK(mg.blasts().size() == 1 && mg.blasts()[0].vx < 0.0f && nearf(std::fabs(mg.blasts()[0].vx), 0.75f, 0.01f),
+          "Magikoopa: fires an aimed blast at tick 60 (speed 0.75 toward Mario)");
+    const EnemyShot bl = mg.blasts()[0];
+    CHECK(mg.hurtsMario(bl.x, bl.y, 12, 16), "Magikoopa: its blast hurts Mario");
+    CHECK(mk.checkMario(200.0f, 186.0f, 12, 16, true, s, h) && s && mk.gone(), "Magikoopa: stomp kills it");
+
+    // Rex: side touch hurts; the first stomp squashes, the second defeats it.
+    RexEnemy rx(200, 208);
+    for (int i = 0; i < 3; ++i) rx.tick(ground, 400.0f);
+    CHECK(rx.checkMario(rx.x(), 200.0f, 12, 16, false, s, h) && h && !rx.defeated(), "Rex: side touch hurts");
+    CHECK(rx.checkMario(rx.x(), 196.0f, 12, 16, true, s, h) && s && rx.squashedOnce() && !rx.defeated(),
+          "Rex: first stomp squashes it and it is not defeated yet");
+    CHECK(rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h) && s && rx.defeated(), "Rex: second stomp defeats it");
+    RexEnemy rs(200, 208, true, true);
+    CHECK(rs.squashedOnce(), "Rex: IsSquished starts it squashed (one stomp left)");
+}
+
 int main(int argc, char** argv) {
     generator();
     grinderV1();
     loops();
     expandedBatch3();
     stageGizmos();
+    walkers();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

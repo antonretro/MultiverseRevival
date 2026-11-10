@@ -96,7 +96,7 @@ void LevelViewer::spawnBatch3() {
                 case 3036: b3_.rockyWrenches.emplace_back(x, y); break;
                 case 3041: b3_.magikoopas.emplace_back(x, y); break;
                 case 3034: b3_.fishBones.emplace_back(x, y); break;
-                case 3083: b3_.rexes.emplace_back(x, y); break;
+                case 3083: b3_.rexes.emplace_back(x, y, true, num(o, "IsSquished", 0) != 0); break;
                 case 3031:
                 case 3076: b3_.chucks.emplace_back(x, y); break;
                 case 3075: b3_.boulders.emplace_back(x, y); break;
@@ -519,11 +519,7 @@ void LevelViewer::updateBatch3() {
     for (BooEnemy& boo : b3_.boos) boo.tick(px, py, player_.facing() >= 0);
     for (StretchEnemy& st : b3_.stretches) st.tick();
     for (EerieEnemy& ee : b3_.eeries) ee.tick();
-    for (MontyMole& mm : b3_.montyMoles) mm.tick(px);
-    for (RockyWrench& rw : b3_.rockyWrenches) rw.tick();
-    for (Magikoopa& mk : b3_.magikoopas) mk.tick(px);
     for (FishBone& fb : b3_.fishBones) fb.tick(px, py);
-    for (RexEnemy& rx : b3_.rexes) rx.tick();
     for (ChargingChuck& cc : b3_.chucks) cc.tick(px);
     for (BoulderEnemy& bl : b3_.boulders) bl.tick();
     for (PokeyEnemy& pk : b3_.pokeys) pk.tick();
@@ -612,6 +608,60 @@ void LevelViewer::updateBatch3() {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Stomp");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
+
+    // Monty Mole (3035), Rocky Wrench (3036), Magikoopa (3041), Rex (3083): a stomp kills (Rex needs two), side touches and
+    // their shots hurt. Same stomp rule as the Wiggler.
+    const float mw = Player::kHalfWidth * 2.0f;
+    for (MontyMole& mm : b3_.montyMoles) {
+        mm.tick(solidCheck, stageH, px);
+        bool stomp = false, hurt = false;
+        if (mm.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+    }
+    for (RockyWrench& rw : b3_.rockyWrenches) {
+        rw.tick(px);  // no throw sound: the lookup finds none in the Rocky Wrench code
+        bool stomp = false, hurt = false;
+        if (rw.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+        if (rw.hurtsMario(px, py, mw, ph)) hurtPlayer();
+    }
+    for (Magikoopa& mk : b3_.magikoopas) {
+        mk.tick(px, py);
+        bool stomp = false, hurt = false;
+        if (mk.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
+        if (mk.hurtsMario(px, py, mw, ph)) hurtPlayer();
+    }
+    for (RexEnemy& rx : b3_.rexes) {
+        rx.tick(solidCheck, stageH);
+        bool stomp = false, hurt = false;
+        if (rx.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                playSE("Kicked");
             } else if (hurt) {
                 hurtPlayer();
             }
@@ -824,17 +874,21 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const EerieEnemy& ee : b3_.eeries) {
         enemyFrame(3085, "Walk", 0x7b, ee.x(), ee.y(), false);
     }
+    // Frame numbers are the B3 walkers lookup (Enemy.sprite indices); "" skips the named animations. Placeholders [guess] for
+    // the Wrench and the Magikoopa blast (their sprites are not mapped yet).
     for (const MontyMole& mm : b3_.montyMoles) {
-        if (playing_ && mm.state() == MontyMole::State::Hidden) continue;
-        const int fi = mm.activeChase() ? (0x94 + static_cast<int>((tick_ / 6) & 1)) : 0x93;
-        enemyFrame(3035, mm.activeChase() ? "Walk" : "Idle", fi, mm.x(), mm.y(), player_.x() > mm.x());
+        if (mm.gone()) continue;
+        enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), mm.facingRight());
     }
     for (const RockyWrench& rw : b3_.rockyWrenches) {
-        enemyFrame(3036, rw.peeking() ? "Attack" : "Idle", rw.peeking() ? 0x97 : 0x96, rw.x(), rw.y(), player_.x() > rw.x());
+        if (rw.gone() || (playing_ && !rw.popped())) continue;
+        enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
+        for (const EnemyShot& w : rw.wrenches()) enemyFrame(3036, "", 135, w.x, w.y, w.vx > 0);
     }
     for (const Magikoopa& mk : b3_.magikoopas) {
-        if (playing_ && !mk.visible()) continue;
-        enemyFrame(3041, "Idle", 0xa8 + static_cast<int>((tick_ / 12) & 1), mk.x(), mk.y(), player_.x() > mk.x());
+        if (mk.gone() || (playing_ && !mk.visible())) continue;
+        enemyFrame(3041, "", mk.frame(), mk.x(), mk.y(), player_.x() > mk.x());
+        for (const EnemyShot& b : mk.blasts()) enemyFrame(3041, "", 152, b.x, b.y, b.vx > 0);
     }
     for (const FishBone& fb : b3_.fishBones) {
         enemyFrame(3034, "Swim", 0x7c + static_cast<int>((tick_ / 8) & 1), fb.x(), fb.y(), fb.charging() && player_.x() > fb.x());

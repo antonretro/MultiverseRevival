@@ -2087,3 +2087,46 @@ Checked against level data (every .map/.sfmb_map under data/ and recovery/data) 
 **6063, 6059, 6065**: no decomp class. The game draws a placeholder frame (`game/states/LevelViewerBatch3.cpp:52-53`, `game/objects/GizmosBatch4.h:117`). Keys, frames and sounds are [unknown] until a level or decomp source is found.
 
 **6053 Camera Boundary**: not in any level file, so the JSON keys are [unknown]. Use the 1011 Camera Stop notes above only as a starting point. The editor and the play-mode skip (`LevelViewerBatch3.cpp:878-881`) hide it during play.
+
+### B3 walkers (3035 3041 3036 3083)
+
+Sources: 2019 decomp (v5.22 `Mario2019`) for 3035, 3041, 3036; demo 2.1 (`MarioDemo21`) for 3083. Constants via `read_consts.py`. Sprite rects from `data/v7.8/Resources/Sprite/Enemy.sprite` (frame index = list index, no NamedAnimations in the file).
+
+**3035 Monty Mole** (`MontyMole`, ctor `00586ce0`, type 0xbdb)
+- [C] Stomp (`vfunction45` state 0x38): kick flag 3 -> state 0x3a, vy -3.0 (`DAT_007917dc`), sound "Kicked". Flag 4 -> state 0x76, sound "YoshiStomp". Else hit flag (0x61) set -> state 4; otherwise state 0x3a, sound "Pressed".
+- [C] Walk (state 4, not hit): vx = +0.1 or -0.1 by facing bit 0xc0 (`DAT_0078f89c`, `DAT_00790ea0`).
+- [C] Hop counter (state 7, `MontyMole_data+0`): counts 0..2 with vy -1.0 (`DAT_00790eb0`); on the 3rd, vy -3.0 and facing set from Y test against player.
+- [C] Per frame (`vfunction57`): vy += 0.15 (`DAT_007c39c0`) capped at 4.0 (`DAT_00790e90`); vx steps by 0.02 (`DAT_007cd2f8`) capped at +/-3.0 (`DAT_00790278`).
+- [C] Frames: 128 squashed (states 0x2e/0x38/0x3a); walk 129/130 (state 4 and default, two-frame cycle from timer). Rects: 128 = 166,226-182,242; 129 = 183,226-199,242; 130 = 200,227-216,242.
+- [C] Projectiles: none. HP field: none found in the class.
+- [I] Burrow/pop-up is `vfunction52` (`@00587530`) and `FUN_005876a0`; exact burrow speed [unknown].
+- [C] JSON: `PowerUp`, `Type`, `Winged`, `X`, `Y`. Example (v7.8 `MarioArcade/4-2.map`): `{"PowerUp": false, "Type": 3035, "Winged": false, "X": 2400.0, "Y": 112.0}`. The loader for these keys is not confirmed for 2019 [I].
+
+**3041 Magikoopa** (`MagiKoopa`, ctor `005857c0`, type 0xbe1)
+- [C] Cast counter `MagiKoopa_data+0`: rolls `FUN_007364dc() % 10` each frame (`vfunction60`) or `% 100` when timer > 60 (`vfunction119`); on hit sets 0x48 (72). Ticks down in `vfunction36`. At 60 calls `FUN_00586900` (fire). At 1 goes to state 0x5f (teleport) if not busy.
+- [C] Fire (`FUN_00586900`, `_global.c` l.199239): aims at the player (direction times speed, speed = `DAT_007a671c` 0.75 times `FUN_004d5b00`). Spawns MagicBlast 0xfaa (0x20faa if flag at +0x65), then EffectMagicBubble 0x13ac with velocity 2.0 (`DAT_007899f8`) times the blast velocity. Sound "MagicBlast".
+- [I] Aim sign convention and the speed magnitude from `FUN_004d5b00` are not confirmed [unknown].
+- [C] Teleport (state 0x5f, `vfunction127`): at timer 50 `FUN_005860b0` spawns EffectMagicTeleport 0x13ae; at 60 `FUN_00586740` relocates (up to 50 random tries); at 70 another 0x13ae; at 120 back to state 2. `vfunction225` scales the sprite 51-60 down, 61-70 back up [I].
+- [C] Stomp: same as Monty (kick 3 -> "Kicked" vy -3.0; flag 4 -> "YoshiStomp"; else "Pressed"). Hit flag resets the cast counter to 0 and state 2.
+- [C] Frames: walk 150/151 (default, two-frame); state 2 uses 150 (timer < 24), 151 (< 36), 152 otherwise, and cast-counter bands 0x25/0x3d pick 150-152; state 0x5f uses 152. Rects: 150 = 174,244-198,270; 151 = 207,243-231,270; 152 = 237,243-252,270.
+- [C] Sounds: "Kicked", "Pressed", "YoshiStomp", "MagicBlast".
+- [C] Projectile: MagicBlast (item factory 0xfaa, `_global.c` l.104833), bubble effect 0x13ac (`EffectMagicBubble`, l.105451), teleport 0x13ae (`EffectMagicTeleport`, l.105463).
+- [C] JSON: `PowerUp`, `Type`, `X`, `Y`. Example (v5.22 `NSMBWiiSuperWorld/4-7.map`): `{"Type": 3041, "X": 232.0, "Y": 208.0}`.
+
+**3036 Rocky Wrench** (`RockyWrench`, ctor `0057f3e0`, type 0xbdc)
+- [C] Start state 9 (hidden). `RockyWrench_data+0` = target Y (initially -1), `+4` = throw timer, `+8` = held wrench handle (`+0x100` on the wrench side).
+- [C] Throw cycle (`vfunction119`): when frame % 200 == 0 and nothing held, `FUN_0057f8f0` spawns a held Wrench 0xfa8 and sets timer 60. At timer 20, `FUN_005807b0` releases it: spawn at +/-8 px by facing bit 0xc4 and y offset 5 times 0xc8, then message 4.
+- [C] `Wrench::vfunction45(4)`: vx = +1.0 (`DAT_00785d2c`) if facing 0, else -1.0 (`DAT_00790eb0`). Message 0x3a: vy -2.0 (`DAT_00790eb4`), vx facing flip. Wrench gravity and lifetime [unknown] (`vfunction247`, 757 bytes, not read).
+- [C] Landing (`vfunction126`): two EffectDust 0x1391 at x +/-8 px (`DAT_0078f8a0`) with drift +/-0.5 (`DAT_00789dcc`, `DAT_00790eac`).
+- [C] Hop states: 0x44 vy -0.5 times 0xc8; 0x45 vy +1.0 times 0xc8; 0x5e vy -2.0, target Y = Y + 16 times 0xc8 (`DAT_0079027c`).
+- [C] Frames: 131 (default, state 2/0x58 with timer under 21), 132 (state 9 falling), 133 (timer 21+), 134/135 (states 0x2e/0x3a by frame % 16 under 9 or not). Rects: 131 = 217,222-233,242; 132 = 234,224-250,242; 133 = 251,222-267,242; 134 = 268,217-284,242; 135 = 285,217-301,242.
+- [C] Sounds: none in its functions. Stomp (`vfunction45` 0x38) releases the held wrench (message 0x76) then the base stomp.
+- [C] JSON: `Type`, `X`, `Y` only. Example (v5.22 `NSMBWiiSuperWorld/2-8.map`): `{"Type": 3036, "X": 664.0, "Y": 368.0}`.
+
+**3083 Rex** (demo 2.1 only, `Rex`, factory `00461130` case 0xc0b, `_global.c` l.67567)
+- [C] Object size 0x158, vftable `Rex::vftable` at VA 0xbceaec (found from the exe RTTI COL at 0xc41bcc, ref at 0x7cdae8). Slot 0 = `FUN_004abbd0` (scalar dtor).
+- [C] Property loader `FUN_004abab0` (`_global.c` l.122746): keys `PowerUp` -> +0x7c, `Winged` -> +0x7d, `IsSquished` -> +0x150.
+- [C] Largest vtable slots (demo indices): 18 `FUN_00560280` (6164 bytes), 24 `FUN_00561b80` (2524), 28 `FUN_00562a80` (1138). Behaviour names for these [unknown].
+- [C] Constants used: 0.5 (`DAT_00c325e4`), 0.25 (`DAT_00c325b8`), 1.0 (`DAT_00c32638`), 2.0 (`DAT_00c326e0`), 4.0 (`DAT_00c327b8`), 0.0625 (`DAT_00c32584`). Meaning [unknown].
+- [unknown] Frames, sounds, projectiles, stomp result.
+- [C] No v5.22 or v7.8 level file contains type 3083 in its Enemy list, so no real JSON example exists.
