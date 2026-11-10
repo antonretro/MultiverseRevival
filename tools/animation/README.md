@@ -135,6 +135,30 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **End screen = blank YouTube slots** (`cards.end_card`, last 8 s of every episode): two empty video boxes and an
       empty subscribe circle exactly where YouTube's clickable elements go - nothing baked in, so it never shows an
       out-of-date video. Placement guide: `cards.end_screen_guide()` -> `Videos/Multiverse Mayhem/Channel art`.
+- [ ] **Talkers face who they talk to** (automatic in `check.auto_look`; `talks_away` flags leftovers): a line with
+      words faces the person it's said to - or the thing that just happened if it's about that ("HA HA" at the one
+      who got hit). Reactions ('!', '?!') face the action. If the script sets the facing at the line, it wins.
+      Waving and throwing count too: wave AT someone; whoever throws a fireball faces where it flies (`throw_facing`).
+- [ ] **A bubble shows the whole spoken line, for as long as it lasts:** bubbles stretch to their clip automatically;
+      a line in several parts gets several bubbles timed to the clip (Verity: "HELLO, I'M VERITY!" then "ASK ME
+      ANYTHING!"). Voice clips must say what the bubble says - no 4 s sentence behind a '?' (`voice_too_long`).
+- [ ] **No narration captions.** Never caption what the picture already shows ("MARIO MEETS VERITY", "THIS IS GARY",
+      "MARIO WINS!"). A line a character would say becomes their speech bubble ("I'M FROM ROBLOX", "LOOPHOLE!").
+      Captions are only for game-style text (round countdown, scoreboard, COMBO, PHOTO FINISH, an error box) or a
+      reveal the picture can't show ("MARIO IS RED"). Explain motives through the characters ("NO JUMPING!").
+- [ ] **Nobody squashed together** (`too_close`): standing characters keep a few pixels of room between them.
+- [ ] **The camera frames who's interacting:** `ep.focus(t, [actors...])` pans/zooms so exactly that group fills the
+      shot (e.g. Verity + Mario + the Goombas). Races: a camera that frames both racers.
+- [ ] **The camera never snaps** (`camera_jump`): pans are `cam_move`; scene changes cut through `cards.fade_cut`
+      (pipe travel and respawns too); hand a follow over with `cam_set` at the follow's end; the countdown shot starts
+      where the race camera starts. Punch-in zooms are fine.
+- [ ] **Rows of coins are one smooth run** - no stop-start at every coin.
+- [ ] **Props in the 2D world are flat** (Verity's box: front only, no 3D side); only 3D-modelled characters have depth.
+- [ ] **Backgrounds glide:** sky + far background are drawn at video resolution with an exact (sub-pixel) parallax
+      offset (`_background_hi`) - crisp art, smooth motion, no chunky stepping.
+- [ ] **Roblox characters are Roblox:** a green overhead health bar that drains when hit (`roblox.Health`), the
+      Roblox death = OOF + falling apart into head/torso/arms/legs (`roblox.fall_apart`), respawn with the spawn
+      sound, Roblox sounds everywhere they go (`actor.sound_theme = 'Roblox'`). Enemies come AT them and hit them.
 - [ ] **Channel title font:** counters and the logo use `text.title()` / `text.counter()` (Gill Sans Ultra Bold, gold
       gradient, thick outline, shine, shadow - Anthony's pick). Gold counter: blue was too faint on light skies.
 - [ ] **Scenes connect:** the story is obvious from the picture (e.g. the mushroom goes straight to Mario and he
@@ -236,3 +260,15 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 56 | Toad 'hit' the Mario-block from 8 px below it (Ep 2) | Hand-made block hit: guessed jump height, fixed hit time, no event for the checker | Jump measured head-to-underside, hit at the apex, logged; checker flags any HitBlock sound without a checked contact |
 | 57 | Mario 'stomped' Luigi while hovering 16 px above him (Ep 4); a stomp sound on a transformation (Ep 2) | Luigi crouched at the landing moment; sound reused for a non-stomp | `stomp_contact` check on every `Pressed`; crouch after contact; transformation sound |
 | 58 | Luigi's '?' played the whole 'Nice of the princess to invite us over for a picnic, eh Luigi?' line | A 4.2 s clip named eh-luigi was filed as his 'huh' | Removed; reaction clips must be short (under ~1.5 s) and match the word - check the catalog's lengths |
+| 59 | Characters talking with their back to the listener | Only listeners turned, never speakers | Auto-facing for talkers (+ about-the-event rule, script wins) and `talks_away` |
+| 60 | Verity's bubble stopped at "Hello, I'm Verity!" (the clip goes on) | One bubble for a two-part line | Bubbles stretch to the clip; multi-part lines get timed bubbles; `voice_too_long` |
+| 61 | Racers looked like they skipped at GO!; other shots snapped | Camera hand-offs started from a stale position | `camera_jump` check; fades on cuts; hand-off `cam_set`; matched countdown shot |
+| 62 | Captions narrating the obvious ("MARIO MEETS VERITY", "HE'S FROM ROBLOX" said by nobody) | Captions used as narration | Rule: speech bubbles from characters; captions only for game text / reveals |
+| 63 | Toad's 8 s "My name is Toad", 7.8 s scream and Wario's "It is I..." behind short bubbles | Long clips filed as quick reactions | Removed from the voice sets |
+| 64 | "NEW RULE: DON'T. JUMP." card made no sense | A text card announced the plan | Mario says "NO JUMPING!" himself after the chaos |
+| 65 | Noob walked into the Goomba; no Roblox feel | Old oof gag | The Goomba charges him, health bar, OOF, falls apart, respawn sound |
+| 66 | Characters squashed side by side | Positions picked by eye | `too_close` check |
+| 67 | Fireball thrown facing away | No facing rule for throws | Throwers auto-face the shot; `throw_facing` |
+| 68 | Box drawn with a 3D side in a 2D world | Copied the Minecraft box's 3D look | Flat front-only box |
+| 69 | Background moved in chunky pixel steps | Parallax on the low-res world grid | Background drawn at video resolution with exact offsets |
+| 70 | Coin row collected stop-start | One walk per coin | One continuous run, coins vanish as he reaches them |

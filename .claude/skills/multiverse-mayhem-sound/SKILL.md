@@ -24,6 +24,17 @@ description: Sound for Multiverse Mayhem — sort sound packs Anthony downloaded
 - Hotel Mario voices/music were extracted by the HotelMario-Decomp project (`extracted_audio`, git-ignored) — copy chosen
   clips into the library when needed.
 
+## Roblox sounds
+`art/source/sounds/roblox/` (Anthony's downloads). Noob voice: oof (the real Roblox death), hi, huh, scream, nooo.
+Roblox style sounds in `art/themes/Roblox/Sound/` (JumpBig/JumpSmall = classic jump, CheckPoint = spawn, Die = OOF,
+Win, Eat, Drink, GravityCoil). `actor.sound_theme = 'Roblox'` keeps a Roblox character's sounds in any world; a
+visitor keeps his own (`mario.sound_theme = 'SMB'` in Roblox). Our own styles' sounds win over the game's.
+
+## Clips must say what the bubble says
+A reaction bubble ('?', '!') needs a SHORT matching clip (under ~1.5 s). A long sentence is not a reaction (the
+4.2 s "Nice of the princess to invite us over for a picnic, eh Luigi?" was once Luigi's 'huh'). Check lengths in
+SOUNDS.md before filing a clip; `voice_too_long` catches bubbles shorter than their clip.
+
 ## The catalog
 `tools/animation/SOUNDS.md` lists every voice line (who, line, file, length, which download it came from, bubble texts,
 videos), every download (what it is / assigned to / unused) and every game sound per video. It's generated: run

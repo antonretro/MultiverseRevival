@@ -172,6 +172,7 @@ def build(portrait=False):
     vt = hop_to(verity, t, 330)
     verity.face(vt, 1)
     t = vt + 0.2
+    ep.focus(t - 0.3, [verity, mario] + goombas, dur=0.5)   # rule: frame who's interacting
     M['song'] = t
     n = clip_len('melody')
     ep.music_stop(t)

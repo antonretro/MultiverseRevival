@@ -28,3 +28,13 @@ Characters in `tools/animation/art/` load before any game art and look the same 
 5. Forms (power-ups work on him): Big, Small (smaller unit), Fire (white/red), Star1-3 (flash every 0.07 s).
 6. Preview frames at 5-6x on cyan and LOOK at them; then test in a scene + glitch checker.
 7. Commit the generator and our own generated art (`git add -f` for `.sprite`). Our art only — never commit Nintendo data.
+
+## Our characters so far
+- **Noob** (`art/noob3d.py`): Roblox R6, legs flush, side-on yaw -62; `roblox.Health` bar + `roblox.fall_apart` death;
+  `sound_theme = 'Roblox'`.
+- **Verity** (`art/verity.py`, from Anthony's references): bright yellow ball, tall oval eyes + long thin smile on the
+  side he faces, Talk / Grin (the huge creepy smile) / Happy / Shock / Dance, hops instead of walking; his flat
+  cardboard box (VerityBox / VerityBoxOpen). Lore: comes out of a box, asks questions, the face changes to a huge
+  smile when you get close. A guy's voice (real clips).
+- Props in the 2D world are flat (no 3D sides); only the 3D-modelled characters have depth.
+

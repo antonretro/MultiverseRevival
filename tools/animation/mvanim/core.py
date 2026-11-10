@@ -586,6 +586,18 @@ class Episode:
             return t + 0.12 + hold + back
         return t + 0.12
 
+    def focus(self, t, actors, dur=0.5, pad=36, zmin=1.0, zmax=2.2, kind='inout'):
+        """Rule: when some characters interact, frame THEM - pan and zoom so exactly that group fills the shot (with
+        room around it), e.g. Verity + Mario + the Goombas. Uses where they'll be when the move ends."""
+        te = t + dur
+        boxes = [a.bounds(te, tight=True) for a in actors if a.visible(te)]
+        if not boxes:
+            return t
+        x0 = min(b[0] for b in boxes) - pad; x1 = max(b[2] for b in boxes) + pad
+        y0 = min(b[1] for b in boxes) - pad
+        z = max(zmin, min(zmax, self.view[0] / max(1.0, x1 - x0), self.view[1] / max(1.0, (self.gy + 8) - y0)))
+        return self.cam_move(t, dur, cx=(x0 + x1) / 2, z=z, kind=kind)
+
     def follow(self, t0, t1, actor, dx=0, lead=0):
         self.cam_follow.append((t0, t1, actor, dx)); return t1
 
@@ -850,7 +862,8 @@ class Episode:
         ix0, iy0 = math.floor(x0), math.floor(y0)
         cw, ch = math.ceil(vw) + 2, math.ceil(vh) + 2
         theme = self.theme_at(t)
-        canvas = self._background(t, theme, ix0, iy0, cw, ch)
+        hi_bg = _step(self.bg_override, t) is None     # sky + far background are drawn at video resolution (smooth)
+        canvas = Image.new('RGBA', (cw, ch), (0, 0, 0, 0)) if hi_bg else self._background(t, theme, ix0, iy0, cw, ch)
         lv = self.level_at(t)
         if lv is not None and _step(self.bg_override, t) is None:
             limg = W.render(lv, theme)
@@ -907,6 +920,10 @@ class Episode:
         canvas = self._native_fx(canvas, t)
         box = (x0 - ix0, y0 - iy0, x0 - ix0 + vw, y0 - iy0 + vh)
         out = canvas.resize(self.out, Image.NEAREST, box=box)
+        if hi_bg:
+            bg = self._background_hi(theme, x0, y0, vw)
+            bg.alpha_composite(out)
+            out = bg
         k = self.out[0] / vw
         for L in layers:
             if L[0] == 'lo':
@@ -953,6 +970,36 @@ class Episode:
             X.composite(canvas, far, x, by)
             x += fw
         return canvas
+
+    def _background_hi(self, theme, x0, y0, vw):
+        """Sky + far background straight at video resolution: the art keeps its crisp pixels, but its position is
+        exact (sub-pixel), so the parallax glides instead of stepping in whole game pixels."""
+        W_, H_ = self.out
+        k = W_ / vw
+        try:
+            far = A.sheet('Far', theme).image
+        except FileNotFoundError:
+            far = A.sheet('Far', None).image
+        key = (id(far), round(k, 3))
+        cache = self.__dict__.setdefault('_far_cache', {})
+        big = cache.get(key)
+        if big is None:
+            if len(cache) > 40:
+                cache.clear()
+            big = far.resize((max(1, round(far.size[0] * k)), max(1, round(far.size[1] * k))), Image.NEAREST)
+            cache[key] = big
+        out = Image.new('RGBA', (W_, H_), A.sky(theme) + (255,))
+        fw = far.size[0]
+        par = 1 / 3                                    # same 1/3-speed parallax as the game
+        wx = -((x0 * par) % fw)                          # world-space offset of the first tile (fractional)
+        wy = (self.gy + 32 - far.size[1]) - y0
+        sx, sy = wx * k, wy * k
+        step = big.size[0]
+        x = sx
+        while x < W_:
+            X.composite(out, big, round(x), round(sy))
+            x += fw * k
+        return out
 
     def _native_fx(self, canvas, t):
         for g0, dur in self.glitches:
