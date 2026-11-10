@@ -52,15 +52,41 @@ struct FlipBlockState {
     void tick() { if (spinTimer > 0) --spinTimer; }
 };
 
+// On/Off switch state. Original: FUN_0049c440 (2019 decomp, _global.c l.103155) [C]: a press swaps every
+// 178 <-> 179 and 182 <-> 183 tile in the grid, toggles the global flag (+0x344, starts ON) and starts a 15-tick
+// timer (+0x348) during which further presses are ignored. Solidity is per tile id, so the swap changes collision
+// and art by itself: 178 and 182 are solid, 179 and 183 are dotted (passable) [I].
 struct OnOffSystem {
-    bool isOn = true; // true = ON (red), false = OFF (blue)
+    static constexpr int kBusyTicks = 15;  // decomp timer value per press [C]; tick rate [guess]
 
-    void toggle() { isOn = !isOn; }
+    bool isOn = true;     // global flag, true at stage start (decomp +0x344 = 1)
+    int busyTicks = 0;    // ticks left before the switch can be pressed again
 
-    bool isTileSolid(uint16_t id) const {
-        if (id == 178) return isOn;   // On Block (0xB2)
-        if (id == 183) return !isOn;  // Off Block (0xB7)
+    // The other form of a block: 178 (On Block solid) <-> 179, 182 (Off Block solid) <-> 183. Other ids: unchanged.
+    static uint16_t partner(uint16_t id) {
+        switch (id) {
+            case 178: return 179;
+            case 179: return 178;
+            case 182: return 183;
+            case 183: return 182;
+            default: return id;
+        }
+    }
+
+    static bool isSolidTile(uint16_t id) { return id == 178 || id == 182; }
+
+    bool canPress() const { return busyTicks <= 0; }
+
+    // Returns true when the flag changed (the caller then swaps the tiles with partner()).
+    bool press() {
+        if (!canPress()) return false;
+        isOn = !isOn;
+        busyTicks = kBusyTicks;
         return true;
+    }
+
+    void tick() {
+        if (busyTicks > 0) --busyTicks;
     }
 };
 

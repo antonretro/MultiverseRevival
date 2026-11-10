@@ -454,6 +454,11 @@ void LevelViewer::hitBlock(int tx, int ty) {
     if (false) {
     };
 
+    if (id == 0xB0) {  // On/Off Switch (176): hit from below swaps the on/off blocks (LevelViewerOnOff.cpp) [C]
+        pressOnOff();
+        bump();
+        return;
+    }
     if (id == 2 || id == 3) {  // "?" block or hidden block
         setTile(tx, ty, 5);
         bump();

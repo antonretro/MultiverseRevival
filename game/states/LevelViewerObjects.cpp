@@ -337,6 +337,7 @@ void LevelViewer::updateV78Objects() {
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
     updateDoors();   // doors / P-switch timer (LevelViewerDoors.cpp)
+    updateOnOff();   // On/Off switch busy timer and 6062 button (LevelViewerOnOff.cpp)
     updateWarpZones();  // 6009 text show/blink/fall, 6016 flag spawn, 6056 boundary warp
 }
 

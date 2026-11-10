@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "game/physics/TileCollision.h"
 #include "game/objects/Bobomb.h"
 #include "game/objects/Bosses.h"
 #include "game/objects/Bowser.h"
@@ -382,9 +383,23 @@ static void expandedBatch3() {
     flip.triggerSpin();
     CHECK(flip.isSpinning(), "FlipBlock: spins for 90 ticks when hit");
     OnOffSystem onOff;
-    CHECK(onOff.isTileSolid(178) && !onOff.isTileSolid(183), "OnOff: ON state makes 178 solid and 183 dotted");
-    onOff.toggle();
-    CHECK(!onOff.isTileSolid(178) && onOff.isTileSolid(183), "OnOff: toggling to OFF flips 178 and 183 solidity");
+    CHECK(tileCollision(178) == TileCollision::Solid && tileCollision(182) == TileCollision::Solid &&
+          tileCollision(179) == TileCollision::None && tileCollision(183) == TileCollision::None,
+          "OnOff: collision of the swapped pairs is per id (solid 178/182, dotted 179/183)");
+    CHECK(onOff.isOn && OnOffSystem::isSolidTile(178) && !OnOffSystem::isSolidTile(179), "OnOff: 178 is the solid On Block, 179 its dotted form");
+    CHECK(OnOffSystem::isSolidTile(182) && !OnOffSystem::isSolidTile(183), "OnOff: 182 is the solid Off Block, 183 its dotted form");
+    CHECK(OnOffSystem::partner(178) == 179 && OnOffSystem::partner(179) == 178, "OnOff: 178 <-> 179 swap both ways");
+    CHECK(OnOffSystem::partner(182) == 183 && OnOffSystem::partner(183) == 182, "OnOff: 182 <-> 183 swap both ways");
+    CHECK(OnOffSystem::partner(176) == 176 && OnOffSystem::partner(1) == 1, "OnOff: other tiles are not swapped");
+    CHECK(onOff.press() && !onOff.isOn && onOff.busyTicks == 15, "OnOff: a press toggles the flag and starts the 15-tick timer");
+    CHECK(!onOff.press() && !onOff.isOn, "OnOff: presses during the timer are ignored");
+    for (int i = 0; i < 14; ++i) onOff.tick();
+    CHECK(!onOff.canPress(), "OnOff: still busy after 14 ticks");
+    onOff.tick();
+    CHECK(onOff.canPress() && onOff.press() && onOff.isOn, "OnOff: second press after 15 ticks switches back ON");
+    onOff.tick();
+    for (int i = 0; i < 40; ++i) onOff.tick();
+    CHECK(onOff.busyTicks == 0, "OnOff: timer stops at zero");
 }
 
 // --- B2 gizmos: 6044 Animated Pixel Art (real), 6063 / 6059 / 6065 / 6053 (Revival-only guesses) ---

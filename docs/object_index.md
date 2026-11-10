@@ -2221,3 +2221,17 @@ Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (30
 - Sledge Bro 3023 for comparison (2019 `SledgeBrothers`): constants as in `game/objects/SledgeBrothers.h` (hop -4.5, drop -2.0, throw chance 1 in 60, quake on landing) [C].
 - Evidence: ids, classes, ctor fields, sprite names [C]; stomp count, throw interval, art, and rules [guess].
 - Revival code: `game/objects/HeavyBrothers.h` (wrapper), `game/states/LevelViewerBatch1.cpp` (spawn, update, draw), `tests/batch1_objects_test.cpp` (`heavyBro`).
+
+### B11 on/off (176 178 183 6062)
+Decomp read in batch B11 (2019 = recovery/export/Mario2019/decomp, _global.c; demo names checked too).
+- [C] Trigger: the tile-hit dispatch calls `FUN_0049c440` on tile `0xB0` (= 176) at `_global.c` l.97682 (`case 0xb0`, `FUN_00491210` path) and l.101236 (`case 0xb0`, `FUN_00497b45`). So the On/Off Switch is a block hit from below, like a `?` block.
+- [C] `FUN_0049c440` (size 2724, l.103155): if the stage timer `+0x348` is below 1 it (a) walks the tile grid (tiles at `+0xcc`, width `+0x3d0`, height `+0x3d4`) and swaps `0xB2 <-> 0xB3` (178 <-> 179) and `0xB6 <-> 0xB7` (182 <-> 183); (b) toggles the global flag `+0x344`; (c) sets `+0x348 = 15` (0xf). If the timer is still running it only prints a log line and does nothing.
+- [C] Flag `+0x344` starts at 1 (`_global.c` l.102652, stage init next to `+0x348 = 0`). The log strings say "Begin" for flag 0 and "End" for flag 1.
+- [C] Redraw/collision flag is set only when a tile becomes `0xB2` or `0xB6`. Those two are the solid forms; `0xB3` and `0xB7` are the dotted (passable) forms. [I] from that flag, not from art.
+- [C] Id map: On Block solid 178 / dotted 179; Off Block solid 182 / dotted 183. The editor places 178 and 183, so at level start On Blocks are solid and Off Blocks are dotted. [I] for the names; the flag order is [C].
+- [C] Sound name `OnOffSwitch` (Game.c l.919 sound preload list; demo `_global.c` l.184018 too). The play call site is not identified; the switch plays it on press. [I]
+- [C] Tile objects in the grid are not StageObjects: the swap is on tile ids, so collision and art follow the id. TileCollision (ours) already gives 178/182 Solid and 179/183 None. [I]
+- [guess] Timer length 15 is the decomp value per press; whether it counts 60 Hz ticks is not confirmed (the decrement is in `FUN_0049cf00`, not read).
+- [guess] Objects standing in a block that turns solid: the decomp has a "stucked" loop (`[ONOFF] %ls (%ls, %ls) is stucked?`, `_global.c` l.103624) that calls two virtuals on overlapping objects. Not built; a block turning solid under Mario/enemy is not resolved (open gap).
+- Button 6062: demo event factory `case 0x17ae` (= 6062) at `MarioDemo21/decomp/_global.c` l.149568 builds an `OnOffButton` (size 0x134, EventObjectBase vftable, flag `+0x129 = 1`). No `OnOffButton::` method bodies are in the export, so its trigger is unknown. [guess] stepping on it (landing, like the P-Switch floor test in LevelViewerDoors.cpp) presses the same switch; it is not tied to the tile swap in the 2019 decomp.
+- Ours: `OnOffSystem` (game/objects/StageTiles.h) holds the flag and the 15-tick timer; `LevelViewer::pressOnOff` does the swap (setTile on each pair). 6062 frame 0x4a / 0x4b (on / off) is still the placeholder MapObject frame.

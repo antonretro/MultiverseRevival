@@ -71,6 +71,9 @@ TILE_BEHAVIOUR = {
     82: ('game/states/LevelViewer.cpp', 'id == 82 || id == 83 || id == 85', 'poison water: liquid tile (draw + swim/hurt)'),
     83: ('game/states/LevelViewer.cpp', 'id == 82 || id == 83 || id == 85', 'lava: liquid tile (draw + hurt)'),
     85: ('game/states/LevelViewer.cpp', 'id == 82 || id == 83 || id == 85', 'water tile: liquid (draw + swim)'),
+    176: ('game/states/LevelViewer.cpp', 'if (id == 0xB0) {  // On/Off Switch', 'on/off switch: bumped from below swaps the on/off blocks (LevelViewerOnOff.cpp)'),
+    178: ('game/states/LevelViewerOnOff.cpp', 'OnOffSystem::partner(id)', 'on block: solid, swapped to dotted 179 by the switch'),
+    183: ('game/states/LevelViewerOnOff.cpp', 'OnOffSystem::partner(id)', 'off block: dotted, swapped to solid 182 by the switch'),
 }
 
 # Tiles that are only SOLID in play (game/physics/TileCollision.cpp) - their special behaviour is not built. StageTiles.h has
@@ -82,8 +85,7 @@ TILE_PARTIAL = {
     120: 'ice block: solid only, not slippery', 66: 'spike block: solid only, does not hurt',
     136: 'death block: solid only, does not kill', 138: 'safe block: solid only',
     80: 'P block: solid only, P-Switch does not toggle it', 81: 'P block (inactive): solid only',
-    176: 'on/off switch: solid only, does not toggle', 178: 'on block: always solid',
-    183: 'off block: always solid', 145: 'vertical line: guide, drawn only',
+    145: 'vertical line: guide, drawn only',
 }
 
 # Objects that spawn and are drawn / ticked in play but whose interaction is missing (audited 2026-11-10 in
@@ -93,7 +95,7 @@ STUB_BEHAVIOUR = {}
 STUB_BEHAVIOUR[3068] = 'placed as a plain variant enemy; custom enemy templates are not run'
 for _t in (3069, 6054):
     STUB_BEHAVIOUR[_t] = 'Banzai Bill ticks and draws, no hurt / stomp'
-for _t in (6061, 6062):
+for _t in (6061,):
     STUB_BEHAVIOUR[_t] = 'stored as a StageGizmo and drawn as a placeholder frame; no behaviour (LevelViewerBatch3.cpp)'
 
 

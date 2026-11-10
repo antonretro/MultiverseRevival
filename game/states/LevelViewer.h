@@ -440,6 +440,9 @@ private:
     void loadBlockContents();
     void setTile(int tx, int ty, uint16_t id);
     void hitBlock(int tx, int ty);
+    // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
+    bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
+    void updateOnOff();  // busy timer and the 6062 button landing check
     void updateItems();
     void drawItems(int cx, int cy, bool emergingOnly);
     int bumpOffset(int tx, int ty) const;

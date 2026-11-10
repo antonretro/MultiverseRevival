@@ -147,6 +147,8 @@ struct StageGizmo {
     float vx = 0, vy = 0;
     bool onGround = false;
     int age = 0;
+    // 6062 On/Off Button: Mario was on it last tick (press on landing only) [guess]
+    bool stepped = false;
 
     void tick() { ++age; }
 

@@ -17,7 +17,7 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 - [x] B8 Weird form [4]: Weird shroom 2026, Weird shroom or Mushroom 2103 (Player must read `WeirdMarioForm`)
 - [x] B9 Chuck group [3]: Chargin' Chuck 3031, RugbyBall 3076, Boulder 3075, Pokey 3080
 - [x] B10 Heavy Bros [3]: Heavy Boomerang 3077, Heavy Fire 3078, Heavy Ice 3079 (reuse the Bro classes)
-- [ ] B11 On/Off [2]: On/Off Switch 176, On Block 178, Off Block 183, On/Off Button 6062
+- [x] B11 On/Off [2]: On/Off Switch 176, On Block 178, Off Block 183, On/Off Button 6062
 - [ ] B12 Custom Enemy [2]: Custom Enemy 3068 (run the level's CustomEnemyTemplate)
 - [ ] B13 Banzai [0]: Banzai Bill 3069, Banzai Bill Blaster 6054
 - [ ] B14 P blocks [0]: P Block 80, P Block (Inactive) 81 (P-Switch toggles them)
