@@ -2305,3 +2305,12 @@ Ours (R3): Options > Character (`GameConfig` "Character", `game/player/Character
 - Physics [C] keys only: `ToadJumpsSameHeightAsMario` (2019 FUN_00408b80 l.5357-5359) and `LuigiDoesFlutterJump` (l.5376-5378). The values behind them were not extracted, so no physics difference is implemented. Peach has no physics key found [C].
 - HUD [C]: Hud frames 40 Luigi, 41 Toad, 43 Peach (Hud.sprite, `game/ui/Hud.h`); `HudValues::Character` order Mario, Luigi, Toad, Peach matches.
 - Per-stage `PlayableCharacters` [C]: a map key ("Mario", "Luigi", "Costume0", "") in v5.22 Credits.map and SuperMarioBrosMultiDemo 2-C.map; not read by the game yet (not a style setting).
+
+### R4 HP mode and mini game
+Audit only: no code changed. HP mode was checked against the demo decomp and the existing tests; the mini game is not in any build we have.
+- HP mode built [C]: `game/player/HealthPoint.h` (rules, comment block cites `FUN_0067db90`, `GameStateLoseHP` 0x1d, HUD `FUN_0054a500`), `LevelViewer.cpp` hurt path, `collectV78Item` in `LevelViewerObjects.cpp` (Heart "HPGet" 500 / HeartContainer "HPMaxGet" 1000, 200 each with HP mode off), Hud hearts. Tests: `tests/v78_objects_test.cpp` `healthPoint()`.
+- Pickup ids [C]: demo `FUN_005e2950` switch maps 0x7f8 (2040) to "HPGet" and 0x7f9 (2041) to "HPMaxGet" (`MarioDemo21/decomp/_global.c` l.359251-359255). Lose sound "HPLose" at l.361513 [C].
+- HP per boss: no HUD evidence [C]. The only "HP" text near boss code is the debug string `BowserJunior(%ls)'s HP = %d/5000`, and `FUN_005adf10` builds a "HP: %d/%d" line from object fields 0x4a/0x4b for a debug print, not a HUD [I]. Not built.
+- 1UP heal: no decomp link found between 1UP (2003 / 2051) and HP. Not changed [I].
+- Mini game [C] (shell only): `GameStateMiniGame` is state 0x3b. Its constructor `FUN_005ccb90` (`MarioDemo21/decomp/_global.c` l.343665, case 0x3b at l.344721) makes the state and one UIElement, and creates no minigame object. Its only caller is `FUN_005456b0` (InitState-style, l.239143), which has no direct callers in `functions.tsv`, so the state is reached at most through an indirect call [I]. v5.22 (`Mario2019`) has no minigame code or strings [C]. `MiniGame1.png` is the only trace; it looks like a card-matching screen [I], with no rules in the exe.
+- Decision: not built. There is no rule set in any build, so a game here would be invented. Documented as "not in any build we have" in `docs/AUDIT.md` and `docs/ROADMAP.md`.

@@ -31,7 +31,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play
 - [x] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
 - [~] Auto-scroll (modes 1-13 move the view; Mario carried at the left edge and crushed when blocked is ours [guess]; modes 14/15 have no speed in the original); [x] liquids (water 1023, poison 1024, lava 1025, river 1014); wind, rain; lighting: dark cave (Environment 1, 6) darkness with lit discs round Mario and Light Blocks [guess strengths], lighthouse beam not built (no decomp beam)
-- [~] HP mode (done), challenge mode (done: title Challenge card), mini game (to do)
+- [~] HP mode (done; audit found no missing decomp rule, boss HP display has no evidence), challenge mode (done: title Challenge card), mini game (not in any build we have: demo `GameStateMiniGame` is an unreachable shell with no rules; not built)
 
 ## 3. Content (largest part)
 - [~] Enemies: 27 of 50 palette enemies fully working, 23 spawn + draw only (see docs/AUDIT.md) (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)

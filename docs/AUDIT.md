@@ -20,7 +20,7 @@ Status words: **built**, **partial** (spawns / draws / half the rules), **missin
 - Touch controls (Android): **missing** - no SDL finger / touch code in `engine/` or `app/`.
 - Luigi, Toad, Peach: **partial** - costume table only (`game/player/Costume.cpp:15`); no per-character physics or style limits.
 - Auto-scroll: **partial** - `StageCamera.h`, `LevelViewer.cpp:1826` read it; lighting modes (dark cave, lighthouse): **missing**.
-- HP mode: **built** - `game/player/HealthPoint.h`, `LevelViewer.cpp:684` (ROADMAP said [ ]). Mini game: **missing**.
+- HP mode: **built** - `game/player/HealthPoint.h`, `LevelViewer.cpp:684` (ROADMAP said [ ]). Mini game: **not in any build we have** - the demo has only an unreachable `GameStateMiniGame` shell (state 0x3b) that creates no minigame object, and v5.22 has no minigame code; no rules exist to rebuild, so none was invented (see `docs/object_index.md` R4).
 - Enemies: **27 of 50 built, 23 partial** - see list below. Batch A/B/C bros, Lakitu, Cheeps, Blooper, Bob-omb, Wiggler built; Boo, Stretch, Eerie,
   Monty Mole, Rocky Wrench, Magikoopa, Fish Bone, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Goombrat, Goombud, Aggressive / Jumping Piranha,
   Heavy Bros tick + draw only (`LevelViewerBatch3.cpp:383-393`, no collision code). Batch D bosses: Bowser built; Bowser Jr., Boom Boom, Dry Bowser
