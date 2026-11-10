@@ -2314,3 +2314,12 @@ Audit only: no code changed. HP mode was checked against the demo decomp and the
 - 1UP heal: no decomp link found between 1UP (2003 / 2051) and HP. Not changed [I].
 - Mini game [C] (shell only): `GameStateMiniGame` is state 0x3b. Its constructor `FUN_005ccb90` (`MarioDemo21/decomp/_global.c` l.343665, case 0x3b at l.344721) makes the state and one UIElement, and creates no minigame object. Its only caller is `FUN_005456b0` (InitState-style, l.239143), which has no direct callers in `functions.tsv`, so the state is reached at most through an indirect call [I]. v5.22 (`Mario2019`) has no minigame code or strings [C]. `MiniGame1.png` is the only trace; it looks like a card-matching screen [I], with no rules in the exe.
 - Decision: not built. There is no rule set in any build, so a game here would be invented. Documented as "not in any build we have" in `docs/AUDIT.md` and `docs/ROADMAP.md`.
+
+### R5 pixel art editor
+
+- Texture entry format [C]: `{ID, Width, Height, DataType, Data}`; all 400 shipped entries use DataType `ZippedBase64`;
+  Data = base64(zlib(RGBA)), rows top to bottom. Largest shipped picture 64x64; common sizes 16x16 (213), 48x16 (46), 16x32 (36).
+- Decomp: the original's "Manage PixelArt" dialog is not in the game exes; default examples in `MarioDemo21/decomp/_global.c`
+  (`32,32,ZippedBase64,...` at l.146518) show the same encoding. No size cap found there [I: 64 chosen from the data].
+- Ours: `game/editor/PixelArtEditor.*`, test `tests/pixelart_editor_test.cpp`. Readers: `game/objects/PixelArt.cpp`
+  (6040), `LevelViewerBatch2.cpp` (6044 / 6063), `CustomEnemy.h` (3068) all read the same list by ID.

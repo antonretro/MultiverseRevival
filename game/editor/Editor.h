@@ -12,6 +12,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Palette.h"
+#include "game/editor/PixelArtEditor.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/MenuScreens.h"
 #include "game/ui/SceneTransition.h"
@@ -116,7 +117,7 @@ public:
     static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
 
 private:
-    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize };
     struct ObjRef {
@@ -239,10 +240,15 @@ private:
     struct CostumeThumb { SDL_Texture* tex = nullptr; int w = 0, h = 0; };
     SDL_Texture* costumeThumb(int id, bool make);  // frame 0 of the sheet, made once (memory only)
     void freeCostumeThumbs();
-    struct ManageRow { std::string label, detail; int kind = 0, index = -1; };  // kind 0 template, 1 pixel art, 2 style
+    struct ManageRow { std::string label, detail; int kind = 0, index = -1; };  // kind 0 template, 1 pixel art, 2 style, 3 new pixel art
     std::vector<ManageRow> manageRows() const;
     void handleManageEvent(const SDL_Event& e);
     void drawManage();
+    // Pixel art editor (game/editor/PixelArtEditor.cpp): index -1 = a new picture. Save writes the Texture entry back.
+    void openPixelArt(int index);
+    void handlePixelArtEvent(const SDL_Event& e);
+    void commitPixelArt();
+    void drawPixelArt();
     // --- Theme menu (Ctrl+T, Home > Theme): styles on the left, preview cards of the style's themes on the right ---
     void openThemeMenu();
     void closeThemeMenu();
@@ -386,6 +392,7 @@ private:
     std::string listFilter_;
     int listFocus_ = 0, listScroll_ = 0;
     int manageFocus_ = 0;
+    PixelArtEditor pixelArt_;
     // costume picker
     std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
     std::map<int, CostumeThumb> costumeThumbs_;

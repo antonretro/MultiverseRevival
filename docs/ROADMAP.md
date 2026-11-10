@@ -61,7 +61,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Editor Themes tab
 - [x] Original layout, full palette, tools, properties, stage settings, undo, save, play-test
 - [x] Zoom, theme menu, sub-stages, object list, region move, multi-select, resize handles, live text edit, In game test
-- [~] Custom enemy template manager, pixel art editor, game theme manager (basic Manage list: view / remove, data kept; editing not yet)
+- [~] Custom enemy template manager, pixel art editor, game theme manager (pixel art: draw / edit / new in Manage, keys and mouse, saved to the level; templates: view / remove only; theme: pick the style)
 - [ ] Lock / hide polish, copy between levels, auto-save recovery screen
 
 ## 5. 2019 / 7.8 features

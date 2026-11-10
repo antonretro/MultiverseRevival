@@ -117,3 +117,26 @@ corners, selection dashes, wind/rain, teleporter rings.
 
 See `game/editor/Editor.h`. In the game's UI style at 416×240. Tabs and panels follow the original ribbon; keys follow the
 original where they don't clash with play controls.
+
+## Pixel art editor (ours, R5)
+
+Manage dialog (Home > Manage, or Edit > Manage) > pixel art row, or **N** / "New pixel art..." row. Code:
+`game/editor/PixelArtEditor.cpp` / `.h`; hook in `Editor.cpp` (`openPixelArt`, `commitPixelArt`, `Mode::PixelArt`).
+
+- **New:** size chooser, width and height 1..64 (Up/Down row, Left/Right +/-1, Shift +/-8, Enter create, Esc cancel).
+  The 64 px limit is the largest picture in the shipped levels; the original editor's own cap is not in the decomp [I].
+- **Edit:** a zoomed pixel grid with a checker behind transparent pixels. Tools: Pen (1), Erase (2), Fill (3), Pick (4).
+  Right mouse button erases. Arrows move the cursor, Space paints, Shift+arrows paints while moving.
+  Colour: 16-colour palette strip (click, or `[` / `]`), R G B A bars (drag or click; Tab then Up/Down picks a channel,
+  Left/Right changes it, Shift for 16). Hex value shown. HSV bars are not built [ours, not done].
+- **Actions:** Undo / Redo (Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z, or the buttons), Flip H (H), Flip V (V), Clear (Backspace / Delete),
+  Save (Enter or Ctrl+S, or the button), Cancel (Esc or the button; the picture is not saved).
+  One stroke, fill, flip or clear is one undo step. Undo history is kept for the open picture only.
+- **Save:** writes the `Texture` entry `{ID, Width, Height, DataType "ZippedBase64", Data}`. Data = base64(zlib(RGBA rows
+  top to bottom)), the encoding `game/objects/PixelArt.cpp` reads [C, checked against all 400 shipped pictures].
+  A new picture gets ID `ArtN` (first free N); IDs cannot be renamed here yet.
+- **Not done:** no palette import from the original, no picture gallery, no per-pixel alpha slider beyond the A bar,
+  no touch / gamepad (keyboard and mouse only, as asked).
+- **Tests:** `build/mvr_pixelart_editor_tests <data folder>`: encode / decode, the game's loader reads the editor's entry,
+  pencil / fill / flip / clear / undo / redo, keys, and a save-and-reload round trip of a level with a new picture.
+  The on-screen layout has not been looked at in a window; check it with a screenshot before calling it finished.

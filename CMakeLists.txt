@@ -93,6 +93,7 @@ endif()
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/editor/EditorCostumes.cpp
+    game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
     game/editor/EditorContext.cpp
     game/editor/ObjectStatus.cpp
@@ -262,6 +263,14 @@ add_executable(mvr_slope_level tests/slope_level_test.cpp)
 target_link_libraries(mvr_slope_level PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_slope_level PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Pixel art editor: encode / decode round trip, pencil, fill, flip, undo, level save round trip (no window):
+# build/mvr_pixelart_editor_tests <game data folder>
+add_executable(mvr_pixelart_editor_tests tests/pixelart_editor_test.cpp)
+target_link_libraries(mvr_pixelart_editor_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_pixelart_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Editor driven by simulated input: build/mvr_editor_tests <game data folder> [more folders]

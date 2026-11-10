@@ -1273,6 +1273,7 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
             const std::string size = t.is_object() ? std::to_string(t.value("Width", 0)) + "x" + std::to_string(t.value("Height", 0)) : "";
             rows.push_back({"Pixel art " + id, size, 1, i});
         }
+    rows.push_back({"New pixel art...", "", 3, -1});
     const std::string cur = raw.value("GameTheme", std::string());
     int i = 0;
     for (const std::string& s : viewer_.styleNames())
@@ -1288,11 +1289,12 @@ void Editor::handleManageEvent(const SDL_Event& e) {
     switch (e.key.keysym.sym) {
         case SDLK_ESCAPE: case SDLK_x: mode_ = Mode::Edit; return;
         case SDLK_UP: manageFocus_ = n ? (manageFocus_ + n - 1) % n : 0; return;
+        case SDLK_n: openPixelArt(-1); return;
         case SDLK_DOWN: manageFocus_ = n ? (manageFocus_ + 1) % n : 0; return;
         case SDLK_DELETE: {
             if (manageFocus_ >= n) return;
             const ManageRow& row = rows[static_cast<size_t>(manageFocus_)];
-            if (row.kind == 2) return;
+            if (row.kind == 2 || row.kind == 3) return;
             pushUndo();
             json& list = viewer_.levelData()[row.kind == 0 ? "CustomEnemyTemplate" : "Texture"];
             list.erase(static_cast<size_t>(row.index));
@@ -1305,7 +1307,9 @@ void Editor::handleManageEvent(const SDL_Event& e) {
         case SDLK_RETURN: case SDLK_KP_ENTER: {
             if (manageFocus_ >= n) return;
             const ManageRow& row = rows[static_cast<size_t>(manageFocus_)];
-            if (row.kind != 2) { toast("Editing templates and pixel art: not yet (kept on save)"); return; }
+            if (row.kind == 1) { openPixelArt(row.index); return; }
+            if (row.kind == 3) { openPixelArt(-1); return; }
+            if (row.kind != 2) { toast("Editing templates: not yet (kept on save)"); return; }
             pushUndo();
             viewer_.levelData()["GameTheme"] = viewer_.styleNames()[static_cast<size_t>(row.index)];
             settingsChanged("GameTheme");
@@ -1330,9 +1334,45 @@ void Editor::drawManage() {
         skin_.text(r_, row.label, rc.x + 6, y, f ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
         skin_.text(r_, row.detail, rc.x + rc.w - 6, y, UiColor::TextDisabled, BitmapFont::Align::Right, false);
     }
-    skin_.text(r_, "Enter: use style   Del: remove   Templates / pixel art: kept, editing not yet", rc.x + rc.w / 2,
+    skin_.text(r_, "Enter: edit / use   N: new art   Del: remove", rc.x + rc.w / 2,
                rc.y + rc.h - 14, UiColor::TextDisabled, BitmapFont::Align::Center, false);
 }
+
+// Pixel art editor (ours, game/editor/PixelArtEditor.cpp). Opening it changes nothing; Save writes the picture into the
+// level's Texture list (same ZippedBase64 encoding the loader reads) as one undo step. Esc leaves without saving.
+void Editor::openPixelArt(int index) {
+    const json& raw = viewer_.levelData();
+    static const json none;
+    const json& textures = raw.contains("Texture") ? raw["Texture"] : none;
+    if (!pixelArt_.open(textures, index)) { toast("That picture cannot be read"); return; }
+    mode_ = Mode::PixelArt;
+}
+
+void Editor::handlePixelArtEvent(const SDL_Event& e) {
+    switch (pixelArt_.handleEvent(e)) {
+        case PixelArtEditor::Result::Save: commitPixelArt(); break;
+        case PixelArtEditor::Result::Cancel:
+            mode_ = Mode::Manage;
+            toast("Pixel art not saved");
+            break;
+        case PixelArtEditor::Result::None: break;
+    }
+}
+
+void Editor::commitPixelArt() {
+    pushUndo();
+    json& list = viewer_.levelData()["Texture"];
+    if (!list.is_array()) list = json::array();
+    const json entry = pixelArt_.entry();
+    const int index = pixelArt_.index();
+    if (index >= 0 && index < static_cast<int>(list.size())) list[static_cast<size_t>(index)] = entry;
+    else list.push_back(entry);
+    viewer_.objectsChanged();
+    toast("Saved pixel art " + pixelArt_.id());
+    mode_ = Mode::Manage;
+}
+
+void Editor::drawPixelArt() { pixelArt_.draw(r_, skin_); }
 
 // ---------------------------------------------------------------- events
 
@@ -1427,6 +1467,7 @@ void Editor::handleEvent(const SDL_Event& event) {
         case Mode::ObjectList: handleListEvent(e); return;
         case Mode::Costume: handleCostumeEvent(e); return;
         case Mode::Manage: handleManageEvent(e); return;
+        case Mode::PixelArt: handlePixelArtEvent(e); return;
         case Mode::Theme: handleThemeEvent(e); return;
 
         case Mode::Menu: {
@@ -2252,6 +2293,7 @@ void Editor::drawUi() {
         case Mode::ObjectList: drawObjectList(); break;
         case Mode::Costume: drawCostumePicker(); break;
         case Mode::Manage: drawManage(); break;
+        case Mode::PixelArt: drawPixelArt(); break;
         case Mode::Prompt: {
             const UiRect rc{40, 88, W - 80, 52};
             drawWindow(r_, skin_, rc, promptLabel_);

@@ -72,7 +72,7 @@ window.MVR = {
       { name: "Place, move and delete every object type (select, drag, region copy/cut/paste, fill)", status: "done", size: 3 },
       { name: "Property panel (pipes, doors, enemies, lifts, text, warps, any stored key)", status: "done", size: 3 },
       {name: "Stage settings, resize, lock/hide, auto-save (sub-stages, object list to do)", status: "partial", part: 0.8, size: 3},
-      {name: "Custom enemies, pixel art, theme manager: basic Manage list only (view / remove)", status: "partial", part: 0.4, size: 3},
+      {name: "Custom enemies, pixel art editor (draw, fill, undo, save) and theme manager: custom enemy and theme editing still view / remove only", status: "partial", part: 0.65, size: 3},
     ]},
     { phase: "5. 2019 features", blurb: "Things the 2025 demo dropped, brought back from the 2019 build.", items: [
       {name: "Profiles", status: "todo", size: 2},
