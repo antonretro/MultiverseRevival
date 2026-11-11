@@ -166,8 +166,7 @@ def build(portrait=False):
         g.show(t); g.walk(t, 382 + i * 19, speed=40)   # they stop fully in the shot (never half off the edge)
     ep.cam_move(t, 0.8, cx=306, z=1.4)                # wide enough for Luigi, Mario AND the Goombas
     t += 1.6
-    ep.emote(mario, t, t + 0.8, '!!!')
-    ep.emote(luigi, t + 0.2, t + 1.0, '!!!')
+    ep.emote(mario, t, t + 0.8, '!!!')              # one reaction for the group (one bubble at a time)
     t += 1.0
     vt = hop_to(verity, t, 330)
     verity.face(vt, 1)

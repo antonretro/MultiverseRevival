@@ -186,16 +186,17 @@ def build(portrait=False):
     nx, _ = noob.xy(t)
     toad.face(t, 1)
 
-    def give(t, species, label):
+    def give(t, species, label, say=None):
         it = ep.item(f'gift_{species}', species, nx - 30, G - 30, visible=False)
         it.show(t); it.at(t, *toad.xy(t))
-        ep.emote(toad, t, t + 0.8, 'TRY THIS!')
+        if say:                                    # only the first gift gets a line (one bubble at a time)
+            ep.emote(toad, t, t + 0.8, say)
         tt = it.move(t + 0.3, 0.5, x=nx, y=G - 10, arc=24)
         it.hide(tt)
         return tt
 
     # mushroom -> MEGA NOOB
-    tt = give(t, 'mushroom', 'MEGA NOOB')
+    tt = give(t, 'mushroom', 'MEGA NOOB', say='TRY THIS!')
     ep.sfx(tt, 'PowerUpMega'); ep.shake(tt, 0.4, 4)
     noob.grow(tt, 0.5, 1.0, 1.8, 'back')
     noob.set_anim(tt + 0.5, 'Shock')
@@ -272,8 +273,8 @@ def build(portrait=False):
     bowser.set_anim(t, 'bowser_fire'); ep.sfx(t, 'BowserFire')
     ep.cam_move(t, 0.3, cx=bx0 - 40, z=1.0)        # pull back: everyone who reacts is on screen
     ep.allow(t, t + 3.5, 'speaker_offscreen')       # they scream as they run off
+    ep.emote(mario, t + 0.3, t + 1.0, '!!!')        # one reaction for the group (one bubble at a time)
     for a, d in ((mario, -1), (luigi, -1), (toad, -1)):
-        ep.emote(a, t + 0.3, t + 1.0, '!!!')
         ax, _ = a.xy(t)
         a.walk(t + 0.6, ax - 140, speed=150)
     t += 2.0

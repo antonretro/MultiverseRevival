@@ -20,7 +20,6 @@ def build():
     mario.walk(t, 168, speed=40)                # Mario goes for the block (both walk in from off-screen)...
     ep.emote(luigi, t + 0.9, t + 1.9, 'MY TURN!')
     t = luigi.walk(t + 0.5, bx, speed=110)      # ...Luigi sprints in first
-    ep.emote(mario, t, t + 0.9, '!')
     t = luigi.jump(t + 0.1, h=34, dur=0.45, sfx='JumpSmall')
     hit = t - 0.25
     ep.bump(blk, hit)

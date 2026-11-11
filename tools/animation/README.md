@@ -143,6 +143,7 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **End screen = blank YouTube slots** (`cards.end_card`, last 8 s of every episode): two empty video boxes and an
       empty subscribe circle exactly where YouTube's clickable elements go - nothing baked in, so it never shows an
       out-of-date video. Placement guide: `cards.end_screen_guide()` -> `Videos/Multiverse Mayhem/Channel art`.
+      The red labels ("WATCH NEXT", "MORE MAYHEM") sit fully ABOVE their boxes so the boxes are clear for placing.
 - [ ] **Riders stand ON what they ride** (`ride_contact`): riding offsets come from the carrier's measured head top,
       never a guessed number (tiny Mario on Gary was 2 px inside his head).
 - [ ] **The ground is a thin strip at the bottom** (like the real games): the camera never lets the ground line rise
@@ -193,8 +194,10 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Conversations face across:** in a group conversation everyone faces the OTHER group, whoever speaks -
       teammates never turn to look at their own side's speaker (groups found from the gap between characters, or set
       with `ep.conversation(t0, t1, side_a, side_b)`).
-- [ ] **Bubbles never cover each other** (`bubble_overlap`): a newer bubble stacks above an older one automatically,
-      but better: let one line finish before the next starts.
+- [ ] **One bubble at a time** (Anthony; `bubble_overlap` flags any two up at once): `Episode.emote` waits until the
+      line before has been SAID (its voice clip, or long enough to read), then closes that bubble and opens the new
+      one - no stacking, no jumping bubbles, no two voices at once. Lines with separately played sound (`silent=True`,
+      a song) never move. Group reactions: ONE character reacts, not three "!!!" in a row.
 - [ ] **Lying down = lying still** (`lying_turn`): someone in Oof / Dead / Lie never turns round (auto-look skips
       `check.LYING_POSES`).
 - [ ] **Feet on the ground, always:** feet sit on the frame's lowest visible row (`_feet_fix`); sprites and ground
@@ -338,3 +341,7 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 84 | Noob flipped round while lying on the ground | Auto-look turned him to Mario's "!!!" | Lying poses never auto-turn; check `lying_turn` |
 | 85 | Two speech bubbles on top of each other | Lines overlapped in time | Newer bubble stacks above; check `bubble_overlap` |
 | 86 | One-frame camera jump across the level (Ep 4) | A zoom captured an old camera spot (moves added out of order) | Smooth moves start where the camera really is |
+| 87 | Wario's voice sounded doubled (Ep 1 intro) | A voice played by hand on top of the bubble's own voice | Bubbles speak once; QA rule: never add a hand voice to a speaking bubble |
+| 88 | NSMBU in Ep 1's intro swapped for SML2 instead of fixed | I replaced it instead of fixing it | Memory rule: fix what's asked, never swap it out |
+| 89 | Bubbles jumped above each other / two voices at once | Stacking rule from #85 | One bubble at a time: `emote` queues lines; `bubble_overlap` flags any two at once |
+| 90 | Red end-screen labels sat on the boxes | Label drawn across the box's top edge | Labels fully above the boxes |

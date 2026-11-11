@@ -212,7 +212,7 @@ class Actor:
     def xy(self, t):
         if self.above is not None:      # sit on top of another actor's head, whatever its size/pose
             x0, y0, x1, y1 = self.above.bounds(t, tight=True)
-            return self._stack((x0 + x1) / 2, y0 - 1, t)
+            return (x0 + x1) / 2, y0 - 1
         for t0, t1, other, dx, dy in self.attached:
             if t0 <= t < t1:
                 ox, oy = other.xy(t)
@@ -226,25 +226,6 @@ class Actor:
         t0, t1, f = seg
         u = 1.0 if t1 <= t0 else (t - t0) / (t1 - t0)
         return f(min(1.0, max(0.0, u)))
-
-    def _shown(self, t):
-        on = [k for k, v in self.vis if v and k <= t]
-        return max(on) if on else -1e9
-
-    def _stack(self, x, y, t):
-        """Rule (Anthony): bubbles never cover each other. A newer bubble that would land on an older one still up
-        sits on top of it instead (older bubbles keep their place)."""
-        if self.kind != "image" or self.image is None:
-            return x, y
-        w, h = self.image.size
-        mine = self._shown(t)
-        older = [o for o in self.ep.actors if o is not self and getattr(o, "above", None) is not None
-                 and o.visible(t) and (o._shown(t), id(o)) < (mine, id(self))]
-        for o in sorted(older, key=lambda o: o._shown(t)):
-            ox0, oy0, ox1, oy1 = o.bounds(t)
-            if min(x + w / 2, ox1) - max(x - w / 2, ox0) > 1 and y > oy0 and y - h < oy1:
-                y = oy0 - 1
-        return x, y
 
     def _ranged(self, keys, t, default):
         v = default
@@ -855,6 +836,11 @@ class Episode:
               offscreen=False, silent=False):
         """Reaction bubble above an actor. Default: drawn as game-resolution pixel art in the game's own font, so it
         zooms and scales with the scene. hires=True = the old smooth overlay."""
+        # Rule (Anthony): ONE bubble at a time. A new line waits until the one before has been SAID (its voice clip,
+        # or long enough to read), then that bubble closes and this one opens. Lines whose sound is played
+        # separately (silent=True, e.g. a song) never move: they close whatever is up instead.
+        t0, t1 = self._bubble_slot(t0, t1, fixed=silent)
+        said = t0 + min(2.0, 0.7 + 0.06 * len(text))    # no voice: up at least long enough to read
         if actor.kind in ('char', 'enemy') and not silent:   # bubbles speak (silent: the voice is played separately)
             who = actor.who if actor.kind == 'char' else 'Goomba'
             if actor.kind == 'enemy':                  # each enemy type has its own voice set
@@ -884,16 +870,38 @@ class Episode:
                 if new:
                     from .render import duration as _dur
                     t1 = max(t1, t0 + _dur(new) + 0.1)   # rule: the bubble stays up for the whole spoken clip
+                    said = max(said, t0 + _dur(new) + 0.1)
                     self.bubble_voices.append((t0, t1, new, actor, text))
             # no fitting real clip: the bubble stays silent (Anthony: no synthesized beeps and boops)
+        later = [b._said[0] for b in self.actors if getattr(b, '_said', None) and t0 < b._said[0] < t1]
+        if later:                                      # a line already placed later: close before it opens
+            t1 = max(said if said < min(later) else t0 + 0.3, min(later) - 0.1)
         if not hires:
             img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)
             b.above, b.clamp, b.offscreen = actor, True, offscreen
+            b._said = (t0, said)
             b.show(t0); b.hide(t1)
             b.grow(t0, 0.15, 0.3, 1.0, 'back')
             return t1
         return self._emote_hires(actor, t0, t1, text, size, fill, color)
+
+    def _bubble_slot(self, t0, t1, gap=0.1, fixed=False):
+        """When this line can start: after the line that's up has been said (not after its bubble's full time).
+        The bubble that's up then closes as this one opens. fixed=True: never move (close the others)."""
+        dur = t1 - t0
+        moved = True
+        while moved and not fixed:
+            moved = False
+            for b in self.actors:
+                s = getattr(b, '_said', None)
+                if s and s[0] <= t0 < s[1]:            # still being said: wait for it
+                    t0, moved = s[1] + gap, True
+        for b in self.actors:                          # whatever is still up closes now
+            s = getattr(b, '_said', None)
+            if s and s[0] < t0 and b.visible(t0):
+                b.hide(t0 - 0.02)
+        return t0, t0 + dur
 
     def _emote_hires(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK):
         fixed = size

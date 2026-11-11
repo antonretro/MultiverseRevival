@@ -48,9 +48,9 @@ Copy to the Videos folder only after a successful render. Edit Python with the E
   starts where the camera really is. A camera `follow` overrides `cam_move` x - end the follow before a pull-back.
 - **Conversations face across.** Group talk: everyone faces the other group; teammates never turn to their own
   side's speaker (auto from spacing, or `ep.conversation(t0, t1, side_a, side_b)`).
-- **Bubbles never cover each other** (`bubble_overlap`; a newer bubble stacks above an older one) - better still,
-  let one line finish before the next starts.
-- **Lying down = lying still.** Someone in Oof / Dead / Lie never turns round (`lying_turn`).
+- **One bubble at a time** (`bubble_overlap`): `emote` waits until the previous line has been said, then closes it.
+  Group reactions = one character reacts. No two voices at once (that sounded "doubled"); never play a voice by hand
+  on top of a bubble that already speaks (Ep 1's Wario "huh" played twice).- **Lying down = lying still.** Someone in Oof / Dead / Lie never turns round (`lying_turn`).
 - **Feet on the ground.** No gaps under feet, also for scaled characters and in the Shorts (one scale for sprites
   and ground); fallen pieces lie on the floor.
 

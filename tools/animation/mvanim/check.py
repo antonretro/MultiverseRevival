@@ -242,8 +242,8 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
 
 
 def _bubble_pairs(ep, fps=10):
-    """bubble_overlap: two speech bubbles on screen at once, drawn on top of each other (one hides the other's words).
-    Let one line finish before the next starts, or space the speakers out."""
+    """bubble_overlap: two speech bubbles up at the same time (Anthony: only ONE bubble at a time - two pile up,
+    jump around and talk over each other). Episode.emote queues bubbles automatically; this catches leftovers."""
     out, told = [], set()
     bubbles = [b for b in ep.actors if getattr(b, 'above', None) is not None and b.vis]
     for i in range(int(ep.length * fps)):
@@ -251,16 +251,9 @@ def _bubble_pairs(ep, fps=10):
         up = [b for b in bubbles if b.visible(t)]
         for j, a in enumerate(up):
             for b in up[j + 1:]:
-                if (a, b) in told:
-                    continue
-                try:
-                    p, q = a.bounds(t), b.bounds(t)
-                except Exception:
-                    continue
-                if min(p[2], q[2]) - max(p[0], q[0]) > 1 and min(p[3], q[3]) - max(p[1], q[1]) > 1 \
-                        and not _allowed(ep, t, 'bubble_overlap'):
+                if (a, b) not in told and not _allowed(ep, t, 'bubble_overlap'):
                     told.add((a, b))
-                    out.append((t, 'bubble_overlap', f'"{a.name[7:]}" and "{b.name[7:]}" bubbles on top of each other'))
+                    out.append((t, 'bubble_overlap', f'"{a.name[7:]}" and "{b.name[7:]}" bubbles up at the same time'))
     return out
 
 

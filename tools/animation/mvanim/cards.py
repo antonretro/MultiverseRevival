@@ -50,8 +50,28 @@ def _strip(theme, w, h, scale):
     X.composite(c, m, wn // 2 - 10 - ox, gy - oy)
     g, gox, goy = A.sheet('Enemy', ENEMY_STYLE_FALLBACK.get(theme, theme)).frame(0)
     X.composite(c, g.transpose(Image.FLIP_LEFT_RIGHT), wn // 2 + 14 - (g.size[0] - gox), gy - goy)
-    from .core import HD_STYLES                  # HD styles (NSMB / Wii / U) are smooth, pixel styles crisp
-    big = c.resize((wn * scale, hn * scale), Image.BILINEAR if theme in HD_STYLES else Image.NEAREST)
+    from .core import HD_STYLES, _sharp_hd
+    if theme in HD_STYLES and A.hd_sheet('MarioBig', theme) is not None:
+        # HD styles (NSMB / Wii / U): the SAME little scene drawn from the game's @2x textures, so Mario, the Goomba
+        # and the ground are HD like in the game - not the small art blown up (it looked NES-blocky, Anthony)
+        c2 = Image.new('RGBA', (wn * 2, hn * 2), A.sky(theme) + (255,))
+        hf = A.hd_sheet('Far', theme)
+        f2 = hf.image if hf is not None else far.resize((far.size[0] * 2, far.size[1] * 2), Image.LANCZOS)
+        X.composite(c2, f2, (wn * 2 - f2.size[0]) // 2, (gy + 16) * 2 - f2.size[1])
+        l2 = Wd.render_hd(lv, theme)
+        X.composite(c2, l2 if l2 is not None else Wd.render(lv, theme).resize((lv.w * 32, lv.h * 32)), -32, (gy - 16) * 2)
+        m2, mox, moy = A.hd_sheet('MarioBig', theme).frame(0)
+        X.composite(c2, m2, (wn // 2 - 10) * 2 - int(mox), gy * 2 - int(moy))
+        et = ENEMY_STYLE_FALLBACK.get(theme, theme)
+        he = A.hd_sheet('Enemy', et)
+        if he is not None and len(he.frames) > 0:
+            g2, g2x, g2y = he.frame(0)
+        else:
+            g2, g2x, g2y = g.resize((g.size[0] * 2, g.size[1] * 2), Image.NEAREST), gox * 2, goy * 2
+        X.composite(c2, g2.transpose(Image.FLIP_LEFT_RIGHT), (wn // 2 + 14) * 2 - (g2.size[0] - int(g2x)), gy * 2 - int(g2y))
+        big = _sharp_hd(c2, (wn * scale, hn * scale))
+    else:                                        # pixel styles: crisp big pixels
+        big = c.resize((wn * scale, hn * scale), Image.NEAREST)
     return big.crop((0, big.size[1] - h, w, big.size[1]))
 
 
@@ -225,7 +245,8 @@ def end_card(ep, t0, dur, next_title=None, preview=None, **_old):
             x, y, w, h = sl[key]
             X.composite(img, slot_box(w, h, k, a), x, y + int(30 * k * (1 - a)))
             tag = X.pill(label, int(34 * k), bg=(230, 30, 30, 255), color=X.WHITE)
-            X.composite(img, tag, x + int(18 * k), y - tag.size[1] // 2 + int(30 * k * (1 - a)))
+            # the red label sits fully ABOVE its box (Anthony): the box itself stays clear for YouTube's element
+            X.composite(img, tag, x, y - tag.size[1] - int(10 * k) + int(30 * k * (1 - a)))
         cx, cy, r = sl['subscribe']
         pop = ease(min(1.0, max(0.0, (u - 0.5) / 0.35)), 'back')
         if pop > 0.02:

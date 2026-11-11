@@ -53,7 +53,7 @@ def build():
     u = luigi.walk(u, px(WARP_PIPE) - 24, speed=125)
     u = luigi.jump(u, x=px(WARP_PIPE) + 16, y=160, h=24, dur=0.4, sfx='JumpSmall')   # onto the warp pipe
     luigi.face(u, 1)
-    ep.emote(luigi, u + 0.05, u + 0.9, ':)')                                # "shortcut"
+    # (no ':)' here: Mario's line is still up - one bubble at a time; his HEH already says it)
     down = max(u + 1.0, leap + 0.55)                                        # after Mario has leapt over him
     luigi.set_anim(down, 'Crouch')
     luigi.move(down, 0.5, y=188, kind='in')
