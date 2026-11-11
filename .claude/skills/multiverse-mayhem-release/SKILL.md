@@ -23,9 +23,10 @@ the logo, the banner and the HUD counter. Captions and bubbles keep their own fo
 inside the 2560x423 desktop strip, logo inside the 1546 phone-safe width; previews for desktop/phone/TV).
 
 ## The upload folder
-`C:\Users\Anthony\Videos\Multiverse Mayhem\` — `Channel art\`, `Ep 0N - Title\Ep 0N - Title.mp4` +
-`Ep 0N - Title - Thumbnail.png` (Anthony: files are named after the episode, never just "Episode.mp4"),
-`Shorts\Short N (Day Mon DD) - Title.mp4`. Copy a video there ONLY after its render exited OK (a failed render deletes itself).
+`C:\Users\Anthony\Videos\Multiverse Mayhem\` — `Channel art\`, `Ep 0N - Title\Title.mp4` +
+`Title - Thumbnail.png`, `Shorts\Title.mp4`. Anthony: video files are JUST the title (no "Ep 03", no "Short 1",
+never "Episode.mp4") - YouTube pre-fills the title from it. Folders keep "Ep 0N" for order; the Shorts dates live
+in `Shorts\Upload schedule.txt` ("Short N (Day Mon DD) - Title"). Copy a video there ONLY after its render exited OK (a failed render deletes itself).
 
 ## Schedule
 1 episode every **Saturday** + original Shorts **Tuesday and Thursday**, same time, scheduled in YouTube Studio; keep a 2-3
