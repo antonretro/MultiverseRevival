@@ -91,10 +91,12 @@ def build():
     luigi.face(t, -1)
     ep.cam_move(t, 0.4, cx=mx + 14, z=1.4)
     ep.music(t + 0.3, 'Overworld', theme=THEME, vol=0.5)
-    ep.emote(mario, t + 0.3, t + 1.7, 'MAMA MIA')     # tiny again
-    ep.emote(luigi, t + 0.9, t + 3.8, 'HA HA')       # the bubble stays for his whole laugh
-    luigi.hop(t + 0.9, 6); luigi.hop(t + 1.2, 6); luigi.hop(t + 1.5, 6)
-    t += 4.1                                       # his laugh finishes before the end
+    # tiny again: Mario's bubble lasts exactly as long as his line (emote stretches it to the clip), THEN Luigi laughs
+    m_end = ep.emote(mario, t + 0.3, t + 0.8, 'MAMA MIA')
+    l0 = m_end + 0.15
+    l_end = ep.emote(luigi, l0, l0 + 2.9, 'HA HA')   # the bubble stays for his whole laugh
+    luigi.hop(l0, 6); luigi.hop(l0 + 0.3, 6); luigi.hop(l0 + 0.6, 6)
+    t = l_end + 0.3                                # his laugh finishes before the end
     ep.length = t
     return ep
 
