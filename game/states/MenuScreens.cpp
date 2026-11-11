@@ -7,6 +7,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
 #include "game/player/Character.h"
+#include "game/profile/Profile.h"
 #include "game/ui/Hud.h"
 
 namespace mvr {
@@ -27,6 +28,20 @@ void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, in
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
     SDL_RenderCopy(r, t, &src, &dst);
+}
+
+// A 16 x 16 avatar at (x, y), one rectangle per painted pixel (ours; no texture needed).
+void drawAvatar(SDL_Renderer* r, const pixelart::Bitmap& b, int x, int y, int scale = 1) {
+    for (int py = 0; py < b.h; ++py)
+        for (int px = 0; px < b.w; ++px) {
+            const pixelart::Colour c = b.get(px, py);
+            if (pixelart::channel(c, 3) == 0) continue;
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+            SDL_SetRenderDrawColor(r, static_cast<Uint8>(pixelart::channel(c, 0)), static_cast<Uint8>(pixelart::channel(c, 1)),
+                                   static_cast<Uint8>(pixelart::channel(c, 2)), 0xFF);
+            SDL_Rect cell{x + px * scale, y + py * scale, scale, scale};
+            SDL_RenderFillRect(r, &cell);
+        }
 }
 
 SpriteSheet tryLoad(const std::string& dir, const std::string& name) {
@@ -526,6 +541,23 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
 }
 
+void TitleScreen::drawProfile(SDL_Renderer* r, const UiSkin& skin) const {
+    const int x = 6, y = 6;  // top-left corner, placed by eye (ours)
+    bool painted = false;
+    for (int i = 0; i < profileAvatar_.w * profileAvatar_.h && !painted; ++i)
+        painted = pixelart::channel(profileAvatar_.get(i % profileAvatar_.w, i / profileAvatar_.w), 3) != 0;
+    if (painted) {
+        drawAvatar(r, profileAvatar_, x, y);
+    } else {  // an empty avatar: a dim outline so the spot still reads as a picture
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, 0x60);
+        SDL_Rect box{x, y, profile::kAvatarSide, profile::kAvatarSide};
+        SDL_RenderDrawRect(r, &box);
+    }
+    fixed_.draw(r, skin.textures(), profileName_, x + profile::kAvatarSide + 4, y + 4, UiColor::Text,
+                BitmapFont::Align::Left, true);
+}
+
 void TitleScreen::drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) const {
     // GameStateTitle::vfunction5 draws "Made by neoarc. Original Game by %c1985 NINTENDO." (%c = 9,
     // the (c) glyph) in the fixed font at (16, H - 20). The remake splits it (ours): the Revival
@@ -798,9 +830,10 @@ OptionsScreen::OptionsScreen() {
     menu_.add("Pixel-perfect");
     menu_.add("Camera");
     menu_.add("Character");
+    menu_.add("Profile");
     menu_.add("Controls");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 40, 192, 12, 1);
+    menu_.layout(kW / 2 - 96, 28, 192, 11, 1);  // 15 rows at 11 px so the window stays on the 240 px screen
 }
 
 void OptionsScreen::open() {
@@ -900,6 +933,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
     const UiMenu::Event e = menu_.update(in);
     if (e == UiMenu::Event::Cancelled) return Action::Back;
     cue(e);
+    if (e == UiMenu::Event::Activated && item == kProfile) return Action::Profile;
     if (e == UiMenu::Event::Activated && item == kControls) return Action::Controls;
     if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
     return Action::None;
@@ -935,8 +969,153 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                        : menu_.focus() == kCamera ? (config.cameraMode == 0 ? "Demo 2.1's camera"
                                                                             : "Looks ahead, calm when jumping")
                        : menu_.focus() == kCharacter ? "Sprites and HUD head; a style can limit who plays"
+                       : menu_.focus() == kProfile ? "Name, country flag and avatar, kept on this PC"
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
+}
+
+// --- ProfileScreen ---
+
+ProfileScreen::ProfileScreen() {
+    menu_.add("Name");
+    menu_.add("Flag");
+    menu_.add("Avatar");
+    menu_.add("Back");
+    menu_.layout(kW / 2 - 96, 52, 192, 18, 6);
+}
+
+void ProfileScreen::load(const std::string& spriteDir) { flags_ = tryLoad(spriteDir, "WorldFlag"); }
+
+void ProfileScreen::open() {
+    menu_.setFocus(kName);
+    editing_ = false;
+    ptrX_ = ptrY_ = -1;
+    pendingDir_ = 0;
+    pendingMove_ = pendingClick_ = false;
+    sound_.clear();
+}
+
+void ProfileScreen::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    if (!moved && !click) return;
+    const int i = menu_.hit(x, y);
+    if (i < 0) return;
+    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+    if (!click) return;
+    if (i == kFlag) {  // left half steps back, right half forward (like the Options value rows)
+        const UiRect& rc = menu_.items[i].rect;
+        pendingDir_ = x < rc.x + rc.w / 2 ? -1 : 1;
+    } else {
+        pendingClick_ = true;
+    }
+}
+
+void ProfileScreen::wheel(int dy) {
+    if (menu_.focus() == kFlag && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
+}
+
+ProfileScreen::Action ProfileScreen::typeKey(SDL_Keycode key, bool shift) {
+    if (!editing_) return Action::None;
+    if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
+        editing_ = false;
+        return Action::None;
+    }
+    const std::string before = nameDraft_;
+    if (key == SDLK_BACKSPACE) {
+        if (!nameDraft_.empty()) nameDraft_.pop_back();
+    } else if (nameDraft_.size() < profile::kMaxName &&
+               ((key >= 'a' && key <= 'z') || (key >= '0' && key <= '9') || key == ' ')) {
+        char c = static_cast<char>(key);
+        if (shift && c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        nameDraft_.push_back(c);
+    }
+    if (nameDraft_ == before) return Action::None;
+    profile::Profile p = profile::current();
+    p.name = nameDraft_;
+    profile::setCurrent(p);
+    return Action::Changed;
+}
+
+void ProfileScreen::setAvatar(const pixelart::Bitmap& avatar) {
+    profile::Profile p = profile::current();
+    p.avatar = avatar;
+    profile::setCurrent(p);
+}
+
+ProfileScreen::Action ProfileScreen::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingClick_) in.confirm = true;
+    if (pendingDir_ < 0) in.left = true;
+    else if (pendingDir_ > 0) in.right = true;
+    const bool moved = pendingMove_;
+    pendingClick_ = pendingMove_ = false;
+    pendingDir_ = 0;
+    sound_.clear();
+    if (moved) sound_ = MenuSound::Move;
+    if (editing_) {  // while typing, keys go to typeKey(); a pad cancel ends the typing
+        if (in.cancel) editing_ = false;
+        return Action::None;
+    }
+    const int item = menu_.focus();
+    if (item == kFlag && (in.left || in.right)) {
+        profile::Profile p = profile::current();
+        const int next = profile::clampFlag(p.flag + (in.left ? -1 : 1));  // None < 0 < 1 < ... < 44
+        if (next == p.flag) return Action::None;
+        p.flag = next;
+        profile::setCurrent(p);
+        sound_ = MenuSound::Move;
+        return Action::Changed;
+    }
+    const UiMenu::Event e = menu_.update(in);
+    if (e == UiMenu::Event::Cancelled) return Action::Back;
+    cue(e);
+    if (e == UiMenu::Event::Activated && item == kName) {
+        editing_ = true;
+        nameDraft_ = profile::current().name;
+        return Action::None;
+    }
+    if (e == UiMenu::Event::Activated && item == kAvatar) return Action::PaintAvatar;
+    if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
+    return Action::None;
+}
+
+void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    const UiRect win = windowAround(menu_, 16, 18, 34);
+    drawWindow(r, skin, win, "PROFILE");
+    const profile::Profile& p = profile::current();
+    UiMenu shown = menu_;
+    for (int i = kName; i <= kAvatar; ++i) shown.items[i].label.clear();
+    shown.draw(r, skin);
+    for (int i = kName; i <= kAvatar; ++i) {
+        const UiRect& rc = menu_.items[i].rect;
+        const bool focused = menu_.focus() == i;
+        const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
+        const int ty = rc.y + (rc.h - BitmapFont::kCell) / 2;
+        skin.text(r, menu_.items[i].label, rc.x + 8, ty, col);
+        const int right = rc.x + rc.w - 8;
+        if (i == kName) {
+            const std::string shownName = editing_ ? nameDraft_ + "_" : p.name;
+            skin.text(r, shownName, right, ty, col, BitmapFont::Align::Right);
+        } else if (i == kFlag) {
+            if (p.flag == profile::kNoFlag) {
+                skin.text(r, "None", right, ty, col, BitmapFont::Align::Right);
+            } else if (p.flag < static_cast<int>(flags_.frames.size())) {
+                drawSprite(r, skin.textures(), flags_, p.flag, right - 16, rc.y + (rc.h - 11) / 2);
+            } else {  // the sheet is not in this data folder: show the frame number
+                skin.text(r, "#" + std::to_string(p.flag + 1), right, ty, col, BitmapFont::Align::Right);
+            }
+        } else {
+            drawAvatar(r, p.avatar, right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2);
+        }
+    }
+    const char* hint = editing_ ? "Type a name. Enter or Esc to finish"
+                       : menu_.focus() == kName ? "Enter to type a name (16 letters or digits at most)"
+                       : menu_.focus() == kFlag ? "Left / right: country flag; the first step is none"
+                       : menu_.focus() == kAvatar ? "Enter: paint your 16 x 16 avatar"
+                                                  : "Back to Options";
+    skin.text(r, hint, kW / 2, win.y + win.h - 22, kHint, BitmapFont::Align::Center);
 }
 
 // --- ControlsScreen ---

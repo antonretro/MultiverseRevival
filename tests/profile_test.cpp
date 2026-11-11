@@ -1,0 +1,153 @@
+// Local profile checks (R6, ours): name / flag / avatar rules, the Texture-style avatar JSON, GameConfig round trip with
+// clamping, the profile screen's typing and flag steps. Writes only to the temp folder.
+// Run: build/mvr_profile_tests
+#define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here (as in menu_test.cpp)
+#include <SDL.h>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <nlohmann/json.hpp>
+#include "game/editor/PixelArtEditor.h"
+#include "game/profile/Profile.h"
+#include "game/states/GameConfig.h"
+#include "game/states/MenuScreens.h"
+
+namespace fs = std::filesystem;
+using namespace mvr;
+namespace pa = mvr::pixelart;
+using profile::Profile;
+
+static int failures = 0;
+#define CHECK(cond, what)                                                        \
+    do {                                                                         \
+        if (cond) std::printf("ok:   %s\n", what);                               \
+        else { std::printf("FAIL: %s (%s:%d)\n", what, __FILE__, __LINE__); ++failures; } \
+    } while (0)
+
+static pa::Bitmap sampleAvatar() {
+    pa::Bitmap b(profile::kAvatarSide, profile::kAvatarSide);
+    for (int i = 0; i < 16; ++i) b.set(i, i, pa::rgba(0xFF, 0x20, static_cast<unsigned>(i * 15)));
+    b.set(0, 15, pa::rgba(0, 0, 0, 0x80));  // a half-transparent pixel survives the round trip too
+    return b;
+}
+
+int main() {
+    // Names: printable ASCII, trimmed, capped at 16, blank becomes the default.
+    CHECK(profile::cleanName("  Anthony  ") == "Anthony", "name is trimmed");
+    CHECK(profile::cleanName("A\tB\x01" "C") == "ABC", "control characters are dropped");
+    CHECK(profile::cleanName("   ") == profile::kDefaultName, "a blank name becomes the default");
+    CHECK(profile::cleanName(std::string(40, 'x')).size() == profile::kMaxName, "names are capped at 16 characters");
+    CHECK(profile::cleanName("Zo\xC3\xAB") == "Zo", "non-ASCII bytes are dropped");
+
+    // Flags: None below 0, the 2019 sheet's 45 frames (0..44) above that.
+    CHECK(profile::kFlagCount == 45, "45 flag frames (v5.22 WorldFlag.sprite)");
+    CHECK(profile::clampFlag(-5) == profile::kNoFlag, "a flag below 0 is None");
+    CHECK(profile::clampFlag(0) == 0 && profile::clampFlag(44) == 44, "frames 0 and 44 are kept");
+    CHECK(profile::clampFlag(45) == 44 && profile::clampFlag(999) == 44, "a flag past the sheet is the last frame");
+
+    // Avatar: the Data string round trip and the Texture entry form (16 x 16, ZippedBase64).
+    const pa::Bitmap av = sampleAvatar();
+    const auto decoded = pa::decode(16, 16, pa::encode(av));
+    CHECK(decoded && decoded->px == av.px, "avatar encode / decode round trip");
+    const nlohmann::json entry = pa::makeEntry("Avatar", av);
+    CHECK(entry["Width"] == 16 && entry["Height"] == 16 && entry["DataType"] == "ZippedBase64",
+          "avatar is stored as a 16 x 16 ZippedBase64 Texture entry");
+
+    // Profile JSON round trip.
+    Profile p;
+    p.name = "Ana";
+    p.flag = 12;
+    p.avatar = av;
+    const Profile q = profile::fromJson(profile::toJson(p));
+    CHECK(q.name == "Ana" && q.flag == 12 && q.avatar.px == av.px, "profile JSON round trip keeps name, flag and avatar");
+
+    // Bad input keeps the defaults; a wrongly sized avatar becomes blank 16 x 16.
+    const Profile bad = profile::fromJson(nlohmann::json::parse(
+        R"({"Name": 5, "Flag": "x", "Avatar": {"Width": 4, "Height": 4, "DataType": "ZippedBase64", "Data": "??"}})"));
+    CHECK(bad.name == profile::kDefaultName && bad.flag == profile::kNoFlag, "wrong types keep the default name and flag");
+    CHECK(bad.avatar.w == 16 && bad.avatar.h == 16, "an undecodable avatar becomes a blank 16 x 16");
+    pa::Bitmap small(4, 4);
+    small.set(0, 0, pa::rgba(255, 0, 0));
+    const Profile wrongSize = profile::fromJson({{"Avatar", pa::makeEntry("A", small)}});
+    CHECK(wrongSize.avatar.w == 16 && wrongSize.avatar.h == 16, "a 4 x 4 avatar is replaced by a 16 x 16 blank");
+
+    // setCurrent sanitises what it stores.
+    Profile wild;
+    wild.name = "  \x01 ";
+    wild.flag = 200;
+    profile::setCurrent(wild);
+    CHECK(profile::current().name == profile::kDefaultName && profile::current().flag == 44,
+          "setCurrent cleans the name and clamps the flag");
+
+    // GameConfig: the profile is saved with the other settings and read back.
+    profile::setCurrent(p);
+    GameConfig c;
+    c.character = "Luigi";
+    const std::string text = c.toJson();
+    profile::setCurrent(Profile{});
+    GameConfig back;
+    CHECK(back.fromJson(text), "GameConfig JSON parses");
+    CHECK(profile::current().name == "Ana" && profile::current().flag == 12 && profile::current().avatar.px == av.px,
+          "GameConfig round trip restores the profile");
+    CHECK(back.character == "Luigi", "GameConfig round trip keeps the other settings");
+
+    // GameConfig clamps a bad profile in the file (long name, flag past the sheet).
+    nlohmann::json file = nlohmann::json::parse(text);
+    file["Profile"]["Name"] = std::string(60, 'n');
+    file["Profile"]["Flag"] = 999;
+    GameConfig clamped;
+    clamped.fromJson(file.dump());
+    CHECK(profile::current().name.size() == profile::kMaxName && profile::current().flag == 44,
+          "a config file's profile is clamped on load");
+
+    // File save / load in the temp folder.
+    const fs::path dir = fs::temp_directory_path() / "mvr_profile_test";
+    fs::create_directories(dir);
+    const std::string path = (dir / "config.json").string();
+    profile::setCurrent(p);
+    CHECK(c.save(path), "config saves to the temp folder");
+    profile::setCurrent(Profile{});
+    GameConfig loaded;
+    CHECK(loaded.load(path) && profile::current().name == "Ana" && loaded.character == "Luigi",
+          "config loads the profile back from disk");
+    fs::remove_all(dir);
+
+    // Profile screen: type a name, step the flag, open the painter.
+    ProfileScreen screen;
+    profile::setCurrent(Profile{});
+    screen.open();
+    UiInput enter;
+    enter.confirm = true;
+    screen.update(enter);  // focus is on Name: starts typing
+    CHECK(screen.editingName(), "Enter on the name row starts typing");
+    for (int i = 0; i < 16; ++i) screen.typeKey(SDLK_BACKSPACE, false);
+    screen.typeKey(SDLK_b, true);
+    screen.typeKey(SDLK_o, false);
+    screen.typeKey(SDLK_b, false);
+    screen.typeKey(SDLK_7, false);
+    CHECK(profile::current().name == "Bob7", "typed letters and digits make the name (Shift capitals)");
+    screen.typeKey(SDLK_RETURN, false);
+    CHECK(!screen.editingName(), "Enter ends typing");
+    CHECK(screen.typeKey(SDLK_x, false) == ProfileScreen::Action::None && profile::current().name == "Bob7",
+          "keys after Enter do not type");
+
+    UiInput down;
+    down.down = true;
+    UiInput right;
+    right.right = true;
+    UiInput left;
+    left.left = true;
+    screen.update(down);  // Flag
+    CHECK(screen.update(right) == ProfileScreen::Action::Changed && profile::current().flag == 0,
+          "right on Flag steps from None to frame 0");
+    CHECK(screen.update(left) == ProfileScreen::Action::Changed && profile::current().flag == profile::kNoFlag,
+          "left on Flag steps back to None");
+    CHECK(screen.update(left) == ProfileScreen::Action::None, "None cannot go lower");
+    screen.update(down);  // Avatar
+    CHECK(screen.update(enter) == ProfileScreen::Action::PaintAvatar, "Enter on Avatar asks for the painter");
+    screen.setAvatar(av);
+    CHECK(profile::current().avatar.px == av.px, "setAvatar stores the painted picture");
+
+    std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
+    return failures ? 1 : 0;
+}

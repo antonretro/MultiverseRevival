@@ -2323,3 +2323,13 @@ Audit only: no code changed. HP mode was checked against the demo decomp and the
   (`32,32,ZippedBase64,...` at l.146518) show the same encoding. No size cap found there [I: 64 chosen from the data].
 - Ours: `game/editor/PixelArtEditor.*`, test `tests/pixelart_editor_test.cpp`. Readers: `game/objects/PixelArt.cpp`
   (6040), `LevelViewerBatch2.cpp` (6044 / 6063), `CustomEnemy.h` (3068) all read the same list by ID.
+
+### R6 profiles and avatars
+Ours (R6): local profile in config.json key "Profile" (`game/profile/Profile.h`, `profile::current()`), Options > Profile (`ProfileScreen`, `game/states/MenuScreens.cpp`), avatar painter = the R5 `PixelArtEditor` on a 16 x 16 Texture entry, avatar + name at the title's top-left (`TitleScreen::drawProfile`).
+- Avatar size [C]: 2019 `GameStateAvatarPaint` constructor creates a NaCustomTexture "DrawingAvatar" and sets its size to 0x10 x 0x10 (`recovery/export/Mario2019/decomp/GameStateAvatarPaint.c`, vfunction3 around l.240-330). Text form "16,16,ZippedBase64,..." (same as the level pictures). Preset avatars: `Resources/Sprite/UserAvatar.sprite` has 9 frames of 16 x 16 on a 256 x 256 sheet (v5.22 and v7.8) [C]; not used yet (future hook: a preset picker).
+- Upload [C]: `updateUserAvatar` sends `avatar` (text-encoded) to the server, optional `itemUid` (`docs/server_protocol.md`). Not sent anywhere here.
+- Profile fields 2019 [C]: `UserProfile` saves `Name`, `SpecialCodes`, `ClearedSingleStages`, `LikedStages` in a local slot; 4 slots (`UserProfile.c` l.190-220). Ours keeps only the name (16 characters max, printable ASCII) [ours].
+- Country [C]: `GameStateRegisterUser` (`_global.c` l.141752-141867) shows "Select your country" with the "WorldFlag" sheet; `updateUserCountry` sends the country to the server. The 2019 WorldFlag sheet has 45 frames (v5.22 `WorldFlag.sprite`, confirmed); the 7.8 sheet has 197 frames with names (Afghanistan ... Zimbabwe). The 2019 country NAMES are not in the data, so ours stores the frame index (0..44) and shows the flag picture, or "#n" when the sheet is missing. [I] that frame order matches the 7.8 names: not checked.
+- Extended avatars 7.4 [C]: `UserAvatarBaseData`, `UserAvatarSpriteData`, `UserAvatarCustomTextureData` are only in 7.8 (`docs/v78_findings.md`); not built.
+- Level cards: no author shown yet (LevelsHub files off limits this round). Future hook: `mvr::profile::current().name`.
+- Tests [ours]: `tests/profile_test.cpp` (`build/mvr_profile_tests`), 31 checks; `tests/menu_test.cpp` Options walk now steps past the Profile row.

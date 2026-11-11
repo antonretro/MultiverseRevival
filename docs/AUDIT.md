@@ -36,7 +36,7 @@ Status words: **built**, **partial** (spawns / draws / half the rules), **missin
 - Goals: **built** - Goal Box, Goal Post, Magic Orb, axe + Boss Bridge, Princess, flagpole, castle (tests `batch2` / `batch3`). ROADMAP [ ] was stale.
 - Level editor: custom enemy template manager / pixel art editor / theme manager **partial** (view / remove list, `Editor.cpp:1207`);
   lock/hide polish, copy between levels, auto-save recovery screen **missing**.
-- Profiles + avatar painter, extended avatars, country flags: **missing** (no code).
+- Profiles + avatar painter: **partial** - local profile (name, country flag frame, 16 x 16 avatar) in config.json, editor under Options > Profile, painter reuses the R5 pixel art editor (`game/profile/Profile.cpp`; ProfileScreen in `game/states/MenuScreens.cpp`). Country flag: frame number only (2019 sheet has no names). Extended avatars (7.4) and profile stats / liked stages: **missing** (server data in 7.x).
 - Revival server: **missing** (only `tools/server_mock` and the in-process `MockStageService`); Online tab in Levels hub: **partial** (talks to the mock).
 - Shop / inventory: **missing**.
 - Platforms: Wii U **partial** (never run on a console); macOS **missing** (only `MACOSX_BUNDLE` in CMake, never built); Android TV box APK **built**,

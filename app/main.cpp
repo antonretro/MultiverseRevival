@@ -41,6 +41,8 @@
 #include "game/states/RoadmapHub.h"
 #include "engine/platform/Vfs.h"
 #include "game/states/LevelsHub.h"
+#include "game/editor/PixelArtEditor.h"
+#include "game/profile/Profile.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
@@ -270,6 +272,9 @@ int main(int argc, char** argv) {
     mvr::ConfirmDialog confirm;
     mvr::OptionsScreen options;
     mvr::ControlsScreen controls;
+    mvr::ProfileScreen profileScreen;  // Options > Profile (R6, ours)
+    mvr::PixelArtEditor avatarPaint;   // the avatar painter, opened from the profile screen (R6, ours)
+    profileScreen.load(spriteDir);
     mvr::StageSelectScreen stageSelect;
     mvr::CreditsScreen credits;
     mvr::StageIntroCard intro;
@@ -334,7 +339,7 @@ int main(int argc, char** argv) {
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
     enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,
-                        StagePack, Challenge, Planet, Summary };
+                        StagePack, Challenge, Planet, Summary, Profile, Avatar };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
@@ -509,6 +514,20 @@ int main(int argc, char** argv) {
     auto saveConfig = [&] {
         if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     };
+    // Avatar painter (R6, ours): Save keeps the picture as the profile's avatar and returns to the profile screen;
+    // Esc / Cancel returns without saving.
+    auto handleAvatar = [&](const SDL_Event& e) {
+        switch (avatarPaint.handleEvent(e)) {
+            case mvr::PixelArtEditor::Result::Save:
+                profileScreen.setAvatar(avatarPaint.bitmap());
+                saveConfig();
+                screen = Screen::Profile;
+                break;
+            case mvr::PixelArtEditor::Result::Cancel: screen = Screen::Profile; break;
+            case mvr::PixelArtEditor::Result::None: break;
+        }
+    };
+
     auto openPause = [&] {
         viewer.releaseInput();
         pause.open();
@@ -607,6 +626,10 @@ int main(int argc, char** argv) {
             return;
         }
         if (!p.down) return;
+        if (screen == Screen::Avatar && (p.button == mvr::PadButton::B || p.button == mvr::PadButton::Back)) {
+            handleAvatar(keyEvent(SDLK_ESCAPE, true));
+            return;
+        }
         if (screen == Screen::Levels && levelsHub->padButton(p.button)) return;
         if (screen == Screen::Controls && controls.waiting()) {
             if (controls.capturePad(p.button) == mvr::ControlsScreen::Action::Changed) {
@@ -714,11 +737,24 @@ int main(int argc, char** argv) {
                     else if (click) summary.click();
                     continue;
                 }
+                if (screen == Screen::Avatar && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN ||
+                                                  e.type == SDL_MOUSEBUTTONUP)) {
+                    // The painter takes menu-area coordinates: the window offset is taken off here.
+                    SDL_Event h = e;
+                    window.toUi(h);
+                    const bool motion = e.type == SDL_MOUSEMOTION;
+                    const int mx = (motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
+                    const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
+                    if (motion) { h.motion.x = mx; h.motion.y = my; }
+                    else { h.button.x = mx; h.button.y = my; }
+                    handleAvatar(h);
+                    continue;
+                }
                 if ((screen == Screen::Pause || screen == Screen::Confirm || screen == Screen::Options ||
-                     screen == Screen::Controls || screen == Screen::StageSelect || screen == Screen::Credits) &&
+                     screen == Screen::Controls || screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Profile) &&
                     (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
                     if (e.type == SDL_MOUSEWHEEL) {
-                        if (screen == Screen::Options) options.wheel(e.wheel.y);
+                        if (screen == Screen::Options) options.wheel(e.wheel.y); else if (screen == Screen::Profile) profileScreen.wheel(e.wheel.y);
                         else if (screen == Screen::StageSelect) stageSelect.wheel(e.wheel.y);
                         else if (screen == Screen::Credits) credits.wheel(e.wheel.y);
                         continue;
@@ -733,6 +769,7 @@ int main(int argc, char** argv) {
                     else if (screen == Screen::Confirm) confirm.pointer(mx, my, click);
                     else if (screen == Screen::Options) options.pointer(mx, my, click);
                     else if (screen == Screen::Controls) controls.pointer(mx, my, click);
+                    else if (screen == Screen::Profile) profileScreen.pointer(mx, my, click);
                     else if (screen == Screen::StageSelect) stageSelect.pointer(mx, my, click);
                     else if (screen == Screen::Credits) credits.pointer(mx, my, click);
                     continue;
@@ -744,6 +781,13 @@ int main(int argc, char** argv) {
                     title->pointer((motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX,
                                    (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY,
                                    !motion && h.button.button == SDL_BUTTON_LEFT);
+                    continue;
+                }
+                if (screen == Screen::Avatar && e.type == SDL_KEYDOWN) { handleAvatar(e); continue; }
+                if (screen == Screen::Profile && profileScreen.editingName() && e.type == SDL_KEYDOWN) {
+                    if (profileScreen.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_SHIFT) != 0) ==
+                        mvr::ProfileScreen::Action::Changed)
+                        saveConfig();
                     continue;
                 }
                 if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
@@ -802,7 +846,7 @@ int main(int argc, char** argv) {
             const bool overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
                                    screen == Screen::Credits || screen == Screen::StagePack || screen == Screen::Challenge ||
                                    screen == Screen::Planet || (screen == Screen::Summary && !viewer.playing()) ||
-                                   ((screen == Screen::Options || screen == Screen::Controls) && optionsReturn == Screen::Title);
+                                   ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title);
             if (overTitle) tickAttract();
             switch (screen) {
                 case Screen::Title:
@@ -924,6 +968,10 @@ int main(int argc, char** argv) {
                             applyWindow();
                             audio.setVolumes(config.volumeBGM, config.volumeSE);
                             break;
+                        case mvr::OptionsScreen::Action::Profile:
+                            profileScreen.open();
+                            screen = Screen::Profile;
+                            break;
                         case mvr::OptionsScreen::Action::Controls:
                             controls.config = config;
                             controls.open();
@@ -937,6 +985,24 @@ int main(int argc, char** argv) {
                         default: break;
                     }
                     break;
+                case Screen::Profile:
+                    switch (profileScreen.update(in)) {
+                        case mvr::ProfileScreen::Action::Changed: saveConfig(); break;
+                        case mvr::ProfileScreen::Action::PaintAvatar: {
+                            nlohmann::json pictures = nlohmann::json::array();
+                            pictures.push_back(mvr::pixelart::makeEntry("Avatar", mvr::profile::current().avatar));
+                            if (avatarPaint.open(pictures, 0)) screen = Screen::Avatar;
+                            break;
+                        }
+                        case mvr::ProfileScreen::Action::Back:
+                            options.config = config;
+                            options.resume();
+                            screen = Screen::Options;
+                            break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Avatar: break;  // the painter takes its events from the event loop
                 case Screen::Controls:
                     switch (controls.update(in)) {
                         case mvr::ControlsScreen::Action::Changed: config = controls.config; saveConfig(); break;
@@ -1078,6 +1144,7 @@ int main(int argc, char** argv) {
                 case Screen::Levels: menu = levelsHub.get(); break;
                 case Screen::Options: menu = &options; break;
                 case Screen::Controls: menu = &controls; break;
+                case Screen::Profile: menu = &profileScreen; break;
                 case Screen::Credits: menu = &credits; break;
                 case Screen::Intro: menu = &intro; break;
                 case Screen::Pause: menu = &pause; break;
@@ -1093,7 +1160,7 @@ int main(int argc, char** argv) {
             // Menu music (the play state picks its own in LevelViewer::updateMusic). Names confirmed from the v7.8
             // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
             // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
-            const bool inOptions = screen == Screen::Options || screen == Screen::Controls;
+            const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar;
             if (screen == Screen::Title || (inOptions && optionsReturn == Screen::Title)) audio.playBGM(mvr::TitleScreen::kBgm);
             else if (screen == Screen::StageSelect || screen == Screen::Levels || screen == Screen::StagePack) audio.playBGM(mvr::LevelsHub::kBgm);
             else if (screen == Screen::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
@@ -1121,7 +1188,7 @@ int main(int argc, char** argv) {
                 default: viewer.render(alpha); break;
             }
             if (screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
-                screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls ||
+                screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
                 screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet)
                 attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
             window.endWorld();
@@ -1135,7 +1202,8 @@ int main(int argc, char** argv) {
             };
             switch (screen) {
                 case Screen::Title:
-                    menuArea([&] { title->draw(r, skin); });
+                    title->setProfile(mvr::profile::current().name, mvr::profile::current().avatar);
+                    menuArea([&] { title->draw(r, skin); title->drawProfile(r, skin); });
                     title->drawFooter(r, skin, uw, uh);
                     skin.text(r,"F6: Revival workshop",8,8);
                     break;
@@ -1152,6 +1220,14 @@ int main(int argc, char** argv) {
                         if (screen == Screen::Options) options.draw(r, skin);
                         else controls.draw(r, skin);
                     });
+                    break;
+                case Screen::Profile:
+                    skin.dim(r, uw, uh);
+                    menuArea([&] { profileScreen.draw(r, skin); });
+                    break;
+                case Screen::Avatar:
+                    skin.dim(r, uw, uh);
+                    menuArea([&] { avatarPaint.draw(r, skin); });
                     break;
                 case Screen::Intro: menuArea([&] { intro.draw(r, skin); }); break;
                 case Screen::Play: viewer.renderHud(); break;

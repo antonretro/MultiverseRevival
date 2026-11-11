@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include "engine/platform/GamePad.h"
 #include "game/player/Character.h"
+#include "game/profile/Profile.h"
 
 namespace mvr {
 
@@ -85,6 +86,7 @@ std::string GameConfig::toJson() const {
     j["PixelPerfect"] = pixelPerfect;
     j["CameraMode"] = cameraMode;
     j["Character"] = character;
+    j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     nlohmann::ordered_json k;
     for (int a = 0; a < kActionCount; ++a) k[actionName(a)] = SDL_GetKeyName(keys[a]);
     j["InputKeyCode"] = k;
@@ -123,6 +125,7 @@ bool GameConfig::fromJson(std::string_view text) {
     num("CameraMode", cameraMode, 0, 1);
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();
+    if (auto it = j.find("Profile"); it != j.end() && it->is_object()) profile::setCurrent(profile::fromJson(*it));
     if (auto it = j.find("InputKeyCode"); it != j.end() && it->is_object())
         for (int a = 0; a < kActionCount; ++a)
             if (auto k = it->find(actionName(a)); k != it->end() && k->is_string()) {

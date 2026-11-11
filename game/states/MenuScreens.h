@@ -4,6 +4,7 @@
 #include "engine/assets/Sprite.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
+#include "game/editor/PixelArtEditor.h"
 #include "game/states/GameConfig.h"
 
 struct SDL_Renderer;
@@ -98,6 +99,13 @@ public:
     void pointer(int x, int y, bool click);
     // Footer text, e.g. "Revival build 214 (1212af9)".
     void setVersion(std::string v) { version_ = std::move(v); }
+    // The local profile's name and avatar, shown top-left (R6, ours). Called by the caller when it changes.
+    void setProfile(std::string name, pixelart::Bitmap avatar) {
+        profileName_ = std::move(name);
+        profileAvatar_ = std::move(avatar);
+    }
+    // Top-left corner of the menu area: the avatar (16 x 16, 1 px per avatar pixel) and the name. Call after draw().
+    void drawProfile(SDL_Renderer* r, const UiSkin& skin) const;
 
     // Back to the "PRESS ANY KEY" page (game start, after a game over); replays the logo drop.
     void reset();
@@ -141,6 +149,8 @@ private:
     int slide_ = kMenuSlideFrames + 8;   // frames since the menu started sliding in
     SpriteSheet etc_, hud_;
     std::string logoPng_, version_;
+    std::string profileName_;
+    pixelart::Bitmap profileAvatar_;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     BitmapFont fixed_ = BitmapFont::fixedGrid();
@@ -249,11 +259,12 @@ private:
 // in place; the caller saves it and applies the window settings on Changed / Back.
 class OptionsScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Changed, Controls, Back };
+    enum class Action { None, Changed, Controls, Profile, Back };
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
     // kPixelPerfect / kCamera: GameConfig pixelPerfect / cameraMode (ours). kCharacter: GameConfig "Character" (ours).
+    // kProfile: the local profile screen (R6, ours); Controls and Back follow it.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kCamera, kCharacter, kControls, kBack, kItemCount };
+                kCamera, kCharacter, kProfile, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 
@@ -273,6 +284,41 @@ public:
 
 private:
     UiMenu menu_;
+};
+
+// Profile (R6, ours): name (typed on the keyboard), country flag (WorldFlag frame, left / right) and avatar (opens the
+// pixel art editor, PaintAvatar). Edits go straight to profile::current(); the caller saves the config on Changed.
+// Labels are ours. The 2019 build keeps the profile in a local slot (Name) and the country / avatar on the server:
+// see game/profile/Profile.h. Layout placed by eye.
+class ProfileScreen : public MenuScreenBase {
+public:
+    enum class Action { None, Changed, PaintAvatar, Back };
+    enum Item { kName, kFlag, kAvatar, kBack, kItemCount };
+
+    ProfileScreen();
+    // WorldFlag.sprite + WorldFlag.png from spriteDir for the flag picture. Without them the flag row shows its number.
+    void load(const std::string& spriteDir);
+    // Starts the screen (focus on Name, not editing).
+    void open();
+    void pointer(int x, int y, bool click);
+    void wheel(int dy);
+    Action update(const UiInput& in);
+    // True while the name is being typed: pass every key-down to typeKey() first.
+    bool editingName() const { return editing_; }
+    // Name typing: letters, digits and space; Backspace deletes; Enter or Escape ends editing. Changed when the name did.
+    Action typeKey(SDL_Keycode key, bool shift);
+    // The painter saved a new avatar (16 x 16): stores it in profile::current().
+    void setAvatar(const pixelart::Bitmap& avatar);
+    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    const UiMenu& menu() const { return menu_; }
+
+private:
+    UiMenu menu_;
+    bool editing_ = false;
+    std::string nameDraft_;  // the name while it is typed (raw; the stored name is cleaned)
+    SpriteSheet flags_;
+    int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
+    bool pendingMove_ = false, pendingClick_ = false;
 };
 
 // Controls: two tabs, KEYBOARD and GAMEPAD (left/right switch). One row per action with its key or

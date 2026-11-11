@@ -241,6 +241,7 @@ int main(int, char**) {
         }
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));  // past Character
+        o.update(press(&UiInput::down));  // past Profile (R6)
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back leaves");

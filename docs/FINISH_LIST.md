@@ -31,5 +31,5 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 - [x] R3 Luigi / Toad / Peach as playable characters (+ per-style character limits) [selector, sheets, HUD, power-up limits done; per-character physics not decoded]
 - [x] R4 HP mode polish + mini game [HP mode already matches the decomp; the mini game is a shell in the Demo and not in any build we have, so nothing to build]
 - [x] R5 Pixel art editor (Manage dialog: draw, not just view / remove)
-- [ ] R6 Avatar painter + profiles (2019)
+- [~] R6 Avatar painter + profiles (2019): local profile + avatar painter built; server parts and extended avatars (7.4) not built
 - [ ] R7 Touch controls (Android)

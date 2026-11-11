@@ -1,0 +1,52 @@
+#pragma once
+// Local player profile (R6, ours): a name, a country flag and a 16x16 avatar painted in the pixel art editor.
+// It lives in the settings file (config.json, key "Profile", written by GameConfig::toJson) and is read with
+// profile::current(). Level cards that want an author name can call profile::current() later; nothing else
+// depends on this module yet.
+//
+// What the 2019 / 7.x builds do (decomp, docs/network_2019.md, docs/v78_findings.md):
+//   - Avatar: GameStateAvatarPaint paints a NaCustomTexture "DrawingAvatar" that is 16 x 16 (confirmed: the
+//     SetSize call passes 0x10, 0x10). The text form is a Texture entry "16,16,ZippedBase64,<data>", the same
+//     form as the level pictures. Upload is server-side (updateUserAvatar, [C]). Here it is saved locally.
+//   - Profile (2019): a local slot with Name, SpecialCodes, ClearedSingleStages and LikedStages (UserProfile
+//     [C]). Only the name is kept here; the rest is not built.
+//   - Country: GameStateRegisterUser "Select your country" picks a WorldFlag frame, and updateUserCountry sends
+//     the country to the server [C]. The 2019 WorldFlag sheet has 45 frames (confirmed); the country NAMES are
+//     only in the 7.8 sheet (197 named frames). So the flag is stored as a frame index [ours], without a name.
+//   - Extended avatars (7.4, UserAvatarSpriteData / CustomTextureData) are server data: not built.
+#include <string>
+#include <nlohmann/json.hpp>
+#include "game/editor/PixelArtEditor.h"
+
+namespace mvr::profile {
+
+constexpr int kAvatarSide = 16;      // 2019 DrawingAvatar canvas (confirmed in the decomp)
+constexpr size_t kMaxName = 16;      // longest name kept (ours)
+constexpr int kFlagCount = 45;       // WorldFlag.sprite frames in v5.22 (confirmed count)
+constexpr int kNoFlag = -1;          // no flag chosen (ours)
+constexpr const char* kDefaultName = "Player";  // ours
+
+struct Profile {
+    std::string name = kDefaultName;
+    int flag = kNoFlag;  // WorldFlag frame, 0 .. kFlagCount - 1, or kNoFlag
+    pixelart::Bitmap avatar{kAvatarSide, kAvatarSide};  // transparent until painted
+};
+
+// Printable ASCII only (0x20..0x7E), trimmed, at most kMaxName characters; empty becomes kDefaultName.
+std::string cleanName(const std::string& raw);
+// kNoFlag below 0, the last frame above kFlagCount - 1.
+int clampFlag(int flag);
+// Makes a profile valid: name cleaned, flag clamped, avatar must be kAvatarSide square (else blank).
+Profile sanitized(Profile p);
+
+// JSON: {"Name": "...", "Flag": n, "Avatar": {"ID", "Width", "Height", "DataType": "ZippedBase64", "Data"}}.
+// The avatar is the same Texture entry the level pictures use (pixelart::makeEntry).
+nlohmann::json toJson(const Profile& p);
+// Bad or missing fields keep their defaults; the result is always sanitized.
+Profile fromJson(const nlohmann::json& j);
+
+// The profile in use. Starts as the default; GameConfig::fromJson sets it, GameConfig::toJson saves it.
+const Profile& current();
+void setCurrent(const Profile& p);  // sanitized first
+
+}  // namespace mvr::profile

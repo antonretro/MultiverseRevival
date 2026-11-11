@@ -65,7 +65,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [ ] Lock / hide polish, copy between levels, auto-save recovery screen
 
 ## 5. 2019 / 7.8 features
-- [ ] Profiles + avatar painter (2019), extended avatars (7.4), country flags
+- [~] Profiles + avatar painter (2019), extended avatars (7.4), country flags: local profile built (name, flag, 16 x 16 avatar painted in the pixel art editor; Options > Profile); extended avatars and flag names not built (see object_index R6)
 - [ ] Revival server (from docs/server_protocol.md): accounts (no tracking), stage upload / download / list / search,
       likes, ratings, reports, comments; levels kept locally after download
 - [ ] Online tab in the Levels hub talks to the revival server

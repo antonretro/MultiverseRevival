@@ -161,6 +161,7 @@ add_library(mvr_game STATIC
     game/states/PlayModeScreens.cpp
     game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
+    game/profile/Profile.cpp
     game/states/StyleRules.cpp
     game/ui/Hud.cpp
     game/ui/SceneTransition.cpp
@@ -271,6 +272,14 @@ add_executable(mvr_pixelart_editor_tests tests/pixelart_editor_test.cpp)
 target_link_libraries(mvr_pixelart_editor_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_pixelart_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Local profile (R6, ours): name / flag / avatar JSON, clamping, config round trip and file save (temp folder only):
+# build/mvr_profile_tests
+add_executable(mvr_profile_tests tests/profile_test.cpp)
+target_link_libraries(mvr_profile_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_profile_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Editor driven by simulated input: build/mvr_editor_tests <game data folder> [more folders]
