@@ -23,7 +23,8 @@ the logo, the banner and the HUD counter. Captions and bubbles keep their own fo
 inside the 2560x423 desktop strip, logo inside the 1546 phone-safe width; previews for desktop/phone/TV).
 
 ## The upload folder
-`C:\Users\Anthony\Videos\Multiverse Mayhem\` — `Channel art\`, `Ep 0N - Title\Episode.mp4 + Thumbnail.png`,
+`C:\Users\Anthony\Videos\Multiverse Mayhem\` — `Channel art\`, `Ep 0N - Title\Ep 0N - Title.mp4` +
+`Ep 0N - Title - Thumbnail.png` (Anthony: files are named after the episode, never just "Episode.mp4"),
 `Shorts\Short N (Day Mon DD) - Title.mp4`. Copy a video there ONLY after its render exited OK (a failed render deletes itself).
 
 ## Schedule
