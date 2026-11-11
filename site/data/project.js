@@ -47,7 +47,7 @@ window.MVR = {
       { name: "HUD and all menus (title, options, controls, pause, credits, game over)", status: "done", size: 2 },
       { name: "Sharp UI: world 416x240 scaled whole-number, UI at its own scale (UI size option)", status: "done", size: 1 },
       { name: "Sound effects and music", status: "done", size: 3 },
-      {name: "Gamepad done; touch controls (Android) to do", status: "partial", size: 2},
+      {name: "Gamepad done; touch controls written (on-screen d-pad and buttons) but not tested on a real device", status: "partial", part: 0.8, size: 2},
       {name: "Luigi, Toad, Peach: playable (Options > Character, sheets, HUD head, per-style limits); per-character physics not decoded", status: "partial", part: 0.8, size: 2},
     ]},
     { phase: "3. Content", blurb: "Everything you can meet in a level (Demo 2.1 has ~60 enemies, ~40 items, ~50 gizmos).", items: [

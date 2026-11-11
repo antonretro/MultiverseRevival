@@ -69,6 +69,7 @@ add_library(mvr_engine STATIC
     engine/core/GameLoop.cpp
     engine/platform/Window.cpp 
     engine/platform/GamePad.cpp
+    engine/platform/TouchControls.cpp
     engine/platform/FileDialog.cpp
     engine/platform/Vfs.cpp    
     engine/assets/Codec.cpp
@@ -314,6 +315,13 @@ target_link_libraries(mvr_gamepad_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_gamepad_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Touch controls: d-pad zones, multi-touch, slides, release, overlay visibility (no window): build/mvr_touch_tests
+add_executable(mvr_touch_tests tests/touch_test.cpp)
+target_link_libraries(mvr_touch_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_touch_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Single-file build check (pack appended by tools/make_pack.py): build/mvr_vfs_check <single exe>
 add_executable(mvr_vfs_check tests/vfs_check.cpp)
 target_link_libraries(mvr_vfs_check PRIVATE mvr_game)

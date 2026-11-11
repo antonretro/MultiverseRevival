@@ -83,6 +83,7 @@ std::string GameConfig::toJson() const {
     j["SkipStageIntro"] = skipStageIntro;
     j["loadHDTexture"] = hdTextures;
     j["ReduceMotion"] = reduceMotion;
+    j["TouchControls"] = touchControls;
     j["PixelPerfect"] = pixelPerfect;
     j["CameraMode"] = cameraMode;
     j["Character"] = character;
@@ -121,6 +122,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("SkipStageIntro", skipStageIntro);
     flag("loadHDTexture", hdTextures);
     flag("ReduceMotion", reduceMotion);
+    flag("TouchControls", touchControls);
     flag("PixelPerfect", pixelPerfect);
     num("CameraMode", cameraMode, 0, 1);
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))

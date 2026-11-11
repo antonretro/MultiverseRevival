@@ -17,7 +17,7 @@ Status words: **built**, **partial** (spawns / draws / half the rules), **missin
 
 ## ROADMAP items (open ones; [x] items were spot-checked and stand)
 
-- Touch controls (Android): **missing** - no SDL finger / touch code in `engine/` or `app/`.
+- Touch controls (Android): **partial** - `engine/platform/TouchControls.cpp` (finger zones -> the same keys, overlay, menu corners; `app/main.cpp` finger hook and SDL touch hints; `tests/touch_test.cpp`, `build/mvr_touch_tests`). Never run on a real Android device.
 - Luigi, Toad, Peach: **partial** - costume table only (`game/player/Costume.cpp:15`); no per-character physics or style limits.
 - Auto-scroll: **partial** - `StageCamera.h`, `LevelViewer.cpp:1826` read it; lighting modes (dark cave, lighthouse): **missing**.
 - HP mode: **built** - `game/player/HealthPoint.h`, `LevelViewer.cpp:684` (ROADMAP said [ ]). Mini game: **not in any build we have** - the demo has only an unreachable `GameStateMiniGame` shell (state 0x3b) that creates no minigame object, and v5.22 has no minigame code; no rules exist to rebuild, so none was invented (see `docs/object_index.md` R4).
@@ -40,7 +40,7 @@ Status words: **built**, **partial** (spawns / draws / half the rules), **missin
 - Revival server: **missing** (only `tools/server_mock` and the in-process `MockStageService`); Online tab in Levels hub: **partial** (talks to the mock).
 - Shop / inventory: **missing**.
 - Platforms: Wii U **partial** (never run on a console); macOS **missing** (only `MACOSX_BUNDLE` in CMake, never built); Android TV box APK **built**,
-  touch **missing**; Browser build **missing**.
+  touch **partial** (code and tests only, no device run); Browser build **missing**.
 - Roadmap extensions (`docs/roadmap_features.md`, F6 hub): world maps, ghost runs, Spike Top, tracks, frozen objects, galleries, Wario / Yoshi: **partial**,
   all first versions, tests `roadmap_test.cpp` / `roadmap_smoke.cpp`.
 - Slopes: **built** (768-772, `slope_level_test.cpp`); per-style art partial.
@@ -54,20 +54,20 @@ Status words: **built**, **partial** (spawns / draws / half the rules), **missin
 Format: `type name [levels using it] STATUS - evidence`. Built = spawn + update + Mario/world interaction + draw in play.
 
 ### Blocks, Platforms
-- 1 Brick [0 lv] **DONE** - game/states/LevelViewer.cpp:471 (breaks (big Mario) or bumps / gives coins)
-- 2 Item [0 lv] **DONE** - game/states/LevelViewer.cpp:466 (? block: bump, item, becomes tile 5)
+- 1 Brick [0 lv] **DONE** - game/states/LevelViewer.cpp:472 (breaks (big Mario) or bumps / gives coins)
+- 2 Item [0 lv] **DONE** - game/states/LevelViewer.cpp:467 (? block: bump, item, becomes tile 5)
 - 6 Hard Brick [0 lv] **DONE** - game/physics/TileCollision.cpp:12 (hard brick: solid)
 - 121 Ground [0 lv] **DONE** - game/physics/TileCollision.cpp:7 (ground: solid (+ auto-shaping))
-- 5 Taken Item [0 lv] **DONE** - game/states/LevelViewer.cpp:467 (used block)
-- 3 Hidden Block [0 lv] **DONE** - game/states/LevelViewer.cpp:466 (hidden block: revealed from below)
+- 5 Taken Item [0 lv] **DONE** - game/states/LevelViewer.cpp:468 (used block)
+- 3 Hidden Block [0 lv] **DONE** - game/states/LevelViewer.cpp:467 (hidden block: revealed from below)
 - 102 Cloud [0 lv] **DONE** - game/physics/TileCollision.cpp:22 (cloud: one-way platform)
 - 64 Donut Block [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:48 (donut block: falls after 30 ticks on top, gone after the 16-tick fall (no respawn))
 - 152 Flip Block [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:28 (flip block: head hit bounces and spins 240 ticks; passable meanwhile)
-- 120 Ice [0 lv] **DONE** - game/states/LevelViewer.cpp:2083 (ice block: ground grip x0.2 under the feet (Player::kIceGrip))
+- 120 Ice [0 lv] **DONE** - game/states/LevelViewer.cpp:2118 (ice block: ground grip x0.2 under the feet (Player::kIceGrip))
 - 66 Spike [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:82 (spike block: hurts on contact; a Goomba Shoe rider is immune [guess])
 - 4 Note Block [0 lv] **DONE** - game/states/LevelViewerNotes.cpp:36 (note block: bounce, bonk, sound)
 - 168 Music Block [0 lv] **DONE** - game/states/LevelViewerNotes.cpp:43 (music block: bounce, bonk, tuned note)
-- 6061 Music Block Tuner [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:53
+- 6061 Music Block Tuner [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:54
 - 136 Death Block [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:77 (death block: instant death like lava (hurtPlayer(true)))
 - 138 Safe Block [0 lv] **DONE** - game/physics/TileCollision.cpp:16 (safe block: solid, no special rule found in the decomp)
 - 256 Marimba Block [0 lv] **DONE** - game/states/LevelViewerNotes.cpp:43 (marimba block: bounce, bonk, marimba note)
@@ -80,7 +80,7 @@ Format: `type name [levels using it] STATUS - evidence`. Built = spawn + update 
 - 1016 River Bridge [238 lv] **DONE** - game/states/LevelViewerPlatforms.cpp:16
 - 6005 Boss Bridge [73 lv] **DONE** - game/states/LevelViewerBatch2.cpp:25
 - 145 Vertical Line [0 lv] **DONE** - game/physics/TileCollision.cpp:41 (vertical line: passable guide, nothing drawn in play)
-- 1026 Wall [8 lv] **DONE** - game/states/LevelViewer.cpp:908, game/states/LevelViewerBatch2.cpp:26
+- 1026 Wall [8 lv] **DONE** - game/states/LevelViewer.cpp:909, game/states/LevelViewerBatch2.cpp:26
 
 ### Slopes
 - 768 Slope 45 / (ours) [0 lv] **DONE** - game/physics/TileCollision.cpp:6 (slope (ours))
@@ -89,75 +89,75 @@ Format: `type name [levels using it] STATUS - evidence`. Built = spawn + update 
 - 772 Gentle slope \ (ours): both halves [0 lv] **DONE** - game/physics/TileCollision.cpp:6 (gentle slope (ours))
 
 ### Items
-- 2001 Coin [465 lv] **DONE** - game/states/LevelViewer.cpp:421
-- 2037 10 Coin [94 lv] **DONE** - game/states/LevelViewer.cpp:433
-- 2038 30 Coin [82 lv] **DONE** - game/objects/Item.cpp:40, game/objects/Item.h:69, game/states/LevelViewer.cpp:433
-- 2039 50 Coin [78 lv] **DONE** - game/objects/Item.cpp:40, game/objects/Item.h:69, game/states/LevelViewer.cpp:433
-- 2002 Mushroom [154 lv] **DONE** - game/states/LevelViewer.cpp:422
-- 2004 Fire Flower [36 lv] **DONE** - game/states/LevelViewer.cpp:425
-- 2100 Fire Flower or Mushroom [256 lv] **DONE** - game/states/LevelViewer.cpp:428
-- 2005 Super Star [69 lv] **DONE** - game/states/LevelViewer.cpp:426
-- 2036 SuperStar or Coin [1 lv] **DONE** - game/states/LevelViewer.cpp:421
-- 2040 Heart [44 lv] **DONE** - game/states/LevelViewer.cpp:430
-- 2041 Heart Container [35 lv] **DONE** - game/states/LevelViewer.cpp:431
-- 2003 1UP [251 lv] **DONE** - game/states/LevelViewer.cpp:423
-- 2051 3UP [1 lv] **DONE** - game/states/LevelViewer.cpp:424
-- 2024 KeyCoin [42 lv] **DONE** - game/states/LevelViewer.cpp:421
-- 2025 Key [27 lv] **DONE** - game/states/LevelViewer.cpp:427
-- 2022 Super Leaf [13 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/StyleRules.cpp:32
-- 2101 Super Leaf or Murhroom [37 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/StyleRules.cpp:32
-- 2029 Frog Suit [1 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:35
-- 2105 Frog Suit or Mushroom [0 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:35
-- 2030 Hammer Suit [5 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:36
-- 2106 Hammer Suit or Mushroom [5 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:36
-- 2031 Tanooki Suit [0 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:37
-- 2107 Tanooki Suit or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:37
-- 2032 Penguin Suit [5 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:38
-- 2108 Penguin Suit or Mushroom [14 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:38
-- 2021 Blue Shell [7 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/StyleRules.cpp:31
-- 2102 Blue Shell or Mushroom [3 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/StyleRules.cpp:31
-- 2027 Propeller shroom [10 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/StyleRules.cpp:34
-- 2104 Propeller shroom or Mushroom [20 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/StyleRules.cpp:34
-- 2033 Ice Flower [10 lv] **DONE** - game/player/PowerUp.cpp:35, game/states/StyleRules.cpp:39
-- 2109 Ice Flower or Mushroom [45 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:39
-- 2034 Cloud Flower [0 lv] **DONE** - game/player/PowerUp.cpp:35, game/states/StyleRules.cpp:40
-- 2110 Cloud Flower or Mushroom [2 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:40
-- 2042 Boomerang Flower [2 lv] **DONE** - game/player/PowerUp.cpp:36, game/states/LevelViewer.cpp:432, game/states/StyleRules.cpp:41
-- 2111 Boomerang Flower or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:41
-- 2026 Weird shroom [3 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/LevelViewerBatch3.cpp:39, game/states/StyleRules.cpp:33
-- 2103 Weird shroom or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/LevelViewerBatch3.cpp:39, game/states/StyleRules.cpp:33
-- 2052 Bubble Flower [0 lv] **DONE** - game/player/PowerUp.cpp:35, game/states/StyleRules.cpp:42
-- 2112 Bubble Flower or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:42
+- 2001 Coin [465 lv] **DONE** - game/states/LevelViewer.cpp:422
+- 2037 10 Coin [94 lv] **DONE** - game/states/LevelViewer.cpp:434
+- 2038 30 Coin [82 lv] **DONE** - game/objects/Item.cpp:40, game/objects/Item.h:69, game/states/LevelViewer.cpp:434
+- 2039 50 Coin [78 lv] **DONE** - game/objects/Item.cpp:40, game/objects/Item.h:69, game/states/LevelViewer.cpp:434
+- 2002 Mushroom [154 lv] **DONE** - game/states/LevelViewer.cpp:423
+- 2004 Fire Flower [36 lv] **DONE** - game/states/LevelViewer.cpp:426
+- 2100 Fire Flower or Mushroom [256 lv] **DONE** - game/states/LevelViewer.cpp:429
+- 2005 Super Star [69 lv] **DONE** - game/states/LevelViewer.cpp:427
+- 2036 SuperStar or Coin [1 lv] **DONE** - game/states/LevelViewer.cpp:422
+- 2040 Heart [44 lv] **DONE** - game/states/LevelViewer.cpp:431
+- 2041 Heart Container [35 lv] **DONE** - game/states/LevelViewer.cpp:432
+- 2003 1UP [251 lv] **DONE** - game/states/LevelViewer.cpp:424
+- 2051 3UP [1 lv] **DONE** - game/states/LevelViewer.cpp:425
+- 2024 KeyCoin [42 lv] **DONE** - game/states/LevelViewer.cpp:422
+- 2025 Key [27 lv] **DONE** - game/states/LevelViewer.cpp:428
+- 2022 Super Leaf [13 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/StyleRules.cpp:38
+- 2101 Super Leaf or Murhroom [37 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/StyleRules.cpp:38
+- 2029 Frog Suit [1 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:41
+- 2105 Frog Suit or Mushroom [0 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:41
+- 2030 Hammer Suit [5 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:42
+- 2106 Hammer Suit or Mushroom [5 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:42
+- 2031 Tanooki Suit [0 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:43
+- 2107 Tanooki Suit or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:43
+- 2032 Penguin Suit [5 lv] **DONE** - game/player/PowerUp.cpp:34, game/states/StyleRules.cpp:44
+- 2108 Penguin Suit or Mushroom [14 lv] **DONE** - game/player/PowerUp.cpp:41, game/states/StyleRules.cpp:44
+- 2021 Blue Shell [7 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/StyleRules.cpp:37
+- 2102 Blue Shell or Mushroom [3 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/StyleRules.cpp:37
+- 2027 Propeller shroom [10 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/StyleRules.cpp:40
+- 2104 Propeller shroom or Mushroom [20 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/StyleRules.cpp:40
+- 2033 Ice Flower [10 lv] **DONE** - game/player/PowerUp.cpp:35, game/states/StyleRules.cpp:45
+- 2109 Ice Flower or Mushroom [45 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:45
+- 2034 Cloud Flower [0 lv] **DONE** - game/player/PowerUp.cpp:35, game/states/StyleRules.cpp:46
+- 2110 Cloud Flower or Mushroom [2 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:46
+- 2042 Boomerang Flower [2 lv] **DONE** - game/player/PowerUp.cpp:36, game/states/LevelViewer.cpp:433, game/states/StyleRules.cpp:47
+- 2111 Boomerang Flower or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:47
+- 2026 Weird shroom [3 lv] **DONE** - game/player/PowerUp.cpp:33, game/states/LevelViewerBatch3.cpp:40, game/states/StyleRules.cpp:39
+- 2103 Weird shroom or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:40, game/states/LevelViewerBatch3.cpp:40, game/states/StyleRules.cpp:39
+- 2052 Bubble Flower [0 lv] **DONE** - game/player/PowerUp.cpp:35, game/states/StyleRules.cpp:48
+- 2112 Bubble Flower or Mushroom [1 lv] **DONE** - game/player/PowerUp.cpp:42, game/states/StyleRules.cpp:48
 - 2018 Mega shroom [10 lv] **DONE** - game/player/PowerUp.cpp:35
 - 2800 Mystery shroom [1 lv] **DONE** - game/player/Costume.cpp:186
-- 2028 Clock [33 lv] **DONE** - game/states/LevelViewer.cpp:412
-- 6026 POW Block [18 lv] **DONE** - game/states/LevelViewerBatch3.cpp:38
-- 6047 Red Pow Block [2 lv] **DONE** - game/states/LevelViewerBatch3.cpp:38
-- 6048 Yellow Pow Block [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:38
+- 2028 Clock [33 lv] **DONE** - game/states/LevelViewer.cpp:413
+- 6026 POW Block [18 lv] **DONE** - game/states/LevelViewerBatch3.cpp:39
+- 6047 Red Pow Block [2 lv] **DONE** - game/states/LevelViewerBatch3.cpp:39
+- 6048 Yellow Pow Block [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:39
 - 6020 P-Switch [24 lv] **DONE** - game/objects/Door.h:36
 - 80 P Block [0 lv] **DONE** - game/states/LevelViewerDoors.cpp:66 (P block: solid; the P-Switch turns inactive 81 into it while its timer runs)
 - 81 P Block (Inactive) [0 lv] **DONE** - game/states/LevelViewerDoors.cpp:73 (P block (inactive): passable; back to this when the P timer ends)
 - 6017 Spring [51 lv] **DONE** - game/states/LevelViewerBatch2.cpp:25
-- 6041 Light Block [27 lv] **DONE** - game/states/LevelViewerBatch3.cpp:38
-- 2047 Poison shroom [3 lv] **DONE** - game/states/LevelViewer.cpp:434
-- 2048 Rotten shroom [1 lv] **DONE** - game/states/LevelViewer.cpp:435
-- 2049 Rotten shroom (winged) [0 lv] **DONE** - game/states/LevelViewer.cpp:435
+- 6041 Light Block [27 lv] **DONE** - game/states/LevelViewerBatch3.cpp:39
+- 2047 Poison shroom [3 lv] **DONE** - game/states/LevelViewer.cpp:435
+- 2048 Rotten shroom [1 lv] **DONE** - game/states/LevelViewer.cpp:436
+- 2049 Rotten shroom (winged) [0 lv] **DONE** - game/states/LevelViewer.cpp:436
 
 ### Enemy
-- 3001 Goomba [294 lv] **DONE** - game/objects/Enemy.cpp:111, game/states/LevelViewer.cpp:276, game/states/LevelViewerBatch2.cpp:275
-- 3043 Galoomba [25 lv] **DONE** - game/objects/Enemy.cpp:68, game/states/LevelViewer.cpp:276
-- 3060 Goombrat [8 lv] **DONE** - game/objects/ExtendedEnemies.h:608, game/states/LevelViewerBatch3.cpp:35
-- 3074 Goombud [3 lv] **DONE** - game/objects/ExtendedEnemies.h:608, game/states/LevelViewerBatch3.cpp:35
-- 3002 Koopa [216 lv] **DONE** - game/objects/Enemy.cpp:113, game/states/LevelViewer.cpp:277, game/states/LevelViewerBatch2.cpp:275
-- 3004 Red Koopa [231 lv] **DONE** - game/objects/Enemy.cpp:114, game/states/LevelViewer.cpp:278, game/states/LevelViewerBatch2.cpp:275
+- 3001 Goomba [294 lv] **DONE** - game/objects/Enemy.cpp:111, game/states/LevelViewer.cpp:277, game/states/LevelViewerBatch2.cpp:275
+- 3043 Galoomba [25 lv] **DONE** - game/objects/Enemy.cpp:68, game/states/LevelViewer.cpp:277
+- 3060 Goombrat [8 lv] **DONE** - game/objects/ExtendedEnemies.h:608, game/states/LevelViewerBatch3.cpp:36
+- 3074 Goombud [3 lv] **DONE** - game/objects/ExtendedEnemies.h:608, game/states/LevelViewerBatch3.cpp:36
+- 3002 Koopa [216 lv] **DONE** - game/objects/Enemy.cpp:113, game/states/LevelViewer.cpp:278, game/states/LevelViewerBatch2.cpp:275
+- 3004 Red Koopa [231 lv] **DONE** - game/objects/Enemy.cpp:114, game/states/LevelViewer.cpp:279, game/states/LevelViewerBatch2.cpp:275
 - 3025 Dry Bone [89 lv] **DONE** - game/objects/Enemy.cpp:136, game/states/LevelViewerBatch1.cpp:23
-- 3017 Buzzy Beetle [44 lv] **DONE** - game/objects/Enemy.cpp:115, game/states/LevelViewer.cpp:279, game/states/LevelViewerBatch2.cpp:275
-- 3018 Spiny [45 lv] **DONE** - game/objects/Enemy.cpp:116, game/states/LevelViewer.cpp:281, game/states/LevelViewerBatch2.cpp:275
-- 3003 Piranha Plant [207 lv] **DONE** - game/objects/Enemy.cpp:117, game/states/LevelViewer.cpp:282
-- 3051 Aggressive Piranha Plant [4 lv] **DONE** - game/objects/ExtendedEnemies.h:617, game/states/LevelViewerBatch3.cpp:35
-- 3026 Fire Piranha Plant [117 lv] **DONE** - game/objects/Enemy.cpp:84, game/states/LevelViewer.cpp:282
-- 3020 Muncher [46 lv] **DONE** - game/objects/Enemy.cpp:83, game/states/LevelViewer.cpp:282
-- 3084 Jumping Piranha Plant [1 lv] **DONE** - game/objects/ExtendedEnemies.h:617, game/states/LevelViewerBatch3.cpp:35
+- 3017 Buzzy Beetle [44 lv] **DONE** - game/objects/Enemy.cpp:115, game/states/LevelViewer.cpp:280, game/states/LevelViewerBatch2.cpp:275
+- 3018 Spiny [45 lv] **DONE** - game/objects/Enemy.cpp:116, game/states/LevelViewer.cpp:282, game/states/LevelViewerBatch2.cpp:275
+- 3003 Piranha Plant [207 lv] **DONE** - game/objects/Enemy.cpp:117, game/states/LevelViewer.cpp:283
+- 3051 Aggressive Piranha Plant [4 lv] **DONE** - game/objects/ExtendedEnemies.h:617, game/states/LevelViewerBatch3.cpp:36
+- 3026 Fire Piranha Plant [117 lv] **DONE** - game/objects/Enemy.cpp:84, game/states/LevelViewer.cpp:283
+- 3020 Muncher [46 lv] **DONE** - game/objects/Enemy.cpp:83, game/states/LevelViewer.cpp:283
+- 3084 Jumping Piranha Plant [1 lv] **DONE** - game/objects/ExtendedEnemies.h:617, game/states/LevelViewerBatch3.cpp:36
 - 3015 Hammer Bro [84 lv] **DONE** - game/objects/Enemy.cpp:130, game/states/LevelViewerBatch1.cpp:23
 - 3029 Boomerang Bro [37 lv] **DONE** - game/objects/Enemy.cpp:137, game/states/LevelViewerBatch1.cpp:23
 - 3030 Fire Bro [39 lv] **DONE** - game/objects/Enemy.cpp:138, game/states/LevelViewerBatch1.cpp:23
@@ -167,103 +167,103 @@ Format: `type name [levels using it] STATUS - evidence`. Built = spawn + update 
 - 3078 Heavy Fire Bro [3 lv] **DONE** - game/objects/Enemy.cpp:134, game/objects/HeavyBrothers.h:27, game/states/LevelViewerBatch1.cpp:23
 - 3079 Heavy Ice Bro [0 lv] **DONE** - game/objects/Enemy.cpp:134, game/objects/HeavyBrothers.h:27, game/states/LevelViewerBatch1.cpp:23
 - 3016 Lakitu [23 lv] **DONE** - game/objects/Enemy.cpp:131, game/states/LevelViewerBatch1.cpp:23
-- 3018 Spiny [45 lv] **DONE** - game/objects/Enemy.cpp:116, game/states/LevelViewer.cpp:281, game/states/LevelViewerBatch2.cpp:275
+- 3018 Spiny [45 lv] **DONE** - game/objects/Enemy.cpp:116, game/states/LevelViewer.cpp:282, game/states/LevelViewerBatch2.cpp:275
 - 3007 Podoboo [70 lv] **DONE** - game/objects/Enemy.cpp:125, game/states/LevelViewerBatch1.cpp:23
 - 3024 Thwomp [75 lv] **DONE** - game/objects/Enemy.cpp:135, game/states/LevelViewerBatch1.cpp:23
 - 3011 Cheep Cheep [20 lv] **DONE** - game/objects/Enemy.cpp:129, game/states/LevelViewerBatch1.cpp:23
 - 3012 Red Cheep Cheep [21 lv] **DONE** - game/objects/CheepCheep.cpp:11, game/objects/Enemy.cpp:129, game/states/LevelViewerBatch1.cpp:23
-- 3034 Fish Bone [6 lv] **DONE** - game/objects/Enemy.cpp:142, game/objects/ExtendedEnemies.h:372, game/states/LevelViewerBatch3.cpp:33
+- 3034 Fish Bone [6 lv] **DONE** - game/objects/Enemy.cpp:142, game/objects/ExtendedEnemies.h:372, game/states/LevelViewerBatch3.cpp:34
 - 3010 Blooper [21 lv] **DONE** - game/objects/Enemy.cpp:128, game/states/LevelViewerBatch1.cpp:23
-- 3022 Bob-omb [17 lv] **DONE** - game/objects/Bobomb.h:8, game/objects/Enemy.cpp:133, game/states/LevelViewerBatch3.cpp:30
+- 3022 Bob-omb [17 lv] **DONE** - game/objects/Bobomb.h:8, game/objects/Enemy.cpp:133, game/states/LevelViewerBatch3.cpp:31
 - 3021 Chain Chomp [57 lv] **DONE** - game/objects/Enemy.cpp:132, game/states/LevelViewerBatch2.cpp:24
-- 3033 Boo [10 lv] **DONE** - game/objects/Enemy.cpp:141, game/objects/ExtendedEnemies.h:17, game/states/LevelViewerBatch3.cpp:31
-- 3044 Stretch [5 lv] **DONE** - game/objects/Enemy.cpp:148, game/objects/ExtendedEnemies.h:55, game/states/LevelViewerBatch3.cpp:32
-- 3085 Eerie [0 lv] **DONE** - game/objects/ExtendedEnemies.h:84, game/states/LevelViewerBatch3.cpp:32
-- 3036 Rocky Wrench [6 lv] **DONE** - game/objects/Enemy.cpp:144, game/objects/ExtendedEnemies.h:246, game/states/LevelViewerBatch3.cpp:32
-- 3035 Monty Mole [7 lv] **DONE** - game/objects/Enemy.cpp:143, game/objects/ExtendedEnemies.h:177, game/states/LevelViewerBatch3.cpp:32
-- 3039 Wiggler [34 lv] **DONE** - game/objects/Enemy.cpp:145, game/objects/Wiggler.h:10, game/states/LevelViewerBatch3.cpp:30
-- 3041 Magikoopa [7 lv] **DONE** - game/objects/Enemy.cpp:146, game/objects/ExtendedEnemies.h:307, game/states/LevelViewerBatch3.cpp:33
-- 3031 Chargin' Chuck [2 lv] **DONE** - game/objects/Enemy.cpp:139, game/objects/ExtendedEnemies.h:465, game/states/LevelViewerBatch3.cpp:33
-- 3076 RugbyBall [0 lv] **DONE** - game/objects/Enemy.cpp:139, game/objects/ExtendedEnemies.h:465, game/states/LevelViewerBatch3.cpp:34
-- 3075 Boulder [1 lv] **DONE** - game/objects/ExtendedEnemies.h:529, game/states/LevelViewerBatch3.cpp:34
-- 3080 Pokey [0 lv] **DONE** - game/objects/ExtendedEnemies.h:554, game/states/LevelViewerBatch3.cpp:34
-- 3083 Rex [4 lv] **DONE** - game/objects/ExtendedEnemies.h:413, game/states/LevelViewerBatch3.cpp:33
-- 3042 Boom Boom [8 lv] **DONE** - game/objects/Enemy.cpp:147, game/states/LevelViewerBatch3.cpp:31
+- 3033 Boo [10 lv] **DONE** - game/objects/Enemy.cpp:141, game/objects/ExtendedEnemies.h:17, game/states/LevelViewerBatch3.cpp:32
+- 3044 Stretch [5 lv] **DONE** - game/objects/Enemy.cpp:148, game/objects/ExtendedEnemies.h:55, game/states/LevelViewerBatch3.cpp:33
+- 3085 Eerie [0 lv] **DONE** - game/objects/ExtendedEnemies.h:84, game/states/LevelViewerBatch3.cpp:33
+- 3036 Rocky Wrench [6 lv] **DONE** - game/objects/Enemy.cpp:144, game/objects/ExtendedEnemies.h:246, game/states/LevelViewerBatch3.cpp:33
+- 3035 Monty Mole [7 lv] **DONE** - game/objects/Enemy.cpp:143, game/objects/ExtendedEnemies.h:177, game/states/LevelViewerBatch3.cpp:33
+- 3039 Wiggler [34 lv] **DONE** - game/objects/Enemy.cpp:145, game/objects/Wiggler.h:10, game/states/LevelViewerBatch3.cpp:31
+- 3041 Magikoopa [7 lv] **DONE** - game/objects/Enemy.cpp:146, game/objects/ExtendedEnemies.h:307, game/states/LevelViewerBatch3.cpp:34
+- 3031 Chargin' Chuck [2 lv] **DONE** - game/objects/Enemy.cpp:139, game/objects/ExtendedEnemies.h:465, game/states/LevelViewerBatch3.cpp:34
+- 3076 RugbyBall [0 lv] **DONE** - game/objects/Enemy.cpp:139, game/objects/ExtendedEnemies.h:465, game/states/LevelViewerBatch3.cpp:35
+- 3075 Boulder [1 lv] **DONE** - game/objects/ExtendedEnemies.h:529, game/states/LevelViewerBatch3.cpp:35
+- 3080 Pokey [0 lv] **DONE** - game/objects/ExtendedEnemies.h:554, game/states/LevelViewerBatch3.cpp:35
+- 3083 Rex [4 lv] **DONE** - game/objects/ExtendedEnemies.h:413, game/states/LevelViewerBatch3.cpp:34
+- 3042 Boom Boom [8 lv] **DONE** - game/objects/Enemy.cpp:147, game/states/LevelViewerBatch3.cpp:32
 - 3008 Bowser [51 lv] **DONE** - game/objects/Enemy.cpp:126, game/states/LevelViewerBatch2.cpp:24
-- 3032 Bowser Jr. [11 lv] **DONE** - game/objects/Enemy.cpp:140, game/states/LevelViewerBatch3.cpp:31
-- 3082 Dry Bowser [1 lv] **DONE** - game/objects/Enemy.cpp:127, game/states/LevelViewerBatch3.cpp:31
-- 3068 Custom Enemy [2 lv] **DONE** - game/objects/ExtendedEnemies.h:610, game/states/LevelViewerBatch3.cpp:34
-- 3049 Spike Top (Revival) [0 lv] **DONE** - game/states/LevelViewer.cpp:280
+- 3032 Bowser Jr. [11 lv] **DONE** - game/objects/Enemy.cpp:140, game/states/LevelViewerBatch3.cpp:32
+- 3082 Dry Bowser [1 lv] **DONE** - game/objects/Enemy.cpp:127, game/states/LevelViewerBatch3.cpp:32
+- 3068 Custom Enemy [2 lv] **DONE** - game/objects/ExtendedEnemies.h:610, game/states/LevelViewerBatch3.cpp:35
+- 3049 Spike Top (Revival) [0 lv] **DONE** - game/states/LevelViewer.cpp:281
 
 ### Gizmos
-- 1001 Pipe [480 lv] **DONE** - game/states/LevelViewer.cpp:831
-- 1010 Pipe(Body) [121 lv] **DONE** - game/states/LevelViewer.cpp:818
+- 1001 Pipe [480 lv] **DONE** - game/states/LevelViewer.cpp:832
+- 1010 Pipe(Body) [121 lv] **DONE** - game/states/LevelViewer.cpp:819
 - 6019 Vine [107 lv] **DONE** - game/states/LevelViewerBatch1.cpp:24
 - 6023 Door [101 lv] **DONE** - game/objects/Door.h:36
 - 6025 OneWay Wall [44 lv] **DONE** - game/states/LevelViewerPlatforms.cpp:17
-- 6030 Conveyor Belt [20 lv] **DONE** - game/states/LevelViewerBatch3.cpp:49
+- 6030 Conveyor Belt [20 lv] **DONE** - game/states/LevelViewerBatch3.cpp:50
 - 6008 Trampoline [51 lv] **DONE** - game/states/LevelViewerBatch2.cpp:25
-- 6045 Bumper [5 lv] **DONE** - game/states/LevelViewer.cpp:1291, game/states/LevelViewerObjects.cpp:29
+- 6045 Bumper [5 lv] **DONE** - game/states/LevelViewer.cpp:1292, game/states/LevelViewerObjects.cpp:29
 - 3006 Fire Bar [81 lv] **DONE** - game/states/LevelViewerBatch1.cpp:23
 - 3064 Roto Disc [3 lv] **DONE** - game/objects/Enemy.cpp:123, game/states/LevelViewerObjects.cpp:27
 - 3056 Ball N' Chain [4 lv] **DONE** - game/objects/Enemy.cpp:122, game/states/LevelViewerObjects.cpp:27
-- 1018 Bill Blaster [59 lv] **DONE** - game/states/LevelViewer.cpp:908, game/states/LevelViewerBatch2.cpp:26
-- 3019 Bullet Bill [0 lv] **DONE** - game/objects/Enemy.cpp:120, game/states/LevelViewer.cpp:283, game/states/LevelViewerBatch2.cpp:275
-- 6054 Banzai Bill Blaster [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:52
-- 3069 Banzai Bill [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:35
-- 6024 Cannon [32 lv] **DONE** - game/objects/Enemy.cpp:149, game/states/LevelViewerBatch3.cpp:49
-- 3037 Cannon Ball [0 lv] **DONE** - game/objects/Cannon.h:10, game/states/LevelViewerBatch3.cpp:30
+- 1018 Bill Blaster [59 lv] **DONE** - game/states/LevelViewer.cpp:909, game/states/LevelViewerBatch2.cpp:26
+- 3019 Bullet Bill [0 lv] **DONE** - game/objects/Enemy.cpp:120, game/states/LevelViewer.cpp:284, game/states/LevelViewerBatch2.cpp:275
+- 6054 Banzai Bill Blaster [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:53
+- 3069 Banzai Bill [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:36
+- 6024 Cannon [32 lv] **DONE** - game/objects/Enemy.cpp:149, game/states/LevelViewerBatch3.cpp:50
+- 3037 Cannon Ball [0 lv] **DONE** - game/objects/Cannon.h:10, game/states/LevelViewerBatch3.cpp:31
 - 3048 Grinder [19 lv] **DONE** - game/objects/Enemy.cpp:124, game/states/LevelViewerObjects.cpp:27
-- 3045 Skewer [16 lv] **DONE** - game/objects/Skewer.h:8, game/states/LevelViewerBatch3.cpp:30
-- 6033 Burner [8 lv] **DONE** - game/states/LevelViewerBatch3.cpp:51
-- 1022 Message Block [12 lv] **DONE** - game/objects/GizmosBatch4.h:12, game/states/LevelViewer.cpp:829, game/states/LevelViewerBatch3.cpp:28
-- 176 On/Off Switch [0 lv] **DONE** - game/states/LevelViewer.cpp:461 (on/off switch: bumped from below swaps the on/off blocks (LevelViewerOnOff.cpp))
-- 6062 On/Off Button [2 lv] **DONE** - game/states/LevelViewerBatch3.cpp:53
+- 3045 Skewer [16 lv] **DONE** - game/objects/Skewer.h:8, game/states/LevelViewerBatch3.cpp:31
+- 6033 Burner [8 lv] **DONE** - game/states/LevelViewerBatch3.cpp:52
+- 1022 Message Block [12 lv] **DONE** - game/objects/GizmosBatch4.h:12, game/states/LevelViewer.cpp:830, game/states/LevelViewerBatch3.cpp:29
+- 176 On/Off Switch [0 lv] **DONE** - game/states/LevelViewer.cpp:462 (on/off switch: bumped from below swaps the on/off blocks (LevelViewerOnOff.cpp))
+- 6062 On/Off Button [2 lv] **DONE** - game/states/LevelViewerBatch3.cpp:54
 - 178 On Block [0 lv] **DONE** - game/states/LevelViewerOnOff.cpp:18 (on block: solid, swapped to dotted 179 by the switch)
 - 183 Off Block [0 lv] **DONE** - game/states/LevelViewerOnOff.cpp:18 (off block: dotted, swapped to solid 182 by the switch)
-- 85 Water [0 lv] **DONE** - game/states/LevelViewer.cpp:982 (water tile: liquid (draw + swim))
-- 82 Poison Water [0 lv] **DONE** - game/states/LevelViewer.cpp:982 (poison water: liquid tile (draw + swim/hurt))
-- 83 Lava [0 lv] **DONE** - game/states/LevelViewer.cpp:982 (lava: liquid tile (draw + hurt))
+- 85 Water [0 lv] **DONE** - game/states/LevelViewer.cpp:983 (water tile: liquid (draw + swim))
+- 82 Poison Water [0 lv] **DONE** - game/states/LevelViewer.cpp:983 (poison water: liquid tile (draw + swim/hurt))
+- 83 Lava [0 lv] **DONE** - game/states/LevelViewer.cpp:983 (lava: liquid tile (draw + hurt))
 - 6022 Sign [71 lv] **DONE** - game/states/LevelViewerBatch1.cpp:24
 - 6021 Start Point Sign [173 lv] **DONE** - game/states/LevelViewerBatch1.cpp:24
-- 6009 Text [81 lv] **DONE** - game/states/LevelViewer.cpp:1278, game/states/LevelViewerObjects.cpp:29
+- 6009 Text [81 lv] **DONE** - game/states/LevelViewer.cpp:1279, game/states/LevelViewerObjects.cpp:29
 - 6040 Pixel Art [98 lv] **DONE** - game/states/LevelViewerBatch2.cpp:25
-- 6044 Animated Pixel Art [11 lv] **DONE** - game/states/LevelViewerBatch2.cpp:465, game/states/LevelViewerBatch3.cpp:52
-- 6063 Pixel Art Wall [2 lv] **DONE** - game/states/LevelViewerBatch3.cpp:52
-- 6059 Magnet [3 lv] **DONE** - game/states/LevelViewerBatch3.cpp:52
-- 6065 Crate [2 lv] **DONE** - game/objects/GizmosBatch4.h:255, game/states/LevelViewerBatch3.cpp:53
+- 6044 Animated Pixel Art [11 lv] **DONE** - game/states/LevelViewerBatch2.cpp:465, game/states/LevelViewerBatch3.cpp:53
+- 6063 Pixel Art Wall [2 lv] **DONE** - game/states/LevelViewerBatch3.cpp:53
+- 6059 Magnet [3 lv] **DONE** - game/states/LevelViewerBatch3.cpp:53
+- 6065 Crate [2 lv] **DONE** - game/objects/GizmosBatch4.h:255, game/states/LevelViewerBatch3.cpp:54
 
 ### Events
-- 1003 Starting Point [601 lv] **DONE** - game/states/LevelViewer.cpp:1275
+- 1003 Starting Point [601 lv] **DONE** - game/states/LevelViewer.cpp:1276
 - 6018 Checkpoint [183 lv] **DONE** - game/states/LevelViewerBatch1.cpp:24
-- 6001 Flagpole [215 lv] **DONE** - game/states/LevelViewer.cpp:807
-- 6002 Castle [281 lv] **DONE** - game/states/LevelViewer.cpp:808
-- 6028 Goal Box [26 lv] **DONE** - game/states/LevelViewerBatch3.cpp:49
+- 6001 Flagpole [215 lv] **DONE** - game/states/LevelViewer.cpp:808
+- 6002 Castle [281 lv] **DONE** - game/states/LevelViewer.cpp:809
+- 6028 Goal Box [26 lv] **DONE** - game/states/LevelViewerBatch3.cpp:50
 - 6029 Goal Post [55 lv] **DONE** - game/states/LevelViewerBatch2.cpp:25
-- 2050 Magic Orb [0 lv] **DONE** - game/objects/GizmosBatch4.h:172, game/states/LevelViewerBatch3.cpp:39
+- 2050 Magic Orb [0 lv] **DONE** - game/objects/GizmosBatch4.h:172, game/states/LevelViewerBatch3.cpp:40
 - 6006 Axe [51 lv] **DONE** - game/states/LevelViewerBatch2.cpp:25
 - 6007 Princess [57 lv] **DONE** - game/states/LevelViewerBatch2.cpp:25
-- 6032 NPC [84 lv] **DONE** - game/states/LevelViewerBatch3.cpp:51
-- 6052 NPC (PixelArt) [4 lv] **DONE** - game/states/LevelViewerBatch3.cpp:51
-- 6038 Wind [2 lv] **DONE** - game/objects/GizmosBatch4.h:195, game/states/LevelViewerBatch3.cpp:53
-- 6039 Rain [2 lv] **DONE** - game/objects/GizmosBatch4.h:195, game/states/LevelViewerBatch3.cpp:54
-- 1011 Camera Stop [319 lv] **DONE** - game/states/LevelViewer.cpp:1275
-- 1017 Enemy Stop [26 lv] **DONE** - game/objects/EnemyStop.h:7, game/states/LevelViewerBatch3.cpp:28
-- 6053 Camera Boundary [18 lv] **DONE** - game/states/LevelViewer.cpp:1863, game/states/LevelViewerBatch3.cpp:51
-- 6035 Object Generator [29 lv] **DONE** - game/states/LevelViewerBatch3.cpp:48
-- 6004 Bowser Fire Generator [22 lv] **DONE** - game/states/LevelViewerBatch3.cpp:48
+- 6032 NPC [84 lv] **DONE** - game/states/LevelViewerBatch3.cpp:52
+- 6052 NPC (PixelArt) [4 lv] **DONE** - game/states/LevelViewerBatch3.cpp:52
+- 6038 Wind [2 lv] **DONE** - game/objects/GizmosBatch4.h:195, game/states/LevelViewerBatch3.cpp:54
+- 6039 Rain [2 lv] **DONE** - game/objects/GizmosBatch4.h:195, game/states/LevelViewerBatch3.cpp:55
+- 1011 Camera Stop [319 lv] **DONE** - game/states/LevelViewer.cpp:1276
+- 1017 Enemy Stop [26 lv] **DONE** - game/objects/EnemyStop.h:7, game/states/LevelViewerBatch3.cpp:29
+- 6053 Camera Boundary [18 lv] **DONE** - game/states/LevelViewer.cpp:1880, game/states/LevelViewerBatch3.cpp:52
+- 6035 Object Generator [29 lv] **DONE** - game/states/LevelViewerBatch3.cpp:49
+- 6004 Bowser Fire Generator [22 lv] **DONE** - game/states/LevelViewerBatch3.cpp:49
 - 6043 Speech Point [13 lv] **DONE** - game/states/LevelViewerObjects.cpp:29
 - 6050 BGM Area [16 lv] **DONE** - game/states/LevelViewerObjects.cpp:29
-- 6016 WarpZone Flag [10 lv] **DONE** - game/states/LevelViewer.cpp:1278, game/states/LevelViewerObjects.cpp:30
-- 6056 Boundary Warp [5 lv] **DONE** - game/states/LevelViewer.cpp:1278, game/states/LevelViewerObjects.cpp:30
+- 6016 WarpZone Flag [10 lv] **DONE** - game/states/LevelViewer.cpp:1279, game/states/LevelViewerObjects.cpp:30
+- 6056 Boundary Warp [5 lv] **DONE** - game/states/LevelViewer.cpp:1279, game/states/LevelViewerObjects.cpp:30
 
 ### Etc
 - 8002 Cloud [0 lv] **DONE** - game/states/LevelViewerBatch1.cpp:25
-- 8003 Clown Car [0 lv] **DONE** - game/objects/Vehicles.h:232, game/states/LevelViewerBatch3.cpp:43
-- 8001 Yoshi [23 lv] **DONE** - game/states/LevelViewerBatch3.cpp:42
-- 8005 Yoshi (Red) [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:42
-- 8006 Yoshi (Yellow) [1 lv] **DONE** - game/states/LevelViewerBatch3.cpp:42
-- 8007 Yoshi (Blue) [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:42
-- 8004 Shoe [10 lv] **DONE** - game/objects/Vehicles.h:179, game/states/LevelViewerBatch3.cpp:43
-- 9001 BuzzyBeetle Shell [0 lv] **DONE** - game/objects/Vehicles.h:290, game/states/LevelViewerBatch3.cpp:46
-- 9002 Spiny Shell [0 lv] **DONE** - game/objects/Vehicles.h:290, game/states/LevelViewerBatch3.cpp:46
+- 8003 Clown Car [0 lv] **DONE** - game/objects/Vehicles.h:232, game/states/LevelViewerBatch3.cpp:44
+- 8001 Yoshi [23 lv] **DONE** - game/states/LevelViewerBatch3.cpp:43
+- 8005 Yoshi (Red) [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:43
+- 8006 Yoshi (Yellow) [1 lv] **DONE** - game/states/LevelViewerBatch3.cpp:43
+- 8007 Yoshi (Blue) [0 lv] **DONE** - game/states/LevelViewerBatch3.cpp:43
+- 8004 Shoe [10 lv] **DONE** - game/objects/Vehicles.h:179, game/states/LevelViewerBatch3.cpp:44
+- 9001 BuzzyBeetle Shell [0 lv] **DONE** - game/objects/Vehicles.h:290, game/states/LevelViewerBatch3.cpp:47
+- 9002 Spiny Shell [0 lv] **DONE** - game/objects/Vehicles.h:290, game/states/LevelViewerBatch3.cpp:47

@@ -32,6 +32,7 @@ struct GameConfig {
     bool hdTextures = true;
     bool wallJump = true;  // "WallJump" (ours, not in any original build): wall slide + wall jump in NSMB-family / Odyssey styles
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
+    bool touchControls = false;  // "TouchControls" (ours): the touch overlay is always drawn (engine/platform/TouchControls.h)
     // "Character" (ours): Mario, Luigi, Toad or Peach (game/player/Character.h). A style can still limit it
     // (ThemeSettings "SupportedCharacters"); the level then plays as Mario.
     std::string character = "Mario";

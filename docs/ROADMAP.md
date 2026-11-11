@@ -26,7 +26,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] HUD, menus, title screen, transitions
 - [x] Sound and music
 - [x] Gamepad
-- [ ] Touch controls (Android)
+- [~] Touch controls (Android): implemented (d-pad + Jump / Run / Start / Back overlay, menus take taps and the corners; desktop touch screens too); NOT tested on a real Android device yet
 - [~] Luigi, Toad, Peach (+ costumes, per-style character limits): Options > Character picks Mario / Luigi / Toad / Peach; Luigi and Toad play with their own sheets; Peach uses her own sheets where the data has them (Demo 2.1; v5.22 falls back to Mario's); styles can limit characters and per-character power-ups (SupportedCharacters / "Luigi:Ice"); no physics differences (the original's keys exist, their values were not extracted)
 - [x] Doors 6023, keys 2025, KeyCoin 2024, P-switches 6020 and sub-stage travel in play
 - [x] Warp zones: WarpZone Flag 6016, Text 6009 and Boundary Warp 6056
@@ -76,7 +76,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Windows build + one-folder play package
 - [~] Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run to do)
 - [ ] macOS build
-- [~] Android build: TV box APK done (remote + pad, pack in assets, armv7 + arm64); touch controls to do
+- [~] Android build: TV box APK done (remote + pad, pack in assets, armv7 + arm64); touch controls written, not run on a device yet
 - [ ] Browser build (WebAssembly; player picks their own game folder) — optional
 
 ## 7. Extras ("ultimate version", labelled ours)

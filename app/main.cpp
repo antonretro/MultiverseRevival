@@ -30,6 +30,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/GamePad.h"
+#include "engine/platform/TouchControls.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
@@ -66,6 +67,9 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");  // pads through Android input: no USB permission pop-up
 #endif
+    // Touch screens: taps reach the menus as mouse clicks (touch -> mouse), and the mouse never makes fake fingers.
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     // The single-file build: game data appended to this exe is read in place of loose folders (engine/platform/Vfs.h).
     mvr::vfs::mountSelf();
     std::vector<std::string> dataDirs;
@@ -672,6 +676,72 @@ int main(int argc, char** argv) {
             }
     };
 
+    // Touch (engine/platform/TouchControls.h): a finger on the overlay presses the keys a keyboard or pad would. Play:
+    // the arrows, Jump and Run go to the level, Start and Back pause. Menus: a press is an arrow, Enter or Esc. Taps on
+    // menu rows still arrive as SDL's synthetic mouse clicks (see the hints in main()).
+    mvr::TouchControls touch;
+    std::vector<mvr::TouchEdge> touchEdges;
+    auto onTouch = [&](const mvr::TouchEdge& t) {
+        using mvr::TouchButton;
+        using mvr::GameConfig;
+        if (screen == Screen::Play) {
+            switch (t.button) {
+                case TouchButton::Left: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kLeft], t.down)); break;
+                case TouchButton::Right: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kRight], t.down)); break;
+                case TouchButton::Up: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kUp], t.down)); break;
+                case TouchButton::Down: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kDown], t.down)); break;
+                case TouchButton::Jump: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kJump], t.down)); break;
+                case TouchButton::Run: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kRun], t.down)); break;
+                case TouchButton::Start:
+                case TouchButton::Back: if (t.down) openPause(); break;
+                default: break;
+            }
+            return;
+        }
+        if (screen == Screen::Editor || (screen == Screen::Controls && controls.waiting()) || !t.down) return;
+        using namespace mvr::PadButton;
+        if (screen == Screen::Avatar && (t.button == TouchButton::Run || t.button == TouchButton::Back)) {
+            handleAvatar(keyEvent(SDLK_ESCAPE, true));
+            return;
+        }
+        if (screen == Screen::Levels) {  // the levels hub takes pad buttons
+            int pad = -1;
+            switch (t.button) {
+                case TouchButton::Left: pad = DpadLeft; break;
+                case TouchButton::Right: pad = DpadRight; break;
+                case TouchButton::Up: pad = DpadUp; break;
+                case TouchButton::Down: pad = DpadDown; break;
+                case TouchButton::Jump: pad = A; break;
+                case TouchButton::Run:
+                case TouchButton::Back: pad = B; break;
+                case TouchButton::Start: pad = Start; break;
+                default: break;
+            }
+            if (pad >= 0 && levelsHub->padButton(pad)) return;
+        }
+        ui.any = true;
+        switch (t.button) {
+            case TouchButton::Left: ui.left = true; break;
+            case TouchButton::Right: ui.right = true; break;
+            case TouchButton::Up: ui.up = true; break;
+            case TouchButton::Down: ui.down = true; break;
+            case TouchButton::Jump: ui.confirm = true; break;
+            case TouchButton::Run:
+            case TouchButton::Back: ui.cancel = true; break;
+            case TouchButton::Start: (screen == Screen::Pause ? ui.cancel : ui.confirm) = true; break;  // like the pad
+            default: break;
+        }
+    };
+    auto touchFinger = [&](const SDL_Event& e) {
+        const int64_t id = static_cast<int64_t>(e.tfinger.fingerId);
+        touchEdges.clear();
+        if (e.type == SDL_FINGERDOWN) touch.fingerDown(id, e.tfinger.x, e.tfinger.y, SDL_GetTicks(), touchEdges);
+        else if (e.type == SDL_FINGERMOTION) touch.fingerMotion(id, e.tfinger.x, e.tfinger.y, touchEdges);
+        else touch.fingerUp(id, touchEdges);
+        for (const mvr::TouchEdge& t : touchEdges) onTouch(t);
+        touchEdges.clear();
+    };
+
     mvr::GameLoop loop;
     loop.run({
         .pollEvents = [&] {
@@ -702,6 +772,15 @@ int main(int argc, char** argv) {
                     (e.key.keysym.sym == SDLK_MENU || e.key.keysym.sym == SDLK_AUDIOPLAY))
                     e.key.keysym.sym = SDLK_RETURN, e.key.keysym.scancode = SDL_SCANCODE_RETURN;
 #endif
+                // Touch: fingers drive the overlay. SDL's synthetic mouse events from a finger that is on a control are
+                // dropped, so one press is not also a click (a tap elsewhere still clicks a menu row).
+                if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
+                    if (screen != Screen::Editor) touchFinger(e);
+                    continue;
+                }
+                if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEMOTION) &&
+                    e.button.which == SDL_TOUCH_MOUSEID && touch.controlFingers() > 0)
+                    continue;
                 if (pads.handleEvent(e, padEvents)) {
                     for (const mvr::PadEvent& p : padEvents) onPad(p);
                     padEvents.clear();
@@ -1258,6 +1337,19 @@ int main(int argc, char** argv) {
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
             if(workshop.active())menuArea([&]{workshop.draw(r,skin);});
             window.endUi();
+            if (screen != Screen::Editor) {  // touch overlay, on the window's pixels (endUi reset the scale)
+                int ow = 0, oh = 0;
+                SDL_GetRendererOutputSize(r, &ow, &oh);
+#ifdef __ANDROID__
+                constexpr bool android = true;
+#else
+                constexpr bool android = false;
+#endif
+                if (mvr::touchOverlayVisible(android, config.touchControls, touch.hasTouched(), touch.lastTouchMs(), SDL_GetTicks()))
+                    mvr::drawTouchOverlay(r, touch, ow, oh, [&](int cx, int cy, const char* text) {
+                        skin.text(r, text, cx - static_cast<int>(std::string_view(text).size()) * 4, cy - 4);
+                    });
+            }
             window.present();
         },
     });
