@@ -75,8 +75,8 @@ window.MVR = {
       {name: "Custom enemies, pixel art editor (draw, fill, undo, save) and theme manager: custom enemy and theme editing still view / remove only", status: "partial", part: 0.65, size: 3},
     ]},
     { phase: "5. 2019 features", blurb: "Things the 2025 demo dropped, brought back from the 2019 build.", items: [
-      {name: "Profiles", status: "todo", size: 2},
-      {name: "Avatar painter", status: "todo", size: 2},
+      {name: "Profiles (local: name, flag, avatar; no server)", status: "partial", part: 0.6, size: 2},
+      {name: "Avatar painter (16x16, local)", status: "done", size: 2},
       {name: "Revival server: spec done (docs/server_protocol.md); only a local mock service exists, no real server yet", status: "partial", part: 0.3, size: 5},
     ]},
     { phase: "6. Platforms & extras", blurb: "Beyond the original.", items: [
