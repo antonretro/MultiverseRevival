@@ -32,7 +32,7 @@ BUBBLE_VOICE = {
     '?': 'huh', '?!': 'huh', '!?': 'huh', '??': 'huh', '...': 'huh',
     '!': 'wahoo', '!!': 'wahoo', '!!!': 'nooo',
     'HA HA': 'laugh', 'MAMA MIA': 'mamamia', 'AAAAA!': 'scream', 'OW': 'ouch', 'PHEW': 'yahoo', 'EZ': 'laugh',
-    'OOF': 'oof', 'HI :)': 'hi', 'HELLO??': 'hi', 'UH OH': 'nooo', 'MARIO?!': 'nooo', 'COOL!': 'wahoo',
+    'OOF': 'oof', 'HI :)': 'hi', 'HELLO??': 'hi', 'UH OH': 'nooo', 'MARIO?!': 'nooo', 'COOL!': 'yahoo', 'TOAD!!': 'scream',
     "HELLO, I'M VERITY!": 'hi', 'YES!': 'yes', 'EXACTLY!': 'exactly', '6 7!': 'sixseven',
 }
 
@@ -66,6 +66,8 @@ def best_clip(who, text):
             return c
     return None
 
+
+VOICE_REPEAT_MAX = 2      # times one character may say the same voice clip in one video
 
 EXACT_LINES = {'MAMA MIA', "HELLO, I'M VERITY!", 'YES!', 'EXACTLY!', '6 7!', 'OOF'}
 
@@ -853,6 +855,10 @@ class Episode:
             last = self._last_clip.get(who)
             uses = lambda c: sum(n for (w, cl), n in self._voice_count.items() if w == who and cl == c)
             heard = self._clip_times.setdefault(who, {})
+            # Rule (Anthony: "why do they say the same lines"): a character says each clip at most VOICE_REPEAT_MAX
+            # times per video, never twice within 8 s. Used up = the bubble is read, not heard. Exact lines exempt.
+            if text.strip().upper() not in EXACT_LINES:
+                opts = [c for c in opts if uses(c) < VOICE_REPEAT_MAX and t0 - heard.get(c, -99) >= 8.0]
             # variety: the fitting clip heard longest ago wins; anything said in the last 6 s only if nothing else fits
             clip = min(opts, key=lambda c: (t0 - heard.get(c, -99) < 10.0, heard.get(c, -99), uses(c))) if opts else None
             if clip:
@@ -895,7 +901,7 @@ class Episode:
             moved = False
             for b in self.actors:
                 s = getattr(b, '_said', None)
-                if s and s[0] <= t0 < s[1]:            # still being said: wait for it
+                if s and s[0] < t0 + 0.4 and t0 < s[1]:   # being said, or about to be (placed just after): wait
                     t0, moved = s[1] + gap, True
         for b in self.actors:                          # whatever is still up closes now
             s = getattr(b, '_said', None)
