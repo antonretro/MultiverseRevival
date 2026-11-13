@@ -52,7 +52,7 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | Luigi | wahoo | wahoo.mp3 | 0.4s | luigi-oh-yeah_zeGlIIu.mp3 | !, !!, COOL! | Ep 1, Ep 2, Ep 3, Ep 4, Short 3, Short 6 |
 | Luigi | yahoo | yahoo.mp3 | 2.2s | luigi-yahoo.mp3 | PHEW | - |
 | Luigi | yahoo | yahoo2.mp3 | 1.8s | luigi-yahoo-mario-party.mp3 | PHEW | - |
-| Mario | hi | hi.mp3 | 1.3s | hello-mario-audiotrimmer.mp3 | HI :), HELLO??, HELLO, I'M VERITY! | - |
+| Luigi | hellomario | hellomario.mp3 | 1.3s | hello-mario-audiotrimmer.mp3 | HELLO, MARIO! | Ep 2 |
 | Mario | letsgo | letsgo.mp3 | 0.9s | sm64_mario_lets_go.mp3 | - | - |
 | Mario | mamamia | mamamia.mp3 | 1.5s | mamma-mia_caQRETK.mp3 | MAMA MIA | Ep 1, Ep 2, Ep 3, Ep 4, Ep 5, Short 1, Short 3, Short 5, Short 8 |
 | Mario | nooo | nooo.mp3 | 3.0s | mario-falling-waaa.mp3 | !!!, UH OH, MARIO?! | Ep 3, Ep 5, Short 7 |
@@ -101,7 +101,7 @@ Takes (`yahoo2.mp3`) rotate. A bubble with a trigger text plays the line; no cli
 | enter-painting.mp3 | 2.6s | unused |
 | footstep-mario-64.mp3 | 2.4s | unused |
 | hello-little-stylus-hello-mario.mp3 | 8.5s | unused |
-| hello-mario-audiotrimmer.mp3 | 1.3s | voice Mario/hi.mp3 |
+| hello-mario-audiotrimmer.mp3 | 1.3s | voice Luigi/hellomario.mp3 |
 | hello-toad.mp3 | 1.1s | voice Toad/hi.mp3 |
 | hey-stinky_arPrGiw.mp3 | 1.2s | unused |
 | it-is-i-wario-land-on-the-pc.mp3 | 6.5s | unused |

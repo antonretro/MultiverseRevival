@@ -209,7 +209,7 @@ def build(portrait=False):
     w = hop(t, h=8)
     mario.become(w); mario.move(w, 0.3, y=G, kind='in')
     ep.sfx(w + 0.3, 'HitGround')
-    ep.emote(mario, w + 0.45, w + 1.6, 'HELLO!')          # he's himself again (Anthony's 'Hello Mario' clip)
+    ep.emote(luigi, w + 0.45, w + 1.6, 'HELLO, MARIO!')   # Luigi greets Mario as he returns to normal
     t = w + 1.8
     M['block_end'] = t
 
@@ -323,7 +323,7 @@ def build(portrait=False):
     mario.become(w, 'char', who='Luigi'); mario.lock_theme(w, 'MarioInKA')
     ep.music(w, 'Overworld', theme='MarioInKA', vol=0.5)
     t = w + 0.5
-    ep.emote(mario, t + 0.3, t + 1.3, ':O')
+    ep.emote(mario, t + 0.3, t + 1.3, 'POYO!', voice=('Kirby', 'poyo'))
     t += 1.5
     gx, _ = gary.xy(t)
     gary.move(t, 0.35, x=mario.xy(t)[0] + 6, kind='in')
@@ -359,7 +359,7 @@ def build(portrait=False):
     gary.become(w, 'char', who='Mario')
     t += 1.0
     ep.emote(gary, t + 0.3, t + 1.4, '!!!')
-    ep.emote(mario, t + 1.0, t + 2.4, 'MAMA MIA')
+    ep.emote(mario, t + 1.0, t + 2.4, 'AAAAA!', voice=('Goomba', 'scream'))
     t += 2.4
     ep.emote(gary, t, t + 1.2, ':)')
     ep.music(t + 0.3, 'Boss', theme=BASE, vol=0.5)

@@ -32,7 +32,7 @@ BUBBLE_VOICE = {
     '?': 'huh', '?!': 'huh', '!?': 'huh', '??': 'huh', '...': 'huh',
     '!': 'wahoo', '!!': 'wahoo', '!!!': 'nooo',
     'HA HA': 'laugh', 'MAMA MIA': 'mamamia', 'AAAAA!': 'scream', 'OW': 'ouch', 'PHEW': 'yahoo', 'EZ': 'laugh',
-    'OOF': 'oof', 'HI :)': 'hi', 'HELLO??': 'hi', 'UH OH': 'nooo', 'MARIO?!': 'nooo', 'COOL!': 'yahoo', 'TOAD!!': 'scream',
+    'OOF': 'oof', 'HELLO, MARIO!': 'hellomario', 'HI :)': 'hi', 'HELLO??': 'hi', 'UH OH': 'nooo', 'MARIO?!': 'nooo', 'COOL!': 'yahoo', 'TOAD!!': 'scream',
     "HELLO, I'M VERITY!": 'hi', 'YES!': 'yes', 'EXACTLY!': 'exactly', '6 7!': 'sixseven',
 }
 
@@ -69,7 +69,7 @@ def best_clip(who, text):
 
 VOICE_REPEAT_MAX = 2      # times one character may say the same voice clip in one video
 
-EXACT_LINES = {'MAMA MIA', "HELLO, I'M VERITY!", 'YES!', 'EXACTLY!', '6 7!', 'OOF'}
+EXACT_LINES = {'MAMA MIA', 'HELLO, MARIO!', "HELLO, I'M VERITY!", 'YES!', 'EXACTLY!', '6 7!', 'OOF'}
 
 
 def clip_options(who, text):
@@ -218,7 +218,7 @@ class Actor:
         for t0, t1, other, dx, dy in self.attached:
             if t0 <= t < t1:
                 ox, oy = other.xy(t)
-                return ox + dx * _step(other.faces, t), oy + dy
+                return ox + dx * other.facing(t), oy + dy
         seg = self.pos[0]
         for s in self.pos:
             if s[0] <= t:
@@ -403,7 +403,7 @@ class Actor:
         """Stick to another actor from t0 to t1 (carried over a head, held). After t1 the actor stays where it was."""
         self.attached.append((t0, t1, other, dx, dy))
         x, y = other.xy(t1)
-        self._seg(t1, t1, lambda u, x=x + dx * _step(other.faces, t1), y=y + dy: (x, y))
+        self._seg(t1, t1, lambda u, x=x + dx * other.facing(t1), y=y + dy: (x, y))
         return t1
 
     def become(self, t, kind=None, who=None, form='Big', species=None, anim=None):
@@ -424,6 +424,12 @@ class Actor:
         if self.kind == 'char' and self.ep.auto_fx and not str(form).startswith('Star') and t > 0:
             self.ep.sparkles(t, self, n=3)
         return t
+
+    def facing(self, t):
+        for start, end, carrier, _, _ in self.attached:
+            if start <= t < end:
+                return carrier.facing(t)
+        return _step(self.faces, t)
 
     def face(self, t, d):
         self.faces.append((t, d))
@@ -527,7 +533,7 @@ class Actor:
         x, y = self.xy(t)
         if tight:
             bb = img.getbbox() or (0, 0, img.size[0], img.size[1])
-            if _step(self.faces, t) < 0:
+            if self.facing(t) < 0:
                 bb = (img.size[0] - bb[2], bb[1], img.size[0] - bb[0], bb[3])
                 ox = img.size[0] - ox
             return x + (bb[0] - ox) * s, y + (bb[1] - oy) * s, x + (bb[2] - ox) * s, y + (bb[3] - oy) * s
@@ -535,7 +541,7 @@ class Actor:
 
 
 class Episode:
-    def __init__(self, title, view=(384, 216), out=(1920, 1080), fps=30, gy=192, level=None):
+    def __init__(self, title, view=(384, 216), out=(1920, 1080), fps=60, gy=192, level=None):
         self.title, self.view, self.out, self.fps, self.gy = title, view, out, fps, gy
         self.actors = []
         self.theme_keys = [(-1e9, None)]
@@ -835,7 +841,7 @@ class Episode:
         return self.overlay(t0, t1, fn, z=60)
 
     def emote(self, actor, t0, t1, text='!', size=None, fill=(255, 255, 255, 255), color=X.BLACK, hires=False,
-              offscreen=False, silent=False):
+              offscreen=False, silent=False, voice=None):
         """Reaction bubble above an actor. Default: drawn as game-resolution pixel art in the game's own font, so it
         zooms and scales with the scene. hires=True = the old smooth overlay."""
         # Rule (Anthony): ONE bubble at a time. A new line waits until the one before has been SAID (its voice clip,
@@ -844,20 +850,34 @@ class Episode:
         t0, t1 = self._bubble_slot(t0, t1, fixed=silent)
         said = t0 + min(2.0, 0.7 + 0.06 * len(text))    # no voice: up at least long enough to read
         if actor.kind in ('char', 'enemy') and not silent:   # bubbles speak (silent: the voice is played separately)
-            who = actor.who if actor.kind == 'char' else 'Goomba'
-            if actor.kind == 'enemy':                  # each enemy type has its own voice set
-                sp = (actor.species or '').lower()
+            look = _step(actor.looks, t0)
+            kind = look['kind'] if look else actor.kind
+            who = look['who'] if look else actor.who
+            if kind == 'enemy':
+                sp = ((look['species'] if look else actor.species) or '').lower()
                 who = ('Bowser' if sp.startswith('bowser') else 'Koopa' if 'koopa' in sp else
                        'Bobomb' if 'bobomb' in sp else 'Goomba')
-            if who == 'Mario' and actor.theme(t0) in ('WarioLand', 'WL2'):
-                who = 'Wario'                          # Mario turned into Wario talks like Wario
-            opts = clip_options(who, text)
+            elif kind == 'char':
+                theme = actor.theme(t0)
+                if theme in ('WarioLand', 'WL2'):
+                    who = {'Mario': 'Wario', 'Luigi': 'Waluigi', 'Toad': 'Mario'}.get(who, who)
+                elif theme == 'MarioInKA' and who == 'Luigi':
+                    who = 'Kirby'
+            else:
+                who = None
+            if voice is not None:
+                who, clip = voice
+                opts = [clip]
+                if not A.voices(who, clip):
+                    self.missing_voices.add(f'{who}/{clip}')
+            else:
+                opts = clip_options(who, text) if who else []
             last = self._last_clip.get(who)
             uses = lambda c: sum(n for (w, cl), n in self._voice_count.items() if w == who and cl == c)
             heard = self._clip_times.setdefault(who, {})
             # Rule (Anthony: "why do they say the same lines"): a character says each clip at most VOICE_REPEAT_MAX
             # times per video, never twice within 8 s. Used up = the bubble is read, not heard. Exact lines exempt.
-            if text.strip().upper() not in EXACT_LINES:
+            if voice is None and text.strip().upper() not in EXACT_LINES:
                 opts = [c for c in opts if uses(c) < VOICE_REPEAT_MAX and t0 - heard.get(c, -99) >= 8.0]
             # variety: the fitting clip heard longest ago wins; anything said in the last 6 s only if nothing else fits
             clip = min(opts, key=lambda c: (t0 - heard.get(c, -99) < 10.0, heard.get(c, -99), uses(c))) if opts else None
@@ -1048,7 +1068,7 @@ class Episode:
                 continue
             hd = a.sprite_hd(t) if a.kind in ('char', 'enemy', 'item', 'effect') and use_hd else None
             img, ox, oy = a.sprite(t)
-            if _step(a.faces, t) < 0:
+            if a.facing(t) < 0:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
                 ox = img.size[0] - ox
                 if hd:

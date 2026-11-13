@@ -111,7 +111,8 @@ def build(portrait=False):
     mario.jump(t, h=18, dur=0.36)
     ep.bump(blk, t + 0.17)
     mush = ep.item('mush', 'mystery', 168, 144, z=4, visible=False)
-    mush.show(t + 0.2)
+    # Reveal from behind the top edge once the bouncing block is back in place.
+    mush.show(t + 0.31)
     ep.sfx(t + 0.2, 'ItemPop')
     t = mush.move(t + 0.2, 0.55, y=128)
     ep.effect(t, 'star_hit', 160, 120, dur=0.15); ep.effect(t + 0.2, 'star_hit', 178, 116, dur=0.15)
@@ -141,7 +142,7 @@ def build(portrait=False):
     t += 1.5
     t = mario.jump(t, h=40, dur=0.55)
     ep.switch(t - 0.47, 'SMW')
-    ep.emote(mario, t + 0.1, t + 0.8, 'AGAIN?!')
+    ep.emote(mario, t + 0.1, t + 0.8, 'AGAIN?!', voice=('Mario', 'ugh'))
     t += 0.9
     t = mario.jump(t, h=40, dur=0.55)
     ep.switch(t - 0.47, 'YoshiIsland')            # only styles that have Luigi + Toad sprites while they're on screen
@@ -153,7 +154,7 @@ def build(portrait=False):
     ep.sfx(t + 0.05, 'NotCorrect')
     ep.emote(luigi, t + 0.1, t + 1.1, 'NOTHING?')
     toad.hop(t + 0.3); toad.hop(t + 0.6)
-    ep.emote(toad, t + 0.3, t + 1.4, 'HA HA')
+    ep.emote(toad, t + 0.3, t + 1.4, 'HA HA', voice=('Toad', 'yahoo'))
     t += 2.3
     M['scene1_end'] = t
 
@@ -206,7 +207,7 @@ def build(portrait=False):
 
     # ================= SCENE 3: NO MORE JUMPING =================
     mario.face(t, -1)
-    ep.emote(mario, t, t + 1.6, 'NO JUMPING!')          # he decides it himself (no announcement card)
+    ep.emote(mario, t, t + 1.6, 'NO JUMPING!', voice=('Mario', 'mamamia'))          # he decides it himself (no announcement card)
     t += 1.8
     ep.music_stop(t - 0.25)
     cards.fade_cut(ep, t, half=0.25)
@@ -220,12 +221,12 @@ def build(portrait=False):
     toad.walk(t + 0.3, STEP_X - 64, speed=40)
     t = tw
     ep.cam_set(t, STEP_X + 32)                     # hand-off from the follow (same spot: dx 40 from STEP_X - 8)
-    ep.emote(mario, t + 0.1, t + 1.3, 'SHH...')
+    ep.emote(mario, t + 0.1, t + 1.3, 'SHH...', silent=True)
     t += 1.4
     M['tiny_hop'] = t
     t = mario.jump(t, x=STEP_X + 10, y=G1, h=20, dur=0.35, sfx='JumpSmall')
     ep.switch(t - 0.3, 'SML2')
-    ep.emote(mario, t + 0.1, t + 1.0, 'COLORS?!')          # before Luigi joins him on the step
+    ep.emote(mario, t + 0.1, t + 1.0, 'COLORS?!', voice=('Mario', 'wahoo'))          # before Luigi joins him on the step
     mario.walk(t + 1.0, STEP_X + 46, speed=70)    # makes room on the step for the others
     t += 2.3
     luigi.jump(t - 1.0, x=STEP_X + 24, y=G1, h=20, dur=0.4, sfx=None)   # after Mario's 'COLORS?!' line
@@ -240,7 +241,7 @@ def build(portrait=False):
     ep.cam_set(t, edge + 50, cy)
     ep.emote(mario, t + 0.2, t + 1.2, 'UH OH')
     t += 1.3
-    ep.emote(luigi, t, t + 0.9, 'IDEA!', fill=(255, 240, 120, 255))
+    ep.emote(luigi, t, t + 0.9, 'IDEA!')
     t += 1.0
     lx, _ = luigi.xy(t)
     t = luigi.walk(t, edge - 2, speed=50, end_anim='CarryIdle')
@@ -302,6 +303,8 @@ def build(portrait=False):
     base = land + 18
     ep.cam_set(t, base + 100, cy)
     ep.shake(t, 0.5, 4); ep.sfx(t, 'Cannon')
+    # The cannon announces the Goombas entering from screen right.
+    mario.face(t, 1); toad.face(t, 1)
     gary.show(t); gary.flip_upside(t, False); gary.at(t, base + 260, G1, 'goomba', -1)
     g2 = ep.enemy('g2', 'goomba', base + 290, y=G1, face=-1, visible=False); g2.show(t)
     g3 = ep.enemy('g3', 'goomba', base + 320, y=G1, face=-1, visible=False); g3.show(t)
@@ -310,11 +313,13 @@ def build(portrait=False):
         e.walk(t, x, speed=45)
     M['chaos'] = t + 1.2
     ep.emote(gary, t + 1.6, t + 3.0, 'REVENGE!')
-    ep.emote(mario, t + 2.0, t + 3.0, 'EEK!')
+    ep.emote(mario, t + 2.0, t + 3.0, 'EEK!', voice=('Mario', 'ouch'))
     t += 3.1
     # Toad throws Mario a normal mushroom
     sh = ep.item('shroom', 'mushroom', base - 30, G1 - 30, visible=False)
     sh.show(t); sh.at(t, *toad.xy(t))
+    toad.face(t, -1)  # toss the mushroom back to Mario
+    mario.face(t, 1)
     ep.emote(toad, t, t + 0.9, 'CATCH!')
     t = sh.move(t, 0.5, x=base, y=G1 - 8, arc=30)
     sh.hide(t)
@@ -325,15 +330,20 @@ def build(portrait=False):
     t += 0.8
     gx, _ = gary.xy(t)
     # the montage: every stomp and every bounce is a new game
+    toad.face(t + 0.4, 1)  # follow Mario once he leaps past Toad
     t = stomp(t, mario, gary, gx - 6, 'MarioArcade', None, combo=1, kill=True, ground=G1)
     ep.zoom_on(t, 0, mario, z=2.0, hold=1.2)
     t += 1.5
     t = stomp(t, mario, g2, base + 140, 'MarioInKA', None, combo=2, kill=True, ground=G1)
     lx, _ = luigi.xy(t)
     ep.cam_move(t, 0.2, cx=lx, z=2.0)
-    ep.emote(luigi, t + 0.3, t + 1.6, 'WHAT GAME?!')
+    luigi.face(t + 0.3, 1)  # Kirby reacts to Mario's jump off to the right
+    ep.emote(luigi, t + 0.3, t + 1.6, 'POYO!', voice=('Kirby', 'poyo'))
+    # The cutaway is Luigi's reaction to Mario. Toad keeps watching the jump.
+    ep.allow(t + 0.3, t + 1.6, 'looks_away')
     t = ep.cam_move(t + 1.9, 0.2, cx=base + 120, z=1.0)
     t = stomp(t, mario, g3, base + 168, 'SMBS', None, combo=3, kill=True, ground=G1)
+    toad.face(t - 0.4, 1)  # react to Mario's game switch
     ep.emote(toad, t - 0.4, t + 1.0, 'MY EYES!!!')
     t += 1.0
     t = mario.jump(t, h=36, dur=0.45)
@@ -361,14 +371,15 @@ def build(portrait=False):
     ep.switch(t - 0.47, 'WarioLand', music=None)
     ep.music_stop(t - 0.47)
     t += 0.6
-    luigi.walk(t - 2.5, mx - 40, speed=110)
-    toad.walk(t - 2.3, mx - 64, speed=110)
+    # Close in to see Mario while keeping Luigi to Toad's left.
+    toad.walk(t - 2.5, mx - 40, speed=110)
+    luigi.walk(t - 2.3, mx - 64, speed=110)
     ep.zoom_on(t, 0, mario, z=2.2, hold=1.4)
-    ep.emote(mario, t + 0.1, t + 1.5, 'NOOO!')
+    ep.emote(mario, t + 0.1, t + 1.5, 'OH MY GOD!', voice=('Wario', 'huh'))
     ep.sfx(t + 0.1, 'NotCorrect')
     t += 1.6
     ep.cam_move(t, 0.3, cx=mx - 30, z=1.4)
-    ep.emote(luigi, t + 0.3, t + 1.8, 'BRO?!')                  # one reaction, not three '?!'
+    ep.emote(luigi, t + 0.3, t + 1.8, 'WAH?!', voice=('Waluigi', 'wah'))
     t += 2.7
     ep.music(t, 'Overworld', theme='WarioLand', vol=0.55)
     ep.cam_move(t, 0.3, cx=mx, z=1.0)
@@ -381,7 +392,7 @@ def build(portrait=False):
         t += 0.05
     ep.emote(mario, t + 0.2, t + 1.4, 'PHEW')
     ep.sfx(t + 0.2, '1UP')
-    ep.emote(mario, t + 0.3, t + 1.8, 'HOME SWEET 8-BIT!')
+    ep.emote(mario, t + 0.3, t + 1.8, 'HOME SWEET 8-BIT!', voice=('Mario', 'herewego'))
     t += 2.4
     M['home'] = t
 

@@ -38,14 +38,19 @@ The full checklist (story, Shorts, picture, sound, thumbnails, release) is in `R
   for older fans (game history, glitches, "not invited to HD", internet/Roblox culture). Never "made for kids".
 - **Title = the gimmick.** "Every time X does Y, Z happens" / "A ___ fell into Mario's world". The gimmick is visible in the
   first 3 seconds (cold open) and in the thumbnail.
-- **Sound tells the story.** Hard music cuts, a game SFX on every joke, silence right before a punchline. No voices: reaction
-  bubbles (`!`, `?!`, `...`) and short captions only.
-- **Physical comedy beats text.** Falls, bonks, squashes, deaths with a 1-UP afterwards.
+- **Sound tells the story.** Use hard music cuts, game sound effects, and silence before a punchline. Short real voice
+  clips can accompany bubbles. A transformation uses the voice of the form the viewer sees, including Wario, Waluigi,
+  Kirby, and the Mario/Goomba swap. Stage the look toward the event, then time the reaction and dialogue to that beat.
+- **Physical comedy beats text.** Falls, bonks, squashes, deaths with a 1-UP afterwards. For the jump gimmick,
+  count each upward launch by Mario, including a stomp bounce. A stomp contact and a jump by Luigi while carrying
+  Mario do not add to Mario's count.
 - **One new thing per episode.** New character, new rule, or a new world — never all three.
 - **Endings:** a funny twist or a teaser is fine, but the episode must already be complete without the next one.
   The end screen points at another episode.
-- **Shorts:** each episode also gets a 9:16 cut under 58 s, built from the episode's markers.
-- **Look:** polished, never cheap. Shared branding in `mvanim/cards.py` (game-style stripe logo, blurred end screen).
+- **Shorts:** each Short tells a complete story. Existing 9:16 episode cuts use the episode's markers.
+- **Look:** polished animation and readable staging. Keep Game Boy dialogue black and white. Start with the cold
+  open, then play the centered shared logo before the main story. The intro and end screen are reusable templates
+  built on `mvanim/cards.py`.
 
 ## Cast
 - **Verity** - Anthony's round yellow talking ball (Circle of Eggs; also the Verity Minecraft add-on lore: he comes out of a cardboard box, asks questions, and his face changes to a big, huge creepy smile when you get close). Our own pixel art from Anthony's references (`art/verity.py`): bright yellow, two tall oval eyes and a long thin smile on the side he faces, `Grin` = the huge toothy smile, plus his box (`VerityBox.png` / `VerityBoxOpen.png`). Hops instead of walking; talking face while speaking; a guy's voice: real clips in `art/sfx/voices/Verity/` (hi, yes, exactly, sixseven, melody, givesup, creeper, biome, four) + theme song `art/sfx/verity_song.mp3`.

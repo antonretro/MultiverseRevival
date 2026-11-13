@@ -62,7 +62,7 @@ SKY = ((255, 255, 255), (150, 210, 255), (10, 30, 90))
 
 
 @lru_cache(maxsize=256)
-def title(text, size, colors=GOLD):
+def title(text, size, colors=GOLD, soft=False):
     """The channel's Mario-style title text (Anthony picked it): Gill Sans Ultra Bold, vertical gradient, thick dark
     outline, shine on the top half, drop shadow. Used for the counter and the logo."""
     import numpy as np
@@ -71,13 +71,20 @@ def title(text, size, colors=GOLD):
     ow, sh = max(2, int(size * 0.09)), max(2, int(size * 0.07))
     d = ImageDraw.Draw(Image.new('L', (1, 1)))
     x0, y0, x1, y1 = d.textbbox((0, 0), text, font=f, stroke_width=ow)
-    W, H = x1 - x0 + sh + 4, y1 - y0 + sh + 4
-    off = (2 - x0, 2 - y0)
+    pad = sh * 2 if soft else 0                        # soft=True: blurred shadow needs room to spread
+    W, H = x1 - x0 + sh + 4 + pad * 2, y1 - y0 + sh + 4 + pad * 2
+    off = (2 - x0 + pad, 2 - y0 + pad)
     mask = Image.new('L', (W, H)); ImageDraw.Draw(mask).text(off, text, font=f, fill=255)
     stroke = Image.new('L', (W, H)); ImageDraw.Draw(stroke).text(off, text, font=f, fill=255, stroke_width=ow, stroke_fill=255)
     img = Image.new('RGBA', (W, H))
     shadow = Image.new('RGBA', (W, H), (0, 0, 0, 0)); shadow.putalpha(stroke.point(lambda v: int(v * 0.55)))
-    img.alpha_composite(shadow, (sh, sh))
+    if soft:
+        from PIL import ImageFilter
+        shadow = Image.new('RGBA', (W, H), (0, 0, 0, 0)); shadow.putalpha(stroke.point(lambda v: int(v * 0.8)))
+        soft_sh = Image.new('RGBA', (W, H), (0, 0, 0, 0)); soft_sh.alpha_composite(shadow, (sh // 2, sh))
+        img.alpha_composite(soft_sh.filter(ImageFilter.GaussianBlur(sh * 0.7)))
+    else:
+        img.alpha_composite(shadow, (sh, sh))
     o = Image.new('RGBA', (W, H), tuple(outline) + (255,)); o.putalpha(stroke); img.alpha_composite(o)
     gx0, gy0, gx1, gy1 = mask.getbbox() or (0, 0, W, H)
     ys = np.clip((np.arange(H) - gy0) / max(1, gy1 - gy0), 0, 1)[:, None]

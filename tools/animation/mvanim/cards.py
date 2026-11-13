@@ -111,16 +111,32 @@ def logo_sting(ep, t0, dur=2.6, still=False):
             cu = (u - hit) / 0.7
             coin = A.sheet('Item').frame([1, 13, 14, 13][int(u * 20) % 4])[0]
             X.paste_center(L, _big_sprite(L, coin, sc), bx, by - 8 * sc - 150 * k * math.sin(cu * math.pi))
-        # wordmark
+        # Align the band to the settled wordmark's visible bounds.
         if u >= 1.0:
             a = ease(min(1.0, (u - 1.0) / 0.25), 'out')
-            band = Image.new('RGBA', (W, int(H * (0.29 if W > H else 0.17))), (0, 0, 0, int(120 * a)))
-            L.alpha_composite(band, (0, int(H * (0.33 if W > H else 0.37))))
-            s1 = 1.25 - 0.25 * ease(min(1.0, (u - 1.0) / 0.2), 'back')
-            X.paste_center(L, X.scaled(X.title('MULTIVERSE', int(118 * k), X.SKY), s1), W / 2, H * (0.41 if W > H else 0.42))
-        if u >= 1.15:
-            s2 = 1.35 - 0.35 * ease(min(1.0, (u - 1.15) / 0.22), 'back')
-            X.paste_center(L, X.scaled(X.title('MAYHEM', int(150 * k), X.GOLD), s2), W / 2, H * (0.55 if W > H else 0.49))
+            lines = []
+            for label, size, colors, center, start, duration, pop in (
+                ('MULTIVERSE', 118, X.SKY, 0.41 if W > H else 0.42, 1.0, 0.2, 0.25),
+                ('MAYHEM', 150, X.GOLD, 0.55 if W > H else 0.49, 1.15, 0.22, 0.35),
+            ):
+                # blurred drop shadow (Anthony picked it over the hard offset one). The crop keeps the LETTERS in
+                # the middle of the image, so the soft shadow never pulls the wordmark off-centre on its band.
+                title = X.title(label, int(size * k), colors, soft=True)
+                lb = title.getchannel('A').point(lambda v: 255 if v >= 250 else 0).getbbox()
+                m = min(lb[0], lb[1], title.width - lb[2], title.height - lb[3])
+                title = title.crop((lb[0] - m, lb[1] - m, lb[2] + m, lb[3] + m))
+                lines.append((title, H * center, start, duration, pop, lb[3] - lb[1]))
+            top = min(y - lh / 2 for _, y, *_, lh in lines)
+            bottom = max(y + lh / 2 for _, y, *_, lh in lines)
+            padding = round(H * (0.023 if W > H else 0.015))
+            band_top = math.floor(top) - padding
+            band_bottom = math.ceil(bottom) + padding
+            band = Image.new('RGBA', (W, band_bottom - band_top), (0, 0, 0, int(120 * a)))
+            L.alpha_composite(band, (0, band_top))
+            for title, y, start, duration, pop, _ in lines:
+                if u >= start:
+                    scale = 1 + pop * (1 - ease(min(1.0, (u - start) / duration), 'back'))
+                    X.paste_center(L, X.scaled(title, scale), W / 2, y)
         return L
 
     def fn(img, t, ep):
@@ -191,12 +207,11 @@ def _pointer(size):
     return im
 
 
-# YouTube end-screen slots (fractions of the 16:9 frame) - the boxes in the video line up with the clickable
-# elements added in YouTube Studio > Editor > End screen. Shared by the card and the placement guide.
+# Layout guides for the 16:9 artwork. Check actual element placement in YouTube Studio's preview.
 END_SLOTS = {
-    'video1': (0.045, 0.27, 0.41, None),                                        # x, y, w (h follows 16:9)
-    'video2': (0.545, 0.27, 0.41, None),
-    'subscribe': (0.5, 0.80, 0.085, None),                                      # centre x, centre y, radius (of H)
+    'video1': (80 / 1920, 340 / 1080, 624 / 1920, None),                                        # x, y, w (h follows 16:9)
+    'video2': (1216 / 1920, 340 / 1080, 624 / 1920, None),
+    'subscribe': (0.5, 515 / 1080, 148 / 1080, None),                                      # centre x, centre y, radius (of H)
 }
 
 
@@ -213,17 +228,15 @@ def end_slots(W, H):
 
 
 def end_card(ep, t0, dur, next_title=None, preview=None, **_old):
-    """YouTube end screen over the blurred last scene: two BLANK video slots and a blank subscribe circle exactly
-    where YouTube's clickable elements go ('Best for viewer', 'Most recent upload', 'Subscribe'). Nothing baked in,
-    so it never shows an out-of-date video. Placement guide: out/end_screen_guide.png (cards.end_screen_guide)."""
+    """End-screen artwork with soft backplates for two videos and Subscribe over the blurred last scene.
+    Use end_screen_guide for approximate placement, then check the overlays in YouTube Studio."""
     from PIL import ImageFilter
     ep.sfx(t0 + 0.15, 'ItemPop'); ep.sfx(t0 + 0.45, 'ItemPop'); ep.sfx(t0 + 0.75, 'Coin')
 
     def slot_box(w, h, k, a):
         box = Image.new('RGBA', (w, h), (0, 0, 0, 0))
         d = ImageDraw.Draw(box)
-        d.rounded_rectangle((0, 0, w - 1, h - 1), radius=int(22 * k), fill=(10, 10, 30, int(150 * a)),
-                            outline=(255, 255, 255, int(235 * a)), width=max(3, int(6 * k)))
+        d.rounded_rectangle((0, 0, w - 1, h - 1), radius=int(22 * k), fill=(10, 10, 30, int(150 * a)))
         return box
 
     def fn(img, t, ep):
@@ -252,11 +265,10 @@ def end_card(ep, t0, dur, next_title=None, preview=None, **_old):
         if pop > 0.02:
             rr = max(2, int(r * pop))
             ring = Image.new('RGBA', (rr * 2 + 1, rr * 2 + 1), (0, 0, 0, 0))
-            ImageDraw.Draw(ring).ellipse((0, 0, rr * 2, rr * 2), fill=(10, 10, 30, 150), outline=(255, 255, 255, 235),
-                                         width=max(3, int(6 * k)))
+            ImageDraw.Draw(ring).ellipse((0, 0, rr * 2, rr * 2), fill=(10, 10, 30, 150))
             X.paste_center(img, ring, cx, cy)
             X.paste_center(img, X.label('SUBSCRIBE', int(30 * k), X.WHITE, 'black', stroke=int(4 * k)),
-                           cx + r + int(110 * k), cy)
+                           cx, cy + r + int(42 * k))
     return ep.overlay(t0, t0 + dur, fn, z=95)
 
 
@@ -273,7 +285,7 @@ def end_screen_guide(path, W=1920, H=1080):
         d.text((x + 20, y + 60), f'left {x / W:.0%}  top {y / H:.0%}  width {w / W:.0%}', font=f, fill=(255, 255, 255))
     cx, cy, r = sl['subscribe']
     d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(255, 255, 255), width=6)
-    d.text((cx + r + 20, cy - 34), 'Element 3: Subscribe', font=f, fill=(255, 220, 0))
-    d.text((cx + r + 20, cy + 4), f'centre {cx / W:.0%} across, {cy / H:.0%} down', font=f, fill=(255, 255, 255))
+    d.text((cx, cy + r + 22), 'Element 3: Subscribe', anchor='mt', font=f, fill=(255, 220, 0))
+    d.text((cx, cy + r + 62), f'{2 * r} px across at {W} x {H}', anchor='mt', font=f, fill=(255, 255, 255))
     d.text((40, 30), 'YouTube Studio > Content > (video) > Editor > End screen: last 8 seconds', font=f, fill=(255, 255, 255))
     img.save(path)

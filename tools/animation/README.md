@@ -62,6 +62,15 @@ CandyArcade, MarioArcade, SMA4, SMAS, SMBS, SMEW, SMO. See `.claude/skills/multi
 Anthony's rules, collected from his feedback. Follow all of them; the glitch checker enforces the visual ones.
 
 **Story and writing**
+- [ ] **Open on the hook:** show the gimmick in the first three seconds, then play the brief shared logo before
+      the main story. Center the logo text and backing band. Keep intro and end screen reusable through the shared template.
+- [ ] **YouTube end screen:** reserve the final 8 seconds for the shared artwork on regular episodes. Add the actual
+      video or playlist links and Subscribe in YouTube Studio. Use the placement guide as a starting point and check
+      the Studio playback preview. The backplate dimensions are design choices for the 1920 x 1080 frame.
+      YouTube Help: https://support.google.com/youtube/answer/6388789
+- [ ] **Jump counter:** each upward launch by Mario counts, including a bounce off a stomp. The stomp contact itself
+      adds no count. A launch by a carrier alone adds no Mario jump.
+- [ ] **Story playlists:** order each arc by story and keep an all-episodes playlist. Give each episode its own payoff.
 - [ ] **Storylines can continue, every episode stands alone:** regular episodes may carry a story on (Mario meets
       Sonic -> next time, Super Sonic), but each one is its own story that someone who never saw the earlier ones
       fully understands. No "previously" recaps needed, no names the viewer must already know in titles or set-ups
@@ -73,6 +82,21 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Quality over quantity:** characters act and move (no standing around); every video clearly different.
 - [ ] **Family-friendly:** no swearing; never another YouTuber's own edited clips (e.g. SMG4's).
 - [ ] Crossover characters **can use power-ups**, in their own way (Mega / Fire / Star Noob).
+
+**Staging and transformations**
+- [ ] **Keep screen positions consistent:** preserve characters' left-to-right order between beats. Give each move
+      a reason the viewer can see. Avoid walking behind or through another character just to rearrange the shot.
+- [ ] **Face what matters:** turn characters toward a threat as it enters. Keep spectators watching the main action
+      through cutaways and dialogue. Give important reactions explicit facing cues and check them in the render as
+      well as the editor. In Episode 1, Mario and Toad face the Goombas, then Toad follows Mario's combo.
+- [ ] **Carry and release:** a carried character faces the same way as the carrier during the ride. After release,
+      place them on the ground before turning them toward the next action.
+- [ ] **Voice follows the visible form:** use the current sprite identity and theme for voice selection. Examples:
+      Wario Land maps Mario to Wario, Luigi to Waluigi, and Toad to Mario. Kirby-form Luigi can say "Poyo!".
+      After the Episode 2 swap, Gary uses Mario's voice and Mario uses a Goomba voice. Use an explicit
+      voice cue for an intentional exception. Assign exact spoken lines to the correct speaker, such as Luigi's
+      "Hello, Mario!", and keep clips short enough for the action.
+- [ ] **Game Boy palette:** use black text and outlines with white fill for SML2 dialogue bubbles, including "IDEA!".
 
 **Shorts**
 - [ ] **Original mini-episodes**, not cut-downs of a main episode.
