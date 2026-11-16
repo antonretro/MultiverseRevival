@@ -416,9 +416,9 @@ def build(portrait=False):
     gary.jump(t, h=16, dur=0.36, sfx='JumpSmall')    # head just touches the block
     ep.bump(blk2, t + 0.18)
     mush2 = ep.item('mush2', 'mystery', bx, 144, z=4, visible=False)
-    mush2.show(t + 0.2)
-    ep.sfx(t + 0.2, 'ItemPop')
-    t = mush2.move(t + 0.2, 0.55, y=128)            # rises out of the block...
+    mush2.show(t + 0.34)                           # after the block's bounce settles: never peeks out underneath
+    ep.sfx(t + 0.34, 'ItemPop')
+    t = mush2.move(t + 0.34, 0.55, y=128)           # rises out of the block...
     t = mush2.move(t + 0.2, 0.22, x=bx - 18)        # ...slides off...
     t = mush2.move(t, 0.25, x=bx - 32, y=G1, kind='in')   # ...and lands in front of him
     gary.set_anim(t, 'goomba')
