@@ -316,11 +316,12 @@ def build(portrait=False):
     ep.emote(mario, t + 2.0, t + 3.0, 'EEK!', voice=('Mario', 'ouch'))
     t += 3.1
     # Toad throws Mario a normal mushroom
+    ep.emote(toad, t, t + 0.9, 'CATCH!', voice=('Toad', 'wahoo'))
+    t = ep.last_bubble[0]                          # he throws AS he says it (the line can be queued later)
     sh = ep.item('shroom', 'mushroom', base - 30, G1 - 30, visible=False)
     sh.show(t); sh.at(t, *toad.xy(t))
     toad.face(t, 1)   # toss the mushroom forward to Mario
     mario.face(t, 1)
-    ep.emote(toad, t, t + 0.9, 'CATCH!', voice=('Toad', 'wahoo'))
     t = sh.move(t, 0.5, x=base, y=G1 - 8, arc=30)
     sh.hide(t)
     ep.sfx(t, 'PowerUp')
@@ -401,10 +402,27 @@ def build(portrait=False):
     # ================= SCENE 6: GARY'S TURN =================
     gary.flip_upside(t, False); gary.show(t)
     gary.at(t, mx + 200, G1, 'goomba', -1)
-    mush2 = ep.item('mush2', 'mystery', mx + 120, G1, visible=False); mush2.show(t)
+    # where the mushroom comes from (Anthony: "why is that mushroom there?"): Gary hops into a ? block like Mario
+    # did in scene 1 - nothing happens to the world, then the weird mushroom gives HIS jumps the power.
+    tx = int((mx + 120) // 16)
+    bx = tx * 16 + 8
+    blk2 = ep.block('qblock2', tx, 8)
+    blk2.hide(0); blk2.show(t)
     ep.cam_move(t, 0.6, cx=mx + 80)
     M['gary_mush'] = t
-    t = gary.walk(t + 0.2, mx + 128, speed=40)
+    t = gary.walk(t + 0.2, bx, speed=40)
+    gary.set_anim(t, ([0], 99))
+    t += 0.4
+    gary.jump(t, h=16, dur=0.36, sfx='JumpSmall')    # head just touches the block
+    ep.bump(blk2, t + 0.18)
+    mush2 = ep.item('mush2', 'mystery', bx, 144, z=4, visible=False)
+    mush2.show(t + 0.2)
+    ep.sfx(t + 0.2, 'ItemPop')
+    t = mush2.move(t + 0.2, 0.55, y=128)            # rises out of the block...
+    t = mush2.move(t + 0.2, 0.22, x=bx - 18)        # ...slides off...
+    t = mush2.move(t, 0.25, x=bx - 32, y=G1, kind='in')   # ...and lands in front of him
+    gary.set_anim(t, 'goomba')
+    t = gary.walk(t + 0.1, bx - 32, speed=40)       # he waddles over to it
     mush2.hide(t)
     ep.sfx(t, 'PowerUpWeird')
     gary.grow(t, 0.4, 1.0, 1.6, 'back')

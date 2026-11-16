@@ -402,7 +402,7 @@ def _block_hits(ep):
     """bump_contact: a block only gets hit when a character's real sprite top touches its underside at that moment
     (the hitbox IS the visible sprite - nothing above the head)."""
     out = []
-    chars = [a for a in ep.actors if a.kind == 'char']
+    chars = [a for a in ep.actors if a.kind in ('char', 'enemy')]   # enemies can bonk blocks too (Gary, Ep 1)
     for t, what, blk in getattr(ep, 'event_log', []):
         if what != 'block hit' or _allowed(ep, t, 'bump_contact'):
             continue

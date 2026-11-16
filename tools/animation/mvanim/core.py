@@ -508,7 +508,13 @@ class Actor:
                 frames, d = a
                 i = frames[(ticks // d) % len(frames)]
             else:
-                i = sh.anim(a, ticks, speed=7)
+                fr_d = sh.anims.get(a)
+                if fr_d and fr_d[1] and fr_d[1] < 4 and len(fr_d[0]) > 1:
+                    # some sheets time a walk/run cycle at 1-2 ticks (SMW Luigi's Run): at 60 FPS every frame is a new
+                    # picture and his legs blur (Anthony: "why does Luigi run so fast"). Floor it at 4 ticks.
+                    i = fr_d[0][(ticks // 4) % len(fr_d[0])]
+                else:
+                    i = sh.anim(a, ticks, speed=7)
             self._ref = (f'{who}{form}', theme, i)
             return _feet_fix(*sh.frame(i))
         if kind in ('enemy', 'item', 'effect'):
@@ -935,6 +941,7 @@ class Episode:
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)
             b.above, b.clamp, b.offscreen = actor, True, offscreen
             b._said = (t0, said)
+            self.last_bubble = (t0, said, t1)          # when the line REALLY starts (the queue may move it)
             b.show(t0); b.hide(t1)
             b.grow(t0, 0.15, 0.3, 1.0, 'back')
             return t1
