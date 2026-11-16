@@ -114,7 +114,7 @@ def build(portrait=False):
     t += 1.4
     ep.emote(noob, t, t + 1.6, "I'M FROM ROBLOX")
     ep.emote(toad, t + 0.5, t + 2.0, "WHAT'S A ROBLOX?")
-    t += 2.1
+    t += 2.9                                         # Toad's line finishes before the camera turns to the Goomba
     M['meet_end'] = t
 
     # ================= SCENE 2: the Goomba, the health bar, OOF =================

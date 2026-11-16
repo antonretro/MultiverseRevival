@@ -138,7 +138,9 @@ def pill(text, size, bg=(0, 0, 0, 200), color=WHITE, fontname='black', outline=N
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle((0, 0, W - 1, H - 1), radius=H // 2, fill=bg, outline=outline, width=max(2, size // 10) if outline else 0)
-    d.text((padx, pady - desc // 3), text, font=f, fill=color)
+    bb = f.getbbox(text)
+    ty = round((H - (bb[1] + bb[3])) / 2.0)
+    d.text((padx, ty), text, font=f, fill=color)
     return img
 
 

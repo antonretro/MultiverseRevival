@@ -81,8 +81,8 @@ def clip_options(who, text):
         return []
     if u in EXACT_LINES and A.voices(who, BUBBLE_VOICE[u]):
         return [first]                                 # the bubble literally says what the clip says
-    groups = [['huh', 'mamamia', 'wahoo'], ['laugh', 'wahoo', 'yahoo'], ['scream', 'nooo', 'mamamia'], ['ouch', 'oof', 'nooo'],
-              ['hi', 'wahoo', 'yahoo'], ['wahoo', 'yahoo', 'letsgo'], ['mamamia', 'letsgo', 'wahoo', 'yahoo']]
+    groups = [['wahoo', 'yahoo', 'letsgo'], ['huh', 'mamamia'], ['laugh', 'wahoo', 'yahoo'], ['scream', 'nooo', 'mamamia'], ['ouch', 'oof', 'nooo'],
+              ['hi', 'wahoo', 'yahoo'], ['mamamia', 'letsgo', 'wahoo', 'yahoo']]
     for g in groups:
         if first in g:
             return [first] + [c for c in g if c != first and A.voices(who, c)]
@@ -111,6 +111,8 @@ SCORE_DIGITS = {'1': 8, '2': 9, '4': 10, '5': 11, '8': 12, '0': 13}     # Effect
 
 def ease(u, kind='linear'):
     u = min(1.0, max(0.0, u))
+    if callable(kind):
+        return kind(u)
     if kind == 'in':
         return u * u
     if kind == 'out':
@@ -124,6 +126,27 @@ def ease(u, kind='linear'):
 
 
 _FEET = {}
+
+
+def drive(dur, accel=0.1, stop=0.25):
+    """Controller-style walk/run (Anthony: "stop like when you let go of the controller"): speeds up over accel
+    seconds, cruises, then slows to a stop over stop seconds. Same distance and same total time as a linear move,
+    so every scripted beat that waits for the walk still lands on time."""
+    if dur <= 0:
+        return lambda u: 1.0
+    a, d = accel / dur, stop / dur
+    if a + d > 0.8:                                    # short steps: scale both ramps down to fit
+        k = 0.8 / (a + d); a, d = a * k, d * k
+    v = 1.0 / (1.0 - a / 2 - d / 2)                    # cruise speed that keeps the distance
+
+    def f(u):
+        if a > 0 and u < a:
+            return v * u * u / (2 * a)
+        if d > 0 and u > 1 - d:
+            w = 1 - u
+            return 1 - v * w * w / (2 * d)
+        return v * (a / 2 + (u - a))
+    return f
 
 
 def _feet_fix(img, ox, oy):
@@ -287,16 +310,21 @@ class Actor:
             look = _step(self.looks, t)
             k = look['kind'] if look else self.kind
             anim = ('Walk' if speed <= 90 else 'Run') if k == 'char' else ((look and look['species']) or self.species)
-        end = self.move(t, dur, x=x, anim=anim, face=face)
+        look_ = _step(self.looks, t)
+        if (look_['kind'] if look_ else self.kind) == 'char':
+            # people speed up and slow down like the games; ending in a stop (end_anim) = ease into it, and runs
+            # take a little longer to stop than walks. No stop ramp when the walk flows straight into something else.
+            stop = (0.3 if speed > 90 else 0.18) if end_anim else 0.0
+            kind = drive(dur, accel=0.1 if speed > 90 else 0.06, stop=stop)
+        else:
+            kind = 'linear'                            # enemies plod at a steady pace, like in the games
+        end = self.move(t, dur, x=x, anim=anim, face=face, kind=kind)
         self.ep.walk_log.append((t, end, abs(x - x0), anim, self))   # checked: long slow walks should be runs
-        if self.kind == 'char' and speed >= 100 and abs(x - x0) > 24 and self.ep.auto_fx:   # run dust: start + skid
-            d = 1 if x > x0 else -1
-            _, y0_ = self.xy(t)
-            self.ep.effect(t, 'smoke', x0 - 8 * d, y0_ - 6, dur=0.3, log=False)
-            if end_anim:
-                self.ep.effect(end - 0.05, 'smoke', x + 6 * d, y0_ - 6, dur=0.3, log=False)
+        # Run start / skid smoke is off: it read as too much dust (Anthony).
         look = _step(self.looks, t)
         if (look['kind'] if look else self.kind) == 'char' and end_anim:
+            if anim == 'Run' and dur > 0.6:            # slowing down: feet go from the run to the walk cycle
+                self.set_anim(end - 0.18, 'Walk')
             self.set_anim(end, end_anim)
         return end
 
@@ -319,8 +347,8 @@ class Actor:
                 self.set_anim(t + dur, land)
         lv_ = self.ep.level_at(t)
         on_ground = lv_ is not None and lv_.floor_y(x1) is not None and abs(lv_.floor_y(x1) - y1) < 2
-        if self.kind == 'char' and land and h >= 40 and on_ground and self.ep.auto_fx:   # big landing: two dust puffs
-            for dx in (-7, 7):                         # (a ring read as weird - Anthony)
+        if self.kind == 'char' and land and (h >= 64 or y1 - y0 >= 48) and on_ground and self.ep.auto_fx:   # long falls only: two dust puffs
+            for dx in (-7, 7):                         # (a ring read as weird; dust on every hop was too much - Anthony)
                 self.ep.effect(t + dur, 'puff', x1 + dx, y1 - 2, dur=0.25, log=False)
         if sfx:                                        # a character from elsewhere keeps his own sounds (noob = Roblox)
             self.ep.sfx(t, sfx, theme=getattr(self, 'sound_theme', None) or self.theme(t))
