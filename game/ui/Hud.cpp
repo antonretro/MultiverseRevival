@@ -73,7 +73,7 @@ void Hud::text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, in
         if (c == '\n') { pen = x; y += BitmapFont::kCell; continue; }
         const int f = frameFor(c, tick);
         if (f >= 0) frame(r, tex, f, pen, y, argb);
-        else if (c != ' ') font_.draw(r, tex, std::string_view(&c, 1), pen, y, argb);
+        else if (c != ' ') font_.draw(r, tex, std::string_view(&c, 1), pen, y, argb, BitmapFont::Align::Left, BitmapFont::Style::Outline);
         pen += pitch;
     }
 }
@@ -156,21 +156,24 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     if (v.pSwitch >= 0) text(r, tex, "P" + digits(v.pSwitch, 3), w - 16 - 4 * P, barDrawn ? 40 : 26, tick, kPCounterArgb);
 }
 
-// Original: FUN_00480030 (2019 build) — fixed 8 px Font, white, no shadow. Status: positions
+// Original: FUN_00480030 (2019 build) — fixed 8 px Font, white, no shadow (ours, Beta 4: outlined, readable over any level). Status: positions
 // confirmed; the world-name formatting is simplified (the original pads 4-character names with
 // '&' and splits names of 5+ characters with "%ls\n%ls" — not reproduced yet).
 void Hud::drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int w) const {
     const int c = std::clamp(static_cast<int>(v.character), 0, 4);
-    font_.draw(r, tex, kName[c], 22, 14);
-    font_.draw(r, tex, digits(v.score, 6), 22, 24);
-    font_.draw(r, tex, "$*" + digits(v.coins, 2), 88, 24);
-    font_.draw(r, tex, "WORLD", w - 112, 14);
-    if (!v.worldName.empty()) font_.draw(r, tex, " " + v.worldName, w - 112, 24);
-    font_.draw(r, tex, "TIME", w - 56, 14);
+    const auto put = [&](std::string_view s, int x, int y) {
+        font_.draw(r, tex, s, x, y, 0xFFFFFFFF, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+    };
+    put(kName[c], 22, 14);
+    put(digits(v.score, 6), 22, 24);
+    put("$*" + digits(v.coins, 2), 88, 24);
+    put("WORLD", w - 112, 14);
+    if (!v.worldName.empty()) put(" " + v.worldName, w - 112, 24);
+    put("TIME", w - 56, 14);
     if (v.time >= 0 && v.time <= 999) {
         std::string t = std::to_string(v.time);
         t.insert(0, 3 - t.size(), ' ');  // "%3d"
-        font_.draw(r, tex, t, w - 48, 24);
+        put(t, w - 48, 24);
     }
 }
 

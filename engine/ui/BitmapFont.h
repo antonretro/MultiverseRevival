@@ -24,6 +24,14 @@ class TextureCache;
 class BitmapFont {
 public:
     enum class Align { Left, Center, Right };
+    // How text stands off what is behind it (ours, 1.0 Beta 4; one switch per call site):
+    //   Plain   - just the glyphs (text inside solid panels and windows).
+    //   Shadow  - the original 1 px down-right shadow in kShadowArgb.
+    //   Outline - a solid 1 px black outline in all 8 directions, for text over the game world (title, HUD, intro
+    //             card, world map, in-level messages): readable on white clouds and busy tiles alike. Drawn from a
+    //             cached outline atlas (one per font sheet and renderer), so it costs one extra copy per glyph.
+    // All offsets are in UI units, so at the final scale they are whole pixels (the UI scale is an integer).
+    enum class Style { Plain, Shadow, Outline };
 
     static constexpr int kCell = 8;
     static constexpr unsigned kShadowArgb = 0x90000000;  // confirmed, RenderManager::vfunction19
@@ -53,6 +61,9 @@ public:
     // `shadow` adds the original 1 px down-right shadow first.
     void draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y,
               unsigned argb = 0xFFFFFFFF, Align align = Align::Left, bool shadow = false) const;
+    void draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb, Align align,
+              Style style) const;
+    static constexpr unsigned kOutlineArgb = 0xFF000000;
 
     // Text is UTF-8; code points up to U+00FF map straight to frames (Latin-1), anything
     // else becomes '?'. Plain ASCII passes through unchanged.
@@ -63,6 +74,10 @@ private:
     int lineWidth(std::string_view line) const;
     void drawRun(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb,
                  Align align) const;
+    // The outline pass: each glyph's 1 px dilation from the outline atlas, tinted `argb`. False if the atlas could
+    // not be made (no render targets): the caller then draws the run at the 8 offsets instead.
+    bool drawOutlineRun(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb,
+                        Align align) const;
 
     SpriteSheet sheet_;
     bool proportional_ = true;

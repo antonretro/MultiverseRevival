@@ -499,7 +499,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             return;  // quick flicker after the press
         }
         fixed_.draw(r, skin.textures(), "PRESS ANY KEY TO START", kW / 2, kPressStartY + pressCenterDy, argb,
-                    BitmapFont::Align::Center, true);
+                    BitmapFont::Align::Center, BitmapFont::Style::Outline);
         return;
     }
 
@@ -517,7 +517,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         drawCard(r, skin, i, 0, dy, glow_[i]);
         const UiRect rc = menu_.items[i].rect;
         skin.text(r, menu_.items[i].label, rc.x + rc.w / 2, rc.y + rc.h + 7 + dy,
-                  focused ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center);
+                  focused ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center, BitmapFont::Style::Outline);
     }
     // Small buttons: the UIButton box (0xB0000000), yellow label and a '>' cursor when focused.
     // They rise in after the cards (ours).
@@ -556,7 +556,7 @@ void TitleScreen::drawProfile(SDL_Renderer* r, const UiSkin& skin, int w) const 
         SDL_Rect box{x, y, profile::kAvatarSide, profile::kAvatarSide};
         SDL_RenderDrawRect(r, &box);
     }
-    fixed_.draw(r, skin.textures(), profileName_, x - 4, y + 4, UiColor::Text, BitmapFont::Align::Right, true);
+    fixed_.draw(r, skin.textures(), profileName_, x - 4, y + 4, UiColor::Text, BitmapFont::Align::Right, BitmapFont::Style::Outline);
 }
 
 void TitleScreen::drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) const {
@@ -573,10 +573,10 @@ void TitleScreen::drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) 
         SDL_Rect row{0, h - kBand + y, w, 1};
         SDL_RenderFillRect(r, &row);
     }
-    if (!version_.empty()) skin.text(r, version_, 6, h - 12, kFooter);
-    skin.text(r, "Original game by neoarc", w - 6, h - 23, kFooter, BitmapFont::Align::Right);
+    if (!version_.empty()) skin.text(r, version_, 6, h - 12, kFooter, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+    skin.text(r, "Original game by neoarc", w - 6, h - 23, kFooter, BitmapFont::Align::Right, BitmapFont::Style::Outline);
     fixed_.draw(r, skin.textures(), "Original Game by \x09" "1985 NINTENDO.", w - 6, h - 12, kFooter,
-                BitmapFont::Align::Right, true);
+                BitmapFont::Align::Right, BitmapFont::Style::Outline);
     // The press flash (ours): a short white flash over the whole canvas.
     if (!pressStart_ && leave_ < kLeaveFrames) {
         const int a = 0x70 * (kLeaveFrames - leave_) / kLeaveFrames;

@@ -1,5 +1,8 @@
 #include "engine/ui/BitmapFont.h"
 #include <algorithm>
+#include <map>
+#include <tuple>
+#include <vector>
 #include <SDL.h>
 #include "engine/render/TextureCache.h"
 
@@ -110,8 +113,140 @@ void BitmapFont::drawRun(SDL_Renderer* r, TextureCache& tex, std::string_view te
 
 void BitmapFont::draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb,
                       Align align, bool shadow) const {
-    if (shadow) drawRun(r, tex, text, x + 1, y + 1, kShadowArgb, align);
+    draw(r, tex, text, x, y, argb, align, shadow ? Style::Shadow : Style::Plain);
+}
+
+void BitmapFont::draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb,
+                      Align align, Style style) const {
+    if (style == Style::Shadow) {
+        drawRun(r, tex, text, x + 1, y + 1, kShadowArgb, align);
+    } else if (style == Style::Outline) {
+        // The outline keeps the text's own alpha (faded text gets a faded outline).
+        const unsigned a = argb >> 24;
+        const unsigned outline = ((a ? a : 0xFFu) << 24) | (kOutlineArgb & 0xFFFFFFu);
+        if (!drawOutlineRun(r, tex, text, x, y, outline, align))
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if (dx || dy) drawRun(r, tex, text, x + dx, y + dy, outline, align);
+    }
     drawRun(r, tex, text, x, y, argb, align);
+}
+
+namespace {
+// One outline atlas per (renderer, font texture, frame layout): every glyph's frame drawn at the 9 offsets
+// -1..1 x -1..1 (white) into its own (w+2)x(h+2) slot, so drawing a slot tinted black gives a 1 px outline.
+struct OutlineAtlas {
+    SDL_Texture* tex = nullptr;
+    int srcW = 0, srcH = 0;       // the font texture's size when it was made (a reloaded texture differs)
+    std::vector<SDL_Rect> slots;  // per frame; w == 0 for an empty frame
+};
+// Keyed by the frame list's size and its first frame's place on the sheet (fixed grid vs FontPP on the same image).
+using AtlasKey = std::tuple<SDL_Renderer*, SDL_Texture*, size_t, int, int, int>;
+std::map<AtlasKey, OutlineAtlas>& atlases() {
+    static std::map<AtlasKey, OutlineAtlas> m;
+    return m;
+}
+
+const OutlineAtlas* outlineAtlas(SDL_Renderer* r, SDL_Texture* font, const std::vector<SpriteFrame>& frames) {
+    if (frames.empty()) return nullptr;
+    int fw = 0, fh = 0;
+    if (SDL_QueryTexture(font, nullptr, nullptr, &fw, &fh) != 0) return nullptr;
+    const AtlasKey key{r, font, frames.size(), frames[65 < frames.size() ? 65 : 0].x,
+                       frames[65 < frames.size() ? 65 : 0].y, frames[65 < frames.size() ? 65 : 0].w};
+    auto& m = atlases();
+    if (auto it = m.find(key); it != m.end()) {
+        if (it->second.tex && it->second.srcW == fw && it->second.srcH == fh) return &it->second;
+        if (!it->second.tex && it->second.srcW == fw && it->second.srcH == fh) return nullptr;  // failed before
+        if (it->second.tex) SDL_DestroyTexture(it->second.tex);
+        m.erase(it);
+    }
+    // Slots in rows of 16; cell = the largest frame + 2.
+    int cw = 1, ch = 1;
+    for (const SpriteFrame& f : frames) { cw = std::max(cw, f.w + 2); ch = std::max(ch, f.h + 2); }
+    const int cols = 16, rows = (static_cast<int>(frames.size()) + cols - 1) / cols;
+    OutlineAtlas a;
+    a.srcW = fw; a.srcH = fh;
+    a.tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, cols * cw, std::max(1, rows) * ch);
+    if (!a.tex) { m[key] = a; return nullptr; }
+    SDL_SetTextureBlendMode(a.tex, SDL_BLENDMODE_BLEND);
+    // Save the caller's target state (UI scale, menu-area viewport, clip, draw colour) and restore it after.
+    SDL_Texture* prevTarget = SDL_GetRenderTarget(r);
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_Rect vp, clip;
+    SDL_RenderGetViewport(r, &vp);
+    SDL_RenderGetClipRect(r, &clip);
+    const SDL_bool clipped = SDL_RenderIsClipEnabled(r);
+    Uint8 cr = 0, cg = 0, cb = 0, ca = 0;
+    SDL_GetRenderDrawColor(r, &cr, &cg, &cb, &ca);
+    if (SDL_SetRenderTarget(r, a.tex) != 0) {
+        SDL_DestroyTexture(a.tex);
+        a.tex = nullptr;
+        m[key] = a;
+        return nullptr;
+    }
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetClipRect(r, nullptr);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    SDL_RenderClear(r);
+    setTextureTint(font, 0xFFFFFFFF);
+    a.slots.assign(frames.size(), SDL_Rect{0, 0, 0, 0});
+    for (size_t i = 0; i < frames.size(); ++i) {
+        const SpriteFrame& f = frames[i];
+        if (f.w <= 0 || f.h <= 0) continue;
+        const SDL_Rect slot{static_cast<int>(i % cols) * cw, static_cast<int>(i / cols) * ch, f.w + 2, f.h + 2};
+        const SDL_Rect src{f.x, f.y, f.w, f.h};
+        for (int dy = 0; dy <= 2; ++dy)
+            for (int dx = 0; dx <= 2; ++dx) {
+                const SDL_Rect dst{slot.x + dx, slot.y + dy, f.w, f.h};
+                SDL_RenderCopy(r, font, &src, &dst);
+            }
+        a.slots[i] = slot;
+    }
+    SDL_SetRenderTarget(r, prevTarget);
+    SDL_RenderSetScale(r, sx, sy);
+    SDL_RenderSetViewport(r, &vp);
+    SDL_RenderSetClipRect(r, clipped ? &clip : nullptr);
+    SDL_SetRenderDrawColor(r, cr, cg, cb, ca);
+    m[key] = std::move(a);
+    return &m[key];
+}
+}  // namespace
+
+bool BitmapFont::drawOutlineRun(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y,
+                                unsigned argb, Align align) const {
+    SDL_Texture* t = tex.get(sheet_.image);
+    if (!t) return true;  // no font texture: nothing to outline
+    const OutlineAtlas* a = outlineAtlas(r, t, sheet_.frames);
+    if (!a) return false;
+    setTextureTint(a->tex, argb);
+    size_t start = 0;
+    while (true) {
+        const size_t nl = text.find('\n', start);
+        const std::string_view line = text.substr(start, nl == std::string_view::npos ? nl : nl - start);
+        int pen = x;
+        if (align == Align::Center) pen -= lineWidth(line) / 2;
+        else if (align == Align::Right) pen -= lineWidth(line);
+        for (size_t i = 0; i < line.size();) {
+            const unsigned code = nextCode(line, i);
+            const SpriteFrame* g = glyph(code);
+            if (!g) g = glyph('?');
+            if (g && code != ' ' && g->w > 0) {
+                const SDL_Rect& slot = a->slots[static_cast<size_t>(g - sheet_.frames.data())];
+                if (slot.w > 0) {
+                    const SDL_Rect dst{pen - static_cast<int>(g->ox) - 1, y - static_cast<int>(g->oy) - 1, slot.w,
+                                       slot.h};
+                    SDL_RenderCopy(r, a->tex, &slot, &dst);
+                }
+            }
+            pen += advance(code);
+        }
+        if (nl == std::string_view::npos) break;
+        start = nl + 1;
+        y += lineHeight();
+    }
+    return true;
 }
 
 }  // namespace mvr

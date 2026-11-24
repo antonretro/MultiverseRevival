@@ -81,6 +81,9 @@ public:
     void icon(SDL_Renderer* r, int base, int x, int y, bool focused, bool enabled = true) const;
     void text(SDL_Renderer* r, std::string_view s, int x, int y, unsigned argb = UiColor::Text,
               BitmapFont::Align a = BitmapFont::Align::Left, bool shadow = true) const;
+    // Text over the game world (title, HUD, intro card, world map): BitmapFont::Style::Outline. Plain / Shadow too.
+    void text(SDL_Renderer* r, std::string_view s, int x, int y, unsigned argb, BitmapFont::Align a,
+              BitmapFont::Style style) const;
     // Translucent full-screen dim behind pop-ups (the whole UI canvas, whatever the viewport).
     void dim(SDL_Renderer* r, int w, int h, unsigned argb = UiColor::PopupDim) const;
     // Vertical scrollbar: 8 px track at x+1, thumb at least 16 px tall.

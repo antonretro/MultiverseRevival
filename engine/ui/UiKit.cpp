@@ -93,6 +93,11 @@ void UiSkin::text(SDL_Renderer* r, std::string_view s, int x, int y, unsigned ar
     font_.draw(r, tex_, s, x, y, argb, a, shadow);
 }
 
+void UiSkin::text(SDL_Renderer* r, std::string_view s, int x, int y, unsigned argb, BitmapFont::Align a,
+                  BitmapFont::Style style) const {
+    font_.draw(r, tex_, s, x, y, argb, a, style);
+}
+
 void UiSkin::dim(SDL_Renderer* r, int w, int h, unsigned argb) const {
     // Covers the whole canvas even inside a menu area (Window::beginMenuArea sets a viewport).
     SDL_Rect area;

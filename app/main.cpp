@@ -1392,7 +1392,7 @@ int main(int argc, char** argv) {
                     menuArea([&] { title->draw(r, skin); });
                     title->drawProfile(r, skin, uw);  // top-right corner of the whole screen
                     title->drawFooter(r, skin, uw, uh);
-                    skin.text(r,"F6: Revival workshop",8,8);
+                    skin.text(r, "F6: Revival workshop", 8, 8, mvr::UiColor::Text, mvr::BitmapFont::Align::Left, mvr::BitmapFont::Style::Outline);
                     break;
                 case Screen::StageSelect: skin.dim(r, uw, uh); menuArea([&] { stageSelect.draw(r, skin); }); break;
                 case Screen::Levels:
