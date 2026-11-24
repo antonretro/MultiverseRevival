@@ -7,13 +7,14 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from mvr_server import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod  # noqa: E402
+from mvr_server import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod  # noqa: E402
 from mvr_server.app import Settings, make_server  # noqa: E402
 
 
@@ -677,6 +678,108 @@ class WebPageTests(ApiCase):
         self.assertEqual(self.req("GET", "/api/levels?q=two&style=SMB3")[1]["levels"], [])
         self.assertEqual(self.req("GET", "/api/styles")[0], 200)
         self.assertEqual(self.req("GET", "/styles")[0], 200)
+
+
+# ---------- the update notice ----------
+GOOD_VERSION = {"Version": "1.0 Beta 4", "Build": 412, "Date": "2026-11-30", "Title": "Classic Adventure", "Changes": ["NEW GAME is Classic Adventure", "3 save slots"],
+                "Page": "https://github.com/anton/mvr/releases/latest", "Downloads": {"windows": "https://github.com/anton/mvr/releases/download/b4/MultiverseRevival.exe"}}
+
+
+class VersionRulesTests(unittest.TestCase):
+    def test_compare(self):
+        order = ["1.0 Beta", "1.0 Beta 2", "1.0 Beta 3", "1.0 Beta 10", "1.0", "1.0.1", "1.1 Beta", "1.1", "2.0"]
+        for i, a in enumerate(order):
+            for j, b in enumerate(order):
+                self.assertEqual(versionmod.compare_versions(a, b), (i > j) - (i < j), f"{a} vs {b}")
+        self.assertEqual(versionmod.compare_versions("v1.0 beta 3", "1.0 Beta 3"), 0)
+        with self.assertRaises(versionmod.VersionError):
+            versionmod.compare_versions("soon", "1.0")
+
+    def test_validate_good_and_cleaned(self):
+        self.assertEqual(versionmod.validate(GOOD_VERSION)["Downloads"]["windows"], GOOD_VERSION["Downloads"]["windows"])
+        only_page = {"Version": "1.1", "Page": "https://github.com/x/y"}
+        self.assertEqual(versionmod.validate(only_page)["Changes"], [])
+        self.assertNotIn("Evil", versionmod.validate(dict(GOOD_VERSION, Evil="x")))
+
+    def test_validate_bad(self):
+        bad = [None, [], {}, dict(GOOD_VERSION, Version=""), dict(GOOD_VERSION, Version="soon"), dict(GOOD_VERSION, Version=5),
+               dict(GOOD_VERSION, Build=-1), dict(GOOD_VERSION, Build="4"), dict(GOOD_VERSION, Build=True),
+               dict(GOOD_VERSION, Changes="one line"), dict(GOOD_VERSION, Changes=["x"] * 13), dict(GOOD_VERSION, Changes=["x" * 91]),
+               dict(GOOD_VERSION, Page="http://github.com/x"), dict(GOOD_VERSION, Page="https://evil.example.com/a"),
+               dict(GOOD_VERSION, Page="https://github.com.evil.com/a"), dict(GOOD_VERSION, Page="https://user:pw@github.com/a"),
+               dict(GOOD_VERSION, Page="javascript:alert(1)"), dict(GOOD_VERSION, Page="https://notgithub.com/x"),
+               dict(GOOD_VERSION, Downloads={"windows": "https://evil.example.com/a.exe"}), dict(GOOD_VERSION, Downloads={"amiga": "https://github.com/a"}),
+               dict(GOOD_VERSION, Downloads=[]), {"Version": "1.0", "Page": "", "Downloads": {}}]
+        for b in bad:
+            with self.assertRaises(versionmod.VersionError, msg=str(b)[:60]):
+                versionmod.validate(b)
+
+    def test_host_allowlist(self):
+        for ok in ("https://github.com/a/b", "https://objects.githubusercontent.com/x", "https://drive.google.com/file/d/1/view", "https://www.mediafire.com/file/x"):
+            self.assertTrue(versionmod.host_allowed(ok), ok)
+        for bad in ("http://github.com/a", "https://evilgithub.com/a", "https://github.com@evil.com/", "ftp://github.com/a", "", "https:///x"):
+            self.assertFalse(versionmod.host_allowed(bad), bad)
+
+
+class VersionApiTests(ApiCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.vfile = os.path.join(self.tmp, "version.json")
+        self.srv, self.store = make_server("127.0.0.1", 0, trust_proxy=True, settings=Settings(), version_file=self.vfile)
+        self.base = f"http://127.0.0.1:{self.srv.server_port}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        super().tearDown()
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_no_file_is_404_then_served_then_changes_follow_the_file(self):
+        self.assertEqual(self.req("GET", "/version.json")[0], 404)
+        versionmod.write(self.vfile, GOOD_VERSION)
+        s, j, h = self.req("GET", "/version.json")
+        self.assertEqual((s, j["Version"], j["Build"], j["Changes"]), (200, "1.0 Beta 4", 412, GOOD_VERSION["Changes"]))
+        self.assertIn("max-age", h["Cache-Control"])
+        self.assertEqual(h["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(self.req("GET", "/api/version")[1]["Version"], "1.0 Beta 4")
+        self.assertNotIn("Updated", j)  # the admin's timestamp is not served
+        time.sleep(0.05)
+        versionmod.write(self.vfile, dict(GOOD_VERSION, Version="1.0 Beta 5"))
+        os.utime(self.vfile, (time.time() + 5, time.time() + 5))  # a coarse file clock must not hide the change
+        self.assertEqual(self.req("GET", "/version.json")[1]["Version"], "1.0 Beta 5")
+
+    def test_a_broken_or_evil_file_is_never_served(self):
+        for text in ("{not json", json.dumps(dict(GOOD_VERSION, Page="https://evil.example.com/a")), "[]", ""):
+            with open(self.vfile, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.utime(self.vfile, (time.time() + 10, time.time() + 10))
+            self.assertEqual(self.req("GET", "/version.json")[0], 404, text[:20])
+            time.sleep(0.01)
+
+    def test_admin_cli(self):
+        import subprocess
+        db = os.path.join(self.tmp, "levels.db")
+        admin = os.path.join(os.path.dirname(__file__), "..", "admin.py")
+
+        def run(*a):
+            return subprocess.run([sys.executable, "-I", admin, "--db", db, "version", *a], capture_output=True, text=True)
+        self.assertIn("no version.json", run("show").stdout)
+        r = run("set", "--version", "1.0 Beta 4", "--build", "412", "--date", "2026-11-30", "--title", "Classic Adventure",
+                "--page", "https://github.com/anton/mvr/releases/latest", "--download", "windows=https://github.com/anton/mvr/a.exe",
+                "--change", "line one", "--change", "line two")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        doc = json.load(open(os.path.join(self.tmp, "version.json"), encoding="utf-8"))
+        self.assertEqual((doc["Version"], doc["Build"], doc["Changes"], doc["Downloads"]["windows"]), ("1.0 Beta 4", 412, ["line one", "line two"], "https://github.com/anton/mvr/a.exe"))
+        bad = run("set", "--version", "1.0 Beta 5", "--page", "https://evil.example.com/x")
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("allowed host", bad.stdout)
+        self.assertEqual(json.load(open(os.path.join(self.tmp, "version.json"), encoding="utf-8"))["Version"], "1.0 Beta 4")  # unchanged
+        src = os.path.join(self.tmp, "src.json")
+        json.dump(dict(GOOD_VERSION, Version="1.1"), open(src, "w", encoding="utf-8"))
+        self.assertEqual(run("import", src).returncode, 0)
+        self.assertEqual(json.load(open(os.path.join(self.tmp, "version.json"), encoding="utf-8"))["Version"], "1.1")
+        self.assertEqual(run("clear").returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "version.json")))
 
 
 OLD_SCHEMA_8E071F8 = """

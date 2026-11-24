@@ -11,6 +11,8 @@
   remove ID               take it down for good (code and id answer "level not available")
   versions ID             version history;  rollback ID VERSION  puts an old version back (goes to pending)
   ban-ip IP / unban-ip IP / ban-creator NAME / unban-creator NAME
+  version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
+          [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
 """
 import os
 import sys
@@ -26,8 +28,45 @@ if args[:1] == ["--db"] and len(args) >= 2:
 if not args or args[0] in ("-h", "--help"):
     print(__doc__)
     sys.exit(0 if args else 2)
-s = dbm.Store(path)
 cmd, rest = args[0], args[1:]
+if cmd == "version":
+    import argparse
+    import json
+    from mvr_server import version as versionmod
+    vpath = os.path.join(os.path.dirname(os.path.abspath(path)), "version.json")
+    sub = rest[0] if rest else "show"
+    try:
+        if sub == "show":
+            print(open(vpath, encoding="utf-8").read() if os.path.exists(vpath) else "no version.json yet (the game then sees no update)")
+        elif sub == "clear":
+            if os.path.exists(vpath):
+                os.remove(vpath)
+            print("done: /version.json now answers 404")
+        elif sub == "import":
+            print(json.dumps(versionmod.write(vpath, json.load(open(rest[1], encoding="utf-8"))), indent=2))
+        elif sub == "set":
+            ap = argparse.ArgumentParser(prog="admin.py version set")
+            ap.add_argument("--version", required=True)
+            ap.add_argument("--build", type=int)
+            ap.add_argument("--date", default="")
+            ap.add_argument("--title", default="")
+            ap.add_argument("--page", default="")
+            ap.add_argument("--download", action="append", default=[], help="platform=URL, repeatable")
+            ap.add_argument("--change", action="append", default=[], help="one changelog line, repeatable")
+            o = ap.parse_args(rest[1:])
+            doc = {"Version": o.version, "Date": o.date, "Title": o.title, "Changes": o.change, "Page": o.page,
+                   "Downloads": dict(d.split("=", 1) for d in o.download)}
+            if o.build is not None:
+                doc["Build"] = o.build
+            print(json.dumps(versionmod.write(vpath, doc), indent=2))
+        else:
+            print(__doc__)
+            sys.exit(2)
+    except (versionmod.VersionError, OSError, ValueError, IndexError) as e:
+        print("error:", e)
+        sys.exit(1)
+    sys.exit(0)
+s = dbm.Store(path)
 
 
 def row(r):

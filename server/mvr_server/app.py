@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import os
 
-from . import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod
+from . import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod
 from .db import Store
 
 MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
@@ -38,10 +38,12 @@ class Settings:
     require_proof: bool = True        # clear proof required on upload and update
 
 
-def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust_proxy=False, settings=None, text_filter=None):
+def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust_proxy=False, settings=None, text_filter=None,
+                version_file=None):
     store = store or Store()
     cfg = settings or Settings()
     flt = text_filter or content.Filter()
+    ver = versionmod.VersionFile(version_file) if version_file else None
 
     class H(BaseHTTPRequestHandler):
         server_version = "MVRServer/2"
@@ -110,6 +112,11 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             ip = self._ip()
             if path == "/health":
                 return self._send(200, {"ok": True})
+            if u.path == "/version.json" or path == "/version":  # the update notice: a tiny file, no game files live here
+                body = ver.body() if ver else None
+                if not body:
+                    return self._err(404, "no release notice")
+                return self._send(200, body, "application/json", {"Cache-Control": "public, max-age=300"})
             if u.path in ("/", "/index.html"):
                 return self._file("index.html", "text/html")
             if u.path.startswith("/static/"):

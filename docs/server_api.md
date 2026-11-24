@@ -96,6 +96,22 @@ the game's Level codes box), and Report (the same `report` route; "can't be beat
 `Content-Security-Policy` (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'`), so there is no
 inline script or style, and the page puts server text in with `textContent` only. Only approved levels show (the browse list).
 
+## The update notice (`/version.json`)
+`GET /version.json` (also `/api/version`) is the game's update check: a tiny file, so a release puts **no game files on this server**; the
+downloads live on GitHub Releases, Drive, MediaFire and so on. It answers 404 when there is no notice (the game then shows nothing).
+```
+{"Version": "1.0 Beta 4", "Build": 412, "Date": "2026-11-30", "Title": "Classic Adventure",
+ "Changes": ["short line", "..."],                       // at most 12 lines of 90 characters; same shape as data/ours/changelog.json
+ "Page": "https://github.com/OWNER/REPO/releases/latest", // the download page the game opens
+ "Downloads": {"windows": "https://...", "android": "https://...", "wiiu": "https://..."}}   // optional, per platform
+```
+The file is `version.json` next to the database (`--version-file` to move it). Only https links on an allow-listed host are accepted
+(`github.com`, `githubusercontent.com`, `drive.google.com`, `mediafire.com`, `antonretro.com`, `anthonymicallef.ca`, `itch.io`, `gamejolt.com`,
+`archive.org`; the game checks the same list before it opens anything). A broken or non-allowed file is never served. Bump it on the server with
+`admin.py version set --version "1.0 Beta 4" --build 412 --date 2026-11-30 --title "Classic Adventure" --page URL --download windows=URL
+--change "line" ...` (or `version import FILE.json`, `version show`, `version clear`); nothing needs a restart. Replies carry
+`Cache-Control: public, max-age=300`.
+
 ## Update behaviour
 `POST /api/levels/<id>/update` replaces the level and keeps its id, share code, likes and downloads; `version` goes up by one and `updated`
 changes. The previous version is kept in `level_versions` (admin can roll back). Without the right key: 403.
