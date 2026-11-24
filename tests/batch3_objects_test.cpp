@@ -325,14 +325,19 @@ static void expandedBatch3() {
         CHECK(!bossTouch(200, 200, 12, 24, 300, 200, 12, 16, true, st), "bossTouch: no contact far away");
         auto wait = [](auto& b, int n) { for (int i = 0; i < n; ++i) b.tick(100.0f, 0.4f, 240.0f); };
 
+        // Recovered (2019 decomp): HP 5000, every hit 1700 (vf247 @ 0x005d6080), flash 16 (vf161 @ 0x0057cba0), death 5000 pts.
+        CHECK(BowserJr::kHp == 5000 && BowserJr::kStompDamage == 1700 && BowserJr::kFireDamage == 1700 && BowserJr::kFlash == 16,
+              "BowserJr: constants HP 5000, hit 1700 (stomp and fire), flash 16");
+        CHECK(BowserJr::kDeathVy == -3.0f && BowserJr::kDeathPoints == 5000 && nearf(BowserJr::kDeathVx, 1.0f),
+              "BowserJr: death vy -3.0, vx +-1.0, 5000 points");
         BowserJr bj(200, 200);
-        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 3000 && bj.flash() == 16,
-              "BowserJr: 1st stomp takes 2000 of 5000 HP, enters the shell and flashes");
-        CHECK(!bj.stomp() && bj.hp() == 3000, "BowserJr: a stomp during the flash does not count");
+        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 3300 && bj.flash() == 16,
+              "BowserJr: 1st stomp takes 1700 of 5000 HP, enters the shell and flashes");
+        CHECK(!bj.stomp() && bj.hp() == 3300, "BowserJr: a stomp during the flash does not count");
         wait(bj, 16);
-        CHECK(bj.stomp() && bj.hp() == 1000, "BowserJr: stomp after the flash: 1000 HP left");
+        CHECK(bj.stomp() && bj.hp() == 1600, "BowserJr: stomp after the flash: 1600 HP left");
         wait(bj, 16);
-        CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd stomp defeats him");
+        CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd hit defeats him (5000 - 3 x 1700 < 0)");
         for (int i = 0; i < 200 && !bj.gone(); ++i) bj.tick(100.0f, 0.5f, 240.0f);
         CHECK(bj.gone(), "BowserJr: falls out of the level after death");
         BowserJr fire(0, 0);
@@ -343,6 +348,11 @@ static void expandedBatch3() {
         wait(walker, 1);
         CHECK(walker.state() == BowserJr::State::ShellSpin, "BowserJr: charges in the shell on tick 120");
 
+        // Recovered (2019 decomp vf45 @ 0x00580a70): stomp +3 and 100 points, hit +1, kill 2000 points, death vy -3.0.
+        CHECK(BoomBoom::kStompStep == 3 && BoomBoom::kStompPoints == 100 && BoomBoom::kKillPoints == 2000 && BoomBoom::kFlash == 16,
+              "BoomBoom: stomp counter +3, 100 points; kill 2000 points; flash 16");
+        CHECK(nearf(BoomBoom::kChargeSpeed, 3.0f) && nearf(BoomBoom::kChargeVy, -6.0f) && nearf(BoomBoom::kGravity, 0.15f),
+              "BoomBoom: charge 3.0, jump -6.0, gravity 0.15 (vf57 @ 0x00581490)");
         BoomBoom bm(200, 200);
         CHECK(bm.stomp() && bm.spiked() && bm.counter() == 3 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
         wait(bm, 60);
@@ -372,6 +382,16 @@ static void expandedBatch3() {
     CHECK(boo.isHiding() && nearf(boo.x(), 200.0f), "Boo: hides and freezes when Mario faces toward it");
     boo.tick(100, 150, false); // Mario faces left (-X) away from Boo
     CHECK(!boo.isHiding() && boo.x() < 200.0f, "Boo: stalks toward Mario when Mario faces away");
+    // Recovered (2019 decomp vfunction110 / vfunction115): accel 0.01 a tick, cap 0.75, friction 0.025, floor 0.1.
+    CHECK(nearf(BooEnemy::kAccel, 0.01f) && nearf(BooEnemy::kCap, 0.75f) && nearf(BooEnemy::kFriction, 0.025f) && nearf(BooEnemy::kFloor, 0.1f),
+          "Boo: constants accel 0.01, cap 0.75, friction 0.025, floor 0.1");
+    BooEnemy fast(200, 150);
+    fast.tick(100, 150, false);
+    CHECK(nearf(fast.vx(), -0.01f), "Boo: one chase tick adds 0.01 px/tick");
+    for (int i = 0; i < 99; ++i) fast.tick(100, 150, false);
+    CHECK(nearf(fast.vx(), -0.75f), "Boo: after 100 chase ticks the speed is capped at 0.75");
+    fast.tick(100, 150, true);  // Mario now faces Boo: it hides and friction slows it
+    CHECK(fast.isHiding() && nearf(fast.vx(), -0.725f), "Boo: hiding applies friction 0.025 a tick (0.75 -> 0.725)");
     RexEnemy rex(200, 200);
     rex.stomp();
     CHECK(rex.squashedOnce() && nearf(rex.speed(), 1.2f), "Rex: 1st stomp squashes to half height and speeds up to 1.2");
@@ -748,7 +768,9 @@ static void variants() {
     auto ground = [](int tx, int ty) { return ty >= 13 && tx >= 12; };
     auto noFloor = [](int, int) { return false; };
 
-    // Goombrat walks at 0.5 a tick and turns at a ledge (grounded, no ground in front of the feet).
+    // Recovered (demo 2.1 FUN_00564cb0): the Goombrat turn threshold is 2.0 (DAT_00c326e0). The walk speed is still a guess.
+    CHECK(nearf(VariantEnemy::kTurnProbe, 2.0f), "Goombrat: turn threshold 2.0 (confirmed, demo FUN_00564cb0)");
+    // Goombrat walks at 0.5 a tick and turns at a ledge (grounded, no ground in front of the feet). 0.5 is a guess for Goombrat.
     VariantEnemy gb(3060, 184, 208);
     gb.tick(ground, 208.0f);  // first tick lands it, no ledge turn yet (not grounded before this tick)
     CHECK(nearf(gb.x, 183.5f) && nearf(gb.y, 208.0f), "Goombrat: walks left at 0.5 a tick and lands on the ground");

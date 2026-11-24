@@ -42,7 +42,7 @@ attack code, but many numbers are `[guess]`, not read from the original. This se
 classes with unnamed vtable slots, e.g. Rex, Eerie) the agent says so in docs/object_index.md and leaves the label `[guess]`; nothing is
 presented as original when it is not. Each enemy needs a test that checks the recovered numbers. Order: levels using it.
 
-- [ ] E1 Bowser Jr. 3032 [11], Boo 3033 [10], Boom Boom 3042 [8], Goombrat 3060 [8]
+- [x] E1 Bowser Jr. 3032 [11], Boo 3033 [10], Boom Boom 3042 [8], Goombrat 3060 [8]
 - [ ] E2 Monty Mole 3035 [7], Magikoopa 3041 [7], Fish Bone 3034 [6], Rocky Wrench 3036 [6]
 - [ ] E3 Stretch 3044 [5], Aggressive Piranha 3051 [4], Rex 3083 [4], Goombud 3074 [3]
 - [ ] E4 Heavy Fire Bro 3078 [3], Chargin' Chuck 3031 [2], Custom Enemy 3068 [2], Dry Bowser 3082 [1]

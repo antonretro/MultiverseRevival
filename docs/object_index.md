@@ -2163,7 +2163,7 @@ Sources: 2019 decomp (`Mario2019`) for Boo (3033), Stretch (3044), Fish Bone (30
 
 ### B5 bosses (3032 3042 3082)
 - [C] 3032 Bowser Jr.: class `BowserJunior`, EnemyFactory case 0xbd8 (ctor 0057bd50). HP: ctor +0x0 = 5000 and the editor line "BowserJunior(%ls)'s HP = %d/5000" (confirmed).
-- [C] 3032 hit / death `vf161` @ 0057cba0: flash 16 ticks (+0x8 = 0x10); "HitBlock" while alive; on death "Kicked" and 5000 points to the attacker. Damage amount comes from `vf247(0)`, not read yet [guess: stomp 2000, fire 1700].
+- [C] 3032 hit / death `vf161` @ 0057cba0: flash 16 ticks (+0x8 = 0x10); "HitBlock" while alive; on death "Kicked" and 5000 points to the attacker. Damage comes from `vf247(0)` = EnemyObjectBase::vfunction247 @ 005d6080: 1700 for stomp and fire alike [confirmed, see E1].
 - [C] 3032 attack timer: reload 0x78 (120) or 0x50 (80) outside classic, counted down each tick; `FUN_0057dfe0` fires every 20 ticks while the timer is in 20 < t < 120 during an attack phase (what it spawns: not read). Phase counter +0x10 cycles 0..7. Revival uses a 120-tick walk then a 60-tick shell charge [guess].
 - [C] 3032 properties: PowerUp, Winged, CanFire, CanThrowHammer (vf2 @ 0057be60).
 - [C] 3042 Boom Boom: class `BoomBoom`, EnemyFactory case 0xbe2 (ctor 00580930). Stomp `vf45` event 0x38 @ 00580a70: hit counter +3, "Pressed", 100 points, flag only (no kill here). Event 0x3a: counter +1 and flash 16 ("HitBlock") until the limit (9, or 18 with the Winged flag +0x60), then "Kicked" and 2000 points. Kill point of the stomp chain not fully confirmed [guess: Revival kills on the stomp that reaches the limit].
@@ -2342,3 +2342,40 @@ Ours (R7, not in any original build): `engine/platform/TouchControls.h/.cpp`. Pu
 - Synthetic mouse [SDL 2.30 hints, `SDL_hints.h`]: `SDL_HINT_TOUCH_MOUSE_EVENTS = "1"` (a tap reaches menu rows as a click, as before), `SDL_HINT_MOUSE_TOUCH_EVENTS = "0"` (the mouse never makes fingers). While any finger is on a control, SDL's synthetic mouse events (`which == SDL_TOUCH_MOUSEID`) are dropped, so one press is not also a click. Limit: a menu-row tap made while another finger holds a control is dropped too.
 - Not done: 'tap anywhere on the title = Start' was not built as written (it would double-activate a row tapped through the synthetic click); the Start corner does it instead. Not tested on an Android device or a touch screen.
 - Tests [ours]: `tests/touch_test.cpp` (`build/mvr_touch_tests`): d-pad arms and corners, slide, off-cross release, Run / Start / Back zones, multi-touch (hold Right + press Jump, release order), releaseAll, unknown or extra fingers, overlay visibility rule.
+
+### E1 faithful: 3032 3033 3042 3060
+
+Method: decomp read with Ghidra names. Note: Ghidra `vfunctionN` = vtable slot N-1 (checked: 2019 BowserJunior slot 160 = 0x0057cba0 = vfunction161). Address of each body is the `// @` line in `decomp/<Class>.c` or `_global.c`. Demo-only classes are noted.
+
+**3032 Bowser Jr.** (2019 `BowserJunior`, ctor 0057bd50, vftable 007cb7b8)
+- [confirmed] HP 5000 (ctor +0x0, editor line "HP = %d/5000").
+- [confirmed] Every hit is 1700: vf161 (hit/death, 0057cba0) calls vf247(this, 0) = `EnemyObjectBase::vfunction247` @ 005d6080 (0x6a4, halved if +0x60). The stomp path (vf45 0x38, 0057c080) also goes through vf161. So a stomp is 1700, not 2000. 3 hits kill.
+- [confirmed] Flash 16 ticks (vf161 sets +0x8 = 0x10). Death: vy -3.0 (DAT_007917dc), vx -1.0 / +1.0 (DAT_00790eb0 / DAT_00785d2c), "Kicked", 5000 points.
+- [confirmed] Attack timer reload 0x78 (120), 0x50 outside classic (vf36 0057c830 / vf57 0057cdf0).
+- [confirmed] Walk cycle (vf46 0057c870, event 7): 4 phases, vx -1.0 / +1.0, vy -3.0 on phases 0-2 and -5.0 (DAT_007b463c) on phase 3. Phase timing not recovered.
+- [guess] walk 0.75 px/tick (Revival keeps this; decomp is the hop cycle above), charge 2.5 px/tick for 60 ticks, shell 90 ticks after a counted stomp (the decomp stomp sets no shell state). Fireball damage 1700 is confirmed.
+- Code: `game/objects/Bosses.h` (BowserJr). Test: `tests/batch3_objects_test.cpp` (B5 block).
+
+**3033 Boo** (2019 `Boo`, ctor 0057e0a0, vftable 007cbc98; Revival `BooEnemy`)
+- [confirmed] Stomp does nothing (vf45 0x38: "Pressed" only).
+- [confirmed value] Chase accel 0.01 px/tick per axis (DAT_0078f898) and cap 0.75 (DAT_007a671c), vfunction110 @ 0057ec60. Replaces the old 0.65 diagonal guess.
+- [confirmed value] Friction 0.025 (DAT_00789dc8) toward 0 and floor 0.1 (DAT_0078f89c), vfunction115 @ 0057e720. Role (hide/freeze) inferred.
+- [confirmed] Circling variant: orbit 1 degree a tick (DAT_007a5cd8), 3 buddies, 300 ticks / 30 steps (vf40 @ 0057eea0). Not built.
+- [inferred] Hide when Mario faces it: Boo stops and covers its face. Facing polarity [inferred].
+- [guess] Touch radius 8 px; a dead Boo's removal (state 0x76, FUN_0057e510) and what kills it (fireball, star).
+
+**3042 Boom Boom** (2019 `BoomBoom`, ctor 00580930, vftable 007cc9d8)
+- [confirmed] Stomp (vf45 0x38, 00580a70): counter +3, 100 points (vf248), vx = vy = 0. No kill in that path.
+- [confirmed] Hit (event 0x3a): counter +1 and flash 16 while below the limit. At or above the limit: vx -1.0 / +1.0 away from Mario, vy -3.0, 2000 points, "Kicked".
+- [confirmed values] Walk accel 0.1 (DAT_0078f89c) and turn decel 0.04 (DAT_007ccde8), vf52 @ 00581d00. Charge vx 3.0 (DAT_00790278) after 60 ticks grounded, jump vy -6.0 (DAT_007a2300), gravity 0.15 (DAT_007c39c0), fall cap 4.0, vf57 @ 00581490.
+- [guess] Limit 9 (18 Winged): the decomp compares against a local that Ghidra did not recover, so the number is unverified.
+- [guess] Stomp that reaches the limit kills (the decomp kills on the next hit event); spiked shell rules; winged leap 20 px / 90 ticks; walk cap (1.5 [I]); Revival walks at 1.4 and does not run the charge yet.
+
+**3060 Goombrat** (demo 2.1 only `Goombrat`; no 2019 or 7.8 class)
+- [confirmed] Factory FUN_00461130 case 0xbf4; ctor FUN_00699920 (0x158 bytes); the id store is at 00462c2f: vftable 0x00bb7208 (slot 0), secondary vptr 0x00bb71d0 at +0xc, id 0xbf4 at +0x34.
+- [confirmed] vfunction47 (slot 46) = FUN_00564cb0: while grounded, when the probe at vtable offset 0x4b0 (arg 1) is >= 2.0 (DAT_00c326e0), it turns and sets state 0x4a. Turn threshold 2.0 is in `VariantEnemy::kTurnProbe`.
+- [confirmed] Ctor: flag +0x3c = 1, +0x4e (byte 0x138) = 1, dword 0x54 = -1.0 (initial facing, meaning [inferred]).
+- [guess] Walk speed 0.5 (Goomba's; the state 0x4a speed is not read), stomp kill, side touch hurts. vfunction46 (slot 45) is the empty base FUN_0044d450, so the stomp rule is not in that slot.
+- Code: `game/objects/ExtendedEnemies.h` (VariantEnemy). Test: `tests/batch3_objects_test.cpp` (variants()).
+
+**Still guessed after E1:** Bowser Jr walk speed, charge and shell timing; Boo touch radius and dead path; Boom Boom limit and stomp-kill rule; Goombrat walk speed and stomp kill.

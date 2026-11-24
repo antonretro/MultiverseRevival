@@ -14,14 +14,26 @@ inline bool ghostTouch(float gx, float gy, float half, float mx, float my, float
 }
 
 // 3033 Boo: shy ghost that freezes when watched and stalks Mario when his back is turned.
-// Original: Boo (v7.8 class name; Enemy case 3033 / 0xbd9).
-// ctor @ 0x00468100, stalk @ 0x00468450.
+// Original: Boo (v7.8 class name; Enemy case 3033 / 0xbd9). 2019 class Boo (ctor @ 0x0057e0a0, vftable 0x007cbc98).
+// E1 pass (Haiku): speeds from the 2019 decomp. Status per number below.
+//   stomp        vf45 event 0x38: "Pressed" only, no kill, no state change: invulnerable to stomps [confirmed]
+//   chase accel  0.01 px/tick per axis (DAT_0078f898) toward Mario, vfunction110 @ 0x0057ec60                 [confirmed value, role inferred]
+//   chase cap    0.75 px/tick per axis (DAT_007a671c), same function                                        [confirmed value, role inferred]
+//   friction     0.025 px/tick (DAT_00789dc8) toward 0 on each axis, vfunction115 @ 0x0057e720             [confirmed value, role inferred]
+//   floor        a speed under 0.1 (DAT_0078f89c) snaps to 0, same function                                 [confirmed value]
+//   hide         Mario faces Boo: it stops (friction) and covers its face, state 0x43                      [inferred, facing polarity inferred]
+//   circling     orbit 1 degree a tick (DAT_007a5cd8 = pi/180), 3 buddies at 300 ticks / 30 steps          [confirmed] vf40 @ 0x0057eea0; not built
+//   touch        hurts, radius 8 px                                                                         [guess]
 class BooEnemy {
 public:
+    static constexpr float kAccel = 0.01f, kCap = 0.75f, kFriction = 0.025f, kFloor = 0.1f;  // [confirmed] see above
+
     BooEnemy(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
+    float vx() const { return vx_; }
+    float vy() const { return vy_; }
     bool isHiding() const { return hiding_; }
 
     // Boo is invulnerable to stomps [C]: its stomp handler only plays "Pressed". Touch hurts, except while it hides [guess].
@@ -34,20 +46,34 @@ public:
         const bool booIsRightOfMario = (x_ > marioX);
         // If Mario is facing toward Boo, Boo covers its face and stops
         hiding_ = (marioFacingRight && booIsRightOfMario) || (!marioFacingRight && !booIsRightOfMario);
-        if (!hiding_) {
-            const float dx = marioX - x_;
-            const float dy = marioY - y_;
-            const float dist = std::hypot(dx, dy);
-            if (dist > 1.0f) {
-                x_ += (dx / dist) * 0.65f;
-                y_ += (dy / dist) * 0.65f;
-            }
+        if (hiding_) {
+            vx_ = decay(vx_);
+            vy_ = decay(vy_);
+        } else {
+            vx_ = accelerate(vx_, marioX - x_);
+            vy_ = accelerate(vy_, marioY - y_);
         }
+        x_ += vx_;
+        y_ += vy_;
     }
 
 private:
+    // Accelerate one step toward the side of the target, clamped to the cap.
+    static float accelerate(float v, float toTarget) {
+        if (toTarget > 0) v = std::min(v + kAccel, kCap);
+        else if (toTarget < 0) v = std::max(v - kAccel, -kCap);
+        return v;
+    }
+    // Friction toward 0, snapping below the floor.
+    static float decay(float v) {
+        if (std::fabs(v) < kFloor) return 0.0f;
+        return v > 0 ? v - kFriction : v + kFriction;
+    }
+
     float x_ = 0;
     float y_ = 0;
+    float vx_ = 0;
+    float vy_ = 0;
     bool hiding_ = false;
 };
 
@@ -586,12 +612,17 @@ private:
 // 3068 Custom Enemy (walker; the template keys are read by CustomEnemy.h). (The Heavy Bros 3077-3079 are HeavyBrothers.h.)
 // Goombrat and Goombud walk like the Goomba: they turn at walls and ledges [guess], a stomp kills them (bounce + Kicked) and a
 // side touch hurts. Speed 0.5 is the Goomba walk speed [C, Enemy.cpp kWalkSpeed]; the rest is [guess].
+// E1 pass (Haiku), demo 2.1 only: Goombrat ctor in the enemy factory case 0xbf4 (FUN_00461130) at 0x00462c2f, vftable
+// 0x00bb7208 [confirmed]. Ghidra names are vtable slot + 1, so the walk/turn body is vfunction47 = slot 46 = FUN_00564cb0
+// [confirmed]: while grounded and the virtual call at vtable offset 0x4b0 (arg 1) returns >= 2.0 (DAT_00c326e0, [confirmed])
+// it turns and sets state 0x4a. The probe's meaning and the walk speed (set in the state 0x4a code, not read) are [guess].
 // Custom Enemy walks at its own speed, turns at walls only [guess], and is stomped only when its stompable flag is set.
 // Aggressive Piranha (3051) uses the Piranha Plant rhythm: 180-tick cycle, out for 91 ticks [C, Enemy.cpp]. Unlike the Piranha
 // Plant it does not hold back when Mario stands near the pipe [guess]. Jumping Piranha (3084) waits in the pipe, then leaps
 // with gravity [guess]. Both piranhas are never stomped, and any touch while they are out (rise > 4) hurts [I].
 struct VariantEnemy {
     static constexpr float kWalkSpeed = 0.5f;     // [guess] Goombrat / Goombud
+    static constexpr float kTurnProbe = 2.0f;     // [confirmed] DAT_00c326e0, the Goombrat turn threshold in FUN_00564cb0 (demo)
     static constexpr float kPipeHeight = 24.0f;   // [I] 16 x 24 piranha frames
     static constexpr float kRiseSpeed = 0.5f;     // [guess] Aggressive Piranha rise / sink per tick
     static constexpr int kPiranhaCycle = 180;     // [C] Enemy.cpp kPiranhaCycle

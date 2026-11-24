@@ -26,21 +26,27 @@ inline bool bossFall(float& y, float& vy, float stageGravity, float levelBottom)
 // 3032 Bowser Jr.: walks his fortress, charges in a spinning shell now and then; a stomp knocks him into the shell.
 // Original: BowserJunior (2019 class; EnemyFactory case 0xbd8, ctor @ 0x0057bd50). Properties PowerUp, Winged, CanFire,
 // CanThrowHammer (vf2 @ 0x0057be60). Hit / death vf161 @ 0x0057cba0: flash 16 ticks (+0x8 = 0x10); "HitBlock" while alive,
-// "Kicked" and 5000 points to the attacker when he dies. Status: confirmed unless marked.
-//   HP           5000 (ctor +0x0; "BowserJunior(%ls)'s HP = %d/5000")                                       (confirmed)
-//   flash        16 ticks after a hit; during it a stomp bounces Mario but does not count                     (confirmed length)
-//   stomp damage 2000 [guess]     fireball damage 1700 [guess, Bowser's value]
-//   walk         0.75 px/tick toward Mario [guess]
+// "Kicked" and 5000 points to the attacker when he dies. E1 pass (Haiku): the hit amount is the EnemyObjectBase default.
+//   HP           5000 (ctor +0x0; "BowserJunior(%ls)'s HP = %d/5000")                                       [confirmed] ctor 0x0057bd50
+//   hit damage   1700 for a stomp AND a fireball: vf161 always asks vf247(this, 0), which is EnemyObjectBase::vfunction247
+//                @ 0x005d6080 and returns 0x6a4 (1700), halved when the +0x60 flag is set. The stomp (0x38) calls vf161 too.
+//                3 hits kill (5000 -> 3300 -> 1600 -> -100)                                                       [confirmed]
+//   flash        16 ticks after a hit (vf161 +0x8 = 0x10); during it a stomp bounces Mario but does not count     [confirmed] 0x0057cba0
+//   walk         0.75 px/tick toward Mario [guess]. Decomp: vf46 event 7 cycles a 4-phase hop: vx -1.0 / +1.0 (DAT_00790eb0 /
+//                DAT_00785d2c), vy -3.0 (DAT_007917dc) on phases 0-2 and vy -5.0 (DAT_007b463c) on phase 3, timing not recovered
 //   charge       after 120 walk ticks he charges for 60 ticks at 2.5 px/tick [guess]; the 120 reload is the decomp timer
-//                (0x78, or 0x50 outside classic)                                                                  (confirmed value, meaning inferred)
-//   shell        a counted stomp puts him in the shell for 90 ticks [guess]
-//   death        vy -3.0, then falls out of the level, flipped (Bowser's rule) [guess]; the level does not end
+//                (0x78, or 0x50 outside classic) at vf36 / vf57 [confirmed value, meaning inferred]
+//   shell        a counted stomp puts him in the shell for 90 ticks [guess]: the decomp stomp (0x38) sets no shell state
+//   death        vy -3.0 (DAT_007917dc) and vx -1.0 / +1.0 away from Mario (DAT_00790eb0 / DAT_00785d2c, sign from the
+//                facing flag +0xc0) [confirmed values, direction convention inferred]; "Kicked", 5000 points [confirmed]
 class BowserJr {
 public:
     enum class State { Patrol, ShellSpin, Defeated };
-    static constexpr int kHp = 5000, kStompDamage = 2000, kFireDamage = 1700, kFlash = 16, kCycle = 120, kChargeTicks = 60,
-                         kShellTicks = 90;
+    // kStompDamage / kFireDamage: both 1700 (the decomp hit amount, see above).
+    static constexpr int kHp = 5000, kStompDamage = 1700, kFireDamage = 1700, kFlash = 16, kCycle = 120, kChargeTicks = 60,
+                         kShellTicks = 90, kDeathPoints = 5000;
     static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 0.75f, kCharge = 2.5f;
+    static constexpr float kDeathVy = -3.0f, kDeathVx = 1.0f;  // [confirmed] DAT_007917dc, DAT_00785d2c
 
     BowserJr(float x, float y) : x_(x), y_(y) {}
 
@@ -70,13 +76,16 @@ public:
         flash_ = kFlash;
         if (hp_ > 0) return false;
         state_ = State::Defeated;
-        vy_ = -3.0f;
+        vy_ = kDeathVy;
+        vx_ = (lastMarioX_ > x_) ? -kDeathVx : kDeathVx;  // flung away from Mario [direction inferred]
         return true;
     }
 
     void tick(float marioX, float stageGravity, float levelBottom) {
+        lastMarioX_ = marioX;
         if (flash_ > 0) --flash_;
         if (defeated()) {
+            x_ += vx_;
             gone_ = gone_ || bossFall(y_, vy_, stageGravity, levelBottom);
             return;
         }
@@ -100,7 +109,9 @@ public:
 private:
     float x_ = 0;
     float y_ = 0;
+    float vx_ = 0;
     float vy_ = 0;
+    float lastMarioX_ = 0;
     int hp_ = kHp;
     int flash_ = 0;
     int spinTimer_ = 0;
@@ -112,19 +123,28 @@ private:
 // 3042 Boom Boom: flailing fortress boss. Three stomps (six when Winged) finish him; between stomps he hides in a spiked
 // shell, which hurts Mario on a stomp. Original: BoomBoom (2019 class; EnemyFactory case 0xbe2, ctor @ 0x00580930).
 // Stomp vf45 event 0x38 @ 0x00580a70: hit counter +3, "Pressed", 100 points. Event 0x3a: counter +1 and flash 16 ("HitBlock")
-// until the limit, then "Kicked" and 2000 points. The limit is 9, or 18 with the Winged flag (+0x60). Status: confirmed unless marked.
-//   counter      +3 per stomp; limit 9 (18 Winged)                                                             (confirmed)
-//   points       100 per stomp, 2000 for the kill                                                              (confirmed)
-//   kill         the decomp kills on event 0x3a at the limit; here the stomp that reaches the limit kills        [guess]
-//   shell        60 ticks hidden between stomps; comes out with a 16 tick flash                                  [guess]
-//   spikes       stomping the spiked shell hurts Mario                                                           [guess]
-//   winged       leaps 20 px every 90 ticks while walking                                                         [guess]
-//   walk         1.4 px/tick toward Mario                                                                         [guess]
+// until the limit, then "Kicked" and 2000 points. E1 pass (Haiku), with the decomp addresses below.
+//   stomp        vf45 event 0x38 @ 0x00580a70: counter +3, 100 points (vf248), vx = vy = 0; no kill in that path        [confirmed]
+//                Revival also sets the 16 tick flash on a stomp (the decomp stomp path does not)                         [guess]
+//   hit          vf45 event 0x3a: counter +1 and flash 16 (+0x4 = 0x10) while below the limit                              [confirmed]
+//   kill         vf45 event 0x3a at or above the limit: vx -1.0 / +1.0 away from Mario, vy -3.0, 2000 points, "Kicked"   [confirmed values]
+//   limit        9 (18 Winged, +0x60). The decomp compares the counter with a local that Ghidra dropped (uninitialised in
+//                the output), so the value is not recovered                                                             [guess]
+//   stomp kill   the decomp stomp never kills; the stomp that reaches the limit kills here (Revival rule)                 [guess]
+//   shell        60 ticks hidden between stomps (vf57 charge gate: timer > 0x3c = 60) comes out with a 16 tick flash     [guess]
+//   spikes       stomping the spiked shell hurts Mario (spiked-shell draw vf93 @ 0x00581770 runs at timer 80 / 160)       [guess]
+//   winged       leaps 20 px every 90 ticks while walking                                                                  [guess]
+//   walk         accel 0.1 per tick (DAT_0078f89c) and turn decel 0.04 (DAT_007ccde8) toward Mario, vf52 @ 0x00581d00;
+//                the cap is not read (DAT_00790e8c = 1.5 is the only value in that function)                             [I]
+//   charge       vx 3.0 px/tick (DAT_00790278) toward Mario and vy -6.0 jump (DAT_007a2300) when grounded after 60 ticks,
+//                gravity 0.15 (DAT_007c39c0), fall cap 4.0 (DAT_00790e90), vf57 @ 0x00581490                              [confirmed values]
+//                Revival does not run this charge yet, it keeps the walk below                                            [guess]
 class BoomBoom {
 public:
     enum class State { Charge, SpikedShell, Defeated };
-    static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kLeapTicks = 90;
+    static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kLeapTicks = 90, kStompPoints = 100, kKillPoints = 2000;
     static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 1.4f, kLeapVy = -2.0f;
+    static constexpr float kChargeSpeed = 3.0f, kChargeVy = -6.0f, kGravity = 0.15f, kDeathVy = -3.0f;  // [confirmed]
 
     BoomBoom(float x, float y, bool winged = false) : x_(x), y_(y), baseY_(y), winged_(winged) {}
 
@@ -147,7 +167,8 @@ public:
         flash_ = kFlash;
         if (counter_ >= limit()) {
             state_ = State::Defeated;
-            vy_ = -3.0f;
+            vy_ = kDeathVy;
+            vx_ = (lastMarioX_ > x_) ? -1.0f : 1.0f;  // flung away from Mario [direction inferred]
             return true;
         }
         state_ = State::SpikedShell;
@@ -156,8 +177,10 @@ public:
     }
 
     void tick(float marioX, float stageGravity, float levelBottom) {
+        lastMarioX_ = marioX;
         if (flash_ > 0) --flash_;
         if (defeated()) {
+            x_ += vx_;
             gone_ = gone_ || bossFall(y_, vy_, stageGravity, levelBottom);
             return;
         }
@@ -190,7 +213,9 @@ private:
     float x_ = 0;
     float y_ = 0;
     float baseY_ = 0;
+    float vx_ = 0;
     float vy_ = 0;
+    float lastMarioX_ = 0;
     int counter_ = 0;
     int flash_ = 0;
     int shellTimer_ = 0;
