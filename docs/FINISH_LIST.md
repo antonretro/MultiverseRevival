@@ -33,3 +33,18 @@ it is built, tested, shipped and committed. Done = spawn + update + Mario/world 
 - [x] R5 Pixel art editor (Manage dialog: draw, not just view / remove)
 - [~] R6 Avatar painter + profiles (2019): local profile + avatar painter built; server parts and extended avatars (7.4) not built
 - [x] R7 Touch controls (Android) [implemented; not tested on a real device]
+
+## Enemies to make faithful (guessed numbers -> decomp constants)
+
+Correction to the brief: docs/AUDIT.md no longer lists any enemy as "spawn and draw only". B3-B12 gave all 23 of them stomp / hurt /
+attack code, but many numbers are `[guess]`, not read from the original. This section replaces the guesses with decomp constants
+(movement, attack timers, HP, stomp rules, frames) where the decomp has them. Where the original cannot be recovered (Demo-only
+classes with unnamed vtable slots, e.g. Rex, Eerie) the agent says so in docs/object_index.md and leaves the label `[guess]`; nothing is
+presented as original when it is not. Each enemy needs a test that checks the recovered numbers. Order: levels using it.
+
+- [ ] E1 Bowser Jr. 3032 [11], Boo 3033 [10], Boom Boom 3042 [8], Goombrat 3060 [8]
+- [ ] E2 Monty Mole 3035 [7], Magikoopa 3041 [7], Fish Bone 3034 [6], Rocky Wrench 3036 [6]
+- [ ] E3 Stretch 3044 [5], Aggressive Piranha 3051 [4], Rex 3083 [4], Goombud 3074 [3]
+- [ ] E4 Heavy Fire Bro 3078 [3], Chargin' Chuck 3031 [2], Custom Enemy 3068 [2], Dry Bowser 3082 [1]
+- [ ] E5 Boulder 3075 [1], Jumping Piranha 3084 [1], Eerie 3085 [0], Rugby Ball 3076 [0]
+- [ ] E6 Pokey 3080 [0], Heavy Boomerang Bro 3077 [0], Heavy Ice Bro 3079 [0]
