@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -25,6 +26,9 @@ struct ResolvedTheme {
     // Status: key confirmed in v7.8 ThemeSettings; "empty = theme name" inferred (most entries are "").
     std::string bgm;
     bool legacyBackground = false;  // style has no GameThemeDefinitions: one 2019 FarBackground<name> image
+    // The theme came from a copy of SMB's settings (v7.25 pack): its layers are SMB's, so they may come from SMB's
+    // pictures (the shared Resources/Sprite) after the style's own and BaseTheme's (ours).
+    bool smbLayers = false;
     // "Sprite Inheritance" lists per sheet prefix ("Enemy", "Item", "Effect", "Hud", "MapObject", "Helmet", "NPC",
     // "Vehicle", "Bullet", "Crate"): the theme name, then the ThemeDefinition <Prefix>Sprite entries (comma list,
     // e.g. EnemySprite "GhostHouse,Underground"). Demo FUN_00612280 / FUN_00612430 / FUN_006125e0 build exactly this
@@ -44,7 +48,20 @@ public:
     // GameThemeDefinitions (BgLayerDefinition, BgObjectDefinition, ...). Styles without their own (e.g. 2019 SMW)
     // use their BaseTheme's: set with inheritDefinitions(). Status: inferred.
     const nlohmann::json& definitions() const { return defs_; }
-    void inheritDefinitions(const ThemeSettings& base) { if (defs_.empty()) defs_ = base.defs_; }
+    // Copies the definition lists this one lacks (BgLayer / BgObject / BgObjectSet / BgColor); the base's
+    // ThemeDefinitions are kept aside for the legacy themes' ground decorations (same-name theme's Background).
+    void inheritDefinitions(const ThemeSettings& base);
+    bool needsBaseDefinitions() const { return !defs_.contains("BgObjectSetDefinition"); }
+    // Another version of the same style (ours, "keep every theme"): its themes that this list lacks are added after
+    // this list, with the definitions they use. A legacy list (this one or the other) is turned into definitions
+    // marked "MvrLegacy", which keep drawing the 2019 way (one FarBackground<Theme>). Dirs: each version's own
+    // Sprite folder(s), for the legacy Tile<Name> scan.
+    // keep (optional): which of the other version's themes to take.
+    void mergeThemes(const ThemeSettings& other, const std::vector<std::string>& otherDirs,
+                     const std::vector<std::string>& ownDirs,
+                     const std::function<bool(const std::string&)>& keep = {});
+    // The ThemeDefinition names, in list order (empty for a legacy list).
+    std::vector<std::string> definitionNames() const;
     // ThemeVersion < 2 (or none): no ThemeDefinition list of its own. The Demo then builds the themes itself
     // (FUN_005bd550): 8 built-ins + one per Tile<Name> image in the style's Sprite folder. Confirmed.
     bool legacy() const { return !hasOwnDefinitions_; }
@@ -57,6 +74,7 @@ private:
     nlohmann::json defs_ = nlohmann::json::object();
     std::string defaultTheme_ = "Overworld";
     bool hasOwnDefinitions_ = false;
+    nlohmann::json inheritedThemes_ = nlohmann::json::array();  // the base style's ThemeDefinitions (legacy decorations)
 };
 
 }  // namespace mvr

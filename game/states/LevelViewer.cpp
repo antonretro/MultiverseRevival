@@ -119,11 +119,11 @@ void LevelViewer::setupLevel() {
     ThemeSettings settings = catalog_.settings(style);
     const nlohmann::json& tj = settings.raw();
     const std::string base = tj.value("BaseTheme", std::string());
-    if (settings.definitions().empty())
+    if (settings.needsBaseDefinitions())  // no ground-decoration sets of its own: the BaseTheme's, else SMB's
         for (const std::string& b : {base, std::string("SMB")}) {
             if (b.empty() || b == style) continue;
             settings.inheritDefinitions(catalog_.settings(b));
-            if (!settings.definitions().empty()) break;
+            if (!settings.needsBaseDefinitions()) break;
         }
     themeDefs_ = settings.definitions();
     theme_ = settings.resolve(real.theme);
@@ -136,7 +136,7 @@ void LevelViewer::setupLevel() {
         if (auto c = tj.find(key); c != tj.end() && c->is_number()) theme_.bgColor = static_cast<int>(c->get<int64_t>() & 0xFFFFFF);
     }
     // Styles without their own GameThemeDefinitions (ThemeVersion 1 / none) draw the 2019 way: one FarBackground<Theme>.
-    theme_.legacyBackground = settings.legacy();
+    theme_.legacyBackground = theme_.legacyBackground || settings.legacy();  // merged legacy themes set it per theme
     themeSettings_ = settings;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
@@ -225,7 +225,7 @@ void LevelViewer::setupLevel() {
                    [this](const std::string& image) { return textures_->get(image) != nullptr; },
                    [&](const std::string& name, const SpriteSheet*& sheet, std::string& image) {
                        // Style folder, then BaseTheme folder; the SMB style's art is the shared Resources/Sprite.
-                       for (const std::string& st : {style, base}) {
+                       for (const std::string& st : {style, base, std::string(theme_.smbLayers ? "SMB" : "")}) {
                            if (st.empty()) continue;
                            std::vector<std::string> dirs;
                            for (const auto& root : roots) {
@@ -1873,7 +1873,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
 // The original's stage camera (game/states/StageCamera.h): dead zone, 1/8 easing, auto-scroll, CameraStop, clamps.
 // snap = start of a stage / respawn (no easing).
 bool LevelViewer::classicForwardStyle(const std::string& style) {
-    return style == "SMB" || style == "SMB1E" || style == "SMBLL";
+    return style == "SMB" || style == "SMB1E" || style == "SMBLL" || style == "ASMB";  // ASMB (v7.25, base SMB): inferred
 }
 
 void LevelViewer::followCamera(bool snap) {

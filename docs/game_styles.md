@@ -111,3 +111,17 @@ one sample stage per style x theme, PNGs + `themes.json` / `themes.js` in build/
   (each folder's int Theme 0-11 and ThemeSet 1-8) load. Contact sheets: `python recovery/tools/theme_sheets.py`
   -> `build/theme_sweep/sheets/<Style>.png`.
 - The 2019 JSON sprite variant with frames as strings ("x1 y1 x2 y2 ox oy", WL2 Effect.sprite) now loads.
+
+## v7.25 theme pack (2023) and theme lists across versions
+
+Data folder `v7.25` (not in git; built from Anthony's GameThemes.7z: `725<Style>` folders as `<Style>`, `25ASMB` as
+`ASMB`; see SOURCE.txt in that folder). Order: Demo 2.1, v7.25, v7.8, Classic 2019.
+- Every v7.25 ThemeSettings is Demo SMB's settings word for word ("FullName": "CLONE of SMB": the same 38
+  ThemeDefinitions, SMB physics, SMB power-up lists); only the pictures, sounds and BGM are the style's [C, data].
+  So (ours, StyleCatalog::settings): gameplay keys come from the newest version that is not such a copy; the theme list
+  is the merged list of every version: the newest real version's themes, then each other version's themes it lacks
+  (from a copy only the themes the pack has its own Tile picture for). Older legacy lists (2019 / ThemeVersion 1)
+  become ThemeDefinitions marked "MvrLegacy" that still draw the 2019 way. Pictures and sounds: newest folder first.
+- ASMB ("25th Anniversary Super Mario Bros.", BaseTheme SMB, EnemySpriteVersion 2, 38 themes, 46 files) is a new
+  style; it uses the SMB classic forward-only camera [I].
+- 5.22NSMBWii / 522NSMBU from the same archive add no pictures (only a copy of SMB's settings and a soundfont): left out.

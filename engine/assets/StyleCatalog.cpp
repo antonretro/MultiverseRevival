@@ -114,13 +114,71 @@ std::vector<std::string> StyleCatalog::styles() const {
     return names;
 }
 
+// Every version of a style's settings, newest first, with each version's own Sprite folder.
+std::vector<std::pair<ThemeSettings, std::vector<std::string>>> StyleCatalog::versions(const std::string& style) const {
+    std::vector<std::pair<ThemeSettings, std::vector<std::string>>> out;
+    for (const auto& root : dirs_) {
+        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
+        if (!vfs::exists(dir / "ThemeSettings.sfmb_theme") && !vfs::exists(dir / "ThemeSettings.json")) continue;
+        ThemeSettings s;
+        s.load(dir.string());
+        std::vector<std::string> sprites;
+        if (vfs::exists(dir / "Sprite")) sprites.push_back((dir / "Sprite").string());
+        out.emplace_back(std::move(s), std::move(sprites));
+    }
+    return out;
+}
+
+// A theme-pack copy of SMB's settings: the v7.25 pack (2023) ships every style with ThemeSettings that are Demo SMB's
+// word for word ("FullName": "CLONE of SMB": the same 38 themes, SMB physics, SMB power-up lists), only the pictures
+// and sounds are the style's own. Detected as: another version of the style exists and this one's theme list is SMB's
+// exactly. Its gameplay settings are then not used, its themes are (ours).
+bool StyleCatalog::smbClone(const ThemeSettings& s, const std::string& style) const {
+    if (lower(style) == "smb" || s.legacy()) return false;
+    const auto smb = versions("SMB");
+    if (smb.empty()) return false;
+    std::vector<std::string> a = s.definitionNames(), b = smb.front().first.definitionNames();
+    if (a.size() != b.size() || a.empty()) return false;
+    for (size_t i = 0; i < a.size(); ++i) if (lower(a[i]) != lower(b[i])) return false;
+    return true;
+}
+
+// The settings a style plays with: the newest version that is not a theme-pack copy of SMB supplies the gameplay
+// keys (physics, power-ups, sprite versions, colours); the theme list is every version's themes, newest real version
+// first, then the themes the other versions add (ThemeSettings::mergeThemes). Ours: "newest wins, keep every theme".
 const ThemeSettings& StyleCatalog::settings(const std::string& style) const {
     auto it = settings_.find(style);
     if (it != settings_.end()) return it->second;
+    auto all = versions(style);
     ThemeSettings s;
-    for (const auto& root : dirs_) {
-        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
-        if (vfs::exists(dir / "ThemeSettings.sfmb_theme") || vfs::exists(dir / "ThemeSettings.json")) { s.load(dir.string()); break; }
+    if (!all.empty()) {
+        size_t primary = 0;
+        if (all.size() > 1)
+            for (size_t i = 0; i < all.size(); ++i)
+                if (!smbClone(all[i].first, style)) { primary = i; break; }
+        s = all[primary].first;
+        std::vector<std::string> have = s.legacy() ? s.themeNames(all[primary].second) : s.definitionNames();
+        auto known = [&](const std::string& n) {
+            return std::any_of(have.begin(), have.end(), [&](const std::string& h) { return lower(h) == lower(n); });
+        };
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (i == primary) continue;
+            const auto& [other, otherDirs] = all[i];
+            const std::vector<std::string> names = other.legacy() ? other.themeNames(otherDirs) : other.definitionNames();
+            if (std::all_of(names.begin(), names.end(), known)) continue;  // nothing new
+            // From a copy of SMB's settings only the themes the pack has its own tile picture for (the rest would be
+            // the style's Overworld tiles under another name).
+            std::function<bool(const std::string&)> keep;
+            if (smbClone(other, style))
+                keep = [&other = other, &otherDirs = otherDirs](const std::string& theme) {
+                    const std::string tile = "Tile" + other.resolve(theme).tileSuffix + ".png";
+                    for (const auto& d : otherDirs)
+                        if (vfs::exists(fs::path(d) / tile)) return true;
+                    return false;
+                };
+            s.mergeThemes(other, otherDirs, all[primary].second, keep);
+            have = s.definitionNames();
+        }
     }
     return settings_.emplace(style, std::move(s)).first->second;
 }

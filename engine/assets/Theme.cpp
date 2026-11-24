@@ -116,6 +116,57 @@ static bool lookupBgColor(const json& defs, const std::string& name, int& out) {
 
 // ThemeSettings ColorSky / ColorWater / ColorUnderground (ARGB ints), with the ThemeSetting constructor's defaults
 // 0xFF708BFF / 0xFF4040FF / 0xFF000000 (Demo, confirmed).
+void ThemeSettings::inheritDefinitions(const ThemeSettings& base) {
+    if (!defs_.is_object()) defs_ = json::object();
+    for (auto it = base.defs_.begin(); it != base.defs_.end(); ++it) {
+        if (it.key() == "ThemeDefinition") continue;
+        if (!defs_.contains(it.key())) defs_[it.key()] = it.value();
+    }
+    if (auto td = base.defs_.find("ThemeDefinition"); td != base.defs_.end() && td->is_array()) inheritedThemes_ = *td;
+}
+
+std::vector<std::string> ThemeSettings::definitionNames() const {
+    std::vector<std::string> out;
+    if (auto td = defs_.find("ThemeDefinition"); td != defs_.end() && td->is_array())
+        for (const json& t : *td) if (t.is_object() && !str(t, "Name").empty()) out.push_back(str(t, "Name"));
+    return out;
+}
+
+void ThemeSettings::mergeThemes(const ThemeSettings& other, const std::vector<std::string>& otherDirs,
+                                const std::vector<std::string>& ownDirs,
+                                const std::function<bool(const std::string&)>& keep) {
+    if (!defs_.is_object()) defs_ = json::object();
+    if (legacy()) {  // this list becomes definitions, each marked to draw the legacy way
+        json td = json::array();
+        for (const std::string& n : themeNames(ownDirs)) td.push_back({{"Name", n}, {"MvrLegacy", true}});
+        defs_["ThemeDefinition"] = td;
+        hasOwnDefinitions_ = true;
+        if (json_.is_null()) json_ = json::object();
+    }
+    json& td = defs_["ThemeDefinition"];
+    auto has = [](const json& list, const std::string& name) {
+        if (!list.is_array()) return false;
+        for (const json& d : list) if (d.is_object() && lower(str(d, "Name")) == lower(name)) return true;
+        return false;
+    };
+    if (!other.legacy()) {
+        for (const json& t : other.defs_["ThemeDefinition"])
+            if (t.is_object() && !has(td, str(t, "Name")) && (!keep || keep(str(t, "Name")))) {
+                td.push_back(t);
+                if (keep) td.back()["MvrSmbLayers"] = true;  // taken from a copy of SMB's settings
+            }
+        for (auto it = other.defs_.begin(); it != other.defs_.end(); ++it) {
+            if (it.key() == "ThemeDefinition" || !it->is_array()) continue;
+            json& mine = defs_[it.key()];
+            if (!mine.is_array()) mine = json::array();
+            for (const json& d : *it) if (d.is_object() && !has(mine, str(d, "Name"))) mine.push_back(d);
+        }
+    } else {
+        for (const std::string& n : other.themeNames(otherDirs))
+            if (!has(td, n) && (!keep || keep(n))) td.push_back({{"Name", n}, {"MvrLegacy", true}});
+    }
+}
+
 int ThemeSettings::styleColor(const std::string& key) const {
     if (auto c = json_.find(key); c != json_.end() && c->is_number()) return static_cast<int>(c->get<int64_t>() & 0xFFFFFF);
     return key == "ColorWater" ? 0x4040FF : key == "ColorUnderground" ? 0x000000 : 0x708BFF;
@@ -129,7 +180,8 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
     for (const json& t : themes)
         if (t.is_object() && lower(str(t, "Name")) == lower(r.name)) { def = &t; break; }
 
-    if (!legacy()) {
+    const bool legacyTheme = legacy() || (def && def->value("MvrLegacy", false));
+    if (!legacyTheme) {
         if (def) {
             r.known = true;
             r.name = str(*def, "Name");
@@ -137,6 +189,7 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
             r.background = str(*def, "Background");
             r.layers = str(*def, "Layers");
             r.environment = def->value("Environment", 0);
+            r.smbLayers = def->value("MvrSmbLayers", false);
             if (std::string bgm = str(*def, "BGM"); !bgm.empty()) r.bgm = bgm;
         }
         if (!r.bgColorName.empty())
@@ -150,6 +203,15 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
         // style's own ColorSky / ColorUnderground / ColorWater (as the 2019 ThemeSet presets do, FUN_00537840).
         // Status of that mapping in the Demo: inferred. Ground decorations: the inherited definitions' theme of the same
         // name when it has one, else the built-in BgObjectSet name.
+        if (def) r.known = true;  // a merged legacy theme (mergeThemes)
+        r.legacyBackground = true;
+        // Decorations come from the base style's theme of the same name (inheritDefinitions).
+        def = nullptr;
+        for (const json& t : (legacy() ? themes : inheritedThemes_))
+            if (t.is_object() && lower(str(t, "Name")) == lower(r.name)) { def = &t; break; }
+        if (!def && legacy())
+            for (const json& t : inheritedThemes_)
+                if (t.is_object() && lower(str(t, "Name")) == lower(r.name)) { def = &t; break; }
         const BuiltIn* b = nullptr;
         for (const BuiltIn& x : kBuiltIns) if (lower(x.name) == lower(r.name)) { b = &x; break; }
         const bool water = r.name.find("CastleUnderWater") != std::string::npos;
