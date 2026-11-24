@@ -1,12 +1,14 @@
 #include "game/states/MenuScreens.h"
 #include "engine/platform/Vfs.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
 #include "game/player/Character.h"
+#include "game/levels/LevelLibrary.h"
 #include "game/profile/Profile.h"
 #include "game/ui/Hud.h"
 
@@ -591,6 +593,11 @@ void TitleScreen::drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) 
         SDL_RenderFillRect(r, &row);
     }
     if (!version_.empty()) skin.text(r, version_, 6, h - 12, kFooter, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+    if (!notice_.empty()) {  // "Update available: ..." (ours): yellow, one line above the version
+        const int tw = static_cast<int>(notice_.size()) * 8;
+        noticeRect_ = {0, h - 24, tw + 12, 12};
+        skin.text(r, notice_, 6, h - 22, UiColor::TextFocus, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+    }
     skin.text(r, "Original game by neoarc", w - 6, h - 23, kFooter, BitmapFont::Align::Right, BitmapFont::Style::Outline);
     fixed_.draw(r, skin.textures(), "Original Game by \x09" "1985 NINTENDO.", w - 6, h - 12, kFooter,
                 BitmapFont::Align::Right, BitmapFont::Style::Outline);
@@ -848,6 +855,7 @@ OptionsScreen::OptionsScreen() {
     menu_.add("Pixel-perfect");
     menu_.add("Camera");
     menu_.add("Character");
+    menu_.add("Update check");
     menu_.add("Profile");
     menu_.add("Server: tap to test");
     menu_.add("What's new");
@@ -906,6 +914,7 @@ std::string OptionsScreen::valueText(int item) const {
     case kPixelPerfect: return config.pixelPerfect ? "On" : "Off";
     case kCamera: return config.cameraMode == 0 ? "Original" : "Revival";
     case kCharacter: return config.character;
+    case kUpdates: return config.checkUpdates ? "On" : "Off";
     default: return {};
     }
 }
@@ -921,10 +930,10 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
     const int item = menu_.focus();
-    const bool valueRow = item <= kCharacter;
+    const bool valueRow = item <= kUpdates;
     if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures ||
                                                             item == kReduceMotion || item == kPixelPerfect || item == kCamera ||
-                                                            item == kCharacter)))) {
+                                                            item == kCharacter || item == kUpdates)))) {
         const int dir = in.left ? -1 : 1;
         GameConfig before = config;
         switch (item) {
@@ -944,6 +953,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kCamera: config.cameraMode = config.cameraMode == 0 ? 1 : 0; break;
+        case kUpdates: config.checkUpdates = !config.checkUpdates; break;
         case kCharacter: {  // Mario < Luigi < Toad < Peach (clamped, like the other rows)
             int at = 0;
             for (int i = 0; i < 4; ++i)
@@ -982,9 +992,9 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     drawWindow(r, skin, win, "OPTIONS");
     // Buttons first (boxes, plain labels for Controls / Back), then label + value on value rows.
     UiMenu shown = menu_;
-    for (int i = kBGM; i <= kCharacter; ++i) shown.items[i].label.clear();
+    for (int i = kBGM; i <= kUpdates; ++i) shown.items[i].label.clear();
     shown.draw(r, skin);
-    for (int i = kBGM; i <= kCharacter; ++i) {
+    for (int i = kBGM; i <= kUpdates; ++i) {
         const UiRect& rc = menu_.items[i].rect;
         const bool focused = menu_.focus() == i;
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
@@ -1007,6 +1017,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                        : menu_.focus() == kCamera ? (config.cameraMode == 0 ? "Demo 2.1's camera"
                                                                             : "Looks ahead, calm when jumping")
                        : menu_.focus() == kCharacter ? "Sprites and HUD head; a style can limit who plays"
+                       : menu_.focus() == kUpdates ? "Look for a new version at startup (needs the online server)"
                        : menu_.focus() == kProfile ? "Name, country flag and avatar, kept on this PC"
                        : menu_.focus() == kWhatsNew ? "Every version's changes"
                        : menu_.focus() == kTutorial ? "Play the tutorial level again"
@@ -1388,7 +1399,48 @@ void StageIntroCard::load(const std::string& spriteDir, const std::string& chara
     character_ = tryLoad(spriteDir, character);
 }
 
+std::vector<std::string> StageIntroCard::layoutName(const std::string& name) {
+    std::string t = cleanForFont(name);
+    if (t.empty()) t = "Untitled level";
+    // A generated label ("World 8-13", "Level 0534") is shown the way the original shows it: in capitals.
+    for (const char* prefix : {"World ", "Level "}) {
+        const size_t n = std::char_traits<char>::length(prefix);
+        if (t.compare(0, n, prefix) == 0 && t.size() > n && looksNumeric(t.substr(n))) {
+            for (char& c : t) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            break;
+        }
+    }
+    // Greedy word wrap; a word longer than a line is split.
+    std::vector<std::string> lines;
+    std::string cur;
+    size_t pos = 0;
+    while (pos < t.size()) {
+        size_t end = t.find(' ', pos);
+        if (end == std::string::npos) end = t.size();
+        std::string word = t.substr(pos, end - pos);
+        pos = end + 1;
+        while (word.size() > static_cast<size_t>(kMaxChars)) {  // split a very long word
+            if (!cur.empty()) { lines.push_back(cur); cur.clear(); }
+            lines.push_back(word.substr(0, kMaxChars));
+            word.erase(0, kMaxChars);
+        }
+        if (word.empty()) continue;
+        if (!cur.empty() && cur.size() + 1 + word.size() > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
+        cur += (cur.empty() ? "" : " ") + word;
+    }
+    if (!cur.empty()) lines.push_back(cur);
+    if (lines.size() > static_cast<size_t>(kMaxLines)) {  // too long even wrapped: end the last line with "..."
+        lines.resize(kMaxLines);
+        std::string& last = lines.back();
+        if (last.size() > static_cast<size_t>(kMaxChars - 3)) last.resize(kMaxChars - 3);
+        while (!last.empty() && last.back() == ' ') last.pop_back();
+        last += "...";
+    }
+    return lines;
+}
+
 void StageIntroCard::open(std::string worldName, int lives) {
+    lines_ = layoutName(worldName);
     world_ = std::move(worldName);
     lives_ = lives;
     frame_ = 0;
@@ -1403,7 +1455,15 @@ StageIntroCard::Action StageIntroCard::update(const UiInput&) {
 void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     fillBlack(r);
     TextureCache& tex = skin.textures();
-    fixed_.draw(r, tex, "WORLD " + world_, kW / 2, kWorldY, 0xFFFFFFFF, BitmapFont::Align::Center);
+    // The name block is centred on the original's WORLD line (y = 80) and each line by its own measured width, so a short name, a
+    // wrapped long one and a label all sit in the middle; it never reaches the lives row (y = 111).
+    const int n = static_cast<int>(lines_.size());
+    const int lineStep = BitmapFont::kCell + 3;
+    const int top = std::min(kWorldY + BitmapFont::kCell / 2 - (n * lineStep - 3) / 2, kLivesY - 6 - (n * lineStep - 3));
+    for (int i = 0; i < n; ++i) {
+        const int w = fixed_.textWidth(lines_[static_cast<size_t>(i)]);
+        fixed_.draw(r, tex, lines_[static_cast<size_t>(i)], kW / 2 - w / 2, top + i * lineStep, 0xFFFFFFFF, BitmapFont::Align::Left);
+    }
     drawSprite(r, tex, character_, 0, kW / 2 - 28, kLivesY + 8);  // feet on the text baseline
     fixed_.draw(r, tex, "*", kW / 2 - 8, kLivesY);
     fixed_.draw(r, tex, std::to_string(lives_), kW / 2 + 15, kLivesY);

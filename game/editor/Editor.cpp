@@ -191,7 +191,7 @@ void Editor::open() {
     drag_ = Drag::None;
     scrollX_ = scrollY_ = 0;
     viewer_.setHidden(hideTiles_, hideObjects_);
-    toast("Editing: " + viewer_.worldName());
+    toast("Editing: " + viewer_.worldTitle());
 }
 
 void Editor::toast(std::string text) {

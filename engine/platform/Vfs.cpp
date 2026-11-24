@@ -200,7 +200,13 @@ bool mountSelf() {
     return true;
 #else
     const fs::path exe = exePath();
-    return !exe.empty() && mount(exe, exe.parent_path());
+    if (exe.empty()) return false;
+    if (mount(exe, exe.parent_path())) return true;  // the one-file build: the pack is appended to this exe
+    // The split build (docs/updates.md): a small exe plus its data in MultiverseRevival.pak next to it, so an update that only
+    // changes the exe is a ~10 MB download. The pak is a pack file like the appended one (tools/make_pack.py with an empty exe).
+    const fs::path pak = exe.parent_path() / "MultiverseRevival.pak";
+    std::error_code ec;
+    return fs::exists(pak, ec) && mount(pak, exe.parent_path());
 #endif
 }
 

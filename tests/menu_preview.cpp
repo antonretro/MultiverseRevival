@@ -127,6 +127,16 @@ int main(int argc, char** argv) {
         intro.load(spriteDir);
         intro.open("1-1", 5);
         shot("intro", [&] { intro.draw(r, skin); hud.draw(r, tex, hv, 0); });
+        // Names the card has to cope with (ours): short, long, a number, non-ASCII, escape codes.
+        const char* names[][2] = {{"intro_short", "Mushroom Forest"},
+                                  {"intro_long", "The Incredibly Long Level Name That Goes On And On, Part 2: Return of the Extremely Long Subtitle"},
+                                  {"intro_number", "World 8-13"},
+                                  {"intro_korean", "\xEB\xA7\x88\xEB\xA6\xAC\xEC\x98\xA4 Caf\xC3\xA9 \xEC\x9B\x94\xEB\x93\x9C"},
+                                  {"intro_codes", "Bad\x1B[31m\x07Name\x01\x02 with\ttabs"}};
+        for (auto& n : names) {
+            intro.open(n[1], 3);
+            shot(n[0], [&] { intro.draw(r, skin); hud.draw(r, tex, hv, 0); });
+        }
 
         ResultBanner banner;
         banner.open(ResultBanner::Kind::TimeUp);

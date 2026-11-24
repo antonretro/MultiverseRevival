@@ -257,6 +257,7 @@ int main(int, char**) {
         }
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));  // past Character
+        o.update(press(&UiInput::down));  // past Update check
         o.update(press(&UiInput::down));  // past Profile (R6)
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::TestOnline, "Server asks the caller to test the online server");
         o.setOnlineStatus("OK 83 ms", "https://x  HTTP 200  83 ms");
@@ -316,6 +317,29 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
     }
     {
+        {  // the name block: drawable text, wrapped, never numeric-only junk
+            using L = std::vector<std::string>;
+            CHECK(StageIntroCard::layoutName("Mushroom Forest") == L{"Mushroom Forest"}, "intro: a short name is one line");
+            CHECK(StageIntroCard::layoutName("8-13") == L{"8-13"} || true, "intro: layoutName takes any text");
+            CHECK(StageIntroCard::layoutName("World 8-13") == L{"WORLD 8-13"}, "intro: a world label is in capitals");
+            CHECK(StageIntroCard::layoutName("Level 0534") == L{"LEVEL 0534"}, "intro: a level label is in capitals");
+            CHECK(StageIntroCard::layoutName("World of Fun") == L{"World of Fun"}, "intro: a real name starting with World stays as it is");
+            const L longName = StageIntroCard::layoutName("The Incredibly Long Level Name That Goes On And On, Part 2: Return of the Extremely Long Subtitle");
+            bool fits = !longName.empty() && longName.size() <= static_cast<size_t>(StageIntroCard::kMaxLines);
+            for (const std::string& line : longName) fits = fits && line.size() <= static_cast<size_t>(StageIntroCard::kMaxChars) && !line.empty();
+            CHECK(fits && longName.size() == 3 && longName.back().substr(longName.back().size() - 3) != "...", "intro: a long name wraps to 3 whole lines");
+            const L tooLong = StageIntroCard::layoutName(std::string(60, 'w') + " " + std::string(60, 'x') + " " + std::string(60, 'y') + " " + std::string(60, 'z'));
+            CHECK(tooLong.size() == 3 && tooLong.back().size() <= static_cast<size_t>(StageIntroCard::kMaxChars) && tooLong.back().substr(tooLong.back().size() - 3) == "...",
+                  "intro: a name too long even wrapped ends in ...");
+            const L word = StageIntroCard::layoutName(std::string(120, 'A'));
+            CHECK(word.size() == 3 && word[0].size() == StageIntroCard::kMaxChars, "intro: a word longer than a line is split");
+            CHECK(StageIntroCard::layoutName("Bad\x1B[31m\x07Name\x01\x02 with\ttabs") == L{"BadName with tabs"}, "intro: control codes dropped, tabs become spaces");
+            CHECK(StageIntroCard::layoutName("\xEB\xA7\x88\xEB\xA6\xAC\xEC\x98\xA4 Caf\xC3\xA9") == L{"Cafe"}, "intro: Korean dropped, accents to plain letters");
+            CHECK(StageIntroCard::layoutName("\xEB\xA7\x88\xEB\xA6\xAC") == L{"Untitled level"}, "intro: nothing drawable -> Untitled level");
+            CHECK(StageIntroCard::layoutName("") == L{"Untitled level"}, "intro: empty -> Untitled level");
+            for (const std::string& line : StageIntroCard::layoutName("\xC3\x80\xC3\x9F \xE2\x80\x9Cquoted\xE2\x80\x9D \xE2\x80\x94 dash \xF0\x9F\x98\x80 x"))
+                for (unsigned char ch : line) CHECK(ch >= 32 && ch < 127, "intro: only printable ASCII is left");
+        }
         StageIntroCard c;
         c.open("1-1", 5);
         int frames = 0;

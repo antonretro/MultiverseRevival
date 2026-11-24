@@ -816,7 +816,7 @@ void Editor::drawModern() {
         uiText(kMenus[m], t.x + 5, 2, m == menuOpen_ ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
     }
     {
-        std::string info = viewer_.worldName() + "  " + LevelViewer::stageName(viewer_.stage()) + "  " +
+        std::string info = viewer_.worldTitle() + "  " + LevelViewer::stageName(viewer_.stage()) + "  " +
                            (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName());
         if (!viewer_.themeName().empty()) info += " " + viewer_.themeName();
         if (dirty_) info += " *";

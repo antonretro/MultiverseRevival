@@ -51,6 +51,8 @@ struct GameConfig {
     // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
     std::string onlineServer = "https://levels.antonretro.com";
     std::string deviceKey;
+    // "CheckForUpdates" (ours): ask <OnlineServer>/version.json once at startup (game/update/UpdateCheck.h). Options > Update check.
+    bool checkUpdates = true;
     // Beta 4 player-experience flags (ours). "LastVersionSeen": the MVR_VERSION whose What's new / welcome screen was shown
     // ("" = never: first launch, or a Beta 1-3 config). "TutorialOffered": the tutorial was offered once (Play / Adventure).
     // "EditorTipsShown": the first-time editor tips were shown.

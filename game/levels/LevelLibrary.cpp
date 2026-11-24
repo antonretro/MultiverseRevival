@@ -1,6 +1,7 @@
 #include "game/levels/LevelLibrary.h"
 #include "engine/platform/Vfs.h"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -101,11 +102,100 @@ bool containsNoCase(const std::string& haystack, const std::string& needle) {
                        [](char a, char b) { return lower(a) == lower(b); }) != haystack.end();
 }
 
+namespace {
+// Base letters for U+00C0..U+00FF (Latin-1): "" = none (multiplication / division signs), "ss" for the sharp s, ae / AE for the ligatures.
+const char* const kLatin1[64] = {"A", "A", "A", "A", "A", "A", "AE", "C", "E", "E", "E", "E", "I", "I", "I", "I",
+                                 "D", "N", "O", "O", "O", "O", "O", "x", "O", "U", "U", "U", "U", "Y", "Th", "ss",
+                                 "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",
+                                 "d", "n", "o", "o", "o", "o", "o", "", "o", "u", "u", "u", "u", "y", "th", "y"};
+}  // namespace
+
+std::string cleanForFont(std::string_view text) {
+    std::string out;
+    bool space = true;  // swallow leading and repeated spaces
+    auto put = [&](const char* s) {
+        for (const char* p = s; *p; ++p) {
+            if (*p == ' ') {
+                if (!space) out += ' ';
+                space = true;
+            } else {
+                out += *p;
+                space = false;
+            }
+        }
+    };
+    for (size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        unsigned cp = c;
+        size_t len = 1;
+        if (c >= 0xF0 && i + 3 < text.size() + 0 && (c & 0xF8) == 0xF0) { len = 4; cp = c & 0x07; }
+        else if (c >= 0xE0 && (c & 0xF0) == 0xE0) { len = 3; cp = c & 0x0F; }
+        else if (c >= 0xC0 && (c & 0xE0) == 0xC0) { len = 2; cp = c & 0x1F; }
+        else if (c >= 0x80) { ++i; continue; }  // a stray continuation byte: drop
+        if (i + len > text.size()) break;
+        bool bad = false;
+        for (size_t k = 1; k < len; ++k) {
+            const unsigned char cc = static_cast<unsigned char>(text[i + k]);
+            if ((cc & 0xC0) != 0x80) { bad = true; break; }
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        i += bad ? 1 : len;
+        if (bad) continue;
+        if (cp == 0x1B && i < text.size() && text[i] == '[') {  // an ANSI colour / cursor sequence: ESC [ ... final byte, all dropped
+            ++i;
+            while (i < text.size() && !(static_cast<unsigned char>(text[i]) >= 0x40 && static_cast<unsigned char>(text[i]) <= 0x7E)) ++i;
+            if (i < text.size()) ++i;
+            continue;
+        }
+        if (cp == '\t' || cp == '\n' || cp == '\r') put(" ");
+        else if (cp >= 0x20 && cp < 0x7F) { const char one[2] = {static_cast<char>(cp), 0}; put(one); }
+        else if (cp >= 0xC0 && cp <= 0xFF) put(kLatin1[cp - 0xC0]);
+        else if (cp == 0xA0) put(" ");
+        else if (cp == 0x2018 || cp == 0x2019 || cp == 0x2032) put("'");
+        else if (cp == 0x201C || cp == 0x201D) put("\"");
+        else if (cp >= 0x2010 && cp <= 0x2015) put("-");
+        else if (cp == 0x2026) put("...");
+        // everything else (control codes, escape bytes, CJK, emoji, private use) is dropped
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+bool looksNumeric(const std::string& s) {
+    bool digit = false;
+    for (unsigned char c : s) {
+        if (std::isdigit(c)) digit = true;
+        else if (c != '-' && c != '.' && c != '_' && c != ' ') return false;
+    }
+    return digit;
+}
+
+std::string displayNameFor(const std::string& fileStem, const std::string& title) {
+    auto trim = [](std::string t) {
+        const size_t a = t.find_first_not_of(" \t\r\n");
+        if (a == std::string::npos) return std::string();
+        return t.substr(a, t.find_last_not_of(" \t\r\n") - a + 1);
+    };
+    const std::string t = cleanForFont(title), stem = cleanForFont(fileStem);
+    if (!t.empty() && !looksNumeric(t)) return t;
+    if (!stem.empty() && !looksNumeric(stem)) return stem;
+    const std::string num = !stem.empty() ? stem : t;
+    if (num.empty()) return "Untitled level";
+    // "8-13": a world-stage number, the way the Classic packs name their stages.
+    const size_t dash = num.find('-');
+    if (dash != std::string::npos && dash > 0 && dash + 1 < num.size() && num.find_first_not_of("0123456789") == dash &&
+        num.find_first_not_of("0123456789", dash + 1) == std::string::npos)
+        return "World " + num;
+    std::string digits = num;
+    if (digits.find_first_not_of("0123456789") == std::string::npos && digits.size() < 4) digits.insert(0, 4 - digits.size(), '0');
+    return "Level " + digits;
+}
+
 bool matches(const LevelInfo& lv, const LevelFilter& f) {
     if (!f.group.empty() && lv.group != f.group) return false;
     if (!f.style.empty() && lv.style != f.style) return false;
     if (!containsNoCase(lv.creator, f.creator)) return false;
-    return containsNoCase(lv.name, f.title) || containsNoCase(lv.title, f.title);
+    return containsNoCase(lv.name, f.title) || containsNoCase(lv.title, f.title) || containsNoCase(displayName(lv), f.title);
 }
 
 std::string levelSortLabel(LevelSort s) {

@@ -50,6 +50,8 @@
 #include "game/levels/ClearReplay.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
+#include "game/states/UpdateScreen.h"
+#include "game/update/UpdateCheck.h"
 #include "game/levels/OnlineUploader.h"
 #include <random>
 #include "game/states/MenuScreens.h"
@@ -331,6 +333,12 @@ int main(int argc, char** argv) {
     profileScreen.load(spriteDir);
     mvr::StageSelectScreen stageSelect;
     mvr::CreditsScreen credits;
+    // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
+    mvr::UpdateScreen updateScreen;
+    mvr::update::Checker updateChecker;
+    mvr::update::Info updateInfo;
+    bool updateAvailable = false;
+    if (onlineCfg.checkUpdates) updateChecker.start(onlineCfg.onlineServer, MVR_VERSION);
     mvr::StageIntroCard intro;
     mvr::ResultBanner result;
     intro.load(spriteDir);
@@ -419,9 +427,18 @@ int main(int argc, char** argv) {
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
     enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,
-                        StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Map };
+                        StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Map, Update };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
+    auto openUpdate = [&] {  // the "Update available" screen (title notice: U key or a click / tap on it)
+#ifdef __WIIU__
+        constexpr bool canOpenLink = false;  // no browser on the Wii U: the link is shown as text
+#else
+        constexpr bool canOpenLink = true;
+#endif
+        updateScreen.open(updateInfo, mvr::update::linkFor(updateInfo, mvr::update::platformName()), canOpenLink);
+        screen = Screen::Update;
+    };
     Screen changelogReturn = Screen::Title;  // What's new opens at start (title) or from Options
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
     bool quit = false;
@@ -486,7 +503,7 @@ int main(int argc, char** argv) {
     else transition(Fx::FadeIn, 40, nullptr);  // ours: the title fades in from black
 
     auto showIntro = [&] {
-        intro.open(viewer.worldName(), viewer.lives());
+        intro.open(viewer.worldTitle(), viewer.lives());
         screen = config.skipStageIntro ? Screen::Play : Screen::Intro;
         // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
         if (screen == Screen::Intro) fx.start(Fx::FadeIn, 40);
@@ -1116,7 +1133,7 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if ((screen == Screen::Pause || screen == Screen::Confirm || screen == Screen::Options ||
-                     screen == Screen::Controls || screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Profile) &&
+                     screen == Screen::Controls || screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Profile || screen == Screen::Update) &&
                     (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
                     if (e.type == SDL_MOUSEWHEEL) {
                         if (screen == Screen::Options) options.wheel(e.wheel.y); else if (screen == Screen::Profile) profileScreen.wheel(e.wheel.y);
@@ -1137,17 +1154,20 @@ int main(int argc, char** argv) {
                     else if (screen == Screen::Profile) profileScreen.pointer(mx, my, click);
                     else if (screen == Screen::StageSelect) stageSelect.pointer(mx, my, click);
                     else if (screen == Screen::Credits) credits.pointer(mx, my, click);
+                    else if (screen == Screen::Update) updateScreen.pointer(mx, my, click);
                     continue;
                 }
                 if (screen == Screen::Title && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
                     SDL_Event h = e;  // title picture menu: hover focuses, left click activates
                     window.toUi(h);
                     const bool motion = e.type == SDL_MOUSEMOTION;
+                    if (!motion && updateAvailable && h.button.button == SDL_BUTTON_LEFT && title->hitNotice(h.button.x, h.button.y)) { openUpdate(); continue; }
                     title->pointer((motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX,
                                    (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY,
                                    !motion && h.button.button == SDL_BUTTON_LEFT);
                     continue;
                 }
+                if (screen == Screen::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
                 if (screen == Screen::Avatar && e.type == SDL_KEYDOWN) { handleAvatar(e); continue; }
                 if (screen == Screen::Profile && profileScreen.editingName() && e.type == SDL_KEYDOWN) {
                     if (profileScreen.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_SHIFT) != 0) ==
@@ -1209,12 +1229,17 @@ int main(int argc, char** argv) {
             fx.tick();
             if (fx.blocksInput()) return;
             const bool overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
-                                   screen == Screen::Credits || screen == Screen::StagePack || screen == Screen::Challenge ||
+                                   screen == Screen::Credits || screen == Screen::Update || screen == Screen::StagePack || screen == Screen::Challenge ||
                                    screen == Screen::Planet || (screen == Screen::Summary && !viewer.playing()) ||
                                    ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title) ||
                                    screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Ask ||
                                    (screen == Screen::Changelog && (changelogReturn == Screen::Title || optionsReturn == Screen::Title));
             if (overTitle) tickAttract();
+            if (mvr::update::Info found; updateChecker.poll(found)) {  // a newer version exists: say so on the title
+                updateInfo = found;
+                updateAvailable = true;
+                title->setUpdateNotice("Update available: " + found.version + "  (U / tap)");
+            }
             switch (screen) {
                 case Screen::Title:
                     switch (title->update(in)) {
@@ -1396,6 +1421,24 @@ int main(int argc, char** argv) {
                             options.resume();
                             screen = Screen::Options;
                             break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Update:
+                    switch (updateScreen.update(in)) {
+                        case mvr::UpdateScreen::Action::OpenLink:
+                            if (mvr::update::allowedUrl(updateScreen.link())) SDL_OpenURL(updateScreen.link().c_str());  // https, allow-listed hosts only
+                            break;
+                        case mvr::UpdateScreen::Action::TurnOff:
+                            config.checkUpdates = false;
+                            options.config.checkUpdates = false;
+                            saveConfig();
+                            updateAvailable = false;
+                            title->setUpdateNotice("");
+                            title->showMenu();
+                            screen = Screen::Title;
+                            break;
+                        case mvr::UpdateScreen::Action::Back: title->showMenu(); screen = Screen::Title; break;
                         default: break;
                     }
                     break;
@@ -1715,6 +1758,7 @@ int main(int argc, char** argv) {
                 case Screen::Controls: menu = &controls; break;
                 case Screen::Profile: menu = &profileScreen; break;
                 case Screen::Credits: menu = &credits; break;
+                case Screen::Update: menu = &updateScreen; break;
                 case Screen::Intro: menu = &intro; break;
                 case Screen::Pause: menu = &pause; break;
                 case Screen::Confirm: menu = &confirm; break;
@@ -1736,7 +1780,7 @@ int main(int argc, char** argv) {
             // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
             const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
                                    (screen == Screen::Changelog && changelogReturn == Screen::Options);
-            if (screen == Screen::Title || (screen == Screen::Ask && !askOverMap) || (screen == Screen::Changelog && changelogReturn == Screen::Title) ||
+            if (screen == Screen::Title || screen == Screen::Update || (screen == Screen::Ask && !askOverMap) || (screen == Screen::Changelog && changelogReturn == Screen::Title) ||
                 (inOptions && optionsReturn == Screen::Title))
                 audio.playBGM(mvr::TitleScreen::kBgm);
             else if (screen == Screen::StageSelect || screen == Screen::Levels || screen == Screen::StagePack || screen == Screen::Adventure ||
@@ -1794,6 +1838,7 @@ int main(int argc, char** argv) {
                     menuArea([&] { levelsHub->draw(r, skin); });
                     break;
                 case Screen::Credits: skin.dim(r, uw, uh); menuArea([&] { credits.draw(r, skin); }); break;
+                case Screen::Update: skin.dim(r, uw, uh); menuArea([&] { updateScreen.draw(r, skin); }); break;
                 case Screen::Options:
                 case Screen::Controls:
                     skin.dim(r, uw, uh);

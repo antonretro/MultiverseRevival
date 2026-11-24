@@ -100,6 +100,11 @@ public:
     void pointer(int x, int y, bool click);
     // Footer text, e.g. "Revival build 214 (1212af9)".
     void setVersion(std::string v) { version_ = std::move(v); }
+    // "Update available: <version>" bottom-left above the version line, in yellow ("" = none). hitNotice: a click at this point
+    // (UI pixels of the whole screen) is on it. Set by the update check (game/update/UpdateCheck.h).
+    void setUpdateNotice(std::string text) { notice_ = std::move(text); }
+    bool hasUpdateNotice() const { return !notice_.empty(); }
+    bool hitNotice(int x, int y) const { return !notice_.empty() && x >= noticeRect_.x && x < noticeRect_.x + noticeRect_.w && y >= noticeRect_.y && y < noticeRect_.y + noticeRect_.h; }
     // The local profile's name and avatar, shown top-left (R6, ours). Called by the caller when it changes.
     void setProfile(std::string name, pixelart::Bitmap avatar) {
         profileName_ = std::move(name);
@@ -151,6 +156,8 @@ private:
     int slide_ = kMenuSlideFrames + 8;   // frames since the menu started sliding in
     SpriteSheet etc_, hud_;
     std::string logoPng_, version_;
+    std::string notice_;  // the update notice (setUpdateNotice)
+    mutable UiRect noticeRect_{0, 0, 0, 0};
     std::string profileName_;
     pixelart::Bitmap profileAvatar_;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
@@ -267,7 +274,7 @@ public:
     // kProfile: the local profile screen (R6, ours). kWhatsNew / kTutorial (ours, 1.0 Beta 4): the changelog and the tutorial
     // level. The button rows from kProfile on sit in two columns (left / right swaps).
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kCamera, kCharacter, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack, kItemCount };
+                kCamera, kCharacter, kUpdates, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 
@@ -406,8 +413,15 @@ public:
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     int frame() const { return frame_; }
+    // The name as drawn: cleaned for the font (printable ASCII), "WORLD 8-13" style labels in capitals, wrapped to at most kMaxLines
+    // lines of kMaxChars characters (an over-long name ends in "..."), each line centred by its own measured width.
+    const std::vector<std::string>& lines() const { return lines_; }
+    static constexpr int kMaxChars = 46;  // (416 - 2 * 24) / 8
+    static constexpr int kMaxLines = 3;
+    static std::vector<std::string> layoutName(const std::string& name);
 
 private:
+    std::vector<std::string> lines_;
     SpriteSheet character_;
     BitmapFont fixed_ = BitmapFont::fixedGrid();
     std::string world_;

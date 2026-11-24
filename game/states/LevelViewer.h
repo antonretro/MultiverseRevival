@@ -75,6 +75,8 @@ public:
     size_t levelCount() const { return levelFiles_.size(); }
     size_t currentLevel() const { return current_; }
     int lives() const { return lives_; }
+    // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
+    std::string worldTitle() const;
     std::string worldName() const;  // shown on the stage intro card and in the HUD
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
     const std::string& levelPath(size_t index) const { return levelFiles_[index]; }  // full file path

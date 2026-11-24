@@ -1,4 +1,5 @@
 #include "game/levels/ClearReplay.h"
+#include "game/levels/LevelLibrary.h"
 #include "game/states/LevelViewer.h"
 #include "engine/platform/Vfs.h"
 #include "engine/assets/LevelWriter.h"
@@ -1846,6 +1847,10 @@ void LevelViewer::setCurrentFile(size_t index) {
     if (index >= levelFiles_.size()) return;
     current_ = index;
     newName_.clear();
+}
+
+std::string LevelViewer::worldTitle() const {
+    return displayNameFor(worldName(), level_.title);
 }
 
 std::string LevelViewer::worldName() const {

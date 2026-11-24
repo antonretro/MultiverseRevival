@@ -102,6 +102,8 @@ add_library(mvr_game STATIC
     game/levels/OnlineStageService.cpp
     game/levels/OnlineLevelStore.cpp
     game/levels/ClearReplay.cpp
+    game/update/UpdateCheck.cpp
+    game/states/UpdateScreen.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
@@ -303,6 +305,20 @@ add_executable(mvr_http_tests tests/http_backend_test.cpp)
 target_link_libraries(mvr_http_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_http_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Update check: version order, link rules, parsing, and a real local /version.json: build/mvr_update_tests
+add_executable(mvr_update_tests tests/update_check_test.cpp)
+target_link_libraries(mvr_update_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_update_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Level display names: build/mvr_level_names_tests <game data folder> [more]
+add_executable(mvr_level_names_tests tests/level_names_test.cpp)
+target_link_libraries(mvr_level_names_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_level_names_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Slope test level generator + round-trip check: build/mvr_slope_level [out]

@@ -66,6 +66,19 @@ std::vector<LevelInfo> scanMyLevels(const std::string& myDir);
 // Every level under <dataDir>/Resources/Map of each folder, grouped "<data folder name> / <pack>" (files straight in
 // Map/ go to "<data folder name> / Single stages"), sorted by group then name.
 std::vector<LevelInfo> scanGameLevels(const std::vector<std::string>& dataDirs);
+// What a level is CALLED on screen (hub cards and search, the editor): never a bare number.
+//   1. the level's own title (Level "Title"), when it is not just digits;
+//   2. the file name without extension, when it is not just digits ("Mushroom Forest", "BulletWalkway");
+//   3. a label made from the number: "1-1" / "8-13" -> "World 1-1" / "World 8-13", "534515" -> "Level 534515" (short numbers padded
+//      to four digits: "Level 0534").
+// `looksNumeric`: only digits and - . _ space. `lv.name` stays the file name (rename, upload keys and saves use it).
+bool looksNumeric(const std::string& s);
+// UTF-8 text the pixel font can draw: printable ASCII only. Accented letters become their plain letter (e -> e), curly quotes and
+// dashes their ASCII form, tabs / line breaks a space; control codes, escape sequences and characters the font has no glyph for
+// (Korean, emoji, ...) are dropped, spaces collapse. Empty when nothing drawable is left. displayNameFor applies it.
+std::string cleanForFont(std::string_view text);
+std::string displayNameFor(const std::string& fileStem, const std::string& title);
+inline std::string displayName(const LevelInfo& lv) { return displayNameFor(lv.name, lv.title); }
 // A LevelInfo for one file (name, size, time; no metadata yet).
 LevelInfo levelInfoFor(const std::string& path, LevelSource source, const std::string& group);
 // Fills the file-based fields (title, creator, style, theme, size) by loading the level. False (and broken = true)

@@ -1293,13 +1293,13 @@ void LevelsHub::drawRow(SDL_Renderer* r, const UiSkin& skin, int row, UiRect rc,
     else if (tab_ == Tab::Game) tag = lv.group;
     tag = fit(font, tag, 120);
     skin.text(r, tag, right, rc.y + 4, tagColour, BitmapFont::Align::Right);
-    skin.text(r, fit(font, lv.name, right - tx - font.textWidth(tag) - 8), tx, rc.y + 4);
+    skin.text(r, fit(font, displayName(lv), right - tx - font.textWidth(tag) - 8), tx, rc.y + 4);
     if (lv.broken) {
         skin.text(r, "Can't read this file", tx, rc.y + 13, kRed);
         return;
     }
     if (!lv.creator.empty()) skin.text(r, fit(font, "by " + lv.creator, right - tx), tx, rc.y + 13, kGrey);
-    else if (!lv.title.empty() && lv.title != lv.name) skin.text(r, fit(font, lv.title, right - tx), tx, rc.y + 13, kGrey);
+    else if (displayName(lv) != lv.name) skin.text(r, fit(font, lv.name, right - tx), tx, rc.y + 13, kGrey);  // the file name, when the card shows the title
     skin.text(r, fit(font, metaLine(lv), right - tx), tx, rc.y + 22, kGrey);
 }
 
