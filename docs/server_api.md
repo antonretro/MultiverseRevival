@@ -13,17 +13,20 @@ to the account; no level needs migrating.
 
 | Method and path | Body / query | Success | Errors |
 |---|---|---|---|
-| `POST /api/levels` | `{code, proof, description?}` | `201 {id, code, edit_key, title, version:1, status}` | 400 invalid (message says why), 403 banned, 409 duplicate, 413, 429 |
-| `POST /api/levels/<id>/update` | `{code, proof, edit_key, description?}` | `200 {id, code, title, version, status}` | 400, 403 wrong key / under review / gone, 409 nothing changed or duplicate of another level, 429 |
-| `GET /api/levels` | `q`, `sort` = `new`\|`updated`\|`likes`\|`downloads`, `limit` 1-100 (50), `offset`, `list` = `browse` (default) \| `new` | `{levels:[meta]}` | 400 |
+| `POST /api/levels` | `{code, proof, description?, thumbnail?}` | `201 {id, code, edit_key, title, version:1, status}` | 400 invalid (message says why), 403 banned, 409 duplicate, 413, 429 |
+| `POST /api/levels/<id>/update` | `{code, proof, edit_key, description?, thumbnail?}` | `200 {id, code, title, version, status}` | 400, 403 wrong key / under review / gone, 409 nothing changed or duplicate of another level, 429 |
+| `GET /api/levels` | `q`, `style` (exact game style), `sort` = `new`\|`updated`\|`likes`\|`popular` (likes, then plays)\|`downloads`, `limit` 1-100 (50), `offset`, `list` = `browse` (default) \| `new` | `{levels:[meta]}` | 400 |
 | `GET /api/levels/by-code/<code>` | code in any case, with or without dashes or spaces | meta | 404 `Level not available.`, 429 |
 | `GET /api/levels/<id>` | | meta | 404 `Level not available.` |
 | `GET /api/levels/<id>/code` | | the MVR level code, `text/plain`; counts a download | 404 |
 | `POST /api/levels/<id>/like` | | `{likes}`; one per IP per level | 404, 429 |
 | `POST /api/levels/<id>/report` | `{kind: impossible\|inappropriate\|other, reason?}` | `{reported:true}` (always, whether or not it tipped the level) | 400, 404, 429 |
+| `GET /api/levels/<id>/thumb.png` | | the level's preview picture, `image/png` | 404 `Level not available.` (also when it has none) |
+| `GET /api/styles` | | `{styles:[{style, count}]}` of the public levels | |
+| `GET /` , `/static/{app.js,style.css,placeholder.svg}` | | the level browser web page (below) | 404 for anything else |
 | `GET /api/health` | | `{ok:true}` | |
 
-**meta** = `{id, code, title, creator, description, game_theme, theme, version, likes, downloads, created, updated, code_chars, clear_ms}`
+**meta** = `{id, code, title, creator, description, game_theme, theme, version, likes, downloads, created, updated, code_chars, clear_ms, has_thumb}`
 (`code` is the share code, `created`/`updated` unix seconds). The edit key, proof and replay are never returned.
 
 ## Share codes
@@ -76,6 +79,22 @@ The game's clear check (LEVELS > My levels > the level > "Clear check") records 
 the very start (dying restarts it), then re-plays the recording itself (`verifyReplay`: it must reach the goal on exactly the last tick)
 before it keeps the proof. `mvr_clear_tests` shows the sim replays deterministically. A headless `verify` for the server is possible
 (the viewer needs only a software renderer) but is not built.
+
+## Preview pictures
+`thumbnail` is an optional base64 PNG sent with an upload or update (the game sends its 104x60 level card). Accepted: 8..416 x 8..240
+pixels, at most 60 KB, a plain PNG only. The server checks the signature, header, every chunk CRC, a whitelist of chunks (`IHDR PLTE IDAT IEND
+tRNS gAMA sRGB pHYs cHRM sBIT bKGD`; text, EXIF and profile chunks are refused), that the pixels inflate to exactly the size the header
+promises (no decompression bombs) and that nothing follows `IEND`. It never decodes or resizes it. A bad picture rejects the whole upload
+(400, "The preview picture ..."). It is served with `nosniff` and follows the level's visibility. An update replaces it, or removes it when
+none is sent (the old one would show a stale level). Same rate limits as any upload.
+
+## The web page
+`https://<server>/` is a small level browser: Newest and Popular tabs, search by name or author, a style filter, a card per level with
+preview (or our own placeholder art), author, style / theme, likes, plays, date, the short code with a Copy button, "Copy full level code" (for
+the game's Level codes box), and Report (the same `report` route; "can't be beaten" / "not appropriate" / "something else"). Plain files in
+`server/web/`: no frameworks, no web fonts, no cookies, no tracking, nothing loaded from other sites. Replies carry a strict
+`Content-Security-Policy` (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'`), so there is no
+inline script or style, and the page puts server text in with `textContent` only. Only approved levels show (the browse list).
 
 ## Update behaviour
 `POST /api/levels/<id>/update` replaces the level and keeps its id, share code, likes and downloads; `version` goes up by one and `updated`
