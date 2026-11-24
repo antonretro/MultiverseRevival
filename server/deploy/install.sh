@@ -16,7 +16,7 @@ fi
 id mvr >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin mvr
 [ "$SRC" = "$APP/server" ] && { echo "Run this from a copy outside $APP/server"; exit 1; }
 [ -d /etc/nginx/sites-enabled ] || { echo "/etc/nginx/sites-enabled is missing; this kit needs the sites-available/sites-enabled layout"; exit 1; }
-nginx -T 2>/dev/null | grep -q sites-enabled || { echo "nginx.conf does not include sites-enabled; the site would be ignored"; exit 1; }
+[ "$(nginx -T 2>/dev/null | grep -c sites-enabled)" -gt 0 ] || { echo "nginx.conf does not include sites-enabled; the site would be ignored"; exit 1; }
 
 mkdir -p "$APP/data" "$APP/backups"
 rm -rf "$APP/server" && mkdir "$APP/server"
