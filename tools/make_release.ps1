@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 if (-not ($Windows -or $Android -or $WiiU)) { $Windows = $Android = $WiiU = $true }
 $repo = Split-Path $PSScriptRoot -Parent
 $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
-$tag = $ver -replace ' ', '-'
+$tag = ($ver -replace 'Beta (\d+)', 'Beta$1') -replace ' ', '-'  # "1.0 Beta 2" -> 1.0-Beta2
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 if ($StageDir) { New-Item -ItemType Directory -Force $StageDir | Out-Null }
 $work = if ($StageDir) { $StageDir } else { $OutDir }
