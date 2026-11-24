@@ -1,34 +1,91 @@
 # Level-sharing server API
 
-Code: `server/` (Python stdlib, SQLite). Run and deploy: `server/README.md`, `server/deploy/README.md`.
-All replies are JSON unless noted, UTF-8, with `Access-Control-Allow-Origin: *` (or `--origin`). `OPTIONS` answers `204` for preflight.
-Errors are `{"error": "<message>"}`.
+Code: `server/` (Python stdlib, SQLite). Run and deploy: `server/README.md`, `server/deploy/README.md`. Game client:
+`game/levels/OnlineStageService.cpp` (LEVELS > ONLINE), `game/levels/OnlineLevelStore.cpp` (clear proofs and edit keys).
+All replies are JSON unless noted, UTF-8, with `Access-Control-Allow-Origin: *` (or `--origin`). `OPTIONS` answers `204`.
+Errors are `{"error": "<message for the player>"}`. Every route also works without the `/api` prefix (`/levels/by-code/...`).
+
+There are **no accounts yet**. Identity is the client IP (read from `X-Forwarded-For` only with `--trust-proxy`, i.e. behind nginx).
+Ownership of a level is a secret **edit key**. Later, accounts own levels (`levels.creator_id` is already a column) and the key moves
+to the account; no level needs migrating.
+
+## Routes
 
 | Method and path | Body / query | Success | Errors |
 |---|---|---|---|
-| `POST /api/levels` | `{"code":"MVR2-..."}` (`application/json`) or the code as `text/plain` | `201 {id,new:true,title}`; `200 {…new:false}` if that exact code is already stored | 400 invalid code (message says why), 403 uploader banned, 413 too big, 429 over 20 uploads/day/IP |
-| `GET /api/levels` | `q` (title or creator contains), `sort` = `new`\|`likes`\|`downloads`, `limit` 1-100 (50), `offset` | `{levels:[meta]}` | 400 bad number |
-| `GET /api/levels/<id>` | | meta | 404 |
-| `GET /api/levels/<id>/code` | | the code, `text/plain`; counts one download | 404 |
-| `POST /api/levels/<id>/like` | | `{likes}`; one like per client IP, repeats do nothing | 404 |
+| `POST /api/levels` | `{code, proof, description?}` | `201 {id, code, edit_key, title, version:1, status}` | 400 invalid (message says why), 403 banned, 409 duplicate, 413, 429 |
+| `POST /api/levels/<id>/update` | `{code, proof, edit_key, description?}` | `200 {id, code, title, version, status}` | 400, 403 wrong key / under review / gone, 409 nothing changed or duplicate of another level, 429 |
+| `GET /api/levels` | `q`, `sort` = `new`\|`updated`\|`likes`\|`downloads`, `limit` 1-100 (50), `offset`, `list` = `browse` (default) \| `new` | `{levels:[meta]}` | 400 |
+| `GET /api/levels/by-code/<code>` | code in any case, with or without dashes or spaces | meta | 404 `Level not available.`, 429 |
+| `GET /api/levels/<id>` | | meta | 404 `Level not available.` |
+| `GET /api/levels/<id>/code` | | the MVR level code, `text/plain`; counts a download | 404 |
+| `POST /api/levels/<id>/like` | | `{likes}`; one per IP per level | 404, 429 |
+| `POST /api/levels/<id>/report` | `{kind: impossible\|inappropriate\|other, reason?}` | `{reported:true}` (always, whether or not it tipped the level) | 400, 404, 429 |
 | `GET /api/health` | | `{ok:true}` | |
 
-**meta** = `{id, title, creator, game_theme, theme, version, likes, downloads, created (unix s), code_chars}`.
-Hidden levels answer 404 everywhere and are left out of lists.
+**meta** = `{id, code, title, creator, description, game_theme, theme, version, likes, downloads, created, updated, code_chars, clear_ms}`
+(`code` is the share code, `created`/`updated` unix seconds). The edit key, proof and replay are never returned.
 
-## What counts as a valid code
-Same rules as `game/levels/LevelCode.cpp`: whitespace ignored; `MVR1-` or `MVR2-` (higher = newer game, refused); strict base64url; 4-byte
-little-endian CRC32 then a zlib stream; inflated size <= 16 MB; CRC must match; MVR1 body starts `Neoarc's bJson|`; the msgpack must be a map with
-`TileData` (non-empty text or binary) and text (or missing) `Title`, `Creator`, `GameTheme`, `Theme`. Title is cut to 200 chars, Creator,
-GameTheme and Theme to 64. The server never runs level content. It does not check tile-grid size or object ids; the game still validates on load.
+## Share codes
+Every level gets one on first upload: 9 characters shown `XXX-XXX-XXX`, random (`secrets`), checked for uniqueness, from the alphabet
+`23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no 0 O 1 I L). It never changes, also when the level is updated. Lookup is case-insensitive and ignores
+dashes, spaces and tabs. **Brute-force guard:** 60 lookups/min per IP, and after 10 misses/min or 40 misses/hour the IP gets 429 for every
+lookup (right or wrong) until it cools down. 31^9 is about 2.6e13 codes.
 
-## Limits
-Request body 6 MB; code 2M chars; 20 uploads/day/IP (counted when a code passes validation); list page 100.
+## Moderation states
+`pending` (new, waiting) -> `approved` (public). `hidden` (moderator) and `auto_hidden` (reports) and `removed` answer
+`Level not available.` everywhere and the owner cannot update them.
+- **Browse list** (default) shows only `approved`. **Quiet list** (`?list=new`) shows `approved` + `pending`. A `pending` level opens by code.
+- Start the server with `--auto-approve` to skip the waiting step. An **update** puts an approved level back to `pending` (stops
+  approve-then-swap; `Settings.update_needs_review`), but the code keeps working.
+- **Auto-hide:** a level becomes `auto_hidden` when `--hide-after` (default 4) different IPs reported it, or `--impossible-after`
+  (default 3) different IPs reported it as `impossible`. One report per IP per level (a repeat replaces it). `admin.py approve` after a
+  review clears its reports.
 
-## Moderation (admin CLI, run on the server)
-`python3 server/admin.py --db <db> list | hide ID | unhide ID | ban-ip IP | unban-ip IP | ban-creator NAME | unban-creator NAME`.
-Creator bans match the `Creator` field case-insensitively (it is self-declared, so they are a speed bump, not identity).
+## Upload and update rules (every one is checked on both)
+1. Per IP: 40 tries/hour (even rejected ones), then 5 uploads+updates/hour and 20/day. Banned IP or creator name: 403. Body <= 3 MB.
+2. **Level**: valid `MVR1-`/`MVR2-` code (CRC, zlib with a 4 MB inflate cap), tile data matches `MaxPage x MaxVerticalPage` (<= 128 x 64
+   pages), <= 20000 objects, <= 16 sub-stages one level deep. Parsed as data only, never run.
+3. **Text**: title <= 40 (from the level), creator <= 24, description <= 200 characters; control characters removed; no links
+   (`http`, `www.`, `x dot com`, `discord.gg`, common TLDs); no word from `server/badwords.txt` (letter swaps and spacing
+   like `f.u.c.k`, `sh1t` are caught; `=word` entries only match whole words so "Peacock" passes). Rejected, not silently changed.
+4. **Duplicate**: refused (409) when the same level already exists (canonical hash; the same level as MVR1 and MVR2 is one level).
+5. **Clear proof** (below). Required unless the server runs with `--no-proof` (tests only).
+6. **Update only**: `edit_key` must match (constant-time compare; 10 wrong keys/hour per IP, then 429).
+
+## Clear proof (Mario Maker style clear check)
+The creator must beat the current version of the level start to goal before uploading or updating. The game keeps that result per exact
+level (`MyLevels/.online.json`, keyed by the code's CRC), so any edit makes it useless and the Upload button locks again.
+```
+"proof": {
+  "level_crc": "0a1b2c3d",   // 8 hex digits: the CRC32 at the start of the code being uploaded (first 4 bytes after "MVR2-", little endian)
+  "clear_ms": 41250,         // 1 s .. 1 h
+  "frames": 2475,            // fixed steps played; must equal clear_ms * fps / 1000 (+-2% or 250 ms)
+  "fps": 60,                 // 24..120
+  "replay": "<base64>",      // optional: base64(zlib(one input-bitmask byte per frame)); inflated length must equal `frames`, not all zero
+  "replay_version": 1
+}
+```
+The server checks consistency only: right version (CRC), plausible time, frame count matches time, replay length matches frames, replay has
+button presses. **It cannot re-run the game**, so a forged but consistent proof passes; the second line of defence is `impossible` reports
+(auto-hide) and moderator review. `proof.verified` is stored as 0; `mvr_server/proof.py:verify_replay` is the hook for a future headless
+engine check that re-plays the replay.
+
+## Update behaviour
+`POST /api/levels/<id>/update` replaces the level and keeps its id, share code, likes and downloads; `version` goes up by one and `updated`
+changes. The previous version is kept in `level_versions` (admin can roll back). Without the right key: 403.
+
+## Moderation CLI (run on the server)
+`python3 server/admin.py [--db PATH] <command>`
+`pending` (the quiet new-levels list), `review` (reported or auto-hidden, most reports first), `list [N]`, `show ID`, `approve ID`,
+`hide ID` / `unhide ID`, `remove ID`, `versions ID`, `rollback ID VERSION` (back to `pending`), `ban-ip IP` / `unban-ip IP`,
+`ban-creator NAME` / `unban-creator NAME` (the creator name is self-declared: a speed bump, not an identity).
+
+## Data (SQLite)
+`levels` (id, public_code, content_hash, title, creator, description, game_theme, theme, code, level_crc, **creator_id (NULL until accounts)**,
+edit_key_hash, version, clear_ms, proof, status, likes, downloads, created, updated, uploader_ip), `level_versions`, `likes (level_id, ip)`,
+`reports (level_id, ip, kind, reason)`, `events` (rate limiting, pruned after 2 days), `bans`. Only a hash of the edit key is stored.
+Old dev databases are upgraded in place on start (columns added, old levels approved and given codes).
 
 ## Not here yet
-Accounts, delete by owner, comments, ratings, reports, the original-client e2x `/rpc` (`docs/server_protocol.md`). Likes and rate limits key on IP
-(read from `X-Forwarded-For` only when started with `--trust-proxy`).
+Accounts, comments, ratings, the original-client e2x `/rpc` (`docs/server_protocol.md`), server-side replay re-verification.

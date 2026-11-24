@@ -1,5 +1,6 @@
 // Online level service checks against a REAL local server (server/run.py, Python stdlib, started here on a free-ish port).
 // Run (project root): build/mvr_online_tests            (the server folder is found by walking up from the current folder)
+// 0. levelCodeCrc matches the CRC the code really carries.
 // 1. Nothing listening: fetchList fails fast with the friendly "server offline" text (never a hang).
 // 2. Server up: empty list, upload a level code, list shows it, download writes a loadable file, like counts once per
 //    install, report is accepted, a bad code and an unknown stage give readable errors, hide removes it from the list.
@@ -17,6 +18,7 @@
 #include "engine/assets/LevelWriter.h"
 #include "engine/net/Http.h"
 #include "game/levels/LevelCode.h"
+#include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineStageService.h"
 
 #ifdef _WIN32
@@ -78,24 +80,60 @@ static std::string makeCode(const std::string& title) {
     return encodeLevelCode(encodeBJson(levelToJson(lv)), 2);
 }
 
+static ClearProof proofFor(int ms) {
+    ClearProof p;
+    p.clearMs = ms;
+    p.fps = 60;
+    p.frames = ms * 60 / 1000;
+    return p;
+}
+
 int main() {
+    const fs::path tmp = fs::temp_directory_path() / "mvr_online_test";
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    fs::create_directories(tmp);
+
+    // 0. The CRC helper agrees with the real decoder (a damaged CRC would not decode).
+    const std::string c1 = makeCode("Crc Level");
+    check(levelCodeCrc(c1).size() == 8 && levelCodeCrc("hello").empty() && levelCodeCrc("MVR2-").empty(), "levelCodeCrc shape");
+    check(levelCodeCrc(c1) != levelCodeCrc(makeCode("Crc Level 2")), "levelCodeCrc differs per level");
+
     // 1. Offline behaviour needs no server.
     {
         OnlineStageService dead("http://127.0.0.1:1", "test-key-0000000000000000", 1500);
+        OnlineLevelStore store((tmp / "dead.json").string());
         std::vector<StageMeta> list;
         std::string error;
         const auto t0 = std::chrono::steady_clock::now();
         check(!dead.fetchList(list, error), "offline fetch fails");
         check(error == OnlineStageService::offlineMessage(), "offline text: " + error);
         check(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(8), "offline fetch does not hang");
-        std::string msg;
-        check(!dead.upload("MVR2-AAAA", msg) && msg == OnlineStageService::offlineMessage(), "offline upload text");
+        StageMeta found;
+        check(!dead.findByCode("ABC-DEF-GHJ", found, error) && error == OnlineStageService::offlineMessage(), "offline code lookup");
+        check(!dead.findByCode("nope", found, error) && error.find("9 letters") != std::string::npos, "bad code text: " + error);
+        UploadResult up;
+        check(!runUpload(dead, store, "a.sfmb_map", c1, up) && up.message.find("clear check") != std::string::npos, "no proof: locked: " + up.message);
+        store.saveProof(levelCodeCrc(c1), proofFor(30000));
+        check(!runUpload(dead, store, "a.sfmb_map", c1, up) && up.message == OnlineStageService::offlineMessage(), "offline upload text: " + up.message);
+        check(!store.upload("a.sfmb_map").has_value(), "a failed upload keeps no record");
+        // proofs belong to one exact version: the edited level has none
+        check(!store.proof(levelCodeCrc(makeCode("Crc Level 2"))).has_value(), "an edit locks the upload again");
+        // the store survives a restart and a rename keeps the edit key
+        store.saveUpload("old.sfmb_map", {42, "ABC-DEF-GHJ", "secretsecretsecret", 3});
+        store.renameLevel("old.sfmb_map", "new.sfmb_map");
+        OnlineLevelStore again((tmp / "dead.json").string());
+        const auto rec = again.upload("new.sfmb_map");
+        check(rec && rec->id == 42 && rec->editKey == "secretsecretsecret" && rec->shareCode == "ABC-DEF-GHJ" && rec->version == 3, "store round trip + rename");
+        check(!again.upload("old.sfmb_map").has_value(), "old name is gone");
+        check(again.proof(levelCodeCrc(c1)).has_value(), "proof round trip");
     }
     // parseList on its own
     {
         std::vector<StageMeta> l;
-        check(OnlineStageService::parseList(R"({"levels":[{"id":7,"title":"A","creator":"B","game_theme":"SMB3","theme":"Castle","likes":2,"downloads":3,"created":1700000000.5},{"nope":1}]})", l) &&
-                  l.size() == 1 && l[0].id == "7" && l[0].likes == 2 && l[0].downloads == 3 && l[0].style == "SMB3" && l[0].updatedId == 7,
+        check(OnlineStageService::parseList(R"({"levels":[{"id":7,"code":"ABC-DEF-GHJ","title":"A","creator":"B","description":"hi","version":2,"game_theme":"SMB3","theme":"Castle","likes":2,"downloads":3,"created":1700000000.5},{"nope":1}]})", l) &&
+                  l.size() == 1 && l[0].id == "7" && l[0].likes == 2 && l[0].downloads == 3 && l[0].style == "SMB3" && l[0].updatedId == 7 &&
+                  l[0].shareCode == "ABC-DEF-GHJ" && l[0].comment == "hi" && l[0].revision == 2,
               "parseList");
         check(!OnlineStageService::parseList("<html>", l), "parseList rejects junk");
     }
@@ -103,12 +141,9 @@ int main() {
 #ifdef _WIN32
     const fs::path serverDir = findServerDir();
     if (serverDir.empty()) { std::printf("online tests: no server folder found, live part skipped\n"); return failures ? 1 : 0; }
-    const fs::path tmp = fs::temp_directory_path() / "mvr_online_test";
-    std::error_code ec;
-    fs::remove_all(tmp, ec);
-    fs::create_directories(tmp);
     const int port = 18700 + static_cast<int>(GetCurrentProcessId() % 200);
-    const std::string cmd = "python -I \"" + (serverDir / "run.py").string() + "\" --port " + std::to_string(port) + " --db \"" + (tmp / "t.db").string() + "\"";
+    // --auto-approve so a new level shows in the public list; everything else is the production default (clear proof required).
+    const std::string cmd = "python -I \"" + (serverDir / "run.py").string() + "\" --port " + std::to_string(port) + " --auto-approve --db \"" + (tmp / "t.db").string() + "\"";
     ServerProc server;
     if (!server.start(cmd)) { std::printf("online tests: could not start python, live part skipped\n"); return failures ? 1 : 0; }
     const std::string base = "http://127.0.0.1:" + std::to_string(port);
@@ -121,20 +156,53 @@ int main() {
 
     OnlineStageService svc(base, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 3000);
     OnlineStageService other(base, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 3000);
+    OnlineLevelStore store((tmp / "live.json").string());
     std::vector<StageMeta> list;
-    std::string error, msg;
+    std::string error;
     check(svc.fetchList(list, error) && list.empty(), "empty list: " + error);
 
-    check(!svc.upload("MVR2-notacode", msg) && !msg.empty() && msg.find("offline") == std::string::npos, "bad code message: " + msg);
+    // Upload: refused without a clear proof, then with a proof for the exact code
+    UploadResult res;
     const std::string code = makeCode("Online Test Level");
     check(!code.empty(), "made a level code");
-    check(svc.upload(code, msg) && msg.find("Uploaded") != std::string::npos, "upload: " + msg);
-    check(svc.upload(code, msg) && msg.find("already") != std::string::npos, "same code again: " + msg);
+    check(!runUpload(svc, store, "Online Test Level.sfmb_map", code, res) && res.message.find("clear check") != std::string::npos, "locked without proof");
+    store.saveProof(levelCodeCrc(code), proofFor(30000));
+    check(runUpload(svc, store, "Online Test Level.sfmb_map", code, res) && res.ok, "upload: " + res.message);
+    check(res.shareCode.size() == 11 && res.shareCode[3] == '-' && res.shareCode[7] == '-', "share code format: " + res.shareCode);
+    check(res.editKey.size() >= 24 && res.version == 1 && res.status == "approved", "edit key, version, status");
+    const auto rec = store.upload("Online Test Level.sfmb_map");
+    check(rec && rec->id == res.id && rec->shareCode == res.shareCode && rec->editKey == res.editKey, "the game kept id, code and edit key");
+    // a forged proof (right shape, wrong version) is refused by the server too
+    {
+        UploadRequest bad;
+        bad.levelCode = makeCode("Forged");
+        bad.proofJson = R"({"level_crc":"00000000","clear_ms":30000,"frames":1800,"fps":60})";
+        UploadResult r2;
+        check(!svc.upload(bad, r2) && r2.message.find("different version") != std::string::npos, "server refuses a proof for another version: " + r2.message);
+        bad.proofJson = "";
+        check(!svc.upload(bad, r2) && r2.message.find("proof") != std::string::npos, "server refuses no proof: " + r2.message);
+    }
+    // the exact same level again is a duplicate
+    OnlineLevelStore other_store((tmp / "other.json").string());
+    other_store.saveProof(levelCodeCrc(code), proofFor(30000));
+    check(!runUpload(other, other_store, "copy.sfmb_map", code, res) && res.message.find("already") != std::string::npos, "duplicate refused: " + res.message);
 
     check(svc.fetchList(list, error) && list.size() == 1, "list has the level: " + error);
     if (list.size() == 1) {
         const StageMeta s = list[0];
         check(s.title == "Online Test Level" && s.creator == "Online Test" && s.style == "SMB3" && s.theme == "Overworld", "meta fields");
+        check(s.shareCode == rec->shareCode && s.revision == 1, "list carries the share code and version");
+
+        // level codes: any case, dashes or spaces
+        StageMeta f;
+        std::string lower = s.shareCode;
+        for (char& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        check(svc.findByCode(lower, f, error) && f.id == s.id, "find by code (lower case): " + error);
+        std::string spaced = s.shareCode;
+        for (char& ch : spaced) if (ch == '-') ch = ' ';
+        check(svc.findByCode(spaced, f, error) && f.id == s.id, "find by code (spaces): " + error);
+        check(!svc.findByCode("ZZZ-ZZZ-ZZZ", f, error) && error == "Level not available.", "unknown code: " + error);
+
         const std::string dl = (tmp / "dl").string();
         std::string path;
         check(svc.download(s, dl, path, error) && fs::exists(path), "download: " + error);
@@ -147,22 +215,40 @@ int main() {
         }
         int likes = 0;
         check(svc.like(s, likes, error) && likes == 1, "like 1");
-        check(svc.like(s, likes, error) && likes == 1, "same install liking again does not count");
-        check(other.like(s, likes, error) && likes == 2, "another install likes");
-        check(svc.report(s, "test report", error), "report: " + error);
+        check(svc.like(s, likes, error) && likes == 1, "liking again does not count");
+        check(other.like(s, likes, error) && likes == 1, "another install on the same IP does not add a like either");
+        check(svc.report(s, "impossible", "test report", error), "report: " + error);
+        check(!svc.report(s, "banana", "x", error) && !error.empty(), "bad report kind refused");
         double rating = 0;
         check(!svc.rate(s, 5, rating, error) && !error.empty(), "rate says it is not available");
+
+        // Update: the creator edits the level (a new version needs a NEW clear), keeps id, code, likes
+        const std::string code2 = makeCode("Online Test Level v2");
+        check(!runUpload(svc, store, "Online Test Level.sfmb_map", code2, res) && res.message.find("clear check") != std::string::npos, "edited level is locked again");
+        store.saveProof(levelCodeCrc(code2), proofFor(41000));
+        check(runUpload(svc, store, "Online Test Level.sfmb_map", code2, res) && res.ok, "update: " + res.message);
+        check(res.id == std::stoll(s.id) && res.shareCode == s.shareCode && res.version == 2 && res.editKey.empty(), "update keeps id and code, bumps version");
+        const auto rec2 = store.upload("Online Test Level.sfmb_map");
+        check(rec2 && rec2->version == 2 && rec2->editKey == rec->editKey && rec2->shareCode == s.shareCode, "edit key survives an update");
+        check(svc.findByCode(s.shareCode, f, error) && f.title == "Online Test Level v2" && f.likes == 1 && f.revision == 2, "updated meta: " + error);
+        // without the key it is refused
+        store.forgetUpload("Online Test Level.sfmb_map");
+        store.saveUpload("Online Test Level.sfmb_map", {std::stoll(s.id), s.shareCode, "wrongwrongwrongwrongwrong", 2});
+        const std::string code3 = makeCode("Online Test Level v3");
+        store.saveProof(levelCodeCrc(code3), proofFor(42000));
+        check(!runUpload(svc, store, "Online Test Level.sfmb_map", code3, res) && res.message.find("edit key") != std::string::npos, "wrong edit key refused: " + res.message);
 
         StageMeta ghost = s;
         ghost.id = "99999";
         check(!svc.download(ghost, dl, path, error) && !error.empty(), "unknown stage download error");
         check(!svc.like(ghost, likes, error) && !error.empty(), "unknown stage like error");
-        check(!svc.report(ghost, "x", error) && !error.empty(), "unknown stage report error");
+        check(!svc.report(ghost, "other", "x", error) && !error.empty(), "unknown stage report error");
 
-        // Moderator hides it (admin CLI, same database) -> it leaves the list.
+        // A moderator hides it (admin CLI, same database): not available by code or in the list.
         const std::string adm = "python -I \"" + (serverDir / "admin.py").string() + "\" --db \"" + (tmp / "t.db").string() + "\" hide " + s.id + " > NUL";
         check(std::system(adm.c_str()) == 0, "admin hide runs");
         check(svc.fetchList(list, error) && list.empty(), "hidden level leaves the list");
+        check(!svc.findByCode(s.shareCode, f, error) && error == "Level not available.", "hidden level: level not available");
     }
 #else
     std::printf("online tests: live part is Windows-only (WinHTTP client), skipped\n");

@@ -9,6 +9,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/levels/LevelCode.h"
 #include "game/levels/LevelLibrary.h"
+#include "game/levels/OnlineLevelStore.h"
 #include "game/levels/StageService.h"
 #include "game/states/MenuScreens.h"
 
@@ -103,6 +104,8 @@ public:
     // Loads metadata for up to `maxCount` levels of the current tab now (tests; update() does it in time slices).
     void loadMetaNow(size_t maxCount = SIZE_MAX);
     bool popupOpen() const { return popup_ != Popup::None; }
+    // Where the player's clear proofs and edit keys live (game/levels/OnlineLevelStore.h). Without it Upload stays locked.
+    void setOnlineStore(std::shared_ptr<OnlineLevelStore> store) { store_ = std::move(store); }
     // Runs one row action by label as if picked from its menu ("Rename" opens the name pop-up; tests type into it
     // with typeText and confirm with submitText).
     Action runAction(const std::string& label);
@@ -112,7 +115,7 @@ public:
 private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
-    enum class TextPurpose { Search, Rename };
+    enum class TextPurpose { Search, Rename, OnlineCode };
     enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarCount };
 
     std::vector<LevelInfo>& list();
@@ -141,6 +144,8 @@ private:
     void pasteCode();
     bool runShareAction(const std::string& label, Action& result);
     void openDetail();
+    void openReport();
+    void openOnlineCode();
     void closePopup();
     void showToast(std::string t);
     Action updatePopup(const UiInput& in);
@@ -164,15 +169,18 @@ private:
     std::string myDir_;
     std::vector<std::string> dataDirs_;
     std::shared_ptr<IStageService> service_;
+    std::shared_ptr<OnlineLevelStore> store_;  // clear proofs, online ids and edit keys of the player's own levels
 
     // The one network task that may run (list, download, like, report, upload). It runs on a worker thread with the
     // service's own timeouts, so the hub never waits on the network; update() picks the result up.
-    enum class JobKind { None, List, Download, Like, Report, Upload };
+    enum class JobKind { None, List, Download, Like, Report, Upload, Lookup };
     struct Job {
         std::atomic<bool> done{false};
         bool ok = false;
         std::string error, message, stageId, playPath;
         std::vector<StageMeta> list;
+        StageMeta found;       // Lookup: the level a share code points at
+        std::string shareCode; // Upload: the code to put on the clipboard
         int likes = -1;
     };
     std::shared_ptr<Job> job_;

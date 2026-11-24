@@ -170,8 +170,36 @@ LevelsHub::Action LevelsHub::finishJob() {
             showToast(job->ok ? "Reported. Thank you, a moderator will look at it." : (job->error.empty() ? "Report failed" : job->error));
             return Action::None;
         case JobKind::Upload:
-            showToast(job->message);
+            if (job->ok && !job->shareCode.empty()) {
+                SDL_SetClipboardText(job->shareCode.c_str());
+                showToast(job->message + " (code copied)");
+            } else {
+                showToast(job->message);
+            }
             return Action::None;
+        case JobKind::Lookup: {
+            if (!job->ok) { showToast(job->error.empty() ? "Level not available." : job->error); return Action::None; }
+            size_t at = online_.size();
+            for (size_t i = 0; i < online_.size(); ++i)
+                if (online_[i].id == job->found.id) at = i;
+            if (at == online_.size()) {
+                online_.insert(online_.begin(), job->found);
+                onlinePreview_.insert(onlinePreview_.begin(), LevelInfo{});
+            } else {
+                online_[at] = job->found;
+            }
+            onlineFetched_ = true;
+            onlineError_.clear();
+            filter_[static_cast<int>(Tab::Online)] = {};
+            focus_ = 0;
+            first_ = 0;
+            applyFilter();
+            for (size_t i = 0; i < shown_.size(); ++i)
+                if (online_[shown_[i]].id == job->found.id) focus_ = static_cast<int>(i);
+            clampView();
+            openDetail();
+            return Action::None;
+        }
         default:
             return Action::None;
     }
@@ -471,7 +499,13 @@ void LevelsHub::openActions() {
         if (lv->source == LevelSource::Downloaded) popMenu_.add("Delete");
     }
     popMenu_.add("Copy level code");
-    if (remote() && lv->source == LevelSource::Mine) popMenu_.add("Upload online");
+    if (remote() && lv->source == LevelSource::Mine) {
+        std::string code, err;
+        const bool cleared = store_ && levelFileToCode(lv->path, code, err) && store_->proof(levelCodeCrc(code)).has_value();
+        const auto rec = store_ ? store_->upload(fs::path(lv->path).filename().string()) : std::nullopt;
+        popMenu_.add(!cleared ? "Upload online (clear it first)" : rec ? "Update online" : "Upload online");
+        if (rec && !rec->shareCode.empty()) popMenu_.add("Copy online code");
+    }
     popMenu_.add("Export level file");
     popMenu_.add("Back");
     popMenu_.layout(kW / 2 - 50, 0, 100, 12, 3);
@@ -479,6 +513,30 @@ void LevelsHub::openActions() {
     const int top = kH / 2 - b.h / 2 + 6;
     popMenu_.layout(kW / 2 - 50, top, 100, 12, 3);
     popup_ = Popup::Actions;
+}
+
+void LevelsHub::openReport() {
+    popTitle_ = "Report this stage";
+    popMenu_ = UiMenu{};
+    popMenu_.add("Report: it cannot be beaten");
+    popMenu_.add("Report: not appropriate");
+    popMenu_.add("Report: something else");
+    popMenu_.add("Back to stage list");
+    popMenu_.layout(kW / 2 - 90, 0, 180, 12, 3);
+    const UiRect b = popMenu_.bounds();
+    popMenu_.layout(kW / 2 - 90, kH / 2 - b.h / 2 + 6, 180, 12, 3);
+    popup_ = Popup::Actions;
+    sound_ = MenuSound::Confirm;
+}
+
+void LevelsHub::openOnlineCode() {
+    fields_ = {{"Level code: ", ""}};
+    textPurpose_ = TextPurpose::OnlineCode;
+    popTitle_ = "Enter online level code";
+    field_ = 0;
+    key_ = kKeyOk;
+    popup_ = Popup::Text;
+    SDL_StartTextInput();
 }
 
 void LevelsHub::openDetail() {
@@ -490,11 +548,12 @@ void LevelsHub::openDetail() {
     popMenu_ = UiMenu{};
     popMenu_.add(have ? "Play stage" : "Download & Play stage");
     popMenu_.add("Like this stage");
-    popMenu_.add("Rate this stage");
+    if (!remote()) popMenu_.add("Rate this stage");  // the online server has likes, not ratings
+    if (remote() && !s->shareCode.empty()) popMenu_.add("Copy level code");
     popMenu_.add("Search stages made by '" + s->creator + "'");
-    if (remote()) popMenu_.add("Report this stage");
+    if (remote()) popMenu_.add("Report this stage...");
     popMenu_.add("Back to stage list");
-    popMenu_.layout(kW / 2 - 90, 150, 180, 12, 3);
+    popMenu_.layout(kW / 2 - 90, remote() ? 140 : 150, 180, 12, 3);
     popup_ = Popup::Detail;
 }
 
@@ -634,12 +693,19 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     const StageMeta* s = focusedStage();
     if (!s) { closePopup(); return Action::None; }
     if (label == "Play stage" || label == "Download & Play stage") return playStage(*s);
-    if (label == "Report this stage") {
+    if (label == "Report this stage...") { openReport(); return Action::None; }
+    if (label == "Copy level code") {
+        SDL_SetClipboardText(s->shareCode.c_str());
+        showToast("Level code " + s->shareCode + " copied");
+        return Action::None;
+    }
+    if (label == "Report: it cannot be beaten" || label == "Report: not appropriate" || label == "Report: something else") {
         if (job_) { showToast("Please wait, still working..."); return Action::None; }
         closePopup();
         showToast("Sending report...");
         const StageMeta stage = *s;
-        startJob(JobKind::Report, [stage](Job& j, IStageService& svc) { j.ok = svc.report(stage, "Reported from the game", j.error); });
+        const std::string kind = label == "Report: it cannot be beaten" ? "impossible" : label == "Report: not appropriate" ? "inappropriate" : "other";
+        startJob(JobKind::Report, [stage, kind](Job& j, IStageService& svc) { j.ok = svc.report(stage, kind, "Reported from the game", j.error); });
         return Action::None;
     }
     if (label == "Like this stage" && remote()) {
@@ -680,6 +746,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
 void LevelsHub::openShare() {
     popTitle_ = "Level codes and files";
     popMenu_ = UiMenu{};
+    if (remote() && tab_ == Tab::Online) popMenu_.add("Enter online level code");
     popMenu_.add("Enter level code");
     popMenu_.add("Import level file");
     popMenu_.add("Back");
@@ -762,15 +829,39 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         showToast("Level code copied (" + std::to_string(code.size()) + " characters)");
         return true;
     }
-    if (label == "Upload online") {
+    if (label == "Upload online (clear it first)") {
+        closePopup();
+        showToast("Beat your level in a clear check first. Any edit locks this again.");
+        return true;
+    }
+    if (label == "Copy online code") {
+        closePopup();
+        const auto rec = store_ ? store_->upload(fs::path(actionPath_).filename().string()) : std::nullopt;
+        if (rec && !rec->shareCode.empty()) {
+            SDL_SetClipboardText(rec->shareCode.c_str());
+            showToast("Online code " + rec->shareCode + " copied");
+        }
+        return true;
+    }
+    if (label == "Upload online" || label == "Update online") {
         closePopup();
         if (job_) { showToast("Please wait, still working..."); return true; }
         std::string code, error;
-        if (!levelFileToCode(actionPath_, code, error)) { showToast(error); return true; }
-        showToast("Uploading...");
-        startJob(JobKind::Upload, [code](Job& j, IStageService& svc) { j.ok = svc.upload(code, j.message); });
+        if (!store_ || !levelFileToCode(actionPath_, code, error)) { showToast(store_ ? error : "Online upload is not available here"); return true; }
+        showToast(label == "Update online" ? "Updating..." : "Uploading...");
+        const std::shared_ptr<OnlineLevelStore> store = store_;
+        const std::string key = fs::path(actionPath_).filename().string();
+        startJob(JobKind::Upload, [store, key, code](Job& j, IStageService& svc) {
+            UploadResult r;
+            j.ok = runUpload(svc, *store, key, code, r);
+            j.message = r.message;
+            j.shareCode = r.shareCode;
+            if (j.shareCode.empty() && j.ok)
+                if (const auto rec = store->upload(key)) j.shareCode = rec->shareCode;
+        });
         return true;
     }
+    if (label == "Enter online level code") { openOnlineCode(); return true; }
     if (label == "Export level file") {
         closePopup();
         const std::string dst = saveFileDialog("Export level", "Binary level (*.sfmb_map)\0*.sfmb_map\0",
@@ -804,8 +895,18 @@ LevelsHub::Action LevelsHub::submitText() {
         applyFilter();
         return Action::None;
     }
+    if (textPurpose_ == TextPurpose::OnlineCode) {
+        const std::string code = fields_.empty() ? "" : fields_[0].second;
+        if (job_) { showToast("Please wait, still working..."); return Action::None; }
+        closePopup();
+        showToast("Looking for the level...");
+        startJob(JobKind::Lookup, [code](Job& j, IStageService& svc) { j.ok = svc.findByCode(code, j.found, j.error); });
+        return Action::None;
+    }
+    const std::string oldFile = fs::path(actionPath_).filename().string();
     const FileResult r = renameLevel(actionPath_, fields_.empty() ? "" : fields_[0].second);
     if (!r.ok) { showToast(r.error); return Action::None; }  // stays open to fix the name
+    if (store_) store_->renameLevel(oldFile, fs::path(r.path).filename().string());  // the edit key follows the level
     closePopup();
     rescanMine();
     applyFilter();
@@ -1369,6 +1470,7 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
             skin.text(r, "Version " + std::to_string(s->revision), tx, win.y + 34, kGrey);
             skin.text(r, s->style + (s->theme.empty() ? "" : " / " + s->theme), tx, win.y + 44, kGrey);
             skin.text(r, "Uploaded " + formatDate(s->uploaded), tx, win.y + 54, kGrey);
+            if (!s->shareCode.empty()) skin.text(r, "Code " + s->shareCode, tx, win.y + 64, kYellow);
             const double cr = clearRate(*s);
             const std::string clear = (cr < 0 ? std::string("-") : std::to_string(static_cast<int>(cr * 100 + 0.5)) + "%") +
                                       " (W" + std::to_string(s->cleared) + "/L" + std::to_string(s->failed) + ")";

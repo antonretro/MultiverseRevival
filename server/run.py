@@ -4,7 +4,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mvr_server.app import make_server  # noqa: E402
+from mvr_server.app import Settings, make_server  # noqa: E402
 from mvr_server.db import Store  # noqa: E402
 
 p = argparse.ArgumentParser()
@@ -13,8 +13,13 @@ p.add_argument("--port", type=int, default=8080)
 p.add_argument("--db", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "levels.db"))
 p.add_argument("--origin", default="*", help="CORS Access-Control-Allow-Origin")
 p.add_argument("--trust-proxy", action="store_true", help="use X-Forwarded-For (only behind Caddy)")
+p.add_argument("--auto-approve", action="store_true", help="new levels go public at once (default: wait in the quiet new list)")
+p.add_argument("--no-proof", action="store_true", help="do not require a clear proof (tests only)")
+p.add_argument("--hide-after", type=int, default=4, help="distinct reporters that auto-hide a level")
+p.add_argument("--impossible-after", type=int, default=3, help="distinct 'impossible' reports that auto-hide a level")
 a = p.parse_args()
 os.makedirs(os.path.dirname(a.db), exist_ok=True)
-srv, _ = make_server(a.host, a.port, Store(a.db), a.origin, a.trust_proxy)
+cfg = Settings(auto_approve=a.auto_approve, require_proof=not a.no_proof, hide_after=a.hide_after, impossible_after=a.impossible_after)
+srv, _ = make_server(a.host, a.port, Store(a.db), a.origin, a.trust_proxy, cfg)
 print(f"MVR server on http://{a.host}:{a.port}")
 srv.serve_forever()

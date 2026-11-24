@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <nlohmann/json.hpp>
 #include "game/levels/StageService.h"
 
 namespace mvr {
@@ -17,11 +18,13 @@ public:
     bool download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) override;
     bool like(const StageMeta& stage, int& newCount, std::string& error) override;
     bool rate(const StageMeta& stage, int stars, double& newRating, std::string& error) override;
-    bool report(const StageMeta& stage, const std::string& reason, std::string& error) override;
-    bool upload(const std::string& levelCode, std::string& message) override;
+    bool report(const StageMeta& stage, const std::string& kind, const std::string& reason, std::string& error) override;
+    bool upload(const UploadRequest& req, UploadResult& out) override;
+    bool findByCode(const std::string& code, StageMeta& out, std::string& error) override;
 
     // Pure helpers (tests).
     static bool parseList(const std::string& json, std::vector<StageMeta>& out);
+    static bool parseMeta(const nlohmann::json& l, StageMeta& s);
     static std::string offlineMessage();
 
 private:

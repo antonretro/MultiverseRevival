@@ -1,25 +1,44 @@
 import json
 import re
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-from . import levelcode
+from . import content, db as dbm, levelcode, proof as proofmod
 from .db import Store
 
-MAX_BODY = 6 << 20          # upload cap (raw HTTP body)
-MAX_CODE_CHARS = 2 << 20    # a shared level code is far smaller than the 4 MB the game tolerates
-UPLOADS_PER_DAY = 20
+MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
 
 
-def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust_proxy=False):
+@dataclass
+class Settings:
+    uploads_per_hour: int = 5         # successful uploads and updates, per IP
+    uploads_per_day: int = 20
+    attempts_per_hour: int = 40       # any upload/update try, even a rejected one (stops CPU abuse)
+    lookups_per_minute: int = 60      # GET by-code, per IP
+    misses_per_minute: int = 10       # by-code lookups that found nothing, per IP: the brute-force guard
+    misses_per_hour: int = 40
+    bad_keys_per_hour: int = 10       # wrong edit keys, per IP
+    writes_per_minute: int = 30       # likes and reports, per IP
+    hide_after: int = 4               # distinct reporters that auto-hide a level
+    impossible_after: int = 3         # distinct "impossible" reports that auto-hide it
+    auto_approve: bool = False        # False: new levels wait in the quiet "new" list until a moderator approves them
+    update_needs_review: bool = True  # an update sends an approved level back to pending (stops approve-then-swap)
+    require_proof: bool = True        # clear proof required on upload and update
+
+
+def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust_proxy=False, settings=None, text_filter=None):
     store = store or Store()
+    cfg = settings or Settings()
+    flt = text_filter or content.Filter()
 
     class H(BaseHTTPRequestHandler):
-        server_version = "MVRServer/1"
+        server_version = "MVRServer/2"
 
         def log_message(self, *a):
             pass
 
+        # ---- plumbing ----
         def _send(self, status, body, ctype="application/json"):
             if isinstance(body, bytes):
                 data = body
@@ -37,89 +56,170 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             self.end_headers()
             self.wfile.write(data)
 
-        def _err(self, status, msg):
-            self._send(status, {"error": msg})
+        def _err(self, status, msg, **extra):
+            self._send(status, {"error": msg, **extra})
 
         def do_OPTIONS(self):
             self._send(204, b"")
 
         def _ip(self):
-            if trust_proxy:  # only behind our own Caddy, which sets the header
+            if trust_proxy:  # only behind our own nginx, which appends the visitor to X-Forwarded-For
                 xf = self.headers.get("X-Forwarded-For", "")
                 if xf:
                     return xf.split(",")[-1].strip()[:64]
             return self.client_address[0]
 
-        def _who(self):
-            """Likes and reports: the game's random device key when it sends a sane one, else the IP."""
-            k = self.headers.get("X-Device-Key", "")
-            if 16 <= len(k) <= 64 and re.fullmatch(r"[A-Za-z0-9_-]+", k):
-                return "dev:" + k
-            return self._ip()
+        def _json(self):
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._err(400, "bad length")
+                return None
+            if n > MAX_BODY:
+                self._err(413, "That is too big to upload.")
+                return None
+            raw = self.rfile.read(n)
+            try:
+                j = json.loads(raw or b"{}")
+            except ValueError:
+                self._err(400, "bad json")
+                return None
+            if not isinstance(j, dict):
+                self._err(400, "bad json")
+                return None
+            return j
 
+        # ---- GET ----
         def do_GET(self):
             u = urlparse(self.path)
+            path = u.path[4:] if u.path.startswith("/api/") else u.path  # "/levels/by-code/X" works with or without /api
             q = parse_qs(u.query)
-            if u.path == "/api/health":
+            ip = self._ip()
+            if path == "/health":
                 return self._send(200, {"ok": True})
-            if u.path == "/api/levels":
+            if path == "/levels":
                 try:
                     limit = max(1, min(100, int(q.get("limit", ["50"])[0])))
                     offset = max(0, int(q.get("offset", ["0"])[0]))
                 except ValueError:
                     return self._err(400, "bad number")
-                return self._send(200, {"levels": store.list(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0])})
-            m = re.fullmatch(r"/api/levels/(\d+)(/code)?", u.path)
+                quiet = q.get("list", ["browse"])[0] == "new"  # the quiet list: approved + waiting-for-review levels
+                return self._send(200, {"levels": store.list(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0], quiet)})
+            m = re.fullmatch(r"/levels/by-code/([^/]{1,40})", path)
+            if m:
+                return self._by_code(ip, unquote(m.group(1)))
+            m = re.fullmatch(r"/levels/(\d+)(/code)?", path)
             if m:
                 lid = int(m.group(1))
                 if m.group(2):
                     c = store.code(lid)
-                    return self._send(200, c, "text/plain") if c else self._err(404, "no such level")
+                    return self._send(200, c, "text/plain") if c else self._err(404, "Level not available.")
                 meta = store.meta(lid)
-                return self._send(200, meta) if meta else self._err(404, "no such level")
+                return self._send(200, meta) if meta else self._err(404, "Level not available.")
             self._err(404, "not found")
 
+        def _by_code(self, ip, text):
+            if not store.hit("lookup", ip, 60, cfg.lookups_per_minute):
+                return self._err(429, "Too many lookups. Wait a minute.")
+            if store.count("miss", ip, 60) >= cfg.misses_per_minute or store.count("miss", ip, 3600) >= cfg.misses_per_hour:
+                return self._err(429, "Too many wrong codes. Wait a while.")
+            code9 = dbm.normalise_code(text)
+            meta = store.meta_by_code(code9) if code9 else None
+            if not meta:
+                store.record("miss", ip)
+                return self._err(404, "Level not available.")
+            self._send(200, meta)
+
+        # ---- POST ----
         def do_POST(self):
             u = urlparse(self.path)
-            try:
-                n = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                return self._err(400, "bad length")
-            if n > MAX_BODY:
-                return self._err(413, "body too big")
-            raw = self.rfile.read(n)
-            if u.path == "/api/levels":
-                ctype = self.headers.get("Content-Type", "")
-                try:
-                    text = json.loads(raw)["code"] if "json" in ctype else raw.decode("utf-8")
-                except (ValueError, KeyError, TypeError, UnicodeDecodeError):
-                    return self._err(400, 'send {"code": "MVR2-..."} or the code as plain text')
-                if not isinstance(text, str) or len(text) > MAX_CODE_CHARS:
-                    return self._err(413, "code too long")
-                try:
-                    info = levelcode.parse(text)
-                except levelcode.LevelCodeError as e:
-                    return self._err(400, str(e))
-                if store.is_banned(self._ip(), info.creator):
-                    return self._err(403, "uploads are blocked for this user")
-                if not store.rate_ok(self._ip(), UPLOADS_PER_DAY):
-                    return self._err(429, "too many uploads today")
-                lid, new = store.add(info)
-                return self._send(201 if new else 200, {"id": lid, "new": new, "title": info.title})
-            m = re.fullmatch(r"/api/levels/(\d+)/report", u.path)
+            path = u.path[4:] if u.path.startswith("/api/") else u.path
+            ip = self._ip()
+            if path == "/levels":
+                return self._upload(ip, None)
+            m = re.fullmatch(r"/levels/(\d+)/update", path)
             if m:
-                reason = ""
-                try:
-                    j = json.loads(raw or b"{}")
-                    reason = str(j.get("reason", "")) if isinstance(j, dict) else ""
-                except ValueError:
-                    return self._err(400, "bad json")
-                n = store.report(int(m.group(1)), self._who(), reason[:200])
-                return self._send(200, {"reported": True}) if n is not None else self._err(404, "no such level")
-            m = re.fullmatch(r"/api/levels/(\d+)/like", u.path)
+                return self._upload(ip, int(m.group(1)))
+            m = re.fullmatch(r"/levels/(\d+)/report", path)
             if m:
-                likes = store.like(int(m.group(1)), self._who())
-                return self._send(200, {"likes": likes}) if likes is not None else self._err(404, "no such level")
+                return self._report(ip, int(m.group(1)))
+            m = re.fullmatch(r"/levels/(\d+)/like", path)
+            if m:
+                if not store.hit("write", ip, 60, cfg.writes_per_minute):
+                    return self._err(429, "Slow down.")
+                likes = store.like(int(m.group(1)), ip)  # one like per IP per level
+                return self._send(200, {"likes": likes}) if likes is not None else self._err(404, "Level not available.")
             self._err(404, "not found")
+
+        def _report(self, ip, lid):
+            j = self._json()
+            if j is None:
+                return
+            if not store.hit("write", ip, 60, cfg.writes_per_minute):
+                return self._err(429, "Slow down.")
+            kind = j.get("kind", "other")
+            if kind not in ("impossible", "inappropriate", "other"):
+                return self._err(400, "kind must be impossible, inappropriate or other")
+            reason = j.get("reason", "")
+            reason = reason[:200] if isinstance(reason, str) else ""
+            r = store.report(lid, ip, kind, reason, cfg.hide_after, cfg.impossible_after)
+            if r is None:
+                return self._err(404, "Level not available.")
+            self._send(200, {"reported": True})  # never tell the reporter whether it tipped the level over
+
+        def _upload(self, ip, lid):
+            """POST /levels (new) or /levels/<id>/update (replace, needs the edit key)."""
+            j = self._json()
+            if j is None:
+                return
+            if not store.hit("attempt", ip, 3600, cfg.attempts_per_hour):
+                return self._err(429, "Too many tries. Wait a while.")
+            if store.is_banned(ip, ""):
+                return self._err(403, "Uploads are blocked for you.")
+            code = j.get("code")
+            if not isinstance(code, str) or len(code) > levelcode.MAX_CODE_CHARS * 2:
+                return self._err(400, 'Send {"code": "MVR2-...", "proof": {...}}.')
+            if lid is not None:
+                if store.count("badkey", ip, 3600) >= cfg.bad_keys_per_hour:
+                    return self._err(429, "Too many wrong edit keys. Wait a while.")
+                status = store.status_of(lid)
+                if status is None or status == dbm.REMOVED or not store.check_key(lid, j.get("edit_key")):
+                    store.record("badkey", ip)
+                    return self._err(403, "Wrong edit key, or that level is gone.")
+                if status in (dbm.HIDDEN, dbm.AUTO_HIDDEN):
+                    return self._err(403, "This level is under review and cannot be changed right now.")
+            try:
+                info = levelcode.parse(code)
+                title = flt.clean(info.title, "title", content.MAX_TITLE, allow_empty=False)
+                creator = flt.clean(info.creator, "creator name", content.MAX_CREATOR)
+                desc = flt.clean(j.get("description", ""), "description", content.MAX_DESCRIPTION)
+                info.title, info.creator = title, creator
+                if store.is_banned(ip, creator):
+                    return self._err(403, "Uploads are blocked for this user.")
+                if cfg.require_proof:
+                    pr = proofmod.check(j.get("proof"), info.level_crc)
+                else:
+                    pr = {"clear_ms": 0}
+            except (levelcode.LevelCodeError, content.TextError, proofmod.ProofError) as e:
+                return self._err(400, str(e))
+            dup = store.find_duplicate(info.content_hash, exclude_id=lid)
+            if dup:
+                return self._err(409, "That level has already been uploaded.")
+            if lid is not None and store.same_content(lid, info.content_hash):
+                return self._err(409, "Nothing changed since the last version.")
+            if not (store.hit("upload", ip, 3600, cfg.uploads_per_hour, record=False)
+                    and store.hit("upload", ip, 86400, cfg.uploads_per_day, record=False)):
+                return self._err(429, "Too many uploads. Try again later.")
+            store.record("upload", ip)
+            if lid is None:
+                new_id, code9, key = store.add(info, desc, pr, ip, dbm.APPROVED if cfg.auto_approve else dbm.PENDING)
+                st = dbm.APPROVED if cfg.auto_approve else dbm.PENDING
+                return self._send(201, {"id": new_id, "code": dbm.format_code(code9), "edit_key": key, "title": info.title,
+                                        "version": 1, "status": st})
+            keep = store.status_of(lid)
+            st = dbm.APPROVED if cfg.auto_approve else (dbm.PENDING if cfg.update_needs_review else keep)
+            version = store.update(lid, info, desc, pr, st)
+            meta = store.meta(lid) or {}
+            self._send(200, {"id": lid, "code": meta.get("code"), "title": info.title, "version": version, "status": st})
 
     return ThreadingHTTPServer((host, port), H), store

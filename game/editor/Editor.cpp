@@ -366,7 +366,7 @@ void Editor::uploadLevelCode() {
     fs::remove(tmp, ec);
     if (!ok) { toast("Upload failed: " + error); return; }
     toast("Uploading...");
-    uploadHook_(code);
+    uploadHook_(viewer_.worldName() + ".sfmb_map", code);  // the key the LEVELS hub uses for the same file
 }
 
 // Enter a level code: read the clipboard, check it, save the level into MyLevels and open it. A bad code only toasts.

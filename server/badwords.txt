@@ -1,0 +1,26 @@
+# Words that are not allowed in titles, creator names or descriptions. One per line, lower case.
+# Matching ignores case, spaces, punctuation and common letter swaps (f.u.c.k, sh1t), and matches inside longer text,
+# so keep entries specific. A leading = means whole word only ("=cock" blocks "cock" but not "peacock"). Restart the service to reload.
+fuck
+shit
+bitch
+cunt
+=dick
+=cock
+=pussy
+=whore
+=slut
+bastard
+asshole
+nigger
+nigga
+faggot
+retard
+=rape
+=rapist
+=nazi
+hitler
+=kys
+killyourself
+=porn
+=nsfw

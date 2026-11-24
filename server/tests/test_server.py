@@ -1,7 +1,10 @@
 import base64
 import json
 import os
+import re
+import sqlite3
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -9,10 +12,11 @@ import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from mvr_server import levelcode  # noqa: E402
-from mvr_server.app import make_server  # noqa: E402
+from mvr_server import content, db as dbm, levelcode, proof as proofmod  # noqa: E402
+from mvr_server.app import Settings, make_server  # noqa: E402
 
 
+# ---------- fixtures ----------
 def mp(o):
     """Minimal msgpack encoder for test fixtures."""
     if o is None:
@@ -25,27 +29,62 @@ def mp(o):
         b = o.encode()
         return b"\xda" + len(b).to_bytes(2, "big") + b
     if isinstance(o, bytes):
-        return b"\xc5" + len(o).to_bytes(2, "big") + o
+        return b"\xc6" + len(o).to_bytes(4, "big") + o
     if isinstance(o, list):
         return b"\xdc" + len(o).to_bytes(2, "big") + b"".join(mp(x) for x in o)
     return b"\xde" + len(o).to_bytes(2, "big") + b"".join(mp(k) + mp(v) for k, v in o.items())
 
 
-def make_code(version=2, **over):
-    j = {"Title": "Test Level", "Creator": "Anton", "GameTheme": "SMB", "Theme": "Overworld", "TileData": b"\x01\x00" * 16}
+TILES = bytes((i * 7) & 0xFF for i in range(512))  # one page: 16 x 16 tiles x 2 bytes
+
+
+def level(**over):
+    j = {"Title": "Test Level", "Creator": "Anton", "GameTheme": "SMB", "Theme": "Overworld", "MaxPage": 1,
+         "MaxVerticalPage": 1, "TileData": TILES, "Enemy": None}
     j.update(over)
-    body = mp(j)
-    if version == 1:
-        body = b"Neoarc's bJson|" + body
+    return j
+
+
+def code_of(j, version=2):
+    if version == 1:  # MVR1: the tile data is the old base64(zlib) text, inside a whole .sfmb_map
+        j = dict(j)
+        td = j["TileData"]
+        if isinstance(td, bytes):
+            j["TileData"] = base64.b64encode(zlib.compress(td)).decode()
+        body = b"Neoarc's bJson|" + mp(j)
+    else:
+        body = mp(j)
     payload = (zlib.crc32(body) & 0xFFFFFFFF).to_bytes(4, "little") + zlib.compress(body, 9)
     return f"MVR{version}-" + base64.urlsafe_b64encode(payload).decode().rstrip("=")
 
 
+def make_code(version=2, **over):
+    return code_of(level(**over), version)
+
+
+def crc_of(code):
+    p = code.split("-", 1)[1]
+    return p and base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))[:4][::-1].hex()
+
+
+def make_proof(code, clear_ms=40000, fps=60, replay=True):
+    frames = round(clear_ms * fps / 1000)
+    pr = {"level_crc": crc_of(code), "clear_ms": clear_ms, "frames": frames, "fps": fps}
+    if replay:
+        raw = bytes(((i // 30) % 4) + 1 for i in range(frames))
+        pr["replay"] = base64.b64encode(zlib.compress(raw)).decode()
+        pr["replay_version"] = 1
+    return pr
+
+
+# ---------- level validation ----------
 class CodeTests(unittest.TestCase):
-    def test_ok_v2_and_v1(self):
-        for v in (1, 2):
-            i = levelcode.parse(make_code(v))
-            self.assertEqual((i.title, i.creator, i.game_theme, i.theme), ("Test Level", "Anton", "SMB", "Overworld"))
+    def test_ok_v1_and_v2_same_content(self):
+        a, b = levelcode.parse(make_code(2)), levelcode.parse(make_code(1))
+        self.assertEqual((a.title, a.creator, a.game_theme, a.theme), ("Test Level", "Anton", "SMB", "Overworld"))
+        self.assertEqual(a.content_hash, b.content_hash)  # the same level in either code version is one level
+        self.assertEqual((a.tiles_w, a.tiles_h), (16, 16))
+        self.assertNotEqual(a.content_hash, levelcode.parse(make_code(2, Title="Other")).content_hash)
 
     def test_whitespace_ignored(self):
         c = make_code()
@@ -54,10 +93,22 @@ class CodeTests(unittest.TestCase):
     def test_bad(self):
         c = make_code()
         flipped = c[:-1] + ("A" if c[-1] != "A" else "B")
-        for bad in ["", "hello", "MVR9-AAAA", "MVR2-" + c[5:-6], "MVR2-!!!!!!", flipped,
-                    make_code(TileData=None), make_code(Title=5)]:
-            with self.assertRaises(levelcode.LevelCodeError, msg=bad[:30]):
+        bad_cases = ["", "hello", "MVR9-AAAA", "MVR2-" + c[5:-6], "MVR2-!!!!!!", flipped,
+                     make_code(TileData=None), make_code(Title=5),
+                     make_code(MaxPage=2),                       # grid says 2 pages, tiles are 1
+                     make_code(MaxPage=0), make_code(MaxPage=True), make_code(MaxVerticalPage=9999),
+                     make_code(TileData=b"\x01"),                # odd length
+                     make_code(Enemy=[1] * 20001),               # too many objects
+                     make_code(Enemy="x"),
+                     make_code(SubStage=[level()] * 17),
+                     make_code(SubStage=[level(SubStage=[level()])]),  # sub-stage of a sub-stage
+                     make_code(SubStage=[level(TileData=b"\x01\x00")])]
+        for bad in bad_cases:
+            with self.assertRaises(levelcode.LevelCodeError, msg=str(bad)[:40]):
                 levelcode.parse(bad)
+
+    def test_substage_ok(self):
+        self.assertEqual(levelcode.parse(make_code(SubStage=[level(Title="inner")])).title, "Test Level")
 
     def test_zip_bomb(self):
         body = zlib.compress(b"\0" * (20 << 20), 9)
@@ -65,81 +116,418 @@ class CodeTests(unittest.TestCase):
         with self.assertRaises(levelcode.LevelCodeError):
             levelcode.parse(c)
 
+    def test_too_long(self):
+        with self.assertRaises(levelcode.LevelCodeError):
+            levelcode.parse("MVR2-" + "A" * (levelcode.MAX_CODE_CHARS + 1))
 
-class HttpTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.srv, cls.store = make_server("127.0.0.1", 0)
-        cls.base = f"http://127.0.0.1:{cls.srv.server_port}"
-        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.srv.shutdown()
-        cls.srv.server_close()
+# ---------- text rules ----------
+class ContentTests(unittest.TestCase):
+    def setUp(self):
+        self.f = content.Filter()
 
-    def req(self, method, path, data=None, ctype="application/json"):
-        r = urllib.request.Request(self.base + path, data=data, method=method, headers={"Content-Type": ctype})
+    def bad(self, text, maxlen=40):
+        with self.assertRaises(content.TextError, msg=text):
+            self.f.clean(text, "title", maxlen)
+
+    def test_good(self):
+        for t in ["Mario World", "Peacock Palace", "Grape Valley", "Bowser's Castle 2", "Café Koopa", ""]:
+            self.f.clean(t, "title", 40)
+
+    def test_links(self):
+        for t in ["see www.evil.com", "http://x.y", "evil dot com", "discord.gg/abc", "go to bit.ly/x", "ab.io"]:
+            self.bad(t)
+
+    def test_words(self):
+        for t in ["f.u.c.k", "Sh1t Castle", "FUCK", "f u c k", "Dick Tracy"]:
+            self.bad(t)
+
+    def test_length_and_control_chars(self):
+        self.bad("x" * 41)
+        self.assertEqual(self.f.clean("a\x00b\x07c‮", "t", 10), "abc")
+        with self.assertRaises(content.TextError):
+            self.f.clean("   ", "title", 10, allow_empty=False)
+        with self.assertRaises(content.TextError):
+            self.f.clean(5, "title", 10)
+
+
+# ---------- clear proof ----------
+class ProofTests(unittest.TestCase):
+    def setUp(self):
+        self.code = make_code()
+        self.crc = crc_of(self.code)
+
+    def test_ok(self):
+        pr = proofmod.check(make_proof(self.code), self.crc)
+        self.assertEqual((pr["clear_ms"], pr["verified"]), (40000, 0))
+        self.assertIn("replay", pr)
+        proofmod.check(make_proof(self.code, replay=False), self.crc)
+
+    def test_bad(self):
+        good = make_proof(self.code)
+        cases = [None, {}, "x", dict(good, level_crc="00000000"), dict(good, clear_ms=0), dict(good, clear_ms=500),
+                 dict(good, clear_ms=10 ** 9), dict(good, frames=good["frames"] + 600), dict(good, fps=5), dict(good, frames=True),
+                 dict(good, clear_ms="40000"), dict(good, replay="@@@@"), dict(good, replay=base64.b64encode(zlib.compress(b"\x01" * 5)).decode()),
+                 dict(good, replay=base64.b64encode(zlib.compress(bytes(good["frames"]))).decode())]  # all zero = no presses
+        for c in cases:
+            with self.assertRaises(proofmod.ProofError, msg=str(c)[:60]):
+                proofmod.check(c, self.crc)
+
+
+# ---------- share codes ----------
+class CodeFormatTests(unittest.TestCase):
+    def test_alphabet_and_uniqueness(self):
+        s = dbm.Store()
+        seen = {s._new_code() for _ in range(2000)}
+        self.assertEqual(len(seen), 2000)
+        for c in seen:
+            self.assertEqual(len(c), 9)
+            self.assertFalse(set(c) & set("01OIL"), c)
+
+    def test_normalise(self):
+        self.assertEqual(dbm.normalise_code("abc-def-ghj"), "ABCDEFGHJ")
+        self.assertEqual(dbm.normalise_code(" abc def\tghj "), "ABCDEFGHJ")
+        self.assertEqual(dbm.format_code("ABCDEFGHJ"), "ABC-DEF-GHJ")
+        for bad in ["", "ABC-DEF-GH", "ABC-DEF-GHJK", "ABC-DEF-GH0", "ABC-DEF-GHI", None, 5, "x" * 99]:
+            self.assertIsNone(dbm.normalise_code(bad), bad)
+
+
+# ---------- the HTTP API ----------
+class ApiCase(unittest.TestCase):
+    settings = None  # subclasses / tests override
+
+    def start(self, **kw):
+        s = Settings(**kw)
+        self.srv, self.store = make_server("127.0.0.1", 0, trust_proxy=True, settings=s)
+        self.base = f"http://127.0.0.1:{self.srv.server_port}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def setUp(self):
+        self.start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def req(self, method, path, body=None, ip="10.0.0.1", ctype="application/json"):
+        data = json.dumps(body).encode() if isinstance(body, (dict, list)) else body
+        r = urllib.request.Request(self.base + path, data=data, method=method, headers={"Content-Type": ctype, "X-Forwarded-For": ip})
         try:
             with urllib.request.urlopen(r) as resp:
-                return resp.status, resp.read().decode(), resp.headers
+                raw = resp.read().decode()
+                return resp.status, (json.loads(raw) if "json" in resp.headers.get("Content-Type", "") and raw else raw), resp.headers
         except urllib.error.HTTPError as e:
-            return e.code, e.read().decode(), e.headers
+            raw = e.read().decode()
+            try:
+                return e.code, json.loads(raw), e.headers
+            except ValueError:
+                return e.code, raw, e.headers
 
-    def test_flow(self):
-        code = make_code(Title="Flow")
-        s, b, h = self.req("POST", "/api/levels", json.dumps({"code": code}).encode())
+    def upload(self, title="Test Level", ip="10.0.0.1", desc="", **over):
+        code = make_code(Title=title, **over)
+        body = {"code": code, "proof": make_proof(code)}
+        if desc:
+            body["description"] = desc
+        s, j, _ = self.req("POST", "/api/levels", body, ip)
+        return s, j, code
+
+
+class UploadTests(ApiCase):
+    def test_flow_quiet_list_then_approve(self):
+        s, j, code = self.upload("Flow", desc="my first level")
+        self.assertEqual(s, 201, j)
+        self.assertRegex(j["code"], r"^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$")
+        self.assertTrue(len(j["edit_key"]) >= 24)
+        self.assertEqual((j["status"], j["version"]), ("pending", 1))
+        lid = j["id"]
+        # a new level waits in the quiet list: not in the public browse list, but in list=new and open by code
+        self.assertEqual(self.req("GET", "/api/levels")[1]["levels"], [])
+        quiet = self.req("GET", "/api/levels?list=new")[1]["levels"]
+        self.assertEqual([x["title"] for x in quiet], ["Flow"])
+        self.assertEqual(quiet[0]["description"], "my first level")
+        self.assertNotIn("edit_key", json.dumps(quiet))
+        self.assertNotIn("proof", json.dumps(quiet))
+        for text in (j["code"], j["code"].lower(), j["code"].replace("-", ""), " " + j["code"].replace("-", " ") + " "):
+            s, m, _ = self.req("GET", "/api/levels/by-code/" + urllib.request.quote(text))
+            self.assertEqual((s, m["id"]), (200, lid), text)
+        self.assertEqual(self.req("GET", "/levels/by-code/" + j["code"])[0], 200)  # also without /api
+        self.assertEqual(self.req("GET", f"/api/levels/{lid}/code")[1], code)
+        self.store.set_status(lid, dbm.APPROVED)
+        self.assertEqual([x["id"] for x in self.req("GET", "/api/levels")[1]["levels"]], [lid])
+        self.assertEqual(self.req("GET", "/api/levels?q=first")[1]["levels"][0]["id"], lid)  # description is searched
+
+    def test_proof_required(self):
+        code = make_code()
+        for body in ({"code": code}, {"code": code, "proof": {}},
+                     {"code": code, "proof": make_proof(make_code(Title="Different"))}):
+            s, j, _ = self.req("POST", "/api/levels", body)
+            self.assertEqual(s, 400, body)
+            self.assertIn("proof", j["error"].lower())
+
+    def test_invalid_code_and_body(self):
+        self.assertEqual(self.req("POST", "/api/levels", {"code": "nope"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/levels", b"not json")[0], 400)
+        self.assertEqual(self.req("POST", "/api/levels", {"code": 5})[0], 400)
+        self.assertEqual(self.req("POST", "/api/levels", [1, 2])[0], 400)
+
+    def test_duplicates_by_content_even_across_code_versions(self):
+        a = make_code(2)
+        s, j, _ = self.req("POST", "/api/levels", {"code": a, "proof": make_proof(a)})
         self.assertEqual(s, 201)
-        self.assertEqual(h["Access-Control-Allow-Origin"], "*")
-        lid = json.loads(b)["id"]
-        s, b, _ = self.req("POST", "/api/levels", code.encode(), "text/plain")
-        self.assertEqual((s, json.loads(b)["new"], json.loads(b)["id"]), (200, False, lid))
-        s, b, _ = self.req("GET", "/api/levels?q=Flow")
-        self.assertEqual(json.loads(b)["levels"][0]["title"], "Flow")
-        s, b, _ = self.req("GET", f"/api/levels/{lid}/code")
-        self.assertEqual(b, code)
-        self.assertEqual(json.loads(self.req("POST", f"/api/levels/{lid}/like")[1])["likes"], 1)
-        self.assertEqual(json.loads(self.req("POST", f"/api/levels/{lid}/like")[1])["likes"], 1)  # one like per user
-        self.assertEqual(json.loads(self.req("GET", f"/api/levels/{lid}")[1])["downloads"], 1)
+        s, j, _ = self.req("POST", "/api/levels", {"code": a, "proof": make_proof(a)}, ip="10.0.0.2")
+        self.assertEqual(s, 409)
+        b = make_code(1)  # the same level written as MVR1
+        s, j, _ = self.req("POST", "/api/levels", {"code": b, "proof": make_proof(b)}, ip="10.0.0.3")
+        self.assertEqual(s, 409)
 
-    def test_hide_and_ban(self):
-        from mvr_server.db import Store  # noqa: F401
-        code = make_code(Title="Hideme")
-        lid = json.loads(self.req("POST", "/api/levels", json.dumps({"code": code}).encode())[1])["id"]
-        self.store.set_hidden(lid, True)
-        self.assertEqual(self.req("GET", f"/api/levels/{lid}")[0], 404)
-        self.assertEqual(self.req("GET", f"/api/levels/{lid}/code")[0], 404)
-        self.assertEqual(self.req("POST", f"/api/levels/{lid}/like")[0], 404)
-        self.assertFalse([l for l in json.loads(self.req("GET", "/api/levels?q=Hideme")[1])["levels"]])
-        self.store.ban("creator", "BadGuy")
-        self.assertEqual(self.req("POST", "/api/levels", json.dumps({"code": make_code(Creator="badguy")}).encode())[0], 403)
-        self.store.ban("creator", "BadGuy", on=False)
-        self.assertEqual(self.req("POST", "/api/levels", json.dumps({"code": make_code(Creator="badguy")}).encode())[0], 201)
+    def test_text_rules(self):
+        for kw in ({"title": "Visit www.evil.com"}, {"title": "Sh1t"}, {"title": "x" * 41}, {"desc": "y" * 201}, {"desc": "http://bad"},
+                   {"desc": "you fuck"}, {"Creator": "a" * 25}, {"Creator": "evil.com"}):
+            args = dict(kw)
+            title = args.pop("title", "Okay")
+            desc = args.pop("desc", "")
+            s, j, _ = self.upload(title, desc=desc, **args)
+            self.assertEqual(s, 400, kw)
 
-    def test_report_and_device_key(self):
-        lid = json.loads(self.req("POST", "/api/levels", json.dumps({"code": make_code(Title="Rep")}).encode())[1])["id"]
-        self.assertEqual(self.req("POST", f"/api/levels/{lid}/report", b'{"reason":"spam"}')[0], 200)
-        self.assertEqual(self.req("POST", f"/api/levels/{lid}/report", b'{"reason":"spam again"}')[0], 200)  # same reporter: still one row
-        self.assertEqual(self.req("POST", "/api/levels/99999/report", b"{}")[0], 404)
-        self.assertEqual(self.store.admin_reports()[0]["n"], 1)
-        # two different device keys from one IP are two likes
-        def like(key):
-            r = urllib.request.Request(self.base + f"/api/levels/{lid}/like", data=b"", method="POST", headers={"X-Device-Key": key})
-            return json.loads(urllib.request.urlopen(r).read())["likes"]
-        a = like("a" * 20)
-        self.assertEqual(like("b" * 20), a + 1)
-        self.assertEqual(like("b" * 20), a + 1)
+    def test_banned_creator_and_ip(self):
+        self.store.ban("creator", "Anton")
+        self.assertEqual(self.upload("A")[0], 403)
+        self.store.ban("creator", "Anton", on=False)
+        self.store.ban("ip", "10.0.0.9")
+        self.assertEqual(self.upload("B", ip="10.0.0.9")[0], 403)
+        self.assertEqual(self.upload("C", ip="10.0.0.1")[0], 201)
 
-    def test_rate_limit(self):
-        from mvr_server.db import Store
-        s = Store()
-        self.assertTrue(all(s.rate_ok("x", 3) for _ in range(3)))
-        self.assertFalse(s.rate_ok("x", 3))
+    def test_cors(self):
+        s, _, h = self.req("OPTIONS", "/api/levels")
+        self.assertEqual((s, h["Access-Control-Allow-Origin"]), (204, "*"))
 
-    def test_rejects(self):
-        self.assertEqual(self.req("POST", "/api/levels", b'{"code":"nope"}')[0], 400)
-        self.assertEqual(self.req("GET", "/api/levels/999")[0], 404)
-        self.assertEqual(self.req("OPTIONS", "/api/levels")[0], 204)
+    def test_too_big_body(self):
+        try:  # the server answers 413 without reading the body; on Windows the sender may see the closed socket first
+            self.assertEqual(self.req("POST", "/api/levels", b"x" * ((3 << 20) + 10))[0], 413)
+        except (ConnectionError, urllib.error.URLError):
+            pass
+
+
+class AutoApproveTests(ApiCase):
+    def setUp(self):
+        self.start(auto_approve=True)
+
+    def test_goes_public_at_once(self):
+        s, j, _ = self.upload("Open")
+        self.assertEqual((s, j["status"]), (201, "approved"))
+        self.assertEqual(len(self.req("GET", "/api/levels")[1]["levels"]), 1)
+
+
+class UpdateTests(ApiCase):
+    def setUp(self):
+        self.start(auto_approve=False)
+        s, j, self.code = self.upload("First")
+        self.lid, self.key, self.pub = j["id"], j["edit_key"], j["code"]
+        self.store.set_status(self.lid, dbm.APPROVED)
+
+    def update(self, key=None, ip="10.0.0.1", **over):
+        code = make_code(**over)
+        return self.req("POST", f"/api/levels/{self.lid}/update",
+                        {"code": code, "edit_key": key or self.key, "proof": make_proof(code, 30000), "description": "v2"}, ip), code
+
+    def test_update_keeps_id_code_likes_and_bumps_version(self):
+        self.req("POST", f"/api/levels/{self.lid}/like", ip="10.0.0.5")
+        (s, j, _), new_code = self.update(Title="Second", Enemy=[1, 2])
+        self.assertEqual(s, 200, j)
+        self.assertEqual((j["id"], j["code"], j["version"]), (self.lid, self.pub, 2))
+        m = self.req("GET", f"/api/levels/{self.lid}")[1]
+        self.assertEqual((m["title"], m["likes"], m["version"], m["description"], m["code"]), ("Second", 1, 2, "v2", self.pub))
+        self.assertGreaterEqual(m["updated"], m["created"])
+        self.assertEqual(self.req("GET", f"/api/levels/{self.lid}/code")[1], new_code)
+        self.assertEqual(self.req("GET", "/api/levels/by-code/" + self.pub)[1]["title"], "Second")
+        # an update goes back to review (stops approve-then-swap); the code still works, the public list drops it
+        self.assertEqual(j["status"], "pending")
+        self.assertEqual(self.req("GET", "/api/levels")[1]["levels"], [])
+        self.assertEqual([v["version"] for v in self.store.versions(self.lid)], [1, 2])
+
+    def test_wrong_or_missing_key(self):
+        for key in ("x" * 30, "short", "", None):
+            code = make_code(Title="Hack")
+            s, j, _ = self.req("POST", f"/api/levels/{self.lid}/update", {"code": code, "edit_key": key, "proof": make_proof(code)})
+            self.assertEqual(s, 403, key)
+        self.assertEqual(self.req("GET", f"/api/levels/{self.lid}")[1]["title"], "First")
+        # another level's key does not work either
+        s, j2, _ = self.upload("Other", ip="10.0.0.7")
+        (s, j, _), _ = self.update(key=j2["edit_key"], Title="Steal")
+        self.assertEqual(s, 403)
+
+    def test_update_needs_fresh_proof_and_checks(self):
+        code = make_code(Title="New")
+        old_proof = make_proof(self.code)  # proof of the previous version
+        self.assertEqual(self.req("POST", f"/api/levels/{self.lid}/update", {"code": code, "edit_key": self.key, "proof": old_proof})[0], 400)
+        self.assertEqual(self.req("POST", f"/api/levels/{self.lid}/update", {"code": code, "edit_key": self.key})[0], 400)
+        (s, j, _), _ = self.update(Title="Sh1t")
+        self.assertEqual(s, 400)  # same text rules as an upload
+        s, j, _ = self.req("POST", f"/api/levels/{self.lid}/update", {"code": self.code, "edit_key": self.key, "proof": make_proof(self.code)})
+        self.assertEqual((s, j["error"]), (409, "Nothing changed since the last version."))
+
+    def test_cannot_update_into_someone_elses_level(self):
+        s, j2, other = self.upload("Mine", ip="10.0.0.7")
+        code = other  # this exact level is already online as a different level
+        s, j, _ = self.req("POST", f"/api/levels/{self.lid}/update", {"code": code, "edit_key": self.key, "proof": make_proof(code)})
+        self.assertEqual(s, 409)
+
+    def test_hidden_level_cannot_be_updated(self):
+        self.store.set_status(self.lid, dbm.HIDDEN)
+        (s, j, _), _ = self.update(Title="Fixed")
+        self.assertEqual(s, 403)
+        self.store.set_status(self.lid, dbm.REMOVED)
+        (s, j, _), _ = self.update(Title="Fixed")
+        self.assertEqual(s, 403)
+
+    def test_update_obeys_upload_limits(self):
+        self.srv.shutdown(); self.srv.server_close()
+        self.start(uploads_per_hour=2)
+        s, j, _ = self.upload("L1")
+        self.lid, self.key = j["id"], j["edit_key"]
+        (s, _, _), _ = self.update(Title="L1b")
+        self.assertEqual(s, 200)
+        (s, _, _), _ = self.update(Title="L1c")
+        self.assertEqual(s, 429)
+
+    def test_rollback(self):
+        self.update(Title="Second")
+        self.assertTrue(self.store.rollback(self.lid, 1))
+        self.assertEqual(self.req("GET", f"/api/levels/{self.lid}/code")[1], self.code)
+        self.assertEqual(self.store.status_of(self.lid), dbm.PENDING)
+        self.assertEqual([v["version"] for v in self.store.versions(self.lid)], [1, 2, 3])
+        self.assertFalse(self.store.rollback(self.lid, 99))
+
+
+class ModerationTests(ApiCase):
+    def setUp(self):
+        self.start(hide_after=4, impossible_after=3)
+        s, j, _ = self.upload("Target")
+        self.lid, self.pub = j["id"], j["code"]
+        self.store.set_status(self.lid, dbm.APPROVED)
+
+    def report(self, ip, kind="other"):
+        return self.req("POST", f"/api/levels/{self.lid}/report", {"kind": kind, "reason": "because"}, ip)
+
+    def test_like_once_per_ip(self):
+        self.assertEqual(self.req("POST", f"/api/levels/{self.lid}/like", ip="1.1.1.1")[1]["likes"], 1)
+        self.assertEqual(self.req("POST", f"/api/levels/{self.lid}/like", ip="1.1.1.1")[1]["likes"], 1)
+        self.assertEqual(self.req("POST", f"/api/levels/{self.lid}/like", ip="1.1.1.2")[1]["likes"], 2)
+        # a device key does not buy extra likes
+        r = urllib.request.Request(self.base + f"/api/levels/{self.lid}/like", data=b"", method="POST",
+                                   headers={"X-Device-Key": "k" * 20, "X-Forwarded-For": "1.1.1.1"})
+        self.assertEqual(json.loads(urllib.request.urlopen(r).read())["likes"], 2)
+        self.assertEqual(self.req("POST", "/api/levels/9999/like")[0], 404)
+
+    def test_auto_hide_after_n_reports(self):
+        for i in range(3):
+            self.assertEqual(self.report(f"2.2.2.{i}")[1], {"reported": True})
+        self.assertEqual(self.store.status_of(self.lid), dbm.APPROVED)
+        self.report("2.2.2.1")  # the same reporter again does not count twice
+        self.assertEqual(self.store.status_of(self.lid), dbm.APPROVED)
+        self.report("2.2.2.9")
+        self.assertEqual(self.store.status_of(self.lid), dbm.AUTO_HIDDEN)
+        self.assertEqual(self.req("GET", f"/api/levels/{self.lid}")[1], {"error": "Level not available."})
+        self.assertEqual(self.req("GET", "/api/levels/by-code/" + self.pub)[0], 404)
+        self.assertEqual(self.req("GET", f"/api/levels/{self.lid}/code")[0], 404)
+        self.assertEqual(self.req("POST", f"/api/levels/{self.lid}/like", ip="3.3.3.3")[0], 404)
+        self.assertEqual(self.req("GET", "/api/levels?list=new")[1]["levels"], [])
+        rows = self.store.admin_rows("l.status=?", (dbm.AUTO_HIDDEN,))
+        self.assertEqual((rows[0]["id"], rows[0]["reports"]), (self.lid, 4))
+
+    def test_impossible_reports_hide_sooner(self):
+        self.report("4.4.4.1", "impossible")
+        self.report("4.4.4.2", "impossible")
+        self.report("4.4.4.3", "other")
+        self.assertEqual(self.store.status_of(self.lid), dbm.APPROVED)
+        self.report("4.4.4.4", "impossible")
+        self.assertEqual(self.store.status_of(self.lid), dbm.AUTO_HIDDEN)
+
+    def test_approve_after_review_clears_reports(self):
+        for i in range(4):
+            self.report(f"5.5.5.{i}")
+        self.assertEqual(self.store.status_of(self.lid), dbm.AUTO_HIDDEN)
+        self.store.set_status(self.lid, dbm.APPROVED, clear_reports=True)
+        self.assertEqual(self.req("GET", f"/api/levels/{self.lid}")[0], 200)
+        self.report("5.5.5.0")
+        self.assertEqual(self.store.status_of(self.lid), dbm.APPROVED)
+
+    def test_report_validation(self):
+        self.assertEqual(self.req("POST", f"/api/levels/{self.lid}/report", {"kind": "banana"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/levels/9999/report", {})[0], 404)
+
+    def test_removed_and_hidden_are_not_available(self):
+        for st in (dbm.HIDDEN, dbm.REMOVED):
+            self.store.set_status(self.lid, st)
+            self.assertEqual(self.req("GET", f"/api/levels/{self.lid}")[0], 404)
+            self.assertEqual(self.req("GET", "/api/levels/by-code/" + self.pub)[0], 404)
+            self.assertEqual(self.req("GET", "/api/levels")[1]["levels"], [])
+
+
+class RateLimitTests(ApiCase):
+    def test_upload_per_hour_and_day(self):
+        self.srv.shutdown(); self.srv.server_close()
+        self.start(uploads_per_hour=2, uploads_per_day=3, attempts_per_hour=100)
+        self.assertEqual(self.upload("A1")[0], 201)
+        self.assertEqual(self.upload("A2")[0], 201)
+        s, j, _ = self.upload("A3")
+        self.assertEqual(s, 429)
+        self.assertEqual(self.upload("B1", ip="10.9.9.9")[0], 201)  # other IPs are unaffected
+
+    def test_attempts_limit_even_when_rejected(self):
+        self.srv.shutdown(); self.srv.server_close()
+        self.start(attempts_per_hour=3)
+        for _ in range(3):
+            self.assertEqual(self.req("POST", "/api/levels", {"code": "nope"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/levels", {"code": "nope"})[0], 429)
+
+    def test_code_lookup_brute_force_guard(self):
+        s, j, _ = self.upload("Findme")
+        self.store.set_status(j["id"], dbm.APPROVED)
+        for i in range(10):
+            self.assertEqual(self.req("GET", "/api/levels/by-code/ABC-DEF-GH" + "JKMNPQRSTUVWXYZ23456789"[i], ip="7.7.7.7")[0], 404)
+        # the 11th wrong guess is refused, and so is even a right one: the IP is cooling down
+        self.assertEqual(self.req("GET", "/api/levels/by-code/ABC-DEF-GHJ", ip="7.7.7.7")[0], 429)
+        self.assertEqual(self.req("GET", "/api/levels/by-code/" + j["code"], ip="7.7.7.7")[0], 429)
+        self.assertEqual(self.req("GET", "/api/levels/by-code/" + j["code"], ip="7.7.7.8")[0], 200)  # others are fine
+
+    def test_lookups_per_minute(self):
+        self.srv.shutdown(); self.srv.server_close()
+        self.start(lookups_per_minute=3)
+        s, j, _ = self.upload("Findme")
+        for _ in range(3):
+            self.assertEqual(self.req("GET", "/api/levels/by-code/" + j["code"])[0], 200)
+        self.assertEqual(self.req("GET", "/api/levels/by-code/" + j["code"])[0], 429)
+
+    def test_bad_edit_keys_limit(self):
+        self.srv.shutdown(); self.srv.server_close()
+        self.start(bad_keys_per_hour=3)
+        s, j, _ = self.upload("Mine")
+        code = make_code(Title="Mine2")
+        body = {"code": code, "edit_key": "w" * 30, "proof": make_proof(code)}
+        for _ in range(3):
+            self.assertEqual(self.req("POST", f"/api/levels/{j['id']}/update", body)[0], 403)
+        body["edit_key"] = j["edit_key"]  # even the right key waits while the IP is cooling down
+        self.assertEqual(self.req("POST", f"/api/levels/{j['id']}/update", body)[0], 429)
+
+
+class MigrationTests(unittest.TestCase):
+    def test_old_dev_database_is_upgraded(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "old.db")
+            c = sqlite3.connect(path)
+            c.executescript("""CREATE TABLE levels(id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT UNIQUE, title TEXT, creator TEXT,
+              game_theme TEXT, theme TEXT, version INTEGER, code TEXT, likes INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0,
+              created REAL, hidden INTEGER DEFAULT 0);
+              INSERT INTO levels(hash,title,creator,game_theme,theme,version,code,created) VALUES('h','Old','A','SMB','Overworld',2,'MVR2-x',1.0);""")
+            c.commit()
+            c.close()
+            s = dbm.Store(path)
+            r = s.db.execute("SELECT * FROM levels").fetchone()
+            self.assertEqual((r["status"], r["version"], r["code_version"]), ("approved", 1, 2))
+            self.assertEqual(len(r["public_code"]), 9)
+            self.assertEqual(s.meta(r["id"])["title"], "Old")
+            s.db.close()
 
 
 if __name__ == "__main__":

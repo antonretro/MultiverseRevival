@@ -46,6 +46,7 @@
 #include "game/profile/Profile.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/OnlineStageService.h"
+#include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineUploader.h"
 #include <random>
 #include "game/states/MenuScreens.h"
@@ -274,8 +275,10 @@ int main(int argc, char** argv) {
     }
     auto onlineService = std::make_shared<mvr::OnlineStageService>(onlineCfg.onlineServer, onlineCfg.deviceKey);
     auto levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, dataDirs, onlineService);
-    mvr::OnlineUploader uploader(onlineService);
-    editor->setUploadHook([&uploader](const std::string& code) { uploader.start(code); });
+    auto onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
+    levelsHub->setOnlineStore(onlineStore);
+    mvr::OnlineUploader uploader(onlineService, onlineStore);
+    editor->setUploadHook([&uploader](const std::string& levelKey, const std::string& code) { uploader.start(levelKey, code); });
     {
         std::vector<std::string> spriteDirs;
         for (const std::string& d : dataDirs) spriteDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
@@ -1180,7 +1183,10 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Editor:
-                    if (std::string upMsg; uploader.poll(upMsg)) editor->showMessage(upMsg);  // "Upload level online" finished
+                    if (std::string upMsg, upCode; uploader.poll(upMsg, &upCode)) {
+                        if (!upCode.empty()) { SDL_SetClipboardText(upCode.c_str()); upMsg += " (code copied)"; }
+                        editor->showMessage(upMsg);
+                    }  // "Upload level online" finished
                     tickEditorPad();
                     if (const auto act = editor->tick(); act == mvr::Editor::Action::PlayInGame) {
                         // Editor "In game": the saved level in the normal game flow (stage intro, HUD, lives).

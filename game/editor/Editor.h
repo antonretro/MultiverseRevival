@@ -96,7 +96,7 @@ public:
     void setReduceMotion(bool on) { reduceMotion_ = on; }
     // Called with the open level's code when the player picks File > Upload level online. Returns at once (the upload
     // runs on a worker thread); main shows the result with showMessage().
-    void setUploadHook(std::function<void(const std::string&)> hook) { uploadHook_ = std::move(hook); }
+    void setUploadHook(std::function<void(const std::string& levelKey, const std::string& code)> hook) { uploadHook_ = std::move(hook); }
     void showMessage(std::string text) { toast(std::move(text)); }
     bool switchEffectRunning() const { return fxTicks_ > 0; }
 
@@ -430,7 +430,7 @@ private:
     bool exit_ = false, playInGame_ = false;
     size_t playIndex_ = 0;
     std::string toast_;
-    std::function<void(const std::string&)> uploadHook_;
+    std::function<void(const std::string&, const std::string&)> uploadHook_;
     int toastTicks_ = 0;
     std::string hoverName_;
     uint64_t ticks_ = 0;

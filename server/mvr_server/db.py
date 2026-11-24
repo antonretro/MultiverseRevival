@@ -1,104 +1,124 @@
 import hashlib
+import hmac
+import json
+import secrets
 import sqlite3
 import threading
 import time
+
+# Share codes (like Mario Maker's): 9 characters shown XXX-XXX-XXX, random, no 0 O 1 I L so they survive being read aloud.
+CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+CODE_LEN = 9
+
+# A level's moderation state. Public browsing lists only 'approved'; 'pending' levels show in the quiet "new" list and
+# open by code; the rest answer "level not available".
+PENDING, APPROVED, HIDDEN, AUTO_HIDDEN, REMOVED = "pending", "approved", "hidden", "auto_hidden", "removed"
+VISIBLE_BY_CODE = (PENDING, APPROVED)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS levels(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  public_code TEXT UNIQUE,         -- XXX-XXX-XXX with dashes removed; never changes, also after updates
+  content_hash TEXT,               -- canonical level hash of the CURRENT version (duplicate check)
+  title TEXT, creator TEXT, description TEXT DEFAULT '',
+  game_theme TEXT, theme TEXT, code_version INTEGER,
+  code TEXT,                       -- the MVR level code of the current version
+  level_crc TEXT,
+  creator_id TEXT,                 -- NULL until accounts exist; an account then owns the level and edit_key_hash is retired
+  edit_key_hash TEXT,              -- sha256 of the secret edit key given to the uploader on first upload
+  version INTEGER DEFAULT 1,
+  clear_ms INTEGER, proof TEXT,    -- the clear proof of the current version (json)
+  status TEXT DEFAULT 'pending',
+  likes INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0,
+  created REAL, updated REAL, uploader_ip TEXT
+);
+CREATE TABLE IF NOT EXISTS level_versions(     -- every replaced version, for the admin to roll back to
+  level_id INTEGER, version INTEGER, code TEXT, content_hash TEXT, level_crc TEXT, clear_ms INTEGER, proof TEXT, at REAL,
+  PRIMARY KEY(level_id, version));
+CREATE TABLE IF NOT EXISTS likes(level_id INTEGER, ip TEXT, PRIMARY KEY(level_id, ip));
+CREATE TABLE IF NOT EXISTS reports(level_id INTEGER, ip TEXT, kind TEXT, reason TEXT, at REAL, PRIMARY KEY(level_id, ip));
+CREATE TABLE IF NOT EXISTS events(kind TEXT, ip TEXT, at REAL);   -- rate limiting: upload / lookup / miss
+CREATE INDEX IF NOT EXISTS events_idx ON events(kind, ip, at);
+CREATE TABLE IF NOT EXISTS bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
+"""
+
+META = ("id,public_code,title,creator,description,game_theme,theme,version,likes,downloads,created,updated,"
+        "length(code) AS code_chars,clear_ms,status")
+
+
+def format_code(c):
+    return f"{c[0:3]}-{c[3:6]}-{c[6:9]}"
+
+
+def normalise_code(text):
+    """'abc-def ghj' -> 'ABCDEFGHJ'; None when it cannot be a share code."""
+    if not isinstance(text, str) or len(text) > 32:
+        return None
+    c = "".join(ch for ch in text.upper() if ch not in "- \t\r\n_.")
+    if len(c) != CODE_LEN or any(ch not in CODE_ALPHABET for ch in c):
+        return None
+    return c
+
+
+def key_hash(key):
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
 class Store:
     def __init__(self, path=":memory:"):
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
-        self.lock = threading.Lock()
-        self.db.executescript("""
-        CREATE TABLE IF NOT EXISTS levels(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT UNIQUE, title TEXT, creator TEXT,
-          game_theme TEXT, theme TEXT, version INTEGER, code TEXT, likes INTEGER DEFAULT 0,
-          downloads INTEGER DEFAULT 0, created REAL, hidden INTEGER DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
-        CREATE TABLE IF NOT EXISTS likes(level_id INTEGER, who TEXT, PRIMARY KEY(level_id, who));
-        CREATE TABLE IF NOT EXISTS reports(level_id INTEGER, who TEXT, reason TEXT, at REAL, PRIMARY KEY(level_id, who));
-        CREATE TABLE IF NOT EXISTS uploads(who TEXT, at REAL);
-        """)
+        self.lock = threading.RLock()
+        self.db.executescript(SCHEMA)
+        self._migrate()
 
-    def rate_ok(self, who, per_day):
+    def _migrate(self):
+        """Dev databases from before the moderation work: add the new columns, give old levels a code, approve them."""
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(levels)")}
+        add = {"public_code": "TEXT", "content_hash": "TEXT", "description": "TEXT DEFAULT ''", "level_crc": "TEXT",
+               "creator_id": "TEXT", "edit_key_hash": "TEXT", "version": "INTEGER DEFAULT 1", "clear_ms": "INTEGER",
+               "proof": "TEXT", "status": "TEXT DEFAULT 'approved'", "updated": "REAL", "uploader_ip": "TEXT",
+               "code_version": "INTEGER"}
+        for col, typ in add.items():
+            if col not in have:
+                self.db.execute(f"ALTER TABLE levels ADD COLUMN {col} {typ}")
+        if "version" in have and "code_version" not in have:  # the old column "version" meant the MVR code version
+            self.db.execute("UPDATE levels SET code_version=version, version=1")
+        for r in self.db.execute("SELECT id FROM levels WHERE public_code IS NULL").fetchall():
+            self.db.execute("UPDATE levels SET public_code=?, updated=created WHERE id=?", (self._new_code(), r["id"]))
+        self.db.execute("CREATE INDEX IF NOT EXISTS levels_hash ON levels(content_hash)")
+        self.db.commit()
+
+    def _new_code(self):
+        while True:
+            c = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
+            if not self.db.execute("SELECT 1 FROM levels WHERE public_code=?", (c,)).fetchone():
+                return c
+
+    # ---- rate limits (sliding windows on the events table) ----
+    def hit(self, kind, ip, per, limit, record=True):
+        """True when `ip` has done `kind` fewer than `limit` times in the last `per` seconds; then records one more."""
+        now = time.time()
         with self.lock:
-            n = self.db.execute("SELECT COUNT(*) FROM uploads WHERE who=? AND at>?", (who, time.time() - 86400)).fetchone()[0]
-            if n >= per_day:
+            self.db.execute("DELETE FROM events WHERE at<?", (now - 2 * 86400,))
+            n = self.db.execute("SELECT COUNT(*) FROM events WHERE kind=? AND ip=? AND at>?", (kind, ip, now - per)).fetchone()[0]
+            if n >= limit:
                 return False
-            self.db.execute("INSERT INTO uploads VALUES(?,?)", (who, time.time()))
+            if record:
+                self.db.execute("INSERT INTO events VALUES(?,?,?)", (kind, ip, now))
             self.db.commit()
             return True
 
-    def add(self, info):
-        h = hashlib.sha256(info.code.encode()).hexdigest()
+    def record(self, kind, ip):
         with self.lock:
-            row = self.db.execute("SELECT id FROM levels WHERE hash=?", (h,)).fetchone()
-            if row:
-                return row["id"], False
-            cur = self.db.execute(
-                "INSERT INTO levels(hash,title,creator,game_theme,theme,version,code,created) VALUES(?,?,?,?,?,?,?,?)",
-                (h, info.title, info.creator, info.game_theme, info.theme, info.version, info.code, time.time()))
+            self.db.execute("INSERT INTO events VALUES(?,?,?)", (kind, ip, time.time()))
             self.db.commit()
-            return cur.lastrowid, True
 
-    META = "id,title,creator,game_theme,theme,version,likes,downloads,created,length(code) AS code_chars"
-
-    def list(self, q="", limit=50, offset=0, sort="new"):
-        order = {"new": "id DESC", "likes": "likes DESC, id DESC", "downloads": "downloads DESC, id DESC"}.get(sort, "id DESC")
-        like = f"%{q}%"
+    def count(self, kind, ip, per):
         with self.lock:
-            rows = self.db.execute(
-                f"SELECT {self.META} FROM levels WHERE hidden=0 AND (title LIKE ? OR creator LIKE ?) ORDER BY {order} LIMIT ? OFFSET ?",
-                (like, like, limit, offset)).fetchall()
-        return [dict(r) for r in rows]
+            return self.db.execute("SELECT COUNT(*) FROM events WHERE kind=? AND ip=? AND at>?", (kind, ip, time.time() - per)).fetchone()[0]
 
-    def meta(self, lid):
-        with self.lock:
-            r = self.db.execute(f"SELECT {self.META} FROM levels WHERE id=? AND hidden=0", (lid,)).fetchone()
-        return dict(r) if r else None
-
-    def code(self, lid):
-        with self.lock:
-            r = self.db.execute("SELECT code FROM levels WHERE id=? AND hidden=0", (lid,)).fetchone()
-            if r:
-                self.db.execute("UPDATE levels SET downloads=downloads+1 WHERE id=?", (lid,))
-                self.db.commit()
-        return r["code"] if r else None
-
-    def like(self, lid, who):
-        with self.lock:
-            if not self.db.execute("SELECT 1 FROM levels WHERE id=? AND hidden=0", (lid,)).fetchone():
-                return None
-            try:
-                self.db.execute("INSERT INTO likes VALUES(?,?)", (lid, who))
-                self.db.execute("UPDATE levels SET likes=likes+1 WHERE id=?", (lid,))
-                self.db.commit()
-            except sqlite3.IntegrityError:
-                pass
-            return self.db.execute("SELECT likes FROM levels WHERE id=?", (lid,)).fetchone()[0]
-
-    def report(self, lid, who, reason):
-        """One report per (level, reporter). Returns the level's report count, or None if it does not exist."""
-        with self.lock:
-            if not self.db.execute("SELECT 1 FROM levels WHERE id=? AND hidden=0", (lid,)).fetchone():
-                return None
-            self.db.execute("INSERT OR REPLACE INTO reports VALUES(?,?,?,?)", (lid, who, reason, time.time()))
-            self.db.commit()
-            return self.db.execute("SELECT COUNT(*) FROM reports WHERE level_id=?", (lid,)).fetchone()[0]
-
-    def admin_reports(self, limit=50):
-        with self.lock:
-            rows = self.db.execute("""SELECT l.id, l.title, l.creator, l.hidden, COUNT(*) AS n, MAX(r.reason) AS reason
-              FROM reports r JOIN levels l ON l.id=r.level_id GROUP BY l.id ORDER BY n DESC, l.id DESC LIMIT ?""", (limit,)).fetchall()
-        return [dict(r) for r in rows]
-
-    # ---- admin ----
-    def set_hidden(self, lid, hidden):
-        with self.lock:
-            c = self.db.execute("UPDATE levels SET hidden=? WHERE id=?", (1 if hidden else 0, lid)).rowcount
-            self.db.commit()
-        return c > 0
-
+    # ---- bans ----
     def ban(self, kind, value, on=True):
         with self.lock:
             if on:
@@ -109,11 +129,170 @@ class Store:
 
     def is_banned(self, ip, creator):
         with self.lock:
-            return self.db.execute("SELECT 1 FROM bans WHERE (kind='ip' AND value=?) OR (kind='creator' AND lower(value)=lower(?))",
-                                   (ip, creator)).fetchone() is not None
+            return self.db.execute(
+                "SELECT 1 FROM bans WHERE (kind='ip' AND value=?) OR (kind='creator' AND lower(value)=lower(?))", (ip, creator)).fetchone() is not None
 
-    def admin_list(self, limit=50):
+    # ---- levels ----
+    def find_duplicate(self, content_hash, exclude_id=None):
         with self.lock:
-            rows = self.db.execute("SELECT id,title,creator,likes,downloads,hidden FROM levels ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-            bans = self.db.execute("SELECT kind,value FROM bans").fetchall()
-        return [dict(r) for r in rows], [dict(b) for b in bans]
+            r = self.db.execute("SELECT id, public_code FROM levels WHERE content_hash=? AND status!=? AND id IS NOT ?",
+                                (content_hash, REMOVED, exclude_id)).fetchone()
+        return dict(r) if r else None
+
+    def add(self, info, description, proof, ip, status):
+        """Creates a level; returns (id, public_code, edit_key). The edit key is shown once and only its hash is kept."""
+        key = secrets.token_urlsafe(24)
+        now = time.time()
+        with self.lock:
+            code = self._new_code()
+            cur = self.db.execute(
+                "INSERT INTO levels(public_code,content_hash,title,creator,description,game_theme,theme,code_version,code,level_crc,"
+                "edit_key_hash,version,clear_ms,proof,status,created,updated,uploader_ip) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)",
+                (code, info.content_hash, info.title, info.creator, description, info.game_theme, info.theme, info.version, info.code,
+                 info.level_crc, key_hash(key), proof["clear_ms"], json.dumps(proof), status, now, now, ip))
+            self.db.commit()
+            return cur.lastrowid, code, key
+
+    def status_of(self, lid):
+        with self.lock:
+            r = self.db.execute("SELECT status FROM levels WHERE id=?", (lid,)).fetchone()
+        return r["status"] if r else None
+
+    def same_content(self, lid, content_hash):
+        with self.lock:
+            r = self.db.execute("SELECT 1 FROM levels WHERE id=? AND content_hash=?", (lid, content_hash)).fetchone()
+        return r is not None
+
+    def check_key(self, lid, key):
+        """True when `key` is the level's edit key (constant-time compare)."""
+        if not isinstance(key, str) or not 8 <= len(key) <= 128:
+            return False
+        with self.lock:
+            r = self.db.execute("SELECT edit_key_hash FROM levels WHERE id=? AND status!=?", (lid, REMOVED)).fetchone()
+        return bool(r and r["edit_key_hash"] and hmac.compare_digest(r["edit_key_hash"], key_hash(key)))
+
+    def update(self, lid, info, description, proof, status):
+        """Replaces the level's content, keeping id, public code, likes and downloads. The old version is kept for rollback."""
+        now = time.time()
+        with self.lock:
+            old = self.db.execute("SELECT * FROM levels WHERE id=?", (lid,)).fetchone()
+            self.db.execute("INSERT OR REPLACE INTO level_versions VALUES(?,?,?,?,?,?,?,?)",
+                            (lid, old["version"], old["code"], old["content_hash"], old["level_crc"], old["clear_ms"], old["proof"], now))
+            self.db.execute(
+                "UPDATE levels SET content_hash=?,title=?,creator=?,description=?,game_theme=?,theme=?,code_version=?,code=?,level_crc=?,"
+                "version=version+1,clear_ms=?,proof=?,status=?,updated=? WHERE id=?",
+                (info.content_hash, info.title, info.creator, description, info.game_theme, info.theme, info.version, info.code,
+                 info.level_crc, proof["clear_ms"], json.dumps(proof), status, now, lid))
+            self.db.commit()
+            return old["version"] + 1
+
+    def _vis(self, statuses):
+        return "(" + ",".join(f"'{s}'" for s in statuses) + ")"
+
+    def list(self, q="", limit=50, offset=0, sort="new", include_pending=False):
+        order = {"new": "created DESC, id DESC", "updated": "updated DESC, id DESC", "likes": "likes DESC, id DESC",
+                 "downloads": "downloads DESC, id DESC"}.get(sort, "created DESC, id DESC")
+        vis = self._vis(VISIBLE_BY_CODE if include_pending else (APPROVED,))
+        like = f"%{q}%"
+        with self.lock:
+            rows = self.db.execute(
+                f"SELECT {META} FROM levels WHERE status IN {vis} AND (title LIKE ? OR creator LIKE ? OR description LIKE ?) "
+                f"ORDER BY {order} LIMIT ? OFFSET ?", (like, like, like, limit, offset)).fetchall()
+        return [self._out(r) for r in rows]
+
+    def _out(self, r):
+        d = dict(r)
+        d["code"] = format_code(d.pop("public_code"))
+        d["created"], d["updated"] = d.get("created"), d.get("updated") or d.get("created")
+        d.pop("status", None)
+        return d
+
+    def meta(self, lid):
+        with self.lock:
+            r = self.db.execute(f"SELECT {META} FROM levels WHERE id=? AND status IN {self._vis(VISIBLE_BY_CODE)}", (lid,)).fetchone()
+        return self._out(r) if r else None
+
+    def meta_by_code(self, code9):
+        with self.lock:
+            r = self.db.execute(f"SELECT {META} FROM levels WHERE public_code=? AND status IN {self._vis(VISIBLE_BY_CODE)}", (code9,)).fetchone()
+        return self._out(r) if r else None
+
+    def code(self, lid):
+        with self.lock:
+            r = self.db.execute(f"SELECT code FROM levels WHERE id=? AND status IN {self._vis(VISIBLE_BY_CODE)}", (lid,)).fetchone()
+            if r:
+                self.db.execute("UPDATE levels SET downloads=downloads+1 WHERE id=?", (lid,))
+                self.db.commit()
+        return r["code"] if r else None
+
+    def like(self, lid, ip):
+        """One like per IP per level. Returns the like count, or None when the level is not available."""
+        with self.lock:
+            if not self.db.execute(f"SELECT 1 FROM levels WHERE id=? AND status IN {self._vis(VISIBLE_BY_CODE)}", (lid,)).fetchone():
+                return None
+            try:
+                self.db.execute("INSERT INTO likes VALUES(?,?)", (lid, ip))
+                self.db.execute("UPDATE levels SET likes=likes+1 WHERE id=?", (lid,))
+                self.db.commit()
+            except sqlite3.IntegrityError:
+                pass
+            return self.db.execute("SELECT likes FROM levels WHERE id=?", (lid,)).fetchone()[0]
+
+    def report(self, lid, ip, kind, reason, hide_after, impossible_after):
+        """One report per IP per level (a repeat replaces it). Auto-hides the level at the thresholds.
+        Returns (total reports, impossible reports, auto_hidden_now) or None when the level is not available."""
+        with self.lock:
+            r = self.db.execute(f"SELECT status FROM levels WHERE id=? AND status IN {self._vis(VISIBLE_BY_CODE)}", (lid,)).fetchone()
+            if not r:
+                return None
+            self.db.execute("INSERT OR REPLACE INTO reports VALUES(?,?,?,?,?)", (lid, ip, kind, reason, time.time()))
+            total = self.db.execute("SELECT COUNT(*) FROM reports WHERE level_id=?", (lid,)).fetchone()[0]
+            imp = self.db.execute("SELECT COUNT(*) FROM reports WHERE level_id=? AND kind='impossible'", (lid,)).fetchone()[0]
+            hidden = False
+            if total >= hide_after or imp >= impossible_after:
+                self.db.execute("UPDATE levels SET status=? WHERE id=?", (AUTO_HIDDEN, lid))
+                hidden = True
+            self.db.commit()
+            return total, imp, hidden
+
+    # ---- admin ----
+    def admin_rows(self, where="1=1", args=(), limit=100):
+        with self.lock:
+            rows = self.db.execute(
+                f"SELECT l.id,l.public_code,l.title,l.creator,l.status,l.version,l.likes,l.downloads,l.clear_ms,l.created,"
+                f"(SELECT COUNT(*) FROM reports r WHERE r.level_id=l.id) AS reports,"
+                f"(SELECT COUNT(*) FROM reports r WHERE r.level_id=l.id AND r.kind='impossible') AS impossible "
+                f"FROM levels l WHERE {where} ORDER BY l.id DESC LIMIT ?", (*args, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_status(self, lid, status, clear_reports=False):
+        with self.lock:
+            c = self.db.execute("UPDATE levels SET status=? WHERE id=?", (status, lid)).rowcount
+            if clear_reports:
+                self.db.execute("DELETE FROM reports WHERE level_id=?", (lid,))
+            self.db.commit()
+        return c > 0
+
+    def report_rows(self, lid):
+        with self.lock:
+            return [dict(r) for r in self.db.execute("SELECT kind,reason,at FROM reports WHERE level_id=? ORDER BY at", (lid,))]
+
+    def versions(self, lid):
+        with self.lock:
+            cur = self.db.execute("SELECT version,updated,clear_ms FROM levels WHERE id=?", (lid,)).fetchone()
+            old = self.db.execute("SELECT version,at AS updated,clear_ms FROM level_versions WHERE level_id=? ORDER BY version", (lid,)).fetchall()
+        return [dict(r) for r in old] + ([dict(cur)] if cur else [])
+
+    def rollback(self, lid, version):
+        """Makes an old version current again (the replaced one goes to the history). The level returns to 'pending'."""
+        with self.lock:
+            v = self.db.execute("SELECT * FROM level_versions WHERE level_id=? AND version=?", (lid, version)).fetchone()
+            cur = self.db.execute("SELECT * FROM levels WHERE id=?", (lid,)).fetchone()
+            if not v or not cur:
+                return False
+            self.db.execute("INSERT OR REPLACE INTO level_versions VALUES(?,?,?,?,?,?,?,?)",
+                            (lid, cur["version"], cur["code"], cur["content_hash"], cur["level_crc"], cur["clear_ms"], cur["proof"], time.time()))
+            self.db.execute("UPDATE levels SET code=?,content_hash=?,level_crc=?,clear_ms=?,proof=?,version=version+1,status=?,updated=? WHERE id=?",
+                            (v["code"], v["content_hash"], v["level_crc"], v["clear_ms"], v["proof"], PENDING, time.time(), lid))
+            self.db.commit()
+        return True

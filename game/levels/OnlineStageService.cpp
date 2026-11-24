@@ -1,4 +1,5 @@
 #include "game/levels/OnlineStageService.h"
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -49,25 +50,42 @@ OnlineStageService::Reply OnlineStageService::call(const std::string& method, co
     return r;
 }
 
+bool OnlineStageService::parseMeta(const json& l, StageMeta& s) {
+    if (!l.is_object() || !l.contains("id") || !l["id"].is_number_integer()) return false;
+    const int64_t id = l["id"].get<int64_t>();
+    s.id = std::to_string(id);
+    s.updatedId = id;  // ids rise with every upload: "Uploaded time" sorts by it
+    s.title = l.value("title", std::string("Untitled"));
+    s.creator = l.value("creator", std::string());
+    s.comment = l.value("description", std::string());
+    s.style = l.value("game_theme", std::string());
+    s.theme = l.value("theme", std::string());
+    s.shareCode = l.value("code", std::string());
+    s.likes = l.value("likes", 0);
+    s.downloads = l.value("downloads", 0);
+    s.revision = l.value("version", 1);
+    if (l.contains("created") && l["created"].is_number()) s.uploaded = static_cast<int64_t>(l["created"].get<double>());
+    return true;
+}
+
 bool OnlineStageService::parseList(const std::string& text, std::vector<StageMeta>& out) {
     const json j = json::parse(text, nullptr, false);
     if (!j.is_object() || !j.contains("levels") || !j["levels"].is_array()) return false;
     for (const json& l : j["levels"]) {
-        if (!l.is_object() || !l.contains("id") || !l["id"].is_number_integer()) continue;
         StageMeta s;
-        const int64_t id = l["id"].get<int64_t>();
-        s.id = std::to_string(id);
-        s.updatedId = id;  // ids rise with every upload: "Uploaded time" sorts by it
-        s.title = l.value("title", std::string("Untitled"));
-        s.creator = l.value("creator", std::string());
-        s.style = l.value("game_theme", std::string());
-        s.theme = l.value("theme", std::string());
-        s.likes = l.value("likes", 0);
-        s.downloads = l.value("downloads", 0);
-        s.revision = 1;
-        if (l.contains("created") && l["created"].is_number()) s.uploaded = static_cast<int64_t>(l["created"].get<double>());
-        out.push_back(std::move(s));
+        if (parseMeta(l, s)) out.push_back(std::move(s));
     }
+    return true;
+}
+
+bool OnlineStageService::findByCode(const std::string& code, StageMeta& out, std::string& error) {
+    std::string clean;
+    for (char c : code)
+        if (std::isalnum(static_cast<unsigned char>(c))) clean += c;
+    if (clean.size() != 9) { error = "A level code has 9 letters and numbers, like ABC-DEF-GHJ."; return false; }
+    const Reply r = call("GET", "/api/levels/by-code/" + clean, "", true);
+    if (!r.ok) { error = r.error == "Not found on the server." ? "Level not available." : r.error; return false; }
+    if (!parseMeta(r.body, out)) { error = "The level server sent something unexpected."; return false; }
     return true;
 }
 
@@ -114,18 +132,28 @@ bool OnlineStageService::rate(const StageMeta&, int, double&, std::string& error
     return false;
 }
 
-bool OnlineStageService::report(const StageMeta& stage, const std::string& reason, std::string& error) {
-    const Reply r = call("POST", "/api/levels/" + stage.id + "/report", json{{"reason", reason}}.dump(), true);
+bool OnlineStageService::report(const StageMeta& stage, const std::string& kind, const std::string& reason, std::string& error) {
+    const Reply r = call("POST", "/api/levels/" + stage.id + "/report", json{{"kind", kind}, {"reason", reason}}.dump(), true);
     if (!r.ok) { error = r.error; return false; }
     return true;
 }
 
-bool OnlineStageService::upload(const std::string& levelCode, std::string& message) {
-    const Reply r = call("POST", "/api/levels", json{{"code", levelCode}}.dump(), true);
-    if (!r.ok) { message = r.error; return false; }
-    const bool isNew = r.body.value("new", true);
-    message = isNew ? "Uploaded \"" + r.body.value("title", std::string("your level")) + "\"! Press F5 on ONLINE to see it."
-                    : "That exact level is already online.";
+bool OnlineStageService::upload(const UploadRequest& req, UploadResult& out) {
+    json body = {{"code", req.levelCode}, {"description", req.description}};
+    const json proof = json::parse(req.proofJson, nullptr, false);
+    if (proof.is_object()) body["proof"] = proof;
+    const bool update = req.updateId > 0;
+    if (update) body["edit_key"] = req.editKey;
+    const Reply r = call("POST", update ? "/api/levels/" + std::to_string(req.updateId) + "/update" : "/api/levels", body.dump(), true);
+    if (!r.ok) { out.message = r.error; return false; }
+    out.ok = true;
+    out.id = r.body.value("id", int64_t{0});
+    out.shareCode = r.body.value("code", std::string());
+    out.editKey = r.body.value("edit_key", std::string());
+    out.status = r.body.value("status", std::string());
+    out.version = r.body.value("version", 1);
+    const std::string wait = out.status == "pending" ? " It shows in the public list once a moderator approves it." : "";
+    out.message = (update ? "Updated to version " + std::to_string(out.version) + ". Code " : "Uploaded! Code ") + out.shareCode + "." + wait;
     return true;
 }
 

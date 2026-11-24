@@ -95,6 +95,7 @@ endif()
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/levels/OnlineStageService.cpp
+    game/levels/OnlineLevelStore.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp

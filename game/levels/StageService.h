@@ -30,7 +30,26 @@ struct StageMeta {
     std::vector<std::string> tags;  // Tags (names)
     int64_t updatedId = 0;   // UpdatedId: rises on every upload / update (Newest sorts by it)
     int64_t uploaded = 0;    // ours: unix seconds, for display ("-" when unknown)
+    std::string shareCode;   // ours: the online share code "XXX-XXX-XXX" ("" = not an online level)
     std::string previewFile; // ours: a local level file the hub can draw a picture from ("" = none yet)
+};
+
+// An upload or an update of the player's own level (OnlineStageService / docs/server_api.md).
+struct UploadRequest {
+    std::string levelCode;    // MVR2-... (game/levels/LevelCode.h)
+    std::string description;  // <= 200 characters
+    std::string proofJson;    // the clear proof ({level_crc, clear_ms, frames, fps, replay?}); the server refuses without one
+    int64_t updateId = 0;     // > 0: replace this online level ...
+    std::string editKey;      // ... with the secret key the first upload returned
+};
+struct UploadResult {
+    bool ok = false;
+    std::string message;      // what to tell the player, success or failure
+    int64_t id = 0;
+    std::string shareCode;    // XXX-XXX-XXX
+    std::string editKey;      // only on a first upload: the game must keep it
+    std::string status;       // "pending" = waiting for a moderator, "approved"
+    int version = 0;
 };
 
 // The calls the ONLINE tab makes. All are blocking and report failure through `error` (shown as a toast).
@@ -53,10 +72,12 @@ public:
     // Online-server extras (OnlineStageService). The offline sample service has none of them.
     // True when calls go over the network: the hub then runs them on a worker thread and never waits on the UI thread.
     virtual bool isRemote() const { return false; }
-    // Sends a report about a stage (moderators see it).
-    virtual bool report(const StageMeta&, const std::string& /*reason*/, std::string& error) { error = "Reporting is not available here"; return false; }
-    // Uploads a level code (MVR2-...). `message` = what to tell the player, on success or failure.
-    virtual bool upload(const std::string& /*levelCode*/, std::string& message) { message = "Uploading is not available here"; return false; }
+    // kind: "impossible", "inappropriate" or "other".
+    virtual bool report(const StageMeta&, const std::string& /*kind*/, const std::string& /*reason*/, std::string& error) { error = "Reporting is not available here"; return false; }
+    // Uploads a new level, or updates one (request.updateId + editKey). True on success.
+    virtual bool upload(const UploadRequest&, UploadResult& out) { out.message = "Uploading is not available here"; return false; }
+    // Finds a level by its share code (any case, dashes and spaces optional).
+    virtual bool findByCode(const std::string& /*code*/, StageMeta& /*out*/, std::string& error) { error = "Level codes are not available here"; return false; }
 };
 
 // Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").
