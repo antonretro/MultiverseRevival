@@ -1,10 +1,12 @@
 #pragma once
+#include <memory>
 #include <vector>
 #include "game/objects/Bobomb.h"
 #include "game/objects/Bosses.h"
 #include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
+#include "game/objects/CustomEnemy.h"
 #include "game/objects/EnemyGenerator.h"
 #include "game/objects/EnemyStop.h"
 #include "game/objects/ExtendedEnemies.h"
@@ -64,6 +66,8 @@ struct Batch3State {
     std::vector<BoulderEnemy> boulders;
     std::vector<PokeyEnemy> pokeys;
     std::vector<VariantEnemy> variants;
+    std::vector<CustomEnemy> customEnemies;                    // 3068 (game/objects/CustomEnemy.h)
+    std::shared_ptr<const nlohmann::json> customTemplates;      // the CustomEnemyTemplate list (level + main stage), for transforms
 
     // Gizmos, Hazards, Environments & Endings
     std::vector<MessageBlock> messageBlocks;
@@ -132,6 +136,8 @@ struct Batch3State {
         boulders.clear();
         pokeys.clear();
         variants.clear();
+        customEnemies.clear();
+        customTemplates.reset();
         messageBlocks.clear();
         burners.clear();
         banzaiBills.clear();

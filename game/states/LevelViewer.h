@@ -602,7 +602,9 @@ private:
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
     void drawPixelArt(int cx, int cy, bool front);
     void drawGizmoArt(int cx, int cy, bool front);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
-    bool drawCustomEnemyArt(const VariantEnemy& v, int cx, int cy);  // 3068 picture; false when it has none (placeholder drawn)
+    bool drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy);  // 3068 picture (current frame, flip, rolling); false when it has none (placeholder drawn)
+    void updateCustomEnemies();                                       // 3068 (LevelViewerCustomEnemy.cpp): Mario, projectiles, weapons, sounds
+    void drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy);  // wings (stand-in) and the HP bar
     // Batch 3 objects (game/states/LevelViewerBatch3.cpp): Enemy Generator, Loop Handler, Loop Flag (Grinder V1 is the V2 saw).
     Batch3State b3_;
     static bool isBatch3Object(const std::string& group, int type);

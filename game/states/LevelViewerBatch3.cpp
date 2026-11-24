@@ -6,7 +6,7 @@
 //   Items & Blocks: POW Block (6026, 6047, 6048), Light Block (6041), Weird Mushroom (2026, 2103).
 //   Bosses: Bowser Jr. (3032), Boom Boom (3042), Dry Bowser (3082).
 //   Extended Enemies: Wiggler (3039), Bob-omb (3022), Boo (3033), Stretch (3044), Eerie (3085), Monty Mole (3035), Rocky Wrench (3036), Magikoopa (3041), Fish Bone (3034), Rex (3083), Chargin' Chuck (3031), RugbyBall (3076), Boulder (3075), Pokey (3080).
-//   Custom Enemy (3068): a walker built from the level's CustomEnemyTemplate (game/objects/CustomEnemy.h), see updateBatch3.
+//   Custom Enemy (3068): built from the level's CustomEnemyTemplate, every key run (game/objects/CustomEnemy.h; the level side is LevelViewerCustomEnemy.cpp).
 //   Classic Variants: Goombrat (3060), Goombud (3074), Aggressive Piranha (3051), Jumping Piranha (3084).
 //   Vehicles & Helmets: Yoshi (8001, 8005, 8006, 8007), Shoe (8004), Clown Car (8003), Buzzy Helmet (9001), Spiny Helmet (9002).
 //   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
@@ -78,8 +78,20 @@ void LevelViewer::spawnBatch3() {
         }
     }
 
-    const nlohmann::json* customTemplates = nullptr;  // 3068: the level's template list, if it has one
-    if (auto ct = level_.raw.find("CustomEnemyTemplate"); ct != level_.raw.end() && ct->is_array()) customTemplates = &*ct;
+    // 3068: the template list is the open stage's own, then the main stage's (a sub-stage's objects name templates the level keeps
+    // with the main stage) [I]. Kept as one shared list for the enemies' transforms.
+    {
+        nlohmann::json merged = nlohmann::json::array();
+        auto addList = [&merged](const nlohmann::json& raw) {
+            if (!raw.is_object()) return;
+            if (auto ct = raw.find("CustomEnemyTemplate"); ct != raw.end() && ct->is_array())
+                for (const auto& t : *ct) merged.push_back(t);
+        };
+        addList(level_.raw);
+        if (stage_ != 0) addList(mainStage_.raw);
+        b3_.customTemplates = std::make_shared<const nlohmann::json>(std::move(merged));
+    }
+    const nlohmann::json* customTemplates = b3_.customTemplates.get();
 
     if (auto it = level_.raw.find("Enemy"); it != level_.raw.end() && it->is_array()) {
         for (const auto& o : *it) {
@@ -117,14 +129,18 @@ void LevelViewer::spawnBatch3() {
                     break;
                 case 3068: {
                     // The pictures (Texture) are read here when Batch 2 did not read them; drawn by drawCustomEnemyArt.
-                    if (b2_.images.empty())
-                        if (auto tx = level_.raw.find("Texture"); tx != level_.raw.end() && tx->is_array()) {
-                            b2_.images = loadPixelArtImages(*tx);
-                            b2_.artTextures.assign(b2_.images.size(), nullptr);
-                        }
-                    VariantEnemy ce(type, x, y);
-                    ce.setCustom(resolveCustomEnemy(o, customTemplates));
-                    b3_.variants.push_back(ce);
+                    if (b2_.images.empty()) {
+                        auto texList = [&](const nlohmann::json& raw) {
+                            if (!b2_.images.empty() || !raw.is_object()) return;
+                            if (auto tx = raw.find("Texture"); tx != raw.end() && tx->is_array()) {
+                                b2_.images = loadPixelArtImages(*tx);
+                                b2_.artTextures.assign(b2_.images.size(), nullptr);
+                            }
+                        };
+                        texList(level_.raw);
+                        if (stage_ != 0) texList(mainStage_.raw);
+                    }
+                    b3_.customEnemies.emplace_back(x, y, resolveCustomEnemy(o, customTemplates), b3_.customTemplates);
                     break;
                 }
                 default: break;
@@ -955,7 +971,7 @@ void LevelViewer::updateBatch3() {
 
     // Classic variants (B6): Goombrat (3060) and Goombud (3074) are stomped (bounce + Kicked) and hurt on side touch; the
     // Aggressive (3051) and Jumping (3084) Piranha Plants are never stomped and hurt while out of the pipe. Custom Enemy
-    // (3068) walks as a walker: stomped (bounce + Kicked) unless its template is not stompable, hurts on side touch [guess].
+    // (3068 is CustomEnemy now, updateCustomEnemies below.)
     for (VariantEnemy& v : b3_.variants) {
         v.tick(solidCheck, stageH, px);
         bool stomp = false, hurt = false;
@@ -968,6 +984,8 @@ void LevelViewer::updateBatch3() {
             }
         }
     }
+
+    updateCustomEnemies();  // 3068 (LevelViewerCustomEnemy.cpp)
 
     // Ghosts: Boo (3033) and Eerie (3085) hurt on touch and cannot be stomped [C for Boo, guess for Eerie]. Stretch (3044) below.
     // Fish Bone (3034) dies to a stomp, else hurts [inferred].
@@ -1279,10 +1297,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
         else if (v.type == 3051 || v.type == 3084)
             enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false);
-        else if (v.type == 3068) {  // the template's picture; the Goomba placeholder frame when there is none
-            if (!drawCustomEnemyArt(v, cx, cy)) enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
-        } else
+        else
             enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
+    }
+    for (const CustomEnemy& ce : b3_.customEnemies) {  // 3068: the template's picture; the Goomba placeholder frame when there is none
+        if (ce.gone()) continue;
+        if (!drawCustomEnemyArt(ce, cx, cy)) enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), ce.x(), ce.y(), ce.flipX());
+        drawCustomEnemyExtras(ce, cx, cy);
     }
 
     // Vehicles (8001, 8005, 8006, 8007, 8004, 8003) & Helmets (9001, 9002).

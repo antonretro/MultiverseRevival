@@ -478,22 +478,29 @@ void LevelViewer::drawGizmoArt(int cx, int cy, bool front) {
     }
 }
 
-// 3068 Custom Enemy: the template's picture drawn over its box (feet at X/Y, box HitBoxWidth x HitBoxHeight) [guess for the fit].
-bool LevelViewer::drawCustomEnemyArt(const VariantEnemy& v, int cx, int cy) {
+// 3068 Custom Enemy: the current picture of its walk / jump / throw / base list drawn over its box (feet at X/Y, box HitBoxWidth x
+// HitBoxHeight) [guess for the fit]. Mirrors with the facing when AbleToFlip, spins when rolling, is flat when squashed, flipped
+// when knocked out, blue-tinted when frozen, blinks after a hit. False when no picture exists (the placeholder is drawn).
+bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     Batch2State& b = b2_;
-    const CustomEnemySpec& spec = v.custom();
-    if (spec.pictureId.empty()) return false;
+    const std::string id = ce.currentPictureId();
+    if (id.empty()) return false;
     size_t idx = b.images.size();
     for (size_t i = 0; i < b.images.size(); ++i)
-        if (b.images[i].id == spec.pictureId) { idx = i; break; }
+        if (b.images[i].id == id) { idx = i; break; }
     if (idx == b.images.size()) return false;
     SDL_Texture* tex = artTexture(renderer_, b, idx);
     if (!tex) return false;
     const PixelArtImage& im = b.images[idx];
-    const WorldDst dst = worldDst(v.x - spec.halfWidth, v.y - spec.height, spec.halfWidth * 2.0f, spec.height, cx, cy);
+    const float w = ce.halfWidth() * 2.0f, h = ce.height() * ce.squashScale();
+    const WorldDst dst = worldDst(ce.x() - ce.halfWidth(), ce.y() - h, w, h, cx, cy);
     if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) return true;
     SDL_Rect src{0, 0, im.width, im.height};
-    drawTextureEx(renderer_, tex, &src, dst, 0, 0);
+    if (ce.frozen()) SDL_SetTextureColorMod(tex, 150, 200, 255);
+    if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 110);
+    drawTextureEx(renderer_, tex, &src, dst, ce.rotation(), (ce.flipX() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() ? SDL_FLIP_VERTICAL : 0));
+    if (ce.frozen()) SDL_SetTextureColorMod(tex, 255, 255, 255);
+    if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 255);
     return true;
 }
 

@@ -913,59 +913,301 @@ static void variants() {
     }
 }
 
-// --- 3068 Custom Enemy: a walker built from the level's template (rules: game/objects/CustomEnemy.h, docs/object_index.md B12) ---
+// --- 3068 Custom Enemy: every template key runs (rules: game/objects/CustomEnemy.h, docs/object_index.md B12) ---
+// B1 change: OnStomp is an enum (0 None, 1 Hurt attacker, 2 Paralyzed, 3 Squashed, 4 Damaged, 5 Die w/ smoke, 6 Flip over), no longer a
+// 0/1 "stompable" bool. The old expectations changed: OnStomp 0 used to make a stomp hurt; now None = the default squash [guess]
+// and OnStomp 1 is the one that hurts Mario (the shipped lifts and spiky things use 1).
 static void customEnemy() {
-    bool s = false, h = false;
-    nlohmann::json tpls = nlohmann::json::array();
-    tpls.push_back({{"ID", "Walker1"}, {"PixelArtID", "Imported,Imported_1"}, {"WalkSpeed", 1.4}, {"HitBoxWidth", 14}, {"OnStomp", 0}});
-
-    // Resolving: the object's own keys win over the template; a missing template falls back to a walker.
-    nlohmann::json withTpl = {{"Type", 3068}, {"X", 100}, {"Y", 208}, {"TemplateID", "Walker1"}, {"PixelArtID", "Grrrol"}};
-    CustomEnemySpec a = resolveCustomEnemy(withTpl, &tpls);
-    CHECK(a.found && a.pictureId == "Grrrol", "Custom Enemy: the object's PixelArtID wins over the template's");
-    CHECK(nearf(a.walkSpeed, 1.4f) && nearf(a.halfWidth, 7.0f) && !a.stompable, "Custom Enemy: template WalkSpeed, HitBoxWidth 14 and OnStomp 0 are read");
-    nlohmann::json inlineObj = {{"Type", 3068}, {"PixelArtID", "Imported,Imported_1"}, {"WalkSpeed", 0.8}, {"HitBoxWidth", 26}, {"HitBoxHeight", 30}};
-    CustomEnemySpec b = resolveCustomEnemy(inlineObj, nullptr);
-    CHECK(b.found && b.pictureId == "Imported" && nearf(b.walkSpeed, 0.8f) && nearf(b.halfWidth, 13.0f) && nearf(b.height, 30.0f),
-          "Custom Enemy: inline keys (no template) give the first picture ID, WalkSpeed and box");
-    CustomEnemySpec m = resolveCustomEnemy(nlohmann::json{{"Type", 3068}, {"TemplateID", "Nope"}}, &tpls);
-    CHECK(!m.found && nearf(m.walkSpeed, 0.5f) && nearf(m.halfWidth, 8.0f) && nearf(m.height, 16.0f) && m.stompable,
-          "Custom Enemy: a missing template gives the placeholder walker (Goomba speed and box) [guess]");
-    CustomEnemySpec junk = resolveCustomEnemy(nlohmann::json(5), nullptr);
-    CHECK(!junk.found, "Custom Enemy: a non-object entry does not crash and gives the placeholder");
-
-    // Walking: 0.5 a tick by default, turns at a wall, does not turn at a ledge.
+    using nlohmann::json;
     auto floorOnly = [](int, int ty) { return ty >= 13; };
-    VariantEnemy w(3068, 100, 208);
-    w.setCustom(m);
-    for (int i = 0; i < 10; ++i) w.tick(floorOnly, 208.0f);
-    CHECK(nearf(w.x, 95.0f), "Custom Enemy: placeholder walks left at 0.5 a tick");
-    VariantEnemy fast(3068, 100, 208);
-    fast.setCustom(a);
-    for (int i = 0; i < 10; ++i) fast.tick(floorOnly, 208.0f);
-    CHECK(nearf(fast.x, 86.0f), "Custom Enemy: the template's WalkSpeed 1.4 is used");
-    auto wall = [](int tx, int ty) { return ty >= 13 || (ty == 12 && tx <= 5); };  // a wall in front of x = 100
-    VariantEnemy wl(3068, 100, 208);
-    wl.setCustom(m);
-    wl.tick(wall, 208.0f);
-    wl.tick(wall, 208.0f);
-    CHECK(wl.x > 100.0f, "Custom Enemy: turns at a wall and walks right");
-    auto ledge = [](int tx, int ty) { return ty >= 13 && tx >= 12; };  // no ground in front of x = 100
-    VariantEnemy ld(3068, 100, 208);
-    ld.setCustom(m);
-    for (int i = 0; i < 10; ++i) ld.tick(ledge, 208.0f);
-    CHECK(ld.x < 100.0f, "Custom Enemy: keeps walking off a ledge (turns at walls only) [guess]");
+    auto mk = [](const json& obj, const json* tpls = nullptr) { return CustomEnemy(100.0f, 208.0f, resolveCustomEnemy(obj, tpls)); };
 
-    // Contact: a side touch hurts; a stomp kills when the template is stompable, otherwise the touch hurts.
-    VariantEnemy sideHit(3068, 100, 208);
-    sideHit.setCustom(m);
-    CHECK(sideHit.checkMario(110.0f, 208.0f, 12, 16, false, s, h) && h && !s && !sideHit.gone(), "Custom Enemy: side touch hurts");
-    VariantEnemy stompable(3068, 100, 208);
-    stompable.setCustom(CustomEnemySpec{});
-    CHECK(stompable.checkMario(100.0f, 196.0f, 12, 16, true, s, h) && s && !h && stompable.gone(), "Custom Enemy: a falling stomp kills it (bounce)");
-    VariantEnemy noStomp(3068, 100, 208);
-    noStomp.setCustom(resolveCustomEnemy(nlohmann::json{{"Type", 3068}, {"OnStomp", 0}}, nullptr));
-    CHECK(noStomp.checkMario(100.0f, 196.0f, 12, 16, true, s, h) && h && !s && !noStomp.gone(), "Custom Enemy: OnStomp 0 makes a stomp hurt instead [guess]");
+    json tpls = json::array();
+    tpls.push_back({{"ID", "Walker1"}, {"PixelArtID", "Imported,Imported_1"}, {"WalkSpeed", 1.4}, {"HitBoxWidth", 14}, {"OnStomp", 3}});
+
+    // Resolving: object keys win over the template; a missing template falls back to a walker.
+    json withTpl = {{"Type", 3068}, {"X", 100}, {"Y", 208}, {"TemplateID", "Walker1"}, {"PixelArtID", "Grrrol"}};
+    CustomEnemySpec a = resolveCustomEnemy(withTpl, &tpls);
+    CHECK(a.found && a.pictureId == "Grrrol" && a.pictureIds.size() == 1, "Custom Enemy: the object's PixelArtID wins over the template's");
+    CHECK(nearf(a.walkSpeed, 1.4f) && nearf(a.halfWidth, 7.0f) && a.onStomp == StompAction::Squashed && a.templateId == "Walker1",
+          "Custom Enemy: template WalkSpeed, HitBoxWidth 14 and OnStomp 3 are read");
+    CustomEnemySpec b = resolveCustomEnemy({{"Type", 3068}, {"PixelArtID", "Imported,Imported_1"}, {"WalkSpeed", 0.8}, {"HitBoxWidth", 26}, {"HitBoxHeight", 30}}, nullptr);
+    CHECK(b.found && b.pictureId == "Imported" && b.pictureIds.size() == 2 && nearf(b.walkSpeed, 0.8f) && nearf(b.halfWidth, 13.0f) && nearf(b.height, 30.0f),
+          "Custom Enemy: inline keys (no template) give the picture list, WalkSpeed and box");
+    CustomEnemySpec m = resolveCustomEnemy({{"Type", 3068}, {"TemplateID", "Nope"}}, &tpls);
+    CHECK(!m.found && nearf(m.walkSpeed, 0.5f) && nearf(m.halfWidth, 8.0f) && nearf(m.height, 16.0f) && m.behavior == Behavior::Walk && m.hp == 100,
+          "Custom Enemy: a missing template gives the placeholder walker (Goomba speed and box) [guess]");
+    CHECK(!resolveCustomEnemy(json(5), nullptr).found, "Custom Enemy: a non-object entry does not crash and gives the placeholder");
+    CHECK(nearf(m.jumpSpeed, 3.0f) && m.pixelArtDelay == 8 && nearf(m.gravity, 0.15f) && m.canHurtPlayer, "Custom Enemy: defaults JumpSpeed 3.0, PixelArtDelay 8, gravity 0.15, hurts");
+
+    // Every key of the C1 list, from a template alone.
+    json full = {{"ID", "Full"}, {"BehaviorPreset", 4}, {"Behavior", 3}, {"HitBoxWidth", 20}, {"HitBoxHeight", 24}, {"AIUpdateFrequency", 7},
+                 {"CanPlayerStandOn", true}, {"CanHurtPlayer", false}, {"ShowHPBar", true}, {"AbleToFlip", true}, {"Winged", true}, {"WingPosition", 2},
+                 {"PixelArtID", "S1,S2"}, {"PixelArtID-Walk", "W1,W2,W3"}, {"PixelArtID-Jump", "J1"}, {"PixelArtID-Throw", "T1,T2"}, {"PixelArtDelay", 5},
+                 {"RollingStyle", 4}, {"RollingSpeed", 3.4}, {"WalkSpeed", 0.9}, {"WalkStyle", 2}, {"JumpStyle", 5}, {"JumpSpeed", 5.0}, {"FlyStyle", 7},
+                 {"FlyAngle", -90.0}, {"FlySpeed", 6.0}, {"FlyDistance", 250}, {"FlyWaveFrequency", 1.5}, {"FlyWaveAmount", 10}, {"SwimStyle", 3},
+                 {"Weapon", 6}, {"WeaponInterval", 2}, {"WeaponChance", 15}, {"CanBeEaten", false}, {"CanInteractWithEnemies", true}, {"OnStomp", 4},
+                 {"OnHitSpinJump", 6}, {"OnHitFireBall", 3}, {"OnHitIceBall", 2}, {"OnHitBoomerang", 1}, {"OnHitShell", 2}, {"OnHitObject", 3}, {"OnDie", 2},
+                 {"TransformCondition", 4}, {"TransformConditionValue", 50}, {"TransformDelay", 9}, {"TransformID", "Next"}, {"TransformKeepPowerUp", true},
+                 {"HP", 300}, {"PowerUp", 2}, {"MVR_Gravity", 0.3}, {"MVR_SoundStomp", "A"}, {"MVR_SoundHit", "B"}, {"MVR_SoundDie", "C"},
+                 {"MVR_SoundJump", "D"}, {"MVR_SoundShoot", "E"}};
+    CustomEnemySpec f = resolveCustomTemplate(full);
+    CHECK(f.found && f.behaviorPreset == 4 && f.behavior == Behavior::Fly && nearf(f.halfWidth, 10.0f) && nearf(f.height, 24.0f) && f.aiUpdateFrequency == 7 &&
+              f.canPlayerStandOn && !f.canHurtPlayer && f.showHPBar && f.ableToFlip && f.winged && f.wingPosition == 2,
+          "Custom Enemy: template keys Base / Appearance (BehaviorPreset .. WingPosition) are all read");
+    CHECK(f.pictureIds.size() == 2 && f.walkIds.size() == 3 && f.jumpIds.size() == 1 && f.throwIds.size() == 2 && f.pictureId == "W1" && f.pixelArtDelay == 5,
+          "Custom Enemy: the PixelArtID / -Walk / -Jump / -Throw lists keep every frame, PixelArtDelay 5");
+    CHECK(f.rollingStyle == RollingStyle::Always && nearf(f.rollingSpeed, 3.4f) && nearf(f.walkSpeed, 0.9f) && f.walkStyle == WalkStyle::Chase &&
+              f.jumpStyle == JumpStyle::BowserJr && nearf(f.jumpSpeed, 5.0f) && f.flyStyle == FlyStyle::Patrol && nearf(f.flyAngle, -90.0f) && nearf(f.flySpeed, 6.0f) &&
+              nearf(f.flyDistance, 250.0f) && nearf(f.flyWaveFrequency, 1.5f) && nearf(f.flyWaveAmount, 10.0f) && f.swimStyle == 3,
+          "Custom Enemy: Rolling / Walk / Jump / Fly / Swim keys are read");
+    CHECK(f.weapon == Weapon::FlyingFireBall && f.weaponInterval == 2 && f.weaponChance == 15 && !f.canBeEaten && f.canInteractWithEnemies &&
+              f.onStomp == StompAction::Damaged && f.onHitSpinJump == StompAction::FlipOver && f.onHitFireBall == HitAction::Immune && f.onHitIceBall == IceAction::Immune &&
+              f.onHitBoomerang == HitAction::Pushed && f.onHitShell == HitAction::Paralyzed && f.onHitObject == HitAction::Immune && f.onDie == DieAction::Bobomb,
+          "Custom Enemy: Weapon / Interaction / OnHit* / OnDie keys are read");
+    CHECK(f.transformCondition == TransformCondition::Farther && nearf(static_cast<float>(f.transformConditionValue), 50.0f) && f.transformDelay == 9 &&
+              f.transformId == "Next" && f.transformKeepPowerUp && f.hp == 300 && f.powerUp == 2,
+          "Custom Enemy: Transform* keys, HP and PowerUp are read");
+    CHECK(nearf(f.gravity, 0.3f) && f.soundStomp == "A" && f.soundHit == "B" && f.soundDie == "C" && f.soundJump == "D" && f.soundShoot == "E",
+          "Custom Enemy: ours: MVR_Gravity and the five MVR_Sound keys are read");
+    // The object's key beats the template's; the template fills the rest.
+    json oneTpl = json::array({full});
+    CustomEnemySpec ov = resolveCustomEnemy({{"Type", 3068}, {"TemplateID", "Full"}, {"HP", 100}, {"WalkSpeed", 2.0}}, &oneTpl);
+    CHECK(ov.hp == 100 && nearf(ov.walkSpeed, 2.0f) && ov.flyStyle == FlyStyle::Patrol && ov.hp != f.hp, "Custom Enemy: object key first, then the TemplateID template");
+    CHECK(resolveCustomEnemy({{"Behavior", "Fly"}, {"FlyStyle", "wave"}}, nullptr).flyStyle == FlyStyle::Wave, "Custom Enemy: an option can also be its text");
+    CHECK(kFlyStyleNames.size() == 9 && kOnStompNames.size() == 7 && kWeaponNames.size() == 7, "Custom Enemy: the option label lists exist for the editor");
+
+    // Walking: 0.5 a tick by default, turns at a wall; Stupid walks off ledges.
+    CustomEnemy w = mk({{"Type", 3068}});
+    for (int i = 0; i < 10; ++i) w.tick(floorOnly, 208.0f);
+    CHECK(nearf(w.x(), 95.0f), "Custom Enemy: placeholder walks left at 0.5 a tick");
+    CustomEnemy fast(100.0f, 208.0f, a);
+    for (int i = 0; i < 10; ++i) fast.tick(floorOnly, 208.0f);
+    CHECK(nearf(fast.x(), 86.0f), "Custom Enemy: the template's WalkSpeed 1.4 is used");
+    auto wall = [](int tx, int ty) { return ty >= 13 || (ty == 12 && tx <= 5); };
+    CustomEnemy wl = mk({{"Type", 3068}});
+    wl.tick(wall, 208.0f);
+    wl.tick(wall, 208.0f);
+    CHECK(wl.x() > 100.0f, "Custom Enemy: turns at a wall and walks right");
+    auto ledge = [](int tx, int ty) { return ty >= 13 && tx >= 12; };  // no ground under x = 100 at all
+    CustomEnemy ld = mk({{"Type", 3068}});
+    for (int i = 0; i < 10; ++i) ld.tick(ledge, 400.0f);
+    CHECK(ld.x() < 100.0f, "Custom Enemy: WalkStyle Stupid walks off a ledge");
+    // No fall: ground under tx <= 5 only (x < 96); starts at x = 60 walking right, must turn at the edge and stay on the ground.
+    auto island = [](int tx, int ty) { return ty >= 13 && tx <= 5; };
+    CustomEnemy nf(60.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"WalkStyle", 1}, {"WalkSpeed", 1.0}}, nullptr));
+    nf.setFaceLeft(false);
+    nf.tick(island, 400.0f);
+    float maxX = 0;
+    bool fell = false;
+    for (int i = 0; i < 200; ++i) {
+        nf.tick(island, 400.0f);
+        maxX = std::max(maxX, nf.x());
+        if (nf.y() > 209.0f) fell = true;
+    }
+    CHECK(!fell && maxX < 100.0f && nf.x() < maxX - 1.0f, "Custom Enemy: WalkStyle No fall turns at the ledge instead of falling");
+    CustomEnemy chase(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"WalkStyle", 2}, {"WalkSpeed", 1.0}, {"AIUpdateFrequency", 2}}, nullptr));
+    for (int i = 0; i < 20; ++i) chase.tick(floorOnly, 208.0f, 200.0f, 208.0f);
+    CHECK(chase.x() > 110.0f, "Custom Enemy: WalkStyle Chase walks toward Mario");
+
+    // Jumping: JumpStyle hops at JumpSpeed (default 3.0).
+    CustomEnemy jp = mk({{"Type", 3068}, {"Behavior", 1}, {"JumpStyle", 1}, {"WalkSpeed", 0}});
+    float peak = 208.0f;
+    bool jumpSound = false;
+    for (int i = 0; i < 200; ++i) {
+        jp.tick(floorOnly, 208.0f);
+        peak = std::min(peak, jp.y());
+        jumpSound = jumpSound || !jp.takeEvents().sounds.empty();
+    }
+    CHECK(peak < 190.0f && peak > 170.0f, "Custom Enemy: a Goomba-style hop rises about 30 px (JumpSpeed 3.0, gravity 0.15)");
+    CHECK(jumpSound, "Custom Enemy: a jump asks for a sound");
+
+    // Flying: Straight goes out along FlyAngle and returns after FlyDistance.
+    CustomEnemy fl(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 0}, {"FlySpeed", 1.0}, {"FlyDistance", 20}}, nullptr));
+    for (int i = 0; i < 20; ++i) fl.tick(floorOnly, 400.0f);
+    CHECK(nearf(fl.x(), 120.0f) && nearf(fl.y(), 100.0f), "Custom Enemy: Straight flyer reaches FlyDistance along the angle (no gravity)");
+    for (int i = 0; i < 20; ++i) fl.tick(floorOnly, 400.0f);
+    CHECK(nearf(fl.x(), 100.0f), "Custom Enemy: Straight flyer comes back after FlyDistance");
+    CustomEnemy up(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 90}, {"FlySpeed", 2.0}}, nullptr));
+    for (int i = 0; i < 10; ++i) up.tick(floorOnly, 400.0f);
+    CHECK(nearf(up.y(), 80.0f, 0.05f) && nearf(up.x(), 100.0f, 0.05f), "Custom Enemy: FlyAngle 90 flies up [guess convention], no turn without FlyDistance");
+    CustomEnemy wv(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 2}, {"FlySpeed", 1.0}, {"FlyWaveAmount", 10}, {"FlyWaveFrequency", 1.0}}, nullptr));
+    float lo = 1e9f, hi = -1e9f;
+    for (int i = 0; i < 120; ++i) {
+        wv.tick([](int, int) { return false; }, 400.0f);
+        lo = std::min(lo, wv.y());
+        hi = std::max(hi, wv.y());
+    }
+    CHECK(hi - lo > 15.0f && hi - lo <= 20.5f, "Custom Enemy: Wave flyer swings by FlyWaveAmount");
+    CustomEnemy cs(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 3}, {"FlySpeed", 0.75}, {"AIUpdateFrequency", 3}}, nullptr));
+    for (int i = 0; i < 200; ++i) cs.tick(floorOnly, 400.0f, 300.0f, 100.0f);
+    CHECK(cs.x() > 140.0f && cs.vx() <= 0.76f, "Custom Enemy: Chase (Smooth)(Horz) flier speeds up toward Mario, capped at FlySpeed");
+
+    // Rolling.
+    CustomEnemy rl = mk({{"Type", 3068}, {"RollingStyle", 4}, {"RollingSpeed", 3.0}});
+    for (int i = 0; i < 8; ++i) rl.tick(floorOnly, 208.0f);
+    CHECK(rl.x() < 90.0f && std::fabs(rl.rotation()) > 1.0f, "Custom Enemy: rolling moves at RollingSpeed and the picture rotates");
+
+    // Contact: a side touch hurts; stomp reactions by OnStomp.
+    CustomEnemy side = mk({{"Type", 3068}});
+    CustomEnemyContact c = side.checkMario(110.0f, 208.0f, 12, 16, 0.0f, 208.0f);
+    CHECK(c.touched && c.hurt && !c.stomp && side.alive(), "Custom Enemy: side touch hurts");
+    CustomEnemy sq = mk({{"Type", 3068}, {"OnStomp", 3}});
+    c = sq.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    CHECK(c.stomp && !c.hurt && sq.mode() == CustomEnemy::Mode::Squashed, "Custom Enemy: OnStomp 3 Squashed: a falling stomp bounces and flattens it");
+    for (int i = 0; i < 40; ++i) sq.tick(floorOnly, 208.0f);
+    CHECK(sq.gone(), "Custom Enemy: a squashed one is removed after a moment");
+    CustomEnemy none = mk({{"Type", 3068}});
+    c = none.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    CHECK(c.stomp && !c.hurt && none.mode() == CustomEnemy::Mode::Squashed, "Custom Enemy: OnStomp missing / 0 None = the default squash [guess]");
+    CustomEnemy hurtSt = mk({{"Type", 3068}, {"OnStomp", 1}});
+    c = hurtSt.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    CHECK(c.hurt && !c.stomp && hurtSt.alive(), "Custom Enemy: OnStomp 1 (Hurt attacker): a stomp hurts Mario, the enemy lives");
+    CustomEnemy noHurt = mk({{"Type", 3068}, {"OnStomp", 1}, {"CanHurtPlayer", false}});
+    c = noHurt.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    CHECK(!c.hurt && !c.stomp, "Custom Enemy: CanHurtPlayer false never hurts");
+    CustomEnemy par = mk({{"Type", 3068}, {"OnStomp", 2}});
+    c = par.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    bool still = true;
+    const float px0 = par.x();
+    for (int i = 0; i < 10; ++i) {
+        par.tick(floorOnly, 208.0f);
+        still = still && nearf(par.x(), px0);
+    }
+    CHECK(c.stomp && par.paralyzed() && still, "Custom Enemy: OnStomp 2 Paralyzed stops it for a while");
+    CustomEnemy dm = mk({{"Type", 3068}, {"OnStomp", 4}, {"HP", 200}});
+    c = dm.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    CHECK(c.stomp && dm.alive() && dm.hp() == 100, "Custom Enemy: OnStomp 4 Damaged takes a hit of HP, not all of it");
+    CustomEnemy sm = mk({{"Type", 3068}, {"OnStomp", 5}});
+    sm.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    CHECK(sm.gone() && sm.takeEvents().smoke, "Custom Enemy: OnStomp 5 dies with smoke");
+    CustomEnemy fo = mk({{"Type", 3068}, {"OnStomp", 6}});
+    fo.checkMario(100.0f, 196.0f, 12, 16, 2.0f, 190.0f);
+    CHECK(fo.mode() == CustomEnemy::Mode::Knocked && fo.flipY(), "Custom Enemy: OnStomp 6 flips it over and it falls away");
+
+    // Standing on it: a solid top that carries Mario with it.
+    CustomEnemy lift(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 90}, {"FlySpeed", 1.0}, {"CanPlayerStandOn", true},
+                                                            {"CanHurtPlayer", false}, {"OnStomp", 1}, {"HitBoxWidth", 32}, {"HitBoxHeight", 8}}, nullptr));
+    float marioY = 92.0f;
+    int rode = 0;
+    for (int i = 0; i < 30; ++i) {
+        const float prev = marioY;
+        lift.tick(floorOnly, 400.0f);
+        const CustomEnemyContact lc = lift.checkMario(100.0f, marioY, 12, 16, 0.0f, prev);
+        if (lc.standOn) {
+            marioY = lc.standY;
+            ++rode;
+        }
+    }
+    CHECK(rode == 30 && nearf(marioY, lift.y() - 8.0f, 0.05f) && lift.y() < 80.0f, "Custom Enemy: CanPlayerStandOn gives a solid top Mario rides up with it (and OnStomp 1 does not hurt him)");
+    CustomEnemy plat(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"CanPlayerStandOn", true}, {"CanHurtPlayer", false}, {"Behavior", 0}}, nullptr));
+    CHECK(!plat.checkMario(108.0f, 100.0f, 12, 16, 0.0f, 100.0f).hurt, "Custom Enemy: a harmless platform does not hurt from the side");
+
+    // Hits: HP, Immune, Pushed, Paralyzed, ice.
+    CustomEnemy hp3 = mk({{"Type", 3068}, {"HP", 300}});
+    CHECK(hp3.hit(HitKind::FireBall, 90.0f) == HitResult::Damaged && hp3.hp() == 200, "Custom Enemy: a fireball Damaged: HP 300 -> 200");
+    CHECK(hp3.hit(HitKind::FireBall, 90.0f) == HitResult::Immune, "Custom Enemy: no second hit while it blinks");
+    for (int i = 0; i < 30; ++i) hp3.tick(floorOnly, 208.0f);
+    hp3.hit(HitKind::FireBall, 90.0f);
+    for (int i = 0; i < 30; ++i) hp3.tick(floorOnly, 208.0f);
+    CHECK(hp3.hit(HitKind::Boomerang, 90.0f) == HitResult::Killed && hp3.mode() == CustomEnemy::Mode::Knocked, "Custom Enemy: the third hit kills it (HP 100 per hit)");
+    CustomEnemy one = mk({{"Type", 3068}});
+    CHECK(one.hit(HitKind::Shell, 90.0f) == HitResult::Killed, "Custom Enemy: default HP dies in one hit");
+    CustomEnemy imm = mk({{"Type", 3068}, {"OnHitFireBall", 3}});
+    CHECK(imm.hit(HitKind::FireBall, 90.0f) == HitResult::Immune && imm.alive() && imm.hp() == 100, "Custom Enemy: OnHitFireBall Immune ignores it");
+    CustomEnemy push = mk({{"Type", 3068}, {"OnHitObject", 1}, {"WalkSpeed", 0}});
+    CHECK(push.hit(HitKind::Object, 50.0f) == HitResult::Pushed, "Custom Enemy: OnHitObject Pushed");
+    for (int i = 0; i < 20; ++i) push.tick(floorOnly, 208.0f);
+    CHECK(push.x() > 120.0f && push.alive(), "Custom Enemy: a pushed enemy slides away from the hit");
+    CustomEnemy ice = mk({{"Type", 3068}});
+    CHECK(ice.hit(HitKind::IceBall, 90.0f) == HitResult::Frozen && ice.frozen(), "Custom Enemy: OnHitIceBall Frozen freezes it");
+    for (int i = 0; i < 5; ++i) ice.tick(floorOnly, 208.0f);
+    CHECK(nearf(ice.x(), 100.0f), "Custom Enemy: a frozen one does not move");
+    CHECK(ice.checkMario(100.0f, 192.0f, 12, 16, 0.0f, 192.0f).standOn, "Custom Enemy: a frozen one is a solid top");
+    CustomEnemy evap = mk({{"Type", 3068}, {"OnHitIceBall", 1}});
+    CHECK(evap.hit(HitKind::IceBall, 90.0f) == HitResult::Evaporated && !evap.frozen(), "Custom Enemy: OnHitIceBall Evaporate does nothing to it");
+    CustomEnemy bob = mk({{"Type", 3068}, {"OnDie", 2}});
+    bob.hit(HitKind::Object, 90.0f);
+    CHECK(bob.gone() && bob.takeEvents().explode, "Custom Enemy: OnDie Bobomb asks for an explosion");
+    CustomEnemy snd = mk({{"Type", 3068}, {"MVR_SoundDie", "Zap"}});
+    snd.hit(HitKind::Object, 90.0f);
+    const CustomEnemyEvents dev = snd.takeEvents();
+    CHECK(!dev.sounds.empty() && dev.sounds.back() == "Zap", "Custom Enemy: MVR_SoundDie replaces the default die sound");
+    CustomEnemy spin = mk({{"Type", 3068}, {"OnStomp", 3}, {"OnHitSpinJump", 1}});
+    CHECK(spin.hit(HitKind::SpinJump, 100.0f) == HitResult::HurtAttacker && spin.alive(), "Custom Enemy: OnHitSpinJump is its own reaction");
+
+    // Weapon: fires after its interval (2 s = 120 ticks), toward Mario, from the hand.
+    CustomEnemy gun = mk({{"Type", 3068}, {"Behavior", 0}, {"Weapon", 2}, {"WeaponInterval", 2}, {"WeaponChance", 100}, {"PixelArtID-Throw", "T1"}});
+    int fires = 0, firstTick = -1;
+    for (int i = 1; i <= 130; ++i) {
+        gun.tick(floorOnly, 208.0f, 40.0f, 208.0f);
+        const CustomEnemyEvents e = gun.takeEvents();
+        if (!e.fires.empty()) {
+            ++fires;
+            if (firstTick < 0) firstTick = i;
+            CHECK(e.fires[0].weapon == Weapon::FireBall && e.fires[0].dir == -1 && e.fires[0].x < 100.0f, "Custom Enemy: the shot is a fireball from the hand, toward Mario");
+            CHECK(!e.sounds.empty() && e.sounds[0] == "FireBall", "Custom Enemy: the shot makes the weapon's sound");
+        }
+    }
+    CHECK(fires == 1 && firstTick == 120, "Custom Enemy: the weapon fires after its interval (WeaponInterval 2 = 120 ticks)");
+    CHECK(gun.currentPictureId() == "T1", "Custom Enemy: the throw pictures show right after a shot");
+    CustomEnemy never = mk({{"Type", 3068}, {"Behavior", 0}, {"Weapon", 1}, {"WeaponInterval", 1}, {"WeaponChance", 0}});
+    int shots = 0;
+    for (int i = 0; i < 300; ++i) {
+        never.tick(floorOnly, 208.0f);
+        shots += static_cast<int>(never.takeEvents().fires.size());
+    }
+    CHECK(shots == 0, "Custom Enemy: WeaponChance 0 never fires");
+
+    // Transform: after N frames it becomes the template with that ID, in place.
+    json tt = json::array();
+    tt.push_back({{"ID", "G_Lift_Go"}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 90}, {"FlySpeed", 1.0}, {"PixelArtID", "Go"}});
+    json stand = {{"Type", 3068}, {"PixelArtID", "Stand"}, {"Behavior", 0}, {"TransformCondition", 2}, {"TransformConditionValue", 10}, {"TransformID", "G_Lift_Go"}, {"HP", 100}};
+    auto shared = std::make_shared<const json>(tt);
+    CustomEnemy tr(100.0f, 100.0f, resolveCustomEnemy(stand, shared.get()), shared);
+    for (int i = 0; i < 9; ++i) tr.tick(floorOnly, 400.0f);
+    CHECK(tr.spec().behavior == Behavior::Static, "Custom Enemy: before the frame count it is still the first template");
+    tr.tick(floorOnly, 400.0f);
+    CHECK(tr.spec().behavior == Behavior::Fly && tr.spec().pictureId == "Go" && tr.takeEvents().transformed, "Custom Enemy: TransformCondition After certain frame switches to the TransformID template");
+    for (int i = 0; i < 10; ++i) tr.tick(floorOnly, 400.0f);
+    CHECK(nearf(tr.x(), 100.0f) && tr.y() < 95.0f, "Custom Enemy: the transformed enemy keeps its position and then flies up");
+    // Nearer than N px (the box gap), with a delay.
+    json nearT = {{"Type", 3068}, {"Behavior", 0}, {"TransformCondition", 3}, {"TransformConditionValue", 20}, {"TransformDelay", 3}, {"TransformID", "G_Lift_Go"}};
+    CustomEnemy nr(100.0f, 208.0f, resolveCustomEnemy(nearT, shared.get()), shared);
+    for (int i = 0; i < 10; ++i) nr.tick(floorOnly, 208.0f, 200.0f, 208.0f);
+    CHECK(nr.spec().behavior == Behavior::Static, "Custom Enemy: Mario far away: no transform");
+    for (int i = 0; i < 2; ++i) nr.tick(floorOnly, 208.0f, 120.0f, 208.0f);
+    CHECK(nr.spec().behavior == Behavior::Static, "Custom Enemy: TransformDelay holds the transform back");
+    for (int i = 0; i < 3; ++i) nr.tick(floorOnly, 208.0f, 120.0f, 208.0f);
+    CHECK(nr.spec().behavior == Behavior::Fly, "Custom Enemy: Mario nearer than N px, held for the delay: it transforms");
+    // After certain HP.
+    json hpT = {{"Type", 3068}, {"HP", 200}, {"Behavior", 0}, {"TransformCondition", 1}, {"TransformConditionValue", 100}, {"TransformID", "G_Lift_Go"}};
+    CustomEnemy th(100.0f, 208.0f, resolveCustomEnemy(hpT, shared.get()), shared);
+    th.hit(HitKind::FireBall, 0.0f);
+    th.tick(floorOnly, 208.0f);
+    CHECK(th.spec().behavior == Behavior::Fly, "Custom Enemy: TransformCondition After certain HP switches when HP is down to the value");
+
+    // Picture frames: base / walk / jump / throw lists, one picture every PixelArtDelay ticks.
+    CustomEnemy pic(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"PixelArtID-Walk", "W1,W2"}, {"PixelArtID", "S1"}, {"PixelArtDelay", 4}}, nullptr));
+    pic.tick(floorOnly, 208.0f);
+    const std::string p1 = pic.currentPictureId();
+    for (int i = 0; i < 4; ++i) pic.tick(floorOnly, 208.0f);
+    const std::string p2 = pic.currentPictureId();
+    CHECK((p1 == "W1" || p1 == "W2") && p2 != p1 && (p2 == "W1" || p2 == "W2"), "Custom Enemy: the walk list animates, one picture every PixelArtDelay ticks");
+    CustomEnemy still2(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 0}, {"PixelArtID-Walk", "W1,W2"}, {"PixelArtID", "S1"}}, nullptr));
+    still2.tick(floorOnly, 208.0f);
+    CHECK(still2.currentPictureId() == "S1", "Custom Enemy: a standing one shows the base list");
+    CustomEnemy flip(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"AbleToFlip", true}}, nullptr));
+    CHECK(!flip.flipX(), "Custom Enemy: facing left, the picture is not mirrored");
+    flip.setFaceLeft(false);
+    CHECK(flip.flipX(), "Custom Enemy: AbleToFlip mirrors the picture when it faces right");
+    CustomEnemy grav(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}, {"MVR_Gravity", 0.6}}, nullptr));
+    CustomEnemy grav0(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}}, nullptr));
+    for (int i = 0; i < 10; ++i) {
+        grav.tick(floorOnly, 400.0f);
+        grav0.tick(floorOnly, 400.0f);
+    }
+    CHECK(grav.y() > grav0.y() + 5.0f, "Custom Enemy: ours: MVR_Gravity changes how fast it falls");
 }
 
 // --- B9 chuck group: 3031 Chargin' Chuck, 3076 Rugby Ball, 3075 Boulder, 3080 Pokey (rules: docs/object_index.md, B9) ---

@@ -1274,9 +1274,11 @@ void Editor::drawObjectList() {
 
 // ---------------------------------------------------------------- Manage (templates, pixel art, game themes)
 
-// The original's "Manage CustomEnemy Template / PixelArt / GameThemes" dialogs, basic version (ours): lists the level's
-// custom enemy templates ("CustomEnemyTemplate") and pixel art ("Texture": ID, Width, Height, DataType, Data), Del removes
-// one; the game themes list sets the stage's style. Their contents are kept as they are on save; editing them: not yet.
+// The original's "Manage CustomEnemy Template / PixelArt / GameThemes" dialogs (ours): lists the level's custom enemy templates
+// ("CustomEnemyTemplate") and pixel art ("Texture": ID, Width, Height, DataType, Data) and the game themes. Enter on a template
+// opens the template editor (EditorEnemyTemplate.cpp: fields, live preview, one undo step on Save); "New enemy template..." makes
+// one with the first free ID ("Enemy1", ...); Enter on a picture opens the pixel art editor; Del removes a template or picture;
+// the game themes list sets the stage's style.
 std::vector<Editor::ManageRow> Editor::manageRows() const {
     std::vector<ManageRow> rows;
     const json& raw = const_cast<LevelViewer&>(viewer_).levelData();
@@ -1286,6 +1288,7 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
             const std::string id = t.is_object() && t.contains("ID") ? t["ID"].dump() : std::to_string(i);
             rows.push_back({"Enemy template " + id, t.is_object() ? t.value("BehaviorPreset", json(0)).dump() : "", 0, i});
         }
+    rows.push_back({"New enemy template...", "", 4, -1});
     if (auto it = raw.find("Texture"); it != raw.end() && it->is_array())
         for (int i = 0; i < static_cast<int>(it->size()); ++i) {
             const json& t = (*it)[i];
@@ -1310,11 +1313,12 @@ void Editor::handleManageEvent(const SDL_Event& e) {
         case SDLK_ESCAPE: case SDLK_x: mode_ = Mode::Edit; return;
         case SDLK_UP: manageFocus_ = n ? (manageFocus_ + n - 1) % n : 0; return;
         case SDLK_n: openPixelArt(-1); return;
+        case SDLK_t: openEnemyTemplate(-1); return;
         case SDLK_DOWN: manageFocus_ = n ? (manageFocus_ + 1) % n : 0; return;
         case SDLK_DELETE: {
             if (manageFocus_ >= n) return;
             const ManageRow& row = rows[static_cast<size_t>(manageFocus_)];
-            if (row.kind == 2 || row.kind == 3) return;
+            if (row.kind == 2 || row.kind == 3 || row.kind == 4) return;
             pushUndo();
             json& list = viewer_.levelData()[row.kind == 0 ? "CustomEnemyTemplate" : "Texture"];
             list.erase(static_cast<size_t>(row.index));
@@ -1329,7 +1333,8 @@ void Editor::handleManageEvent(const SDL_Event& e) {
             const ManageRow& row = rows[static_cast<size_t>(manageFocus_)];
             if (row.kind == 1) { openPixelArt(row.index); return; }
             if (row.kind == 3) { openPixelArt(-1); return; }
-            if (row.kind != 2) { toast("Editing templates: not yet (kept on save)"); return; }
+            if (row.kind == 0) { openEnemyTemplate(row.index); return; }
+            if (row.kind == 4) { openEnemyTemplate(-1); return; }
             pushUndo();
             viewer_.levelData()["GameTheme"] = viewer_.styleNames()[static_cast<size_t>(row.index)];
             settingsChanged("GameTheme");
@@ -1354,7 +1359,7 @@ void Editor::drawManage() {
         skin_.text(r_, row.label, rc.x + 6, y, f ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
         skin_.text(r_, row.detail, rc.x + rc.w - 6, y, UiColor::TextDisabled, BitmapFont::Align::Right, false);
     }
-    skin_.text(r_, "Enter: edit / use   N: new art   Del: remove", rc.x + rc.w / 2,
+    skin_.text(r_, "Enter edit  N art  T template  Del remove", rc.x + rc.w / 2,
                rc.y + rc.h - 14, UiColor::TextDisabled, BitmapFont::Align::Center, false);
 }
 
@@ -1372,7 +1377,8 @@ void Editor::handlePixelArtEvent(const SDL_Event& e) {
     switch (pixelArt_.handleEvent(e)) {
         case PixelArtEditor::Result::Save: commitPixelArt(); break;
         case PixelArtEditor::Result::Cancel:
-            mode_ = Mode::Manage;
+            mode_ = pixelReturn_;
+            pixelReturn_ = Mode::Manage;
             toast("Pixel art not saved");
             break;
         case PixelArtEditor::Result::None: break;
@@ -1389,7 +1395,9 @@ void Editor::commitPixelArt() {
     else list.push_back(entry);
     viewer_.objectsChanged();
     toast("Saved pixel art " + pixelArt_.id());
-    mode_ = Mode::Manage;
+    if (pixelReturn_ == Mode::EnemyTemplate) tplEd_.pictureSaved(viewer_.levelData(), pixelArt_.id(), pixelFromNew_);
+    mode_ = pixelReturn_;
+    pixelReturn_ = Mode::Manage;
 }
 
 void Editor::drawPixelArt() { pixelArt_.draw(r_, skin_); }
@@ -1488,6 +1496,7 @@ void Editor::handleEvent(const SDL_Event& event) {
         case Mode::Costume: handleCostumeEvent(e); return;
         case Mode::Manage: handleManageEvent(e); return;
         case Mode::PixelArt: handlePixelArtEvent(e); return;
+        case Mode::EnemyTemplate: handleEnemyTemplateEvent(e); return;
         case Mode::Theme: handleThemeEvent(e); return;
 
         case Mode::Menu: {
@@ -1916,6 +1925,7 @@ Editor::Action Editor::tick() {
     if (toastTicks_ > 0) --toastTicks_;
     if (fxTicks_ > 0) --fxTicks_;
     if (mode_ == Mode::Theme) { tickThemeMenu(); return Action::None; }
+    if (mode_ == Mode::EnemyTemplate) tplEd_.tick();  // the preview runs at 60 Hz while the template editor is open
     if (exit_ || playInGame_) {
         const Action a = exit_ ? Action::Exit : Action::PlayInGame;
         exit_ = playInGame_ = false;
@@ -2314,6 +2324,7 @@ void Editor::drawUi() {
         case Mode::Costume: drawCostumePicker(); break;
         case Mode::Manage: drawManage(); break;
         case Mode::PixelArt: drawPixelArt(); break;
+        case Mode::EnemyTemplate: drawEnemyTemplate(); break;
         case Mode::Prompt: {
             const UiRect rc{40, 88, W - 80, 52};
             drawWindow(r_, skin_, rc, promptLabel_);

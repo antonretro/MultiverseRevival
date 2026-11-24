@@ -12,6 +12,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Palette.h"
+#include "game/editor/EnemyTemplateEditor.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/MenuScreens.h"
@@ -121,7 +122,7 @@ public:
     static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
 
 private:
-    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize };
     struct ObjRef {
@@ -245,7 +246,7 @@ private:
     struct CostumeThumb { SDL_Texture* tex = nullptr; int w = 0, h = 0; };
     SDL_Texture* costumeThumb(int id, bool make);  // frame 0 of the sheet, made once (memory only)
     void freeCostumeThumbs();
-    struct ManageRow { std::string label, detail; int kind = 0, index = -1; };  // kind 0 template, 1 pixel art, 2 style, 3 new pixel art
+    struct ManageRow { std::string label, detail; int kind = 0, index = -1; };  // kind 0 template, 1 pixel art, 2 style, 3 new pixel art, 4 new template
     std::vector<ManageRow> manageRows() const;
     void handleManageEvent(const SDL_Event& e);
     void drawManage();
@@ -254,6 +255,12 @@ private:
     void handlePixelArtEvent(const SDL_Event& e);
     void commitPixelArt();
     void drawPixelArt();
+    // Custom Enemy template editor (game/editor/EditorEnemyTemplate.cpp): index -1 = a new template. Save writes the template
+    // (one undo step); Esc leaves without saving. "Draw picture" borrows the pixel art editor and comes back (pixelReturn_).
+    void openEnemyTemplate(int index);
+    void handleEnemyTemplateEvent(const SDL_Event& e);
+    void commitEnemyTemplate();
+    void drawEnemyTemplate();
     // --- Theme menu (Ctrl+T, Home > Theme): styles on the left, preview cards of the style's themes on the right ---
     void openThemeMenu();
     void closeThemeMenu();
@@ -398,6 +405,9 @@ private:
     int listFocus_ = 0, listScroll_ = 0;
     int manageFocus_ = 0;
     PixelArtEditor pixelArt_;
+    EnemyTemplateEditor tplEd_;
+    Mode pixelReturn_ = Mode::Manage;  // where the pixel art editor goes back to
+    bool pixelFromNew_ = false;        // the picture it was opened on is a new one (the template editor adds its ID to the row)
     // costume picker
     std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
     std::map<int, CostumeThumb> costumeThumbs_;

@@ -75,6 +75,10 @@ std::vector<std::pair<std::string, std::string>> Editor::contextActions() const 
     a.push_back({"delete", ctx_.kind == 1 ? "Delete block" : "Delete  [Del]"});
     a.push_back({"copy", "Copy  [Ctrl+C]"});
     if (ctx_.kind == 0) a.push_back({"select", "Select (settings in Props)"});
+    if (ctx_.kind == 0) {  // the original's "Save this CustomEnemy as template"
+        const json* o = const_cast<Editor*>(this)->objectJson(ctx_.ref);
+        if (o && o->value("Type", 0) == 3068) a.push_back({"savetpl", "Save as template"});
+    }
     a.push_back({"pick", "Use this one (pick)"});
     if (ctx_.kind == 2) a.push_back({"fill", "Fill here with selected tile"});  // original command
     return a;
@@ -121,6 +125,14 @@ void Editor::contextAction(const std::string& id) {
         pick(c.wx, c.wy);
     } else if (id == "fill") {
         fillAt(c.tx, c.ty);
+    } else if (id == "savetpl") {
+        if (json* o = objectJson(c.ref)) {
+            pushUndo();
+            const int i = enemytpl::saveObjectAsTemplate(viewer_.levelData(), *o);
+            viewer_.objectsChanged();
+            markDirty();
+            toast("Saved as template " + viewer_.levelData()["CustomEnemyTemplate"][static_cast<size_t>(i)].value("ID", std::string()));
+        }
     } else if (id == "costume") {
         openCostumePicker(c.ty * std::max(1, viewer_.level().widthTiles) + c.tx);
     }

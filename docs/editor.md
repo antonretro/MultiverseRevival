@@ -118,6 +118,40 @@ corners, selection dashes, wind/rain, teleporter rings.
 See `game/editor/Editor.h`. In the game's UI style at 416×240. Tabs and panels follow the original ribbon; keys follow the
 original where they don't clash with play controls.
 
+## Custom Enemy template editor (ours, B2)
+
+Manage dialog > an "Enemy template X" row (Enter), the "New enemy template..." row or **T**. Right-click a placed Custom Enemy (3068)
+> "Save as template" copies its template keys into a new template and sets the object's `TemplateID` (the original has "Save this
+CustomEnemy as template" [C string]; a property-panel button is not built, only the right-click row). Code:
+`game/editor/EditorEnemyTemplate.cpp` (data helpers `enemytpl::`, the screen `EnemyTemplateEditor`, the Editor glue),
+`EnemyTemplateEditor.h`; `Mode::EnemyTemplate`. The keys and option lists are the original's (docs/object_index.md "C1"); the screen
+layout is ours (the original's dialog is not decompiled).
+
+- **Fields** (left, sections as in the original: Base, Appearance, Attack, Interaction, Transformation, plus "Sounds (ours)"): enums
+  are written as ints, flags as bool, numbers as int / float. Unset keys show greyed with the game's default; only keys you change
+  (plus `ID`) are written; keys the editor does not know stay in the template. New template: first free `Enemy1`, `Enemy2`...,
+  BehaviorPreset 0, Behavior 2 (Walk), OnStomp 3 (Squashed), PixelArtID = the level's first picture.
+- **Keys:** Up/Down row (PgUp/PgDn/Home/End), Left/Right change (Shift: x10), Enter types a number / the ID / a picture list (or steps
+  an option), Del unsets the key, Ctrl+S saves, Esc cancels (nothing is written). Mouse: click a row's value (left half down, right
+  half up, right-click reverses), click the label of a number / text row to type, wheel scrolls, click the buttons.
+- **Pictures** (PixelArtID, -Walk, -Jump, -Throw: comma lists): Left/Right picks a single picture from the level's Texture list,
+  **A** / "Next pic +" appends the next picture (animation frames), Backspace drops the last one, **D** / "Draw picture" opens the pixel
+  art editor on the row's first picture (or a new one: Save adds its ID to the row) and comes back here. A picture saved there is in
+  the level at once even if you then cancel the template.
+- **Sounds:** MVR_SoundStomp / Hit / Die / Jump / Shoot pick from the demo's sound-effect names (empty = the game's default for the
+  event); **P** / "Play" plays the selected row (its default when empty).
+- **Preview** (right, 160x96 px room: floor, two walls, 16 px tiles): a real `CustomEnemy` built from the template being edited,
+  ticking at 60 Hz, the current picture frame scaled to the hit box (flip, rolling rotation, frozen tint, hit blink), the hit box
+  outline, HP bar, shots as orange dots; transforms switch to the template named by TransformID (read from the level list). Drag Mario
+  (or `[` `]`) to test chasing, standing on and touching (Mario flashes red when hurt). Buttons / keys: **1** Stomp (Mario falls on it),
+  **2** Fire, **3** Ice, **4** Shell (the result is printed), **R** Reset, **M** sound on / off (muted by default). The preview restarts
+  whenever a field changes and after the enemy is gone. Mario always faces the enemy there [guess].
+- **Save:** the working copy replaces the template's entry (or is appended) as one undo step, then `objectsChanged()`. A changed ID
+  renames every `TemplateID` (all enemy lists, sub-stages) and `TransformID` that named it; an ID another template has is refused.
+- **Tests:** `build/mvr_enemy_template_editor_tests <data folder>`: a template built field by field saves through LevelWriter and
+  reloads equal, `resolveCustomTemplate` reads the same values, rename updates references, keys drive the screen, the preview moves
+  and transforms.
+
 ## Pixel art editor (ours, R5)
 
 Manage dialog (Home > Manage, or Edit > Manage) > pixel art row, or **N** / "New pixel art..." row. Code:

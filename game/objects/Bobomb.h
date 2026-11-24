@@ -30,6 +30,7 @@ public:
     bool isCarried() const { return carried_; }
     int fuse() const { return fuse_; }
 
+    void setFuse(int ticks) { fuse_ = ticks; }  // ours: a custom enemy's OnDie Bobomb lights a 1-tick fuse
     void setCarried(bool c) { carried_ = c; if (c) { vx_ = 0; vy_ = 0; } }
     void setPosition(float x, float y) { x_ = x; y_ = y; }
 
