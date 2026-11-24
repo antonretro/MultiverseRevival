@@ -1022,6 +1022,11 @@ static void chuckGroup() {
     CHECK(pk.segments() == 1 && !pk.defeated(), "Pokey: one segment left");
     CHECK(pk.checkMario(100.0f, 196.0f, 12, 16, true, s, h) && s && pk.defeated(), "Pokey: last stomp defeats it");
     CHECK(!pk.checkMario(100.0f, 208.0f, 12, 16, false, s, h) && !h, "Pokey: no contact once defeated");
+
+    // E6 (demo 2.1): the ctor writes Length 5 (+0x1a4) and the cap 25 (+0x6a); segment step 16 [confirmed].
+    CHECK(PokeyEnemy::kDefaultSegments == 5 && PokeyEnemy(0, 0).segments() == 5, "Pokey E6: default Length 5 [confirmed] (ctor FUN_004a5300)");
+    CHECK(PokeyEnemy::kMaxSegments == 25 && PokeyEnemy(0, 0, 40).segments() == 25, "Pokey E6: Length capped at 25 [confirmed] (+0x6a)");
+    CHECK(PokeyEnemy::kSegmentHeight == 16.0f, "Pokey E6: segment step 16 [confirmed] (DAT_00c32834)");
 }
 
 // B13 Banzai Bill (3069) and Banzai Bill Blaster (6054); B14 P Block tiles 80 / 81. Rules are [guess] unless noted in the headers.

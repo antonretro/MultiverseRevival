@@ -2535,3 +2535,29 @@ Vftables [C]: Boulder 00bcbdd4 (COL 00c41888, 384 slots, factory case 0xc03 `_gl
 **Confirmed in E5:** Jumping Piranha launch speed -7.0 (state 0x56 / 0x57 mode 0, FUN_004acd20) and the event 0x33 drop -3.0; the four vftables and their override lists; Boulder does not override the stomp slot.
 
 **Still guessed after E5:** Boulder roll speed, lifetime and stomp outcome; Rugby Ball speed, gravity, bounce and lifetime; Eerie sine amplitude, period, speed and touch rule (per-tick not found); Jumping Piranha gravity, leap timer and peak.
+
+### E6 faithful: 3080 3077 3079
+
+Method (E6): the same MSVC RTTI vtable lookup as E4/E5, in a helper script in the session scratchpad (`vt.py`, not in the repo): the `.?AV<Class>@@` name, TypeDescriptor = name - 8, the COL that points at it (offset 0 = primary), then the words after the COL are the slots (slot 0 = Ghidra `vfunction1`). Diffed against `HammerBro` to find overrides. Constants by `recovery/tools/read_consts.py demo f`. Vtables [C]: Pokey 00bce494 (primary, 383 slots, COL offset 0; the secondary COL at offset 0xc has 13 slots); HeavyBoomerangBro 00bcca64 (395); HeavyIceBro 00bcd73c (391); HammerBro primary (393) is the base.
+
+**3080 Pokey** (`Pokey`, factory case 0xc08, ctor FUN_004a5300, size 0x1bc, sprite `E_Pokey` [C])
+- [confirmed] Length (segment count) is word +0x1a4 (index 0x69). The ctor writes 5; the "Length" loader FUN_004a51e0 overwrites it when the level has the key. Default 5, not 4 (Revival: `PokeyEnemy::kDefaultSegments`, spawn in `LevelViewerBatch3.cpp`).
+- [confirmed] Cap: word +0x6a (index 0x6a) = 25. The death/rebuild routine FUN_004a7360 clamps Length to min(25, Length) (`kMaxSegments`).
+- [confirmed] Segment step: FUN_004a7360 moves the head up by (count - 1) * 16 * [+0x3e] (DAT_00c32834 = 16.0). Draw FUN_004a61f0 draws Length segments, the top one with the "BodyBottom" frame, the rest with "Body" (frame ids not mapped).
+- [confirmed] Hit routing (event 0x48, FUN_004a6530): attacker type 3 and type 6 run the virtual at slot 228 (FUN_00568880, which only clears the Winged flag +0x7d) and then FUN_004a7f40, which sends event 0xf4 to the children and then event 0x4a (death). Type 4 (Yoshi) is immune (`YoshiStompImmune`).
+- [confirmed] Unlabelled ctor fields +0x6b = 12.0, +0x6c = 1.5, +0x6d = 5.0, +0x6e = 5.0. Their meaning (sway, walk, box) is not recovered.
+- [guess] Which segment a stomp removes. The decomp sends both a stomp and a fire hit through the same kill path (FUN_004a7f40), which conflicts with "a stomp removes the top segment" in the Revival; the Revival rule stays until the segment-removal code (inside FUN_004a7360 / FUN_004a7f40) is read. Sway (sin 0.05 x 0.3), box, and frames (Walk 21/22) [guess].
+- Not recovered: the walk or sway speed; the box size.
+
+**3077 Heavy Boomerang Bro** (`HeavyBoomerangBro`, 0xc05; vtable 00bcca64) and **3079 Heavy Ice Bro** (`HeavyIceBro`, 0xc07; vtable 00bcd73c)
+- [confirmed] Neither overrides the throw gate. Slot 386 is the HammerBro base FUN_005aee50 for both, and Fire is the only one of the three that overrides it (slot 386 = FUN_004848c0). The base gate fires when the counter is 0 and the roll (slot 385) passes, then calls slot 387 (the throw body). The counter then counts up; 0x10 (16) releases the held object, and 0x30 (48) resets it to 0. So the cycle is 48 ticks [confirmed: the 0x30 reset; the tick alignment is inferred]. Revival: `HeavyBrothers::kBaseReload = 48`, `throwsNow` gates Boomerang and Ice the same as Fire.
+- [confirmed] Boomerang throw body is the base FUN_005af020 (slot 387, not overridden) with bullet id +0x58 = 0xfa9 (4009) passed to FUN_0058d510.
+- [confirmed] Ice throw body is FUN_0049a110 (slot 387 override, 880 bytes) with bullet id +0x58 = 0xfab (4011).
+- [confirmed] Throw origin helpers (slot 388): Boomerang FUN_004a4b60 puts the hand at x = (+/-9) * facing + x, y = y - h * 25 (DAT_00c3284c = 25.0); Ice FUN_004a5160 puts it at x = (+/-10) * facing + x, y = y - h * 28 (DAT_00c32870 = 28.0).
+- [guess] Throw velocities: the throw bodies hold no float constants; the speed is set by the projectile classes (not read).
+- [guess] HP and stomp count. Slot 44 (the base stomp) is a stub in the demo (E4), so the base stomp path is not shown; 2 stomps kept. Frames: the Sledge Bro 100-103 stand-in is kept; `E_HeavyBoomerangBros` / `E_HeavyIceBros` frames not mapped.
+- Revival: `game/objects/HeavyBrothers.h` (`kBaseReload`, `throwsNow` for all three kinds), `game/states/LevelViewerBatch1.cpp` (unchanged wiring). Tests: `tests/batch1_objects_test.cpp` `heavyBro()` (boomerang and ice every 48 ticks over 97 calls, 3 throws each).
+
+**Confirmed in E6:** Pokey default Length 5 and cap 25 (+0x6a), 16 px segment step, the hit routing (types 3 and 6 to the kill path, type 4 immune); Heavy Boomerang and Ice reload 48 through the base gate, bullet ids 0xfa9 / 0xfab, throw bodies and hand offsets.
+
+**Still guessed after E6:** Pokey: which segment a stomp removes, sway, box, frames. Heavy Boomerang and Ice: HP and stomp count, throw speeds, frames.

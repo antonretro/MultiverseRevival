@@ -837,11 +837,27 @@ private:
 };
 
 // 3080 Pokey: multi-segment desert cactus enemy.
-// Original: Pokey (v7.8 class name; Enemy case 3080 / 0xc08).
+// Original: Pokey (demo 2.1 class `Pokey`, enemy factory FUN_00461130 case 0xc08, ctor FUN_004a5300, size 0x1bc) [confirmed].
+// E6 (demo 2.1, [confirmed] unless marked):
+//   Length (segment count) is word +0x1a4 = index 0x69. The ctor writes 5 there, and the "Length" key loader FUN_004a51e0
+//   overwrites it when the level sets one. So the default is 5, not 4.
+//   +0x6a (index 0x6a) = 25 is the cap: the death/rebuild routine FUN_004a7360 clamps Length to min(25, Length).
+//   Segment step: the body moves up (count - 1) * 16 * [+0x3e] (DAT_00c32834 = 16.0 times the body scale word) [confirmed];
+//   the on-screen column is 16 px a segment at scale 1 [I].
+//   Draw loop FUN_004a61f0 draws Length segments, the top one with the "BodyBottom" / "Body" frame choice [confirmed].
+//   Ctor fields +0x6b = 12.0, +0x6c = 1.5, +0x6d = 5.0, +0x6e = 5.0 [confirmed]; their meaning (sway / walk / box) is not recovered.
+// Hit routing: event 0x48 with attacker type 3 or 6 runs the virtual at slot 228 (FUN_00568880, which only clears the
+//   Winged flag at +0x7d) and then FUN_004a7f40, which sends event 0xf4 to the children and then the 0x4a death event [confirmed].
+//   Type 4 (Yoshi) is immune. So the decomp routes a stomp and a fire hit through one kill path; which segment a stomp
+//   removes (the top one, as the Revival does) is NOT recovered. Sway speed and the stomp-removes-top rule stay [guess].
 class PokeyEnemy {
 public:
-    PokeyEnemy(float x, float y, int segments = 4)
-        : x_(x), y_(y), segments_(std::clamp(segments, 1, 8)) {}
+    static constexpr int kDefaultSegments = 5;   // [confirmed] ctor FUN_004a5300 writes Length = 5 (+0x1a4)
+    static constexpr int kMaxSegments = 25;      // [confirmed] cap word +0x6a = 25 (FUN_004a7360 clamp)
+    static constexpr float kSegmentHeight = 16.0f;  // [confirmed] DAT_00c32834 = 16.0 segment step (times the body scale)
+
+    PokeyEnemy(float x, float y, int segments = kDefaultSegments)
+        : x_(x), y_(y), segments_(std::clamp(segments, 1, kMaxSegments)) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -856,7 +872,7 @@ public:
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
         if (defeated()) return false;
-        if (!walkerTouch(x_, y_, 8.0f, segments_ * 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        if (!walkerTouch(x_, y_, 8.0f, segments_ * kSegmentHeight, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
         if (stompBounce) hitSegment();
         else hurtMario = true;
         return true;
@@ -864,7 +880,7 @@ public:
 
 private:
     float x_ = 0, y_ = 0;
-    int segments_ = 4;
+    int segments_ = kDefaultSegments;
     uint64_t tick_ = 0;
 };
 

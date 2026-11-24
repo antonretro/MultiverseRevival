@@ -107,7 +107,7 @@ void LevelViewer::spawnBatch3() {
                 case 3031: b3_.chucks.emplace_back(x, y); break;
                 case 3076: b3_.rugbyBalls.emplace_back(x, y); break;
                 case 3075: b3_.boulders.emplace_back(x, y); break;
-                case 3080: b3_.pokeys.emplace_back(x, y, num(o, "Length", 4)); break;
+                case 3080: b3_.pokeys.emplace_back(x, y, num(o, "Length", PokeyEnemy::kDefaultSegments)); break;
                 case 3069: b3_.banzaiBills.emplace_back(x, y); break;
                 case 3060:
                 case 3074:

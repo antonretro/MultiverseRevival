@@ -47,4 +47,4 @@ presented as original when it is not. Each enemy needs a test that checks the re
 - [x] E3 Stretch 3044 [5], Aggressive Piranha 3051 [4], Rex 3083 [4], Goombud 3074 [3]
 - [x] E4 Heavy Fire Bro 3078 [3], Chargin' Chuck 3031 [2], Custom Enemy 3068 [2], Dry Bowser 3082 [1]
 - [x] E5 Boulder 3075 [1], Jumping Piranha 3084 [1], Eerie 3085 [0], Rugby Ball 3076 [0]
-- [ ] E6 Pokey 3080 [0], Heavy Boomerang Bro 3077 [0], Heavy Ice Bro 3079 [0]
+- [x] E6 Pokey 3080 [0], Heavy Boomerang Bro 3077 [0], Heavy Ice Bro 3079 [0]

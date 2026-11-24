@@ -269,7 +269,7 @@ static void heavyBro() {
     // E4 recovered numbers (demo 2.1): counter 120, fireball 0xfa1, fire reload 48 ticks (FUN_00484900 sets 0x30).
     CHECK(HeavyBrothers::kStartCounter == 120 && HeavyBrothers::kFireBulletId == 0xfa1 && HeavyBrothers::kFireReload == 48 &&
               HeavyBrothers::kBoomerangBulletId == 0xfa9 && HeavyBrothers::kIceBulletId == 0xfab,
-          "Heavy Bros E4: counter 120, fire 0xfa1 reload 48, boomerang 0xfa9, ice 0xfab [C]");
+          "Heavy Bros E4: counter 120, fire 0xfa1 reload 48, boomerang 0xfa9, ice 0xfab [confirmed]");
     HeavyBrothers fire(3078, 100, 160, 3078);
     int fireThrows = 0, firstGap = -1, lastThrow = -1;
     for (int i = 0; i < 300; ++i) {
@@ -280,10 +280,21 @@ static void heavyBro() {
         }
     }
     CHECK(fireThrows == 7 && firstGap == 48, "Heavy Fire Bro: fireball every 48 ticks while it has a roll (7 in 300 ticks)");
+    // E6: Boomerang and Ice use the base HammerBro gate (FUN_005aee50, reset at 0x30 = 48) [confirmed]; the same 48-tick cycle.
     HeavyBrothers boomer(3077, 100, 160, 3077);
-    int boomerThrows = 0;
-    for (int i = 0; i < 10; ++i) boomerThrows += boomer.throwsNow(true) ? 1 : 0;
-    CHECK(boomerThrows == 10, "Heavy Boomerang Bro: no reload gate here (interval not recovered) [guess]");
+    HeavyBrothers ice(3079, 100, 160, 3079);
+    int boomerThrows = 0, iceThrows = 0, boomerGap = -1, boomerLast = -1;
+    for (int i = 0; i < 97; ++i) {
+        if (boomer.throwsNow(true)) {
+            ++boomerThrows;
+            if (boomerLast >= 0 && boomerGap < 0) boomerGap = i - boomerLast;
+            boomerLast = i;
+        }
+        iceThrows += ice.throwsNow(true) ? 1 : 0;
+    }
+    CHECK(boomerThrows == 3 && boomerGap == 48, "Heavy Boomerang Bro: boomerang every 48 ticks (base gate reset 0x30) [confirmed]");
+    CHECK(iceThrows == 3, "Heavy Ice Bro: ice ball every 48 ticks (base gate reset 0x30) [confirmed]");
+    CHECK(HeavyBrothers::kBaseReload == 48, "Heavy Bros E6: base reload 48 [confirmed]");
 }
 
 static void blooper() {

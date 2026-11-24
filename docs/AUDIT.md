@@ -267,3 +267,30 @@ Format: `type name [levels using it] STATUS - evidence`. Built = spawn + update 
 - 8004 Shoe [10 lv] **DONE** - game/objects/Vehicles.h:179, game/states/LevelViewerBatch3.cpp:44
 - 9001 BuzzyBeetle Shell [0 lv] **DONE** - game/objects/Vehicles.h:290, game/states/LevelViewerBatch3.cpp:47
 - 9002 Spiny Shell [0 lv] **DONE** - game/objects/Vehicles.h:290, game/states/LevelViewerBatch3.cpp:47
+
+## Faithfulness status
+
+Enemies from the E1-E6 sections of `docs/object_index.md` that still have guessed numbers (one line each):
+- 3032 Bowser Jr: walk speed, charge and shell timing (E1)
+- 3033 Boo: touch radius and dead path (E1)
+- 3042 Boom Boom: limit and stomp-kill rule (E1)
+- 3060 Goombrat: walk speed and stomp kill (E1)
+- 3035 Monty Mole: hop interval, squash time, burrow trigger (E2)
+- 3041 Magikoopa: relocation offset, aim sign and muzzle, RNG (E2)
+- 3034 Fish Bone: wander speed, touch damage after the charge (E2)
+- 3036 Rocky Wrench: pop stop, gravity, lifetime, damage (E2)
+- 3044 Stretch: fall-out after a stomp, vf167 / vf169 gates (E3)
+- 3051 Aggressive Piranha: out-time 91, sink speed, retreat rule (E3)
+- 3083 Rex: everything (demo vtable slots unnamed) (E3)
+- 3074 Goombud: walk-turn and touch rules (E3)
+- 3078 Heavy Fire Bro: roll chance, two stomps, frames (E4)
+- 3031 Chargin' Chuck: throw interval 90, box (E4)
+- 3068 Custom Enemy: flyer, lift, shell, weapon, reactions (E4)
+- 3082 Dry Bowser: bone and breath timings, stomp rule (E4)
+- 3075 Boulder: roll speed, lifetime, stomp outcome (E5)
+- 3076 Rugby Ball: speed, gravity, bounce, lifetime (E5)
+- 3085 Eerie: sine amplitude, period, speed, touch rule (E5)
+- 3084 Jumping Piranha: gravity, leap timer, peak (E5)
+- 3080 Pokey: stomp segment removal, sway, box, frames (E6)
+- 3077 Heavy Boomerang Bro: HP and stomp count, throw speed, frames (E6)
+- 3079 Heavy Ice Bro: HP and stomp count, throw speed, frames (E6)
