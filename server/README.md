@@ -27,4 +27,4 @@ MVR1 must carry the `Neoarc's bJson|` header; payload read by a bounded msgpack 
 (or binary in MVR2) and string `Title`/`Creator`/`GameTheme`/`Theme`. Levels are never executed, only stored.
 
 Not done: accounts, e2x `/rpc` for original 7.8 clients (see `docs/server_protocol.md`, `tools/server_mock/codec.py`), tile-grid size checks.
-Behind Caddy start with `--trust-proxy` so limits use the visitor IP. Admin: `python server/admin.py list|hide|ban-ip|ban-creator`. Deploy: `server/deploy/README.md`. API: `docs/server_api.md`.
+Behind nginx start with `--trust-proxy` so limits use the visitor IP. Admin: `python server/admin.py list|hide|ban-ip|ban-creator`. Deploy: `server/deploy/README.md`. API: `docs/server_api.md`.

@@ -1,29 +1,33 @@
-# Deploying the level server (Ubuntu VPS)
+# Deploying the level server next to nginx (Ubuntu)
 
-You need: a small Ubuntu 22.04/24.04 VPS (1 GB RAM is plenty), a domain name, SSH access.
+Plan: `levels.antonretro.com` -> nginx (already on 80/443) -> the level server on `127.0.0.1:<port>`; certbot for HTTPS.
+The kit installs **no packages, no Caddy, and changes no firewall rules**. Nothing runs until the owner says go.
 
-1. **DNS.** Add an `A` record, e.g. `levels.yourdomain.com` -> the VPS IP. Wait until `ping levels.yourdomain.com` shows that IP.
-2. **Copy the server.** From your PC, in the repo root:
-   `scp -r server root@VPS_IP:/root/mvr-server`
-3. **Run setup.** On the VPS:
-   `sudo bash /root/mvr-server/deploy/setup.sh levels.yourdomain.com`
-   It installs python3, sqlite3, caddy and ufw, creates the `mvr` user, puts the code in `/opt/mvr`, starts the service, turns on the
-   nightly backup, and opens only ports 22, 80 and 443.
-4. **Check.** `curl https://levels.yourdomain.com/api/health` should print `{"ok": true}` (Caddy fetches the certificate on first use; wait a minute if it fails).
-5. **Point the game at it** (base URL `https://levels.yourdomain.com`).
+Before starting (owner): SSH key on the server, A record `levels.antonretro.com -> <droplet IP>`, a free port (default 8091, check `ss -tlnp`).
+
+1. Copy: `scp -r server <user>@<droplet>:/tmp/mvr-server`
+2. Install (checks python3, nginx and that the port is free; creates the `mvr` user, `/opt/mvr`, the systemd service and the nightly backup timer, writes the nginx site, runs `nginx -t`, curls `/api/health` on localhost):
+   `sudo bash /tmp/mvr-server/deploy/install.sh levels.antonretro.com 8091`
+3. Reload nginx (reload, not restart): `sudo systemctl reload nginx`
+4. HTTPS: `sudo certbot --nginx -d levels.antonretro.com`
+5. Smoke test from outside: `curl https://levels.antonretro.com/api/health`, then upload, fetch, search, like (see `docs/server_api.md`), hide the test level
+   with the admin command, and delete the test data.
+
+The service listens only on 127.0.0.1 and runs with `--trust-proxy`: it takes the visitor IP from the last `X-Forwarded-For` entry,
+which is the one nginx appends. Never expose the port directly.
 
 ## Everyday
 | Task | Command |
 |---|---|
 | Logs | `journalctl -u mvr -f` |
 | Restart | `sudo systemctl restart mvr` |
-| Update code | copy `server` again, rerun `setup.sh <domain>` (data and backups are kept) |
+| Update code | copy `server` again, rerun `install.sh` (data and backups are kept) |
 | List levels and bans | `sudo -u mvr python3 /opt/mvr/server/admin.py --db /opt/mvr/data/levels.db list` |
-| Hide / unhide a level | `... admin.py --db ... hide 12` / `unhide 12` |
-| Ban an uploader | `... ban-ip 1.2.3.4` or `ban-creator Name` (`unban-ip`, `unban-creator` undo) |
-| Backups | `/opt/mvr/backups/levels-YYYY-MM-DD.db.gz`, 14 days kept. Restore: stop `mvr`, `gunzip -k` the file over `/opt/mvr/data/levels.db`, start `mvr`. |
-| Run a backup now | `sudo systemctl start mvr-backup` |
+| Hide / unhide | `... admin.py --db ... hide 12` / `unhide 12` |
+| Ban | `... ban-ip 1.2.3.4` or `ban-creator Name` (`unban-ip`, `unban-creator`) |
+| Backups | `/opt/mvr/backups/levels-YYYY-MM-DD.db.gz`, nightly 03:15, 14 days kept. Restore: stop `mvr`, `gunzip -c` the file to `/opt/mvr/data/levels.db`, `chown mvr:mvr`, start `mvr`. |
+| Backup now | `sudo systemctl start mvr-backup` |
+| Remove | `systemctl disable --now mvr mvr-backup.timer`, delete the two nginx files for the site, `nginx -t && systemctl reload nginx` |
 
-Limits: 20 uploads per day per IP, 2M characters per code, 6 MB per request (Caddy and the server). The service listens only on
-127.0.0.1; `--trust-proxy` makes it read the visitor IP from Caddy, so never expose port 8080 directly.
-To allow only your own web page, add `--origin https://your.site` to `ExecStart` in `/etc/systemd/system/mvr.service`.
+Limits: 20 uploads per day per IP, 2M characters per code, 6 MB per request. Restrict browser origins with `--origin https://your.site` in `mvr.service`.
+Not in the server yet: a "report" endpoint (the API has no report call; use admin hide).

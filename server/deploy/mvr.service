@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 User=mvr
-ExecStart=/usr/bin/python3 /opt/mvr/server/run.py --host 127.0.0.1 --port 8080 --db /opt/mvr/data/levels.db --trust-proxy
+ExecStart=/usr/bin/python3 /opt/mvr/server/run.py --host 127.0.0.1 --port @PORT@ --db /opt/mvr/data/levels.db --trust-proxy
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true

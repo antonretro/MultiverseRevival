@@ -4,5 +4,6 @@ Description=Backup MVR database
 [Service]
 Type=oneshot
 User=mvr
-ExecStart=/bin/bash /opt/mvr/server/deploy/mvr-backup.sh
-ReadWritePaths=/opt/mvr/backups
+ProtectSystem=strict
+ExecStart=/usr/bin/python3 /opt/mvr/server/deploy/backup.py /opt/mvr/data/levels.db /opt/mvr/backups
+ReadWritePaths=/opt/mvr/backups /opt/mvr/data
