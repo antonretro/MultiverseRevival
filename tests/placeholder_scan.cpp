@@ -120,5 +120,8 @@ int main(int argc, char** argv) {
         std::printf("%-11s %4zu  %s\n", kind.c_str(), set.size(), what.c_str());
     }
     std::printf("\n%zu objects x %d style/themes: %d distinct PLACEHOLDER kinds, %zu fallback kinds total\n", types.size(), themesRun, placeholders, where.size());
-    std::_Exit(placeholders ? 1 : 0);
+    md.close();
+    tsv.close();
+    std::fflush(stdout);
+    std::_Exit(placeholders ? 1 : 0);  // skip SDL / texture teardown
 }
