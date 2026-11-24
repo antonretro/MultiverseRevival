@@ -6,6 +6,8 @@ import sqlite3
 import threading
 import time
 
+from . import levelcode
+
 # Share codes (like Mario Maker's): 9 characters shown XXX-XXX-XXX, random, no 0 O 1 I L so they survive being read aloud.
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 CODE_LEN = 9
@@ -74,9 +76,14 @@ class Store:
         self.db.executescript(SCHEMA)
         self._migrate()
 
+    def _columns(self, table):
+        return {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
+
     def _migrate(self):
-        """Dev databases from before the moderation work: add the new columns, give old levels a code, approve them."""
-        have = {r["name"] for r in self.db.execute("PRAGMA table_info(levels)")}
+        """Upgrades a database made by an older server (the first deployed one, 8e071f8, and the dev builds before the
+        moderation work): new level columns, the `reports` and `likes` tables keyed by IP, hidden -> status, a share code and a
+        content hash for every old level. Safe to run on a current database (it does nothing)."""
+        have = self._columns("levels")
         add = {"public_code": "TEXT", "content_hash": "TEXT", "description": "TEXT DEFAULT ''", "level_crc": "TEXT",
                "creator_id": "TEXT", "edit_key_hash": "TEXT", "version": "INTEGER DEFAULT 1", "clear_ms": "INTEGER",
                "proof": "TEXT", "status": "TEXT DEFAULT 'approved'", "updated": "REAL", "uploader_ip": "TEXT",
@@ -86,8 +93,30 @@ class Store:
                 self.db.execute(f"ALTER TABLE levels ADD COLUMN {col} {typ}")
         if "version" in have and "code_version" not in have:  # the old column "version" meant the MVR code version
             self.db.execute("UPDATE levels SET code_version=version, version=1")
+        if "status" not in have and "hidden" in have:  # old moderation flag: a hidden level stays hidden
+            self.db.execute("UPDATE levels SET status=? WHERE hidden=1", (HIDDEN,))
+        # reports (level_id, who, reason, at) -> (level_id, ip, kind, reason, at); likes (level_id, who) -> (level_id, ip)
+        if "ip" not in self._columns("reports"):
+            self.db.execute("ALTER TABLE reports RENAME TO reports_old")
+            self.db.execute("CREATE TABLE reports(level_id INTEGER, ip TEXT, kind TEXT, reason TEXT, at REAL, PRIMARY KEY(level_id, ip))")
+            self.db.execute("INSERT OR IGNORE INTO reports SELECT level_id, who, 'other', reason, at FROM reports_old")
+            self.db.execute("DROP TABLE reports_old")
+        if "ip" not in self._columns("likes"):
+            self.db.execute("ALTER TABLE likes RENAME TO likes_old")
+            self.db.execute("CREATE TABLE likes(level_id INTEGER, ip TEXT, PRIMARY KEY(level_id, ip))")
+            self.db.execute("INSERT OR IGNORE INTO likes SELECT level_id, who FROM likes_old")
+            self.db.execute("DROP TABLE likes_old")
         for r in self.db.execute("SELECT id FROM levels WHERE public_code IS NULL").fetchall():
             self.db.execute("UPDATE levels SET public_code=?, updated=created WHERE id=?", (self._new_code(), r["id"]))
+        self.db.execute("UPDATE levels SET updated=created WHERE updated IS NULL")
+        # the duplicate check needs every level's content hash; levels whose code no longer parses keep none
+        for r in self.db.execute("SELECT id, code FROM levels WHERE content_hash IS NULL AND code IS NOT NULL").fetchall():
+            try:
+                info = levelcode.parse(r["code"])
+            except levelcode.LevelCodeError:
+                continue
+            self.db.execute("UPDATE levels SET content_hash=?, level_crc=? WHERE id=?", (info.content_hash, info.level_crc, r["id"]))
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS levels_public_code ON levels(public_code)")
         self.db.execute("CREATE INDEX IF NOT EXISTS levels_hash ON levels(content_hash)")
         self.db.commit()
 

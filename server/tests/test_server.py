@@ -679,7 +679,79 @@ class WebPageTests(ApiCase):
         self.assertEqual(self.req("GET", "/styles")[0], 200)
 
 
+OLD_SCHEMA_8E071F8 = """
+CREATE TABLE levels(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT UNIQUE, title TEXT, creator TEXT,
+  game_theme TEXT, theme TEXT, version INTEGER, code TEXT, likes INTEGER DEFAULT 0,
+  downloads INTEGER DEFAULT 0, created REAL, hidden INTEGER DEFAULT 0);
+CREATE TABLE bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
+CREATE TABLE likes(level_id INTEGER, who TEXT, PRIMARY KEY(level_id, who));
+CREATE TABLE reports(level_id INTEGER, who TEXT, reason TEXT, at REAL, PRIMARY KEY(level_id, who));
+CREATE TABLE uploads(who TEXT, at REAL);
+"""
+
+
 class MigrationTests(unittest.TestCase):
+    def test_database_of_the_first_deployed_server_8e071f8_is_upgraded(self):
+        """The first live server (8e071f8) had reports(level_id, who, reason, at) and likes(level_id, who): a plain upgrade used to
+        break POST /report ("table reports has 4 columns but 5 values") and admin.py."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "live.db")
+            visible, hidden_code = make_code(Title="Old visible"), make_code(Title="Old hidden")
+            c = sqlite3.connect(path)
+            c.executescript(OLD_SCHEMA_8E071F8)
+            c.execute("INSERT INTO levels(hash,title,creator,game_theme,theme,version,code,likes,downloads,created,hidden) VALUES('h1','Old visible','A','SMB','Overworld',2,?,1,3,100.0,0)", (visible,))
+            c.execute("INSERT INTO levels(hash,title,creator,game_theme,theme,version,code,likes,downloads,created,hidden) VALUES('h2','Old hidden','B','SMB','Overworld',2,?,0,0,200.0,1)", (hidden_code,))
+            c.execute("INSERT INTO levels(hash,title,creator,game_theme,theme,version,code,created) VALUES('h3','Broken code','C','SMB','Overworld',2,'MVR2-garbage',300.0)")
+            c.execute("INSERT INTO likes VALUES(1,'1.2.3.4')")
+            c.execute("INSERT INTO reports VALUES(1,'5.6.7.8','spam',150.0)")
+            c.execute("INSERT INTO bans VALUES('ip','9.9.9.9',1.0)")
+            c.execute("INSERT INTO uploads VALUES('1.2.3.4',1.0)")
+            c.commit()
+            c.close()
+            for _ in range(2):  # the second open is a current database: a no-op
+                s = dbm.Store(path)
+                # levels: visible stays public, the hidden one stays hidden, each has a share code and the old data
+                self.assertEqual({r["title"]: r["status"] for r in s.db.execute("SELECT title,status FROM levels")},
+                                 {"Old visible": "approved", "Old hidden": "hidden", "Broken code": "approved"})
+                self.assertEqual({m["title"] for m in s.list()}, {"Old visible", "Broken code"})
+                m = s.list(q="Old visible")[0]
+                self.assertEqual((m["likes"], m["downloads"], m["version"], m["created"]), (1, 3, 1, 100.0))
+                self.assertRegex(m["code"], r"^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$")
+                self.assertEqual(len({r["public_code"] for r in s.db.execute("SELECT public_code FROM levels")}), 3)
+                self.assertEqual(s.meta_by_code(dbm.normalise_code(m["code"]))["title"], "Old visible")
+                self.assertIsNone(s.meta(2))  # hidden
+                # the duplicate check works on the old levels (content hash backfilled from the stored code)
+                info = levelcode.parse(visible)
+                self.assertEqual(s.find_duplicate(info.content_hash)["id"], 1)
+                # likes and reports keep working, old ones kept and counted per IP
+                self.assertEqual(s.like(1, "1.2.3.4"), 1)  # already liked by that IP: no second like
+                self.assertEqual(s.like(1, "2.2.2.2"), 2)
+                self.assertEqual(s.report(1, "5.6.7.8", "other", "again", 4, 3), (1, 0, False))
+                self.assertEqual(s.report(1, "7.7.7.7", "impossible", "x", 4, 3), (2, 1, False))
+                self.assertTrue(s.is_banned("9.9.9.9", ""))
+                # the admin CLI queries
+                rows = s.admin_rows()
+                self.assertEqual({r["title"]: r["reports"] for r in rows}["Old visible"], 2)
+                self.assertEqual(len(s.admin_rows("l.status=?", (dbm.PENDING,))), 0)
+                self.assertTrue(s.set_status(1, dbm.APPROVED, clear_reports=True))
+                # a new level can be added next to the old ones
+                new_id, code9, key = s.add(levelcode.parse(make_code(Title="New one")), "", {"clear_ms": 1000}, "1.1.1.1", dbm.PENDING)
+                self.assertEqual(new_id, 4)
+                s.db.close()
+                s = dbm.Store(path)
+                self.assertEqual(s.status_of(4), dbm.PENDING)
+                s.db.close()
+                break
+
+    def test_current_database_is_untouched_by_migration(self):
+        s = dbm.Store()
+        s.add(levelcode.parse(make_code()), "d", {"clear_ms": 1000}, "1.1.1.1", dbm.APPROVED)
+        before = [dict(r) for r in s.db.execute("SELECT * FROM levels")]
+        s._migrate()
+        self.assertEqual(before, [dict(r) for r in s.db.execute("SELECT * FROM levels")])
+        self.assertEqual(s.report(1, "1.1.1.1", "other", "x", 4, 3), (1, 0, False))
+
     def test_old_dev_database_is_upgraded(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "old.db")
