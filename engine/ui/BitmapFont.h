@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <string_view>
+#include <vector>
 #include "engine/assets/Sprite.h"
 
 struct SDL_Renderer;
@@ -85,5 +86,11 @@ private:
 
 // Sets an SDL texture's colour + alpha modulation from 0xAARRGGBB (alpha 0 = opaque).
 void setTextureTint(SDL_Texture* t, unsigned argb);
+
+// The 1 px outline of sprite frame `index` of `sheet` (laid out by `frames`), tinted `argb`, for a frame drawn with its
+// top-left at (x, y): the same cached outline atlas BitmapFont::Style::Outline uses (one per sheet and renderer).
+// Draw it before the frame itself. False when no atlas could be made (no render targets).
+bool drawFrameOutline(SDL_Renderer* r, SDL_Texture* sheet, const std::vector<SpriteFrame>& frames, size_t index, int x,
+                      int y, unsigned argb = 0xFF000000);
 
 }  // namespace mvr

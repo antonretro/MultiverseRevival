@@ -59,9 +59,13 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
     SDL_Texture* t = tex.get(sheet_.image);
     if (!t) return;
     const SpriteFrame& f = sheet_.frames[index];
-    setTextureTint(t, argb);
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
+    // A 1 px black outline under every HUD picture (ours, 1.0 Beta 4): digits, coin, icons and heads stay readable over
+    // white clouds and busy tiles, like the outlined HUD text (BitmapFont::Style::Outline). Keeps the tint's alpha.
+    const unsigned a = argb >> 24;
+    drawFrameOutline(r, t, sheet_.frames, static_cast<size_t>(index), dst.x, dst.y, ((a ? a : 0xFFu) << 24));
+    setTextureTint(t, argb);
     SDL_RenderCopy(r, t, &src, &dst);
     setTextureTint(t, 0xFFFFFFFF);
 }

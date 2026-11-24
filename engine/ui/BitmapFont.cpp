@@ -214,6 +214,19 @@ const OutlineAtlas* outlineAtlas(SDL_Renderer* r, SDL_Texture* font, const std::
 }
 }  // namespace
 
+bool drawFrameOutline(SDL_Renderer* r, SDL_Texture* sheet, const std::vector<SpriteFrame>& frames, size_t index, int x,
+                      int y, unsigned argb) {
+    if (!sheet || index >= frames.size()) return true;
+    const OutlineAtlas* a = outlineAtlas(r, sheet, frames);
+    if (!a) return false;
+    const SDL_Rect& slot = a->slots[index];
+    if (slot.w <= 0) return true;
+    setTextureTint(a->tex, argb);
+    const SDL_Rect dst{x - 1, y - 1, slot.w, slot.h};
+    SDL_RenderCopy(r, a->tex, &slot, &dst);
+    return true;
+}
+
 bool BitmapFont::drawOutlineRun(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y,
                                 unsigned argb, Align align) const {
     SDL_Texture* t = tex.get(sheet_.image);
