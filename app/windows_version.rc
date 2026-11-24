@@ -1,0 +1,32 @@
+// Windows file properties (Explorer > Properties > Details) for MultiverseRevival.exe, from app/Version.h.
+#include <winver.h>
+#include "Version.h"  // next to this file
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION MVR_VERSION_NUM
+PRODUCTVERSION MVR_VERSION_NUM
+FILEFLAGSMASK 0x3fL
+FILEFLAGS VS_FF_PRERELEASE
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Anton Retro"
+            VALUE "FileDescription", "Multiverse Revival - fan rebuild of neoarc's Mario Multiverse"
+            VALUE "FileVersion", MVR_VERSION
+            VALUE "InternalName", "MultiverseRevival"
+            VALUE "LegalCopyright", "Mario Multiverse by neoarc. Free, non-commercial fan project."
+            VALUE "OriginalFilename", "MultiverseRevival.exe"
+            VALUE "ProductName", "Multiverse Revival"
+            VALUE "ProductVersion", MVR_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -195,6 +195,11 @@ if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/recovery/data/branding/multiver
     target_sources(MultiverseRevival PRIVATE app/windows_icon.rc)
     target_include_directories(MultiverseRevival PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+# Windows file properties (product name, version, publisher): app/windows_version.rc from app/Version.h.
+if(WIN32 AND NOT ANDROID)
+    enable_language(RC)
+    target_sources(MultiverseRevival PRIVATE app/windows_version.rc)
+endif()
 # Revival build number for the title footer: commit count + short hash at configure time (build.bat configures every build).
 execute_process(COMMAND git rev-list --count HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     OUTPUT_VARIABLE MVR_BUILD_COUNT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
