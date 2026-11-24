@@ -2334,7 +2334,7 @@ void Editor::drawUi() {
             skin_.text(r_, shown, rc.x + 10, rc.y + 22);
             skin_.text(r_, PadPrompts::active ? std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + " = OK   " +
                                padButtonLabel(PadButton::B, PadPrompts::style) + " = cancel"
-                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, UiColor::Text, BitmapFont::Align::Center, false);
             break;
         }
         default: break;
