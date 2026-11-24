@@ -19,6 +19,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -242,10 +243,27 @@ int main(int argc, char** argv) {
         if (mvr::vfs::exists(logoDir / "Etc.sprite")) title->load(spriteDir, logoDir.string());
     }
     if (!title->releaseLogo()) title->load(spriteDir);
-    // A TitleLogo.png next to the exe (the play folder's own logo picture) replaces the sheet logo.
-    if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
-        title->loadImageLogo((fs::path(base) / "TitleLogo.png").string());
-        title->loadEditorCard((fs::path(base) / "EditorCard.png").string());  // the user's Editor card picture
+    // Anthony's title logo (TitleLogo.png) and Editor card (EditorCard.png) replace the sheet logo / drawn card. First
+    // found wins: next to the exe (an override), then Ours next to the exe (packed releases), ../data/ours (build\),
+    // data/ours, then any data folder named "ours" (test folders that list it).
+    {
+        std::vector<fs::path> picDirs;
+        if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
+            picDirs.push_back(fs::path(base));
+            picDirs.push_back(fs::path(base) / "Ours");
+            picDirs.push_back(fs::path(base) / ".." / "data" / "ours");
+        }
+        picDirs.push_back(fs::path("data") / "ours");
+        for (const std::string& d : dataDirs) {
+            std::string leaf = fs::path(d).filename().string();
+            for (char& c : leaf) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (leaf == "ours") picDirs.push_back(fs::path(d));
+        }
+        bool logo = false, card = false;
+        for (const fs::path& d : picDirs) {
+            if (!logo) logo = title->loadImageLogo((d / "TitleLogo.png").string());
+            if (!card) card = title->loadEditorCard((d / "EditorCard.png").string());  // the user's Editor card picture
+        }
     }
 #ifdef MVR_BUILD
     title->setVersion("Revival " MVR_VERSION " (build " MVR_BUILD ")");
