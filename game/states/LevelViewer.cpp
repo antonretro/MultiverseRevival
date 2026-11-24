@@ -93,9 +93,17 @@ void LevelViewer::showMergedStyle() {
 
 // Everything derived from level_: ground shapes, style, sprites, backdrop, objects, start point. Used after loading a
 // file and after the editor changes the level's style, theme or size.
+void LevelViewer::noteFallback(const char* kind, const std::string& what) {
+    for (const Fallback& f : fallbacks_)
+        if (f.what == what && f.kind == kind) return;
+    fallbacks_.push_back({kind, what});
+    SDL_Log("%s: %s (%s/%s)", kind, what.c_str(), level_.gameTheme.c_str(), level_.theme.c_str());
+}
+
 void LevelViewer::setupLevel() {
     const size_t index = current_;
     error_.clear();
+    fallbacks_.clear();
     pristineTiles_ = level_.tiles;
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
@@ -1049,6 +1057,7 @@ void LevelViewer::drawStructures(int cx, int cy) {
         drawTexture(renderer_, sheet, &src, &dst);
     }
     for (const Pipe& p : pipes_) {  // pipes facing other directions: outline until MapObjectPipe is rebuilt
+        noteFallback("PLACEHOLDER", "MapObject 1001 pipe outline");
         SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
         SDL_Rect r{p.x * T - cx, p.y * T - cy, 2 * T, std::max(1, p.length) * T};
         SDL_RenderDrawRect(renderer_, &r);
@@ -1311,6 +1320,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         const int px = tileCoords ? static_cast<int>(o.x) * T : static_cast<int>(o.x) - T / 2;
         const int py = tileCoords ? static_cast<int>(o.y) * T : static_cast<int>(o.y) - T;
         if (placeholder_ && placeholder_(o, px - cx, py - cy)) continue;
+        if (playing_) noteFallback("PLACEHOLDER", o.group + " " + std::to_string(o.type) + " box");
         SDL_Rect r{px - cx, py - cy, T, T};
         if (r.x + T < 0 || r.y + T < 0 || r.x > screenLayout().worldW || r.y > screenLayout().worldH) continue;
         if (o.group == "Enemy") SDL_SetRenderDrawColor(renderer_, 220, 40, 40, 255);
@@ -1967,6 +1977,7 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
         if (e.behindScenery() != behindScenery) continue;
         if (e.kind()==Enemy::Kind::SpikeTop && e.state()!=Enemy::State::Gone) {
             // Procedural shell artwork (ours); points follow the contact surface.
+            if (playing_) noteFallback("STANDIN", "Enemy SpikeTop shell drawn by us (no original sprite)");
             const int d=e.surfaceDirection(), nx=SpikeTopCrawler::dy[d], ny=-SpikeTopCrawler::dx[d];
             const int x=(int)e.x()-cx,y=(int)e.y()-7-cy;
             SDL_SetRenderDrawColor(renderer_,e.frozen()?120:200,e.frozen()?210:50,e.frozen()?255:55,255);
@@ -2351,6 +2362,7 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, false);
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
+        if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
         for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
             if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);

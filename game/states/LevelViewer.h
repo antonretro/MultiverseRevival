@@ -159,6 +159,12 @@ public:
     const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
     // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
     void setPlaceholderDrawer(std::function<bool(const PlacedObject&, int sx, int sy)> fn) { placeholder_ = std::move(fn); }
+    // Release gate (tests/placeholder_scan.cpp, tests/release_check.cpp): every fallback drawn in play is noted once per
+    // level and logged as "<KIND>: <what> (<style>/<theme>)". Kinds: PLACEHOLDER (a coloured box / outline instead of
+    // art), MISSING_ART (nothing drawn: the style has no frame), STANDIN (art we drew or borrowed, by design).
+    struct Fallback { std::string kind, what; };
+    const std::vector<Fallback>& fallbacks() const { return fallbacks_; }
+    void noteFallback(const char* kind, const std::string& what);
     const std::vector<std::string>& spriteDirs() const { return spriteDirs_; }
     // The open style's and its BaseTheme's own Sprite folders (level's data folder first), e.g. for the editor palette.
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
@@ -324,6 +330,7 @@ private:
     void drawLiquids(int cx, int cy);
 
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
+    std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
     Backdrop backdrop_;  // parallax layers + ground decorations
     std::string error_;
 

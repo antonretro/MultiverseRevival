@@ -136,6 +136,7 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                     drawTexture(renderer_, tiles, &src, &dst);
                 } else {
                     // A visible deck still marks the real collision surface when the style has no lift cells.
+                    if (playing_) noteFallback("PLACEHOLDER", "Lift deck: brown bar (style tile sheet has no lift cells)");
                     SDL_SetRenderDrawColor(renderer_, 110, 78, 46, 255);
                     SDL_RenderFillRect(renderer_, &dst);
                     SDL_SetRenderDrawColor(renderer_, 229, 187, 113, 255);

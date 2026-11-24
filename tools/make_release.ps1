@@ -1,0 +1,79 @@
+# Makes the release files in Downloads\Multiverse Revival Release\ (version from app/Version.h):
+#   MultiverseRevival-<ver>-Windows.zip  one-file exe (tools/make_pack.py) + README.txt
+#   MultiverseRevival-<ver>-Android.apk  signed release APK (tools/build_android.ps1 -Release; key outside the repo)
+#   MultiverseRevival-<ver>-WiiU.zip     SD card layout: wiiu/apps/MultiverseRevival.wuhb + wiiu/apps/multiverse/<data>
+# Needs a desktop build first (build.bat); the Wii U part needs tools/build_wiiu.py's output. Intermediate files are
+# deleted as it goes (disk space). README.txt is kept in the release folder and copied into each zip.
+#   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU]   (none = all)
+param([switch]$Windows, [switch]$Android, [switch]$WiiU,
+      [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
+      [string]$OutDir = "$env:USERPROFILE\Downloads\Multiverse Revival Release")
+$ErrorActionPreference = 'Stop'
+if (-not ($Windows -or $Android -or $WiiU)) { $Windows = $Android = $WiiU = $true }
+$repo = Split-Path $PSScriptRoot -Parent
+$ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
+$tag = $ver -replace ' ', '-'
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$readme = "$OutDir\README.txt"
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
+# Data folders the play folder lists, in order (relative, '/' separators).
+$folders = Get-Content "$PlayFolder\data_folders.txt" | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') } |
+    ForEach-Object { $_.Trim() -replace '\\', '/' }
+
+function Add-ZipFile($zip, $path, $name) {
+    $level = if ($path -match '\.(png|ogg|mp3|jpg|exe|wuhb|zip)$') { 'NoCompression' } else { 'Optimal' }
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $path, $name, $level) | Out-Null
+}
+
+if ($Windows) {
+    $tmp = "$repo\build\MultiverseRevival_release.exe"
+    python -I "$repo\tools\make_pack.py" --exe "$repo\build\MultiverseRevival.exe" --src $PlayFolder --ours "$repo\data\ours" --out $tmp
+    if ($LASTEXITCODE) { throw 'make_pack failed' }
+    & "$repo\build\mvr_vfs_check.exe" $tmp | Select-Object -Last 1
+    if ($LASTEXITCODE) { throw 'vfs check failed' }
+    $zipPath = "$OutDir\MultiverseRevival-$tag-Windows.zip"
+    if (Test-Path $zipPath) { Remove-Item $zipPath }
+    $zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
+    try { Add-ZipFile $zip $tmp 'MultiverseRevival.exe'; if (Test-Path $readme) { Add-ZipFile $zip $readme 'README.txt' } }
+    finally { $zip.Dispose() }
+    Remove-Item $tmp
+    "Windows: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
+}
+
+if ($Android) {
+    $apk = "$OutDir\MultiverseRevival-$tag-Android.apk"
+    & "$PSScriptRoot\build_android.ps1" -Release -PlayFolder $PlayFolder -DataFolders $folders -Out $apk
+    if (-not (Test-Path $apk)) { throw 'APK not built' }
+    # Intermediates: the 1+ GB pack and gradle's copy of the APK.
+    Remove-Item "$repo\build\android\assets\mvr.pack", "$repo\platform\android\app\build" -Recurse -Force -ErrorAction SilentlyContinue
+    "Android: $apk ({0:N0} MB)" -f ((Get-Item $apk).Length / 1MB)
+}
+
+if ($WiiU) {
+    $wuhb = "$repo\build\wiiu\MultiverseRevival.wuhb"
+    if (-not (Test-Path $wuhb)) { throw "No $wuhb (run python tools\build_wiiu.py)" }
+    $zipPath = "$OutDir\MultiverseRevival-$tag-WiiU.zip"
+    if (Test-Path $zipPath) { Remove-Item $zipPath }
+    $zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
+    try {
+        Add-ZipFile $zip $wuhb 'wiiu/apps/MultiverseRevival.wuhb'
+        if (Test-Path $readme) { Add-ZipFile $zip $readme 'README.txt' }
+        $list = "$repo\build\wiiu\data_folders.txt"
+        (@('# Game data folders, newest first (Wii U: next to this file on the SD card).') + $folders) -join "`n" |
+            Set-Content -Encoding ascii -NoNewline $list
+        Add-ZipFile $zip $list 'wiiu/apps/multiverse/data_folders.txt'
+        foreach ($f in @('TitleLogo.png', 'EditorCard.png', 'gamecontrollerdb.txt')) {
+            if (Test-Path "$PlayFolder\$f") { Add-ZipFile $zip "$PlayFolder\$f" "wiiu/apps/multiverse/$f" }
+        }
+        $trees = @($folders | ForEach-Object { @{ src = Join-Path $PlayFolder $_; rel = $_ } }) + @(@{ src = "$repo\data\ours"; rel = 'Ours' })
+        foreach ($t in $trees) {
+            $root = (Resolve-Path $t.src).Path.TrimEnd('\')
+            foreach ($file in Get-ChildItem $root -Recurse -File) {
+                $rel = $file.FullName.Substring($root.Length + 1) -replace '\\', '/'
+                Add-ZipFile $zip $file.FullName "wiiu/apps/multiverse/$($t.rel)/$rel"
+            }
+        }
+    } finally { $zip.Dispose() }
+    "Wii U: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
+}

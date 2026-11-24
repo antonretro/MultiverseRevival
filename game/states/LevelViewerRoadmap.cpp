@@ -71,6 +71,7 @@ void LevelViewer::drawRoadmap(int cx,int cy) {
         SDL_SetRenderDrawColor(renderer_,145,145,160,255);
         for(size_t i=1;i<t.points.size();++i)SDL_RenderDrawLine(renderer_,(int)t.points[i-1].x-cx,(int)t.points[i-1].y-cy,(int)t.points[i].x-cx,(int)t.points[i].y-cy);
         if(t.loop)SDL_RenderDrawLine(renderer_,(int)t.points.back().x-cx,(int)t.points.back().y-cy,(int)t.points.front().x-cx,(int)t.points.front().y-cy);
+        noteFallback("STANDIN","Track platform: gold bar drawn by us (roadmap extension)");
         auto p=t.position();SDL_Rect r{(int)(p.x-t.width/2)-cx,(int)p.y-cy,(int)t.width,7};SDL_SetRenderDrawColor(renderer_,220,175,65,255);SDL_RenderFillRect(renderer_,&r);
     }
     if(playing_)if(const auto* f=ghost_.frame();f&&f->stage==stage_){

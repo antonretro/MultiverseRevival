@@ -1035,6 +1035,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* sheet = nullptr;
         SDL_Texture* tex = nullptr;
         if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle, scale);
+        else if (playing_) noteFallback("MISSING_ART", "Enemy " + std::to_string(type) + " (no '" + anim + "' animation, no Enemy frame " + std::to_string(legacy) + ")");
     };
 
     const SpriteSheet* mo = objectSheet("MapObject");
@@ -1126,9 +1127,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         }
     }
     for (const BanzaiBillBlaster& bl : b3_.banzaiBlasters) {
+        if (playing_) noteFallback("STANDIN", "EventObject 6054 Banzai Bill Blaster: borrowed Enemy frame 0x88, x2 [guess]");
         enemyFrame(6054, "Idle", 0x88, bl.x(), bl.y(), false, 0.0, 2.0f);  // placeholder frame [guess]
     }
     for (const BanzaiBill& bb : b3_.banzaiBills) {
+        if (playing_) noteFallback("STANDIN", "Enemy 3069 Banzai Bill: Bullet Bill frame x4 (E_BanzaiBill art not mapped)");
         enemyFrame(3019, "Idle", 85, bb.x(), bb.y(), false, 0.0, 4.0f);  // placeholder: Bullet Bill frame until E_BanzaiBill art is mapped
     }
 
@@ -1239,6 +1242,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     for (const RugbyBallEnemy& rb : b3_.rugbyBalls) {
         // Placeholder art: the Boulder frame, spun [guess]; no Rugby Ball frame is mapped yet.
+        if (playing_) noteFallback("STANDIN", "Enemy 3076 Rugby Ball: Boulder frame, spun (no Rugby Ball frame mapped)");
         enemyFrame(3076, "Idle", 0xb5, rb.x(), rb.y(), false, std::fmod(tick_ * 10.0, 360.0));
     }
     for (const BoulderEnemy& bl : b3_.boulders) {
@@ -1271,6 +1275,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (yv.gone()) continue;
         if (sheetWithFrame("Vehicle", 0, s, t)) drawFrame(s, t, static_cast<int>((tick_ / 12) & 1), yv.x(), yv.y(), cx, cy, yv.facing() < 0);
         if (yv.tongueOut() && yv.tongueLength() > 0) {  // tongue: a pink bar to the tip (placed by eye)
+            if (playing_) noteFallback("STANDIN", "Vehicle Yoshi tongue: pink bar drawn by us");
             const int x0 = static_cast<int>(yv.x() + yv.facing() * YoshiVehicle::kHalfWidth) - cx;
             const int x1 = static_cast<int>(yv.tongueTipX()) - cx;
             const int ty = static_cast<int>(yv.tongueTipY()) - cy;
@@ -1363,6 +1368,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             if (found || playing_) continue;
         }
         if (gz.type == 6065) {  // Crate: a plain wooden box (placed by eye; no original sprite known)
+            if (playing_) noteFallback("STANDIN", "EventObject 6065 Crate: brown box drawn by us (no original sprite known)");
             const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
             SDL_Rect box{d.ix, d.iy, d.iw, d.ih};
             SDL_SetRenderDrawColor(renderer_, 150, 100, 50, 255);

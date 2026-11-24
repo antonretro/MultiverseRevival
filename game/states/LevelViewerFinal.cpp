@@ -86,6 +86,7 @@ bool LevelViewer::skyExitFall() {
 void LevelViewer::drawFinal(int cx, int cy) {
     // Yoshi Egg: a white egg with green spots (placed by eye; the original's art is not named).
     for (const YoshiEgg& e : fin_.eggs) {
+        if (playing_) noteFallback("STANDIN", "Yoshi Egg: white box with green spots drawn by us");
         SDL_SetRenderDrawColor(renderer_, 250, 250, 240, 255);
         SDL_Rect r{static_cast<int>(e.x()) - 5 - cx, static_cast<int>(e.y()) - 14 - cy, 10, 14};
         SDL_RenderFillRect(renderer_, &r);
@@ -98,6 +99,7 @@ void LevelViewer::drawFinal(int cx, int cy) {
     if (!playing_) return;  // in the editor the generic object marker is shown
     for (const FrozenIce& ice : fin_.ices) {
         if (ice.gone()) continue;
+        noteFallback("STANDIN", "FrozenIce block: translucent blue box drawn by us");
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         const bool blink = ice.life() < 90 && (ice.life() / 4) % 2 == 0;  // about to melt: blinks (ours)
         SDL_SetRenderDrawColor(renderer_, 150, 220, 255, blink ? 90 : 170);

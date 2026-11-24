@@ -591,6 +591,7 @@ void LevelViewer::drawSnow(int cx, int cy) {
     bool any = false;
     for (const Snow& s : snows_) any = any || !s.flakes().empty();
     if (!any) return;
+    noteFallback("STANDIN", "EventObject Snow: snowflake drawn by us (the original's is inside the exe, not copied)");
     if (!flakeTex_) {
         flakeTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 32, 32);
         if (!flakeTex_) return;

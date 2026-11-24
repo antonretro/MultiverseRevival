@@ -252,6 +252,10 @@ int childMain(const std::string& rawPath, const Opts& o, const std::vector<std::
                 logs.swap(gLogs);
             }
             for (const auto& m : logs) {
+                // Release gate: fallbacks the viewer drew in play (LevelViewer::noteFallback).
+                if (m.rfind("PLACEHOLDER: ", 0) == 0) { note("PLACEHOLDER", 0, m.substr(13)); continue; }
+                if (m.rfind("MISSING_ART: ", 0) == 0) { note("MISSING_ART", 0, m.substr(13)); continue; }
+                if (m.rfind("STANDIN: ", 0) == 0) { note("STANDIN", 0, m.substr(9)); continue; }
                 if ((m.rfind("Audio:", 0) == 0 && m.find("no BGM") == std::string::npos)) continue;
                 if (m.find("no BGM") != std::string::npos) note("MISSING_BGM", 0, m);
                 else if (m.rfind("Stage '", 0) == 0) note("MISSING_SUBSTAGE", 0, m);
