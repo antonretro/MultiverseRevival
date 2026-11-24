@@ -202,6 +202,8 @@ public:
     void releaseInput() { input_ = {}; scrollX_ = scrollY_ = 0; }
     // Testing: the input the play loop reads on the next tick (no window or keyboard needed).
     void setTestInput(const PlayerInput& in) { input_ = in; }
+    // Clear check (game/levels/ClearReplay.h): every tick() first appends the held input as one byte to *rec. nullptr = off.
+    void setInputRecorder(std::vector<uint8_t>* rec) { recorder_ = rec; }
     void openLevel(size_t index);
     // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
     void panCamera(double dx);
@@ -439,6 +441,7 @@ private:
     Event event_ = Event::None;
     bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
     bool stopAtGoal_ = false, clearedReported_ = false;
+    std::vector<uint8_t>* recorder_ = nullptr;  // clear check: the input of every tick
     int timePercent_ = 100;
     std::string clearedNext_;
     void reportDeath();

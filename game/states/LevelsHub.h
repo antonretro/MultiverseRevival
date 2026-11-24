@@ -42,7 +42,7 @@ class LevelsHub : public MenuScreenBase {
 public:
     enum class Tab { Mine, Game, Online };
     static constexpr int kTabCount = 3;
-    enum class Action { None, Back, Play, Edit, NewLevel };
+    enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck };
 
     static constexpr int kW = 416, kH = 240;
     static constexpr int kListX = 8, kListY = 16, kListW = kW - 16, kListH = 192;  // confirmed (Demo 2.1)
@@ -69,6 +69,8 @@ public:
     void open();
     // Back from playing / editing: rescans MyLevels, keeps tab, filters and focus.
     void resume();
+    // A message from outside the hub (e.g. the result of a clear check), shown as the toast.
+    void notify(const std::string& text) { showToast(text); }
 
     Action update(const UiInput& in);
     // Mouse (UI units), wheel, text and hot keys. Returns true when the event was used (the caller then does not turn

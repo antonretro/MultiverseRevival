@@ -96,6 +96,7 @@ add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/levels/OnlineStageService.cpp
     game/levels/OnlineLevelStore.cpp
+    game/levels/ClearReplay.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
@@ -268,6 +269,13 @@ add_executable(mvr_online_tests tests/online_service_test.cpp)
 target_link_libraries(mvr_online_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_online_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Clear check replay determinism: build/mvr_clear_tests <game data folder> [more]
+add_executable(mvr_clear_tests tests/clear_replay_test.cpp)
+target_link_libraries(mvr_clear_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_clear_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Slope test level generator + round-trip check: build/mvr_slope_level [out]

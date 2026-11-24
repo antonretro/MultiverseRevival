@@ -503,6 +503,7 @@ void LevelsHub::openActions() {
         std::string code, err;
         const bool cleared = store_ && levelFileToCode(lv->path, code, err) && store_->proof(levelCodeCrc(code)).has_value();
         const auto rec = store_ ? store_->upload(fs::path(lv->path).filename().string()) : std::nullopt;
+        popMenu_.add(cleared ? "Clear check (done, play again)" : "Clear check (unlocks upload)");
         popMenu_.add(!cleared ? "Upload online (clear it first)" : rec ? "Update online" : "Upload online");
         if (rec && !rec->shareCode.empty()) popMenu_.add("Copy online code");
     }
@@ -829,9 +830,15 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         showToast("Level code copied (" + std::to_string(code.size()) + " characters)");
         return true;
     }
+    if (label == "Clear check (unlocks upload)" || label == "Clear check (done, play again)") {
+        closePopup();
+        chosen_ = actionPath_;
+        result = Action::ClearCheck;
+        return true;
+    }
     if (label == "Upload online (clear it first)") {
         closePopup();
-        showToast("Beat your level in a clear check first. Any edit locks this again.");
+        showToast("Beat your level first: choose Clear check. Any edit locks this again.");
         return true;
     }
     if (label == "Copy online code") {

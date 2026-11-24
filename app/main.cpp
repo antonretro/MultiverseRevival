@@ -46,6 +46,7 @@
 #include "game/profile/Profile.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/OnlineStageService.h"
+#include "game/levels/ClearReplay.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineUploader.h"
 #include <random>
@@ -433,8 +434,15 @@ int main(int argc, char** argv) {
         if (screen == Screen::Intro) fx.start(Fx::FadeIn, 40);
         else fx.clear();
     };
+    // Clear check (docs/server_api.md "Clear proof"): the creator plays their level once, start to goal, while every tick's input is
+    // recorded. Dying or running out of time restarts it from scratch (a replay must start at the very beginning).
+    bool clearCheck = false;
+    std::string clearCheckFile;
+    std::vector<uint8_t> clearRec;
     auto startLevel = [&](size_t index) {
         lastPlayed = index;
+        if (clearCheck) { clearRec.clear(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
+        else viewer.setInputRecorder(nullptr);
         viewer.setPlaceholderDrawer(nullptr);
         viewer.openLevel(index);
         viewer.setPlaying(true);
@@ -445,6 +453,47 @@ int main(int argc, char** argv) {
     // Title -> StageIntro: circle closing on the screen centre, 30 frames (FUN_004E46F0, confirmed).
     auto startFromTitle = [&](size_t index) {
         transition(Fx::CircleClose, 30, [&, index] { viewer.newGame(); startLevel(index); });
+    };
+    // During a clear check: restart on a failure, finish on the goal. Returns Event::None once it has handled the event.
+    auto clearCheckEvent = [&](mvr::LevelViewer::Event ev) -> mvr::LevelViewer::Event {
+        using E = mvr::LevelViewer::Event;
+        if (ev == E::None) return ev;
+        if (ev == E::Cleared) {
+            const std::vector<uint8_t> rec = clearRec;
+            const std::string file = clearCheckFile;
+            const size_t idx = lastPlayed;
+            clearCheck = false;
+            viewer.setInputRecorder(nullptr);
+            viewer.setStopAtGoal(false);
+            transition(Fx::FadeOut, 30, [&, rec, file, idx] {
+                std::string msg, code, err, why;
+                if (!mvr::levelFileToCode(file, code, err)) {
+                    msg = "Clear check passed, but the level could not be read: " + err;
+                } else {
+                    mvr::ClearProof proof;
+                    proof.frames = static_cast<int>(rec.size());
+                    proof.fps = mvr::kClearFps;
+                    proof.clearMs = static_cast<int>(rec.size() * 1000 / mvr::kClearFps);
+                    // The game re-plays its own recording first: only a replay that really clears goes to the server.
+                    const bool replays = mvr::verifyReplay(viewer, idx, rec, why);
+                    if (replays) proof.replay = mvr::encodeReplay(rec);
+                    onlineStore->saveProof(mvr::levelCodeCrc(code), proof);
+                    char t[32];
+                    std::snprintf(t, sizeof t, "%.1f", proof.clearMs / 1000.0);
+                    msg = std::string("Clear check passed in ") + t + " s. You can upload it now." +
+                          (replays ? "" : " (replay not checked: " + why + ")");
+                }
+                viewer.setPlaying(false);
+                levelsHub->resume();
+                levelsHub->notify(msg);
+                screen = Screen::Levels;
+                fromHub = false;
+            });
+            return E::None;
+        }
+        // Died, TimeUp or GameOver: start the check again from the beginning.
+        transition(Fx::FadeOut, 20, [&] { viewer.newGame(); startLevel(lastPlayed); });
+        return E::None;
     };
     // --- Stage Pack / Challenge runs ---
     auto ensurePacks = [&] {
@@ -1025,8 +1074,15 @@ int main(int argc, char** argv) {
                 case Screen::Levels:
                     switch (levelsHub->update(in)) {
                         case mvr::LevelsHub::Action::Back: title->showMenu(); screen = Screen::Title; break;
+                        case mvr::LevelsHub::Action::ClearCheck:
+                            fromHub = true;
+                            clearCheck = true;
+                            clearCheckFile = fs::path(levelsHub->chosenPath()).string();
+                            startFromTitle(viewer.addLevelFile(levelsHub->chosenPath()));
+                            break;
                         case mvr::LevelsHub::Action::Play:
                             fromHub = true;
+                            clearCheck = false;
                             startFromTitle(viewer.addLevelFile(levelsHub->chosenPath()));
                             break;
                         case mvr::LevelsHub::Action::Edit:
@@ -1124,7 +1180,7 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Play:
                     viewer.tick();
-                    switch (viewer.takeEvent()) {
+                    switch (clearCheck ? clearCheckEvent(viewer.takeEvent()) : viewer.takeEvent()) {
                         case mvr::LevelViewer::Event::Died:  // GameStateDie: 20-frame fade out (confirmed)
                             transition(Fx::FadeOut, 20, [&] { viewer.continueAfterDeath(); showIntro(); });
                             break;

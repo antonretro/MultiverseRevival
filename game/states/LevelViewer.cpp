@@ -1,3 +1,4 @@
+#include "game/levels/ClearReplay.h"
 #include "game/states/LevelViewer.h"
 #include "engine/platform/Vfs.h"
 #include "engine/assets/LevelWriter.h"
@@ -2051,6 +2052,7 @@ void LevelViewer::panCamera(double dx) {
 }
 
 void LevelViewer::tick() {
+    if (recorder_) recorder_->push_back(inputMask(input_));
     ++tick_;
     prevCamX_ = camX_;
     prevCamY_ = camY_;

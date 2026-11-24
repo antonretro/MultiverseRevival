@@ -1,0 +1,110 @@
+// Clear check replay: record a scripted run to the goal, then re-play the recording and check it clears on the very same tick.
+// Run: build/mvr_clear_tests <game data folder> [more folders]   (each needs Resources/Map)
+// 1. Input masks and the replay encoding round-trip.
+// 2. Some shipped level is cleared by a simple scripted autoplay (run right, jump now and then); its recording re-plays to the goal
+//    on exactly the last tick (determinism), and the same recording on a second viewer does too.
+// 3. A damaged recording (cut short, or inputs changed) does not verify.
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "game/levels/ClearReplay.h"
+#include "game/states/LevelViewer.h"
+
+using namespace mvr;
+
+static int failures = 0;
+static void check(bool ok, const std::string& what) {
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL %s\n", what.c_str());
+    }
+}
+
+static PlayerInput script(int t) {
+    PlayerInput in;
+    in.right = true;
+    in.run = true;
+    in.jump = (t % 50) < 25;  // press and release jump twice a second
+    return in;
+}
+
+// Plays `script` on level `idx` from the clear-check start; returns the recording when it reaches the goal within `maxTicks`.
+static bool tryClear(LevelViewer& v, size_t idx, int maxTicks, std::vector<uint8_t>& rec) {
+    rec.clear();
+    v.setInputRecorder(&rec);
+    v.newGame();
+    v.setStopAtGoal(true);
+    v.openLevel(idx);
+    v.setPlaying(true);
+    v.releaseInput();
+    bool cleared = false;
+    for (int t = 0; t < maxTicks; ++t) {
+        v.setTestInput(script(t));
+        v.tick();
+        const LevelViewer::Event ev = v.takeEvent();
+        if (ev == LevelViewer::Event::Cleared) { cleared = true; break; }
+        if (ev != LevelViewer::Event::None) break;
+    }
+    v.setInputRecorder(nullptr);
+    return cleared;
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::printf("usage: mvr_clear_tests <game data folder> [more folders]\n");
+        return 2;
+    }
+    // 1. masks and encoding
+    for (int m = 0; m < 64; ++m) check(inputMask(inputFromMask(static_cast<uint8_t>(m))) == m, "mask round trip " + std::to_string(m));
+    {
+        const std::vector<uint8_t> r = {0, 2, 18, 50, 50, 0};
+        check(decodeReplay(encodeReplay(r)) == r, "replay encode/decode");
+        check(encodeReplay({}).empty() && decodeReplay("@@@").empty(), "empty and damaged replay text");
+    }
+
+    std::vector<std::string> dirs(argv + 1, argv + argc);
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("clear test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    LevelViewer v(r, dirs);
+
+    std::vector<uint8_t> rec;
+    size_t found = SIZE_MAX;
+    const size_t n = v.levelCount();
+    for (size_t i = 0; i < n && i < 120 && found == SIZE_MAX; ++i)
+        if (tryClear(v, i, 3000, rec) && rec.size() > 30) found = i;
+    if (found == SIZE_MAX) {
+        std::printf("FAIL no level was cleared by the scripted autoplay in the first %zu levels\n", std::min<size_t>(n, 120));
+        return 1;
+    }
+    std::printf("level %zu (%s) cleared in %zu ticks\n", found, v.levelPath(found).c_str(), rec.size());
+
+    // 2. determinism
+    std::string why;
+    check(verifyReplay(v, found, rec, why), "the recording re-plays to the goal on the same tick: " + why);
+    check(verifyReplay(v, found, rec, why), "and again on the same viewer: " + why);
+    {
+        LevelViewer v2(r, dirs);
+        check(verifyReplay(v2, found, rec, why), "and on a second viewer: " + why);
+    }
+
+    // 3. a damaged recording does not verify
+    {
+        std::vector<uint8_t> cut(rec.begin(), rec.end() - 1);
+        check(!verifyReplay(v, found, cut, why), "a recording cut by one tick does not verify");
+        std::vector<uint8_t> longer = rec;
+        longer.push_back(2);
+        check(!verifyReplay(v, found, longer, why), "a recording with an extra tick does not verify (cleared early)");
+        std::vector<uint8_t> idle(rec.size(), 0);
+        check(!verifyReplay(v, found, idle, why), "doing nothing does not clear the level");
+        check(!verifyReplay(v, found, {}, why), "an empty recording does not verify");
+    }
+
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+    std::printf(failures ? "clear replay tests: %d FAILED\n" : "clear replay tests passed\n", failures);
+    return failures ? 1 : 0;
+}
