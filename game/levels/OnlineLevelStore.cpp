@@ -1,6 +1,7 @@
 #include "game/levels/OnlineLevelStore.h"
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace mvr {
@@ -139,7 +140,7 @@ void OnlineLevelStore::forgetUpload(const std::string& key) {
 }
 
 bool runUpload(IStageService& svc, OnlineLevelStore& store, const std::string& levelKey, const std::string& levelCode,
-               UploadResult& out) {
+               UploadResult& out, const std::string& thumbnailFile) {
     out = {};
     const std::string crc = levelCodeCrc(levelCode);
     const std::string proof = crc.empty() ? std::string() : store.proofJson(crc);
@@ -149,6 +150,13 @@ bool runUpload(IStageService& svc, OnlineLevelStore& store, const std::string& l
     }
     UploadRequest req;
     req.levelCode = levelCode;
+    if (!thumbnailFile.empty()) {  // the card picture the hub already made; the server takes up to 60 KB
+        std::ifstream f(thumbnailFile, std::ios::binary);
+        if (f) {
+            std::vector<uint8_t> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            if (png.size() <= 60 * 1024) req.thumbnailPng = std::move(png);
+        }
+    }
     req.proofJson = proof;
     const auto rec = store.upload(levelKey);
     if (rec) {

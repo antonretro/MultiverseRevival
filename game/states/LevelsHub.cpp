@@ -858,9 +858,13 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         showToast(label == "Update online" ? "Updating..." : "Uploading...");
         const std::shared_ptr<OnlineLevelStore> store = store_;
         const std::string key = fs::path(actionPath_).filename().string();
-        startJob(JobKind::Upload, [store, key, code](Job& j, IStageService& svc) {
+        std::string thumbFile;
+        if (thumbs_)
+            for (const LevelInfo& m : mine_)
+                if (m.path == actionPath_) thumbFile = thumbs_->cachePath(m);
+        startJob(JobKind::Upload, [store, key, code, thumbFile](Job& j, IStageService& svc) {
             UploadResult r;
-            j.ok = runUpload(svc, *store, key, code, r);
+            j.ok = runUpload(svc, *store, key, code, r, thumbFile);
             j.message = r.message;
             j.shareCode = r.shareCode;
             if (j.shareCode.empty() && j.ok)

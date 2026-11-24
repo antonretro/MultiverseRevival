@@ -38,6 +38,7 @@ struct StageMeta {
 struct UploadRequest {
     std::string levelCode;    // MVR2-... (game/levels/LevelCode.h)
     std::string description;  // <= 200 characters
+    std::vector<uint8_t> thumbnailPng;  // optional preview picture (PNG, <= 60 KB, <= 416x240); empty = none
     std::string proofJson;    // the clear proof ({level_crc, clear_ms, frames, fps, replay?}); the server refuses without one
     int64_t updateId = 0;     // > 0: replace this online level ...
     std::string editKey;      // ... with the secret key the first upload returned

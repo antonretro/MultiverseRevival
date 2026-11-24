@@ -6,10 +6,14 @@
 //    install, report is accepted, a bad code and an unknown stage give readable errors, hide removes it from the list.
 // 3. A second install key can like the same level again.
 // Skipped (exit 0, says so) where there is no Python or no server folder, so a bare checkout still passes.
+#include <miniz.h>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -65,6 +69,36 @@ struct ServerProc {
     }
 };
 #endif
+
+// A small valid RGB PNG (flat colour) written the plain way: signature, IHDR, IDAT, IEND, with CRCs.
+static std::vector<uint8_t> makePng(int w, int h) {
+    auto be32 = [](std::vector<uint8_t>& v, uint32_t x) { for (int i = 3; i >= 0; --i) v.push_back(static_cast<uint8_t>(x >> (8 * i))); };
+    auto chunk = [&](std::vector<uint8_t>& out, const char* kind, const std::vector<uint8_t>& body) {
+        be32(out, static_cast<uint32_t>(body.size()));
+        std::vector<uint8_t> td(kind, kind + 4);
+        td.insert(td.end(), body.begin(), body.end());
+        out.insert(out.end(), td.begin(), td.end());
+        be32(out, static_cast<uint32_t>(mz_crc32(MZ_CRC32_INIT, td.data(), td.size())));
+    };
+    std::vector<uint8_t> out = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    std::vector<uint8_t> ihdr;
+    be32(ihdr, w);
+    be32(ihdr, h);
+    ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});
+    chunk(out, "IHDR", ihdr);
+    std::vector<uint8_t> raw;
+    for (int y = 0; y < h; ++y) {
+        raw.push_back(0);
+        for (int x = 0; x < w; ++x) { raw.push_back(40); raw.push_back(static_cast<uint8_t>(y * 4)); raw.push_back(200); }
+    }
+    mz_ulong n = mz_compressBound(static_cast<mz_ulong>(raw.size()));
+    std::vector<uint8_t> z(n);
+    mz_compress(z.data(), &n, raw.data(), static_cast<mz_ulong>(raw.size()));
+    z.resize(n);
+    chunk(out, "IDAT", z);
+    chunk(out, "IEND", {});
+    return out;
+}
 
 static std::string makeCode(const std::string& title) {
     Level lv;
@@ -167,7 +201,13 @@ int main() {
     check(!code.empty(), "made a level code");
     check(!runUpload(svc, store, "Online Test Level.sfmb_map", code, res) && res.message.find("clear check") != std::string::npos, "locked without proof");
     store.saveProof(levelCodeCrc(code), proofFor(30000));
-    check(runUpload(svc, store, "Online Test Level.sfmb_map", code, res) && res.ok, "upload: " + res.message);
+    const fs::path pngFile = tmp / "card.png";
+    const std::vector<uint8_t> png = makePng(104, 60);
+    {
+        std::ofstream f(pngFile, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    }
+    check(runUpload(svc, store, "Online Test Level.sfmb_map", code, res, pngFile.string()) && res.ok, "upload with a preview picture: " + res.message);
     check(res.shareCode.size() == 11 && res.shareCode[3] == '-' && res.shareCode[7] == '-', "share code format: " + res.shareCode);
     check(res.editKey.size() >= 24 && res.version == 1 && res.status == "approved", "edit key, version, status");
     const auto rec = store.upload("Online Test Level.sfmb_map");
@@ -192,6 +232,10 @@ int main() {
         const StageMeta s = list[0];
         check(s.title == "Online Test Level" && s.creator == "Online Test" && s.style == "SMB3" && s.theme == "Overworld", "meta fields");
         check(s.shareCode == rec->shareCode && s.revision == 1, "list carries the share code and version");
+        const net::HttpResponse pic = net::httpRequest("GET", base + "/api/levels/" + s.id + "/thumb.png", "", {}, 3000);
+        check(pic.ok() && pic.body.size() == png.size() && std::memcmp(png.data(), pic.body.data(), png.size()) == 0, "the server serves the uploaded preview picture (status " + std::to_string(pic.status) + ", " + std::to_string(pic.body.size()) + " of " + std::to_string(png.size()) + " bytes)");
+        const net::HttpResponse page = net::httpRequest("GET", base + "/", "", {}, 3000);
+        check(page.ok() && page.body.find("thanks to neoarc") != std::string::npos, "the web page is served");
 
         // level codes: any case, dashes or spaces
         StageMeta f;

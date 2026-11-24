@@ -40,6 +40,8 @@ public:
     bool busy() const { return !queue_.empty(); }
     void beginFrame() { loadsThisFrame_ = 0; }
 
+    // Where this level's picture is (or will be) cached: <cacheDir>/<key>.png. Exists once a card has shown the level.
+    std::string cachePath(const LevelInfo& lv) const;
     // Cache file name: hash of path + size + time ("3fa2c1d0e5b7a964.png"), so an edited level gets a new picture.
     static std::string key(const LevelInfo& lv);
     // Box-filter shrink of an ARGB8888 image (tests use it directly).

@@ -56,6 +56,6 @@ private:
 // (its file name): no record = new upload, a record = update with its edit key. Needs a clear proof for exactly this code, or
 // it refuses with a message to beat the level first. On success it saves the id, code and edit key and copies nothing.
 bool runUpload(IStageService& svc, OnlineLevelStore& store, const std::string& levelKey, const std::string& levelCode,
-               UploadResult& out);
+               UploadResult& out, const std::string& thumbnailFile = "");
 
 }  // namespace mvr

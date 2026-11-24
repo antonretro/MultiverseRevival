@@ -19,6 +19,8 @@ LevelThumbnails::~LevelThumbnails() {
     if (target_) SDL_DestroyTexture(target_);
 }
 
+std::string LevelThumbnails::cachePath(const LevelInfo& lv) const { return (fs::path(dir_) / (key(lv) + ".png")).string(); }
+
 std::string LevelThumbnails::key(const LevelInfo& lv) {
     // FNV-1a 64 over path + size + time.
     uint64_t h = 1469598103934665603ull;

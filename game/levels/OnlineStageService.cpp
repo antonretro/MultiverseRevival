@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include "engine/assets/Codec.h"
 #include "engine/net/Http.h"
 #include "game/levels/LevelCode.h"
 
@@ -140,6 +141,7 @@ bool OnlineStageService::report(const StageMeta& stage, const std::string& kind,
 
 bool OnlineStageService::upload(const UploadRequest& req, UploadResult& out) {
     json body = {{"code", req.levelCode}, {"description", req.description}};
+    if (!req.thumbnailPng.empty()) body["thumbnail"] = codec::base64Encode(req.thumbnailPng);
     const json proof = json::parse(req.proofJson, nullptr, false);
     if (proof.is_object()) body["proof"] = proof;
     const bool update = req.updateId > 0;

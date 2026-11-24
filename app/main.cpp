@@ -279,7 +279,6 @@ int main(int argc, char** argv) {
     auto onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
     levelsHub->setOnlineStore(onlineStore);
     mvr::OnlineUploader uploader(onlineService, onlineStore);
-    editor->setUploadHook([&uploader](const std::string& levelKey, const std::string& code) { uploader.start(levelKey, code); });
     {
         std::vector<std::string> spriteDirs;
         for (const std::string& d : dataDirs) spriteDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
@@ -290,6 +289,11 @@ int main(int argc, char** argv) {
     auto thumbs = std::make_unique<mvr::LevelThumbnails>(window.renderer(), (fs::path(saveDir) / ".thumbs").string());
     std::unique_ptr<mvr::LevelViewer> thumbViewer;
     levelsHub->setThumbnails(thumbs.get());
+    // File > Upload level online: the picture is the hub's card picture for the same file, if it has been made.
+    editor->setUploadHook([&uploader, &thumbs, saveDir](const std::string& levelKey, const std::string& code) {
+        const std::string path = (fs::path(saveDir) / levelKey).string();
+        uploader.start(levelKey, code, thumbs ? thumbs->cachePath(mvr::levelInfoFor(path, mvr::LevelSource::Mine, "")) : std::string());
+    });
     bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
     mvr::PauseMenu pause;
     mvr::ConfirmDialog confirm;

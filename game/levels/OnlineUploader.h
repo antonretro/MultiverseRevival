@@ -19,16 +19,16 @@ public:
     bool busy() const { return state_ && !state_->done; }
 
     // False (and nothing started) when an upload is already running. `levelKey` = the level's file name ("My level.sfmb_map").
-    bool start(const std::string& levelKey, const std::string& code) {
+    bool start(const std::string& levelKey, const std::string& code, const std::string& thumbnailFile = "") {
         if (busy() || !svc_ || !store_) return false;
         auto st = std::make_shared<State>();
         state_ = st;
         std::shared_ptr<IStageService> svc = svc_;
         std::shared_ptr<OnlineLevelStore> store = store_;
-        std::thread([st, svc, store, levelKey, code] {
+        std::thread([st, svc, store, levelKey, code, thumbnailFile] {
             try {
                 UploadResult r;
-                runUpload(*svc, *store, levelKey, code, r);
+                runUpload(*svc, *store, levelKey, code, r, thumbnailFile);
                 st->message = r.message;
                 st->shareCode = r.shareCode;
             } catch (...) {
