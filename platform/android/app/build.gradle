@@ -3,6 +3,11 @@
 plugins { id 'com.android.application' }
 
 def out = file('../../../build/android')
+// Release key: kept OUTSIDE the repo (never committed). tools/build_android.ps1 -Release passes -PmvrKeyProps=<file>;
+// the file holds storeFile, storePassword, keyAlias, keyPassword. Without it, release builds use the debug key.
+def keyProps = new Properties()
+def keyFile = project.findProperty('mvrKeyProps') ? file(project.findProperty('mvrKeyProps')) : null
+if (keyFile != null && keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
 
 android {
     namespace 'com.antonretro.multiverse'
@@ -25,10 +30,20 @@ android {
     // The pack is read in place with seeks (engine/platform/Vfs.cpp): keep it stored, never deflated.
     androidResources { noCompress += ['pack'] }
     packaging { jniLibs { useLegacyPackaging true } }
+    signingConfigs {
+        if (keyProps.storeFile) {
+            mvrRelease {
+                storeFile file(keyProps.storeFile)
+                storePassword keyProps.storePassword
+                keyAlias keyProps.keyAlias
+                keyPassword keyProps.keyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug  // private builds for Anthony and neoarc only
+            signingConfig keyProps.storeFile ? signingConfigs.mvrRelease : signingConfigs.debug
         }
     }
     compileOptions {

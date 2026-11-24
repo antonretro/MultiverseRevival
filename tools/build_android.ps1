@@ -2,14 +2,18 @@
 # the data pack (tools/make_pack.py, stored uncompressed in the APK's assets), the TV banner/icons, then gradle.
 # Output: %USERPROFILE%\Downloads\MultiverseRevival.apk. Optional: -Install (adb install -r + launch on the box).
 #
-#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a]
+#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release]
+# -Release: sign with the release key from -KeyProps (outside the repo, never committed) and name the build after
+# app/Version.h's MVR_VERSION. Without it the APK is signed with the debug key.
 param(
     [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
     [string[]]$DataFolders = @('Data/Demo 2.1', 'Data/v7.8', 'Data/Classic 2019'),
     [string[]]$Abis = @('armeabi-v7a', 'arm64-v8a'),
     [string]$Out = "$env:USERPROFILE\Downloads\MultiverseRevival.apk",
     [switch]$SkipPack,
-    [switch]$Install
+    [switch]$Install,
+    [switch]$Release,
+    [string]$KeyProps = "$env:USERPROFILE\.multiverse-release\keystore.properties"
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -59,7 +63,13 @@ $count = (& "C:\Program Files\Git\cmd\git.exe" -C $repo rev-list --count HEAD).T
 $hash = (& "C:\Program Files\Git\cmd\git.exe" -C $repo rev-parse --short HEAD).Trim()
 Push-Location $proj
 try {
-    & $gradle.FullName --no-daemon -q assembleRelease "-PmvrVersionCode=$count" "-PmvrVersionName=0.1.$count ($hash)"
+    $gargs = @("-PmvrVersionCode=$count", "-PmvrVersionName=0.1.$count ($hash)")
+    if ($Release) {
+        if (-not (Test-Path $KeyProps)) { throw "Release key settings not found: $KeyProps" }
+        $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
+        $gargs = @("-PmvrVersionCode=$count", "-PmvrVersionName=$ver (build $count)", "-PmvrKeyProps=$KeyProps")
+    }
+    & $gradle.FullName --no-daemon -q assembleRelease @gargs
     if ($LASTEXITCODE) { throw 'gradle failed' }
 } finally { Pop-Location }
 Copy-Item "$proj\app\build\outputs\apk\release\app-release.apk" $Out -Force

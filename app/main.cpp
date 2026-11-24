@@ -49,6 +49,7 @@
 #include "game/states/PlayModeScreens.h"
 #include "game/ui/Hud.h"
 #include "game/ui/SceneTransition.h"
+#include "app/Version.h"
 #ifdef MVR_HAVE_BUILD_H
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
@@ -241,9 +242,9 @@ int main(int argc, char** argv) {
         title->loadEditorCard((fs::path(base) / "EditorCard.png").string());  // the user's Editor card picture
     }
 #ifdef MVR_BUILD
-    title->setVersion("Revival 1.0 (build " MVR_BUILD ")");
+    title->setVersion("Revival " MVR_VERSION " (build " MVR_BUILD ")");
 #else
-    title->setVersion("Revival 1.0 dev build");
+    title->setVersion("Revival " MVR_VERSION);
 #endif
     // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
     // Writable files go to vfs::userDir(): the exe's folder, or %APPDATA%\MultiverseRevival when that is read-only.
