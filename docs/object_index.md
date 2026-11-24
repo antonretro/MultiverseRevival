@@ -2379,3 +2379,47 @@ Method: decomp read with Ghidra names. Note: Ghidra `vfunctionN` = vtable slot N
 - Code: `game/objects/ExtendedEnemies.h` (VariantEnemy). Test: `tests/batch3_objects_test.cpp` (variants()).
 
 **Still guessed after E1:** Bowser Jr walk speed, charge and shell timing; Boo touch radius and dead path; Boom Boom limit and stomp-kill rule; Goombrat walk speed and stomp kill.
+
+### E2 faithful: 3035 3041 3034 3036
+
+Method: 2019 decomp (`Mario2019`, v5.22) read by hand: `MontyMole.c`, `MagiKoopa.c`, `FishBone.c`, `RockyWrench.c`, `Wrench.c`, and the `_global.c` helpers they call (FUN_00586900 fire, FUN_005860b0 / FUN_00586740 teleport, FUN_00586070 busy, FUN_005876a0 Monty sway, FUN_00588860 kill effect). Constants by `recovery/tools/read_consts.py 2019 f`. Ghidra `vfunctionN` = vtable slot N-1. Field names: 0x64 X, 0x68 Y (Rocky, Fish), 0x6c vx, 0x70 vy, 0xb8 object timer, 0xc0 facing, 0x61 hit flag, 0x28 state. Where the pseudocode sign or the role is unclear it is marked [I].
+
+**3035 Monty Mole** (`MontyMole`, ctor 0x00586ce0, vftable 0x007cd86c)
+- [C] Stomp points 100 (vf45 0x38 @ 0x00586da0, `vfunction248(this, pts, 100, 1)`). Kick flag 3: vy -3.0 (DAT_007917dc), "Kicked". YoshiStomp (flag 4) kills. Plain stomp: "Pressed", state 0x3a. Hit flag: state 4.
+- [C] Walk vx +-0.1 (DAT_0078f89c, DAT_00790ea0) by facing. Hops vy -1.0 (DAT_00790eb0) x2, third hop -3.0 (DAT_007917dc), turns toward Mario.
+- [C] Gravity 0.15 (DAT_007c39c0) capped at 4.0 (DAT_00790e90) (vfunction57 @ 0x00587200). vx accel 0.02 (DAT_007cd2f8), thresholds +2.0 (DAT_007899f8) and -2.0 (DAT_00790eb4) [I role].
+- [C] Frames: squashed 128; walk 129 + ((timer % 16) >= 8) (vfunction223 default branch, period 16).
+- [guess] Hop interval 48 ticks (the state-7 timer is not recovered). Squash time 30.
+- [guess / not built] Burrow: vfunction52 @ 0x00587530 calls FUN_005876a0 @ 0x005876a0 (vy steps 0.02 between +-2.0, [C]), but the trigger and pop-up timing are not recovered. The mole still walks from the start.
+
+**3041 Magikoopa** (`MagiKoopa`, ctor 0x005857c0, vftable 0x007cd3b8)
+- [C] Stomp points 100; kick flag 3: vy -3.0 "Kicked"; YoshiStomp kills; plain stomp "Pressed" and dies; hit flag: counter 0, state 2.
+- [C] Cast counter (data +0): an idle one with counter 0 rolls `FUN_007364dc() % 10 == 0` (vfunction60; `% 100` in vfunction119 when the timer is over 60) and sets 72 (0x48). Decremented each tick (vfunction36). The gap before a cast is random, not a fixed 72-tick period (the old model was wrong).
+- [C] Fire at counter 60 (FUN_00586900 @ 0x00586900): speed 0.75 (DAT_007a671c) on the normalised aim; bubble effect 0x13ac with 2.0 (DAT_007899f8) x the blast velocity; blast item 0xfaa (0x20faa if flag +0x65); sound "MagicBlast". Aim sign and muzzle offset [I].
+- [C] Teleport at counter 1 when not busy: state 0x5f, object timer 50 effect 0x13ae (FUN_005860b0), 60 relocate (FUN_00586740: up to 50 random tile tries, at least 48 px from Mario, DAT_0078f8a4 = 48), 70 effect again, 120 back to state 2. Shrink 51-60 / grow 61-70 with divisor DAT_00793ad0 = 10.0 (vfunction225). Busy window 51-70 (FUN_00586070).
+- [C] Frames (vfunction223): timer < 24 -> 150, < 36 -> 151; then counter 1-35 -> 150/151 (8-tick halves), 36-60 -> 151, else 152; teleport 152.
+- [guess] Relocation offset (the build uses 64 px on a random side); the RNG is an LCG (the decomp uses FUN_007364dc).
+
+**3034 Fish Bone** (`FishBone`, ctor 0x00587780, vftable 0x007cdcf8)
+- [C] Trigger: Mario within 64 px (DAT_007a7168 = 64.0) of the fish -> state 0x60 (vfunction63 @ 0x00587eb0). With the hit flag the radius is 128 (x DAT_007899f8).
+- [C] Turn every 500 ticks (timer % 500 == 499): facing flips and vx *= -1.0 (DAT_00790eb0).
+- [C] Wind-up (vfunction128 @ 0x00588180): 72 ticks (timer < 0x48) turning toward Mario, still. At timer 72 the velocity is the unit vector toward Mario, x2 with the hit flag (DAT_007899f8). So the charge is 1.0 px a tick. Sign of the X term reads opposite in Ghidra [I]; the build aims toward Mario.
+- [C] After the wind-up, any touch ends the fish (state 0x76 with FUN_00588860). Mario's damage on that touch: [guess] (the build hurts on a side touch).
+- [C] Stomp with the hit flag: vx 0, vy -0.5 (DAT_00790eac), "Pressed", state 9. Without it the base stomp applies [I].
+- [C] Frames: swim 124 + ((timer % 16) >= 8); charge 126 + ((timer % 8) >= 4); ctor frame 123.
+- [guess] Wander speed -0.4. Wander vertical accel (vfunction60, 0.5 DAT_00789dcc, cap 4.0 DAT_00790e90) not built.
+
+**3036 Rocky Wrench** (`RockyWrench`, ctor 0x0057f3e0, vftable 0x007cc104)
+- [C] Starts in state 9 (hidden); target-Y data +0 = -1; throw timer data +4; held Wrench data +8.
+- [C] Throw cycle (vfunction119 @ 0x00580340): object timer % 200 == 0 and no held Wrench -> FUN_0057f8f0 spawns it, throw timer 60; at 20 FUN_005807b0 releases it. So the release is 40 ticks into each 200-tick cycle.
+- [C] Pop (state 0x5e, vfunction45 @ 0x0057f640): vy -2.0 (DAT_00790eb4), target Y = Y + 16 x dir (DAT_0079027c). The stop condition is in vfunction111/112 and is not fully recovered; the build keeps 20 ticks hidden [guess].
+- [C] Wrench release: vx +1.0 (DAT_00785d2c) facing right / -1.0 (DAT_00790eb0) facing left; bounce message 0x3a vy -2.0 (DAT_00790eb4). Spawn offset from vfunction232 @ 0x0057fa80: x 16 x facing (DAT_0079027c), y 20 x dir (DAT_007a5cdc = 20.0).
+- [C] Wrench frames (Wrench::vfunction223 @ 0x005bbee0): 17 while moving; when vx and vy are both 0 it spins 17 + ((age % 12) / 3).
+- [C] Landing (vfunction126 @ 0x0057fde0): two dust effects 0x1391 at x +-8 (DAT_0078f8a0), drift +-0.5 (DAT_00789dcc / DAT_00790eac).
+- [C] Frames: hidden 131 (vy <= 0) / 132 (falling); popped with throw timer >= 21 -> 133; 134/135 are the throw states 0x2e/0x3a (shown 40-59 of the cycle [guess]).
+- [C] Stomp: releases the held Wrench (message 0x76), then the base stomp.
+- [guess] Wrench gravity 0.15 / cap 4.0 and lifetime 240: the flight code is in the base class (vfunction2 / 149 / 170) and is not read. Wrench touch damage: the decomp's Wrench::vfunction247 (@ 0x005bc0c0) is a Mario-side overlap check, not read in full.
+
+**Still guessed after E2:** Monty hop interval, squash time and burrow trigger; Magikoopa relocation offset, aim sign and muzzle, RNG; Fish Bone wander speed, touch damage after the charge; Rocky Wrench pop stop, Wrench gravity and lifetime, Wrench-on-Mario damage.
+
+Code: `game/objects/ExtendedEnemies.h` (MontyMole, RockyWrench, Magikoopa, FishBone). Tests: `tests/batch3_objects_test.cpp` (walkers, ghosts, e2Faithful). Wiring unchanged: `game/states/LevelViewerBatch3.cpp`.

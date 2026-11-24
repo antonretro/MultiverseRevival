@@ -200,12 +200,27 @@ struct EnemyShot {
 };
 
 // 3035 Monty Mole: walks along the ground and hops. Stomp squashes it, then it is gone.
-// Original: MontyMole (v7.8 class name; Enemy case 3035 / 0xbdb). Lookup numbers (docs/object_index.md, B3 walkers):
-//   walk speed 0.1, accel 0.02 a tick capped at 3.0, gravity 0.15 capped at 4.0, hops vy -1.0 (third hop -3.0). [C]
-//   Squashed frame 128, walk frames 129 / 130 [C]. Hop timing (48 ticks), squash time (30 ticks) and the wall turn [guess].
-//   Burrowing (vfunction52) is not built [unknown]: it walks from the start.
+// Original: MontyMole (v7.8 class name; Enemy case 3035 / 0xbdb, ctor 0x00586ce0, vftable 0x007cd86c). E2 pass (Haiku), 2019 decomp.
+//   stomp points 100 [confirmed] (vf45 0x38 @ 0x00586da0, vfunction248(this, pts, 100, 1)); kick flag 3: vy -3.0 [confirmed] "Kicked";
+//     YoshiStomp (flag 4) kills outright [confirmed]; a plain stomp "Pressed" and the squash state 0x3a [confirmed].
+//   walk vx +-0.1 by facing (DAT_0078f89c 0.1, DAT_00790ea0 -0.1) in state 4 [confirmed] (vfunction46 @ 0x005870d0).
+//   hop counter: hops vy -1.0 (DAT_00790eb0) twice, the third hop vy -3.0 (DAT_007917dc) and turns toward Mario [confirmed] (state 7).
+//   hop interval 48 ticks [guess]: the timer that calls state 7 is not recovered.
+//   gravity 0.15 (DAT_007c39c0) capped at 4.0 (DAT_00790e90) [confirmed] (vfunction57 @ 0x00587200).
+//   vx accel 0.02 (DAT_007cd2f8) and the +-2.0 / -2.0 thresholds (DAT_007899f8, DAT_00790eb4) [C values, role inferred].
+//   frames: squashed 128 [confirmed]; walk 129 + ((timer % 16) >= 8) [confirmed] (vfunction223 default branch; walking at 0.1 gives period 16).
+//   burrow: NOT built. vfunction52 (@ 0x00587530) calls FUN_005876a0 (@ 0x005876a0, vy steps 0.02 between +-2.0 [confirmed]), but the
+//     trigger that starts a burrow and its pop-up timing are not recovered [guess]: the mole walks from the start.
+//   squash time 30 ticks [guess].
 class MontyMole {
 public:
+    static constexpr float kWalkSpeed = 0.1f;          // [confirmed] DAT_0078f89c
+    static constexpr float kHopUp = -1.0f;             // [confirmed] DAT_00790eb0
+    static constexpr float kHopBig = -3.0f;            // [confirmed] DAT_007917dc
+    static constexpr float kKickVy = -3.0f;            // [confirmed] DAT_007917dc (Kicked)
+    static constexpr int kStompPoints = 100;           // [confirmed] vfunction248 argument
+    static constexpr int kHopInterval = 48;            // [guess]
+
     MontyMole(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
@@ -213,7 +228,8 @@ public:
     bool facingRight() const { return dir_ > 0; }
     bool squashed() const { return squashTimer_ > 0; }
     bool gone() const { return gone_; }
-    int frame() const { return squashed() ? 128 : 129 + static_cast<int>((tick_ / 6) & 1); }
+    // 128 squashed [confirmed]; walk 129 / 130 alternate every 8 ticks of a 16-tick cycle [confirmed].
+    int frame() const { return squashed() ? 128 : 129 + ((tick_ % 16) >= 8 ? 1 : 0); }
 
     // solid(tx, ty): collision test. marioX: the third hop turns the mole toward Mario.
     template <typename SolidFn>
@@ -232,14 +248,14 @@ public:
             dir_ = -dir_;
             vx_ = dir_ * 0.1f;
         }
-        if (grounded_ && ++hopTimer_ >= 48) {
+        if (grounded_ && ++hopTimer_ >= kHopInterval) {
             hopTimer_ = 0;
             if (++hops_ >= 3) {
                 hops_ = 0;
                 dir_ = (marioX < x_) ? -1 : 1;
-                vy_ = -3.0f;
+                vy_ = kHopBig;
             } else {
-                vy_ = -1.0f;
+                vy_ = kHopUp;
             }
             grounded_ = false;
         }
@@ -266,12 +282,30 @@ private:
     bool grounded_ = false, gone_ = false;
 };
 
-// 3036 Rocky Wrench: a mole in a manhole. Hidden until tick 20 [guess], then it stays up and throws a Wrench every 200 ticks,
-// 40 ticks into each cycle [C]. Wrench vx +-1.0 [C] toward Mario, vy -2.0 [C], falls with gravity [guess]. A Wrench touch hurts
-// [guess]. A stomp kills the Rocky once it is up.
-// Original: RockyWrench (v7.8 class name; Enemy case 3036 / 0xbdc).
+// 3036 Rocky Wrench: a mole in a manhole. Original: RockyWrench (v7.8 class name; Enemy case 3036 / 0xbdc, ctor 0x0057f3e0,
+// vftable 0x007cc104). E2 pass (Haiku), 2019 decomp.
+//   start state 9 (hidden) [confirmed]; target-Y data +0 = -1, throw timer data +4, held Wrench data +8 [confirmed].
+//   throw cycle [confirmed] (vfunction119 @ 0x00580340): when the object timer % 200 == 0 and no Wrench is held, it spawns the held
+//     Wrench (FUN_0057f8f0) and sets the throw timer to 60; at 20 (FUN_005807b0) the Wrench is released. So the release is
+//     40 ticks into each 200-tick cycle [confirmed].
+//   pop: state 0x5e vy -2.0 (DAT_00790eb4) [confirmed], target Y = Y + 16 * dir (DAT_0079027c 16) [confirmed]. The timing that ends the rise
+//     is not fully recovered; the build keeps the first 20 ticks as the hidden time [guess].
+//   Wrench release [confirmed]: vx +1.0 (DAT_00785d2c) facing right, -1.0 (DAT_00790eb0) facing left; vy -2.0 (DAT_00790eb4) on the
+//     bounce message 0x3a [confirmed]; spawn offset x 16 * facing, y 20 * dir (DAT_0079027c, DAT_007a5cdc) [confirmed].
+//   Wrench gravity and lifetime: not recovered (the flight code is in the base class) [guess]; the build uses 0.15 / cap 4.0 and
+//     240 ticks [guess].
+//   Wrench frames [confirmed] (Wrench::vfunction223 @ 0x005bbee0): 17 while it moves; when vx and vy are both 0 it spins 17 + ((age % 12) / 3).
+//   stomp: releases the held Wrench (message 0x76) then the base stomp [confirmed]. A side touch hurts [guess].
+//   frames [confirmed]: hidden 131 (vy <= 0) or 132 (falling); popped with the throw timer >= 21 is 133, else 131 (vfunction223).
+//     134 / 135 are the throw frames for states 0x2e / 0x3a; the build shows them 40..59 of the cycle [guess].
+// A Wrench touch hurts [guess].
 class RockyWrench {
 public:
+    static constexpr int kThrowInterval = 200;  // [confirmed] object timer % 200
+    static constexpr int kThrowRelease = 40;    // [confirmed] 60 -> 20 on the throw timer
+    static constexpr float kWrenchSpeedX = 1.0f;  // [confirmed] DAT_00785d2c
+    static constexpr float kWrenchSpeedUp = -2.0f;  // [confirmed] DAT_00790eb4
+
     RockyWrench(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
@@ -279,10 +313,14 @@ public:
     bool popped() const { return timer_ >= 20; }
     bool gone() const { return gone_; }
     const std::vector<EnemyShot>& wrenches() const { return wrenches_; }
-    // 131 idle; 134 / 135 while it throws [C].
+    // Frames per the decomp (vfunction223 state 9 / states 2 / 0x58): 133 while the throw timer is 21..60 of a cycle [confirmed];
+    // 134 / 135 for the throw window [guess]; 131 otherwise.
     int frame() const {
-        const int phase = timer_ % 200;
-        return (popped() && phase >= 40 && phase < 60) ? 134 + static_cast<int>((timer_ / 4) & 1) : 131;
+        const int phase = timer_ % kThrowInterval;
+        if (!popped()) return 131;
+        if (phase <= 39) return 133;
+        if (phase < 60) return 134 + static_cast<int>((timer_ / 4) & 1);
+        return 131;
     }
 
     // Returns true on the tick a Wrench is thrown.
@@ -292,12 +330,12 @@ public:
         for (EnemyShot& w : wrenches_) w.tick();
         wrenches_.erase(std::remove_if(wrenches_.begin(), wrenches_.end(), [](const EnemyShot& w) { return !w.alive; }),
                         wrenches_.end());
-        if (!popped() || timer_ % 200 != 40) return false;
+        if (!popped() || timer_ % kThrowInterval != kThrowRelease) return false;
         EnemyShot w;
         w.x = x_;
-        w.y = y_ - 8.0f;
-        w.vx = (marioX < x_) ? -1.0f : 1.0f;
-        w.vy = -2.0f;
+        w.y = y_ - 20.0f;  // spawn y 20 * dir (DAT_007a5cdc) with dir -1 while it is up [inferred sign]
+        w.vx = (marioX < x_) ? -kWrenchSpeedX : kWrenchSpeedX;  // [confirmed] toward Mario (sign by the release side [inferred])
+        w.vy = kWrenchSpeedUp;
         w.gravity = true;
         wrenches_.push_back(w);
         return true;
@@ -328,24 +366,57 @@ private:
     std::vector<EnemyShot> wrenches_;
 };
 
-// 3041 Magikoopa: casts every 72 ticks [C]. At tick 60 of the cycle it fires a blast aimed at Mario (speed 0.75 [guess]),
-// then vanishes (61-70) and relocates to Mario's side at 66 (+-64 px [guess]). Stomp kills it; side touch and blast hurt.
-// Original: Magikoopa (v7.8 class name; Enemy case 3041 / 0xbe1). Frames 150 / 151 / 152 [C]: the band is approximate.
+// 3041 Magikoopa: an idle Magikoopa casts a blast aimed at Mario, then teleports. Stomp kills it; side touch and blast hurt.
+// Original: MagiKoopa (v7.8 class name; Enemy case 3041 / 0xbe1, ctor 0x005857c0, vftable 0x007cd3b8). E2 pass (Haiku), 2019 decomp.
+//   stomp [confirmed]: points 100 (vfunction248); kick flag 3: vy -3.0 (DAT_007917dc) "Kicked"; YoshiStomp (flag 4) kills; a plain stomp
+//     "Pressed" and dies. The hit flag (0x61) resets the cast counter to 0 and returns to idle (state 2) [confirmed].
+//   cast counter [confirmed] (vfunction36 decrements it; vfunction60 rolls it; vfunction119 rolls with % 100 when the object timer is
+//     over 60): an idle Magikoopa with counter 0 rolls rand % 10 == 0 and sets the counter to 72 (0x48). It is NOT a fixed period:
+//     the idle gap before each cast is random (mean about 10 ticks). The build's roll is a plain LCG [guess].
+//   fire at counter 60 (FUN_00586900) [confirmed]: blast 0xfaa (MagicBlast; 0x20faa when flag +0x65), aimed at Mario with speed 0.75
+//     (DAT_007a671c) on the normalised vector [confirmed]; bubble effect 0x13ac with velocity 2.0 (DAT_007899f8) times the blast velocity [confirmed];
+//     sound "MagicBlast" [confirmed]. Aim sign and the muzzle offset: the decomp offsets by +-16 * scale and -9 * scale [I]; the build aims
+//     at Mario from (x, y - 8) [guess].
+//   teleport at counter 1 when not busy [confirmed]: state 0x5f, object timer 0..120: 50 teleport effect 0x13ae (FUN_005860b0); 60 relocate
+//     (FUN_00586740, up to 50 random tile tries, each at least 48 px (DAT_0078f8a4) from Mario [confirmed]); 70 effect again; 120 back to
+//     idle (state 2) [confirmed]. Shrinks 51..60 and grows 61..70 (vfunction225, divisor 10.0 DAT_00793ad0) [confirmed]. Busy 51..70 (FUN_00586070) [confirmed].
+//     The build relocates 64 px from Mario on a random side [guess for the offset; 48 px minimum is [confirmed]].
+//   frames [confirmed] (vfunction223): idle timer < 24 -> 150, < 36 -> 151; then, with the counter 1..35 -> 150 / 151 alternating every
+//     8 ticks of a 16-tick cycle, 36..60 -> 151, else 152. Teleport -> 152.
 class Magikoopa {
 public:
-    static constexpr uint64_t kCycle = 72;
-    static constexpr float kBlastSpeed = 0.75f;  // [guess]
+    static constexpr int kCastStart = 72;        // [confirmed] counter after a roll (0x48)
+    static constexpr int kFireAt = 60;           // [confirmed] counter value that fires (0x3c)
+    static constexpr int kTeleportAt = 1;        // [confirmed] counter value that starts the teleport
+    static constexpr int kTeleportEffect = 50;   // [confirmed] state timer 0x32
+    static constexpr int kRelocateAt = 60;       // [confirmed] state timer 0x3c
+    static constexpr int kTeleportEffect2 = 70;  // [confirmed] state timer 0x46
+    static constexpr int kTeleportEnd = 120;     // [confirmed] state timer 0x78
+    static constexpr float kBlastSpeed = 0.75f;  // [confirmed] DAT_007a671c
+    static constexpr float kRelocateMin = 48.0f; // [confirmed] DAT_0078f8a4
 
-    Magikoopa(float x, float y) : x_(x), y_(y) {}
+    Magikoopa(float x, float y) : x_(x), y_(y), rng_(0x9e3779b9u ^ static_cast<uint32_t>(x * 16.0f) ^ (static_cast<uint32_t>(y * 16.0f) << 7)) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
     bool visible() const { return !vanished_; }
     bool gone() const { return gone_; }
+    bool teleporting() const { return teleporting_; }
+    int castCounter() const { return counter_; }
     const std::vector<EnemyShot>& blasts() const { return blasts_; }
     int frame() const {
-        const uint64_t p = tick_ % kCycle;
-        return p < 24 ? 150 : p < 36 ? 151 : 152;
+        if (teleporting_) return 152;
+        if (stateTimer_ < 24) return 150;
+        if (stateTimer_ < 36) return 151;
+        if (counter_ <= 0) return 152;
+        if (counter_ < 36) return 150 + ((stateTimer_ % 16) >= 8 ? 1 : 0);
+        if (counter_ <= kFireAt) return 151;
+        return 152;
+    }
+
+    // Starts a cast cycle (the result of a 1-in-10 roll) when idle. Tests use it to skip the random wait.
+    void beginCast() {
+        if (!teleporting_ && counter_ == 0) counter_ = kCastStart;
     }
 
     void tick(float marioX, float marioY) {
@@ -353,19 +424,25 @@ public:
         blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(), [](const EnemyShot& b) { return !b.alive; }), blasts_.end());
         if (gone_) return;
         ++tick_;
-        const uint64_t phase = tick_ % kCycle;
-        if (phase == 60) {
-            const float dx = marioX - x_, dy = marioY - y_;
-            const float d = std::max(1.0f, std::hypot(dx, dy));
-            EnemyShot b;
-            b.x = x_;
-            b.y = y_ - 8.0f;
-            b.vx = dx / d * kBlastSpeed;
-            b.vy = dy / d * kBlastSpeed;
-            blasts_.push_back(b);
+        ++stateTimer_;
+        if (teleporting_) {
+            vanished_ = stateTimer_ > kTeleportEffect && stateTimer_ <= kTeleportEffect2;
+            if (stateTimer_ == kRelocateAt) relocate(marioX);
+            if (stateTimer_ >= kTeleportEnd) {
+                teleporting_ = false;
+                vanished_ = false;
+                stateTimer_ = 0;
+            }
+            return;
         }
-        vanished_ = phase >= 61 && phase < 71;
-        if (phase == 66) x_ = marioX + (((tick_ / kCycle) & 1) ? 64.0f : -64.0f);
+        if (counter_ > 0) --counter_;
+        if (counter_ == 0 && roll() % 10 == 0) counter_ = kCastStart;
+        if (counter_ == kFireAt) fire(marioX, marioY);
+        if (counter_ == kTeleportAt) {
+            counter_ = 0;
+            teleporting_ = true;
+            stateTimer_ = 0;
+        }
     }
 
     // Stomp kills it. Side touch hurts. Vanished: no contact.
@@ -387,48 +464,111 @@ public:
     }
 
 private:
+    uint32_t roll() {
+        rng_ = rng_ * 1664525u + 1013904223u;
+        return rng_ >> 8;
+    }
+
+    void fire(float marioX, float marioY) {
+        const float dx = marioX - x_, dy = marioY - y_;
+        const float d = std::max(1.0f, std::hypot(dx, dy));
+        EnemyShot b;
+        b.x = x_;
+        b.y = y_ - 8.0f;
+        b.vx = dx / d * kBlastSpeed;
+        b.vy = dy / d * kBlastSpeed;
+        blasts_.push_back(b);
+    }
+
+    // [guess] offset: at least 48 px from Mario [confirmed], on a random side. The decomp's tile search is not ported.
+    void relocate(float marioX) {
+        x_ = marioX + ((roll() & 1) ? 64.0f : -64.0f);
+    }
+
     float x_ = 0, y_ = 0;
     uint64_t tick_ = 0;
-    bool vanished_ = false, gone_ = false;
+    uint32_t rng_ = 1;
+    int counter_ = 0;
+    int stateTimer_ = 0;
+    bool teleporting_ = false, vanished_ = false, gone_ = false;
     std::vector<EnemyShot> blasts_;
 };
 
-
-// 3034 Fish Bone: skeletal underwater torpedo fish that charges at Mario.
-// Original: FishBone (v7.8 class name; Enemy case 3034 / 0xbda).
+// 3034 Fish Bone: a skeletal fish that charges at Mario once he is close. Original: FishBone (v7.8 class name; Enemy case 3034 /
+// 0xbda, ctor 0x00587780, vftable 0x007cdcf8). E2 pass (Haiku), 2019 decomp.
+//   trigger [confirmed] (vfunction63 @ 0x00587eb0): Mario within 64 px (DAT_007a7168) of the fish -> state 0x60 (charge). With the hit flag
+//     (0x61) the radius is 128 (x 2.0, DAT_007899f8). The build has no hit flag, so 64 [confirmed].
+//   wind-up [confirmed] (vfunction128 @ 0x00588180): state 0x60 runs 72 ticks (timer < 0x48) turning the sprite toward Mario and staying
+//     still; at timer 72 it aims: the velocity is the unit vector toward Mario, with no speed factor, times 2.0 when hit [C values;
+//     the sign of the Y term is toward Mario, the X term reads the other way in Ghidra [inferred]]. So it charges at 1.0 px a tick.
+//   after the wind-up [confirmed]: a touch from any side ends the fish (state 0x76, effect via FUN_00588860). Mario's damage on that
+//     contact is not recovered [guess]: the build hurts him on a side touch.
+//   turn [confirmed] (vfunction63): every 500 ticks (timer % 500 == 499) it flips the facing bit and vx *= -1.0 (DAT_00790eb0).
+//   wander speed -0.4 [guess]; the wander vertical accel (vfunction60: 0.5 DAT_00789dcc, cap 4.0 DAT_00790e90) [I] is not built.
+//   stomp [confirmed] (vfunction45 0x38): with the hit flag: vx 0, vy -0.5 (DAT_00790eac), "Pressed", state 9. Without it the base
+//     stomp applies; the build kills it [inferred].
+//   frames [confirmed] (vfunction223): swim 124 + ((timer % 16) >= 8); charge 126 + ((timer % 8) >= 4). Ctor frame 123 (0x7b) [confirmed].
 class FishBone {
 public:
+    static constexpr float kTriggerRadius = 64.0f;  // [confirmed] DAT_007a7168
+    static constexpr int kWindupTicks = 72;         // [confirmed] state timer 0x48
+    static constexpr float kChargeSpeed = 1.0f;     // [confirmed] unit vector toward Mario
+    static constexpr int kTurnInterval = 500;       // [confirmed] timer % 500 == 499
+    static constexpr float kWanderSpeed = -0.4f;    // [guess]
+
     FishBone(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
     bool charging() const { return charging_; }
+    bool aimed() const { return charging_ && windup_ >= kWindupTicks; }
     bool gone() const { return gone_; }
+    int frame() const {
+        if (charging_) return 126 + ((timer_ % 8) >= 4 ? 1 : 0);
+        return 124 + ((timer_ % 16) >= 8 ? 1 : 0);
+    }
 
     void tick(float marioX, float marioY) {
         if (gone_) return;
-        if (!charging_ && std::hypot(marioX - x_, marioY - y_) < 96.0f) {
-            charging_ = true;
-            vx_ = (marioX < x_) ? -2.2f : 2.2f;
+        ++timer_;
+        if (timer_ % kTurnInterval == kTurnInterval - 1) vx_ = -vx_;
+        if (!charging_) {
+            if (std::hypot(marioX - x_, marioY - y_) <= kTriggerRadius) {
+                charging_ = true;
+                windup_ = 0;
+            }
+            x_ += vx_;  // wander at kWanderSpeed [guess]; the 500-tick turn flips vx_
+            return;
         }
-        x_ += charging_ ? vx_ : -0.4f;
+        if (windup_ < kWindupTicks) {
+            if (++windup_ == kWindupTicks) {
+                const float dx = marioX - x_, dy = marioY - y_;
+                const float d = std::max(1.0f, std::hypot(dx, dy));
+                vx_ = dx / d * kChargeSpeed;
+                vy_ = dy / d * kChargeSpeed;
+            }
+            return;
+        }
+        x_ += vx_;
+        y_ += vy_;
     }
 
-    // Stomp from above kills it [inferred]: the class stomp handler only changes state when flag +0x61 is set, otherwise it
-    // falls to the base stomp, and the ctor leaves that flag at 0. Box: 16 x 16 around (x, y + 8) feet [guess].
-    // Side or any other touch hurts.
+    // Stomp from above kills it [inferred]. Side touch hurts. After the wind-up any touch ends the charge (state 0x76) [confirmed].
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
         if (gone_) return false;
         if (!walkerTouch(x_, y_ + 8.0f, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
-        if (stompBounce) gone_ = true;
+        if (stompBounce || aimed()) gone_ = true;
         return true;
     }
 
 private:
     float x_ = 0;
     float y_ = 0;
-    float vx_ = -0.4f;
+    float vx_ = kWanderSpeed;
+    float vy_ = 0;
+    int timer_ = 0;
+    int windup_ = 0;
     bool charging_ = false;
     bool gone_ = false;
 };

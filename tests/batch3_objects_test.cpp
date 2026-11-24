@@ -704,15 +704,24 @@ static void walkers() {
     CHECK(rw.hurtsMario(wr.x, wr.y, 12, 16) && !rw.hurtsMario(wr.x, wr.y, 12, 16), "Rocky Wrench: a Wrench touching Mario hurts once");
     CHECK(rw.checkMario(300, 196, 12, 16, true, s, h) && s && rw.gone(), "Rocky Wrench: stomp kills it once it is up");
 
-    // Magikoopa: side touch hurts; at tick 60 of the cycle its blast flies at Mario and hurts; a stomp kills it.
+    // Magikoopa: side touch hurts; a cast (counter 72) fires its aimed blast when the counter reaches 60 (tick 12), then it
+    // teleports when the counter reaches 1 (tick 71). A stomp kills it.
     Magikoopa mk(200, 208);
     CHECK(mk.checkMario(210.0f, 208.0f, 12, 16, false, s, h) && h && !s && !mk.gone(), "Magikoopa: side touch hurts");
     Magikoopa mg(200, 208);
-    for (int i = 0; i < 59; ++i) mg.tick(100.0f, 208.0f);
-    CHECK(mg.blasts().empty(), "Magikoopa: no blast before tick 60 of its cycle");
+    mg.beginCast();
+    CHECK(mg.castCounter() == 72, "Magikoopa: a cast starts the counter at 72 (confirmed 0x48)");
+    for (int i = 0; i < 11; ++i) mg.tick(100.0f, 208.0f);
+    CHECK(mg.blasts().empty(), "Magikoopa: no blast before the counter reaches 60 (tick 12)");
     mg.tick(100.0f, 208.0f);
     CHECK(mg.blasts().size() == 1 && mg.blasts()[0].vx < 0.0f && nearf(std::fabs(mg.blasts()[0].vx), 0.75f, 0.01f),
-          "Magikoopa: fires an aimed blast at tick 60 (speed 0.75 toward Mario)");
+          "Magikoopa: fires an aimed blast at counter 60 (speed 0.75 toward Mario)");
+    for (int i = 0; i < 59; ++i) mg.tick(100.0f, 208.0f);
+    CHECK(mg.teleporting(), "Magikoopa: teleports when the counter reaches 1 (tick 71)");
+    for (int i = 0; i < 60; ++i) mg.tick(100.0f, 208.0f);
+    CHECK(std::fabs(mg.x() - 100.0f) >= 48.0f, "Magikoopa: relocates at teleport timer 60, at least 48 px from Mario [C]");
+    for (int i = 0; i < 60; ++i) mg.tick(100.0f, 208.0f);
+    CHECK(!mg.teleporting() && mg.visible(), "Magikoopa: back to idle at teleport timer 120");
     const EnemyShot bl = mg.blasts()[0];
     CHECK(mg.hurtsMario(bl.x, bl.y, 12, 16), "Magikoopa: its blast hurts Mario");
     CHECK(mk.checkMario(200.0f, 186.0f, 12, 16, true, s, h) && s && mk.gone(), "Magikoopa: stomp kills it");
@@ -759,6 +768,61 @@ static void ghosts() {
     CHECK(fb.checkMario(210.0f, 212.0f, 12, 16, false, s, h) && h && !s && !fb.gone(), "Fish Bone: side touch hurts");
     CHECK(fb.checkMario(200.0f, 204.0f, 12, 16, true, s, h) && s && !h && fb.gone(), "Fish Bone: stomp from above kills it");
     CHECK(!fb.checkMario(200.0f, 204.0f, 12, 16, true, s, h), "Fish Bone: no contact once it is dead");
+
+    // Fish Bone (E2): triggers within 64 px [C]; 72-tick wind-up, then a unit-speed charge toward Mario [C values].
+    FishBone far(200, 208);
+    far.tick(300.0f, 208.0f);
+    CHECK(!far.charging(), "Fish Bone: Mario 100 px away does not trigger it (radius 64, confirmed)");
+    FishBone near(200, 208);
+    near.tick(260.0f, 208.0f);  // 60 px: triggers
+    CHECK(near.charging() && !near.aimed(), "Fish Bone: Mario 60 px away starts the charge state");
+    for (int i = 0; i < 71; ++i) near.tick(260.0f, 208.0f);
+    CHECK(!near.aimed(), "Fish Bone: no aim before the 72-tick wind-up ends");
+    near.tick(260.0f, 208.0f);
+    CHECK(near.aimed(), "Fish Bone: aims at wind-up tick 72 (confirmed 0x48)");
+    const float x0 = near.x();
+    near.tick(260.0f, 208.0f);
+    CHECK(near.x() - x0 > 0.9f && near.x() - x0 <= 1.001f, "Fish Bone: charges at 1 px a tick toward Mario (unit vector)");
+}
+
+// --- E2 faithful: 3035 Monty Mole, 3041 Magikoopa, 3034 Fish Bone, 3036 Rocky Wrench (constants from the 2019 decomp) ---
+static void e2Faithful() {
+    // Monty Mole: stomp 100 points, walk 0.1, hop -1.0 / -3.0 [C]; squashed frame 128, walk 129/130 on a 16-tick cycle [C].
+    CHECK(MontyMole::kStompPoints == 100 && nearf(MontyMole::kWalkSpeed, 0.1f), "E2 Monty Mole: stomp 100 points, walk 0.1 (confirmed)");
+    CHECK(nearf(MontyMole::kHopUp, -1.0f) && nearf(MontyMole::kHopBig, -3.0f), "E2 Monty Mole: hops -1.0 and third hop -3.0 (confirmed)");
+    MontyMole mm(200, 208);
+    auto ground = [](int, int ty) { return ty >= 13; };
+    mm.tick(ground, 400.0f, 100.0f);
+    const int f0 = mm.frame();
+    for (int i = 0; i < 8; ++i) mm.tick(ground, 400.0f, 100.0f);
+    CHECK(f0 == 129 || f0 == 130, "E2 Monty Mole: walk frame 129/130");
+    CHECK(mm.frame() != f0, "E2 Monty Mole: walk frame flips every 8 ticks (16-tick cycle, confirmed)");
+
+    // Magikoopa: cast counter 72, fire at 60, teleport at 1; teleport timer 50/60/70/120; blast 0.75; relocation 48 px min [C].
+    CHECK(Magikoopa::kCastStart == 72 && Magikoopa::kFireAt == 60 && Magikoopa::kTeleportAt == 1,
+          "E2 Magikoopa: counter 72 / fire 60 / teleport 1 (confirmed)");
+    CHECK(Magikoopa::kTeleportEffect == 50 && Magikoopa::kRelocateAt == 60 && Magikoopa::kTeleportEffect2 == 70 &&
+              Magikoopa::kTeleportEnd == 120,
+          "E2 Magikoopa: teleport timer 50 / 60 / 70 / 120 (confirmed)");
+    CHECK(nearf(Magikoopa::kBlastSpeed, 0.75f) && nearf(Magikoopa::kRelocateMin, 48.0f), "E2 Magikoopa: blast 0.75, relocate 48 px (confirmed)");
+    Magikoopa mg(200, 208);
+    mg.beginCast();
+    for (int i = 0; i < 24; ++i) mg.tick(100.0f, 208.0f);
+    CHECK(mg.frame() == 151 || mg.frame() == 150 || mg.frame() == 152, "E2 Magikoopa: idle frame stays in 150-152");
+
+    // Rocky Wrench: throw cycle 200, release at 40 [C]; Wrench 1.0 / -2.0 [C]; popped frame 133 while the throw timer is 21+ [C].
+    CHECK(RockyWrench::kThrowInterval == 200 && RockyWrench::kThrowRelease == 40, "E2 Rocky Wrench: throw cycle 200, release 40 (confirmed)");
+    CHECK(nearf(RockyWrench::kWrenchSpeedX, 1.0f) && nearf(RockyWrench::kWrenchSpeedUp, -2.0f), "E2 Rocky Wrench: Wrench 1.0 / -2.0 (confirmed)");
+    RockyWrench rw(300, 208);
+    CHECK(rw.frame() == 131, "E2 Rocky Wrench: hidden frame 131 (confirmed)");
+    for (int i = 0; i < 30; ++i) rw.tick(100.0f);
+    CHECK(rw.frame() == 133, "E2 Rocky Wrench: popped at phase 30, frame 133 (confirmed)");
+
+    // Fish Bone: trigger 64, wind-up 72, turn every 500 [C]; swim frames 124/125, charge 126/127 [C].
+    CHECK(nearf(FishBone::kTriggerRadius, 64.0f) && FishBone::kWindupTicks == 72 && FishBone::kTurnInterval == 500,
+          "E2 Fish Bone: trigger 64, wind-up 72, turn every 500 (confirmed)");
+    FishBone fb(200, 208);
+    CHECK(fb.frame() == 124 || fb.frame() == 125, "E2 Fish Bone: swim frame 124/125 (confirmed)");
 }
 
 // --- B6 classic variants: 3060 Goombrat, 3074 Goombud, 3051 Aggressive Piranha, 3084 Jumping Piranha (rules: docs/object_index.md, B6) ---
@@ -1088,6 +1152,7 @@ int main(int argc, char** argv) {
     expandedBatch3();
     stageGizmos();
     walkers();
+    e2Faithful();
     ghosts();
     variants();
     customEnemy();
