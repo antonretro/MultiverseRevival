@@ -47,6 +47,13 @@ if ! nginx -t; then
   exit 1
 fi
 
+if ! grep -q limit_req "$SITE"; then
+  echo "NOTE: $SITE already existed (certbot may have edited it), so it was left alone and has no rate limit yet."
+  echo "      Add 'limit_req_zone \$binary_remote_addr zone=mvr_levels:10m rate=10r/s;' at the top of the file, and in the server"
+  echo "      block(s) that proxy to the app: limit_req zone=mvr_levels burst=30 nodelay; limit_req_status 429; client_max_body_size 4m;"
+  echo "      (see deploy/nginx-site.conf), then nginx -t && systemctl reload nginx."
+fi
+
 ok=0
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS "http://127.0.0.1:$PORT/api/health"; then ok=1; echo; break; fi
