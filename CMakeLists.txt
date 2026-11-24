@@ -73,6 +73,10 @@ add_library(mvr_engine STATIC
     engine/platform/FileDialog.cpp
     engine/platform/Vfs.cpp    
     engine/net/Http.cpp
+    engine/net/HttpWire.cpp
+    engine/net/HttpSockets.cpp
+    engine/net/HttpAndroid.cpp
+    engine/net/HttpWiiU.cpp
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
     engine/assets/LevelWriter.cpp
@@ -88,7 +92,7 @@ add_library(mvr_engine STATIC
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
 if(WIN32)
-    target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp)
+    target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp ws2_32)
 endif()
 
 # --- Game ---
@@ -103,6 +107,7 @@ add_library(mvr_game STATIC
     game/editor/EditorContext.cpp
     game/editor/ObjectStatus.cpp
     game/editor/EditorTheme.cpp
+    game/editor/EditorEnemyTemplate.cpp
     game/editor/PaletteData.cpp
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
@@ -119,6 +124,7 @@ add_library(mvr_game STATIC
     game/objects/BoomerangBrothers.cpp
     game/objects/Bumper.cpp
     game/objects/ChainChomp.cpp
+    game/objects/CustomEnemy.cpp
     game/objects/CheepCheep.cpp
     game/objects/Door.cpp
     game/objects/DryBone.cpp
@@ -151,6 +157,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerDoors.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
+    game/states/LevelViewerCustomEnemy.cpp
     game/states/LevelViewerRoadmap.cpp
     game/states/RoadmapHub.cpp
     game/states/LevelViewerFinal.cpp
@@ -278,6 +285,13 @@ if(MINGW)
     target_link_options(mvr_clear_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# HTTP layer (engine/net): shared wire code + socket backend vs WinHTTP: build/mvr_http_tests
+add_executable(mvr_http_tests tests/http_backend_test.cpp)
+target_link_libraries(mvr_http_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_http_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Slope test level generator + round-trip check: build/mvr_slope_level [out]
 add_executable(mvr_slope_level tests/slope_level_test.cpp)
 target_link_libraries(mvr_slope_level PRIVATE mvr_game)
@@ -299,6 +313,13 @@ add_executable(mvr_profile_tests tests/profile_test.cpp)
 target_link_libraries(mvr_profile_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_profile_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Custom Enemy template editor (data helpers, LevelWriter round trip, keys, preview): build/mvr_enemy_template_editor_tests <game data folder>
+add_executable(mvr_enemy_template_editor_tests tests/enemy_template_editor_test.cpp)
+target_link_libraries(mvr_enemy_template_editor_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_enemy_template_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Editor driven by simulated input: build/mvr_editor_tests <game data folder> [more folders]
@@ -351,6 +372,13 @@ add_executable(mvr_audio_tests tests/audio_test.cpp)
 target_link_libraries(mvr_audio_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_audio_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Nothing that comes out of a block shows under it (every block content, ? block and brick, bump included):
+# build/mvr_emerge_clip_tests <game data folder> [more folders]
+add_executable(mvr_emerge_clip_tests tests/emerge_clip_test.cpp)
+target_link_libraries(mvr_emerge_clip_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_emerge_clip_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Release gate: every palette object x style x theme, lists placeholder boxes / missing art / our stand-ins:
 # build/mvr_placeholder_scan <out folder> <game data folder> [more folders] [--only <style>]

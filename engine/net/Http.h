@@ -14,9 +14,12 @@ struct HttpResponse {
 
 constexpr size_t kMaxBody = 8u << 20;
 
-// One blocking HTTP(S) request with hard timeouts (resolve / connect / send / receive each <= timeoutMs). Safe to call from a
-// worker thread. Windows uses WinHTTP (so https works with the system certificates). Other platforms have no client yet:
-// they return status 0 with an error, which the online tab shows as "server offline".
+// One blocking HTTP(S) request with hard timeouts. Safe to call from a worker thread (the game always does). Per platform:
+//   Windows  WinHTTP (system certificates).
+//   Android  java.net.HttpURLConnection over JNI (HttpAndroid.cpp + HttpBridge.java), system certificates, INTERNET permission.
+//   Wii U    sockets + the console's NSSL TLS stack (HttpWiiU.cpp), HTTP/1.1 from HttpWire.cpp; roots in HttpWiiUCerts.h.
+//   others   plain-HTTP sockets (HttpSockets.cpp); https returns status 0 with an error.
+// Any failure (offline, DNS, timeout, bad TLS) is status 0 with `error` set; the online code shows its friendly offline text.
 HttpResponse httpRequest(const std::string& method, const std::string& url, const std::string& body,
                          const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs = 5000);
 

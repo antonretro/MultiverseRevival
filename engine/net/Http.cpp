@@ -69,13 +69,34 @@ HttpResponse httpRequest(const std::string& method, const std::string& url, cons
 }
 
 }  // namespace mvr::net
-#else
+#elif defined(__ANDROID__)
+// Android: java.net.HttpURLConnection through com.antonretro.multiverse.HttpBridge (HttpAndroid.cpp), so https uses the system
+// certificates and the INTERNET permission in the manifest.
 namespace mvr::net {
-HttpResponse httpRequest(const std::string&, const std::string&, const std::string&,
-                         const std::vector<std::pair<std::string, std::string>>&, int) {
-    HttpResponse r;
-    r.error = "online levels are not available on this platform yet";
-    return r;
+HttpResponse httpRequestAndroid(const std::string& method, const std::string& url, const std::string& body,
+                                const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs);
+HttpResponse httpRequest(const std::string& method, const std::string& url, const std::string& body,
+                         const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs) {
+    return httpRequestAndroid(method, url, body, headers, timeoutMs);
+}
+}  // namespace mvr::net
+#elif defined(__WIIU__)
+// Wii U: sockets + the console's own TLS stack (NSSL), HTTP/1.1 written in HttpWire.cpp (HttpWiiU.cpp).
+namespace mvr::net {
+HttpResponse httpRequestWiiU(const std::string& method, const std::string& url, const std::string& body,
+                             const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs);
+HttpResponse httpRequest(const std::string& method, const std::string& url, const std::string& body,
+                         const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs) {
+    return httpRequestWiiU(method, url, body, headers, timeoutMs);
+}
+}  // namespace mvr::net
+#else
+// Everything else (desktop Linux, macOS): plain-HTTP sockets only; https answers "not available".
+#include "engine/net/HttpWire.h"
+namespace mvr::net {
+HttpResponse httpRequest(const std::string& method, const std::string& url, const std::string& body,
+                         const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs) {
+    return httpRequestSockets(method, url, body, headers, timeoutMs);
 }
 }  // namespace mvr::net
 #endif

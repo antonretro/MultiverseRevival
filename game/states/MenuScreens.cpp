@@ -541,8 +541,10 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
 }
 
-void TitleScreen::drawProfile(SDL_Renderer* r, const UiSkin& skin) const {
-    const int x = 6, y = 6;  // top-left corner, placed by eye (ours)
+void TitleScreen::drawProfile(SDL_Renderer* r, const UiSkin& skin, int w) const {
+    // Top-right corner of the screen, 6 px margins (ours): the avatar in the corner, the name to its left. The title's
+    // Options / Credits / Close buttons are in the menu row below the cards, so nothing else is up there.
+    const int x = w - 6 - profile::kAvatarSide, y = 6;
     bool painted = false;
     for (int i = 0; i < profileAvatar_.w * profileAvatar_.h && !painted; ++i)
         painted = pixelart::channel(profileAvatar_.get(i % profileAvatar_.w, i / profileAvatar_.w), 3) != 0;
@@ -554,8 +556,7 @@ void TitleScreen::drawProfile(SDL_Renderer* r, const UiSkin& skin) const {
         SDL_Rect box{x, y, profile::kAvatarSide, profile::kAvatarSide};
         SDL_RenderDrawRect(r, &box);
     }
-    fixed_.draw(r, skin.textures(), profileName_, x + profile::kAvatarSide + 4, y + 4, UiColor::Text,
-                BitmapFont::Align::Left, true);
+    fixed_.draw(r, skin.textures(), profileName_, x - 4, y + 4, UiColor::Text, BitmapFont::Align::Right, true);
 }
 
 void TitleScreen::drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) const {
@@ -831,9 +832,10 @@ OptionsScreen::OptionsScreen() {
     menu_.add("Camera");
     menu_.add("Character");
     menu_.add("Profile");
+    menu_.add("Server: tap to test");
     menu_.add("Controls");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 28, 192, 11, 1);  // 15 rows at 11 px so the window stays on the 240 px screen
+    menu_.layout(kW / 2 - 96, 24, 192, 11, 1);  // 16 rows at 11 px so the window stays on the 240 px screen
 }
 
 void OptionsScreen::open() {
@@ -934,6 +936,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
     if (e == UiMenu::Event::Cancelled) return Action::Back;
     cue(e);
     if (e == UiMenu::Event::Activated && item == kProfile) return Action::Profile;
+    if (e == UiMenu::Event::Activated && item == kOnline) return Action::TestOnline;
     if (e == UiMenu::Event::Activated && item == kControls) return Action::Controls;
     if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
     return Action::None;
@@ -970,6 +973,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                                                             : "Looks ahead, calm when jumping")
                        : menu_.focus() == kCharacter ? "Sprites and HUD head; a style can limit who plays"
                        : menu_.focus() == kProfile ? "Name, country flag and avatar, kept on this PC"
+                       : menu_.focus() == kOnline ? (onlineDetail_.empty() ? "Checks the online level server" : onlineDetail_.c_str())
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
 }

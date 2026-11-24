@@ -105,7 +105,8 @@ public:
         profileAvatar_ = std::move(avatar);
     }
     // Top-left corner of the menu area: the avatar (16 x 16, 1 px per avatar pixel) and the name. Call after draw().
-    void drawProfile(SDL_Renderer* r, const UiSkin& skin) const;
+    // The player's avatar + name in the top-right corner of the whole UI canvas (w wide; drawn outside the menu area).
+    void drawProfile(SDL_Renderer* r, const UiSkin& skin, int w) const;
 
     // Back to the "PRESS ANY KEY" page (game start, after a game over); replays the logo drop.
     void reset();
@@ -259,12 +260,12 @@ private:
 // in place; the caller saves it and applies the window settings on Changed / Back.
 class OptionsScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Changed, Controls, Profile, Back };
+    enum class Action { None, Changed, Controls, Profile, TestOnline, Back };
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
     // kPixelPerfect / kCamera: GameConfig pixelPerfect / cameraMode (ours). kCharacter: GameConfig "Character" (ours).
     // kProfile: the local profile screen (R6, ours); Controls and Back follow it.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kCamera, kCharacter, kProfile, kControls, kBack, kItemCount };
+                kCamera, kCharacter, kProfile, kOnline, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 
@@ -278,12 +279,16 @@ public:
     GameConfig config;
     const UiMenu& menu() const { return menu_; }
     std::string valueText(int item) const;
+    // The "Server" row: tapping it asks the caller (Action::TestOnline) to check <server>/api/health; the caller then shows the
+    // outcome here: a short row text ("OK 83 ms", "offline") and a longer line under the list (the URL and the reason).
+    void setOnlineStatus(const std::string& rowText, const std::string& detail) { menu_.items[kOnline].label = "Server: " + rowText; onlineDetail_ = detail; }
     void wheel(int dy);
     int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
     bool pendingMove_ = false, pendingClick_ = false;
 
 private:
     UiMenu menu_;
+    std::string onlineDetail_;
 };
 
 // Profile (R6, ours): name (typed on the keyboard), country flag (WorldFlag frame, left / right) and avatar (opens the

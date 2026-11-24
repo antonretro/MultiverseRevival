@@ -48,6 +48,7 @@
 #include "game/levels/OnlineStageService.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/OnlineLevelStore.h"
+#include "game/levels/OnlineProbe.h"
 #include "game/levels/OnlineUploader.h"
 #include <random>
 #include "game/states/MenuScreens.h"
@@ -279,6 +280,7 @@ int main(int argc, char** argv) {
     auto onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
     levelsHub->setOnlineStore(onlineStore);
     mvr::OnlineUploader uploader(onlineService, onlineStore);
+    mvr::OnlineProbe onlineProbe;  // Options > Server
     {
         std::vector<std::string> spriteDirs;
         for (const std::string& d : dataDirs) spriteDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
@@ -1118,7 +1120,12 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Options:
+                    if (mvr::ProbeResult probe; onlineProbe.poll(probe))
+                        options.setOnlineStatus(probe.ok ? "OK " + std::to_string(probe.ms) + " ms" : probe.status ? "not ready" : "offline", probe.detail);
                     switch (options.update(in)) {
+                        case mvr::OptionsScreen::Action::TestOnline:
+                            if (onlineProbe.start(onlineCfg.onlineServer)) options.setOnlineStatus("checking...", "Asking " + onlineCfg.onlineServer + " ...");
+                            break;
                         case mvr::OptionsScreen::Action::Changed:
                             config = options.config;
                             saveConfig();
@@ -1364,7 +1371,8 @@ int main(int argc, char** argv) {
             switch (screen) {
                 case Screen::Title:
                     title->setProfile(mvr::profile::current().name, mvr::profile::current().avatar);
-                    menuArea([&] { title->draw(r, skin); title->drawProfile(r, skin); });
+                    menuArea([&] { title->draw(r, skin); });
+                    title->drawProfile(r, skin, uw);  // top-right corner of the whole screen
                     title->drawFooter(r, skin, uw, uh);
                     skin.text(r,"F6: Revival workshop",8,8);
                     break;

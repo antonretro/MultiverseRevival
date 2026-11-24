@@ -180,9 +180,25 @@ int main(int, char**) {
             CHECK(back.uiSize == 2, "UiScale is saved and loaded");
         }
         o.update(press(&UiInput::down));  // View
-        CHECK(o.valueText(OptionsScreen::kView) == "Original", "View starts at Original (416x240)");
+        CHECK(o.valueText(OptionsScreen::kView) == "Fill window", "View starts at Fill window (no side bars)");
+        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.viewMode == 0,
+              "Left: View = Original (416x240)");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.viewMode == 1,
               "Right: View = Fill window");
+        {
+            GameConfig old;  // a 1.0 Beta 1 / 2 file: no ConfigVersion, Original saved as the default
+            old.fromJson(R"({"AspectRatio": 0, "VolumeBGM": 50})");
+            CHECK(old.viewMode == 1 && old.volumeBGM == 50, "An old config's Original view moves to Fill once");
+            GameConfig large;
+            large.fromJson(R"({"AspectRatio": 2})");
+            CHECK(large.viewMode == 2, "An old config's Large view is kept");
+            GameConfig chosen;
+            chosen.viewMode = 0;
+            GameConfig back;
+            back.fromJson(chosen.toJson());
+            CHECK(back.viewMode == 0 && chosen.toJson().find("\"ConfigVersion\"") != std::string::npos,
+                  "Original chosen after the move is kept (ConfigVersion saved)");
+        }
         o.update(press(&UiInput::right));
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.viewMode == 2,
               "Large is the largest view");
@@ -242,6 +258,10 @@ int main(int, char**) {
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));  // past Character
         o.update(press(&UiInput::down));  // past Profile (R6)
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::TestOnline, "Server asks the caller to test the online server");
+        o.setOnlineStatus("OK 83 ms", "https://x  HTTP 200  83 ms");
+        CHECK(o.menu().items[OptionsScreen::kOnline].label == "Server: OK 83 ms", "the Server row shows the result");
+        o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back leaves");
