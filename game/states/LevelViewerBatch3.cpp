@@ -761,7 +761,6 @@ void LevelViewer::updateBatch3() {
 
     // Ghost House & Extended Enemies.
     for (BooEnemy& boo : b3_.boos) boo.tick(px, py, player_.facing() >= 0);
-    for (StretchEnemy& st : b3_.stretches) st.tick();
     for (EerieEnemy& ee : b3_.eeries) ee.tick();
     for (FishBone& fb : b3_.fishBones) fb.tick(px, py);
     for (ChargingChuck& cc : b3_.chucks) {
@@ -958,7 +957,7 @@ void LevelViewer::updateBatch3() {
     // Aggressive (3051) and Jumping (3084) Piranha Plants are never stomped and hurt while out of the pipe. Custom Enemy
     // (3068) walks as a walker: stomped (bounce + Kicked) unless its template is not stompable, hurts on side touch [guess].
     for (VariantEnemy& v : b3_.variants) {
-        v.tick(solidCheck, stageH);
+        v.tick(solidCheck, stageH, px);
         bool stomp = false, hurt = false;
         if (v.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
@@ -970,15 +969,31 @@ void LevelViewer::updateBatch3() {
         }
     }
 
-    // Ghosts: Boo (3033), Stretch (3044), Eerie (3085) hurt on touch and cannot be stomped [C for Boo, guess for the rest].
+    // Ghosts: Boo (3033) and Eerie (3085) hurt on touch and cannot be stomped [C for Boo, guess for Eerie]. Stretch (3044) below.
     // Fish Bone (3034) dies to a stomp, else hurts [inferred].
     const float gw = Player::kHalfWidth * 2.0f;
     for (const BooEnemy& boo : b3_.boos) {
         if (boo.checkMario(px, py, gw, ph)) hurtPlayer();
     }
-    for (const StretchEnemy& st : b3_.stretches) {
-        if (st.checkMario(px, py, gw, ph)) hurtPlayer();
+    // Stretch (3044, E3, Stretch.c): hides, pops up, walks, sinks; over a hole it becomes a Boo (factory 0xbd9) [C].
+    // Its stomp is the base rule: 100 points, Pressed, bounce [C]. Touch hurts only while it walks [C gating].
+    for (StretchEnemy& st : b3_.stretches) {
+        st.tick(solidCheck, stageH);
+        if (st.spawnedBoo()) b3_.boos.emplace_back(st.x(), st.y());
+        bool stomp = false, hurt = false;
+        if (st.checkMario(px, py, gw, ph, isFalling, stomp, hurt)) {
+            if (stomp) {
+                player_.bounce(input_.jump);
+                score_ += 100;
+                playSE("Pressed");
+            } else if (hurt) {
+                hurtPlayer();
+            }
+        }
     }
+    b3_.stretches.erase(std::remove_if(b3_.stretches.begin(), b3_.stretches.end(),
+                                       [](const StretchEnemy& st) { return st.gone(); }),
+                        b3_.stretches.end());
     for (const EerieEnemy& ee : b3_.eeries) {
         if (ee.checkMario(px, py, gw, ph)) hurtPlayer();
     }
@@ -1206,8 +1221,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7a : 0x7b, boo.x(), boo.y(), player_.x() > boo.x());
     }
     for (const StretchEnemy& st : b3_.stretches) {
-        if (playing_ && !st.emerged()) continue;
-        enemyFrame(3044, "Idle", 0x78 + static_cast<int>((tick_ / 8) & 1), st.x(), st.y(), player_.x() > st.x());
+        int frame = st.frame();  // 172 walk, 173..176 pop-up / sink [C]; -1 hidden
+        if (frame < 0) {
+            if (playing_) continue;
+            frame = 172;  // the editor shows the hidden Stretch as its walk frame
+        }
+        enemyFrame(3044, "Idle", frame, st.x(), st.y(), player_.x() > st.x());
     }
     for (const EerieEnemy& ee : b3_.eeries) {
         enemyFrame(3085, "Walk", 0x7b, ee.x(), ee.y(), false);

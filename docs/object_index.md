@@ -2423,3 +2423,42 @@ Method: 2019 decomp (`Mario2019`, v5.22) read by hand: `MontyMole.c`, `MagiKoopa
 **Still guessed after E2:** Monty hop interval, squash time and burrow trigger; Magikoopa relocation offset, aim sign and muzzle, RNG; Fish Bone wander speed, touch damage after the charge; Rocky Wrench pop stop, Wrench gravity and lifetime, Wrench-on-Mario damage.
 
 Code: `game/objects/ExtendedEnemies.h` (MontyMole, RockyWrench, Magikoopa, FishBone). Tests: `tests/batch3_objects_test.cpp` (walkers, ghosts, e2Faithful). Wiring unchanged: `game/states/LevelViewerBatch3.cpp`.
+
+### E3 faithful: 3044 3051 3083 3074
+
+Method (Haiku, E3 pass): 2019 decomp read by hand: `Stretch.c` (vfunction numbers = Ghidra name minus 1), `EnemyObjectBase.c` (base stomp, vf45 event 0x38 @ 005d63e0), `Galoomba.c` (Goombud's base, see below). Demo 2.1 for the Aggressive Piranha (`PiranhaPlant` with id 0xbeb, ctor FUN_0046a580, state/event FUN_0046aac0 @ 0046aac0, distance FUN_0046c800 / FUN_0046c950) and Goombud (ctor FUN_00491d70 = Galoomba base, Goombud vftable). Constants by `recovery/tools/read_consts.py`. Field names: 0x64 X, 0x68 Y, 0x6c vx, 0x70 vy, 0xb8 object timer, 0xc0 facing (1 = left), 0x61 hit flag, 0x24 state.
+
+**3044 Stretch** (2019 `Stretch`, ctor 0058add0, vftable 007ce670, enemy case 0xbe4)
+- [C] Hidden (state 0x62): not drawn, not hittable (vf183 / vf193 gating). At timer 60 it relocates (vf153 @ 0058b290, 10 tries) to a column within +-10 tiles (DAT_007cea80 -10.0, DAT_00793ad0 10.0) with ground under the feet and air above. After timer 120 (0x78, vf153) it pops up.
+- [C] Pop-up (state 0x44, vf223 @ 0058b080): frames 176 -> 173 over the first 32 ticks, then 173. At timer > 32 it walks (vf111 @ 0058b710).
+- [C] Walk (state 4, vf46 @ 0058b200): vx +0.75 (DAT_007a671c) facing right, -0.75 (DAT_007c9a08) facing left. Frame 172. Ledge turn with ground under its column (vf52 @ 0058b7a0). At timer 241 (0xf1) it sinks.
+- [C] Sink (state 0x45): frames 173 -> 176 over 32 ticks, then 176. At timer > 32 it hides (vf112 @ 0058b6c0).
+- [C] Boo spawn (vf52 / vf49 spawn branch): no ground ahead and none under its own column -> effect 0x1391 at its x, y, then Boo at its x, y, and state 0x76. Factory id 0xbd9 = Boo (3033) [C, see B4]. Copies its flag byte +0x60 to the Boo's +0x64 [C]. The gate vf167 is not recovered: treated as always true [I].
+- [C] Stomp: no 0x38 override, so the base rule (EnemyObjectBase vf45 @ 005d63e0): 100 points, "Pressed", vy -3.0 (DAT_007917dc), state 0x3a (frame 122). Yoshi stomp (4) kills.
+- [I] Start state: the ctor leaves state 0 (walk-like). The build starts hidden.
+- [guess] The fall-out after a stomp (the build removes it at once). The walk-turn gate vf169 is not built.
+- Revival: `game/objects/ExtendedEnemies.h` (StretchEnemy), wiring `game/states/LevelViewerBatch3.cpp` (ghost section: tick, Boo spawn, stomp, draw). Test: `tests/batch3_objects_test.cpp` (ghosts()).
+
+**3051 Aggressive Piranha Plant** (demo 2.1 `PiranhaPlant` with id 0xbeb; ctor FUN_0046a580 shares `PiranhaPlant::vftable`, type word 0xbbb set in the ctor)
+- [C] Factory case 0xbeb (demo `_global.c` l.67168) calls the same ctor as the plain plant. The 0xbeb id is what the rules check (FUN_0046c950 l.74390-74420, FUN_0046aac0 l.73077 / 73545 / 74394).
+- [C] Emerge (out-of-pipe trigger, demo state code near l.73540): timer > 0x77 (120), then out when the distance to Mario is more than 16 px (0xbeb; the plain plant needs 25, 0x19). So it does not hold back at a 16-25 px range as the plain plant does.
+- [C] Rise (states 0x56 / 0x57): 1.0 a tick (DAT_00c32638 = 1.0); the plain plant rises at 0.5 (DAT_00c325e4).
+- [C] Event 0x33 (FUN_0046aac0 @ 0046aac0): during the rise, if the distance is under 16 it goes to state 0x4a (back in the pipe); otherwise 9. [I] the trigger is a touch event; not built.
+- [guess] Time out before it sinks: 91 ticks (the Enemy.cpp plain-plant figure); sink speed 1.0.
+- [I] Never stomped; a touch while out hurts (event 0x48 with type 3/6 sends it to state 0x4a, so the build does not reproduce the retreat).
+- Revival: `VariantEnemy` (3051) in `ExtendedEnemies.h`; `tick(solid, floorY, marioX)` gets Mario's x from `LevelViewerBatch3.cpp`. Test: `variants()`.
+
+**3074 Goombud** (demo 2.1, ctor FUN_00491d70 = Galoomba base, then `Goombud::vftable`, flag +0x4e = 1; the Goombud vftable slots are not named)
+- [C] Galoomba walk (`Galoomba::vfunction46` @ 005899d0, state 4): vx 0.5 (DAT_00789dcc) facing right, -0.5 (DAT_00790eac) facing left. Build uses 0.5.
+- [C] Galoomba stomp (`Galoomba::vfunction45` @ 00588d90, event 0x38): with no hit flag it plays "Kicked" and sets the knock-away (FUN_00440270); with the hit flag it plays "Pressed" and walks again; kind 3 (shell) -> vy -3.0 (DAT_007917dc), state 0x3a; kind 4 (Yoshi) -> dies (state 0x76). Points 100.
+- [I] Goombud uses the base stomp: a stomp kills. Override not verified.
+- [guess] Turns at ledges (the build does), side touch hurts.
+- [C] Galoomba state 7 is a hop (vy -1.0 x2 then -3.0, DAT_00790eb0 / DAT_007917dc), the Goomba-like Galoomba's own rhythm. Goombud's use of it is not confirmed [unknown]; the build walks.
+
+**3083 Rex** (demo 2.1 only, `Rex`, factory case 0xc0b, ctor FUN_005a9ee0, vftable `Rex::vftable`; not changed in E3)
+- [C] Tried: the three largest vtable slots, FUN_00560280 (6164 bytes), FUN_00561b80 (2524) and FUN_00562a80 (1138), named by the export. FUN_00560280 is a bool-returning overlap test with a state-pair switch (rectangle maths), not the walk/squash tick. Its constants are DAT_00c325e4 0.5, DAT_00c325b8 0.25, DAT_00c32638 1.0, DAT_00c326e0 2.0, DAT_00c327b8 4.0, DAT_00c32584 0.0625 (meaning unknown). Not read further: FUN_00561b80 and FUN_00562a80 were not opened.
+- [guess] Walk 0.5, squash speed 1.2, half width 6 / height 8 when squashed, two stomps. The stomp counts and the walk speed are not confirmed.
+
+**Confirmed in E3:** Stretch (vf/state numbers, speeds, timers, frames, Boo spawn, base stomp); Aggressive Piranha (trigger 120 / 16 px, rise 1.0, frames unchanged); Goombud walk 0.5 (base class).
+
+**Still guessed after E3:** Stretch fall-out after a stomp and the vf167 / vf169 gates; Aggressive Piranha out-time 91 and sink speed, retreat rule; Goombud walk-turn and touch rules (base class only); Goombrat walk speed; Rex everything (demo vtable slots unnamed).

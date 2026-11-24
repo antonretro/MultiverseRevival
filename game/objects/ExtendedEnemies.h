@@ -77,35 +77,6 @@ private:
     bool hiding_ = false;
 };
 
-// 3044 Stretch: ghost attached to floor platform that slides and pops up.
-// Original: Stretch (v7.8 class name; Enemy case 3044 / 0xbe4).
-class StretchEnemy {
-public:
-    StretchEnemy(float x, float y) : x_(x), startX_(x), y_(y) {}
-
-    float x() const { return x_; }
-    float y() const { return y_; }
-    bool emerged() const { return emerged_; }
-
-    // Hurts only while popped up. Touch only, no stomp [guess]: the class has no stomp handler (base rule only) [I].
-    bool checkMario(float mx, float my, float mw, float mh) const {
-        return emerged_ && ghostTouch(x_, y_, 8.0f, mx, my, mw, mh);
-    }
-
-    void tick() {
-        tick_++;
-        x_ = startX_ + std::sin(tick_ * 0.04f) * 24.0f;
-        emerged_ = (tick_ % 120) >= 40;
-    }
-
-private:
-    float x_ = 0;
-    float startX_ = 0;
-    float y_ = 0;
-    bool emerged_ = false;
-    uint64_t tick_ = 0;
-};
-
 // 3085 Eerie: SMW ghost dinosaur gliding in a continuous vertical sine wave.
 // Original: Eerie (v7.8 class name; Enemy case 3085 / 0xc0d).
 class EerieEnemy {
@@ -573,6 +544,144 @@ private:
     bool gone_ = false;
 };
 
+// 3044 Stretch: a ghost that lives in the floor, pops up, walks, sinks back, and turns into a Boo over a hole.
+// Original: Stretch (v7.8 class name; Enemy case 3044 / 0xbe4). 2019 class Stretch (ctor 0x0058add0, vftable 0x007ce670).
+// E3 pass (Haiku), 2019 decomp Stretch.c. Ghidra vfunctionN = vtable slot N-1; the timer is the object timer (0xb8).
+//   period 8 ticks (Stretch_data+0 = 8 in the ctor) [C]; the phases are 4 periods = 32 ticks [C].
+//   start: hidden (the ctor leaves state 0; starting hidden is [I]).
+//   hidden (state 0x62): not drawn, not hittable [C gating: vfunction183 / vfunction193]. At timer 60 it moves to a random
+//          floor column within +-10 tiles (DAT_007cea80 = -10.0, DAT_00793ad0 = 10.0) that has solid ground under it and air
+//          above (vfunction153, 10 tries) [C]. After timer 120 (0x78) it pops up [C].
+//   pop-up (state 0x44): frames 176 -> 173 over the first 32 ticks, then 173 [C]. At timer > 32 it walks (vfunction111) [C].
+//   walk (state 4): vx +0.75 (DAT_007a671c) facing right, -0.75 (DAT_007c9a08) facing left [C]. Turns at a wall (solid at
+//          body height) [I] and at a ledge with ground under its own column (vfunction52) [C]. At timer 241 (0xf1) it sinks [C].
+//          Frame 172 [C].
+//   sink (state 0x45): frames 173 -> 176 over 32 ticks, then 176 [C]. At timer > 32 it hides (vfunction112) [C].
+//   ledge over a hole: no ground ahead and none under its own column: it spawns a Boo (enemy factory 0xbd9 = Boo [C]) at its
+//          own x and y, copies its flag byte (+0x60 -> +0x64) [C], and dies (state 0x76) [C]. The gate vfunction167 is not
+//          recovered: treated as always true [I].
+//   stomp: the base enemy rule [C, EnemyObjectBase::vfunction45 0x38]: 100 points, "Pressed", vy -3.0 (DAT_007917dc),
+//          state 0x3a (frame 122 [C]). Removed here at once [guess for the fall-out]. Yoshi stomp kills [C].
+//   touch hurts while walking only [C gating]. Its falling fall-out and the walk-turn gate vfunction169 [unknown] are not built.
+class StretchEnemy {
+public:
+    static constexpr int kPeriod = 8;                // [C] Stretch_data+0
+    static constexpr float kWalkSpeed = 0.75f;       // [C] DAT_007a671c, facing right
+    static constexpr float kWalkSpeedLeft = -0.75f;  // [C] DAT_007c9a08, facing left
+    static constexpr int kRelocateTick = 60;         // [C] vfunction153, timer == 60
+    static constexpr int kPopTick = 120;             // [C] timer > 0x78
+    static constexpr int kWalkEnd = 241;             // [C] timer 0xf1 (vfunction52)
+    static constexpr int kRise = 4 * kPeriod;        // [C] 32 ticks of pop-up / sink
+    static constexpr float kStompBounce = -3.0f;     // [C] DAT_007917dc
+
+    enum class Phase { Hidden, PopUp, Walk, Sink, Gone };
+
+    StretchEnemy(float x, float y) : x_(x), y_(y) {}
+
+    float x() const { return x_; }
+    float y() const { return y_; }
+    Phase phase() const { return phase_; }
+    bool emerged() const { return phase_ == Phase::PopUp || phase_ == Phase::Walk || phase_ == Phase::Sink; }
+    bool gone() const { return phase_ == Phase::Gone; }
+    // Sprite frame, or -1 while hidden [C vfunction223]: 172 walk, 173..176 pop-up / sink, 122 once stomped.
+    int frame() const {
+        switch (phase_) {
+            case Phase::PopUp: return timer_ < kRise ? 176 - (timer_ % kRise) / kPeriod : 173;
+            case Phase::Sink: return timer_ < kRise ? 173 + (timer_ % kRise) / kPeriod : 176;
+            case Phase::Walk: return 172;
+            default: return -1;
+        }
+    }
+    // True on the tick it turns into a Boo over a hole. The caller adds a BooEnemy at (x, y) and removes this one.
+    bool spawnedBoo() const { return booSpawned_; }
+
+    // Touch and stomp count only while it walks [C gating]. Stomp: base rule (100 points, Pressed, bounce); touch hurts.
+    bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
+        stompBounce = hurtMario = false;
+        if (phase_ != Phase::Walk) return false;
+        if (!walkerTouch(x_, y_, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        if (stompBounce) phase_ = Phase::Gone;  // [guess] no fall-out animation
+        return true;
+    }
+
+    // solid(tx, ty): collision test.
+    template <typename SolidFn>
+    void tick(const SolidFn& solid, float floorY) {
+        booSpawned_ = false;
+        if (phase_ == Phase::Gone) return;
+        ++timer_;
+        switch (phase_) {
+            case Phase::Hidden:
+                if (timer_ == kRelocateTick) relocate(solid);
+                if (timer_ > kPopTick) enter(Phase::PopUp);
+                break;
+            case Phase::PopUp:
+                if (timer_ > kRise) enter(Phase::Walk);
+                break;
+            case Phase::Sink:
+                if (timer_ > kRise) enter(Phase::Hidden);
+                break;
+            case Phase::Walk: {
+                if (timer_ >= kWalkEnd) {
+                    enter(Phase::Sink);
+                    break;
+                }
+                const int ownCol = static_cast<int>(std::floor(x_ / 16.0f));
+                const int footRow = static_cast<int>(std::floor((y_ + 1.0f) / 16.0f));
+                const int bodyRow = static_cast<int>(std::floor((y_ - 8.0f) / 16.0f));
+                const int frontCol = static_cast<int>(std::floor((x_ + (faceLeft_ ? -8.0f : 8.0f)) / 16.0f));
+                if (!solid(frontCol, footRow)) {
+                    if (!solid(ownCol, footRow)) {  // over a hole: it becomes a Boo [C]
+                        booSpawned_ = true;
+                        phase_ = Phase::Gone;
+                        return;
+                    }
+                    faceLeft_ = !faceLeft_;  // ledge with ground under it: turn [C]
+                } else if (solid(frontCol, bodyRow)) {
+                    faceLeft_ = !faceLeft_;  // wall [I]
+                }
+                x_ += faceLeft_ ? kWalkSpeedLeft : kWalkSpeed;
+                break;
+            }
+            default: break;
+        }
+        // Gravity only while walking, so it stays on its floor [I].
+        if (phase_ == Phase::Walk) grounded_ = walkerFall(x_, y_, vy_, solid, floorY);
+    }
+
+private:
+    void enter(Phase p) {
+        phase_ = p;
+        timer_ = 0;
+        if (p == Phase::Walk) vy_ = 0.0f;
+    }
+
+    // Floor column within 10 tiles of its own column, with ground under the feet and air above it [C, 10 tries].
+    template <typename SolidFn>
+    void relocate(const SolidFn& solid) {
+        const int ownCol = static_cast<int>(std::floor(x_ / 16.0f));
+        const int row = static_cast<int>(std::floor((y_ + 1.0f) / 16.0f));
+        for (int i = 0; i < 10; ++i) {
+            rng_ = rng_ * 1103515245u + 12345u;  // [I] LCG; the decomp uses its own RNG
+            const int col = ownCol + static_cast<int>((rng_ >> 16) % 21u) - 10;
+            if (!solid(col, row - 1) && solid(col, row)) {
+                x_ = static_cast<float>(col * 16 + 8);
+                return;
+            }
+        }
+    }
+
+    float x_ = 0;
+    float y_ = 0;
+    float vy_ = 0;
+    Phase phase_ = Phase::Hidden;
+    int timer_ = 0;
+    bool faceLeft_ = true;  // [C] the ctor sets facing 1 (left)
+    bool grounded_ = false;
+    bool booSpawned_ = false;
+    unsigned rng_ = 0x2545F491u;
+};
+
 // 3083 Rex (demo 2.1 only; behaviour unknown [unknown]): walks, turns at walls and ledges. The first stomp squashes it
 // (IsSquished: half width 6, height 8 [guess]) and it runs faster; the second stomp defeats it. Side touch hurts [guess].
 // Speeds 0.5 (walking) and 1.2 (squashed) are the earlier placeholder numbers, kept [guess].
@@ -750,23 +859,31 @@ private:
 
 // 3060 Goombrat, 3074 Goombud, 3051 Aggressive Piranha, 3084 Jumping Piranha,
 // 3068 Custom Enemy (walker; the template keys are read by CustomEnemy.h). (The Heavy Bros 3077-3079 are HeavyBrothers.h.)
-// Goombrat and Goombud walk like the Goomba: they turn at walls and ledges [guess], a stomp kills them (bounce + Kicked) and a
-// side touch hurts. Speed 0.5 is the Goomba walk speed [C, Enemy.cpp kWalkSpeed]; the rest is [guess].
+// Goombud (3074, E3 pass): the demo ctor is the Galoomba base FUN_00491d70 (2019 Galoomba.c). Walk: state 4 sets vx 0.5
+// (DAT_00789dcc) facing right, -0.5 (DAT_00790eac) facing left [C, base class]. A plain stomp (no hit flag) plays Kicked and
+// knocks it away = dies [I, base stomp; the Goombud vftable overrides are not named]. Turns at ledges and side touch hurts [guess].
+// Goombrat: walk speed and stomp are still [guess].
 // E1 pass (Haiku), demo 2.1 only: Goombrat ctor in the enemy factory case 0xbf4 (FUN_00461130) at 0x00462c2f, vftable
 // 0x00bb7208 [confirmed]. Ghidra names are vtable slot + 1, so the walk/turn body is vfunction47 = slot 46 = FUN_00564cb0
 // [confirmed]: while grounded and the virtual call at vtable offset 0x4b0 (arg 1) returns >= 2.0 (DAT_00c326e0, [confirmed])
 // it turns and sets state 0x4a. The probe's meaning and the walk speed (set in the state 0x4a code, not read) are [guess].
 // Custom Enemy walks at its own speed, turns at walls only [guess], and is stomped only when its stompable flag is set.
-// Aggressive Piranha (3051) uses the Piranha Plant rhythm: 180-tick cycle, out for 91 ticks [C, Enemy.cpp]. Unlike the Piranha
-// Plant it does not hold back when Mario stands near the pipe [guess]. Jumping Piranha (3084) waits in the pipe, then leaps
-// with gravity [guess]. Both piranhas are never stomped, and any touch while they are out (rise > 4) hurts [I].
+// Aggressive Piranha (3051, demo 2.1 PiranhaPlant with id 0xbeb, ctor FUN_0046a580, event/state code FUN_0046aac0):
+//   [C] waits in the pipe until its timer passes 0x77 (120 ticks), then comes out only when Mario is more than 16 px away
+//       (the plain Piranha Plant needs 25 px, the 0x19 branch), so it pops out closer to Mario than the plain plant does.
+//   [C] rises at 1.0 px a tick (DAT_00c32638); the plain plant rises at 0.5 (DAT_00c325e4).
+//   [guess] the time out before it sinks back (91 ticks, the Enemy.cpp plain-plant figure) and the sink speed (1.0).
+//   [I] the distance is the horizontal gap to Mario (FUN_0046c950 / FUN_0046c800 are not read in full).
+// Jumping Piranha (3084) waits in the pipe, then leaps with gravity [guess]. Both piranhas are never stomped, and any touch
+// while they are out (rise > 4) hurts [I].
 struct VariantEnemy {
-    static constexpr float kWalkSpeed = 0.5f;     // [guess] Goombrat / Goombud
+    static constexpr float kWalkSpeed = 0.5f;     // [C] Goombud: Galoomba walk DAT_00789dcc; [guess] for Goombrat
     static constexpr float kTurnProbe = 2.0f;     // [confirmed] DAT_00c326e0, the Goombrat turn threshold in FUN_00564cb0 (demo)
     static constexpr float kPipeHeight = 24.0f;   // [I] 16 x 24 piranha frames
-    static constexpr float kRiseSpeed = 0.5f;     // [guess] Aggressive Piranha rise / sink per tick
-    static constexpr int kPiranhaCycle = 180;     // [C] Enemy.cpp kPiranhaCycle
-    static constexpr int kPiranhaTurn = 91;       // [C] Enemy.cpp kPiranhaTurn
+    static constexpr int kPiranhaWait = 120;      // [C] Aggressive Piranha: in the pipe while its timer is 0..0x77 (demo 0046aac0)
+    static constexpr float kPiranhaRange = 16.0f; // [C] Aggressive Piranha comes out when Mario is more than 16 px away (plain: 25)
+    static constexpr float kPiranhaRise = 1.0f;   // [C] DAT_00c32638 rise per tick (plain piranha 0.5, DAT_00c325e4)
+    static constexpr int kPiranhaOut = 91;        // [guess] ticks out before it sinks back (Enemy.cpp plain figure)
     static constexpr int kLeapWait = 120;         // [guess] ticks in the pipe before a leap
     static constexpr float kLeapSpeed = 2.7f;     // [guess] up speed; peak ~24 px, the pipe height
     static constexpr float kLeapGravity = 0.15f;  // [guess] same gravity as the walkers [C, walkerFall]
@@ -792,8 +909,9 @@ struct VariantEnemy {
     float drawY() const { return isPiranha() ? y - rise_ : y; }
 
     // solid(tx, ty): collision test. floorY: the lowest the walkers may fall.
+    // marioX: Mario's x, used by the Aggressive Piranha's range check (default: far away, so it comes out after its wait).
     template <typename SolidFn>
-    void tick(const SolidFn& solid, float floorY) {
+    void tick(const SolidFn& solid, float floorY, float marioX = 1.0e9f) {
         if (gone_) return;
         if (walks()) {
             const float dir = faceLeft_ ? -1.0f : 1.0f;
@@ -805,9 +923,21 @@ struct VariantEnemy {
             x += (faceLeft_ ? -1.0f : 1.0f) * walkSpeed();
             grounded_ = walkerFall(x, y, vy_, solid, floorY);
         } else if (type == 3051) {
-            const int t = cycle_;  // read then advance, as Enemy.cpp does
-            cycle_ = (cycle_ + 1) % kPiranhaCycle;
-            rise_ = t < kPiranhaTurn ? std::min(rise_ + kRiseSpeed, kPipeHeight) : std::max(rise_ - kRiseSpeed, 0.0f);
+            ++phaseTimer_;
+            if (!out_) {
+                if (phaseTimer_ > kPiranhaWait && std::fabs(x - marioX) > kPiranhaRange) {
+                    out_ = true;
+                    phaseTimer_ = 0;
+                }
+            } else if (phaseTimer_ <= kPiranhaOut) {
+                rise_ = std::min(rise_ + kPiranhaRise, kPipeHeight);
+            } else {
+                rise_ = std::max(rise_ - kPiranhaRise, 0.0f);
+                if (rise_ <= 0.0f) {
+                    out_ = false;
+                    phaseTimer_ = 0;
+                }
+            }
         } else if (type == 3084) {
             if (!leaping_) {
                 if (++leapWait_ >= kLeapWait) {
@@ -856,7 +986,8 @@ private:
     bool grounded_ = false;
     bool gone_ = false;
     float rise_ = 0;        // piranhas: how far out of the pipe
-    int cycle_ = 0;         // Aggressive Piranha tick within its cycle
+    bool out_ = false;      // Aggressive Piranha: out of the pipe (or on its way)
+    int phaseTimer_ = 0;    // Aggressive Piranha: ticks in the current phase (in pipe / out)
     bool leaping_ = false;  // Jumping Piranha
     int leapWait_ = 0;
     float upSpeed_ = 0;

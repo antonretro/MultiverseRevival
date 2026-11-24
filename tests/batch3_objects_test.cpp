@@ -751,11 +751,31 @@ static void ghosts() {
     CHECK(chase.checkMario(chase.x(), 210.0f, 12, 16) && !chase.checkMario(chase.x() + 100.0f, 208.0f, 12, 16),
           "Boo: a fall onto it hurts (invulnerable to stomps); no contact far away");
 
-    // Stretch: pops up for 80 of every 120 ticks from tick 40; only popped-up contact hurts [guess].
-    StretchEnemy st(100, 208);
-    CHECK(!st.emerged() && !st.checkMario(st.x(), 208.0f, 12, 16), "Stretch: hidden in the floor at the start, no contact");
-    for (int i = 0; i < 40; ++i) st.tick();
-    CHECK(st.emerged() && st.checkMario(st.x(), 208.0f, 12, 16), "Stretch: popped up at tick 40, a touch hurts");
+    // Stretch (3044, E3, Stretch.c): hidden at the start, relocates at tick 60, pops up after tick 120, walks 0.75 a tick
+    // (left at the start), a stomp is the base rule, a touch hurts only while it walks. Over a hole it becomes a Boo [C].
+    StretchEnemy st(200, 208);
+    auto floorAll = [](int, int ty) { return ty >= 13; };
+    bool s0 = false, h0 = false;
+    CHECK(st.phase() == StretchEnemy::Phase::Hidden && st.frame() == -1 && !st.emerged(), "Stretch: hidden in the floor at the start (frame -1)");
+    CHECK(!st.checkMario(st.x(), 204.0f, 12, 16, false, s0, h0) && !h0, "Stretch: hidden, no contact");
+    for (int i = 0; i < 60; ++i) st.tick(floorAll, 400.0f);
+    CHECK(std::fabs(std::fmod(st.x(), 16.0f) - 8.0f) < 0.01f, "Stretch: at tick 60 it relocates to a tile centre on the floor [C]");
+    for (int i = 0; i < 60; ++i) st.tick(floorAll, 400.0f);
+    CHECK(st.phase() == StretchEnemy::Phase::Hidden, "Stretch: still hidden after tick 120 [C: pops up when timer > 120]");
+    st.tick(floorAll, 400.0f);
+    CHECK(st.phase() == StretchEnemy::Phase::PopUp && st.frame() == 176, "Stretch: pops up at tick 121, first pop-up frame 176 [C]");
+    for (int i = 0; i < 33; ++i) st.tick(floorAll, 400.0f);
+    CHECK(st.phase() == StretchEnemy::Phase::Walk && st.frame() == 172, "Stretch: walks after its 32-tick pop-up, frame 172 [C]");
+    const float x0 = st.x();
+    st.tick(floorAll, 400.0f);
+    CHECK(nearf(st.x(), x0 - 0.75f), "Stretch: walks left at 0.75 a tick (DAT_007a671c, facing left at the start) [C]");
+    CHECK(st.checkMario(st.x(), 204.0f, 12, 16, false, s0, h0) && h0 && !s0, "Stretch: touch hurts while it walks");
+    CHECK(st.checkMario(st.x(), 196.0f, 12, 16, true, s0, h0) && s0 && !h0 && st.gone(), "Stretch: a falling stomp kills it (base rule)");
+    StretchEnemy ledge(200, 208);
+    auto noFloor = [](int, int) { return false; };
+    for (int i = 0; i < 154; ++i) ledge.tick(noFloor, 400.0f);  // hidden, relocate finds no floor, pop-up, walk
+    ledge.tick(noFloor, 400.0f);
+    CHECK(ledge.spawnedBoo() && ledge.gone(), "Stretch: over a hole it turns into a Boo and dies [C: factory 0xbd9 = Boo]");
 
     // Eerie: touch hurts, glides horizontally [guess].
     EerieEnemy ee(100, 100);
@@ -780,9 +800,9 @@ static void ghosts() {
     CHECK(!near.aimed(), "Fish Bone: no aim before the 72-tick wind-up ends");
     near.tick(260.0f, 208.0f);
     CHECK(near.aimed(), "Fish Bone: aims at wind-up tick 72 (confirmed 0x48)");
-    const float x0 = near.x();
+    const float fx0 = near.x();
     near.tick(260.0f, 208.0f);
-    CHECK(near.x() - x0 > 0.9f && near.x() - x0 <= 1.001f, "Fish Bone: charges at 1 px a tick toward Mario (unit vector)");
+    CHECK(near.x() - fx0 > 0.9f && near.x() - fx0 <= 1.001f, "Fish Bone: charges at 1 px a tick toward Mario (unit vector)");
 }
 
 // --- E2 faithful: 3035 Monty Mole, 3041 Magikoopa, 3034 Fish Bone, 3036 Rocky Wrench (constants from the 2019 decomp) ---
@@ -849,15 +869,21 @@ static void variants() {
     gd.tick(noFloor, 208.0f);
     CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.gone(), "Goombud: a stomp kills it");
 
-    // Aggressive Piranha: out for 91 of 180 ticks [C]; rises 0.5 a tick up to the 24 px pipe height [guess].
+    // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
+    // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].
     VariantEnemy ap(3051, 300, 208);
     CHECK(!ap.checkMario(300.0f, 198.0f, 12, 16, false, s, h) && !h, "Aggressive Piranha: hidden in the pipe at the start, no contact");
-    for (int i = 0; i < 60; ++i) ap.tick(noFloor, 400.0f);
-    CHECK(nearf(ap.rise(), 24.0f) && nearf(ap.drawY(), 184.0f), "Aggressive Piranha: fully out after 48 ticks, drawn 24 px above the pipe");
+    for (int i = 0; i < 120; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // Mario 40 px away
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: still in the pipe after 120 ticks");
+    for (int i = 0; i < 25; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // tick 121 comes out; 24 ticks at 1.0 a tick
+    CHECK(nearf(ap.rise(), 24.0f) && nearf(ap.drawY(), 184.0f), "Aggressive Piranha: fully out at 1.0 a tick, drawn 24 px above the pipe");
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
-    for (int i = 0; i < 120; ++i) ap.tick(noFloor, 400.0f);  // 180 in all: back in the pipe
-    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe at the end of its 180-tick cycle");
+    for (int i = 0; i < 95; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out 91 ticks, then sinks 24 px
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe after its 91 ticks out [guess]");
+    VariantEnemy close(3051, 300, 208);
+    for (int i = 0; i < 200; ++i) close.tick(noFloor, 400.0f, 290.0f);  // Mario 10 px away: never comes out [C, 16 px rule]
+    CHECK(nearf(close.rise(), 0.0f), "Aggressive Piranha: Mario within 16 px keeps it in the pipe");
 
     // Jumping Piranha: waits 120 ticks in the pipe [guess], then leaps with gravity and returns to the pipe.
     VariantEnemy jp(3084, 300, 208);
