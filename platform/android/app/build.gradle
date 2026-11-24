@@ -2,7 +2,9 @@
 // into ../../build/android (libmain.so per ABI, assets/mvr.pack, TV banner + icon); gradle only packages them.
 plugins { id 'com.android.application' }
 
-def out = file('../../../build/android')
+// -PmvrStage=<dir> / -PmvrBuildDir=<dir>: put the staged inputs and gradle's output on another drive (disk space).
+def out = project.findProperty('mvrStage') ? file(project.findProperty('mvrStage')) : file('../../../build/android')
+if (project.findProperty('mvrBuildDir')) layout.buildDirectory.set(file(project.findProperty('mvrBuildDir')))
 // Release key: kept OUTSIDE the repo (never committed). tools/build_android.ps1 -Release passes -PmvrKeyProps=<file>;
 // the file holds storeFile, storePassword, keyAlias, keyPassword. Without it, release builds use the debug key.
 def keyProps = new Properties()

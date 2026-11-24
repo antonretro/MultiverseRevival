@@ -13,7 +13,9 @@ param(
     [switch]$SkipPack,
     [switch]$Install,
     [switch]$Release,
-    [string]$KeyProps = "$env:USERPROFILE\.multiverse-release\keystore.properties"
+    [string]$KeyProps = "$env:USERPROFILE\.multiverse-release\keystore.properties",
+    # Big intermediates (pack, CMake, gradle output, temp) go here; default build\android in the repo.
+    [string]$StageDir = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -21,7 +23,14 @@ $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 $ndk = Get-ChildItem "$sdk\ndk" -Directory | Sort-Object Name -Descending | Select-Object -First 1
 if (-not $ndk) { throw "No NDK in $sdk\ndk" }
 $env:PATH = "$env:APPDATA\Python\Python312\Scripts;$env:PATH"  # pip cmake + ninja
-$stage = Join-Path $repo 'build\android'
+$stage = if ($StageDir) { $StageDir } else { Join-Path $repo 'build\android' }
+$gradleOut = if ($StageDir) { Join-Path $StageDir 'gradle-out' } else { Join-Path $repo 'platform\android\app\build' }
+if ($StageDir) {
+    $tmp = Join-Path $StageDir 'tmp'
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+    $env:TEMP = $tmp; $env:TMP = $tmp
+    $env:GRADLE_OPTS = "-Djava.io.tmpdir=$($tmp -replace '\\', '/')"
+}
 New-Item -ItemType Directory -Force "$stage\assets", "$stage\jniLibs" | Out-Null
 
 # 1. Native code, one CMake build folder per ABI.
@@ -69,10 +78,11 @@ try {
         $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
         $gargs = @("-PmvrVersionCode=$count", "-PmvrVersionName=$ver (build $count)", "-PmvrKeyProps=$KeyProps")
     }
+    if ($StageDir) { $gargs += @("-PmvrStage=$($stage -replace '\\', '/')", "-PmvrBuildDir=$($gradleOut -replace '\\', '/')") }
     & $gradle.FullName --no-daemon -q assembleRelease @gargs
     if ($LASTEXITCODE) { throw 'gradle failed' }
 } finally { Pop-Location }
-Copy-Item "$proj\app\build\outputs\apk\release\app-release.apk" $Out -Force
+Copy-Item "$gradleOut\outputs\apk\release\app-release.apk" $Out -Force
 Write-Host ("APK -> $Out ({0:N0} MB)" -f ((Get-Item $Out).Length / 1MB))
 
 # 5. Optional: install on the TV box and start it.
