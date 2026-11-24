@@ -1734,7 +1734,6 @@ nlohmann::json LevelViewer::documentForSave() const {
     return doc;
 }
 
-bool LevelViewer::drawTile(uint16_t id, int x, int y) {
 // The slope sheet of the open theme's tile image, cached by (style, tile image).
 SDL_Texture* LevelViewer::slopeTexture() {
     const std::string& styleName = shownStyle_.empty() ? level_.gameTheme : shownStyle_;
@@ -1759,6 +1758,7 @@ void LevelViewer::drawSlopeSpill(int slopeIdx, int x, int y) {
     drawTexture(renderer_, ov, &s, &d);
 }
 
+bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     // The logical ground tile has no picture of its own: show a ground-top shape from the level (a ground tile with
     // ground left and right and none above), else the first drawn ground shape.
     // Slopes (our own, Inferred): the ground-top picture cut (shaved) along the slope's diagonal, not stretched: the SMM2 SMB1-style look. No theme sheet we have has slope art, so every style uses this fallback.
@@ -1801,8 +1801,8 @@ void LevelViewer::drawSlopeSpill(int slopeIdx, int x, int y) {
                 drawTexture(renderer_, ov, &s, &d);
                 return true;
             }
-        int l = 0, r = 0;
         }
+        int l = 0, r = 0;
         slopeHeights(tileCollision(slopeId), l, r);
         // Shear, not crop (ours; fixed after SMB1 was the only style that read well): the source tile's top row follows
         // the slope surface, and the rows below it fill the body. Cropping instead removed the top edge, so the slope
@@ -2374,15 +2374,15 @@ void LevelViewer::render(double alpha) {
                 SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
                 SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
                 drawTexture(renderer_, sheet, &src, &dst);
+                if (ty > 0 && GroundAutoTile::isGround(static_cast<uint16_t>(id))) {  // the top layer of a slope above spills in
+                    const int above = display_[static_cast<size_t>(ty - 1) * level_.widthTiles + tx];
+                    if (isSlopeTile(static_cast<uint16_t>(above))) drawSlopeSpill(above - 768, dst.x, dst.y);
+                }
             }
     }
 
     if (!hideObjects_) {
         if (showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, true);  // Piranha Plants behind pipes
-                if (ty > 0 && GroundAutoTile::isGround(static_cast<uint16_t>(id))) {  // the top layer of a slope above spills in
-                    const int above = display_[static_cast<size_t>(ty - 1) * level_.widthTiles + tx];
-                    if (isSlopeTile(static_cast<uint16_t>(above))) drawSlopeSpill(above - 768, dst.x, dst.y);
-                }
         if (showSceneLayer(SceneLayer::Objects)) { drawStructures(cx, cy); drawObjects(cx, cy); drawV78Objects(cx, cy); }
     }
     if (showSceneLayer(SceneLayer::Platforms)) {
