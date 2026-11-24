@@ -17,7 +17,7 @@ static powerup::Form suitForm(int type) {
 static bool staysPut(powerup::Form f) { return f != powerup::Form::None && powerup::info(f).flower; }
 
 Item::Item(Kind kind, int blockTx, int blockTy)
-    : kind_(kind), x_(blockTx * T + T / 2.0f), y_((blockTy + 1) * T), startY_((blockTy + 1) * T) {
+    : kind_(kind), x_(blockTx * T + T / 2.0f), y_((blockTy + 1) * T), startY_((blockTy + 1) * T), startX_(blockTx * T + T / 2.0f) {
     if (kind_ == Kind::Coin) vy_ = -4.0f;  // coin pops up out of the block (inferred height)
 }
 

@@ -57,6 +57,8 @@ int main(int argc, char** argv) {
     {
         ScreenLayout s;
         CHECK(s.uiScale == 1 && s.uiW == 416 && s.uiH == 240, "Default layout is the identity (416x240)");
+        CHECK(s.viewMode == ScreenLayout::ViewFill, "Default view is Fill (no side bars)");
+        s.viewMode = ScreenLayout::ViewOriginal;  // the letterbox checks below are for Original
         s.update(1248, 720);  // 3x window
         CHECK(s.worldScale == 3 && s.uiScale == 2 && s.uiW == 624 && s.uiH == 360, "3x window: world 3x, UI 2x");
         CHECK(s.menuX == 104 && s.menuY == 60, "416x240 menu area is centred on the 624x360 canvas");
@@ -76,6 +78,7 @@ int main(int argc, char** argv) {
     {
         // Options > View (saved as "AspectRatio"): Original stays 416x240; Fill widens to the window; Large shows more.
         ScreenLayout s;
+        s.viewMode = ScreenLayout::ViewOriginal;
         s.update(1920, 1080);
         CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 4, "Original view: 416x240 at 4x in 1080p");
         s.viewMode = ScreenLayout::ViewFill;
@@ -102,9 +105,19 @@ int main(int argc, char** argv) {
         CHECK(s.worldW == 416 && s.worldPx == 3.0, "Zoom back to 100%");
     }
     {
+        // The default (Fill, free rendering): no side bars at 720p, 1080p, 1440p or in a 4:3 window (1.0 Beta 3).
+        for (const auto& [w, h] : {std::pair{1280, 720}, std::pair{1920, 1080}, std::pair{2560, 1440}, std::pair{1024, 768}}) {
+            ScreenLayout s;
+            s.pixelPerfect = false;
+            s.update(w, h);
+            CHECK(s.worldX <= 1 && s.screenW >= w - 2, "Fill: the world reaches both sides of the window");
+        }
+    }
+    {
         // Free rendering (Options > Pixel-perfect off, the game's default): float scale, same views.
         ScreenLayout s;
         s.pixelPerfect = false;
+        s.viewMode = ScreenLayout::ViewOriginal;
         s.update(1000, 613);  // an odd window size
         CHECK(s.worldW == 416 && s.worldH == 240 && std::fabs(s.viewScale - 1000.0 / 416) < 1e-9,
               "Free, Original: 416x240 scaled by a float to fill 1000x613");

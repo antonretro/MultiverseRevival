@@ -194,6 +194,20 @@ int main() {
               "Weird form numbers: jump x1.25, gravity x0.78 ([guess], same as WeirdMarioForm)");
     }
 
+    // Rising out of a block: nothing drawn below the block's bottom edge, even while the block is bumped up.
+    {
+        Item m(Item::Kind::Mushroom, 5, 9);  // block tile (5, 9): bottom edge y = 160
+        CHECK(m.blockTx() == 5 && m.blockTy() == 9 && m.emergeFloor() == 160.0f, "Item knows its block");
+        const auto noAir = [](int, int) { return TileCollision::None; };
+        const float top0 = m.y() - 16;  // 16x16 frame, feet at the bottom
+        CHECK(m.hiddenRows(top0, 16) == 0, "Start: bottom on the block's bottom edge, nothing cut");
+        CHECK(m.hiddenRows(top0, 16, -4) == 4, "Block bumped up 4 px: the 4 rows under it are cut");
+        CHECK(m.hiddenRows(top0 + 20, 16) == 16, "Wholly below the block: all cut");
+        CHECK(m.hiddenRows(top0 + 0.5f, 16) == 1, "Half a pixel below: one row cut");
+        for (int i = 0; i < 40; ++i) m.tick(noAir, 0.4f);
+        CHECK(m.state() == Item::State::Active && m.hiddenRows(m.y() - 16, 16, -4) == 0, "Out of the block: never cut");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

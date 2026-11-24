@@ -59,6 +59,20 @@ public:
     State state() const { return state_; }
     float x() const { return x_; }
     float y() const { return y_; }  // feet
+    // The block it comes out of (tile) and that block's bottom edge (world y). While Emerging, nothing of it is
+    // drawn below the block, even while the block is bumped up.
+    int blockTx() const { return static_cast<int>(startX_) / 16; }  // 16 px tiles
+    int blockTy() const { return static_cast<int>(startY_) / 16 - 1; }
+    float emergeFloor() const { return startY_; }
+    // Rows to cut off the bottom of a sprite whose top is at `top` and is `h` tall so it ends at the block's bottom
+    // edge, the block drawn `blockShift` px lower (a bump is negative). 0 when Active or already above it.
+    int hiddenRows(float top, int h, int blockShift = 0) const {
+        if (state_ != State::Emerging) return 0;
+        const float over = top + h - (startY_ + blockShift);
+        if (over <= 0.001f) return 0;
+        const int rows = static_cast<int>(over + 0.999f);
+        return rows > h ? h : rows;
+    }
     bool collectable() const { return kind_ != Kind::Coin && state_ == State::Active; }
     int frame(uint64_t tick) const;  // frame in Item.sprite
     // The level's item type it came from (e.g. 2800 Mystery shroom / 2801+N a set costume: a Kind::Mushroom that
@@ -75,7 +89,7 @@ private:
     Kind kind_;
     int type_ = 0;
     State state_ = State::Emerging;
-    float x_, y_, vx_ = 1.0f, vy_ = 0, startY_;
+    float x_, y_, vx_ = 1.0f, vy_ = 0, startY_, startX_;
     int timer_ = 0;
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;

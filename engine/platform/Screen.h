@@ -29,7 +29,7 @@ struct ScreenLayout {
     enum UiSize { Normal = 0, Large = 1, Small = 2 };  // UI scale = world scale - 1 / same / - 2 (at least 1)
     enum ViewMode { ViewOriginal = 0, ViewFill = 1, ViewLarge = 2 };
     int uiSize = Normal;
-    int viewMode = ViewOriginal;
+    int viewMode = ViewFill;  // the game sets it from Options (default Fill, GameConfig.h); at 416x240 it is the identity
     int zoomPct = 100;  // editor zoom (100, 75, 50, 25); play and menus always use 100
     bool pixelPerfect = true;  // the struct default keeps the integer layout; the game sets it from Options
     // Editor UI scale (ours: the modern editor layout, game/editor/Editor.h): 0 = off (the UI size above), 1 / 2 / 3 =
@@ -131,6 +131,10 @@ private:
         if (viewMode == ViewFill) {
             viewH = std::clamp(static_cast<int>(outH / sc + 1e-6), kWorldH, kLargeMaxH);
             viewW = clampW(static_cast<int>(outW / sc + 1e-6));
+            // The view is a whole (even) number of pixels, so at `fit` it can fall 1-2 real px short of the window:
+            // scale up just enough to cover it both ways (at most one view pixel is cut at an edge; ours, Beta 3).
+            if (viewW < kMaxViewW && viewH < kLargeMaxH)
+                sc = std::max(outW / static_cast<double>(viewW), outH / static_cast<double>(viewH));
         } else if (viewMode == ViewLarge) {
             sc = outH / static_cast<double>(kLargeMaxH);  // 360 tall
             if (outW / sc < kWorldW) sc = outW / static_cast<double>(kWorldW);

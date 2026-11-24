@@ -638,8 +638,13 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         }
         if (fi < 0) continue;
         const SpriteFrame& f = sheet->frames[fi];
-        SDL_Rect src{f.x, f.y, f.w, f.h};
-        drawTexture(renderer_, tex, &src, worldDst(it.x() - f.ox, it.y() - f.oy, f.w, f.h, cx, cy));
+        // Rising out of a block: crop the rows below the block's bottom edge (where the block is drawn now, bump
+        // included), in world pixels, so none of it shows under the block at any scale / HD / Fill (ours).
+        const float top = it.y() - f.oy;
+        const int h = f.h - it.hiddenRows(top, f.h, it.state() == Item::State::Emerging ? bumpOffset(it.blockTx(), it.blockTy()) : 0);
+        if (h <= 0) continue;
+        SDL_Rect src{f.x, f.y, f.w, h};
+        drawTexture(renderer_, tex, &src, worldDst(it.x() - f.ox, top, f.w, h, cx, cy));
     }
     if (emergingOnly) return;
     // Fireballs (Bullet.sprite frames 0–3).

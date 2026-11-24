@@ -646,6 +646,12 @@ public:
     const PlatformState& platforms() const { return plat_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     bool playerInWater() const { return player_.inWater(); }
+    // Tests (tests/emerge_clip_test.cpp): a block holding `content` (2xxx item type) at (tx, ty), and hitting it from below.
+    void testPlaceBlock(int tx, int ty, uint16_t tile, int content) {
+        setTile(tx, ty, tile);
+        blockContents_[ty * level_.widthTiles + tx] = content;
+    }
+    void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
 };
 
 }  // namespace mvr

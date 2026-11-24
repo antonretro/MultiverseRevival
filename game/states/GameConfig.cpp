@@ -73,6 +73,7 @@ void GameConfig::bind(int action, int keycode) {
 
 std::string GameConfig::toJson() const {
     nlohmann::ordered_json j;
+    j["ConfigVersion"] = kConfigVersion;
     j["VolumeBGM"] = volumeBGM;
     j["VolumeSE"] = volumeSE;
     j["ZoomFactor"] = zoom;
@@ -121,6 +122,9 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("WallJump", wallJump);
     num("UiScale", uiSize, 0, 2);
     num("AspectRatio", viewMode, 0, 2);
+    int version = 1;
+    num("ConfigVersion", version, 1, 1000);
+    if (version < 2 && viewMode == 0) viewMode = 1;  // Beta 1 / 2 default Original -> Fill, once
     flag("SkipStageIntro", skipStageIntro);
     flag("loadHDTexture", hdTextures);
     flag("ReduceMotion", reduceMotion);

@@ -25,7 +25,11 @@ struct GameConfig {
     int uiSize = 0;
     // World view: 0 Original 416x240, 1 Fill (240 tall, window's aspect), 2 Large (engine/platform/Screen.h ViewMode).
     // Key "AspectRatio" is v7.8's option name (confirmed as a string); its value format is not traced, these are ours.
-    int viewMode = 0;
+    // Default Fill (ours, 1.0 Beta 3): Original leaves black bars at the sides on 16:9 screens.
+    int viewMode = 1;
+    // "ConfigVersion" (ours): the settings format. Files without it (1.0 Beta 1 / 2) saved Original as the default
+    // view; fromJson moves those to Fill once, and the next save writes the version so the choice sticks.
+    static constexpr int kConfigVersion = 2;
     bool skipStageIntro = false;
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
