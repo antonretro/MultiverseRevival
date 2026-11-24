@@ -14,6 +14,9 @@ namespace mvr {
 // What runs: a walker. It walks at WalkSpeed (default 0.5, the Goomba speed), turns at walls (not at ledges) [guess], stomps
 // die unless OnStomp is 0 [guess], and a side touch hurts. Behavior / FlyStyle (flyers, lifts) and the walk / jump / throw
 // lists are not run yet [guess: no flyer code]; the first PixelArtID-Walk (or PixelArtID) picture is drawn.
+// E4 (demo 2.1): the RTTI vftables are CustomEnemy 00bcadc8 (384 slots) and PixelArtMetaEnemy 00bcff4c (385 slots) [C,
+// found from the MSVC RTTI in Mario.exe]. The slot bodies that run walk, stomp, hit and flyer logic are not read yet, so the
+// numbers below stay [guess]; the rule set is still open work (docs/object_index.md, E4).
 struct CustomEnemySpec {
     static constexpr float kDefaultWalkSpeed = 0.5f;  // [C] Goomba walk speed (Enemy.cpp kWalkSpeed); the template default is [guess]
     static constexpr float kMaxWalkSpeed = 4.0f;      // [guess] clamp for broken values

@@ -265,6 +265,25 @@ static void heavyBro() {
     }
     CHECK(releases > 5, "Heavy Bro throws its projectile (the Sledge Bro throw loop)");
     CHECK(quakes > 5, "Heavy Bro landing triggers the Sledge Bro quake");
+
+    // E4 recovered numbers (demo 2.1): counter 120, fireball 0xfa1, fire reload 48 ticks (FUN_00484900 sets 0x30).
+    CHECK(HeavyBrothers::kStartCounter == 120 && HeavyBrothers::kFireBulletId == 0xfa1 && HeavyBrothers::kFireReload == 48 &&
+              HeavyBrothers::kBoomerangBulletId == 0xfa9 && HeavyBrothers::kIceBulletId == 0xfab,
+          "Heavy Bros E4: counter 120, fire 0xfa1 reload 48, boomerang 0xfa9, ice 0xfab [C]");
+    HeavyBrothers fire(3078, 100, 160, 3078);
+    int fireThrows = 0, firstGap = -1, lastThrow = -1;
+    for (int i = 0; i < 300; ++i) {
+        if (fire.throwsNow(true)) {
+            ++fireThrows;
+            if (lastThrow >= 0 && firstGap < 0) firstGap = i - lastThrow;
+            lastThrow = i;
+        }
+    }
+    CHECK(fireThrows == 7 && firstGap == 48, "Heavy Fire Bro: fireball every 48 ticks while it has a roll (7 in 300 ticks)");
+    HeavyBrothers boomer(3077, 100, 160, 3077);
+    int boomerThrows = 0;
+    for (int i = 0; i < 10; ++i) boomerThrows += boomer.throwsNow(true) ? 1 : 0;
+    CHECK(boomerThrows == 10, "Heavy Boomerang Bro: no reload gate here (interval not recovered) [guess]");
 }
 
 static void blooper() {

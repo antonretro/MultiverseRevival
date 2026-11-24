@@ -2462,3 +2462,44 @@ Method (Haiku, E3 pass): 2019 decomp read by hand: `Stretch.c` (vfunction number
 **Confirmed in E3:** Stretch (vf/state numbers, speeds, timers, frames, Boo spawn, base stomp); Aggressive Piranha (trigger 120 / 16 px, rise 1.0, frames unchanged); Goombud walk 0.5 (base class).
 
 **Still guessed after E3:** Stretch fall-out after a stomp and the vf167 / vf169 gates; Aggressive Piranha out-time 91 and sink speed, retreat rule; Goombud walk-turn and touch rules (base class only); Goombrat walk speed; Rex everything (demo vtable slots unnamed).
+
+### E4 faithful: 3078 3031 3068 3082
+
+Method (E4): the demo class vftables were NOT in the export (`functions.tsv` has no `HeavyFireBro::vftable` etc.), so each was found in the exe. Script idea: search `Mario.exe` for the MSVC RTTI name `.?AV<Class>@@`, take the TypeDescriptor (name minus 8), find the CompleteObjectLocator that points at it, then the word after the COL is slot 0 of the vftable; read slots as VAs and match them to `functions.tsv` (`recovery/bin/demo2.1/Mario.exe`, 4-byte absolute pointers, so no PE relocation is needed). Helper written in the session scratchpad, not in the repo. Slot number = the Ghidra `vfunctionN` index.
+
+**3078 Heavy Fire Bro / 3077 Heavy Boomerang Bro / 3079 Heavy Ice Bro** (demo 2.1 `HeavyFireBro`, `HeavyBoomerangBro`, `HeavyIceBro`; factory cases 0xc06 / 0xc05 / 0xc07, `_global.c` l.67477-67520; vftables: Fire 00bcd0d0, Boomerang 00bcca64, Ice 00bcd73c)
+- [C] Base class is `HammerBro`, not Fire/Sledge: the ctor calls FUN_004751f0 (HammerBro base ctor: vftable `HammerBro::vftable` 00bbcd64, type 0xbc7, hammer id 0xfa3, throw counter +0x5a = 60). Heavies then set +0x5a = 120 [C] (`kStartCounter`), size 0x16c.
+- [C] Vtable diff vs HammerBro: Fire overrides 8 slots, Boomerang 10, Ice 7 (slots 2 and 6 are one-line name stubs shared by all three; the rest is frame 319, the Fire throw slot 386 FUN_004848c0, the Boomerang 61 / 332 / 388, Ice 387 / 388). Slots 389 and up are not code (the vtable runs past its end into strings).
+- [C] Fire throw (slot 386 -> FUN_00484900, `_global.c` l.92400): when the reload `+0x56` is 0 and the roll passes, one fireball with bullet id 0xfa1 (4001) and velocity 2.0 (0x40000000, both components [I] for the layout); then `+0x56 = 0x30` = 48 ticks [C]. Fire frames: 0xdc idle, 0xde when counter > 30 [C] (slot 319 FUN_004a4be0; `ThrowFire` / `Idle` labels).
+- [C] Stomp: the base HammerBro slot 45 is a 3-byte stub in the demo, so the demo does not show the stomp path here; the 2019 HammerBrothers stomp (event 0x38) is the generic base rule, which also is not a counted stomp [I]. Heavy HP and stomp count: not recovered.
+- [I] Body: the Sledge Bro hopper stays the Revival body. 2019 `SledgeBrothers` derives from `HammerBrothers` [C], so this matches the family, but the heavy class's own move code is not read.
+- Revival: `game/objects/HeavyBrothers.h` (`throwsNow` 48-tick fire reload, `kStartCounter` 120, bullet ids), wired in `game/states/LevelViewerBatch1.cpp`. Test: `tests/batch1_objects_test.cpp` `heavyBro()`.
+- [guess] Still guessed: Fire roll chance (the Sledge 1 in 60 roll is used), Boomerang and Ice reload, two stomps, the frames (Sledge 100-103).
+
+**3031 Chargin' Chuck** (demo 2.1 `CharginChuck`, factory case 0xbd7 `_global.c` l.66811, size 0x168, vftable 00bcb774, ctor FUN_0049e940)
+- [C] Factory fields: HP counter `+0x4a` = 75 and `+0x4b` = 75; `+0x40` = 2; `+0x158` (word 0x57) = 3, `+0x160` = 2, `+0x164` = 10.
+- [C] Hit (event 0x48, FUN_0049ec10): the counter drops by 25, or 12 when the flag at `+0x7c` is set (that byte is 0 on a plain Chuck). Event 0x4b zeroes it. Event 0x4a (kill check) with attacker type 0x10 zeroes it too.
+- [I] 75 / 25 = 3 hits, which matches the stomp count 3 kept in the Revival. Fire-type hits (attacker type 6) take the whole counter in one go [C] (the code path); the Revival does not model fire on Chuck yet [guess].
+- [C] Run (FUN_0049f1c0 case 4): horizontal speed 1.75 (DAT_00c32674) [C]; 2.0 (DAT_00c326e0) when the flag at `+0x7d` is set [C]. Reversed by the facing flag (XOR -0.0). Revival now uses 1.75 (`ChargingChuck::kChargeSpeed`).
+- [C] Jump (case 7): vy -4.0 (DAT_00c32b1c), or -2.0 (DAT_00c329f8) when the state is 3 and speed is 0 [C]. Not used by the Revival.
+- [C] Charge check: FUN_0049f800 (`_global.c` l.112080) calls the Run / state chooser every tick and checks `% 0x1e` (30) for a state change; the Chuck's Clap (event 0x85) and Run strings are `ChargingChuckHit`, `ChargingChuckClap`, `ChargingChuckRun` [C].
+- [guess] Throw interval 90 and Rugby Ball speed; the box 24 x 26. The throw code was not found in the read windows (the factory sets `+0x57..+0x59`; `FUN_0049e940`, `FUN_0049ec10`, `FUN_0049f800`, `FUN_0049fa30`, `FUN_0049f1c0` read; the throw is not in them).
+- Revival: `game/objects/ExtendedEnemies.h` (`ChargingChuck`, `kChargeSpeed`, `kHitPoints`, `kHitDamage`), wired in `LevelViewerBatch3.cpp`. Test: `tests/batch3_objects_test.cpp` `chuckGroup()`.
+
+**3068 Custom Enemy** (demo 2.1 `CustomEnemy` on `PixelArtMetaEnemy`, factory case 0xbfc `_global.c` l.67276)
+- [C] RTTI vftables: `CustomEnemy` 00bcadc8 (384 code slots), `PixelArtMetaEnemy` 00bcff4c (385 slots). Found with the RTTI method above; the slot bodies are not named in the export and were not read.
+- [guess] Nothing new is confirmed for the walker numbers. The Revival still runs walk, stomp (OnStomp), and the box from the template. Flyers (Behavior 3 / FlyStyle), lifts (TransformID), shells, fire / ice reactions, weapons and jumps remain open (Revival runs a walker for all of them).
+- Revival: `game/objects/CustomEnemy.h` (`resolveCustomEnemy`), `ExtendedEnemies.h` (VariantEnemy walker), `LevelViewerBatch3.cpp`. Tests: `customEnemy()` in `tests/batch3_objects_test.cpp` (unchanged).
+
+**3082 Dry Bowser** (demo 2.1 `DryBowser`, factory case 0xc0a `_global.c` l.67550, size 0x184, vftable 00bba104)
+- [C] Present in the demo (not in 2019, which is why the 2019 notes said "absent"). Ctor FUN_00470620 is the Bowser base (type 0xbc0 set first, then 0xc0a); overrides: ctor slot 0 (FUN_00472a50), 5, 6, 62 (event handler FUN_00472aa0), 254, 319 (frame FUN_004731e0). 6 slots differ from Bowser.
+- [C] Bullets: `+0x58` = 0xfb1, `+0x59` = 0xfb2. The classes `DryBowserFire` (`_global.c` l.50143) and `DryBowserBone` (l.50155) build them; which id maps to which is [guess] until the factory cases are read.
+- [C] Collapse: event 0x4a in slot 62 runs FUN_00472c50 (1282 bytes, the bone burst) with the "BreakBlock" sound, after which the object is removed. Case 2 of the same handler zeroes the counter and sends death. The collapse trigger is event 0x4a [C].
+- [C] The DryBowser ctor does not write the HP word, so it keeps the Bowser base value: demo base writes 100 to +0x4a (scale not reconciled); 2019 Bowser ctor writes 10000 (`Bowser.c` l.22, the `/10000` HP line) [C].
+- [guess] Events outside slot 62's table (the `0x51 < param_2 - 7` branch) go to the base handler; the 0x48 (hit) branch was not read.
+- [guess] Bone and fire timings, bone count, whether a stomp damages him, the bone and breath speeds. Revival keeps the Bowser class with hammers as bones and the 1700 fire (see `game/objects/Bosses.h` B5 note).
+- Tests: none for Dry Bowser in E4 (no code constants changed).
+
+**Confirmed in E4:** Chargin' Chuck run speed 1.75, HP counter 75 with 25 a hit (3 hits), factory fields; Heavy bros base class (HammerBro), counter 120, fire bullet 0xfa1 and 48-tick fire reload; Dry Bowser exists in the demo with id 0xc0a, base, bullets 0xfb1/0xfb2 and the collapse event 0x4a; Custom Enemy vftables located.
+
+**Still guessed after E4:** Heavy HP and stomp count; Heavy Boomerang and Ice reloads; Chuck throw interval 90, Rugby Ball speed, box; Custom Enemy's flyer, lift, shell, weapon and reaction rules; Dry Bowser bone and breath timings and the stomp rule.

@@ -738,8 +738,19 @@ private:
 
 // 3031 Chargin' Chuck & 3076 RugbyBall: armored football linebacker taking 3 stomps.
 // Original: ChargingChuck (Enemy case 3031 / 0xbd7), RugbyBall (case 3076 / 0xc04).
+// Demo 2.1 (E4): class CharginChuck, enemy factory FUN_00461130 case 0xbd7 (`_global.c` l.66811): size 0x168, vftable
+// 00bcb774 (slot 0 = FUN_0049e940 ctor, slot 55 = FUN_0049e980 move) [C]. Factory fields: HP counter +0x4a = 75 [C],
+// +0x40 = 2 [C], +0x158 (word 0x57) = 3 [C, read as the stomp count in the Revival]. A hit (event 0x48, FUN_0049ec10) takes
+// 25 off the counter, or 12 when the flag at +0x7c is set [C]; 75 / 25 = 3 hits, so 3 stomps match [I]. Event 0x4b zeroes it.
+// Run (FUN_0049f1c0 case 4): horizontal speed 1.75 px a tick [C, DAT_00c32674]; 2.0 when the flag at +0x7d is set [C, DAT_00c326e0].
+// Jump (case 7): vy -4.0 [C, DAT_00c32b1c] (not used by the Revival). Charge check every 30 ticks (FUN_0049f800, `% 0x1e`) [C].
+// Throw interval 90 and the 24 x 26 box are not in the decomp read so far [guess].
 class ChargingChuck {
 public:
+    static constexpr float kChargeSpeed = 1.75f;  // [C] demo FUN_0049f1c0 case 4, DAT_00c32674 = 1.75
+    static constexpr int kHitPoints = 75;         // [C] demo factory HP counter +0x4a
+    static constexpr int kHitDamage = 25;         // [C] FUN_0049ec10 event 0x48, 12 with the +0x7c flag
+
     ChargingChuck(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
@@ -761,11 +772,11 @@ public:
         return true;
     }
 
-    // Charges toward Mario [guess speed 1.3 px a tick]. Returns true on the tick he throws a Rugby Ball (every 90 ticks [guess]).
+    // Charges toward Mario at kChargeSpeed [C]. Returns true on the tick he throws a Rugby Ball (every 90 ticks [guess]).
     bool tick(float marioX) {
         if (defeated()) return false;
         const float dir = (marioX < x_) ? -1.0f : 1.0f;
-        x_ += dir * 1.3f;
+        x_ += dir * kChargeSpeed;
         return (++throwTimer_ % 90 == 0);
     }
 

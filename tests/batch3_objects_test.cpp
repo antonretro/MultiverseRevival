@@ -977,6 +977,12 @@ static void chuckGroup() {
     }
     CHECK(threw && throwTick == 90 && walker.x() > 100.0f, "Chuck: charges right toward Mario and throws on tick 90");
 
+    // E4 recovered numbers (demo 2.1): run 1.75 px a tick (DAT_00c32674); HP counter 75 with 25 a hit = 3 hits.
+    ChargingChuck runner(100, 208);
+    runner.tick(300.0f);
+    CHECK(nearf(runner.x(), 101.75f) && nearf(ChargingChuck::kChargeSpeed, 1.75f), "Chuck E4: runs 1.75 px a tick [C]");
+    CHECK(ChargingChuck::kHitPoints / ChargingChuck::kHitDamage == 3, "Chuck E4: 75 HP, 25 a hit = 3 hits [C + I]");
+
     // Rugby Ball: rolls on its own, hurts on any touch, never stomped; gone after its lifetime.
     RugbyBallEnemy rb(100, 208, -2.0f);
     rb.tick();

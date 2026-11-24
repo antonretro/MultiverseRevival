@@ -225,9 +225,15 @@ private:
     State state_ = State::Charge;
 };
 
-// 3082 Dry Bowser: no own case in the 2019 enemy factory (0xc0a is absent) [C]; Revival runs him as the Bowser class (Bowser.h)
-// with bones (hammers) and fire breath [guess]. A stomp counts as a Bowser hit here [guess; the decomp Bowser stomp only says
-// "Pressed"]. Fireballs hurt him with Bowser's 1700. He collapses (falls flipped) at 0 HP and the fight is over.
-// The Bowser class is used directly (see LevelViewerBatch3.cpp), so there is no DryBowser class.
+// 3082 Dry Bowser (E4). Demo 2.1 HAS the class: enemy factory FUN_00461130 case 0xc0a (`_global.c` l.67550) builds
+// `DryBowser` (size 0x184) on the Bowser base ctor FUN_00470620 (type 0xbc0 set first, then 0xc0a) [C].
+// Bullets: +0x58 = 0xfb1, +0x59 = 0xfb2 [C]; the demo also has `DryBowserFire` and `DryBowserBone` classes (`_global.c`
+// l.50143, l.50155) [C], which ids map to which is not checked yet [guess]. Event 0x4a (`FUN_00472aa0` -> `FUN_00472c50`,
+// "BreakBlock" sound) is the collapse path into bones [C]. Vtable 00bba104 differs from Bowser in 6 slots (ctor, 5, 6, 62 =
+// event handler, 254, 319 = frame) [C].
+// Still [guess]: the bone and fire attack timings, the bone count, and whether a stomp damages him. The 2019 Bowser HP is
+// 10000 (ctor +0x0) [C]; the demo base ctor writes 100 to +0x4a, a different scale, not reconciled.
+// Revival runs him as the Bowser class (Bowser.h) with bones (hammers) and fire breath; the Bowser class is used directly
+// (see LevelViewerBatch3.cpp), so there is no DryBowser class. Fireballs hurt him with Bowser's 1700 [guess for Dry Bowser].
 
 }  // namespace mvr

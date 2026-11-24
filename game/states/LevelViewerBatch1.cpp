@@ -383,7 +383,7 @@ void LevelViewer::updateBatch1() {
         SledgeBrothers& sb = hb.body;
         if (sb.gone() || sb.x() < nearL || sb.x() > nearR) continue;
         const SledgeBrothers::Output out = sb.tick(collide, stageGravity_, px);
-        if (out.throwHammer) {
+        if (hb.throwsNow(out.throwHammer)) {  // Fire: 48-tick reload [C] (HeavyBrothers.h)
             switch (hb.kind) {
                 case HeavyBrothers::Kind::Boomerang:
                     b.boomerangs.emplace_back(sb.handX(), sb.handY(), sb.facing(), 0.0f);
