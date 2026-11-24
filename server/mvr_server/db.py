@@ -16,6 +16,7 @@ class Store:
           downloads INTEGER DEFAULT 0, created REAL, hidden INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
         CREATE TABLE IF NOT EXISTS likes(level_id INTEGER, who TEXT, PRIMARY KEY(level_id, who));
+        CREATE TABLE IF NOT EXISTS reports(level_id INTEGER, who TEXT, reason TEXT, at REAL, PRIMARY KEY(level_id, who));
         CREATE TABLE IF NOT EXISTS uploads(who TEXT, at REAL);
         """)
 
@@ -75,6 +76,21 @@ class Store:
             except sqlite3.IntegrityError:
                 pass
             return self.db.execute("SELECT likes FROM levels WHERE id=?", (lid,)).fetchone()[0]
+
+    def report(self, lid, who, reason):
+        """One report per (level, reporter). Returns the level's report count, or None if it does not exist."""
+        with self.lock:
+            if not self.db.execute("SELECT 1 FROM levels WHERE id=? AND hidden=0", (lid,)).fetchone():
+                return None
+            self.db.execute("INSERT OR REPLACE INTO reports VALUES(?,?,?,?)", (lid, who, reason, time.time()))
+            self.db.commit()
+            return self.db.execute("SELECT COUNT(*) FROM reports WHERE level_id=?", (lid,)).fetchone()[0]
+
+    def admin_reports(self, limit=50):
+        with self.lock:
+            rows = self.db.execute("""SELECT l.id, l.title, l.creator, l.hidden, COUNT(*) AS n, MAX(r.reason) AS reason
+              FROM reports r JOIN levels l ON l.id=r.level_id GROUP BY l.id ORDER BY n DESC, l.id DESC LIMIT ?""", (limit,)).fetchall()
+        return [dict(r) for r in rows]
 
     # ---- admin ----
     def set_hidden(self, lid, hidden):

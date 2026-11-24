@@ -32,7 +32,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Access-Control-Allow-Origin", allow_origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Device-Key")
             self.send_header("Access-Control-Max-Age", "86400")
             self.end_headers()
             self.wfile.write(data)
@@ -43,12 +43,19 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
         def do_OPTIONS(self):
             self._send(204, b"")
 
-        def _who(self):
+        def _ip(self):
             if trust_proxy:  # only behind our own Caddy, which sets the header
                 xf = self.headers.get("X-Forwarded-For", "")
                 if xf:
                     return xf.split(",")[-1].strip()[:64]
             return self.client_address[0]
+
+        def _who(self):
+            """Likes and reports: the game's random device key when it sends a sane one, else the IP."""
+            k = self.headers.get("X-Device-Key", "")
+            if 16 <= len(k) <= 64 and re.fullmatch(r"[A-Za-z0-9_-]+", k):
+                return "dev:" + k
+            return self._ip()
 
         def do_GET(self):
             u = urlparse(self.path)
@@ -93,12 +100,22 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     info = levelcode.parse(text)
                 except levelcode.LevelCodeError as e:
                     return self._err(400, str(e))
-                if store.is_banned(self._who(), info.creator):
+                if store.is_banned(self._ip(), info.creator):
                     return self._err(403, "uploads are blocked for this user")
-                if not store.rate_ok(self._who(), UPLOADS_PER_DAY):
+                if not store.rate_ok(self._ip(), UPLOADS_PER_DAY):
                     return self._err(429, "too many uploads today")
                 lid, new = store.add(info)
                 return self._send(201 if new else 200, {"id": lid, "new": new, "title": info.title})
+            m = re.fullmatch(r"/api/levels/(\d+)/report", u.path)
+            if m:
+                reason = ""
+                try:
+                    j = json.loads(raw or b"{}")
+                    reason = str(j.get("reason", "")) if isinstance(j, dict) else ""
+                except ValueError:
+                    return self._err(400, "bad json")
+                n = store.report(int(m.group(1)), self._who(), reason[:200])
+                return self._send(200, {"reported": True}) if n is not None else self._err(404, "no such level")
             m = re.fullmatch(r"/api/levels/(\d+)/like", u.path)
             if m:
                 likes = store.like(int(m.group(1)), self._who())

@@ -52,7 +52,7 @@ struct DockItem { const char* id; const char* label; const char* key; };
 const std::vector<DockItem> kMenuItems[] = {
     {{"new", "New", "Ctrl+N"}, {"open", "Open...", "Ctrl+O"}, {"save", "Save", "Ctrl+S"},
      {"saveas", "Save as...", "Ctrl+Shift+S"}, {"import", "Import level...", ""}, {"export", "Export level...", ""},
-     {"copycode", "Copy level code", ""}, {"entercode", "Enter level code (clipboard)", ""},
+     {"copycode", "Copy level code", ""}, {"uploadcode", "Upload level online", ""}, {"entercode", "Enter level code (clipboard)", ""},
      {"manage", "Manage...", ""}, {"exit", "Exit editor", "Esc"}},
     {{"undo", "Undo", "Ctrl+Z"}, {"redo", "Redo", "Ctrl+Y"}, {"cut", "Cut", "Ctrl+X"}, {"copy", "Copy", "Ctrl+C"},
      {"paste", "Paste", "Ctrl+V"}, {"delete", "Delete", "Del"}, {"objects", "Find object...", "Ctrl+F"},

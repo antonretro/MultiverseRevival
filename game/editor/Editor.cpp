@@ -350,6 +350,25 @@ void Editor::copyLevelCode() {
     toast("Level code copied (" + std::to_string(code.size()) + " characters)");
 }
 
+// Upload the open level to the online server. The hook starts the upload on a worker thread and returns at once.
+void Editor::uploadLevelCode() {
+    if (!uploadHook_) { toast("Online upload is not available here"); return; }
+    const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_up.sfmb_map";
+    std::string code, error;
+    bool ok = false;
+    try {
+        viewer_.saveLevelAs(tmp.string());
+        ok = levelFileToCode(tmp.string(), code, error);
+    } catch (const std::exception& ex) {
+        error = ex.what();
+    }
+    std::error_code ec;
+    fs::remove(tmp, ec);
+    if (!ok) { toast("Upload failed: " + error); return; }
+    toast("Uploading...");
+    uploadHook_(code);
+}
+
 // Enter a level code: read the clipboard, check it, save the level into MyLevels and open it. A bad code only toasts.
 void Editor::enterLevelCode() {
     char* clip = SDL_GetClipboardText();
@@ -460,6 +479,7 @@ void Editor::command(const std::string& id) {
     else if (id == "import") importLevel();
     else if (id == "export") exportLevel();
     else if (id == "copycode") copyLevelCode();
+    else if (id == "uploadcode") uploadLevelCode();
     else if (id == "entercode") enterLevelCode();
     else if (id == "undo") undo();
     else if (id == "redo") redo();

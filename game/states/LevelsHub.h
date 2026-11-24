@@ -1,5 +1,7 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -52,7 +54,7 @@ public:
     static constexpr int kThumbW = 52, kThumbH = 30;       // ours: LevelThumbnails at half size
 
     // myDir = MyLevels next to the exe. `service` may be null (ONLINE then says so).
-    LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::unique_ptr<IStageService> service);
+    LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::shared_ptr<IStageService> service);
     ~LevelsHub();
     LevelsHub(const LevelsHub&) = delete;
     LevelsHub& operator=(const LevelsHub&) = delete;
@@ -161,7 +163,23 @@ private:
 
     std::string myDir_;
     std::vector<std::string> dataDirs_;
-    std::unique_ptr<IStageService> service_;
+    std::shared_ptr<IStageService> service_;
+
+    // The one network task that may run (list, download, like, report, upload). It runs on a worker thread with the
+    // service's own timeouts, so the hub never waits on the network; update() picks the result up.
+    enum class JobKind { None, List, Download, Like, Report, Upload };
+    struct Job {
+        std::atomic<bool> done{false};
+        bool ok = false;
+        std::string error, message, stageId, playPath;
+        std::vector<StageMeta> list;
+        int likes = -1;
+    };
+    std::shared_ptr<Job> job_;
+    JobKind jobKind_ = JobKind::None;
+    void startJob(JobKind kind, std::function<void(Job&, IStageService&)> work);
+    Action finishJob();  // a finished job's effect; Action::Play when a download is ready
+    bool remote() const;
     LevelThumbnails* thumbs_ = nullptr;
     LevelMetaCache meta_;
 

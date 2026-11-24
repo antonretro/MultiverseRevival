@@ -1,0 +1,132 @@
+#include "game/levels/OnlineStageService.h"
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include "engine/net/Http.h"
+#include "game/levels/LevelCode.h"
+
+namespace mvr {
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+struct OnlineStageService::Reply {
+    bool ok = false;
+    std::string error;  // player-facing, when !ok
+    json body;          // parsed JSON (an object) for JSON replies
+    std::string text;   // raw body
+};
+
+std::string OnlineStageService::offlineMessage() { return "Online levels coming soon: the level server is offline."; }
+
+OnlineStageService::OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs)
+    : base_(std::move(baseUrl)), key_(std::move(deviceKey)), timeoutMs_(timeoutMs) {
+    while (!base_.empty() && base_.back() == '/') base_.pop_back();
+}
+
+OnlineStageService::Reply OnlineStageService::call(const std::string& method, const std::string& path, const std::string& body,
+                                                   bool isJson) const {
+    Reply r;
+    std::vector<std::pair<std::string, std::string>> h;
+    if (!key_.empty()) h.emplace_back("X-Device-Key", key_);
+    if (!body.empty()) h.emplace_back("Content-Type", "application/json");
+    const net::HttpResponse resp = net::httpRequest(method, base_ + path, body, h, timeoutMs_);
+    r.text = resp.body;
+    if (resp.status == 0) { r.error = offlineMessage(); return r; }
+    if (!resp.ok()) {
+        const json j = json::parse(resp.body, nullptr, false);
+        if (resp.status == 429) r.error = "Too many uploads today. Try again tomorrow.";
+        else if (j.is_object() && j.contains("error") && j["error"].is_string()) r.error = j["error"].get<std::string>();
+        else if (resp.status == 404) r.error = "Not found on the server.";
+        else if (resp.status >= 500) r.error = "The level server had a problem. Try again later.";
+        else r.error = "The server said no (" + std::to_string(resp.status) + ").";
+        return r;
+    }
+    if (isJson) {
+        r.body = json::parse(resp.body, nullptr, false);
+        if (!r.body.is_object()) { r.error = "The level server sent something unexpected."; return r; }
+    }
+    r.ok = true;
+    return r;
+}
+
+bool OnlineStageService::parseList(const std::string& text, std::vector<StageMeta>& out) {
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("levels") || !j["levels"].is_array()) return false;
+    for (const json& l : j["levels"]) {
+        if (!l.is_object() || !l.contains("id") || !l["id"].is_number_integer()) continue;
+        StageMeta s;
+        const int64_t id = l["id"].get<int64_t>();
+        s.id = std::to_string(id);
+        s.updatedId = id;  // ids rise with every upload: "Uploaded time" sorts by it
+        s.title = l.value("title", std::string("Untitled"));
+        s.creator = l.value("creator", std::string());
+        s.style = l.value("game_theme", std::string());
+        s.theme = l.value("theme", std::string());
+        s.likes = l.value("likes", 0);
+        s.downloads = l.value("downloads", 0);
+        s.revision = 1;
+        if (l.contains("created") && l["created"].is_number()) s.uploaded = static_cast<int64_t>(l["created"].get<double>());
+        out.push_back(std::move(s));
+    }
+    return true;
+}
+
+bool OnlineStageService::fetchList(std::vector<StageMeta>& out, std::string& error) {
+    out.clear();
+    constexpr int kPage = 100, kMaxPages = 5;  // the newest 500 levels; the hub sorts and searches them locally
+    for (int page = 0; page < kMaxPages; ++page) {
+        const Reply r = call("GET", "/api/levels?sort=new&limit=" + std::to_string(kPage) + "&offset=" + std::to_string(page * kPage), "", false);
+        if (!r.ok) { error = r.error; out.clear(); return false; }
+        const size_t before = out.size();
+        if (!parseList(r.text, out)) { error = "The level server sent something unexpected."; out.clear(); return false; }
+        if (out.size() - before < static_cast<size_t>(kPage)) break;
+    }
+    return true;
+}
+
+bool OnlineStageService::download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) {
+    const Reply r = call("GET", "/api/levels/" + stage.id + "/code", "", false);
+    if (!r.ok) { error = r.error; return false; }
+    const DecodedLevelCode d = decodeLevelCode(r.text);
+    if (!d.ok) { error = "That online level is damaged: " + d.error; return false; }
+    try {
+        fs::create_directories(destDir);
+        outPath = downloadedPath(destDir, stage);
+        std::ofstream f(outPath, std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(d.file.data()), static_cast<std::streamsize>(d.file.size()));
+        if (!f) { error = "Could not write " + outPath; return false; }
+    } catch (const std::exception& ex) {
+        error = std::string("Could not save: ") + ex.what();
+        return false;
+    }
+    return true;
+}
+
+bool OnlineStageService::like(const StageMeta& stage, int& newCount, std::string& error) {
+    const Reply r = call("POST", "/api/levels/" + stage.id + "/like", "", true);
+    if (!r.ok) { error = r.error; return false; }
+    newCount = r.body.value("likes", stage.likes);
+    return true;
+}
+
+bool OnlineStageService::rate(const StageMeta&, int, double&, std::string& error) {
+    error = "Rating is not on the online server yet. Use Like.";
+    return false;
+}
+
+bool OnlineStageService::report(const StageMeta& stage, const std::string& reason, std::string& error) {
+    const Reply r = call("POST", "/api/levels/" + stage.id + "/report", json{{"reason", reason}}.dump(), true);
+    if (!r.ok) { error = r.error; return false; }
+    return true;
+}
+
+bool OnlineStageService::upload(const std::string& levelCode, std::string& message) {
+    const Reply r = call("POST", "/api/levels", json{{"code", levelCode}}.dump(), true);
+    if (!r.ok) { message = r.error; return false; }
+    const bool isNew = r.body.value("new", true);
+    message = isNew ? "Uploaded \"" + r.body.value("title", std::string("your level")) + "\"! Press F5 on ONLINE to see it."
+                    : "That exact level is already online.";
+    return true;
+}
+
+}  // namespace mvr

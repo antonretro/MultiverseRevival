@@ -87,6 +87,8 @@ std::string GameConfig::toJson() const {
     j["PixelPerfect"] = pixelPerfect;
     j["CameraMode"] = cameraMode;
     j["Character"] = character;
+    j["OnlineServer"] = onlineServer;
+    j["DeviceKey"] = deviceKey;
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     nlohmann::ordered_json k;
     for (int a = 0; a < kActionCount; ++a) k[actionName(a)] = SDL_GetKeyName(keys[a]);
@@ -125,6 +127,10 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("TouchControls", touchControls);
     flag("PixelPerfect", pixelPerfect);
     num("CameraMode", cameraMode, 0, 1);
+    if (auto it = j.find("OnlineServer"); it != j.end() && it->is_string() && it->get<std::string>().rfind("http", 0) == 0)
+        onlineServer = it->get<std::string>();
+    if (auto it = j.find("DeviceKey"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 64)
+        deviceKey = it->get<std::string>();
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();
     if (auto it = j.find("Profile"); it != j.end() && it->is_object()) profile::setCurrent(profile::fromJson(*it));

@@ -43,6 +43,10 @@ struct GameConfig {
     bool pixelPerfect = false;
     // "CameraMode" (ours): 0 Original (Demo 2.1's follow, confirmed), 1 Revival (look-ahead, calm vertical; ours).
     int cameraMode = 1;
+    // "OnlineServer" (ours): the level server's base URL (docs/server_api.md). "DeviceKey" (ours): a random id for this
+    // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
+    std::string onlineServer = "https://levels.antonretro.com";
+    std::string deviceKey;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

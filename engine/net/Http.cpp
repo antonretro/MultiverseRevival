@@ -1,0 +1,81 @@
+#include "engine/net/Http.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#include <winhttp.h>
+
+namespace mvr::net {
+namespace {
+std::wstring widen(const std::string& s) {
+    if (s.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring w(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+    return w;
+}
+struct Handle {
+    HINTERNET h = nullptr;
+    ~Handle() { if (h) WinHttpCloseHandle(h); }
+};
+}  // namespace
+
+HttpResponse httpRequest(const std::string& method, const std::string& url, const std::string& body,
+                         const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs) {
+    HttpResponse res;
+    const std::wstring wurl = widen(url);
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof uc;
+    uc.dwSchemeLength = uc.dwHostNameLength = uc.dwUrlPathLength = uc.dwExtraInfoLength = static_cast<DWORD>(-1);
+    if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &uc) || (uc.nScheme != INTERNET_SCHEME_HTTP && uc.nScheme != INTERNET_SCHEME_HTTPS)) {
+        res.error = "bad URL";
+        return res;
+    }
+    const std::wstring host(uc.lpszHostName, uc.dwHostNameLength);
+    const std::wstring path(uc.lpszUrlPath, uc.dwUrlPathLength + uc.dwExtraInfoLength);
+    Handle session;
+    session.h = WinHttpOpen(L"MultiverseRevival/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session.h) { res.error = "no network stack"; return res; }
+    WinHttpSetTimeouts(session.h, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
+    Handle conn;
+    conn.h = WinHttpConnect(session.h, host.c_str(), uc.nPort, 0);
+    if (!conn.h) { res.error = "cannot connect"; return res; }
+    Handle req;
+    req.h = WinHttpOpenRequest(conn.h, widen(method).c_str(), path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                               uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
+    if (!req.h) { res.error = "cannot open request"; return res; }
+    std::wstring hdr;
+    for (const auto& h : headers) hdr += widen(h.first + ": " + h.second) + L"\r\n";
+    const DWORD len = static_cast<DWORD>(body.size());
+    if (!WinHttpSendRequest(req.h, hdr.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdr.c_str(), static_cast<DWORD>(-1L),
+                            body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(body.data()), len, len, 0) ||
+        !WinHttpReceiveResponse(req.h, nullptr)) {
+        res.error = "no answer (error " + std::to_string(GetLastError()) + ")";
+        return res;
+    }
+    DWORD code = 0, sz = sizeof code;
+    WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &sz, WINHTTP_NO_HEADER_INDEX);
+    res.status = static_cast<int>(code);
+    for (;;) {
+        DWORD avail = 0;
+        if (!WinHttpQueryDataAvailable(req.h, &avail) || avail == 0) break;
+        if (res.body.size() + avail > kMaxBody) { res.status = 0; res.error = "reply too big"; res.body.clear(); return res; }
+        const size_t at = res.body.size();
+        res.body.resize(at + avail);
+        DWORD got = 0;
+        if (!WinHttpReadData(req.h, &res.body[at], avail, &got)) { res.status = 0; res.error = "read failed"; res.body.clear(); return res; }
+        res.body.resize(at + got);
+    }
+    return res;
+}
+
+}  // namespace mvr::net
+#else
+namespace mvr::net {
+HttpResponse httpRequest(const std::string&, const std::string&, const std::string&,
+                         const std::vector<std::pair<std::string, std::string>>&, int) {
+    HttpResponse r;
+    r.error = "online levels are not available on this platform yet";
+    return r;
+}
+}  // namespace mvr::net
+#endif

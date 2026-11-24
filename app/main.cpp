@@ -45,6 +45,9 @@
 #include "game/editor/PixelArtEditor.h"
 #include "game/profile/Profile.h"
 #include "game/states/GameConfig.h"
+#include "game/levels/OnlineStageService.h"
+#include "game/levels/OnlineUploader.h"
+#include <random>
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/ui/Hud.h"
@@ -257,11 +260,22 @@ int main(int argc, char** argv) {
     bootFrame(60);
     auto editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
     bootFrame(70);
-    // LEVELS hub (title menu): MyLevels, every game level by pack, and online stages. Online is the offline sample
-    // service for now (MyLevels/.online_mock, made on first run); the revival server plugs in as another IStageService.
-    const std::string mockDir = (fs::path(saveDir) / ".online_mock").string();
-    mvr::MockStageService::seed(mockDir);
-    auto levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, dataDirs, std::make_unique<mvr::MockStageService>(mockDir));
+    // LEVELS hub (title menu): MyLevels, every game level by pack, and online levels (OnlineStageService).
+    // ONLINE tab: the level server named in config.json ("OnlineServer"). Not live yet, so it shows "server offline".
+    mvr::GameConfig onlineCfg;  // the same config.json, read once more here because the hub is built before `config` below
+    const std::string onlineCfgPath = mvr::vfs::userDir().empty() ? std::string("config.json") : mvr::vfs::userDir() + "config.json";
+    onlineCfg.load(onlineCfgPath);
+    if (onlineCfg.deviceKey.size() < 16) {  // first run: a random id for this install (likes and reports count once per install)
+        std::random_device rd;
+        std::string key;
+        for (int i = 0; i < 32; ++i) key += "0123456789abcdef"[rd() % 16];
+        onlineCfg.deviceKey = key;
+        onlineCfg.save(onlineCfgPath);
+    }
+    auto onlineService = std::make_shared<mvr::OnlineStageService>(onlineCfg.onlineServer, onlineCfg.deviceKey);
+    auto levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, dataDirs, onlineService);
+    mvr::OnlineUploader uploader(onlineService);
+    editor->setUploadHook([&uploader](const std::string& code) { uploader.start(code); });
     {
         std::vector<std::string> spriteDirs;
         for (const std::string& d : dataDirs) spriteDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
@@ -1166,6 +1180,7 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Editor:
+                    if (std::string upMsg; uploader.poll(upMsg)) editor->showMessage(upMsg);  // "Upload level online" finished
                     tickEditorPad();
                     if (const auto act = editor->tick(); act == mvr::Editor::Action::PlayInGame) {
                         // Editor "In game": the saved level in the normal game flow (stage intro, HUD, lives).

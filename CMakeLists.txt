@@ -72,6 +72,7 @@ add_library(mvr_engine STATIC
     engine/platform/TouchControls.cpp
     engine/platform/FileDialog.cpp
     engine/platform/Vfs.cpp    
+    engine/net/Http.cpp
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
     engine/assets/LevelWriter.cpp
@@ -87,12 +88,13 @@ add_library(mvr_engine STATIC
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
 if(WIN32)
-    target_link_libraries(mvr_engine PUBLIC comdlg32)
+    target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp)
 endif()
 
 # --- Game ---
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
+    game/levels/OnlineStageService.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
@@ -258,6 +260,13 @@ add_executable(mvr_levelcode_tests tests/levelcode_test.cpp)
 target_link_libraries(mvr_levelcode_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levelcode_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Online level service against a real local server/run.py: build/mvr_online_tests
+add_executable(mvr_online_tests tests/online_service_test.cpp)
+target_link_libraries(mvr_online_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_online_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Slope test level generator + round-trip check: build/mvr_slope_level [out]

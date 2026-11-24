@@ -116,6 +116,20 @@ class HttpTests(unittest.TestCase):
         self.store.ban("creator", "BadGuy", on=False)
         self.assertEqual(self.req("POST", "/api/levels", json.dumps({"code": make_code(Creator="badguy")}).encode())[0], 201)
 
+    def test_report_and_device_key(self):
+        lid = json.loads(self.req("POST", "/api/levels", json.dumps({"code": make_code(Title="Rep")}).encode())[1])["id"]
+        self.assertEqual(self.req("POST", f"/api/levels/{lid}/report", b'{"reason":"spam"}')[0], 200)
+        self.assertEqual(self.req("POST", f"/api/levels/{lid}/report", b'{"reason":"spam again"}')[0], 200)  # same reporter: still one row
+        self.assertEqual(self.req("POST", "/api/levels/99999/report", b"{}")[0], 404)
+        self.assertEqual(self.store.admin_reports()[0]["n"], 1)
+        # two different device keys from one IP are two likes
+        def like(key):
+            r = urllib.request.Request(self.base + f"/api/levels/{lid}/like", data=b"", method="POST", headers={"X-Device-Key": key})
+            return json.loads(urllib.request.urlopen(r).read())["likes"]
+        a = like("a" * 20)
+        self.assertEqual(like("b" * 20), a + 1)
+        self.assertEqual(like("b" * 20), a + 1)
+
     def test_rate_limit(self):
         from mvr_server.db import Store
         s = Store()

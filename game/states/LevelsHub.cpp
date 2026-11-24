@@ -1,3 +1,4 @@
+#include <thread>
 #include "game/states/LevelsHub.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
@@ -61,7 +62,7 @@ std::string ratingText(double r) {
 
 }  // namespace
 
-LevelsHub::LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::unique_ptr<IStageService> service)
+LevelsHub::LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::shared_ptr<IStageService> service)
     : myDir_(std::move(myDir)), dataDirs_(std::move(dataDirs)), service_(std::move(service)) {
     meta_.load((fs::path(myDir_) / ".thumbs" / "meta.json").string());
 }
@@ -106,9 +107,74 @@ void LevelsHub::ensureOnline(bool force) {
     onlinePreview_.clear();
     onlineError_.clear();
     if (!service_) { onlineError_ = "No online service"; return; }
+    if (remote()) {  // network: fetch on a worker thread, update() delivers the list
+        onlineFetched_ = false;
+        if (!job_) startJob(JobKind::List, [](Job& j, IStageService& svc) { j.ok = svc.fetchList(j.list, j.error); });
+        return;
+    }
     if (!service_->fetchList(online_, onlineError_)) return;
     for (const StageMeta& s : online_)
         onlinePreview_.push_back(s.previewFile.empty() ? LevelInfo{} : levelInfoFor(s.previewFile, LevelSource::Game, ""));
+}
+
+bool LevelsHub::remote() const { return service_ && service_->isRemote(); }
+
+void LevelsHub::startJob(JobKind kind, std::function<void(Job&, IStageService&)> work) {
+    auto job = std::make_shared<Job>();
+    job_ = job;
+    jobKind_ = kind;
+    std::shared_ptr<IStageService> svc = service_;
+    std::thread([job, svc, work = std::move(work)] {
+        try {
+            work(*job, *svc);
+        } catch (...) {
+            job->ok = false;
+            job->error = "Something went wrong talking to the server.";
+        }
+        job->done = true;
+    }).detach();
+}
+
+LevelsHub::Action LevelsHub::finishJob() {
+    const std::shared_ptr<Job> job = std::move(job_);
+    const JobKind kind = jobKind_;
+    job_.reset();
+    jobKind_ = JobKind::None;
+    switch (kind) {
+        case JobKind::List:
+            onlineFetched_ = true;
+            online_.clear();
+            onlinePreview_.clear();
+            onlineError_.clear();
+            if (job->ok) {
+                online_ = std::move(job->list);
+                onlinePreview_.assign(online_.size(), LevelInfo{});
+            } else {
+                onlineError_ = job->error.empty() ? "Could not load the stage list" : job->error;
+            }
+            applyFilter();
+            return Action::None;
+        case JobKind::Download:
+            if (!job->ok) { showToast(job->error.empty() ? "Download failed" : job->error); return Action::None; }
+            rescanMine();
+            closePopup();
+            chosen_ = job->playPath;
+            return Action::Play;
+        case JobKind::Like:
+            if (!job->ok) { showToast(job->error.empty() ? "Like failed" : job->error); return Action::None; }
+            for (StageMeta& s : online_)
+                if (s.id == job->stageId) s.likes = job->likes;
+            showToast("Liked! (" + std::to_string(job->likes) + ")");
+            return Action::None;
+        case JobKind::Report:
+            showToast(job->ok ? "Reported. Thank you, a moderator will look at it." : (job->error.empty() ? "Report failed" : job->error));
+            return Action::None;
+        case JobKind::Upload:
+            showToast(job->message);
+            return Action::None;
+        default:
+            return Action::None;
+    }
 }
 
 void LevelsHub::open() {
@@ -284,6 +350,10 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
     ++frame_;
     if (toastFrames_ > 0 && --toastFrames_ == 0) toast_.clear();
     tickMeta();
+    if (job_ && job_->done) {
+        const Action a = finishJob();
+        if (a != Action::None) return a;
+    }
     if (onlineWait_ > 0 && --onlineWait_ == 0 && tab_ == Tab::Online) {
         ensureOnline();
         applyFilter();
@@ -356,6 +426,13 @@ LevelsHub::Action LevelsHub::pickRandom() {
 LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
     const std::string dlDir = (fs::path(myDir_) / "Downloaded").string();
     const std::string path = downloadedPath(dlDir, s);
+    if (!fs::exists(path) && remote()) {
+        if (job_) { showToast("Please wait, still working..."); return Action::None; }
+        showToast("Downloading...");
+        const StageMeta stage = s;
+        startJob(JobKind::Download, [stage, dlDir](Job& j, IStageService& svc) { j.ok = svc.download(stage, dlDir, j.playPath, j.error); });
+        return Action::None;
+    }
     if (!fs::exists(path)) {  // download once, play forever
         std::string out, error;
         if (!service_ || !service_->download(s, dlDir, out, error)) {
@@ -394,6 +471,7 @@ void LevelsHub::openActions() {
         if (lv->source == LevelSource::Downloaded) popMenu_.add("Delete");
     }
     popMenu_.add("Copy level code");
+    if (remote() && lv->source == LevelSource::Mine) popMenu_.add("Upload online");
     popMenu_.add("Export level file");
     popMenu_.add("Back");
     popMenu_.layout(kW / 2 - 50, 0, 100, 12, 3);
@@ -414,6 +492,7 @@ void LevelsHub::openDetail() {
     popMenu_.add("Like this stage");
     popMenu_.add("Rate this stage");
     popMenu_.add("Search stages made by '" + s->creator + "'");
+    if (remote()) popMenu_.add("Report this stage");
     popMenu_.add("Back to stage list");
     popMenu_.layout(kW / 2 - 90, 150, 180, 12, 3);
     popup_ = Popup::Detail;
@@ -555,6 +634,23 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     const StageMeta* s = focusedStage();
     if (!s) { closePopup(); return Action::None; }
     if (label == "Play stage" || label == "Download & Play stage") return playStage(*s);
+    if (label == "Report this stage") {
+        if (job_) { showToast("Please wait, still working..."); return Action::None; }
+        closePopup();
+        showToast("Sending report...");
+        const StageMeta stage = *s;
+        startJob(JobKind::Report, [stage](Job& j, IStageService& svc) { j.ok = svc.report(stage, "Reported from the game", j.error); });
+        return Action::None;
+    }
+    if (label == "Like this stage" && remote()) {
+        if (job_) { showToast("Please wait, still working..."); return Action::None; }
+        const StageMeta stage = *s;
+        startJob(JobKind::Like, [stage](Job& j, IStageService& svc) {
+            j.stageId = stage.id;
+            j.ok = svc.like(stage, j.likes, j.error);
+        });
+        return Action::None;
+    }
     if (label == "Like this stage") {
         int count = 0;
         std::string error;
@@ -664,6 +760,15 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         if (!levelFileToCode(actionPath_, code, error)) { showToast(error); return true; }
         SDL_SetClipboardText(code.c_str());
         showToast("Level code copied (" + std::to_string(code.size()) + " characters)");
+        return true;
+    }
+    if (label == "Upload online") {
+        closePopup();
+        if (job_) { showToast("Please wait, still working..."); return true; }
+        std::string code, error;
+        if (!levelFileToCode(actionPath_, code, error)) { showToast(error); return true; }
+        showToast("Uploading...");
+        startJob(JobKind::Upload, [code](Job& j, IStageService& svc) { j.ok = svc.upload(code, j.message); });
         return true;
     }
     if (label == "Export level file") {
@@ -975,7 +1080,7 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
     if (k == SDLK_PAGEDOWN) { moveFocus(kRows); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
     if (k == SDLK_END) { moveFocus(rowCount()); return true; }
-    if (k == SDLK_F5 && tab_ == Tab::Online) { ensureOnline(true); applyFilter(); showToast("Stage list reloaded"); return true; }
+    if (k == SDLK_F5 && tab_ == Tab::Online) { ensureOnline(true); applyFilter(); showToast(remote() ? "Reloading the online list..." : "Stage list reloaded"); return true; }
     const LevelInfo* lv = focusedLevel();
     if (lv && lv->source != LevelSource::Game && (k == SDLK_F2 || k == SDLK_DELETE)) {
         actionPath_ = lv->path;

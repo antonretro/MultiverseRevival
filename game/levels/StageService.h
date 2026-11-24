@@ -49,6 +49,14 @@ public:
     virtual bool like(const StageMeta& stage, int& newCount, std::string& error) = 0;
     // Rates 1..5; `newRating` = the stage's average afterwards.
     virtual bool rate(const StageMeta& stage, int stars, double& newRating, std::string& error) = 0;
+
+    // Online-server extras (OnlineStageService). The offline sample service has none of them.
+    // True when calls go over the network: the hub then runs them on a worker thread and never waits on the UI thread.
+    virtual bool isRemote() const { return false; }
+    // Sends a report about a stage (moderators see it).
+    virtual bool report(const StageMeta&, const std::string& /*reason*/, std::string& error) { error = "Reporting is not available here"; return false; }
+    // Uploads a level code (MVR2-...). `message` = what to tell the player, on success or failure.
+    virtual bool upload(const std::string& /*levelCode*/, std::string& message) { message = "Uploading is not available here"; return false; }
 };
 
 // Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").

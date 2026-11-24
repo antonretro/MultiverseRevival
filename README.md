@@ -37,6 +37,16 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
   that round-trip real files. Our own saves stay readable by the original where the format allows.
 - **Faithful mode first:** physics/movement must match the original. Improvements go behind options.
 
+## Online level server
+
+A level-sharing server is built: upload, download, search, like and report levels as share codes. The game's LEVELS > ONLINE tab
+and the editor's File > Upload level online talk to it (the address is `OnlineServer` in `config.json`, default
+`https://levels.antonretro.com`). Code is in `server/` (Python stdlib + SQLite, with an nginx deploy kit in `server/deploy/`); the
+API is in `docs/server_api.md`.
+
+Status: **built, not live yet.** Until it is deployed, ONLINE shows "the level server is offline"; share levels with level codes
+(LEVELS > Level codes and files). The online tab is Windows-only for now (WinHTTP); other platforms show the same offline message.
+
 ## Slope art (ours)
 
 Slopes are our own addition. The game draws one by taking the theme's own ground-top tile and moving its top edge

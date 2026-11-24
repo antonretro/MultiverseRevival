@@ -1,0 +1,34 @@
+#pragma once
+#include <string>
+#include "game/levels/StageService.h"
+
+namespace mvr {
+
+// The revival level server (docs/server_api.md) as the LEVELS hub's ONLINE tab. Every call is a blocking HTTP request with
+// hard timeouts, so run it on a worker thread (the hub does). Errors are written for the player: when nothing answers
+// the text says the server is offline (it is not live until levels.antonretro.com is deployed).
+class OnlineStageService : public IStageService {
+public:
+    // `baseUrl` e.g. "https://levels.antonretro.com" (GameConfig::onlineServer); `deviceKey` = this install's random id.
+    OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs = 5000);
+    std::string name() const override { return "Online levels"; }
+    bool isRemote() const override { return true; }
+    bool fetchList(std::vector<StageMeta>& out, std::string& error) override;
+    bool download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) override;
+    bool like(const StageMeta& stage, int& newCount, std::string& error) override;
+    bool rate(const StageMeta& stage, int stars, double& newRating, std::string& error) override;
+    bool report(const StageMeta& stage, const std::string& reason, std::string& error) override;
+    bool upload(const std::string& levelCode, std::string& message) override;
+
+    // Pure helpers (tests).
+    static bool parseList(const std::string& json, std::vector<StageMeta>& out);
+    static std::string offlineMessage();
+
+private:
+    struct Reply;
+    Reply call(const std::string& method, const std::string& path, const std::string& body, bool json) const;
+    std::string base_, key_;
+    int timeoutMs_;
+};
+
+}  // namespace mvr
