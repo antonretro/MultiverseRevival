@@ -1,4 +1,5 @@
 #include "game/player/PowerUp.h"
+#include <cstddef>
 
 namespace mvr::powerup {
 
