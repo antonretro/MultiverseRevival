@@ -14,7 +14,12 @@ if ss -ltn "( sport = :$PORT )" | grep -q LISTEN && ! systemctl is-active --quie
 fi
 
 id mvr >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin mvr
-mkdir -p "$APP/data" "$APP/backups" "$APP/server"
+[ "$SRC" = "$APP/server" ] && { echo "Run this from a copy outside $APP/server"; exit 1; }
+[ -d /etc/nginx/sites-enabled ] || { echo "/etc/nginx/sites-enabled is missing; this kit needs the sites-available/sites-enabled layout"; exit 1; }
+nginx -T 2>/dev/null | grep -q sites-enabled || { echo "nginx.conf does not include sites-enabled; the site would be ignored"; exit 1; }
+
+mkdir -p "$APP/data" "$APP/backups"
+rm -rf "$APP/server" && mkdir "$APP/server"
 cp -r "$SRC"/. "$APP/server/"
 rm -rf "$APP/server/tests" "$APP/server/data"
 chown -R mvr:mvr "$APP"
@@ -23,14 +28,31 @@ sed "s/@PORT@/$PORT/" "$APP/server/deploy/mvr.service" > /etc/systemd/system/mvr
 cp "$APP/server/deploy/mvr-backup.service" /etc/systemd/system/mvr-backup.service
 cp "$APP/server/deploy/mvr-backup.timer" /etc/systemd/system/mvr-backup.timer
 systemctl daemon-reload
-systemctl enable --now mvr.service mvr-backup.timer
+systemctl enable mvr.service mvr-backup.timer
+systemctl restart mvr.service
+systemctl start mvr-backup.timer
 
 SITE=/etc/nginx/sites-available/$DOMAIN
-sed "s/@DOMAIN@/$DOMAIN/; s/@PORT@/$PORT/" "$APP/server/deploy/nginx-site.conf" > "$SITE"
+# A rerun must not overwrite the site: certbot has added the HTTPS block to it by then.
+NEW_SITE=0
+if [ ! -e "$SITE" ]; then
+  sed "s/@DOMAIN@/$DOMAIN/; s/@PORT@/$PORT/" "$APP/server/deploy/nginx-site.conf" > "$SITE"
+  NEW_SITE=1
+fi
 ln -sf "$SITE" /etc/nginx/sites-enabled/$DOMAIN
-nginx -t
+if ! nginx -t; then
+  rm -f /etc/nginx/sites-enabled/$DOMAIN
+  [ "$NEW_SITE" = 1 ] && rm -f "$SITE"
+  echo "nginx config test failed, site removed, nothing reloaded"
+  exit 1
+fi
 
-curl -fsS "http://127.0.0.1:$PORT/api/health" && echo
+ok=0
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  if curl -fsS "http://127.0.0.1:$PORT/api/health"; then ok=1; echo; break; fi
+  sleep 1
+done
+[ "$ok" = 1 ] || { echo "service did not answer on 127.0.0.1:$PORT; see journalctl -u mvr"; exit 1; }
 echo "Service is up on 127.0.0.1:$PORT. Next, when ready:"
 echo "  sudo systemctl reload nginx"
 echo "  sudo certbot --nginx -d $DOMAIN"

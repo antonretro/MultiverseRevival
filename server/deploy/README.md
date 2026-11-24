@@ -21,7 +21,7 @@ which is the one nginx appends. Never expose the port directly.
 |---|---|
 | Logs | `journalctl -u mvr -f` |
 | Restart | `sudo systemctl restart mvr` |
-| Update code | copy `server` again, rerun `install.sh` (data and backups are kept) |
+| Update code | copy `server` again, rerun `install.sh` (restarts the service, replaces the code, keeps data, backups and the existing nginx site/certbot block) |
 | List levels and bans | `sudo -u mvr python3 /opt/mvr/server/admin.py --db /opt/mvr/data/levels.db list` |
 | Hide / unhide | `... admin.py --db ... hide 12` / `unhide 12` |
 | Ban | `... ban-ip 1.2.3.4` or `ban-creator Name` (`unban-ip`, `unban-creator`) |
