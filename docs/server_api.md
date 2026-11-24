@@ -63,6 +63,7 @@ level (`MyLevels/.online.json`, keyed by the code's CRC), so any edit makes it u
   "frames": 2475,            // fixed steps played; must equal clear_ms * fps / 1000 (+-2% or 250 ms)
   "fps": 60,                 // 24..120
   "replay": "<base64>",      // optional: base64(zlib(one input-bitmask byte per frame)); inflated length must equal `frames`, not all zero
+                             // the game records L=1 R=2 U=4 D=8 Run=16 Jump=32 per 60 Hz tick (game/levels/ClearReplay.h)
   "replay_version": 1
 }
 ```
@@ -70,6 +71,11 @@ The server checks consistency only: right version (CRC), plausible time, frame c
 button presses. **It cannot re-run the game**, so a forged but consistent proof passes; the second line of defence is `impossible` reports
 (auto-hide) and moderator review. `proof.verified` is stored as 0; `mvr_server/proof.py:verify_replay` is the hook for a future headless
 engine check that re-plays the replay.
+
+The game's clear check (LEVELS > My levels > the level > "Clear check") records one byte per tick while the creator plays the level once from
+the very start (dying restarts it), then re-plays the recording itself (`verifyReplay`: it must reach the goal on exactly the last tick)
+before it keeps the proof. `mvr_clear_tests` shows the sim replays deterministically. A headless `verify` for the server is possible
+(the viewer needs only a software renderer) but is not built.
 
 ## Update behaviour
 `POST /api/levels/<id>/update` replaces the level and keeps its id, share code, likes and downloads; `version` goes up by one and `updated`
