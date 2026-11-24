@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup MVR database
+
+[Service]
+Type=oneshot
+User=mvr
+ExecStart=/bin/bash /opt/mvr/server/deploy/mvr-backup.sh
+ReadWritePaths=/opt/mvr/backups
