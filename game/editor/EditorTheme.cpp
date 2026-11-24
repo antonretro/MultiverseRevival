@@ -18,6 +18,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/render/RenderTarget.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 
 namespace mvr {
 
@@ -309,13 +310,13 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
 
 void Editor::drawThemeMenu() {
     const ThemeLayout l = themeLayout();
-    drawWindow(r_, skin_, l.win, "Theme");
+    edlook::window(r_, skin_, l.win, "Theme");
     const int shimmer = static_cast<int>(ticks_ % 40);
     auto loading = [&](SDL_Rect rc) {  // a soft light band moving across a card that has no picture yet
-        fillRect(r_, rc, 0x28, 0x28, 0x38, 0xFF);
+        edlook::fill(r_, {rc.x, rc.y, rc.w, rc.h}, edlook::cur().bg);
         const int bx = rc.x - rc.w / 3 + (rc.w + rc.w / 3) * shimmer / 40;
         SDL_Rect band{std::max(rc.x, bx), rc.y, std::min(rc.w / 3, rc.x + rc.w - std::max(rc.x, bx)), rc.h};
-        if (band.w > 0) fillRect(r_, band, 0x60, 0x60, 0x80, 0x90);
+        if (band.w > 0) edlook::fill(r_, {band.x, band.y, band.w, band.h}, edlook::cur().hover);
     };
     // Styles
     const int visible = l.styles.h / kStyleRow;
@@ -324,13 +325,13 @@ void Editor::drawThemeMenu() {
         const std::string& s = themeStyles_[static_cast<size_t>(si)];
         const int y = l.styles.y + i * kStyleRow;
         const bool f = si == themeStyle_;
-        if (f) fillRect(r_, {l.styles.x, y, l.styles.w, kStyleRow - 1}, themeGrid_ ? 0x40 : 0x50, 0x40, themeGrid_ ? 0x58 : 0x80, 0xFF);
+        if (f) edlook::fill(r_, {l.styles.x, y, l.styles.w, kStyleRow - 1}, themeGrid_ ? edlook::cur().hover : edlook::cur().accent);
         const SDL_Rect icon{l.styles.x + 2, y + 1, 22, 12};
         auto t = styleThemes_.find(s);
         SDL_Texture* tex = t != styleThemes_.end() && !t->second.empty() ? previewFor(s, t->second.front()) : nullptr;
         if (tex) SDL_RenderCopy(r_, tex, nullptr, &icon);
         else loading(icon);
-        skin_.text(r_, s, l.styles.x + 28, y + 3, f ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
+        skin_.text(r_, s, l.styles.x + 28, y + 3, f && !themeGrid_ ? edlook::accentText() : f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
     }
     skin_.scrollbar(r_, {l.styles.x + l.styles.w - 10, l.styles.y, 10, visible * kStyleRow}, styleScroll_, visible,
                     static_cast<int>(themeStyles_.size()));
@@ -339,7 +340,7 @@ void Editor::drawThemeMenu() {
     const std::string& style = themeStyles_[static_cast<size_t>(themeStyle_)];
     auto found = styleThemes_.find(style);
     if (found == styleThemes_.end()) {
-        skin_.text(r_, "Loading " + style + "...", l.grid.x + 4, l.grid.y + 4, UiColor::TextDisabled, BitmapFont::Align::Left, false);
+        skin_.text(r_, "Loading " + style + "...", l.grid.x + 4, l.grid.y + 4, edlook::textDim(), BitmapFont::Align::Left, false);
     } else {
         const auto& themes = found->second;
         for (int r = 0; r < l.rows; ++r)
@@ -349,15 +350,15 @@ void Editor::drawThemeMenu() {
                 const SDL_Rect card{l.grid.x + c * (kCardW + kCardGap), l.grid.y + r * (kCardH + kCardGap), kCardW, kCardH};
                 const bool f = themeGrid_ && i == themeCard_;
                 const bool current = style == (viewer_.styleName().empty() ? "SMB" : viewer_.styleName()) && themes[static_cast<size_t>(i)] == viewer_.themeName();
-                fillRect(r_, card, f ? 0x70 : 0x20, f ? 0x58 : 0x20, f ? 0x10 : 0x30, 0xFF);
+                edlook::fill(r_, {card.x, card.y, card.w, card.h}, f ? edlook::cur().hover : edlook::cur().panelAlt);
                 const SDL_Rect pic{card.x + 2, card.y + 2, kCardW - 4, (kCardW - 4) * kPrevH / kPrevW};
                 if (SDL_Texture* tex = previewFor(style, themes[static_cast<size_t>(i)])) SDL_RenderCopy(r_, tex, nullptr, &pic);
                 else loading(pic);
-                if (current) outline(r_, pic, 0x40, 0xC0, 0xFF);
-                if (f) outline(r_, card, 0xFF, 0xD8, 0x00);
+                if (current) edlook::frame(r_, {pic.x, pic.y, pic.w, pic.h}, edlook::cur().selection);
+                if (f) edlook::frame(r_, {card.x, card.y, card.w, card.h}, edlook::cur().focus);
                 std::string name = themes[static_cast<size_t>(i)];
                 if (name.size() > 13) name = name.substr(0, 12) + "~";
-                skin_.text(r_, name, card.x + kCardW / 2, pic.y + pic.h + 2, f ? UiColor::TextFocus : UiColor::Text,
+                skin_.text(r_, name, card.x + kCardW / 2, pic.y + pic.h + 2, f ? edlook::focus() : edlook::text(),
                            BitmapFont::Align::Center, false);
             }
         const int rows = (static_cast<int>(themes.size()) + l.cols - 1) / l.cols;
@@ -365,7 +366,7 @@ void Editor::drawThemeMenu() {
             skin_.scrollbar(r_, {l.grid.x + l.grid.w - 10, l.grid.y, 10, l.rows * (kCardH + kCardGap)}, themeScroll_, l.rows, rows);
     }
     skin_.text(r_, "Arrows / mouse: pick   Enter: use it   Esc: cancel   (Ctrl+T)", l.win.x + l.win.w / 2,
-               l.win.y + l.win.h - 12, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+               l.win.y + l.win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
 }
 
 // ---------------------------------------------------------------- style switch sweep (ours)

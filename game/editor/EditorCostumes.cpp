@@ -13,6 +13,7 @@
 #include <algorithm>
 #include "engine/platform/Window.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
 
 namespace mvr {
@@ -148,7 +149,7 @@ SDL_Texture* Editor::costumeThumb(int id, bool make) {
 void Editor::drawCostumePicker() {
     const UiRect rc = kPickRect;
     const int n = static_cast<int>(costumeIds_.size());
-    drawWindow(r_, skin_, rc, "Mystery shroom costume (" + std::to_string(n - 1) + ")");
+    edlook::window(r_, skin_, rc, "Mystery shroom costume (" + std::to_string(n - 1) + ")");
     int made = 0;
     for (int row = 0; row < kRows; ++row)
         for (int col = 0; col < kCols; ++col) {
@@ -157,18 +158,18 @@ void Editor::drawCostumePicker() {
             const int id = costumeIds_[static_cast<size_t>(i)];
             const SDL_Rect cell{gridX() + col * kCell, gridY() + row * kCell, kCell - 2, kCell - 2};
             const bool focus = i == costumeFocus_;
-            fillRect(r_, cell, focus ? 0x60 : 0x20, focus ? 0x60 : 0x20, focus ? 0x90 : 0x38, 0xD0);
-            outline(r_, cell, focus ? 0xFF : 0x80, focus ? 0xD8 : 0x80, focus ? 0x00 : 0x90);
+            edlook::fill(r_, {cell.x, cell.y, cell.w, cell.h}, focus ? edlook::cur().hover : edlook::cur().bg, 0xD0);
+            edlook::frame(r_, {cell.x, cell.y, cell.w, cell.h}, focus ? edlook::cur().focus : edlook::cur().border);
             if (id < 0) {
-                skin_.text(r_, "?", cell.x + cell.w / 2, cell.y + 8, UiColor::Text, BitmapFont::Align::Center);
-                skin_.text(r_, "Rnd", cell.x + cell.w / 2, cell.y + 20, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+                skin_.text(r_, "?", cell.x + cell.w / 2, cell.y + 8, edlook::text(), BitmapFont::Align::Center);
+                skin_.text(r_, "Rnd", cell.x + cell.w / 2, cell.y + 20, edlook::textDim(), BitmapFont::Align::Center, false);
                 continue;
             }
             const bool cached = costumeThumbs_.count(id) > 0;
             SDL_Texture* tex = costumeThumb(id, !cached && made < kThumbsPerFrame);
             if (!cached && costumeThumbs_.count(id)) ++made;
             if (!tex) {
-                skin_.text(r_, std::to_string(id), cell.x + cell.w / 2, cell.y + 12, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+                skin_.text(r_, std::to_string(id), cell.x + cell.w / 2, cell.y + 12, edlook::textDim(), BitmapFont::Align::Center, false);
                 continue;
             }
             const CostumeThumb& th = costumeThumbs_[id];
@@ -185,9 +186,9 @@ void Editor::drawCostumePicker() {
         char num[16];
         std::snprintf(num, sizeof num, "#%03d  ", id);
         const std::string label = id < 0 ? std::string("Random (Mystery shroom)") : std::string(num) + costume::name(id);
-        skin_.text(r_, label, rc.x + 10, gridY() + kRows * kCell + 4);
+        skin_.text(r_, label, rc.x + 10, gridY() + kRows * kCell + 4, edlook::text(), BitmapFont::Align::Left, false);
     }
-    skin_.text(r_, "Enter = pick   Esc = cancel", rc.x + rc.w - 10, gridY() + kRows * kCell + 4, UiColor::TextDisabled,
+    skin_.text(r_, "Enter = pick   Esc = cancel", rc.x + rc.w - 10, gridY() + kRows * kCell + 4, edlook::textDim(),
                BitmapFont::Align::Right, false);
 }
 

@@ -12,6 +12,7 @@
 #include <fstream>
 #include "engine/platform/Screen.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/physics/TileCollision.h"
 #include "game/player/Costume.h"
 
@@ -29,18 +30,10 @@ int uiW() { return screenLayout().uiW; }
 int uiH() { return screenLayout().uiH; }
 
 // Colours: Anthony's SMW Studio palette (app/src/App.css): deep navy panels, Mario red accent, coin gold readouts.
-constexpr uint32_t kPanel = 0x161A2C, kPanelDark = 0x0F1220, kLine = 0x2A3050, kAccent = 0xE8483B, kHover = 0x1E2338;
-constexpr uint32_t kText = 0xFFDDE3F5, kGold = 0xFFF6C945, kMuted = 0xFF8089A8;
-void fill(SDL_Renderer* r, UiRect rc, uint32_t rgb, uint8_t a = 0xFF) {
-    SDL_SetRenderDrawColor(r, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, a);
-    const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderFillRect(r, &s);
-}
-void frame(SDL_Renderer* r, UiRect rc, uint32_t rgb) {
-    SDL_SetRenderDrawColor(r, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 0xFF);
-    const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderDrawRect(r, &s);
-}
+// Colours: the editor theme's tokens (game/editor/EditorLook.h).
+const EditorLook& L() { return edlook::cur(); }
+void fill(SDL_Renderer* r, UiRect rc, uint32_t rgb, uint8_t a = 0xFF) { edlook::fill(r, rc, rgb, a); }
+void frame(SDL_Renderer* r, UiRect rc, uint32_t rgb) { edlook::frame(r, rc, rgb); }
 void line(SDL_Renderer* r, int x0, int y0, int x1, int y1) { SDL_RenderDrawLine(r, x0, y0, x1, y1); }
 std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -61,7 +54,9 @@ const std::vector<DockItem> kMenuItems[] = {
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
-     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"smoothfont", "Smooth UI font", ""}, {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""}},
+     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"smoothfont", "Smooth UI font", ""}, {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""},
+     {"look0", "Theme: Dark", ""}, {"look1", "Theme: Light", ""}, {"look2", "Theme: Classic", ""},
+     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"settings", "Stage settings...", ""},
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
@@ -91,6 +86,7 @@ void Editor::loadUiPrefs() {
         if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>();
         showRecent_ = j.value("ShowRecent", false);
         showUnfinished_ = j.value("ShowUnfinished", false);
+        edlook::set(j.value("Theme", 0));  // View > Theme (EditorLook.h)
         smoothFont_ = j.value("SmoothFont", true);
         if (j.contains("SceneLayers") && j["SceneLayers"].is_array())
             for (size_t i=0;i<9 && i<j["SceneLayers"].size();++i)
@@ -107,7 +103,7 @@ void Editor::saveUiPrefs() const {
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 2}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}}.dump(1);
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}}.dump(1);
     } catch (const std::exception&) {
     }
 }
@@ -149,6 +145,7 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale_ == 1) || (id == "uimed" && uiScale_ == 2) || (id == "uilarge" && uiScale_ == 3) ||
            (id == "recent" && showRecent_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "collapse" && dockShut_) || (id == "classic" && classic_) ||
+           (id.size() == 5 && id.rfind("look", 0) == 0 && id[4] - '0' == edlook::index()) ||
            (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
 }
 
@@ -169,7 +166,11 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "uilarge") setUiScale(3);
     else if (id == "collapse") { dockShut_ = !dockShut_; saveUiPrefs(); }
     else if (id == "recent") { showRecent_ = !showRecent_; saveUiPrefs(); }
-    else if (id == "unfinished") {
+    else if (id.size() == 5 && id.rfind("look", 0) == 0) {  // View > Theme: applied at once, saved
+        edlook::set(id[4] - '0');
+        saveUiPrefs();
+        toast(std::string("Editor theme: ") + edlook::cur().name);
+    } else if (id == "unfinished") {
         showUnfinished_ = !showUnfinished_;
         saveUiPrefs();
         toast(showUnfinished_ ? "Unfinished objects can be placed (testing)" : "Unfinished objects are greyed out");
@@ -528,9 +529,9 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
     const bool off = !placeable(e.type);
     const bool drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
-    if (off) fill(r_, {x, y, 16, 16}, 0x1C1F25, 0x70);  // greyed: not in the game yet
-    else if (e.type >= 1000 && objectStatus(e.type) == ObjectStatus::Partial) fill(r_, {x, y + 13, 3, 3}, 0xFF8C1A);  // partly built
-    else if (unfinished(e.type)) fill(r_, {x, y + 13, 3, 3}, 0xE04040);  // unfinished, placeable for testing
+    if (off) fill(r_, {x, y, 16, 16}, L().bg, 0x90);  // greyed: not in the game yet
+    else if (e.type >= 1000 && objectStatus(e.type) == ObjectStatus::Partial) fill(r_, {x, y + 13, 3, 3}, L().marker);  // partly built
+    else if (unfinished(e.type)) fill(r_, {x, y + 13, 3, 3}, L().danger);  // unfinished, placeable for testing
     return drawn;
 }
 
@@ -763,6 +764,8 @@ void Editor::drawToolGlyph(int i, UiRect rc, bool on) {
     }
     if(SDL_Texture* icon=toolIcons_[static_cast<size_t>(i)]) {
         SDL_SetTextureAlphaMod(icon,on?255:225);
+        const uint32_t tint = on ? L().accentText : L().text;
+        SDL_SetTextureColorMod(icon, (tint >> 16) & 0xFF, (tint >> 8) & 0xFF, tint & 0xFF);
         const float size=static_cast<float>(std::min(rc.w,rc.h))-2;
         const SDL_FRect dst{rc.x+(rc.w-size)/2,rc.y+(rc.h-size)/2,size,size};
         SDL_RenderCopyF(r_,icon,nullptr,&dst);
@@ -776,9 +779,9 @@ void Editor::drawTooltip() {
     int x = mouseX_ + 10, y = mouseY_ + 12;
     if (x + w > uiW()) x = std::max(0, mouseX_ - w - 4);
     if (y + 11 > uiH()) y = mouseY_ - 14;
-    fill(r_, {x, y, w, 11}, 0x000000, 0xE8);
-    frame(r_, {x, y, w, 11}, kLine);
-    uiText(hoverName_, x + 3, y + 1, UiColor::Text);
+    fill(r_, {x, y, w, 11}, L().panelAlt, 0xF4);
+    frame(r_, {x, y, w, 11}, L().border);
+    uiText(hoverName_, x + 3, y + 1, edlook::text());
 }
 
 // Smooth (anti-aliased) text for the modern layout. The pixel font stays available as View > Smooth UI font off and
@@ -804,51 +807,51 @@ void Editor::drawModern() {
     hoverName_.clear();
 
     // ---------------------------------------------------------------- menu bar
-    fill(r_, {0, 0, uiW(), kMenuH}, kPanel);
-    fill(r_, {0, kMenuH - 1, uiW(), 1}, kLine);
+    fill(r_, {0, 0, uiW(), kMenuH}, L().panel);
+    fill(r_, {0, kMenuH - 1, uiW(), 1}, L().border);
     for (int m = 0; m < 5; ++m) {
         const UiRect t = menuTitleRect(m);
-        if (m == menuOpen_) fill(r_, t, kAccent);
-        else if (t.contains(mouseX_, mouseY_)) fill(r_, t, kHover);
-        uiText(kMenus[m], t.x + 5, 2, UiColor::Text, BitmapFont::Align::Left, false);
+        if (m == menuOpen_) fill(r_, t, L().accent);
+        else if (t.contains(mouseX_, mouseY_)) fill(r_, t, L().hover);
+        uiText(kMenus[m], t.x + 5, 2, m == menuOpen_ ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
     }
     {
         std::string info = viewer_.worldName() + "  " + LevelViewer::stageName(viewer_.stage()) + "  " +
                            (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName());
         if (!viewer_.themeName().empty()) info += " " + viewer_.themeName();
         if (dirty_) info += " *";
-        uiText(info, uiW() - 42, 2, kMuted, BitmapFont::Align::Right, false);
+        uiText(info, uiW() - 42, 2, edlook::textDim(), BitmapFont::Align::Right, false);
     }
 
     // ---------------------------------------------------------------- toolbar
-    fill(r_, {0, kMenuH, uiW(), kToolbarH}, kPanelDark);
-    fill(r_, {0, kMenuH + kToolbarH - 1, uiW(), 1}, kLine);
+    fill(r_, {0, kMenuH, uiW(), kToolbarH}, L().bg);
+    fill(r_, {0, kMenuH + kToolbarH - 1, uiW(), 1}, L().border);
     {
         int i = 0;
         for (const DockHit& t : layoutTools()) {
             const bool on = commandOn(t.cmd), hover = t.rc.contains(mouseX_, mouseY_);
-            if (on) fill(r_, t.rc, kAccent);
-            else if (hover) fill(r_, t.rc, kHover);
-            drawToolGlyph(i, t.rc, on);
+            if (on) fill(r_, t.rc, L().accent);
+            else if (hover) fill(r_, t.rc, L().hover);
+            drawToolGlyph(i, t.rc, on);  // tinted: accent text on the chosen tool, else the theme's text
             if (hover) hoverName_ = std::string(kTools[i].label) + "  [" + kTools[i].key + "]";
             ++i;
         }
-        uiText(std::to_string(zoom_) + "%", uiW() - 4, kMenuH + 3, kGold, BitmapFont::Align::Right, false);
+        uiText(std::to_string(zoom_) + "%", uiW() - 4, kMenuH + 3, edlook::focus(), BitmapFont::Align::Right, false);
     }
 
     // ---------------------------------------------------------------- panel backgrounds
     const UiRect p = paletteRect();      // left: Objects
     const UiRect d = inspectorRect();    // right: Props / Layers
     const UiRect b = bottomRect();       // bottom: Themes
-    fill(r_, p, kPanel);
-    fill(r_, {p.x + p.w - 1, p.y, 1, p.h}, kLine);
-    fill(r_, d, kPanel);
-    fill(r_, {d.x, d.y, 1, d.h}, kLine);
-    fill(r_, b, kPanelDark);
-    fill(r_, {b.x, b.y, b.w, 1}, kLine);
-    uiText("Objects", p.x + 4, p.y + 2, kText, BitmapFont::Align::Left, false);
-    uiText("Themes", b.x + 4, b.y + 2, kText, BitmapFont::Align::Left, false);
-    uiText(bottomShut_ ? "+" : "-", b.x + b.w - 8, b.y + 2, kMuted, BitmapFont::Align::Right, false);
+    fill(r_, p, L().panel);
+    fill(r_, {p.x + p.w - 1, p.y, 1, p.h}, L().border);
+    fill(r_, d, L().panel);
+    fill(r_, {d.x, d.y, 1, d.h}, L().border);
+    fill(r_, b, L().bg);
+    fill(r_, {b.x, b.y, b.w, 1}, L().border);
+    uiText("Objects", p.x + 4, p.y + 2, edlook::text(), BitmapFont::Align::Left, false);
+    uiText("Themes", b.x + 4, b.y + 2, edlook::text(), BitmapFont::Align::Left, false);
+    uiText(bottomShut_ ? "+" : "-", b.x + b.w - 8, b.y + 2, edlook::textDim(), BitmapFont::Align::Right, false);
 
     // ---------------------------------------------------------------- panel contents
     const auto hits = layoutDock();
@@ -857,31 +860,31 @@ void Editor::drawModern() {
         const bool hover = h.rc.contains(mouseX_, mouseY_);
         const std::string& c = h.cmd;
         if (c == "shut") {
-            if (hover) { fill(r_, h.rc, kHover); hoverName_ = dockShut_ ? "Open inspector  [Tab]" : "Collapse inspector  [Tab]"; }
-            uiText(dockShut_ ? "<" : ">", h.rc.x + h.rc.w / 2, h.rc.y + 2, UiColor::Text, BitmapFont::Align::Center, false);
+            if (hover) { fill(r_, h.rc, L().hover); hoverName_ = dockShut_ ? "Open inspector  [Tab]" : "Collapse inspector  [Tab]"; }
+            uiText(dockShut_ ? "<" : ">", h.rc.x + h.rc.w / 2, h.rc.y + 2, edlook::text(), BitmapFont::Align::Center, false);
             continue;
         }
         if (c == "btoggle") {
-            if (hover) { fill(r_, h.rc, kHover); hoverName_ = bottomShut_ ? "Open themes" : "Collapse themes"; }
+            if (hover) { fill(r_, h.rc, L().hover); hoverName_ = bottomShut_ ? "Open themes" : "Collapse themes"; }
             continue;
         }
         if (c.rfind("dock:", 0) == 0) {
             const int t = c[5] - '0';
             const int cur = dockTab_ == 2 ? 2 : 1;
-            if (hover) fill(r_, h.rc, kHover);
-            if (t == cur) fill(r_, {h.rc.x, h.rc.y + h.rc.h - 2, h.rc.w, 2}, kAccent);
+            if (hover) fill(r_, h.rc, L().hover);
+            if (t == cur) fill(r_, {h.rc.x, h.rc.y + h.rc.h - 2, h.rc.w, 2}, L().accent);
             uiText(t == 2 ? "Layers" : "Props", h.rc.x + h.rc.w / 2, h.rc.y + 2,
-                       t == cur ? kText : kMuted, BitmapFont::Align::Center, false);
+                       t == cur ? edlook::text() : edlook::textDim(), BitmapFont::Align::Center, false);
             continue;
         }
         if (c == "search") {
-            fill(r_, h.rc, kPanelDark);
-            frame(r_, h.rc, searching_ ? kAccent : kLine);
+            fill(r_, h.rc, L().bg);
+            frame(r_, h.rc, searching_ ? L().accent : L().border);
             std::string s = search_.empty() && !searching_ ? std::string("Search objects...") : search_;
             if (searching_ && (ticks_ / 20) % 2) s += "_";
             const int maxC = (h.rc.w - 6) / 8;
             if (static_cast<int>(s.size()) > maxC) s = s.substr(s.size() - static_cast<size_t>(maxC));
-            uiText(s, h.rc.x + 3, h.rc.y + 2, search_.empty() && !searching_ ? kMuted : kText,
+            uiText(s, h.rc.x + 3, h.rc.y + 2, search_.empty() && !searching_ ? edlook::textDim() : edlook::text(),
                        BitmapFont::Align::Left, false);
             continue;
         }
@@ -895,7 +898,7 @@ void Editor::drawModern() {
         SDL_RenderSetClipRect(r_, &clip);
 
         if (c.rfind("label:", 0) == 0) {
-            uiText(c.substr(6), h.rc.x, h.rc.y + 1, kMuted, BitmapFont::Align::Left, false);
+            uiText(c.substr(6), h.rc.x, h.rc.y + 1, edlook::textDim(), BitmapFont::Align::Left, false);
         } else if (c == "pal" || h.tab >= 3) {
             PaletteEntry entry = h.entry;
             size_t nVariants = 1;
@@ -906,12 +909,12 @@ void Editor::drawModern() {
                 nVariants = vs.size();
             }
             const bool chosen = tool_ == Tool::Draw && entry.type == current_.type;
-            fill(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, chosen ? kAccent : kPanelDark);
-            if (!drawEntryIcon(entry, h.rc.x, h.rc.y)) frame(r_, h.rc, 0x808080);
-            if (nVariants > 1) fill(r_, {h.rc.x + 13, h.rc.y + 13, 3, 3}, kGold);
-            if (std::find(favs_.begin(), favs_.end(), entry.type) != favs_.end()) fill(r_, {h.rc.x, h.rc.y, 3, 3}, kGold);
+            fill(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, chosen ? L().accent : L().bg);
+            if (!drawEntryIcon(entry, h.rc.x, h.rc.y)) frame(r_, h.rc, L().border);
+            if (nVariants > 1) fill(r_, {h.rc.x + 13, h.rc.y + 13, 3, 3}, L().marker);
+            if (std::find(favs_.begin(), favs_.end(), entry.type) != favs_.end()) fill(r_, {h.rc.x, h.rc.y, 3, 3}, L().marker);
             if (hover) {
-                frame(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, 0xFFFFFF);
+                frame(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, L().text);
                 hoverName_ = std::string(entry.name) + statusNote(entry.type) + (nVariants > 1 ? "  (right-click: next type)" : "");
             }
         } else if (c.rfind("theme:", 0) == 0) {
@@ -919,34 +922,34 @@ void Editor::drawModern() {
             const std::string name = c.substr(6);
             const SDL_Rect rc{h.rc.x, h.rc.y, h.rc.w, h.rc.h};
             if (SDL_Texture* tex = previewFor(style, name)) SDL_RenderCopy(r_, tex, nullptr, &rc);
-            else fill(r_, h.rc, kPanelDark);
-            if (name == viewer_.themeName()) frame(r_, h.rc, kAccent);
-            if (hover) { frame(r_, h.rc, 0xFFFFFF); hoverName_ = "Theme: " + name; }
+            else fill(r_, h.rc, L().bg);
+            if (name == viewer_.themeName()) frame(r_, h.rc, L().accent);
+            if (hover) { frame(r_, h.rc, L().text); hoverName_ = "Theme: " + name; }
         } else if (c.rfind("layer:",0) == 0) {
             const int i = std::stoi(c.substr(6)); const bool visible = commandOn(c);
-            if (hover) fill(r_,h.rc,kHover);
-            frame(r_,{h.rc.x+2,h.rc.y+2,6,6},visible ? kAccent : kLine);
-            if (visible) fill(r_,{h.rc.x+4,h.rc.y+4,2,2},kText);
-            uiText(LevelViewer::sceneLayerNames[static_cast<size_t>(i)],h.rc.x+12,h.rc.y+1,visible?kText:kMuted,BitmapFont::Align::Left,false);
+            if (hover) fill(r_,h.rc,L().hover);
+            frame(r_,{h.rc.x+2,h.rc.y+2,6,6},visible ? L().accent : L().border);
+            if (visible) fill(r_,{h.rc.x+4,h.rc.y+4,2,2},L().text);
+            uiText(LevelViewer::sceneLayerNames[static_cast<size_t>(i)],h.rc.x+12,h.rc.y+1,visible?edlook::text():edlook::textDim(),BitmapFont::Align::Left,false);
             if (hover) hoverName_ = "Show / hide this editor layer (play-test shows all layers)";
         } else if (c == "layersreset") {
-            if (hover) fill(r_,h.rc,kHover);
-            uiText("Show all layers",h.rc.x+3,h.rc.y+1,kGold,BitmapFont::Align::Left,false);
+            if (hover) fill(r_,h.rc,L().hover);
+            uiText("Show all layers",h.rc.x+3,h.rc.y+1,edlook::focus(),BitmapFont::Align::Left,false);
         } else if (c.rfind("obj:", 0) == 0) {
             const size_t i = std::stoul(c.substr(4));
             if (i < list.size()) {
                 const bool sel = list[i].ref.valid() && list[i].ref == selected_;
-                if (sel) fill(r_, h.rc, kAccent);
-                else if (hover) fill(r_, h.rc, kHover);
-                uiText(list[i].name, h.rc.x + 2, h.rc.y + 1, UiColor::Text, BitmapFont::Align::Left, false);
+                if (sel) fill(r_, h.rc, L().accent);
+                else if (hover) fill(r_, h.rc, L().hover);
+                uiText(list[i].name, h.rc.x + 2, h.rc.y + 1, sel ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
                 uiText(std::to_string(list[i].tx) + "," + std::to_string(list[i].ty), h.rc.x + h.rc.w - 2, h.rc.y + 1,
-                           kGold, BitmapFont::Align::Right, false);
+                           sel ? edlook::accentText() : edlook::focus(), BitmapFont::Align::Right, false);
             }
         } else {  // a chip: category, stage, toggle, style
             bool on = commandOn(c);
             if (c.rfind("cat:", 0) == 0) on = std::stoi(c.substr(4)) == (tab_ < 2 ? 3 : tab_);
             const bool absent = c.rfind("stage", 0) == 0 && c.size() == 6 && !viewer_.stageExists(c[5] - '0');
-            fill(r_, h.rc, on ? kAccent : hover ? kHover : kPanelDark);
+            fill(r_, h.rc, on ? L().accent : hover ? L().hover : L().bg);
             std::string text = c == "style" ? "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()) : "";
             if (text.empty()) {  // chips keep their text in the layout order: recompute from the command
                 static const std::pair<const char*, const char*> names[] = {
@@ -956,7 +959,7 @@ void Editor::drawModern() {
                 for (const auto& [id, n] : names) if (c == id) text = n;
                 if (c.rfind("cat:", 0) == 0) text = paletteTabs()[static_cast<size_t>(std::stoi(c.substr(4)) - 3)].name;
             }
-            uiText(text, h.rc.x + 3, h.rc.y + 2, absent ? kMuted : kText, BitmapFont::Align::Left, false);
+            uiText(text, h.rc.x + 3, h.rc.y + 2, on ? edlook::accentText() : absent ? edlook::textDim() : edlook::text(), BitmapFont::Align::Left, false);
             if (hover) {
                 if (c == "style") hoverName_ = "Pick a style and theme  [Ctrl+T]";
                 else if (absent) hoverName_ = "Empty: click to make it";
@@ -985,14 +988,14 @@ void Editor::drawModern() {
             focus = settingsFocus_;
         }
         const json& data = o ? *o : viewer_.levelData();
-        uiText(title, rc.x + 4, rc.y + 4, kGold, BitmapFont::Align::Left, false);
+        uiText(title, rc.x + 4, rc.y + 4, edlook::focus(), BitmapFont::Align::Left, false);
         const int top = rc.y + 16;
         for (size_t i = 0; i < fields.size(); ++i) {
             const int y = top + static_cast<int>(i) * kRow;
             if (y + kRow > rc.y + rc.h) break;
             const UiRect row{rc.x + 2, y - 1, rc.w - 4, kRow};
-            if (static_cast<int>(i) == focus) fill(r_, row, kHover);
-            if (row.contains(mouseX_, mouseY_)) frame(r_, row, kLine);
+            if (static_cast<int>(i) == focus) fill(r_, row, L().hover);
+            if (row.contains(mouseX_, mouseY_)) frame(r_, row, L().border);
             std::string v = fieldValue(fields[i], data);
             const bool arrows = fields[i].kind != Field::Text || !fields[i].options.empty();
             const int room = rc.w - 16 - uiTextW(fields[i].label) - (arrows ? uiTextW("<>") : 0);
@@ -1001,25 +1004,26 @@ void Editor::drawModern() {
                 v += "~";
             }
             if (arrows) v = "<" + v + ">";
-            uiText(fields[i].label, rc.x + 5, y, kMuted, BitmapFont::Align::Left, false);
-            uiText(v, rc.x + rc.w - 5, y, kText, BitmapFont::Align::Right, false);
+            uiText(fields[i].label, rc.x + 5, y, edlook::textDim(), BitmapFont::Align::Left, false);
+            uiText(v, rc.x + rc.w - 5, y, edlook::text(), BitmapFont::Align::Right, false);
         }
-        if (fields.empty()) uiText("No settings", rc.x + 5, top, kMuted, BitmapFont::Align::Left, false);
+        if (fields.empty()) uiText("No settings", rc.x + 5, top, edlook::textDim(), BitmapFont::Align::Left, false);
     }
 
     // ---------------------------------------------------------------- open drop-down (on top)
     if (menuOpen_ >= 0) {
         const UiRect drop = menuDropRect(menuOpen_);
-        fill(r_, drop, kPanel);
-        frame(r_, drop, kLine);
+        fill(r_, drop, L().panel);
+        frame(r_, drop, L().border);
         const auto& items = kMenuItems[menuOpen_];
         for (size_t i = 0; i < items.size(); ++i) {
             const int y = drop.y + 2 + static_cast<int>(i) * kRow;
             const UiRect row{drop.x + 1, y, drop.w - 2, kRow};
-            if (row.contains(mouseX_, mouseY_)) fill(r_, row, kAccent);
-            if (commandOn(items[i].id)) uiText("*", drop.x + 4, y + 2, kGold, BitmapFont::Align::Left, false);
-            uiText(items[i].label, drop.x + 12, y + 2, UiColor::Text, BitmapFont::Align::Left, false);
-            uiText(items[i].key, drop.x + drop.w - 5, y + 2, kMuted, BitmapFont::Align::Right, false);
+            const bool rowOn = row.contains(mouseX_, mouseY_);
+            if (rowOn) fill(r_, row, L().accent);
+            if (commandOn(items[i].id)) uiText("*", drop.x + 4, y + 2, rowOn ? edlook::accentText() : edlook::focus(), BitmapFont::Align::Left, false);
+            uiText(items[i].label, drop.x + 12, y + 2, rowOn ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
+            uiText(items[i].key, drop.x + drop.w - 5, y + 2, rowOn ? edlook::accentText() : edlook::textDim(), BitmapFont::Align::Right, false);
         }
     }
 }

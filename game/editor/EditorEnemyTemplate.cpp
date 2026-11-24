@@ -3,6 +3,7 @@
 // Ours (the original's layout is not decompiled); key names and option lists are the original's, docs/object_index.md "C1".
 // Every size and speed in the preview is [guess] unless stated.
 #include "game/editor/EnemyTemplateEditor.h"
+#include "game/editor/EditorLook.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -476,11 +477,11 @@ void frameBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, ui
     const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
     SDL_RenderDrawRect(r, &s);
 }
+void fillBox(SDL_Renderer* r, UiRect rc, uint32_t rgb) { edlook::fill(r, rc, rgb); }  // editor theme token
 void button(SDL_Renderer* r, const UiSkin& skin, UiRect rc, const std::string& label, bool on) {
-    const uint8_t base = on ? 0x60 : 0x30;
-    fillBox(r, rc, base, base, on ? 0x90 : 0x50, 0xE0);
-    frameBox(r, rc, 0xA0, 0xA0, 0xB8);
-    skin.text(r, label, rc.x + rc.w / 2, rc.y + 3, on ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center, false);
+    edlook::rowBack(r, rc, on, false);
+    edlook::frame(r, rc, edlook::cur().border);
+    skin.text(r, label, rc.x + rc.w / 2, rc.y + 3, on ? edlook::accentText() : edlook::text(), BitmapFont::Align::Center, false);
 }
 
 // Text cut from the right with "~" so it fits `maxPx`.
@@ -900,7 +901,7 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     const auto& defs = enemytpl::fieldDefs();
     const std::string id = tpl_.contains("ID") && tpl_["ID"].is_string() ? tpl_["ID"].get<std::string>() : std::string();
-    drawWindow(r, skin, {2, 2, 412, 236}, "Enemy template: " + id);
+    edlook::window(r, skin, {2, 2, 412, 236}, "Enemy template: " + id);
 
     // ---- field list
     for (int i = 0; i < kVisible; ++i) {
@@ -909,15 +910,15 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
         const Row& row = rows_[static_cast<size_t>(ri)];
         const int y = kListY + i * kRowH;
         if (row.header) {
-            skin.text(r, row.text, kListX + 2, y, 0xFF80C8FF, BitmapFont::Align::Left, false);
-            fillBox(r, {kListX + 2 + skin.font().textWidth(row.text) + 4, y + 4, kListW - skin.font().textWidth(row.text) - 12, 1}, 0x50, 0x70, 0xA0);
+            skin.text(r, row.text, kListX + 2, y, edlook::focus(), BitmapFont::Align::Left, false);
+            fillBox(r, {kListX + 2 + skin.font().textWidth(row.text) + 4, y + 4, kListW - skin.font().textWidth(row.text) - 12, 1}, edlook::cur().border);
             continue;
         }
         const FieldDef& f = defs[static_cast<size_t>(row.field)];
         const bool foc = row.field == focus_;
         const bool isSet = tpl_.contains(f.key) && !tpl_[f.key].is_null();
-        if (foc) fillBox(r, {kListX, y - 1, kListW, kRowH}, 0x50, 0x50, 0x70, 0xC0);
-        skin.text(r, f.label, kLabelX, y, foc ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
+        if (foc) fillBox(r, {kListX, y - 1, kListW, kRowH}, edlook::cur().hover);
+        skin.text(r, f.label, kLabelX, y, foc ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
         std::string v;
         if (foc && editing_) v = editBuf_ + ((ticks_ / 20) % 2 ? "_" : " ");
         else {
@@ -931,7 +932,7 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
         } else {
             v = fit(skin, v, room);
         }
-        skin.text(r, v, kListX + kListW - 4, y, foc && editing_ ? UiColor::TextFocus : (isSet || f.kind == Kind::Text ? UiColor::Text : UiColor::TextDisabled),
+        skin.text(r, v, kListX + kListW - 4, y, foc && editing_ ? edlook::focus() : (isSet || f.kind == Kind::Text ? edlook::text() : edlook::textDim()),
                   BitmapFont::Align::Right, false);
     }
     skin.scrollbar(r, {kListX + kListW - 6, kListY, 8, kVisible * kRowH}, scroll_, kVisible, static_cast<int>(rows_.size()));
@@ -949,7 +950,7 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     const UiRect mario{room.x + static_cast<int>(marioX_) - 6, room.y + static_cast<int>(marioY_) - 16, 12, 16};
     fillBox(r, mario, blink ? 0xE0 : 0x40, blink ? 0x30 : 0x60, blink ? 0x30 : 0xE0, 0xE0);
     frameBox(r, mario, 0xFF, 0xFF, 0xFF, 0xA0);
-    skin.text(r, "M", mario.x + 6, mario.y + 4, UiColor::Text, BitmapFont::Align::Center, false);
+    skin.text(r, "M", mario.x + 6, mario.y + 4, edlook::text(), BitmapFont::Align::Center, false);
     if (enemy_) {
         const CustomEnemy& ce = *enemy_;
         const float hw = ce.halfWidth(), hh = ce.height() * ce.squashScale();
@@ -965,7 +966,7 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
             SDL_SetTextureAlphaMod(tex, 255);
         } else {
             fillBox(r, {dst.x, dst.y, dst.w, dst.h}, 0xA0, 0x40, 0x80, 0xB0);  // no picture: a plain block
-            skin.text(r, "?", dst.x + dst.w / 2, dst.y + dst.h / 2 - 4, UiColor::Text, BitmapFont::Align::Center, false);
+            skin.text(r, "?", dst.x + dst.w / 2, dst.y + dst.h / 2 - 4, edlook::text(), BitmapFont::Align::Center, false);
         }
         frameBox(r, {dst.x, dst.y, dst.w, dst.h}, 0xFF, 0xE0, 0x40, 0x90);  // the hit box
         if (ce.spec().showHPBar) {
@@ -977,16 +978,16 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     for (const Shot& s : shots_) fillBox(r, {room.x + static_cast<int>(s.x) - 1, room.y + static_cast<int>(s.y) - 1, 3, 3}, 0xFF, 0x80, 0x20);
     SDL_RenderSetClipRect(r, nullptr);
     frameBox(r, room, 0xA0, 0xA0, 0xB8);
-    skin.text(r, "Preview (drag Mario)", room.x + room.w / 2, room.y - 10, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+    skin.text(r, "Preview (drag Mario)", room.x + room.w / 2, room.y - 10, edlook::textDim(), BitmapFont::Align::Center, false);
 
     for (const Btn& b : buttons()) button(r, skin, b.rc, b.label, b.id == 9);
-    if (enemy_ && !enemy_->spec().found) skin.text(r, "No picture: block shown", 252, 172, UiColor::TextDisabled, BitmapFont::Align::Left, false);
-    skin.text(r, fit(skin, status_, 160), 252, 183, UiColor::TextFocus, BitmapFont::Align::Left, false);
+    if (enemy_ && !enemy_->spec().found) skin.text(r, "No picture: block shown", 252, 172, edlook::textDim(), BitmapFont::Align::Left, false);
+    skin.text(r, fit(skin, status_, 160), 252, 183, edlook::focus(), BitmapFont::Align::Left, false);
 
     skin.text(r, editing_ ? "Type the value   Enter OK   Esc cancel"
                           : "Up/Down row  Left/Right change (Shift x10)  Enter type  Del unset  A/D picture  P play",
-              208, 215, UiColor::TextDisabled, BitmapFont::Align::Center, false);
-    skin.text(r, "1 stomp 2 fire 3 ice 4 shell  R reset  M sound  [ ] Mario   Ctrl+S save  Esc cancel", 208, 226, UiColor::TextDisabled,
+              208, 215, edlook::textDim(), BitmapFont::Align::Center, false);
+    skin.text(r, "1 stomp 2 fire 3 ice 4 shell  R reset  M sound  [ ] Mario   Ctrl+S save  Esc cancel", 208, 226, edlook::textDim(),
               BitmapFont::Align::Center, false);
 }
 

@@ -14,6 +14,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -205,6 +206,36 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     CHECK(press("dock:2") && ed.findButton("stage1", x, y), "Layers tab: sub-stage chips");
     CHECK(press("dock:1"), "Props tab");
     ed.renderUi();
+    // Editor themes: every text / background pair the editor draws is readable (WCAG: text 4.5:1, dim and focus 3:1).
+    for (int id = 0; id < edlook::Count; ++id) {
+        const EditorLook& t = edlook::at(id);
+        struct Pair { const char* what; uint32_t fg, bg; double min; } pairs[] = {
+            {"text/panel", t.text, t.panel, 4.5},       {"text/panelAlt", t.text, t.panelAlt, 4.5},
+            {"text/hover", t.text, t.hover, 4.5},       {"text/bg", t.text, t.bg, 4.5},
+            {"accentText/accent", t.accentText, t.accent, 4.5},
+            {"textDim/panel", t.textDim, t.panel, 3.0}, {"textDim/panelAlt", t.textDim, t.panelAlt, 3.0},
+            {"textDim/bg", t.textDim, t.bg, 3.0},       {"focus/panel", t.focus, t.panel, 3.0},
+            {"focus/hover", t.focus, t.hover, 3.0},
+        };
+        bool ok = true;
+        std::string worst;
+        double low = 99;
+        for (const Pair& p : pairs) {
+            const double c = edlook::contrast(p.fg, p.bg);
+            if (c < low) { low = c; worst = p.what; }
+            if (c < p.min) { ok = false; std::printf("  %s %s %.2f < %.1f\n", t.name, p.what, c, p.min); }
+        }
+        std::printf("  theme %-13s lowest contrast %.2f (%s)\n", t.name, low, worst.c_str());
+        CHECK(ok, (std::string("Editor theme readable: ") + t.name).c_str());
+    }
+    CHECK(press("menu:2") && press("item:look1") && edlook::index() == edlook::Light, "View > Theme: Light applies at once");
+    {
+        std::ifstream in(saveDir / "editor_ui.json");
+        const auto j = nlohmann::json::parse(in, nullptr, false);
+        CHECK(j.is_object() && j.value("Theme", -1) == edlook::Light, "The editor theme is saved");
+    }
+    ed.renderUi();
+    CHECK(press("menu:2") && press("item:look0") && edlook::index() == edlook::Dark, "View > Theme: back to Dark");
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
     ed.tick();

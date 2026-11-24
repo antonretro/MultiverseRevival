@@ -8,6 +8,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
 
 namespace mvr {
@@ -20,17 +21,9 @@ constexpr int kRow = 11;  // field / action rows (handlePanelEvent's row height)
 constexpr int kW = 176, kHead = 16;
 int uiW() { return screenLayout().uiW; }
 int uiH() { return screenLayout().uiH; }
-void fill(SDL_Renderer* r, UiRect rc, uint32_t rgb, uint8_t a = 0xFF) {
-    SDL_SetRenderDrawColor(r, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, a);
-    const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderFillRect(r, &s);
-}
-void frame(SDL_Renderer* r, UiRect rc, uint32_t rgb) {
-    SDL_SetRenderDrawColor(r, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 0xFF);
-    const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderDrawRect(r, &s);
-}
-constexpr uint32_t kPanel = 0x2A2E37, kLine = 0x3E4452, kAccent = 0x4C8DFF, kHover = 0x3A404D;
+void fill(SDL_Renderer* r, UiRect rc, uint32_t rgb, uint8_t a = 0xFF) { edlook::fill(r, rc, rgb, a); }
+void frame(SDL_Renderer* r, UiRect rc, uint32_t rgb) { edlook::frame(r, rc, rgb); }
+const EditorLook& L() { return edlook::cur(); }
 constexpr size_t kMaxFields = 14;
 }  // namespace
 
@@ -205,9 +198,9 @@ void Editor::drawContext() {
     const auto fields = contextFields();
     const auto actions = contextActions();
     const UiRect rc = contextRect();
-    fill(r_, {rc.x + 2, rc.y + 2, rc.w, rc.h}, 0x000000, 0x60);  // shadow
-    fill(r_, rc, kPanel);
-    frame(r_, rc, kLine);
+    fill(r_, {rc.x + 2, rc.y + 2, rc.w, rc.h}, edlook::kShadow, 0x50);  // shadow (black in every theme)
+    fill(r_, rc, L().panel);
+    frame(r_, rc, L().border);
     std::string title;
     if (ctx_.kind == 0) {
         const PaletteEntry* p = editorEntry(o->value("Type", 0));
@@ -217,13 +210,13 @@ void Editor::drawContext() {
         const PaletteEntry* p = editorEntry(type);
         title = (ctx_.kind == 1 ? "Block: " : "Tile: ") + (p ? std::string(p->name) : std::to_string(type));
     }
-    skin_.text(r_, title, rc.x + 5, rc.y + 4, UiColor::TextFocus, BitmapFont::Align::Left, false);
-    fill(r_, {rc.x + 1, rc.y + kHead - 2, rc.w - 2, 1}, kLine);
+    skin_.text(r_, title, rc.x + 5, rc.y + 4, edlook::focus(), BitmapFont::Align::Left, false);
+    fill(r_, {rc.x + 1, rc.y + kHead - 2, rc.w - 2, 1}, L().border);
     const auto& f = skin_.font();
     int y = rc.y + kHead;
     for (size_t i = 0; i < fields.size(); ++i, y += kRow) {
         const UiRect row{rc.x + 2, y - 1, rc.w - 4, kRow};
-        if (static_cast<int>(i) == ctx_.focus) fill(r_, row, kHover);
+        if (static_cast<int>(i) == ctx_.focus) fill(r_, row, L().hover);
         std::string v = fieldValue(fields[i], *o);
         const bool arrows = fields[i].kind != Field::Text || !fields[i].options.empty();
         const int room = rc.w - 16 - f.textWidth(fields[i].label) - (arrows ? f.textWidth("<>") : 0);
@@ -232,14 +225,15 @@ void Editor::drawContext() {
             v += "~";
         }
         if (arrows) v = "<" + v + ">";
-        skin_.text(r_, fields[i].label, rc.x + 5, y, UiColor::TextDisabled, BitmapFont::Align::Left, false);
-        skin_.text(r_, v, rc.x + rc.w - 5, y, UiColor::Text, BitmapFont::Align::Right, false);
+        skin_.text(r_, fields[i].label, rc.x + 5, y, edlook::textDim(), BitmapFont::Align::Left, false);
+        skin_.text(r_, v, rc.x + rc.w - 5, y, edlook::text(), BitmapFont::Align::Right, false);
     }
-    if (!fields.empty()) { fill(r_, {rc.x + 1, y + 1, rc.w - 2, 1}, kLine); y += 3; }
+    if (!fields.empty()) { fill(r_, {rc.x + 1, y + 1, rc.w - 2, 1}, L().border); y += 3; }
     for (size_t i = 0; i < actions.size(); ++i, y += kRow) {
         const UiRect row{rc.x + 2, y - 1, rc.w - 4, kRow};
-        if (static_cast<int>(fields.size() + i) == ctx_.focus) fill(r_, row, kAccent);
-        skin_.text(r_, actions[i].second, rc.x + 5, y, UiColor::Text, BitmapFont::Align::Left, false);
+        if (static_cast<int>(fields.size() + i) == ctx_.focus) fill(r_, row, L().accent);
+        const bool on = static_cast<int>(fields.size() + i) == ctx_.focus;
+        skin_.text(r_, actions[i].second, rc.x + 5, y, on ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
     }
 }
 
@@ -301,14 +295,14 @@ void Editor::drawHoverBubble() {
     if (y + h > canvasBottom()) y = mouseY_ - h - 6;
     x = std::max(canvasLeft(), x);
     y = std::max(canvasTop(), y);
-    fill(r_, {x + 2, y + 2, w, h}, 0x000000, 0x60);
-    fill(r_, {x, y, w, h}, kPanel, 0xF0);
-    frame(r_, {x, y, w, h}, kLine);
+    fill(r_, {x + 2, y + 2, w, h}, edlook::kShadow, 0x50);
+    fill(r_, {x, y, w, h}, L().panel, 0xF0);
+    frame(r_, {x, y, w, h}, L().border);
     if (const PaletteEntry* p = editorEntry(iconType)) drawEntryIcon(*p, x + 3, y + 3);
     for (size_t i = 0; i < lines.size(); ++i) {
         const bool last = i + 1 == lines.size();
         skin_.text(r_, lines[i], x + iconW + 4, y + 4 + static_cast<int>(i) * 10,
-                   i == 0 ? UiColor::TextFocus : last ? UiColor::TextDisabled : UiColor::Text, BitmapFont::Align::Left, false);
+                   i == 0 ? edlook::focus() : last ? edlook::textDim() : edlook::text(), BitmapFont::Align::Left, false);
     }
 }
 

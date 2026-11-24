@@ -1,4 +1,5 @@
 #include "game/editor/PixelArtEditor.h"
+#include "game/editor/EditorLook.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
@@ -151,12 +152,12 @@ void frameBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, ui
     const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
     SDL_RenderDrawRect(r, &s);
 }
+void fillBox(SDL_Renderer* r, UiRect rc, uint32_t rgb) { edlook::fill(r, rc, rgb); }  // editor theme token
 
 void drawButton(SDL_Renderer* r, const UiSkin& skin, UiRect rc, const char* label, bool on) {
-    const uint8_t base = on ? 0x60 : 0x30;
-    fillBox(r, rc, base, base, on ? 0x90 : 0x50, 0xE0);
-    frameBox(r, rc, 0xA0, 0xA0, 0xB8);
-    skin.text(r, label, rc.x + rc.w / 2, rc.y + 2, on ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center, false);
+    edlook::rowBack(r, rc, on, false);
+    edlook::frame(r, rc, edlook::cur().border);
+    skin.text(r, label, rc.x + rc.w / 2, rc.y + 2, on ? edlook::accentText() : edlook::text(), BitmapFont::Align::Center, false);
 }
 
 // A pixel as the picture shows it: transparent pixels over a light / dark check.
@@ -508,19 +509,19 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
 
 void PixelArtEditor::drawSizing(SDL_Renderer* r, const UiSkin& skin) const {
     const UiRect win{90, 36, 236, 170};
-    drawWindow(r, skin, win, "New pixel art");
+    edlook::window(r, skin, win, "New pixel art");
     const char* names[2] = {"Width", "Height"};
     const int values[2] = {sizeW_, sizeH_};
     for (int row = 0; row < 2; ++row) {
         const int y = 80 + row * 22;
-        if (row == sizeFocus_) fillBox(r, {108, y - 4, 200, 16}, 0x50, 0x50, 0x70, 0xC0);
-        skin.text(r, names[row], 114, y, row == sizeFocus_ ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
-        skin.text(r, std::to_string(values[row]), 200, y, UiColor::Text, BitmapFont::Align::Center, false);
+        if (row == sizeFocus_) fillBox(r, {108, y - 4, 200, 16}, edlook::cur().hover);
+        skin.text(r, names[row], 114, y, row == sizeFocus_ ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        skin.text(r, std::to_string(values[row]), 200, y, edlook::text(), BitmapFont::Align::Center, false);
         drawButton(r, skin, {222, y - 3, 16, 14}, "<", false);
         drawButton(r, skin, {242, y - 3, 16, 14}, ">", false);
     }
     drawButton(r, skin, {150, 130, 116, 16}, "Create", true);
-    skin.text(r, "Up/Down row  Left/Right size  Enter create  Esc cancel", 208, 160, UiColor::TextDisabled,
+    skin.text(r, "Up/Down row  Left/Right size  Enter create  Esc cancel", 208, 160, edlook::textDim(),
               BitmapFont::Align::Center, false);
 }
 
@@ -530,12 +531,12 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
         drawSizing(r, skin);
         return;
     }
-    drawWindow(r, skin, {2, 2, 412, 236}, id_.empty() ? std::string("Pixel art") : "Pixel art: " + id_);
+    edlook::window(r, skin, {2, 2, 412, 236}, id_.empty() ? std::string("Pixel art") : "Pixel art: " + id_);
 
     const UiRect cr = canvasRect();
     const UiRect pr = pictureRect();
     const int z = zoom();
-    fillBox(r, cr, 0x18, 0x18, 0x24);
+    fillBox(r, cr, edlook::cur().bg);
     for (int y = 0; y < bmp_.h; ++y)
         for (int x = 0; x < bmp_.w; ++x)
             drawCell(r, {pr.x + x * z, pr.y + y * z, z, z}, bmp_.get(x, y), x, y);
@@ -560,18 +561,18 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     frameBox(r, preview, 0xA0, 0xA0, 0xB8);
     char hex[16];
     std::snprintf(hex, sizeof hex, "#%08X", static_cast<unsigned>(colour_));
-    skin.text(r, hex, 318, 82, UiColor::Text, BitmapFont::Align::Left, false);
+    skin.text(r, hex, 318, 82, edlook::text(), BitmapFont::Align::Left, false);
 
     static constexpr uint8_t kBarColour[4][3] = {{0xE0, 0x40, 0x40}, {0x40, 0xD0, 0x40}, {0x50, 0x80, 0xFF}, {0xE0, 0xE0, 0xE0}};
     for (int ch = 0; ch < 4; ++ch) {
         const UiRect b = barRect(ch);
         const int v = pixelart::channel(colour_, ch);
-        skin.text(r, std::string(1, kBarNames[ch]), 272, b.y - 1, ch == rgbaFocus_ && focusRgba_ ? UiColor::TextFocus : UiColor::Text,
+        skin.text(r, std::string(1, kBarNames[ch]), 272, b.y - 1, ch == rgbaFocus_ && focusRgba_ ? edlook::focus() : edlook::text(),
                   BitmapFont::Align::Left, false);
-        fillBox(r, b, 0x20, 0x20, 0x30);
+        fillBox(r, b, edlook::cur().bg);
         fillBox(r, {b.x, b.y, b.w * v / 255, b.h}, kBarColour[ch][0], kBarColour[ch][1], kBarColour[ch][2]);
         if (ch == rgbaFocus_ && focusRgba_) frameBox(r, {b.x - 1, b.y - 1, b.w + 2, b.h + 2}, 0xFF, 0xD8, 0x00);
-        skin.text(r, std::to_string(v), 386, b.y - 1, UiColor::Text, BitmapFont::Align::Left, false);
+        skin.text(r, std::to_string(v), 386, b.y - 1, edlook::text(), BitmapFont::Align::Left, false);
     }
 
     drawButton(r, skin, buttonRect(Btn::Undo), "Undo", false);
@@ -584,7 +585,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     skin.text(r, focusRgba_ ? "Up/Down channel  Left/Right value  Tab canvas"
                             : "Arrows/Space paint  Tab colour  Enter save  Esc cancel",
-              208, 226, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+              208, 226, edlook::textDim(), BitmapFont::Align::Center, false);
 }
 
 }  // namespace mvr

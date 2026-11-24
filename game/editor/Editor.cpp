@@ -1,4 +1,5 @@
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -93,6 +94,11 @@ void outline(SDL_Renderer* r, SDL_Rect rc, uint8_t cr, uint8_t cg, uint8_t cb, u
     SDL_SetRenderDrawColor(r, cr, cg, cb, a);
     SDL_RenderDrawRect(r, &rc);
 }
+// Theme colours (game/editor/EditorLook.h): 0xRRGGBB tokens.
+const EditorLook& L() { return edlook::cur(); }
+void fillRect(SDL_Renderer* r, SDL_Rect rc, uint32_t rgb, uint8_t a = 255) { edlook::fill(r, {rc.x, rc.y, rc.w, rc.h}, rgb, a); }
+void outline(SDL_Renderer* r, SDL_Rect rc, uint32_t rgb, uint8_t a = 255) { edlook::frame(r, {rc.x, rc.y, rc.w, rc.h}, rgb, a); }
+void lineColor(SDL_Renderer* r, uint32_t rgb, uint8_t a = 255) { SDL_SetRenderDrawColor(r, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, a); }
 
 // Defaults for new objects that need settings to work. Placed by eye where the original's defaults are untraced.
 void defaultsFor(int type, json& o) {
@@ -1253,23 +1259,23 @@ void Editor::handleListEvent(const SDL_Event& e) {
 void Editor::drawObjectList() {
     const auto entries = listEntries();
     const UiRect rc = kListRect;
-    drawWindow(r_, skin_, rc, "Object list (" + std::to_string(entries.size()) + ")");
-    skin_.text(r_, "Find: " + listFilter_ + ((ticks_ / 20) % 2 ? "_" : " "), rc.x + 10, rc.y + 18);
+    edlook::window(r_, skin_, rc, "Object list (" + std::to_string(entries.size()) + ")");
+    skin_.text(r_, "Find: " + listFilter_ + ((ticks_ / 20) % 2 ? "_" : " "), rc.x + 10, rc.y + 18, edlook::text(), BitmapFont::Align::Left, false);
     for (int i = 0; i < kListRows && listScroll_ + i < static_cast<int>(entries.size()); ++i) {
         const ListEntry& e = entries[static_cast<size_t>(listScroll_ + i)];
         const int y = rc.y + kListTop + i * kRow;
         const bool f = listScroll_ + i == listFocus_;
-        if (f) fillRect(r_, {rc.x + 4, y - 1, rc.w - 20, kRow}, 0x50, 0x50, 0x70, 0xC0);
+        if (f) fillRect(r_, {rc.x + 4, y - 1, rc.w - 20, kRow}, L().hover);
         const PaletteEntry* p = paletteEntry(e.type);
         if (p) drawIcon(p->icon, rc.x + 8, y, 9);
-        skin_.text(r_, e.name, rc.x + 20, y, f ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
-        skin_.text(r_, std::to_string(e.tx) + "," + std::to_string(e.ty), rc.x + rc.w - 18, y, UiColor::TextDisabled,
+        skin_.text(r_, e.name, rc.x + 20, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        skin_.text(r_, std::to_string(e.tx) + "," + std::to_string(e.ty), rc.x + rc.w - 18, y, edlook::textDim(),
                    BitmapFont::Align::Right, false);
     }
     skin_.scrollbar(r_, {rc.x + rc.w - 14, rc.y + kListTop, 10, kListRows * kRow}, listScroll_, kListRows,
                     static_cast<int>(entries.size()));
     skin_.text(r_, "Type to search   Enter: go to it   Esc: close", rc.x + rc.w / 2, rc.y + rc.h - 12,
-               UiColor::TextDisabled, BitmapFont::Align::Center, false);
+               edlook::textDim(), BitmapFont::Align::Center, false);
 }
 
 // ---------------------------------------------------------------- Manage (templates, pixel art, game themes)
@@ -1347,7 +1353,7 @@ void Editor::handleManageEvent(const SDL_Event& e) {
 
 void Editor::drawManage() {
     const UiRect rc = settingsRect();
-    drawWindow(r_, skin_, rc, "Manage");
+    edlook::window(r_, skin_, rc, "Manage");
     const auto rows = manageRows();
     const int visible = (rc.h - 40) / kRow;
     const int first = std::clamp(manageFocus_ - visible / 2, 0, std::max(0, static_cast<int>(rows.size()) - visible));
@@ -1355,12 +1361,12 @@ void Editor::drawManage() {
         const ManageRow& row = rows[static_cast<size_t>(first + i)];
         const int y = rc.y + 16 + i * kRow;
         const bool f = first + i == manageFocus_;
-        if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, 0x50, 0x50, 0x70, 0xC0);
-        skin_.text(r_, row.label, rc.x + 6, y, f ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
-        skin_.text(r_, row.detail, rc.x + rc.w - 6, y, UiColor::TextDisabled, BitmapFont::Align::Right, false);
+        if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, L().hover);
+        skin_.text(r_, row.label, rc.x + 6, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        skin_.text(r_, row.detail, rc.x + rc.w - 6, y, edlook::textDim(), BitmapFont::Align::Right, false);
     }
     skin_.text(r_, "Enter edit  N art  T template  Del remove", rc.x + rc.w / 2,
-               rc.y + rc.h - 14, UiColor::TextDisabled, BitmapFont::Align::Center, false);
+               rc.y + rc.h - 14, edlook::textDim(), BitmapFont::Align::Center, false);
 }
 
 // Pixel art editor (ours, game/editor/PixelArtEditor.cpp). Opening it changes nothing; Save writes the picture into the
@@ -2010,17 +2016,17 @@ bool Editor::drawIcon(int icon, int x, int y, int size, uint8_t alpha) {
 }
 
 void Editor::drawRibbon() {
-    fillRect(r_, {0, 0, uiW(), kTabH + kStripH}, 0, 0, 0, 0xD0);
+    fillRect(r_, {0, 0, uiW(), kTabH + kStripH}, L().panel, 0xF0);
     int x = 2;
     const auto& tabs = paletteTabs();
     for (int t = 0; t < static_cast<int>(tabs.size()) + 3; ++t) {
         const char* name = t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "Themes" : tabs[static_cast<size_t>(t - 3)].name;
         const int w = skin_.font().textWidth(name) + 8;
-        if (t == tab_) fillRect(r_, {x, 0, w, kTabH}, 0x50, 0x50, 0x70, 0xFF);
-        skin_.text(r_, name, x + 4, 2, t == tab_ ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
+        if (t == tab_) fillRect(r_, {x, 0, w, kTabH}, L().accent);
+        skin_.text(r_, name, x + 4, 2, t == tab_ ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
         x += w + 1;
     }
-    SDL_SetRenderDrawColor(r_, 0x50, 0x50, 0x70, 255);
+    lineColor(r_, L().border);
     SDL_RenderDrawLine(r_, 0, kTabH, uiW(), kTabH);
 
     hoverName_.clear();
@@ -2033,39 +2039,39 @@ void Editor::drawRibbon() {
             const std::string name = b.command.substr(6);
             const SDL_Rect rc{b.rc.x, b.rc.y, b.rc.w, b.rc.h};
             if (SDL_Texture* tex = previewFor(style, name)) SDL_RenderCopy(r_, tex, nullptr, &rc);
-            else fillRect(r_, rc, 0x28, 0x28, 0x38, 0xFF);
+            else fillRect(r_, rc, L().bg);
             if (name == viewer_.themeName()) {
-                outline(r_, rc, 0xFF, 0xD8, 0x00);
-                outline(r_, {rc.x + 1, rc.y + 1, rc.w - 2, rc.h - 2}, 0xFF, 0xD8, 0x00);
+                outline(r_, rc, L().selection);
+                outline(r_, {rc.x + 1, rc.y + 1, rc.w - 2, rc.h - 2}, L().selection);
             }
             if (hover) {
-                outline(r_, rc, 0xFF, 0xFF, 0xFF);
+                outline(r_, rc, L().text);
                 hoverName_ = "Theme: " + name;
             }
             continue;
         }
         if (b.command == "style") {
-            fillRect(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, 0x30, 0x30, 0x48, 0xFF);
+            fillRect(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, L().panelAlt);
             if (hover) {
-                outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, 0xFF, 0xD8, 0x00);
+                outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, L().focus);
                 hoverName_ = "Pick a style and theme  [Ctrl+T]";
             }
             skin_.text(r_, "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()),
-                       b.rc.x + 3, b.rc.y + 5, UiColor::Text, BitmapFont::Align::Left, false);
+                       b.rc.x + 3, b.rc.y + 5, edlook::text(), BitmapFont::Align::Left, false);
             continue;
         }
         if (!b.command.empty()) {
             const bool on = isOn(b.command);
             // Sub-stages that don't exist yet are dimmer (clicking one makes it).
             const bool absent = b.command.rfind("stage", 0) == 0 && !viewer_.stageExists(b.command[5] - '0');
-            fillRect(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, on ? 0x70 : 0x30, on ? 0x58 : 0x30, on ? 0x10 : 0x48, 0xFF);
+            fillRect(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, on ? L().accent : L().panelAlt);
             if (hover) {
-                outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, 0xFF, 0xD8, 0x00);
+                outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, L().focus);
                 const Command* c = findCommand(b.command);
                 hoverName_ = std::string(c->label) + (c->key[0] ? std::string("  [") + c->key + "]" : std::string());
                 if (absent) hoverName_ += "  (empty: click to make it)";
             }
-            skin_.text(r_, commandText(b.command), b.rc.x + 3, b.rc.y + 4, absent ? UiColor::TextDisabled : UiColor::Text,
+            skin_.text(r_, commandText(b.command), b.rc.x + 3, b.rc.y + 4, on ? edlook::accentText() : absent ? edlook::textDim() : edlook::text(),
                        BitmapFont::Align::Left, false);
             continue;
         }
@@ -2074,11 +2080,11 @@ void Editor::drawRibbon() {
         const int vi = vit == variant_.end() ? 0 : std::clamp(vit->second, 0, static_cast<int>(variants.size()) - 1);
         const PaletteEntry& entry = variants[static_cast<size_t>(vi)];
         const bool chosen = tool_ == Tool::Draw && entry.type == current_.type;
-        if (chosen) fillRect(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, 0x70, 0x58, 0x10, 0xFF);
-        if (!drawEntryIcon(entry, b.rc.x, b.rc.y)) outline(r_, {b.rc.x, b.rc.y, 16, 16}, 0x80, 0x80, 0x80);  // ours: tiles as the tile itself
-        if (variants.size() > 1) fillRect(r_, {b.rc.x + 13, b.rc.y + 13, 3, 3}, 0xFF, 0xD8, 0x00, 0xFF);  // drop-down mark
+        if (chosen) fillRect(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, L().accent);
+        if (!drawEntryIcon(entry, b.rc.x, b.rc.y)) outline(r_, {b.rc.x, b.rc.y, 16, 16}, L().border);  // ours: tiles as the tile itself
+        if (variants.size() > 1) fillRect(r_, {b.rc.x + 13, b.rc.y + 13, 3, 3}, L().marker);  // drop-down mark
         if (hover) {
-            outline(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, 0xFF, 0xD8, 0x00);
+            outline(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, L().focus);
             hoverName_ = std::string(entry.name) + statusNote(entry.type) + (variants.size() > 1 ? "  (right-click: next)" : "");
         }
     }
@@ -2086,7 +2092,7 @@ void Editor::drawRibbon() {
 
 void Editor::drawStatus() {
     const int y = uiH() - kStatusH;
-    fillRect(r_, {0, y, uiW(), kStatusH}, 0, 0, 0, 0xD0);
+    fillRect(r_, {0, y, uiW(), kStatusH}, L().bg, 0xE8);
     static const char* const toolNames[] = {"SELECT", "DRAW", "ERASE", "FILL", "TEST START", "PICK", "HAND"};
     std::string s = toolNames[static_cast<int>(tool_)];
     if (!hoverName_.empty()) s += ": " + hoverName_;
@@ -2104,9 +2110,9 @@ void Editor::drawStatus() {
     if (zoom_ != 100) s += "   " + std::to_string(zoom_) + "%";
     if (dirty_) s += "   *";
     if (!classic_ && smoothFont_ && uiFont_ && uiFont_->valid())
-        uiText(s, 3, y + 1, UiColor::Text, BitmapFont::Align::Left, false, 8);
+        uiText(s, 3, y + 1, edlook::text(), BitmapFont::Align::Left, false, 8);
     else
-        skin_.text(r_, s, 3, y + 1, UiColor::Text, BitmapFont::Align::Left, false);
+        skin_.text(r_, s, 3, y + 1, edlook::text(), BitmapFont::Align::Left, false);
 }
 
 void Editor::drawOverlays() {
@@ -2117,11 +2123,11 @@ void Editor::drawOverlays() {
     auto mod = [](int a, int m) { return ((a % m) + m) % m; };
     if (grid_) {
         if (zoom_ >= 50) {  // tile lines; further out only the page borders (lines 4 px apart would be a grey wash)
-            SDL_SetRenderDrawColor(r_, 255, 255, 255, zoom_ >= 100 ? 36 : 60);
+            lineColor(r_, edlook::kOverlay, zoom_ >= 100 ? 36 : 60);
             for (int x = -mod(cx, T); x < ww; x += T) SDL_RenderDrawLine(r_, x, 0, x, wh);
             for (int y = -mod(cy, T); y < wh; y += T) SDL_RenderDrawLine(r_, 0, y, ww, y);
         }
-        SDL_SetRenderDrawColor(r_, 255, 255, 255, 110);  // page borders (16 tiles), like the original's page system
+        lineColor(r_, edlook::kOverlay, 110);  // page borders (16 tiles), like the original's page system
         const int page = T * Level::kPageTiles;
         for (int x = -mod(cx, page); x < ww; x += page) SDL_RenderDrawLine(r_, x, 0, x, wh);
         for (int y = -mod(cy, page); y < wh; y += page) SDL_RenderDrawLine(r_, 0, y, ww, y);
@@ -2138,7 +2144,7 @@ void Editor::drawOverlays() {
                 const PaletteEntry* e = editorEntry(o.value("Type", 0));
                 const bool inBlock = lv.tileAt(idx % lv.widthTiles, idx / lv.widthTiles) != 0;
                 if (!e || !drawIcon(e->icon, x + (inBlock ? 4 : 0), y + (inBlock ? 4 : 0), inBlock ? 8 : 16, inBlock ? 230 : 255))
-                    outline(r_, {x + 4, y + 4, 8, 8}, 255, 200, 0);
+                    outline(r_, {x + 4, y + 4, 8, 8}, L().marker);
             }
     // Map objects the game draws from other data: start point (palette icon), pipe exits (index).
     if (!hideObjects_)
@@ -2147,8 +2153,9 @@ void Editor::drawOverlays() {
                 const int type = o.value("Type", 0), x = o.value("X", 0) * T - cx, y = o.value("Y", 0) * T - cy;
                 if (type == 1003) drawIcon(16, x, y);
                 else if (type == 1006) {
-                    outline(r_, {x, y, T, T}, 0x40, 0xC0, 0xFF);
-                    skin_.text(r_, std::to_string(o.value("ExitIndex", 0)), x + 8, y + 4, UiColor::Text, BitmapFont::Align::Center);
+                    outline(r_, {x, y, T, T}, L().selection);
+                    skin_.text(r_, std::to_string(o.value("ExitIndex", 0)), x + 8, y + 4, edlook::argb(edlook::kOverlay),
+                               BitmapFont::Align::Center, BitmapFont::Style::Outline);
                 }
             }
     // Test start (PlayBot)
@@ -2158,15 +2165,15 @@ void Editor::drawOverlays() {
             startX = p->value("X", 0.0f);
             startY = p->value("Y", 0.0f);
             const int x = static_cast<int>(startX) - cx, y = static_cast<int>(startY) - cy;
-            outline(r_, {x - 6, y - 16, 12, 16}, 0xFF, 0xD8, 0x00, 200);
-            skin_.text(r_, "T", x, y - 13, 0xFFFFD800, BitmapFont::Align::Center);
+            outline(r_, {x - 6, y - 16, 12, 16}, L().marker, 200);
+            skin_.text(r_, "T", x, y - 13, edlook::argb(L().marker), BitmapFont::Align::Center, BitmapFont::Style::Outline);
         }
     // Show boundary (Home > Options): the level's edges, the row the camera keeps below the screen, and the play
     // view (Options > View size at 100%) the camera opens on at the start point.
     if (showBoundary_) {
         const int lw = lv.widthTiles * T, lh = lv.heightTiles * T;
-        outline(r_, {-cx, -cy, lw, lh}, 0xFF, 0x40, 0x40);
-        SDL_SetRenderDrawColor(r_, 0xFF, 0x40, 0x40, 140);
+        outline(r_, {-cx, -cy, lw, lh}, L().danger);
+        lineColor(r_, L().danger, 140);
         SDL_RenderDrawLine(r_, -cx, lh - 16 - cy, lw - cx, lh - 16 - cy);
         if (auto it = raw.find("MapObject"); it != raw.end() && it->is_array())
             for (const json& o : *it)
@@ -2177,13 +2184,13 @@ void Editor::drawOverlays() {
             const double maxY = lh - (s.viewH + 16.0);
             const double vy = std::clamp(startY - s.viewH * 0.65, std::min(0.0, maxY), std::max(0.0, maxY));
             const SDL_Rect cam{static_cast<int>(vx) - cx, static_cast<int>(vy) - cy, s.viewW, s.viewH};
-            outline(r_, cam, 0xFF, 0xD8, 0x00, 200);
-            skin_.text(r_, "Camera", cam.x + 3, cam.y + 3, 0xFFFFD800, BitmapFont::Align::Left);
+            outline(r_, cam, L().marker, 200);
+            skin_.text(r_, "Camera", cam.x + 3, cam.y + 3, edlook::argb(L().marker), BitmapFont::Align::Left, BitmapFont::Style::Outline);
         }
     }
     // Show trail: the last test's path.
     if (showTrail_ && trailStage_ == viewer_.stage() && trail_.size() > 1) {
-        SDL_SetRenderDrawColor(r_, 0xFF, 0x80, 0x20, 220);
+        lineColor(r_, L().danger, 220);
         for (size_t i = 1; i < trail_.size(); ++i)
             SDL_RenderDrawLine(r_, static_cast<int>(trail_[i - 1][0]) - cx, static_cast<int>(trail_[i - 1][1]) - 1 - cy,
                                static_cast<int>(trail_[i][0]) - cx, static_cast<int>(trail_[i][1]) - 1 - cy);
@@ -2194,24 +2201,24 @@ void Editor::drawOverlays() {
         const Extent ex = extentOf(ref);
         if (ex.box.w <= 0) return;
         const SDL_Rect rc{ex.box.x - cx - 1, ex.box.y - cy - 1, ex.box.w + 2, ex.box.h + 2};
-        outline(r_, rc, 0xFF, blink || !primary ? 0xFF : 0xD8, blink || !primary ? 0xFF : 0x00, primary ? 255 : 180);
+        outline(r_, rc, blink || !primary ? edlook::kOverlay : L().marker, primary ? 255 : 180);
         if (primary && ex.resizable) {
             const int hx = ex.horizontal ? ex.box.x + ex.box.w - 1 : ex.box.x + ex.box.w / 2;
             const int hy = ex.vertical ? ex.box.y + ex.box.h - 1 : ex.box.y + ex.box.h / 2;
             const int hs = std::max(4, static_cast<int>(4 / screenLayout().worldPx));
-            fillRect(r_, {hx - cx - hs / 2, hy - cy - hs / 2, hs, hs}, 0xFF, 0xD8, 0x00, 255);
+            fillRect(r_, {hx - cx - hs / 2, hy - cy - hs / 2, hs, hs}, L().marker);
         }
     };
     for (const ObjRef& r : extraSel_) drawSel(r, false);
     if (selected_.valid()) drawSel(selected_, true);
     if (region_.valid()) {
         SDL_Rect rc{region_.x0 * T - cx, region_.y0 * T - cy, (region_.x1 - region_.x0 + 1) * T, (region_.y1 - region_.y0 + 1) * T};
-        fillRect(r_, rc, 0x40, 0x80, 0xFF, 0x40);
-        outline(r_, rc, 0x80, 0xC0, 0xFF);
+        fillRect(r_, rc, L().selection, 0x40);
+        outline(r_, rc, L().selection);
         if (drag_ == Drag::RegionMove && (moveDX_ || moveDY_)) {  // where it will go
             rc.x += moveDX_ * T;
             rc.y += moveDY_ * T;
-            outline(r_, rc, 0xFF, 0xFF, 0xFF, blink ? 255 : 120);
+            outline(r_, rc, edlook::kOverlay, blink ? 255 : 120);
         }
     }
     int wx, wy;
@@ -2220,11 +2227,11 @@ void Editor::drawOverlays() {
         if (tool_ == Tool::Draw || tool_ == Tool::Fill) {
             if (groupOfType(current_.type) == ObjectGroup::Tile) viewer_.drawTile(static_cast<uint16_t>(current_.type), x, y);
             else drawIcon(current_.icon, x, y, 16, 180);
-            outline(r_, {x, y, T, T}, 255, 255, 255, 200);
+            outline(r_, {x, y, T, T}, edlook::kOverlay, 200);
         } else if (tool_ == Tool::Erase) {
-            outline(r_, {x, y, T, T}, 255, 60, 60);
+            outline(r_, {x, y, T, T}, L().danger);
         } else {
-            outline(r_, {x, y, T, T}, 255, 255, 255, 140);
+            outline(r_, {x, y, T, T}, edlook::kOverlay, 140);
         }
     }
 }
@@ -2237,26 +2244,26 @@ void Editor::drawInputs() {
     int x = 4;
     const int y = uiH() - 16;
     for (const auto& k : keys) {
-        fillRect(r_, {x, y, 11, 11}, k.on ? 0xFF : 0x20, k.on ? 0xD8 : 0x20, k.on ? 0x00 : 0x30, 0xD0);
-        outline(r_, {x, y, 11, 11}, 0xFF, 0xFF, 0xFF, 160);
-        skin_.text(r_, k.label, x + 6, y + 2, k.on ? 0xFF000000 : UiColor::Text, BitmapFont::Align::Center, false);
+        fillRect(r_, {x, y, 11, 11}, k.on ? L().accent : L().bg, 0xD0);
+        outline(r_, {x, y, 11, 11}, L().border, 160);
+        skin_.text(r_, k.label, x + 6, y + 2, k.on ? edlook::accentText() : edlook::text(), BitmapFont::Align::Center, false);
         x += 13;
     }
 }
 
 void Editor::drawPanel(const char* title, const std::vector<Field>& fields, const json& data, int focus, UiRect rc) {
-    drawWindow(r_, skin_, rc, title);
+    edlook::window(r_, skin_, rc, title);
     const int top = rc.y + 16;
     for (size_t i = 0; i < fields.size(); ++i) {
         const int y = top + static_cast<int>(i) * kRow;
         if (y + kRow > rc.y + rc.h) break;
         const bool f = static_cast<int>(i) == focus;
-        if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, 0x50, 0x50, 0x70, 0xC0);
-        skin_.text(r_, fields[i].label, rc.x + 6, y, f ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Left, false);
+        if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, L().hover);
+        skin_.text(r_, fields[i].label, rc.x + 6, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
         std::string v = fieldValue(fields[i], data);
         if (v.size() > 18) v = v.substr(0, 17) + "~";
         if (fields[i].kind != Field::Text || !fields[i].options.empty()) v = "< " + v + " >";
-        skin_.text(r_, v, rc.x + rc.w - 6, y, UiColor::Text, BitmapFont::Align::Right, false);
+        skin_.text(r_, v, rc.x + rc.w - 6, y, edlook::text(), BitmapFont::Align::Right, false);
     }
 }
 
@@ -2279,13 +2286,13 @@ void Editor::drawUi() {
         if (showInputs_) drawInputs();
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
                                                     : "F5 / Esc: back to editor";
-        skin_.text(r_, back, uiW() - 4, uiH() - 12, UiColor::Text, BitmapFont::Align::Right);
+        skin_.text(r_, back, uiW() - 4, uiH() - 12, edlook::argb(edlook::kOverlay), BitmapFont::Align::Right, BitmapFont::Style::Outline);
         return;
     }
     if (mode_ == Mode::Theme) {
-        skin_.dim(r_, uiW(), uiH(), 0xFF101018);
+        edlook::fill(r_, {0, 0, uiW(), uiH()}, L().bg);
         drawThemeMenu();
-        if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, 4, UiColor::Text, BitmapFont::Align::Center);
+        if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, 4, edlook::text(), BitmapFont::Align::Center, BitmapFont::Style::Plain);
         return;
     }
     if (modern()) drawModern();
@@ -2303,14 +2310,20 @@ void Editor::drawUi() {
     const ScreenLayout& s = screenLayout();
     const SDL_Rect area{s.menuX, s.menuY, W, H};
     if (mode_ != Mode::Edit) {
-        skin_.dim(r_, uiW(), uiH());
+        edlook::dim(r_, uiW(), uiH());
         SDL_RenderSetViewport(r_, &area);
     }
     switch (mode_) {
         case Mode::Menu: {
             const UiRect b = menu_.bounds();
-            drawWindow(r_, skin_, {b.x - 16, b.y - 22, b.w + 32, b.h + 32}, "Editor");
-            menu_.draw(r_, skin_);
+            edlook::window(r_, skin_, {b.x - 16, b.y - 22, b.w + 32, b.h + 32}, "Editor");
+            for (size_t i = 0; i < menu_.items.size(); ++i) {  // themed rows (UiMenu::draw is the game's look)
+                const UiButton& it = menu_.items[i];
+                const bool f = static_cast<int>(i) == menu_.focus();
+                edlook::rowBack(r_, {it.rect.x - 2, it.rect.y - 2, it.rect.w + 4, it.rect.h + 4}, f, false);
+                skin_.text(r_, it.label, it.rect.x + it.rect.w / 2, it.rect.y + (it.rect.h - 8) / 2,
+                           f ? edlook::accentText() : edlook::text(), BitmapFont::Align::Center, false);
+            }
             break;
         }
         case Mode::Settings:
@@ -2327,14 +2340,14 @@ void Editor::drawUi() {
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
         case Mode::Prompt: {
             const UiRect rc{40, 88, W - 80, 52};
-            drawWindow(r_, skin_, rc, promptLabel_);
+            edlook::window(r_, skin_, rc, promptLabel_);
             std::string shown = promptText_ + ((ticks_ / 20) % 2 ? "_" : " ");
             const int maxChars = (rc.w - 20) / 6;  // long messages: show the end being typed
             if (static_cast<int>(shown.size()) > maxChars) shown = "~" + shown.substr(shown.size() - static_cast<size_t>(maxChars - 1));
-            skin_.text(r_, shown, rc.x + 10, rc.y + 22);
+            skin_.text(r_, shown, rc.x + 10, rc.y + 22, edlook::text(), BitmapFont::Align::Left, false);
             skin_.text(r_, PadPrompts::active ? std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + " = OK   " +
                                padButtonLabel(PadButton::B, PadPrompts::style) + " = cancel"
-                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, UiColor::Text, BitmapFont::Align::Center, false);
+                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, edlook::text(), BitmapFont::Align::Center, false);
             break;
         }
         default: break;
@@ -2342,7 +2355,8 @@ void Editor::drawUi() {
     SDL_RenderSetViewport(r_, nullptr);
     if (ctx_.open && mode_ == Mode::Edit) drawContext();
     else if (mode_ == Mode::Edit) drawHoverBubble();
-    if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, UiColor::Text, BitmapFont::Align::Center);
+    if (toastTicks_ > 0)  // over the level: outlined
+        skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, edlook::argb(edlook::kOverlay), BitmapFont::Align::Center, BitmapFont::Style::Outline);
     if (modern() && mode_ == Mode::Edit && !ctx_.open) drawTooltip();
 }
 
