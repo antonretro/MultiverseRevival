@@ -344,6 +344,7 @@ void LevelViewer::respawn() {
         player_.setCostumeHeight(0);
     }
     keepPower_ = false;
+    if (hp_.meter && !player_.big()) player_.setBig(true);  // power-meter style (SM64): Mario is always full size (ours)
     goal_ = Goal::None;
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
@@ -2424,6 +2425,7 @@ void LevelViewer::renderHud() {
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
         hv.worldName = worldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
+        if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
         // Keys: the original HUD collectible bar (FUN_00481300) is the stage counter; our key inventory stands in for
         // the flying key, so show keys held against the locked pairs still closed (LevelViewerDoors.cpp).
         const int keyNeeded = lockedDoorPairs();

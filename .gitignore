@@ -55,3 +55,6 @@ temp/
 # Asset labeler contact-sheet cache (labels.json itself is kept)
 tools/asset_labeler/.thumbs/
 tools/tile_painter/out/
+
+# Super Mario 64 art rendered from the user's own ROM (tools/sm64, tools/build_sm64_style.py): Nintendo-derived, never in git
+tools/sm64/cache/

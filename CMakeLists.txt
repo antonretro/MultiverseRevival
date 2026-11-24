@@ -400,6 +400,13 @@ target_link_libraries(mvr_theme_sweep PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_theme_sweep PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# SM64 style (ours): listed, power meter, no shrinking; skipped without the style's data folder (tools/build_sm64_style.py).
+# build/mvr_sm64_style_tests <data folder>... [--shot <png>]
+add_executable(mvr_sm64_style_tests tests/sm64_style_test.cpp)
+target_link_libraries(mvr_sm64_style_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_sm64_style_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Objects added around v7.8 (items + HP, Ice Bros, Ball 'N' Chain, Roto Disc, Grinder, Bumper, Snow, BGM Area,
 # Speech Point): build/mvr_v78_tests
 add_executable(mvr_v78_tests tests/v78_objects_test.cpp)

@@ -20,18 +20,27 @@ namespace mvr {
 //   Container   "HPMaxGet", max + 1 (capped at the stage MaxHP), HP + 1, 1000 points; no refill    (confirmed)
 //   start       player max = HP = InitialHP; the slots up to the stage MaxHP show as locked      (inferred: the
 //                                                                                                  player max at start)
+// Power meter (ours, the SM64 style's ThemeSettings "PowerMeter": n): HP mode with n wedges, full at the start; every hit
+// costs one wedge and Mario never shrinks or loses his power-up (Super Mario 64's rule); 0 wedges = die.
 struct HealthPoint {
     static constexpr int kAbilityFlagHP = 0x1000;
     static constexpr int kLoseHpTicks = 40;
     static constexpr int kInvincibleTicks = 240;
 
     bool enabled = false;
+    bool meter = false;  // the style's power meter (ours)
     int hp = 3, max = 3, stageMax = 3;
 
     void setup(int abilityFlag, int initialHP, int maxHP) {
         enabled = (abilityFlag & kAbilityFlagHP) == kAbilityFlagHP;
         stageMax = std::max(1, maxHP);
         hp = max = std::clamp(initialHP, 1, stageMax);
+        meter = false;
+    }
+    // A style with a power meter: HP mode whatever the level says, `wedges` full (ours).
+    void setupMeter(int wedges) {
+        enabled = meter = true;
+        hp = max = stageMax = std::max(1, wedges);
     }
 
     // What a hit does. `power`: 0 small, 1 big, 2 a tier-2 form (Fire Flower, Boomerang Flower, suits).
@@ -39,6 +48,7 @@ struct HealthPoint {
     Hit hurt(int power) {
         hp = std::max(0, hp - 1);
         if (hp == 0) return Hit::Die;
+        if (meter) return Hit::LoseHP;
         if (hp == 1) return power == 0 ? Hit::LoseHP : Hit::ShrinkToSmall;
         if (hp == 2) return power == 2 ? Hit::DropToBig : Hit::LoseHP;
         return Hit::LoseHP;

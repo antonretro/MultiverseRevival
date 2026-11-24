@@ -97,7 +97,11 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     // column starts at H + 20 instead of 14 (confirmed). Label frame 33 at (x + 4, y + 8), then one frame per slot,
     // each advancing by its width (confirmed; the half-label-width start is from the call, rounding inferred).
     int top = 14;
-    if (v.hpSlots > 0) {
+    if (v.powerMeter) {  // SM64 style (ours): 64's meter, 40 px at the top centre (the 64x64 picture, or its @2x)
+        constexpr int kMeter = 40;
+        const SDL_Rect dst{w / 2 - kMeter / 2, 4, kMeter, kMeter};
+        SDL_RenderCopy(r, v.powerMeter, nullptr, &dst);
+    } else if (v.hpSlots > 0) {
         const int hy = v.hpSectionHeight + 6 + 8;
         int hx = 16 + 4;
         frame(r, tex, 33, hx, hy);

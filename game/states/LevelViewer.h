@@ -107,6 +107,10 @@ public:
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
     void setPlaying(bool on) { playing_ = on; }
     bool playing() const { return playing_; }
+    // Tests (tests/sm64_style_test.cpp): HP / power meter state, Mario's size, and one ordinary hit.
+    const HealthPoint& health() const { return hp_; }
+    bool playerBig() const { return player_.big(); }
+    void testHit() { hurtPlayer(); }
     // --- Editing (game/editor/Editor) ---
     const Level& level() const { return level_; }
     // Paint one tile: changes the level as saved (and as restored on respawn), re-shapes the ground.

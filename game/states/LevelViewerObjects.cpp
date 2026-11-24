@@ -65,6 +65,7 @@ void LevelViewer::spawnV78Objects() {
     areaBgm_.clear();
     areaBgmFile_.clear();
     hp_.setup(level_.raw.value("AbilityFlag", 0), level_.raw.value("InitialHP", 3), level_.raw.value("MaxHP", 3));
+    if (const int wedges = themeSettings_.raw().value("PowerMeter", 0); wedges > 0) hp_.setupMeter(wedges);  // SM64 style (ours)
 
     auto num = [](const nlohmann::json& o, const char* key, double def) {
         auto it = o.find(key);

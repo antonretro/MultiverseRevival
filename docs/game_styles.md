@@ -125,3 +125,16 @@ Data folder `v7.25` (not in git; built from Anthony's GameThemes.7z: `725<Style>
 - ASMB ("25th Anniversary Super Mario Bros.", BaseTheme SMB, EnemySpriteVersion 2, 38 themes, 46 files) is a new
   style; it uses the SMB classic forward-only camera [I].
 - 5.22NSMBWii / 522NSMBU from the same archive add no pictures (only a copy of SMB's settings and a soundfont): left out.
+
+## Our own styles: SM64 (Super Mario 64)
+- Made by `python -I tools/build_sm64_style.py` from **your own** SM64 US ROM + an n64decomp/sm64 checkout (env
+  `SM64_ROM`, `SM64_DECOMP`). `tools/sm64/make_sm64_style.py` (from branch feature/sm64-style, first made for the
+  Multiverse Mayhem video) renders the real 64 Mario model and animations to pixel art (+ smooth @2x HD twin), BoB
+  ground and checker blocks, the yellow item box as the ? block, the water skybox, the power meter and 64's sounds into
+  `tools/sm64/cache/` (git-ignored). The build script installs them as the play copy's `Data\SM64` data folder (after
+  Demo 2.1 in data_folders.txt) with a test level `SM64 Test - 1-1`. Nothing Nintendo-derived goes into git.
+- Legacy style (ThemeVersion 1, Overworld art; other themes fall back to it), BaseTheme SMB (enemies, items, music).
+- ThemeSettings `"PowerMeter": 8` (ours, game/player/HealthPoint.h `setupMeter`): HP mode with 8 wedges whatever the
+  level says; a hit costs one wedge with the usual LoseHP blink, Mario never shrinks or loses his power-up, 0 = die.
+  Mario starts every level full size. HUD: `PowerMeter<hp>.png` 40 px at the top centre instead of the heart row.
+- Every Mario form uses the same 64 Mario sheet (64 Mario has no suits).

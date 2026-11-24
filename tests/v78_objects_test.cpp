@@ -129,6 +129,16 @@ static void healthPoint() {
     big.setup(0x1000, 5, 5);
     CHECK(big.hurt(2) == HealthPoint::Hit::LoseHP && big.hurt(1) == HealthPoint::Hit::LoseHP && big.hp == 3,
           "3 HP or more left: just loses a heart, power kept");
+    HealthPoint m;  // SM64 style power meter (ours): 8 wedges, every hit LoseHP whatever the power-up, 0 = die
+    m.setup(0, 3, 3);
+    m.setupMeter(8);
+    CHECK(m.enabled && m.meter && m.hp == 8 && m.stageMax == 8, "Power meter: HP mode on with 8 full wedges");
+    bool allLose = true;
+    for (int i = 0; i < 7; ++i) allLose = allLose && m.hurt(i % 3) == HealthPoint::Hit::LoseHP;
+    CHECK(allLose && m.hp == 1, "Power meter: 7 hits cost 7 wedges, never a shrink");
+    CHECK(m.hurt(2) == HealthPoint::Hit::Die, "Power meter: the last wedge gone = die");
+    m.setup(0, 3, 3);
+    CHECK(!m.meter && !m.enabled, "A normal level after an SM64 one: no meter");
     HealthPoint s;
     s.setup(0x1000, 3, 6);
     s.hurt(0);

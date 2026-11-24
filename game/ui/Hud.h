@@ -5,6 +5,7 @@
 #include "engine/ui/BitmapFont.h"
 
 struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace mvr {
 
@@ -29,6 +30,9 @@ struct HudValues {
     // then locked slots up to hpSlots (the stage MaxHP). hpSectionHeight = ThemeSetting "HUDHPSectionHeight"
     // (default -1, Demo 2.1 ThemeSetting ctor @_global.c:328452, confirmed).
     int hp = 0, hpMax = 0, hpSlots = 0, hpSectionHeight = -1;
+    // The style's power meter picture for the current HP (SM64 style, PowerMeter<hp>.png; ours): drawn at the top centre
+    // in place of the heart row.
+    SDL_Texture* powerMeter = nullptr;
 };
 
 // The in-level HUD at the original 416x240 resolution.
