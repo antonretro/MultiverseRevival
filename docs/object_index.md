@@ -2503,3 +2503,35 @@ Method (E4): the demo class vftables were NOT in the export (`functions.tsv` has
 **Confirmed in E4:** Chargin' Chuck run speed 1.75, HP counter 75 with 25 a hit (3 hits), factory fields; Heavy bros base class (HammerBro), counter 120, fire bullet 0xfa1 and 48-tick fire reload; Dry Bowser exists in the demo with id 0xc0a, base, bullets 0xfb1/0xfb2 and the collapse event 0x4a; Custom Enemy vftables located.
 
 **Still guessed after E4:** Heavy HP and stomp count; Heavy Boomerang and Ice reloads; Chuck throw interval 90, Rugby Ball speed, box; Custom Enemy's flyer, lift, shell, weapon and reaction rules; Dry Bowser bone and breath timings and the stomp rule.
+
+### E5 faithful: 3075 3084 3085 3076
+
+Method (E5, Haiku): demo 2.1 only (no 2019 class for any of the four). Class vftables found with the E4 RTTI method: `.?AV<Class>@@` name, TypeDescriptor = name - 8, the CompleteObjectLocator that points at it, then the word after the COL is slot 0. Each class has two COLs: the offset-0 one (the primary vftable, used here; `vfunctionN` = slot N-1) and an offset-0xc one with 13 slots (secondary). Base = `EnemyObjectBase` primary vftable 00c15d68 (388 slots; set by the base ctor FUN_005a9ee0). Overrides were found by diffing slot by slot. Helper scripts are in the session scratchpad, not in the repo. Constants by `recovery/tools/read_consts.py demo f`.
+
+Vftables [C]: Boulder 00bcbdd4 (COL 00c41888, 384 slots, factory case 0xc03 `_global.c` l.67422, size 0x160). RugbyBall 00bcc414 (COL 00c418f8, 388 slots, case 0xc04 l.67447, size 0x15c). Eerie 00bcf8a0 (COL 00c41cb4, 389 slots, case 0xc0d l.67605, size 0x2bc). JumpingPiranhaPlant 00bcf1d4 (COL 00c41c40, 386 slots, case 0xc0c l.67586, size 0x174; base is `PiranhaPlant` primary 00bb8ca4).
+
+**3084 Jumping Piranha Plant** (`JumpingPiranhaPlant`)
+- [C] Event handler (slot 61 = vf62) is FUN_004acd20 (796 bytes), replacing the PiranhaPlant event FUN_0046aac0. States 0x56 / 0x57 in mode 0 (`+0x5a` word 0x58 = 0) set the vertical speed (field +0x8c) to DAT_00c32b38 = -7.0 (int literal 0xC0E00000). Other states set +0x8c to 0.5 (DAT_00c325e4) and change state.
+- [C] Event 0x33 sets +0x8c = -3.0 (literal 0xC0400000) and state 9; with the type-0x11 check and the distance from FUN_0046c800 under 16 it goes to state 0x4a instead.
+- [C] Walk/draw overrides: slot 319 (vf320, FUN_004adb80, frames), slot 62 (vf63, FUN_004ad110), slot 66 (vf67, FUN_004ad320), slot 73 (vf74, FUN_004ad490, 395 bytes: a speed ramp using DAT_00c32598 0.125, DAT_00c32728 2.5, DAT_00c32b18 -3.5; role [I]), slot 76 (vf77, FUN_004ad620: a damped speed, DAT_00c329d0 -1.0). The gravity constant and the leap timer were not read in these.
+- [guess] Gravity (Revival 0.15), the wait before a leap (120), and the peak (2.7 launch). The decomp launch is -7.0 with its own gravity, so kLeapSpeed is not replaced.
+- Code: `game/objects/ExtendedEnemies.h` (VariantEnemy: new `kLeapLaunchDecomp = -7.0f` [C]). Test: `tests/batch3_objects_test.cpp` variants(), check "E5 Jumping Piranha: decomp launch speed -7.0".
+
+**3075 Boulder** (`Boulder`)
+- [C] Factory fields: +0x38 = 4 (`[0xe]`), +0x56 = 1 byte, sprite frames 7 / 8 / 0xfb / 1 (`[0x17]` +4..+0x10). Overrides vs EnemyObjectBase: slots 0-2, 6, 10, 47, 55 (frame FUN_004a36a0, `timer % 14 < 7`), 58 (draw FUN_004a37e0, not motion), 61-62, 65, 68, 70, 76, 118, 156, 248-277, 319 (frame), 321, 332, 344.
+- [C] Slot 44 (the stomp / event 0x38 slot) is NOT overridden, so a stomp uses the EnemyObjectBase rule (100 points, "Pressed", vy -3.0, state 0x3a; see E3). [I] So the B9 guess "a stomp does nothing" is contradicted at the vtable level. Not changed in the C++ (needs the roll state checked first).
+- [guess] Roll speed (Revival 1.5), lifetime 480. Candidate tick: slot 76 = FUN_004a2c00 (599 bytes). It reads +0x6c / +0x74, calls the velocity setter (0x138) with 0.75 / 1.0 / 0.5 and vy 4.0 (0x40800000) by the stage value, and is a walker routine; not confirmed as the roll.
+
+**3076 Rugby Ball** (`RugbyBall`)
+- [C] Overrides are the same family as Boulder (slots 0-2, 6, 10, 47, 55, 58 draw FUN_004a46d0, 61, 66, 68, 76, 118, 156, 250, 254, 262, 319, 321, 332, 344). Slot 44 is not overridden, so the base stomp applies [I].
+- [C] Slot 76 = FUN_004a4150 (429 bytes): DAT_00c325e4 0.5, DAT_00c327b8 4.0, the same velocity-setter pattern as Boulder's slot 76.
+- [guess] Speed 2.5 / -2.0, gravity, bounce, lifetime 240, the 12 px throw height. The Chuck throw code is not read; the throw interval (90) is in the Chuck group, not confirmed.
+
+**3085 Eerie** (demo 2.1 `Eerie`)
+- [C] Overrides vs EnemyObjectBase: slot 45 (vf46, FUN_004ae760, 196 bytes) is NOT the glide. It steps the int at +0x2b8 toward 20, 30 or 40 (DAT_00c32590 = 0.1, DAT_00c328e8 threshold) [I: a wing / frame selector]. Other overrides: slots 0-2, 6, 40-41, 47-48, 55, 58 (draw), 61-62, 65-66, 68, 70, 73, 76, 79-80, 114, 149, 153, 156, 164, 184-189, 221, 230-231, 246-257, 260, 262, 266-277, 283-287, 319-320, 323, 332, 334, 344, 354, 373.
+- [I] FUN_004b4670 (259 bytes, 0.75 / 1.0 / vy 4.0) and FUN_004b4780 (353 bytes) are walker-style velocity routines by their contents; they were read and do not show a sine, so they are not used as the Eerie glide.
+- [guess] The sine glide (1 px a tick, +-16 px, period 0.08 rad), and the touch rule. The per-tick function was not located in these reads.
+
+**Confirmed in E5:** Jumping Piranha launch speed -7.0 (state 0x56 / 0x57 mode 0, FUN_004acd20) and the event 0x33 drop -3.0; the four vftables and their override lists; Boulder does not override the stomp slot.
+
+**Still guessed after E5:** Boulder roll speed, lifetime and stomp outcome; Rugby Ball speed, gravity, bounce and lifetime; Eerie sine amplitude, period, speed and touch rule (per-tick not found); Jumping Piranha gravity, leap timer and peak.

@@ -898,6 +898,10 @@ struct VariantEnemy {
     static constexpr int kLeapWait = 120;         // [guess] ticks in the pipe before a leap
     static constexpr float kLeapSpeed = 2.7f;     // [guess] up speed; peak ~24 px, the pipe height
     static constexpr float kLeapGravity = 0.15f;  // [guess] same gravity as the walkers [C, walkerFall]
+    // [C] E5: demo 2.1 JumpingPiranhaPlant event handler FUN_004acd20 (Ghidra slot 61), states 0x56 / 0x57 with mode 0 set the
+    // vertical speed to DAT_00c32b38 = -7.0 (int literal 0xC0E00000). Gravity and the time to the peak are not recovered, so
+    // kLeapSpeed above stays [guess] until they are read.
+    static constexpr float kLeapLaunchDecomp = -7.0f;
 
     int type = 3060;
     float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth

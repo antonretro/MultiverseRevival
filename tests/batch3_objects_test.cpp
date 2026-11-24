@@ -4,7 +4,9 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 #include "game/physics/TileCollision.h"
@@ -900,6 +902,15 @@ static void variants() {
     CHECK(jp.rise() > 4.0f && jp.checkMario(300.0f, 208.0f - 2.0f, 12, 16, true, s, h) && h && !s,
           "Jumping Piranha: a falling stomp hurts instead, never stomped");
 
+    // E5 (demo 2.1 FUN_004acd20): the launch speed is DAT_00c32b38 = -7.0, written as the int literal 0xC0E00000 [C].
+    // Decoding the literal must give the same value the constant holds.
+    {
+        const uint32_t launchBits = 0xC0E00000u;
+        float launch = 0.0f;
+        std::memcpy(&launch, &launchBits, sizeof launch);
+        CHECK(nearf(launch, -7.0f) && nearf(VariantEnemy::kLeapLaunchDecomp, launch),
+              "E5 Jumping Piranha: decomp launch speed -7.0 (literal 0xC0E00000, FUN_004acd20)");
+    }
 }
 
 // --- 3068 Custom Enemy: a walker built from the level's template (rules: game/objects/CustomEnemy.h, docs/object_index.md B12) ---
