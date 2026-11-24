@@ -4,10 +4,21 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import content, db as dbm, levelcode, proof as proofmod
+import os
+
+from . import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod
 from .db import Store
 
 MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
+WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+STATIC = {"app.js": "text/javascript", "style.css": "text/css", "placeholder.svg": "image/svg+xml"}
+# The page is plain files from server/web/: no inline script or style, nothing loaded from other sites, no cookies, no tracking.
+PAGE_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+                              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
 
 
 @dataclass
@@ -39,7 +50,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             pass
 
         # ---- plumbing ----
-        def _send(self, status, body, ctype="application/json"):
+        def _send(self, status, body, ctype="application/json", headers=None):
             if isinstance(body, bytes):
                 data = body
             elif isinstance(body, str):
@@ -53,6 +64,8 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Device-Key")
             self.send_header("Access-Control-Max-Age", "86400")
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(data)
 
@@ -97,6 +110,13 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             ip = self._ip()
             if path == "/health":
                 return self._send(200, {"ok": True})
+            if u.path in ("/", "/index.html"):
+                return self._file("index.html", "text/html")
+            if u.path.startswith("/static/"):
+                name = u.path[len("/static/"):]
+                return self._file(name, STATIC[name]) if name in STATIC else self._err(404, "not found")
+            if path == "/styles":
+                return self._send(200, {"styles": store.styles()})
             if path == "/levels":
                 try:
                     limit = max(1, min(100, int(q.get("limit", ["50"])[0])))
@@ -104,10 +124,17 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 except ValueError:
                     return self._err(400, "bad number")
                 quiet = q.get("list", ["browse"])[0] == "new"  # the quiet list: approved + waiting-for-review levels
-                return self._send(200, {"levels": store.list(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0], quiet)})
+                return self._send(200, {"levels": store.list(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0], quiet,
+                                                             q.get("style", [""])[0][:64])})
             m = re.fullmatch(r"/levels/by-code/([^/]{1,40})", path)
             if m:
                 return self._by_code(ip, unquote(m.group(1)))
+            m = re.fullmatch(r"/levels/(\d+)/thumb\.png", path)
+            if m:
+                png = store.thumb(int(m.group(1)))
+                if not png:
+                    return self._err(404, "Level not available.")
+                return self._send(200, png, "image/png", {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
             m = re.fullmatch(r"/levels/(\d+)(/code)?", path)
             if m:
                 lid = int(m.group(1))
@@ -117,6 +144,14 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 meta = store.meta(lid)
                 return self._send(200, meta) if meta else self._err(404, "Level not available.")
             self._err(404, "not found")
+
+        def _file(self, name, ctype):
+            try:
+                with open(os.path.join(WEB_DIR, name), "rb") as f:
+                    data = f.read()
+            except OSError:
+                return self._err(404, "not found")
+            self._send(200, data, ctype, dict(PAGE_HEADERS, **{"Cache-Control": "public, max-age=300"}))
 
         def _by_code(self, ip, text):
             if not store.hit("lookup", ip, 60, cfg.lookups_per_minute):
@@ -193,6 +228,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 title = flt.clean(info.title, "title", content.MAX_TITLE, allow_empty=False)
                 creator = flt.clean(info.creator, "creator name", content.MAX_CREATOR)
                 desc = flt.clean(j.get("description", ""), "description", content.MAX_DESCRIPTION)
+                png = thumbmod.check_b64(j["thumbnail"]) if j.get("thumbnail") else None
                 info.title, info.creator = title, creator
                 if store.is_banned(ip, creator):
                     return self._err(403, "Uploads are blocked for this user.")
@@ -200,7 +236,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     pr = proofmod.check(j.get("proof"), info.level_crc)
                 else:
                     pr = {"clear_ms": 0}
-            except (levelcode.LevelCodeError, content.TextError, proofmod.ProofError) as e:
+            except (levelcode.LevelCodeError, content.TextError, proofmod.ProofError, thumbmod.ThumbError) as e:
                 return self._err(400, str(e))
             dup = store.find_duplicate(info.content_hash, exclude_id=lid)
             if dup:
@@ -213,12 +249,14 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             store.record("upload", ip)
             if lid is None:
                 new_id, code9, key = store.add(info, desc, pr, ip, dbm.APPROVED if cfg.auto_approve else dbm.PENDING)
+                store.set_thumb(new_id, png)
                 st = dbm.APPROVED if cfg.auto_approve else dbm.PENDING
                 return self._send(201, {"id": new_id, "code": dbm.format_code(code9), "edit_key": key, "title": info.title,
                                         "version": 1, "status": st})
             keep = store.status_of(lid)
             st = dbm.APPROVED if cfg.auto_approve else (dbm.PENDING if cfg.update_needs_review else keep)
             version = store.update(lid, info, desc, pr, st)
+            store.set_thumb(lid, png)  # the level changed: a new picture, or none (the old one would show a stale level)
             meta = store.meta(lid) or {}
             self._send(200, {"id": lid, "code": meta.get("code"), "title": info.title, "version": version, "status": st})
 

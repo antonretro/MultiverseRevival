@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 416 240" shape-rendering="crispEdges" role="img" aria-label="No preview yet">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b5d8f"/>
+      <stop offset="1" stop-color="#6fb3dd"/>
+    </linearGradient>
+    <pattern id="brick" width="32" height="16" patternUnits="userSpaceOnUse">
+      <rect width="32" height="16" fill="#a8552a"/>
+      <rect y="0" width="32" height="2" fill="#6a2f12"/>
+      <rect y="8" width="32" height="2" fill="#6a2f12"/>
+      <rect x="0" y="0" width="2" height="8" fill="#6a2f12"/>
+      <rect x="16" y="8" width="2" height="8" fill="#6a2f12"/>
+      <rect x="2" y="2" width="28" height="2" fill="#c67a45"/>
+    </pattern>
+  </defs>
+  <rect width="416" height="240" fill="url(#sky)"/>
+  <!-- clouds -->
+  <g fill="#fff" opacity=".9">
+    <rect x="48" y="40" width="64" height="16"/><rect x="64" y="28" width="32" height="12"/><rect x="40" y="48" width="80" height="8"/>
+    <rect x="272" y="64" width="72" height="16"/><rect x="288" y="52" width="36" height="12"/><rect x="264" y="72" width="88" height="8"/>
+  </g>
+  <!-- hills -->
+  <g fill="#2f9e44">
+    <rect x="16" y="168" width="144" height="40"/><rect x="40" y="152" width="96" height="16"/><rect x="64" y="140" width="48" height="12"/>
+    <rect x="224" y="176" width="176" height="32"/><rect x="256" y="160" width="112" height="16"/><rect x="288" y="148" width="48" height="12"/>
+  </g>
+  <!-- ground -->
+  <rect y="208" width="416" height="32" fill="url(#brick)"/>
+  <rect y="204" width="416" height="6" fill="#5bbf4b"/>
+  <!-- a plain flag -->
+  <rect x="338" y="104" width="4" height="102" fill="#e9eef2"/>
+  <rect x="342" y="106" width="28" height="18" fill="#ffb02e"/>
+  <text x="208" y="128" text-anchor="middle" font-family="monospace" font-size="18" font-weight="bold" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke">NO PREVIEW YET</text>
+</svg>

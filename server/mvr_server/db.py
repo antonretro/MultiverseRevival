@@ -39,11 +39,13 @@ CREATE TABLE IF NOT EXISTS likes(level_id INTEGER, ip TEXT, PRIMARY KEY(level_id
 CREATE TABLE IF NOT EXISTS reports(level_id INTEGER, ip TEXT, kind TEXT, reason TEXT, at REAL, PRIMARY KEY(level_id, ip));
 CREATE TABLE IF NOT EXISTS events(kind TEXT, ip TEXT, at REAL);   -- rate limiting: upload / lookup / miss
 CREATE INDEX IF NOT EXISTS events_idx ON events(kind, ip, at);
+CREATE TABLE IF NOT EXISTS thumbs(level_id INTEGER PRIMARY KEY, png BLOB);   -- validated preview PNG (mvr_server/thumb.py)
 CREATE TABLE IF NOT EXISTS bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
 """
 
 META = ("id,public_code,title,creator,description,game_theme,theme,version,likes,downloads,created,updated,"
-        "length(code) AS code_chars,clear_ms,status")
+        "length(code) AS code_chars,clear_ms,status,"
+        "EXISTS(SELECT 1 FROM thumbs t WHERE t.level_id=levels.id) AS has_thumb")
 
 
 def format_code(c):
@@ -189,15 +191,16 @@ class Store:
     def _vis(self, statuses):
         return "(" + ",".join(f"'{s}'" for s in statuses) + ")"
 
-    def list(self, q="", limit=50, offset=0, sort="new", include_pending=False):
+    def list(self, q="", limit=50, offset=0, sort="new", include_pending=False, style=""):
         order = {"new": "created DESC, id DESC", "updated": "updated DESC, id DESC", "likes": "likes DESC, id DESC",
-                 "downloads": "downloads DESC, id DESC"}.get(sort, "created DESC, id DESC")
+                 "downloads": "downloads DESC, id DESC",
+                 "popular": "likes DESC, downloads DESC, id DESC"}.get(sort, "created DESC, id DESC")
         vis = self._vis(VISIBLE_BY_CODE if include_pending else (APPROVED,))
         like = f"%{q}%"
         with self.lock:
             rows = self.db.execute(
                 f"SELECT {META} FROM levels WHERE status IN {vis} AND (title LIKE ? OR creator LIKE ? OR description LIKE ?) "
-                f"ORDER BY {order} LIMIT ? OFFSET ?", (like, like, like, limit, offset)).fetchall()
+                f"AND (?='' OR game_theme=?) ORDER BY {order} LIMIT ? OFFSET ?", (like, like, like, style, style, limit, offset)).fetchall()
         return [self._out(r) for r in rows]
 
     def _out(self, r):
@@ -205,7 +208,29 @@ class Store:
         d["code"] = format_code(d.pop("public_code"))
         d["created"], d["updated"] = d.get("created"), d.get("updated") or d.get("created")
         d.pop("status", None)
+        d["has_thumb"] = bool(d.get("has_thumb"))
         return d
+
+    def styles(self):
+        """The game styles of the public levels, most used first: [{style, count}]."""
+        with self.lock:
+            rows = self.db.execute("SELECT game_theme AS style, COUNT(*) AS count FROM levels WHERE status=? AND game_theme!='' "
+                                   "GROUP BY game_theme ORDER BY count DESC, game_theme LIMIT 100", (APPROVED,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_thumb(self, lid, png):
+        with self.lock:
+            if png:
+                self.db.execute("INSERT OR REPLACE INTO thumbs VALUES(?,?)", (lid, png))
+            else:
+                self.db.execute("DELETE FROM thumbs WHERE level_id=?", (lid,))
+            self.db.commit()
+
+    def thumb(self, lid):
+        with self.lock:
+            r = self.db.execute(f"SELECT png FROM thumbs WHERE level_id=? AND level_id IN "
+                                f"(SELECT id FROM levels WHERE status IN {self._vis(VISIBLE_BY_CODE)})", (lid,)).fetchone()
+        return bytes(r["png"]) if r else None
 
     def meta(self, lid):
         with self.lock:

@@ -1,0 +1,170 @@
+// Level browser. Plain JS, no libraries, no tracking: it only talks to this server's own /api. All text from the server is put in
+// with textContent, never as HTML.
+(function () {
+  "use strict";
+  var PAGE = 24;
+  var sort = "new", offset = 0, loading = false;
+  var grid = document.getElementById("grid");
+  var statusEl = document.getElementById("status");
+  var moreBtn = document.getElementById("more");
+  var qEl = document.getElementById("q");
+  var styleEl = document.getElementById("style");
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function say(text, bad) {
+    statusEl.textContent = text;
+    statusEl.className = "note" + (bad ? " bad" : "");
+  }
+
+  function api(path, opts) {
+    return fetch(path, opts).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null;
+        try { j = JSON.parse(t); } catch (e) { /* plain text reply */ }
+        if (!r.ok) throw new Error((j && j.error) || "The server said no (" + r.status + ").");
+        return j === null ? t : j;
+      });
+    });
+  }
+
+  function copy(text, button, done) {
+    var label = button.textContent;
+    function ok() { button.textContent = done || "Copied!"; setTimeout(function () { button.textContent = label; }, 1500); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else {
+      fallback();
+    }
+    function fallback() {
+      var t = document.createElement("textarea");
+      t.value = text;
+      t.setAttribute("readonly", "");
+      t.style.position = "fixed";
+      t.style.opacity = "0";
+      document.body.appendChild(t);
+      t.select();
+      try { document.execCommand("copy"); ok(); } catch (e) { say("Could not copy. Select the code and copy it by hand.", true); }
+      document.body.removeChild(t);
+    }
+  }
+
+  function dateText(unix) {
+    if (!unix) return "-";
+    var d = new Date(unix * 1000);
+    return isNaN(d) ? "-" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  }
+
+  function card(l) {
+    var c = el("article", "card");
+    var img = el("img", "pic");
+    img.alt = "Preview of " + l.title;
+    img.loading = "lazy";
+    img.width = 416;
+    img.height = 240;
+    img.src = l.has_thumb ? "/api/levels/" + l.id + "/thumb.png" : "/static/placeholder.svg";
+    img.addEventListener("error", function () { img.src = "/static/placeholder.svg"; }, { once: true });
+    c.appendChild(img);
+
+    var b = el("div", "body");
+    b.appendChild(el("h3", "", l.title));
+    b.appendChild(el("div", "by", "by " + (l.creator || "unknown")));
+    var tags = [l.game_theme, l.theme].filter(Boolean).join(" / ");
+    if (tags) b.appendChild(el("div", "tags", tags));
+    if (l.description) b.appendChild(el("div", "desc", l.description));
+    var stats = el("div", "stats");
+    stats.appendChild(el("span", "", "♥ " + l.likes + " likes"));
+    stats.appendChild(el("span", "", "▶ " + l.downloads + " plays"));
+    stats.appendChild(el("span", "", dateText(l.created)));
+    if (l.version > 1) stats.appendChild(el("span", "", "v" + l.version));
+    b.appendChild(stats);
+
+    var code = el("div", "code");
+    code.appendChild(el("b", "", l.code));
+    var cb = el("button", "btn small", "Copy");
+    cb.type = "button";
+    cb.setAttribute("aria-label", "Copy short code " + l.code);
+    cb.addEventListener("click", function () { copy(l.code, cb); });
+    code.appendChild(cb);
+    b.appendChild(code);
+
+    var actions = el("div", "actions");
+    var full = el("button", "btn small orange", "Copy full level code");
+    full.type = "button";
+    full.addEventListener("click", function () {
+      full.disabled = true;
+      api("/api/levels/" + l.id + "/code").then(function (t) { copy(String(t).trim(), full); }, function (e) { say(e.message, true); })
+        .then(function () { full.disabled = false; });
+    });
+    actions.appendChild(full);
+    var rep = el("button", "btn small", "Report");
+    rep.type = "button";
+    actions.appendChild(rep);
+    b.appendChild(actions);
+
+    var menu = el("div", "report");
+    menu.hidden = true;
+    [["impossible", "Can't be beaten"], ["inappropriate", "Not appropriate"], ["other", "Something else"]].forEach(function (k) {
+      var kb = el("button", "btn small", k[1]);
+      kb.type = "button";
+      kb.addEventListener("click", function () {
+        api("/api/levels/" + l.id + "/report", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: k[0], reason: "Reported from the web page" })
+        }).then(function () { menu.hidden = true; rep.textContent = "Reported, thanks"; rep.disabled = true; },
+                function (e) { say(e.message, true); });
+      });
+      menu.appendChild(kb);
+    });
+    rep.addEventListener("click", function () { menu.hidden = !menu.hidden; });
+    b.appendChild(menu);
+    c.appendChild(b);
+    return c;
+  }
+
+  function load(reset) {
+    if (loading) return;
+    loading = true;
+    if (reset) { offset = 0; grid.textContent = ""; moreBtn.hidden = true; say("Loading levels..."); }
+    var url = "/api/levels?sort=" + sort + "&limit=" + PAGE + "&offset=" + offset +
+      "&q=" + encodeURIComponent(qEl.value.trim()) + "&style=" + encodeURIComponent(styleEl.value);
+    api(url).then(function (j) {
+      var list = j.levels || [];
+      list.forEach(function (l) { grid.appendChild(card(l)); });
+      offset += list.length;
+      moreBtn.hidden = list.length < PAGE;
+      if (!grid.children.length) say(qEl.value || styleEl.value ? "No levels match your search." : "No levels yet. Upload one from the game!");
+      else say("");
+    }).catch(function (e) {
+      say("Could not load levels: " + e.message, true);
+    }).then(function () { loading = false; });
+  }
+
+  function loadStyles() {
+    api("/api/styles").then(function (j) {
+      (j.styles || []).forEach(function (s) {
+        var o = el("option", "", s.style + " (" + s.count + ")");
+        o.value = s.style;
+        styleEl.appendChild(o);
+      });
+    }).catch(function () { /* the filter just stays on "All styles" */ });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
+    t.addEventListener("click", function () {
+      Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (x) { x.classList.toggle("on", x === t); });
+      sort = t.getAttribute("data-sort");
+      load(true);
+    });
+  });
+  document.getElementById("search").addEventListener("submit", function (e) { e.preventDefault(); load(true); });
+  styleEl.addEventListener("change", function () { load(true); });
+  moreBtn.addEventListener("click", function () { load(false); });
+
+  loadStyles();
+  load(true);
+})();

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multiverse Revival - Online Levels</title>
+<meta name="description" content="Levels made by players of Multiverse Revival. Browse, search and copy a level code to play it in the game.">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>MULTIVERSE REVIVAL</h1>
+  <p class="sub">Online Levels</p>
+</header>
+
+<main class="wrap">
+  <nav class="tabs" aria-label="Sort">
+    <button class="tab on" id="tab-new" data-sort="new" type="button">Newest</button>
+    <button class="tab" id="tab-popular" data-sort="popular" type="button">Popular</button>
+  </nav>
+
+  <form class="bar" id="search" autocomplete="off">
+    <input id="q" type="search" maxlength="100" placeholder="Search by name or author" aria-label="Search by name or author">
+    <select id="style" aria-label="Style"><option value="">All styles</option></select>
+    <button type="submit" class="btn">Search</button>
+  </form>
+
+  <p class="note" id="status" role="status">Loading levels...</p>
+  <section class="grid" id="grid" aria-live="polite"></section>
+  <p class="more"><button class="btn" id="more" type="button" hidden>Load more</button></p>
+
+  <aside class="how">
+    <h2>How to play a level</h2>
+    <p>Press <b>Copy full level code</b> on a card, open the game, go to <b>LEVELS &gt; ONLINE</b> (or <b>Level codes and files</b>) and paste it.
+       In the game's ONLINE tab you can also type a short code like <b>ABC-DEF-GHJ</b>.</p>
+  </aside>
+</main>
+
+<footer class="foot">
+  Multiverse Revival, the open version of Mario Multiverse; thanks to neoarc.
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

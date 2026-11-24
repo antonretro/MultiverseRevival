@@ -1,0 +1,141 @@
+/* Anton Retro look: the blue gradient and orange tab of the game's LEVELS screen, chunky borders, no web fonts. */
+:root {
+  --bg1: #00304f;
+  --bg2: #3a6b8f;
+  --panel: #031521;
+  --panel2: #0b2233;
+  --line: #000;
+  --orange: #c47600;
+  --orange2: #ffb02e;
+  --text: #fff;
+  --grey: #9fb3c2;
+  --red: #ff5a4f;
+  --yellow: #ffe35a;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg1); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  background: linear-gradient(var(--bg1), var(--bg2)) fixed;
+  font: 15px/1.4 ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+.top { text-align: center; padding: 22px 12px 6px; }
+.top h1 {
+  margin: 0;
+  font-size: clamp(22px, 6vw, 40px);
+  letter-spacing: 3px;
+  color: var(--orange2);
+  text-shadow: 3px 3px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+}
+.sub { margin: 4px 0 0; color: var(--grey); letter-spacing: 6px; text-transform: uppercase; font-size: 13px; }
+
+.wrap { width: 100%; max-width: 1100px; margin: 0 auto; padding: 14px 12px 28px; flex: 1; }
+
+.tabs { display: flex; gap: 4px; margin-bottom: 0; }
+.tab {
+  flex: 1;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 3px solid #000;
+  background: #00101c;
+  color: var(--grey);
+  font: inherit;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  cursor: pointer;
+}
+.tab.on { background: var(--orange); color: #fff; }
+.tab:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  background: var(--panel);
+  border: 3px solid #000;
+}
+.bar input, .bar select {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 9px 10px;
+  background: var(--panel2);
+  color: var(--text);
+  border: 3px solid #000;
+  font: inherit;
+}
+.bar select { flex: 0 1 190px; }
+
+.btn {
+  padding: 9px 14px;
+  border: 3px solid #000;
+  background: #3d556a;
+  color: #fff;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #000;
+}
+.btn:hover { background: #55728b; }
+.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #000; }
+.btn.orange { background: var(--orange); }
+.btn.orange:hover { background: #e08a00; }
+.btn.small { padding: 5px 9px; font-size: 13px; }
+.btn[disabled] { opacity: .5; cursor: default; }
+
+.note { text-align: center; color: var(--grey); margin: 16px 0; min-height: 1.4em; }
+.note.bad { color: var(--red); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 12px; }
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 3px solid #000;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .55);
+}
+.card .pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 416 / 240;
+  background: #0b2233;
+  image-rendering: pixelated;
+  border-bottom: 3px solid #000;
+  object-fit: cover;
+}
+.card .body { padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.card h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.by { color: var(--grey); font-size: 13px; overflow-wrap: anywhere; }
+.tags { font-size: 13px; color: var(--yellow); }
+.desc { font-size: 13px; color: #cfdbe5; overflow-wrap: anywhere; }
+.stats { display: flex; gap: 12px; font-size: 13px; color: var(--grey); flex-wrap: wrap; }
+.code { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.code b { letter-spacing: 2px; font-size: 16px; color: var(--orange2); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+.report { display: flex; flex-wrap: wrap; gap: 6px; }
+.report[hidden] { display: none; }
+
+.more { text-align: center; margin: 18px 0 4px; }
+.how {
+  margin-top: 26px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 3px solid #000;
+  color: #cfdbe5;
+  font-size: 14px;
+}
+.how h2 { margin: 0 0 6px; font-size: 15px; color: var(--orange2); text-transform: uppercase; letter-spacing: 2px; }
+.how p { margin: 0; }
+
+.foot { text-align: center; padding: 14px 12px 20px; color: var(--grey); font-size: 13px; }
+
+@media (max-width: 480px) {
+  .grid { grid-template-columns: 1fr; }
+  .tab { padding: 12px 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }

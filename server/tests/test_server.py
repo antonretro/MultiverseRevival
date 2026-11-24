@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sqlite3
+import struct
 import sys
 import tempfile
 import threading
@@ -12,7 +13,7 @@ import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from mvr_server import content, db as dbm, levelcode, proof as proofmod  # noqa: E402
+from mvr_server import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod  # noqa: E402
 from mvr_server.app import Settings, make_server  # noqa: E402
 
 
@@ -75,6 +76,28 @@ def make_proof(code, clear_ms=40000, fps=60, replay=True):
         pr["replay"] = base64.b64encode(zlib.compress(raw)).decode()
         pr["replay_version"] = 1
     return pr
+
+
+def png(w=104, h=60, color_type=2, depth=8, extra=(), crc_ok=True, trailing=b"", raw=None):
+    """A real PNG for tests: flat colour, optional extra chunks."""
+    ch = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    row = 1 + (w * ch * depth + 7) // 8
+    data = zlib.compress(raw if raw is not None else bytes(row * h))
+
+    def chunk(kind, body):
+        crc = zlib.crc32(kind + body) & 0xFFFFFFFF
+        if not crc_ok:
+            crc ^= 1
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, color_type, 0, 0, 0))
+    for kind, body in extra:
+        out += chunk(kind, body)
+    return out + chunk(b"IDAT", data) + chunk(b"IEND", b"") + trailing
+
+
+def png_b64(**kw):
+    return base64.b64encode(png(**kw)).decode()
 
 
 # ---------- level validation ----------
@@ -214,6 +237,8 @@ class ApiCase(unittest.TestCase):
         r = urllib.request.Request(self.base + path, data=data, method=method, headers={"Content-Type": ctype, "X-Forwarded-For": ip})
         try:
             with urllib.request.urlopen(r) as resp:
+                if resp.headers.get("Content-Type", "").startswith("image/"):
+                    return resp.status, resp.read(), resp.headers
                 raw = resp.read().decode()
                 return resp.status, (json.loads(raw) if "json" in resp.headers.get("Content-Type", "") and raw else raw), resp.headers
         except urllib.error.HTTPError as e:
@@ -509,6 +534,149 @@ class RateLimitTests(ApiCase):
             self.assertEqual(self.req("POST", f"/api/levels/{j['id']}/update", body)[0], 403)
         body["edit_key"] = j["edit_key"]  # even the right key waits while the IP is cooling down
         self.assertEqual(self.req("POST", f"/api/levels/{j['id']}/update", body)[0], 429)
+
+
+# ---------- preview pictures ----------
+class ThumbValidationTests(unittest.TestCase):
+    def test_good(self):
+        for kw in ({}, {"w": 416, "h": 240}, {"w": 8, "h": 8}, {"color_type": 6}, {"color_type": 0, "depth": 1}, {"color_type": 3, "depth": 4}):
+            self.assertTrue(thumbmod.check(png(**kw)), kw)
+        self.assertTrue(thumbmod.check_b64(png_b64()))
+        thumbmod.check(png(extra=[(b"gAMA", b"\x00\x00\xb1\x8f"), (b"pHYs", b"\x00" * 9)]))
+
+    def test_bad(self):
+        bad = [b"", b"hello", b"\x89PNG\r\n\x1a\n", png()[:-5], png(w=7), png(h=7), png(w=417), png(h=241), png(w=2000, h=2000),
+               png(crc_ok=False), png(trailing=b"x"), png(extra=[(b"tEXt", b"Comment\x00hi")]), png(extra=[(b"eXIf", b"abc")]),
+               png(extra=[(b"iCCP", b"abc")]), png(raw=b"\x00" * 10), png(raw=bytes(104 * 3 * 60 + 60 + 1)),  # wrong / too much pixel data
+               b"\x89PNG\r\n\x1a\n" + b"\x00" * 5000, png(w=416, h=240, color_type=6, depth=16, raw=os.urandom(416 * 240 * 8 + 240))]
+        for b in bad:
+            with self.assertRaises(thumbmod.ThumbError, msg=repr(b[:20])):
+                thumbmod.check(b)
+        for t in ["!!!", 5, None, "A" * (thumbmod.MAX_B64_CHARS + 1)]:
+            with self.assertRaises(thumbmod.ThumbError):
+                thumbmod.check_b64(t)
+
+    def test_size_limit(self):
+        big = png(w=416, h=240, color_type=6, raw=os.urandom(416 * 240 * 4 + 240))  # incompressible: over 60 KB
+        self.assertGreater(len(big), thumbmod.MAX_BYTES)
+        with self.assertRaises(thumbmod.ThumbError):
+            thumbmod.check(big)
+
+    def test_decompression_bomb(self):
+        bomb = png(w=104, h=60, raw=b"\x00" * (50 << 20))  # tiny file, huge inflate
+        self.assertLess(len(bomb), thumbmod.MAX_BYTES)
+        with self.assertRaises(thumbmod.ThumbError):
+            thumbmod.check(bomb)
+
+
+class ThumbApiTests(ApiCase):
+    def up(self, title, thumb=None, **extra):
+        code = make_code(Title=title)
+        body = {"code": code, "proof": make_proof(code)}
+        if thumb is not None:
+            body["thumbnail"] = thumb
+        body.update(extra)
+        return self.req("POST", "/api/levels", body), code
+
+    def test_upload_with_thumbnail_serves_it_and_flags_meta(self):
+        (s, j, _), _ = self.up("Pic", png_b64())
+        self.assertEqual(s, 201, j)
+        lid = j["id"]
+        s, body, h = self.req("GET", f"/api/levels/{lid}/thumb.png")
+        self.assertEqual((s, h["Content-Type"].split(";")[0]), (200, "image/png"))
+        self.assertEqual(h["X-Content-Type-Options"], "nosniff")
+        self.assertTrue(self.req("GET", f"/api/levels/{lid}")[1]["has_thumb"])
+
+    def test_without_thumbnail(self):
+        (s, j, _), _ = self.up("NoPic")
+        self.assertFalse(self.req("GET", f"/api/levels/{j['id']}")[1]["has_thumb"])
+        self.assertEqual(self.req("GET", f"/api/levels/{j['id']}/thumb.png")[0], 404)
+
+    def test_bad_thumbnails_are_refused_and_nothing_is_stored(self):
+        for t in ["!!!", base64.b64encode(b"not a png").decode(), png_b64(w=999), png_b64(extra=[(b"tEXt", b"a\x00b")])]:
+            (s, j, _), _ = self.up("Bad pic", t)
+            self.assertEqual(s, 400, t[:30])
+            self.assertIn("preview", j["error"].lower())
+        self.assertEqual(self.req("GET", "/api/levels?list=new")[1]["levels"], [])
+
+    def test_thumbnail_follows_level_visibility(self):
+        (s, j, _), _ = self.up("Hide pic", png_b64())
+        self.store.set_status(j["id"], dbm.HIDDEN)
+        self.assertEqual(self.req("GET", f"/api/levels/{j['id']}/thumb.png")[0], 404)
+
+    def test_update_replaces_or_clears_the_thumbnail(self):
+        (s, j, _), _ = self.up("Upd pic", png_b64())
+        lid, key = j["id"], j["edit_key"]
+        self.store.set_status(lid, dbm.APPROVED)
+        first = self.req("GET", f"/api/levels/{lid}/thumb.png")[1]
+        code2 = make_code(Title="Upd pic 2")
+        s, j2, _ = self.req("POST", f"/api/levels/{lid}/update", {"code": code2, "proof": make_proof(code2), "edit_key": key,
+                                                                    "thumbnail": png_b64(w=52, h=30, color_type=6)})
+        self.assertEqual(s, 200, j2)
+        self.assertNotEqual(self.req("GET", f"/api/levels/{lid}/thumb.png")[1], first)
+        code3 = make_code(Title="Upd pic 3")  # an update without a picture drops the stale one
+        s, j3, _ = self.req("POST", f"/api/levels/{lid}/update", {"code": code3, "proof": make_proof(code3), "edit_key": key})
+        self.assertEqual(s, 200, j3)
+        self.assertEqual(self.req("GET", f"/api/levels/{lid}/thumb.png")[0], 404)
+        self.assertFalse(self.req("GET", f"/api/levels/{lid}")[1]["has_thumb"])
+
+
+# ---------- the web page ----------
+class WebPageTests(ApiCase):
+    def test_index_and_assets(self):
+        for path, ctype in (("/", "text/html"), ("/index.html", "text/html"), ("/static/app.js", "text/javascript"),
+                            ("/static/style.css", "text/css"), ("/static/placeholder.svg", "image/svg+xml")):
+            r = urllib.request.Request(self.base + path)
+            with urllib.request.urlopen(r) as resp:
+                body = resp.read().decode()
+                self.assertEqual(resp.headers["Content-Type"].split(";")[0], ctype, path)
+                self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
+                self.assertIn("default-src 'none'", resp.headers["Content-Security-Policy"])
+                self.assertNotIn("unsafe-inline", resp.headers["Content-Security-Policy"])
+                self.assertTrue(body.strip(), path)
+        html = urllib.request.urlopen(self.base + "/").read().decode()
+        self.assertIn("thanks to neoarc", html)
+        self.assertIn("Multiverse Revival, the open version of Mario Multiverse", html)
+        for needle in ('id="tab-new"', 'id="tab-popular"', 'id="q"', 'id="style"'):
+            self.assertIn(needle, html)
+
+    def test_page_is_self_contained_and_tracker_free(self):
+        html = urllib.request.urlopen(self.base + "/").read().decode()
+        js = urllib.request.urlopen(self.base + "/static/app.js").read().decode()
+        css = urllib.request.urlopen(self.base + "/static/style.css").read().decode()
+        for text in (html, js, css):
+            self.assertNotRegex(text, r"https?://(?!www\.w3\.org)", "no other sites")
+        self.assertNotRegex(html, r"<script(?![^>]*\bsrc=)")  # no inline script
+        self.assertNotIn("style=", html)                       # no inline style
+        self.assertNotIn("innerHTML", js)                      # server text only goes in as text
+        self.assertNotIn("localStorage", js)
+        self.assertNotIn("document.cookie", js)
+
+    def test_only_listed_assets_are_served(self):
+        for path in ("/static/../mvr_server/app.py", "/static/%2e%2e/run.py", "/static/index.html", "/static/", "/static/nope.js",
+                     "/static/app.js/", "/static/..%5Crun.py", "/web/index.html", "/index.html/x"):
+            s = self.req("GET", path)[0]
+            self.assertEqual(s, 404, path)
+
+    def test_styles_and_style_filter_and_popular_sort(self):
+        self.srv.shutdown(); self.srv.server_close()
+        self.start(auto_approve=True)
+        ids = {}
+        for title, theme in (("A one", "SMB3"), ("B two", "SMW"), ("C three", "SMB3")):
+            code = make_code(Title=title, GameTheme=theme)
+            s, j, _ = self.req("POST", "/api/levels", {"code": code, "proof": make_proof(code)})
+            self.assertEqual(s, 201, j)
+            ids[title] = j["id"]
+        for i in range(3):
+            self.req("POST", f"/api/levels/{ids['B two']}/like", ip=f"9.9.9.{i}")
+        self.req("POST", f"/api/levels/{ids['C three']}/like", ip="9.9.9.1")
+        self.assertEqual(self.req("GET", "/api/styles")[1]["styles"], [{"style": "SMB3", "count": 2}, {"style": "SMW", "count": 1}])
+        self.assertEqual([x["title"] for x in self.req("GET", "/api/levels?style=SMB3")[1]["levels"]], ["C three", "A one"])
+        self.assertEqual([x["title"] for x in self.req("GET", "/api/levels?sort=popular")[1]["levels"]], ["B two", "C three", "A one"])
+        self.assertEqual([x["title"] for x in self.req("GET", "/api/levels?q=two&style=SMW")[1]["levels"]], ["B two"])
+        self.assertEqual(self.req("GET", "/api/levels?q=two&style=SMB3")[1]["levels"], [])
+        self.assertEqual(self.req("GET", "/api/styles")[0], 200)
+        self.assertEqual(self.req("GET", "/styles")[0], 200)
 
 
 class MigrationTests(unittest.TestCase):
