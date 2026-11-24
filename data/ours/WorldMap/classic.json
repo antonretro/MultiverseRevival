@@ -1,0 +1,2191 @@
+{
+ "Comment": "Classic Adventure world map (ours). Made by tools/worldmap/make_classic_map.py; edit freely. Format: game/levels/WorldMap.h. Terrain: ~ water, g grass, c cliff (16 px cells).",
+ "Version": 1,
+ "Areas": [
+  {
+   "World": 1,
+   "Name": "World 1",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~g~~~gggggg~~~~~~~",
+    "~~~~~~~ggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ccccccggggggcccgggc~~ccc~",
+    "~ccccccccccccccccccc~~ccc~",
+    "~~~~~~~cccccc~~~ccc~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 8,
+     "Y": 6
+    },
+    {
+     "Type": "HillSmall",
+     "X": 18,
+     "Y": 3
+    },
+    {
+     "Type": "HillSmall",
+     "X": 14,
+     "Y": 2
+    },
+    {
+     "Type": "Rock",
+     "X": 22,
+     "Y": 4
+    },
+    {
+     "Type": "Rock",
+     "X": 24,
+     "Y": 3
+    },
+    {
+     "Type": "Rock",
+     "X": 21,
+     "Y": 2
+    },
+    {
+     "Type": "Rock",
+     "X": 24,
+     "Y": 12
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 8
+    },
+    {
+     "Id": "1-1",
+     "Type": "Level",
+     "Course": "1-1",
+     "X": 6,
+     "Y": 8
+    },
+    {
+     "Id": "1-2",
+     "Type": "Level",
+     "Course": "1-2",
+     "X": 6,
+     "Y": 4
+    },
+    {
+     "Id": "1-3",
+     "Type": "Level",
+     "Course": "1-3",
+     "X": 12,
+     "Y": 4
+    },
+    {
+     "Id": "1-4",
+     "Type": "Castle",
+     "Course": "1-4",
+     "X": 17,
+     "Y": 7
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 9,
+     "Y": 2
+    },
+    {
+     "Id": "pipe",
+     "Type": "Pipe",
+     "X": 23,
+     "Y": 7,
+     "To": "1:start"
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "1-1",
+     "Cells": [
+      [
+       3,
+       8
+      ],
+      [
+       4,
+       8
+      ],
+      [
+       5,
+       8
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "1-1",
+     "To": "1-2",
+     "Cells": [
+      [
+       6,
+       7
+      ],
+      [
+       6,
+       6
+      ],
+      [
+       6,
+       5
+      ]
+     ],
+     "Unlock": {
+      "Node": "1-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "1-2",
+     "To": "1-3",
+     "Cells": [
+      [
+       7,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       11,
+       4
+      ]
+     ],
+     "Unlock": {
+      "Node": "1-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "1-3",
+     "To": "1-4",
+     "Cells": [
+      [
+       12,
+       5
+      ],
+      [
+       12,
+       6
+      ],
+      [
+       12,
+       7
+      ],
+      [
+       13,
+       7
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       15,
+       7
+      ],
+      [
+       16,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "1-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "1-2",
+     "To": "toad",
+     "Cells": [
+      [
+       7,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       9,
+       3
+      ]
+     ],
+     "Unlock": {
+      "Node": "1-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p5",
+     "From": "1-4",
+     "To": "pipe",
+     "Cells": [
+      [
+       18,
+       7
+      ],
+      [
+       19,
+       7
+      ],
+      [
+       20,
+       7
+      ],
+      [
+       21,
+       7
+      ],
+      [
+       22,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "1-4",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  },
+  {
+   "World": 2,
+   "Name": "World 2",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~ggggggggggggg~~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~cccccgggcgccccccggc~~ccc~",
+    "~ccccccccccccccccccc~~ccc~",
+    "~~~~~~ccc~c~~~~~~cc~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 9,
+     "Y": 3
+    },
+    {
+     "Type": "HillSmall",
+     "X": 17,
+     "Y": 4
+    },
+    {
+     "Type": "HillSmall",
+     "X": 1,
+     "Y": 5
+    },
+    {
+     "Type": "Rock",
+     "X": 22,
+     "Y": 4
+    },
+    {
+     "Type": "Rock",
+     "X": 1,
+     "Y": 2
+    },
+    {
+     "Type": "Rock",
+     "X": 24,
+     "Y": 3
+    },
+    {
+     "Type": "Rock",
+     "X": 22,
+     "Y": 3
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 4,
+     "To": "0:pipe"
+    },
+    {
+     "Id": "2-1",
+     "Type": "Level",
+     "Course": "2-1",
+     "X": 6,
+     "Y": 4
+    },
+    {
+     "Id": "2-2",
+     "Type": "Level",
+     "Course": "2-2",
+     "X": 10,
+     "Y": 7
+    },
+    {
+     "Id": "2-3",
+     "Type": "Level",
+     "Course": "2-3",
+     "X": 14,
+     "Y": 4
+    },
+    {
+     "Id": "2-4",
+     "Type": "Castle",
+     "Course": "2-4",
+     "X": 18,
+     "Y": 7
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 10,
+     "Y": 9
+    },
+    {
+     "Id": "pipe",
+     "Type": "Pipe",
+     "X": 23,
+     "Y": 7,
+     "To": "2:start"
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "2-1",
+     "Cells": [
+      [
+       3,
+       4
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       5,
+       4
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "2-1",
+     "To": "2-2",
+     "Cells": [
+      [
+       6,
+       5
+      ],
+      [
+       6,
+       6
+      ],
+      [
+       6,
+       7
+      ],
+      [
+       7,
+       7
+      ],
+      [
+       8,
+       7
+      ],
+      [
+       9,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "2-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "2-2",
+     "To": "2-3",
+     "Cells": [
+      [
+       11,
+       7
+      ],
+      [
+       12,
+       7
+      ],
+      [
+       13,
+       7
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       14,
+       5
+      ]
+     ],
+     "Unlock": {
+      "Node": "2-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "2-3",
+     "To": "2-4",
+     "Cells": [
+      [
+       14,
+       5
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       15,
+       7
+      ],
+      [
+       16,
+       7
+      ],
+      [
+       17,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "2-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "2-2",
+     "To": "toad",
+     "Cells": [
+      [
+       10,
+       8
+      ]
+     ],
+     "Unlock": {
+      "Node": "2-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p5",
+     "From": "2-4",
+     "To": "pipe",
+     "Cells": [
+      [
+       19,
+       7
+      ],
+      [
+       20,
+       7
+      ],
+      [
+       21,
+       7
+      ],
+      [
+       22,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "2-4",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  },
+  {
+   "World": 3,
+   "Name": "World 3",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~gggggg~~~ggggg~~~~~~~~",
+    "~gggggggggggggggggg~~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~cccccccccccccccccgc~~ccc~",
+    "~ccccccccccccccccccc~~ccc~",
+    "~~~~~~~~~~~~~~~~~~c~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 1,
+     "Y": 3
+    },
+    {
+     "Type": "HillSmall",
+     "X": 16,
+     "Y": 4
+    },
+    {
+     "Type": "HillSmall",
+     "X": 19,
+     "Y": 4
+    },
+    {
+     "Type": "Rock",
+     "X": 25,
+     "Y": 4
+    },
+    {
+     "Type": "Rock",
+     "X": 22,
+     "Y": 2
+    },
+    {
+     "Type": "Rock",
+     "X": 8,
+     "Y": 12
+    },
+    {
+     "Type": "Rock",
+     "X": 0,
+     "Y": 1
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 6,
+     "To": "1:pipe"
+    },
+    {
+     "Id": "3-1",
+     "Type": "Level",
+     "Course": "3-1",
+     "X": 5,
+     "Y": 3
+    },
+    {
+     "Id": "3-2",
+     "Type": "Level",
+     "Course": "3-2",
+     "X": 10,
+     "Y": 3
+    },
+    {
+     "Id": "3-3",
+     "Type": "Level",
+     "Course": "3-3",
+     "X": 10,
+     "Y": 8
+    },
+    {
+     "Id": "3-4",
+     "Type": "Castle",
+     "Course": "3-4",
+     "X": 17,
+     "Y": 8
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 14,
+     "Y": 3
+    },
+    {
+     "Id": "pipe",
+     "Type": "Pipe",
+     "X": 23,
+     "Y": 7,
+     "To": "3:start"
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "3-1",
+     "Cells": [
+      [
+       3,
+       6
+      ],
+      [
+       4,
+       6
+      ],
+      [
+       5,
+       6
+      ],
+      [
+       5,
+       5
+      ],
+      [
+       5,
+       4
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "3-1",
+     "To": "3-2",
+     "Cells": [
+      [
+       6,
+       3
+      ],
+      [
+       7,
+       3
+      ],
+      [
+       8,
+       3
+      ],
+      [
+       9,
+       3
+      ]
+     ],
+     "Unlock": {
+      "Node": "3-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "3-2",
+     "To": "3-3",
+     "Cells": [
+      [
+       10,
+       4
+      ],
+      [
+       10,
+       5
+      ],
+      [
+       10,
+       6
+      ],
+      [
+       10,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "3-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "3-3",
+     "To": "3-4",
+     "Cells": [
+      [
+       11,
+       8
+      ],
+      [
+       12,
+       8
+      ],
+      [
+       13,
+       8
+      ],
+      [
+       14,
+       8
+      ],
+      [
+       15,
+       8
+      ],
+      [
+       16,
+       8
+      ]
+     ],
+     "Unlock": {
+      "Node": "3-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "3-2",
+     "To": "toad",
+     "Cells": [
+      [
+       11,
+       3
+      ],
+      [
+       12,
+       3
+      ],
+      [
+       13,
+       3
+      ]
+     ],
+     "Unlock": {
+      "Node": "3-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p5",
+     "From": "3-4",
+     "To": "pipe",
+     "Cells": [
+      [
+       18,
+       8
+      ],
+      [
+       19,
+       8
+      ],
+      [
+       20,
+       8
+      ],
+      [
+       21,
+       8
+      ],
+      [
+       22,
+       8
+      ],
+      [
+       23,
+       8
+      ]
+     ],
+     "Unlock": {
+      "Node": "3-4",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  },
+  {
+   "World": 4,
+   "Name": "World 4",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~ggg~~~~~~~~~~~~~~",
+    "~gggggggggggggggggg~~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~cgggggggggggggggggc~~ggg~",
+    "~ccccccccccccccccccc~~ccc~",
+    "~~ccccccccccccccccc~~~ccc~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 14,
+     "Y": 4
+    },
+    {
+     "Type": "HillSmall",
+     "X": 1,
+     "Y": 4
+    },
+    {
+     "Type": "HillSmall",
+     "X": 10,
+     "Y": 7
+    },
+    {
+     "Type": "Rock",
+     "X": 15,
+     "Y": 12
+    },
+    {
+     "Type": "Rock",
+     "X": 21,
+     "Y": 0
+    },
+    {
+     "Type": "Rock",
+     "X": 24,
+     "Y": 4
+    },
+    {
+     "Type": "Rock",
+     "X": 16,
+     "Y": 1
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 8,
+     "To": "2:pipe"
+    },
+    {
+     "Id": "4-1",
+     "Type": "Level",
+     "Course": "4-1",
+     "X": 6,
+     "Y": 8
+    },
+    {
+     "Id": "4-2",
+     "Type": "Level",
+     "Course": "4-2",
+     "X": 6,
+     "Y": 4
+    },
+    {
+     "Id": "4-3",
+     "Type": "Level",
+     "Course": "4-3",
+     "X": 12,
+     "Y": 4
+    },
+    {
+     "Id": "4-4",
+     "Type": "Castle",
+     "Course": "4-4",
+     "X": 17,
+     "Y": 7
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 9,
+     "Y": 2
+    },
+    {
+     "Id": "pipe",
+     "Type": "Pipe",
+     "X": 23,
+     "Y": 7,
+     "To": "4:start"
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "4-1",
+     "Cells": [
+      [
+       3,
+       8
+      ],
+      [
+       4,
+       8
+      ],
+      [
+       5,
+       8
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "4-1",
+     "To": "4-2",
+     "Cells": [
+      [
+       6,
+       7
+      ],
+      [
+       6,
+       6
+      ],
+      [
+       6,
+       5
+      ]
+     ],
+     "Unlock": {
+      "Node": "4-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "4-2",
+     "To": "4-3",
+     "Cells": [
+      [
+       7,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       11,
+       4
+      ]
+     ],
+     "Unlock": {
+      "Node": "4-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "4-3",
+     "To": "4-4",
+     "Cells": [
+      [
+       12,
+       5
+      ],
+      [
+       12,
+       6
+      ],
+      [
+       12,
+       7
+      ],
+      [
+       13,
+       7
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       15,
+       7
+      ],
+      [
+       16,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "4-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "4-2",
+     "To": "toad",
+     "Cells": [
+      [
+       7,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       9,
+       3
+      ]
+     ],
+     "Unlock": {
+      "Node": "4-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p5",
+     "From": "4-4",
+     "To": "pipe",
+     "Cells": [
+      [
+       18,
+       7
+      ],
+      [
+       19,
+       7
+      ],
+      [
+       20,
+       7
+      ],
+      [
+       21,
+       7
+      ],
+      [
+       22,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "4-4",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  },
+  {
+   "World": 5,
+   "Name": "World 5",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~ggggggggg~~~~~~~~~~~~~",
+    "~gggggggggggggggggg~~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~cccgggggggggggggggc~~ggg~",
+    "~cccgggggggccggggggc~~ccc~",
+    "~~~~ccccccccccccccc~~~ccc~",
+    "~~~~ccccccc~~cccccc~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 2,
+     "Y": 6
+    },
+    {
+     "Type": "HillSmall",
+     "X": 10,
+     "Y": 4
+    },
+    {
+     "Type": "HillSmall",
+     "X": 7,
+     "Y": 2
+    },
+    {
+     "Type": "Rock",
+     "X": 25,
+     "Y": 0
+    },
+    {
+     "Type": "Rock",
+     "X": 5,
+     "Y": 0
+    },
+    {
+     "Type": "Rock",
+     "X": 22,
+     "Y": 2
+    },
+    {
+     "Type": "Rock",
+     "X": 20,
+     "Y": 12
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 4,
+     "To": "3:pipe"
+    },
+    {
+     "Id": "5-1",
+     "Type": "Level",
+     "Course": "5-1",
+     "X": 6,
+     "Y": 4
+    },
+    {
+     "Id": "5-2",
+     "Type": "Level",
+     "Course": "5-2",
+     "X": 10,
+     "Y": 7
+    },
+    {
+     "Id": "5-3",
+     "Type": "Level",
+     "Course": "5-3",
+     "X": 14,
+     "Y": 4
+    },
+    {
+     "Id": "5-4",
+     "Type": "Castle",
+     "Course": "5-4",
+     "X": 18,
+     "Y": 7
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 10,
+     "Y": 9
+    },
+    {
+     "Id": "pipe",
+     "Type": "Pipe",
+     "X": 23,
+     "Y": 7,
+     "To": "5:start"
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "5-1",
+     "Cells": [
+      [
+       3,
+       4
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       5,
+       4
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "5-1",
+     "To": "5-2",
+     "Cells": [
+      [
+       6,
+       5
+      ],
+      [
+       6,
+       6
+      ],
+      [
+       6,
+       7
+      ],
+      [
+       7,
+       7
+      ],
+      [
+       8,
+       7
+      ],
+      [
+       9,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "5-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "5-2",
+     "To": "5-3",
+     "Cells": [
+      [
+       11,
+       7
+      ],
+      [
+       12,
+       7
+      ],
+      [
+       13,
+       7
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       14,
+       5
+      ]
+     ],
+     "Unlock": {
+      "Node": "5-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "5-3",
+     "To": "5-4",
+     "Cells": [
+      [
+       14,
+       5
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       15,
+       7
+      ],
+      [
+       16,
+       7
+      ],
+      [
+       17,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "5-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "5-2",
+     "To": "toad",
+     "Cells": [
+      [
+       10,
+       8
+      ]
+     ],
+     "Unlock": {
+      "Node": "5-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p5",
+     "From": "5-4",
+     "To": "pipe",
+     "Cells": [
+      [
+       19,
+       7
+      ],
+      [
+       20,
+       7
+      ],
+      [
+       21,
+       7
+      ],
+      [
+       22,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "5-4",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  },
+  {
+   "World": 6,
+   "Name": "World 6",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~gggggggggggggg~~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ccccggggggggggggggg~~ggg~",
+    "~ccccgggccccccgggggc~~ccc~",
+    "~~~~~ccccccccccccccc~~ccc~",
+    "~~~~~ccc~~~~~~ccccc~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 7,
+     "Y": 7
+    },
+    {
+     "Type": "HillSmall",
+     "X": 17,
+     "Y": 3
+    },
+    {
+     "Type": "HillSmall",
+     "X": 12,
+     "Y": 5
+    },
+    {
+     "Type": "Rock",
+     "X": 24,
+     "Y": 1
+    },
+    {
+     "Type": "Rock",
+     "X": 23,
+     "Y": 12
+    },
+    {
+     "Type": "Rock",
+     "X": 7,
+     "Y": 0
+    },
+    {
+     "Type": "Rock",
+     "X": 10,
+     "Y": 1
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 6,
+     "To": "4:pipe"
+    },
+    {
+     "Id": "6-1",
+     "Type": "Level",
+     "Course": "6-1",
+     "X": 5,
+     "Y": 3
+    },
+    {
+     "Id": "6-2",
+     "Type": "Level",
+     "Course": "6-2",
+     "X": 10,
+     "Y": 3
+    },
+    {
+     "Id": "6-3",
+     "Type": "Level",
+     "Course": "6-3",
+     "X": 10,
+     "Y": 8
+    },
+    {
+     "Id": "6-4",
+     "Type": "Castle",
+     "Course": "6-4",
+     "X": 17,
+     "Y": 8
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 14,
+     "Y": 3
+    },
+    {
+     "Id": "pipe",
+     "Type": "Pipe",
+     "X": 23,
+     "Y": 7,
+     "To": "6:start"
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "6-1",
+     "Cells": [
+      [
+       3,
+       6
+      ],
+      [
+       4,
+       6
+      ],
+      [
+       5,
+       6
+      ],
+      [
+       5,
+       5
+      ],
+      [
+       5,
+       4
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "6-1",
+     "To": "6-2",
+     "Cells": [
+      [
+       6,
+       3
+      ],
+      [
+       7,
+       3
+      ],
+      [
+       8,
+       3
+      ],
+      [
+       9,
+       3
+      ]
+     ],
+     "Unlock": {
+      "Node": "6-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "6-2",
+     "To": "6-3",
+     "Cells": [
+      [
+       10,
+       4
+      ],
+      [
+       10,
+       5
+      ],
+      [
+       10,
+       6
+      ],
+      [
+       10,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "6-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "6-3",
+     "To": "6-4",
+     "Cells": [
+      [
+       11,
+       8
+      ],
+      [
+       12,
+       8
+      ],
+      [
+       13,
+       8
+      ],
+      [
+       14,
+       8
+      ],
+      [
+       15,
+       8
+      ],
+      [
+       16,
+       8
+      ]
+     ],
+     "Unlock": {
+      "Node": "6-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "6-2",
+     "To": "toad",
+     "Cells": [
+      [
+       11,
+       3
+      ],
+      [
+       12,
+       3
+      ],
+      [
+       13,
+       3
+      ]
+     ],
+     "Unlock": {
+      "Node": "6-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p5",
+     "From": "6-4",
+     "To": "pipe",
+     "Cells": [
+      [
+       18,
+       8
+      ],
+      [
+       19,
+       8
+      ],
+      [
+       20,
+       8
+      ],
+      [
+       21,
+       8
+      ],
+      [
+       22,
+       8
+      ],
+      [
+       23,
+       8
+      ]
+     ],
+     "Unlock": {
+      "Node": "6-4",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  },
+  {
+   "World": 7,
+   "Name": "World 7",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~g~~~~~~~~~~~~~~~~",
+    "~~~~~~~gggggggggggg~~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~ggggggggggggggggggg~~ggg~",
+    "~cgggggggggggggggggc~~ggg~",
+    "~ccccccggggggccccccc~~ccc~",
+    "~~ccccccccccccccccc~~~ccc~",
+    "~~~~~~~cccccc~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 15,
+     "Y": 3
+    },
+    {
+     "Type": "HillSmall",
+     "X": 11,
+     "Y": 8
+    },
+    {
+     "Type": "HillSmall",
+     "X": 8,
+     "Y": 8
+    },
+    {
+     "Type": "Rock",
+     "X": 6,
+     "Y": 0
+    },
+    {
+     "Type": "Rock",
+     "X": 21,
+     "Y": 2
+    },
+    {
+     "Type": "Rock",
+     "X": 2,
+     "Y": 12
+    },
+    {
+     "Type": "Rock",
+     "X": 23,
+     "Y": 0
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 8,
+     "To": "5:pipe"
+    },
+    {
+     "Id": "7-1",
+     "Type": "Level",
+     "Course": "7-1",
+     "X": 6,
+     "Y": 8
+    },
+    {
+     "Id": "7-2",
+     "Type": "Level",
+     "Course": "7-2",
+     "X": 6,
+     "Y": 4
+    },
+    {
+     "Id": "7-3",
+     "Type": "Level",
+     "Course": "7-3",
+     "X": 12,
+     "Y": 4
+    },
+    {
+     "Id": "7-4",
+     "Type": "Castle",
+     "Course": "7-4",
+     "X": 17,
+     "Y": 7
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 9,
+     "Y": 2
+    },
+    {
+     "Id": "pipe",
+     "Type": "Pipe",
+     "X": 23,
+     "Y": 7,
+     "To": "7:start"
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "7-1",
+     "Cells": [
+      [
+       3,
+       8
+      ],
+      [
+       4,
+       8
+      ],
+      [
+       5,
+       8
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "7-1",
+     "To": "7-2",
+     "Cells": [
+      [
+       6,
+       7
+      ],
+      [
+       6,
+       6
+      ],
+      [
+       6,
+       5
+      ]
+     ],
+     "Unlock": {
+      "Node": "7-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "7-2",
+     "To": "7-3",
+     "Cells": [
+      [
+       7,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       11,
+       4
+      ]
+     ],
+     "Unlock": {
+      "Node": "7-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "7-3",
+     "To": "7-4",
+     "Cells": [
+      [
+       12,
+       5
+      ],
+      [
+       12,
+       6
+      ],
+      [
+       12,
+       7
+      ],
+      [
+       13,
+       7
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       15,
+       7
+      ],
+      [
+       16,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "7-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "7-2",
+     "To": "toad",
+     "Cells": [
+      [
+       7,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       9,
+       3
+      ]
+     ],
+     "Unlock": {
+      "Node": "7-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p5",
+     "From": "7-4",
+     "To": "pipe",
+     "Cells": [
+      [
+       18,
+       7
+      ],
+      [
+       19,
+       7
+      ],
+      [
+       20,
+       7
+      ],
+      [
+       21,
+       7
+      ],
+      [
+       22,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "7-4",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  },
+  {
+   "World": 8,
+   "Name": "World 8",
+   "Terrain": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~gggg~~~~~~~~~~~~~~~",
+    "~~~~~~~gggggggggggg~~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ggggggggggggggggggg~~~~~~",
+    "~ccccccggggggggggggc~~~~~~",
+    "~ccccccggggccccccccc~~~~~~",
+    "~~~~~~~cccccccccccc~~~~~~~",
+    "~~~~~~~cccc~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+   ],
+   "Decor": [
+    {
+     "Type": "HillBig",
+     "X": 17,
+     "Y": 4
+    },
+    {
+     "Type": "HillSmall",
+     "X": 11,
+     "Y": 4
+    },
+    {
+     "Type": "HillSmall",
+     "X": 1,
+     "Y": 6
+    },
+    {
+     "Type": "Rock",
+     "X": 25,
+     "Y": 0
+    },
+    {
+     "Type": "Rock",
+     "X": 21,
+     "Y": 7
+    },
+    {
+     "Type": "Rock",
+     "X": 13,
+     "Y": 0
+    },
+    {
+     "Type": "Rock",
+     "X": 4,
+     "Y": 2
+    }
+   ],
+   "Nodes": [
+    {
+     "Id": "start",
+     "Type": "Start",
+     "X": 2,
+     "Y": 4,
+     "To": "6:pipe"
+    },
+    {
+     "Id": "8-1",
+     "Type": "Level",
+     "Course": "8-1",
+     "X": 6,
+     "Y": 4
+    },
+    {
+     "Id": "8-2",
+     "Type": "Level",
+     "Course": "8-2",
+     "X": 10,
+     "Y": 7
+    },
+    {
+     "Id": "8-3",
+     "Type": "Level",
+     "Course": "8-3",
+     "X": 14,
+     "Y": 4
+    },
+    {
+     "Id": "8-4",
+     "Type": "Castle",
+     "Course": "8-4",
+     "X": 18,
+     "Y": 7
+    },
+    {
+     "Id": "toad",
+     "Type": "ToadHouse",
+     "X": 10,
+     "Y": 9
+    }
+   ],
+   "Paths": [
+    {
+     "Id": "p1",
+     "From": "start",
+     "To": "8-1",
+     "Cells": [
+      [
+       3,
+       4
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       5,
+       4
+      ]
+     ]
+    },
+    {
+     "Id": "p2",
+     "From": "8-1",
+     "To": "8-2",
+     "Cells": [
+      [
+       6,
+       5
+      ],
+      [
+       6,
+       6
+      ],
+      [
+       6,
+       7
+      ],
+      [
+       7,
+       7
+      ],
+      [
+       8,
+       7
+      ],
+      [
+       9,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "8-1",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p3",
+     "From": "8-2",
+     "To": "8-3",
+     "Cells": [
+      [
+       11,
+       7
+      ],
+      [
+       12,
+       7
+      ],
+      [
+       13,
+       7
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       14,
+       5
+      ]
+     ],
+     "Unlock": {
+      "Node": "8-2",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "p4",
+     "From": "8-3",
+     "To": "8-4",
+     "Cells": [
+      [
+       14,
+       5
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       15,
+       7
+      ],
+      [
+       16,
+       7
+      ],
+      [
+       17,
+       7
+      ]
+     ],
+     "Unlock": {
+      "Node": "8-3",
+      "Exit": "Normal"
+     }
+    },
+    {
+     "Id": "pt",
+     "From": "8-2",
+     "To": "toad",
+     "Cells": [
+      [
+       10,
+       8
+      ]
+     ],
+     "Unlock": {
+      "Node": "8-2",
+      "Exit": "Normal"
+     }
+    }
+   ]
+  }
+ ]
+}

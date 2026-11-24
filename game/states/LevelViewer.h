@@ -102,6 +102,10 @@ public:
     void setRunStats(int lives, int coins, int score) { lives_ = lives; coins_ = coins; score_ = score; }
     // Opens the next stage of a run: lives, coins, score and Mario's power-up carry over.
     void openNextStage(size_t index);
+    // Classic Adventure saves (ours): Mario's power-up (big + form, a powerup::Form value) to save, and to put back after
+    // openLevel when a save is continued.
+    int playerForm() const { return static_cast<int>(form_); }
+    void setPowerState(bool big, int form);
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.

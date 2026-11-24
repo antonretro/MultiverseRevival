@@ -54,6 +54,11 @@
 #include <random>
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
+#include "game/levels/Adventure.h"
+#include "game/levels/Tutorial.h"
+#include "game/states/AdventureScreens.h"
+#include "game/states/WorldMapScreen.h"
+#include "game/ui/Changelog.h"
 #include "game/ui/Hud.h"
 #include "game/ui/SceneTransition.h"
 #include "app/Version.h"
@@ -285,6 +290,8 @@ int main(int argc, char** argv) {
     // ONLINE tab: the level server named in config.json ("OnlineServer"). Not live yet, so it shows "server offline".
     mvr::GameConfig onlineCfg;  // the same config.json, read once more here because the hub is built before `config` below
     const std::string onlineCfgPath = mvr::vfs::userDir().empty() ? std::string("config.json") : mvr::vfs::userDir() + "config.json";
+    // No settings file before this run = the first launch (the welcome screen). Checked here: the device key below saves one.
+    const bool hadConfig = fs::exists(onlineCfgPath);
     onlineCfg.load(onlineCfgPath);
     if (onlineCfg.deviceKey.size() < 16) {  // first run: a random id for this install (likes and reports count once per install)
         std::random_device rd;
@@ -328,7 +335,7 @@ int main(int argc, char** argv) {
     mvr::ResultBanner result;
     intro.load(spriteDir);
     // Stage Pack / Challenge runs (title cards; game/levels/PlayModes.h, game/states/PlayModeScreens.h).
-    enum class Run { None, Pack, Challenge };
+    enum class Run { None, Pack, Challenge, Adventure, Tutorial };
     Run run = Run::None;
     std::vector<mvr::StagePackInfo> packs;
     bool packsScanned = false;
@@ -340,6 +347,31 @@ int main(int argc, char** argv) {
     mvr::RunSummaryScreen summary;
     mvr::ChallengeRun challenge;
     mvr::ChallengeRecords records;
+    // Classic Adventure (1.0 Beta 4, ours): three save slots over the default stage pack (game/levels/Adventure.h), saved
+    // next to the config (adventure_saves.json + .bak.json), and the screens for it (game/states/AdventureScreens.h).
+    mvr::adventure::SaveStore saves;
+    mvr::adventure::Path advPath;
+    bool advPathBuilt = false;
+    int advSlot = -1, advCourse = -1;
+    int64_t advFrames = 0;  // play frames since the slot's time was last saved
+    mvr::AdventureSlotScreen slotScreen;
+    mvr::WorldSelectScreen worldScreen;
+    // The world map (SMW rules, SMB Deluxe look): game/levels/WorldMap.h, Ours/WorldMap/classic.json.
+    mvr::worldmap::Map worldMap;
+    bool worldMapTried = false, askOverMap = false, castlePrompt = false;
+    mvr::WorldMapScreen mapScreen;
+    // What's new / welcome (game/ui/Changelog.h) and a yes / no question with a follow-up (delete a save, the tutorial offer).
+    std::vector<mvr::changelog::Entry> changes = mvr::changelog::load(mvr::changelog::searchDirs());
+    mvr::ChangelogScreen changelogScreen;
+    mvr::ConfirmDialog ask;
+    std::function<void(bool)> askThen;
+    // First-time tutorial (game/levels/Tutorial.h): its tips by Mario's column; the editor's first-time tips.
+    mvr::tutorial::Script tutScript;
+    std::string tutPath;
+    bool tutTried = false, tutLoaded = false;
+    mvr::tutorial::Tracker tutTracker;
+    int tutTip = -1, editorTip = -1;
+    std::function<void()> afterTutorial;
 
     // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
     std::string configPath = "config.json";
@@ -349,6 +381,7 @@ int main(int argc, char** argv) {
     mvr::GameConfig config;
     config.load(configPath);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
+    saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
     mvr::GamePad pads;
     pads.init(padMappings);
     pads.useAxis = config.padAxis;
@@ -386,9 +419,10 @@ int main(int argc, char** argv) {
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
     enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,
-                        StagePack, Challenge, Planet, Summary, Profile, Avatar };
+                        StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Map };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
+    Screen changelogReturn = Screen::Title;  // What's new opens at start (title) or from Options
     mvr::UiInput ui;           // menu presses this frame (key-down edges)
     bool quit = false;
 
@@ -526,6 +560,14 @@ int main(int argc, char** argv) {
         packsScanned = true;
     };
     auto endRun = [&] {
+        if (run == Run::Adventure && advSlot >= 0) {  // leaving an adventure: keep the time played
+            mvr::adventure::Slot& s = saves.slot(advSlot);
+            s.playSeconds += advFrames / 60;
+            s.lastPlayed = std::time(nullptr);
+            advFrames = 0;
+            if (!saves.save()) SDL_Log("Could not save %s", saves.file().c_str());
+        }
+        tutTip = -1;
         workshop.cancelRun();
         run = Run::None;
         viewer.setStopAtGoal(false);
@@ -565,6 +607,117 @@ int main(int argc, char** argv) {
         challengeScreen.open(&records);
         screen = Screen::Challenge;
     };
+    // --- Classic Adventure (1.0 Beta 4, ours) ---
+    auto ensureAdvPath = [&] {
+        if (advPathBuilt) return;
+        ensurePacks();
+        if (!packs.empty()) advPath = mvr::adventure::buildPath(packs[mvr::defaultStagePack(packs)]);
+        advPathBuilt = true;
+    };
+    auto openSlots = [&] {
+        ensureAdvPath();
+        if (advPath.courses.empty()) { startFromTitle(0); return; }  // no Classic pack in the data: the old NEW GAME
+        saves.load();
+        const int last = saves.lastPlayedSlot();
+        slotScreen.open(saves, advPath, last >= 0 ? last : 0);
+        screen = Screen::Adventure;
+    };
+    // Autosave: the slot takes the viewer's lives, coins, score and power-up (takeStats) and the time played.
+    auto saveAdventure = [&](bool takeStats) {
+        if (advSlot < 0) return;
+        mvr::adventure::Slot& s = saves.slot(advSlot);
+        if (takeStats) {
+            s.lives = std::max(0, viewer.lives());
+            s.coins = viewer.coins();
+            s.score = viewer.score();
+            s.big = viewer.playerBig();
+            s.form = viewer.playerForm();
+        }
+        s.playSeconds += advFrames / 60;
+        advFrames %= 60;
+        s.lastPlayed = std::time(nullptr);
+        if (!saves.save()) SDL_Log("Could not save %s", saves.file().c_str());
+    };
+    // Starts course `course` of the open slot with the slot's lives, coins, score and power-up.
+    auto playCourse = [&](int course) {
+        if (advSlot < 0 || course < 0 || course >= static_cast<int>(advPath.courses.size())) return;
+        const mvr::adventure::Slot s = saves.slot(advSlot);
+        const std::string path = advPath.courses[static_cast<size_t>(course)].path;
+        run = Run::Adventure;
+        fromHub = false;
+        advCourse = course;
+        advFrames = 0;
+        viewer.setTimePercent(100);
+        transition(Fx::CircleClose, 30, [&, path, s] {
+            viewer.newGame();
+            viewer.setRunStats(s.lives, s.coins, s.score);
+            openRunStage(path, false);
+            viewer.setPowerState(s.big, s.form);
+        });
+    };
+    // The slot's world map: cleared courses re-sync the revealed paths (older saves), Mario on his saved node.
+    auto openMap = [&] {
+        if (!worldMapTried) {
+            worldMapTried = true;
+            if (!mvr::worldmap::load(mvr::changelog::searchDirs(), "classic.json", worldMap))
+                SDL_Log("World map not found (Ours/WorldMap/classic.json): playing courses in order");
+            mapScreen.loadArt(window.renderer(), mvr::changelog::searchDirs());
+            mapScreen.loadMario(spriteDir);
+            mapScreen.setPreview([&](const std::string& stem) {
+                const int i = advPath.indexOf(stem);
+                if (i < 0) return stem;
+                mvr::LevelInfo li = mvr::levelInfoFor(advPath.courses[static_cast<size_t>(i)].path, mvr::LevelSource::Game, "");
+                mvr::loadMeta(li);
+                std::string t = stem;
+                if (!li.title.empty() && li.title != stem) t += "  " + li.title;
+                if (!li.creator.empty()) t += "  by " + li.creator;
+                return t;
+            });
+        }
+        if (advSlot < 0) return;
+        mvr::adventure::Slot& s = saves.slot(advSlot);
+        if (worldMap.areas.empty()) { playCourse(std::max(0, advPath.indexOf(s.course))); return; }
+        mvr::worldmap::syncFromCleared(worldMap, s.cleared, s.map);
+        run = Run::None;
+        mapScreen.open(worldMap, s.map, {"MARIO", s.lives, s.coins, s.score});
+        screen = Screen::Map;
+    };
+    // A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).
+    auto askYesNo = [&](const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then) {
+        ask.open(q, no, yes);
+        askThen = std::move(then);
+        screen = Screen::Ask;
+    };
+    auto tutorialReady = [&] {
+        if (!tutTried) {
+            tutTried = true;
+            tutLoaded = mvr::tutorial::load(mvr::changelog::searchDirs(), tutScript, tutPath);
+            if (!tutLoaded) SDL_Log("Tutorial level not found (Ours/Tutorial/tutorial.json)");
+        }
+        return tutLoaded;
+    };
+    // The tutorial level as a run of its own; `then` runs when it ends (cleared, game over or Go to Title = skipped).
+    auto startTutorial = [&](std::function<void()> then) {
+        if (!tutorialReady()) { if (then) then(); return; }
+        endRun();
+        afterTutorial = std::move(then);
+        run = Run::Tutorial;
+        fromHub = false;
+        tutTracker.reset();
+        tutTip = -1;
+        viewer.setTimePercent(100);
+        transition(Fx::CircleClose, 30, [&] { viewer.newGame(); openRunStage(tutPath, false); });
+    };
+    // The first time Adventure or LEVELS is picked: offer the tutorial once (config "TutorialOffered").
+    auto offerTutorial = [&](std::function<void()> then) {
+        if (config.tutorialOffered || !tutorialReady()) { then(); return; }
+        config.tutorialOffered = true;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+        askYesNo("First time here? Play the short tutorial?", "No, skip it", "Yes, show me!", [&, then](bool yes) {
+            if (yes) startTutorial(then);
+            else then();
+        });
+    };
     auto openPlanet = [&] {
         mvr::LevelInfo li = mvr::levelInfoFor(challenge.current(), mvr::LevelSource::Game, "");
         mvr::loadMeta(li);
@@ -590,7 +743,14 @@ int main(int argc, char** argv) {
         openAttract();
         fx.start(Fx::FadeIn, 40);
         if (was == Run::Challenge) openChallenge();
-        else openPackPicker();
+        else if (was == Run::Adventure) { if (advSlot >= 0) openMap(); else openSlots(); }
+        else if (was == Run::Tutorial) {
+            auto then = std::move(afterTutorial);
+            afterTutorial = nullptr;
+            title->showMenu();
+            screen = Screen::Title;
+            if (then) then();
+        } else openPackPicker();
     };
 
     auto toTitle = [&](bool pressStart) {
@@ -833,6 +993,26 @@ int main(int argc, char** argv) {
         touchEdges.clear();
     };
 
+    // What's new (1.0 Beta 4, ours): a welcome screen on the first launch, "What's new in <version>" once after an update
+    // (config "LastVersionSeen"; a config from before Beta 4 counts as Beta 3). Options > What's new shows it all.
+    if (screen == Screen::Title) {
+        using mvr::changelog::Show;
+        const Show show = mvr::changelog::decide(config.lastVersionSeen, hadConfig, MVR_VERSION);
+        if (show != Show::None) {
+            const std::string seen = config.lastVersionSeen.empty() ? std::string(mvr::changelog::kBeforeTracking) : config.lastVersionSeen;
+            const auto news = mvr::changelog::since(changes, show == Show::Welcome ? std::string() : seen, MVR_VERSION);
+            if (show == Show::Welcome || !news.empty()) {
+                std::vector<mvr::changelog::Entry> first(news.begin(), news.begin() + std::min<size_t>(news.size(), 1));
+                changelogScreen.open(show == Show::Welcome ? mvr::ChangelogScreen::Mode::Welcome : mvr::ChangelogScreen::Mode::WhatsNew,
+                                     MVR_VERSION, show == Show::Welcome ? first : news);
+                changelogReturn = Screen::Title;
+                screen = Screen::Changelog;
+            }
+            config.lastVersionSeen = MVR_VERSION;
+            saveConfig();
+        }
+    }
+
     mvr::GameLoop loop;
     loop.run({
         .pollEvents = [&] {
@@ -878,6 +1058,13 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
+                if (screen == Screen::Editor && editorTip >= 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) {
+                    // First-time editor tips: any key or click shows the next one, Esc skips the rest.
+                    if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) editorTip = -1;
+                    else if (++editorTip >= static_cast<int>(mvr::tutorial::editorTips().size())) editorTip = -1;
+                    mvr::playSE(mvr::MenuSound::Confirm);
+                    continue;
+                }
                 if (screen == Screen::Editor) {
                     window.toUi(e);
                     if (e.type == SDL_MOUSEMOTION) { padCursorX = e.motion.x; padCursorY = e.motion.y; }
@@ -889,10 +1076,13 @@ int main(int argc, char** argv) {
                     window.toUi(h);
                     if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
                 }
-                if ((screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Summary) &&
+                if ((screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Summary ||
+                     screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask ||
+                     screen == Screen::Map) &&
                     (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
                     if (e.type == SDL_MOUSEWHEEL) {
                         if (screen == Screen::StagePack) packScreen.wheel(e.wheel.y);
+                        else if (screen == Screen::Changelog) changelogScreen.wheel(e.wheel.y);
                         continue;
                     }
                     SDL_Event h = e;  // run screens: hover focuses, left click activates
@@ -904,6 +1094,11 @@ int main(int argc, char** argv) {
                     if (screen == Screen::StagePack) packScreen.pointer(mx, my, click);
                     else if (screen == Screen::Challenge) challengeScreen.pointer(mx, my, click);
                     else if (screen == Screen::Planet) planetScreen.pointer(mx, my, click);
+                    else if (screen == Screen::Adventure) slotScreen.pointer(mx, my, click);
+                    else if (screen == Screen::Worlds) worldScreen.pointer(mx, my, click);
+                    else if (screen == Screen::Changelog) changelogScreen.pointer(mx, my, click);
+                    else if (screen == Screen::Ask) ask.pointer(mx, my, click);
+                    else if (screen == Screen::Map) mapScreen.pointer(mx, my, click);
                     else if (click) summary.click();
                     continue;
                 }
@@ -1016,23 +1211,23 @@ int main(int argc, char** argv) {
             const bool overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
                                    screen == Screen::Credits || screen == Screen::StagePack || screen == Screen::Challenge ||
                                    screen == Screen::Planet || (screen == Screen::Summary && !viewer.playing()) ||
-                                   ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title);
+                                   ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title) ||
+                                   screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Ask ||
+                                   (screen == Screen::Changelog && (changelogReturn == Screen::Title || optionsReturn == Screen::Title));
             if (overTitle) tickAttract();
             switch (screen) {
                 case Screen::Title:
                     switch (title->update(in)) {
-                        case mvr::TitleScreen::Action::NewGame:  // ROADMAP: NEW GAME plays the default stage pack
+                        case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
                             endRun();
                             fromHub = false;
-                            ensurePacks();
-                            if (!startPack(mvr::defaultStagePack(packs))) startFromTitle(0);
+                            offerTutorial([&] { openSlots(); });
                             break;
                         case mvr::TitleScreen::Action::StagePack: endRun(); openPackPicker(); break;
                         case mvr::TitleScreen::Action::Challenge: endRun(); openChallenge(); break;
                         case mvr::TitleScreen::Action::StageSelect:  // the "LEVELS" row
                             endRun();
-                            levelsHub->open();
-                            screen = Screen::Levels;
+                            offerTutorial([&] { levelsHub->open(); screen = Screen::Levels; });
                             break;
                         case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
                         case mvr::TitleScreen::Action::Credits: credits.open(); screen = Screen::Credits; break;
@@ -1159,6 +1354,14 @@ int main(int argc, char** argv) {
                             controls.open();
                             screen = Screen::Controls;
                             break;
+                        case mvr::OptionsScreen::Action::WhatsNew:
+                            changelogScreen.open(mvr::ChangelogScreen::Mode::History, MVR_VERSION, changes);
+                            changelogReturn = Screen::Options;
+                            screen = Screen::Changelog;
+                            break;
+                        case mvr::OptionsScreen::Action::Tutorial:
+                            if (optionsReturn == Screen::Title) startTutorial(nullptr);  // not from the pause menu (a stage is open)
+                            break;
                         case mvr::OptionsScreen::Action::Back:
                             screen = optionsReturn;
                             if (screen == Screen::Title) title->showMenu();
@@ -1209,6 +1412,9 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Play:
                     viewer.tick();
+                    if (run == Run::Adventure) ++advFrames;
+                    if (run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)
+                        tutTip = viewer.stage() == 0 ? tutTracker.update(tutScript, static_cast<int>(viewer.playerX()) / 16) : -1;
                     switch (clearCheck ? clearCheckEvent(viewer.takeEvent()) : viewer.takeEvent()) {
                         case mvr::LevelViewer::Event::Died:  // GameStateDie: 20-frame fade out (confirmed)
                             transition(Fx::FadeOut, 20, [&] { viewer.continueAfterDeath(); showIntro(); });
@@ -1235,6 +1441,55 @@ int main(int argc, char** argv) {
                                 } else {
                                     transition(Fx::FadeOut, 20, [&, next] { openRunStage(next, true); });
                                 }
+                            } else if (run == Run::Adventure && advSlot >= 0) {
+                                // Autosave after each cleared course; the map's event reveals the paths it opens.
+                                mvr::adventure::Slot& slot = saves.slot(advSlot);
+                                mvr::adventure::clearCourse(slot, advPath, advCourse);
+                                std::vector<std::string> opened;
+                                bool castle = false;
+                                if (int area = 0, node = 0; advCourse >= 0 &&
+                                    worldMap.findCourse(advPath.courses[static_cast<size_t>(advCourse)].stem, area, node)) {
+                                    const mvr::worldmap::Node& n = worldMap.areas[static_cast<size_t>(area)].nodes[static_cast<size_t>(node)];
+                                    // A secret exit: the goal's NextStageName is not the course after this one (ours).
+                                    const std::string natural = advCourse + 1 < static_cast<int>(advPath.courses.size())
+                                                                    ? advPath.courses[static_cast<size_t>(advCourse) + 1].stem : std::string();
+                                    const bool secret = n.secret && !viewer.clearedNext().empty() && viewer.clearedNext() != natural;
+                                    slot.map.area = area;
+                                    slot.map.node = n.id;
+                                    opened = mvr::worldmap::clearNode(worldMap, area, n.id, secret ? "Secret" : "Normal", slot.map);
+                                    castle = n.type == mvr::worldmap::NodeType::Castle;
+                                }
+                                saveAdventure(true);
+                                const int next = advCourse + 1;
+                                if (!worldMap.areas.empty() && next < static_cast<int>(advPath.courses.size())) {
+                                    transition(Fx::FadeOut, 30, [&, opened, castle] {
+                                        endRun();
+                                        openAttract();
+                                        openMap();
+                                        mapScreen.reveal(opened);
+                                        castlePrompt = castle;
+                                        fx.start(Fx::FadeIn, 30);
+                                    });
+                                } else if (next >= static_cast<int>(advPath.courses.size())) {
+                                    transition(Fx::FadeOut, 30, [&] {
+                                        const mvr::adventure::Slot& s = saves.slot(advSlot);
+                                        summary.open("ADVENTURE CLEAR!", {advPath.packName + " is cleared. Well done, " + s.name + "!",
+                                                                          "Score " + std::to_string(s.score) + "   Lives " + std::to_string(s.lives),
+                                                                          "Time " + mvr::adventure::formatPlayTime(s.playSeconds)});
+                                        screen = Screen::Summary;
+                                    });
+                                } else {
+                                    advCourse = next;
+                                    const std::string path = advPath.courses[static_cast<size_t>(next)].path;
+                                    transition(Fx::FadeOut, 20, [&, path] { openRunStage(path, true); });
+                                }
+                            } else if (run == Run::Tutorial) {
+                                transition(Fx::FadeOut, 30, [&] {
+                                    tutTip = -1;
+                                    summary.open("TUTORIAL CLEAR!", {"You know the basics now.", "Walk, run, jump, stomp, blocks,",
+                                                                     "power-ups, pipes and the flag.", "Have fun!"});
+                                    screen = Screen::Summary;
+                                });
                             } else if (run == Run::Challenge) {
                                 challenge.cleared();
                                 mvr::playSE("ClapLong");  // GameStateChallengeMode (name confirmed; when it plays: inferred)
@@ -1255,6 +1510,20 @@ int main(int argc, char** argv) {
                         } else if (result.kind() == mvr::ResultBanner::Kind::TimeUp) {
                             viewer.continueAfterDeath();  // GameStateTimeUp -> StageIntro
                             showIntro();
+                        } else if (run == Run::Adventure) {
+                            // Game over: the slot keeps its course and score; lives back to the start, power-up gone (ours).
+                            if (advSlot >= 0) {
+                                mvr::adventure::Slot& s = saves.slot(advSlot);
+                                s.lives = mvr::adventure::kStartLives;
+                                s.big = false;
+                                s.form = 0;
+                                saveAdventure(false);
+                            }
+                            viewer.newGame();
+                            runToPicker();
+                        } else if (run == Run::Tutorial) {
+                            viewer.newGame();
+                            runToPicker();
                         } else if (run == Run::Pack) {
                             viewer.newGame();  // a pack's game over goes back to the pack list (inferred)
                             runToPicker();
@@ -1268,6 +1537,11 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Editor:
+                    if (!config.editorTipsShown && editor->editing()) {  // the first time the editor opens: its tips (ours)
+                        config.editorTipsShown = true;
+                        saveConfig();
+                        editorTip = 0;
+                    }
                     if (std::string upMsg, upCode; uploader.poll(upMsg, &upCode)) {
                         if (!upCode.empty()) { SDL_SetClipboardText(upCode.c_str()); upMsg += " (code copied)"; }
                         editor->showMessage(upMsg);
@@ -1312,6 +1586,115 @@ int main(int argc, char** argv) {
                         default: break;
                     }
                     break;
+                case Screen::Map:
+                    ++advFrames;
+                    if (castlePrompt && !mapScreen.revealing()) {  // SMW: a save prompt after a castle
+                        castlePrompt = false;
+                        askOverMap = true;
+                        askYesNo("Castle cleared! Save your game?", "Not now", "Yes, save", [&](bool yes) {
+                            askOverMap = false;
+                            if (yes) { saveAdventure(false); mvr::playSE(mvr::MenuSound::Confirm); }
+                            screen = Screen::Map;
+                        });
+                        break;
+                    }
+                    switch (mapScreen.update(in)) {
+                        case mvr::WorldMapScreen::Action::Play: {
+                            const int i = advPath.indexOf(mapScreen.course());
+                            if (i >= 0) playCourse(i);
+                            break;
+                        }
+                        case mvr::WorldMapScreen::Action::Warp:
+                            saveAdventure(false);
+                            fadeThrough([&] { openMap(); });
+                            break;
+                        case mvr::WorldMapScreen::Action::ToadHouse: {  // ours: a free 1UP, once
+                            mvr::adventure::Slot& s = saves.slot(advSlot);
+                            s.lives = std::min(99, s.lives + 1);
+                            mvr::worldmap::clearNode(worldMap, s.map.area, s.map.node, "Normal", s.map);
+                            saveAdventure(false);
+                            mapScreen.setHud({"MARIO", s.lives, s.coins, s.score});
+                            mvr::playSE("1UP");
+                            break;
+                        }
+                        case mvr::WorldMapScreen::Action::Save:
+                            saveAdventure(false);
+                            mvr::playSE(mvr::MenuSound::Confirm);
+                            break;
+                        case mvr::WorldMapScreen::Action::Quit:
+                            saveAdventure(false);
+                            openSlots();
+                            break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Adventure:
+                    switch (slotScreen.update(in)) {
+                        case mvr::AdventureSlotScreen::Action::Back: title->showMenu(); screen = Screen::Title; break;
+                        case mvr::AdventureSlotScreen::Action::Continue:
+                            advSlot = slotScreen.slot();
+                            advFrames = 0;
+                            fadeThrough([&] { openMap(); });
+                            break;
+                        case mvr::AdventureSlotScreen::Action::NewGame:
+                            advSlot = slotScreen.slot();
+                            saves.slot(advSlot) = mvr::adventure::newSlot(mvr::profile::current(), advPath);
+                            advFrames = 0;
+                            saveAdventure(false);
+                            fadeThrough([&] { openMap(); });
+                            break;
+                        case mvr::AdventureSlotScreen::Action::Worlds:
+                            advSlot = slotScreen.slot();
+                            worldScreen.open(saves.slot(advSlot), advPath);
+                            screen = Screen::Worlds;
+                            break;
+                        case mvr::AdventureSlotScreen::Action::Delete: {
+                            const int i = slotScreen.slot();
+                            askYesNo("Delete save " + std::to_string(i + 1) + " (" + saves.slot(i).name + ")? It can't be undone.",
+                                     "No, keep it", "Yes, delete it", [&, i](bool yes) {
+                                         if (yes && !saves.erase(i)) SDL_Log("Could not save %s", saves.file().c_str());
+                                         slotScreen.open(saves, advPath, i);
+                                         screen = Screen::Adventure;
+                                     });
+                            break;
+                        }
+                        default: break;
+                    }
+                    break;
+                case Screen::Worlds:
+                    switch (worldScreen.update(in)) {
+                        case mvr::WorldSelectScreen::Action::Back: slotScreen.open(saves, advPath, advSlot); screen = Screen::Adventure; break;
+                        case mvr::WorldSelectScreen::Action::Play: {
+                            // Onto the map at the chosen world's island (its start); without a map, play its course.
+                            int area = 0, node = 0;
+                            const int c = worldScreen.course();
+                            if (advSlot >= 0 && c >= 0 && c < static_cast<int>(advPath.courses.size()) &&
+                                worldMap.findCourse(advPath.courses[static_cast<size_t>(c)].stem, area, node)) {
+                                mvr::adventure::Slot& s = saves.slot(advSlot);
+                                s.map.area = area;
+                                s.map.node = worldMap.areas[static_cast<size_t>(area)].nodes[static_cast<size_t>(node)].id;
+                                fadeThrough([&] { openMap(); });
+                            } else {
+                                playCourse(c);
+                            }
+                            break;
+                        }
+                        default: break;
+                    }
+                    break;
+                case Screen::Changelog:
+                    if (changelogScreen.update(in) == mvr::ChangelogScreen::Action::Done) {
+                        if (changelogReturn == Screen::Options) { options.resume(); screen = Screen::Options; }
+                        else screen = Screen::Title;
+                    }
+                    break;
+                case Screen::Ask:
+                    if (const auto a = ask.update(in); a != mvr::ConfirmDialog::Action::None) {
+                        auto then = std::move(askThen);
+                        askThen = nullptr;
+                        if (then) then(a == mvr::ConfirmDialog::Action::Yes);
+                    }
+                    break;
                 case Screen::Confirm:
                     switch (confirm.update(in)) {
                         case mvr::ConfirmDialog::Action::Yes:
@@ -1340,15 +1723,25 @@ int main(int argc, char** argv) {
                 case Screen::Challenge: menu = &challengeScreen; break;
                 case Screen::Planet: menu = &planetScreen; break;
                 case Screen::Summary: menu = &summary; break;
+                case Screen::Adventure: menu = &slotScreen; break;
+                case Screen::Worlds: menu = &worldScreen; break;
+                case Screen::Changelog: menu = &changelogScreen; break;
+                case Screen::Ask: menu = &ask; break;
+                case Screen::Map: menu = &mapScreen; break;
                 default: break;
             }
             if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
             // Menu music (the play state picks its own in LevelViewer::updateMusic). Names confirmed from the v7.8
             // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
             // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
-            const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar;
-            if (screen == Screen::Title || (inOptions && optionsReturn == Screen::Title)) audio.playBGM(mvr::TitleScreen::kBgm);
-            else if (screen == Screen::StageSelect || screen == Screen::Levels || screen == Screen::StagePack) audio.playBGM(mvr::LevelsHub::kBgm);
+            const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
+                                   (screen == Screen::Changelog && changelogReturn == Screen::Options);
+            if (screen == Screen::Title || (screen == Screen::Ask && !askOverMap) || (screen == Screen::Changelog && changelogReturn == Screen::Title) ||
+                (inOptions && optionsReturn == Screen::Title))
+                audio.playBGM(mvr::TitleScreen::kBgm);
+            else if (screen == Screen::StageSelect || screen == Screen::Levels || screen == Screen::StagePack || screen == Screen::Adventure ||
+                     screen == Screen::Worlds || screen == Screen::Map || (screen == Screen::Ask && askOverMap))
+                audio.playBGM(mvr::LevelsHub::kBgm);
             else if (screen == Screen::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
             else if (screen == Screen::Planet) audio.playBGM(mvr::challengeBgm(challenge.difficulty()));  // confirmed names
             else if (screen == Screen::Credits) audio.playBGM("CreditsMenu");
@@ -1375,7 +1768,8 @@ int main(int argc, char** argv) {
             }
             if (screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
                 screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
-                screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet)
+                screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Adventure ||
+                screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask)
                 attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
             window.endWorld();
 
@@ -1417,9 +1811,27 @@ int main(int argc, char** argv) {
                     menuArea([&] { avatarPaint.draw(r, skin); });
                     break;
                 case Screen::Intro: menuArea([&] { intro.draw(r, skin); }); break;
-                case Screen::Play: viewer.renderHud(); break;
+                case Screen::Play:
+                    viewer.renderHud();
+                    if (run == Run::Tutorial && tutTip >= 0 && tutTip < static_cast<int>(tutScript.tips.size())) {
+                        const mvr::tutorial::Tip& tip = tutScript.tips[static_cast<size_t>(tutTip)];
+                        const std::string text = mvr::tutorial::fillKeys(tip.text, [&](const std::string& a) {
+                            for (int i = 0; i < mvr::GameConfig::kActionCount; ++i)
+                                if (a == mvr::GameConfig::actionName(i)) return std::string(SDL_GetKeyName(config.keys[static_cast<size_t>(i)]));
+                            return std::string();
+                        });
+                        menuArea([&] { mvr::drawTipBox(r, skin, tip.title, text, "Tutorial " + std::to_string(tutTip + 1) + "/" + std::to_string(tutScript.tips.size()), 34); });
+                    }
+                    break;
                 case Screen::Editor:
                     editor->renderUi();
+                    if (editorTip >= 0 && editorTip < static_cast<int>(mvr::tutorial::editorTips().size())) {  // first-time tips (ours)
+                        const auto& tip = mvr::tutorial::editorTips()[static_cast<size_t>(editorTip)];
+                        menuArea([&] {
+                            mvr::drawTipBox(r, skin, tip.title, tip.text, "Tip " + std::to_string(editorTip + 1) + "/" +
+                                            std::to_string(mvr::tutorial::editorTips().size()) + "   any key: next   Esc: skip", 70);
+                        });
+                    }
                     if (mvr::PadPrompts::active && editor->editing()) {  // pad cursor: a small white cross, dark outline
                         const int cx = static_cast<int>(padCursorX), cy = static_cast<int>(padCursorY);
                         SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
@@ -1441,6 +1853,21 @@ int main(int argc, char** argv) {
                 case Screen::Challenge: skin.dim(r, uw, uh); menuArea([&] { challengeScreen.draw(r, skin); }); break;
                 case Screen::Planet: skin.dim(r, uw, uh); menuArea([&] { planetScreen.draw(r, skin); }); break;
                 case Screen::Summary: menuArea([&] { summary.draw(r, skin); }); break;
+                case Screen::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
+                case Screen::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
+                case Screen::Changelog: skin.dim(r, uw, uh); menuArea([&] { changelogScreen.draw(r, skin); }); break;
+                case Screen::Ask:
+                    if (askOverMap) {
+                        mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);
+                        menuArea([&] { mapScreen.draw(r, skin); });
+                    }
+                    skin.dim(r, uw, uh);
+                    menuArea([&] { ask.draw(r, skin); });
+                    break;
+                case Screen::Map:
+                    mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens
+                    menuArea([&] { mapScreen.draw(r, skin); });
+                    break;
             }
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
             if(workshop.active())menuArea([&]{workshop.draw(r,skin);});

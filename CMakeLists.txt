@@ -113,6 +113,9 @@ add_library(mvr_game STATIC
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
     game/levels/PlayModes.cpp
+    game/levels/Adventure.cpp
+    game/levels/Tutorial.cpp
+    game/levels/WorldMap.cpp
     game/levels/LevelThumbnails.cpp
     game/levels/StageService.cpp
     game/objects/BallNChain.cpp
@@ -172,11 +175,14 @@ add_library(mvr_game STATIC
     game/states/LevelViewerPreview.cpp
     game/states/LevelsHub.cpp
     game/states/PlayModeScreens.cpp
+    game/states/AdventureScreens.cpp
+    game/states/WorldMapScreen.cpp
     game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
     game/profile/Profile.cpp
     game/states/StyleRules.cpp
     game/ui/Hud.cpp
+    game/ui/Changelog.cpp
     game/ui/SceneTransition.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
@@ -497,6 +503,25 @@ if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Beta 4 player experience (ours): Classic Adventure saves (round trip, backup, delete, migration), changelog shown once
+# after a version bump, tutorial tips. build/mvr_adventure_tests data/ours
+add_executable(mvr_adventure_tests tests/adventure_test.cpp)
+target_link_libraries(mvr_adventure_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_adventure_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The tutorial level clears with a scripted player, every tip once: build/mvr_tutorial_tests data/ours <game data>...
+add_executable(mvr_tutorial_tests tests/tutorial_test.cpp)
+target_link_libraries(mvr_tutorial_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_tutorial_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Makes data/ours/Tutorial/Tutorial.map with the editor's level code: build/mvr_make_tutorial <out .map> <game data>...
+add_executable(mvr_make_tutorial tools/tutorial/make_tutorial.cpp)
+target_link_libraries(mvr_make_tutorial PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_make_tutorial PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # build/mvr_playmodes_tests [data folder ...]: Stage Pack order / lives carry-over, Challenge rules
 add_executable(mvr_playmodes_tests tests/playmodes_test.cpp)
 target_link_libraries(mvr_playmodes_tests PRIVATE mvr_game SDL2::SDL2main)

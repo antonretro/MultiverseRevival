@@ -262,6 +262,10 @@ int main(int, char**) {
         o.setOnlineStatus("OK 83 ms", "https://x  HTTP 200  83 ms");
         CHECK(o.menu().items[OptionsScreen::kOnline].label == "Server: OK 83 ms", "the Server row shows the result");
         o.update(press(&UiInput::down));
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::WhatsNew, "What's new opens the changelog (Beta 4)");
+        o.update(press(&UiInput::down));
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Tutorial, "Tutorial replays the tutorial (Beta 4)");
+        o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back leaves");
@@ -344,7 +348,7 @@ int main(int, char**) {
         CHECK(it[TitleScreen::kContinue].rect.w == 0 && it[TitleScreen::kStagePack].rect.w > 0 && it[TitleScreen::kChallenge].rect.w > 0,
               "The disabled CONTINUE stub is not shown; Stage Pack and Challenge are");
         CHECK(it[TitleScreen::kNewGame].rect.x == 12 && it[TitleScreen::kStagePack].rect.x == 172 &&
-                  it[TitleScreen::kEditor].rect.x == 332 && it[TitleScreen::kEditor].rect.w == 72 && it[TitleScreen::kEditor].rect.y == 124,
+                  it[TitleScreen::kEditor].rect.x == 332 && it[TitleScreen::kEditor].rect.w == 72 && it[TitleScreen::kEditor].rect.y == 124 - TitleScreen::kMenuLift,
               "Five cards fit side by side (72x46, pitch 80), no overlap");
         for (int i = 0; i < TitleScreen::kItemCount; ++i) CHECK(TitleScreen::hint(i)[0] != 0, "Every title item has a hint");
     }

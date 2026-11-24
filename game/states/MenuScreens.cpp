@@ -104,7 +104,7 @@ double easeOutCubic(double t) { const double u = t - 1.0; return u * u * u + 1.0
 // drawn by code). OPTIONS / CREDITS / CLOSE GAME are small buttons in one row under the cards (ours; Title.ui
 // has a lone "Credits" button top-right at (336, 6)). Every label is upper case like NEW GAME (ours).
 TitleScreen::TitleScreen() {
-    menu_.add("NEW GAME");
+    menu_.add("ADVENTURE");          // Classic Adventure (1.0 Beta 4, ours): was NEW GAME
     menu_.add("CONTINUE", -1, false);   // "CONTINUE (%s)": needs profiles / saves
     menu_.add("LEVELS");               // was "STAGE SELECT": opens the LEVELS hub (game/states/LevelsHub.h)
     menu_.add("STAGE PACK");            // "Select Stage Pack" (game/states/PlayModeScreens.h)
@@ -124,7 +124,7 @@ TitleScreen::~TitleScreen() {
 
 const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
-    case kNewGame: return "Play the Classic stage pack";
+    case kNewGame: return "Classic Adventure: 1-1 to 8-4, 3 save slots";
     case kContinue: return "Carry on with a saved game";
     case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return "Play a pack of stages";
@@ -177,7 +177,7 @@ void TitleScreen::relayout() {
     const int pitch = n <= 3 ? kCardPitch : w + 8;
     const int x0 = n <= 3 ? 40 + (3 - n) * kCardPitch / 2 : (kW - (w + pitch * (n - 1))) / 2;
     // Shrunk cards sit 4 px above Title.ui's card top so the small row fits over the footer (ours).
-    const int y = n <= 3 ? kCardY + (kCardH - h) / 2 : kCardY - 4;
+    const int y = (n <= 3 ? kCardY + (kCardH - h) / 2 : kCardY - 4) - kMenuLift;
     for (int k = 0; k < n; ++k) menu_.items[cards[k]].rect = {x0 + k * pitch, y, w, h};
     // Small buttons: one centred row under the card labels (ours).
     std::vector<int> small;
@@ -186,7 +186,8 @@ void TitleScreen::relayout() {
     constexpr int kGap = 10;
     const int ns = static_cast<int>(small.size());
     const int sx = (kW - (ns * kSmallW + (ns - 1) * kGap)) / 2;
-    const int sy = std::min(y + h + 20, kH - 48);  // under the card labels, clear of the footer credits
+    // Under the card labels and the description row (ours, 1.0 Beta 4), clear of the footer credits.
+    const int sy = std::min(y + h + 31, kH - 46);
     for (int k = 0; k < ns; ++k) menu_.items[small[k]].rect = {sx + k * (kSmallW + kGap), sy, kSmallW, kSmallH};
 }
 
@@ -433,7 +434,9 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) logoTex_ = vfs::loadTexture(r, logoPng_);
     const double slideProgress = pressStart_ ? 0.0 : (leave_ < kLeaveFrames ? 0.0 : easeOutCubic(std::clamp(static_cast<double>(slide_) / kMenuSlideFrames, 0.0, 1.0)));
     const int pressCenterDy = static_cast<int>(std::lround((1.0 - slideProgress) * 18.0));
-    const int dy = logoOffsetY() + pressCenterDy;
+    // Once the menu is up the whole block (logo, cards, description, buttons) sits kMenuLift px higher, clear of the busy
+    // ground of the attract stage (ours, 1.0 Beta 4).
+    const int dy = logoOffsetY() + pressCenterDy - static_cast<int>(std::lround(slideProgress * kMenuLift));
     const int settled = kLogoDropFrames + kLogoBounceFrames;
 
     // Logo pieces (src on the logo texture, dst on screen).
@@ -518,6 +521,20 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const UiRect rc = menu_.items[i].rect;
         skin.text(r, menu_.items[i].label, rc.x + rc.w / 2, rc.y + rc.h + 7 + dy,
                   focused ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center, BitmapFont::Style::Outline);
+    }
+    // A soft dark backing behind the description row and the small buttons, then the focused card's one-line description in
+    // its own row between the card labels and the buttons (ours, 1.0 Beta 4), once the cards are in.
+    if (slide_ >= kMenuSlideFrames) {
+        const UiRect& b = menu_.items[kOptions].rect;
+        const UiRect& q = menu_.items[kQuit].rect;
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 0x60);
+        const int bx = std::min(b.x, 60) - 10, bw = std::max(q.x + q.w, kW - 60) + 10 - bx, by = b.y - 17, bh = b.h + 22;
+        const SDL_Rect body{bx + 2, by, bw - 4, bh}, side{bx, by + 2, bw, bh - 4};  // corners cut by 2 px: rounded look
+        SDL_RenderFillRect(r, &body);
+        SDL_RenderFillRect(r, &side);
+        if (const int f = menu_.focus(); isCard(f))
+            skin.text(r, hint(f), kW / 2, b.y - 13, 0xFFFFE890, BitmapFont::Align::Center, BitmapFont::Style::Outline);
     }
     // Small buttons: the UIButton box (0xB0000000), yellow label and a '>' cursor when focused.
     // They rise in after the cards (ours).
@@ -833,9 +850,17 @@ OptionsScreen::OptionsScreen() {
     menu_.add("Character");
     menu_.add("Profile");
     menu_.add("Server: tap to test");
+    menu_.add("What's new");
+    menu_.add("Tutorial");
     menu_.add("Controls");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 24, 192, 11, 1);  // 16 rows at 11 px so the window stays on the 240 px screen
+    menu_.layout(kW / 2 - 96, 24, 192, 11, 1);  // value rows at 11 px so the window stays on the 240 px screen
+    // The button rows after Character: two per row, 94 px each (ours, 1.0 Beta 4: room for What's new / Tutorial).
+    for (int i = kProfile; i < kItemCount; ++i) {
+        const int k = i - kProfile;
+        UiRect& rc = menu_.items[i].rect;
+        rc = {kW / 2 - 96 + (k % 2) * 98, menu_.items[kProfile - 1].rect.y + 12 * (1 + k / 2), 94, 11};
+    }
 }
 
 void OptionsScreen::open() {
@@ -932,11 +957,21 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         sound_ = MenuSound::Move;
         return Action::Changed;
     }
+    if (item >= kProfile && (in.left || in.right)) {  // the two-column button rows: left / right swaps the column
+        const int other = ((item - kProfile) % 2 == 0) ? item + 1 : item - 1;
+        if (other >= kProfile && other < kItemCount) {
+            menu_.setFocus(other);
+            sound_ = MenuSound::Move;
+        }
+        return Action::None;
+    }
     const UiMenu::Event e = menu_.update(in);
     if (e == UiMenu::Event::Cancelled) return Action::Back;
     cue(e);
     if (e == UiMenu::Event::Activated && item == kProfile) return Action::Profile;
     if (e == UiMenu::Event::Activated && item == kOnline) return Action::TestOnline;
+    if (e == UiMenu::Event::Activated && item == kWhatsNew) return Action::WhatsNew;
+    if (e == UiMenu::Event::Activated && item == kTutorial) return Action::Tutorial;
     if (e == UiMenu::Event::Activated && item == kControls) return Action::Controls;
     if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
     return Action::None;
@@ -973,6 +1008,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                                                             : "Looks ahead, calm when jumping")
                        : menu_.focus() == kCharacter ? "Sprites and HUD head; a style can limit who plays"
                        : menu_.focus() == kProfile ? "Name, country flag and avatar, kept on this PC"
+                       : menu_.focus() == kWhatsNew ? "Every version's changes"
+                       : menu_.focus() == kTutorial ? "Play the tutorial level again"
                        : menu_.focus() == kOnline ? (onlineDetail_.empty() ? "Checks the online level server" : onlineDetail_.c_str())
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
@@ -1297,9 +1334,8 @@ CreditsScreen::CreditsScreen() {
         {"Nintendo", false},
         {"", false},
         {"Multiverse Revival", true},
-        {"An unofficial remake that runs on", false},
-        {"your own copy of the original game.", false},
-        {"Not endorsed by Nintendo or neoarc.", false},
+        {"Mario Multiverse by neoarc.", false},
+        {"Not affiliated with or endorsed by Nintendo.", false},
     };
     for (const Line& l : lines) {
         list_.rows.push_back(l.text);

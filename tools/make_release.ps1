@@ -3,7 +3,7 @@
 #   MultiverseRevival-<ver>-Android.apk  signed release APK (tools/build_android.ps1 -Release; key outside the repo)
 #   MultiverseRevival-<ver>-WiiU.zip     SD card layout: wiiu/apps/MultiverseRevival.wuhb + wiiu/apps/multiverse/<data>
 # Needs a desktop build first (build.bat); the Wii U part needs tools/build_wiiu.py's output. Intermediate files are
-# deleted as it goes (disk space). README.txt is kept in the release folder and copied into each zip.
+# deleted as it goes (disk space). README.txt is generated in the release folder (tools/make_readme.py) and copied into each zip.
 #   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU] [-StageDir E:\mvr_build]
 # -StageDir: build the big intermediates (packed exe, Android pack / CMake / gradle output / temp, zips) on another
 # drive; finished files are then moved to -OutDir, or to -SpareOutDir when that would leave under 2.5 GB free there.
@@ -21,6 +21,9 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 if ($StageDir) { New-Item -ItemType Directory -Force $StageDir | Out-Null }
 $work = if ($StageDir) { $StageDir } else { $OutDir }
 $readme = "$OutDir\README.txt"
+# README.txt is written from data/ours/changelog.json (the game's What's new) + tools/release_readme.txt.
+python -I "$repo\tools\make_readme.py" --out $readme --version $ver
+if ($LASTEXITCODE) { throw 'make_readme failed' }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 # Data folders the play folder lists, in order (relative, '/' separators).

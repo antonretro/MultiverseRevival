@@ -1,0 +1,16 @@
+{
+	"Comment": "First-time tutorial (ours). Tips show while Mario's tile column is in [From, To). {Action} = the player's key. Level made by tools/tutorial/make_tutorial.cpp.",
+	"Level": "Tutorial.map",
+	"Tips": [
+		{"From": 0, "To": 16, "Title": "Walk", "Text": "Press {Left} and {Right} to walk."},
+		{"From": 16, "To": 31, "Title": "Run", "Text": "Hold {Run} while walking to run faster."},
+		{"From": 31, "To": 43, "Title": "Jump", "Text": "Press {Jump} to jump over the wall. Hold it to jump higher."},
+		{"From": 43, "To": 52, "Title": "Mind the gap", "Text": "Run and jump to clear the pit."},
+		{"From": 52, "To": 67, "Title": "Stomp", "Text": "Jump on a Goomba's head to stomp it. Touching it from the side hurts!"},
+		{"From": 67, "To": 77, "Title": "? Blocks", "Text": "Jump up into a ? block from below. Some hold coins, some hold power-ups."},
+		{"From": 77, "To": 86, "Title": "Power-ups", "Text": "A Mushroom makes you Super: you can take one hit, and you break bricks."},
+		{"From": 86, "To": 94, "Title": "Checkpoint", "Text": "Touch the checkpoint flag. If you lose a life you start again from here."},
+		{"From": 94, "To": 112, "Title": "Pipes", "Text": "Stand on the pipe and press {Down} to go inside. Some pipes hide secret rooms."},
+		{"From": 112, "To": 128, "Title": "Goal!", "Text": "Jump onto the flagpole to clear the level. The higher you grab it, the more points."}
+	]
+}

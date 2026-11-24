@@ -2,7 +2,7 @@
 // Plain JS (not JSON) so the site works when opened straight from disk (file://).
 // Status values: "done" | "partial" | "todo".
 window.MVR = {
-  updated: "2026-11-10",
+  updated: "2026-11-24",
 
   builds: [
     { version: "1.0.0", date: "2026-11-06", label: "Revival 1.0", compiler: "GCC 15.2 (MinGW-w64)", project: "MultiverseRevival",
@@ -67,6 +67,7 @@ window.MVR = {
       { name: "Saving levels the original game can open", status: "done", size: 2 },
       { name: "LEVELS hub: my levels, game levels by pack, online browse (offline stub service)", status: "done", size: 3 },
       { name: "Stage Pack + Challenge modes: packs in order (StagePack.json / NextStageName), lives + score carried, rocket challenge with local leaderboard", status: "done", size: 2 },
+      { name: "Classic Adventure: 3 save slots (backup, versioned), SMW-style world map (paths revealed by events, castles, Toad houses, pipes), tutorial level, What's new screens", status: "done", size: 3 },
       { name: "Paint / erase / pick tiles, undo, play-test, save", status: "done", size: 2 },
       { name: "Original layout: ribbon tabs, full original palette (DesignPalette icons), tools, status bar", status: "done", size: 2 },
       { name: "Place, move and delete every object type (select, drag, region copy/cut/paste, fill)", status: "done", size: 3 },

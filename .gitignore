@@ -56,5 +56,9 @@ temp/
 tools/asset_labeler/.thumbs/
 tools/tile_painter/out/
 
+# World map art cut from the user's SMB Deluxe references (tools/worldmap/make_worldmap_art.py): Nintendo art, never in git
+data/ours/WorldMap/Art/
+# The tutorial level is ours (tools/tutorial/make_tutorial.cpp), not original data
+!data/ours/Tutorial/*.map
 # Super Mario 64 art rendered from the user's own ROM (tools/sm64, tools/build_sm64_style.py): Nintendo-derived, never in git
 tools/sm64/cache/

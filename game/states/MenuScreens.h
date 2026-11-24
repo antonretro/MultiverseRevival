@@ -75,6 +75,7 @@ public:
     static constexpr int kLogoDropFrames = 28, kLogoBounceFrames = 14;
     static constexpr int kLeaveFrames = 14;  // PRESS ANY KEY flicker + flash after a press
     static constexpr int kMenuSlideFrames = 16;
+    static constexpr int kMenuLift = 10;  // the menu block sits this much higher once it is up (ours, 1.0 Beta 4)
     static constexpr int kShinePeriod = 360, kShineFrames = 48;
 
     TitleScreen();
@@ -260,12 +261,13 @@ private:
 // in place; the caller saves it and applies the window settings on Changed / Back.
 class OptionsScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Changed, Controls, Profile, TestOnline, Back };
+    enum class Action { None, Changed, Controls, Profile, TestOnline, WhatsNew, Tutorial, Back };
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
     // kPixelPerfect / kCamera: GameConfig pixelPerfect / cameraMode (ours). kCharacter: GameConfig "Character" (ours).
-    // kProfile: the local profile screen (R6, ours); Controls and Back follow it.
+    // kProfile: the local profile screen (R6, ours). kWhatsNew / kTutorial (ours, 1.0 Beta 4): the changelog and the tutorial
+    // level. The button rows from kProfile on sit in two columns (left / right swaps).
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kCamera, kCharacter, kProfile, kOnline, kControls, kBack, kItemCount };
+                kCamera, kCharacter, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 

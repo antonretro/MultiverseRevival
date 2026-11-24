@@ -25,6 +25,12 @@ void LevelViewer::giveForm(powerup::Form form) {
     setForm(form);
 }
 
+void LevelViewer::setPowerState(bool big, int form) {
+    player_.setBig(big || form != 0);
+    if (form > 0 && form < static_cast<int>(formSheets_.size())) setForm(static_cast<powerup::Form>(form));
+    else clearForm();
+}
+
 const SpriteSheet* LevelViewer::formSheet() const {
     if (form_ == powerup::Form::None) return nullptr;
     const SpriteSheet& s = formSheets_[static_cast<size_t>(form_)];

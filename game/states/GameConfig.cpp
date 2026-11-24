@@ -90,6 +90,9 @@ std::string GameConfig::toJson() const {
     j["Character"] = character;
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
+    j["LastVersionSeen"] = lastVersionSeen;
+    j["TutorialOffered"] = tutorialOffered;
+    j["EditorTipsShown"] = editorTipsShown;
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     nlohmann::ordered_json k;
     for (int a = 0; a < kActionCount; ++a) k[actionName(a)] = SDL_GetKeyName(keys[a]);
@@ -135,6 +138,10 @@ bool GameConfig::fromJson(std::string_view text) {
         onlineServer = it->get<std::string>();
     if (auto it = j.find("DeviceKey"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 64)
         deviceKey = it->get<std::string>();
+    if (auto it = j.find("LastVersionSeen"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 32)
+        lastVersionSeen = it->get<std::string>();
+    flag("TutorialOffered", tutorialOffered);
+    flag("EditorTipsShown", editorTipsShown);
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();
     if (auto it = j.find("Profile"); it != j.end() && it->is_object()) profile::setCurrent(profile::fromJson(*it));

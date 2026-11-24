@@ -1,0 +1,53 @@
+{
+	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
+	"Versions": [
+		{
+			"Version": "1.0 Beta 4",
+			"Date": "2026-11-24",
+			"Title": "Classic Adventure",
+			"Changes": [
+				"NEW GAME is now Classic Adventure: play the Classic pack world by world, 1-1 to 8-4.",
+				"3 save slots keep your name, avatar, world, lives, score, power-up, coins and time played.",
+				"The game saves by itself after each level you clear.",
+				"Continue, start a New game or Delete a save; pick any world you have reached.",
+				"A short tutorial level teaches the basics. It is offered the first time you play; replay it from Options.",
+				"Editor tips the first time you open the editor.",
+				"This What's new screen (also in Options)."
+			]
+		},
+		{
+			"Version": "1.0 Beta 3",
+			"Date": "2026-11-24",
+			"Title": "Online everywhere",
+			"Changes": [
+				"Online levels on Windows, Android and Wii U.",
+				"Options > Server checks the level server.",
+				"No black side bars: the view fills wide screens (Fill).",
+				"Items no longer show under a block while they rise.",
+				"Your profile (name and avatar) sits in the top-right corner.",
+				"Custom Enemy runs every template field; template editor."
+			]
+		},
+		{
+			"Version": "1.0 Beta 2",
+			"Date": "2026-11-24",
+			"Title": "Online levels",
+			"Changes": [
+				"Online levels at levels.antonretro.com: browse, search, download, like and report from the ONLINE tab.",
+				"Upload your own levels from the editor after a clear check.",
+				"Uploaded levels get a preview picture.",
+				"Enemy fixes: Bowser Jr., Boo, Boom Boom, Monty Mole, Magikoopa, Chargin' Chuck, Dry Bowser, Pokey and more."
+			]
+		},
+		{
+			"Version": "1.0 Beta",
+			"Date": "2026-11-23",
+			"Title": "First beta",
+			"Changes": [
+				"The first public build: over 600 levels from Demo 2.1, Classic 2019 and v7.8, with the level editor built in.",
+				"Windows, Android (phones and TV boxes) and Wii U.",
+				"Stage Pack and Challenge modes, the LEVELS hub and profiles."
+			]
+		}
+	]
+}

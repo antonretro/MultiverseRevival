@@ -1,0 +1,145 @@
+{
+ "Creator": "Multiverse Revival",
+ "CustomEnemyTemplate": null,
+ "Design": {
+  "Camera": {
+   "X": 0.0,
+   "Y": 0.0
+  },
+  "PlayBot": {
+   "X": 40.0,
+   "Y": 208.0
+  }
+ },
+ "Enemy": [
+  {
+   "Type": 3001,
+   "X": 1032,
+   "Y": 208
+  }
+ ],
+ "EventObject": [
+  {
+   "Type": 6001,
+   "X": 1880,
+   "Y": 192
+  },
+  {
+   "IsBigCastle": false,
+   "Type": 6002,
+   "X": 1976,
+   "Y": 208
+  }
+ ],
+ "GameTheme": "SMB",
+ "Helmet": null,
+ "Item": [
+  {
+   "Index": 1224,
+   "Type": 2001
+  },
+  {
+   "Index": 1227,
+   "Type": 2002
+  }
+ ],
+ "MapObject": [
+  {
+   "Type": 1003,
+   "X": 3,
+   "Y": 12
+  },
+  {
+   "Type": 1008,
+   "X": 88,
+   "Y": 12
+  },
+  {
+   "Direction": 0,
+   "ExitIndex": 0,
+   "Length": 0,
+   "PipeType": 4,
+   "StageName": "Sub1",
+   "Type": 1001,
+   "X": 98,
+   "Y": 11
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "UseAsExitIndex": 1,
+   "X": 108,
+   "Y": 11
+  }
+ ],
+ "MaxPage": 8,
+ "MaxVerticalPage": 1,
+ "NextStageName": "",
+ "SubStage": [
+  {
+   "Enemy": null,
+   "EventObject": null,
+   "Helmet": null,
+   "Item": [
+    {
+     "Index": 148,
+     "Type": 2001
+    },
+    {
+     "Index": 149,
+     "Type": 2001
+    },
+    {
+     "Index": 150,
+     "Type": 2001
+    },
+    {
+     "Index": 151,
+     "Type": 2001
+    },
+    {
+     "Index": 152,
+     "Type": 2001
+    },
+    {
+     "Index": 153,
+     "Type": 2001
+    }
+   ],
+   "MapObject": [
+    {
+     "ExitIndex": 0,
+     "Type": 1006,
+     "X": 2,
+     "Y": 2
+    },
+    {
+     "Direction": 0,
+     "ExitIndex": 1,
+     "Length": 0,
+     "PipeType": 4,
+     "StageName": "Main",
+     "Type": 1001,
+     "X": 12,
+     "Y": 11
+    }
+   ],
+   "MaxPage": 1,
+   "MaxVerticalPage": 1,
+   "Name": "Sub1",
+   "SubStage": null,
+   "Theme": "Underground",
+   "TileData": "eJzlyzEKAAAIQtHs1t2+tSlBcNI3fkSB+JfS+1D+ah+zBZEgFtk=",
+   "Vehicle": null,
+   "Version": "Neoarc's Mario Map v2.4"
+  }
+ ],
+ "Texture": null,
+ "Theme": "Overworld",
+ "TileData": "eJztz7ENADAIA0GHIjuzPSyBAPH3vSVLAAAA6GR6mQm7/Oyyrf+9sOr96fF//v8A/KiyyQ==",
+ "Time": 400,
+ "Title": "Tutorial",
+ "Vehicle": null,
+ "Version": "Neoarc's Mario Map v2.4"
+}
