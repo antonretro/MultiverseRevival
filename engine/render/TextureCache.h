@@ -25,6 +25,10 @@ public:
     SDL_Texture* get(const std::string& name);
     SDL_Texture* pipeTint(const std::string& name, int color);
     bool tileHasArt(const std::string& name, int tileId);
+    // The slope sheet of a tile image (ours; engine/assets/SlopeArt): six slope tiles + a row of spill tiles, built from the
+    // image's own ground tiles the first time (plus its @2x partner when HD is on). `key` = "<Style>__<tile image>": a
+    // hand-made <key>.png in a search folder wins over the generated one. nullptr when the tile image is missing.
+    SDL_Texture* slopeSheet(const std::string& key, const std::string& tileImage);
     bool exists(const std::string& name) const;  // a <name>.png in any search folder (no loading)
 
     // A themed sheet image, the original's way (Demo FUN_00613950 -> FUN_00613c90 / FUN_00613210, confirmed):

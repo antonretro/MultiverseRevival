@@ -1,4 +1,5 @@
 #include "engine/render/TextureCache.h"
+#include "engine/assets/SlopeArt.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <SDL_image.h>
@@ -224,6 +225,58 @@ SDL_Texture* TextureCache::pipeTint(const std::string& name, int color) {
         const auto hdPath = std::filesystem::path(dir) / (name + "@2x.png");
         if (result && hd_ && vfs::exists(hdPath))
             if (SDL_Texture* partner = tint(hdPath)) hdPartners()[result] = partner;
+        break;
+    }
+    cache_[key] = result;
+    return result;
+}
+
+// A surface as RGBA8 pixels (empty on failure).
+static slopeart::Image toImage(SDL_Surface* raw) {
+    slopeart::Image im;
+    if (!raw) return im;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    if (!s) return im;
+    im.w = s->w;
+    im.h = s->h;
+    im.px.resize(static_cast<size_t>(s->w) * s->h * 4);
+    for (int y = 0; y < s->h; ++y)
+        std::copy_n(static_cast<const Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch, static_cast<size_t>(s->w) * 4,
+                    im.px.begin() + static_cast<size_t>(y) * s->w * 4);
+    SDL_FreeSurface(s);
+    return im;
+}
+
+static SDL_Texture* toTexture(SDL_Renderer* r, const slopeart::Image& im) {
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, im.w, im.h, 32, SDL_PIXELFORMAT_RGBA32);
+    if (!s) return nullptr;
+    for (int y = 0; y < im.h; ++y)
+        std::copy_n(im.px.begin() + static_cast<size_t>(y) * im.w * 4, static_cast<size_t>(im.w) * 4,
+                    static_cast<Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch);
+    SDL_Texture* t = SDL_CreateTextureFromSurface(r, s);
+    SDL_FreeSurface(s);
+    return t;
+}
+
+SDL_Texture* TextureCache::slopeSheet(const std::string& key, const std::string& tileImage) {
+    if (auto it = cache_.find(key); it != cache_.end()) return it->second;
+    if (exists(key)) return get(key);  // hand-made art wins
+    SDL_Texture* result = nullptr;
+    for (const auto& dir : dirs_) {
+        const auto path = std::filesystem::path(dir) / (tileImage + ".png");
+        if (!vfs::exists(path)) continue;
+        const slopeart::Image sheet = toImage(vfs::loadSurface(path));
+        if (sheet.empty()) break;
+        slopeart::Analysis a = slopeart::analyse(sheet, 1);
+        slopeart::overrideFor(key, a);
+        result = toTexture(renderer_, slopeart::makeSheet(sheet, 1, a));
+        const auto hdPath = std::filesystem::path(dir) / (tileImage + "@2x.png");
+        if (result && hd_ && vfs::exists(hdPath)) {
+            const slopeart::Image hd = toImage(vfs::loadSurface(hdPath));
+            const int scale = hd.empty() ? 0 : std::max(1, (hd.w + 128) / 256);  // a 16-tile sheet: 256 px at 1x
+            if (scale >= 2)
+                if (SDL_Texture* partner = toTexture(renderer_, slopeart::makeSheet(hd, scale, a))) hdPartners()[result] = partner;
+        }
         break;
     }
     cache_[key] = result;

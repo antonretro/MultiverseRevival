@@ -1735,6 +1735,30 @@ nlohmann::json LevelViewer::documentForSave() const {
 }
 
 bool LevelViewer::drawTile(uint16_t id, int x, int y) {
+// The slope sheet of the open theme's tile image, cached by (style, tile image).
+SDL_Texture* LevelViewer::slopeTexture() {
+    const std::string& styleName = shownStyle_.empty() ? level_.gameTheme : shownStyle_;
+    if (!textures_ || styleName.empty() || theme_.tileImage.empty()) return nullptr;
+    if (slopeSheetStyle_ != styleName || slopeSheetImage_ != theme_.tileImage) {
+        slopeSheetStyle_ = styleName;
+        slopeSheetImage_ = theme_.tileImage;
+        slopeSheetTex_ = textures_->slopeSheet(styleName + "__" + theme_.tileImage, theme_.tileImage);
+    }
+    return slopeSheetTex_;
+}
+
+// Under a slope the top layer (grass, snow...) runs on into the cell below: the spill row of the slope sheet.
+void LevelViewer::drawSlopeSpill(int slopeIdx, int x, int y) {
+    SDL_Texture* ov = slopeTexture();
+    if (!ov) return;
+    int sw = 0, sh = 0;
+    SDL_QueryTexture(ov, nullptr, nullptr, &sw, &sh);
+    if (sh < 2 * T || slopeIdx < 0 || slopeIdx >= 6) return;  // hand-made sheets may have no spill row
+    SDL_Rect s{slopeIdx * T, T, T, T};
+    SDL_Rect d{x, y, T, T};
+    drawTexture(renderer_, ov, &s, &d);
+}
+
     // The logical ground tile has no picture of its own: show a ground-top shape from the level (a ground tile with
     // ground left and right and none above), else the first drawn ground shape.
     // Slopes (our own, Inferred): the ground-top picture cut (shaved) along the slope's diagonal, not stretched: the SMM2 SMB1-style look. No theme sheet we have has slope art, so every style uses this fallback.
@@ -1767,22 +1791,18 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
     SDL_Rect dst{x, y, T, T};
     if (slope) {
-        // A slope sheet for this theme (ours; tools/gen_slopes.py or hand art) wins over the automatic shear.
-        const std::string styleName = shownStyle_.empty() ? level_.gameTheme : shownStyle_;
-        if (!styleName.empty() && !theme_.tileImage.empty())
-            if (SDL_Texture* ov = textures_->get(styleName + "__" + theme_.tileImage)) {
-                int sw = 0, sh = 0;
-                SDL_QueryTexture(ov, nullptr, nullptr, &sw, &sh);
-                const int per = std::max(1, sw / T);
-                const int idx = static_cast<int>(slopeId) - 768;
-                if (idx >= 0 && idx < per * (sh / T)) {
-                    SDL_Rect s{(idx % per) * T, (idx / per) * T, T, T};
-                    SDL_Rect d{x, y, T, T};
-                    drawTexture(renderer_, ov, &s, &d);
-                    return true;
-                }
+        // The slope sheet generated from this theme's own ground tiles (engine/assets/SlopeArt; or hand-made art for the
+        // theme, TextureCache::slopeSheet): row 0 holds the six slopes.
+        if (SDL_Texture* ov = slopeTexture()) {
+            const int idx = static_cast<int>(slopeId) - 768;
+            if (idx >= 0 && idx < 6) {
+                SDL_Rect s{idx * T, 0, T, T};
+                SDL_Rect d{x, y, T, T};
+                drawTexture(renderer_, ov, &s, &d);
+                return true;
             }
         int l = 0, r = 0;
+        }
         slopeHeights(tileCollision(slopeId), l, r);
         // Shear, not crop (ours; fixed after SMB1 was the only style that read well): the source tile's top row follows
         // the slope surface, and the rows below it fill the body. Cropping instead removed the top edge, so the slope
@@ -2359,6 +2379,10 @@ void LevelViewer::render(double alpha) {
 
     if (!hideObjects_) {
         if (showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, true);  // Piranha Plants behind pipes
+                if (ty > 0 && GroundAutoTile::isGround(static_cast<uint16_t>(id))) {  // the top layer of a slope above spills in
+                    const int above = display_[static_cast<size_t>(ty - 1) * level_.widthTiles + tx];
+                    if (isSlopeTile(static_cast<uint16_t>(above))) drawSlopeSpill(above - 768, dst.x, dst.y);
+                }
         if (showSceneLayer(SceneLayer::Objects)) { drawStructures(cx, cy); drawObjects(cx, cy); drawV78Objects(cx, cy); }
     }
     if (showSceneLayer(SceneLayer::Platforms)) {

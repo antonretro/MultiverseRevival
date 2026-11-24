@@ -202,6 +202,8 @@ public:
     void releaseInput() { input_ = {}; scrollX_ = scrollY_ = 0; }
     // Testing: the input the play loop reads on the next tick (no window or keyboard needed).
     void setTestInput(const PlayerInput& in) { input_ = in; }
+    SDL_Texture* slopeTexture();                    // slope sheet of the open theme (generated, SlopeArt)
+    void drawSlopeSpill(int slopeIdx, int x, int y);  // the top layer running on into the cell under a slope
     // Clear check (game/levels/ClearReplay.h): every tick() first appends the held input as one byte to *rec. nullptr = off.
     void setInputRecorder(std::vector<uint8_t>* rec) { recorder_ = rec; }
     void openLevel(size_t index);
@@ -325,6 +327,8 @@ private:
     std::vector<uint16_t> pristineTiles_;  // tiles as loaded, restored on respawn
     ResolvedTheme theme_;
     nlohmann::json themeDefs_;  // the style's GameThemeDefinitions
+    std::string slopeSheetStyle_, slopeSheetImage_;  // the slope sheet cache key (SlopeArt)
+    SDL_Texture* slopeSheetTex_ = nullptr;
     std::string newName_;       // set while a new, unsaved level is open
     bool hideTiles_ = false, hideObjects_ = false;
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};

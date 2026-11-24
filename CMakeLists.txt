@@ -81,6 +81,7 @@ add_library(mvr_engine STATIC
     engine/assets/Level.cpp
     engine/assets/LevelWriter.cpp
     engine/assets/GroundAutoTile.cpp
+    engine/assets/SlopeArt.cpp
     engine/assets/Sprite.cpp
     engine/assets/StyleCatalog.cpp
     engine/assets/Theme.cpp
@@ -497,6 +498,12 @@ if(MINGW)
 endif()
 
 # Mario animation timing vs the original: build/mvr_mario_anim_tests [game data folder ...]
+# Slope art generated from the theme's own ground tiles (ours): unit tests, and contact sheets with --sheet <out> <data>...
+add_executable(mvr_slope_art_tests tests/slope_art_test.cpp)
+target_link_libraries(mvr_slope_art_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_slope_art_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_mario_anim_tests tests/mario_anim_test.cpp)
 target_link_libraries(mvr_mario_anim_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)

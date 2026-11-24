@@ -49,17 +49,25 @@ Status: **built, not live yet.** Until it is deployed, ONLINE shows "the level s
 
 ## Slope art (ours)
 
-Slopes are our own addition. The game draws one by taking the theme's own ground-top tile and moving its top edge
-down the diagonal (a shear), so every style keeps its grass, bevel or edge treatment instead of showing a cut block.
-If a style still looks off, generate editable sheets and paint over them:
+Slopes are our own addition (45 degrees and a 2-wide gentle slope, both directions). The game builds their art at run
+time from each theme's own ground tiles (`engine/assets/SlopeArt`), including the HD @2x sheets, so nothing from the
+original art is stored in git. It compares the ground-top tile with the ground interior by colour:
+
+- **Layered ground** (grass, snow, sand, a bevel cap over dirt or rock): the top layer follows the diagonal and keeps its
+  outline; the dirt under it keeps its own texture, tiled under the slope line. Where the top layer runs past the slope
+  tile's bottom it continues in the cell below, so it meets the lower flat ground without a dirt wall.
+- **Plain ground** (SMB1-style brick or rock with no separate top layer): the ground tile is cut ("shaved") along the
+  diagonal and keeps its own texture.
+
+A theme the detection gets wrong can be forced in `kOverrides` (`engine/assets/SlopeArt.cpp`, key
+`<Style>__<TileImage>`), or painted by hand: a `<Style>__<TileImage>.png` in `data/ours/slopes/` (96x16 or 96x32 with a
+spill row; the six slope ids 768-773) wins over the generated sheet. `tools/gen_slopes.py` can still write editable
+sheets. Check every theme at once with:
 
 ```
-python -I tools/gen_slopes.py --data recovery/data/v7.8 --out data/ours/slopes
-python -I tools/gen_slopes.py --data recovery/data/v7.8 --style SMW --preview temp/slopes.png
+build/mvr_slope_art_tests --sheet <out folder> <data folder>...   # contact sheets + legend.txt
+build/mvr_slope_art_tests --all <data folder>...                  # the detected kind of every tile sheet
 ```
-
-The game loads `data/ours/slopes/<Style>__<TileImage>.png` (96x16: the six slope ids 768-773). A missing sheet falls
-back to the automatic shear. Generated sheets come from the original art, so they stay out of git.
 
 ## Layout
 

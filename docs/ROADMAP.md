@@ -93,9 +93,10 @@ Legend: [x] done · [~] started, not finished · [ ] to do
   Details and controls: [roadmap_features.md](roadmap_features.md). All are Revival additions, not recovered original parity.
 - [~] Slopes (ours: no build we have has them; the 9.6 official feature is not in our data): 45 deg and 2-wide gentle slopes,
       collision, shaved-block art for every style, editor Slopes panel, Mario walks / jumps on them. Evidence: Inferred.
-- [~] Slopes art per style: the ground tile's own top edge now follows the slope (shear, not a crop); optional
-      data/ours/slopes/<Style>__<TileImage>.png sheets from tools/gen_slopes.py for hand fixes. Next: SMW speeds and
-      sliding, enemies / items on slopes, auto-slope editor tool
+- [x] Slopes art per style, generated at run time from each theme's own ground tiles (HD too): layered ground (grass,
+      snow, bevel caps) has its top layer follow the diagonal over the unshifted dirt and spill into the cell below;
+      plain brick ground is shaved. Checked on a contact sheet of 28 themes (Inferred look).
+- [ ] Slopes next: SMW speeds and sliding, enemies / items on slopes, auto-slope editor tool
 - [ ] Accessibility: reduce motion, colour-blind-friendly UI hints
 
 ## Release check (1.0)
