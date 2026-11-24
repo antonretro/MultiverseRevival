@@ -77,6 +77,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [~] Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run to do)
 - [ ] macOS build
 - [ ] New 3DS build (main 3DS target, after Beta 4): top screen 400x240 play, bottom touch screen HUD / editor palette, stream data per style/theme from SD (~128 MB RAM), 804 MHz mode, CIA + banner
+- [ ] Wii build (after the New 3DS, reusing its per-style SD streaming; ~88 MB RAM): 854x480 widescreen (2x the original), Wiimote sideways / Classic / GameCube pad, Wiimote pointer in the editor, online needs its own TLS lib or a Wii-only fallback
 - [~] Android build: TV box APK done (remote + pad, pack in assets, armv7 + arm64); touch controls written, not run on a device yet
 - [ ] Browser build (WebAssembly; player picks their own game folder) — optional
 
