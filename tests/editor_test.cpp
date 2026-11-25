@@ -236,6 +236,86 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     }
     ed.renderUi();
     CHECK(press("menu:2") && press("item:look0") && edlook::index() == edlook::Dark, "View > Theme: back to Dark");
+    // Keyboard: Ctrl+A / Del / Ctrl+Z / Ctrl+Shift+Z, zoom toward the mouse, F1 sheet, Space plays, Space+drag pans.
+    {
+        auto keyUp = [&](SDL_Keycode k) {
+            SDL_Event u{};
+            u.type = SDL_KEYUP;
+            u.key.keysym.sym = k;
+            ed.handleEvent(u);
+        };
+        key(ed, SDLK_n, KMOD_LCTRL);  // a fresh 16-page level: room to scroll, so the camera is not clamped below
+        const auto tilesBefore = viewer.level().tiles;
+        key(ed, SDLK_a, KMOD_LCTRL);
+        key(ed, SDLK_DELETE);
+        bool empty = true;
+        for (uint16_t t : viewer.level().tiles) empty = empty && t == 0;
+        CHECK(empty, "Ctrl+A then Del clears the whole stage");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(viewer.level().tiles == tilesBefore, "Ctrl+Z brings it back");
+        key(ed, SDLK_z, KMOD_LCTRL | KMOD_LSHIFT);
+        empty = true;
+        for (uint16_t t : viewer.level().tiles) empty = empty && t == 0;
+        CHECK(empty, "Ctrl+Shift+Z redoes");
+        key(ed, SDLK_z, KMOD_LCTRL);
+
+        for (int i = 0; i < 120; ++i) {  // scroll right first: at the level's left edge the camera would be clamped
+            ed.handleEvent(keyDown(SDLK_RIGHT));
+            ed.tick();
+        }
+        SDL_Event rel{};
+        rel.type = SDL_KEYUP;
+        rel.key.keysym.sym = SDLK_RIGHT;
+        ed.handleEvent(rel);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 150, 120));  // on the canvas (the panels cover x < 116 and x >= 308 here)
+        int px = 0, py = 0;
+        screenLayout().uiToWorld(150, 120, px, py);
+        const double before = viewer.cameraX() + px;
+        key(ed, SDLK_MINUS, KMOD_LCTRL);
+        screenLayout().uiToWorld(150, 120, px, py);
+        const double after = viewer.cameraX() + px;
+        CHECK(ed.zoom() == 75 && std::abs(after - before) <= 2, "Ctrl+- zooms out around the mouse (the point under it stays)");
+        key(ed, SDLK_EQUALS, KMOD_LCTRL);
+        CHECK(ed.zoom() == 100, "Ctrl+= zooms back in");
+        key(ed, SDLK_KP_MINUS, KMOD_LCTRL);
+        key(ed, SDLK_0, KMOD_LCTRL);
+        CHECK(ed.zoom() == 100, "Ctrl+0: 100%");
+
+        key(ed, SDLK_F1);
+        CHECK(ed.keySheetOpen(), "F1 opens the keyboard cheat sheet");
+        ed.renderUi();
+        key(ed, SDLK_x);
+        CHECK(!ed.keySheetOpen() && !ed.playtesting(), "Any key closes it (and does nothing else)");
+        key(ed, SDLK_SLASH, KMOD_LSHIFT);
+        CHECK(ed.keySheetOpen(), "? opens it too");
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_t);
+        CHECK(!ed.editing(), "T opens the theme picker panel");
+        key(ed, SDLK_ESCAPE);
+        CHECK(ed.editing(), "Esc closes it");
+        CHECK(press("style") && !ed.editing(), "The Themes strip button opens the picker too");
+        key(ed, SDLK_ESCAPE);
+
+        const double cam0 = viewer.cameraX();
+        ed.handleEvent(keyDown(SDLK_SPACE));
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 200, 120));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, 200, 120));
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 140, 120));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, 140, 120));
+        keyUp(SDLK_SPACE);
+        CHECK(!ed.playtesting() && viewer.cameraX() > cam0 + 30, "Space+drag pans (and does not start a test)");
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 200, 120));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, 200, 120, SDL_BUTTON_MIDDLE));
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 260, 120));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, 260, 120, SDL_BUTTON_MIDDLE));
+        CHECK(viewer.cameraX() < cam0 + 30, "Middle-drag pans");
+        ed.handleEvent(keyDown(SDLK_SPACE));
+        keyUp(SDLK_SPACE);
+        CHECK(ed.playtesting(), "Space (press and release) still starts a test");
+        key(ed, SDLK_F5);
+        for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+        CHECK(!ed.playtesting(), "F5 ends it");
+    }
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
     ed.tick();

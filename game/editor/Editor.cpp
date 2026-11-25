@@ -221,7 +221,48 @@ void Editor::zoomStep(int dir) {
     while (i + 1 < kZoomSteps.size() && kZoomSteps[i] > zoom_) ++i;
     if (dir > 0 && i > 0) --i;
     else if (dir < 0 && i + 1 < kZoomSteps.size()) ++i;
-    setZoom(kZoomSteps[i]);
+    int wx, wy;
+    if (mode_ == Mode::Edit && worldAt(mouseX_, mouseY_, wx, wy)) zoomAround(kZoomSteps[i], mouseX_, mouseY_);
+    else setZoom(kZoomSteps[i]);
+}
+
+// Zoom toward the mouse (ours, like image editors): the world point under (ux, uy) stays under it.
+void Editor::zoomAround(int pct, int ux, int uy) {
+    const ScreenLayout& s = screenLayout();
+    const double px = (ux * s.uiScale - s.worldX), py = (uy * s.uiScale - s.worldY);  // real pixels into the view
+    const double wx = camX_ + px / s.worldPx, wy = camY_ + py / s.worldPx;
+    setZoom(pct);
+    camX_ = wx - px / s.worldPx;  // s is the layout after the change (setZoom re-lays it out)
+    camY_ = wy - py / s.worldPx;
+    viewer_.setCamera(camX_, camY_);
+    camX_ = viewer_.cameraX();
+    camY_ = viewer_.cameraY();
+}
+
+void Editor::selectAll() {
+    clearSelection();
+    const Level& lv = viewer_.level();
+    region_ = {0, 0, std::max(0, lv.widthTiles - 1), std::max(0, lv.heightTiles - 1)};
+    tool_ = Tool::Select;
+    toast("Selected the whole stage (Ctrl+C copies, Del clears)");
+}
+
+void Editor::armRecent(int slot) {
+    if (slot < 0 || slot >= static_cast<int>(recent_.size())) { toast("Recent slot " + std::to_string(slot + 1) + " is empty"); return; }
+    if (const PaletteEntry* p = editorEntry(recent_[static_cast<size_t>(slot)])) {
+        armEntry(*p, false);
+        toast(std::string("Draw: ") + p->name);
+    }
+}
+
+void Editor::nextStage(int dir) {
+    std::vector<int> stages{0};
+    for (int s = 1; s < LevelViewer::kStageCount; ++s)
+        if (viewer_.stageExists(s)) stages.push_back(s);
+    const auto it = std::find(stages.begin(), stages.end(), viewer_.stage());
+    const int at = it == stages.end() ? 0 : static_cast<int>(it - stages.begin());
+    const int n = static_cast<int>(stages.size());
+    switchStage(stages[static_cast<size_t>(((at + dir) % n + n) % n)]);
 }
 
 // ---------------------------------------------------------------- undo / files
@@ -1576,13 +1617,22 @@ void Editor::handleEvent(const SDL_Event& event) {
     }
 
     // ---- Edit mode ----
+    if (keysOpen_) {  // the F1 cheat sheet: any key or click closes it
+        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) keysOpen_ = false;
+        if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }
+        return;
+    }
     if (ctx_.open && handleContextEvent(e)) return;
     if (modern() && handleModernEvent(e)) return;
     if (e.type == SDL_KEYDOWN && !e.key.repeat) {
         if (ctrl) {
             switch (key) {
-                case SDLK_z: undo(); return;
+                case SDLK_z: if (shift) redo(); else undo(); return;  // Ctrl+Shift+Z redoes too
                 case SDLK_y: redo(); return;
+                case SDLK_a: selectAll(); return;
+                case SDLK_TAB: nextStage(shift ? -1 : 1); return;
+                case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: case SDLK_6: case SDLK_7: case SDLK_8:
+                case SDLK_9: armRecent(static_cast<int>(key - SDLK_1)); return;
                 case SDLK_c: copySelection(false); return;
                 case SDLK_x: pushUndo(); copySelection(true); return;
                 case SDLK_v: pasteHere(); return;
@@ -1593,7 +1643,7 @@ void Editor::handleEvent(const SDL_Event& event) {
                 case SDLK_f: openObjectList(); return;
                 case SDLK_t: openThemeMenu(); return;
                 case SDLK_0: case SDLK_KP_0: setZoom(100); return;
-                case SDLK_EQUALS: case SDLK_KP_PLUS: zoomStep(1); return;
+                case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: zoomStep(1); return;
                 case SDLK_MINUS: case SDLK_KP_MINUS: zoomStep(-1); return;
                 default: break;
             }
@@ -1605,7 +1655,14 @@ void Editor::handleEvent(const SDL_Event& event) {
                                      [this](const std::string&) { viewer_.objectsChanged(); }))
                     return;
         switch (key) {
-            case SDLK_F5: case SDLK_SPACE: togglePlaytest(false); return;  // original: F5, Space or double-click
+            case SDLK_F5: togglePlaytest(false); return;  // original: F5, Space or double-click
+            case SDLK_SPACE: spaceHeld_ = true; spacePanned_ = false; return;  // plays on release unless Space+drag panned
+            case SDLK_F1: keysOpen_ = true; return;
+            case SDLK_t: openThemeMenu(); return;  // the theme picker panel (Ctrl+T too)
+            case SDLK_SLASH: if (shift) keysOpen_ = true; return;  // ?
+            case SDLK_QUESTION: keysOpen_ = true; return;
+            case SDLK_PAGEUP: cycleTab(-1); return;   // palette categories
+            case SDLK_PAGEDOWN: cycleTab(1); return;
             case SDLK_F2: liveTextEdit(); return;
             case SDLK_c: {  // ours: Mystery shroom costume (the block under the mouse, else the armed one)
                 int wx = 0, wy = 0;
@@ -1643,6 +1700,11 @@ void Editor::handleEvent(const SDL_Event& event) {
             case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: switchStage(static_cast<int>(key - SDLK_0)); return;
             default: break;
         }
+    }
+    if (e.type == SDL_KEYUP && e.key.keysym.sym == SDLK_SPACE && spaceHeld_) {
+        spaceHeld_ = false;
+        if (!spacePanned_) togglePlaytest(false);  // original: Space plays
+        return;
     }
     handleEditEvent(e);
 }
@@ -1740,7 +1802,8 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         case SDL_MOUSEMOTION: {
             mouseX_ = e.motion.x;
             mouseY_ = e.motion.y;
-            if (panning_) {  // Hand tool: the level follows the mouse
+            if (midDown_ && !panning_ && (std::abs(mouseX_ - panX_) > 3 || std::abs(mouseY_ - panY_) > 3)) panning_ = true;  // middle-drag
+            if (panning_) {  // Hand tool, Space+drag, middle-drag: the level follows the mouse
                 const ScreenLayout& s = screenLayout();
                 camX_ = panCamX_ - (mouseX_ - panX_) * s.uiScale / s.worldPx;
                 camY_ = panCamY_ - (mouseY_ - panY_) * s.uiScale / s.worldPx;
@@ -1792,6 +1855,11 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 if (rightDown_ && !rightDragged_) openContext(rightSX_, rightSY_);  // nothing there: nothing to do
                 rightDown_ = false;
             }
+            if (e.button.button == SDL_BUTTON_MIDDLE && midDown_) {  // a click picks (original), a drag panned (ours)
+                if (!panning_) pick(midWX_, midWY_);
+                midDown_ = false;
+                panning_ = false;
+            }
             return;
         case SDL_MOUSEBUTTONDOWN: break;
         default: return;
@@ -1842,7 +1910,26 @@ void Editor::handleEditEvent(const SDL_Event& e) {
     }
     int wx, wy;
     if (!worldAt(mouseX_, mouseY_, wx, wy)) return;
-    if (button == SDL_BUTTON_MIDDLE) { pick(wx, wy); return; }
+    if (button == SDL_BUTTON_MIDDLE) {  // pick on release; a drag pans instead
+        midDown_ = true;
+        midWX_ = wx;
+        midWY_ = wy;
+        panX_ = mouseX_;
+        panY_ = mouseY_;
+        panCamX_ = camX_;
+        panCamY_ = camY_;
+        return;
+    }
+    if (button == SDL_BUTTON_LEFT && spaceHeld_) {  // Space+drag pans (ours, like image editors)
+        spacePanned_ = true;
+        panning_ = true;
+        leftDown_ = true;
+        panX_ = mouseX_;
+        panY_ = mouseY_;
+        panCamX_ = camX_;
+        panCamY_ = camY_;
+        return;
+    }
     if (button == SDL_BUTTON_RIGHT) {  // a click opens the menu on release, a drag erases (every tool)
         rightDown_ = true;
         rightDragged_ = false;
@@ -2365,7 +2452,8 @@ void Editor::drawUi() {
         default: break;
     }
     SDL_RenderSetViewport(r_, nullptr);
-    if (ctx_.open && mode_ == Mode::Edit) drawContext();
+    if (keysOpen_ && mode_ == Mode::Edit) drawKeySheet();
+    else if (ctx_.open && mode_ == Mode::Edit) drawContext();
     else if (mode_ == Mode::Edit) drawHoverBubble();
     if (toastTicks_ > 0)  // over the level: outlined
         skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, edlook::argb(edlook::kOverlay), BitmapFont::Align::Center, BitmapFont::Style::Outline);

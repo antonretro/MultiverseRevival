@@ -79,6 +79,8 @@ public:
     void renderUi();
     // Right-click menu on a placed object / block / tile (EditorContext.cpp): its properties, Delete, Copy, ...
     bool contextOpen() const { return ctx_.open; }
+    // F1 or ? : the keyboard cheat sheet over the editor (any key or click closes it).
+    bool keySheetOpen() const { return keysOpen_; }
     // The hover bubble's lines (one per line; empty when none shows), for tests.
     std::string hoverText();
     // A play-test transition is running (enter: circle open; goal / death / Esc: fade out, then back, fade in).
@@ -189,7 +191,14 @@ private:
     void toast(std::string text);
     void command(const std::string& id);
     void switchStage(int stage);
-    void zoomStep(int dir);  // +1 closer, -1 further out
+    void zoomStep(int dir);  // +1 closer, -1 further out; keeps the point under the mouse in place (over the canvas)
+    void zoomAround(int pct, int ux, int uy);  // zoom keeping the world point under UI point (ux, uy) still
+    void selectAll();                          // Ctrl+A: the whole stage as a tile region (tiles, items, objects)
+    void armRecent(int slot);                  // Ctrl+1..9: the Recent palette slot
+    void nextStage(int dir);                   // Ctrl+Tab / Ctrl+Shift+Tab: main and the sub-stages that exist
+    void drawKeySheet();                       // F1 / ?: every key (EditorDock.cpp)
+    UiRect themeLabelRect() const;             // toolbar "Style / Theme" button (opens the theme picker)
+    std::string styleThemeText() const;        // "SMB / Athletic"
     void liveTextEdit();
     void playInGame();
 
@@ -381,6 +390,10 @@ private:
     bool rightDragged_ = false;          // right button: a drag erases, a click opens the menu
     int rightSX_ = 0, rightSY_ = 0, rightWX_ = 0, rightWY_ = 0;
     Context ctx_;
+    bool keysOpen_ = false;                 // the F1 cheat sheet
+    bool spaceHeld_ = false, spacePanned_ = false;  // Space: play-test on release, unless Space+drag panned
+    bool midDown_ = false;                  // middle button: a click picks, a drag pans
+    int midWX_ = 0, midWY_ = 0;
     Drag drag_ = Drag::None;
     int dragStartX_ = 0, dragStartY_ = 0;  // world px
     int moveDX_ = 0, moveDY_ = 0;          // region move: tiles

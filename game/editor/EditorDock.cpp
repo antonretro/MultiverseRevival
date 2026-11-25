@@ -56,7 +56,7 @@ const std::vector<DockItem> kMenuItems[] = {
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
      {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"smoothfont", "Smooth UI font", ""}, {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""},
      {"look0", "Theme: Dark", ""}, {"look1", "Theme: Light", ""}, {"look2", "Theme: Classic", ""},
-     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""}},
+     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""}, {"keys", "Keyboard shortcuts", "F1"}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"settings", "Stage settings...", ""},
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
@@ -181,6 +181,7 @@ void Editor::modernCommand(const std::string& id) {
         toast(smoothFont_ ? "Smooth UI font" : "Pixel UI font");
     }
     else if (id == "classic") setClassicLayout(!classic_);
+    else if (id == "keys") keysOpen_ = true;
     else if (id == "draw") tool_ = Tool::Draw;
     else if (id == "pick") tool_ = Tool::Pick;
     else if (id == "pan") tool_ = Tool::Pan;
@@ -282,6 +283,17 @@ UiRect Editor::bottomRect() const {
 }
 
 UiRect Editor::dockRect() const { return inspectorRect(); }
+
+std::string Editor::styleThemeText() const {
+    const std::string style = viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName();
+    return viewer_.themeName().empty() ? style : style + " / " + viewer_.themeName();
+}
+
+// Toolbar, left of the zoom %: the open style / theme, a button that opens the picker panel.
+UiRect Editor::themeLabelRect() const {
+    const int w = uiTextW(styleThemeText()) + 10;
+    return {uiW() - 44 - w, kMenuH + 1, w, kToolbarH - 2};
+}
 
 std::vector<Editor::DockHit> Editor::layoutTools() const {
     std::vector<DockHit> out;
@@ -419,16 +431,10 @@ std::vector<Editor::DockHit> Editor::layoutDock() const {
         if (!bottomShut_) {
             const int x0 = b.x + 4, x1 = b.x + b.w - 4;
             int y = b.y + kPanelTabH + 3 - themeScroll_;
-            const std::string style = viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName();
-            const std::string sel = "Style: " + style;
-            int x = x0;
-            add({x, y, uiTextW(sel) + 6, 11}, "style");
-            x += uiTextW(sel) + 10;
-            for (const std::string& th : viewer_.themeNames()) {
-                if (x + kThemeBtnW > x1 && x > x0) { x = x0; y += 20; }
-                add({x, y, kThemeBtnW, 18}, "theme:" + th);
-                x += kThemeBtnW + 2;
-            }
+            // One button: the theme picker panel (styles left, preview cards right). The old row of theme buttons
+            // made people click through themes one by one (Anthony, Beta 4).
+            const std::string sel = "Change style / theme...  [T]";
+            add({x0, y, std::min(x1 - x0, uiTextW(sel) + 10), 13}, "style");
             const int clipTop = b.y + kPanelTabH;
             out.erase(std::remove_if(out.begin(), out.end(),
                                      [&](const DockHit& h) {
@@ -643,6 +649,7 @@ bool Editor::handleModernEvent(const SDL_Event& e) {
     if (y < kMenuH + kToolbarH) {
         for (const DockHit& t : layoutTools())
             if (t.rc.contains(x, y)) modernCommand(t.cmd);
+        if (themeLabelRect().contains(x, y)) openThemeMenu();
         return true;
     }
     if (!paletteRect().contains(x, y) && !inspectorRect().contains(x, y) && !bottomRect().contains(x, y)) return false;
@@ -772,6 +779,60 @@ void Editor::drawToolGlyph(int i, UiRect rc, bool on) {
     }
 }
 
+// F1 / ? cheat sheet (ours): every editor key, grouped, flowing into as many columns as the screen fits.
+void Editor::drawKeySheet() {
+    struct Key { const char* keys; const char* what; };
+    struct Group { const char* name; std::vector<Key> keys; };
+    static const Group kGroups[] = {
+        {"File", {{"Ctrl+N", "New"}, {"Ctrl+O", "Open"}, {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save as"}}},
+        {"Edit", {{"Ctrl+Z", "Undo"}, {"Ctrl+Y, Ctrl+Shift+Z", "Redo"}, {"Ctrl+X / C / V", "Cut / copy / paste"},
+                  {"Ctrl+A", "Select the whole stage"}, {"Del", "Delete the selection"}, {"F2", "Edit text"},
+                  {"Ctrl+F", "Find an object"}, {"Esc", "Cancel, then the editor menu"}}},
+        {"Tools", {{"S", "Select"}, {"D", "Draw"}, {"E", "Eraser"}, {"F", "Fill"}, {"I", "Pick (eyedropper)"},
+                   {"H", "Hand"}, {"B", "Test start point"}, {"Middle click", "Pick"}, {"Right click", "Object menu"},
+                   {"Right drag", "Erase"}, {"Shift+click", "Add to the selection"}}},
+        {"View", {{"Ctrl+= / Ctrl++", "Zoom in (at the mouse)"}, {"Ctrl+-", "Zoom out"}, {"Ctrl+0", "Zoom 100%"},
+                  {"Ctrl+wheel", "Zoom"}, {"Space+drag", "Pan"}, {"Middle drag", "Pan"},
+                  {"Arrows, wheel", "Scroll (Shift+wheel: up / down)"}, {"G", "Grid"}, {"Tab", "Collapse the panel"},
+                  {"PgUp / PgDn", "Palette category"}, {"T, Ctrl+T", "Style and theme picker"}}},
+        {"Stage", {{"`", "Main stage"}, {"1 - 4", "Sub-stages"}, {"Ctrl+Tab", "Next stage (Shift: back)"}}},
+        {"Objects", {{"W", "Winged"}, {"P", "Power-up"}, {"C", "Mystery shroom costume"},
+                     {"Ctrl+1 - 9", "Recent palette item"}}},
+        {"Play", {{"F5, Space", "Play-test"}, {"Ctrl+F5", "Test from the start"}, {"F5, Esc", "Back to the editor"}}},
+        {"Help", {{"F1, ?", "This sheet"}}},
+    };
+    constexpr int kRowH = 11, kColW = 236, kKeyW = 104, kPad = 10;
+    const int maxH = uiH() - 48;
+    // Lay the groups out in columns.
+    struct Placed { const Group* g; int col, y; };
+    std::vector<Placed> placed;
+    int col = 0, y = 0, tallest = 0;
+    for (const Group& g : kGroups) {
+        const int h = (static_cast<int>(g.keys.size()) + 1) * kRowH + 6;
+        if (y > 0 && y + h > maxH) { ++col; y = 0; }
+        placed.push_back({&g, col, y});
+        y += h;
+        tallest = std::max(tallest, y);
+    }
+    const int cols = col + 1;
+    const UiRect win{(uiW() - cols * kColW - 2 * kPad) / 2, std::max(14, (uiH() - tallest - 2 * kPad - 12) / 2),
+                     cols * kColW + 2 * kPad, tallest + 2 * kPad + 12};
+    edlook::dim(r_, uiW(), uiH());
+    edlook::window(r_, skin_, win, "Keyboard shortcuts");
+    for (const Placed& p : placed) {
+        const int x = win.x + kPad + p.col * kColW;
+        int ry = win.y + kPad + 6 + p.y;
+        uiText(p.g->name, x, ry, edlook::focus(), BitmapFont::Align::Left, false);
+        ry += kRowH;
+        for (const Key& k : p.g->keys) {
+            uiText(k.keys, x + 4, ry, edlook::text(), BitmapFont::Align::Left, false);
+            uiText(k.what, x + 4 + kKeyW, ry, edlook::textDim(), BitmapFont::Align::Left, false);
+            ry += kRowH;
+        }
+    }
+    uiText("Any key or click closes this", win.x + win.w / 2, win.y + win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
+}
+
 void Editor::drawTooltip() {
     if (hoverName_.empty() || menuOpen_ >= 0) return;
     if (mouseX_ >= canvasLeft() && mouseX_ < canvasRight() && mouseY_ >= canvasTop() && mouseY_ < canvasBottom()) return;
@@ -837,6 +898,11 @@ void Editor::drawModern() {
             ++i;
         }
         uiText(std::to_string(zoom_) + "%", uiW() - 4, kMenuH + 3, edlook::focus(), BitmapFont::Align::Right, false);
+        const UiRect tl = themeLabelRect();
+        const bool hover = tl.contains(mouseX_, mouseY_);
+        edlook::rowBack(r_, tl, false, hover);
+        uiText(styleThemeText(), tl.x + 5, kMenuH + 3, edlook::text(), BitmapFont::Align::Left, false);
+        if (hover) hoverName_ = "Change style / theme  [T]";
     }
 
     // ---------------------------------------------------------------- panel backgrounds
