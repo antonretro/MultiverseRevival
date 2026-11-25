@@ -16,6 +16,8 @@ void SDL_N3DS_SetNextTextureScale(int scale);
 // Texture memory now / at most, and the last frame's quads and draw calls.
 // Milliseconds spent waiting in the GPU frame sync since the last call.
 double SDL_N3DS_TakeWaitMs(void);
+// Milliseconds of CPU spent running queued draws (building vertices) since the last call.
+double SDL_N3DS_TakeRunMs(void);
 // 1 (default): at most 60 frames a second (a fast frame waits for the next VBlank). 0: as fast as it goes (benchmark).
 void SDL_N3DS_SetFrameCap(int on);
 // Stereoscopic 3D on the top screen (the 3D slider): on/off and strength 0..1 (Options). Depth applies to what is drawn
@@ -27,6 +29,8 @@ int SDL_N3DS_SetStereoTexture(SDL_Texture* texture);
 int SDL_N3DS_StereoState(void);
 // Benchmark: pretend the 3D slider is at `slider` (0..1); negative = the real slider again.
 void SDL_N3DS_ForceSlider(float slider);
+// Test: draw the right eye's picture on the normal top screen (an emulator shows only the left one).
+void SDL_N3DS_ShowRightEye(int on);
 void SDL_N3DS_GetRenderStats(size_t* texBytes, size_t* texBytesPeak, Uint32* quads, Uint32* draws);
 
 #ifdef __cplusplus

@@ -23,6 +23,7 @@
 namespace mvr::n3ds {
 
 namespace {
+constexpr int kWarmUp = 60;  // frames played before measuring (lazy picture loading)
 const char* kRunFile = "sdmc:/3ds/MultiverseRevival/perf_run.txt";
 const char* kOutFile = "sdmc:/3ds/MultiverseRevival/perf.txt";
 }  // namespace
@@ -68,7 +69,14 @@ int runBench(Window& window, LevelViewer& v) {
             continue;
         }
         if (want.rfind("styles ", 0) == 0) {  // "styles <level>": that level in every style, RAM and speed for each
-            const std::string lv = want.substr(7);
+            // "styles <level> | NSMB,SMO": only those styles (the part after '|').
+            std::string lv = want.substr(7), only;
+            if (const size_t bar = lv.find('|'); bar != std::string::npos) {
+                only = "," + lv.substr(bar + 1) + ",";
+                lv = lv.substr(0, bar);
+                while (!lv.empty() && lv.back() == ' ') lv.pop_back();
+                only.erase(std::remove(only.begin(), only.end(), ' '), only.end());
+            }
             size_t li = v.levelCount();
             for (size_t i = 0; i < v.levelCount(); ++i)
                 if (v.levelPath(i).find(lv) != std::string::npos) { li = i; break; }
@@ -77,6 +85,11 @@ int runBench(Window& window, LevelViewer& v) {
             const std::vector<std::string> styles = v.styleNames();
             for (const std::string& st : styles) {
                 if (!aptMainLoop()) break;
+                if (!only.empty() && only.find("," + st + ",") == std::string::npos) continue;
+                for (int i = 0; i < prof::kSlots; ++i) prof::slots()[i].ms = 0;
+                double tickSum = 0, runSum = 0;
+                Uint32 maxQuads = 0, maxDraws = 0;
+                SDL_N3DS_TakeRunMs();
                 v.openLevel(li);  // fresh each time: the previous style's pictures are freed with its texture cache
                 v.levelData()["GameTheme"] = st;
                 const auto l0 = Clock::now();
@@ -87,13 +100,20 @@ int runBench(Window& window, LevelViewer& v) {
                 unsigned long peak = 0;
                 size_t peakTex = 0;
                 double sum = 0;
-                const int n = 180;
-                for (int t = 0; t < n && aptMainLoop(); ++t) {
+                const int n = 180, warm = kWarmUp;
+                for (int t = 0; t < n + warm && aptMainLoop(); ++t) {
+                    if (t == warm) {  // measure from here: the first frames load pictures on first use
+                        for (int i = 0; i < prof::kSlots; ++i) prof::slots()[i].ms = 0;
+                        sum = tickSum = runSum = 0;
+                        maxQuads = maxDraws = 0;
+                        SDL_N3DS_TakeRunMs();
+                    }
                     SDL_Event e;
                     while (SDL_PollEvent(&e)) {}
                     const auto t0 = Clock::now();
                     v.tick();
                     if (v.takeEvent() != LevelViewer::Event::None) { v.continueAfterDeath(); key(SDLK_RIGHT, true); }
+                    tickSum += std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
                     window.beginWorld();
                     v.render(1.0);
                     window.endWorld();
@@ -105,13 +125,22 @@ int runBench(Window& window, LevelViewer& v) {
                     window.present();
                     peak = std::max(peak, heapUsed() + linearUsed());
                     size_t tex = 0;
-                    SDL_N3DS_GetRenderStats(&tex, nullptr, nullptr, nullptr);
+                    Uint32 q = 0, d = 0;
+                    SDL_N3DS_GetRenderStats(&tex, nullptr, &q, &d);
                     peakTex = std::max(peakTex, tex);
+                    maxQuads = std::max(maxQuads, q);
+                    maxDraws = std::max(maxDraws, d);
+                    runSum += SDL_N3DS_TakeRunMs();
                 }
                 key(SDLK_RIGHT, false);
                 std::fprintf(out, "style %-16s\ttheme %s\tcpu %.1f ms\tpeak %.1f MB\ttextures %.1f MB\tload %.1f s\tfree linear %.1f MB\n",
                              st.c_str(), v.themeName().c_str(), sum / n, peak / 1048576.0, peakTex / 1048576.0, loadS,
                              (linearTotal() - linearUsed()) / 1048576.0);
+                std::fprintf(out, "  tick %.1f ms, driver %.1f ms, quads %u, draw calls %u, world ms/frame:", tickSum / n, runSum / n, static_cast<unsigned>(maxQuads),
+                             static_cast<unsigned>(maxDraws));
+                for (int i = 0; i < prof::kSlots; ++i)
+                    if (prof::slots()[i].name && prof::slots()[i].ms > 0.05 * n) std::fprintf(out, " %s %.1f", prof::slots()[i].name, prof::slots()[i].ms / n);
+                std::fprintf(out, "\n");
                 std::fflush(out);
             }
             continue;
@@ -135,8 +164,15 @@ int runBench(Window& window, LevelViewer& v) {
         v.startPlaytest();
         key(SDLK_RIGHT, true);
         key(SDLK_x, true);
-        const auto wall0 = Clock::now();
-        for (int t = 0; t < ticks && aptMainLoop(); ++t) {
+        auto wall0 = Clock::now();
+        for (int t = 0; t < ticks + kWarmUp && aptMainLoop(); ++t) {
+            if (t == kWarmUp) {  // measure from here: the first frames load pictures on first use
+                for (int i = 0; i < prof::kSlots; ++i) prof::slots()[i].ms = 0;
+                sum = worst = tickSum = worldSum = waitSum = 0;
+                maxQuads = 0;
+                wall0 = Clock::now();
+                SDL_N3DS_TakeWaitMs();
+            }
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) { std::fclose(out); return 0; }
@@ -169,7 +205,7 @@ int runBench(Window& window, LevelViewer& v) {
             SDL_RenderFlush(r);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
             sum += ms;
-            if (ms > worst && t > 5) worst = ms;
+            if (ms > worst && t > kWarmUp) worst = ms;
             window.present();
             const unsigned long used = heapUsed() + linearUsed();
             if (used > peak) peak = used;

@@ -90,6 +90,13 @@ typedef struct
     C3D_RenderTarget *screens[2];
     C3D_RenderTarget *topRight; /* the top screen's right eye */
     int eye;                    /* -1 = 2D, 0 = left, 1 = right (while running a command list) */
+    /* the open draw batch: quads with the same texture tile, blend and scissor go out in one draw call, across SDL's
+       commands (each SDL_RenderCopy is its own command; one draw call each was the GPU's main cost) */
+    int batchStart;
+    SDL_Texture *batchTex;
+    int batchTile;
+    SDL_BlendMode batchBlend;
+    SDL_bool batchScissor;
     float eyeOffset;            /* x shift per unit of depth for the eye being drawn */
     int screen; /* N3DS_SCREEN_TOP / BOTTOM: where drawing to "the window" goes */
     DVLB_s *dvlb;
@@ -123,6 +130,7 @@ typedef struct
 static N3DS_RenderData *s_data = NULL; /* one renderer on this console */
 static u64 s_waitTicks = 0; /* CPU ticks spent in citro3d frame begin / target switches (GPU sync) */
 static u64 s_lastPresent = 0;
+static u64 s_runTicks = 0;  /* CPU ticks in RunCommandQueue (vertex building, state), for the benchmark */
 static SDL_bool s_frameCap = SDL_TRUE;
 static int s_nextTextureScale = 1;
 #define N3DS_MAX_DISPARITY 10.0f /* px between the eyes for depth 1 at full slider and strength */
@@ -135,6 +143,7 @@ static int s_slowFrames = 0;
 static u64 s_stereoPausedUntil = 0;
 static int s_stereoPauseSecs = 10; /* doubles each time 3D has to drop again; back to 10 when the slider goes down */
 static float s_forceSlider = -1.0f; /* benchmark: a slider position instead of the real one */
+static SDL_bool s_showRightEye = SDL_FALSE; /* test: the right eye's picture goes to the normal (left) top screen */
 
 /* ---- public extras (platform/3ds/N3dsRender.h) ---- */
 
@@ -171,6 +180,11 @@ void SDL_N3DS_ForceSlider(float slider)
     s_forceSlider = slider;
 }
 
+void SDL_N3DS_ShowRightEye(int on)
+{
+    s_showRightEye = on ? SDL_TRUE : SDL_FALSE;
+}
+
 void SDL_N3DS_SetDepth(float depth)
 {
     s_depth = depth;
@@ -205,6 +219,13 @@ int SDL_N3DS_SetStereoTexture(SDL_Texture *texture)
 void SDL_N3DS_SetFrameCap(int on)
 {
     s_frameCap = on ? SDL_TRUE : SDL_FALSE;
+}
+
+double SDL_N3DS_TakeRunMs(void)
+{
+    const double ms = (double)s_runTicks * 1000.0 / (double)SYSCLOCK_ARM11;
+    s_runTicks = 0;
+    return ms;
 }
 
 double SDL_N3DS_TakeWaitMs(void)
@@ -866,7 +887,7 @@ static void BindTarget(N3DS_RenderData *data, SDL_Renderer *renderer, int eye)
         data->targetIsScreen = SDL_FALSE;
         Mtx_Ortho(&data->baseProj, 0.0f, (float)data->targetW, (float)data->targetH, 0.0f, 1.0f, -1.0f, true);
     } else {
-        t = eye == 1 && data->screen == N3DS_SCREEN_TOP ? data->topRight : data->screens[data->screen];
+        t = eye == 1 && data->screen == N3DS_SCREEN_TOP && !s_showRightEye ? data->topRight : data->screens[data->screen];
         data->targetW = data->screen == N3DS_SCREEN_TOP ? 400 : 320;
         data->targetH = 240;
         data->targetIsScreen = SDL_TRUE;
@@ -1018,9 +1039,17 @@ static void Draw(N3DS_RenderData *data, int first, int count)
     }
 }
 
+static void FlushBatch(N3DS_RenderData *data)
+{
+    if (data->batchStart >= 0 && data->vboUsed > data->batchStart) {
+        Draw(data, data->batchStart, data->vboUsed - data->batchStart);
+    }
+    data->batchStart = -1;
+}
+
 static void RunQuads(N3DS_RenderData *data, SDL_Texture *texture, SDL_BlendMode blend, const N3DS_Quad *quads, int count)
 {
-    int i, start = -1, curTile = -2;
+    int i;
     SDL_Rect clip = data->viewport;
     SDL_bool needScissor = SDL_FALSE;
     if (data->clipEnabled) {
@@ -1036,8 +1065,6 @@ static void RunQuads(N3DS_RenderData *data, SDL_Texture *texture, SDL_BlendMode 
             needScissor = SDL_TRUE;
         }
     }
-    SetBlend(data, blend);
-    SetScissor(data, needScissor);
     for (i = 0; i < count; ++i) {
         N3DS_Quad q = quads[i];
         N3DS_Vertex *v;
@@ -1053,13 +1080,17 @@ static void RunQuads(N3DS_RenderData *data, SDL_Texture *texture, SDL_BlendMode 
         if (data->vboUsed + 6 > N3DS_VBO_VERTS) {
             break; /* frame full: drop the rest */
         }
-        if (q.tile != curTile) {
-            if (start >= 0) {
-                Draw(data, start, data->vboUsed - start);
-            }
+        if (data->batchStart < 0 || data->batchTex != texture || data->batchTile != q.tile || data->batchBlend != blend ||
+            data->batchScissor != needScissor) {
+            FlushBatch(data);
+            SetBlend(data, blend);
+            SetScissor(data, needScissor);
             BindTexture(data, texture, q.tile < 0 ? 0 : q.tile);
-            curTile = q.tile;
-            start = data->vboUsed;
+            data->batchTex = texture;
+            data->batchTile = q.tile;
+            data->batchBlend = blend;
+            data->batchScissor = needScissor;
+            data->batchStart = data->vboUsed;
         }
         v = VboAt(data, data->vboUsed);
         v[0] = q.v[0];
@@ -1071,14 +1102,13 @@ static void RunQuads(N3DS_RenderData *data, SDL_Texture *texture, SDL_BlendMode 
         data->vboUsed += 6;
         data->quadsThisFrame++;
     }
-    if (start >= 0) {
-        Draw(data, start, data->vboUsed - start);
-    }
 }
 
 static void RunTriangles(N3DS_RenderData *data, SDL_Texture *texture, SDL_BlendMode blend, const N3DS_Vertex *verts, int count)
 {
-    int i, start = data->vboUsed;
+    int i, start;
+    FlushBatch(data);
+    start = data->vboUsed;
     if (data->vboUsed + count > N3DS_VBO_VERTS) {
         return;
     }
@@ -1100,11 +1130,14 @@ static int N3DS_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, 
 {
     N3DS_RenderData *data = (N3DS_RenderData *)renderer->driverdata;
     const int vboStart = data->vboUsed;
+    const u64 run0 = svcGetSystemTick();
     if (!data->frameStarted) {
         BindTarget(data, renderer, -1); /* starts the frame (decides 2D / 3D) */
     }
     if (StereoTarget(data, renderer)) {
-        RunList(renderer, cmd, vertices, 0);
+        if (!(s_showRightEye && !renderer->target)) { /* test mode: the top screen shows only the right eye */
+            RunList(renderer, cmd, vertices, 0);
+        }
         RunList(renderer, cmd, vertices, 1);
     } else {
         RunList(renderer, cmd, vertices, -1);
@@ -1112,6 +1145,7 @@ static int N3DS_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, 
     if (data->vboUsed > vboStart) {
         GSPGPU_FlushDataCache(VboAt(data, vboStart), (data->vboUsed - vboStart) * sizeof(N3DS_Vertex));
     }
+    s_runTicks += svcGetSystemTick() - run0;
     return 0;
 }
 
@@ -1119,14 +1153,17 @@ static void RunList(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertic
 {
     N3DS_RenderData *data = (N3DS_RenderData *)renderer->driverdata;
     BindTarget(data, renderer, eye);
+    data->batchStart = -1;
     data->boundTexKey = -2;
     data->boundBlend = (SDL_BlendMode)-1;
     while (cmd) {
         switch (cmd->command) {
         case SDL_RENDERCMD_SETVIEWPORT:
+            FlushBatch(data); /* the scissor follows the viewport */
             data->viewport = cmd->data.viewport.rect;
             break;
         case SDL_RENDERCMD_SETCLIPRECT:
+            FlushBatch(data);
             data->clipEnabled = cmd->data.cliprect.enabled;
             data->clip = cmd->data.cliprect.rect;
             break;
@@ -1175,6 +1212,7 @@ static void RunList(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertic
         }
         cmd = cmd->next;
     }
+    FlushBatch(data);
 }
 
 static int N3DS_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect, Uint32 format, void *pixels, int pitch)

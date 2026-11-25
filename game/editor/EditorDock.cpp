@@ -2,6 +2,7 @@
 // Props | Layers tabs, drawn at the editor UI scale (ScreenLayout::editorUi) so it stays small and sharp at the
 // window's resolution in the game's own font. The classic ribbon (Editor.cpp) stays as View > Classic layout.
 // Everything here drives the same editor actions as the ribbon (command(), shownVariants(), handlePanelEvent()).
+#include "engine/core/Prof.h"
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
 #include "engine/ui/TrueTypeFont.h"
@@ -910,6 +911,7 @@ void Editor::drawModern() {
     hoverName_.clear();
 
     // ---------------------------------------------------------------- menu bar
+    MVR_PROF_BEGIN(16, "ed:bars");
     fill(r_, {0, 0, uiW(), kMenuH}, L().panel);
     fill(r_, {0, kMenuH - 1, uiW(), 1}, L().border);
     for (int m = 0; m < 5; ++m) {
@@ -947,6 +949,7 @@ void Editor::drawModern() {
         if (hover) hoverName_ = "Change style / theme  [T]";
     }
 
+    MVR_PROF_END(16);
     // ---------------------------------------------------------------- panel backgrounds
     const UiRect p = paletteRect();      // left: Objects
     const UiRect d = inspectorRect();    // right: Props / Layers
@@ -962,6 +965,7 @@ void Editor::drawModern() {
     uiText(bottomShut_ ? "+" : "-", b.x + b.w - 8, b.y + 2, edlook::textDim(), BitmapFont::Align::Right, false);
 
     // ---------------------------------------------------------------- panel contents
+    MVR_PROF_BEGIN(17, "ed:dock");
     const auto hits = layoutDock();
     const std::vector<ListEntry> list = (dockTab_ == 2 && !dockShut_) ? listEntries() : std::vector<ListEntry>{};
     for (const DockHit& h : hits) {
@@ -1078,6 +1082,8 @@ void Editor::drawModern() {
     }
 
     // ---------------------------------------------------------------- inspector: Props rows
+    MVR_PROF_END(17);
+    MVR_PROF(18, "ed:props");
     if (!dockShut_ && dockTab_ != 2) {  // the selected object's settings, else the stage's
         const UiRect rc = propertyRect();
         const json* o = objectJson(selected_);

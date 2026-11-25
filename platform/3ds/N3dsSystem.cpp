@@ -1,10 +1,13 @@
 // 3DS start-up (ours): memory split and the SD folders. SDL's own 3DS main (SDL_n3ds_main.c) turns on the New 3DS
 // 804 MHz clock + L2 cache (osSetSpeedupEnable) and mounts romfs before our main runs.
 #ifdef __3DS__
+#include "engine/core/Prof.h"
 #include <3ds.h>
 #include <SDL.h>
 #include <malloc.h>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <string>
 #include "platform/3ds/N3dsRender.h"
@@ -102,7 +105,11 @@ std::vector<std::string> sdArgs() {
     if (FILE* f = std::fopen("sdmc:/3ds/MultiverseRevival/args.txt", "r")) {
         char word[512];
         while (std::fscanf(f, "%511s", word) == 1)
-            if (word[0] != '#') out.push_back(word);
+            if (word[0] == '#') continue;
+            // 3DS test switches, handled here: --right-eye (show the right eye's picture), --slider=<0..1> (3D slider).
+            if (std::strcmp(word, "--right-eye") == 0) SDL_N3DS_ShowRightEye(1);
+            else if (std::strncmp(word, "--slider=", 9) == 0) SDL_N3DS_ForceSlider(static_cast<float>(std::atof(word + 9)));
+            else out.push_back(word);
         std::fclose(f);
     }
     return out;
@@ -194,7 +201,22 @@ std::string statsLine() {
                   t.steps, t.tickMs, t.renderMs, gMarks[1], gMarks[2] - gMarks[1], gMarks[3] - gMarks[2],
                   (heapUsed() + linearUsed()) >> 20, (heapTotal() + linearTotal()) >> 20, static_cast<unsigned long>(quads));
     const int st = SDL_N3DS_StereoState();
-    return std::string(buf) + (st == 1 ? " 3D" : st == 2 ? " 3D-PAUSE" : "");
+    std::string line = std::string(buf) + (st == 1 ? " 3D" : st == 2 ? " 3D-PAUSE" : "");
+    // The two biggest section timers since the last line (engine/core/Prof.h), e.g. "ed:dock 180".
+    static double prev[prof::kSlots] = {};
+    int best[2] = {-1, -1};
+    double d[prof::kSlots];
+    for (int i = 0; i < prof::kSlots; ++i) {
+        d[i] = prof::slots()[i].ms - prev[i];
+        prev[i] = prof::slots()[i].ms;
+        if (!prof::slots()[i].name) continue;
+        if (best[0] < 0 || d[i] > d[best[0]]) { best[1] = best[0]; best[0] = i; }
+        else if (best[1] < 0 || d[i] > d[best[1]]) best[1] = i;
+    }
+    std::string top;  // first, so a long line is cut at its less useful end
+    for (int b : best)
+        if (b >= 0 && d[b] >= 1.0) top += std::string(prof::slots()[b].name) + " " + std::to_string(static_cast<int>(d[b])) + " ";
+    return top + line;
 }
 }  // namespace mvr::n3ds
 #endif

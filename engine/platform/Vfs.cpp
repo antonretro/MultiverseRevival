@@ -412,7 +412,30 @@ SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
 }
 #endif
 
+static std::vector<Entry> listUncached(const fs::path& dir);
+
 std::vector<Entry> list(const fs::path& dir) {
+#ifdef __3DS__
+    // 3DS: listing a folder on the SD card takes many milliseconds and some screens ask every frame (the editor's style
+    // list): listings of the read-only game data (Data/ and Ours/) are kept, like sdKind above.
+    static std::mutex listMutex;
+    static std::unordered_map<std::string, std::vector<Entry>> listed;
+    const std::string key = dir.generic_string();
+    if (key.find("/Data/") != std::string::npos || key.find("/Ours/") != std::string::npos) {
+        {
+            std::lock_guard<std::mutex> lock(listMutex);
+            if (auto it = listed.find(key); it != listed.end()) return it->second;
+        }
+        std::vector<Entry> out = listUncached(dir);
+        std::lock_guard<std::mutex> lock(listMutex);
+        listed[key] = out;
+        return out;
+    }
+#endif
+    return listUncached(dir);
+}
+
+static std::vector<Entry> listUncached(const fs::path& dir) {
     std::vector<Entry> out;
     std::unordered_set<std::string> names;
     std::string k;
