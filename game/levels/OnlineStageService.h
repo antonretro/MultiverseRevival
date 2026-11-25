@@ -1,4 +1,5 @@
 #pragma once
+#include <mutex>
 #include <string>
 #include <nlohmann/json.hpp>
 #include "game/levels/StageService.h"
@@ -22,6 +23,9 @@ public:
     bool upload(const UploadRequest& req, UploadResult& out) override;
     bool findByCode(const std::string& code, StageMeta& out, std::string& error) override;
 
+    // The profile icon every upload carries (empty = none); call again when the profile changes. Thread-safe.
+    void setCreator(std::string iconData, uint32_t bg);
+
     // Pure helpers (tests).
     static bool parseList(const std::string& json, std::vector<StageMeta>& out);
     static bool parseMeta(const nlohmann::json& l, StageMeta& s);
@@ -32,6 +36,9 @@ private:
     Reply call(const std::string& method, const std::string& path, const std::string& body, bool json) const;
     std::string base_, key_;
     int timeoutMs_;
+    mutable std::mutex creatorMu_;
+    std::string creatorIcon_;
+    uint32_t creatorBg_ = 0;
 };
 
 }  // namespace mvr

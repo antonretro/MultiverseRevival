@@ -62,11 +62,19 @@ bool OnlineStageService::parseMeta(const json& l, StageMeta& s) {
     s.style = l.value("game_theme", std::string());
     s.theme = l.value("theme", std::string());
     s.shareCode = l.value("code", std::string());
+    s.creatorIcon = l.value("creator_icon", std::string());
+    if (l.contains("creator_bg") && l["creator_bg"].is_number_integer()) s.creatorBg = static_cast<uint32_t>(l["creator_bg"].get<int64_t>());
     s.likes = l.value("likes", 0);
     s.downloads = l.value("downloads", 0);
     s.revision = l.value("version", 1);
     if (l.contains("created") && l["created"].is_number()) s.uploaded = static_cast<int64_t>(l["created"].get<double>());
     return true;
+}
+
+void OnlineStageService::setCreator(std::string iconData, uint32_t bg) {
+    std::lock_guard<std::mutex> lock(creatorMu_);
+    creatorIcon_ = std::move(iconData);
+    creatorBg_ = bg;
 }
 
 bool OnlineStageService::parseList(const std::string& text, std::vector<StageMeta>& out) {
@@ -94,7 +102,7 @@ bool OnlineStageService::fetchList(std::vector<StageMeta>& out, std::string& err
     out.clear();
     constexpr int kPage = 100, kMaxPages = 5;  // the newest 500 levels; the hub sorts and searches them locally
     for (int page = 0; page < kMaxPages; ++page) {
-        const Reply r = call("GET", "/api/levels?sort=new&limit=" + std::to_string(kPage) + "&offset=" + std::to_string(page * kPage), "", false);
+        const Reply r = call("GET", "/api/levels?sort=new&icons=1&limit=" + std::to_string(kPage) + "&offset=" + std::to_string(page * kPage), "", false);
         if (!r.ok) { error = r.error; out.clear(); return false; }
         const size_t before = out.size();
         if (!parseList(r.text, out)) { error = "The level server sent something unexpected."; out.clear(); return false; }
@@ -142,6 +150,17 @@ bool OnlineStageService::report(const StageMeta& stage, const std::string& kind,
 bool OnlineStageService::upload(const UploadRequest& req, UploadResult& out) {
     json body = {{"code", req.levelCode}, {"description", req.description}};
     if (!req.thumbnailPng.empty()) body["thumbnail"] = codec::base64Encode(req.thumbnailPng);
+    std::string icon = req.creatorIcon;
+    uint32_t iconBg = req.creatorBg;
+    if (icon.empty()) {
+        std::lock_guard<std::mutex> lock(creatorMu_);
+        icon = creatorIcon_;
+        iconBg = creatorBg_;
+    }
+    if (!icon.empty()) {
+        body["creator_icon"] = icon;
+        body["creator_bg"] = iconBg;
+    }
     const json proof = json::parse(req.proofJson, nullptr, false);
     if (proof.is_object()) body["proof"] = proof;
     const bool update = req.updateId > 0;

@@ -207,6 +207,11 @@ int main() {
         std::ofstream f(pngFile, std::ios::binary);
         f.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
     }
+    // The uploader's profile icon (16x16 RGBA, zlib + base64 like the game stores it) travels with the upload.
+    std::vector<uint8_t> iconRaw(16 * 16 * 4, 0);
+    for (size_t i = 0; i < iconRaw.size(); i += 4) { iconRaw[i] = 200; iconRaw[i + 1] = 40; iconRaw[i + 2] = 40; iconRaw[i + 3] = 255; }
+    const std::string iconData = codec::base64Encode(codec::zlibDeflate(iconRaw));
+    svc.setCreator(iconData, 0xFF3050D0u);
     check(runUpload(svc, store, "Online Test Level.sfmb_map", code, res, pngFile.string()) && res.ok, "upload with a preview picture: " + res.message);
     check(res.shareCode.size() == 11 && res.shareCode[3] == '-' && res.shareCode[7] == '-', "share code format: " + res.shareCode);
     check(res.editKey.size() >= 24 && res.version == 1 && res.status == "approved", "edit key, version, status");
@@ -232,6 +237,7 @@ int main() {
         const StageMeta s = list[0];
         check(s.title == "Online Test Level" && s.creator == "Online Test" && s.style == "SMB3" && s.theme == "Overworld", "meta fields");
         check(s.shareCode == rec->shareCode && s.revision == 1, "list carries the share code and version");
+        check(s.creatorIcon == iconData && s.creatorBg == 0xFF3050D0u, "the list carries the creator icon and its background");
         const net::HttpResponse pic = net::httpRequest("GET", base + "/api/levels/" + s.id + "/thumb.png", "", {}, 3000);
         check(pic.ok() && pic.body.size() == png.size() && std::memcmp(png.data(), pic.body.data(), png.size()) == 0, "the server serves the uploaded preview picture (status " + std::to_string(pic.status) + ", " + std::to_string(pic.body.size()) + " of " + std::to_string(png.size()) + " bytes)");
         const net::HttpResponse page = net::httpRequest("GET", base + "/", "", {}, 3000);

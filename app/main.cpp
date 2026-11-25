@@ -841,9 +841,19 @@ int main(int argc, char** argv) {
         optionsReturn = from;
         screen = Screen::Options;
     };
+    // The profile icon every online upload carries (empty icon = a blank, unpainted avatar: none is sent).
+    auto syncCreator = [&] {
+        const mvr::profile::Profile& pr = mvr::profile::current();
+        bool painted = false;
+        for (int i = 0; i < pr.avatar.w * pr.avatar.h && !painted; ++i)
+            painted = mvr::pixelart::channel(pr.avatar.get(i % pr.avatar.w, i / pr.avatar.w), 3) != 0;
+        onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg));
+    };
     auto saveConfig = [&] {
         if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+        syncCreator();  // the profile (name, icon) may have changed
     };
+    syncCreator();
     // Avatar painter (R6, ours): Save keeps the picture as the profile's avatar and returns to the profile screen;
     // Esc / Cancel returns without saving.
     auto handleAvatar = [&](const SDL_Event& e) {

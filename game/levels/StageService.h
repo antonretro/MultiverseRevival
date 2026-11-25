@@ -30,6 +30,8 @@ struct StageMeta {
     std::vector<std::string> tags;  // Tags (names)
     int64_t updatedId = 0;   // UpdatedId: rises on every upload / update (Newest sorts by it)
     int64_t uploaded = 0;    // ours: unix seconds, for display ("-" when unknown)
+    std::string creatorIcon; // ours: the uploader's 16x16 profile icon, base64(zlib(RGBA)) as the game stores it ("" = none)
+    uint32_t creatorBg = 0;  // ours: its background colour 0xAARRGGBB (0 = none)
     std::string shareCode;   // ours: the online share code "XXX-XXX-XXX" ("" = not an online level)
     std::string previewFile; // ours: a local level file the hub can draw a picture from ("" = none yet)
 };
@@ -38,6 +40,8 @@ struct StageMeta {
 struct UploadRequest {
     std::string levelCode;    // MVR2-... (game/levels/LevelCode.h)
     std::string description;  // <= 200 characters
+    std::string creatorIcon;            // optional: the player's profile icon (base64(zlib(RGBA 16x16))) ...
+    uint32_t creatorBg = 0;             // ... and its background colour 0xAARRGGBB
     std::vector<uint8_t> thumbnailPng;  // optional preview picture (PNG, <= 60 KB, <= 416x240); empty = none
     std::string proofJson;    // the clear proof ({level_crc, clear_ms, frames, fps, replay?}); the server refuses without one
     int64_t updateId = 0;     // > 0: replace this online level ...

@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "engine/assets/Sprite.h"
 #include "engine/ui/UiKit.h"
@@ -171,6 +172,7 @@ private:
     std::string myDir_;
     std::vector<std::string> dataDirs_;
     std::shared_ptr<IStageService> service_;
+    mutable std::unordered_map<std::string, pixelart::Bitmap> iconCache_;  // decoded creator icons by stage id (drawing only)
     std::shared_ptr<OnlineLevelStore> store_;  // clear proofs, online ids and edit keys of the player's own levels
 
     // The one network task that may run (list, download, like, report, upload). It runs on a worker thread with the

@@ -62,6 +62,34 @@ std::string ratingText(double r) {
 
 }  // namespace
 
+namespace {
+// The uploader's icon (16x16 RGBA) on its background colour, 1:1 at (x, y) (a 1 px dark frame around it).
+void drawCreatorIcon(SDL_Renderer* r, const pixelart::Bitmap& b, uint32_t bg, int x, int y, int scale) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0xFF);
+    SDL_Rect frame{x - 1, y - 1, b.w * scale + 2, b.h * scale + 2};
+    SDL_RenderFillRect(r, &frame);
+    if (((bg >> 24) & 0xFF) != 0) {
+        SDL_SetRenderDrawColor(r, static_cast<Uint8>((bg >> 16) & 0xFF), static_cast<Uint8>((bg >> 8) & 0xFF), static_cast<Uint8>(bg & 0xFF), 0xFF);
+        SDL_Rect fill{x, y, b.w * scale, b.h * scale};
+        SDL_RenderFillRect(r, &fill);
+    } else {
+        SDL_SetRenderDrawColor(r, 0x10, 0x18, 0x24, 0xFF);
+        SDL_Rect fill{x, y, b.w * scale, b.h * scale};
+        SDL_RenderFillRect(r, &fill);
+    }
+    for (int py = 0; py < b.h; ++py)
+        for (int px = 0; px < b.w; ++px) {
+            const pixelart::Colour c = b.get(px, py);
+            if (pixelart::channel(c, 3) == 0) continue;
+            SDL_SetRenderDrawColor(r, static_cast<Uint8>(pixelart::channel(c, 0)), static_cast<Uint8>(pixelart::channel(c, 1)),
+                                   static_cast<Uint8>(pixelart::channel(c, 2)), 0xFF);
+            SDL_Rect cell{x + px * scale, y + py * scale, scale, scale};
+            SDL_RenderFillRect(r, &cell);
+        }
+}
+}  // namespace
+
 LevelsHub::LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::shared_ptr<IStageService> service)
     : myDir_(std::move(myDir)), dataDirs_(std::move(dataDirs)), service_(std::move(service)) {
     meta_.load((fs::path(myDir_) / ".thumbs" / "meta.json").string());
@@ -1278,6 +1306,14 @@ void LevelsHub::drawRow(SDL_Renderer* r, const UiSkin& skin, int row, UiRect rc,
         skin.text(r, badge, right, rc.y + 4, kGrey, BitmapFont::Align::Right);
         skin.text(r, fit(font, s.title, right - tx - font.textWidth(badge) - 8), tx, rc.y + 4);
         skin.text(r, "by " + s.creator, tx, rc.y + 13, kGrey);
+        if (!s.creatorIcon.empty()) {  // the uploader's profile icon at the right edge of the row
+            auto it = iconCache_.find(s.id);
+            if (it == iconCache_.end()) {
+                const auto bmp = pixelart::decode(16, 16, s.creatorIcon);
+                it = iconCache_.emplace(s.id, bmp ? *bmp : pixelart::Bitmap{}).first;
+            }
+            if (it->second.w == 16) drawCreatorIcon(r, it->second, s.creatorBg, right - 18, rc.y + 12, 1);
+        }
         const double cr = clearRate(s);
         std::string stats = "Likes " + std::to_string(s.likes) + "  Downloads " + std::to_string(s.downloads) + "  Rating " +
                             ratingText(s.rating) + "  Clear " + (cr < 0 ? std::string("-") : std::to_string(static_cast<int>(cr * 100 + 0.5)) + "%");
@@ -1478,6 +1514,14 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
             const int tx = win.x + 10 + LevelThumbnails::kW + 8, tw = win.x + win.w - 10 - tx;
             skin.text(r, fit(font, s->title, tw), tx, win.y + 14);
             skin.text(r, fit(font, "by " + s->creator, tw), tx, win.y + 24, kGrey);
+            if (!s->creatorIcon.empty()) {  // 2x, top right of the window
+                auto it = iconCache_.find(s->id);
+                if (it == iconCache_.end()) {
+                    const auto bmp = pixelart::decode(16, 16, s->creatorIcon);
+                    it = iconCache_.emplace(s->id, bmp ? *bmp : pixelart::Bitmap{}).first;
+                }
+                if (it->second.w == 16) drawCreatorIcon(r, it->second, s->creatorBg, win.x + win.w - 44, win.y + 12, 2);
+            }
             skin.text(r, "Version " + std::to_string(s->revision), tx, win.y + 34, kGrey);
             skin.text(r, s->style + (s->theme.empty() ? "" : " / " + s->theme), tx, win.y + 44, kGrey);
             skin.text(r, "Uploaded " + formatDate(s->uploaded), tx, win.y + 54, kGrey);
