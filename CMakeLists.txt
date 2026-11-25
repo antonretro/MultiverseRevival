@@ -186,6 +186,8 @@ add_library(mvr_game STATIC
     game/states/StyleRules.cpp
     game/ui/Hud.cpp
     game/ui/Changelog.cpp
+    game/ui/LevelText.cpp
+    game/ui/MessageBox.cpp
     game/ui/SceneTransition.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
@@ -520,6 +522,18 @@ if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Level text: backslash-n escapes and banner wrapping (Message Block / NPC / Speech Point): build/mvr_level_text_tests [Demo 2.1 data]
+add_executable(mvr_level_text_tests tests/level_text_test.cpp)
+target_link_libraries(mvr_level_text_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_level_text_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Message box look over Brothers Super: build/mvr_message_box_preview <out folder> <Demo 2.1 data folder>
+add_executable(mvr_message_box_preview tests/message_box_preview.cpp)
+target_link_libraries(mvr_message_box_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_message_box_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Beta 4 player experience (ours): Classic Adventure saves (round trip, backup, delete, migration), changelog shown once
 # after a version bump, tutorial tips. build/mvr_adventure_tests data/ours
 add_executable(mvr_adventure_tests tests/adventure_test.cpp)

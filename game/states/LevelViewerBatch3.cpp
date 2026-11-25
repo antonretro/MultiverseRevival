@@ -11,6 +11,8 @@
 //   Vehicles & Helmets: Yoshi (8001, 8005, 8006, 8007), Shoe (8004), Clown Car (8003), Buzzy Helmet (9001), Spiny Helmet (9002).
 //   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
 #include "game/states/LevelViewer.h"
+#include "game/ui/LevelText.h"
+#include "game/ui/MessageBox.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -20,6 +22,27 @@
 #include "game/render/LightMask.h"
 
 namespace mvr {
+
+// Message Blocks, signs / NPCs and the princess's thanks share one box (game/ui/MessageBox.h): style by the level's game
+// style, placed away from Mario, a tail to the source (sx, sy on screen; -1 = none), popping in when `owner` first shows.
+void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt) {
+    if (owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new popup, or the same one shown again
+        msgOwner_ = owner;
+        msgOpenTick_ = tick_;
+    }
+    msgSeenTick_ = tick_;
+    MessageBoxParams p;
+    p.screenW = screenLayout().worldW;
+    p.screenH = screenLayout().worldH;
+    p.playerY = playing_ ? static_cast<int>(player_.y() - camY_) - 16 : -1;
+    p.sourceX = sx;
+    p.sourceY = sy;
+    p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
+    p.reduceMotion = reduceMotion_;
+    p.prompt = prompt;
+    p.tick = static_cast<int>(tick_);
+    drawMessageBox(renderer_, *textures_, speechFont_, text, messageBoxStyle(level_.gameTheme), p);
+}
 
 static constexpr int T = Level::kTileSize;
 
@@ -73,7 +96,7 @@ void LevelViewer::spawnBatch3() {
             if (type == 1017) {
                 b3_.enemyStops.emplace_back(num(o, "X", 0), num(o, "Y", 0), num(o, "Width", 1), num(o, "Height", 1));
             } else if (type == 1022) {
-                b3_.messageBlocks.emplace_back(num(o, "X", 0), num(o, "Y", 0), str(o, "Message", ""));
+                b3_.messageBlocks.emplace_back(num(o, "X", 0), num(o, "Y", 0), unescapeLevelText(str(o, "Message", "")));  // "\n" [C]
             }
         }
     }
@@ -255,7 +278,7 @@ void LevelViewer::spawnBatch3() {
                 case 6052: {
                     const auto trig = num(o, "Trigger", 0) == 1 ? NonPlayerCharacter::Trigger::UpButton
                                                                 : NonPlayerCharacter::Trigger::Touch;
-                    b3_.npcs.emplace_back(x, y, num(o, "NpcType", 0), trig, str(o, "Message", ""),
+                    b3_.npcs.emplace_back(x, y, num(o, "NpcType", 0), trig, unescapeLevelText(str(o, "Message", "")),
                                           num(o, "ItemAfterEvent", 0), type == 6052);
                     break;
                 }
@@ -1366,15 +1389,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 speechFontTried_ = true;
                 try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
             }
-            if (speechFont_.loaded()) {
-                const std::string vis = npc.message().substr(0, std::min<size_t>(npc.message().size(), static_cast<size_t>(npc.revealedChars())));
-                const int tw = std::max(16, speechFont_.textWidth(vis)), th = std::max(10, speechFont_.textHeight(vis));
-                SDL_Rect box{static_cast<int>(npc.x()) - cx - tw / 2 - 5, static_cast<int>(npc.y()) - cy - 36 - th, tw + 10, th + 8};
-                SDL_SetRenderDrawColor(renderer_, 250, 250, 255, 240);
-                SDL_RenderFillRect(renderer_, &box);
-                SDL_SetRenderDrawColor(renderer_, 46, 46, 75, 255);
-                SDL_RenderDrawRect(renderer_, &box);
-                speechFont_.draw(renderer_, *textures_, vis, box.x + 5, box.y + 4, 0xFF2E2E4B);
+            if (speechFont_.loaded()) {  // the shared message box (game/ui/MessageBox.h), typewriter text, tail to the NPC
+                const std::string shown = npc.message().substr(0, std::min<size_t>(npc.message().size(), static_cast<size_t>(npc.revealedChars())));
+                drawLevelMessage(&npc, shown, static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, npc.isTextComplete());
             }
         }
     }
@@ -1384,17 +1401,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             speechFontTried_ = true;
             try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
         }
-        if (speechFont_.loaded()) {
-            const int tw = std::max(32, speechFont_.textWidth(mb.message())), th = std::max(12, speechFont_.textHeight(mb.message()));
-            const int bx = screenLayout().worldW / 2 - tw / 2 - 8;
-            const int by = 44;
-            SDL_Rect box{bx, by, tw + 16, th + 12};
-            SDL_SetRenderDrawColor(renderer_, 20, 24, 38, 240);
-            SDL_RenderFillRect(renderer_, &box);
-            SDL_SetRenderDrawColor(renderer_, 240, 240, 255, 255);
-            SDL_RenderDrawRect(renderer_, &box);
-            speechFont_.draw(renderer_, *textures_, mb.message(), bx + 8, by + 6, 0xFFFFFFFF);
-        }
+        if (speechFont_.loaded())  // the shared message box, tail to the block
+            drawLevelMessage(&mb, mb.message(), mb.tileX() * 16 + 8 - cx, mb.tileY() * 16 - cy, true);
     }
 
     // Stage Gizmos (6044, 6063, 6059, 6065, 6062).

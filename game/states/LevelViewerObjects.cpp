@@ -4,6 +4,7 @@
 // objects, runs their contact rules against Mario and draws them.
 #include "engine/core/Prof.h"
 #include "game/states/LevelViewer.h"
+#include "game/ui/LevelText.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <algorithm>
@@ -129,7 +130,7 @@ void LevelViewer::spawnV78Objects() {
                     break;
                 }
                 case 6043:
-                    speechPoints_.emplace_back(x, y, w, h, str(o, "Message"), static_cast<int>(num(o, "SpeechType", 0)),
+                    speechPoints_.emplace_back(x, y, w, h, unescapeLevelText(str(o, "Message")), static_cast<int>(num(o, "SpeechType", 0)),
                                                flag(o, "ShowHint", true), flag(o, "Repeat", false),
                                                static_cast<int>(num(o, "DelayForEachCharacter", 4)), flag(o, "PauseGame", false));
                     break;
@@ -652,22 +653,9 @@ void LevelViewer::drawSpeech(int cx, int cy) {
             continue;
         }
         if (base < 0 || !speechFont_.loaded()) continue;
-        // Word wrap at 200 px.
-        std::string text = s.visibleText(), wrapped, line, word;
-        auto flushWord = [&] {
-            if (word.empty()) return;
-            const std::string tryLine = line.empty() ? word : line + " " + word;
-            if (!line.empty() && speechFont_.textWidth(tryLine) > 200) { wrapped += line + "\n"; line = word; }
-            else line = tryLine;
-            word.clear();
-        };
-        for (char c : text) {
-            if (c == ' ') flushWord();
-            else if (c == '\n') { flushWord(); wrapped += line + "\n"; line.clear(); }
-            else word += c;
-        }
-        flushWord();
-        wrapped += line;
+        // Word wrap at 200 px (measured; over-long words split: game/ui/LevelText.h).
+        std::string wrapped;
+        for (const std::string& l : wrapLevelText(speechFont_, s.visibleText(), 200)) wrapped += (wrapped.empty() ? "" : "\n") + l;
         const float scale = s.speechType() == 2 ? 2.0f : 1.0f;
         const int tw = std::max(8, speechFont_.textWidth(wrapped)), th = std::max(8, speechFont_.textHeight(wrapped));
         const int pw = static_cast<int>((tw + 10) * scale), phh = static_cast<int>((th + 10) * scale);

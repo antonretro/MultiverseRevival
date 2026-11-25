@@ -412,6 +412,7 @@ int main(int argc, char** argv) {
         mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
         window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
         editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
+        viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
         viewer.setHdTextures(config.hdTextures);
         mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel-perfect (off = free rendering)
         viewer.setWallJumpOption(config.wallJump);

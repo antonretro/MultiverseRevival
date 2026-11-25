@@ -108,6 +108,8 @@ public:
     // openLevel when a save is continued.
     int playerForm() const { return static_cast<int>(form_); }
     void setPowerState(bool big, int form);
+    // Options > Reduce motion (ours): message boxes appear without their pop-in.
+    void setReduceMotion(bool on) { reduceMotion_ = on; }
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
@@ -458,6 +460,11 @@ private:
     std::vector<uint8_t>* recorder_ = nullptr;  // clear check: the input of every tick
     int timePercent_ = 100;
     std::string clearedNext_;
+    // The shared level message box (game/ui/MessageBox.h): which popup is showing and since when (pop-in).
+    void drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt);
+    const void* msgOwner_ = nullptr;
+    uint64_t msgOpenTick_ = 0, msgSeenTick_ = 0;
+    bool reduceMotion_ = false;
     void reportDeath();
     float deathVy_ = 0;
     int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes

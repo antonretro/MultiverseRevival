@@ -5,6 +5,7 @@
 // Mario, runs the three stage-ending sequences and draws them.
 #include "engine/core/Prof.h"
 #include "game/states/LevelViewer.h"
+#include "game/ui/LevelText.h"
 #include <string_view>
 #include <unordered_map>
 #include <SDL.h>
@@ -532,12 +533,11 @@ void LevelViewer::drawBatch2Front(int cx, int cy) {
             try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
         }
         if (speechFont_.loaded()) {
-            std::string text;
-            for (size_t i = 0; i < b2_.thanks.size(); ++i) {  // "\n" in the file is a literal backslash-n
-                if (b2_.thanks[i] == '\\' && i + 1 < b2_.thanks.size() && b2_.thanks[i + 1] == 'n') { text += '\n'; ++i; }
-                else text += b2_.thanks[i];
-            }
-            speechFont_.draw(renderer_, *textures_, text, screenLayout().worldW / 2, screenLayout().worldH / 3, 0xFFFFFFFF, BitmapFont::Align::Center, true);
+            std::string text;  // "\n" in the file is a literal backslash-n (game/ui/LevelText.h); wrapped to the screen
+            for (const std::string& l : wrapLevelText(speechFont_, unescapeLevelText(b2_.thanks), screenLayout().worldW - 32))
+                text += (text.empty() ? "" : "\n") + l;
+            drawLevelMessage(&b2_.thanks, unescapeLevelText(b2_.thanks), -1, -1, false);  // the shared message box (no tail)
+            (void)text;
         }
     }
 }
