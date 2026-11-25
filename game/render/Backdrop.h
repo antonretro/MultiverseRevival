@@ -45,10 +45,12 @@ public:
     };
     struct Decoration { std::string anim; int x, y; };  // x = centre, y = bottom (pixels)
     const std::vector<Layer>& layers() const { return layers_; }
+    const std::vector<std::string>& missingLayers() const { return missing_; }  // layers with no picture (not drawn)
     const std::vector<Decoration>& decorations() const { return decorations_; }
 
 private:
     std::vector<Layer> layers_;
+    std::vector<std::string> missing_;
     std::vector<Decoration> decorations_;
     const SpriteSheet* decoSheet_ = nullptr;
     int levelW_ = 0, levelH_ = 0;  // pixels

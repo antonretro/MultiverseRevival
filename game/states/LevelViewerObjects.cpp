@@ -545,10 +545,10 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
         WideSheet& w = it->second;
         if (fi < 0 || fi >= static_cast<int>(w.sheet.frames.size())) continue;
         sheet = &w.sheet;
-        tex = w.tex->get(name + theme_.name);
-        if (!tex) tex = w.tex->get(name + "Overworld");
-        if (!tex) tex = w.tex->get(w.sheet.image);
-        if (tex) return true;
+        // The theme's picture, then Overworld's, then the plain one (the original's order); looked up quietly so a
+        // missing theme copy is not logged as a missing picture.
+        for (const std::string& pic : {name + theme_.name, name + "Overworld", w.sheet.image})
+            if (w.tex->exists(pic) && (tex = w.tex->get(pic))) return true;
     }
     return false;
 }

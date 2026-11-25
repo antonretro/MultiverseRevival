@@ -45,6 +45,7 @@ float num(const json& d, const char* key, float fallback) {
 void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
                     const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists, const LayerFn& layerImage) {
     layers_.clear();
+    missing_.clear();
     decorations_.clear();
     levelW_ = widthTiles * T;
     levelH_ = heightTiles * T;
@@ -87,7 +88,9 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         // style, which keeps its art there: inferred.) FUN_00613c90's generic Overworld / plain steps are not
         // applied here (inferred: castles would get sky layers).
         if (layerImage) {
-            if (!layerImage(name, l.sheet, l.imageName)) l.imageName = "FarBackground" + name;
+            // No picture in the style's folders: the original draws nothing for this layer (only the theme colour shows,
+            // e.g. SMB Castle / Underground / Underwater). Not drawn, noted for reports.
+            if (!layerImage(name, l.sheet, l.imageName)) { missing_.push_back("FarBackground" + name); continue; }
         } else if ((l.sheet = sheet("Layer" + name))) l.imageName = l.sheet->image;
         else l.imageName = "FarBackground" + name;
         layers_.push_back(std::move(l));
@@ -111,7 +114,7 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         const json* def = findDef(defs, "BgObjectDefinition", name);
         const int placement = def ? def->value("Placement", 1) : 1;
         const int width = std::max(1, def ? def->value("Width", 1) : 1);
-        if (def && def->value("HideIfBgLayerExist", false) && !layers_.empty()) continue;
+        if (def && def->value("HideIfBgLayerExist", false) && (!layers_.empty() || !missing_.empty())) continue;
         // Y: Ground (1) sits on row levelH-3; other placements count negative Y from that row.
         int ty = py;
         if (placement == 1) ty = heightTiles - 3;

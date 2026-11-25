@@ -184,7 +184,10 @@ int childMain(const std::string& rawPath, const Opts& o, const std::vector<std::
                 // Art and music the stage needs.
                 const LevelViewer::ThemeReport tr = v.themeReport();
                 if (tr.tile.image.empty()) note("MISSING_SPRITE", 0, "tile image of " + tr.style + "/" + tr.theme);
-                for (const auto& l : tr.layersMissing) note("MISSING_SPRITE", 0, "backdrop layer " + l + " (" + tr.style + "/" + tr.theme + ")");
+                for (const auto& l : tr.layersMissing)
+                    // A picture the style's own folders don't have at all: the original draws only the theme colour
+                    // there too (e.g. SMB Castle / Underground / Underwater), not a missing sprite of ours.
+                    if (v.catalog().hasPicture(tr.style, l)) note("MISSING_SPRITE", 0, "backdrop layer " + l + " (" + tr.style + "/" + tr.theme + ")");
                 for (const auto& s : tr.sheets)
                     if (!s.sheetLoaded) note("MISSING_SPRITE", 0, "sheet " + s.prefix + " (" + tr.style + "/" + tr.theme + ")");
                 if (const auto inv = v.invisibleOneWayCells(); !inv.empty())  // you could stand on them but nothing is drawn

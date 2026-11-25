@@ -1706,6 +1706,9 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
         if (textures_->exists(l.imageName)) r.layersFound.push_back(l.imageName);
         else r.layersMissing.push_back(l.imageName);
     }
+    for (const auto& name : backdrop_.missingLayers()) {
+        r.layersMissing.push_back(name);
+    }
     r.decorations = static_cast<int>(backdrop_.decorations().size());
     for (const char* p : {"Enemy", "Item", "Effect", "MapObject", "Hud", "Helmet"}) {
         const SpriteSheet* sheet = objectSheet(p);
