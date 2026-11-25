@@ -44,6 +44,9 @@ STYLE = "SM64"
 # Every Mario form gets the same 64 Mario (he never shrinks or changes outfit; hits cost power-meter wedges).
 FORMS = ("Big", "Small", "Fire", "Ice", "Hammer", "Boomerang", "Raccoon", "Tanooki", "Frog", "Penguin",
          "Propeller", "Shell", "Cloud", "Weird")
+# The game's jingle / event BGM names -> 64's song for them (music library titles, tools/sm64/music.py TITLES).
+JINGLES = {"Starman": "Powerful Mario", "LevelComplete": "Course Clear", "CastleComplete": "Key Get",
+           "Boss": "Koopa's Theme", "FinalBoss": "Ultimate Koopa"}
 # Game sound name -> the rendered 64 sound it uses (rendered names are the game's own; these add the aliases).
 SOUND_ALIAS = {"Stomp": "Pressed", "PowerDown": "HPLose", "HPGet": "Coin", "HPMaxGet": "1UP"}
 
@@ -62,6 +65,10 @@ ENEMY_SHEETS = {3001: "Goomba", 3002: "Koopa", 3004: "RedKoopa", 3022: "Bobomb",
 # Power Star), key coin (red coin), key (Bowser's), heart, and the "<suit> or Mushroom" items (they give the Mushroom here:
 # no suits in SupportedPowerUps). Every other item type is hidden (Mario Maker rule: no SMB art in this style).
 ITEMS_WITH_ART = {2001, 2002, 2003, 2005, 2024, 2025, 2036, 2040} | set(range(2100, 2113))
+
+
+# Gimmick blocks 64 never had: hidden from the palette (old levels draw them as a plain course block, make_sm64_style).
+HIDDEN_TILE_TYPES = [4, 64, 80, 81, 136, 138, 152, 168, 176, 256, 6061, 6062]
 
 
 def palette_types(prefixes: tuple[str, ...]) -> list[int]:
@@ -104,6 +111,10 @@ def build(art: Path, demo: Path, out: Path) -> None:
     make_sm64_items.OUT = str(art)
     make_sm64_items.sheet(str(demo / "Resources" / "Sprite"))
     make_sm64_items.hud_sheet(str(demo / "Resources" / "Sprite"))  # 64's coin and Mario head HUD icons
+    import make_sm64_sheets  # the other object sheets, 64-textured (no SMB pixels in this style)
+    make_sm64_sheets.OUT = str(art)
+    for f in make_sm64_sheets.all_sheets(str(demo / "Resources" / "Sprite")):
+        shutil.copy2(art / f, sprite / f)
     for f in ("Item.sprite", "ItemOverworld.png", "ItemOverworld@2x.png", "Hud.sprite", "Hud.png"):
         shutil.copy2(art / f, sprite / f)
 
@@ -121,6 +132,15 @@ def build(art: Path, demo: Path, out: Path) -> None:
             if (art / f).exists():
                 shutil.copy2(art / f, sprite / f)
 
+    # 64's music (tools/sm64/music.py renders it from your ROM into the play copy's Music\\Super Mario 64 library):
+    # each course theme names its song ("MvrMusic", LevelViewer refreshStageMusic); the game's jingle names get 64's.
+    music = out.parent.parent / "Music" / "Super Mario 64"
+    bgm = style / "BGM"
+    bgm.mkdir(exist_ok=True)
+    for game_name, title in JINGLES.items():
+        for ext in (".ogg", ".bgm"):
+            if (music / (title + ext)).exists():
+                shutil.copy2(music / (title + ext), bgm / (game_name + ext))
     for w in (art / "Sound").glob("*.wav"):
         shutil.copy2(w, sound / w.name)
     for name, src in SOUND_ALIAS.items():
@@ -134,7 +154,8 @@ def build(art: Path, demo: Path, out: Path) -> None:
         # water physics, BGM = the base style's music for it (engine/assets/Theme.cpp, ours).
         "ThemeVersion": 2,
         "GameThemeDefinitions": {"ThemeDefinition": [
-            {"Name": n, "MvrLegacy": True, "Environment": th.get("env", 0), "BGM": th["music"]} for n, th in THEMES.items()]},
+            {"Name": n, "MvrLegacy": True, "Environment": th.get("env", 0), "BGM": th["music"],
+             "MvrMusic": f"Super Mario 64/{th['song']}"} for n, th in THEMES.items()]},
         # Themes this style lacks map to its closest course (engine/assets/StyleCatalog.cpp canonical, ours).
         "MvrThemeMap": [list(kv) for kv in THEME_MAP],
         "MvrThemeDefault": DEFAULT_THEME,
@@ -147,10 +168,11 @@ def build(art: Path, demo: Path, out: Path) -> None:
     }
     # Never SMB art in this style (Anthony, Mario Maker rule): enemies and items with no 64 art are hidden from the
     # editor palette, and 64 Mario has no suits (the "<suit> or Mushroom" items give the Mushroom).
-    unsupported = unsupported_enemies(sprite) + unsupported_items()
+    unsupported = unsupported_enemies(sprite) + unsupported_items() + HIDDEN_TILE_TYPES
     if unsupported:
         settings["UnsupportedTypes"] = ",".join(map(str, unsupported))
     settings["SupportedPowerUps"] = ""
+    settings["MvrSkipHidden"] = True  # ours: hidden types are not spawned when a level plays in this style
     settings["MvrOwnHud"] = True  # ours: the HUD draws from this style's Hud.png (64's head and coin icons)
     (style / "ThemeSettings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     print(f"  {STYLE}: {len(list(sprite.glob('*.png')))} pictures, {len(list(sound.glob('*.wav')))} sounds -> {style}")
@@ -208,6 +230,8 @@ def main() -> int:
     if a.render or not (a.art / "MarioBig.png").exists():
         print(f"rendering the 64 art into {a.art} (your own ROM: SM64_ROM / SM64_DECOMP)")
         render(a.art)
+    if a.render or not (a.live / "Music" / "Super Mario 64" / "Bob-omb Battlefield.ogg").exists():
+        subprocess.run([sys.executable, "-I", str(HERE / "sm64" / "music.py"), "install", "--live", str(a.live)], check=True)
     if a.render or not any(a.art.glob("E_*.sprite")):
         env = dict(os.environ, SM64_OUT=str(a.art))
         subprocess.run([sys.executable, "-I", str(HERE / "sm64" / "make_sm64_enemies.py")], check=True, env=env)

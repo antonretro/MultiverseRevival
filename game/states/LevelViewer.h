@@ -124,6 +124,8 @@ public:
     const HealthPoint& health() const { return hp_; }
     bool playerBig() const { return player_.big(); }
     void testHit() { hurtPlayer(); }
+    size_t liveEnemyCount() const { return enemies_.size(); }  // tests: Enemy-class objects spawned
+    const std::string& stageMusicFile() const { return stageMusic_; }  // the library song the stage plays ("" = style BGM)
     // --- Editing (game/editor/Editor) ---
     const Level& level() const { return level_; }
     // Paint one tile: changes the level as saved (and as restored on respawn), re-shapes the ground.
@@ -480,6 +482,7 @@ private:
     // Enemies with behaviour (Goomba, Koopas). Other enemy types are still drawn statically.
     std::vector<Enemy> enemies_;
     void spawnEnemies();
+    void spawnAllObjects();  // spawnEnemies minus the style's hidden types (ours)
     void updateEnemies();
     void drawEnemies(int cx, int cy, bool behindScenery);
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays

@@ -57,15 +57,30 @@ int main(int argc, char** argv) {
             const int feet = (v.level().heightTiles - 3) * Level::kTileSize;
             auto at = [&](int type, int tx, int lift = 0) { return nlohmann::json{{"Type", type}, {"X", tx * 16 + 8}, {"Y", feet - lift}}; };
             v.levelData()["Enemy"] = nlohmann::json::array({at(3001, 6), at(3002, 8), at(3022, 10), at(3003, 12), at(3021, 15),
-                                                            at(3024, 19, 64), at(3033, 22, 40), at(3019, 25, 24)});
+                                                            at(3024, 19, 64), at(3033, 22, 40), at(3019, 25, 24),
+                                                            at(3017, 28)});  // Buzzy Beetle: no 64 art, hidden
         }
         v.applySettings();
         v.objectsChanged();
         v.startPlaytest();
         for (int i = 0; i < 60; ++i) v.tick();
         CHECK(v.status().find("ERROR") == std::string::npos, "SM64 level plays without a load error");
+        // Enemy-class objects placed: Goomba, Koopa, Piranha, Bullet Bill (64 art) + Buzzy Beetle (hidden: not spawned)
+        CHECK(v.liveEnemyCount() == 4, "Hidden types (Buzzy Beetle) are not spawned in the SM64 style");
+        {   // release check: nothing in SM64 draws from an SMB (shared / base style) sheet
+            const LevelViewer::ThemeReport rep = v.themeReport();
+            bool own = rep.tile.tier == 0;
+            for (const auto& sh : rep.sheets)
+                if (sh.prefix != "Hud" && !sh.found.image.empty() && sh.found.tier != 0) {
+                    own = false;
+                    std::printf("  from another folder: %s -> %s (tier %d)\n", sh.prefix.c_str(), sh.found.image.c_str(), sh.found.tier);
+                }
+            CHECK(own, "Every SM64 sheet (tiles, enemies, items, objects, effects) comes from the SM64 folder");
+        }
         CHECK(v.health().meter && v.health().hp == 8, "Power meter on, 8 wedges");
         CHECK(v.playerBig(), "64 Mario starts full size");
+        if (const std::string& song = v.stageMusicFile(); !song.empty())  // only when tools/sm64/music.py has run here
+            CHECK(song.find("Bob-omb Battlefield") != std::string::npos, "Bob-omb Battlefield theme plays 64's Bob-omb Battlefield song");
         v.testHit();
         CHECK(v.health().hp == 7 && v.playerBig(), "A hit costs one wedge, Mario does not shrink");
         for (int i = 0; i < 250; ++i) v.tick();  // past the 240 blinking ticks

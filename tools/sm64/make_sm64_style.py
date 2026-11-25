@@ -234,7 +234,8 @@ def _roles():
 #   label  the course's name          top / fill  ground surface strip / ground body      brick / hard  blocks 1 / 6
 #   lip    grass / snow / sand fringe colour (None: a lit edge instead)                    edge  dark side lines
 #   sky    skybox (None: a wall drawn from `wall`, brightness `wall_k`)                     tint  sky colour (water)
-#   env    1 = water physics (the game's Underwater environment)    music  the base style's BGM it plays
+#   env    1 = water physics (the game's Underwater environment)    music  the base style's BGM (fallback)
+#   song   the course's real 64 song in the music library (tools/sm64/music.py; the levels share songs as in 64)
 def _t(grp, n):
     return f'textures/{grp}/{n}.rgba16.png'
 
@@ -244,70 +245,70 @@ def _l(level, n):
 
 
 THEMES = {
-    'BobombBattlefield': dict(label="Bob-omb Battlefield", top=_t('generic', 'bob_textures.05800'),
+    'BobombBattlefield': dict(song='Bob-omb Battlefield', label="Bob-omb Battlefield", top=_t('generic', 'bob_textures.05800'),
                               fill=_t('generic', 'bob_textures.0A000'), brick=_t('generic', 'bob_textures.01000'),
                               hard=_t('generic', 'bob_textures.02000'), lip=(170, 236, 90), edge=(40, 22, 10),
                               sky='water', music='Overworld'),
-    'WhompsFortress': dict(label="Whomp's Fortress", top=_t('grass', 'wf_textures.05800'), fill=_t('grass', 'wf_textures.04800'),
+    'WhompsFortress': dict(song='Bob-omb Battlefield', label="Whomp's Fortress", top=_t('grass', 'wf_textures.05800'), fill=_t('grass', 'wf_textures.04800'),
                            brick=_t('grass', 'wf_textures.00800'), hard=_t('grass', 'wf_textures.07000'),
                            lip=(120, 220, 70), edge=(40, 24, 12), sky='cloud_floor', music='Athletic'),
-    'JollyRogerBay': dict(label="Jolly Roger Bay", top=_t('water', 'jrb_textures.02800'), fill=_t('water', 'jrb_textures.01800'),
+    'JollyRogerBay': dict(song='Dire, Dire Docks', label="Jolly Roger Bay", top=_t('water', 'jrb_textures.02800'), fill=_t('water', 'jrb_textures.01800'),
                           brick=_t('water', 'jrb_textures.00800'), hard=_t('water', 'jrb_textures.07800'),
                           lip=None, edge=(10, 20, 40), sky='clouds', tint=(40, 90, 190), env=1, music='Underwater'),
-    'CoolCoolMountain': dict(label="Cool, Cool Mountain", top=_t('snow', 'ccm_textures.08800'),
+    'CoolCoolMountain': dict(song='Cool, Cool Mountain', label="Cool, Cool Mountain", top=_t('snow', 'ccm_textures.08800'),
                              fill=_t('snow', 'ccm_textures.03800'), brick=_t('snow', 'ccm_textures.08000'),
                              hard=_t('snow', 'ccm_textures.02800'), lip=(240, 248, 255), edge=(20, 24, 40),
                              sky='ccm', music='Snow'),
-    'BigBoosHaunt': dict(label="Big Boo's Haunt", top=_t('spooky', 'bbh_textures.08000'), fill=_t('spooky', 'bbh_textures.01800'),
+    'BigBoosHaunt': dict(song="Big Boo's Haunt", label="Big Boo's Haunt", top=_t('spooky', 'bbh_textures.08000'), fill=_t('spooky', 'bbh_textures.01800'),
                          brick=_t('spooky', 'bbh_textures.05000'), hard=_t('spooky', 'bbh_textures.04800'),
                          lip=None, edge=(12, 8, 16), sky='bbh', music='Ghosthouse'),
-    'HazyMazeCave': dict(label="Hazy Maze Cave", top=_t('cave', 'hmc_textures.01800'), fill=_t('cave', 'hmc_textures.05800'),
+    'HazyMazeCave': dict(song='Hazy Maze Cave', label="Hazy Maze Cave", top=_t('cave', 'hmc_textures.01800'), fill=_t('cave', 'hmc_textures.05800'),
                          brick=_t('cave', 'hmc_textures.07800'), hard=_t('cave', 'hmc_textures.08800'),
                          lip=None, edge=(14, 10, 8), sky=None, wall=_t('cave', 'hmc_textures.0A800'), wall_k=0.35,
                          music='Underground'),
-    'LethalLavaLand': dict(label="Lethal Lava Land", top=_t('fire', 'lll_textures.05800'), fill=_t('fire', 'lll_textures.03000'),
+    'LethalLavaLand': dict(song='Lethal Lava Land', label="Lethal Lava Land", top=_t('fire', 'lll_textures.05800'), fill=_t('fire', 'lll_textures.03000'),
                            brick=_t('fire', 'lll_textures.04800'), hard=_t('fire', 'lll_textures.01000'),
                            lip=None, edge=(30, 10, 6), sky='bitfs', music='Castle'),
-    'ShiftingSandLand': dict(label="Shifting Sand Land", top=_l('ssl', 2), fill=_t('generic', 'bob_textures.02800'),
+    'ShiftingSandLand': dict(song='Lethal Lava Land', label="Shifting Sand Land", top=_l('ssl', 2), fill=_t('generic', 'bob_textures.02800'),
                              brick=_l('ssl', 3), hard=_t('generic', 'bob_textures.0A800'), lip=(250, 226, 150),
                              edge=(70, 46, 20), sky='ssl', music='Athletic'),
-    'DireDireDocks': dict(label="Dire, Dire Docks", top=_t('water', 'jrb_textures.02800'), fill=_t('water', 'jrb_textures.0A000'),
+    'DireDireDocks': dict(song='Dire, Dire Docks', label="Dire, Dire Docks", top=_t('water', 'jrb_textures.02800'), fill=_t('water', 'jrb_textures.0A000'),
                           brick=_l('ddd', 2), hard=_t('water', 'jrb_textures.07800'), lip=None, edge=(6, 14, 34),
                           sky='water', tint=(20, 50, 150), env=1, music='Underwater'),
-    'SnowmansLand': dict(label="Snowman's Land", top=_l('sl', 4), fill=_t('snow', 'ccm_textures.03800'),
+    'SnowmansLand': dict(song='Cool, Cool Mountain', label="Snowman's Land", top=_l('sl', 4), fill=_t('snow', 'ccm_textures.03800'),
                          brick=_t('snow', 'ccm_textures.05000'), hard=_l('sl', 2), lip=(250, 252, 255),
                          edge=(20, 30, 50), sky='ccm', music='Snow'),
-    'WetDryWorld': dict(label="Wet-Dry World", top=_t('grass', 'wf_textures.07000'), fill=_t('grass', 'wf_textures.08000'),
+    'WetDryWorld': dict(song='Dire, Dire Docks', label="Wet-Dry World", top=_t('grass', 'wf_textures.07000'), fill=_t('grass', 'wf_textures.08000'),
                         brick=_l('wdw', 1), hard=_l('wdw', 0), lip=None, edge=(30, 26, 20), sky='wdw', music='Overworld'),
-    'TallTallMountain': dict(label="Tall, Tall Mountain", top=_l('ttm', 5), fill=_t('mountain', 'ttm_textures.03800'),
+    'TallTallMountain': dict(song='Bob-omb Battlefield', label="Tall, Tall Mountain", top=_l('ttm', 5), fill=_t('mountain', 'ttm_textures.03800'),
                              brick=_t('mountain', 'ttm_textures.08800'), hard=_t('mountain', 'ttm_textures.04000'),
                              lip=(110, 190, 60), edge=(50, 30, 16), sky='water', music='Athletic'),
-    'TinyHugeIsland': dict(label="Tiny-Huge Island", top=_t('grass', 'wf_textures.05800'), fill=_t('grass', 'wf_textures.04800'),
+    'TinyHugeIsland': dict(song='Bob-omb Battlefield', label="Tiny-Huge Island", top=_t('grass', 'wf_textures.05800'), fill=_t('grass', 'wf_textures.04800'),
                            brick=_t('grass', 'wf_textures.03000'), hard=_t('grass', 'wf_textures.08800'),
                            lip=(140, 230, 80), edge=(40, 24, 12), sky='water', music='Overworld'),
-    'TickTockClock': dict(label="Tick Tock Clock", top=_t('machine', 'ttc_textures.06800'), fill=_t('machine', 'ttc_textures.08400'),
+    'TickTockClock': dict(song='Slider', label="Tick Tock Clock", top=_t('machine', 'ttc_textures.06800'), fill=_t('machine', 'ttc_textures.08400'),
                           brick=_t('machine', 'ttc_textures.07000'), hard=_t('machine', 'ttc_textures.05000'),
                           lip=None, edge=(30, 24, 8), sky=None, wall=_t('machine', 'ttc_textures.02800'), wall_k=0.45,
                           music='Castle'),
-    'RainbowRide': dict(label="Rainbow Ride", top=_t('sky', 'rr_textures.01800'), fill=_t('sky', 'rr_textures.01000'),
+    'RainbowRide': dict(song='Slider', label="Rainbow Ride", top=_t('sky', 'rr_textures.01800'), fill=_t('sky', 'rr_textures.01000'),
                         brick=_t('sky', 'rr_textures.03000'), hard=_t('sky', 'rr_textures.07800'), lip=None,
                         edge=(40, 40, 50), sky='cloud_floor', music='AirShip'),
-    'CastleGrounds': dict(label="Castle Grounds", top=_t('outside', 'castle_grounds_textures.03800'),
+    'CastleGrounds': dict(song='Inside the Castle Walls', label="Castle Grounds", top=_t('outside', 'castle_grounds_textures.03800'),
                           fill=_t('outside', 'castle_grounds_textures.00000'),
                           brick=_t('outside', 'castle_grounds_textures.06800'),
                           hard=_t('outside', 'castle_grounds_textures.00800'), lip=(120, 240, 70), edge=(30, 30, 40),
                           sky='water', music='Overworld'),
-    'PeachsCastle': dict(label="Peach's Castle", top=_t('inside', 'inside_castle_textures.05000'),
+    'PeachsCastle': dict(song='Inside the Castle Walls', label="Peach's Castle", top=_t('inside', 'inside_castle_textures.05000'),
                          fill=_t('inside', 'inside_castle_textures.03000'), brick=_t('inside', 'inside_castle_textures.03800'),
                          hard=_t('inside', 'inside_castle_textures.04000'), lip=None, edge=(40, 20, 16), sky=None,
                          wall=_t('inside', 'inside_castle_textures.0A000'), wall_k=0.8, wall_flat=True, music='Castle'),
-    'BowserInTheDarkWorld': dict(label="Bowser in the Dark World", top=_l('bitdw', 1), fill=_l('bitdw', 0),
+    'BowserInTheDarkWorld': dict(song="Koopa's Road", label="Bowser in the Dark World", top=_l('bitdw', 1), fill=_l('bitdw', 0),
                                  brick=_t('sky', 'rr_textures.01000'), hard=_t('sky', 'rr_textures.07800'), lip=None,
                                  edge=(10, 20, 30), sky='bidw', music='Castle'),
-    'BowserInTheFireSea': dict(label="Bowser in the Fire Sea", top=_t('fire', 'lll_textures.06000'),
+    'BowserInTheFireSea': dict(song="Koopa's Road", label="Bowser in the Fire Sea", top=_t('fire', 'lll_textures.06000'),
                                fill=_t('fire', 'lll_textures.02000'), brick=_t('fire', 'lll_textures.04800'),
                                hard=_t('fire', 'lll_textures.01000'), lip=None, edge=(30, 14, 10), sky='bitfs', music='Castle'),
-    'BowserInTheSky': dict(label="Bowser in the Sky", top=_l('bits', 0), fill=_t('sky', 'rr_textures.00800'),
+    'BowserInTheSky': dict(song="Koopa's Road", label="Bowser in the Sky", top=_l('bits', 0), fill=_t('sky', 'rr_textures.00800'),
                            brick=_t('sky', 'rr_textures.01000'), hard=_t('sky', 'rr_textures.07800'), lip=None,
                            edge=(30, 20, 40), sky='bits', music='AirShip'),
 }
@@ -392,53 +393,122 @@ def tiles(k=1, theme=DEFAULT_THEME):
 
 
 # ----------------------------------------------------------------------------------- the rest of the tile sheet
-# Tiles 64 has no art for (pipes, platforms, gimmick blocks) keep the base sheet's SHAPE and shading but get 64's
-# textures: never SMB colours (Anthony: no SMB art in this style). Tile ids from the Demo's Tile sheets.
-PIPE_TILES = {11, 12, 13, 14, 15, 27, 28, 29, 30, 31, 46, 47, 142, 143, 158, 159}
-TOP_TILES = {51, 52, 53, 56, 57, 58, 59, 60, 61, 62, 63, 67, 68, 69, 97, 98, 99, 101, 115, 116, 117, 118, 131, 132,
-             133, 134, 147, 148, 149, 150}
-BODY_TILES = {8, 9, 10, 22, 23, 24, 25, 26, 38, 39, 40, 41, 42, 54, 55, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 86, 87,
-              88, 89, 90, 91, 92, 93, 94, 95, 103, 104, 105, 106, 107, 108, 109, 110, 111}
-COLOUR_TILES = set(range(176, 184)) | set(range(256, 272))   # ON/OFF and coloured note blocks: keep their colour
-WARP_PIPE = 'actors/warp_pipe/warp_pipe_side.rgba16.png'
+# Every other tile the game can draw gets a 64 version made for its shape (Anthony: no SMB art, no glitched re-skins):
+# only the base sheet's ALPHA (the shape) is used, never its pixels; colour and texture come from 64, shading is a clean
+# bevel / cylinder. Tile ids and names: docs/data/tile_names.txt. Gimmick blocks 64 never had (note / music / marimba,
+# ON/OFF, donut, flip, P-block, death / safe) are hidden from the palette (build_sm64_style.HIDDEN_TILE_TYPES) and drawn
+# as a plain course block if an old level has them.
+PIPE_V_LEFT, PIPE_V_RIGHT = {14, 30, 46}, {15, 31, 47}            # vertical pipe: head, body, bottom
+PIPE_H_TOP, PIPE_H_BOTTOM = {11, 12, 13}, {27, 28, 29}            # horizontal pipe rows
+PIPE_JUNCTION = {143, 159}
+TOP_TILES = {35, 36, 37, 51, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 67, 68, 69}   # mushroom / island / semisolid tops
+BODY_TILES = {22, 23, 38, 39, 54, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+              103, 104, 105, 106, 107, 108, 109, 110, 111}
+BRIDGE_TILES = {32, 33, 34, 48, 49, 50}
+LAVA_TILES = {83, 99, 147, 148, 149, 150}
+WATER_TILES = {85, 101, 115, 116, 117, 118}
+POISON_TILES = {82, 98, 131, 132, 133, 134}
+BRICK_TILES = {112, 113, 114, 128, 129, 130, 144, 172, 173, 174, 175}
+CANNON_TILES = {119, 135, 151}
+SPIKE_TILES = {66, 84}
+PLAIN_BLOCK_TILES = {4, 64, 65, 80, 81, 136, 137, 138, 139, 152, 153, 154, 155, 164, 165, 166, 167, 168, 169, 170, 171,
+                     176, 177, 178, 179, 180, 181, 182, 183} | set(range(256, 272))
+EMPTY_TILES = {0, 3, 145}                    # editor-only marks: nothing in play
+TEX64 = {'pipe': 'actors/warp_pipe/warp_pipe_side.rgba16.png', 'pipe_top': 'actors/warp_pipe/warp_pipe_top.rgba16.png',
+         'lava': 'textures/fire/lll_textures.09800.rgba16.png', 'water': 'textures/water/jrb_textures.04800.rgba16.png',
+         'cloud': 'textures/sky/rr_textures.07000.rgba16.png', 'ice': 'textures/snow/ccm_textures.02800.rgba16.png',
+         'spike': 'textures/snow/ccm_textures.07000.rgba16.png', 'wood': 'textures/snow/ccm_textures.08000.rgba16.png',
+         'metal': 'textures/machine/ttc_textures.05800.rgba16.png'}
 
 
-def _retex(tile, tex, keep_colour=False):
-    """tile's alpha and light/dark pattern, tex's colours: out = tex * luminance (scaled so the tile's mid tone = 1)."""
-    a = np.asarray(tile).astype(float)
-    alpha = a[..., 3:4]
-    if alpha.max() == 0:
-        return tile
-    lum = (a[..., :3] @ np.array([0.299, 0.587, 0.114]))[..., None]
-    mid = np.median(lum[alpha[..., 0] > 0]) or 1.0
-    shade = (lum / mid).clip(0.25, 1.6)
+def _shape(tile):
+    return np.asarray(tile)[..., 3].astype(float) / 255.0
+
+
+def _paint(tex, alpha, shade=None, outline=(0, 0, 0)):
+    """tex coloured into the shape `alpha`, times `shade` (HxW), with a soft dark outline on the shape's edge."""
     t = np.asarray(tex.convert('RGBA')).astype(float)[..., :3]
-    rgb = t * shade
-    if keep_colour:                         # colour-coded blocks: their own hue, 64's texture detail
-        rgb = rgb * 0.45 + a[..., :3] * 0.55
-    out = np.concatenate([rgb.clip(0, 255), alpha], -1)
-    return Image.fromarray(out.astype(np.uint8), 'RGBA')
+    if shade is not None:
+        t = t * shade[..., None]
+    a = alpha
+    inner = np.minimum.reduce([np.roll(a, 1, 0), np.roll(a, -1, 0), np.roll(a, 1, 1), np.roll(a, -1, 1)])
+    edge = (a > 0.5) & (inner < 0.5)
+    t[edge] = t[edge] * 0.45 + np.array(outline, float) * 0.55
+    return Image.fromarray(np.dstack([t.clip(0, 255), a * 255]).astype(np.uint8), 'RGBA')
+
+
+def _bevel_shade(T, k):
+    s = np.ones((T, T))
+    b = max(1, k)
+    s[:b, :] *= 1.25; s[:, :b] *= 1.15; s[-b:, :] *= 0.6; s[:, -b:] *= 0.7
+    return s
+
+
+def _cylinder(T, left):
+    """Across a 2-tile-wide pipe: light on the left third, dark at both edges (x from 0 at its left edge to 2T)."""
+    x = np.arange(T) + (0 if left else T)
+    u = x / (2 * T - 1)
+    return np.tile((0.55 + 0.75 * np.sin(np.pi * u) ** 0.6 * (1.15 - 0.35 * u))[None, :], (T, 1))
 
 
 def full_tiles(k, theme, base_png):
-    """The whole Tile sheet for a theme at k x: the base (Demo) sheet re-skinned with 64 textures, then the course's own
-    64 tiles (tiles()) on top."""
+    """The whole Tile sheet for a theme at k x: 64 versions of every tile the base (Demo) sheet has (shape only), then
+    the course's own 64 tiles (tiles()) on top."""
     th = THEMES[theme]
     T = 16 * k
     base = Image.open(base_png).convert('RGBA')
     if k != 1:
         base = base.resize((base.width * k, base.height * k), Image.NEAREST)
-    texs = {'pipe': _tex(WARP_PIPE, T, sat=1.1), 'top': _tex(th['top'], T), 'body': _tex(th['fill'], T),
-            'other': _tex(th['hard'], T)}
+    tex = {n: _tex(p, T, sat=1.05) for n, p in TEX64.items()}
+    top, fill, hard = _tex(th['top'], T, sat=1.1), _tex(th['fill'], T), _tex(th['hard'], T)
+    brick = _tex(th['brick'], T, sat=1.05)
+    full = np.ones((T, T))
     out = Image.new('RGBA', base.size, (0, 0, 0, 0))
     cols = base.width // T
     for tid in range((base.height // T) * cols):
         x, y = (tid % cols) * T, (tid // cols) * T
         tile = base.crop((x, y, x + T, y + T))
-        if not tile.getbbox():
-            continue
-        kind = 'pipe' if tid in PIPE_TILES else 'top' if tid in TOP_TILES else 'body' if tid in BODY_TILES else 'other'
-        out.alpha_composite(_retex(tile, texs[kind], keep_colour=tid in COLOUR_TILES), (x, y))
+        if not tile.getbbox() or tid in EMPTY_TILES or 184 <= tid <= 255:
+            continue                                   # 184-255: ground, drawn by tiles() below
+        a = _shape(tile)
+        if tid in PIPE_V_LEFT | PIPE_V_RIGHT:
+            im = _paint(tex['pipe'], a, _cylinder(T, tid in PIPE_V_LEFT), (0, 40, 0))
+        elif tid in PIPE_H_TOP | PIPE_H_BOTTOM:
+            im = _paint(tex['pipe'].transpose(Image.ROTATE_90), a, _cylinder(T, tid in PIPE_H_TOP).T, (0, 40, 0))
+        elif tid in PIPE_JUNCTION:
+            im = _paint(tex['pipe'], a, _bevel_shade(T, k), (0, 40, 0))
+        elif tid in TOP_TILES:
+            sh = np.ones((T, T)); sh[:k, :] = 1.3                     # lit top edge
+            im = _paint(top, a, sh, th['edge'])
+        elif tid in BODY_TILES:
+            im = _paint(fill, a, None, th['edge'])
+        elif tid in BRIDGE_TILES:
+            im = _paint(tex['wood'], a, None, (40, 20, 8))
+        elif tid in LAVA_TILES:
+            im = _paint(tex['lava'], a, None, (90, 10, 0))
+        elif tid in WATER_TILES:
+            im = _paint(tex['water'], a, None, (10, 30, 80))
+        elif tid in POISON_TILES:
+            g = np.asarray(tex['water']).astype(float); g[..., [0, 2]] *= 0.45; g[..., 1] *= 1.05
+            im = _paint(Image.fromarray(g.clip(0, 255).astype(np.uint8), 'RGBA'), a, None, (10, 50, 10))
+        elif tid == 102:
+            im = _paint(tex['cloud'], a, None, (150, 160, 190))
+        elif tid == 120:
+            im = _paint(tex['ice'], full, _bevel_shade(T, k), (30, 60, 110))
+        elif tid in SPIKE_TILES:
+            im = _paint(tex['spike'], a, None, (40, 40, 60))
+        elif tid in CANNON_TILES:
+            im = _paint(tex['metal'], a, _bevel_shade(T, k), (10, 10, 14))
+        elif tid in BRICK_TILES:
+            im = _paint(brick, full, _bevel_shade(T, k), th['edge'])
+        elif tid == 20:                                               # Message Block: 64's blue "!" box (vanish cap)
+            side = rom.texture('actors/exclamation_box/exclamation_box_front.rgba16.png').convert('RGBA')
+            b = np.asarray(side.resize((T, T), Image.BOX if T < 32 else Image.BILINEAR)).astype(float)
+            b[..., :3] = b[..., :3][..., [2, 1, 0]]                    # yellow -> blue
+            im = Image.fromarray(b.clip(0, 255).astype(np.uint8), 'RGBA')
+        else:                                                         # PLAIN_BLOCK_TILES and anything unnamed
+            im = _paint(hard, full if tid in PLAIN_BLOCK_TILES else a, _bevel_shade(T, k), th['edge'])
+        out.alpha_composite(im, (x, y))
     own = tiles(k, theme)
     out.alpha_composite(own.crop((0, 0, min(own.width, out.width), min(own.height, out.height))))
     return out

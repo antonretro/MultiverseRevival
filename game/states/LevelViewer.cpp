@@ -327,6 +327,36 @@ bool enemyKind(int type, Enemy::Kind& kind) {
 }
 
 void LevelViewer::spawnEnemies() {
+    // Ours (Mario Maker rule): a style marked "MvrSkipHidden" (the SM64 style) does not spawn the object types it hides
+    // (UnsupportedTypes) when a level is played in it - they have no art there. The level data is filtered only while
+    // the spawners run and is put back after, so the editor and saved levels keep every object.
+    std::vector<PlacedObject> keptObjects;
+    nlohmann::json keptRaw;
+    const bool skipHidden = playing_ && themeSettings_.raw().value("MvrSkipHidden", false);
+    if (skipHidden) {
+        keptObjects = level_.objects;
+        keptRaw = nlohmann::json::object();
+        level_.objects.erase(std::remove_if(level_.objects.begin(), level_.objects.end(),
+                                            [&](const PlacedObject& o) { return !styleRules_.allows(o.type); }),
+                             level_.objects.end());
+        for (const char* group : {"Enemy", "Item", "MapObject", "EventObject", "Vehicle", "Helmet"}) {
+            auto it = level_.raw.find(group);
+            if (it == level_.raw.end() || !it->is_array()) continue;
+            keptRaw[group] = *it;
+            nlohmann::json shown = nlohmann::json::array();
+            for (const auto& o : *it)
+                if (!o.is_object() || styleRules_.allows(o.value("Type", 0))) shown.push_back(o);
+            *it = std::move(shown);
+        }
+    }
+    spawnAllObjects();
+    if (skipHidden) {
+        level_.objects = std::move(keptObjects);
+        for (auto it = keptRaw.begin(); it != keptRaw.end(); ++it) level_.raw[it.key()] = it.value();
+    }
+}
+
+void LevelViewer::spawnAllObjects() {
     enemies_.clear();
     for (const PlacedObject& o : level_.objects) {
         Enemy::Kind kind;

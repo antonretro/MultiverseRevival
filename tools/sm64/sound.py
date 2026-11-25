@@ -98,7 +98,67 @@ def _parse():
             addr = struct.unpack('>I', d[sa + 4:sa + 8])[0]
             res.append((index[(to, addr)], tun))
         insts[key] = (res[0], res[1], res[2], rlo, rhi)
-    return out, insts
+    return out, insts, index
+
+
+def _envelope(d, off):
+    """An AdsrEnvelope at ctl offset off -> [(delay, arg)] (s16 pairs) up to and including the first command
+    (delay <= 0: 0 disable, -1 hang, -2 goto arg, -3 restart)."""
+    env = []
+    for i in range(32):
+        dl, arg = struct.unpack('>hh', d[off + i * 4:off + i * 4 + 4])
+        env.append((dl, arg))
+        if dl <= 0 and dl != -2:
+            break
+        if dl == -2:
+            break
+    return tuple(env)
+
+
+@lru_cache(maxsize=None)
+def banks():
+    """Everything the music player needs from each ctl bank (index = bank id, as gCtlEntries):
+    {'inst': [None | {'lo','med','hi': (sample index, tuning) | None, 'rlo','rhi','release','env'}],
+     'drums': [None | {'release','pan','sound': (sample index, tuning),'env'}]}.
+    Struct layouts as the decomp's include/PR/... AudioBank: Instrument {loaded, normalRangeLo, normalRangeHi,
+    releaseRate, envelope*, low/normal/high AudioBankSound}; Drum {releaseRate, pan, loaded, pad, sound, envelope*}."""
+    _, _, index = _parse()
+    am = json.load(open(os.path.join(rom.DECOMP, 'assets.json'), encoding='utf-8'))
+    csize, cloc = am['@sound ctl us'][0], am['@sound ctl us'][1]['us'][0]
+    tsize, tloc = am['@sound tbl us'][0], am['@sound tbl us'][1]['us'][0]
+    r = rom.rom()
+    ctl, tbl = r[cloc:cloc + csize], r[tloc:tloc + tsize]
+    out = []
+    for (co, cl), (to, tl) in zip(_seqfile(ctl, 1), _seqfile(tbl, 2)):
+        d = ctl[co + 16:co + cl]
+        n_inst, n_drum, _ = struct.unpack('>III', ctl[co:co + 12])
+
+        def snd(sa, tun):
+            if not sa:
+                return None
+            return (index[(to, struct.unpack('>I', d[sa + 4:sa + 8])[0])], tun)
+
+        insts = []
+        for i in range(n_inst):
+            a = struct.unpack('>I', d[4 + i * 4:8 + i * 4])[0]
+            if not a:
+                insts.append(None); continue
+            _, rlo, rhi, rel, env = struct.unpack('>BBBBI', d[a:a + 8])
+            sounds = [snd(*struct.unpack('>If', d[a + 8 + k * 8:a + 16 + k * 8])) for k in range(3)]
+            insts.append({'lo': sounds[0], 'med': sounds[1], 'hi': sounds[2], 'rlo': rlo, 'rhi': rhi,
+                          'release': rel, 'env': _envelope(d, env)})
+        drums = []
+        if n_drum:
+            base = struct.unpack('>I', d[:4])[0]
+            for i in range(n_drum):
+                a = struct.unpack('>I', d[base + i * 4:base + i * 4 + 4])[0]
+                if not a:
+                    drums.append(None); continue
+                rel, pan = d[a], d[a + 1]
+                sa, tun, env = struct.unpack('>IfI', d[a + 4:a + 16])
+                drums.append({'release': rel, 'pan': pan, 'sound': snd(sa, tun), 'env': _envelope(d, env)})
+        out.append({'inst': insts, 'drums': drums})
+    return out
 
 
 def _codebook(order, npred, table):

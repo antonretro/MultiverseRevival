@@ -179,7 +179,18 @@ void LevelViewer::refreshStageMusic() {
     stageMusic_.clear();
     songFileCache_.clear();
     const auto it = level_.raw.find("MVRMusic");
-    if (it == level_.raw.end() || !it->is_string() || it->get<std::string>().empty()) return;
+    if (it == level_.raw.end() || !it->is_string() || it->get<std::string>().empty()) {
+        // Ours: a style's theme may name a music-library song ("MvrMusic" in its ThemeDefinition: the SM64 style's
+        // course songs). The stage's own MVRMusic wins; a song not on this PC leaves the theme's BGM playing.
+        if (auto td = themeSettings_.definitions().find("ThemeDefinition"); td != themeSettings_.definitions().end() && td->is_array())
+            for (const auto& t : *td) {
+                if (!t.is_object() || !t.contains("MvrMusic")) continue;
+                std::string a = t.value("Name", std::string()), b = theme_.name;
+                for (auto* s : {&a, &b}) std::transform(s->begin(), s->end(), s->begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (a == b) { stageMusic_ = librarySongFile(t.value("MvrMusic", std::string())); break; }
+            }
+        return;
+    }
     stageMusic_ = librarySongFile(it->get<std::string>());
     if (stageMusic_.empty()) SDL_Log("Music: \"%s\" is not on this PC; playing the style's music", it->get<std::string>().c_str());
 }
