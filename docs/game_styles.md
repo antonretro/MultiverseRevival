@@ -138,3 +138,10 @@ Data folder `v7.25` (not in git; built from Anthony's GameThemes.7z: `725<Style>
   level says; a hit costs one wedge with the usual LoseHP blink, Mario never shrinks or loses his power-up, 0 = die.
   Mario starts every level full size. HUD: `PowerMeter<hp>.png` 40 px at the top centre instead of the heart row.
 - Every Mario form uses the same 64 Mario sheet (64 Mario has no suits).
+- Enemies (`tools/sm64/make_sm64_enemies.py`, models via the generic loader `tools/sm64/actor.py`: geo layout, switch
+  cases, billboard cards unscaled like mtxf_billboard, the actor's own animations): E_Goomba, E_Koopa (+ koopa_shell),
+  E_Bobomb, 3/4 view facing right, the game's E_ animation names (Enemy::animation). Not yet made: fall back to SMB.
+- HD: the @2x partners of the 64 models are rendered at 4x. Window::beginWorld draws the HD world at 2-4x (as many
+  real pixels per game pixel as the window shows; ours, the original stops at 2) and partners scale by their real size.
+- Timing: Walk/Run frames step once per footstep (PlayerAnim.h), so 64 Mario's clips use the game's pace (5-frame walk,
+  4-frame run, no Delay), not the video's slow loops.

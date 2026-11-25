@@ -10,6 +10,7 @@ turns that output into the folder layout the game reads, in the play copy's own 
     Data/SM64/Resources/GameThemes/SM64/Sprite/TileOverworld.png (+ @2x)           Demo SMB tiles + 64's tiles on top
     Data/SM64/Resources/GameThemes/SM64/Sprite/FarBackgroundOverworld.png (+ @2x)  the BoB water skybox
     Data/SM64/Resources/GameThemes/SM64/Sprite/PowerMeter0..8.png                  the HUD power meter
+    Data/SM64/Resources/GameThemes/SM64/Sprite/E_<Enemy>.png + .sprite (+ @2x)     64 enemies (make_sm64_enemies.py)
     Data/SM64/Resources/GameThemes/SM64/Sound/*.wav                                64's sound effects + voice
     Data/SM64/Resources/Map/SM64 Test - 1-1.map                                    Classic 1-1 in the SM64 style
 and puts Data\\SM64 after Data\\Demo 2.1 in data_folders.txt.
@@ -74,6 +75,8 @@ def build(art: Path, demo: Path, out: Path) -> None:
                 shutil.copy2(src, sprite / f"Mario{form}{ext}")
     for n in range(9):
         shutil.copy2(art / f"PowerMeter{n}.png", sprite / f"PowerMeter{n}.png")
+    for f in art.glob("E_*"):  # 64 enemies (tools/sm64/make_sm64_enemies.py): the game's per-enemy E_<Name> sheets
+        shutil.copy2(f, sprite / f.name)
 
     base = demo / "Resources" / "GameThemes" / "SMB" / "Sprite" / "TileOverworld.png"
     if not base.exists():
@@ -158,6 +161,9 @@ def main() -> int:
     if a.render or not (a.art / "MarioBig.png").exists():
         print(f"rendering the 64 art into {a.art} (your own ROM: SM64_ROM / SM64_DECOMP)")
         render(a.art)
+    if a.render or not any(a.art.glob("E_*.sprite")):
+        env = dict(os.environ, SM64_OUT=str(a.art))
+        subprocess.run([sys.executable, "-I", str(HERE / "sm64" / "make_sm64_enemies.py")], check=True, env=env)
     if not demo.exists():
         sys.exit(f"Demo data folder not found: {demo}")
     print(f"building {STYLE} in {install}")

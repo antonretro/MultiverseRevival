@@ -11,6 +11,7 @@ from PIL import Image
 import rom
 
 SS = 4                       # supersampling factor
+CUTOUT = set()               # textures drawn with alpha cut-out (alpha-layer cards); actor renders add theirs
 OUTLINE = (24, 16, 20)
 LIGHT = np.array([0.45, 0.75, 0.55]); LIGHT /= np.linalg.norm(LIGHT)   # camera space: from the upper front-left
 
@@ -107,7 +108,14 @@ def draw(tris, cam, ss=SS):
             stp = ws @ st
             tc = _tex_sample(texcache[tex], stp, None)
             al = tc[:, 3:4] / 255.0
+            if tex in CUTOUT:                    # alpha-layer card (e.g. the Goomba's body): see-through texels drawn as nothing
+                keep = al[:, 0] > 0.5
+                yy, xx = np.nonzero(win)
+                win = win.copy(); win[yy[~keep], xx[~keep]] = False
+                tc, al = tc[keep], al[keep]
             shade = base / np.array(ramp[1], float).clip(1)
+            if tex in CUTOUT:                    # cards are unlit decals in the game (G_CC_DECALRGBA, no G_LIGHTING)
+                shade = np.ones(3)
             px[win] = (px[win] * (1 - al) + (tc[:, :3] * shade.clip(0.6, 1.1)) * al).clip(0, 255)
             det[win] = al[:, 0] > 0.5
         sub[win] = z[win]
@@ -247,7 +255,14 @@ def draw_hd(tris, cam, ss=SS):
                 texcache[tex] = rom.texture(tex)
             tc = _tex_bilinear(texcache[tex], ws @ st)
             al = tc[:, 3:4] / 255.0
+            if tex in CUTOUT:
+                keep = al[:, 0] > 0.5
+                yy, xx = np.nonzero(win)
+                win = win.copy(); win[yy[~keep], xx[~keep]] = False
+                tc, al, px = tc[keep], al[keep], px[keep]
             shade = px / np.array(ramp[1], float).clip(1)
+            if tex in CUTOUT:
+                shade = np.ones_like(shade)
             px = (px * (1 - al) + (tc[:, :3] * shade.clip(0.6, 1.15)) * al).clip(0, 255)
         sub[win] = z[win]
         col[y0:y1 + 1, x0:x1 + 1][win] = px

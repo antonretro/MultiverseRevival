@@ -1,4 +1,5 @@
 #include "engine/platform/Window.h"
+#include <algorithm>
 #include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include <SDL.h>
@@ -92,9 +93,11 @@ void Window::beginWorld() {
         return;
     }
     setWorldFree(false, nullptr);
-    // HD textures: the target gets 2 real pixels per game pixel (only when the window shows it at least that big), so
-    // @2x pictures keep their detail; everything else is drawn 2x with sharp pixels (SDL_RenderSetScale below).
-    const int hd = hdWorld_ && s.worldPx >= 2.0 ? 2 : 1;
+    // HD textures: the target gets as many real pixels per game pixel as the window shows (2 to 4; ours: the original
+    // stops at 2), so @2x partners keep their detail - a partner drawn from a bigger picture (the SM64 style's 4x
+    // renders) keeps all of it, since partners scale by their real size (TextureCache pick). Everything else is drawn
+    // with sharp pixels (SDL_RenderSetScale below).
+    const int hd = hdWorld_ && s.worldPx >= 2.0 ? std::clamp(static_cast<int>(s.worldPx), 2, 4) : 1;
     if (s.worldW * hd != worldW_ || s.worldH * hd != worldH_) {
         if (world_) SDL_DestroyTexture(world_);
         world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * hd, s.worldH * hd);

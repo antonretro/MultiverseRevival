@@ -30,6 +30,9 @@ SIDE = 90                     # camera yaw: pure side view, Mario faces straight
 SAME_FORMS = ('Big', 'Small', 'Fire', 'Ice', 'Hammer', 'Boomerang', 'Raccoon', 'Tanooki', 'Frog', 'Penguin',
               'Propeller', 'Shell', 'Cloud', 'Weird')   # Giant keeps the game's own art (64 has no mega form)
 HD_FIT = 1.0                  # HD body size vs 2x the pixel one (the pixel frames' 1 px outline adds height)
+# The HD partner (<name>@2x.png) is rendered at HDK x: the game scales a partner by its real size (TextureCache pick)
+# and draws the world up to 4x on big windows, so 4x keeps 64 Mario smooth at 1080p+.
+HDK = 4
 SCALE = 0.0507               # model units -> px: idle Mario 32 px tall with outline, same as the game's MarioBig
 
 # MARIO_ANIM_* ids (include/mario_animation_ids.h)
@@ -72,8 +75,8 @@ class Builder:
             anim = _A()
         im = render.render(mdl, anim, f, cam)
         # the HD (@2x) twin: same pose and camera at twice the size, smooth-shaded like the N64 (kept on the frame)
-        hcam = render.Cam(yaw=yaw, pitch=pitch, scale=SCALE * 2 * HD_FIT, size=(FW * 2, FH * 2),
-                          feet=(FEET[0] * 2, FEET[1] * 2))
+        hcam = render.Cam(yaw=yaw, pitch=pitch, scale=SCALE * HDK * HD_FIT, size=(FW * HDK, FH * HDK),
+                          feet=(FEET[0] * HDK, FEET[1] * HDK))
         im.info['hd'] = render.render_hd(mdl, anim, f, hcam)
         return im
 
@@ -96,10 +99,12 @@ class Builder:
 
 def build():
     b = Builder()
+    # Timing (2026-11-24, Anthony: 'so slow'): the game steps Walk/Run once per footstep and other clips once per
+    # Delay ticks, so these follow the game's own Mario (3-frame walk, Delay 1-2) instead of the video's slow loops.
     # --- the kit's MarioBig animation names (recovery/data/v7.8/Resources/Sprite/MarioBig.sprite) ---
-    b.clip('Idle', 'IDLE', n=6, delay=10)
-    b.clip('Walk', 'WALK', n=10, delay=5)
-    b.clip('Run', 'RUN', n=8, delay=3)
+    b.clip('Idle', 'IDLE', n=6, delay=8)
+    b.clip('Walk', 'WALK', n=5)          # game: one frame per footstep (PlayerAnim.h), no Delay
+    b.clip('Run', 'RUN', n=4)
     b.same('RunMax', 'Run')
     b.clip('Jump', 'JUMP', pick=[6])
     b.clip('JumpDown', 'JUMP', pick=[11])
@@ -108,18 +113,18 @@ def build():
     b.clip('Crouch', 'CROUCH', pick=[0])
     b.clip('LookUp', 'LOOK_UP', pick=[model.load_anim(A['LOOK_UP']).frames - 1])
     b.clip('Kick', 'KICK', pick=[4])
-    b.clip('Climb', 'CLIMB', n=4, delay=6)
+    b.clip('Climb', 'CLIMB', n=4, delay=3)
     b.clip('ClimbIdle', 'POLE_IDLE', pick=[0])
     b.same('ClimbBack', 'Climb')
-    b.clip('Swim', 'SWIM', n=6, delay=5, lock_y=True)
-    b.clip('SwimIdle', 'WATER_IDLE', n=4, delay=10, lock_y=True)
+    b.clip('Swim', 'SWIM', n=6, delay=3, lock_y=True)
+    b.clip('SwimIdle', 'WATER_IDLE', n=4, delay=6, lock_y=True)
     b.same('CarrySwim', 'Swim')
     b.clip('CarryIdle', 'CARRY_IDLE', pick=[0], hands='open')
-    b.clip('CarryRun', 'CARRY_WALK', n=6, delay=4, hands='open')
+    b.clip('CarryRun', 'CARRY_WALK', n=6, delay=2, hands='open')
     b.clip('CarryJump', 'CARRY_JUMP', pick=[4], hands='open')
     b.same('CarryCrouch', 'Crouch', first=True)
     b.same('CarryLookUp', 'CarryIdle')
-    b.add('SpinJump', [b.shot(A['JUMP'], 6, yaw=SIDE + k * 90) for k in range(4)], delay=3)
+    b.add('SpinJump', [b.shot(A['JUMP'], 6, yaw=SIDE + k * 90) for k in range(4)], delay=2)
     b.same('AirSpin', 'SpinJump')
     b.clip('GroundPound', 'GP', pick=[0, 1, 2, 3, 4, 5], delay=2, lock_y=True)
     b.same('Head', 'Idle', first=True)
@@ -152,13 +157,13 @@ def save_sheet(b):
     cols = 12
     rows = -(-len(b.frames) // cols)
     sheet = Image.new('RGBA', (cols * (FW + 1), rows * (FH + 1)), (0, 0, 0, 0))
-    hd = Image.new('RGBA', (sheet.size[0] * 2, sheet.size[1] * 2), (0, 0, 0, 0))   # exact 2x layout of the sheet
+    hd = Image.new('RGBA', (sheet.size[0] * HDK, sheet.size[1] * HDK), (0, 0, 0, 0))   # exact HDK x layout of the sheet
     fr = []
     for i, f in enumerate(b.frames):
         x, y = (i % cols) * (FW + 1), (i // cols) * (FH + 1)
         sheet.alpha_composite(f, (x, y))
         if 'hd' in f.info:
-            hd.alpha_composite(f.info['hd'], (x * 2, y * 2))
+            hd.alpha_composite(f.info['hd'], (x * HDK, y * HDK))
         bb = f.getbbox()
         feet = bb[3] if bb else FEET[1]
         fr.append({'Offset': f'{FEET[0]} {max(FEET[1], feet)}', 'Rect': f'{x} {y} {x + FW} {y + FH}'})

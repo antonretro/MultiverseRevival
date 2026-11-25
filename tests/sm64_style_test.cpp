@@ -6,9 +6,11 @@
 #include <SDL_image.h>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
+#include "engine/render/TextureCache.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -24,9 +26,11 @@ static int failures = 0;
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string shot;
+    int scale = 1;  // --scale N: the shot at N x with HD pictures (the game's HD world target goes up to 4x)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--shot" && i + 1 < argc) shot = argv[++i];
+        else if (a == "--scale" && i + 1 < argc) scale = std::clamp(std::atoi(argv[++i]), 1, 4);
         else dirs.push_back(a);
     }
     const bool have = std::any_of(dirs.begin(), dirs.end(), [](const std::string& d) {
@@ -38,9 +42,10 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("sm64", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
-    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416 * scale, 240 * scale);
     {
         LevelViewer v(r, dirs);
+        v.setHdTextures(scale > 1);
         const std::vector<std::string> styles = v.catalog().styles();
         CHECK(std::find(styles.begin(), styles.end(), "SM64") != styles.end(), "SM64 is in the style list (editor + catalog)");
         CHECK(v.catalog().settings("SM64").raw().value("PowerMeter", 0) == 8, "SM64 ThemeSettings: PowerMeter 8");
@@ -48,6 +53,12 @@ int main(int argc, char** argv) {
         v.newLevel("SM64 test");
         v.levelData()["GameTheme"] = "SM64";
         v.levelData()["Theme"] = "Overworld";
+        {  // a 64 Goomba, Koopa and Bob-omb ahead of Mario (E_ sheets from tools/sm64/make_sm64_enemies.py)
+            const int feet = (v.level().heightTiles - 3) * Level::kTileSize;
+            v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3001}, {"X", 9 * 16 + 8}, {"Y", feet}},
+                                                            {{"Type", 3002}, {"X", 13 * 16 + 8}, {"Y", feet}},
+                                                            {{"Type", 3022}, {"X", 17 * 16 + 8}, {"Y", feet}}});
+        }
         v.applySettings();
         v.objectsChanged();
         v.startPlaytest();
@@ -61,9 +72,13 @@ int main(int argc, char** argv) {
 
         if (!shot.empty()) {
             SDL_SetRenderTarget(r, target);
+            SDL_RenderSetScale(r, static_cast<float>(scale), static_cast<float>(scale));
+            setWorldHdScale(scale);
             v.render(1.0);
+            setWorldHdScale(1);
             v.renderHud();
-            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416 * scale, 240 * scale, 32, SDL_PIXELFORMAT_ARGB8888);
             SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
             IMG_SavePNG(s, shot.c_str());
             SDL_FreeSurface(s);
