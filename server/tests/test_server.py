@@ -14,7 +14,7 @@ import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from mvr_server import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod  # noqa: E402
+from mvr_server import avatar as avatarmod, content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod  # noqa: E402
 from mvr_server.app import Settings, make_server  # noqa: E402
 
 
@@ -620,6 +620,96 @@ class ThumbApiTests(ApiCase):
         self.assertEqual(s, 200, j3)
         self.assertEqual(self.req("GET", f"/api/levels/{lid}/thumb.png")[0], 404)
         self.assertFalse(self.req("GET", f"/api/levels/{lid}")[1]["has_thumb"])
+
+
+# ---------- the creator icon ----------
+def icon_data(fill=(200, 40, 40, 255), side=16):
+    raw = bytes(fill) * (side * side)
+    return base64.b64encode(zlib.compress(raw)).decode()
+
+
+class AvatarTests(unittest.TestCase):
+    def test_check(self):
+        self.assertEqual(avatarmod.check(None, None), (None, 0))
+        self.assertEqual(avatarmod.check("", 5), (None, 0))
+        d = icon_data()
+        self.assertEqual(avatarmod.check(d, 0xFFE04040), (d, 0xFFE04040))
+        self.assertEqual(avatarmod.check(d, None), (d, 0))
+
+    def test_check_bad(self):
+        bad = [(icon_data(side=8), 0), (icon_data(side=32), 0), ("!!!", 0), (5, 0), ("A" * 5000, 0), (base64.b64encode(b"not zlib").decode(), 0),
+               (icon_data(), -1), (icon_data(), 2 ** 32), (icon_data(), "red"), (icon_data(), True),
+               (base64.b64encode(zlib.compress(bytes(1024)) + b"x").decode(), 0)]
+        for data, bg in bad:
+            with self.assertRaises(avatarmod.AvatarError, msg=str(data)[:20]):
+                avatarmod.check(data, bg)
+
+    def test_png_is_a_valid_16x16_image_and_blends_the_background(self):
+        out = avatarmod.png(icon_data((255, 0, 0, 0)), 0xFF0000FF)  # fully transparent pixels over an opaque blue background
+        self.assertEqual(thumbmod.check(out) if False else out[:8], b"\x89PNG\r\n\x1a\n")
+        raw = zlib.decompress(out[out.index(b"IDAT") + 4:out.index(b"IEND") - 8])
+        self.assertEqual(len(raw), 16 * (1 + 16 * 4))
+        self.assertEqual(tuple(raw[1:5]), (0, 0, 255, 255))     # blue shows through
+        solid = zlib.decompress(avatarmod.png(icon_data((10, 20, 30, 255)), 0xFF0000FF)[41:-12])
+        self.assertEqual(tuple(solid[1:5]), (10, 20, 30, 255))  # an opaque pixel hides the background
+        clear = zlib.decompress(avatarmod.png(icon_data((10, 20, 30, 0)), 0)[41:-12])
+        self.assertEqual(clear[4], 0)                          # no background, transparent pixel stays transparent
+
+
+class CreatorIconApiTests(ApiCase):
+    def up(self, title, icon=None, bg=None, **extra):
+        code = make_code(Title=title)
+        body = {"code": code, "proof": make_proof(code)}
+        if icon is not None:
+            body["creator_icon"] = icon
+        if bg is not None:
+            body["creator_bg"] = bg
+        body.update(extra)
+        return self.req("POST", "/api/levels", body), code
+
+    def test_upload_with_icon_serves_data_flag_and_png(self):
+        d = icon_data()
+        (s, j, _), _ = self.up("Iconic", d, 0xFF3050D0)
+        self.assertEqual(s, 201, j)
+        lid = j["id"]
+        self.store.set_status(lid, dbm.APPROVED)
+        m = self.req("GET", f"/api/levels/{lid}")[1]
+        self.assertEqual((m["has_creator_icon"], m["creator_bg"], m["creator_icon"]), (True, 0xFF3050D0, d))
+        lst = self.req("GET", "/api/levels")[1]["levels"][0]
+        self.assertTrue(lst["has_creator_icon"])
+        self.assertNotIn("creator_icon", lst)                       # the list stays small unless asked
+        self.assertEqual(self.req("GET", "/api/levels?icons=1")[1]["levels"][0]["creator_icon"], d)
+        self.assertEqual(self.req("GET", f"/api/levels/by-code/{j['code']}")[1]["creator_icon"], d)
+        s, png, h = self.req("GET", f"/api/levels/{lid}/creator.png")
+        self.assertEqual((s, h["Content-Type"].split(";")[0], png[:8]), (200, "image/png", b"\x89PNG\r\n\x1a\n"))
+
+    def test_no_icon(self):
+        (s, j, _), _ = self.up("Plain")
+        m = self.req("GET", f"/api/levels/{j['id']}")[1]
+        self.assertEqual((m["has_creator_icon"], m["creator_bg"], m["creator_icon"] if "creator_icon" in m else None), (False, 0, None))
+        self.assertEqual(self.req("GET", f"/api/levels/{j['id']}/creator.png")[0], 404)
+
+    def test_bad_icon_refuses_the_upload(self):
+        for icon, bg in ((icon_data(side=8), 0), ("!!", 0), (icon_data(), -5)):
+            (s, j, _), _ = self.up("Bad icon", icon, bg)
+            self.assertEqual(s, 400, (icon[:10], bg))
+            self.assertIn("icon", j["error"].lower())
+        self.assertEqual(self.req("GET", "/api/levels?list=new")[1]["levels"], [])
+
+    def test_hidden_level_hides_its_icon_and_update_keeps_or_replaces_it(self):
+        d1, d2 = icon_data((1, 2, 3, 255)), icon_data((9, 8, 7, 255))
+        (s, j, _), code = self.up("Keepme", d1, 0xFFE04040)
+        lid, key = j["id"], j["edit_key"]
+        code2 = make_code(Title="Keepme 2")
+        s, _, _ = self.req("POST", f"/api/levels/{lid}/update", {"code": code2, "proof": make_proof(code2), "edit_key": key})
+        self.assertEqual(s, 200)
+        self.assertEqual(self.req("GET", f"/api/levels/{lid}")[1]["creator_icon"], d1)          # no icon sent: the old one stays
+        code3 = make_code(Title="Keepme 3")
+        self.req("POST", f"/api/levels/{lid}/update", {"code": code3, "proof": make_proof(code3), "edit_key": key, "creator_icon": d2, "creator_bg": 0})
+        m = self.req("GET", f"/api/levels/{lid}")[1]
+        self.assertEqual((m["creator_icon"], m["creator_bg"]), (d2, 0))
+        self.store.set_status(lid, dbm.HIDDEN)
+        self.assertEqual(self.req("GET", f"/api/levels/{lid}/creator.png")[0], 404)
 
 
 # ---------- the web page ----------

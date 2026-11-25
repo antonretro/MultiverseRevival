@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import os
 
-from . import content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod
+from . import avatar as avatarmod, content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod
 from .db import Store
 
 MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
@@ -132,10 +132,16 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     return self._err(400, "bad number")
                 quiet = q.get("list", ["browse"])[0] == "new"  # the quiet list: approved + waiting-for-review levels
                 return self._send(200, {"levels": store.list(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0], quiet,
-                                                             q.get("style", [""])[0][:64])})
+                                                             q.get("style", [""])[0][:64], q.get("icons", ["0"])[0] == "1")})
             m = re.fullmatch(r"/levels/by-code/([^/]{1,40})", path)
             if m:
                 return self._by_code(ip, unquote(m.group(1)))
+            m = re.fullmatch(r"/levels/(\d+)/creator\.png", path)
+            if m:  # the uploader's 16x16 icon drawn on its background colour, for the web page
+                ic = store.icon(int(m.group(1)))
+                if not ic:
+                    return self._err(404, "Level not available.")
+                return self._send(200, avatarmod.png(*ic), "image/png", {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
             m = re.fullmatch(r"/levels/(\d+)/thumb\.png", path)
             if m:
                 png = store.thumb(int(m.group(1)))
@@ -236,6 +242,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 creator = flt.clean(info.creator, "creator name", content.MAX_CREATOR)
                 desc = flt.clean(j.get("description", ""), "description", content.MAX_DESCRIPTION)
                 png = thumbmod.check_b64(j["thumbnail"]) if j.get("thumbnail") else None
+                icon, icon_bg = avatarmod.check(j.get("creator_icon"), j.get("creator_bg"))
                 info.title, info.creator = title, creator
                 if store.is_banned(ip, creator):
                     return self._err(403, "Uploads are blocked for this user.")
@@ -243,7 +250,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     pr = proofmod.check(j.get("proof"), info.level_crc)
                 else:
                     pr = {"clear_ms": 0}
-            except (levelcode.LevelCodeError, content.TextError, proofmod.ProofError, thumbmod.ThumbError) as e:
+            except (levelcode.LevelCodeError, content.TextError, proofmod.ProofError, thumbmod.ThumbError, avatarmod.AvatarError) as e:
                 return self._err(400, str(e))
             dup = store.find_duplicate(info.content_hash, exclude_id=lid)
             if dup:
@@ -257,12 +264,14 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             if lid is None:
                 new_id, code9, key = store.add(info, desc, pr, ip, dbm.APPROVED if cfg.auto_approve else dbm.PENDING)
                 store.set_thumb(new_id, png)
+                store.set_icon(new_id, icon, icon_bg)
                 st = dbm.APPROVED if cfg.auto_approve else dbm.PENDING
                 return self._send(201, {"id": new_id, "code": dbm.format_code(code9), "edit_key": key, "title": info.title,
                                         "version": 1, "status": st})
             keep = store.status_of(lid)
             st = dbm.APPROVED if cfg.auto_approve else (dbm.PENDING if cfg.update_needs_review else keep)
             version = store.update(lid, info, desc, pr, st)
+            store.set_icon(lid, icon, icon_bg)  # a client that sends none keeps the earlier icon
             store.set_thumb(lid, png)  # the level changed: a new picture, or none (the old one would show a stale level)
             meta = store.meta(lid) or {}
             self._send(200, {"id": lid, "code": meta.get("code"), "title": info.title, "version": version, "status": st})

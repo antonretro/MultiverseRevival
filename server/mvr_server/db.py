@@ -42,12 +42,16 @@ CREATE TABLE IF NOT EXISTS reports(level_id INTEGER, ip TEXT, kind TEXT, reason 
 CREATE TABLE IF NOT EXISTS events(kind TEXT, ip TEXT, at REAL);   -- rate limiting: upload / lookup / miss
 CREATE INDEX IF NOT EXISTS events_idx ON events(kind, ip, at);
 CREATE TABLE IF NOT EXISTS thumbs(level_id INTEGER PRIMARY KEY, png BLOB);   -- validated preview PNG (mvr_server/thumb.py)
+CREATE TABLE IF NOT EXISTS creator_icons(level_id INTEGER PRIMARY KEY, data TEXT, bg INTEGER);  -- the uploader's 16x16 profile icon (avatar.py)
 CREATE TABLE IF NOT EXISTS bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
 """
 
 META = ("id,public_code,title,creator,description,game_theme,theme,version,likes,downloads,created,updated,"
         "length(code) AS code_chars,clear_ms,status,"
-        "EXISTS(SELECT 1 FROM thumbs t WHERE t.level_id=levels.id) AS has_thumb")
+        "EXISTS(SELECT 1 FROM thumbs t WHERE t.level_id=levels.id) AS has_thumb,"
+        "EXISTS(SELECT 1 FROM creator_icons c WHERE c.level_id=levels.id) AS has_creator_icon,"
+        "(SELECT c.bg FROM creator_icons c WHERE c.level_id=levels.id) AS creator_bg,"
+        "(SELECT c.data FROM creator_icons c WHERE c.level_id=levels.id) AS creator_icon")
 
 
 def format_code(c):
@@ -220,7 +224,7 @@ class Store:
     def _vis(self, statuses):
         return "(" + ",".join(f"'{s}'" for s in statuses) + ")"
 
-    def list(self, q="", limit=50, offset=0, sort="new", include_pending=False, style=""):
+    def list(self, q="", limit=50, offset=0, sort="new", include_pending=False, style="", icons=False):
         order = {"new": "created DESC, id DESC", "updated": "updated DESC, id DESC", "likes": "likes DESC, id DESC",
                  "downloads": "downloads DESC, id DESC",
                  "popular": "likes DESC, downloads DESC, id DESC"}.get(sort, "created DESC, id DESC")
@@ -230,14 +234,18 @@ class Store:
             rows = self.db.execute(
                 f"SELECT {META} FROM levels WHERE status IN {vis} AND (title LIKE ? OR creator LIKE ? OR description LIKE ?) "
                 f"AND (?='' OR game_theme=?) ORDER BY {order} LIMIT ? OFFSET ?", (like, like, like, style, style, limit, offset)).fetchall()
-        return [self._out(r) for r in rows]
+        return [self._out(r, icons) for r in rows]
 
-    def _out(self, r):
+    def _out(self, r, icons=False):
         d = dict(r)
         d["code"] = format_code(d.pop("public_code"))
         d["created"], d["updated"] = d.get("created"), d.get("updated") or d.get("created")
         d.pop("status", None)
         d["has_thumb"] = bool(d.get("has_thumb"))
+        d["has_creator_icon"] = bool(d.get("has_creator_icon"))
+        d["creator_bg"] = d.get("creator_bg") or 0
+        if not icons:  # the icon data itself only goes to callers that ask (list ?icons=1, by-code, one level)
+            d.pop("creator_icon", None)
         return d
 
     def styles(self):
@@ -246,6 +254,20 @@ class Store:
             rows = self.db.execute("SELECT game_theme AS style, COUNT(*) AS count FROM levels WHERE status=? AND game_theme!='' "
                                    "GROUP BY game_theme ORDER BY count DESC, game_theme LIMIT 100", (APPROVED,)).fetchall()
         return [dict(r) for r in rows]
+
+    def set_icon(self, lid, data, bg):
+        """Keeps the uploader's icon; None leaves an earlier one alone (an update from a client that sends none)."""
+        if data is None:
+            return
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO creator_icons VALUES(?,?,?)", (lid, data, bg))
+            self.db.commit()
+
+    def icon(self, lid):
+        with self.lock:
+            r = self.db.execute(f"SELECT data, bg FROM creator_icons WHERE level_id=? AND level_id IN "
+                                f"(SELECT id FROM levels WHERE status IN {self._vis(VISIBLE_BY_CODE)})", (lid,)).fetchone()
+        return (r["data"], r["bg"]) if r else None
 
     def set_thumb(self, lid, png):
         with self.lock:
@@ -264,12 +286,12 @@ class Store:
     def meta(self, lid):
         with self.lock:
             r = self.db.execute(f"SELECT {META} FROM levels WHERE id=? AND status IN {self._vis(VISIBLE_BY_CODE)}", (lid,)).fetchone()
-        return self._out(r) if r else None
+        return self._out(r, True) if r else None
 
     def meta_by_code(self, code9):
         with self.lock:
             r = self.db.execute(f"SELECT {META} FROM levels WHERE public_code=? AND status IN {self._vis(VISIBLE_BY_CODE)}", (code9,)).fetchone()
-        return self._out(r) if r else None
+        return self._out(r, True) if r else None
 
     def code(self, lid):
         with self.lock:

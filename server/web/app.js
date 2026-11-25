@@ -73,7 +73,18 @@
 
     var b = el("div", "body");
     b.appendChild(el("h3", "", l.title));
-    b.appendChild(el("div", "by", "by " + (l.creator || "unknown")));
+    var by = el("div", "by");
+    if (l.has_creator_icon) {  // the uploader's 16x16 profile icon, drawn big and crisp
+      var face = el("img", "face");
+      face.alt = "";
+      face.width = 32;
+      face.height = 32;
+      face.src = "/api/levels/" + l.id + "/creator.png";
+      face.addEventListener("error", function () { face.remove(); }, { once: true });
+      by.appendChild(face);
+    }
+    by.appendChild(el("span", "", "by " + (l.creator || "unknown")));
+    b.appendChild(by);
     var tags = [l.game_theme, l.theme].filter(Boolean).join(" / ");
     if (tags) b.appendChild(el("div", "tags", tags));
     if (l.description) b.appendChild(el("div", "desc", l.description));

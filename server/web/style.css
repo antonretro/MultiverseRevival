@@ -110,7 +110,8 @@ body {
 }
 .card .body { padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
 .card h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
-.by { color: var(--grey); font-size: 13px; overflow-wrap: anywhere; }
+.by { color: var(--grey); font-size: 13px; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; }
+.face { width: 32px; height: 32px; flex: none; image-rendering: pixelated; border: 2px solid #000; background: #0b2233; }
 .tags { font-size: 13px; color: var(--yellow); }
 .desc { font-size: 13px; color: #cfdbe5; overflow-wrap: anywhere; }
 .stats { display: flex; gap: 12px; font-size: 13px; color: var(--grey); flex-wrap: wrap; }
