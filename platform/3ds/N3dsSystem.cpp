@@ -1,0 +1,159 @@
+// 3DS start-up (ours): memory split and the SD folders. SDL's own 3DS main (SDL_n3ds_main.c) turns on the New 3DS
+// 804 MHz clock + L2 cache (osSetSpeedupEnable) and mounts romfs before our main runs.
+#ifdef __3DS__
+#include <3ds.h>
+#include <SDL.h>
+#include <malloc.h>
+#include <cstdio>
+#include <string>
+#include "platform/3ds/N3dsRender.h"
+#include "platform/3ds/N3dsSystem.h"
+#include "engine/core/GameLoop.h"
+#include <sys/stat.h>
+
+extern "C" {
+extern char* fake_heap_start;
+extern char* fake_heap_end;
+extern u32 __ctru_heap, __ctru_heap_size, __ctru_linear_heap, __ctru_linear_heap_size;
+
+// libctru gives at most 32 MB to linear memory (what the GPU reads). Textures live there, so take about 45% of what
+// the app may use: New 3DS (124 MB mode) ~55 MB linear + ~68 MB heap; an old 3DS (64 MB mode) still gets a working
+// split instead of a crash. Same steps as libctru's own __system_allocateHeaps.
+void __system_allocateHeaps(void) {
+    u32 tmp = 0;
+    s64 limit = 0, used = 0;
+    Handle res = 0;
+    u32 remaining;
+    if (R_SUCCEEDED(svcGetResourceLimit(&res, CUR_PROCESS_HANDLE))) {
+        ResourceLimitType t = RESLIMIT_COMMIT;
+        svcGetResourceLimitLimitValues(&limit, res, &t, 1);
+        svcGetResourceLimitCurrentValues(&used, res, &t, 1);
+        svcCloseHandle(res);
+    }
+    remaining = static_cast<u32>(limit - used) & ~0xFFFu;
+    __ctru_linear_heap_size = (remaining / 100 * 45) & ~0xFFFu;
+    if (__ctru_linear_heap_size < (16u << 20)) __ctru_linear_heap_size = remaining / 2 & ~0xFFFu;
+    __ctru_heap_size = remaining - __ctru_linear_heap_size;
+
+    __ctru_heap = OS_HEAP_AREA_BEGIN;
+    if (R_FAILED(svcControlMemory(&tmp, __ctru_heap, 0, __ctru_heap_size, MEMOP_ALLOC, static_cast<MemPerm>(MEMPERM_READ | MEMPERM_WRITE))))
+        svcBreak(USERBREAK_PANIC);
+    if (R_FAILED(svcControlMemory(&__ctru_linear_heap, 0, 0, __ctru_linear_heap_size, MEMOP_ALLOC_LINEAR,
+                                  static_cast<MemPerm>(MEMPERM_READ | MEMPERM_WRITE))))
+        svcBreak(USERBREAK_PANIC);
+    mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
+    fake_heap_start = reinterpret_cast<char*>(__ctru_heap);
+    fake_heap_end = fake_heap_start + __ctru_heap_size;
+}
+}
+
+namespace {
+struct N3dsStart {
+    N3dsStart() {
+        mkdir("sdmc:/3ds", 0777);
+        mkdir("sdmc:/3ds/MultiverseRevival", 0777);
+    }
+} gStart;
+}  // namespace
+
+namespace mvr::n3ds {
+// Memory in use, for the RAM meter (SELECT on the bottom screen) and the peak-RAM log.
+unsigned long heapUsed() { return static_cast<unsigned long>(mallinfo().uordblks); }
+unsigned long linearUsed() { return static_cast<unsigned long>(__ctru_linear_heap_size - linearSpaceFree()); }
+unsigned long linearTotal() { return __ctru_linear_heap_size; }
+unsigned long heapTotal() { return __ctru_heap_size; }
+bool isNew3ds() {
+    bool n = false;
+    APT_CheckNew3DS(&n);
+    return n;
+}
+
+bool stylusToMouse(SDL_Event& e) {
+    if (e.type != SDL_FINGERDOWN && e.type != SDL_FINGERUP && e.type != SDL_FINGERMOTION) return false;
+    static bool down = false;
+    const float bx = e.tfinger.x * 320.0f, by = e.tfinger.y * 240.0f;
+    const Sint32 x = static_cast<Sint32>(bx / kMirrorScale), y = static_cast<Sint32>(by / kMirrorScale);
+    const Uint32 type = e.type;
+    if (type == SDL_FINGERDOWN && by >= kMirrorH) {
+        e.type = SDL_FIRSTEVENT;  // below the mirror: nothing
+        return true;
+    }
+    if (type == SDL_FINGERUP && !down) {
+        e.type = SDL_FIRSTEVENT;
+        return true;
+    }
+    SDL_Event m{};
+    if (type == SDL_FINGERMOTION) {
+        m.type = SDL_MOUSEMOTION;
+        m.motion.x = x;
+        m.motion.y = y;
+        m.motion.state = down ? SDL_BUTTON_LMASK : 0;
+    } else {
+        down = type == SDL_FINGERDOWN;
+        m.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+        m.button.button = SDL_BUTTON_LEFT;
+        m.button.state = down ? SDL_PRESSED : SDL_RELEASED;
+        m.button.clicks = 1;
+        m.button.x = x;
+        m.button.y = y;
+    }
+    e = m;
+    return true;
+}
+
+namespace {
+Uint32 gLastTicks = 0;
+float gFrameMs = 16.7f;
+unsigned long gPeak = 0, gPeakTex = 0;
+std::string gLevel;
+
+void writePeak() {
+    if (gLevel.empty() || gPeak == 0) return;
+    if (FILE* f = std::fopen("sdmc:/3ds/MultiverseRevival/perf.txt", "a")) {
+        std::fprintf(f, "%s\tpeak %.1f MB (textures %.1f MB)\n", gLevel.c_str(), gPeak / 1048576.0, gPeakTex / 1048576.0);
+        std::fclose(f);
+    }
+}
+}  // namespace
+
+void frameTick(const std::string& level) {
+    const Uint32 now = SDL_GetTicks();
+    if (gLastTicks) gFrameMs = gFrameMs * 0.9f + static_cast<float>(now - gLastTicks) * 0.1f;
+    gLastTicks = now;
+    if (level != gLevel) {
+        writePeak();
+        gLevel = level;
+        gPeak = gPeakTex = 0;
+    }
+    if (!gLevel.empty()) {
+        size_t tex = 0;
+        SDL_N3DS_GetRenderStats(&tex, nullptr, nullptr, nullptr);
+        const unsigned long used = heapUsed() + linearUsed();
+        if (used > gPeak) gPeak = used;
+        if (tex > gPeakTex) gPeakTex = static_cast<unsigned long>(tex);
+    }
+}
+
+namespace {
+Uint64 gMarkStart = 0;
+double gMarks[4] = {};
+}  // namespace
+
+void mark(int stage) {
+    const Uint64 now = SDL_GetPerformanceCounter();
+    if (stage == 0) gMarkStart = now;
+    else if (stage <= 3) gMarks[stage] = static_cast<double>(now - gMarkStart) * 1000.0 / SDL_GetPerformanceFrequency();
+}
+
+std::string statsLine() {
+    Uint32 quads = 0;
+    SDL_N3DS_GetRenderStats(nullptr, nullptr, &quads, nullptr);
+    const GameLoop::Timing& t = GameLoop::lastTiming();
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "%dFPS T%dx%.0f R%.0f W%.0f U%.0f B%.0f %lu/%luMB %luQ",  static_cast<int>(1000.0f / (gFrameMs > 1 ? gFrameMs : 1) + 0.5f),
+                  t.steps, t.tickMs, t.renderMs, gMarks[1], gMarks[2] - gMarks[1], gMarks[3] - gMarks[2],
+                  (heapUsed() + linearUsed()) >> 20, (heapTotal() + linearTotal()) >> 20, static_cast<unsigned long>(quads));
+    return buf;
+}
+}  // namespace mvr::n3ds
+#endif

@@ -1,0 +1,154 @@
+"""The 3DS SD card layout for Multiverse Revival (ours), as a folder or straight into a zip:
+
+    3ds/MultiverseRevival/MultiverseRevival.3dsx      (Homebrew Launcher)
+    3ds/MultiverseRevival/data_folders.txt            the play folder's list, '/' separators
+    3ds/MultiverseRevival/Data/<folder>/...           the same game data folders as the PC
+    3ds/MultiverseRevival/Ours/...                    data/ours (our own art)
+    cias/MultiverseRevival.cia                        (FBI / any CIA installer)
+
+The console has ~124 MB for everything, so on the way:
+  * HD partners (<name>@2x.png) are left out (the 3DS shows the world 1:1).
+  * Pictures bigger than 2048x1024 (the HD-era background layers, up to 6119x1764) are stored at 1/2, 1/4 ... of their size
+    with a PNG text chunk MVR3DS = "<width> <height>"; the game draws them at their real size (engine/platform/Vfs.cpp).
+    Shrunk files are cached in <cache> so a second run is quick.
+
+  python -I tools/make_3ds_data.py --zip out.zip [--3dsx x.3dsx] [--cia x.cia] [--readme README.txt]
+  python -I tools/make_3ds_data.py --folder E:\\sd   (a folder instead, e.g. to copy to an SD card or an emulator's sdmc)
+  python -I tools/make_3ds_data.py --report         (sizes only)
+"""
+import argparse
+import hashlib
+import io
+import os
+import struct
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MAX_W, MAX_H = 2048, 1024
+APP = "3ds/MultiverseRevival"
+
+
+def png_size(path):
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        return 0, 0
+    return struct.unpack(">II", head[16:24])
+
+
+def shrink_factor(w, h):
+    s = 1
+    while (w + s - 1) // s > MAX_W or (h + s - 1) // s > MAX_H:
+        s *= 2
+    return s
+
+
+def shrunk_png(path, cache):
+    """The shrunk copy's bytes (made once, kept in `cache`)."""
+    st = os.stat(path)
+    key = hashlib.sha1(("%s|%d|%d" % (path, st.st_size, int(st.st_mtime))).encode()).hexdigest()
+    cached = os.path.join(cache, key + ".png")
+    if os.path.exists(cached):
+        return open(cached, "rb").read()
+    from PIL import Image, PngImagePlugin
+    im = Image.open(path).convert("RGBA")
+    w, h = im.size
+    s = shrink_factor(w, h)
+    small = im.resize(((w + s - 1) // s, (h + s - 1) // s), Image.BOX)
+    info = PngImagePlugin.PngInfo()
+    info.add_text("MVR3DS", "%d %d" % (w, h))
+    buf = io.BytesIO()
+    small.save(buf, "PNG", pnginfo=info, optimize=False, compress_level=6)
+    os.makedirs(cache, exist_ok=True)
+    open(cached, "wb").write(buf.getvalue())
+    return buf.getvalue()
+
+
+def entries(play, ours, only=None):
+    """(source path or bytes-maker, name in the layout) for every data file."""
+    lines = open(os.path.join(play, "data_folders.txt"), encoding="utf-8").read().splitlines()
+    folders = [l.strip().replace("\\", "/") for l in lines if l.strip() and not l.strip().startswith("#")]
+    if only:
+        folders = [f for f in folders if f in only]
+    yield ("text", "# Game data folders, newest first (3DS: next to this file on the SD card).\n" + "\n".join(folders) + "\n"), APP + "/data_folders.txt"
+    for f in ("TitleLogo.png", "EditorCard.png", "gamecontrollerdb.txt"):
+        if os.path.exists(os.path.join(play, f)):
+            yield os.path.join(play, f), APP + "/" + f
+    trees = [(os.path.join(play, f), f) for f in folders] + [(ours, "Ours")]
+    for src, rel in trees:
+        for dp, dn, fn in os.walk(src):
+            dn.sort()
+            for f in sorted(fn):
+                if "@2x" in f.lower():
+                    continue
+                p = os.path.join(dp, f)
+                yield p, APP + "/" + rel + "/" + os.path.relpath(p, src).replace("\\", "/")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--play-folder", default=os.path.join(os.path.expanduser("~"), "Downloads", "Multiverse Revival"))
+    ap.add_argument("--ours", default=os.path.join(ROOT, "data", "ours"))
+    ap.add_argument("--zip")
+    ap.add_argument("--folder")
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--3dsx", dest="tdsx")
+    ap.add_argument("--cia")
+    ap.add_argument("--readme")
+    ap.add_argument("--only", help="comma list of data folders to keep, e.g. 'Data/Demo 2.1' (tests)")
+    ap.add_argument("--cache", default=r"E:\mvr_3ds\shrunk")
+    a = ap.parse_args()
+    if not (a.zip or a.folder or a.report):
+        sys.exit("give --zip, --folder or --report")
+
+    zf = zipfile.ZipFile(a.zip, "w", zipfile.ZIP_DEFLATED) if a.zip else None
+    total, shrunk, skipped2x = 0, 0, 0
+
+    def put(data_or_path, name):
+        nonlocal total
+        if isinstance(data_or_path, bytes):
+            total += len(data_or_path)
+            if zf:
+                zf.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), data_or_path, zipfile.ZIP_STORED if name.endswith(".png") else zipfile.ZIP_DEFLATED)
+            if a.folder:
+                dst = os.path.join(a.folder, name)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                open(dst, "wb").write(data_or_path)
+        else:
+            total += os.path.getsize(data_or_path)
+            stored = data_or_path.lower().endswith((".png", ".ogg", ".mp3", ".3dsx", ".cia", ".zip"))
+            if zf:
+                zf.write(data_or_path, name, zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
+            if a.folder:
+                dst = os.path.join(a.folder, name)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(data_or_path):
+                    with open(data_or_path, "rb") as i, open(dst, "wb") as o:
+                        o.write(i.read())
+
+    for src, name in entries(a.play_folder, a.ours, a.only.split(",") if a.only else None):
+        if isinstance(src, tuple):
+            put(src[1].encode(), name)
+            continue
+        if src.lower().endswith(".png"):
+            w, h = png_size(src)
+            if shrink_factor(w, h) > 1:
+                shrunk += 1
+                if not a.report:
+                    put(shrunk_png(src, a.cache), name)
+                continue
+        if a.report:
+            total += os.path.getsize(src)
+            continue
+        put(src, name)
+    for path, name in ((a.tdsx, APP + "/MultiverseRevival.3dsx"), (a.cia, "cias/MultiverseRevival.cia"), (a.readme, "README.txt")):
+        if path:
+            put(path, name)
+    if zf:
+        zf.close()
+    print("3DS data: %.0f MB, %d pictures shrunk%s" % (total / 1048576, shrunk, " (not counted)" if a.report else ""))
+
+
+if __name__ == "__main__":
+    main()

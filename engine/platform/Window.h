@@ -33,6 +33,17 @@ public:
     void endMenuArea();
     void endUi();
     void present();
+    // 3DS: draw the bottom touch screen (320x240, 1:1, no world target) between beginBottom and endBottom, after endUi.
+    // Elsewhere they do nothing and hasBottomScreen() is false.
+    void beginBottom();
+    void endBottom();
+    static constexpr bool hasBottomScreen() {
+#ifdef __3DS__
+        return true;
+#else
+        return false;
+#endif
+    }
     SDL_Texture* worldTarget() const { return world_; }
     // HD textures: draw the world into a 2x target (when the window is big enough) so @2x pictures keep detail.
     void setHdWorld(bool on) { hdWorld_ = on; }

@@ -21,6 +21,10 @@ public:
 
     void run(const Callbacks& cb);
     uint64_t tickCount() const { return ticks_; }
+    // Last frame's time (ms) in poll / ticks / render (render includes the wait for the screen), and its tick count. For the
+    // 3DS stats line.
+    struct Timing { double pollMs = 0, tickMs = 0, renderMs = 0; int steps = 0; };
+    static Timing& lastTiming() { static Timing t; return t; }
 
 private:
     uint64_t ticks_ = 0;

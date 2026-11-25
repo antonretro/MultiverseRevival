@@ -158,6 +158,7 @@ void TextureCache::setSearchTiers(std::vector<std::vector<std::string>> tiers) {
         for (const auto& d : t)
             if (std::find(dirs_.begin(), dirs_.end(), d) == dirs_.end()) dirs_.push_back(d);
     exists_.clear();
+    themed_.clear();
 }
 
 bool TextureCache::exists(const std::string& name) const {
@@ -172,6 +173,19 @@ bool TextureCache::exists(const std::string& name) const {
 
 TextureCache::Found TextureCache::findThemed(const std::string& base, const std::vector<std::string>& suffixes,
                                              const std::string& plain, const std::string& sep) const {
+    std::string key = base;
+    key += '\x1f';
+    for (const auto& s : suffixes) { key += s; key += '\x1e'; }
+    key += '\x1f';
+    key += plain;
+    key += '\x1f';
+    key += sep;
+    if (auto it = themed_.find(key); it != themed_.end()) return it->second;
+    return themed_[key] = findThemedUncached(base, suffixes, plain, sep);
+}
+
+TextureCache::Found TextureCache::findThemedUncached(const std::string& base, const std::vector<std::string>& suffixes,
+                                                     const std::string& plain, const std::string& sep) const {
     auto in = [](const std::vector<std::string>& dirs, const std::string& name) {
         for (const auto& dir : dirs)
             if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) return true;

@@ -90,6 +90,8 @@ HttpResponse httpRequest(const std::string& method, const std::string& url, cons
     return httpRequestWiiU(method, url, body, headers, timeoutMs);
 }
 }  // namespace mvr::net
+#elif defined(__3DS__)
+// 3DS: the console's httpc service and TLS stack (HttpN3ds.cpp defines httpRequest).
 #else
 // Everything else (desktop Linux, macOS): plain-HTTP sockets only; https answers "not available".
 #include "engine/net/HttpWire.h"

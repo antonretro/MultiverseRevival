@@ -1,3 +1,4 @@
+#include "engine/core/Prof.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/states/LevelViewer.h"
@@ -997,7 +998,10 @@ void LevelViewer::drawLiquids(int cx, int cy) {
     // A cell map removes overlapping pool submissions and prevents inner surface seams.
     std::map<std::pair<int,int>, int> cells;
     auto liquid = [](int id) { return id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101; };
-    for (const auto& t : backTiles_) if (liquid(t.tileId)) cells[{t.tx,t.ty}] = t.tileId;
+    const int vx0 = cx / T - 1, vy0 = cy / T - 1;
+    const int vx1 = (cx + screenLayout().worldW) / T + 2, vy1 = (cy + screenLayout().worldH) / T + 2;
+    for (const auto& t : backTiles_)
+        if (t.tx >= vx0 && t.tx < vx1 && t.ty >= vy0 && t.ty < vy1 && liquid(t.tileId)) cells[{t.tx,t.ty}] = t.tileId;
     for (int y = std::max(0,cy / T - 1); y < std::min(level_.heightTiles,(cy + screenLayout().worldH) / T + 2); ++y)
         for (int x = std::max(0,cx / T - 1); x < std::min(level_.widthTiles,(cx + screenLayout().worldW) / T + 2); ++x) {
             const int id = level_.tileAt(x,y); if (liquid(id)) cells[{x,y}] = id;
@@ -1289,7 +1293,15 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
 }
 
 void LevelViewer::drawObjects(int cx, int cy) {
+    constexpr double kMargin = 256;  // larger than any object sprite (ours)
+    const double vx0 = cx - kMargin, vy0 = cy - kMargin;
+    const double vx1 = cx + screenLayout().worldW + kMargin, vy1 = cy + screenLayout().worldH + kMargin;
     for (const PlacedObject& o : level_.objects) {
+        {
+            const bool tiles = o.group == "MapObject";
+            const double wx = tiles ? o.x * T : o.x, wy = tiles ? o.y * T : o.y;
+            if (wx < vx0 || wx > vx1 || wy < vy0 || wy > vy1) continue;
+        }
         if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001 || o.type == 1006 || o.type == 1008 || o.type == 1009 || o.type == 1010 || o.type == 1011 || o.type == 1022)) continue;  // start, pipes, pipe exits, checkpoints, camera stop, message block
         if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
         if (o.group == "EventObject" &&
@@ -2356,19 +2368,21 @@ void LevelViewer::render(double alpha) {
         ~SubpixelReset() { setWorldSubpixel(0, 0); }
     } subpixelReset;
 
-    if (showSceneLayer(SceneLayer::Background)) backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_);
-    if (showSceneLayer(SceneLayer::Decorations)) backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_);
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy);  // water / one-way platforms sit behind the tile layer
+    if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_); }
+    if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_); }
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy); }  // water / one-way platforms sit behind the tile layer
 
-    if (showSceneLayer(SceneLayer::Liquids)) drawLiquids(cx, cy);
+    if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy); }
     if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
     if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
+    MVR_PROF(4, "tiles+rest");
     if (SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage)) {
         int sheetW = 0, sheetH = 0;
         SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
         const int maxId = perRow * (sheetH / T);
+        MVR_PROF(11, "tiles");
         for (int ty = cy / T; ty <= (cy + screenLayout().worldH) / T; ++ty)
             for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
@@ -2388,34 +2402,40 @@ void LevelViewer::render(double alpha) {
     }
 
     if (!hideObjects_) {
-        if (showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, true);  // Piranha Plants behind pipes
-        if (showSceneLayer(SceneLayer::Objects)) { drawStructures(cx, cy); drawObjects(cx, cy); drawV78Objects(cx, cy); }
+        if (showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, true); }  // Piranha Plants behind pipes
+        if (showSceneLayer(SceneLayer::Objects)) {
+            { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
+            { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
+            { MVR_PROF(8, "v78"); drawV78Objects(cx, cy); }
+        }
     }
     if (showSceneLayer(SceneLayer::Platforms)) {
+        MVR_PROF(9, "platforms");
         drawPlatforms(cx, cy);
         drawRoadmap(cx, cy);
     }
-    if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, false);
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, false);
+    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, false); }
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
         for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
             if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);
-        if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) drawPlayer(cx, cy, alpha);
+        if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) { MVR_PROF(13, "player"); drawPlayer(cx, cy, alpha); }
         if (frozenTicks_ > 0)
             for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
     if (showSceneLayer(SceneLayer::Foreground)) {
+        MVR_PROF(14, "front");
         drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors
         drawBatch2Front(cx, cy);
         drawCastleFront(cx, cy);
         drawSnow(cx, cy);
     }
     if (!hideObjects_) drawSpeech(cx, cy);
-    drawDarkness(cx, cy);
+    { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
 }
 
 void LevelViewer::renderHud() {

@@ -73,6 +73,9 @@ struct ScreenLayout {
             const int sx = outW / kWorldW, sy = outH / kWorldH;
             return sx < sy ? sx : sy;
         };
+#ifdef __3DS__
+        pixelPerfect = true;  // 3DS: the 400x240 top screen shows the view 1:1 (a free scale would be 0.96: uneven pixels)
+#endif
         if (!pixelPerfect) {
             updateFree();
             return;
@@ -122,6 +125,9 @@ private:
         uiW = outW / uiScale;
         uiH = outH / uiScale;
         menuX = uiW > kWorldW ? (uiW - kWorldW) / 2 : 0;
+#ifdef __3DS__
+        menuX = (uiW - kWorldW) / 2;  // 3DS top screen (400 wide): the 416-wide menus lose 8 px each side, like the world
+#endif
         menuY = uiH > kWorldH ? (uiH - kWorldH) / 2 : 0;
     }
     // Free layout: same view sizes as above, any (float) scale; the view fills the window up to its aspect limits.

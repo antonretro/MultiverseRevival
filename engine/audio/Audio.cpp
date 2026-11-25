@@ -23,7 +23,13 @@ struct Audio::Music {
 namespace {
 SDL_mutex* g_lock = nullptr;
 constexpr int kSeChannels = 16;    // inferred: the original's FMOD system is created for 32 channels in all
+#ifdef __3DS__
+constexpr size_t kMusicCache = 1;  // 3DS: a decoded track is ~10 MB even at 22 kHz; keep only the one playing
+constexpr int kRate = 22050;       // 3DS: half the PCM (tracks are decoded whole) and half the mixing work
+#else
 constexpr size_t kMusicCache = 4;  // star / hurry-up / jingles come back to the stage track without decoding again
+constexpr int kRate = 44100;
+#endif
 }  // namespace
 
 Audio& Audio::get() {
@@ -33,9 +39,15 @@ Audio& Audio::get() {
 
 bool Audio::init() {
     if (open_) return true;
+#ifdef __3DS__
+    if (SDL_RWops* off = SDL_RWFromFile("sdmc:/3ds/MultiverseRevival/noaudio.txt", "rb")) {  // speed tests
+        SDL_RWclose(off);
+        return false;
+    }
+#endif
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { SDL_Log("Audio: no device (%s)", SDL_GetError()); return false; }
     Mix_Init(MIX_INIT_OGG | MIX_INIT_MP3);
-    if (Mix_OpenAudio(44100, AUDIO_S16SYS, 2, 1024) != 0) {
+    if (Mix_OpenAudio(kRate, AUDIO_S16SYS, 2, 1024) != 0) {
         SDL_Log("Audio: Mix_OpenAudio failed (%s)", Mix_GetError());
         Mix_Quit();
         SDL_QuitSubSystem(SDL_INIT_AUDIO);

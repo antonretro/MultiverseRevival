@@ -3,7 +3,10 @@
 // Behaviour and its evidence labels live in game/objects/{BossBridge,Bowser,BillBlaster,ChainChomp,GoalPost,Princess,
 // Spring,PixelArt,MapObjectTiles}.h; this file places the objects from the level data, runs their contact rules against
 // Mario, runs the three stage-ending sequences and draws them.
+#include "engine/core/Prof.h"
 #include "game/states/LevelViewer.h"
+#include <string_view>
+#include <unordered_map>
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -438,18 +441,32 @@ static SDL_Texture* artTexture(SDL_Renderer* r, Batch2State& b, size_t i) {
 
 void LevelViewer::drawPixelArt(int cx, int cy, bool front) {
     Batch2State& b = b2_;
+    if (b.arts.empty()) return;
+    // Picture id -> index once per call (levels can hold hundreds of pictures; a search per picture per frame was slow).
+    std::unordered_map<std::string_view, size_t> byId;
+    byId.reserve(b.images.size());
+    int maxW = 0, maxH = 0;  // the biggest picture: anything further than that off screen cannot show
+    for (size_t i = 0; i < b.images.size(); ++i) {
+        byId.emplace(b.images[i].id, i);  // first one wins, like the old search
+        maxW = std::max(maxW, b.images[i].width);
+        maxH = std::max(maxH, b.images[i].height);
+    }
+    const float right = static_cast<float>(cx + screenLayout().worldW + 2), bottom = static_cast<float>(cy + screenLayout().worldH + 2);
     for (const PixelArt& a : b.arts) {
         if (a.front() != front || !a.visible()) continue;
-        size_t idx = b.images.size();
-        for (size_t i = 0; i < b.images.size(); ++i)
-            if (b.images[i].id == a.id()) { idx = i; break; }
-        if (idx == b.images.size()) continue;  // no such picture (the editor would show a placeholder)
-        SDL_Texture* tex = artTexture(renderer_, b, idx);
-        if (!tex) continue;
+        if (a.angle() == 0.0f) {  // rotated pictures can reach further; they skip this quick test
+            const float sc = static_cast<float>(a.drawScale());
+            if (a.x() > right || a.y() > bottom || a.x() + maxW * sc < cx - 2 || a.y() + maxH * sc < cy - 2) continue;
+        }
+        const auto found = byId.find(a.id());
+        if (found == byId.end()) continue;  // no such picture (the editor would show a placeholder)
+        const size_t idx = found->second;
         const PixelArtImage& im = b.images[idx];
         const int s = a.drawScale();
         const WorldDst dst = worldDst(a.x(), a.y(), im.width * s, im.height * s, cx, cy);
         if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+        SDL_Texture* tex = artTexture(renderer_, b, idx);  // after the screen test: off-screen pictures are not made yet
+        if (!tex) continue;
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(a.alpha()));
         SDL_Rect src{0, 0, im.width, im.height};
         drawTextureEx(renderer_, tex, &src, dst, a.angle(), (a.flipH() ? SDL_FLIP_HORIZONTAL : 0) | (a.flipV() ? SDL_FLIP_VERTICAL : 0));
@@ -506,7 +523,7 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
 
 void LevelViewer::drawBatch2Front(int cx, int cy) {
     if (hideObjects_) return;
-    drawPixelArt(cx, cy, true);
+    { MVR_PROF(20, "pixelartF"); drawPixelArt(cx, cy, true); }
     drawGizmoArt(cx, cy, true);
     // The princess's thanks.
     if (b2_.seq == Batch2State::Seq::Rescue && !b2_.thanks.empty()) {

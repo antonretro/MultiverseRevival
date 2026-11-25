@@ -2,6 +2,7 @@
 // Bumper (6045 / 6034), Snow (6046), BGM Area (6050), Speech Point (6043), the HP system and Boomerang Mario.
 // Behaviour lives in game/objects/* and game/player/HealthPoint.h (with the evidence labels); this file places the
 // objects, runs their contact rules against Mario and draws them.
+#include "engine/core/Prof.h"
 #include "game/states/LevelViewer.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
@@ -576,10 +577,10 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         SDL_Texture* tex = nullptr;
         if (sheetWithFrame("Effect", 0x88, fx, tex)) drawFrame(fx, tex, 0x88, s.x, s.y, cx, cy);
     }
-    drawBatch1(cx, cy);
-    drawBatch2(cx, cy);
-    drawBatch3(cx, cy);
-    drawFinal(cx, cy);
+    { MVR_PROF(16, "b1"); drawBatch1(cx, cy); }
+    { MVR_PROF(17, "b2"); drawBatch2(cx, cy); }
+    { MVR_PROF(18, "b3"); drawBatch3(cx, cy); }
+    { MVR_PROF(19, "final"); drawFinal(cx, cy); }
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
     drawWarpZoneText(cx, cy, false);

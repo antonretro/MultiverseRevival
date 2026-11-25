@@ -47,6 +47,37 @@ API is in `docs/server_api.md`.
 Status: **built, not live yet.** Until it is deployed, ONLINE shows "the level server is offline"; share levels with level codes
 (LEVELS > Level codes and files). The online tab is Windows-only for now (WinHTTP); other platforms show the same offline message.
 
+## New 3DS (homebrew)
+
+The New 3DS is the main 3DS target (an old 3DS starts, but has too little memory for most themes). Build:
+
+```
+python -I tools/build_3ds.py --cia          # E:\mvr_3ds\MultiverseRevival.3dsx + .cia (needs build.bat's build/_deps once)
+python -I tools/make_3ds_data.py --folder E:\sd   # or --zip; make_release.ps1 -N3DS makes MultiverseRevival-<ver>-3DS.zip
+```
+
+- **SD card:** `sdmc:/3ds/MultiverseRevival/` holds the 3dsx, `data_folders.txt` and the same `Data/` folders as the PC
+  (plus `Ours/`); config, saves and MyLevels are written there too. Install `cias/MultiverseRevival.cia` with FBI for a HOME
+  Menu icon. The data tool leaves out the HD `@2x` pictures and stores the few giant background layers (up to 6119 px wide) at
+  1/2-1/4 size with an `MVR3DS` size note, so the game still draws them at full size.
+- **Renderer:** SDL 2.30's 3DS port only draws in software, so `platform/3ds/sdl/SDL_render_n3ds.c` is a GPU (citro3d) render
+  driver patched into a private copy of SDL by the build script; the game code still only calls SDL. Pictures larger than the
+  GPU's 1024x1024 are split into tiles; pictures with on/off alpha are stored as RGBA5551 (half the memory).
+- **Screens:** top 400x240 shows the 416x240 view 1:1 with 8 px cut on each side (menus too). Bottom: the HUD in play (no touch
+  buttons: the console has real ones) and a RAM / FPS line; in the editor an 80% copy of the top screen where the
+  stylus is the mouse (place, pick, menus), with the circle pad / d-pad cursor as on a pad (editor not tested yet).
+- **Speed and memory:** the CIA asks for 124 MB, 804 MHz and the L2 cache (`platform/3ds/MultiverseRevival.rsf`); textures sit
+  in linear memory, which gets ~45% of the app's memory (`platform/3ds/N3dsSystem.cpp`). Each level's peak RAM is appended to
+  `sdmc:/3ds/MultiverseRevival/perf.txt`. Textures belong to the level's cache and are freed on level change.
+- **Input:** circle pad / d-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select through SDL's 3DS pad mapping; touch as above.
+- **Online:** the console's `httpc` + TLS (`engine/net/HttpN3ds.cpp`) with the ISRG roots added; levels.antonretro.com serves an
+  RSA certificate for old consoles. A TLS failure is reported as "secure connection failed" and ONLINE shows its offline text.
+- **Benchmark:** put `perf_run.txt` (`ticks=600`, then parts of level paths, one per line) in the app folder: the game plays
+  them on its own and appends frame times, peak RAM and section timings (`engine/core/Prof.h`) to `perf.txt`, then quits.
+  Azahar, New 3DS mode, Nov 2026: most levels 60 fps (6-12 ms a frame); the heaviest ~46 fps (NSMBWii 2-1, 21 ms, peak 43 MB
+  with 32 MB of textures; Renamed/Time To Take A Piss, 21 ms with thousands of pixel-art pictures).
+- Tested in Azahar only; a real New 3DS test is still to do.
+
 ## Slope art (ours)
 
 Slopes are our own addition (45 degrees and a 2-wide gentle slope, both directions). The game builds their art at run

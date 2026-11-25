@@ -3,11 +3,15 @@
 #include <SDL_image.h>
 #include <miniz.h>
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
+#ifdef __3DS__
+#include "platform/3ds/N3dsRender.h"
+#endif
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -230,6 +234,9 @@ std::string baseDir() {
         }
 #endif
         std::string d;
+#ifdef __3DS__
+        return std::string("sdmc:/3ds/MultiverseRevival/");  // data_folders.txt, Data/, config and MyLevels (README: 3DS)
+#endif
 #ifdef __ANDROID__
         // No exe folder on Android: internal app storage is both the pack's base and the writable folder.
         if (const char* in = SDL_AndroidGetInternalStoragePath()) d = std::string(in) + "/";
@@ -262,20 +269,52 @@ std::string userDir() {
     return dir;
 }
 
+#ifdef __3DS__
+// 3DS: every look-up on the SD card costs milliseconds and the game asks the same questions each frame, so the answers
+// for the read-only game data (Data/ and Ours/ under the app folder) are kept: 0 = missing, 1 = file, 2 = folder.
+static int sdKind(const fs::path& p) {
+    static std::mutex m;
+    static std::unordered_map<std::string, int> known;
+    const std::string k = p.generic_string();
+    const bool cache = k.find("/Data/") != std::string::npos || k.find("/Ours/") != std::string::npos;
+    if (cache) {
+        std::lock_guard<std::mutex> lock(m);
+        if (auto it = known.find(k); it != known.end()) return it->second;
+    }
+    std::error_code ec;
+    const fs::file_status st = fs::status(p, ec);
+    const int kind = ec || !fs::exists(st) ? 0 : fs::is_directory(st) ? 2 : 1;
+    if (cache) {
+        std::lock_guard<std::mutex> lock(m);
+        known[k] = kind;
+    }
+    return kind;
+}
+#endif
+
 bool exists(const fs::path& p) {
     if (packFile(p) || packDir(p)) return true;
+#ifdef __3DS__
+    return sdKind(p) != 0;
+#endif
     std::error_code ec;
     return fs::exists(p, ec);
 }
 
 bool isDir(const fs::path& p) {
     if (packDir(p)) return true;
+#ifdef __3DS__
+    return sdKind(p) == 2;
+#endif
     std::error_code ec;
     return fs::is_directory(p, ec);
 }
 
 bool isFile(const fs::path& p) {
     if (packFile(p)) return true;
+#ifdef __3DS__
+    return sdKind(p) == 1;
+#endif
     std::error_code ec;
     return fs::is_regular_file(p, ec);
 }
@@ -324,10 +363,54 @@ SDL_Surface* loadSurface(const fs::path& p) {
     return rw ? IMG_Load_RW(rw, 1) : nullptr;
 }
 
+#ifdef __3DS__
+// 3DS: tools/make_3ds_data.py stores pictures too big for the console's memory at a fraction of their size and marks
+// them with a PNG text chunk "MVR3DS" = "<width> <height>" (the original size). The texture keeps the original size, so
+// the game draws it exactly as before; the GPU renderer stores the small picture (SDL_N3DS_SetNextTextureScale).
+static bool pngOriginalSize(const std::vector<uint8_t>& b, int& w, int& h) {
+    size_t at = 8;
+    while (at + 12 <= b.size()) {
+        const uint32_t len = (uint32_t(b[at]) << 24) | (uint32_t(b[at + 1]) << 16) | (uint32_t(b[at + 2]) << 8) | b[at + 3];
+        const char* type = reinterpret_cast<const char*>(&b[at + 4]);
+        if (std::memcmp(type, "IDAT", 4) == 0 || at + 12 + len > b.size()) return false;
+        if (std::memcmp(type, "tEXt", 4) == 0 && len > 7 && std::memcmp(&b[at + 8], "MVR3DS", 7) == 0) {
+            const std::string v(reinterpret_cast<const char*>(&b[at + 15]), len - 7);
+            return std::sscanf(v.c_str(), "%d %d", &w, &h) == 2 && w > 0 && h > 0;
+        }
+        at += 12 + len;
+    }
+    return false;
+}
+
+SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
+    std::vector<uint8_t> b;
+    if (!read(p, b) || b.empty()) return nullptr;
+    int ow = 0, oh = 0;
+    const bool shrunk = pngOriginalSize(b, ow, oh);
+    SDL_Surface* raw = IMG_Load_RW(SDL_RWFromConstMem(b.data(), static_cast<int>(b.size())), 1);
+    if (!raw) return nullptr;
+    SDL_Texture* tex = nullptr;
+    if (!shrunk || raw->w <= 0) {
+        tex = SDL_CreateTextureFromSurface(r, raw);
+    } else if (SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0)) {
+        const int scale = (ow + s->w - 1) / s->w;
+        SDL_N3DS_SetNextTextureScale(scale);
+        tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, ow, oh);
+        if (tex) {
+            SDL_UpdateTexture(tex, nullptr, s->pixels, s->pitch);
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        }
+        SDL_FreeSurface(s);
+    }
+    SDL_FreeSurface(raw);
+    return tex;
+}
+#else
 SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
     SDL_RWops* rw = openRW(p);
     return rw ? IMG_LoadTexture_RW(r, rw, 1) : nullptr;
 }
+#endif
 
 std::vector<Entry> list(const fs::path& dir) {
     std::vector<Entry> out;

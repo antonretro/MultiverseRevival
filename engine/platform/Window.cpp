@@ -2,6 +2,9 @@
 #include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include <SDL.h>
+#ifdef __3DS__
+#include "platform/3ds/N3dsRender.h"
+#endif
 
 namespace mvr {
 
@@ -11,7 +14,7 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
         return false;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");  // sharp pixels
-#if defined(__WIIU__) || defined(__ANDROID__)
+#if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__)
     SDL_DisplayMode dm;
     int ww = 1280, wh = 720;
     if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0) { ww = dm.w; wh = dm.h; }
@@ -143,6 +146,23 @@ void Window::endUi() {
 }
 
 void Window::present() { SDL_RenderPresent(renderer_); }
+
+void Window::beginBottom() {
+#ifdef __3DS__
+    SDL_SetRenderTarget(renderer_, nullptr);
+    SDL_N3DS_SetRenderScreen(renderer_, 1);
+    SDL_RenderSetViewport(renderer_, nullptr);
+    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+#endif
+}
+
+void Window::endBottom() {
+#ifdef __3DS__
+    SDL_N3DS_SetRenderScreen(renderer_, 0);
+    SDL_RenderSetViewport(renderer_, nullptr);
+#endif
+}
 
 void Window::toUi(SDL_Event& e) const {
     int ww = 1, wh = 1, ow = 1, oh = 1;

@@ -64,6 +64,9 @@
 #include "game/ui/Hud.h"
 #include "game/ui/SceneTransition.h"
 #include "app/Version.h"
+#ifdef __3DS__
+#include "platform/3ds/N3dsSystem.h"
+#endif
 #ifdef MVR_HAVE_BUILD_H
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
@@ -195,6 +198,9 @@ int main(int argc, char** argv) {
 
     // Snapshot mode (testing): --snapshot <folder> (or MVR_SNAPSHOT) renders every level once at its start
     // position, saves <folder>/NNN.bmp plus index.txt (one status line per level), then exits.
+#ifdef __3DS__
+    if (mvr::n3ds::benchRequested()) return mvr::n3ds::runBench(window, viewer);  // perf_run.txt on the SD card
+#endif
     if (!snapshotDir.empty()) {
         const char* snap = snapshotDir.c_str();
         SDL_Renderer* r = window.renderer();
@@ -1060,10 +1066,14 @@ int main(int argc, char** argv) {
                     (e.key.keysym.sym == SDLK_MENU || e.key.keysym.sym == SDLK_AUDIOPLAY))
                     e.key.keysym.sym = SDLK_RETURN, e.key.keysym.scancode = SDL_SCANCODE_RETURN;
 #endif
+#ifdef __3DS__
+                // 3DS editor: the stylus on the bottom screen's copy of the top screen is the mouse (platform/3ds/N3dsSystem.h).
+                if (screen == Screen::Editor && mvr::n3ds::stylusToMouse(e) && e.type == SDL_FIRSTEVENT) continue;
+#endif
                 // Touch: fingers drive the overlay. SDL's synthetic mouse events from a finger that is on a control are
                 // dropped, so one press is not also a click (a tap elsewhere still clicks a menu row).
                 if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
-                    if (screen != Screen::Editor) touchFinger(e);
+                    if (screen != Screen::Editor && !mvr::Window::hasBottomScreen()) touchFinger(e);  // 3DS: real buttons
                     continue;
                 }
                 if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEMOTION) &&
@@ -1800,6 +1810,9 @@ int main(int argc, char** argv) {
         // the whole canvas.
         .render = [&](double alpha) {
             SDL_Renderer* r = window.renderer();
+#ifdef __3DS__
+            mvr::n3ds::mark(0);
+#endif
             if (screen == Screen::Levels && thumbs->busy()) {  // one level picture per frame, before the world pass
                 if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, dataDirs);
                 thumbs->work(*thumbViewer, 1);
@@ -1816,6 +1829,9 @@ int main(int argc, char** argv) {
                 screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask)
                 attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
             window.endWorld();
+#ifdef __3DS__
+            mvr::n3ds::mark(1);
+#endif
 
             window.beginUi();
             const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
@@ -1857,7 +1873,7 @@ int main(int argc, char** argv) {
                     break;
                 case Screen::Intro: menuArea([&] { intro.draw(r, skin); }); break;
                 case Screen::Play:
-                    viewer.renderHud();
+                    if (!mvr::Window::hasBottomScreen()) viewer.renderHud();  // 3DS: on the bottom screen
                     if (run == Run::Tutorial && tutTip >= 0 && tutTip < static_cast<int>(tutScript.tips.size())) {
                         const mvr::tutorial::Tip& tip = tutScript.tips[static_cast<size_t>(tutTip)];
                         const std::string text = mvr::tutorial::fillKeys(tip.text, [&](const std::string& a) {
@@ -1888,9 +1904,9 @@ int main(int argc, char** argv) {
                         SDL_RenderDrawLine(r, cx, cy - 3, cx, cy + 3);
                     }
                     break;
-                case Screen::Pause: viewer.renderHud(); menuArea([&] { pause.draw(r, skin); }); break;
+                case Screen::Pause: if (!mvr::Window::hasBottomScreen()) viewer.renderHud(); menuArea([&] { pause.draw(r, skin); }); break;
                 case Screen::Confirm:
-                    viewer.renderHud();
+                    if (!mvr::Window::hasBottomScreen()) viewer.renderHud();
                     menuArea([&] { pause.draw(r, skin); confirm.draw(r, skin); });
                     break;
                 case Screen::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
@@ -1917,7 +1933,10 @@ int main(int argc, char** argv) {
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
             if(workshop.active())menuArea([&]{workshop.draw(r,skin);});
             window.endUi();
-            if (screen != Screen::Editor) {  // touch overlay, on the window's pixels (endUi reset the scale)
+#ifdef __3DS__
+            mvr::n3ds::mark(2);
+#endif
+            if (screen != Screen::Editor && !mvr::Window::hasBottomScreen()) {  // touch overlay, on the window's pixels (endUi reset the scale)
                 int ow = 0, oh = 0;
                 SDL_GetRendererOutputSize(r, &ow, &oh);
 #ifdef __ANDROID__
@@ -1930,6 +1949,39 @@ int main(int argc, char** argv) {
                         skin.text(r, text, cx - static_cast<int>(std::string_view(text).size()) * 4, cy - 4);
                     });
             }
+#ifdef __3DS__
+            {  // 3DS bottom screen (ours): the HUD (the console has real buttons); in the editor a touch copy of the top screen at 80%
+                const bool inPlay = screen == Screen::Play || screen == Screen::Pause || screen == Screen::Confirm;
+                mvr::n3ds::frameTick(inPlay ? viewer.currentFile() + " " + viewer.styleName() + "/" + viewer.themeName() : std::string());
+                window.beginBottom();
+                SDL_SetRenderDrawColor(r, 20, 24, 48, 255);
+                SDL_RenderClear(r);
+                mvr::ScreenLayout& lay = mvr::screenLayout();
+                const mvr::ScreenLayout saved = lay;
+                if (screen == Screen::Editor) {
+                    const float k = mvr::n3ds::kMirrorScale;
+                    SDL_RenderSetScale(r, k, k);
+                    SDL_Rect top{0, 0, 400, 240};
+                    SDL_RenderSetViewport(r, &top);
+                    SDL_Rect dst{lay.worldX, lay.worldY, lay.screenW, lay.screenH};
+                    SDL_RenderCopy(r, window.worldTarget(), nullptr, &dst);
+                    editor->renderUi();
+                    SDL_RenderSetViewport(r, nullptr);
+                    SDL_RenderSetScale(r, 1, 1);
+                    skin.text(r, "STYLUS = MOUSE  (TOUCH THE PICTURE)", 8, mvr::n3ds::kMirrorH + 8);
+                } else if (inPlay) {
+                    lay.uiW = 320, lay.uiH = 220, lay.uiScale = 1;
+                    viewer.renderHud();
+                    lay = saved;
+                } else {
+                    skin.text(r, "MULTIVERSE REVIVAL", 160 - 18 * 4, 108);
+                }
+                skin.text(r, mvr::n3ds::statsLine(), 2, 226);
+                window.endBottom();
+                SDL_RenderFlush(r);
+                mvr::n3ds::mark(3);
+            }
+#endif
             window.present();
         },
     });

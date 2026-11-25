@@ -1,0 +1,41 @@
+#pragma once
+// 3DS helpers for app/main.cpp (ours). Only built for the 3DS (tools/build_3ds.py).
+#ifdef __3DS__
+#include <string>
+
+union SDL_Event;
+namespace mvr {
+class Window;
+class LevelViewer;
+}  // namespace mvr
+
+namespace mvr::n3ds {
+
+unsigned long heapUsed();    // malloc heap in use (bytes)
+unsigned long linearUsed();  // linear (GPU-visible) memory in use: textures, vertices, audio
+unsigned long linearTotal();
+unsigned long heapTotal();
+bool isNew3ds();
+
+// Editor: the bottom screen shows the top screen at kMirrorScale (320x192). A stylus finger event on it becomes the mouse
+// event at the matching top-screen point (window pixels); a touch below the mirror is dropped. True when `e` was a finger
+// event (it is changed in place, or turned into SDL_FIRSTEVENT to drop it).
+constexpr float kMirrorScale = 0.8f;
+constexpr int kMirrorH = 192;
+bool stylusToMouse(SDL_Event& e);
+
+// Once per frame: frame time, RAM now, and the peak RAM of the level being played (`level` = its file or name). When the
+// level changes the finished level's peak goes to sdmc:/3ds/MultiverseRevival/perf.txt.
+void frameTick(const std::string& level);
+// "60 fps  41/55 MB  peak 47" for the bottom screen.
+std::string statsLine();
+// Frame stage marks for the stats line: 0 = render start, 1 = world drawn, 2 = UI drawn, 3 = bottom drawn (ms from the render start).
+void mark(int stage);
+
+// Benchmark (platform/3ds/N3dsBench.cpp): true when sdmc:/3ds/MultiverseRevival/perf_run.txt exists; runBench plays the
+// levels it lists without input, appends the numbers to perf.txt and returns the exit code.
+bool benchRequested();
+int runBench(Window& window, LevelViewer& viewer);
+
+}  // namespace mvr::n3ds
+#endif

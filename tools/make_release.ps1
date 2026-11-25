@@ -2,18 +2,24 @@
 #   MultiverseRevival-<ver>-Windows.zip  one-file exe (tools/make_pack.py) + README.txt
 #   MultiverseRevival-<ver>-Android.apk  signed release APK (tools/build_android.ps1 -Release; key outside the repo)
 #   MultiverseRevival-<ver>-WiiU.zip     SD card layout: wiiu/apps/MultiverseRevival.wuhb + wiiu/apps/multiverse/<data>
+#   MultiverseRevival-<ver>-3DS.zip      SD card layout: 3ds/MultiverseRevival/<3dsx + data> + cias/MultiverseRevival.cia
+#                                        (tools/build_3ds.py --cia first; tools/make_3ds_data.py drops @2x and shrinks huge layers)
 # Needs a desktop build first (build.bat); the Wii U part needs tools/build_wiiu.py's output. Intermediate files are
 # deleted as it goes (disk space). README.txt is generated in the release folder (tools/make_readme.py) and copied into each zip.
-#   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU] [-StageDir E:\mvr_build]
+#   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU] [-N3DS] [-StageDir E:\mvr_build]
 # -StageDir: build the big intermediates (packed exe, Android pack / CMake / gradle output / temp, zips) on another
 # drive; finished files are then moved to -OutDir, or to -SpareOutDir when that would leave under 2.5 GB free there.
-param([switch]$Windows, [switch]$Android, [switch]$WiiU,
+param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS,
+      [string]$N3dsBuild = 'E:\mvr_3ds',
       [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
       [string]$OutDir = "$env:USERPROFILE\Downloads\Multiverse Revival Release",
       [string]$StageDir = '',
       [string]$SpareOutDir = 'E:\Multiverse Revival Release')
 $ErrorActionPreference = 'Stop'
-if (-not ($Windows -or $Android -or $WiiU)) { $Windows = $Android = $WiiU = $true }
+if (-not ($Windows -or $Android -or $WiiU -or $N3DS)) {
+    $Windows = $Android = $WiiU = $true
+    $N3DS = Test-Path "$N3dsBuild\MultiverseRevival.cia"  # only when a 3DS build is there
+}
 $repo = Split-Path $PSScriptRoot -Parent
 $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
 $tag = ($ver -replace 'Beta (\d+)', 'Beta$1') -replace ' ', '-'  # "1.0 Beta 2" -> 1.0-Beta2
@@ -101,4 +107,19 @@ if ($WiiU) {
     } finally { $zip.Dispose() }
     $zipPath = Publish $zipPath
     "Wii U: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
+}
+
+if ($N3DS) {
+    $tdsx = "$N3dsBuild\MultiverseRevival.3dsx"
+    $cia = "$N3dsBuild\MultiverseRevival.cia"
+    if (-not (Test-Path $cia)) { throw "No $cia (run python -I tools\build_3ds.py --cia)" }
+    $zipPath = "$work\MultiverseRevival-$tag-3DS.zip"
+    if (Test-Path $zipPath) { Remove-Item $zipPath }
+    $args3ds = @("$repo\tools\make_3ds_data.py", '--zip', $zipPath, '--play-folder', $PlayFolder, '--ours', "$repo\data\ours",
+                 '--3dsx', $tdsx, '--cia', $cia, '--cache', "$N3dsBuild\shrunk")
+    if (Test-Path $readme) { $args3ds += @('--readme', $readme) }
+    python -I @args3ds
+    if ($LASTEXITCODE) { throw 'make_3ds_data failed' }
+    $zipPath = Publish $zipPath
+    "3DS: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
 }

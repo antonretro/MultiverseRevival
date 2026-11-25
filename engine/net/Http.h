@@ -18,6 +18,7 @@ constexpr size_t kMaxBody = 8u << 20;
 //   Windows  WinHTTP (system certificates).
 //   Android  java.net.HttpURLConnection over JNI (HttpAndroid.cpp + HttpBridge.java), system certificates, INTERNET permission.
 //   Wii U    sockets + the console's NSSL TLS stack (HttpWiiU.cpp), HTTP/1.1 from HttpWire.cpp; roots in HttpWiiUCerts.h.
+//   3DS      the console's httpc service + TLS (HttpN3ds.cpp), ISRG roots from HttpWiiUCerts.h.
 //   others   plain-HTTP sockets (HttpSockets.cpp); https returns status 0 with an error.
 // Any failure (offline, DNS, timeout, bad TLS) is status 0 with `error` set; the online code shows its friendly offline text.
 HttpResponse httpRequest(const std::string& method, const std::string& url, const std::string& body,
