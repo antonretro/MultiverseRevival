@@ -1,0 +1,151 @@
+{
+  "_about": "Which theme to show when a level asks for a standard theme its style does not have (ours; engine/assets/StyleCatalog.cpp). Per standard theme name: the themes to try in order. Any other name (a custom or style-only theme) goes to the style's DefaultTheme, its first classic theme. 'styles': per-style lists tried first. The level keeps its own theme name, so a style that has it shows it again.",
+  "themes": {
+    "Autumn": [
+      "Forest",
+      "Overworld"
+    ],
+    "Forest": [
+      "Jungle",
+      "Overworld"
+    ],
+    "Mountain": [
+      "Overworld"
+    ],
+    "Beach": [
+      "BlueBeach",
+      "Overworld"
+    ],
+    "BlueBeach": [
+      "Beach",
+      "Overworld"
+    ],
+    "Waterfall": [
+      "Beach",
+      "Overworld"
+    ],
+    "Mushroom": [
+      "Overworld"
+    ],
+    "PipeLand": [
+      "Overworld"
+    ],
+    "Desert": [
+      "Overworld"
+    ],
+    "Sky": [
+      "SkyLand",
+      "Athletic",
+      "Overworld"
+    ],
+    "SkyLand": [
+      "Sky",
+      "Athletic",
+      "Overworld"
+    ],
+    "Athletic": [
+      "Sky",
+      "Overworld"
+    ],
+    "Snow": [
+      "Ice",
+      "Overworld"
+    ],
+    "SnowNight": [
+      "Snow",
+      "Overworld"
+    ],
+    "IceCave": [
+      "Underground"
+    ],
+    "DesertCave": [
+      "Underground"
+    ],
+    "ForestCave": [
+      "Underground"
+    ],
+    "MountainCave": [
+      "Underground"
+    ],
+    "VolcanoCave": [
+      "Volcano",
+      "Underground"
+    ],
+    "PipeMaze": [
+      "Underground"
+    ],
+    "Sewer": [
+      "Underground"
+    ],
+    "Bonus": [
+      "Underground"
+    ],
+    "Underground": [
+      "Cave"
+    ],
+    "Underwater": [
+      "Water"
+    ],
+    "CastleUnderWater": [
+      "Underwater",
+      "Castle"
+    ],
+    "SunkenShip": [
+      "Underwater",
+      "AirShip"
+    ],
+    "Ghosthouse": [
+      "GhostHouse",
+      "Castle",
+      "Underground"
+    ],
+    "GhostYard": [
+      "Ghosthouse",
+      "GhostHouse",
+      "Castle"
+    ],
+    "Castle": [
+      "Fortress",
+      "Underground"
+    ],
+    "Tower": [
+      "Castle",
+      "Underground"
+    ],
+    "Volcano": [
+      "Castle",
+      "Underground"
+    ],
+    "AirShip": [
+      "Airship",
+      "WoodenAirShip",
+      "Sky",
+      "Overworld"
+    ],
+    "AirShipNight": [
+      "AirShip",
+      "Airship"
+    ],
+    "AirShipInside": [
+      "AirShip",
+      "Castle"
+    ],
+    "WoodenAirShip": [
+      "AirShip",
+      "Airship"
+    ],
+    "WoodenAirShipInside": [
+      "AirShipInside",
+      "AirShip",
+      "Castle"
+    ],
+    "Space": [
+      "SnowNight",
+      "Underground"
+    ],
+    "Gray": [
+      "Overworld"
+    ]
+  },
+  "styles": {}
+}

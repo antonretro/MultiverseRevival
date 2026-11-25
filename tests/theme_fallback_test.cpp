@@ -1,0 +1,138 @@
+// Theme fallbacks (StyleCatalog::fallbackTheme, data/ours/theme_fallbacks.json) and the no-art hide rule.
+// Run: build/mvr_theme_fallback_tests <game data folder>... (run from the repo root: reads data/ours/theme_fallbacks.json)
+//   1. A level's theme survives style switches: Autumn in SMW, then a style without Autumn (shows a theme it has), then
+//      back: Autumn again; the level's own Theme value never changes.
+//   2. A style with ONE theme (made on the fly in a temp folder) opens every level of the data folders.
+//   3. Objects a style has no art for are left out while it is open, and come back in the saved level.
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
+#include "engine/assets/StyleCatalog.h"
+#include "game/states/LevelViewer.h"
+
+namespace fs = std::filesystem;
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, what)                                                                    \
+    do {                                                                                     \
+        if (cond) std::printf("ok:   %s\n", std::string(what).c_str());                      \
+        else { std::printf("FAIL: %s (%s:%d)\n", std::string(what).c_str(), __FILE__, __LINE__); ++failures; } \
+    } while (0)
+
+int main(int argc, char** argv) {
+    if (argc < 2) { std::printf("usage: mvr_theme_fallback_tests <data folder>...\n"); return 2; }
+    std::vector<std::string> dirs(argv + 1, argv + argc);
+    // A one-theme style in a temp data folder, listed last.
+    const fs::path solo = fs::temp_directory_path() / "mvr_theme_fallback_solo";
+    fs::remove_all(solo);
+    fs::create_directories(solo / "Resources" / "GameThemes" / "SoloTest" / "Sprite");
+    std::ofstream(solo / "Resources" / "GameThemes" / "SoloTest" / "ThemeSettings.json")
+        << R"({"ThemeVersion": 2, "BaseTheme": "SMB", "GameThemeDefinitions": {"ThemeDefinition": [{"Name": "Castle"}]}})";
+    dirs.push_back(solo.string());
+
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("theme fallback test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    {
+        LevelViewer v(r, dirs);
+        const StyleCatalog& cat = v.catalog();
+        auto has = [&](const std::string& style, const std::string& theme) {
+            for (const auto& t : cat.themes(style)) if (t == theme) return true;
+            return false;
+        };
+
+        // 1. Autumn across styles.
+        CHECK(has("SMW", "Autumn"), "SMW has Autumn");
+        CHECK(cat.real("SMW", "Autumn").theme == "Autumn", "SMW draws Autumn");
+        std::string without;
+        for (const auto& s : cat.styles()) if (!has(s, "Autumn") && s != "SoloTest") { without = s; break; }
+        CHECK(!without.empty(), "a style without Autumn: " + without);
+        const std::string fb = cat.real(without, "Autumn").theme;
+        CHECK(has(without, fb) || has(cat.real(without, "Autumn").style, fb), without + " shows a theme it has for Autumn: " + fb);
+        v.newLevel("fallback");
+        v.levelData()["GameTheme"] = "SMW";
+        v.levelData()["Theme"] = "Autumn";
+        v.applySettings();
+        CHECK(v.themeReport().theme == "Autumn", "level in SMW: Autumn");
+        v.levelData()["GameTheme"] = without;
+        v.applySettings();
+        CHECK(v.levelData().value("Theme", std::string()) == "Autumn", "switching to " + without + " keeps the level's Theme = Autumn");
+        CHECK(v.themeReport().theme == fb, "and draws " + fb);
+        const std::string back = has("SMB3", "Autumn") ? "SMB3" : "SMW";
+        v.levelData()["GameTheme"] = back;
+        v.applySettings();
+        CHECK(v.themeReport().theme == "Autumn", "back to " + back + ": Autumn again");
+        // A custom (style-only) theme: NSMB's ToadHouse1 elsewhere is the other style's default theme, and comes back.
+        if (has("NSMB", "ToadHouse1") && !has("SMB3", "ToadHouse1")) {
+            v.levelData()["GameTheme"] = "NSMB";
+            v.levelData()["Theme"] = "ToadHouse1";
+            v.applySettings();
+            CHECK(v.themeReport().theme == "ToadHouse1", "NSMB: ToadHouse1");
+            v.levelData()["GameTheme"] = "SMB3";
+            v.applySettings();
+            const std::string def = cat.settings("SMB3").defaultTheme();
+            CHECK(v.themeReport().theme == def, "SMB3 shows its default theme " + def + " for the custom ToadHouse1");
+            CHECK(v.levelData().value("Theme", std::string()) == "ToadHouse1", "the level still says ToadHouse1");
+            v.levelData()["GameTheme"] = "NSMB";
+            v.applySettings();
+            CHECK(v.themeReport().theme == "ToadHouse1", "back to NSMB: ToadHouse1 again");
+        }
+
+        // 2. The one-theme style.
+        CHECK(cat.themes("SoloTest").size() == 1, "SoloTest lists one theme");
+        CHECK(cat.real("SoloTest", "Autumn").theme == "Castle", "SoloTest draws its only theme for Autumn");
+        size_t opened = 0, errors = 0;
+        for (size_t i = 0; i < v.levelCount(); ++i) {
+            v.openLevel(i);
+            const bool ownError = v.status().find("ERROR") != std::string::npos;  // already failing in its own style
+            v.levelData()["GameTheme"] = "SoloTest";
+            v.applySettings();
+            ++opened;
+            if (!ownError && v.status().find("ERROR") != std::string::npos) {
+                ++errors;
+                std::printf("  error: %s: %s\n", v.levelLabel(i).c_str(), v.status().c_str());
+            }
+            if (ownError) std::printf("  (already fails in its own style: %s)\n", v.levelLabel(i).c_str());
+        }
+        CHECK(opened > 0 && errors == 0, "every level (" + std::to_string(opened) + ") opens in the one-theme style");
+
+        // 3. Hidden objects are kept: an object SM64 has no art for (if any) placed, hidden, saved back.
+        if (const auto table = StyleRules::noArtPictures(); table.count("SM64") && !table.at("SM64").empty()) {
+            const int type = table.at("SM64").begin()->first;
+            v.newLevel("hide");
+            v.levelData()["GameTheme"] = "SMB";
+            v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", type}, {"X", 200}, {"Y", 192}}});
+            v.levelData()["MapObject"] = nlohmann::json::array({{{"Type", type}, {"X", 12}, {"Y", 11}}});
+            v.applySettings();
+            v.levelData()["GameTheme"] = "SM64";
+            v.applySettings();
+            if (v.noArtTypes().count(type)) {
+                CHECK(v.hiddenObjectCount() == 2, "SM64 leaves out the objects it has no art for");
+                const fs::path out = fs::temp_directory_path() / "mvr_theme_fallback_hidden.sfmb_map";
+                v.saveLevelAs(out.string());
+                v.levelData()["GameTheme"] = "SMB";
+                v.applySettings();
+                CHECK(v.hiddenObjectCount() == 0, "back in SMB they are in the level again");
+                const auto snap = v.snapshot();
+                size_t n = 0;
+                for (const char* g : {"Enemy", "MapObject"})
+                    if (snap.raw.contains(g)) for (const auto& o : snap.raw[g]) n += o.value("Type", 0) == type;
+                CHECK(n == 2, "and the level holds both");
+            }
+        }
+    }
+    fs::remove_all(solo);
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+    IMG_Quit();
+    SDL_Quit();
+    std::printf(failures ? "%d check(s) FAILED\n" : "all passed\n", failures);
+    return failures ? 1 : 0;
+}

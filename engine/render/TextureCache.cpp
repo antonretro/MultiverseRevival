@@ -23,7 +23,22 @@ int worldHdScale() { return gWorldScale; }
 
 // The @2x image covers the same sprite at twice the resolution: the .sprite rects stay in 1x units and are scaled
 // by the partner's real size ratio (some files are not exactly 2x).
+namespace {
+std::unordered_map<SDL_Texture*, std::string>& sources() {
+    static std::unordered_map<SDL_Texture*, std::string> m;
+    return m;
+}
+std::set<SDL_Texture*>* gDrawLog = nullptr;
+}  // namespace
+
+std::string textureSource(SDL_Texture* tex) {
+    auto it = sources().find(tex);
+    return it == sources().end() ? std::string() : it->second;
+}
+void setDrawLog(std::set<SDL_Texture*>* log) { gDrawLog = log; }
+
 static SDL_Texture* pick(SDL_Texture* tex, const SDL_Rect* src, SDL_Rect& scaled, const SDL_Rect*& useSrc) {
+    if (gDrawLog && tex) gDrawLog->insert(tex);
     useSrc = src;
     if (gWorldScale < 2 || !tex) return tex;
     auto it = hdPartners().find(tex);
@@ -147,6 +162,7 @@ TextureCache::~TextureCache() {
             if (it->second) SDL_DestroyTexture(it->second);
             hdPartners().erase(it);
         }
+        sources().erase(tex);
         SDL_DestroyTexture(tex);
     }
 }
@@ -335,6 +351,7 @@ SDL_Texture* TextureCache::get(const std::string& name) {
         auto p = std::filesystem::path(dir) / (name + ".png");
         if (!vfs::exists(p)) continue;
         tex = vfs::loadTexture(renderer_, p);
+        if (tex) sources()[tex] = p.string();
         if (!tex) SDL_Log("IMG_LoadTexture failed for %s: %s", p.string().c_str(), IMG_GetError());
         else if (hd_) {
             // Same folder only: an @2x file belongs to the image next to it.

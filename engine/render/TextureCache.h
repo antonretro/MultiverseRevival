@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -59,6 +60,10 @@ private:
 
 // World drawing scale: 1 = the 416x240 target, 2 = an 832x480 target drawn with SDL_RenderSetScale(2), where a
 // texture that has an @2x partner draws from that partner (src rect doubled). Set by Window::beginWorld.
+// Where each picture loaded by a TextureCache came from (its file path; "" when not known, e.g. generated ones), and a
+// log of the pictures drawn through drawTexture / drawTextureEx while set (audits: tests/style_fallback_audit.cpp).
+std::string textureSource(SDL_Texture* tex);
+void setDrawLog(std::set<SDL_Texture*>* log);
 void setWorldHdScale(int scale);
 int worldHdScale();
 // SDL_RenderCopy / SDL_RenderCopyEx that pick the @2x partner when the world is drawn at 2x. Same arguments.

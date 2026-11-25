@@ -88,6 +88,40 @@ std::string StyleCatalog::v3Base(const std::string& style) {
     return {};
 }
 
+std::vector<std::string> StyleCatalog::familyDirs(const std::string& style) const {
+    std::vector<std::string> out = spriteDirs(style);
+    for (const auto& [addOn, b] : kAddOns)
+        if (lower(b) == lower(style)) for (const auto& d : spriteDirs(addOn)) out.push_back(d);
+    const std::string base = settings(style).raw().is_object() ? settings(style).raw().value("BaseTheme", std::string()) : std::string();
+    if (!base.empty() && lower(base) != lower(style)) for (const auto& d : spriteDirs(base)) out.push_back(d);
+    // SMB's art (the shared folder) is its own, and the original releases' styles built on it (BaseTheme SMB, made to
+    // use its enemies and items), and ASMB (the real 25th Anniversary SMB keeps SMB1's enemy and item sprites, only the
+    // ? blocks changed). Other styles (SM64, SML2Color, ...) only own what their folders hold.
+    static const char* const kSmbBuilt[] = {"smb", "city", "megasmm", "smbll", "smo", "asmb"};
+    if (std::any_of(std::begin(kSmbBuilt), std::end(kSmbBuilt), [&](const char* n) { return lower(style) == n; }))
+        for (const auto& root : dirs_) {
+            const fs::path d = fs::path(root) / "Resources" / "Sprite";
+            if (vfs::exists(d)) out.push_back(d.string());
+        }
+    return out;
+}
+
+bool StyleCatalog::hasPicture(const std::string& style, const std::string& picture) const {
+    auto it = pictures_.find(style);
+    if (it == pictures_.end()) {
+        std::vector<std::string> stems;
+        for (const auto& d : familyDirs(style))
+            for (const vfs::Entry& e : vfs::list(d)) {
+                if (e.is_directory()) continue;
+                const std::string l = lower(e.path().filename().string());
+                if (l.size() > 4 && l.compare(l.size() - 4, 4, ".png") == 0) stems.push_back(l.substr(0, l.size() - 4));
+            }
+        it = pictures_.emplace(style, std::move(stems)).first;
+    }
+    const std::string p = lower(picture);
+    return std::any_of(it->second.begin(), it->second.end(), [&](const std::string& s) { return s.rfind(p, 0) == 0; });
+}
+
 std::string StyleCatalog::baseOf(const std::string& addOn) const {
     for (const auto& [from, to] : kAddOns) if (lower(addOn) == lower(from)) return to;
     return {};
@@ -252,6 +286,9 @@ std::vector<std::string> StyleCatalog::themes(const std::string& style) const {
 StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::string& theme) const {
     std::string s = style.empty() ? "SMB" : style;
     if (std::string b = v3Base(s); !b.empty()) s = b;
+    // A style no data folder has (a level made with a style that is not installed): drawn as SMB (ours; the level keeps
+    // its own GameTheme).
+    if (lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object()) s = "SMB";
     if (std::string b = baseOf(s); !b.empty()) {
         const std::string addOn = s;
         if (theme.empty()) return {b, theme};
@@ -284,8 +321,33 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     return {s, theme};
 }
 
+std::string StyleCatalog::fallbackTheme(const std::string& style, const std::string& theme) const {
+    const std::vector<std::string> list = themes(style);
+    if (list.empty()) return {};
+    std::vector<std::string> tries;
+    auto addList = [&](const nlohmann::json& j, const std::string& key) {
+        if (!j.is_object()) return;
+        for (auto it = j.begin(); it != j.end(); ++it)
+            if (lower(it.key()) == lower(key) && it->is_array())
+                for (const auto& n : *it) if (n.is_string()) tries.push_back(n.get<std::string>());
+    };
+    const nlohmann::json& perStyle = fallbacks_.contains("styles") && fallbacks_["styles"].is_object() ? fallbacks_["styles"] : nlohmann::json();
+    for (auto it = perStyle.begin(); perStyle.is_object() && it != perStyle.end(); ++it)
+        if (lower(it.key()) == lower(style)) addList(*it, theme);
+    addList(fallbacks_.value("themes", nlohmann::json::object()), theme);  // standard theme names only
+    // Anything else (a custom or style-only theme): the style's first, classic theme.
+    tries.push_back(settings(style).defaultTheme());
+    tries.push_back("Overworld");
+    for (const std::string& t : tries)
+        if (std::string hit = find(list, t); !hit.empty()) return hit;
+    return list.front();
+}
+
 StyleCatalog::Pair StyleCatalog::real(const std::string& style, const std::string& theme) const {
-    const Pair c = canonical(style, theme);
+    Pair c = canonical(style, theme);
+    // A theme the style does not have: the closest one it has (the level keeps its own name).
+    if (!c.theme.empty() && find(themes(c.style), c.theme).empty())
+        if (std::string fb = fallbackTheme(c.style, c.theme); !fb.empty()) c = canonical(c.style, fb);
     const auto& ex = extras(c.style);
     if (auto it = ex.find(lower(c.theme)); it != ex.end()) return {it->second.addOn, it->second.theme};
     return c;

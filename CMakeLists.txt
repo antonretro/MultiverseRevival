@@ -173,6 +173,7 @@ add_library(mvr_game STATIC
     game/states/RoadmapHub.cpp
     game/states/LevelViewerFinal.cpp
     game/states/LevelViewerPlatforms.cpp
+    game/states/LevelViewerStyleHide.cpp
     game/states/LevelViewerNotes.cpp
     game/states/LevelViewerBlockTiles.cpp
     game/states/LevelViewerOnOff.cpp
@@ -188,6 +189,7 @@ add_library(mvr_game STATIC
     game/states/MenuScreens.cpp
     game/profile/Profile.cpp
     game/states/StyleRules.cpp
+    game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
     game/ui/Changelog.cpp
     game/ui/LevelText.cpp
@@ -625,4 +627,17 @@ add_executable(mvr_semisolid_audit tests/semisolid_audit.cpp)
 target_link_libraries(mvr_semisolid_audit PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_semisolid_audit PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Style fallbacks: objects drawn with another style's art (Super Mario Maker rule: they are not in that style):
+# build/mvr_style_fallback_audit docs/style_fallbacks.md <data folders> [--only <style>] [--table game/states/StyleUnsupported.cpp]
+add_executable(mvr_style_fallback_audit tests/style_fallback_audit.cpp)
+target_link_libraries(mvr_style_fallback_audit PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_style_fallback_audit PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Theme fallbacks + the no-art hide rule: build/mvr_theme_fallback_tests <data folders> (from the repo root)
+add_executable(mvr_theme_fallback_tests tests/theme_fallback_test.cpp)
+target_link_libraries(mvr_theme_fallback_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_theme_fallback_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

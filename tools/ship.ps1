@@ -26,7 +26,7 @@ if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_
 $fail = 0
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|noteblock|mario_anim|door|clear|emerge|level_text') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback') { $args2 = @($demo, $v522) }
     if ($exe.Name -match 'tutorial') { $args2 = @("$root\data\ours", $demo, $v522) }
     if ($exe.Name -match 'adventure') { $args2 = @("$root\data\ours", "$demo\Resources\Sprite") }
     $res = & $exe.FullName @args2 2>&1
@@ -64,6 +64,14 @@ if ($ReleaseCheck) {
     $res | Select-Object -Last 2
     if ($code -ne 0) { "RELEASE CHECK: crashes / hangs found - see build\release_check\report.md"; exit 1 }
     "release check ok (build\release_check\report.md)"
+    # Super Mario Maker rule: no style may still show an object with another style's art (~10 min).
+    $play = "$env:USERPROFILE\Downloads\Multiverse Revival"
+    $dirs = Get-Content "$play\data_folders.txt" | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { Join-Path $play $_.Trim() }
+    $res = & "$root\build\mvr_style_fallback_audit.exe" "$root\build\style_fallbacks.md" @dirs 2>&1
+    $code = $LASTEXITCODE
+    $res | Select-Object -Last 1
+    if ($code -ne 0) { "STYLE FALLBACKS: objects still shown with another style's art - see build\style_fallbacks.md"; exit 1 }
+    "style fallbacks ok"
 }
 if (-not $NoBackup) {
     & $git bundle create "D:\02 Game Development\Backups\MultiverseRevival.bundle" --all 2>&1 | Out-Null

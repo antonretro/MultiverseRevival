@@ -17,6 +17,7 @@
 #include "engine/render/TextureCache.h"
 #include "game/objects/ObjectSprites.h"
 #include "game/player/Character.h"
+#include "game/player/Costume.h"
 #include "game/player/PlayerAnim.h"
 #include "game/states/StageCamera.h"
 
@@ -29,6 +30,14 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
     : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)) {
     dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
+    {
+        // Theme fallbacks (data/ours/theme_fallbacks.json, "Ours" next to the exe): which theme a style shows for one it
+        // does not have.
+        std::string text;
+        const std::string ours = costume::oursDir();
+        if (!ours.empty() && vfs::readText((fs::path(ours) / "theme_fallbacks.json").string(), text))
+            catalog_.setThemeFallbacks(nlohmann::json::parse(text, nullptr, false));
+    }
     // Levels from every data folder, in folder order. Each level remembers which folder it came from.
     for (size_t root = 0; root < dataDirs_.size(); ++root) {
         fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
@@ -108,6 +117,7 @@ void LevelViewer::setupLevel() {
     const size_t index = current_;
     error_.clear();
     fallbacks_.clear();
+    hideNoArtObjects();  // objects this style has no art for are left out (kept for saving; LevelViewerStyleHide.cpp)
     pristineTiles_ = level_.tiles;
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
@@ -120,7 +130,8 @@ void LevelViewer::setupLevel() {
     const std::string style = real.style;
     const std::vector<std::string>& roots = dataDirs_;
     ThemeSettings settings = catalog_.settings(style);
-    const nlohmann::json& tj = settings.raw();
+    static const nlohmann::json kNoSettings = nlohmann::json::object();
+    const nlohmann::json& tj = settings.raw().is_object() ? settings.raw() : kNoSettings;  // a style folder without ThemeSettings
     const std::string base = tj.value("BaseTheme", std::string());
     if (settings.needsBaseDefinitions())  // no ground-decoration sets of its own: the BaseTheme's, else SMB's
         for (const std::string& b : {base, std::string("SMB")}) {
@@ -145,6 +156,10 @@ void LevelViewer::setupLevel() {
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
+    {
+        const std::string shown = catalog_.canonical(level_.gameTheme, "").style;
+        styleRules_.addNoArt(shown, [&](const std::string& picture) { return catalog_.hasPicture(shown, picture); });
+    }
     {
         std::string mode = tj.value("PhysicsMode", std::string());
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
@@ -1502,7 +1517,7 @@ void LevelViewer::objectsChanged() {
 LevelViewer::Snapshot LevelViewer::snapshot() const {
     Snapshot s;
     s.tiles = pristineTiles_.empty() ? level_.tiles : pristineTiles_;
-    s.raw = level_.raw;
+    s.raw = withHiddenObjects(level_.raw);
     s.widthTiles = level_.widthTiles;
     s.heightTiles = level_.heightTiles;
     return s;
@@ -1515,6 +1530,8 @@ void LevelViewer::restore(const Snapshot& s) {
                           s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1);
     level_.tiles = s.tiles;
     level_.raw = s.raw;
+    hiddenObjects_ = nlohmann::json::object();  // the snapshot holds every object; the style hides its own again
+    hideNoArtObjects();
     level_.widthTiles = s.widthTiles;
     level_.heightTiles = s.heightTiles;
     if (resized || restyled) {
@@ -1543,6 +1560,7 @@ void LevelViewer::applySettings() {
 // so rows are added or removed at the top and every object moves with the bottom. Placed by eye: the original
 // editor's resize anchor is not traced.
 void LevelViewer::resizeLevel(int pagesX, int pagesY) {
+    mergeHiddenObjects();  // hidden objects move with the rest
     pagesX = std::clamp(pagesX, 1, 200);
     pagesY = std::clamp(pagesY, 1, 50);
     const int w = pagesX * Level::kPageTiles, h = pagesY * Level::kPageTiles;

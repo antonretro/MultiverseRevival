@@ -41,6 +41,7 @@ bool LevelViewer::stageExists(int stage) const {
 
 Level LevelViewer::openStageLevel() const {
     Level lv = level_;
+    lv.raw = withHiddenObjects(lv.raw);  // objects the style has no art for stay in the level
     if (!pristineTiles_.empty() && pristineTiles_.size() == lv.tiles.size()) lv.tiles = pristineTiles_;
     return lv;
 }

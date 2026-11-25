@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <set>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -159,6 +160,15 @@ public:
     // same piece of another SubType column (rows 3-6, columns 7-15 hold three 3-wide sets), then that set's top middle
     // piece (ours: never an invisible floor). -1 = nothing to draw.
     int semiArtTile(int id);
+    // Objects the open level's style has no art for (Super Mario Maker rule, LevelViewerStyleHide.cpp): left out of the
+    // level while it is open in that style, kept in every saved / exported copy.
+    std::set<int> noArtTypes() const;
+    void setHideNoArt(bool on) { hideNoArt_ = on; }  // off: every object stays in (tests/style_fallback_audit.cpp)
+    size_t hiddenObjectCount() const {
+        size_t n = 0;
+        for (auto it = hiddenObjects_.begin(); it != hiddenObjects_.end(); ++it) n += it->size();
+        return n;
+    }
     // Theme sweep: an item out of block (tx, ty), stepped `ticks` frames.
     void addPreviewItem(Item::Kind kind, int tx, int ty, int ticks);
     bool legacyStyle() const { return themeSettings_.legacy(); }
@@ -446,6 +456,11 @@ private:
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme
     ThemeSettings themeSettings_;        // the open style's settings
+    nlohmann::json hiddenObjects_ = nlohmann::json::object();  // group -> objects the style has no art for (kept)
+    bool hideNoArt_ = true;
+    nlohmann::json withHiddenObjects(nlohmann::json raw) const;
+    void mergeHiddenObjects();
+    void hideNoArtObjects();
     StyleCatalog catalog_;               // every style, newest data first (v3 / E add-ons merged)
     void showMergedStyle();
     nlohmann::json origStyle_, origTheme_;  // the level's own GameTheme / Theme when shown merged (null: unchanged)

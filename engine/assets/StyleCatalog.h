@@ -34,6 +34,19 @@ public:
     const ThemeSettings& settings(const std::string& style) const;    // newest folder's ThemeSettings ("" = none)
     std::vector<std::string> spriteDirs(const std::string& style) const;  // existing <root>/.../<style>/Sprite, newest first
     std::string baseOf(const std::string& addOn) const;  // "SMW" for "SMWE", else ""
+    // A style's own picture folders (ours, the Super Mario Maker rule): its GameThemes/<style>/Sprite in every data
+    // folder, the E add-ons merged into it, its BaseTheme's, and for SMB and the original releases' SMB-based styles
+    // (City, MegaSMM, SMBLL, SMO) the shared Resources/Sprite (SMB's art).
+    std::vector<std::string> familyDirs(const std::string& style) const;
+    // Has the style a picture whose name starts with `picture` (e.g. "E_Wiggler", "Enemy") in those folders?
+    bool hasPicture(const std::string& style, const std::string& picture) const;
+    // Theme fallbacks (ours; data/ours/theme_fallbacks.json): a style lists only the themes it has. A level whose theme
+    // the style lacks is drawn with: for a standard theme name, the first theme in that file's list the style has; for
+    // anything else (custom / style-only names), the style's DefaultTheme (its first, classic theme), then Overworld,
+    // then its first theme - never another style's art. The level keeps its own theme name (real() maps it each time),
+    // so a style that has the theme shows it again.
+    void setThemeFallbacks(nlohmann::json j) { fallbacks_ = std::move(j); }
+    std::string fallbackTheme(const std::string& style, const std::string& theme) const;
     static std::string v3Base(const std::string& style);  // "SMB2" for "SMB2v3", else ""
     // The Demo's rename for an old theme name in a style ("" = none).
     static std::string rename(const std::string& style, const std::string& theme);
@@ -48,6 +61,8 @@ private:
     const std::map<std::string, Extra>& extras(const std::string& base) const;  // lower-case merged name -> source
 
     std::vector<std::string> dirs_;
+    nlohmann::json fallbacks_ = nlohmann::json::object();
+    mutable std::map<std::string, std::vector<std::string>> pictures_;  // style -> lower-case .png stems in familyDirs
     mutable std::map<std::string, ThemeSettings> settings_;
     mutable std::map<std::string, std::vector<std::string>> own_;
     mutable std::map<std::string, std::map<std::string, Extra>> extras_;
