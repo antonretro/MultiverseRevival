@@ -44,8 +44,41 @@ std::string str(const fs::path& p) { return p.string(); }
 struct State {
     std::vector<SongInfo> songs;
     std::map<std::string, std::vector<std::string>> credits;  // game -> lines
+    std::map<std::string, TrackCredit> tracks;                // lower "<game>/<file name>" -> credit
     bool scanned = false;
 };
+
+std::string field(const json& t, const char* key) {
+    if (auto it = t.find(key); it != t.end() && it->is_string()) {
+        std::string v = it->get<std::string>();
+        if (v != "unknown" && v != "Unknown") return v;
+    }
+    return {};
+}
+
+// credits.json "tracks": [{"file", "title", "original_game", "composer", "porter", "confidence"}]
+void loadTrackCredits(const fs::path& dir, const std::string& game, std::map<std::string, TrackCredit>& out) {
+    std::string text;
+    if (!vfs::readText(dir / "credits.json", text)) return;
+    try {
+        const json j = json::parse(text);
+        auto it = j.find("tracks");
+        if (it == j.end() || !it->is_array()) return;
+        for (const json& t : *it) {
+            if (!t.is_object()) continue;
+            const std::string file = field(t, "file");
+            if (file.empty()) continue;
+            TrackCredit c;
+            c.title = field(t, "title");
+            c.original = field(t, "original_game");
+            if (c.original.empty()) c.original = field(t, "original_game_or_composer");
+            c.composer = field(t, "composer");
+            c.porter = field(t, "porter");
+            c.unconfirmed = field(t, "confidence") == "unconfirmed";
+            out[lower(game + "/" + file)] = std::move(c);
+        }
+    } catch (...) {}
+}
 State& state() {
     static State s;
     return s;
@@ -125,6 +158,7 @@ void rescan() {
     State& s = state();
     s.songs.clear();
     s.credits.clear();
+    s.tracks.clear();
     s.scanned = true;
     std::map<std::string, std::pair<int, SongInfo>> byId;  // lower id -> (ext rank, song)
     for (const std::string& root : roots()) {
@@ -133,7 +167,10 @@ void rescan() {
             const std::string ext = lower(str(e.full.extension()));
             if (lower(str(e.full.filename())) == "credits.json" || lower(str(e.full.filename())) == "credits.txt") {
                 const std::string game = rel.has_parent_path() ? str(*rel.begin()) : "Other";
-                if (!s.credits.count(game)) s.credits[game] = creditLinesFrom(e.full.parent_path());
+                if (!s.credits.count(game)) {
+                    s.credits[game] = creditLinesFrom(e.full.parent_path());
+                    loadTrackCredits(e.full.parent_path(), game, s.tracks);
+                }
                 continue;
             }
             const int rank = extRank(ext);
@@ -156,7 +193,14 @@ void rescan() {
             if (!fresh && rank < pos->second.first) pos->second = {rank, song};  // first root wins on equal rank
         }
     }
-    for (auto& [k, v] : byId) s.songs.push_back(std::move(v.second));
+    for (auto& [k, v] : byId) {
+        SongInfo& song = v.second;
+        // credits.json title when the sidecar has none (credits files are read in the same pass, possibly after the song)
+        if (readMeta(song.path).title.empty())
+            if (auto c = s.tracks.find(lower(song.game + "/" + str(u8(song.path).filename()))); c != s.tracks.end() && !c->second.title.empty())
+                song.title = c->second.title + (c->second.unconfirmed ? " (?)" : "");
+        s.songs.push_back(std::move(song));
+    }
     std::stable_sort(s.songs.begin(), s.songs.end(), [](const SongInfo& a, const SongInfo& b) {
         const std::string ga = lower(a.game), gb = lower(b.game);
         if (ga != gb) {
@@ -192,15 +236,38 @@ std::vector<std::string> credits(const std::string& game) {
     return it == state().credits.end() ? std::vector<std::string>{} : it->second;
 }
 
+std::optional<TrackCredit> trackCredit(const SongInfo& song) {
+    ensureScanned();
+    auto it = state().tracks.find(lower(song.game + "/" + str(u8(song.path).filename())));
+    if (it == state().tracks.end()) return std::nullopt;
+    return it->second;
+}
+
+std::string creditLine(const TrackCredit& c, const std::string& fallbackTitle) {
+    std::string s = c.title.empty() ? fallbackTitle : c.title;
+    if (!c.original.empty()) s += " - " + c.original;
+    if (!c.composer.empty()) s += ", " + c.composer;
+    if (!c.porter.empty()) s += ", ported by " + c.porter;
+    if (c.unconfirmed) s += " (unconfirmed)";
+    return s;
+}
+
 std::vector<std::pair<std::string, bool>> creditsScreenLines() {
     std::vector<std::pair<std::string, bool>> out;
     for (const std::string& g : games()) {
         const auto lines = credits(g);
-        if (lines.empty()) continue;
+        std::vector<std::string> tracks;
+        for (const SongInfo& s : songs())
+            if (s.game == g)
+                if (auto c = trackCredit(s)) tracks.push_back(creditLine(*c, s.title));
+        if (lines.empty() && tracks.empty()) continue;
         if (out.empty()) out.push_back({"Music Library", true});
         out.push_back({"* " + g + " *", false});
         for (const std::string& l : lines) out.push_back({l, false});
+        for (const std::string& l : tracks) out.push_back({l, false});
+        out.push_back({"", false});
     }
+    if (!out.empty() && out.back().first.empty()) out.pop_back();
     return out;
 }
 

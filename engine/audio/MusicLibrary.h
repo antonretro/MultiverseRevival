@@ -56,7 +56,16 @@ const SongInfo* find(const std::string& id);
 std::vector<std::string> games();          // in list order
 // Credits lines for a game folder (empty when it has none), and for the credits screen: heading + lines per game.
 std::vector<std::string> credits(const std::string& game);
-std::vector<std::pair<std::string, bool>> creditsScreenLines();  // text, heading
+std::vector<std::pair<std::string, bool>> creditsScreenLines();  // text, heading (game lines, then one line per track)
+// One track's entry in its game's credits.json "tracks" (matched by file name). A song without a sidecar Title takes this
+// title (with " (?)" when unconfirmed).
+struct TrackCredit {
+    std::string title, original, composer, porter;  // "" = unknown
+    bool unconfirmed = false;
+};
+std::optional<TrackCredit> trackCredit(const SongInfo& song);
+// "Rude Buster - Deltarune, Toby Fox, ported by X (unconfirmed)"
+std::string creditLine(const TrackCredit& c, const std::string& fallbackTitle);
 // True when the path is inside a Music folder (findLoop applies to these only).
 bool isLibraryPath(const std::string& path);
 

@@ -233,13 +233,25 @@ int main(int, char**) {
         write(game / "Song A.ogg", {'O', 'g', 'g', 'S'});
         write(game / "Song A.mid", tinyMidi(false));
         write(game / "Song B.mid", tinyMidi(true));
-        const std::string cj = R"({"game":"Test","hack_authors":["Alice","unknown"],"music_porters":["Bob"]})";
+        const std::string cj = R"({"game":"Test","hack_authors":["Alice","unknown"],"music_porters":["Bob"],
+            "tracks":[{"file":"Song B.mid","title":"Real B","original_game":"Game X","composer":"Comp","porter":"unknown",
+                       "confidence":"unconfirmed"}]})";
         write(game / "credits.json", std::vector<uint8_t>(cj.begin(), cj.end()));
         musiclib::rescan();
         const SongInfo* a = musiclib::find("ZzTestGame/Song A");
         CHECK(a && !a->midi && fs::path(a->path).extension() == ".ogg");
         const SongInfo* b = musiclib::find("zztestgame/song b");  // ids match without case
         CHECK(b && b->midi && b->game == "ZzTestGame");
+        CHECK(b && b->title == "Real B (?)");  // credits.json title, marked unconfirmed
+        if (b) {
+            auto tc = musiclib::trackCredit(*b);
+            CHECK(tc && musiclib::creditLine(*tc, b->title) == "Real B - Game X, Comp (unconfirmed)");
+        }
+        {
+            bool listed = false;
+            for (const auto& [text, heading] : musiclib::creditsScreenLines()) listed |= text == "Real B - Game X, Comp (unconfirmed)";
+            CHECK(listed);
+        }
         const auto cr = musiclib::credits("ZzTestGame");
         CHECK(cr.size() == 2 && cr[0] == "Hack: Alice" && cr[1] == "Music ports: Bob");
         CHECK(musiclib::isLibraryPath((game / "Song A.ogg").string()));

@@ -286,7 +286,16 @@ void MusicPicker::draw(SDL_Renderer* r, const UiSkin& skin) {
             line("SoundFont: " + font + (meta.soundFont.empty() ? "" : " (set)"), edlook::text());
         }
         y += 4;
-        for (const std::string& c : musiclib::credits(s->game)) {  // word-wrapped to the column
+        // this track's credit (credits.json "tracks"), then the game's lines
+        std::vector<std::pair<std::string, unsigned>> lines;
+        if (auto c = musiclib::trackCredit(*s)) {
+            if (!c->original.empty()) lines.push_back({"From: " + c->original, edlook::text()});
+            if (!c->composer.empty()) lines.push_back({"By: " + c->composer, edlook::text()});
+            if (!c->porter.empty()) lines.push_back({"Ported by: " + c->porter, edlook::text()});
+            if (c->unconfirmed) lines.push_back({"(unconfirmed)", edlook::textDim()});
+        }
+        for (const std::string& c : musiclib::credits(s->game)) lines.push_back({c, edlook::textDim()});
+        for (const auto& [c, colour] : lines) {  // word-wrapped to the column
             std::string cur;
             size_t p = 0;
             while (p <= c.size() && y <= 186) {
@@ -294,11 +303,11 @@ void MusicPicker::draw(SDL_Renderer* r, const UiSkin& skin) {
                 if (e == std::string::npos) e = c.size();
                 const std::string word = c.substr(p, e - p);
                 const std::string next = cur.empty() ? word : cur + " " + word;
-                if (!cur.empty() && skin.font().textWidth(next) > w) { line(cur, edlook::textDim()); cur = word; }
+                if (!cur.empty() && skin.font().textWidth(next) > w) { line(cur, colour); cur = word; }
                 else cur = next;
                 p = e + 1;
             }
-            if (!cur.empty() && y <= 186) line(cur, edlook::textDim());
+            if (!cur.empty() && y <= 186) line(cur, colour);
         }
     }
 
