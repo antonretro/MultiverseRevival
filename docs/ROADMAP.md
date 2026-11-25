@@ -108,6 +108,8 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       2) online lobbies on the level server (room code / friends / open rooms, server only matches) + peer-to-peer play with
       NAT punch-through and relay fallback, rollback netcode on the fixed 60 Hz tick (needs fully deterministic logic + RNG);
       3) co-op, race and versus modes. PC/Android first; Wii U / 3DS later.
+      Build it cross-play-ready from day one: fixed-point physics (bit-identical on x86 / ARM / PowerPC), one shared
+      protocol; PC<->Android, then Wii U, then New 3DS (maybe 2 players or co-op without rollback).
 
 ## Release check (1.0)
 - [ ] Every level from every version plays start to finish without a crash (automated run)
