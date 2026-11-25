@@ -3,8 +3,8 @@
 	"Versions": [
 		{
 			"Version": "1.0 Beta 4",
-			"Date": "2026-11-24",
-			"Title": "Classic Adventure",
+			"Date": "2026-11-25",
+			"Title": "Classic Adventure, Super Mario 64 style and much more",
 			"Changes": [
 				"NEW GAME is now Classic Adventure: play the Classic pack world by world, 1-1 to 8-4.",
 				"3 save slots keep your name, avatar, world, lives, score, power-up, coins and time played.",
@@ -12,7 +12,24 @@
 				"Continue, start a New game or Delete a save; pick any world you have reached.",
 				"A short tutorial level teaches the basics. It is offered the first time you play; replay it from Options.",
 				"Editor tips the first time you open the editor.",
-				"This What's new screen (also in Options)."
+				"This What's new screen (also in Options).",
+				"Classic Adventure has a world map in the Super Mario Bros. Deluxe look.",
+				"New style: Super Mario 64, with 20 course themes, 64 enemies, items, HUD and the real 64 music from your own ROM.",
+				"New style: Super Mario Land 2 DX colour, plus the v7.25 theme pack (603 themes) and the ASMB style.",
+				"Styles work like Super Mario Maker: objects a style has no art for are hidden, never drawn with another style's art.",
+				"Switching style keeps your theme when the new style has it, and remembers it when you switch back.",
+				"Music library: play your own OGG, MP3, WAV or MIDI songs in any level, with credits for every track.",
+				"Live title screen with Mario playing behind the menu, and Mario Maker-style transitions.",
+				"Pick a player icon (44 to choose from) and type your name; your icon shows on your online levels.",
+				"Options > Display: Smooth or Retro pixel grid, 60 / monitor / unlimited frame rate, and VSync.",
+				"Editor: Ctrl + / Ctrl - zoom, more shortcuts, an F1 cheat sheet and a theme picker panel (T).",
+				"Editor themes: Dark, Light, Classic, High Contrast, Retro Orange and Midnight Blue.",
+				"Hitboxes follow each character's sprite; small characters still fit through one-tile gaps.",
+				"Slopes drawn from each theme's own ground, outlined text and HUD, and framed message boxes.",
+				"Fullscreen fits the whole picture and the HUD is never cut off.",
+				"New costume: Yumetaro, built from your own Gimmick! ROM.",
+				"The game tells you when a new version is out.",
+				"Lots of fixes: no invisible platforms, background art always behind blocks, no level plays without music."
 			]
 		},
 		{
