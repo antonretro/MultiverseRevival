@@ -603,3 +603,10 @@ if(MINGW)
     target_link_options(mvr_roadmap_tests PRIVATE -static -static-libgcc -static-libstdc++)
     target_link_options(mvr_roadmap_smoke PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Semisolid audit: every one-way / tile-placing platform in every style x theme must change pixels where it stands:
+# build/mvr_semisolid_audit docs/semisolid_audit.md <data folders> [--only <style>] [--shots <dir>]
+add_executable(mvr_semisolid_audit tests/semisolid_audit.cpp)
+target_link_libraries(mvr_semisolid_audit PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_semisolid_audit PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

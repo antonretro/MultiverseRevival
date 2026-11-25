@@ -187,6 +187,9 @@ int childMain(const std::string& rawPath, const Opts& o, const std::vector<std::
                 for (const auto& l : tr.layersMissing) note("MISSING_SPRITE", 0, "backdrop layer " + l + " (" + tr.style + "/" + tr.theme + ")");
                 for (const auto& s : tr.sheets)
                     if (!s.sheetLoaded) note("MISSING_SPRITE", 0, "sheet " + s.prefix + " (" + tr.style + "/" + tr.theme + ")");
+                if (const auto inv = v.invisibleOneWayCells(); !inv.empty())  // you could stand on them but nothing is drawn
+                    note("MISSING_ART", 0, std::to_string(inv.size()) + " one-way cell(s) with no picture, first tile " +
+                         std::to_string(inv.front()[2]) + " (" + tr.style + "/" + tr.theme + ")");
                 if (v.themeBgm().empty()) note("MISSING_BGM", 0, "no BGM name for " + tr.style + "/" + tr.theme);
                 else if (Audio::get().bgmPath(v.themeBgm()).empty()) note("MISSING_BGM", 0, "\"" + v.themeBgm() + "\" (" + tr.style + "/" + tr.theme + ")");
 

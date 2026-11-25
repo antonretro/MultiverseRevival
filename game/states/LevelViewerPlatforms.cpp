@@ -185,4 +185,40 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
     }
 }
 
+
+int LevelViewer::semiArtTile(int id) {
+    if (!textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id)) return id;
+    const int row = id / 16, col = id % 16;
+    std::vector<int> tries;
+    if (row >= 3 && row <= 6 && col >= 7) {
+        const int piece = (col - 7) % 3;
+        for (int set = 0; set < 3; ++set) tries.push_back(row * 16 + 7 + set * 3 + piece);  // same piece, other SubType
+        for (int set = 0; set < 3; ++set) tries.push_back(3 * 16 + 7 + set * 3 + piece);    // that column's top piece
+    }
+    tries.push_back(0x38);  // the default one-way top middle
+    for (int t : tries)
+        if (t != id && textures_->tileHasArt(theme_.tileImage, t)) {
+            noteFallback("STANDIN", "One-way tile " + std::to_string(id) + ": no picture in the theme's tile sheet, drew " + std::to_string(t));
+            return t;
+        }
+    return -1;
+}
+
+std::vector<std::array<int, 3>> LevelViewer::invisibleOneWayCells() {
+    std::vector<std::array<int, 3>> out;
+    if (!textures_ || theme_.tileImage.empty()) return out;
+    for (int ty = 0; ty < level_.heightTiles; ++ty)
+        for (int tx = 0; tx < level_.widthTiles; ++tx) {
+            const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+            if (id > 0 && id < 768 && tileCollision(static_cast<uint16_t>(id)) == TileCollision::SemiSolid && semiArtTile(id) < 0)
+                out.push_back({tx, ty, id});
+        }
+    for (const PipeTile& pt : backTiles_) {
+        if (pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
+        if (structureSolid_[static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx] != 2) continue;
+        if (semiArtTile(pt.tileId) < 0) out.push_back({pt.tx, pt.ty, pt.tileId});
+    }
+    return out;
+}
+
 }  // namespace mvr

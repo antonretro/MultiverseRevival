@@ -966,7 +966,10 @@ void LevelViewer::drawBackStructures(int cx, int cy) {
     for (int priority : {14, 15}) for (const PipeTile& pt : backTiles_) {
         if (pt.priority != priority) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
-        SDL_Rect src{(pt.tileId % 16) * T, (pt.tileId / 16) * T, T, T};
+        int art = pt.tileId;
+        const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
+        if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(pt.tileId)) < 0) continue;
+        SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
         drawTexture(renderer_, tiles, &src, &dst);
@@ -2392,7 +2395,9 @@ void LevelViewer::render(double alpha) {
                 if (id == 0 || id >= maxId) continue;
                 if (id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101) continue;
                 if (id == 3 && playing_) continue;  // hidden blocks are invisible in play
-                SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
+                int art = id;
+                if (tileCollision(static_cast<uint16_t>(id)) == TileCollision::SemiSolid && (art = semiArtTile(id)) < 0) continue;
+                SDL_Rect src{(art % perRow) * T, (art / perRow) * T, T, T};
                 SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
                 drawTexture(renderer_, sheet, &src, &dst);
                 if (ty > 0 && GroundAutoTile::isGround(static_cast<uint16_t>(id))) {  // the top layer of a slope above spills in

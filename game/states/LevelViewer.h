@@ -149,6 +149,13 @@ public:
         std::vector<SheetReport> sheets;
     };
     ThemeReport themeReport();
+    // One-way floors that draw nothing: the level's semisolid tiles and the platform objects' top rows whose tile has
+    // no picture in the open theme's tile sheet ({tx, ty, tile}; tests/semisolid_audit.cpp, the release check).
+    std::vector<std::array<int, 3>> invisibleOneWayCells();
+    // The tile drawn for a one-way (semisolid) piece: itself, or when the theme's tile sheet has no picture there, the
+    // same piece of another SubType column (rows 3-6, columns 7-15 hold three 3-wide sets), then that set's top middle
+    // piece (ours: never an invisible floor). -1 = nothing to draw.
+    int semiArtTile(int id);
     // Theme sweep: an item out of block (tx, ty), stepped `ticks` frames.
     void addPreviewItem(Item::Kind kind, int tx, int ty, int ticks);
     bool legacyStyle() const { return themeSettings_.legacy(); }
