@@ -64,6 +64,8 @@ target_include_directories(miniz PUBLIC ${miniz_SOURCE_DIR})
 # --- Engine: reusable code ---
 add_library(mvr_engine STATIC
     engine/audio/Audio.cpp
+    engine/audio/MidiSynth.cpp
+    engine/audio/MusicLibrary.cpp
     engine/audio/NoteSynth.cpp
     engine/audio/SoundLibrary.cpp
     engine/core/GameLoop.cpp
@@ -112,6 +114,8 @@ add_library(mvr_game STATIC
     game/editor/ObjectStatus.cpp
     game/editor/EditorTheme.cpp
     game/editor/EditorEnemyTemplate.cpp
+    game/editor/EditorMusic.cpp
+    game/editor/MusicPicker.cpp
     game/editor/PaletteData.cpp
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
@@ -507,6 +511,18 @@ add_executable(mvr_batch2_snapshot tests/batch2_snapshot.cpp)
 target_link_libraries(mvr_batch2_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch2_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Music library: base64, Ogg loop tags, loop finder, MIDI + SoundFont render: build/mvr_music_tests
+add_executable(mvr_music_tests tests/music_library_test.cpp)
+target_link_libraries(mvr_music_tests PRIVATE mvr_engine SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_music_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Music picker look: build/mvr_music_picker_preview <Resources/Sprite> <out> [song id]
+add_executable(mvr_music_picker_preview tests/music_picker_preview.cpp)
+target_link_libraries(mvr_music_picker_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_music_picker_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Slope look per style: build/mvr_slope_snapshot <out.png> <game data folder> [style]
 add_executable(mvr_slope_snapshot tests/slope_snapshot.cpp)

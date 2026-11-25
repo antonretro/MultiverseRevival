@@ -86,3 +86,27 @@ win over it (selector FUN_005b4890, C). Demo 2.1's `WholeStage` flag makes the a
   font (SDL_mixer MIDI is off). See `game/objects/NoteBlock.h`.
 - Falling in a pit cuts the `Death` jingle at once (the play state reports the death on the same frame).
 - Combo1..7 (stomp chains), Score, Clock, door, Yoshi, helmet, shoe, P-switch sounds: those objects are not rebuilt yet.
+
+## Music library (ours, 1.0 Beta 4)
+
+Songs beyond the styles' own BGM, picked in the editor (Stage settings > Music, or a 6050 BGM Area's BGM).
+Code: `engine/audio/MusicLibrary.*` (folders, ids, sidecars, loop finder, import, SoundFont choice),
+`engine/audio/MidiSynth.*` (SMF + SoundFont 2 renderer), `game/editor/MusicPicker.*` + `EditorMusic.cpp` (picker).
+
+- Folders: `Music\<Game>\<Song>.<ext>` next to the exe (also packed into the one-file game by `tools/make_pack.py`) and
+  `<user dir>\Music` (imports go to `Music\Custom`, level MIDIs to `Music\Downloaded`). `Music\SoundFonts\*.sf2` +
+  optional `soundfonts.json` ({"styles": {"SMW": "x.sf2"}}). Music files are not in git; release packs carry them.
+- Formats: OGG, MP3, WAV, AIF, MID. Import turns WAV / AIF into OGG when ffmpeg is installed (else keeps them).
+- Song id `<Game>/<file name>`. Level keys: stage `MVRMusic` = id; BGM Area `BGM` = `Music/<id>`; MIDIs ride along in
+  the stage as `MVRMidis` {id: base64} (level file, level code, upload). A missing OGG / MP3 falls back to the style BGM.
+- Loop points, first found: `<Song>.bgm` sidecar (the original's ms format, plus `SoundFont`, `Title`, `Auto`), Ogg
+  `LOOPSTART` / `LOOPLENGTH`, MIDI loop markers (CC111, `loopStart` / `loopEnd`, `[` / `]`), else a found loop (8-band
+  energy match of two 8 s stretches >= 10 s apart, sample-exact end by cross-correlation), saved as `Auto`.
+  `tools/music/prepare_library.py` does the same search for bundled songs (packed songs cannot save it in game).
+- MIDI: rendered on a worker thread while it plays; looping songs get a "seam" render so notes ringing over the loop
+  jump are heard. SoundFont: the song's override, else `soundfonts.json`, else the family (NES / Game Boy styles ->
+  `8bitsf.sf2`, SNES / GBA styles -> `Super_Nintendo_Unofficial_update.sf2`), else the data's `default.SF2`.
+- Picker keys: Enter use, Space preview, `[` `]` loop start, `,` `.` loop end (Shift = 1 s), T hear the seam, S save,
+  A find again, F SoundFont, I import, N type a style track name (BGM Area).
+- Credits: `Music\<Game>\credits.json` / `credits.txt`, shown in the picker and the game's credits screen.
+- ROM-hack soundtracks: `tools/music/` (SPC dump + render, see its README).

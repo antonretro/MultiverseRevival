@@ -997,7 +997,7 @@ void Editor::drawModern() {
             if (static_cast<int>(i) == focus) fill(r_, row, L().hover);
             if (row.contains(mouseX_, mouseY_)) frame(r_, row, L().border);
             std::string v = fieldValue(fields[i], data);
-            const bool arrows = fields[i].kind != Field::Text || !fields[i].options.empty();
+            const bool arrows = (fields[i].kind != Field::Text && fields[i].kind != Field::Music) || !fields[i].options.empty();
             const int room = rc.w - 16 - uiTextW(fields[i].label) - (arrows ? uiTextW("<>") : 0);
             if (uiTextW(v) > room) {
                 while (!v.empty() && uiTextW(v + "~") > room) v.pop_back();

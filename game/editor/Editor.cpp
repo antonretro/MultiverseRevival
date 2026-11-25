@@ -986,7 +986,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"Text", "", Field::Text});
         add({"Scale", "", Field::Float, {}, {}, 0.1, 0.1, 10});
     } else if (type == 6050) {
-        add({"BGM", "", Field::Text});
+        add({"BGM", "", Field::Music});  // music picker: a library song ("Music/<id>") or a style track name
         add({"WholeStage", "", Field::Bool});
     } else if (type == 6056) {
         add({"Index", "", Field::Int, {}, {}, 1, 0, 99});
@@ -1029,6 +1029,7 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"HideHUD", "Hide HUD", Field::Bool});
     f.push_back({"InitialLifeCount", "Lives at start", Field::Int, {}, {}, 1, 0, 99});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
+    f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     return f;
 }
 
@@ -1037,6 +1038,7 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
     switch (f.kind) {
         case Field::Bool: return v.is_boolean() && v.get<bool>() ? "Yes" : "No";
         case Field::Text: case Field::Choice: return v.is_string() ? v.get<std::string>() : "";
+        case Field::Music: return musicFieldText(f, data);
         case Field::Float: {
             char buf[32];
             SDL_snprintf(buf, sizeof buf, "%.2f", v.is_number() ? v.get<double>() : 0.0);
@@ -1077,6 +1079,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
             data[f.key] = f.values.empty() ? i : f.values[i];
             break;
         }
+        case Field::Music: break;
         case Field::Choice: case Field::Text: {  // Text with options: left / right walk the suggestions
             if (f.options.empty()) break;
             const std::string cur = v.is_string() ? v.get<std::string>() : "";
@@ -1129,7 +1132,7 @@ void Editor::settingsChanged(const std::string& key) {
     if (key == "MaxPage" || key == "MaxVerticalPage") {
         viewer_.resizeLevel(raw.value("MaxPage", 16), raw.value("MaxVerticalPage", 1));
         clearSelection();
-    } else if (key == "GameTheme" || key == "Theme" || key == "Title") {
+    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic") {
         viewer_.applySettings();
     }
     dirty_ = true;
@@ -1420,6 +1423,7 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         if (e.button.y < top || row >= static_cast<int>(fields.size())) return true;
         focus = row;
         const Field& f = fields[static_cast<size_t>(row)];
+        if (f.kind == Field::Music) { openMusicPicker(f, &data, changed); return true; }
         if (f.kind == Field::Text && !(e.button.button == SDL_BUTTON_RIGHT && !f.options.empty())) {
             editField(f, &data, changed);
             return true;
@@ -1441,7 +1445,7 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         case SDLK_DOWN: focus = (focus + 1) % n; return true;
         case SDLK_LEFT: case SDLK_RIGHT: {
             const Field& f = fields[static_cast<size_t>(focus)];
-            if (f.kind == Field::Text && f.options.empty()) return true;
+            if ((f.kind == Field::Text && f.options.empty()) || f.kind == Field::Music) return true;
             pushUndo();
             stepField(f, data, e.key.keysym.sym == SDLK_LEFT ? -1 : 1, big);
             changed(f.key);
@@ -1449,7 +1453,8 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         }
         case SDLK_RETURN: case SDLK_KP_ENTER: {
             const Field& f = fields[static_cast<size_t>(focus)];
-            if (f.kind == Field::Text) editField(f, &data, changed);
+            if (f.kind == Field::Music) openMusicPicker(f, &data, changed);
+            else if (f.kind == Field::Text) editField(f, &data, changed);
             else { pushUndo(); stepField(f, data, 1, false); changed(f.key); }
             return true;
         }
@@ -1503,6 +1508,7 @@ void Editor::handleEvent(const SDL_Event& event) {
         case Mode::Manage: handleManageEvent(e); return;
         case Mode::PixelArt: handlePixelArtEvent(e); return;
         case Mode::EnemyTemplate: handleEnemyTemplateEvent(e); return;
+        case Mode::Music: handleMusicEvent(e); return;
         case Mode::Theme: handleThemeEvent(e); return;
 
         case Mode::Menu: {
@@ -1931,6 +1937,7 @@ Editor::Action Editor::tick() {
     if (toastTicks_ > 0) --toastTicks_;
     if (fxTicks_ > 0) --fxTicks_;
     if (mode_ == Mode::Theme) { tickThemeMenu(); return Action::None; }
+    if (mode_ == Mode::Music) musicPicker_.tick();
     if (mode_ == Mode::EnemyTemplate) tplEd_.tick();  // the preview runs at 60 Hz while the template editor is open
     if (exit_ || playInGame_) {
         const Action a = exit_ ? Action::Exit : Action::PlayInGame;
@@ -2262,7 +2269,7 @@ void Editor::drawPanel(const char* title, const std::vector<Field>& fields, cons
         skin_.text(r_, fields[i].label, rc.x + 6, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
         std::string v = fieldValue(fields[i], data);
         if (v.size() > 18) v = v.substr(0, 17) + "~";
-        if (fields[i].kind != Field::Text || !fields[i].options.empty()) v = "< " + v + " >";
+        if ((fields[i].kind != Field::Text && fields[i].kind != Field::Music) || !fields[i].options.empty()) v = "< " + v + " >";
         skin_.text(r_, v, rc.x + rc.w - 6, y, edlook::text(), BitmapFont::Align::Right, false);
     }
 }
@@ -2338,6 +2345,7 @@ void Editor::drawUi() {
         case Mode::Manage: drawManage(); break;
         case Mode::PixelArt: drawPixelArt(); break;
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
+        case Mode::Music: musicPicker_.draw(r_, skin_); break;
         case Mode::Prompt: {
             const UiRect rc{40, 88, W - 80, 52};
             edlook::window(r_, skin_, rc, promptLabel_);

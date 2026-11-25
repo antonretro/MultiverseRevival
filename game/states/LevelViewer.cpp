@@ -210,6 +210,9 @@ void LevelViewer::setupLevel() {
         tileLookup_ = tile;
         if (!tile.image.empty()) theme_.tileImage = tile.image;
     }
+    // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
+    Audio::get().setMusicStyle(style, roots);
+    refreshStageMusic();
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     if (!reuseStyle) {
     Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
@@ -2246,13 +2249,13 @@ void LevelViewer::updateMusic() {
         if (!b2_.keepJingle) a.playBGM("LevelComplete", false);  // GameStateFlagDown::vfunction4 (confirmed); the castle / goal post jingles stay
 
     } else if (hurryUp_) {
-        if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(starTicks_ > 0 ? "Starman" : theme_.bgm); }  // "HurryUp" (confirmed name)
+        if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(starTicks_ > 0 ? "Starman" : stageBgm()); }  // "HurryUp" (confirmed name)
     } else if (starTicks_ > 0) {
         a.playBGM("Starman");  // name confirmed (Game::vfunction12 preload list)
     } else if (!areaBgm_.empty()) {
         a.playBGM(areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_);  // 6050 BGM Area (below Starman; confirmed order)
     } else {
-        a.playBGM(theme_.bgm);  // ThemeDefinition "BGM" or the theme name
+        a.playBGM(stageBgm());  // the stage's music library song, else ThemeDefinition "BGM" or the theme name
     }
 }
 

@@ -4,7 +4,7 @@ Usage: python -I tools/make_pack.py --exe build/MultiverseRevival.exe --src "<pl
            [--ours data/ours]
 
 <play folder> is a play copy (exe + data_folders.txt + its Data folders, Ours, TitleLogo.png, EditorCard.png). Packed:
-data_folders.txt, every folder it lists (in its order), Ours, TitleLogo.png, EditorCard.png, gamecontrollerdb.txt.
+data_folders.txt, every folder it lists (in its order), Ours, Music, TitleLogo.png, EditorCard.png, gamecontrollerdb.txt.
 Paths are stored relative to the play folder, so the game finds them next to the exe (engine/platform/Vfs.cpp).
 
 Layout after the exe bytes: blobs, index, footer.
@@ -20,7 +20,7 @@ import struct
 import sys
 import zlib
 
-STORE_EXT = {'.png', '.ogg', '.mp3', '.jpg'}
+STORE_EXT = {'.png', '.ogg', '.mp3', '.jpg'}  # (.sf2 / .mid / .wav compress well: zlib)
 
 
 def collect(src, ours, lst=None):
@@ -56,6 +56,9 @@ def collect(src, ours, lst=None):
             add_tree(rel, d)
         elif rel != 'Ours':
             sys.exit(f'missing data folder: {d}')
+    music = os.path.join(src, 'Music')  # the music library (engine/audio/MusicLibrary.h); not in git
+    if os.path.isdir(music):
+        add_tree('Music', music)
     for f in ('TitleLogo.png', 'EditorCard.png', 'gamecontrollerdb.txt'):
         p = os.path.join(src, f)
         if os.path.isfile(p):

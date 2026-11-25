@@ -13,6 +13,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Palette.h"
 #include "game/editor/EnemyTemplateEditor.h"
+#include "game/editor/MusicPicker.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/MenuScreens.h"
@@ -122,7 +123,7 @@ public:
     static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
 
 private:
-    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize };
     struct ObjRef {
@@ -135,7 +136,7 @@ private:
     struct Clip { int w = 0, h = 0; std::vector<uint16_t> tiles; nlohmann::json objects = nlohmann::json::object(); };
     struct Field {  // one row in the property / settings panels
         std::string key, label;
-        enum Kind { Int, Float, Bool, Text, Enum, Choice } kind = Int;
+        enum Kind { Int, Float, Bool, Text, Enum, Choice, Music } kind = Int;  // Music: opens the music picker
         std::vector<std::string> options;  // Enum: labels for 0..n-1 (or values list); Choice / Text: string values
         std::vector<int> values;           // Enum: stored values (empty = 0..n-1)
         double step = 1, min = -1e9, max = 1e9;
@@ -261,6 +262,11 @@ private:
     void handleEnemyTemplateEvent(const SDL_Event& e);
     void commitEnemyTemplate();
     void drawEnemyTemplate();
+    // Music picker (game/editor/EditorMusic.cpp, MusicPicker.h): field = a stage's "MVRMusic" or a BGM Area's "BGM".
+    void openMusicPicker(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
+    void handleMusicEvent(const SDL_Event& e);
+    void commitMusic(const std::string& id);
+    std::string musicFieldText(const Field& f, const nlohmann::json& data) const;
     // --- Theme menu (Ctrl+T, Home > Theme): styles on the left, preview cards of the style's themes on the right ---
     void openThemeMenu();
     void closeThemeMenu();
@@ -406,6 +412,11 @@ private:
     int manageFocus_ = 0;
     PixelArtEditor pixelArt_;
     EnemyTemplateEditor tplEd_;
+    MusicPicker musicPicker_;
+    Mode musicReturn_ = Mode::Edit;
+    std::string musicKey_;
+    nlohmann::json* musicData_ = nullptr;
+    std::function<void(const std::string&)> musicChanged_;
     Mode pixelReturn_ = Mode::Manage;  // where the pixel art editor goes back to
     bool pixelFromNew_ = false;        // the picture it was opened on is a new one (the template editor adds its ID to the row)
     // costume picker

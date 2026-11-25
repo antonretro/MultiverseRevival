@@ -1,3 +1,4 @@
+#include "engine/audio/MusicLibrary.h"
 #include "game/states/MenuScreens.h"
 #include "engine/platform/Vfs.h"
 #include <algorithm>
@@ -1374,6 +1375,13 @@ CreditsScreen::CreditsScreen() {
     for (const Line& l : lines) {
         list_.rows.push_back(l.text);
         list_.colours.push_back(l.heading ? kHeading : 0u);
+    }
+    // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
+    const auto music = musiclib::creditsScreenLines();
+    if (!music.empty()) { list_.rows.push_back(""); list_.colours.push_back(0u); }
+    for (const auto& [text, heading] : music) {
+        list_.rows.push_back(text);
+        list_.colours.push_back(heading ? kHeading : 0u);
     }
     list_.selectable = false;
     list_.visible = 15;

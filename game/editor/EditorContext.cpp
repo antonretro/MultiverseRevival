@@ -218,7 +218,7 @@ void Editor::drawContext() {
         const UiRect row{rc.x + 2, y - 1, rc.w - 4, kRow};
         if (static_cast<int>(i) == ctx_.focus) fill(r_, row, L().hover);
         std::string v = fieldValue(fields[i], *o);
-        const bool arrows = fields[i].kind != Field::Text || !fields[i].options.empty();
+        const bool arrows = (fields[i].kind != Field::Text && fields[i].kind != Field::Music) || !fields[i].options.empty();
         const int room = rc.w - 16 - f.textWidth(fields[i].label) - (arrows ? f.textWidth("<>") : 0);
         if (f.textWidth(v) > room) {
             while (!v.empty() && f.textWidth(v + "~") > room) v.pop_back();

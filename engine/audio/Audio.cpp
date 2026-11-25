@@ -6,18 +6,40 @@
 #include <algorithm>
 #include <cstring>
 
+#include "engine/audio/MidiSynth.h"
+#include "engine/audio/MusicLibrary.h"
 #include "engine/audio/NoteSynth.h"
+#include <atomic>
 
 namespace mvr {
 
 // One decoded track. pos/finished/paused belong to the audio thread while it is current.
+// A MIDI (music library) is rendered by a worker thread into `buf` while it plays: `ready` frames are done and the hook
+// waits (silence) if it catches up. After the main track the worker renders the loop "seam" (MidiSynth.h).
 struct Audio::Music {
     Mix_Chunk* pcm = nullptr;     // whole file, device format (16-bit)
+    std::vector<int16_t> buf;     // MIDI render, device channels
+    const int16_t* data = nullptr;
     int64_t frames = 0;
     int64_t loopBegin = 0, loopEnd = 0;  // frames; loopEnd 0 = loop the whole file
     int64_t pos = 0;
     bool loop = true, finished = false, paused = false;
-    ~Music() { if (pcm) Mix_FreeChunk(pcm); }
+    std::string path;
+    // MIDI rendering
+    std::atomic<int64_t> ready{INT64_MAX};
+    std::vector<int16_t> seam;
+    std::atomic<int64_t> seamReady{0};
+    int64_t seamFrames = 0;
+    bool inSeam = false;
+    std::atomic<bool> cancel{false};
+    SDL_Thread* worker = nullptr;
+    std::unique_ptr<MidiRenderer> renderer;
+    int channels = 2;
+    ~Music() {
+        cancel = true;
+        if (worker) SDL_WaitThread(worker, nullptr);
+        if (pcm) Mix_FreeChunk(pcm);
+    }
 };
 
 namespace {
@@ -162,22 +184,164 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
     const bool isPath = name.find_first_of("/\\") != std::string::npos;
     const std::string path = isPath ? name : lib_.findMusic(name, bgmDirs_);
     if (path.empty()) { SDL_Log("Audio: no BGM \"%s\"", name.c_str()); return nullptr; }
-    SDL_RWops* rw = vfs::openRW(path);
-    Mix_Chunk* pcm = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
-    if (!pcm) { SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError()); return nullptr; }
-    auto m = std::make_shared<Music>();
-    m->pcm = pcm;
-    const int frameBytes = 2 * std::max(1, channels_);
-    m->frames = pcm->alen / frameBytes;
-    if (const std::string loopFile = lib_.loopFileFor(path); !loopFile.empty())
-        if (auto lp = loadLoopPoints(loopFile)) {
+    std::vector<uint8_t> bytes;
+    if (!vfs::read(path, bytes)) { SDL_Log("Audio: cannot read %s", path.c_str()); return nullptr; }
+    std::shared_ptr<Music> m;
+    if (isMidi(bytes)) {
+        m = loadMidi(path, bytes);
+        if (!m) return nullptr;
+    } else {
+        SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
+        Mix_Chunk* pcm = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
+        if (!pcm) { SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError()); return nullptr; }
+        m = std::make_shared<Music>();
+        m->pcm = pcm;
+        m->data = reinterpret_cast<const int16_t*>(pcm->abuf);
+        const int frameBytes = 2 * std::max(1, channels_);
+        m->frames = pcm->alen / frameBytes;
+        m->path = path;
+        // Loop points: the .bgm beside the file (the original's), else Ogg LOOPSTART tags, else (music library songs)
+        // a loop found in the audio, remembered in a .bgm when the folder can be written.
+        std::optional<LoopPoints> lp;
+        if (const std::string loopFile = lib_.loopFileFor(path); !loopFile.empty()) lp = loadLoopPoints(loopFile);
+        else if (const SongMeta meta = musiclib::readMeta(path); meta.loop) lp = meta.loop;
+        if (!lp) lp = musiclib::oggLoopTags(bytes);
+        if (!lp && musiclib::isLibraryPath(path)) {
+            const auto found = musiclib::findLoop(m->data, m->frames, std::max(1, channels_), freq_);
+            if (found.end > found.begin) {
+                lp = LoopPoints{static_cast<int>(found.begin * 1000 / freq_), static_cast<int>(found.end * 1000 / freq_)};
+                SongMeta meta = musiclib::readMeta(path);
+                meta.loop = lp;
+                meta.autoLoop = true;
+                musiclib::writeMeta(path, meta);  // fails quietly inside the one-file pack
+                SDL_Log("Audio: loop found for %s: %d..%d ms (quality %.2f)", path.c_str(), lp->beginMs, lp->endMs, found.quality);
+            }
+        }
+        if (lp) {
             m->loopBegin = std::min<int64_t>(m->frames, int64_t(lp->beginMs) * freq_ / 1000);
             m->loopEnd = std::min<int64_t>(m->frames, int64_t(lp->endMs) * freq_ / 1000);
             if (m->loopEnd <= m->loopBegin) m->loopBegin = m->loopEnd = 0;
         }
+    }
     musicCache_.insert(musicCache_.begin(), {name, m});
     while (musicCache_.size() > kMusicCache) musicCache_.pop_back();
     return m;
+}
+
+// A MIDI: rendered through the style's (or the song's) SoundFont by a worker thread while it plays.
+std::shared_ptr<Audio::Music> Audio::loadMidi(const std::string& path, const std::vector<uint8_t>& bytes) {
+    const SongMeta meta = musiclib::readMeta(path);
+    auto sf = musiclib::loadSoundFont(soundFontFor(meta.soundFont));
+    if (!sf) { SDL_Log("Audio: no SoundFont for %s", path.c_str()); return nullptr; }
+    auto r = std::make_unique<MidiRenderer>();
+    if (!r->open(bytes, sf, freq_)) { SDL_Log("Audio: %s is not a playable MIDI", path.c_str()); return nullptr; }
+    auto m = std::make_shared<Music>();
+    m->path = path;
+    m->channels = std::max(1, channels_);
+    m->frames = r->totalFrames();
+    m->buf.assign(size_t(m->frames) * m->channels, 0);
+    m->data = m->buf.data();
+    m->loopBegin = r->loopBegin();
+    m->loopEnd = r->loopEnd() < m->frames ? r->loopEnd() : 0;
+    m->seamFrames = r->seamFrames();
+    if (meta.loop && meta.loop->valid()) {  // a loop set by hand wins (the seam then does not apply)
+        m->loopBegin = std::min<int64_t>(m->frames, int64_t(meta.loop->beginMs) * freq_ / 1000);
+        m->loopEnd = std::min<int64_t>(m->frames, int64_t(meta.loop->endMs) * freq_ / 1000);
+        if (m->loopEnd <= m->loopBegin) m->loopBegin = m->loopEnd = 0;
+        m->seamFrames = 0;
+    }
+    m->seam.assign(size_t(r->seamFrames()) * m->channels, 0);
+    m->ready = 0;
+    m->renderer = std::move(r);
+    m->worker = SDL_CreateThread(&Audio::renderThread, "midi", m.get());
+    if (!m->worker) renderThread(m.get());  // no threads: render it all now
+    return m;
+}
+
+int Audio::renderThread(void* p) {
+    auto* m = static_cast<Music*>(p);
+    const int ch = m->channels;
+    std::vector<int16_t> st(4096 * 2);
+    auto put = [&](int16_t* dst, int k) {
+        for (int i = 0; i < k; ++i)
+            for (int c = 0; c < ch; ++c)
+                dst[size_t(i) * ch + c] = ch == 1 ? static_cast<int16_t>((st[size_t(i) * 2] + st[size_t(i) * 2 + 1]) / 2)
+                                                  : st[size_t(i) * 2 + (c & 1)];
+    };
+    int64_t done = 0;
+    while (!m->cancel && done < m->frames) {
+        const int k = m->renderer->renderMain(st.data(), 4096);
+        if (k <= 0) break;
+        put(m->buf.data() + done * ch, k);
+        done += k;
+        m->ready = done;
+    }
+    m->ready = m->frames;  // (cancelled or short: the rest stays silent)
+    int64_t sdone = 0;
+    const int64_t sTotal = static_cast<int64_t>(m->seam.size()) / ch;
+    while (!m->cancel && sdone < sTotal) {
+        const int k = m->renderer->renderSeam(st.data(), 4096);
+        if (k <= 0) break;
+        put(m->seam.data() + sdone * ch, k);
+        sdone += k;
+        m->seamReady = sdone;
+    }
+    return 0;
+}
+
+void Audio::setMusicStyle(const std::string& style, const std::vector<std::string>& dataRoots) {
+    if (style == musicStyle_ && dataRoots == dataRoots_) return;
+    musicStyle_ = style;
+    dataRoots_ = dataRoots;
+    if (!open_) return;
+    // MIDIs were rendered with the old style's SoundFont
+    musicCache_.erase(std::remove_if(musicCache_.begin(), musicCache_.end(),
+                                     [this](const auto& m) { return !m.second->buf.empty() && m.second != music_; }),
+                      musicCache_.end());
+}
+
+std::string Audio::soundFontFor(const std::string& songOverride) const {
+    return musiclib::soundFontFor(musicStyle_, songOverride, dataRoots_);
+}
+
+int Audio::bgmLengthMs() const {
+    if (!open_) return -1;
+    SDL_LockMutex(g_lock);
+    const int ms = music_ ? static_cast<int>(music_->frames * 1000 / freq_) : -1;
+    SDL_UnlockMutex(g_lock);
+    return ms;
+}
+
+bool Audio::bgmRendering() const {
+    if (!open_) return false;
+    SDL_LockMutex(g_lock);
+    const bool r = music_ && music_->ready < music_->frames;
+    SDL_UnlockMutex(g_lock);
+    return r;
+}
+
+void Audio::setBgmLoop(LoopPoints p) {
+    if (!open_) return;
+    SDL_LockMutex(g_lock);
+    if (music_) {
+        music_->loopBegin = std::clamp<int64_t>(int64_t(p.beginMs) * freq_ / 1000, 0, music_->frames);
+        music_->loopEnd = std::clamp<int64_t>(int64_t(p.endMs) * freq_ / 1000, 0, music_->frames);
+        if (music_->loopEnd <= music_->loopBegin) music_->loopBegin = music_->loopEnd = 0;
+        music_->seamFrames = 0;
+        music_->inSeam = false;
+    }
+    SDL_UnlockMutex(g_lock);
+}
+
+void Audio::forget(const std::string& path) {
+    musicCache_.erase(std::remove_if(musicCache_.begin(), musicCache_.end(),
+                                     [&](const auto& m) { return m.second->path == path && m.second != music_; }),
+                      musicCache_.end());
+    if (music_ && music_->path == path) {  // the next playBGM loads it again
+        musicCache_.erase(std::remove_if(musicCache_.begin(), musicCache_.end(), [&](const auto& m) { return m.second == music_; }),
+                          musicCache_.end());
+        bgmName_.clear();
+    }
 }
 
 void Audio::playBGM(const std::string& name, bool loop) {
@@ -251,15 +415,24 @@ void Audio::hook(void* self, uint8_t* stream, int len) {
         const int ch = std::max(1, a->channels_);
         const int vol = a->volumeBGM_ * 256 / 100;
         auto* out = reinterpret_cast<int16_t*>(stream);
-        const auto* src = reinterpret_cast<const int16_t*>(m->pcm->abuf);
+        const int16_t* src = m->data;
         const int64_t outFrames = len / (2 * ch);
         const int64_t end = m->loop && m->loopEnd > 0 ? m->loopEnd : m->frames;
+        const int64_t ready = m->ready.load();
+        const int64_t seamReady = m->seamReady.load();
         for (int64_t f = 0; f < outFrames; ++f) {
             if (m->pos >= end) {
                 if (!m->loop) { m->finished = true; break; }
                 m->pos = m->loopEnd > 0 ? m->loopBegin : 0;
+                m->inSeam = m->seamFrames > 0;
             }
+            if (m->pos >= ready) break;  // a MIDI still rendering: wait for it
             const int16_t* s = src + m->pos * ch;
+            if (m->inSeam) {  // after a loop jump: the seam render (notes ringing over the jump)
+                const int64_t off = m->pos - m->loopBegin;
+                if (off < 0 || off >= m->seamFrames) m->inSeam = false;
+                else if (off < seamReady) s = m->seam.data() + off * ch;
+            }
             for (int c = 0; c < ch; ++c) out[f * ch + c] = static_cast<int16_t>(s[c] * vol / 256);
             ++m->pos;
         }

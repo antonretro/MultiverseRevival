@@ -2,6 +2,7 @@
 // Bumper (6045 / 6034), Snow (6046), BGM Area (6050), Speech Point (6043), the HP system and Boomerang Mario.
 // Behaviour lives in game/objects/* and game/player/HealthPoint.h (with the evidence labels); this file places the
 // objects, runs their contact rules against Mario and draws them.
+#include "engine/audio/MusicLibrary.h"
 #include "engine/core/Prof.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/LevelText.h"
@@ -166,7 +167,26 @@ void LevelViewer::spawnV78Objects() {
 
 // "Name" = a track of the stage's style (the normal BGM lookup); "Style:Name" = that style's BGM folder, across the
 // data folders (the level's own first), then the shared Resources/BGM.
+std::string LevelViewer::librarySongFile(const std::string& id) const {
+    if (auto c = songFileCache_.find(id); c != songFileCache_.end()) return c->second;
+    std::string embedded;
+    if (auto it = level_.raw.find("MVRMidis"); it != level_.raw.end() && it->is_object())
+        if (auto e = it->find(id); e != it->end() && e->is_string()) embedded = e->get<std::string>();
+    return songFileCache_[id] = musiclib::resolve(id, embedded);
+}
+
+void LevelViewer::refreshStageMusic() {
+    stageMusic_.clear();
+    songFileCache_.clear();
+    const auto it = level_.raw.find("MVRMusic");
+    if (it == level_.raw.end() || !it->is_string() || it->get<std::string>().empty()) return;
+    stageMusic_ = librarySongFile(it->get<std::string>());
+    if (stageMusic_.empty()) SDL_Log("Music: \"%s\" is not on this PC; playing the style's music", it->get<std::string>().c_str());
+}
+
 std::string LevelViewer::resolveAreaBgm(const BgmArea& a) const {
+    // "Music/<id>": a music library song (ours); missing -> "" (the stage music keeps playing)
+    if (a.bgm().rfind(musiclib::kAreaPrefix, 0) == 0) return librarySongFile(a.bgm().substr(std::string(musiclib::kAreaPrefix).size()));
     if (a.style().empty() || levelFiles_.empty()) return a.track();
     std::vector<std::string> roots{dataDirs_[levelRoots_[current_]]};
     for (const auto& d : dataDirs_) if (d != roots.front()) roots.push_back(d);
@@ -321,7 +341,13 @@ void LevelViewer::updateV78Objects() {
                static_cast<float>(screenLayout().worldW), static_cast<float>(screenLayout().worldH));
     std::string area;
     for (const BgmArea& a : bgmAreas_)
-        if (a.enabled && !a.bgm().empty() && a.contains(px, py - ph * 0.5f)) { area = a.bgm(); areaBgmFile_ = resolveAreaBgm(a); break; }
+        if (a.enabled && !a.bgm().empty() && a.contains(px, py - ph * 0.5f)) {
+            const std::string file = resolveAreaBgm(a);
+            if (file.empty() && a.bgm().rfind(musiclib::kAreaPrefix, 0) == 0) continue;  // song not on this PC: stage music
+            area = a.bgm();
+            areaBgmFile_ = file;
+            break;
+        }
     areaBgm_ = area;
     if (area.empty()) areaBgmFile_.clear();
 

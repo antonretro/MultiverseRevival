@@ -606,6 +606,13 @@ private:
     int powerLevel() const { return hasForm() ? 2 : player_.big() ? 1 : 0; }
     void collectV78Item(const Item& it);
     std::string resolveAreaBgm(const BgmArea& a) const;
+    // Music library (engine/audio/MusicLibrary.h): stage key "MVRMusic" = song id; a Custom MIDI rides along in
+    // "MVRMidis". stageMusic_ = the file to play ("" = the style's BGM: also when the song is not on this PC).
+    void refreshStageMusic();
+    std::string stageBgm() const { return stageMusic_.empty() ? theme_.bgm : stageMusic_; }
+    std::string librarySongFile(const std::string& id) const;
+    std::string stageMusic_;
+    mutable std::unordered_map<std::string, std::string> songFileCache_;  // song id -> file
 
     // Batch 1 objects (game/states/LevelViewerBatch1.cpp): Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint,
     // Vine, Start Point Sign, Sign.

@@ -47,6 +47,16 @@ public:
     int bgmPositionMs() const;
     LoopPoints bgmLoop() const;
     void seekBGM(int ms);
+    // Music library (engine/audio/MusicLibrary.h): the stage's style picks the SoundFont a MIDI plays through;
+    // dataRoots = the data folders (their Resources/Soundfont/default.SF2 is the fallback font).
+    void setMusicStyle(const std::string& style, const std::vector<std::string>& dataRoots);
+    const std::string& musicStyle() const { return musicStyle_; }
+    std::string soundFontFor(const std::string& songOverride) const;
+    int bgmLengthMs() const;              // length of the current track (-1 = none)
+    bool bgmRendering() const;            // a MIDI is still being rendered
+    void setBgmLoop(LoopPoints p);        // change the current track's loop (picker); endMs 0 = whole track
+    // Drops cached decodes of `path` (after its loop or SoundFont changed).
+    void forget(const std::string& path);
 
 private:
     Audio() = default;
@@ -54,6 +64,8 @@ private:
     static void hook(void* self, uint8_t* stream, int len);
     Mix_Chunk* chunk(const std::string& name);
     std::shared_ptr<Music> loadMusic(const std::string& name);
+    std::shared_ptr<Music> loadMidi(const std::string& path, const std::vector<uint8_t>& bytes);
+    static int renderThread(void* music);
 
     bool open_ = false;
     int freq_ = 44100, channels_ = 2;
@@ -66,6 +78,8 @@ private:
     std::vector<std::pair<std::string, std::shared_ptr<Music>>> musicCache_;  // a few recent tracks
     std::shared_ptr<Music> music_;                                // read by the audio thread under SDL_LockAudio
     std::string bgmName_;
+    std::string musicStyle_;
+    std::vector<std::string> dataRoots_;
 };
 
 inline void playSE(const std::string& name) { Audio::get().playSE(name); }
