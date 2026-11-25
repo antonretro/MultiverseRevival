@@ -10,6 +10,7 @@
 #include "game/editor/PixelArtEditor.h"
 #include "game/profile/Profile.h"
 #include "game/states/GameConfig.h"
+#include "game/states/AvatarScreens.h"
 #include "game/states/MenuScreens.h"
 
 namespace fs = std::filesystem;
@@ -118,18 +119,27 @@ int main() {
     screen.open();
     UiInput enter;
     enter.confirm = true;
-    screen.update(enter);  // focus is on Name: starts typing
-    CHECK(screen.editingName(), "Enter on the name row starts typing");
-    for (int i = 0; i < 16; ++i) screen.typeKey(SDLK_BACKSPACE, false);
-    screen.typeKey(SDLK_b, true);
-    screen.typeKey(SDLK_o, false);
-    screen.typeKey(SDLK_b, false);
-    screen.typeKey(SDLK_7, false);
-    CHECK(profile::current().name == "Bob7", "typed letters and digits make the name (Shift capitals)");
-    screen.typeKey(SDLK_RETURN, false);
-    CHECK(!screen.editingName(), "Enter ends typing");
-    CHECK(screen.typeKey(SDLK_x, false) == ProfileScreen::Action::None && profile::current().name == "Bob7",
-          "keys after Enter do not type");
+    // Name (1.0 Beta 4): Enter on the row opens the name screen (keyboard or on-screen keys); typing happens there.
+    CHECK(screen.update(enter) == ProfileScreen::Action::EditName, "Enter on the name row opens the name screen");
+    NamePromptScreen names;
+    names.open(profile::current().name, false);
+    CHECK(names.name().empty(), "the default name is not pre-filled");
+    names.typeKey(SDLK_b, true);
+    names.typeKey(SDLK_o, false);
+    names.typeKey(SDLK_b, false);
+    names.typeKey(SDLK_7, false);
+    CHECK(names.name() == "Bob7", "typed letters and digits make the name (Shift capitals)");
+    names.typeKey(SDLK_BACKSPACE, false);
+    CHECK(names.name() == "Bob", "Backspace deletes");
+    names.typeKey(SDLK_7, false);
+    names.typeKey(SDLK_RETURN, false);
+    CHECK(names.update(UiInput{}) == NamePromptScreen::Action::Done && names.name() == "Bob7", "Enter finishes with the name");
+    for (int i = 0; i < 30; ++i) names.typeKey(SDLK_z, false);
+    CHECK(names.name().size() <= profile::kMaxName, "the name stops at kMaxName characters");
+    NamePromptScreen skip;
+    skip.open("Player", true);
+    skip.typeKey(SDLK_ESCAPE, false);
+    CHECK(skip.update(UiInput{}) == NamePromptScreen::Action::Skip, "Escape skips");
 
     UiInput down;
     down.down = true;
