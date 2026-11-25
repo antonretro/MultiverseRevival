@@ -13,7 +13,10 @@ $demo = "$env:USERPROFILE\Downloads\SFMB-DEMO2.1"
 $v78 = "$root\recovery\data\v7.8"
 $v522 = "$root\recovery\data\v5.22"
 
-Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
+# Only close a copy running from this checkout's build folder (it locks the exe); never Anthony's play copies.
+Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Where-Object { $_.Path -like (Join-Path $root 'build\*') } | Stop-Process -ErrorAction SilentlyContinue
+. (Join-Path $PSScriptRoot 'build_lock.ps1')
+$buildLock = Enter-BuildLock  # one build at a time across every checkout / worktree (and after AntonCut's)
 & python -I "$root/site/tools/gen_objects.py" --status-only | Out-Null  # editor: objects light up as they get built
 $out = & "$env:SystemRoot\System32\cmd.exe" /c "$root\build.bat" 2>&1
 $errs = $out | Select-String -CaseSensitive -Pattern 'error:|undefined reference|FAILED' | Select-Object -First 8
@@ -31,6 +34,7 @@ foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
 }
 if ($fail) { "$fail test exe(s) failed"; exit 1 }
 "tests ok"
+Exit-BuildLock $buildLock; $buildLock = $null
 
 if (-not $NoCopy) {
     foreach ($d in "$root\dist\Multiverse Revival", "$env:USERPROFILE\Downloads\Multiverse Revival") {
