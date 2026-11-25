@@ -270,6 +270,17 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
         if (std::string hit = find(list, to); !hit.empty()) return {s, hit};
     extras(s);
     if (std::string hit = find(merged_[s], theme); !hit.empty()) return {s, hit};
+    // Ours: a style that draws only its own themes maps the others to its closest one (the SM64 style's courses):
+    // ThemeSettings "MvrThemeMap" = [[keyword, theme], ...], the first keyword found in the lower-case theme name
+    // wins, else "MvrThemeDefault". Styles without these keys are unchanged.
+    const nlohmann::json& raw = settings(s).raw();
+    if (auto mp = raw.find("MvrThemeMap"); mp != raw.end() && mp->is_array())
+        for (const auto& kv : *mp)
+            if (kv.is_array() && kv.size() == 2 && kv[0].is_string() && kv[1].is_string() &&
+                lower(theme).find(lower(kv[0].get<std::string>())) != std::string::npos)
+                if (std::string hit = find(list, kv[1].get<std::string>()); !hit.empty()) return {s, hit};
+    if (raw.is_object())
+        if (std::string hit = find(list, raw.value("MvrThemeDefault", std::string())); !hit.empty()) return {s, hit};
     return {s, theme};
 }
 

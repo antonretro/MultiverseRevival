@@ -229,27 +229,134 @@ def _roles():
     return roles
 
 
-def tiles(k=1):
-    """The tile set; k=2 is the HD (@2x) version - 32 px tiles straight from the N64 textures, same layout."""
+# The SM64 style's themes: one per Super Mario 64 course (Anthony: "every single theme from the game"), drawn from that
+# course's own texture bank and skybox (levels/<course>/script.c LOAD_MIO0 banks; skybox per course). Keys:
+#   label  the course's name          top / fill  ground surface strip / ground body      brick / hard  blocks 1 / 6
+#   lip    grass / snow / sand fringe colour (None: a lit edge instead)                    edge  dark side lines
+#   sky    skybox (None: a wall drawn from `wall`, brightness `wall_k`)                     tint  sky colour (water)
+#   env    1 = water physics (the game's Underwater environment)    music  the base style's BGM it plays
+def _t(grp, n):
+    return f'textures/{grp}/{n}.rgba16.png'
+
+
+def _l(level, n):
+    return f'levels/{level}/{n}.rgba16.png'
+
+
+THEMES = {
+    'BobombBattlefield': dict(label="Bob-omb Battlefield", top=_t('generic', 'bob_textures.05800'),
+                              fill=_t('generic', 'bob_textures.0A000'), brick=_t('generic', 'bob_textures.01000'),
+                              hard=_t('generic', 'bob_textures.02000'), lip=(170, 236, 90), edge=(40, 22, 10),
+                              sky='water', music='Overworld'),
+    'WhompsFortress': dict(label="Whomp's Fortress", top=_t('grass', 'wf_textures.05800'), fill=_t('grass', 'wf_textures.04800'),
+                           brick=_t('grass', 'wf_textures.00800'), hard=_t('grass', 'wf_textures.07000'),
+                           lip=(120, 220, 70), edge=(40, 24, 12), sky='cloud_floor', music='Athletic'),
+    'JollyRogerBay': dict(label="Jolly Roger Bay", top=_t('water', 'jrb_textures.02800'), fill=_t('water', 'jrb_textures.01800'),
+                          brick=_t('water', 'jrb_textures.00800'), hard=_t('water', 'jrb_textures.07800'),
+                          lip=None, edge=(10, 20, 40), sky='clouds', tint=(40, 90, 190), env=1, music='Underwater'),
+    'CoolCoolMountain': dict(label="Cool, Cool Mountain", top=_t('snow', 'ccm_textures.08800'),
+                             fill=_t('snow', 'ccm_textures.03800'), brick=_t('snow', 'ccm_textures.08000'),
+                             hard=_t('snow', 'ccm_textures.02800'), lip=(240, 248, 255), edge=(20, 24, 40),
+                             sky='ccm', music='Snow'),
+    'BigBoosHaunt': dict(label="Big Boo's Haunt", top=_t('spooky', 'bbh_textures.08000'), fill=_t('spooky', 'bbh_textures.01800'),
+                         brick=_t('spooky', 'bbh_textures.05000'), hard=_t('spooky', 'bbh_textures.04800'),
+                         lip=None, edge=(12, 8, 16), sky='bbh', music='Ghosthouse'),
+    'HazyMazeCave': dict(label="Hazy Maze Cave", top=_t('cave', 'hmc_textures.01800'), fill=_t('cave', 'hmc_textures.05800'),
+                         brick=_t('cave', 'hmc_textures.07800'), hard=_t('cave', 'hmc_textures.08800'),
+                         lip=None, edge=(14, 10, 8), sky=None, wall=_t('cave', 'hmc_textures.0A800'), wall_k=0.35,
+                         music='Underground'),
+    'LethalLavaLand': dict(label="Lethal Lava Land", top=_t('fire', 'lll_textures.05800'), fill=_t('fire', 'lll_textures.03000'),
+                           brick=_t('fire', 'lll_textures.04800'), hard=_t('fire', 'lll_textures.01000'),
+                           lip=None, edge=(30, 10, 6), sky='bitfs', music='Castle'),
+    'ShiftingSandLand': dict(label="Shifting Sand Land", top=_l('ssl', 2), fill=_t('generic', 'bob_textures.02800'),
+                             brick=_l('ssl', 3), hard=_t('generic', 'bob_textures.0A800'), lip=(250, 226, 150),
+                             edge=(70, 46, 20), sky='ssl', music='Athletic'),
+    'DireDireDocks': dict(label="Dire, Dire Docks", top=_t('water', 'jrb_textures.02800'), fill=_t('water', 'jrb_textures.0A000'),
+                          brick=_l('ddd', 2), hard=_t('water', 'jrb_textures.07800'), lip=None, edge=(6, 14, 34),
+                          sky='water', tint=(20, 50, 150), env=1, music='Underwater'),
+    'SnowmansLand': dict(label="Snowman's Land", top=_l('sl', 4), fill=_t('snow', 'ccm_textures.03800'),
+                         brick=_t('snow', 'ccm_textures.05000'), hard=_l('sl', 2), lip=(250, 252, 255),
+                         edge=(20, 30, 50), sky='ccm', music='Snow'),
+    'WetDryWorld': dict(label="Wet-Dry World", top=_t('grass', 'wf_textures.07000'), fill=_t('grass', 'wf_textures.08000'),
+                        brick=_l('wdw', 1), hard=_l('wdw', 0), lip=None, edge=(30, 26, 20), sky='wdw', music='Overworld'),
+    'TallTallMountain': dict(label="Tall, Tall Mountain", top=_l('ttm', 5), fill=_t('mountain', 'ttm_textures.03800'),
+                             brick=_t('mountain', 'ttm_textures.08800'), hard=_t('mountain', 'ttm_textures.04000'),
+                             lip=(110, 190, 60), edge=(50, 30, 16), sky='water', music='Athletic'),
+    'TinyHugeIsland': dict(label="Tiny-Huge Island", top=_t('grass', 'wf_textures.05800'), fill=_t('grass', 'wf_textures.04800'),
+                           brick=_t('grass', 'wf_textures.03000'), hard=_t('grass', 'wf_textures.08800'),
+                           lip=(140, 230, 80), edge=(40, 24, 12), sky='water', music='Overworld'),
+    'TickTockClock': dict(label="Tick Tock Clock", top=_t('machine', 'ttc_textures.06800'), fill=_t('machine', 'ttc_textures.08400'),
+                          brick=_t('machine', 'ttc_textures.07000'), hard=_t('machine', 'ttc_textures.05000'),
+                          lip=None, edge=(30, 24, 8), sky=None, wall=_t('machine', 'ttc_textures.02800'), wall_k=0.45,
+                          music='Castle'),
+    'RainbowRide': dict(label="Rainbow Ride", top=_t('sky', 'rr_textures.01800'), fill=_t('sky', 'rr_textures.01000'),
+                        brick=_t('sky', 'rr_textures.03000'), hard=_t('sky', 'rr_textures.07800'), lip=None,
+                        edge=(40, 40, 50), sky='cloud_floor', music='AirShip'),
+    'CastleGrounds': dict(label="Castle Grounds", top=_t('outside', 'castle_grounds_textures.03800'),
+                          fill=_t('outside', 'castle_grounds_textures.00000'),
+                          brick=_t('outside', 'castle_grounds_textures.06800'),
+                          hard=_t('outside', 'castle_grounds_textures.00800'), lip=(120, 240, 70), edge=(30, 30, 40),
+                          sky='water', music='Overworld'),
+    'PeachsCastle': dict(label="Peach's Castle", top=_t('inside', 'inside_castle_textures.05000'),
+                         fill=_t('inside', 'inside_castle_textures.03000'), brick=_t('inside', 'inside_castle_textures.03800'),
+                         hard=_t('inside', 'inside_castle_textures.04000'), lip=None, edge=(40, 20, 16), sky=None,
+                         wall=_t('inside', 'inside_castle_textures.0A000'), wall_k=0.8, wall_flat=True, music='Castle'),
+    'BowserInTheDarkWorld': dict(label="Bowser in the Dark World", top=_l('bitdw', 1), fill=_l('bitdw', 0),
+                                 brick=_t('sky', 'rr_textures.01000'), hard=_t('sky', 'rr_textures.07800'), lip=None,
+                                 edge=(10, 20, 30), sky='bidw', music='Castle'),
+    'BowserInTheFireSea': dict(label="Bowser in the Fire Sea", top=_t('fire', 'lll_textures.06000'),
+                               fill=_t('fire', 'lll_textures.02000'), brick=_t('fire', 'lll_textures.04800'),
+                               hard=_t('fire', 'lll_textures.01000'), lip=None, edge=(30, 14, 10), sky='bitfs', music='Castle'),
+    'BowserInTheSky': dict(label="Bowser in the Sky", top=_l('bits', 0), fill=_t('sky', 'rr_textures.00800'),
+                           brick=_t('sky', 'rr_textures.01000'), hard=_t('sky', 'rr_textures.07800'), lip=None,
+                           edge=(30, 20, 40), sky='bits', music='AirShip'),
+}
+
+# Themes the SM64 style lacks (other styles' names, old levels) -> its closest course: lower-case keyword found in the
+# theme name, first match wins; anything else is Bob-omb Battlefield (StyleCatalog::canonical, "MvrThemeMap").
+THEME_MAP = [
+    ('underwater', 'JollyRogerBay'), ('water', 'JollyRogerBay'), ('sea', 'DireDireDocks'), ('ocean', 'DireDireDocks'),
+    ('sunken', 'DireDireDocks'), ('ghost', 'BigBoosHaunt'), ('haunt', 'BigBoosHaunt'), ('spook', 'BigBoosHaunt'),
+    ('airship', 'BowserInTheSky'), ('sky', 'RainbowRide'), ('cloud', 'RainbowRide'), ('athletic', 'WhompsFortress'),
+    ('snow', 'CoolCoolMountain'), ('ice', 'SnowmansLand'), ('frozen', 'SnowmansLand'), ('winter', 'CoolCoolMountain'),
+    ('desert', 'ShiftingSandLand'), ('sand', 'ShiftingSandLand'), ('beach', 'ShiftingSandLand'),
+    ('lava', 'LethalLavaLand'), ('volcano', 'LethalLavaLand'), ('fire', 'BowserInTheFireSea'),
+    ('castle', 'BowserInTheFireSea'), ('fortress', 'WhompsFortress'), ('tower', 'WhompsFortress'),
+    ('underground', 'HazyMazeCave'), ('cave', 'HazyMazeCave'), ('mine', 'HazyMazeCave'), ('dungeon', 'HazyMazeCave'),
+    ('clock', 'TickTockClock'), ('factory', 'TickTockClock'), ('machine', 'TickTockClock'),
+    ('mountain', 'TallTallMountain'), ('hill', 'TallTallMountain'), ('forest', 'TinyHugeIsland'),
+    ('jungle', 'TinyHugeIsland'), ('island', 'TinyHugeIsland'), ('night', 'BowserInTheDarkWorld'),
+    ('dark', 'BowserInTheDarkWorld'), ('space', 'BowserInTheDarkWorld'), ('city', 'WetDryWorld'), ('town', 'WetDryWorld'),
+    ('house', 'PeachsCastle'), ('inside', 'PeachsCastle'),
+]
+DEFAULT_THEME = 'BobombBattlefield'
+
+
+def tiles(k=1, theme=DEFAULT_THEME):
+    """A theme's tile set; k=2 is the HD (@2x) version - 32 px tiles straight from the N64 textures, same layout."""
+    th = THEMES[theme]
     T = 16 * k
-    G = 'textures/generic/'
-    grass = _tex(G + 'bob_textures.05800.rgba16.png', T, sat=1.25)
-    dirt_in = _tex(G + 'bob_textures.0A000.rgba16.png', T, con=1.0)
-    checker = _tex(G + 'bob_textures.01000.rgba16.png', T, sat=1.2)
-    stone = _tex(G + 'bob_textures.02000.rgba16.png', T)
+    top = _tex(th['top'], T, sat=1.25 if th['lip'] else 1.1)
+    dirt_in = _tex(th['fill'], T, con=1.0)
+    checker = _tex(th['brick'], T, sat=1.1)
+    stone = _tex(th['hard'], T)
     sheet = Image.new('RGBA', (16 * T, 16 * T), (0, 0, 0, 0))
-    dark = (40, 22, 10, 255)
+    dark = th['edge'] + (255,)
     E = T - 1
 
     def ground(role):
         im = dirt_in.copy()
         if 'top' in role:
-            im.paste(grass.crop((0, 0, T, 6 * k)), (0, 0))
+            im.paste(top.crop((0, 0, T, 6 * k)), (0, 0))
             d = ImageDraw.Draw(im)
-            for x in range(16):                     # ragged grass lip (BoB's hill edge)
-                if x % 3 != 1:
-                    d.rectangle([x * k, 6 * k, x * k + k - 1, 7 * k - 1], fill=grass.getpixel((x * k, 6 * k - 1)))
-            d.rectangle([0, 0, E, k - 1], fill=(170, 236, 90, 255))
+            if th['lip']:
+                for x in range(16):                 # ragged grass / snow lip (BoB's hill edge)
+                    if x % 3 != 1:
+                        d.rectangle([x * k, 6 * k, x * k + k - 1, 7 * k - 1], fill=top.getpixel((x * k, 6 * k - 1)))
+                d.rectangle([0, 0, E, k - 1], fill=th['lip'] + (255,))
+            else:                                   # a lit top edge and a dark seam under the surface strip
+                d.rectangle([0, 0, E, k - 1], fill=(255, 255, 255, 70))
+                d.rectangle([0, 6 * k, E, 6 * k + k - 1], fill=(0, 0, 0, 90))
         d = ImageDraw.Draw(im)
         top0 = 0 if 'top' not in role else k
         if 'left' in role:
@@ -288,13 +395,31 @@ SEA = 60          # px of sea under the horizon (the kit hides the far layer's b
 HORIZON = 122     # skybox row of the horizon (the distant islands sit just above it)
 
 
-def far_background(k=1):
-    """The BoB skybox (water) as the kit's 512 x 432 far layer: clouds and far islands, the horizon low on screen, a
-    strip of sea down to the ground, and the skybox's own top colour above (so any zoom shows sky, not a gap).
-    k=2: the HD (@2x) layer, the skybox filtered smoothly like the N64 does (no square pixels)."""
-    sky = rom.skybox('water')                        # 248 x 248 panorama strip
+def far_background(k=1, theme=DEFAULT_THEME):
+    """The theme's skybox as a 512 x 432 far layer: the panorama with its horizon low on screen, a strip of its lower
+    rows down to the ground, and the skybox's own top colour above (so any zoom shows sky, not a gap). A cave (64 has
+    no cave skybox) is its rock texture tiled and darkened. k=2: the HD (@2x) layer, filtered smoothly like the N64."""
+    th = THEMES[theme]
     W, H = 512 * k, 432 * k
     f = Image.BOX if k == 1 else Image.BICUBIC
+    if th['sky'] is None:                                  # indoors: the course's wall texture, tiled
+        rock = rom.texture(th['wall']).convert('RGBA').resize((64 * k, 64 * k), Image.BICUBIC)
+        rock = ImageEnhance.Brightness(rock).enhance(th.get('wall_k', 0.35))
+        im = Image.new('RGBA', (W, H))
+        for y in range(0, H, rock.height):
+            for x in range(0, W, rock.width):
+                im.paste(rock, (x, y))
+        if th.get('wall_flat'):
+            return im
+        a = np.asarray(im).astype(float)                   # darker towards the top, like a cave ceiling
+        a[..., :3] *= np.linspace(0.45, 1.0, H)[:, None, None]
+        return Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
+    sky = rom.skybox(th['sky'])                            # 248 x 248 panorama strip
+    if th.get('tint'):
+        a = np.asarray(sky.convert('RGBA')).astype(float)
+        lum = a[..., :3].mean(-1, keepdims=True) / 255.0
+        a[..., :3] = a[..., :3] * 0.4 + np.array(th['tint'], float) * (0.35 + 0.5 * lum)
+        sky = Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
     top_col = tuple(int(v) for v in np.asarray(sky.crop((0, 0, 248, 2)))[..., :3].reshape(-1, 3).mean(0))
     im = Image.new('RGBA', (W, H), top_col + (255,))
     above = sky.crop((0, 0, 248, HORIZON)).resize((256 * k, HORIZON * k), f)
@@ -380,10 +505,11 @@ def save_world():
     os.makedirs(OUT, exist_ok=True)
     for n, im in power_meter().items():
         im.save(os.path.join(OUT, f'PowerMeter{n}.png'))
-    tiles().save(os.path.join(OUT, 'TileOverworld.png'))
-    far_background().save(os.path.join(OUT, 'FarBackgroundOverworld.png'))
-    tiles(2).save(os.path.join(OUT, 'TileOverworld@2x.png'))                 # HD: the kit draws these at video size
-    far_background(2).save(os.path.join(OUT, 'FarBackgroundOverworld@2x.png'))
+    for th in THEMES:
+        tiles(1, th).save(os.path.join(OUT, f'Tile{th}.png'))
+        far_background(1, th).save(os.path.join(OUT, f'FarBackground{th}.png'))
+        tiles(2, th).save(os.path.join(OUT, f'Tile{th}@2x.png'))           # HD: 32 px tiles straight from the N64 textures
+        far_background(2, th).save(os.path.join(OUT, f'FarBackground{th}@2x.png'))
 
 
 if __name__ == '__main__':
@@ -396,4 +522,4 @@ if __name__ == '__main__':
         print(f'{OUT}/MarioBig: {len(b.frames)} frames, {len(b.names)} animations, sheet {sh.size}')
     if 'world' in what:
         save_world()
-        print(f'{OUT}: TileOverworld, FarBackgroundOverworld, PowerMeter0-8')
+        print(f'{OUT}: Tile / FarBackground for', ', '.join(THEMES), '+ PowerMeter0-8')

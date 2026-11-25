@@ -133,7 +133,12 @@ Data folder `v7.25` (not in git; built from Anthony's GameThemes.7z: `725<Style>
   ground and checker blocks, the yellow item box as the ? block, the water skybox, the power meter and 64's sounds into
   `tools/sm64/cache/` (git-ignored). The build script installs them as the play copy's `Data\SM64` data folder (after
   Demo 2.1 in data_folders.txt) with a test level `SM64 Test - 1-1`. Nothing Nintendo-derived goes into git.
-- Legacy style (ThemeVersion 1, Overworld art; other themes fall back to it), BaseTheme SMB (enemies, items, music).
+- Themes: one per Super Mario 64 course (20: Bob-omb Battlefield ... Bowser in the Sky), each from that course's own
+  texture bank and skybox (levels/<course>/script.c), named after the course (`make_sm64_style.THEMES`). ThemeVersion 2
+  with "MvrLegacy" definitions (drawn the 2019 way: Tile<Name> / FarBackground<Name>); ours in Theme.cpp: such a
+  definition's Environment (water courses) and BGM (a base-style track) are used. Themes the style lacks map to its
+  closest course ("MvrThemeMap" keywords, else "MvrThemeDefault"; StyleCatalog::canonical, ours), so the theme strip
+  lists only the 64 courses and old levels never draw SMB tiles. BaseTheme SMB (music; pipes etc. until they get 64 art).
 - ThemeSettings `"PowerMeter": 8` (ours, game/player/HealthPoint.h `setupMeter`): HP mode with 8 wedges whatever the
   level says; a hit costs one wedge with the usual LoseHP blink, Mario never shrinks or loses his power-up, 0 = die.
   Mario starts every level full size. HUD: `PowerMeter<hp>.png` 40 px at the top centre instead of the heart row.

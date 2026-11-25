@@ -204,6 +204,7 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
         // Status of that mapping in the Demo: inferred. Ground decorations: the inherited definitions' theme of the same
         // name when it has one, else the built-in BgObjectSet name.
         if (def) r.known = true;  // a merged legacy theme (mergeThemes)
+        const json* own = def;   // the style's own definition of this theme, if any
         r.legacyBackground = true;
         // Decorations come from the base style's theme of the same name (inheritDefinitions).
         def = nullptr;
@@ -223,6 +224,12 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
         const char* key = r.bgColorName == "Water" ? "ColorWater" : r.bgColorName == "Underground" ? "ColorUnderground" : "ColorSky";
         r.bgColor = styleColor(key);
         r.bgColorKnown = json_.contains(key);
+        // Ours: a style's own legacy-drawn definition may name its environment and music, so a theme named after
+        // something else (the SM64 style's "JollyRogerBay") can still be underwater and play a base-style BGM.
+        if (own && !legacy()) {
+            if (auto e = own->find("Environment"); e != own->end() && e->is_number()) r.environment = e->get<int>();
+            if (std::string bgm = str(*own, "BGM"); !bgm.empty()) r.bgm = bgm;
+        }
         def = nullptr;  // no per-sheet inheritance in the legacy themes (the builder sets none)
     }
     if (r.bgm.empty()) r.bgm = r.name;

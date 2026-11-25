@@ -5,10 +5,10 @@ The art is rendered from YOUR OWN Super Mario 64 US ROM and an n64decomp/sm64 ch
 (env SM64_ROM, SM64_DECOMP; from branch feature/sm64-style, first made for the Multiverse Mayhem video). This script
 turns that output into the folder layout the game reads, in the play copy's own data folder:
 
-    Data/SM64/Resources/GameThemes/SM64/ThemeSettings.json     legacy style (ThemeVersion 1), "PowerMeter": 8 (ours)
+    Data/SM64/Resources/GameThemes/SM64/ThemeSettings.json     ThemeVersion 2: one theme per 64 course, "PowerMeter": 8
     Data/SM64/Resources/GameThemes/SM64/Sprite/Mario<Form>.png + .sprite (+ @2x)   the 64 Mario, every form the same
-    Data/SM64/Resources/GameThemes/SM64/Sprite/TileOverworld.png (+ @2x)           Demo SMB tiles + 64's tiles on top
-    Data/SM64/Resources/GameThemes/SM64/Sprite/FarBackgroundOverworld.png (+ @2x)  the BoB water skybox
+    Data/SM64/Resources/GameThemes/SM64/Sprite/Tile<Course>.png (+ @2x)            Demo tiles + the course's 64 tiles
+    Data/SM64/Resources/GameThemes/SM64/Sprite/FarBackground<Course>.png (+ @2x)   the course's skybox (or wall)
     Data/SM64/Resources/GameThemes/SM64/Sprite/PowerMeter0..8.png                  the HUD power meter
     Data/SM64/Resources/GameThemes/SM64/Sprite/E_<Enemy>.png + .sprite (+ @2x)     64 enemies (make_sm64_enemies.py)
     Data/SM64/Resources/GameThemes/SM64/Sound/*.wav                                64's sound effects + voice
@@ -36,6 +36,8 @@ from pathlib import Path
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "sm64"))
+from make_sm64_style import DEFAULT_THEME, THEME_MAP, THEMES  # noqa: E402  (the course table)
 ART = HERE / "sm64" / "cache" / "SM64"
 LIVE = Path(os.environ.get("USERPROFILE", "")) / "Downloads" / "Multiverse Revival"
 STYLE = "SM64"
@@ -94,15 +96,19 @@ def build(art: Path, demo: Path, out: Path) -> None:
     for f in art.glob("E_*"):  # 64 enemies (tools/sm64/make_sm64_enemies.py): the game's per-enemy E_<Name> sheets
         shutil.copy2(f, sprite / f.name)
 
-    base = demo / "Resources" / "GameThemes" / "SMB" / "Sprite" / "TileOverworld.png"
-    if not base.exists():
-        base = demo / "Resources" / "Sprite" / "TileOverworld.png"
-    over_base(base, art / "TileOverworld.png", 1).save(sprite / "TileOverworld.png", optimize=True)
-    if (art / "TileOverworld@2x.png").exists():
-        over_base(base, art / "TileOverworld@2x.png", 2).save(sprite / "TileOverworld@2x.png", optimize=True)
-    for f in ("FarBackgroundOverworld.png", "FarBackgroundOverworld@2x.png"):
-        if (art / f).exists():
-            shutil.copy2(art / f, sprite / f)
+    for old in list(sprite.glob("Tile*.png")) + list(sprite.glob("FarBackground*.png")):
+        old.unlink()  # an earlier install's themes (e.g. the first TileOverworld) would show up as extra themes
+    for name, th in THEMES.items():
+        # under the 64 tiles: the Demo sheet of the built-in theme it plays like (pipes etc. until those get 64 art)
+        base = demo / "Resources" / "Sprite" / f"Tile{th['music']}.png"
+        if not base.exists():
+            base = demo / "Resources" / "Sprite" / "TileOverworld.png"
+        over_base(base, art / f"Tile{name}.png", 1).save(sprite / f"Tile{name}.png", optimize=True)
+        if (art / f"Tile{name}@2x.png").exists():
+            over_base(base, art / f"Tile{name}@2x.png", 2).save(sprite / f"Tile{name}@2x.png", optimize=True)
+        for f in (f"FarBackground{name}.png", f"FarBackground{name}@2x.png"):
+            if (art / f).exists():
+                shutil.copy2(art / f, sprite / f)
 
     for w in (art / "Sound").glob("*.wav"):
         shutil.copy2(w, sound / w.name)
@@ -112,8 +118,15 @@ def build(art: Path, demo: Path, out: Path) -> None:
 
     settings = {
         "FullName": "Super Mario 64",
-        "DefaultTheme": "Overworld",
-        "ThemeVersion": 1,
+        "DefaultTheme": DEFAULT_THEME,
+        # One theme per 64 course, drawn the 2019 way (Tile<Name> / FarBackground<Name>, "MvrLegacy"); Environment 1 =
+        # water physics, BGM = the base style's music for it (engine/assets/Theme.cpp, ours).
+        "ThemeVersion": 2,
+        "GameThemeDefinitions": {"ThemeDefinition": [
+            {"Name": n, "MvrLegacy": True, "Environment": th.get("env", 0), "BGM": th["music"]} for n, th in THEMES.items()]},
+        # Themes this style lacks map to its closest course (engine/assets/StyleCatalog.cpp canonical, ours).
+        "MvrThemeMap": [list(kv) for kv in THEME_MAP],
+        "MvrThemeDefault": DEFAULT_THEME,
         "BaseTheme": "SMB",
         "ColorSky": 0x5C94FC,
         "ColorWater": 0x2038EC,
