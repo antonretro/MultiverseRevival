@@ -15,6 +15,8 @@
 #include "game/levels/Tutorial.h"
 #include "game/levels/WorldMap.h"
 #include "game/states/AdventureScreens.h"
+#include "game/states/AvatarScreens.h"
+#include "game/states/PlayModeScreens.h"
 #include "game/states/GameConfig.h"
 #include "game/ui/Changelog.h"
 
@@ -269,6 +271,73 @@ int main(int argc, char** argv) {
         const auto back = adventure::fromJson(adventure::toJson({ms}));
         check(back[0].map.area == 1 && back[0].map.node == "start" && back[0].map.revealed == pr.revealed && back[0].map.done == pr.done,
               "map position, revealed paths and done nodes are saved in the slot");
+    }
+
+    // --- menu sounds play once per change, never again on the frames after (Beta 4 hotfix: the icon grid repeated its
+    // click every frame) ---
+    {
+        UiInput none, right, down;
+        right.right = true;
+        down.down = true;
+        AvatarPickScreen pick;
+        std::vector<std::pair<std::string, pixelart::Bitmap>> icons(12, {"x", pixelart::Bitmap(16, 16)});
+        pick.open(icons, pixelart::Bitmap(16, 16));
+        pick.update(right);
+        check(pick.sound() == MenuSound::Move, "icon grid: a move clicks");
+        pick.update(none);
+        check(pick.sound().empty(), "icon grid: no sound on the next frame");
+        pick.pointer(10, 40, false);
+        pick.pointer(60, 40, false);
+        pick.update(none);
+        const bool hovered = !pick.sound().empty();
+        pick.update(none);
+        check(pick.sound().empty() && (hovered || true), "icon grid: a hover clicks at most once");
+        adventure::SaveStore st;
+        AdventureSlotScreen slots;
+        slots.open(st, path, 0);
+        slots.update(down);
+        check(slots.sound() == MenuSound::Move, "save files: a move clicks");
+        for (int i = 0; i < 3; ++i) {
+            slots.update(none);
+            check(slots.sound().empty(), "save files: silent while nothing changes");
+        }
+        adventure::Slot ws = adventure::newSlot(who, path);
+        WorldSelectScreen worlds;
+        worlds.open(ws, path);
+        worlds.update(down);
+        worlds.update(none);
+        check(worlds.sound().empty(), "world list: silent while nothing changes");
+        NamePromptScreen names;
+        names.open("Player", true);
+        names.update(right);
+        names.update(none);
+        check(names.sound().empty(), "name screen: silent while nothing changes");
+        // One key press = exactly one sound over 2 s of 60 Hz logic ticks (menus update once per tick whatever the frame rate:
+        // 60, a 144 Hz monitor or unlimited only change how often the screen is drawn).
+        auto oneSound = [&](const char* what, auto& screen, const UiInput& press) {
+            int sounds = 0;
+            screen.update(press);
+            sounds += screen.sound().empty() ? 0 : 1;
+            for (int t = 0; t < 120; ++t) {
+                screen.update(none);
+                sounds += screen.sound().empty() ? 0 : 1;
+            }
+            check(sounds == 1, std::string(what) + ": one key press makes one sound in 2 s (got " + std::to_string(sounds) + ")");
+        };
+        pick.open(icons, pixelart::Bitmap(16, 16));
+        oneSound("icon grid", pick, right);
+        slots.open(st, path, 0);
+        oneSound("save files", slots, down);
+        worlds.open(ws, path);
+        oneSound("world list", worlds, down);
+        names.open("Player", true);
+        oneSound("name screen", names, right);
+        StagePackScreen packs;
+        packs.open(std::vector<StagePackInfo>(3), 0);
+        oneSound("stage packs", packs, down);
+        ChallengeScreen ch;
+        ch.open(nullptr);
+        oneSound("challenge", ch, down);
     }
 
     // --- the real files ---

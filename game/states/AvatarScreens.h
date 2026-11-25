@@ -31,6 +31,7 @@ private:
     UiRect cellRect(int i) const;
     std::vector<std::pair<std::string, pixelart::Bitmap>> icons_;
     int focus_ = 0, current_ = -1;
+    std::string hoverSound_;  // set by pointer(), played once by update()
     int clicked_ = -1, lastX_ = -1, lastY_ = -1;
 };
 

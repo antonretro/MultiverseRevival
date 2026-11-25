@@ -34,6 +34,7 @@ private:
     std::vector<std::string> info_;  // per row: group / creator / stages
     bool clicked_ = false;
     int lastX_ = -1, lastY_ = -1;
+    std::string hoverSound_;  // a hover / wheel cue from pointer(), played once by update()
 };
 
 // Challenge setup: difficulty, life mode, the local leaderboard, Start.
@@ -59,6 +60,7 @@ private:
     ChallengeLifeMode mode_ = ChallengeLifeMode::Lives;
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;
+    std::string hoverSound_;  // a hover / wheel cue from pointer(), played once by update()
 };
 
 // Between planets: "Next:" stage, Go / pass this planet / quit (with the original's warning).
@@ -79,6 +81,7 @@ private:
     bool warning_ = false;
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;
+    std::string hoverSound_;  // a hover / wheel cue from pointer(), played once by update()
 };
 
 // End of a run: "STAGE PACK CLEAR!", the challenge summary, "To be continued...". Confirm / click closes it.

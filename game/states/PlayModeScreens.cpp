@@ -55,7 +55,7 @@ void StagePackScreen::pointer(int x, int y, bool click) {
     if (row >= static_cast<int>(list_.rows.size())) return;
     if ((moved || click) && row != list_.focus()) {
         list_.setFocus(row);
-        sound_ = MenuSound::Move;
+        hoverSound_ = MenuSound::Move;
     }
     if (click) clicked_ = true;
 }
@@ -63,13 +63,14 @@ void StagePackScreen::pointer(int x, int y, bool click) {
 void StagePackScreen::wheel(int dy) {
     if (dy == 0 || list_.rows.empty()) return;
     list_.setFocus(list_.focus() - dy);
-    sound_ = MenuSound::Move;
+    hoverSound_ = MenuSound::Move;
 }
 
 StagePackScreen::Action StagePackScreen::update(const UiInput& in) {
     const bool clicked = clicked_;
     clicked_ = false;
-    const std::string hover = sound_;  // a hover / wheel cue from this frame's events
+    const std::string hover = hoverSound_;  // a hover / wheel cue from this frame's events, played once
+    hoverSound_.clear();
     sound_.clear();
     if (in.cancel) return Action::Back;
     if ((in.confirm || clicked) && !list_.rows.empty()) {
@@ -128,14 +129,15 @@ void ChallengeScreen::change(int row, int dir) {
 }
 
 void ChallengeScreen::pointer(int x, int y, bool click) {
-    const int hit = menuPointer(menu_, x, y, click, lastX_, lastY_, sound_);
+    const int hit = menuPointer(menu_, x, y, click, lastX_, lastY_, hoverSound_);
     if (hit >= 0) clicked_ = hit;
 }
 
 ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
     const int clicked = clicked_;
     clicked_ = -1;
-    const std::string hover = sound_;
+    const std::string hover = hoverSound_;  // played once
+    hoverSound_.clear();
     sound_.clear();
     if (clicked >= 0) {
         if (clicked == kDifficulty || clicked == kLifeMode) { change(clicked, 1); return Action::None; }
@@ -212,14 +214,15 @@ void ChallengePlanetScreen::build() {
 }
 
 void ChallengePlanetScreen::pointer(int x, int y, bool click) {
-    const int hit = menuPointer(menu_, x, y, click, lastX_, lastY_, sound_);
+    const int hit = menuPointer(menu_, x, y, click, lastX_, lastY_, hoverSound_);
     if (hit >= 0) clicked_ = hit;
 }
 
 ChallengePlanetScreen::Action ChallengePlanetScreen::update(const UiInput& in) {
     int pick = clicked_;
     clicked_ = -1;
-    const std::string hover = sound_;
+    const std::string hover = hoverSound_;  // played once
+    hoverSound_.clear();
     sound_.clear();
     if (pick < 0) {
         sound_ = hover;

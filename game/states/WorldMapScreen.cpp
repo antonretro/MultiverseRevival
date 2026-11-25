@@ -578,7 +578,8 @@ void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
             const SDL_Rect src{fr.x, fr.y, fr.w, fr.h};
             const bool left = facing_ < 0;
             const int ox = static_cast<int>(fr.ox), oy = static_cast<int>(fr.oy);
-            const SDL_Rect dst{m[0] - (left ? fr.w - ox : ox), m[1] + 3 - bob - oy, fr.w, fr.h};
+            // At 2x like every other map piece (the cells are 8 GBC pixels drawn at 2x): Mario stands about a cell and a half tall.
+            const SDL_Rect dst{m[0] - 2 * (left ? fr.w - ox : ox), m[1] + 4 - bob - 2 * oy, fr.w * 2, fr.h * 2};
             SDL_RenderCopyEx(r, t, &src, &dst, 0, nullptr, left ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
         }
     } else {

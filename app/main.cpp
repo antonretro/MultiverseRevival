@@ -555,6 +555,9 @@ int main(int argc, char** argv) {
             }
             return;
         }
+        // The attract stage is always the demo while it is behind a menu: a screen that is not "over the title" may have
+        // turned the demo off, and a non-demo stage here would play its own music and sounds over the title's.
+        if (viewer.playing() && !viewer.demo()) viewer.setDemo(true);
         if (viewer.playing() && viewer.demo()) {
             ++demoTick;
             // Stuck (no progress for 12 ticks) or every 3 s: a jump held for 22 ticks; a short calm walk otherwise.
@@ -1351,8 +1354,12 @@ int main(int argc, char** argv) {
                                    screen == Screen::Planet || (screen == Screen::Summary && !viewer.playing()) ||
                                    ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title) ||
                                    screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Ask ||
+                                   screen == Screen::PickIcon || screen == Screen::Name ||  // the demo keeps playing behind them
                                    (screen == Screen::Changelog && (changelogReturn == Screen::Title || optionsReturn == Screen::Title));
-            if (!overTitle && viewer.demo()) viewer.setDemo(false);  // a real stage / the editor took the viewer over
+            if (!overTitle && viewer.demo()) {  // a real stage / the editor took the viewer over: drop the demo's held keys
+                viewer.setDemo(false);
+                viewer.releaseInput();
+            }
             if (overTitle) tickAttract();
             if (mvr::update::Info found; updateChecker.poll(found)) {  // a newer version exists: say so on the title
                 updateInfo = found;

@@ -14,6 +14,8 @@
 #include "game/profile/AvatarPresets.h"
 #include "game/states/AdventureScreens.h"
 #include "game/states/AvatarScreens.h"
+#include "game/states/WorldMapScreen.h"
+#include "game/levels/WorldMap.h"
 
 using namespace mvr;
 namespace fs = std::filesystem;
@@ -95,6 +97,21 @@ int main(int argc, char** argv) {
         down.down = true;
         slots.update(down);
         shot("save_files_2", [&] { slots.draw(r, skin); });
+
+        // The world map (snapshot): the Classic map's World 1, Mario on the start node, drawn the way the game draws it.
+        worldmap::Map map;
+        const std::vector<std::string> ours = {(fs::current_path() / "data" / "ours").string()};
+        if (worldmap::load(ours, "classic.json", map)) {
+            WorldMapScreen ms;
+            ms.loadArt(r, ours);
+            ms.loadMario(sprites.front());
+            worldmap::Progress prog;
+            ms.open(map, prog, {"MARIO", 3, 12, 4200});
+            shot("world_map", [&] { ms.draw(r, skin); });
+        } else {
+            std::printf("no data/ours/WorldMap/classic.json (run from the repo root)\n");
+            rc = 1;
+        }
     }
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

@@ -2358,7 +2358,7 @@ void LevelViewer::tick() {
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
-            if (timeLeft_ == 100) { hurryUp_ = true; Audio::get().restartBGM("HurryUp", false); }  // 100 left: inferred
+            if (timeLeft_ == 100) { hurryUp_ = true; if (!demo_) Audio::get().restartBGM("HurryUp", false); }  // the title demo leaves the music to the menu  // 100 left: inferred
         }
         updateItems();
         updateFormAbilities(input_.run && !prevRun_ && frozenTicks_ == 0);

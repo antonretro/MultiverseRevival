@@ -49,7 +49,7 @@ void AvatarPickScreen::pointer(int x, int y, bool click) {
     lastY_ = y;
     for (int i = 0; i < count(); ++i)
         if (cellRect(i).contains(x, y)) {
-            if ((moved || click) && i != focus_) { focus_ = i; sound_ = MenuSound::Move; }
+            if ((moved || click) && i != focus_) { focus_ = i; hoverSound_ = MenuSound::Move; }
             if (click) clicked_ = i;
             return;
         }
@@ -58,7 +58,8 @@ void AvatarPickScreen::pointer(int x, int y, bool click) {
 AvatarPickScreen::Action AvatarPickScreen::update(const UiInput& in) {
     const int clicked = clicked_;
     clicked_ = -1;
-    const std::string hover = sound_;
+    const std::string hover = hoverSound_;  // a hover cue plays once
+    hoverSound_.clear();
     sound_.clear();
     const int n = count();
     auto choose = [&](int i) {

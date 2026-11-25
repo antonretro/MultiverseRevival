@@ -38,6 +38,7 @@ private:
     UiMenu menu_;  // kSlots * kColumns buttons, then Back
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;
+    std::string hoverSound_;  // set by pointer(), played once by update()
 };
 
 class WorldSelectScreen : public MenuScreenBase {
@@ -58,6 +59,7 @@ private:
     int unlocked_ = 1;
     bool clicked_ = false;
     int lastX_ = -1, lastY_ = -1;
+    std::string hoverSound_;  // set by pointer(), played once by update()
 };
 
 class ChangelogScreen : public MenuScreenBase {

@@ -154,14 +154,14 @@ void AdventureSlotScreen::pointer(int x, int y, bool click) {
     for (int i = 0; i < static_cast<int>(menu_.items.size()); ++i) {
         const bool visible = i >= adventure::kSlots * kColumns || i / kColumns == sel;
         if (!visible || !menu_.items[static_cast<size_t>(i)].enabled || !menu_.items[static_cast<size_t>(i)].rect.contains(x, y)) continue;
-        if (i != menu_.focus()) { menu_.setFocus(i); sound_ = MenuSound::Move; }
+        if (i != menu_.focus()) { menu_.setFocus(i); hoverSound_ = MenuSound::Move; }
         if (click) clicked_ = i;
         return;
     }
     for (int s = 0; s < adventure::kSlots; ++s)
         if (cardRect(s).contains(x, y) && s != sel && (moved || click)) {
             menu_.setFocus(s * kColumns);
-            sound_ = MenuSound::Move;
+            hoverSound_ = MenuSound::Move;
             return;
         }
 }
@@ -169,7 +169,9 @@ void AdventureSlotScreen::pointer(int x, int y, bool click) {
 AdventureSlotScreen::Action AdventureSlotScreen::update(const UiInput& in) {
     const int clicked = clicked_;
     clicked_ = -1;
-    const std::string hover = sound_;
+    // A hover / click cue from pointer() plays once (the last frame's sound_ is never carried over: it would repeat).
+    const std::string hover = hoverSound_;
+    hoverSound_.clear();
     sound_.clear();
     if (clicked >= 0) {
         sound_ = MenuSound::Confirm;
@@ -323,7 +325,7 @@ void WorldSelectScreen::pointer(int x, int y, bool click) {
     if (row >= static_cast<int>(list_.rows.size())) return;
     if ((moved || click) && row != list_.focus()) {
         list_.setFocus(row);
-        sound_ = MenuSound::Move;
+        hoverSound_ = MenuSound::Move;
     }
     if (click) clicked_ = true;
 }
@@ -331,7 +333,9 @@ void WorldSelectScreen::pointer(int x, int y, bool click) {
 WorldSelectScreen::Action WorldSelectScreen::update(const UiInput& in) {
     const bool clicked = clicked_;
     clicked_ = false;
-    const std::string hover = sound_;
+    // A hover / click cue from pointer() plays once (the last frame's sound_ is never carried over: it would repeat).
+    const std::string hover = hoverSound_;
+    hoverSound_.clear();
     sound_.clear();
     if (in.cancel) return Action::Back;
     if ((in.confirm || clicked) && !list_.rows.empty()) {
