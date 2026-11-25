@@ -1,5 +1,7 @@
 #include "engine/core/GameLoop.h"
 #include <SDL.h>
+#include <cstdio>
+#include <cstdlib>
 
 namespace mvr {
 
@@ -9,7 +11,33 @@ void GameLoop::run(const Callbacks& cb) {
     double accumulator = 0.0;
 
     Timing& tm = lastTiming();
+    // MVR_FPS_LOG=<file> (ours, for checking Options > Frame rate): one line a second with frames drawn and ticks run.
+    FILE* fpsLog = nullptr;
+    if (const char* path = std::getenv("MVR_FPS_LOG"); path && *path) fpsLog = std::fopen(path, "w");
+    uint64_t fpsStart = SDL_GetPerformanceCounter(), fpsTicks0 = 0;
+    int fpsFrames = 0;
+    auto countFrame = [&] {
+        if (!fpsLog) return;
+        ++fpsFrames;
+        const uint64_t t = SDL_GetPerformanceCounter();
+        if (static_cast<double>(t - fpsStart) < freq) return;
+        std::fprintf(fpsLog, "frames %d ticks %llu\n", fpsFrames, static_cast<unsigned long long>(ticks_ - fpsTicks0));
+        std::fflush(fpsLog);
+        fpsStart = t;
+        fpsTicks0 = ticks_;
+        fpsFrames = 0;
+    };
     auto ms = [&](uint64_t a, uint64_t b) { return static_cast<double>(b - a) * 1000.0 / freq; };
+    // Frame limiter (VSync off): sleep in 1 ms steps, then yield for the last stretch, so the CPU does not spin.
+    auto waitUntil = [&](uint64_t target) {
+        for (;;) {
+            const uint64_t t = SDL_GetPerformanceCounter();
+            if (t >= target) return;
+            const double left = static_cast<double>(target - t) * 1000.0 / freq;
+            SDL_Delay(left > 2.0 ? 1 : 0);
+        }
+    };
+    uint64_t nextFrame = SDL_GetPerformanceCounter();
     for (;;) {
         const uint64_t p0 = SDL_GetPerformanceCounter();
         if (!cb.pollEvents()) break;
@@ -30,9 +58,25 @@ void GameLoop::run(const Callbacks& cb) {
         tm.tickMs = ms(now, r0);
         tm.steps = steps;
 
-        cb.render(accumulator / kTickSeconds);
+        // 60: always the newest tick (alpha 1), so the picture changes once per tick like a 60 Hz screen; vsync still
+        // paces the loop (no sleeping: SDL_Delay(1) can sleep 15 ms on Windows and drop to 30 frames).
+        cb.render(oneFramePerTick_ ? 1.0 : accumulator / kTickSeconds);
         tm.renderMs = ms(r0, SDL_GetPerformanceCounter());
+        countFrame();
+        if (frameCap_ > 0) {
+            const uint64_t t = SDL_GetPerformanceCounter();
+            if (oneFramePerTick_ && frameCap_ == 60) {
+                // 60 without VSync: wake exactly when the next tick is due, so every frame shows one new tick.
+                nextFrame = now + static_cast<uint64_t>((kTickSeconds - accumulator) * freq);
+            } else {
+                const uint64_t period = static_cast<uint64_t>(freq / frameCap_);
+                nextFrame += period;
+                if (nextFrame + period < t) nextFrame = t;  // fell behind (a slow frame): do not race to catch up
+            }
+            waitUntil(nextFrame);
+        }
     }
+    if (fpsLog) std::fclose(fpsLog);
 }
 
 }  // namespace mvr

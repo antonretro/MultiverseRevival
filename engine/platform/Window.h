@@ -33,6 +33,11 @@ public:
     void endMenuArea();
     void endUi();
     void present();
+    // Options > Frame rate (ours): vsync on = frames wait for the screen (60 or the monitor's own rate); off = Unlimited.
+    // False when the renderer refused (the old setting stays).
+    bool setVSync(bool on);
+    bool vsync() const { return vsync_; }
+    int refreshRate() const;  // the window's monitor, Hz (60 when SDL cannot tell)
     // 3DS: draw the bottom touch screen (320x240, 1:1, no world target) between beginBottom and endBottom, after endUi.
     // Elsewhere they do nothing and hasBottomScreen() is false.
     void beginBottom();
@@ -55,6 +60,7 @@ private:
     SDL_Renderer* renderer_ = nullptr;
     SDL_Texture* world_ = nullptr;
     bool hdWorld_ = false;
+    bool vsync_ = false;
     int worldW_ = 0, worldH_ = 0;
 };
 

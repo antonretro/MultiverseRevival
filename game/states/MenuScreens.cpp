@@ -842,46 +842,96 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 // --- OptionsScreen ---
 
+namespace {
+// Layout (ours): rows 10 px tall at an 11 px pitch, 272 px wide; the buttons under them in two 134 px columns (room for
+// "Server: tap to test"); a lone button (Display's Back) is a full-width row. The window is centred on the 240 px
+// screen for each page.
+constexpr int kRowW = 272, kRowH = 10, kPitch = 11, kButtonW = 134, kPadTop = 18, kPadBottom = 30;
+constexpr int kMainRows[] = {OptionsScreen::kBGM,       OptionsScreen::kSE,           OptionsScreen::kDisplay,
+                             OptionsScreen::kSkipIntro, OptionsScreen::kReduceMotion, OptionsScreen::kCamera,
+                             OptionsScreen::kCharacter, OptionsScreen::kUpdates,      OptionsScreen::kTextOutline,
+                             OptionsScreen::kProfile,   OptionsScreen::kOnline,       OptionsScreen::kWhatsNew,
+                             OptionsScreen::kTutorial,  OptionsScreen::kControls,     OptionsScreen::kBack};
+constexpr int kDisplayRows[] = {OptionsScreen::kZoom,       OptionsScreen::kUiSize,     OptionsScreen::kView,
+                                OptionsScreen::kFullscreen, OptionsScreen::kHdTextures, OptionsScreen::kPixelPerfect,
+                                OptionsScreen::kFrameRate,  OptionsScreen::kVSync,      OptionsScreen::kDisplayBack};
+}  // namespace
+
 OptionsScreen::OptionsScreen() {
-    menu_.add("BGM:");
-    menu_.add("S.E:");
+    labels_[kBGM] = "BGM:";
+    labels_[kSE] = "S.E:";
 #ifdef __3DS__
-    menu_.add("3D depth");  // the 3DS has no window: this row and Full screen are the 3D slider settings there (ours)
+    labels_[kZoom] = "3D depth";  // the 3DS has no window: this row and Full screen are the 3D slider settings there (ours)
+    labels_[kFullscreen] = "3D effect";
 #else
-    menu_.add("Window size");
+    labels_[kZoom] = "Window size";
+    labels_[kFullscreen] = "Full screen";
 #endif
-    menu_.add("UI size");
-    menu_.add("View");
-#ifdef __3DS__
-    menu_.add("3D effect");
-#else
-    menu_.add("Full screen");
-#endif
-    menu_.add("Skip stage intro");
-    menu_.add("HD textures");
-    menu_.add("Reduce motion");
-    menu_.add("Pixel-perfect");
-    menu_.add("Camera");
-    menu_.add("Character");
-    menu_.add("Update check");
-    menu_.add("Text outline");
-    menu_.add("Profile");
-    menu_.add("Server: tap to test");
-    menu_.add("What's new");
-    menu_.add("Tutorial");
-    menu_.add("Controls");
-    menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 24, 192, 10, 1);  // value rows at 11 px so the window stays on the 240 px screen
-    // The button rows after Character: two per row, 94 px each (ours, 1.0 Beta 4: room for What's new / Tutorial).
-    for (int i = kProfile; i < kItemCount; ++i) {
-        const int k = i - kProfile;
-        UiRect& rc = menu_.items[i].rect;
-        rc = {kW / 2 - 96 + (k % 2) * 98, menu_.items[kProfile - 1].rect.y + 11 * (1 + k / 2), 94, 10};
+    labels_[kUiSize] = "UI size";
+    labels_[kView] = "View";
+    labels_[kSkipIntro] = "Skip stage intro";
+    labels_[kHdTextures] = "HD textures";
+    labels_[kReduceMotion] = "Reduce motion";
+    labels_[kPixelPerfect] = "Pixel grid";
+    labels_[kFrameRate] = "Frame rate";
+    labels_[kVSync] = "VSync";
+    labels_[kCamera] = "Camera";
+    labels_[kCharacter] = "Character";
+    labels_[kUpdates] = "Update check";
+    labels_[kTextOutline] = "Text outline";
+    labels_[kProfile] = "Profile";
+    labels_[kOnline] = "Server: tap to test";
+    labels_[kWhatsNew] = "What's new";
+    labels_[kTutorial] = "Tutorial";
+    labels_[kControls] = "Controls";
+    labels_[kBack] = "Back";
+    labels_[kDisplay] = "Display";
+    labels_[kDisplayBack] = "Back";
+    showPage(Page::Main, kBGM);
+}
+
+bool OptionsScreen::isValueRow(int item) { return item <= kTextOutline || item == kDisplay; }
+
+// Builds the rows of one page: full-width rows first, then the buttons two to a row (one, centred, on Display).
+void OptionsScreen::showPage(Page p, int focusItem) {
+    page_ = p;
+    if (p == Page::Main) rows_.assign(std::begin(kMainRows), std::end(kMainRows));
+    else rows_.assign(std::begin(kDisplayRows), std::end(kDisplayRows));
+    menu_ = UiMenu();
+    int full = 0;
+    for (int item : rows_) {
+        menu_.add(labels_[static_cast<size_t>(item)]);
+        if (isValueRow(item)) ++full;
     }
+    const int buttons = static_cast<int>(rows_.size()) - full, buttonRows = (buttons + 1) / 2;
+    const int height = (full + buttonRows) * kPitch - (kPitch - kRowH);
+    const int top = (kH - (height + kPadTop + kPadBottom)) / 2 + kPadTop;
+    const int x = kW / 2 - kRowW / 2;
+    for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
+        UiRect& rc = menu_.items[static_cast<size_t>(i)].rect;
+        if (i < full) {
+            rc = {x, top + i * kPitch, kRowW, kRowH};
+            continue;
+        }
+        const int k = i - full;
+        if (buttons == 1) rc = {x, top + full * kPitch, kRowW, kRowH};
+        else rc = {x + (k % 2) * (kRowW - kButtonW), top + (full + k / 2) * kPitch, kButtonW, kRowH};
+    }
+    int at = 0;
+    for (int i = 0; i < static_cast<int>(rows_.size()); ++i)
+        if (rows_[static_cast<size_t>(i)] == focusItem) at = i;
+    menu_.setFocus(at);
+}
+
+void OptionsScreen::setOnlineStatus(const std::string& rowText, const std::string& detail) {
+    labels_[kOnline] = "Server: " + rowText;
+    onlineDetail_ = detail;
+    for (size_t i = 0; i < rows_.size(); ++i)
+        if (rows_[i] == kOnline) menu_.items[i].label = labels_[kOnline];
 }
 
 void OptionsScreen::open() {
-    menu_.setFocus(kBGM);
+    showPage(Page::Main, kBGM);
     ptrX_ = ptrY_ = -1;
     pendingDir_ = 0;
     pendingMove_ = pendingClick_ = false;
@@ -897,8 +947,9 @@ void OptionsScreen::pointer(int x, int y, bool click) {
     if (i < 0) return;
     if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
     if (!click) return;
-    if (i <= kView) {
-        const UiRect& rc = menu_.items[i].rect;
+    const int item = rows_[static_cast<size_t>(i)];
+    if (item <= kView || item == kFrameRate) {  // number-like rows: the left half steps down, the right half up
+        const UiRect& rc = menu_.items[static_cast<size_t>(i)].rect;
         pendingDir_ = (x >= rc.x + rc.w / 2 && x < rc.x + rc.w - 36) ? -1 : 1;
     } else {
         pendingClick_ = true;
@@ -906,7 +957,7 @@ void OptionsScreen::pointer(int x, int y, bool click) {
 }
 
 void OptionsScreen::wheel(int dy) {
-    if (menu_.focus() <= kCharacter && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
+    if (focusItem() <= kCharacter && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
 }
 
 std::string OptionsScreen::valueText(int item) const {
@@ -925,11 +976,14 @@ std::string OptionsScreen::valueText(int item) const {
     case kSkipIntro: return config.skipStageIntro ? "On" : "Off";
     case kHdTextures: return config.hdTextures ? "On" : "Off";
     case kReduceMotion: return config.reduceMotion ? "On" : "Off";
-    case kPixelPerfect: return config.pixelPerfect ? "On" : "Off";
+    case kPixelPerfect: return config.pixelPerfect ? "Retro" : "Smooth";
+    case kFrameRate: return config.frameRate == GameConfig::Fps60 ? "60" : config.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
     case kCamera: return config.cameraMode == 0 ? "Original" : "Revival";
     case kCharacter: return config.character;
     case kUpdates: return config.checkUpdates ? "On" : "Off";
     case kTextOutline: return config.textOutline ? "On" : "Off";
+    case kDisplay: return ">";
+    case kVSync: return config.vsync ? "On" : "Off";
     default: return {};
     }
 }
@@ -944,10 +998,10 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
     pendingDir_ = 0;
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
-    const int item = menu_.focus();
+    const int item = focusItem();
     const bool valueRow = item <= kTextOutline;
     if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures ||
-                                                            item == kReduceMotion || item == kPixelPerfect || item == kCamera ||
+                                                            item == kReduceMotion || item == kPixelPerfect || item == kFrameRate || item == kVSync || item == kCamera ||
                                                             item == kCharacter || item == kUpdates || item == kTextOutline)))) {
         const int dir = in.left ? -1 : 1;
         GameConfig before = config;
@@ -972,6 +1026,10 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
+        case kVSync: config.vsync = !config.vsync; break;
+        case kFrameRate:  // 60 < Monitor < Unlimited; confirm steps round
+            config.frameRate = in.confirm && !in.left && !in.right ? (config.frameRate + 1) % 3 : std::clamp(config.frameRate + dir, 0, 2);
+            break;
         case kCamera: config.cameraMode = config.cameraMode == 0 ? 1 : 0; break;
         case kUpdates: config.checkUpdates = !config.checkUpdates; break;
         case kTextOutline: config.textOutline = !config.textOutline; break;
@@ -988,17 +1046,31 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         sound_ = MenuSound::Move;
         return Action::Changed;
     }
-    if (item >= kProfile && (in.left || in.right)) {  // the two-column button rows: left / right swaps the column
-        const int other = ((item - kProfile) % 2 == 0) ? item + 1 : item - 1;
-        if (other >= kProfile && other < kItemCount) {
+    if (page_ == Page::Main && item >= kProfile && item <= kBack && (in.left || in.right)) {  // the two-column button rows: left / right swaps the column
+        const int pos = menu_.focus(), first = pos - (item - kProfile);
+        const int other = ((pos - first) % 2 == 0) ? pos + 1 : pos - 1;
+        if (other >= first && other < static_cast<int>(rows_.size())) {
             menu_.setFocus(other);
             sound_ = MenuSound::Move;
         }
         return Action::None;
     }
     const UiMenu::Event e = menu_.update(in);
+    if (e == UiMenu::Event::Cancelled && page_ == Page::Display) {  // back to the main list, on the Display row
+        showPage(Page::Main, kDisplay);
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
     if (e == UiMenu::Event::Cancelled) return Action::Back;
     cue(e);
+    if (e == UiMenu::Event::Activated && item == kDisplay) {
+        showPage(Page::Display, kZoom);
+        return Action::None;
+    }
+    if (e == UiMenu::Event::Activated && item == kDisplayBack) {
+        showPage(Page::Main, kDisplay);
+        return Action::None;
+    }
     if (e == UiMenu::Event::Activated && item == kProfile) return Action::Profile;
     if (e == UiMenu::Event::Activated && item == kOnline) return Action::TestOnline;
     if (e == UiMenu::Event::Activated && item == kWhatsNew) return Action::WhatsNew;
@@ -1009,46 +1081,58 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
 }
 
 void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win = windowAround(menu_, 16, 18, 30);
-    drawWindow(r, skin, win, "OPTIONS");
+    const UiRect win = windowAround(menu_, 16, kPadTop, kPadBottom);
+    drawWindow(r, skin, win, page_ == Page::Display ? "DISPLAY" : "OPTIONS");
     // Buttons first (boxes, plain labels for Controls / Back), then label + value on value rows.
     UiMenu shown = menu_;
-    for (int i = kBGM; i <= kTextOutline; ++i) shown.items[i].label.clear();
+    for (size_t i = 0; i < rows_.size(); ++i)
+        if (isValueRow(rows_[i])) shown.items[i].label.clear();
     shown.draw(r, skin);
-    for (int i = kBGM; i <= kTextOutline; ++i) {
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        const int item = rows_[i];
+        if (!isValueRow(item)) continue;
         const UiRect& rc = menu_.items[i].rect;
-        const bool focused = menu_.focus() == i;
+        const bool focused = menu_.focus() == static_cast<int>(i);
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
         const int ty = rc.y + (rc.h - BitmapFont::kCell) / 2;
         skin.text(r, menu_.items[i].label, rc.x + 8, ty, col);
-        skin.text(r, focused ? "< " + valueText(i) + " >" : valueText(i), rc.x + rc.w - 8, ty, col,
-                  BitmapFont::Align::Right);
+        const std::string v = valueText(item);
+        skin.text(r, focused && item != kDisplay ? "< " + v + " >" : v, rc.x + rc.w - 8, ty, col, BitmapFont::Align::Right);
     }
-    const char* hint = menu_.focus() == kBGM ? "Change volume of BGM"
-                       : menu_.focus() == kSE ? "Change volume of Sound-effect"
+    const int f = focusItem();
+    const char* hint = f == kDisplay ? "Window, view, pixel grid, frame rate"
+                       : f == kDisplayBack ? "Back to Options"
+                       : f == kBGM ? "Change volume of BGM"
+                       : f == kSE ? "Change volume of Sound-effect"
 #ifdef __3DS__
-                       : menu_.focus() == kZoom ? "How deep the 3D slider goes"
-                       : menu_.focus() == kFullscreen ? "Use the 3D slider (off = always 2D)"
+                       : f == kZoom ? "How deep the 3D slider goes"
+                       : f == kFullscreen ? "Use the 3D slider (off = always 2D)"
 #else
-                       : menu_.focus() == kZoom ? "Window = 416x240 times this"
+                       : f == kZoom ? "Window = 416x240 times this"
 #endif
-                       : menu_.focus() == kUiSize ? "Size of menus, HUD and editor"
-                       : menu_.focus() == kView ? (config.viewMode == 1   ? "240 tall, as wide as the window"
+                       : f == kUiSize ? "Size of menus, HUD and editor"
+                       : f == kView ? (config.viewMode == 1   ? "240 tall, as wide as the window"
                                                    : config.viewMode == 2 ? "See more of the level"
                                                                           : "416x240, like the original")
-                       : menu_.focus() == kHdTextures ? "Sharper @2x pictures where a style has them"
-                       : menu_.focus() == kReduceMotion ? "No sweep when the editor changes style"
-                       : menu_.focus() == kPixelPerfect ? (config.pixelPerfect ? "Whole-pixel scale, like the original"
-                                                                               : "Smooth, fills the window")
-                       : menu_.focus() == kCamera ? (config.cameraMode == 0 ? "Demo 2.1's camera"
+                       : f == kHdTextures ? "Sharper @2x pictures where a style has them"
+                       : f == kReduceMotion ? "No sweep when the editor changes style"
+                       : f == kPixelPerfect ? (config.pixelPerfect ? "Retro: everything on the game's pixels"
+                                                                               : "Smooth: moves between pixels, fills the window")
+                       : f == kFrameRate ? (config.frameRate == GameConfig::Fps60 ? "60 frames a second, like the original"
+                                                : config.frameRate == GameConfig::FpsUnlimited
+                                                    ? (config.vsync ? "VSync on: as fast as the monitor" : "As fast as the PC can draw")
+                                                    : "Your monitor's rate (144 Hz...)")
+                       : f == kVSync ? (config.vsync ? "On: no tearing, frames wait for the screen"
+                                                     : "Off: Frame rate is the limit; may tear")
+                       : f == kCamera ? (config.cameraMode == 0 ? "Demo 2.1's camera"
                                                                             : "Looks ahead, calm when jumping")
-                       : menu_.focus() == kCharacter ? "Sprites and HUD head; a style can limit who plays"
-                       : menu_.focus() == kUpdates ? "Look for a new version at startup (needs the online server)"
-                       : menu_.focus() == kTextOutline ? "Black outline round text over the game"
-                       : menu_.focus() == kProfile ? "Name, country flag and avatar, kept on this PC"
-                       : menu_.focus() == kWhatsNew ? "Every version's changes"
-                       : menu_.focus() == kTutorial ? "Play the tutorial level again"
-                       : menu_.focus() == kOnline ? (onlineDetail_.empty() ? "Checks the online level server" : onlineDetail_.c_str())
+                       : f == kCharacter ? "Sprites and HUD head; a style can limit who plays"
+                       : f == kUpdates ? "Look for a new version at startup (needs the online server)"
+                       : f == kTextOutline ? "Black outline round text over the game"
+                       : f == kProfile ? "Name, country flag and avatar, kept on this PC"
+                       : f == kWhatsNew ? "Every version's changes"
+                       : f == kTutorial ? "Play the tutorial level again"
+                       : f == kOnline ? (onlineDetail_.empty() ? "Checks the online level server" : onlineDetail_.c_str())
                                                 : "";
     skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
 }

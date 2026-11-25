@@ -214,8 +214,8 @@ void LevelViewer::drawFormProjectiles(int cx, int cy) {
         SDL_Rect src{f.x, f.y, f.w, f.h};
         drawTexture(renderer_, tex, &src, worldDst(x - f.w / 2.0f, y - f.h / 2.0f, f.w, f.h, cx, cy));
     };
-    for (const IceBall& b : marioIceBalls_) blit(IceBall::kFrame, b.x(), b.y() - 4.0f);
-    for (const ThrownHammer& h : marioHammers_) blit(h.frame(), h.x(), h.y());
+    for (const IceBall& b : marioIceBalls_) { const auto lerpHere = lerpScope(marioIceBalls_, b); blit(IceBall::kFrame, b.x(), b.y() - 4.0f); }
+    for (const ThrownHammer& h : marioHammers_) { const auto lerpHere = lerpScope(marioHammers_, h); blit(h.frame(), h.x(), h.y()); }
 }
 
 }  // namespace mvr

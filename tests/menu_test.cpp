@@ -139,7 +139,8 @@ int main(int, char**) {
         // Options > Character (R3, ours): cycles Mario < Luigi < Toad < Peach, saved in GameConfig "Character".
         OptionsScreen o;
         o.open();
-        for (int i = 0; i < OptionsScreen::kCharacter; ++i) o.update(press(&UiInput::down));
+        for (int i = 0; i < 6; ++i) o.update(press(&UiInput::down));  // main page: Character is row 7
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is on the main page");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");
@@ -163,7 +164,14 @@ int main(int, char**) {
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::left));
         CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on S.E changes only S.E");
-        o.update(press(&UiInput::down));
+        o.update(press(&UiInput::down));  // Display
+        CHECK(o.focusItem() == OptionsScreen::kDisplay && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::None &&
+                  o.page() == OptionsScreen::Page::Display && o.focusItem() == OptionsScreen::kZoom,
+              "Display opens its own page, on Window size");
+        CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::None && o.page() == OptionsScreen::Page::Main &&
+                  o.focusItem() == OptionsScreen::kDisplay,
+              "Cancel on Display goes back to Options, on the Display row");
+        o.update(press(&UiInput::confirm));
         for (int i = 0; i < 10; ++i) o.update(press(&UiInput::right));
         CHECK(o.config.zoom == GameConfig::kMaxZoom, "Window size stops at the maximum");
         o.update(press(&UiInput::down));
@@ -212,9 +220,6 @@ int main(int, char**) {
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.fullscreen,
               "Confirm toggles full screen");
         o.update(press(&UiInput::down));
-        o.update(press(&UiInput::right));
-        CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
-        o.update(press(&UiInput::down));
         const bool hdBefore = o.config.hdTextures;  // the default may change; Confirm must flip it
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.hdTextures != hdBefore,
               "Confirm toggles HD textures");
@@ -223,6 +228,60 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.hdTextures == o.config.hdTextures, "loadHDTexture is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // Pixel grid
+        CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro",
+              "Pixel grid is on (Retro) by default");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.pixelPerfect &&
+                  o.valueText(OptionsScreen::kPixelPerfect) == "Smooth",
+              "Confirm turns Pixel grid off (Smooth)");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(!back.pixelPerfect && o.config.toJson().find("\"PixelGrid\"") != std::string::npos,
+                  "PixelGrid is saved and loaded");
+            GameConfig old;
+            old.fromJson("{\"PixelPerfect\": false}");
+            CHECK(old.pixelPerfect, "An old PixelPerfect=false config moves to Retro once");
+        }
+        o.update(press(&UiInput::down));  // Frame rate
+        CHECK(o.config.frameRate == GameConfig::FpsMonitor && o.valueText(OptionsScreen::kFrameRate) == "Monitor",
+              "Frame rate starts at Monitor");
+        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.frameRate == GameConfig::Fps60 &&
+                  o.valueText(OptionsScreen::kFrameRate) == "60",
+              "Left picks 60");
+        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::None, "60 is the lowest");
+        o.update(press(&UiInput::right));
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.frameRate == GameConfig::FpsUnlimited &&
+                  o.valueText(OptionsScreen::kFrameRate) == "Unlimited",
+              "Right twice picks Unlimited");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.frameRate == GameConfig::FpsUnlimited, "FrameRate is saved and loaded");
+            GameConfig bad;
+            bad.fromJson("{\"FrameRate\": 9}");
+            CHECK(bad.frameRate == GameConfig::FpsUnlimited, "A bad FrameRate clamps");
+        }
+        o.update(press(&UiInput::right));  // Unlimited stays (no change)
+        o.config.frameRate = GameConfig::FpsMonitor;  // back to the default for the rest of the test
+        o.update(press(&UiInput::down));  // VSync
+        CHECK(o.config.vsync && o.valueText(OptionsScreen::kVSync) == "On", "VSync is on by default");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.vsync &&
+                  o.valueText(OptionsScreen::kVSync) == "Off",
+              "Confirm turns VSync off");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(!back.vsync && o.config.toJson().find("\"VSync\"") != std::string::npos, "VSync is saved and loaded");
+        }
+        o.config.vsync = true;
+        o.update(press(&UiInput::down));  // Back
+        CHECK(o.focusItem() == OptionsScreen::kDisplayBack && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::None &&
+                  o.page() == OptionsScreen::Page::Main && o.focusItem() == OptionsScreen::kDisplay,
+              "Back on Display returns to Options");
+        o.update(press(&UiInput::down));
+        o.update(press(&UiInput::right));
+        CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
         o.update(press(&UiInput::down));  // Reduce motion
         CHECK(!o.config.reduceMotion && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed &&
                   o.config.reduceMotion, "Reduce motion is off by default and Confirm turns it on");
@@ -230,17 +289,6 @@ int main(int, char**) {
             GameConfig back;
             back.fromJson(o.config.toJson());
             CHECK(back.reduceMotion, "ReduceMotion is saved and loaded");
-        }
-        o.update(press(&UiInput::down));  // Pixel-perfect
-        CHECK(!o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Off",
-              "Pixel-perfect is off by default (free rendering)");
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.pixelPerfect,
-              "Confirm turns Pixel-perfect on");
-        {
-            GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.pixelPerfect && o.config.toJson().find("\"PixelPerfect\"") != std::string::npos,
-                  "PixelPerfect is saved and loaded");
         }
         o.update(press(&UiInput::down));  // Camera
         CHECK(o.config.cameraMode == 1 && o.valueText(OptionsScreen::kCamera) == "Revival", "Camera starts at Revival");
@@ -252,8 +300,8 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.cameraMode == 0, "CameraMode is saved and loaded");
             GameConfig bad;
-            bad.fromJson("{\"CameraMode\": 7, \"PixelPerfect\": 3}");
-            CHECK(bad.cameraMode == 1 && !bad.pixelPerfect, "Bad camera / pixel-perfect values clamp or keep defaults");
+            bad.fromJson("{\"CameraMode\": 7, \"PixelGrid\": 3}");
+            CHECK(bad.cameraMode == 1 && bad.pixelPerfect, "Bad camera / pixel grid values clamp or keep defaults");
         }
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));  // past Character
@@ -262,7 +310,8 @@ int main(int, char**) {
         o.update(press(&UiInput::down));  // past Profile (R6)
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::TestOnline, "Server asks the caller to test the online server");
         o.setOnlineStatus("OK 83 ms", "https://x  HTTP 200  83 ms");
-        CHECK(o.menu().items[OptionsScreen::kOnline].label == "Server: OK 83 ms", "the Server row shows the result");
+        CHECK(o.label(OptionsScreen::kOnline) == "Server: OK 83 ms" && o.menu().items[static_cast<size_t>(o.menu().focus())].label == "Server: OK 83 ms",
+              "the Server row shows the result");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::WhatsNew, "What's new opens the changelog (Beta 4)");
         o.update(press(&UiInput::down));

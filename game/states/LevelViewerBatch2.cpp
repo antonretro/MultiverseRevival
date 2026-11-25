@@ -570,8 +570,8 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     }
     for (const BossBridgeAxe& a : b.axes)
         if (!a.used) sprite("MapObject", a.frame(tick_), a.x, a.y);
-    for (const Princess& p : b.princesses) sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x()));
-    for (const Spring& s : b.springs) sprite("MapObject", s.frame(), s.x(), s.y());
+    for (const Princess& p : b.princesses) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
+    for (const Spring& s : b.springs) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
     for (const GoalPost& g : b.goalPosts) {
         for (int i = 0; i < 9; ++i) {
             sprite("MapObject", 77, g.x() - 16, g.y() - 16.0f * i);
@@ -594,7 +594,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     };
 
     // Enemy.sprite things.
-    for (const ChainChomp& c : b.chomps) {
+    for (const ChainChomp& c : b.chomps) { const auto lerpHere = lerpScope(b.chomps, c);
         if (c.gone()) continue;
         if (c.chained()) {
             if (!enemyAnim(3021, "Stake", c.stakeX(), c.stakeY())) sprite("Enemy", 0x44, c.stakeX(), c.stakeY());  // the stake
@@ -603,7 +603,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         }
         if (!enemyAnim(3021, c.dying() ? "Die" : "Idle", c.x(), c.y(), c.flipX())) sprite("Enemy", c.frame(), c.x(), c.y(), c.flipX(), c.dying());
     }
-    for (const Bowser& w : b.bowsers) {
+    for (const Bowser& w : b.bowsers) { const auto lerpHere = lerpScope(b.bowsers, w);
         if (w.gone()) continue;
         if (w.flash() > 0 && (w.flash() & 2)) continue;  // blinks while hurt (placed by eye)
         sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() < 0, w.flipY());  // art faces right (see Enemy::flipX)
@@ -612,9 +612,9 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     // Bullet.sprite things: flames, the hammer in Bowser's hand.
     if (const SpriteSheet* bullets = objectSheet("Bullet")) {
         SDL_Texture* btex = textures_->get(bullets->image);
-        for (const BowserFire& f : b.flames) blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() > 0, false);
+        for (const BowserFire& f : b.flames) { const auto lerpHere = lerpScope(b.flames, f); blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() > 0, false); }
         for (const Bowser& w : b.bowsers)
-            if (!w.gone() && w.holdingHammer()) blit(bullets, btex, 6, w.handX(), w.handY(), false, false);
+            if (const auto lerpHere = lerpScope(b.bowsers, w); !w.gone() && w.holdingHammer()) blit(bullets, btex, 6, w.handX(), w.handY(), false, false);
     }
 }
 

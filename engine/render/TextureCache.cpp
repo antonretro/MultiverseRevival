@@ -60,9 +60,23 @@ namespace {
 bool gFree = false;
 SDL_Texture* gFreeTarget = nullptr;
 double gSubX = 0, gSubY = 0;
+SDL_Texture* gWorldTarget = nullptr;
+double gLerpX = 0, gLerpY = 0;
 // Free transform active for this draw: on, and drawing into the world target (not a preview / thumbnail target).
 bool freeNow(SDL_Renderer* r) { return gFree && r && SDL_GetRenderTarget(r) == gFreeTarget; }
+// Pixel grid: the interpolation offset in whole game pixels, when drawing into the world target.
+bool lerpNow(SDL_Renderer* r) { return (gLerpX != 0 || gLerpY != 0) && gWorldTarget && r && SDL_GetRenderTarget(r) == gWorldTarget; }
+SDL_Rect lerped(const SDL_Rect& d) {
+    return {d.x + static_cast<int>(std::lround(gLerpX)), d.y + static_cast<int>(std::lround(gLerpY)), d.w, d.h};
+}
 }  // namespace
+
+void setWorldTarget(SDL_Texture* worldTarget) {
+    gWorldTarget = worldTarget;
+    if (!worldTarget) gLerpX = gLerpY = 0;
+}
+void setWorldLerp(double ox, double oy) { gLerpX = ox; gLerpY = oy; }
+void worldLerp(double& ox, double& oy) { ox = gLerpX; oy = gLerpY; }
 
 void setWorldFree(bool on, SDL_Texture* worldTarget) {
     gFree = on;
@@ -91,11 +105,14 @@ void snapWorldRect(float x, float y, float w, float h, float scaleX, float scale
     // Both edges through the same rounding: a shared edge lands on the same target pixel from either side.
     const double x0 = std::floor((x + subX) * scaleX + 0.5), x1 = std::floor((x + w + subX) * scaleX + 0.5);
     const double y0 = std::floor((y + subY) * scaleY + 0.5), y1 = std::floor((y + h + subY) * scaleY + 0.5);
-    // Back to world units: SDL multiplies by the renderer scale again, landing on whole target pixels.
-    ox = static_cast<float>(x0 / scaleX);
-    oy = static_cast<float>(y0 / scaleY);
-    ow = static_cast<float>((x1 - x0) / scaleX);
-    oh = static_cast<float>((y1 - y0) / scaleY);
+    // Back to world units: SDL multiplies by the renderer scale again, landing on whole target pixels. The 1/64 px bias
+    // keeps float error from landing a hair short (534.9999): renderers that truncate the rect (software) would then
+    // leave a 1 px seam between tiles; ones that sample pixel centres are not moved by it.
+    constexpr double kBias = 1.0 / 64.0;
+    ox = static_cast<float>((x0 + kBias) / scaleX);
+    oy = static_cast<float>((y0 + kBias) / scaleY);
+    ow = static_cast<float>((x1 - x0 + kBias) / scaleX);
+    oh = static_cast<float>((y1 - y0 + kBias) / scaleY);
 }
 
 static bool snapped(SDL_Renderer* r, float x, float y, float w, float h, SDL_FRect& out) {
@@ -103,7 +120,7 @@ static bool snapped(SDL_Renderer* r, float x, float y, float w, float h, SDL_FRe
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
     if (sx <= 0 || sy <= 0) return false;
-    snapWorldRect(x, y, w, h, sx, sy, gSubX, gSubY, out.x, out.y, out.w, out.h);
+    snapWorldRect(x, y, w, h, sx, sy, gSubX + gLerpX, gSubY + gLerpY, out.x, out.y, out.w, out.h);
     return true;
 }
 
@@ -115,6 +132,10 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SD
     if (dst && snapped(r, static_cast<float>(dst->x), static_cast<float>(dst->y), static_cast<float>(dst->w),
                        static_cast<float>(dst->h), f))
         return SDL_RenderCopyF(r, t, s, &f);
+    if (dst && lerpNow(r)) {
+        const SDL_Rect l = lerped(*dst);
+        return SDL_RenderCopy(r, t, s, &l);
+    }
     return SDL_RenderCopy(r, t, s, dst);
 }
 
@@ -126,11 +147,24 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     if (dst && snapped(r, static_cast<float>(dst->x), static_cast<float>(dst->y), static_cast<float>(dst->w),
                        static_cast<float>(dst->h), f))
         return SDL_RenderCopyExF(r, t, s, &f, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
+    if (dst && lerpNow(r)) {
+        const SDL_Rect l = lerped(*dst);
+        return SDL_RenderCopyEx(r, t, s, &l, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
+    }
     return SDL_RenderCopyEx(r, t, s, dst, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
 }
 
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& d) {
     if (!freeNow(r)) {
+        if (lerpNow(r)) {  // round the drawn position (position + offset), not each part
+            const SDL_Rect i{static_cast<int>(std::lround(d.fx + gLerpX)), static_cast<int>(std::lround(d.fy + gLerpY)), d.iw, d.ih};
+            const double keepX = gLerpX, keepY = gLerpY;
+            gLerpX = gLerpY = 0;
+            const int rc = drawTexture(r, tex, src, &i);
+            gLerpX = keepX;
+            gLerpY = keepY;
+            return rc;
+        }
         const SDL_Rect i{d.ix, d.iy, d.iw, d.ih};
         return drawTexture(r, tex, src, &i);
     }
@@ -144,6 +178,15 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const Wo
 
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& d, double angle, int flip) {
     if (!freeNow(r)) {
+        if (lerpNow(r)) {  // round the drawn position (position + offset), not each part
+            const SDL_Rect i{static_cast<int>(std::lround(d.fx + gLerpX)), static_cast<int>(std::lround(d.fy + gLerpY)), d.iw, d.ih};
+            const double keepX = gLerpX, keepY = gLerpY;
+            gLerpX = gLerpY = 0;
+            const int rc = drawTextureEx(r, tex, src, &i, angle, flip);
+            gLerpX = keepX;
+            gLerpY = keepY;
+            return rc;
+        }
         const SDL_Rect i{d.ix, d.iy, d.iw, d.ih};
         return drawTextureEx(r, tex, src, &i, angle, flip);
     }

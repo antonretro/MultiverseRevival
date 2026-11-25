@@ -398,6 +398,7 @@ void LevelViewer::respawn() {
     followCamera(true);
     prevCamX_ = camX_;
     prevCamY_ = camY_;
+    interp_.clear();  // a respawn snaps: nothing slides from where it was
 }
 
 std::string LevelViewer::status() const {
@@ -654,7 +655,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
     if (!sheet) return;
     SDL_Texture* tex = themedTexture("Item", sheet);
     if (!tex) return;
-    for (const Item& it : items_) {
+    for (const Item& it : items_) { const auto lerpHere = lerpScope(items_, it);
         if ((it.state() == Item::State::Emerging) != emergingOnly) continue;
         // v7.8 items (frames 67-84) in levels whose Item.sprite ends sooner: the newer sheet (sheetWithFrame).
         const SpriteSheet* wsh = nullptr;
@@ -686,7 +687,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
     // Fireballs (Bullet.sprite frames 0–3).
     if (const SpriteSheet* bullets = objectSheet("Bullet"))
         if (SDL_Texture* btex = textures_->get(bullets->image))
-            for (const Fireball& fb : fireballs_) {
+            for (const Fireball& fb : fireballs_) { const auto lerpHere = lerpScope(fireballs_, fb);
                 const int fi = fb.frame(tick_);
                 if (fi >= static_cast<int>(bullets->frames.size())) continue;
                 const SpriteFrame& f = bullets->frames[fi];
@@ -696,7 +697,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
     drawFormProjectiles(cx, cy);
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
-        for (const Debris& d : debris_) {
+        for (const Debris& d : debris_) { const auto lerpHere = lerpScope(debris_, d);
             SDL_Rect src{T, 0, 8, 8};
             WorldDst dst = worldDst(d.x, d.y, 8, 8, cx, cy);
             dst.ix -= 4; dst.iy -= 4; dst.fx -= 4; dst.fy -= 4;
@@ -2057,7 +2058,7 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
     if (!sheet) return;
     SDL_Texture* tex = themedTexture("Enemy", sheet);
     if (!tex) return;
-    for (const Enemy& e : enemies_) {
+    for (const Enemy& e : enemies_) { const auto lerpHere = lerpScope(enemies_, e);
         if (e.behindScenery() != behindScenery) continue;
         if (e.kind()==Enemy::Kind::SpikeTop && e.state()!=Enemy::State::Gone) {
             // Procedural shell artwork (ours); points follow the contact surface.
@@ -2134,9 +2135,77 @@ void LevelViewer::panCamera(double dx) {
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
 }
 
+// Where every moving object list stands before this tick moves it (draw interpolation only; Interp.h).
+void LevelViewer::saveInterp() {
+    interp_.save(b1_.bloopers);
+    interp_.save(b1_.boomerangBros);
+    interp_.save(b1_.boomerangs);
+    interp_.save(b1_.cheepCheeps);
+    interp_.save(b1_.clouds);
+    interp_.save(b1_.dryBones);
+    interp_.save(b1_.fireBalls);
+    interp_.save(b1_.fireBros);
+    interp_.save(b1_.hammerBros);
+    interp_.save(b1_.hammers);
+    interp_.save(b1_.heavyBros);
+    interp_.save(b1_.lakitus);
+    interp_.save(b1_.podoboos);
+    interp_.save(b1_.sledgeBros);
+    interp_.save(b1_.thwomps);
+    interp_.save(b2_.bowsers);
+    interp_.save(b2_.chomps);
+    interp_.save(b2_.flames);
+    interp_.save(b2_.princesses);
+    interp_.save(b2_.springs);
+    interp_.save(b3_.banzaiBills);
+    interp_.save(b3_.bobombs);
+    interp_.save(b3_.boomBooms);
+    interp_.save(b3_.boos);
+    interp_.save(b3_.boulders);
+    interp_.save(b3_.bowserJrs);
+    interp_.save(b3_.chucks);
+    interp_.save(b3_.clownCars);
+    interp_.save(b3_.customEnemies);
+    interp_.save(b3_.dryBowsers);
+    interp_.save(b3_.dryFlames);
+    interp_.save(b3_.eeries);
+    interp_.save(b3_.fishBones);
+    interp_.save(b3_.helmets);
+    interp_.save(b3_.magicOrbs);
+    interp_.save(b3_.magikoopas);
+    interp_.save(b3_.montyMoles);
+    interp_.save(b3_.npcs);
+    interp_.save(b3_.pokeys);
+    interp_.save(b3_.powBlocks);
+    interp_.save(b3_.rexes);
+    interp_.save(b3_.rockyWrenches);
+    interp_.save(b3_.rugbyBalls);
+    interp_.save(b3_.shoes);
+    interp_.save(b3_.skewers);
+    interp_.save(b3_.stretches);
+    interp_.save(b3_.wigglers);
+    interp_.save(b3_.yoshis);
+    interp_.save(boomerangs_);
+    interp_.save(bumpers_);
+    interp_.save(debris_);
+    interp_.save(enemies_);
+    interp_.save(fin_.eggs);
+    interp_.save(fin_.ices);
+    interp_.save(fireballs_);
+    interp_.save(grinders_);
+    interp_.save(iceBalls_);
+    interp_.save(iceBros_);
+    interp_.save(items_);
+    interp_.save(marioHammers_);
+    interp_.save(marioIceBalls_);
+    interp_.save(plat_.lifts);
+    interp_.save(skulls_);
+}
+
 void LevelViewer::tick() {
     if (recorder_) recorder_->push_back(inputMask(input_));
     ++tick_;
+    lastTickMs_ = SDL_GetTicks64();
     prevCamX_ = camX_;
     prevCamY_ = camY_;
     if (!error_.empty()) return;
@@ -2144,6 +2213,7 @@ void LevelViewer::tick() {
     if (playing_) {
         prevPX_ = player_.x();
         prevPY_ = player_.y();
+        saveInterp();
         stepPlayerAnim();
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
@@ -2372,6 +2442,8 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     if (frameIndex < 0 || frameIndex >= static_cast<int>(look.frames.size())) return;
     const SpriteFrame& f = look.frames[frameIndex];
 
+    // A jump longer than kSnapPx in one tick (warp, pipe exit, door, respawn) snaps instead of sliding (Interp.h).
+    if (std::fabs(player_.x() - prevPX_) > kSnapPx || std::fabs(player_.y() - prevPY_) > kSnapPx) alpha = 1.0;
     const double px = prevPX_ + (player_.x() - prevPX_) * alpha;
     const double py = prevPY_ + (player_.y() - prevPY_) * alpha;
     const bool flip = facingLeft;
@@ -2404,6 +2476,11 @@ void LevelViewer::render(double alpha) {
     // Free rendering (ours): the same whole-pixel camera for the tile loops, plus its exact fraction as one shared
     // sub-pixel shift (TextureCache.h), and sprites at their float positions: one float transform for everything.
     // The editor's own canvas stays on whole pixels (its overlays are drawn that way).
+    // Not ticking (pause, a menu over the level, the editor canvas): draw the newest state, not a mix of the last two.
+    // A camera jump longer than a screen step (warp, pipe, door) snaps (Interp.h kSnapPx).
+    if (lastTickMs_ == 0 || SDL_GetTicks64() - lastTickMs_ > 50) alpha = 1.0;
+    alpha_ = alpha;
+    if (std::fabs(camX_ - prevCamX_) > kSnapPx || std::fabs(camY_ - prevCamY_) > kSnapPx) alpha = 1.0;
     int cx = cameraPixel(prevCamX_, camX_, alpha);
     int cy = cameraPixel(prevCamY_, camY_, alpha);
     const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha;

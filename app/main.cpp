@@ -411,6 +411,7 @@ int main(int argc, char** argv) {
     audio.init();
     bootFrame(95);
     audio.setVolumes(config.volumeBGM, config.volumeSE);
+    mvr::GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
     auto applyWindow = [&] {
         mvr::screenLayout().uiSize = config.uiSize;
         mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
@@ -419,7 +420,20 @@ int main(int argc, char** argv) {
         viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
         mvr::BitmapFont::setOutlineEnabled(config.textOutline);  // Options > Text outline
         viewer.setHdTextures(config.hdTextures);
-        mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel-perfect (off = free rendering)
+        mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel grid (off = Smooth: free rendering)
+        // Options > Frame rate: 60 = one frame per tick; Monitor = vsync at the screen's rate with frames between ticks
+        // interpolated; Unlimited = no vsync. The logic stays 60 Hz either way.
+        // Options > Display > VSync: on = the screen paces frames; off = a frame limiter at the Frame rate (applied live,
+        // SDL_RenderSetVSync). 3DS / Wii U keep their VSync.
+        loop.setOneFramePerTick(config.frameRate == mvr::GameConfig::Fps60);
+#if !defined(__3DS__) && !defined(__WIIU__)
+        const bool vsyncOn = config.vsync && window.setVSync(true);
+        if (!config.vsync) window.setVSync(false);
+        loop.setFrameCap(vsyncOn ? 0
+                         : config.frameRate == mvr::GameConfig::Fps60     ? 60
+                         : config.frameRate == mvr::GameConfig::FpsMonitor ? window.refreshRate()
+                                                                           : 0);
+#endif
         viewer.setWallJumpOption(config.wallJump);
         viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
         viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
@@ -1098,7 +1112,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    mvr::GameLoop loop;
     loop.run({
         .pollEvents = [&] {
             SDL_Event e;

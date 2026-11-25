@@ -113,6 +113,12 @@ int main(int argc, char** argv) {
         options.open();
         options.config.volumeBGM = 70;
         shot("options", [&] { backdrop(); skin.dim(r, W, H); options.draw(r, skin); });
+        UiInput enter{};
+        enter.confirm = true;
+        options.update(down);
+        options.update(down);
+        options.update(enter);  // Options > Display
+        shot("options_display", [&] { backdrop(); skin.dim(r, W, H); options.draw(r, skin); });
 
         ControlsScreen controls;
         controls.open();

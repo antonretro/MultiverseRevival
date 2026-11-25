@@ -555,51 +555,51 @@ void LevelViewer::drawBatch1(int cx, int cy) {
     };
 
     // Enemy.sprite things.
-    for (const Thwomp& t : b.thwomps) {
+    for (const Thwomp& t : b.thwomps) { const auto lerpHere = lerpScope(b.thwomps, t);
         // E_Thwomp names (CandyArcade / NSMB sheets): Idle, Near, Anger; Horz* sideways (direction 1 / 3), Up* rising (2).
         const bool side = t.direction() == 1 || t.direction() == 3, up = t.direction() == 2;
         const std::string anim = t.angry() ? (side ? "HorzAnger" : up ? "UpAnger" : "Anger")
                                  : side ? "HorzNear" : t.nearMario() ? (up ? "UpNear" : "Near") : "Idle";
         if (!enemyAnim(3024, anim.c_str(), t.x(), t.y())) sprite("Enemy", t.frame(), t.x(), t.y());
     }
-    for (const Podoboo& p : b.podoboos) sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped());
-    for (const DryBone& d : b.dryBones) {
+    for (const Podoboo& p : b.podoboos) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped()); }
+    for (const DryBone& d : b.dryBones) { const auto lerpHere = lerpScope(b.dryBones, d);
         if (d.state() == DryBone::State::Gone) continue;
         sprite("Enemy", d.frame(tick_), d.x() + d.shake(), d.y(), d.flipX(), d.flipY());
     }
-    for (const HammerBro& h : b.hammerBros) {
+    for (const HammerBro& h : b.hammerBros) { const auto lerpHere = lerpScope(b.hammerBros, h);
         if (h.gone()) continue;
         sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
     }
-    for (const FireBrothers& fb : b.fireBros) {
+    for (const FireBrothers& fb : b.fireBros) { const auto lerpHere = lerpScope(b.fireBros, fb);
         if (fb.gone()) continue;
         sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
     }
-    for (const BoomerangBrothers& bb : b.boomerangBros) {
+    for (const BoomerangBrothers& bb : b.boomerangBros) { const auto lerpHere = lerpScope(b.boomerangBros, bb);
         if (bb.gone()) continue;
         sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
     }
-    for (const SledgeBrothers& sb : b.sledgeBros) {
+    for (const SledgeBrothers& sb : b.sledgeBros) { const auto lerpHere = lerpScope(b.sledgeBros, sb);
         if (sb.gone()) continue;
         sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
     }
-    for (const HeavyBrothers& hb : b.heavyBros) {
+    for (const HeavyBrothers& hb : b.heavyBros) { const auto lerpHere = lerpScope(b.heavyBros, hb);
         if (hb.body.gone()) continue;
         sprite("Enemy", hb.body.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
     }
-    for (const Blooper& bl : b.bloopers) {
+    for (const Blooper& bl : b.bloopers) { const auto lerpHere = lerpScope(b.bloopers, bl);
         if (bl.gone()) continue;
         sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
     }
-    for (const CheepCheep& cc : b.cheepCheeps) {
+    for (const CheepCheep& cc : b.cheepCheeps) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
         if (cc.gone()) continue;
         sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() > 0, cc.knockedAway());
     }
-    for (const Lakitu& lk : b.lakitus) {
+    for (const Lakitu& lk : b.lakitus) { const auto lerpHere = lerpScope(b.lakitus, lk);
         if (lk.gone()) continue;
         sprite("Enemy", lk.frame(tick_), lk.x(), lk.y(), lk.facing() < 0, lk.knockedAway());
     }
-    for (const LakituCloud& c : b.clouds) {
+    for (const LakituCloud& c : b.clouds) { const auto lerpHere = lerpScope(b.clouds, c);
         sprite("Enemy", c.frame(tick_), c.x(), c.y());
     }
 
@@ -609,21 +609,22 @@ void LevelViewer::drawBatch1(int cx, int cy) {
         for (const FireBar& fb : b.fireBars)
             for (const FireBar::Ball& ball : fb.balls()) blit(bullets, btex, fb.frame(tick_), ball.x, ball.y, false, false);
         for (const HammerBro& h : b.hammerBros)
-            if (!h.gone() && h.holding()) blit(bullets, btex, 6, h.handX(), h.handY(), false, false);
+            if (const auto lerpHere = lerpScope(b.hammerBros, h); !h.gone() && h.holding()) blit(bullets, btex, 6, h.handX(), h.handY(), false, false);
         for (const SledgeBrothers& sb : b.sledgeBros)
-            if (!sb.gone() && sb.holding()) blit(bullets, btex, 6, sb.handX(), sb.handY(), false, false);
+            if (const auto lerpHere = lerpScope(b.sledgeBros, sb); !sb.gone() && sb.holding()) blit(bullets, btex, 6, sb.handX(), sb.handY(), false, false);
         for (const HeavyBrothers& hb : b.heavyBros) {  // the held item is the Bro's own projectile [guess: frames as the normal Bros]
+            const auto lerpHere = lerpScope(b.heavyBros, hb);
             if (hb.body.gone() || !hb.body.holding()) continue;
             const int f = hb.kind == HeavyBrothers::Kind::Boomerang ? 21 : hb.kind == HeavyBrothers::Kind::Fire ? 0 : IceBall::kFrame;
             blit(bullets, btex, f, hb.body.handX(), hb.body.handY(), false, false);
         }
-        for (const ThrownHammer& h : b.hammers) blit(bullets, btex, h.frame(), h.x(), h.y(), false, false);
+        for (const ThrownHammer& h : b.hammers) { const auto lerpHere = lerpScope(b.hammers, h); blit(bullets, btex, h.frame(), h.x(), h.y(), false, false); }
         for (const FireBrothers& fb : b.fireBros)
-            if (!fb.gone() && fb.holding()) blit(bullets, btex, 0, fb.handX(), fb.handY(), false, false);
-        for (const Fireball& f : b.fireBalls) blit(bullets, btex, f.frame(tick_), f.x(), f.y(), false, false);
+            if (const auto lerpHere = lerpScope(b.fireBros, fb); !fb.gone() && fb.holding()) blit(bullets, btex, 0, fb.handX(), fb.handY(), false, false);
+        for (const Fireball& f : b.fireBalls) { const auto lerpHere = lerpScope(b.fireBalls, f); blit(bullets, btex, f.frame(tick_), f.x(), f.y(), false, false); }
         for (const BoomerangBrothers& bb : b.boomerangBros)
-            if (!bb.gone() && bb.holding()) blit(bullets, btex, 21, bb.handX(), bb.handY(), false, false);
-        for (const Boomerang& bm : b.boomerangs) blit(bullets, btex, bm.frame(), bm.x(), bm.y(), false, false);
+            if (const auto lerpHere = lerpScope(b.boomerangBros, bb); !bb.gone() && bb.holding()) blit(bullets, btex, 21, bb.handX(), bb.handY(), false, false);
+        for (const Boomerang& bm : b.boomerangs) { const auto lerpHere = lerpScope(b.boomerangs, bm); blit(bullets, btex, bm.frame(), bm.x(), bm.y(), false, false); }
     }
 }
 

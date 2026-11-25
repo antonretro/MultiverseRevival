@@ -143,7 +143,7 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                     SDL_RenderDrawLine(renderer_, dst.x, dst.y, dst.x + dst.w - 1, dst.y);
                 }
             };
-            for (const Lift& l : plat_.lifts) {
+            for (const Lift& l : plat_.lifts) { const auto lerpHere = lerpScope(plat_.lifts, l);
                 if (l.type() == 7 || l.type() == 8) {  // rope over the pulley
                     SDL_SetRenderDrawColor(renderer_, 224, 224, 224, 255);
                     const int mx = static_cast<int>(std::lround(l.x())), py = static_cast<int>(std::lround(l.pulleyY()));

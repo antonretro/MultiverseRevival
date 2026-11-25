@@ -44,9 +44,18 @@ struct GameConfig {
     std::string character = "Mario";
     // "Profile" (ours, R6): the local player profile is not a field here; it is profile::current() (game/profile/Profile.h),
     // saved and loaded with the rest of this file.
-    // "PixelPerfect" (ours): the world at a whole-number scale of its 416x240-style view. Off (default, ours) = free
-    // rendering at the window's real resolution with a smooth sub-pixel camera (engine/platform/Screen.h).
-    bool pixelPerfect = false;
+    // "PixelGrid" (ours; Options > Pixel grid): on (default, "Retro") = the world at a whole-number scale of its
+    // 416x240-style view, every picture on whole game pixels. Off ("Smooth") = free rendering at the window's real
+    // resolution: the camera and every moving thing at sub-pixel positions (engine/platform/Screen.h, Interp.h).
+    // The older key "PixelPerfect" (default off) is not read: configs move to Retro once.
+    bool pixelPerfect = true;
+    // "FrameRate" (ours; Options > Frame rate): 0 = 60 (one frame per tick), 1 = match the monitor (vsync: 60 / 144 /
+    // 165 / 240 Hz, frames between ticks interpolated), 2 = Unlimited (no vsync). The game logic is 60 Hz in all three.
+    enum FrameRate { Fps60 = 0, FpsMonitor = 1, FpsUnlimited = 2 };
+    int frameRate = FpsMonitor;
+    // "VSync" (ours; Options > Display > VSync): on (default) = frames wait for the screen, no tearing. Off = a frame
+    // limiter at the Frame rate (60, the monitor's rate, or none for Unlimited); may tear. Logic stays 60 Hz.
+    bool vsync = true;
     // "CameraMode" (ours): 0 Original (Demo 2.1's follow, confirmed), 1 Revival (look-ahead, calm vertical; ours).
     int cameraMode = 1;
     // "OnlineServer" (ours): the level server's base URL (docs/server_api.md). "DeviceKey" (ours): a random id for this

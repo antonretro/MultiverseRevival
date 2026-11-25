@@ -88,6 +88,20 @@ struct WorldDst {
 WorldDst worldDst(double x, double y, double w, double h, int cx, int cy);
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst);
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst, double angle, int flip);
+// Per-object interpolation (ours, engine/core/Interp.h): an offset in world px added to every world picture drawn
+// while it is set, so a moving object is drawn between its last two tick positions on frames between ticks. Pixel
+// grid on (Retro): the offset is rounded with the position (still whole game pixels); off (Smooth): exact. Only
+// pictures drawn into the world target move (setWorldTarget, set by Window::beginWorld in both modes).
+void setWorldTarget(SDL_Texture* worldTarget);
+void setWorldLerp(double ox, double oy);
+void worldLerp(double& ox, double& oy);
+struct WorldLerpScope {  // sets the offset for one object's draws, puts the old one back after
+    WorldLerpScope(double ox, double oy) { worldLerp(oldX, oldY); setWorldLerp(oldX + ox, oldY + oy); }
+    ~WorldLerpScope() { setWorldLerp(oldX, oldY); }
+    WorldLerpScope(const WorldLerpScope&) = delete;
+    WorldLerpScope& operator=(const WorldLerpScope&) = delete;
+    double oldX = 0, oldY = 0;
+};
 // Snaps a free-mode world rect to whole target pixels (exposed for tests): x0 = round((x + sub) * scale) etc.
 void snapWorldRect(float x, float y, float w, float h, float scaleX, float scaleY, double subX, double subY,
                    float& ox, float& oy, float& ow, float& oh);

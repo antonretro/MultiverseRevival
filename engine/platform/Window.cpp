@@ -39,6 +39,7 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
     SDL_RaiseWindow(window_);
     Uint32 flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
     renderer_ = SDL_CreateRenderer(window_, -1, flags);
+    vsync_ = vsync;
     if (!renderer_) {
         SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;
@@ -88,6 +89,7 @@ void Window::beginWorld() {
                            static_cast<float>(static_cast<double>(s.screenH) / s.worldH));
         setWorldHdScale(hdWorld_ && s.worldPx >= 1.5 ? 2 : 1);
         setWorldFree(true, world_);
+        setWorldTarget(world_);
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
         SDL_RenderClear(renderer_);
         return;
@@ -112,6 +114,7 @@ void Window::beginWorld() {
     SDL_RenderSetScale(renderer_, static_cast<float>(hd), static_cast<float>(hd));
     SDL_RenderSetViewport(renderer_, nullptr);
     setWorldHdScale(hd);
+    setWorldTarget(world_);
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderClear(renderer_);
 }
@@ -122,6 +125,7 @@ void Window::endWorld() {
 #endif
     setWorldHdScale(1);
     setWorldFree(false, nullptr);
+    setWorldTarget(nullptr);
     SDL_SetRenderTarget(renderer_, nullptr);
     SDL_RenderSetScale(renderer_, 1, 1);
     SDL_RenderSetViewport(renderer_, nullptr);
@@ -152,6 +156,23 @@ void Window::endUi() {
 }
 
 void Window::present() { SDL_RenderPresent(renderer_); }
+
+bool Window::setVSync(bool on) {
+    if (!renderer_ || on == vsync_) return true;
+    if (SDL_RenderSetVSync(renderer_, on ? 1 : 0) != 0) {
+        SDL_Log("SDL_RenderSetVSync(%d) failed: %s", on ? 1 : 0, SDL_GetError());
+        return false;
+    }
+    vsync_ = on;
+    return true;
+}
+
+int Window::refreshRate() const {
+    SDL_DisplayMode dm;
+    const int display = window_ ? SDL_GetWindowDisplayIndex(window_) : 0;
+    if (SDL_GetCurrentDisplayMode(display < 0 ? 0 : display, &dm) == 0 && dm.refresh_rate > 0) return dm.refresh_rate;
+    return 60;
+}
 
 void Window::beginBottom() {
 #ifdef __3DS__

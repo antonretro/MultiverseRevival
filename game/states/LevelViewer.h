@@ -11,6 +11,7 @@
 #include "engine/assets/Sprite.h"
 #include "engine/assets/StyleCatalog.h"
 #include "engine/assets/Theme.h"
+#include "engine/core/Interp.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/Enemy.h"
 #include "game/levels/RoadmapData.h"
@@ -551,6 +552,19 @@ private:
     bool prevJumpHeld_ = false;
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
+    // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the
+    // start of each play tick (saveInterp), read only by the draw code: the logic is the same with it or without.
+    Interpolator interp_;
+    double alpha_ = 1.0;          // this frame's alpha (render), 1 when the game is not ticking (pause, menus)
+    uint64_t lastTickMs_ = 0;     // SDL_GetTicks64 at the last tick
+    void saveInterp();
+    // Offset for one object's draws: `const auto lerpHere = lerpScope(list, object);` in a draw loop.
+    template <class V, class T>
+    WorldLerpScope lerpScope(const V& list, const T& item) const {
+        double ox = 0, oy = 0;
+        if (playing_) interp_.offset(list, item, alpha_, ox, oy);
+        return WorldLerpScope(ox, oy);
+    }
     float stageGravity_ = 0.33f;
     float waterSurfaceY_ = 1e9f;  // world y where the liquid layer's water starts (1e9 = no water)
     // Mario's animation counters (game/player/PlayerAnim.h): ticks since the animation group began (the original's

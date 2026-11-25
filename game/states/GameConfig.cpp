@@ -87,7 +87,9 @@ std::string GameConfig::toJson() const {
     j["TouchControls"] = touchControls;
     j["Stereo3D"] = stereo3d;
     j["Stereo3DDepth"] = stereoDepth;
-    j["PixelPerfect"] = pixelPerfect;
+    j["PixelGrid"] = pixelPerfect;
+    j["FrameRate"] = frameRate;
+    j["VSync"] = vsync;
     j["CameraMode"] = cameraMode;
     j["Character"] = character;
     j["OnlineServer"] = onlineServer;
@@ -139,7 +141,9 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("Stereo3D", stereo3d);
     num("Stereo3DDepth", stereoDepth, 1, 5);
     flag("CheckForUpdates", checkUpdates);
-    flag("PixelPerfect", pixelPerfect);
+    flag("PixelGrid", pixelPerfect);
+    num("FrameRate", frameRate, 0, 2);
+    flag("VSync", vsync);
     num("CameraMode", cameraMode, 0, 1);
     if (auto it = j.find("OnlineServer"); it != j.end() && it->is_string() && it->get<std::string>().rfind("http", 0) == 0)
         onlineServer = it->get<std::string>();

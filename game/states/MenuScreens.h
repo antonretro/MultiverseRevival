@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <array>
 #include <vector>
 #include "engine/assets/Sprite.h"
 #include "engine/ui/BitmapFont.h"
@@ -266,15 +267,19 @@ private:
 // Sound-effect" are Demo 2.1 strings), window size, UI size (ours), full screen, skip stage intro (Demo 2.1
 // config field "SkipStageIntro"), Controls, Back. Left/right change a value. Edits `config`
 // in place; the caller saves it and applies the window settings on Changed / Back.
+// Two pages (ours): the main list, and Display (window size, UI size, View, full screen, HD textures, Pixel grid,
+// Frame rate) opened from its "Display" row; Back / cancel there returns to the main list.
 class OptionsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Changed, Controls, Profile, TestOnline, WhatsNew, Tutorial, Back };
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
-    // kPixelPerfect / kCamera: GameConfig pixelPerfect / cameraMode (ours). kCharacter: GameConfig "Character" (ours).
+    // kPixelPerfect ("Pixel grid") / kFrameRate / kCamera: GameConfig pixelPerfect / frameRate / cameraMode (ours). kCharacter: GameConfig "Character" (ours).
     // kProfile: the local profile screen (R6, ours). kWhatsNew / kTutorial (ours, 1.0 Beta 4): the changelog and the tutorial
     // level. The button rows from kProfile on sit in two columns (left / right swaps).
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kCamera, kCharacter, kUpdates, kTextOutline, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack, kItemCount };
+                kFrameRate, kVSync, kCamera, kCharacter, kUpdates, kTextOutline, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack,
+                kDisplay, kDisplayBack, kItemCount };
+    enum class Page { Main, Display };
 
     static constexpr int kStep = 10;
 
@@ -286,17 +291,25 @@ public:
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     GameConfig config;
-    const UiMenu& menu() const { return menu_; }
+    const UiMenu& menu() const { return menu_; }  // the rows of the page on show
+    Page page() const { return page_; }
+    int focusItem() const { return rows_.empty() ? kBack : rows_[static_cast<size_t>(menu_.focus())]; }
+    const std::string& label(int item) const { return labels_[static_cast<size_t>(item)]; }
     std::string valueText(int item) const;
     // The "Server" row: tapping it asks the caller (Action::TestOnline) to check <server>/api/health; the caller then shows the
     // outcome here: a short row text ("OK 83 ms", "offline") and a longer line under the list (the URL and the reason).
-    void setOnlineStatus(const std::string& rowText, const std::string& detail) { menu_.items[kOnline].label = "Server: " + rowText; onlineDetail_ = detail; }
+    void setOnlineStatus(const std::string& rowText, const std::string& detail);
     void wheel(int dy);
     int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
     bool pendingMove_ = false, pendingClick_ = false;
 
 private:
+    void showPage(Page p, int focusItem);
+    static bool isValueRow(int item);
     UiMenu menu_;
+    Page page_ = Page::Main;
+    std::vector<int> rows_;  // Item per menu_ row on the page on show
+    std::array<std::string, kItemCount> labels_;
     std::string onlineDetail_;
 };
 

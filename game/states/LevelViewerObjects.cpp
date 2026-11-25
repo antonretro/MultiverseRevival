@@ -552,7 +552,15 @@ void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, 
     SDL_Rect dst{w.ix, w.iy, w.iw, w.ih};
     if (dst.x + dst.w < -32 || dst.x > screenLayout().worldW + 32 || dst.y + dst.h < -32 || dst.y > screenLayout().worldH + 32) return;
     if (worldFree()) drawTextureEx(renderer_, tex, &src, w, angle, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
-    else SDL_RenderCopyEx(renderer_, tex, &src, &dst, angle, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    else {
+        double lx = 0, ly = 0;  // draw interpolation (Interp.h), in whole game pixels on the pixel grid
+        worldLerp(lx, ly);
+        if (lx != 0 || ly != 0) {
+            dst.x = static_cast<int>(std::lround(w.fx + lx));
+            dst.y = static_cast<int>(std::lround(w.fy + ly));
+        }
+        SDL_RenderCopyEx(renderer_, tex, &src, &dst, angle, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    }
 }
 
 void LevelViewer::drawV78Objects(int cx, int cy) {
@@ -569,7 +577,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle);
     };
 
-    for (const IceBrothers& b : iceBros_) {
+    for (const IceBrothers& b : iceBros_) { const auto lerpHere = lerpScope(iceBros_, b);
         if (b.gone()) continue;
         enemyFrame(3054, b.knockedAway() ? "Die" : b.holding() ? "AimWeapon" : "Idle", b.frame(tick_), b.x(), b.y(), b.facing() < 0);  // art faces right (see Enemy::flipX)
     }
@@ -580,12 +588,12 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         enemyFrame(3056, "Ball", 0xb5, pts[0].x, pts[0].y + 8, false);
     }
     for (const RotoDisc& d : rotoDiscs_) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
-    for (const Grinder& g : grinders_) enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f));
+    for (const Grinder& g : grinders_) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f)); }
 
     if (const SpriteSheet* bullets = objectSheet("Bullet")) {
         SDL_Texture* btex = textures_->get(bullets->image);
-        for (const IceBall& b : iceBalls_) drawFrame(bullets, btex, IceBall::kFrame, b.x(), b.y(), cx, cy);
-        for (const Boomerang& b : boomerangs_) {
+        for (const IceBall& b : iceBalls_) { const auto lerpHere = lerpScope(iceBalls_, b); drawFrame(bullets, btex, IceBall::kFrame, b.x(), b.y(), cx, cy); }
+        for (const Boomerang& b : boomerangs_) { const auto lerpHere = lerpScope(boomerangs_, b);
             const int fi = b.frame();
             if (fi >= static_cast<int>(bullets->frames.size())) continue;
             const SpriteFrame& f = bullets->frames[fi];
@@ -594,12 +602,12 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     }
     if (const SpriteSheet* mo = objectSheet("MapObject")) {
         SDL_Texture* tex = sheetTexture("MapObject", mo);
-        for (const Bumper& b : bumpers_) {
+        for (const Bumper& b : bumpers_) { const auto lerpHere = lerpScope(bumpers_, b);
             const float s = b.scale() * b.size() / 48.0f;  // V1 is drawn smaller (40 px box; scale inferred)
             drawFrame(mo, tex, b.frame(), b.x(), b.y(), cx, cy, false, 0, s);
         }
     }
-    for (const PoisonSkull& s : skulls_) {
+    for (const PoisonSkull& s : skulls_) { const auto lerpHere = lerpScope(skulls_, s);
         const SpriteSheet* fx = nullptr;
         SDL_Texture* tex = nullptr;
         if (sheetWithFrame("Effect", 0x88, fx, tex)) drawFrame(fx, tex, 0x88, s.x, s.y, cx, cy);
