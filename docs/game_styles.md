@@ -140,9 +140,10 @@ Data folder `v7.25` (not in git; built from Anthony's GameThemes.7z: `725<Style>
 - Every Mario form uses the same 64 Mario sheet (64 Mario has no suits).
 - Enemies (`tools/sm64/make_sm64_enemies.py`, models via the generic loader `tools/sm64/actor.py`: geo layout, switch
   cases, billboard cards unscaled like mtxf_billboard, the actor's own animations): E_Goomba, E_Koopa (+ koopa_shell),
-  E_Bobomb (+ 'Lit'), E_RedKoopa (the green one recoloured), E_PiranhaPlant (front view, the upright part of the
+  E_Bobomb (+ 'Lit'), E_RedKoopa (the green one recoloured), E_PiranhaPlant (the upright part of the
   grow clip), E_ChainChomp (+ metal-ball Chain / Stake), E_Thwomp (front view; Near / Anger + Horz / Up), E_Boo (Shy =
   see-through, as in 64), E_BulletBill; the game's E_ animation names (Enemy::animation and each class's draw call).
+  All in pure side view facing right like 64 Mario (Anthony: "exactly 2D"); the Thwomp stays face-on.
 - Every 64 frame is the smooth HD render (Gouraud, bilinear, anti-aliased): the 1x frame is that render box-shrunk,
   never pixel art (Anthony: not pixelated).
 - Thwomp (LevelViewerBatch1) and Chain Chomp (LevelViewerBatch2) now try the style's E_ sheet first (ours; they drew

@@ -7,8 +7,8 @@ Writes E_<Name>.png + .sprite + @2x.png into tools/sm64/cache/SM64 (env SM64_OUT
 sm64_enemies.png (a contact sheet, 4x) next to that folder. tools/build_sm64_style.py copies them into the style.
 
 Sheets follow the game's E_ sheet contract (game/objects/Enemy.cpp Enemy::animation, the NSMB E_ sheets): art faces
-RIGHT (the game mirrors it), one cell per frame, Offset = the feet. Names per enemy: see ENEMIES. The 3/4 view (yaw
-YAW) shows the 64 faces; sizes keep the game's tile grid (Goomba about one tile, Koopa under two).
+RIGHT (the game mirrors it), one cell per frame, Offset = the feet. Names per enemy: see ENEMIES. The view (yaw
+YAW) is a pure side view like 64 Mario; sizes keep the game's tile grid (Goomba about one tile, Koopa under two).
 """
 import json, os, sys
 import numpy as np
@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 import render, actor  # noqa: E402
 
 OUT = os.environ.get('SM64_OUT', os.path.join(HERE, 'cache', 'SM64'))
-YAW, PITCH = 55, 8          # 3/4 view facing screen right (90 = pure side, 0 = facing the viewer)
+YAW, PITCH = 90, 0          # pure side view facing screen right, like 64 Mario (Anthony: "exactly 2D")
 HDK = 4                     # HD partner (<name>@2x.png) resolution: 4x, like 64 Mario (make_sm64_style.HDK)
 
 
@@ -205,7 +205,7 @@ def fade(pair, alpha):
 def piranha():
     a = actor.Actor('piranha_plant', 'piranha_plant_geo')
     bite = a.anims[2]               # grows out, stands biting (frames ~16-36), sinks: the upright middle loops
-    s = Shooter(a, (36, 36), (18, 35), 32, bite, yaw=0, pitch=15, width=32, ref_frame=26)
+    s = Shooter(a, (36, 36), (18, 35), 32, bite, width=32, ref_frame=26)
     sh = Sheet(s.cell, s.feet)
     pick = list(range(16, 36, 2))
     sh.add('Idle', [s.shot(bite, f) for f in pick + pick[-2:0:-1]], delay=2)
