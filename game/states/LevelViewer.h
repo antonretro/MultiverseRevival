@@ -164,7 +164,9 @@ public:
     // Objects the open level's style has no art for (Super Mario Maker rule, LevelViewerStyleHide.cpp): left out of the
     // level while it is open in that style, kept in every saved / exported copy.
     std::set<int> noArtTypes() const;
-    void setHideNoArt(bool on) { hideNoArt_ = on; }  // off: every object stays in (tests/style_fallback_audit.cpp)
+    void setHideNoArt(bool on) { hideNoArt_ = on; }
+    // Testing (tests/layer_order_audit.cpp): clear the world with this colour instead of the theme's (-1 = theme).
+    void setClearColorOverride(int rgb) { clearOverride_ = rgb; }  // off: every object stays in (tests/style_fallback_audit.cpp)
     size_t hiddenObjectCount() const {
         size_t n = 0;
         for (auto it = hiddenObjects_.begin(); it != hiddenObjects_.end(); ++it) n += it->size();
@@ -459,6 +461,7 @@ private:
     ThemeSettings themeSettings_;        // the open style's settings
     nlohmann::json hiddenObjects_ = nlohmann::json::object();  // group -> objects the style has no art for (kept)
     bool hideNoArt_ = true;
+    int clearOverride_ = -1;
     nlohmann::json withHiddenObjects(nlohmann::json raw) const;
     void mergeHiddenObjects();
     void hideNoArtObjects();

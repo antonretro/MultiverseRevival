@@ -559,8 +559,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         if (sheetWithFrame(sheetName, fi, sh, tex)) blit(sh, tex, fi, x, y, fx, fy);
     };
 
-    drawPixelArt(cx, cy, false);
-    drawGizmoArt(cx, cy, false);
+    // Background pictures (not IsFront) are drawn with the backdrop, before the tiles: LevelViewer::render.
 
     // MapObject.sprite things.
     for (const BossBridge& br : b.bridges) {

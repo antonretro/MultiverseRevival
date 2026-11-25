@@ -2465,7 +2465,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
 }
 
 void LevelViewer::render(double alpha) {
-    const int bg = theme_.bgColor;
+    const int bg = clearOverride_ >= 0 ? clearOverride_ : theme_.bgColor;
     SDL_SetRenderDrawColor(renderer_, (bg >> 16) & 0xff, (bg >> 8) & 0xff, bg & 0xff, 255);
     SDL_RenderClear(renderer_);
     if (!error_.empty()) return;
@@ -2496,6 +2496,10 @@ void LevelViewer::render(double alpha) {
 
     if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_); }
     if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_); }
+    // Background pixel art (6040 / 6044 / 6063 without IsFront): layer 0xE, the Semi Solid body's layer, behind the tiles
+    // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
+    // cover the ground (tests/layer_order_audit.cpp).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, false); drawGizmoArt(cx, cy, false); }
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy); }  // water / one-way platforms sit behind the tile layer
 
     if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy); }

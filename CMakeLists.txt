@@ -656,3 +656,10 @@ target_link_libraries(mvr_theme_fallback_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_theme_fallback_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Layer order: no background drawing over the tiles, every stage of every level:
+# build/mvr_layer_order_audit <report.md> <data folders> [--only <style>] [--shots <dir>]
+add_executable(mvr_layer_order_audit tests/layer_order_audit.cpp)
+target_link_libraries(mvr_layer_order_audit PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_layer_order_audit PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

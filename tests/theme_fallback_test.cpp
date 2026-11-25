@@ -105,7 +105,14 @@ int main(int argc, char** argv) {
 
         // 3. Hidden objects are kept: an object SM64 has no art for (if any) placed, hidden, saved back.
         if (const auto table = StyleRules::noArtPictures(); table.count("SM64") && !table.at("SM64").empty()) {
-            const int type = table.at("SM64").begin()->first;
+            // An enemy SM64 still has no art for (entries whose art was added since are in the style again).
+            v.newLevel("probe");
+            v.levelData()["GameTheme"] = "SM64";
+            v.applySettings();
+            const std::set<int> hiddenNow = v.noArtTypes();
+            int type = 0;
+            for (const auto& [t, pictures] : table.at("SM64")) if (t >= 3000 && t < 4000 && hiddenNow.count(t)) { type = t; break; }
+            if (type == 0) std::printf("skip: SM64 has art for every enemy now (nothing to hide)\n");
             v.newLevel("hide");
             v.levelData()["GameTheme"] = "SMB";
             v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", type}, {"X", 200}, {"Y", 192}}});
@@ -113,8 +120,14 @@ int main(int argc, char** argv) {
             v.applySettings();
             v.levelData()["GameTheme"] = "SM64";
             v.applySettings();
-            if (v.noArtTypes().count(type)) {
+            if (type != 0 && v.noArtTypes().count(type)) {
                 CHECK(v.hiddenObjectCount() == 2, "SM64 leaves out the objects it has no art for");
+                v.startPlaytest();
+                for (int k = 0; k < 10; ++k) v.tick();
+                bool spawned = false;
+                for (const auto& e : v.enemies()) spawned |= e.type() == type;
+                v.stopPlaytest();
+                CHECK(!spawned, "and does not spawn them in play");
                 const fs::path out = fs::temp_directory_path() / "mvr_theme_fallback_hidden.sfmb_map";
                 v.saveLevelAs(out.string());
                 v.levelData()["GameTheme"] = "SMB";
