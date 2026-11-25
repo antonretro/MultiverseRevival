@@ -165,8 +165,9 @@ private:
     bool crouching_ = false;
     float standHeight() const {
         const float s = giant_ ? 2.0f : 1.0f;
+        if (!big_) return smallHeight_ * s;  // small is always the style's small height (16): fits a one-tile gap
         if (characterH_ > 0) return characterH_ * s;
-        return (big_ ? (costumeHeight_ > 0 ? costumeHeight_ : bigHeight_) : smallHeight_) * s;
+        return (big_ ?(costumeHeight_ > 0 ? costumeHeight_ : bigHeight_) : smallHeight_) * s;
     }
     float crouchHeight() const {
         const float c = big_ ? crouchBigH_ : crouchSmallH_;

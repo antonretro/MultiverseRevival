@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
                     if (head != oy - top) { ++bad; std::printf("FAIL: %s headHeight %.0f != %.0f\n", tag.c_str(), head, oy - top); continue; }
                     // A one-tile corridor ahead, the floor at row 20 -> the ceiling at row 18 (bottom y = 288).
                     World ceil; ceil.ceilingRow = 16;  // bottom of the block at y = 272
-                    Player p; p.setSmallHeight(big ? 16 : head); p.setBigHeight(big ? head : 28); p.setBig(big); p.setCostumeHeight(0);
+                    Player p; p.setSmallHeight(16); p.setBigHeight(big ? head : 28); p.setBig(big); p.setCostumeHeight(0);
                     p.spawn(100, 320);
                     for (int i = 0; i < 3; ++i) p.tick({}, std::cref(ceil), 0.33f);
                     const float feet = p.y();
@@ -201,12 +201,13 @@ int main(int argc, char** argv) {
                     // World y of the drawn head-top pixel at the bonk frame == the block's bottom edge (272).
                     const float headTop = bonk - oy + top;
                     const bool flush = headTop == 272.0f && feet == 320.0f;
-                    if (!flush) { ++bad; std::printf("FAIL: %s head-top pixel at the bonk is y=%.1f (block bottom 272), feet %.1f\n", tag.c_str(), headTop, feet); }
-                    // Small fits a one-tile corridor (standing if it fits, else crouched).
+                    if (big && !flush) { ++bad; std::printf("FAIL: %s head-top pixel at the bonk is y=%.1f (block bottom 272), feet %.1f\n", tag.c_str(), headTop, feet); }
+                    // Small keeps the 16 px box in every style (Anthony's call): walks into a one-tile corridor standing.
                     if (!big) {
+                        (void)crouchHead;
                         World gap; gap.ceilingRow = 18; gap.ceilingFromTx = 10;
-                        Player q; q.setSmallHeight(head); q.setCrouchHeights(std::min(crouchHead, 16.0f), 0); q.setBig(false); q.spawn(100, 320);
-                        PlayerInput r; r.right = true; r.down = head > 16.0f;  // a taller small crouches to get through (crouch frame <= 16)
+                        Player q; q.setSmallHeight(16); q.setBig(false); q.spawn(100, 320);
+                        PlayerInput r; r.right = true;
                         for (int t = 0; t < 200; ++t) q.tick(r, std::cref(gap), 0.33f);
                         if (q.x() < 200) { ++bad; std::printf("FAIL: %s small Mario cannot enter a one-tile gap (x=%.0f)\n", tag.c_str(), q.x()); }
                     }
@@ -214,7 +215,7 @@ int main(int argc, char** argv) {
             }
         }
         std::printf("      %d style x size boxes checked, %d problems\n", boxes, bad);
-        CHECK(bad == 0 && boxes > 20, "every style: the drawn head top meets the block bottom at the bonk, feet on the floor, small fits a gap");
+        CHECK(bad == 0 && boxes > 20, "every style: the drawn head top meets the block bottom at the bonk, feet on the floor, small (16 px) walks into a gap");
     }
 
     // Costume sweep (needs data).

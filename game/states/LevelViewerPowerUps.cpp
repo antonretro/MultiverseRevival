@@ -50,8 +50,10 @@ void LevelViewer::fitBoxToSprites() {
     const auto& tj = themeSettings_.raw();
     const SpriteSheet* bigSheet = formSheet();
     if (!bigSheet || form_ == powerup::Form::Giant) bigSheet = &marioBig_;
-    const float small = head(mario_, "Idle"), big = head(*bigSheet, "Idle");
-    player_.setSmallHeight(small >= 8 ? small : static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
+    // Small stays the style's ControllableObjectSmallHeight (16 in every style, confirmed) so a small character always
+    // fits a one-tile gap without crouching (Anthony's call); only the big box follows the drawn head.
+    const float small = static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)), big = head(*bigSheet, "Idle");
+    player_.setSmallHeight(small);
     player_.setBigHeight(big >= 8 ? big : static_cast<float>(tj.value("ControllableObjectBigHeight", 28)));
     // Crouch: the Crouch frame's head, never taller than the stand, and small never above one tile (so he still fits a gap).
     const float cs = head(mario_, "Crouch"), cb = head(*bigSheet, "Crouch");
