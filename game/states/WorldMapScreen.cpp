@@ -17,9 +17,29 @@ using worldmap::NodeType;
 constexpr int kW = Hud::kScreenW;
 constexpr int kTop = 32;  // the map starts under the HUD bar
 constexpr unsigned kHint = 0xFFB0B0B0, kGold = 0xFFFFD800;
-// SMB Deluxe map colours (as captured in the reference picture).
-constexpr SDL_Color kGrass{0, 211, 48, 255}, kSand{255, 225, 112, 255}, kEdge{198, 57, 0, 255}, kWater{105, 72, 245, 255},
-    kDark{0, 128, 33, 255};
+// Colours: the SMBD overworld palette's daytime row (ExGFX pack "SMBD Overworld.pal", row 4):
+// 008800 dark green, 58D800 grass, F8F8F8 white, B84018 brown, F8E878 sand, 6848F8 sea, 78A0F8 light blue, F8C040 orange.
+constexpr SDL_Color kGrass{0x58, 0xD8, 0x00, 255}, kSand{0xF8, 0xE8, 0x78, 255}, kEdge{0xB8, 0x40, 0x18, 255},
+    kWater{0x68, 0x48, 0xF8, 255}, kDark{0x00, 0x88, 0x00, 255}, kLight{0x78, 0xA0, 0xF8, 255}, kWhite{0xF8, 0xF8, 0xF8, 255},
+    kOrange{0xF8, 0xC0, 0x40, 255};
+uint32_t argbOf(SDL_Color c) { return 0xFF000000u | (uint32_t(c.r) << 16) | (uint32_t(c.g) << 8) | c.b; }
+// The sea's 8 x 8 sparkle tile (ours, in the SMBD palette): a few light-blue and white specks on purple.
+uint32_t seaPixel(int x, int y) {
+    static const char* kTile[8] = {"....b...", "........", ".w......", "......b.", "...b....", "........", "......w.", "b......."};
+    const char c = kTile[((y % 8) + 8) % 8][((x % 8) + 8) % 8];
+    return c == 'b' ? argbOf(kLight) : c == 'w' ? argbOf(kWhite) : argbOf(kWater);
+}
+// The striped island side, 8 wide, repeating every 6 rows below its first (ours, in the SMBD palette).
+uint32_t cliffPixel(int x, int d) {
+    switch ((d - 1) % 6) {
+    case 0: return argbOf(kEdge);
+    case 1: return (x % 4) == 1 ? 0xFF000000u : argbOf(kEdge);
+    case 2: return argbOf(kOrange);
+    case 3: return (x % 2) ? argbOf(kSand) : argbOf(kOrange);
+    case 4: return argbOf(kEdge);
+    default: return (x % 4) == 3 ? 0xFF000000u : argbOf(kEdge);
+    }
+}
 
 void fill(SDL_Renderer* r, SDL_Color c, int x, int y, int w, int h) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
@@ -311,8 +331,8 @@ void WorldMapScreen::buildTerrain(SDL_Renderer* r) const {
     const int W = a.width() * C, H = a.height() * C;
     if (W <= 0 || H <= 0) return;
     auto argb = [](SDL_Color c) { return 0xFF000000u | (uint32_t(c.r) << 16) | (uint32_t(c.g) << 8) | c.b; };
-    const uint32_t black = 0xFF000000u, grass = argb(kGrass), sand = argb(kSand), edge = argb(kEdge), foamW = 0xFFF8F8F7u,
-                   foamB = 0xFF6997F6u, water0 = argb(kWater);
+    const uint32_t black = 0xFF000000u, grass = argb(kGrass), sand = argb(kSand), edge = argb(kEdge), foamW = argb(kWhite),
+                   foamB = argb(kLight), water0 = argb(kWater);
     auto piecePx = [&](const char* name, int x, int y, uint32_t def) -> uint32_t {
         const auto it = pieces_.find(name);
         if (it == pieces_.end() || artPx_.empty()) return def;
@@ -348,18 +368,19 @@ void WorldMapScreen::buildTerrain(SDL_Renderer* r) const {
         for (int x = 0; x < W; ++x) {
             uint32_t c;
             if (!S(x, y)) {
-                c = piecePx("water", x, y, water0);
+                c = seaPixel(x, y);
                 // Coast: a black line round the land, and a scallop (every other pair of pixels) one further out.
                 if (S(x - 1, y) || S(x + 1, y) || S(x, y - 1) || S(x, y + 1)) c = black;
                 else if ((S(x, y + 2) && (x / 2) % 2 == 0) || (S(x - 2, y) && (y / 2) % 2 == 0) || (S(x + 2, y) && (y / 2) % 2 == 0))
                     c = black;
                 else if (S(x, y - 2) && cellAt(x, y - 2) == 'c') c = (x / 2) % 2 ? foamW : foamB;  // foam under a cliff
+                (void)water0;
             } else if (cellAt(x, y) == 'c') {
                 int top = y;  // the cliff's first row in this column: the stripes start there
                 while (top > 0 && cellAt(x, top - 1) == 'c') --top;
                 const int d = y - top;
                 if (d == 0 && cellAt(x, top - 1) != '~') c = (x % 4) < 2 ? black : grass;  // the grass lip over the cliff
-                else c = piecePx("cliff", x, d + 1, edge);
+                else c = cliffPixel(x, d);
             } else {
                 c = cellAt(x, y) == 's' ? sand : grass;
             }
@@ -456,11 +477,75 @@ void WorldMapScreen::drawNode(SDL_Renderer* r, const UiSkin& skin, const worldma
 }
 
 void WorldMapScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    // The whole map (terrain, sprites, HUD) is drawn into one 416 x 240 picture first, then shown at the largest whole-number
+    // pixel scale that fits the window, centred, with the sea tiled around it: crisp pixels, no seams between cells.
+    if (!canvas_) canvas_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kW, 240);
+    if (!canvas_ || !map_ || !progress_ || map_->areas.empty()) {
+        drawCanvas(r, skin);
+        return;
+    }
+    SDL_Texture* oldTarget = SDL_GetRenderTarget(r);
+    SDL_Rect oldView, oldClip;
+    float sx = 1, sy = 1;
+    SDL_RenderGetViewport(r, &oldView);
+    SDL_RenderGetClipRect(r, &oldClip);
+    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_SetRenderTarget(r, canvas_);
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_RenderSetClipRect(r, nullptr);
+    drawCanvas(r, skin);
+    SDL_SetRenderTarget(r, oldTarget);
+    // Back on the screen, in its real pixels.
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_RenderSetClipRect(r, nullptr);
+    int ow = 0, oh = 0;
+    if (oldTarget) SDL_QueryTexture(oldTarget, nullptr, nullptr, &ow, &oh);
+    else SDL_GetRendererOutputSize(r, &ow, &oh);
+    const int k = std::max(1, std::min(ow / kW, oh / 240));
+    const int mx = (ow - kW * k) / 2, my = (oh - 240 * k) / 2;
+    if (!seaTex_) {
+        std::vector<uint32_t> tile(64);
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x) tile[static_cast<size_t>(y * 8 + x)] = seaPixel(x, y);
+        seaTex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 8, 8);
+        if (seaTex_) SDL_UpdateTexture(seaTex_, nullptr, tile.data(), 32);
+    }
+    const int t = 8 * 2 * k;  // the sea tile at the map's own scale (cells are 16 px = 8 GBC px at 2x)
+    if (seaTex_)
+        for (int y = ((my % t) + t) % t - t; y < oh; y += t)
+            for (int x = ((mx % t) + t) % t - t; x < ow; x += t) {
+                const SDL_Rect d{x, y, t, t};
+                SDL_RenderCopy(r, seaTex_, nullptr, &d);
+            }
+    const SDL_Rect dst{mx, my, kW * k, 240 * k};
+    SDL_RenderCopy(r, canvas_, nullptr, &dst);
+    SDL_RenderSetScale(r, sx, sy);
+    SDL_RenderSetViewport(r, &oldView);
+    SDL_RenderSetClipRect(r, oldClip.w > 0 ? &oldClip : nullptr);
+}
+
+void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
     if (!map_ || !progress_ || map_->areas.empty()) {
         skin.text(r, "No world map found (Ours/WorldMap/classic.json)", kW / 2, 110, kHint, BitmapFont::Align::Center);
         return;
     }
     const worldmap::Area& a = areaRef();
+    // Sea behind everything on the canvas (the HUD rows and below the map).
+    if (!seaTex_) {
+        std::vector<uint32_t> tile(64);
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x) tile[static_cast<size_t>(y * 8 + x)] = seaPixel(x, y);
+        seaTex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 8, 8);
+        if (seaTex_) SDL_UpdateTexture(seaTex_, nullptr, tile.data(), 32);
+    }
+    if (seaTex_)
+        for (int y = 0; y < 240; y += kCell)
+            for (int x = 0; x < kW; x += kCell) {
+                const SDL_Rect d{x, y, kCell, kCell};
+                SDL_RenderCopy(r, seaTex_, nullptr, &d);
+            }
     buildTerrain(r);
     if (terrainTex_) {
         const SDL_Rect dst{0, kTop, a.width() * kCell, a.height() * kCell};

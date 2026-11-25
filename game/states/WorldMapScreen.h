@@ -65,6 +65,7 @@ private:
     // coasts with the scalloped black outline, striped cliffs with foam, sand paths with brown edges, bridges and
     // ladders), shown at 2x. Remade when the area, the open paths or the reveal step change.
     void buildTerrain(SDL_Renderer* r) const;
+    void drawCanvas(SDL_Renderer* r, const UiSkin& skin) const;  // everything, in 416 x 240 units
     std::vector<std::vector<std::array<int, 2>>> visibleRuns() const;
     void drawNode(SDL_Renderer* r, const UiSkin& skin, const worldmap::Node& n) const;
     std::string nodeLabel(const worldmap::Node& n) const;
@@ -80,6 +81,8 @@ private:
     std::vector<uint32_t> artPx_;  // the art sheet's pixels (ARGB) for the terrain picture
     int artW_ = 0, artH_ = 0;
     mutable SDL_Texture* terrainTex_ = nullptr;
+    mutable SDL_Texture* canvas_ = nullptr;  // the 416 x 240 map picture (draw), shown at a whole-number scale
+    mutable SDL_Texture* seaTex_ = nullptr;  // the 8 x 8 sea tile
     mutable std::string terrainKey_;
     SpriteSheet mario_;
     std::map<std::string, SDL_Rect> pieces_;
