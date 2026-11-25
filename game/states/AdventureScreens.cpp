@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include "game/levels/LevelLibrary.h"
+#include "game/ui/LevelText.h"
 #include "game/ui/Hud.h"
 
 namespace mvr {
@@ -12,22 +13,18 @@ constexpr unsigned kHint = 0xFFB0B0B0;  // as MenuScreens.cpp
 constexpr unsigned kGold = 0xFFFFD800;
 constexpr unsigned kDim = 0xFF707070;
 constexpr int kPitch = 11;  // ListView row pitch
-// Slot boxes (ours, placed by eye).
-constexpr int kSlotX = 24, kSlotY = 30, kSlotW = kW - 48, kSlotH = 52, kSlotGap = 4;
-constexpr int kBtnW = 78, kBtnH = 12;
-
-int menuPointer(UiMenu& menu, int x, int y, bool click, int& lastX, int& lastY, std::string& sound) {
-    const bool moved = x != lastX || y != lastY;
-    lastX = x;
-    lastY = y;
-    const int hit = menu.hit(x, y);
-    if (hit < 0) return -1;
-    if ((moved || click) && hit != menu.focus()) {
-        menu.setFocus(hit);
-        sound = MenuSound::Move;
+// Clips drawing to a box for as long as it lives (text never runs out of its box), then puts the old clip back.
+struct ClipTo {
+    SDL_Renderer* r;
+    SDL_Rect old{0, 0, 0, 0};
+    ClipTo(SDL_Renderer* rr, UiRect b) : r(rr) {
+        SDL_RenderGetClipRect(r, &old);
+        const SDL_Rect c{b.x, b.y, b.w, b.h};
+        SDL_RenderSetClipRect(r, &c);
     }
-    return click ? hit : -1;
-}
+    ~ClipTo() { SDL_RenderSetClipRect(r, old.w > 0 ? &old : nullptr); }
+};
+
 }  // namespace
 
 std::vector<std::string> wrapText(const std::string& text, size_t maxChars) {
@@ -75,17 +72,41 @@ void drawAvatarAt(SDL_Renderer* r, const pixelart::Bitmap& b, int x, int y, int 
 
 void drawTipBox(SDL_Renderer* r, const UiSkin& skin, const std::string& title, const std::string& text, const std::string& hint,
                 int y) {
-    const std::vector<std::string> lines = wrapText(text, 38);
+    const int textW = 312 - 34 - 10;
+    const std::vector<std::string> lines = wrapLevelText(skin.font(), text, textW);
     const int h = 26 + static_cast<int>(lines.size()) * 11 + (hint.empty() ? 0 : 11);
     const UiRect box{kW / 2 - 156, y, 312, h};
     skin.panel(r, box, PanelStyle::Navy);
+    ClipTo clip(r, {box.x + 2, box.y + 2, box.w - 4, box.h - 4});
     skin.frame(r, UiIcon::Info, box.x + 6, box.y + 4);  // the "i" icon (UIElement frame 178)
-    skin.text(r, title, box.x + 34, box.y + 9, kGold);
+    skin.text(r, fitText(skin.font(), title, textW), box.x + 34, box.y + 9, kGold);
     for (size_t i = 0; i < lines.size(); ++i) skin.text(r, lines[i], box.x + 34, box.y + 22 + static_cast<int>(i) * 11);
-    if (!hint.empty()) skin.text(r, hint, box.x + box.w - 10, box.y + box.h - 13, kHint, BitmapFont::Align::Right);
+    if (!hint.empty()) skin.text(r, fitText(skin.font(), hint, box.w - 20), box.x + box.w - 10, box.y + box.h - 13, kHint, BitmapFont::Align::Right);
 }
 
 // --- AdventureSlotScreen ---
+// Layout (ours, 1.0 Beta 4, redone): three file cards; the selected one is navy with a gold rim and shows its actions in a
+// row at its bottom right; up / down picks a file, left / right an action. Empty files read "New game".
+
+namespace {
+constexpr int kCardX = 26, kCardY = 30, kCardW = kW - 52, kCardH = 54, kCardGap = 5;
+constexpr int kActW = 62, kActH = 11, kActGap = 6;
+UiRect cardRect(int s) { return {kCardX, kCardY + s * (kCardH + kCardGap), kCardW, kCardH}; }
+void solid(SDL_Renderer* r, unsigned argb, int x, int y, int w, int h) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, argb >> 24);
+    const SDL_Rect rc{x, y, w, h};
+    SDL_RenderFillRect(r, &rc);
+}
+// A card: fill, 1 px rim, corners cut by a pixel.
+void card(SDL_Renderer* r, UiRect c, unsigned fill, unsigned rim) {
+    solid(r, fill, c.x + 1, c.y + 1, c.w - 2, c.h - 2);
+    solid(r, rim, c.x + 1, c.y, c.w - 2, 1);
+    solid(r, rim, c.x + 1, c.y + c.h - 1, c.w - 2, 1);
+    solid(r, rim, c.x, c.y + 1, 1, c.h - 2);
+    solid(r, rim, c.x + c.w - 1, c.y + 1, 1, c.h - 2);
+}
+}  // namespace
 
 void AdventureSlotScreen::open(const adventure::SaveStore& store, const adventure::Path& path, int focusSlot) {
     store_ = &store;
@@ -97,12 +118,14 @@ void AdventureSlotScreen::open(const adventure::SaveStore& store, const adventur
         menu_.add(used ? "Continue" : "New game");
         menu_.add("Worlds", -1, used);
         menu_.add("Delete", -1, used);
-        const int y = kSlotY + s * (kSlotH + kSlotGap);
-        for (int c = 0; c < kColumns; ++c)
-            menu_.items[static_cast<size_t>(s * kColumns + c)].rect = {kSlotX + kSlotW - kBtnW - 8, y + 6 + c * 15, kBtnW, kBtnH};
+        const UiRect c = cardRect(s);
+        // Actions right-aligned in a row on the card's bottom edge.
+        for (int k = 0; k < kColumns; ++k)
+            menu_.items[static_cast<size_t>(s * kColumns + k)].rect = {c.x + c.w - 8 - (kColumns - k) * (kActW + kActGap) + kActGap,
+                                                                       c.y + c.h - kActH - 6, kActW, kActH};
     }
     menu_.add("Back");
-    menu_.items.back().rect = {kW / 2 - 40, kSlotY + adventure::kSlots * (kSlotH + kSlotGap) + 4, 80, kBtnH};
+    menu_.items.back().rect = {kW / 2 - 36, cardRect(adventure::kSlots - 1).y + kCardH + 6, 72, kActH};
     menu_.setFocus(std::clamp(focusSlot, 0, adventure::kSlots - 1) * kColumns);
     clicked_ = -1;
     sound_.clear();
@@ -122,8 +145,25 @@ AdventureSlotScreen::Action AdventureSlotScreen::actionOf(int item) const {
 }
 
 void AdventureSlotScreen::pointer(int x, int y, bool click) {
-    const int hit = menuPointer(menu_, x, y, click, lastX_, lastY_, sound_);
-    if (hit >= 0) clicked_ = hit;
+    const bool moved = x != lastX_ || y != lastY_;
+    lastX_ = x;
+    lastY_ = y;
+    if (!moved && !click) return;
+    // A visible action button (the selected card's, or Back) is hit first; elsewhere on a card selects that file.
+    const int sel = slot();
+    for (int i = 0; i < static_cast<int>(menu_.items.size()); ++i) {
+        const bool visible = i >= adventure::kSlots * kColumns || i / kColumns == sel;
+        if (!visible || !menu_.items[static_cast<size_t>(i)].enabled || !menu_.items[static_cast<size_t>(i)].rect.contains(x, y)) continue;
+        if (i != menu_.focus()) { menu_.setFocus(i); sound_ = MenuSound::Move; }
+        if (click) clicked_ = i;
+        return;
+    }
+    for (int s = 0; s < adventure::kSlots; ++s)
+        if (cardRect(s).contains(x, y) && s != sel && (moved || click)) {
+            menu_.setFocus(s * kColumns);
+            sound_ = MenuSound::Move;
+            return;
+        }
 }
 
 AdventureSlotScreen::Action AdventureSlotScreen::update(const UiInput& in) {
@@ -136,45 +176,103 @@ AdventureSlotScreen::Action AdventureSlotScreen::update(const UiInput& in) {
         return actionOf(clicked);
     }
     sound_ = hover;
-    if (in.left || in.right) {  // left / right: the same column of the slot above / below (ours)
-        const int f = menu_.focus();
-        const int s = f < adventure::kSlots * kColumns ? f / kColumns : adventure::kSlots;
-        const int ns = (s + (in.right ? 1 : -1) + adventure::kSlots + 1) % (adventure::kSlots + 1);
-        menu_.setFocus(ns == adventure::kSlots ? adventure::kSlots * kColumns : ns * kColumns);
+    const int f = menu_.focus(), back = adventure::kSlots * kColumns;
+    const int s = f < back ? f / kColumns : adventure::kSlots, col = f < back ? f % kColumns : 0;
+    auto enabled = [&](int i) { return i >= 0 && i < static_cast<int>(menu_.items.size()) && menu_.items[static_cast<size_t>(i)].enabled; };
+    if (in.up || in.down) {  // files (and Back) top to bottom, keeping the column when that action exists
+        const int ns = (s + (in.down ? 1 : -1) + adventure::kSlots + 1) % (adventure::kSlots + 1);
+        int to = ns == adventure::kSlots ? back : ns * kColumns + col;
+        if (!enabled(to)) to = ns == adventure::kSlots ? back : ns * kColumns;
+        menu_.setFocus(to);
         sound_ = MenuSound::Move;
         return Action::None;
     }
-    const UiMenu::Event e = menu_.update(in);
-    if (e == UiMenu::Event::Cancelled) return Action::Back;
-    cue(e);
-    return e == UiMenu::Event::Activated ? actionOf(menu_.focus()) : Action::None;
+    if ((in.left || in.right) && f < back) {  // actions of this file
+        int c = col;
+        for (int k = 0; k < kColumns; ++k) {
+            c = (c + (in.right ? 1 : -1) + kColumns) % kColumns;
+            if (enabled(s * kColumns + c)) break;
+        }
+        if (s * kColumns + c != f) { menu_.setFocus(s * kColumns + c); sound_ = MenuSound::Move; }
+        return Action::None;
+    }
+    if (in.cancel) return Action::Back;
+    if (in.confirm) {
+        sound_ = MenuSound::Confirm;
+        return actionOf(f);
+    }
+    return Action::None;
 }
 
 void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    drawWindow(r, skin, {16, 6, kW - 32, 228}, "Classic Adventure");
+    drawWindow(r, skin, {14, 8, kW - 28, 226}, "Classic Adventure");
     if (!store_ || !path_) return;
+    const int sel = slot();
+    const int worlds = std::max(1, static_cast<int>(path_->worlds.size()));
     for (int s = 0; s < adventure::kSlots; ++s) {
         const adventure::Slot& sl = store_->slot(s);
-        const int y = kSlotY + s * (kSlotH + kSlotGap);
-        const bool focused = slot() == s;
-        skin.panel(r, {kSlotX, y, kSlotW, kSlotH}, focused ? PanelStyle::Navy : PanelStyle::Fill, focused ? 0xFFFFFFFF : 0xE0000000);
-        skin.text(r, std::to_string(s + 1), kSlotX + 6, y + 4, focused ? kGold : kHint);
+        const UiRect c = cardRect(s);
+        const bool focused = sel == s;
+        card(r, c, focused ? 0xF0183058u : 0xC0201810u, focused ? 0xFFFFD800u : 0xFF6A5030u);
+        ClipTo clip(r, {c.x + 1, c.y + 1, c.w - 2, c.h - 2});
+        const BitmapFont& font = skin.font();
+        // File badge.
+        card(r, {c.x + 6, c.y + 6, 15, 13}, focused ? 0xFFFFD800u : 0xFF6A5030u, focused ? 0xFFFFF0A0u : 0xFF8A7050u);
+        skin.text(r, std::to_string(s + 1), c.x + 14, c.y + 8, focused ? 0xFF201000 : UiColor::Text, BitmapFont::Align::Center, false);
         if (!sl.used) {
-            skin.text(r, "Empty", kSlotX + 54, y + 12, kHint);
-            skin.text(r, "Start a new adventure at 1-1", kSlotX + 54, y + 26, kDim);
+            skin.text(r, "Empty file", c.x + 30, c.y + 9, focused ? UiColor::Text : kHint);
+            skin.text(r, fitText(font, "Start a new adventure at World 1-1", c.w - 40), c.x + 30, c.y + 22, kHint);
         } else {
-            drawAvatarAt(r, sl.avatar, kSlotX + 16, y + 10, 2);
-            const int tx = kSlotX + 54;
-            skin.text(r, sl.name, tx, y + 4, kGold);
-            skin.text(r, sl.progressText(*path_), tx, y + 15);
-            skin.text(r, "Lives " + std::to_string(sl.lives) + "  Coins " + std::to_string(sl.coins) + "  Score " + std::to_string(sl.score), tx,
-                      y + 26);
-            std::string power = sl.form != 0 ? "Power-up" : sl.big ? "Super" : "Small";
-            skin.text(r, "Time " + adventure::formatPlayTime(sl.playSeconds) + "  " + power + "  " +
-                             (sl.lastPlayed > 0 ? formatDate(sl.lastPlayed) : std::string()), tx, y + 37, kHint);
+            // Picture: the avatar at 2x, or the name's first letter when none was painted.
+            const UiRect pic{c.x + 28, c.y + 7, 34, 34};
+            const uint32_t bgc = profile::avatarBgArgb(sl.avatarBg);
+            card(r, pic, bgc ? bgc : 0xFF0C1428u, 0xFF485880u);
+            bool painted = false;
+            for (int i = 0; i < sl.avatar.w * sl.avatar.h && !painted; ++i)
+                painted = pixelart::channel(sl.avatar.get(i % sl.avatar.w, i / sl.avatar.w), 3) != 0;
+            if (painted) drawAvatarAt(r, sl.avatar, pic.x + 1, pic.y + 1, 2);
+            else if (fallback_.w > 0) drawAvatarAt(r, fallback_, pic.x + 1, pic.y + 1, 2);
+            else skin.text(r, sl.name.substr(0, 1), pic.x + pic.w / 2, pic.y + 13, kGold, BitmapFont::Align::Center);
+            const int tx = c.x + 70;
+            const int rightW = 76;  // time + date column on the right
+            skin.text(r, fitText(font, sl.name, c.x + c.w - 8 - rightW - tx), tx, c.y + 4, kGold);
+            skin.text(r, fitText(font, sl.finished ? std::string("All clear!") : sl.progressText(*path_), c.x + c.w - 8 - rightW - tx), tx, c.y + 15);
+            skin.text(r, fitText(font, "Lives " + std::to_string(sl.lives) + "   Coins " + std::to_string(sl.coins) + "   Score " + std::to_string(sl.score),
+                                 c.x + c.w - 8 - tx),
+                      tx, c.y + 26, 0xFFD0D0E0);
+            // World progress: one square per world, filled when every course in it is cleared, gold for the current one.
+            const int at = std::max(0, path_->indexOf(sl.course));
+            for (int w = 0; w < worlds && w < 8; ++w) {
+                bool all = !path_->worlds[static_cast<size_t>(w)].courses.empty();
+                bool here = false;
+                for (int ci : path_->worlds[static_cast<size_t>(w)].courses) {
+                    all = all && sl.hasCleared(path_->courses[static_cast<size_t>(ci)].stem);
+                    here = here || ci == at;
+                }
+                const unsigned col = all ? 0xFF58D800u : (here && !sl.finished) ? 0xFFFFD800u : 0xFF384060u;
+                card(r, {tx + w * 9, c.y + 40, 7, 7}, col, 0xFF000000u);
+            }
+            // Top right: time played and last played.
+            skin.text(r, adventure::formatPlayTime(sl.playSeconds), c.x + c.w - 8, c.y + 6, kHint, BitmapFont::Align::Right);
+            if (sl.lastPlayed > 0) skin.text(r, formatDate(sl.lastPlayed), c.x + c.w - 8, c.y + 17, kDim, BitmapFont::Align::Right);
+        }
+        if (!focused) continue;
+        // The selected file's actions.
+        for (int k = 0; k < kColumns; ++k) {
+            const int i = s * kColumns + k;
+            const UiButton& b = menu_.items[static_cast<size_t>(i)];
+            if (!b.enabled) continue;
+            const bool on = menu_.focus() == i;
+            card(r, {b.rect.x - 2, b.rect.y - 2, b.rect.w + 4, b.rect.h + 4}, on ? 0xFFFFD800u : 0xFF0C1428u, on ? 0xFFFFF0A0u : 0xFF7078B0u);
+            skin.text(r, fitText(font, b.label, b.rect.w - 2), b.rect.x + b.rect.w / 2, b.rect.y + 2, on ? 0xFF201000 : UiColor::Text,
+                      BitmapFont::Align::Center, false);
         }
     }
-    menu_.draw(r, skin);
+    const UiButton& bk = menu_.items.back();
+    const bool on = sel < 0;
+    card(r, {bk.rect.x - 2, bk.rect.y - 2, bk.rect.w + 4, bk.rect.h + 4}, on ? 0xFFFFD800u : 0xFF3A2410u, on ? 0xFFFFF0A0u : 0xFF8A7050u);
+    skin.text(r, bk.label, bk.rect.x + bk.rect.w / 2, bk.rect.y + 2, on ? 0xFF201000 : UiColor::Text, BitmapFont::Align::Center, false);
+    skin.text(r, "Up / Down: file    Left / Right: action", kW / 2, 223, kHint, BitmapFont::Align::Center);
 }
 
 // --- WorldSelectScreen ---
@@ -259,6 +357,7 @@ void WorldSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (f < 0 || f >= static_cast<int>(path_->worlds.size())) return;
     const adventure::World& w = path_->worlds[static_cast<size_t>(f)];
     const int x = 222;
+    ClipTo clip(r, {x - 2, 36, win.x + win.w - x - 6, 150});
     skin.text(r, w.name, x, 42, kGold);
     int y = 56;
     for (int c : w.courses) {

@@ -567,6 +567,12 @@ void TitleScreen::drawProfile(SDL_Renderer* r, const UiSkin& skin, int w) const 
     bool painted = false;
     for (int i = 0; i < profileAvatar_.w * profileAvatar_.h && !painted; ++i)
         painted = pixelart::channel(profileAvatar_.get(i % profileAvatar_.w, i / profileAvatar_.w), 3) != 0;
+    if (const uint32_t c = profile::avatarBgArgb(profile::current().avatarBg)) {  // the icon colour (ours)
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(r, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255);
+        SDL_Rect bg{x, y, profile::kAvatarSide, profile::kAvatarSide};
+        SDL_RenderFillRect(r, &bg);
+    }
     if (painted) {
         drawAvatar(r, profileAvatar_, x, y);
     } else {  // an empty avatar: a dim outline so the spot still reads as a picture
@@ -1143,8 +1149,9 @@ ProfileScreen::ProfileScreen() {
     menu_.add("Name");
     menu_.add("Flag");
     menu_.add("Avatar");
+    menu_.add("Icon colour");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 52, 192, 18, 6);
+    menu_.layout(kW / 2 - 96, 44, 192, 18, 6);
 }
 
 void ProfileScreen::load(const std::string& spriteDir) { flags_ = tryLoad(spriteDir, "WorldFlag"); }
@@ -1231,14 +1238,27 @@ ProfileScreen::Action ProfileScreen::update(const UiInput& input) {
         sound_ = MenuSound::Move;
         return Action::Changed;
     }
+    if (item == kAvatarBg && (in.left || in.right || in.confirm)) {  // the icon's background colour (ours)
+        profile::Profile p = profile::current();
+        const int n = static_cast<int>(profile::kAvatarBgs.size());
+        p.avatarBg = (p.avatarBg + (in.left ? -1 : 1) + n) % n;
+        profile::setCurrent(p);
+        sound_ = MenuSound::Move;
+        return Action::Changed;
+    }
+    if (item == kAvatar && (in.left || in.right) && !presets_.empty()) {  // ready-made avatars (ours)
+        const int n = static_cast<int>(presets_.size());
+        preset_ = preset_ < 0 ? (in.left ? n - 1 : 0) : (preset_ + (in.left ? -1 : 1) + n) % n;
+        profile::Profile p = profile::current();
+        p.avatar = presets_[static_cast<size_t>(preset_)].second;
+        profile::setCurrent(p);
+        sound_ = MenuSound::Move;
+        return Action::Changed;
+    }
     const UiMenu::Event e = menu_.update(in);
     if (e == UiMenu::Event::Cancelled) return Action::Back;
     cue(e);
-    if (e == UiMenu::Event::Activated && item == kName) {
-        editing_ = true;
-        nameDraft_ = profile::current().name;
-        return Action::None;
-    }
+    if (e == UiMenu::Event::Activated && item == kName) return Action::EditName;  // the name screen, on-screen keyboard too
     if (e == UiMenu::Event::Activated && item == kAvatar) return Action::PaintAvatar;
     if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
     return Action::None;
@@ -1249,9 +1269,9 @@ void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     drawWindow(r, skin, win, "PROFILE");
     const profile::Profile& p = profile::current();
     UiMenu shown = menu_;
-    for (int i = kName; i <= kAvatar; ++i) shown.items[i].label.clear();
+    for (int i = kName; i <= kAvatarBg; ++i) shown.items[i].label.clear();
     shown.draw(r, skin);
-    for (int i = kName; i <= kAvatar; ++i) {
+    for (int i = kName; i <= kAvatarBg; ++i) {
         const UiRect& rc = menu_.items[i].rect;
         const bool focused = menu_.focus() == i;
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
@@ -1269,14 +1289,42 @@ void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             } else {  // the sheet is not in this data folder: show the frame number
                 skin.text(r, "#" + std::to_string(p.flag + 1), right, ty, col, BitmapFont::Align::Right);
             }
+        } else if (i == kAvatarBg) {
+            const uint32_t c = profile::avatarBgArgb(p.avatarBg);
+            if (!c) {
+                skin.text(r, focused ? "< None >" : "None", right, ty, col, BitmapFont::Align::Right);
+            } else {
+                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                SDL_Rect o{right - 30, rc.y + 2, 30, rc.h - 4};
+                SDL_RenderFillRect(r, &o);
+                SDL_SetRenderDrawColor(r, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255);
+                SDL_Rect sw{o.x + 1, o.y + 1, o.w - 2, o.h - 2};
+                SDL_RenderFillRect(r, &sw);
+                if (focused) {
+                    skin.text(r, "<", o.x - 10, ty, col);
+                    skin.text(r, ">", right + 3, ty, col);
+                }
+            }
         } else {
-            drawAvatar(r, p.avatar, right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2);
+            bool painted = false;
+            for (int k = 0; k < p.avatar.w * p.avatar.h && !painted; ++k) painted = pixelart::channel(p.avatar.get(k % p.avatar.w, k / p.avatar.w), 3) != 0;
+            if (const uint32_t bgc = profile::avatarBgArgb(p.avatarBg)) {
+                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+                SDL_SetRenderDrawColor(r, (bgc >> 16) & 0xFF, (bgc >> 8) & 0xFF, bgc & 0xFF, 255);
+                SDL_Rect bgr{right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2, profile::kAvatarSide, profile::kAvatarSide};
+                SDL_RenderFillRect(r, &bgr);
+            }
+            drawAvatar(r, painted || fallback_.w == 0 ? p.avatar : fallback_, right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2);
+            if (preset_ >= 0 && preset_ < static_cast<int>(presets_.size()) && menu_.focus() == kAvatar)
+                skin.text(r, presets_[static_cast<size_t>(preset_)].first, right - profile::kAvatarSide - 6, rc.y + (rc.h - 8) / 2, 0xFFB0B0B0,
+                          BitmapFont::Align::Right);
         }
     }
     const char* hint = editing_ ? "Type a name. Enter or Esc to finish"
                        : menu_.focus() == kName ? "Enter to type a name (16 letters or digits at most)"
                        : menu_.focus() == kFlag ? "Left / right: country flag; the first step is none"
-                       : menu_.focus() == kAvatar ? "Enter: paint your 16 x 16 avatar"
+                       : menu_.focus() == kAvatar ? "Enter: paint your own   Left / Right: ready-made"
                                                   : "Back to Options";
     skin.text(r, hint, kW / 2, win.y + win.h - 22, kHint, BitmapFont::Align::Center);
 }

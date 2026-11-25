@@ -45,6 +45,7 @@
 #include "game/states/LevelsHub.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/profile/Profile.h"
+#include "game/profile/AvatarPresets.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/OnlineStageService.h"
 #include "game/levels/ClearReplay.h"
@@ -60,6 +61,7 @@
 #include "game/levels/Tutorial.h"
 #include "game/states/AdventureScreens.h"
 #include "game/states/WorldMapScreen.h"
+#include "game/states/AvatarScreens.h"
 #include "game/ui/Changelog.h"
 #include "game/ui/Hud.h"
 #include "game/ui/SceneTransition.h"
@@ -342,6 +344,19 @@ int main(int argc, char** argv) {
     mvr::ProfileScreen profileScreen;  // Options > Profile (R6, ours)
     mvr::PixelArtEditor avatarPaint;   // the avatar painter, opened from the profile screen (R6, ours)
     profileScreen.load(spriteDir);
+    // Avatars that are never blank (ours): the character's face when none is painted, and ready-made picks on the profile
+    // screen, made from the loaded sprites (game/profile/AvatarPresets.h).
+    std::vector<std::string> avatarDirs;
+    for (const std::string& d : dataDirs) avatarDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
+    std::vector<std::pair<std::string, mvr::pixelart::Bitmap>> avatarIcons;
+    for (auto& p : mvr::profile::avatarPresets(avatarDirs)) avatarIcons.emplace_back(p.name, p.bitmap);
+    profileScreen.setAvatarPresets(avatarIcons);
+    // The icon picker and the name screen (game/states/AvatarScreens.h): from Options > Profile, and once on the first launch.
+    mvr::AvatarPickScreen avatarPick;
+    mvr::NamePromptScreen namePrompt;
+    bool firstRunSetup = false;
+    mvr::pixelart::Bitmap avatarFace(16, 16);
+    std::string avatarFaceOf;
     mvr::StageSelectScreen stageSelect;
     mvr::CreditsScreen credits;
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
@@ -454,7 +469,7 @@ int main(int argc, char** argv) {
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
     enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,
-                        StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Map, Update };
+                        StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Map, Update, PickIcon, Name };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
     auto openUpdate = [&] {  // the "Update available" screen (title notice: U key or a click / tap on it)
@@ -1180,7 +1195,7 @@ int main(int argc, char** argv) {
                 }
                 if ((screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Summary ||
                      screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask ||
-                     screen == Screen::Map) &&
+                     screen == Screen::Map || screen == Screen::PickIcon || screen == Screen::Name) &&
                     (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
                     if (e.type == SDL_MOUSEWHEEL) {
                         if (screen == Screen::StagePack) packScreen.wheel(e.wheel.y);
@@ -1201,6 +1216,8 @@ int main(int argc, char** argv) {
                     else if (screen == Screen::Changelog) changelogScreen.pointer(mx, my, click);
                     else if (screen == Screen::Ask) ask.pointer(mx, my, click);
                     else if (screen == Screen::Map) mapScreen.pointer(mx, my, click);
+                    else if (screen == Screen::PickIcon) avatarPick.pointer(mx, my, click);
+                    else if (screen == Screen::Name) namePrompt.pointer(mx, my, click);
                     else if (click) summary.click();
                     continue;
                 }
@@ -1245,6 +1262,14 @@ int main(int argc, char** argv) {
                 if (screen == Screen::Title && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
                     SDL_Event h = e;  // title picture menu: hover focuses, left click activates
                     window.toUi(h);
+                    // The Player box (top right): a click opens Options > Profile to change the name and icon (ours).
+                    if (e.type == SDL_MOUSEBUTTONDOWN && h.button.button == SDL_BUTTON_LEFT && h.button.x > mvr::screenLayout().uiW - 150 &&
+                        h.button.y < 26 && !title->pressStart()) {
+                        openOptions(Screen::Title);
+                        profileScreen.open();
+                        screen = Screen::Profile;
+                        continue;
+                    }
                     const bool motion = e.type == SDL_MOUSEMOTION;
                     if (!motion && updateAvailable && h.button.button == SDL_BUTTON_LEFT && title->hitNotice(h.button.x, h.button.y)) { openUpdate(); continue; }
                     title->pointer((motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX,
@@ -1254,6 +1279,14 @@ int main(int argc, char** argv) {
                 }
                 if (screen == Screen::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
                 if (screen == Screen::Avatar && e.type == SDL_KEYDOWN) { handleAvatar(e); continue; }
+                if (screen == Screen::Name && e.type == SDL_KEYDOWN) {  // typing; arrows still move the on-screen keyboard
+                    const SDL_Keycode k = e.key.keysym.sym;
+                    if ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) || k == SDLK_SPACE || k == SDLK_BACKSPACE ||
+                        k == SDLK_MINUS || k == SDLK_PERIOD || k == SDLK_RETURN || k == SDLK_ESCAPE) {
+                        namePrompt.typeKey(k, (SDL_GetModState() & KMOD_SHIFT) != 0);  // Enter / Esc finish on the next update
+                        continue;
+                    }
+                }
                 if (screen == Screen::Profile && profileScreen.editingName() && e.type == SDL_KEYDOWN) {
                     if (profileScreen.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_SHIFT) != 0) ==
                         mvr::ProfileScreen::Action::Changed)
@@ -1493,12 +1526,14 @@ int main(int argc, char** argv) {
                 case Screen::Profile:
                     switch (profileScreen.update(in)) {
                         case mvr::ProfileScreen::Action::Changed: saveConfig(); break;
-                        case mvr::ProfileScreen::Action::PaintAvatar: {
-                            nlohmann::json pictures = nlohmann::json::array();
-                            pictures.push_back(mvr::pixelart::makeEntry("Avatar", mvr::profile::current().avatar));
-                            if (avatarPaint.open(pictures, 0)) screen = Screen::Avatar;
+                        case mvr::ProfileScreen::Action::PaintAvatar:  // the icon grid; "Paint my own" opens the painter
+                            avatarPick.open(avatarIcons, mvr::profile::current().avatar);
+                            screen = Screen::PickIcon;
                             break;
-                        }
+                        case mvr::ProfileScreen::Action::EditName:
+                            namePrompt.open(mvr::profile::current().name, false);
+                            screen = Screen::Name;
+                            break;
                         case mvr::ProfileScreen::Action::Back:
                             options.config = config;
                             options.resume();
@@ -1828,7 +1863,53 @@ int main(int argc, char** argv) {
                 case Screen::Changelog:
                     if (changelogScreen.update(in) == mvr::ChangelogScreen::Action::Done) {
                         if (changelogReturn == Screen::Options) { options.resume(); screen = Screen::Options; }
-                        else screen = Screen::Title;
+                        else if (changelogScreen.mode() == mvr::ChangelogScreen::Mode::Welcome) {  // first launch: name, then icon
+                            firstRunSetup = true;
+                            namePrompt.open(mvr::profile::current().name, true);
+                            screen = Screen::Name;
+                        } else screen = Screen::Title;
+                    }
+                    break;
+                case Screen::Name:
+                    if (const auto a = namePrompt.update(in); a != mvr::NamePromptScreen::Action::None) {
+                        if (a == mvr::NamePromptScreen::Action::Done && !namePrompt.name().empty()) {
+                            mvr::profile::Profile p = mvr::profile::current();
+                            p.name = mvr::profile::cleanName(namePrompt.name());
+                            mvr::profile::setCurrent(p);
+                            saveConfig();
+                        }
+                        if (firstRunSetup) {
+                            avatarPick.open(avatarIcons, mvr::profile::current().avatar);
+                            screen = Screen::PickIcon;
+                        } else {
+                            profileScreen.open();
+                            screen = Screen::Profile;
+                        }
+                    }
+                    break;
+                case Screen::PickIcon:
+                    switch (avatarPick.update(in)) {
+                        case mvr::AvatarPickScreen::Action::Pick: {
+                            mvr::profile::Profile p = mvr::profile::current();
+                            p.avatar = avatarPick.picked();
+                            mvr::profile::setCurrent(p);
+                            saveConfig();
+                            if (firstRunSetup) { firstRunSetup = false; screen = Screen::Title; }
+                            else { profileScreen.open(); screen = Screen::Profile; }
+                            break;
+                        }
+                        case mvr::AvatarPickScreen::Action::Paint: {
+                            firstRunSetup = false;
+                            nlohmann::json pictures = nlohmann::json::array();
+                            pictures.push_back(mvr::pixelart::makeEntry("Avatar", mvr::profile::current().avatar));
+                            if (avatarPaint.open(pictures, 0)) screen = Screen::Avatar;
+                            break;
+                        }
+                        case mvr::AvatarPickScreen::Action::Back:
+                            if (firstRunSetup) { firstRunSetup = false; screen = Screen::Title; }
+                            else { profileScreen.open(); screen = Screen::Profile; }
+                            break;
+                        default: break;
                     }
                     break;
                 case Screen::Ask:
@@ -1872,6 +1953,8 @@ int main(int argc, char** argv) {
                 case Screen::Changelog: menu = &changelogScreen; break;
                 case Screen::Ask: menu = &ask; break;
                 case Screen::Map: menu = &mapScreen; break;
+                case Screen::PickIcon: menu = &avatarPick; break;
+                case Screen::Name: menu = &namePrompt; break;
                 default: break;
             }
             if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
@@ -1932,7 +2015,13 @@ int main(int argc, char** argv) {
             };
             switch (screen) {
                 case Screen::Title:
-                    title->setProfile(mvr::profile::current().name, mvr::profile::current().avatar);
+                    if (avatarFaceOf != config.character) {  // the default face follows Options > Character
+                        avatarFaceOf = config.character;
+                        avatarFace = mvr::profile::characterFace(avatarDirs, config.character);
+                        profileScreen.setFallbackAvatar(avatarFace);
+                        slotScreen.setFallbackAvatar(avatarFace);
+                    }
+                    title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, avatarFace));
                     menuArea([&] { title->draw(r, skin); });
                     title->drawProfile(r, skin, uw);  // top-right corner of the whole screen
                     title->drawFooter(r, skin, uw, uh);
@@ -2015,6 +2104,8 @@ int main(int argc, char** argv) {
                     skin.dim(r, uw, uh);
                     menuArea([&] { ask.draw(r, skin); });
                     break;
+                case Screen::PickIcon: skin.dim(r, uw, uh); menuArea([&] { avatarPick.draw(r, skin); }); break;
+                case Screen::Name: skin.dim(r, uw, uh); menuArea([&] { namePrompt.draw(r, skin); }); break;
                 case Screen::Map:
                     mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens
                     menuArea([&] { mapScreen.draw(r, skin); });

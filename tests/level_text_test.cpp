@@ -47,6 +47,11 @@ int main(int argc, char** argv) {
         check(std::find(lines.begin(), lines.end(), std::string()) != lines.end(), "a blank line is kept");
     }
     check(wrapLevelText(fonts[0], "", 100).size() == 1, "empty text is one empty line");
+    for (const BitmapFont& f : fonts) {  // fitText: one line that never runs out of its box
+        const std::string cut = fitText(f, "A very long player name that does not fit", 60);
+        check(f.textWidth(cut) <= 60 && cut.size() >= 3 && cut.substr(cut.size() - 3) == "...", "fitText cuts with ... inside the width");
+        check(fitText(f, "Short", 200) == "Short", "fitText keeps text that fits");
+    }
 
     if (argc > 1) {
         const fs::path lvl = fs::path(argv[1]) / "Resources" / "Map" / "BeginnerBrothers" / "1.sfmb_map";

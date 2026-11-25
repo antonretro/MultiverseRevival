@@ -14,6 +14,8 @@
 //     the country to the server [C]. The 2019 WorldFlag sheet has 45 frames (confirmed); the country NAMES are
 //     only in the 7.8 sheet (197 named frames). So the flag is stored as a frame index [ours], without a name.
 //   - Extended avatars (7.4, UserAvatarSpriteData / CustomTextureData) are server data: not built.
+#include <array>
+#include <cstdint>
 #include <string>
 #include <nlohmann/json.hpp>
 #include "game/editor/PixelArtEditor.h"
@@ -26,8 +28,15 @@ constexpr int kFlagCount = 45;       // WorldFlag.sprite frames in v5.22 (confir
 constexpr int kNoFlag = -1;          // no flag chosen (ours)
 constexpr const char* kDefaultName = "Player";  // ours
 
+// The icon's background colours (ours, 1.0 Beta 4): 0xAARRGGBB, entry 0 = none (transparent).
+inline constexpr std::array<uint32_t, 14> kAvatarBgs = {0x00000000, 0xFFE04040, 0xFFF08830, 0xFFF8D040, 0xFF58C838, 0xFF30B0A0,
+                                                         0xFF68A8F8, 0xFF3050D0, 0xFF8848C8, 0xFFF080B0, 0xFF8A5830, 0xFF808890,
+                                                         0xFF202028, 0xFFF0F0F0};
+inline uint32_t avatarBgArgb(int index) { return index > 0 && index < static_cast<int>(kAvatarBgs.size()) ? kAvatarBgs[static_cast<size_t>(index)] : 0; }
+
 struct Profile {
     std::string name = kDefaultName;
+    int avatarBg = 0;  // "AvatarBg": index into kAvatarBgs
     int flag = kNoFlag;  // WorldFlag frame, 0 .. kFlagCount - 1, or kNoFlag
     pixelart::Bitmap avatar{kAvatarSide, kAvatarSide};  // transparent until painted
 };

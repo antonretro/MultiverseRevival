@@ -108,6 +108,7 @@ Slot newSlot(const profile::Profile& who, const Path& path) {
     s.used = true;
     s.name = who.name;
     s.avatar = who.avatar;
+    s.avatarBg = who.avatarBg;
     s.pack = path.packName;
     s.course = path.courses.empty() ? std::string() : path.courses.front().stem;
     return s;
@@ -157,6 +158,7 @@ nlohmann::json toJson(const std::vector<Slot>& slots) {
         nlohmann::ordered_json o;
         o["Name"] = s.name;
         o["Avatar"] = pixelart::makeEntry("Avatar", s.avatar);
+        o["AvatarBg"] = s.avatarBg;
         o["Pack"] = s.pack;
         o["LastStage"] = s.course;  // StagePackRecord's name [C]
         o["Cleared"] = s.cleared;
@@ -189,6 +191,7 @@ std::vector<Slot> fromJson(const nlohmann::json& j, int* fromVersion) {
         if (o.contains("Avatar"))
             if (auto bmp = pixelart::decodeEntry(o["Avatar"]); bmp && bmp->w == profile::kAvatarSide && bmp->h == profile::kAvatarSide)
                 s.avatar = *bmp;
+        s.avatarBg = std::clamp(get<int>(o, "AvatarBg", 0), 0, static_cast<int>(profile::kAvatarBgs.size()) - 1);
         s.pack = get<std::string>(o, "Pack", "");
         if (version <= 1) {
             // Version 1 (first draft): "World" / "Level" numbers instead of "LastStage", no "Shape" object.

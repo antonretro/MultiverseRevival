@@ -319,8 +319,8 @@ private:
 // see game/profile/Profile.h. Layout placed by eye.
 class ProfileScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Changed, PaintAvatar, Back };
-    enum Item { kName, kFlag, kAvatar, kBack, kItemCount };
+    enum class Action { None, Changed, PaintAvatar, EditName, Back };  // EditName: the name screen (ours)
+    enum Item { kName, kFlag, kAvatar, kAvatarBg, kBack, kItemCount };  // kAvatarBg: the icon colour (ours)
 
     ProfileScreen();
     // WorldFlag.sprite + WorldFlag.png from spriteDir for the flag picture. Without them the flag row shows its number.
@@ -334,6 +334,10 @@ public:
     bool editingName() const { return editing_; }
     // Name typing: letters, digits and space; Backspace deletes; Enter or Escape ends editing. Changed when the name did.
     Action typeKey(SDL_Keycode key, bool shift);
+    // Ready-made avatars (game/profile/AvatarPresets.h) for left / right on the Avatar row, and the face shown while the
+    // profile has none painted (ours, 1.0 Beta 4).
+    void setAvatarPresets(std::vector<std::pair<std::string, pixelart::Bitmap>> presets) { presets_ = std::move(presets); }
+    void setFallbackAvatar(pixelart::Bitmap face) { fallback_ = std::move(face); }
     // The painter saved a new avatar (16 x 16): stores it in profile::current().
     void setAvatar(const pixelart::Bitmap& avatar);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
@@ -343,6 +347,9 @@ private:
     UiMenu menu_;
     bool editing_ = false;
     std::string nameDraft_;  // the name while it is typed (raw; the stored name is cleaned)
+    std::vector<std::pair<std::string, pixelart::Bitmap>> presets_;
+    pixelart::Bitmap fallback_;
+    int preset_ = -1;  // the preset picked last (-1 = painted / none)
     SpriteSheet flags_;
     int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
     bool pendingMove_ = false, pendingClick_ = false;

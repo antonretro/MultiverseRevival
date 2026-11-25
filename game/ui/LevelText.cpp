@@ -59,4 +59,13 @@ std::vector<std::string> wrapLevelText(const BitmapFont& font, std::string_view 
     return lines;
 }
 
+std::string fitText(const BitmapFont& font, std::string_view text, int width) {
+    std::string s(text);
+    if (font.textWidth(s) <= width) return s;
+    const int dots = font.textWidth("...");
+    while (!s.empty() && font.textWidth(s) + dots > width) s.pop_back();
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+    return s.empty() ? std::string() : s + "...";
+}
+
 }  // namespace mvr

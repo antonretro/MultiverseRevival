@@ -185,9 +185,11 @@ add_library(mvr_game STATIC
     game/states/PlayModeScreens.cpp
     game/states/AdventureScreens.cpp
     game/states/WorldMapScreen.cpp
+    game/states/AvatarScreens.cpp
     game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
     game/profile/Profile.cpp
+    game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
@@ -552,6 +554,12 @@ add_executable(mvr_level_text_tests tests/level_text_test.cpp)
 target_link_libraries(mvr_level_text_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_level_text_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Player identity screens (icon grid, name, save files) to PNG: build/mvr_identity_preview <out folder> <game data>...
+add_executable(mvr_identity_preview tests/identity_preview.cpp)
+target_link_libraries(mvr_identity_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_identity_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Message box look over Brothers Super: build/mvr_message_box_preview <out folder> <Demo 2.1 data folder>
 add_executable(mvr_message_box_preview tests/message_box_preview.cpp)

@@ -26,12 +26,15 @@ public:
     void pointer(int x, int y, bool click);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     int slot() const;  // the slot of the focused button (-1 = Back)
+    // Shown for a file whose avatar was never painted: the player's character face (game/profile/AvatarPresets.h).
+    void setFallbackAvatar(pixelart::Bitmap face) { fallback_ = std::move(face); }
     const UiMenu& menu() const { return menu_; }
 
 private:
     Action actionOf(int item) const;
     const adventure::SaveStore* store_ = nullptr;
     const adventure::Path* path_ = nullptr;
+    pixelart::Bitmap fallback_;
     UiMenu menu_;  // kSlots * kColumns buttons, then Back
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;

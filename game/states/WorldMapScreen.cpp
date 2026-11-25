@@ -6,6 +6,7 @@
 #include "engine/platform/Vfs.h"
 #include "engine/render/TextureCache.h"
 #include "game/ui/Hud.h"
+#include "game/ui/LevelText.h"
 
 namespace fs = std::filesystem;
 
@@ -589,7 +590,7 @@ void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
     // HUD: text straight on the sea (shadowed), like the DX map's status line.
     const int ni = a.nodeIndex(progress_->node);
     const std::string label = walking_ || ni < 0 ? a.name : nodeLabel(a.nodes[static_cast<size_t>(ni)]);
-    skin.text(r, label, 10, 11, kGold, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+    skin.text(r, fitText(skin.font(), label, kW / 2 - 90), 10, 11, kGold, BitmapFont::Align::Left, BitmapFont::Style::Outline);
     skin.text(r, hud_.player + " x " + std::to_string(hud_.lives), kW / 2 - 20, 11, UiColor::Text, BitmapFont::Align::Center,
               BitmapFont::Style::Outline);
     skin.text(r, "Coins " + std::to_string(hud_.coins) + "   Score " + std::to_string(hud_.score), kW - 10, 11, UiColor::Text,
@@ -611,6 +612,7 @@ void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
                 line = "Go to " + map_->areas[static_cast<size_t>(toArea)].name;
         }
         if (!line.empty()) {
+            line = fitText(skin.font(), line, kW - 40);
             const int tw = skin.font().textWidth(line) + 16;
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 0, 0, 0, 0xC0);

@@ -58,6 +58,7 @@ struct Slot {
     bool used = false;
     std::string name = profile::kDefaultName;  // the profile's name when the slot was made
     pixelart::Bitmap avatar{profile::kAvatarSide, profile::kAvatarSide};
+    int avatarBg = 0;  // profile::kAvatarBgs index
     std::string pack;            // pack name the slot plays ("Classic")
     std::string course;          // the course to play next ("1-1"): Continue starts here [C: StagePackRecord LastStage]
     std::vector<std::string> cleared;  // courses cleared at least once (stems) [I: like ClearedSingleStages]

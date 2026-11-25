@@ -1,4 +1,5 @@
 #include "game/profile/Profile.h"
+#include <algorithm>
 
 namespace mvr::profile {
 
@@ -28,7 +29,7 @@ Profile sanitized(Profile p) {
 
 nlohmann::json toJson(const Profile& p) {
     const Profile s = sanitized(p);
-    return {{"Name", s.name}, {"Flag", s.flag}, {"Avatar", pixelart::makeEntry("Avatar", s.avatar)}};
+    return {{"Name", s.name}, {"Flag", s.flag}, {"AvatarBg", s.avatarBg}, {"Avatar", pixelart::makeEntry("Avatar", s.avatar)}};
 }
 
 Profile fromJson(const nlohmann::json& j) {
@@ -36,6 +37,8 @@ Profile fromJson(const nlohmann::json& j) {
     if (!j.is_object()) return p;
     if (auto it = j.find("Name"); it != j.end() && it->is_string()) p.name = it->get<std::string>();
     if (auto it = j.find("Flag"); it != j.end() && it->is_number_integer()) p.flag = it->get<int>();
+    if (auto it = j.find("AvatarBg"); it != j.end() && it->is_number_integer())
+        p.avatarBg = std::clamp(it->get<int>(), 0, static_cast<int>(kAvatarBgs.size()) - 1);
     if (auto it = j.find("Avatar"); it != j.end()) {
         if (auto b = pixelart::decodeEntry(*it)) p.avatar = std::move(*b);
     }

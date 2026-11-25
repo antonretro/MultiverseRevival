@@ -16,5 +16,7 @@ class BitmapFont;
 std::string unescapeLevelText(std::string_view raw);
 // Lines that each fit `width` pixels in `font` (hard breaks kept, words wrapped, over-long words split).
 std::vector<std::string> wrapLevelText(const BitmapFont& font, std::string_view text, int width);
+// One line that fits `width` pixels: cut and ended with "..." when it would not (ours: text never runs out of its box).
+std::string fitText(const BitmapFont& font, std::string_view text, int width);
 
 }  // namespace mvr
