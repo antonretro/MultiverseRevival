@@ -81,6 +81,7 @@ int main(int argc, char** argv) {
     mo.push_back({{"Type", 1001}, {"X", 108}, {"Y", kGroundTop - 2}, {"UseAsExitIndex", 1}, {"Direction", 0}, {"Length", 0}});
 
     // Goal: flagpole + small castle (positions as Classic 1-1 stores them: pole x centred on its tile, base on y 192).
+    v.editTile(117, kGroundTop - 1, kHardBrick);  // the pole stands on a hard block, as in 1-1
     json& ev = list(v, "EventObject");
     ev.push_back({{"Type", 6001}, {"X", 117 * T + 8}, {"Y", (kGroundTop - 1) * T}});
     ev.push_back({{"Type", 6002}, {"X", 123 * T + 8}, {"Y", kGroundTop * T}, {"IsBigCastle", false}});
