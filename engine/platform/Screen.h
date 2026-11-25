@@ -142,11 +142,11 @@ private:
         if (viewMode == ViewFill) {
             viewH = std::clamp(static_cast<int>(outH / sc + 1e-6), kWorldH, kLargeMaxH);
             viewW = clampW(static_cast<int>(outW / sc + 1e-6));
-            // The view is a whole (even) number of pixels, so at `fit` it can fall 1-2 real px short of the window:
-            // scale up until it touches the window on its tighter side - never past it, so nothing is cropped (a bar
-            // of 1-2 real px may remain on the other side; ours, fullscreen fix).
+            // The view is a whole (even) number of pixels, so at `fit` it can fall short of the window: scale up to cover
+            // it both ways, no side bars (Beta 3 rule; the cut rows are world only - the HUD is drawn inside its own safe
+            // inset, see hudInsetX, so it is never cropped).
             if (viewW < kMaxViewW && viewH < kLargeMaxH)
-                sc = std::min(outW / static_cast<double>(viewW), outH / static_cast<double>(viewH));
+                sc = std::max(outW / static_cast<double>(viewW), outH / static_cast<double>(viewH));
         } else if (viewMode == ViewLarge) {
             sc = outH / static_cast<double>(kLargeMaxH);  // 360 tall
             if (outW / sc < kWorldW) sc = outW / static_cast<double>(kWorldW);
