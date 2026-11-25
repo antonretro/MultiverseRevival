@@ -1,3 +1,4 @@
+#include "engine/render/Stereo.h"
 #include "game/render/Backdrop.h"
 #include <SDL.h>
 #include <algorithm>
@@ -151,6 +152,8 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
     for (const Layer& l : layers_) {
         SDL_Texture* img = tex.get(l.imageName);
         if (!img) continue;
+        // 3DS 3D: a layer's depth from its scroll ratio (fixed sky = farthest, moving with the level = the screen; ours).
+        setStereoDepth(static_cast<float>(std::clamp(1.0 - l.ratioX, -0.5, 1.0)));
         SDL_Rect src{0, 0, 0, 0};
         if (l.sheet && !l.sheet->frames.empty()) {
             const SpriteFrame& f = l.sheet->frames.front();
@@ -201,6 +204,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
         }
     }
     if (free) setWorldSubpixel(subX, subY);
+    setStereoDepth(0);
 }
 
 void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const {

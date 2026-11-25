@@ -153,7 +153,8 @@ std::string statsLine() {
     std::snprintf(buf, sizeof buf, "%dFPS T%dx%.0f R%.0f W%.0f U%.0f B%.0f %lu/%luMB %luQ",  static_cast<int>(1000.0f / (gFrameMs > 1 ? gFrameMs : 1) + 0.5f),
                   t.steps, t.tickMs, t.renderMs, gMarks[1], gMarks[2] - gMarks[1], gMarks[3] - gMarks[2],
                   (heapUsed() + linearUsed()) >> 20, (heapTotal() + linearTotal()) >> 20, static_cast<unsigned long>(quads));
-    return buf;
+    const int st = SDL_N3DS_StereoState();
+    return std::string(buf) + (st == 1 ? " 3D" : st == 2 ? " 3D-PAUSE" : "");
 }
 }  // namespace mvr::n3ds
 #endif

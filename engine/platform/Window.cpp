@@ -114,6 +114,9 @@ void Window::beginWorld() {
 }
 
 void Window::endWorld() {
+#ifdef __3DS__
+    SDL_N3DS_SetStereoTexture(world_);  // the 3D slider draws the world once per eye (does nothing once set)
+#endif
     setWorldHdScale(1);
     setWorldFree(false, nullptr);
     SDL_SetRenderTarget(renderer_, nullptr);

@@ -69,6 +69,11 @@ python -I tools/make_3ds_data.py --folder E:\sd   # or --zip; make_release.ps1 -
 - **Speed and memory:** the CIA asks for 124 MB, 804 MHz and the L2 cache (`platform/3ds/MultiverseRevival.rsf`); textures sit
   in linear memory, which gets ~45% of the app's memory (`platform/3ds/N3dsSystem.cpp`). Each level's peak RAM is appended to
   `sdmc:/3ds/MultiverseRevival/perf.txt`. Textures belong to the level's cache and are freed on level change.
+- **3D:** the 3D slider gives stereoscopic depth: each backdrop layer's depth comes from its scroll ratio (fixed sky = far,
+  moving with the level = the screen), Mario sits a little in front. The renderer draws the top screen and the world target
+  once per eye (`SDL_N3DS_SetDepth`, `engine/render/Stereo.h`); slider at 0 = one pass. Options > 3D effect (on / off) and
+  3D depth (1-5) replace Window size / Full screen on the 3DS. Costs 1-3 ms a frame; when 3D keeps a level under 60 fps it
+  drops to 2D for 10 s, then 20, 40 ... (Azahar: right eye not looked at, only timed).
 - **Input:** circle pad / d-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select through SDL's 3DS pad mapping; touch as above.
 - **Online:** the console's `httpc` + TLS (`engine/net/HttpN3ds.cpp`) with the ISRG roots added; levels.antonretro.com serves an
   RSA certificate for old consoles. A TLS failure is reported as "secure connection failed" and ONLINE shows its offline text.

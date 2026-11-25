@@ -65,6 +65,7 @@
 #include "game/ui/SceneTransition.h"
 #include "app/Version.h"
 #ifdef __3DS__
+#include "platform/3ds/N3dsRender.h"
 #include "platform/3ds/N3dsSystem.h"
 #endif
 #ifdef MVR_HAVE_BUILD_H
@@ -1953,6 +1954,7 @@ int main(int argc, char** argv) {
             {  // 3DS bottom screen (ours): the HUD (the console has real buttons); in the editor a touch copy of the top screen at 80%
                 const bool inPlay = screen == Screen::Play || screen == Screen::Pause || screen == Screen::Confirm;
                 mvr::n3ds::frameTick(inPlay ? viewer.currentFile() + " " + viewer.styleName() + "/" + viewer.themeName() : std::string());
+                SDL_N3DS_SetStereo(config.stereo3d, config.stereoDepth / 5.0f);  // Options > 3D effect / 3D depth
                 window.beginBottom();
                 SDL_SetRenderDrawColor(r, 20, 24, 48, 255);
                 SDL_RenderClear(r);

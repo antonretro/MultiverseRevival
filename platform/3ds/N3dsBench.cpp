@@ -38,6 +38,7 @@ int runBench(Window& window, LevelViewer& v) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
         if (line.empty() || line[0] == '#') continue;
         if (line.rfind("ticks=", 0) == 0) ticks = std::max(60, std::atoi(line.c_str() + 6));
+        else if (line.rfind("slider=", 0) == 0) SDL_N3DS_ForceSlider(static_cast<float>(std::atof(line.c_str() + 7)));
         else wanted.push_back(line);
     }
     std::FILE* out = std::fopen(kOutFile, "a");
@@ -122,8 +123,8 @@ int runBench(Window& window, LevelViewer& v) {
         key(SDLK_RIGHT, false);
         key(SDLK_x, false);
         key(SDLK_z, false);
-        std::fprintf(out, "%s\t%s/%s\tcpu avg %.1f (tick %.1f world %.1f of it gpu wait %.1f) max %.1f ms\t%.1f fps\tpeak %.1f MB\ttextures %.1f MB\tquads %u\tload %.1f s\n",
-                     v.currentFile().c_str(), v.styleName().c_str(), v.themeName().c_str(), sum / ticks, tickSum / ticks, worldSum / ticks, waitSum / ticks, worst, ticks / wallS,
+        std::fprintf(out, "%s%s\t%s/%s\tcpu avg %.1f (tick %.1f world %.1f of it gpu wait %.1f) max %.1f ms\t%.1f fps\tpeak %.1f MB\ttextures %.1f MB\tquads %u\tload %.1f s\n",
+                     SDL_N3DS_StereoState() == 1 ? "[3D] " : SDL_N3DS_StereoState() == 2 ? "[3D paused] " : "", v.currentFile().c_str(), v.styleName().c_str(), v.themeName().c_str(), sum / ticks, tickSum / ticks, worldSum / ticks, waitSum / ticks, worst, ticks / wallS,
                      peak / 1048576.0, peakTex / 1048576.0, static_cast<unsigned>(maxQuads), loadS);
         std::fprintf(out, "  world ms/frame:");
         for (int i = 0; i < prof::kSlots; ++i)

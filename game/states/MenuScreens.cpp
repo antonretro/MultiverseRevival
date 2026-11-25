@@ -845,10 +845,18 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin) const {
 OptionsScreen::OptionsScreen() {
     menu_.add("BGM:");
     menu_.add("S.E:");
+#ifdef __3DS__
+    menu_.add("3D depth");  // the 3DS has no window: this row and Full screen are the 3D slider settings there (ours)
+#else
     menu_.add("Window size");
+#endif
     menu_.add("UI size");
     menu_.add("View");
+#ifdef __3DS__
+    menu_.add("3D effect");
+#else
     menu_.add("Full screen");
+#endif
     menu_.add("Skip stage intro");
     menu_.add("HD textures");
     menu_.add("Reduce motion");
@@ -904,10 +912,15 @@ std::string OptionsScreen::valueText(int item) const {
     switch (item) {
     case kBGM: return std::to_string(config.volumeBGM);
     case kSE: return std::to_string(config.volumeSE);
+#ifdef __3DS__
+    case kZoom: return std::to_string(config.stereoDepth) + "/5";
+    case kFullscreen: return config.stereo3d ? "On" : "Off";
+#else
     case kZoom: return std::to_string(config.zoom) + "x";
     case kUiSize: return config.uiSize == 1 ? "Large" : config.uiSize == 2 ? "Small" : "Normal";
     case kView: return config.viewMode == 1 ? "Fill window" : config.viewMode == 2 ? "Large" : "Original";
     case kFullscreen: return config.fullscreen ? "On" : "Off";
+#endif
     case kSkipIntro: return config.skipStageIntro ? "On" : "Off";
     case kHdTextures: return config.hdTextures ? "On" : "Off";
     case kReduceMotion: return config.reduceMotion ? "On" : "Off";
@@ -939,6 +952,10 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         switch (item) {
         case kBGM: config.volumeBGM = std::clamp(config.volumeBGM + dir * kStep, 0, 100); break;
         case kSE: config.volumeSE = std::clamp(config.volumeSE + dir * kStep, 0, 100); break;
+#ifdef __3DS__
+        case kZoom: config.stereoDepth = std::clamp(config.stereoDepth + dir, 1, 5); break;
+        case kFullscreen: config.stereo3d = !config.stereo3d; break;
+#else
         case kZoom: config.zoom = std::clamp(config.zoom + dir, 1, GameConfig::kMaxZoom); break;
         case kUiSize: {  // Small < Normal < Large
             static constexpr int order[] = {2, 0, 1};
@@ -948,6 +965,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         }
         case kView: config.viewMode = std::clamp(config.viewMode + dir, 0, 2); break;  // Original < Fill < Large
         case kFullscreen: config.fullscreen = !config.fullscreen; break;
+#endif
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
@@ -1005,7 +1023,12 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     const char* hint = menu_.focus() == kBGM ? "Change volume of BGM"
                        : menu_.focus() == kSE ? "Change volume of Sound-effect"
+#ifdef __3DS__
+                       : menu_.focus() == kZoom ? "How deep the 3D slider goes"
+                       : menu_.focus() == kFullscreen ? "Use the 3D slider (off = always 2D)"
+#else
                        : menu_.focus() == kZoom ? "Window = 416x240 times this"
+#endif
                        : menu_.focus() == kUiSize ? "Size of menus, HUD and editor"
                        : menu_.focus() == kView ? (config.viewMode == 1   ? "240 tall, as wide as the window"
                                                    : config.viewMode == 2 ? "See more of the level"

@@ -1,3 +1,4 @@
+#include "engine/render/Stereo.h"
 #include "engine/core/Prof.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/LevelLibrary.h"
@@ -2422,7 +2423,12 @@ void LevelViewer::render(double alpha) {
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
         for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
             if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);
-        if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) { MVR_PROF(13, "player"); drawPlayer(cx, cy, alpha); }
+        if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) {
+            MVR_PROF(13, "player");
+            setStereoDepth(-0.15f);  // 3DS 3D: Mario a little in front of the level (ours)
+            drawPlayer(cx, cy, alpha);
+            setStereoDepth(0);
+        }
         if (frozenTicks_ > 0)
             for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);

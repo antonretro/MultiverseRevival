@@ -15,6 +15,11 @@
    * Clipping: copies and fills are clipped on the CPU against the viewport / clip rectangle (exact, any target);
      rotated copies and geometry use the GPU scissor.
    * Freed textures are kept until the frame that may still read them is done.
+   * Stereoscopic 3D (SDL_N3DS_SetStereo / SetDepth / SetStereoTexture): with the 3D slider up, everything drawn to the top
+     screen, or to a texture marked stereo (the world target), is drawn twice, once per eye, each quad shifted
+     sideways by its depth (set while it was queued) times the slider. Depth 1 = far (sky), 0 = the screen, < 0 = in
+     front. Slider at 0: one pass, as in 2D. Frames that keep running long while in 3D drop to 2D for 10 s, then 20, 40 ...
+     (reset when the slider goes down).
 */
 #include "../../SDL_internal.h"
 
@@ -48,6 +53,7 @@ typedef struct
 typedef struct
 {
     N3DS_Vertex v[4];
+    float depth; /* stereo depth when queued (SDL_N3DS_SetDepth) */
     Sint16 tile;
     Uint8 aligned;
     Uint8 pad;
@@ -69,6 +75,8 @@ typedef struct N3DS_TextureData
     SDL_bool allocated;
     SDL_bool vram;
     C3D_RenderTarget *target;
+    C3D_Tex rightTex;              /* stereo targets: the right eye's copy */
+    C3D_RenderTarget *rightTarget;
     void *lockBuf; /* LockTexture */
     SDL_Rect lockRect;
     size_t bytes;
@@ -78,6 +86,9 @@ typedef struct N3DS_TextureData
 typedef struct
 {
     C3D_RenderTarget *screens[2];
+    C3D_RenderTarget *topRight; /* the top screen's right eye */
+    int eye;                    /* -1 = 2D, 0 = left, 1 = right (while running a command list) */
+    float eyeOffset;            /* x shift per unit of depth for the eye being drawn */
     int screen; /* N3DS_SCREEN_TOP / BOTTOM: where drawing to "the window" goes */
     DVLB_s *dvlb;
     shaderProgram_s program;
@@ -108,10 +119,20 @@ typedef struct
 } N3DS_RenderData;
 
 static N3DS_RenderData *s_data = NULL; /* one renderer on this console */
-static u64 s_waitTicks = 0;
+static u64 s_waitTicks = 0; /* CPU ticks spent in citro3d frame begin / target switches (GPU sync) */
 static u64 s_lastPresent = 0;
-static SDL_bool s_frameCap = SDL_TRUE;                /* CPU ticks spent in citro3d frame begin / target switches (GPU sync) */
+static SDL_bool s_frameCap = SDL_TRUE;
 static int s_nextTextureScale = 1;
+#define N3DS_MAX_DISPARITY 10.0f /* px between the eyes for depth 1 at full slider and strength */
+static float s_depth = 0.0f;
+static SDL_bool s_stereoOn = SDL_TRUE;
+static float s_stereoStrength = 0.6f;
+static SDL_bool s_frameStereo = SDL_FALSE; /* this frame is drawn for both eyes */
+static float s_disparity = 0.0f;           /* px between the eyes at depth 1, this frame */
+static int s_slowFrames = 0;
+static u64 s_stereoPausedUntil = 0;
+static int s_stereoPauseSecs = 10; /* doubles each time 3D has to drop again; back to 10 when the slider goes down */
+static float s_forceSlider = -1.0f; /* benchmark: a slider position instead of the real one */
 
 /* ---- public extras (platform/3ds/N3dsRender.h) ---- */
 
@@ -135,6 +156,48 @@ int SDL_N3DS_SetRenderScreen(SDL_Renderer *renderer, int screen)
 int SDL_N3DS_GetRenderScreen(void)
 {
     return s_data ? s_data->screen : 0;
+}
+
+void SDL_N3DS_SetStereo(int on, float strength)
+{
+    s_stereoOn = on ? SDL_TRUE : SDL_FALSE;
+    s_stereoStrength = strength < 0 ? 0 : strength > 1 ? 1 : strength;
+}
+
+void SDL_N3DS_ForceSlider(float slider)
+{
+    s_forceSlider = slider;
+}
+
+void SDL_N3DS_SetDepth(float depth)
+{
+    s_depth = depth;
+}
+
+int SDL_N3DS_StereoState(void)
+{
+    if (s_frameStereo) return 1;
+    return svcGetSystemTick() < s_stereoPausedUntil ? 2 : 0;
+}
+
+int SDL_N3DS_SetStereoTexture(SDL_Texture *texture)
+{
+    N3DS_TextureData *td = texture ? (N3DS_TextureData *)texture->driverdata : NULL;
+    if (!td || !td->target || td->rightTarget) {
+        return td && td->rightTarget ? 0 : -1;
+    }
+    if (!C3D_TexInitVRAM(&td->rightTex, td->tiles[0].tex.width, td->tiles[0].tex.height, GPU_RGBA8) &&
+        !C3D_TexInit(&td->rightTex, td->tiles[0].tex.width, td->tiles[0].tex.height, GPU_RGBA8)) {
+        return SDL_SetError("N3DS: no memory for the right eye");
+    }
+    C3D_TexSetFilter(&td->rightTex, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetWrap(&td->rightTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    td->rightTarget = C3D_RenderTargetCreateFromTex(&td->rightTex, GPU_TEXFACE_2D, 0, -1);
+    if (!td->rightTarget) {
+        C3D_TexDelete(&td->rightTex);
+        return SDL_SetError("N3DS: cannot make the right eye target");
+    }
+    return 0;
 }
 
 void SDL_N3DS_SetFrameCap(int on)
@@ -176,6 +239,10 @@ static void FreeTextureData(N3DS_TextureData *td)
     int i;
     if (td->target) {
         C3D_RenderTargetDelete(td->target);
+    }
+    if (td->rightTarget) {
+        C3D_RenderTargetDelete(td->rightTarget);
+        C3D_TexDelete(&td->rightTex);
     }
     if (td->tiles) {
         for (i = 0; i < td->cols * td->rows; ++i) {
@@ -450,8 +517,12 @@ static int N3DS_QueueSetViewport(SDL_Renderer *renderer, SDL_RenderCommand *cmd)
 
 static N3DS_Quad *AllocQuads(SDL_Renderer *renderer, SDL_RenderCommand *cmd, int count)
 {
+    int i;
     N3DS_Quad *q = (N3DS_Quad *)SDL_AllocateRenderVertices(renderer, count * sizeof(N3DS_Quad), 4, &cmd->data.draw.first);
     cmd->data.draw.count = count;
+    for (i = 0; q && i < count; ++i) {
+        q[i].depth = s_depth;
+    }
     return q;
 }
 
@@ -690,10 +761,33 @@ static int N3DS_QueueGeometry(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SD
 
 /* ---- running ---- */
 
-static void BindTarget(N3DS_RenderData *data, SDL_Renderer *renderer)
+static SDL_bool StereoTarget(N3DS_RenderData *data, SDL_Renderer *renderer)
+{
+    if (!s_frameStereo) {
+        return SDL_FALSE;
+    }
+    if (renderer->target) {
+        const N3DS_TextureData *td = (const N3DS_TextureData *)renderer->target->driverdata;
+        return td && td->rightTarget ? SDL_TRUE : SDL_FALSE;
+    }
+    return data->screen == N3DS_SCREEN_TOP ? SDL_TRUE : SDL_FALSE;
+}
+
+static void BindTarget(N3DS_RenderData *data, SDL_Renderer *renderer, int eye)
 {
     C3D_RenderTarget *t;
     if (!data->frameStarted) {
+        const float slider = s_forceSlider >= 0 ? s_forceSlider : osGet3DSliderState();
+        if (slider <= 0.0f) {  /* slider down: the next 3D try starts fresh */
+            s_stereoPauseSecs = 10;
+            s_stereoPausedUntil = 0;
+        }
+        const SDL_bool want = s_stereoOn && slider * s_stereoStrength > 0.02f && svcGetSystemTick() >= s_stereoPausedUntil;
+        if (want != s_frameStereo || gfxIs3D() != want) {
+            gfxSet3D(want);
+        }
+        s_frameStereo = want;
+        s_disparity = want ? slider * s_stereoStrength * N3DS_MAX_DISPARITY : 0.0f;
         const u64 w0 = svcGetSystemTick();
         C3D_FrameBegin(0); /* waits only for the GPU; the screen swap itself is synced to VBlank */
         s_waitTicks += svcGetSystemTick() - w0;
@@ -705,13 +799,13 @@ static void BindTarget(N3DS_RenderData *data, SDL_Renderer *renderer)
     }
     if (renderer->target) {
         N3DS_TextureData *td = (N3DS_TextureData *)renderer->target->driverdata;
-        t = td ? td->target : NULL;
+        t = td ? (eye == 1 && td->rightTarget ? td->rightTarget : td->target) : NULL;
         data->targetW = td ? td->tiles[0].tex.width : 1;
         data->targetH = td ? td->tiles[0].tex.height : 1;
         data->targetIsScreen = SDL_FALSE;
         Mtx_Ortho(&data->baseProj, 0.0f, (float)data->targetW, (float)data->targetH, 0.0f, 1.0f, -1.0f, true);
     } else {
-        t = data->screens[data->screen];
+        t = eye == 1 && data->screen == N3DS_SCREEN_TOP ? data->topRight : data->screens[data->screen];
         data->targetW = data->screen == N3DS_SCREEN_TOP ? 400 : 320;
         data->targetH = 240;
         data->targetIsScreen = SDL_TRUE;
@@ -726,6 +820,9 @@ static void BindTarget(N3DS_RenderData *data, SDL_Renderer *renderer)
         data->boundScissorMode = -1;
     }
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, data->uProjection, &data->baseProj);
+    data->eye = eye;
+    /* behind the screen (depth > 0): the left eye sees it further left, the right eye further right */
+    data->eyeOffset = eye < 0 ? 0.0f : (eye == 0 ? -0.5f : 0.5f) * s_disparity;
     data->viewport.x = data->viewport.y = 0;
     data->viewport.w = data->targetW;
     data->viewport.h = data->targetH;
@@ -767,7 +864,7 @@ static void BindTexture(N3DS_RenderData *data, SDL_Texture *texture, int tile)
     C3D_TexEnvInit(env);
     if (texture) {
         N3DS_TextureData *td = (N3DS_TextureData *)texture->driverdata;
-        C3D_Tex *tex = &td->tiles[tile].tex;
+        C3D_Tex *tex = data->eye == 1 && td->rightTarget ? &td->rightTex : &td->tiles[tile].tex;
         const GPU_TEXTURE_FILTER_PARAM f = texture->scaleMode == SDL_ScaleModeNearest ? GPU_NEAREST : GPU_LINEAR;
         C3D_TexSetFilter(tex, f, f);
         C3D_TexBind(0, tex);
@@ -884,8 +981,9 @@ static void RunQuads(N3DS_RenderData *data, SDL_Texture *texture, SDL_BlendMode 
         N3DS_Quad q = quads[i];
         N3DS_Vertex *v;
         int k;
+        const float dx = data->viewport.x + q.depth * data->eyeOffset;
         for (k = 0; k < 4; ++k) {
-            q.v[k].x += data->viewport.x;
+            q.v[k].x += dx;
             q.v[k].y += data->viewport.y;
         }
         if (q.aligned && !ClipQuad(&q, &clip)) {
@@ -935,11 +1033,31 @@ static void RunTriangles(N3DS_RenderData *data, SDL_Texture *texture, SDL_BlendM
     Draw(data, start, count);
 }
 
+static void RunList(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertices, int eye);
+
 static int N3DS_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertices, size_t vertsize)
 {
     N3DS_RenderData *data = (N3DS_RenderData *)renderer->driverdata;
     const int vboStart = data->vboUsed;
-    BindTarget(data, renderer);
+    if (!data->frameStarted) {
+        BindTarget(data, renderer, -1); /* starts the frame (decides 2D / 3D) */
+    }
+    if (StereoTarget(data, renderer)) {
+        RunList(renderer, cmd, vertices, 0);
+        RunList(renderer, cmd, vertices, 1);
+    } else {
+        RunList(renderer, cmd, vertices, -1);
+    }
+    if (data->vboUsed > vboStart) {
+        GSPGPU_FlushDataCache(VboAt(data, vboStart), (data->vboUsed - vboStart) * sizeof(N3DS_Vertex));
+    }
+    return 0;
+}
+
+static void RunList(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertices, int eye)
+{
+    N3DS_RenderData *data = (N3DS_RenderData *)renderer->driverdata;
+    BindTarget(data, renderer, eye);
     data->boundTexKey = -2;
     data->boundBlend = (SDL_BlendMode)-1;
     while (cmd) {
@@ -960,6 +1078,7 @@ static int N3DS_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, 
             const SDL_bool ce = data->clipEnabled;
             SetQuadRect(&q, 0, 0, (float)data->targetW, (float)data->targetH);
             SetQuadColor(&q, cmd->data.color.r, cmd->data.color.g, cmd->data.color.b, cmd->data.color.a);
+            q.depth = 0;
             q.tile = -1;
             q.aligned = 1;
             data->viewport.x = data->viewport.y = 0;
@@ -995,10 +1114,6 @@ static int N3DS_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, 
         }
         cmd = cmd->next;
     }
-    if (data->vboUsed > vboStart) {
-        GSPGPU_FlushDataCache(VboAt(data, vboStart), (data->vboUsed - vboStart) * sizeof(N3DS_Vertex));
-    }
-    return 0;
 }
 
 static int N3DS_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect, Uint32 format, void *pixels, int pitch)
@@ -1018,6 +1133,15 @@ static int N3DS_RenderPresent(SDL_Renderer *renderer)
         data->quadsThisFrame = data->drawsThisFrame = 0;
         /* 60 fps cap: a frame that finished well inside one refresh waits for the next VBlank; a slow one goes on at once
            (C3D_FRAME_SYNCDRAW waited every frame and cost a whole refresh whenever a frame ran a little long). */
+        if (s_frameStereo) {  /* 3D that keeps the game under 60 fps turns itself off for 10 s */
+            const u64 took = svcGetSystemTick() - s_lastPresent;
+            s_slowFrames = took > (u64)(SYSCLOCK_ARM11 / 1000) * 18 ? s_slowFrames + 1 : SDL_max(0, s_slowFrames - 1);
+            if (s_slowFrames > 45) {
+                s_slowFrames = 0;
+                s_stereoPausedUntil = svcGetSystemTick() + (u64)SYSCLOCK_ARM11 * s_stereoPauseSecs;
+                s_stereoPauseSecs = SDL_min(s_stereoPauseSecs * 2, 160);
+            }
+        }
         if (s_frameCap && svcGetSystemTick() - s_lastPresent < (u64)(SYSCLOCK_ARM11 / 1000) * 15) {
             gspWaitForVBlank();
         }
@@ -1058,6 +1182,7 @@ static void N3DS_DestroyRenderer(SDL_Renderer *renderer)
         FlushPendingFrees(data);
         C3D_RenderTargetDelete(data->screens[0]);
         C3D_RenderTargetDelete(data->screens[1]);
+        C3D_RenderTargetDelete(data->topRight);
         shaderProgramFree(&data->program);
         DVLB_Free(data->dvlb);
         linearFree(data->vbo);
@@ -1096,6 +1221,8 @@ static SDL_Renderer *N3DS_CreateRenderer(SDL_Window *window, Uint32 flags)
     data->screens[0] = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, -1);
     data->screens[1] = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, -1);
     C3D_RenderTargetSetOutput(data->screens[0], GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+    data->topRight = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, -1);
+    C3D_RenderTargetSetOutput(data->topRight, GFX_TOP, GFX_RIGHT, DISPLAY_TRANSFER_FLAGS);
     C3D_RenderTargetSetOutput(data->screens[1], GFX_BOTTOM, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
 
     data->dvlb = DVLB_ParseFile((u32 *)mvr_render_shbin, mvr_render_shbin_size);
@@ -1127,6 +1254,7 @@ static SDL_Renderer *N3DS_CreateRenderer(SDL_Window *window, Uint32 flags)
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
 
     data->screen = N3DS_SCREEN_TOP;
+    data->eye = -1;
     data->boundTexKey = -2;
     data->boundBlend = (SDL_BlendMode)-1;
     data->boundScissorMode = -1;

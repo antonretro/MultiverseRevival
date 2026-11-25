@@ -36,6 +36,8 @@ struct GameConfig {
     bool hdTextures = true;
     bool wallJump = true;  // "WallJump" (ours, not in any original build): wall slide + wall jump in NSMB-family / Odyssey styles
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
+    bool stereo3d = true;   // "Stereo3D" (ours): the 3DS 3D slider effect (Options > 3D effect, 3DS only)
+    int stereoDepth = 3;    // "Stereo3DDepth" (ours): 1..5, how deep the 3D goes
     bool touchControls = false;  // "TouchControls" (ours): the touch overlay is always drawn (engine/platform/TouchControls.h)
     // "Character" (ours): Mario, Luigi, Toad or Peach (game/player/Character.h). A style can still limit it
     // (ThemeSettings "SupportedCharacters"); the level then plays as Mario.

@@ -18,6 +18,15 @@ void SDL_N3DS_SetNextTextureScale(int scale);
 double SDL_N3DS_TakeWaitMs(void);
 // 1 (default): at most 60 frames a second (a fast frame waits for the next VBlank). 0: as fast as it goes (benchmark).
 void SDL_N3DS_SetFrameCap(int on);
+// Stereoscopic 3D on the top screen (the 3D slider): on/off and strength 0..1 (Options). Depth applies to what is drawn
+// next: 1 = far away (sky), 0 = the screen (the level), negative = in front. Stereo textures (the world target) are drawn
+// once per eye like the top screen. State: 0 = 2D, 1 = 3D this frame, 2 = paused (was too slow).
+void SDL_N3DS_SetStereo(int on, float strength);
+void SDL_N3DS_SetDepth(float depth);
+int SDL_N3DS_SetStereoTexture(SDL_Texture* texture);
+int SDL_N3DS_StereoState(void);
+// Benchmark: pretend the 3D slider is at `slider` (0..1); negative = the real slider again.
+void SDL_N3DS_ForceSlider(float slider);
 void SDL_N3DS_GetRenderStats(size_t* texBytes, size_t* texBytesPeak, Uint32* quads, Uint32* draws);
 
 #ifdef __cplusplus
