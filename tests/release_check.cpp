@@ -501,9 +501,14 @@ int main(int argc, char** argv) {
     }
     md.close();
 
-    int hard = 0;
-    for (const auto& p : probs) if (p.cat == "CRASH" || p.cat == "HANG" || p.cat == "EXCEPTION") ++hard;
-    std::printf("%zu levels run of %lld, %zu findings, %d crashes/hangs/exceptions; report: %s\n", roots.size(), total, probs.size(), hard,
-                (fs::path(outDir) / "report.md").string().c_str());
-    return hard ? 1 : 0;
+    // Release rule: no crash / hang / exception, and no level plays silence (MISSING_BGM must be 0: every theme has a
+    // track or a fallback, SoundLibrary::resolveBgm).
+    int hard = 0, silent = 0;
+    for (const auto& p : probs) {
+        if (p.cat == "CRASH" || p.cat == "HANG" || p.cat == "EXCEPTION") ++hard;
+        if (p.cat == "MISSING_BGM") ++silent;
+    }
+    std::printf("%zu levels run of %lld, %zu findings, %d crashes/hangs/exceptions, %d MISSING_BGM; report: %s\n", roots.size(), total,
+                probs.size(), hard, silent, (fs::path(outDir) / "report.md").string().c_str());
+    return hard || silent ? 1 : 0;
 }

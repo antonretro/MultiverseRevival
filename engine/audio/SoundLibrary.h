@@ -40,6 +40,15 @@ public:
     // The .bgm beside a music file (same folder, same name, any case), or "".
     std::string loopFileFor(const std::string& musicPath);
 
+    // BGM fallback (ours, 1.0 Beta 4): a theme with no track of its own in any data folder (SMB/ClassicSnow,
+    // SMA4/IceLand, SMEW/Sky, ...) would play silence. Candidates in order: close names (no "Classic", no trailing
+    // digits, no "Night": IceLand2 -> IceLand), then the theme's family (snow/ice -> Snow, sky -> Sky / SkyLand,
+    // gray / mushroom / 3D World -> Athletic, water -> Underwater, ...), then Overworld. Status: ours.
+    static std::vector<std::string> bgmFallbacks(const std::string& theme);
+    // The BGM name to play for `name`: itself when a folder has it, else the first fallback found in the style's own
+    // folders (paths with GameThemes in them), then in every folder, else any non-jingle track. "" = no music at all.
+    std::string resolveBgm(const std::string& name, const std::vector<std::string>& dirs);
+
 private:
     // lower-case file name -> real file name, one listing per folder
     const std::unordered_map<std::string, std::string>& listing(const std::string& dir);

@@ -140,6 +140,19 @@ double rms(const std::vector<int16_t>& pcm, int64_t from, int64_t to) {
 }  // namespace
 
 int main(int, char**) {
+    // BGM fallback names (SoundLibrary::bgmFallbacks): the release check's silent themes
+    {
+        auto f = [](const char* t) { return SoundLibrary::bgmFallbacks(t); };
+        auto first = [&](const char* t) { auto v = f(t); return v.empty() ? std::string() : v.front(); };
+        CHECK(first("IceLand2") == "IceLand");
+        CHECK(first("ClassicSnow") == "Snow");
+        CHECK(first("Sky") == "Sky" && f("Sky")[1] == "SkyLand");
+        CHECK(first("Gray") == "Athletic");
+        CHECK(first("Mushroom") == "Athletic");
+        CHECK(first("3DWorld") == "Athletic");
+        CHECK(first("SnowNight") == "Snow");
+        for (const char* t : {"IceLand", "Sky", "Gray", "Whatever"}) CHECK(f(t).back() == "Overworld");
+    }
     // base64
     {
         const std::vector<uint8_t> b{0, 1, 2, 250, 251, 252, 'M', 'T'};

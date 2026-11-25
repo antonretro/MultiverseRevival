@@ -247,6 +247,15 @@ void LevelViewer::setupLevel() {
     layerSheets_.clear();
     loadPlayerSprites();
     }
+    // A theme with no track in any data folder gets the closest one (SoundLibrary::resolveBgm): never silence (ours).
+    {
+        SoundLibrary lib;
+        const std::string bgm = lib.resolveBgm(theme_.bgm, SoundLibrary::styleDirs(roots, style, base, "BGM"));
+        if (!bgm.empty() && bgm != theme_.bgm) {
+            SDL_Log("BGM: %s/%s has no \"%s\" track, playing \"%s\"", style.c_str(), theme_.name.c_str(), theme_.bgm.c_str(), bgm.c_str());
+            theme_.bgm = bgm;
+        }
+    }
     backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
                    [this](int tx, int ty) {
                        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return -1;
