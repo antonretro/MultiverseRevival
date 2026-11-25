@@ -104,6 +104,10 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       plain brick ground is shaved. Checked on a contact sheet of 28 themes (Inferred look).
 - [ ] Slopes next: SMW speeds and sliding, enemies / items on slopes, auto-slope editor tool
 - [ ] Accessibility: reduce motion, colour-blind-friendly UI hints
+- [ ] Multiplayer (after Beta 4, Anthony 2026-11-25): 1) local co-op 2-4 players on one screen (shared game logic, camera);
+      2) online lobbies on the level server (room code / friends / open rooms, server only matches) + peer-to-peer play with
+      NAT punch-through and relay fallback, rollback netcode on the fixed 60 Hz tick (needs fully deterministic logic + RNG);
+      3) co-op, race and versus modes. PC/Android first; Wii U / 3DS later.
 
 ## Release check (1.0)
 - [ ] Every level from every version plays start to finish without a crash (automated run)
