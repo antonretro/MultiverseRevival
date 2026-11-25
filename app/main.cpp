@@ -96,12 +96,16 @@ int main(int argc, char** argv) {
     bool startInEditor = false;  // --editor: skip the title (testing)
     int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
     double snapshotPan = mvr::Window::kVirtualWidth;  // --pan: where the second snapshot view is (pixels right of the start)
-    for (int i = 1; i < argc; ++i) {
-        std::string a = argv[i];
-        if (a == "--snapshot" && i + 1 < argc) snapshotDir = argv[++i];
-        else if (a == "--pan" && i + 1 < argc) snapshotPan = std::atof(argv[++i]);
+    std::vector<std::string> args(argc > 1 ? argv + 1 : argv, argc > 1 ? argv + argc : argv);  // a 3dsx can start with argc 0
+#ifdef __3DS__
+    for (const std::string& a : mvr::n3ds::sdArgs()) args.push_back(a);  // args.txt on the SD card (no command line there)
+#endif
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a == "--snapshot" && i + 1 < args.size()) snapshotDir = args[++i];
+        else if (a == "--pan" && i + 1 < args.size()) snapshotPan = std::atof(args[++i].c_str());
         else if (a == "--editor") startInEditor = true;
-        else if (a == "--levels" && i + 1 < argc) startInLevels = std::atoi(argv[++i]);
+        else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
         else dataDirs.push_back(a);
     }
     if (dataDirs.empty())
