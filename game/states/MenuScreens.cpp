@@ -525,19 +525,11 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         skin.text(r, menu_.items[i].label, rc.x + rc.w / 2, rc.y + rc.h + 7 + dy,
                   focused ? UiColor::TextFocus : UiColor::Text, BitmapFont::Align::Center, BitmapFont::Style::Outline);
     }
-    // A soft dark backing behind the description row and the small buttons, then the focused card's one-line description in
-    // its own row between the card labels and the buttons (ours, 1.0 Beta 4), once the cards are in.
-    if (slide_ >= kMenuSlideFrames) {
+    // The focused card's one-line description in its own row between the card labels and the buttons, outlined over the level
+    // (ours, 1.0 Beta 4), once the cards are in.
+    if (const int f = menu_.focus(); isCard(f) && slide_ >= kMenuSlideFrames) {
         const UiRect& b = menu_.items[kOptions].rect;
-        const UiRect& q = menu_.items[kQuit].rect;
-        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 0x60);
-        const int bx = std::min(b.x, 60) - 10, bw = std::max(q.x + q.w, kW - 60) + 10 - bx, by = b.y - 17, bh = b.h + 22;
-        const SDL_Rect body{bx + 2, by, bw - 4, bh}, side{bx, by + 2, bw, bh - 4};  // corners cut by 2 px: rounded look
-        SDL_RenderFillRect(r, &body);
-        SDL_RenderFillRect(r, &side);
-        if (const int f = menu_.focus(); isCard(f))
-            skin.text(r, hint(f), kW / 2, b.y - 13, 0xFFFFE890, BitmapFont::Align::Center, BitmapFont::Style::Outline);
+        skin.text(r, hint(f), kW / 2, b.y - 13, 0xFFFFE890, BitmapFont::Align::Center, BitmapFont::Style::Outline);
     }
     // Small buttons: the UIButton box (0xB0000000), yellow label and a '>' cursor when focused.
     // They rise in after the cards (ours).
@@ -547,13 +539,20 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const double s = easeOutCubic(std::clamp(static_cast<double>(slide_ - order * 3) / kMenuSlideFrames, 0.0, 1.0));
         const int dy = static_cast<int>(std::lround((1.0 - s) * 60));
         const bool focused = i == menu_.focus();
+        // Each button its own small framed plate like the picture cards' frames (ours, 1.0 Beta 4): dark navy, a 1 px
+        // light rim (gold when focused), corners cut by a pixel.
         SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 0xB0);
         SDL_Rect bx{b.rect.x - 2, b.rect.y + dy - 2, b.rect.w + 4, b.rect.h + 4};
-        SDL_RenderFillRect(r, &bx);
+        SDL_SetRenderDrawColor(r, 0x18, 0x1C, 0x38, 0xE0);
+        const SDL_Rect inner{bx.x + 1, bx.y + 1, bx.w - 2, bx.h - 2};
+        SDL_RenderFillRect(r, &inner);
+        if (focused) SDL_SetRenderDrawColor(r, 0xFF, 0xD8, 0x00, 0xFF);
+        else SDL_SetRenderDrawColor(r, 0x70, 0x78, 0xB0, 0xFF);
+        SDL_RenderDrawLine(r, bx.x + 1, bx.y, bx.x + bx.w - 2, bx.y);
+        SDL_RenderDrawLine(r, bx.x + 1, bx.y + bx.h - 1, bx.x + bx.w - 2, bx.y + bx.h - 1);
+        SDL_RenderDrawLine(r, bx.x, bx.y + 1, bx.x, bx.y + bx.h - 2);
+        SDL_RenderDrawLine(r, bx.x + bx.w - 1, bx.y + 1, bx.x + bx.w - 1, bx.y + bx.h - 2);
         if (focused) {
-            SDL_SetRenderDrawColor(r, 0xFF, 0xD8, 0x00, 0xC0);
-            SDL_RenderDrawRect(r, &bx);
             skin.text(r, ">", b.rect.x + 1 + (frame_ / 16) % 2, b.rect.y + dy + 2, UiColor::TextFocus);
         }
         skin.text(r, b.label, b.rect.x + b.rect.w / 2, b.rect.y + dy + 2, focused ? UiColor::TextFocus : UiColor::Text,
