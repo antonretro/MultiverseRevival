@@ -425,8 +425,10 @@ static void UploadRect(N3DS_TextureData *td, Uint32 format, const SDL_Rect *r, c
                 Uint16 *dst = (Uint16 *)t->tex.data;
                 for (x = x0; x < x1; ++x) {
                     const Uint32 c = ReadRGBA(row + (size_t)(x * f - r->x) * 4, format);
-                    const Uint16 v = (Uint16)(((c >> 27) & 0x1f) << 11 | ((c >> 19) & 0x1f) << 6 | ((c >> 11) & 0x1f) << 1 |
-                                              ((c & 0xff) >= 128 ? 1 : 0));
+                    const Uint16 v = td->fmt == GPU_RGBA4
+                                         ? (Uint16)(((c >> 28) & 0xf) << 12 | ((c >> 20) & 0xf) << 8 | ((c >> 12) & 0xf) << 4 | ((c >> 4) & 0xf))
+                                         : (Uint16)(((c >> 27) & 0x1f) << 11 | ((c >> 19) & 0x1f) << 6 | ((c >> 11) & 0x1f) << 1 |
+                                                    ((c & 0xff) >= 128 ? 1 : 0));
                     dst[TexelIndex(x - t->x, memRow, texW)] = v;
                 }
             }
@@ -472,7 +474,29 @@ static int N3DS_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture, cons
         const SDL_bool whole = r.x == 0 && r.y == 0 && r.w == srcW && r.h == srcH;
         const SDL_bool small = whole && texture->access == SDL_TEXTUREACCESS_STATIC && AlphaIsBinary(texture->format, &r, pixels, pitch);
         int f = 1;
-        while (AllocTiles(td, small ? GPU_RGBA5551 : GPU_RGBA8, SDL_FALSE) < 0) {
+        GPU_TEXCOLOR fmt = small ? GPU_RGBA5551 : GPU_RGBA8;
+        /* Keep a reserve of linear memory for sound, vertices and render targets: when a picture would eat into it, store
+           it at 16 bits (soft alpha as RGBA4), then at half / quarter detail, before the console runs out. */
+        if (whole) {
+            const u32 reserve = 8u << 20;
+            const u32 freeNow = linearSpaceFree();
+            u32 need = (u32)NextPow2(SDL_min(td->storeW, N3DS_TILE_MAX)) * (u32)NextPow2(SDL_min(td->storeH, N3DS_TILE_MAX)) *
+                       (u32)(((td->storeW + N3DS_TILE_MAX - 1) / N3DS_TILE_MAX) * ((td->storeH + N3DS_TILE_MAX - 1) / N3DS_TILE_MAX));
+            if (fmt == GPU_RGBA8 && freeNow < reserve + need * 4) {
+                fmt = GPU_RGBA4;
+            }
+            while (f < 8 && freeNow < reserve + (need / (u32)(f * f)) * 2) {
+                f *= 2;
+            }
+            if (f > 1) {
+                td->scale = ss * f;
+                td->storeW = (srcW + f - 1) / f;
+                td->storeH = (srcH + f - 1) / f;
+                SDL_Log("N3DS: memory low (%lu KB free), %dx%d picture kept at 1/%d", (unsigned long)(freeNow >> 10), texture->w,
+                        texture->h, f);
+            }
+        }
+        while (AllocTiles(td, fmt, SDL_FALSE) < 0) {
             /* Out of texture memory: keep the picture at half the detail (then a quarter, an eighth) rather than lose it. */
             if (!whole || f >= 8) {
                 return -1;
