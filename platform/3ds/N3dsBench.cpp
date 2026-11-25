@@ -7,12 +7,14 @@
 #ifdef __3DS__
 #include <3ds.h>
 #include <SDL.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <string>
 #include <vector>
 #include "engine/core/Prof.h"
+#include "engine/net/Http.h"
 #include "engine/platform/Window.h"
 #include "game/states/LevelViewer.h"
 #include "platform/3ds/N3dsRender.h"
@@ -56,6 +58,64 @@ int runBench(Window& window, LevelViewer& v) {
     };
     using Clock = std::chrono::steady_clock;
     for (const std::string& want : wanted) {
+        if (want == "online" || want.rfind("online ", 0) == 0) {  // one request to the level server, through httpc
+            const std::string url = want.size() > 7 ? want.substr(7) : std::string("https://levels.antonretro.com/api/health");
+            const auto t0 = Clock::now();
+            const net::HttpResponse res = net::httpRequest("GET", url, "", {}, 8000);
+            std::fprintf(out, "online %s\tstatus %d\t%.0f ms\t%s\t%.80s\n", url.c_str(), res.status,
+                         std::chrono::duration<double, std::milli>(Clock::now() - t0).count(), res.error.c_str(), res.body.c_str());
+            std::fflush(out);
+            continue;
+        }
+        if (want.rfind("styles ", 0) == 0) {  // "styles <level>": that level in every style, RAM and speed for each
+            const std::string lv = want.substr(7);
+            size_t li = v.levelCount();
+            for (size_t i = 0; i < v.levelCount(); ++i)
+                if (v.levelPath(i).find(lv) != std::string::npos) { li = i; break; }
+            if (li == v.levelCount()) { std::fprintf(out, "styles: %s not found\n", lv.c_str()); continue; }
+            v.openLevel(li);
+            const std::vector<std::string> styles = v.styleNames();
+            for (const std::string& st : styles) {
+                if (!aptMainLoop()) break;
+                v.openLevel(li);  // fresh each time: the previous style's pictures are freed with its texture cache
+                v.levelData()["GameTheme"] = st;
+                const auto l0 = Clock::now();
+                v.applySettings();
+                const double loadS = std::chrono::duration<double>(Clock::now() - l0).count();
+                v.startPlaytest();
+                key(SDLK_RIGHT, true);
+                unsigned long peak = 0;
+                size_t peakTex = 0;
+                double sum = 0;
+                const int n = 180;
+                for (int t = 0; t < n && aptMainLoop(); ++t) {
+                    SDL_Event e;
+                    while (SDL_PollEvent(&e)) {}
+                    const auto t0 = Clock::now();
+                    v.tick();
+                    if (v.takeEvent() != LevelViewer::Event::None) { v.continueAfterDeath(); key(SDLK_RIGHT, true); }
+                    window.beginWorld();
+                    v.render(1.0);
+                    window.endWorld();
+                    window.beginBottom();
+                    v.renderHud();
+                    window.endBottom();
+                    SDL_RenderFlush(r);
+                    sum += std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+                    window.present();
+                    peak = std::max(peak, heapUsed() + linearUsed());
+                    size_t tex = 0;
+                    SDL_N3DS_GetRenderStats(&tex, nullptr, nullptr, nullptr);
+                    peakTex = std::max(peakTex, tex);
+                }
+                key(SDLK_RIGHT, false);
+                std::fprintf(out, "style %-16s\ttheme %s\tcpu %.1f ms\tpeak %.1f MB\ttextures %.1f MB\tload %.1f s\tfree linear %.1f MB\n",
+                             st.c_str(), v.themeName().c_str(), sum / n, peak / 1048576.0, peakTex / 1048576.0, loadS,
+                             (linearTotal() - linearUsed()) / 1048576.0);
+                std::fflush(out);
+            }
+            continue;
+        }
         size_t idx = v.levelCount();
         for (size_t i = 0; i < v.levelCount(); ++i)
             if (v.levelPath(i).find(want) != std::string::npos) { idx = i; break; }

@@ -238,7 +238,7 @@ bool parseSmf(const std::vector<uint8_t>& in, Song& song) {
         if (std::memcmp(in.data() + p, "MTrk", 4) != 0) { p += 8 + be32(in.data() + p + 4); --t; continue; }
         const uint32_t len = be32(in.data() + p + 4);
         size_t q = p + 8;
-        const size_t end = std::min(in.size(), q + len);
+        const size_t end = std::min(in.size(), q + static_cast<size_t>(len));
         uint32_t tick = 0;
         uint8_t running = 0;
         auto vlq = [&](uint32_t& v) {

@@ -4,6 +4,7 @@
     3ds/MultiverseRevival/data_folders.txt            the play folder's list, '/' separators
     3ds/MultiverseRevival/Data/<folder>/...           the same game data folders as the PC
     3ds/MultiverseRevival/Ours/...                    data/ours (our own art)
+    3ds/MultiverseRevival/Music/...                   the play folder's music library, when it has one
     cias/MultiverseRevival.cia                        (FBI / any CIA installer)
 
 The console has ~124 MB for everything, so on the way:
@@ -76,6 +77,8 @@ def entries(play, ours, only=None):
         if os.path.exists(os.path.join(play, f)):
             yield os.path.join(play, f), APP + "/" + f
     trees = [(os.path.join(play, f), f) for f in folders] + [(ours, "Ours")]
+    if os.path.isdir(os.path.join(play, "Music")) and (only is None or "Music" in only):
+        trees.append((os.path.join(play, "Music"), "Music"))  # the music library (engine/audio/MusicLibrary.cpp)
     for src, rel in trees:
         for dp, dn, fn in os.walk(src):
             dn.sort()

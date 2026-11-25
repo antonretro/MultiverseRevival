@@ -68,6 +68,8 @@ typedef struct
 typedef struct N3DS_TextureData
 {
     int scale;          /* logical pixels per stored pixel */
+    int srcScale;       /* logical pixels per pixel the caller uploads (SDL_N3DS_SetNextTextureScale); scale / srcScale =
+                           how much the driver itself shrank the picture because texture memory ran out */
     int storeW, storeH; /* stored size */
     int cols, rows;
     N3DS_Tile *tiles;
@@ -268,6 +270,25 @@ static void FlushPendingFrees(N3DS_RenderData *data)
     }
 }
 
+static void FreeTiles(N3DS_TextureData *td)
+{
+    int i;
+    if (td->tiles) {
+        for (i = 0; i < td->cols * td->rows; ++i) {
+            if (td->tiles[i].tex.data) {
+                C3D_TexDelete(&td->tiles[i].tex);
+            }
+        }
+        SDL_free(td->tiles);
+        td->tiles = NULL;
+    }
+    if (td->allocated && s_data) {
+        s_data->texBytes -= td->bytes;
+    }
+    td->bytes = 0;
+    td->allocated = SDL_FALSE;
+}
+
 /* Allocates the GPU tiles in format `fmt`. */
 static int AllocTiles(N3DS_TextureData *td, GPU_TEXCOLOR fmt, SDL_bool target)
 {
@@ -295,6 +316,7 @@ static int AllocTiles(N3DS_TextureData *td, GPU_TEXCOLOR fmt, SDL_bool target)
                 ok = C3D_TexInit(&t->tex, NextPow2(t->w), NextPow2(t->h), fmt);
             }
             if (!ok) {
+                FreeTiles(td);
                 return SDL_SetError("N3DS: out of texture memory (%dx%d)", t->w, t->h);
             }
             C3D_TexSetFilter(&t->tex, GPU_NEAREST, GPU_NEAREST);
@@ -325,6 +347,7 @@ static int N3DS_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         return SDL_OutOfMemory();
     }
     td->scale = texture->access == SDL_TEXTUREACCESS_TARGET ? 1 : s_nextTextureScale;
+    td->srcScale = td->scale;
     s_nextTextureScale = 1;
     td->storeW = (texture->w + td->scale - 1) / td->scale;
     td->storeH = (texture->h + td->scale - 1) / td->scale;
@@ -374,31 +397,34 @@ static SDL_INLINE Uint32 ReadRGBA(const Uint8 *p, Uint32 format)
     return ((Uint32)p[0] << 24) | ((Uint32)p[1] << 16) | ((Uint32)p[2] << 8) | p[3];
 }
 
-/* Writes rect `r` (stored pixels) of the picture from `pixels` (rows of `pitch` bytes, starting at r's corner). */
-static void UploadRect(N3DS_TextureData *td, Uint32 format, const SDL_Rect *r, const void *pixels, int pitch)
+/* Writes rect `r` of the caller's picture (its own pixels: rows of `pitch` bytes from r's corner) into the stored
+   picture, which keeps every `f`-th pixel each way (f = 1 normally; 2, 4, 8 when memory ran out). */
+static void UploadRect(N3DS_TextureData *td, Uint32 format, const SDL_Rect *r, const void *pixels, int pitch, int f)
 {
     int i;
+    const int sx0 = (r->x + f - 1) / f, sy0 = (r->y + f - 1) / f;      /* first stored pixel inside r */
+    const int sx1 = (r->x + r->w - 1) / f + 1, sy1 = (r->y + r->h - 1) / f + 1;
     for (i = 0; i < td->cols * td->rows; ++i) {
         N3DS_Tile *t = &td->tiles[i];
-        const int x0 = SDL_max(r->x, t->x), y0 = SDL_max(r->y, t->y);
-        const int x1 = SDL_min(r->x + r->w, t->x + t->w), y1 = SDL_min(r->y + r->h, t->y + t->h);
+        const int x0 = SDL_max(sx0, t->x), y0 = SDL_max(sy0, t->y);
+        const int x1 = SDL_min(sx1, t->x + t->w), y1 = SDL_min(sy1, t->y + t->h);
         const int texW = t->tex.width;
         int x, y;
         if (x0 >= x1 || y0 >= y1) {
             continue;
         }
         for (y = y0; y < y1; ++y) {
-            const Uint8 *row = (const Uint8 *)pixels + (size_t)(y - r->y) * pitch + (size_t)(x0 - r->x) * 4;
+            const Uint8 *row = (const Uint8 *)pixels + (size_t)(y * f - r->y) * pitch;
             const int memRow = y - t->y; /* tile row order: memory row 0 is v = 1 (the top), like render targets */
             if (td->fmt == GPU_RGBA8) {
                 Uint32 *dst = (Uint32 *)t->tex.data;
-                for (x = x0; x < x1; ++x, row += 4) {
-                    dst[TexelIndex(x - t->x, memRow, texW)] = ReadRGBA(row, format);
+                for (x = x0; x < x1; ++x) {
+                    dst[TexelIndex(x - t->x, memRow, texW)] = ReadRGBA(row + (size_t)(x * f - r->x) * 4, format);
                 }
             } else {
                 Uint16 *dst = (Uint16 *)t->tex.data;
-                for (x = x0; x < x1; ++x, row += 4) {
-                    const Uint32 c = ReadRGBA(row, format);
+                for (x = x0; x < x1; ++x) {
+                    const Uint32 c = ReadRGBA(row + (size_t)(x * f - r->x) * 4, format);
                     const Uint16 v = (Uint16)(((c >> 27) & 0x1f) << 11 | ((c >> 19) & 0x1f) << 6 | ((c >> 11) & 0x1f) << 1 |
                                               ((c & 0xff) >= 128 ? 1 : 0));
                     dst[TexelIndex(x - t->x, memRow, texW)] = v;
@@ -428,26 +454,37 @@ static int N3DS_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture, cons
                               const void *pixels, int pitch)
 {
     N3DS_TextureData *td = (N3DS_TextureData *)texture->driverdata;
+    const int ss = td ? td->srcScale : 1;
+    const int srcW = (texture->w + ss - 1) / ss, srcH = (texture->h + ss - 1) / ss;
     SDL_Rect r;
     if (!td) {
         return SDL_SetError("N3DS: no texture data");
     }
-    /* `rect` is in logical pixels; with a scale the caller passes stored pixels (SDL_N3DS_SetNextTextureScale). */
-    r.x = rect->x / td->scale;
-    r.y = rect->y / td->scale;
-    r.w = SDL_min((rect->w + td->scale - 1) / td->scale, td->storeW - r.x);
-    r.h = SDL_min((rect->h + td->scale - 1) / td->scale, td->storeH - r.y);
+    /* `rect` is in logical pixels; with a scale the caller passes its smaller picture (SDL_N3DS_SetNextTextureScale). */
+    r.x = rect->x / ss;
+    r.y = rect->y / ss;
+    r.w = SDL_min((rect->w + ss - 1) / ss, srcW - r.x);
+    r.h = SDL_min((rect->h + ss - 1) / ss, srcH - r.y);
     if (r.w <= 0 || r.h <= 0) {
         return 0;
     }
     if (!td->allocated) {
-        const SDL_bool whole = r.x == 0 && r.y == 0 && r.w == td->storeW && r.h == td->storeH;
+        const SDL_bool whole = r.x == 0 && r.y == 0 && r.w == srcW && r.h == srcH;
         const SDL_bool small = whole && texture->access == SDL_TEXTUREACCESS_STATIC && AlphaIsBinary(texture->format, &r, pixels, pitch);
-        if (AllocTiles(td, small ? GPU_RGBA5551 : GPU_RGBA8, SDL_FALSE) < 0) {
-            return -1;
+        int f = 1;
+        while (AllocTiles(td, small ? GPU_RGBA5551 : GPU_RGBA8, SDL_FALSE) < 0) {
+            /* Out of texture memory: keep the picture at half the detail (then a quarter, an eighth) rather than lose it. */
+            if (!whole || f >= 8) {
+                return -1;
+            }
+            f *= 2;
+            td->scale = ss * f;
+            td->storeW = (srcW + f - 1) / f;
+            td->storeH = (srcH + f - 1) / f;
+            SDL_Log("N3DS: texture memory full, %dx%d picture kept at 1/%d", texture->w, texture->h, f);
         }
     }
-    UploadRect(td, texture->format, &r, pixels, pitch);
+    UploadRect(td, texture->format, &r, pixels, pitch, td->scale / ss);
     return 0;
 }
 

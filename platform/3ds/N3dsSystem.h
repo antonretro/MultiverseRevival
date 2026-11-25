@@ -2,6 +2,7 @@
 // 3DS helpers for app/main.cpp (ours). Only built for the 3DS (tools/build_3ds.py).
 #ifdef __3DS__
 #include <string>
+#include <vector>
 
 union SDL_Event;
 namespace mvr {
@@ -35,6 +36,8 @@ void mark(int stage);
 // Benchmark (platform/3ds/N3dsBench.cpp): true when sdmc:/3ds/MultiverseRevival/perf_run.txt exists; runBench plays the
 // levels it lists without input, appends the numbers to perf.txt and returns the exit code.
 bool benchRequested();
+// Start options from sdmc:/3ds/MultiverseRevival/args.txt (same as the PC command line, e.g. --editor), split on spaces.
+std::vector<std::string> sdArgs();
 int runBench(Window& window, LevelViewer& viewer);
 
 }  // namespace mvr::n3ds

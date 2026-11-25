@@ -5,6 +5,7 @@
 #include <SDL.h>
 #include <malloc.h>
 #include <cstdio>
+#include <exception>
 #include <string>
 #include "platform/3ds/N3dsRender.h"
 #include "platform/3ds/N3dsSystem.h"
@@ -48,10 +49,38 @@ void __system_allocateHeaps(void) {
 }
 
 namespace {
+FILE* gLog = nullptr;  // sdmc:/3ds/MultiverseRevival/log.txt: SDL_Log lines and the reason for a crash, for testers
+
+void logLine(const char* text) {
+    if (!gLog) return;
+    std::fputs(text, gLog);
+    std::fputc('\n', gLog);
+    std::fflush(gLog);
+}
+
+void sdlLog(void*, int, SDL_LogPriority, const char* message) { logLine(message); }
+
+[[noreturn]] void onTerminate() {
+    std::string why = "terminate: ";
+    if (std::exception_ptr e = std::current_exception()) {
+        try { std::rethrow_exception(e); }
+        catch (const std::exception& ex) { why += ex.what(); }
+        catch (...) { why += "unknown exception"; }
+    } else {
+        why += "no exception";
+    }
+    logLine(why.c_str());
+    std::abort();
+}
+
 struct N3dsStart {
     N3dsStart() {
         mkdir("sdmc:/3ds", 0777);
         mkdir("sdmc:/3ds/MultiverseRevival", 0777);
+        gLog = std::fopen("sdmc:/3ds/MultiverseRevival/log.txt", "w");
+        SDL_LogSetOutputFunction(&sdlLog, nullptr);
+        std::set_terminate(&onTerminate);
+        logLine(mvr::n3ds::isNew3ds() ? "Multiverse Revival 3DS start (New 3DS)" : "Multiverse Revival 3DS start (old 3DS)");
     }
 } gStart;
 }  // namespace
@@ -66,6 +95,17 @@ bool isNew3ds() {
     bool n = false;
     APT_CheckNew3DS(&n);
     return n;
+}
+
+std::vector<std::string> sdArgs() {
+    std::vector<std::string> out;
+    if (FILE* f = std::fopen("sdmc:/3ds/MultiverseRevival/args.txt", "r")) {
+        char word[512];
+        while (std::fscanf(f, "%511s", word) == 1)
+            if (word[0] != '#') out.push_back(word);
+        std::fclose(f);
+    }
+    return out;
 }
 
 bool stylusToMouse(SDL_Event& e) {

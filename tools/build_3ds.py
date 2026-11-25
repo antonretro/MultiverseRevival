@@ -27,7 +27,24 @@ CTRU = os.path.join(DKP, "libctru")
 PORTLIBS = os.path.join(DKP, "portlibs", "3ds")
 TOOLS = os.path.join(DKP, "tools", "bin")
 CTR_EXTRA = os.path.join(DKP, "tools", "ctr_extra")
-DEPS = os.path.join(ROOT, "build", "_deps")
+def _deps_dir():
+    """build/_deps of this checkout, else of the main checkout (a git worktree has no desktop build); MVR_DEPS wins."""
+    if os.environ.get("MVR_DEPS"):
+        return os.environ["MVR_DEPS"]
+    own = os.path.join(ROOT, "build", "_deps")
+    if os.path.isdir(own):
+        return own
+    try:
+        common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        main = os.path.join(os.path.dirname(os.path.abspath(os.path.join(ROOT, common))), "build", "_deps")
+        if os.path.isdir(main):
+            return main
+    except OSError:
+        pass
+    return own
+
+
+DEPS = _deps_dir()
 PLAT = os.path.join(ROOT, "platform", "3ds")
 
 ARCH = ["-march=armv6k", "-mtune=mpcore", "-mfloat-abi=hard", "-mtp=soft", "-mword-relocations"]
@@ -239,7 +256,8 @@ def main():
     sdl_hdrs = [os.path.join(sdl_inc, "SDL_config.h"), os.path.join(sdl_inc, "SDL_stdinc.h")]
     def add(src, flags, tag, deps=()):
         deps = list(deps) + sdl_hdrs
-        rel = os.path.relpath(src, ROOT if src.startswith(ROOT) else out).replace("\\", "_").replace("/", "_").replace(":", "")
+        base = ROOT if src.startswith(ROOT) else DEPS if src.startswith(DEPS) else out  # a worktree's deps sit elsewhere
+        rel = os.path.relpath(src, base).replace("\\", "_").replace("/", "_").replace(":", "")
         jobs.append((src, os.path.join(out, "obj", tag + "_" + os.path.splitext(rel)[0] + ".o"), flags, list(deps)))
 
     for f in sdl_files:
