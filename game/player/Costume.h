@@ -47,6 +47,9 @@ constexpr int kPoints = 1000;
 // Ours (not in any original build): costumes past the original 164 live in our own data folder (data/ours, shipped as
 // "Ours" next to the exe), drawn from Anthony's own art. 164 = Tomataro, from Anthony's game Paintra (tools/make_paintra_costume.py).
 constexpr int kPaintra = 164;
+// 166 = Yumetaro, the star-horned hero of Sunsoft's Gimmick! (NES). Its sheet is built on the player's PC from their own
+// Gimmick! ROM by tools/build_gimmick_costume.py and is never in git; without it the costume is simply not listed.
+constexpr int kYumetaro = 166;
 std::string oursDir();                      // the folder holding Resources/Sprite/Costumes/Costume164.png, or ""
 std::vector<int> oursAvailable();           // our extra costume numbers that exist on disk
 

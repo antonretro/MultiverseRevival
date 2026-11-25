@@ -62,3 +62,5 @@ data/ours/WorldMap/Art/
 !data/ours/Tutorial/*.map
 # Super Mario 64 art rendered from the user's own ROM (tools/sm64, tools/build_sm64_style.py): Nintendo-derived, never in git
 tools/sm64/cache/
+# Yumetaro costume sheet built from the user's own Gimmick! ROM (tools/build_gimmick_costume.py): Sunsoft art, never in git
+data/ours/Resources/Sprite/Costumes/Costume166.*

@@ -192,6 +192,7 @@ int itemTypeFor(int costume) { return costume < 0 ? kMysteryType : std::min(kFir
 
 const char* name(int costume) {
     if (costume == kPaintra) return "Tomataro";  // ours: Tomataro, from Anthony's game Paintra
+    if (costume == kYumetaro) return "Yumetaro";  // ours: Yumetaro, from Gimmick! (sheet made from the player's ROM)
     const auto& t = table();
     if (costume >= 0 && costume < static_cast<int>(t.size())) return t[static_cast<size_t>(costume)].name;
     static std::vector<std::string> made(kLastType - kFirstSpecific + 1);  // ours: "Costume NNN" past the table
@@ -279,7 +280,12 @@ std::string oursDir() {
 
 std::vector<int> oursAvailable() {
     const std::string d = oursDir();
-    return d.empty() ? std::vector<int>{} : std::vector<int>{kPaintra};
+    if (d.empty()) return {};
+    std::vector<int> ids{kPaintra};
+    // Yumetaro only when the player has built its sheet from their own ROM (tools/build_gimmick_costume.py).
+    if (vfs::exists(costumeDir(d) / (fileStem(kYumetaro) + ".png")) && vfs::exists(costumeDir(d) / (fileStem(kYumetaro) + ".sprite")))
+        ids.push_back(kYumetaro);
+    return ids;
 }
 
 bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {

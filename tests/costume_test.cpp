@@ -4,6 +4,7 @@
 //   --shots writes Mario in three costumes and the picker as PNGs (original art: keep them out of git).
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -92,6 +93,23 @@ static void tableChecks() {
             ok &= ok && pt.sheet.animation(an) && !pt.sheet.animation(an)->frames.empty();
         const float h = ok ? costume::visibleHeight(pt) : 0;
         CHECK(ok && h >= 16 && h <= 32, "Tomataro (ours, 164) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
+    }
+    {  // ours: Yumetaro (166), only when built from the player's own Gimmick! ROM (tools/build_gimmick_costume.py)
+        CHECK(std::string(costume::name(costume::kYumetaro)) == "Yumetaro", "Costume 166 is named Yumetaro");
+        const auto ours = costume::oursAvailable();
+        const bool listed = std::find(ours.begin(), ours.end(), costume::kYumetaro) != ours.end();
+        costume::Sheet ym;
+        const bool loads = costume::load({}, costume::kYumetaro, ym);
+        if (!loads) {
+            CHECK(!listed, "Yumetaro is not listed without its sheet (no Gimmick! ROM built)");
+        } else {
+            bool ok = listed;
+            for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory"})
+                ok &= ym.sheet.animation(an) && !ym.sheet.animation(an)->frames.empty();
+            ok &= ym.sheet.animation("Walk") && ym.sheet.animation("Walk")->frames.size() == 6;
+            const float h = costume::visibleHeight(ym);
+            CHECK(ok && h >= 16 && h <= 32, "Yumetaro (ours, 166) is listed and loads every animation, 6-frame walk, sane hitbox");
+        }
     }
     CHECK(costume::animationFor("Walk") == "Walk" && costume::animationFor("Run") == "Run" && costume::animationFor("RunMax") == "Run" &&
               costume::animationFor("DieFreeze") == "Idle",
@@ -257,6 +275,25 @@ int main(int argc, char** argv) {
         key(ed, SDLK_HOME);
         key(ed, SDLK_RETURN);
         CHECK(viewer.itemAt(tx, ty) == 2800, "\"Random\" (first cell) stores 2800 again");
+        {  // Yumetaro (ours, 166) is the picker's last cell when its sheet exists
+            const auto ours = costume::oursAvailable();
+            if (std::find(ours.begin(), ours.end(), costume::kYumetaro) != ours.end()) {
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx, sy));
+                key(ed, SDLK_c);
+                key(ed, SDLK_END);
+                for (int i = 0; i < 40; ++i) { ed.renderWorld(1.0); ed.renderUi(); ed.tick(); }
+                if (!shots.empty()) {
+                    SDL_SetRenderTarget(r, target);
+                    ed.renderWorld(1.0);
+                    ed.renderUi();
+                    savePng(r, target, fs::path(shots) / "costume_picker_yumetaro.png");
+                    SDL_SetRenderTarget(r, nullptr);
+                }
+                key(ed, SDLK_RETURN);
+                CHECK(viewer.itemAt(tx, ty) == costume::kFirstSpecific + costume::kYumetaro,
+                      "Yumetaro is in the costume picker (last cell) and stores item 2967");
+            }
+        }
 
         // --- shots: Mario in three costumes
         if (!shots.empty()) {
@@ -275,6 +312,27 @@ int main(int argc, char** argv) {
                 savePng(r, target, fs::path(shots) / name);
                 SDL_SetRenderTarget(r, nullptr);
                 viewer.stopPlaytest();
+            }
+            // Yumetaro (ours, 166), when its sheet was built from the player's Gimmick! ROM: standing, walking, jumping.
+            const auto ours = costume::oursAvailable();
+            if (std::find(ours.begin(), ours.end(), costume::kYumetaro) != ours.end()) {
+                struct Pose { const char* name; SDL_Keycode hold; int ticks; };
+                const Pose poses[] = {{"stand", 0, 20}, {"walk_a", SDLK_RIGHT, 14}, {"walk_b", SDLK_RIGHT, 22},
+                                      {"jump", SDLK_z, 8}, {"left", SDLK_LEFT, 18}};
+                for (const Pose& ps : poses) {
+                    viewer.startPlaytest(12 * 16 + 8, static_cast<float>(ground * 16));
+                    for (int t = 0; t < 10; ++t) viewer.tick();
+                    viewer.wearCostume(costume::kYumetaro);
+                    for (int t = 0; t < 10; ++t) viewer.tick();
+                    if (ps.hold) viewer.handleEvent(keyEvent(ps.hold, true));
+                    for (int t = 0; t < ps.ticks; ++t) viewer.tick();
+                    SDL_SetRenderTarget(r, target);
+                    viewer.render(1.0);
+                    savePng(r, target, fs::path(shots) / (std::string("costume_yumetaro_") + ps.name + ".png"));
+                    SDL_SetRenderTarget(r, nullptr);
+                    if (ps.hold) viewer.handleEvent(keyEvent(ps.hold, false));
+                    viewer.stopPlaytest();
+                }
             }
         }
     }

@@ -88,6 +88,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 
 ## 7. Extras ("ultimate version", labelled ours)
 - [x] Paintra character (Tomataro costume, #164)
+- [x] Yumetaro costume (#166, from Gimmick!): built locally from your own ROM by tools/build_gimmick_costume.py, never in git
 - [~] World maps: node/path editor, local stage progression, SMB1/SMB3/SMW color presets; full overworld art, terrain and secrets remain.
 - [~] Ghost runs: local per-stage best silhouette replay; multi-substage races and sprite ghosts remain.
 - [~] Spike Top: surface crawler type 3049 in the palette; original sprite/guide variants remain.

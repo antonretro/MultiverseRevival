@@ -88,6 +88,7 @@ window.MVR = {
       {name: "High refresh rate (144 Hz+) smoothness, more video settings", status: "todo", size: 1},
       { name: "Slopes (ours): 45 deg + gentle, art follows each style's own ground tile (editable sheets), smooth walk / jump, editor Slopes tab", status: "done", size: 2 },
       { name: "Paintra character (Tomataro costume)", status: "done", size: 2 },
+      { name: "Yumetaro costume (Gimmick!, built from your own ROM)", status: "done", size: 1 },
     ]},
     { phase: "7. neoarc roadmap extensions", blurb: "Revival additions; first playable implementations, not original parity.", items: [
       {"name": "World maps: local node/path editor and progression; three color presets", "status": "partial", "part": 0.4, "size": 3},
