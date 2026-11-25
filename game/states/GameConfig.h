@@ -61,6 +61,8 @@ struct GameConfig {
     std::string lastVersionSeen;
     bool tutorialOffered = false;
     bool editorTipsShown = false;
+    // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
+    bool textOutline = true;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

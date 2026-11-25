@@ -274,7 +274,7 @@ public:
     // kProfile: the local profile screen (R6, ours). kWhatsNew / kTutorial (ours, 1.0 Beta 4): the changelog and the tutorial
     // level. The button rows from kProfile on sit in two columns (left / right swaps).
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kCamera, kCharacter, kUpdates, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack, kItemCount };
+                kCamera, kCharacter, kUpdates, kTextOutline, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack, kItemCount };
 
     static constexpr int kStep = 10;
 

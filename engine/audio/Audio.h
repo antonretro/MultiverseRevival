@@ -31,6 +31,8 @@ public:
     void setSearchDirs(std::vector<std::string> soundDirs, std::vector<std::string> bgmDirs);
 
     void playSE(const std::string& name);
+    // Sound effects muted (the title's demo play behind the menu, ours); the music is not affected.
+    void setSeMuted(bool on) { seMuted_ = on; }
     // A synthesized General MIDI note (music blocks; engine/audio/NoteSynth.h). Cached per program / note / length / velocity.
     void playNote(int program, int note, int lengthMs, int velocity);
     // Starts a track unless it is already the current one. loop = false plays it once (jingles).
@@ -77,6 +79,7 @@ private:
     std::unordered_map<std::string, int> lastChannel_;            // SE name -> channel it last played on
     std::vector<std::pair<std::string, std::shared_ptr<Music>>> musicCache_;  // a few recent tracks
     std::shared_ptr<Music> music_;                                // read by the audio thread under SDL_LockAudio
+    bool seMuted_ = false;
     std::string bgmName_;
     std::string musicStyle_;
     std::vector<std::string> dataRoots_;

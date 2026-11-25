@@ -258,6 +258,7 @@ int main(int, char**) {
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));  // past Character
         o.update(press(&UiInput::down));  // past Update check
+        o.update(press(&UiInput::down));  // past Text outline
         o.update(press(&UiInput::down));  // past Profile (R6)
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::TestOnline, "Server asks the caller to test the online server");
         o.setOnlineStatus("OK 83 ms", "https://x  HTTP 200  83 ms");

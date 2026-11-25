@@ -110,6 +110,9 @@ public:
     void setPowerState(bool big, int form);
     // Options > Reduce motion (ours): message boxes appear without their pop-in.
     void setReduceMotion(bool on) { reduceMotion_ = on; }
+    // The title's live demo (ours): Mario plays the level behind the menu; the stage music stays off.
+    void setDemo(bool on) { demo_ = on; }
+    bool demo() const { return demo_; }
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
@@ -472,6 +475,7 @@ private:
     const void* msgOwner_ = nullptr;
     uint64_t msgOpenTick_ = 0, msgSeenTick_ = 0;
     bool reduceMotion_ = false;
+    bool demo_ = false;
     void reportDeath();
     float deathVy_ = 0;
     int invincibleTicks_ = 0;  // after shrinking: can't be hurt, flashes

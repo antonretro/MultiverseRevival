@@ -2117,7 +2117,7 @@ void LevelViewer::tick() {
         prevPX_ = player_.x();
         prevPY_ = player_.y();
         stepPlayerAnim();
-        updateMusic();
+        if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.

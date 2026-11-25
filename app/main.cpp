@@ -413,6 +413,7 @@ int main(int argc, char** argv) {
         window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
         editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
         viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
+        mvr::BitmapFont::setOutlineEnabled(config.textOutline);  // Options > Text outline
         viewer.setHdTextures(config.hdTextures);
         mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel-perfect (off = free rendering)
         viewer.setWallJumpOption(config.wallJump);
@@ -476,9 +477,18 @@ int main(int argc, char** argv) {
     mvr::SceneTransition attractFx;
     double attractX = 0;
     size_t lastPlayed = 0;  // stage select opens on the last stage played
+    // Live title (ours, 1.0 Beta 4, Mario Maker style): the attract stage is really played by a demo Mario who walks right
+    // and jumps when something stops him or now and then; sound effects muted and the stage music left to the menu. A death,
+    // the goal or the time running out fades back to the start. Falls back to the slow pan if the level has no start.
+    int demoTick = 0, demoStuck = 0, demoJump = 0;
+    float demoLastX = 0;
     auto openAttract = [&] {
         viewer.openLevel(kAttractLevel);
-        viewer.setPlaying(false);
+        viewer.newGame();
+        viewer.setPlaying(true);
+        viewer.setDemo(true);
+        demoTick = demoStuck = demoJump = 0;
+        demoLastX = viewer.playerX();
         viewer.releaseInput();
         attractX = 0;
         viewer.setCamera(0, viewer.cameraY());
@@ -490,9 +500,29 @@ int main(int argc, char** argv) {
         if (attractFx.kind() == Fx::FadeOut) {
             if (attractFx.finished()) {
                 attractX = 0;
-                viewer.setCamera(0, viewer.cameraY());
+                if (viewer.demo()) openAttract();  // the demo starts over
+                else viewer.setCamera(0, viewer.cameraY());
                 attractFx.start(Fx::FadeIn, 40);
             }
+            return;
+        }
+        if (viewer.playing() && viewer.demo()) {
+            ++demoTick;
+            // Stuck (no progress for 12 ticks) or every 3 s: a jump held for 22 ticks; a short calm walk otherwise.
+            if (viewer.playerX() > demoLastX + 0.5f) { demoStuck = 0; demoLastX = viewer.playerX(); }
+            else ++demoStuck;
+            if (demoJump > 0) --demoJump;
+            else if (demoStuck > 12 || demoTick % 180 == 90) { demoJump = 22; demoStuck = 0; }
+            mvr::PlayerInput in;
+            in.right = true;
+            in.run = (demoTick / 240) % 2 == 1;  // walk, then run a while
+            in.jump = demoJump > 4;
+            viewer.setTestInput(in);
+            mvr::Audio::get().setSeMuted(true);
+            viewer.tick();
+            mvr::Audio::get().setSeMuted(false);
+            const auto ev = viewer.takeEvent();
+            if ((ev != mvr::LevelViewer::Event::None || demoTick > 60 * 90) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
             return;
         }
         viewer.tick();
@@ -1246,6 +1276,7 @@ int main(int argc, char** argv) {
                                    ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title) ||
                                    screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Ask ||
                                    (screen == Screen::Changelog && (changelogReturn == Screen::Title || optionsReturn == Screen::Title));
+            if (!overTitle && viewer.demo()) viewer.setDemo(false);  // a real stage / the editor took the viewer over
             if (overTitle) tickAttract();
             if (mvr::update::Info found; updateChecker.poll(found)) {  // a newer version exists: say so on the title
                 updateInfo = found;

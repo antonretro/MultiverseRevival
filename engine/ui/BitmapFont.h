@@ -33,6 +33,9 @@ public:
     //             cached outline atlas (one per font sheet and renderer), so it costs one extra copy per glyph.
     // All offsets are in UI units, so at the final scale they are whole pixels (the UI scale is an integer).
     enum class Style { Plain, Shadow, Outline };
+    // Options > Text outline (ours): off draws Style::Outline as Style::Shadow, and drawFrameOutline draws nothing.
+    static void setOutlineEnabled(bool on);
+    static bool outlineEnabled();
 
     static constexpr int kCell = 8;
     static constexpr unsigned kShadowArgb = 0x90000000;  // confirmed, RenderManager::vfunction19

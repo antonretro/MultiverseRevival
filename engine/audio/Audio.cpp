@@ -140,7 +140,7 @@ Mix_Chunk* Audio::chunk(const std::string& name) {
 }
 
 void Audio::playSE(const std::string& name) {
-    if (!open_ || name.empty() || volumeSE_ == 0) return;
+    if (!open_ || name.empty() || volumeSE_ == 0 || seMuted_) return;
     Mix_Chunk* c = chunk(name);
     if (!c) return;
     // The same effect again cuts the previous one off instead of stacking (coins, stomps). Status: inferred.

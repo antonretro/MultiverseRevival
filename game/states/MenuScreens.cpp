@@ -865,18 +865,19 @@ OptionsScreen::OptionsScreen() {
     menu_.add("Camera");
     menu_.add("Character");
     menu_.add("Update check");
+    menu_.add("Text outline");
     menu_.add("Profile");
     menu_.add("Server: tap to test");
     menu_.add("What's new");
     menu_.add("Tutorial");
     menu_.add("Controls");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 24, 192, 11, 1);  // value rows at 11 px so the window stays on the 240 px screen
+    menu_.layout(kW / 2 - 96, 24, 192, 10, 1);  // value rows at 11 px so the window stays on the 240 px screen
     // The button rows after Character: two per row, 94 px each (ours, 1.0 Beta 4: room for What's new / Tutorial).
     for (int i = kProfile; i < kItemCount; ++i) {
         const int k = i - kProfile;
         UiRect& rc = menu_.items[i].rect;
-        rc = {kW / 2 - 96 + (k % 2) * 98, menu_.items[kProfile - 1].rect.y + 12 * (1 + k / 2), 94, 11};
+        rc = {kW / 2 - 96 + (k % 2) * 98, menu_.items[kProfile - 1].rect.y + 11 * (1 + k / 2), 94, 10};
     }
 }
 
@@ -929,6 +930,7 @@ std::string OptionsScreen::valueText(int item) const {
     case kCamera: return config.cameraMode == 0 ? "Original" : "Revival";
     case kCharacter: return config.character;
     case kUpdates: return config.checkUpdates ? "On" : "Off";
+    case kTextOutline: return config.textOutline ? "On" : "Off";
     default: return {};
     }
 }
@@ -944,10 +946,10 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
     const int item = menu_.focus();
-    const bool valueRow = item <= kUpdates;
+    const bool valueRow = item <= kTextOutline;
     if (valueRow && (in.left || in.right || (in.confirm && (item == kFullscreen || item == kSkipIntro || item == kHdTextures ||
                                                             item == kReduceMotion || item == kPixelPerfect || item == kCamera ||
-                                                            item == kCharacter || item == kUpdates)))) {
+                                                            item == kCharacter || item == kUpdates || item == kTextOutline)))) {
         const int dir = in.left ? -1 : 1;
         GameConfig before = config;
         switch (item) {
@@ -973,6 +975,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& input) {
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kCamera: config.cameraMode = config.cameraMode == 0 ? 1 : 0; break;
         case kUpdates: config.checkUpdates = !config.checkUpdates; break;
+        case kTextOutline: config.textOutline = !config.textOutline; break;
         case kCharacter: {  // Mario < Luigi < Toad < Peach (clamped, like the other rows)
             int at = 0;
             for (int i = 0; i < 4; ++i)
@@ -1011,9 +1014,9 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     drawWindow(r, skin, win, "OPTIONS");
     // Buttons first (boxes, plain labels for Controls / Back), then label + value on value rows.
     UiMenu shown = menu_;
-    for (int i = kBGM; i <= kUpdates; ++i) shown.items[i].label.clear();
+    for (int i = kBGM; i <= kTextOutline; ++i) shown.items[i].label.clear();
     shown.draw(r, skin);
-    for (int i = kBGM; i <= kUpdates; ++i) {
+    for (int i = kBGM; i <= kTextOutline; ++i) {
         const UiRect& rc = menu_.items[i].rect;
         const bool focused = menu_.focus() == i;
         const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
@@ -1042,6 +1045,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                                                             : "Looks ahead, calm when jumping")
                        : menu_.focus() == kCharacter ? "Sprites and HUD head; a style can limit who plays"
                        : menu_.focus() == kUpdates ? "Look for a new version at startup (needs the online server)"
+                       : menu_.focus() == kTextOutline ? "Black outline round text over the game"
                        : menu_.focus() == kProfile ? "Name, country flag and avatar, kept on this PC"
                        : menu_.focus() == kWhatsNew ? "Every version's changes"
                        : menu_.focus() == kTutorial ? "Play the tutorial level again"

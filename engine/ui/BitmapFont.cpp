@@ -116,8 +116,15 @@ void BitmapFont::draw(SDL_Renderer* r, TextureCache& tex, std::string_view text,
     draw(r, tex, text, x, y, argb, align, shadow ? Style::Shadow : Style::Plain);
 }
 
+namespace {
+bool gOutlineEnabled = true;  // Options > Text outline
+}
+void BitmapFont::setOutlineEnabled(bool on) { gOutlineEnabled = on; }
+bool BitmapFont::outlineEnabled() { return gOutlineEnabled; }
+
 void BitmapFont::draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb,
                       Align align, Style style) const {
+    if (style == Style::Outline && !gOutlineEnabled) style = Style::Shadow;
     if (style == Style::Shadow) {
         drawRun(r, tex, text, x + 1, y + 1, kShadowArgb, align);
     } else if (style == Style::Outline) {
@@ -216,6 +223,7 @@ const OutlineAtlas* outlineAtlas(SDL_Renderer* r, SDL_Texture* font, const std::
 
 bool drawFrameOutline(SDL_Renderer* r, SDL_Texture* sheet, const std::vector<SpriteFrame>& frames, size_t index, int x,
                       int y, unsigned argb) {
+    if (!gOutlineEnabled) return true;  // Options > Text outline off: no outline
     if (!sheet || index >= frames.size()) return true;
     const OutlineAtlas* a = outlineAtlas(r, sheet, frames);
     if (!a) return false;
