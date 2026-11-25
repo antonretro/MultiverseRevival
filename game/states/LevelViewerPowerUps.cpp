@@ -42,9 +42,10 @@ const SpriteSheet& LevelViewer::marioLook() const {
     return (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
 }
 
-// The box follows the drawn sprite (ours, inferred): its top is the visible head top of the Idle frame (the anchor is
-// the feet), so a bonk puts the head flush under the block and a crouch matches the crouch frame. Heights from the
-// style's ThemeSettings (ControllableObjectSmall/BigHeight) stay as the fallback when a sheet cannot be measured.
+// The box follows the drawn sprite (Anthony's rule, reference measured from SMB big Mario [I], see costume::kBoxBelowSprite):
+// the big box top is 2 px below the sprite's top opaque pixel (tallest of Idle / Walk / Jump; the anchor is the feet),
+// at most 32 so big still fits a two-tile gap, and a crouch matches the crouch frame. Heights from the style's
+// ThemeSettings (ControllableObjectSmall/BigHeight) stay as the fallback when a sheet cannot be measured.
 void LevelViewer::fitBoxToSprites() {
     auto head = [this](const SpriteSheet& s, const char* anim) { return s.frames.empty() ? 0.0f : costume::headHeight(s, anim, spriteDirs_); };
     const auto& tj = themeSettings_.raw();
@@ -52,7 +53,7 @@ void LevelViewer::fitBoxToSprites() {
     if (!bigSheet || form_ == powerup::Form::Giant) bigSheet = &marioBig_;
     // Small stays the style's ControllableObjectSmallHeight (16 in every style, confirmed) so a small character always
     // fits a one-tile gap without crouching (Anthony's call); only the big box follows the drawn head.
-    const float small = static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)), big = head(*bigSheet, "Idle");
+    const float small = static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)), big = costume::bigBoxHeight(*bigSheet, spriteDirs_);
     player_.setSmallHeight(small);
     player_.setBigHeight(big >= 8 ? big : static_cast<float>(tj.value("ControllableObjectBigHeight", 28)));
     // Crouch: the Crouch frame's head, never taller than the stand, and small never above one tile (so he still fits a gap).

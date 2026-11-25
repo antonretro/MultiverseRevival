@@ -37,7 +37,7 @@ bool LevelViewer::setRoadmapCharacter(int character) {
     // bonk and a ceiling meet the sprite's head (before, a small Wario had the 16 px Mario box under a taller body).
     float boxH=0,crouchH=0;
     if(character&&!sheets[0].sheet.frames.empty()){
-        boxH=costume::headHeight(sheets[0].sheet,costume::animationFor("Idle"));
+        boxH=costume::bigBoxHeight(sheets[0].sheet);
         crouchH=costume::headHeight(sheets[0].sheet,costume::animationFor("Crouch"));
     }
     player_.setCharacterHeight(boxH>=8?boxH:0.0f);

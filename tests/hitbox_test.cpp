@@ -160,7 +160,29 @@ int main(int argc, char** argv) {
             SDL_FreeSurface(px);
             return top;
         };
-        int boxes = 0, bad = 0;
+        // Tallest opaque row over up to 12 frames of Idle / Walk / Jump, scanned here independently of costume::spriteTop.
+        auto reach = [](const SpriteSheet& sh, const std::string& png) {
+            float best = 0;
+            SDL_Surface* raw = vfs::loadSurface(png);
+            if (!raw) return 0.0f;
+            SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+            SDL_FreeSurface(raw);
+            for (const char* an : {"Idle", "Walk", "Jump"}) {
+                const SpriteAnimation* a = sh.animation(an);
+                if (!a) continue;
+                for (size_t k = 0; k < a->frames.size() && k < 12; ++k) {
+                    const SpriteFrame& f = sh.frames[a->frames[k]];
+                    int top = -1;
+                    for (int y = 0; y < f.h && top < 0; ++y)
+                        for (int x = 0; x < f.w; ++x)
+                            if (static_cast<Uint8*>(px->pixels)[(f.y + y) * px->pitch + (f.x + x) * 4 + 3] > 8) { top = y; break; }
+                    if (top >= 0) best = std::max(best, f.oy - top);
+                }
+            }
+            SDL_FreeSurface(px);
+            return best;
+        };
+        int boxes = 0, bad = 0, tunnelsBig = 0;
         for (const std::string& dir : std::vector<std::string>(argv + 1, argv + argc)) {
             const fs::path themes = fs::path(dir) / "Resources" / "GameThemes";
             if (!fs::exists(themes)) continue;
@@ -168,6 +190,7 @@ int main(int argc, char** argv) {
                 if (!e.is_directory()) continue;
                 const std::string style = e.path().filename().string();
                 const nlohmann::json ts = readJson(e.path() / "ThemeSettings.json");
+                if (!ts.is_object()) continue;  // a theme folder without a readable ThemeSettings
                 const std::string base = ts.value("BaseTheme", std::string());
                 std::vector<fs::path> dirs{e.path() / "Sprite"};
                 if (!base.empty()) dirs.push_back(themes / base / "Sprite");
@@ -191,17 +214,27 @@ int main(int argc, char** argv) {
                     const std::string tag = style + (big ? " big" : " small");
                     ++boxes;
                     if (head != oy - top) { ++bad; std::printf("FAIL: %s headHeight %.0f != %.0f\n", tag.c_str(), head, oy - top); continue; }
-                    // A one-tile corridor ahead, the floor at row 20 -> the ceiling at row 18 (bottom y = 288).
+                    // Anthony's rule: big box top = 2 px below the sprite's top opaque pixel (tallest of Idle/Walk/Jump), <= 32.
+                    const float top3 = reach(sh, png.string());
+                    const float want = std::min(32.0f, top3 - 2.0f);
+                    if (big && (costume::bigBoxHeight(sh, {found.string()}) != want)) { ++bad; std::printf("FAIL: %s box %.0f != sprite top %.0f - 2\n", tag.c_str(), costume::bigBoxHeight(sh, {found.string()}), top3); continue; }
+                    // A block over his head, the floor at row 20: the box top meets the block bottom (y = 272).
                     World ceil; ceil.ceilingRow = 16;  // bottom of the block at y = 272
-                    Player p; p.setSmallHeight(16); p.setBigHeight(big ? head : 28); p.setBig(big); p.setCostumeHeight(0);
+                    Player p; p.setSmallHeight(16); p.setBigHeight(big ? want : 28); p.setBig(big); p.setCostumeHeight(0);
                     p.spawn(100, 320);
                     for (int i = 0; i < 3; ++i) p.tick({}, std::cref(ceil), 0.33f);
                     const float feet = p.y();
                     const float bonk = bonkY(p, ceil);
-                    // World y of the drawn head-top pixel at the bonk frame == the block's bottom edge (272).
-                    const float headTop = bonk - oy + top;
-                    const bool flush = headTop == 272.0f && feet == 320.0f;
-                    if (big && !flush) { ++bad; std::printf("FAIL: %s head-top pixel at the bonk is y=%.1f (block bottom 272), feet %.1f\n", tag.c_str(), headTop, feet); }
+                    // World y of the sprite's top pixel at the bonk frame is 2 px above the block's bottom edge (272) when not capped.
+                    const float headTop = bonk - top3;
+                    if (big && (feet != 320.0f || (top3 - 2.0f <= 32.0f && headTop != 270.0f))) { ++bad; std::printf("FAIL: %s sprite top at the bonk is y=%.1f (want 270), feet %.1f\n", tag.c_str(), headTop, feet); }
+                    if (big) {  // big fits a two-tile gap (floor y 320, ceiling bottom y 288)
+                        World gap2; gap2.ceilingRow = 17; gap2.ceilingFromTx = 10;
+                        Player q; q.setSmallHeight(16); q.setBigHeight(want); q.setBig(true); q.spawn(100, 320);
+                        PlayerInput r; r.right = true;
+                        for (int t = 0; t < 200; ++t) q.tick(r, std::cref(gap2), 0.33f);
+                        if (q.x() < 200) { ++bad; std::printf("FAIL: %s big Mario cannot enter a two-tile gap (x=%.0f)\n", tag.c_str(), q.x()); } else ++tunnelsBig;
+                    }
                     // Small keeps the 16 px box in every style (Anthony's call): walks into a one-tile corridor standing.
                     if (!big) {
                         (void)crouchHead;
@@ -215,7 +248,8 @@ int main(int argc, char** argv) {
             }
         }
         std::printf("      %d style x size boxes checked, %d problems\n", boxes, bad);
-        CHECK(bad == 0 && boxes > 20, "every style: the drawn head top meets the block bottom at the bonk, feet on the floor, small (16 px) walks into a gap");
+        CHECK(bad == 0 && boxes > 20, "every style: big box top = sprite top - 2 (<= 32), feet on the floor, small (16 px) walks into a one-tile gap");
+        CHECK(tunnelsBig > 10, "every style: big Mario walks into a two-tile gap");
     }
 
     // Costume sweep (needs data).

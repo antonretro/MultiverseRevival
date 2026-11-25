@@ -84,12 +84,21 @@ struct Sheet {
 // The sheet for costume `id` from the first (newest) data folder that has the PNG. False if none has it or no
 // layout loads.
 bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out);
-// Hitbox height for a worn costume: the visible pixel height of the Idle frame (rows from its top opaque pixel down to
-// the anchor at the feet), 16..32. The original has no per-costume size (its CostumeCharacter box comes from the stage's
-// small / big heights), so this is ours (inferred). Returns 0 if the picture cannot be read.
+// Hitbox rule (Anthony): big Mario's box top sits kBoxBelowSprite px below the sprite's top opaque pixel. Reference
+// measured from the SMB sheet [I]: MarioBig Idle / Walk are 32 px tall, Jump / AirSpin (arm up) 34 px, and the original
+// ControllableObjectBigHeight is 32 [C] -> the box top is 2 px under the tallest of Idle / Walk / Jump. Sides: Idle body
+// 16 px wide, box 12 -> 2 px in from each side (the box width stays 12 in every style, see docs/hitbox_audit.md).
+// The box never exceeds kMaxBoxHeight (two tiles: big Mario still fits a two-tile gap).
+constexpr float kBoxBelowSprite = 2.0f, kMaxBoxHeight = 32.0f;
+// Hitbox height for a worn costume: bigBoxHeight of its sheet, 16..32. The original has no per-costume size (its
+// CostumeCharacter box comes from the stage's small / big heights), so this is ours (inferred). 0 if unreadable.
 float visibleHeight(const Sheet& s);
-// The same measure for any sheet and animation, unclamped (hitbox top = the drawn head top). 0 if unreadable.
+// Rows from the first frame's top opaque pixel of one animation down to the anchor at the feet, unclamped. 0 if unreadable.
 float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs = {});
+// The sprite's top: the tallest frame of Idle / Walk / Jump (animation names mapped for costume sheets), unclamped.
+float spriteTop(const SpriteSheet& sheet, const std::vector<std::string>& dirs = {});
+// Big box height = spriteTop - kBoxBelowSprite, at most kMaxBoxHeight; 0 if unreadable.
+float bigBoxHeight(const SpriteSheet& sheet, const std::vector<std::string>& dirs = {});
 
 }  // namespace costume
 }  // namespace mvr

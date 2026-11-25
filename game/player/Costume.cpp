@@ -356,29 +356,34 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
     return false;
 }
 
-// Rows from the top opaque pixel of the named animation's first frame down to its anchor (the feet), unclamped; 0 when
-// the animation or picture is missing. Cached per picture + animation.
-float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs) {
+// Rows from the top opaque pixel of the named animation's first frame (or, with allFrames, its tallest frame) down to
+// its anchor (the feet), unclamped; 0 when the animation or picture is missing. Cached per picture + animation.
+static float topRows(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs, bool allFrames) {
     static std::map<std::string, float> cache;
     std::string png = sheet.image + ".png";
     for (const std::string& d : dirs)
         if (vfs::exists(fs::path(d) / png)) { png = (fs::path(d) / png).string(); break; }
-    const std::string key = png + "|" + anim + "|" + std::to_string(sheet.frames.size());
+    const std::string key = png + "|" + anim + "|" + std::to_string(sheet.frames.size()) + (allFrames ? "|all" : "");
     if (auto it = cache.find(key); it != cache.end()) return it->second;
     float result = 0;
     const SpriteAnimation* a = sheet.animation(anim);
-    if (a && !a->frames.empty() && a->frames[0] >= 0 && a->frames[0] < static_cast<int>(sheet.frames.size())) {
-        const SpriteFrame& f = sheet.frames[a->frames[0]];
+    if (a && !a->frames.empty()) {
         if (SDL_Surface* raw = vfs::loadSurface(png)) {
             if (SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
-                int top = -1;
-                for (int y = 0; y < f.h && top < 0; ++y)
-                    for (int x = 0; x < f.w; ++x) {
-                        const int sx = f.x + x, sy = f.y + y;
-                        if (sx >= px->w || sy >= px->h) continue;
-                        if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] > 8) { top = y; break; }
-                    }
-                if (top >= 0) result = std::max(0.0f, f.oy - static_cast<float>(top));
+                const size_t n = allFrames ? std::min<size_t>(a->frames.size(), 12) : 1;  // the audit looks at 12 frames
+                for (size_t k = 0; k < n; ++k) {
+                    const int fi = a->frames[k];
+                    if (fi < 0 || fi >= static_cast<int>(sheet.frames.size())) continue;
+                    const SpriteFrame& f = sheet.frames[fi];
+                    int top = -1;
+                    for (int y = 0; y < f.h && top < 0; ++y)
+                        for (int x = 0; x < f.w; ++x) {
+                            const int sx = f.x + x, sy = f.y + y;
+                            if (sx >= px->w || sy >= px->h) continue;
+                            if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] > 8) { top = y; break; }
+                        }
+                    if (top >= 0) result = std::max(result, std::max(0.0f, f.oy - static_cast<float>(top)));
+                }
                 SDL_FreeSurface(px);
             }
             SDL_FreeSurface(raw);
@@ -388,28 +393,24 @@ float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::v
     return result;
 }
 
+float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs) {
+    return topRows(sheet, anim, dirs, false);
+}
+
+float spriteTop(const SpriteSheet& sheet, const std::vector<std::string>& dirs) {
+    float top = 0;
+    for (const char* a : {"Idle", "Walk", "Jump"}) top = std::max(top, topRows(sheet, animationFor(a), dirs, true));
+    return top;
+}
+
+float bigBoxHeight(const SpriteSheet& sheet, const std::vector<std::string>& dirs) {
+    const float top = spriteTop(sheet, dirs);
+    return top > 0 ? std::min(kMaxBoxHeight, top - kBoxBelowSprite) : 0.0f;
+}
+
 float visibleHeight(const Sheet& s) {
-    const SpriteAnimation* a = s.sheet.animation("Idle");
-    const int fi = a && !a->frames.empty() ? a->frames[0] : 0;
-    if (fi < 0 || fi >= static_cast<int>(s.sheet.frames.size())) return 0;
-    const SpriteFrame& f = s.sheet.frames[fi];
-    SDL_Surface* raw = vfs::loadSurface(s.sheet.image + ".png");
-    if (!raw) return 0;
-    SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
-    SDL_FreeSurface(raw);
-    if (!px) return 0;
-    int top = -1;
-    for (int y = 0; y < f.h && top < 0; ++y)
-        for (int x = 0; x < f.w; ++x) {
-            const int sx = f.x + x, sy = f.y + y;
-            if (sx >= px->w || sy >= px->h) continue;
-            const Uint8* p = static_cast<const Uint8*>(px->pixels) + sy * px->pitch + sx * 4;
-            if (p[3] > 8) { top = y; break; }
-        }
-    SDL_FreeSurface(px);
-    if (top < 0) return 0;
-    const float h = f.oy - static_cast<float>(top);
-    return std::min(32.0f, std::max(16.0f, h));
+    const float h = bigBoxHeight(s.sheet, {});
+    return h <= 0 ? 0.0f : std::min(32.0f, std::max(16.0f, h));
 }
 
 }  // namespace mvr::costume

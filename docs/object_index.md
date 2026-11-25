@@ -1999,6 +1999,7 @@ but no class or constant; those are marked as such.
 Same format as the object entries. Each line gives the decomp location of the string or code that owns the job; numbers are only listed where they were read. Anything not read is marked "not extracted", so the next batch knows it still needs a pass.
 
 ### Player hitbox and size
+- Big Mario box vs sprite (ours, rule from Anthony): SMB MarioBig Idle/Walk are 32 px tall, Jump/AirSpin 34; ThemeSettings ControllableObjectBigHeight is 32 [C] -> box top 2 px below the sprite top [I]; Idle body 16 px wide vs box 12 -> 2 px in per side [I]. Small: 16 px sprite, ControllableObjectSmallHeight 16 [C], no inset. Applied per style/form/costume/Wario/Yoshi as min(32, sprite top - 2) in `costume::bigBoxHeight` (game/player/Costume.cpp); width stays 12. Table: docs/hitbox_audit.md, tools/hitbox_audit.py, tests/hitbox_test.cpp.
 - HitBox height: demo settings loader reads `L"HitBoxHeight"` in FUN_0040a8c0 (MarioDemo21 `_global.c` l.5906-5908). [C] location only.
 - Small form height: 2019 settings loader reads `L"ControllableObjectSmallHeight"` in FUN_00408b80 (Mario2019 `_global.c` l.4871-4873). [C] location only. The 7.8 loader reads `L"Height"` in FUN_00404a90 (Mario78 l.1714-1721).
 - The "height 5" value: not extracted. Read it from the FUN_00408b80 body with `read_consts.py` at the integer address when a batch needs it.
