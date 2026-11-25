@@ -239,6 +239,62 @@ void Editor::zoomAround(int pct, int ux, int uy) {
     camY_ = viewer_.cameraY();
 }
 
+std::vector<std::array<int, 2>> Editor::shapeCells() const {
+    std::vector<std::array<int, 2>> out;
+    if (shape_ == 2) {
+        for (int y = std::min(shapeY0_, shapeY1_); y <= std::max(shapeY0_, shapeY1_); ++y)
+            for (int x = std::min(shapeX0_, shapeX1_); x <= std::max(shapeX0_, shapeX1_); ++x) out.push_back({x, y});
+        return out;
+    }
+    // Line: horizontal or vertical when the drag is mostly one way (the common case), else a Bresenham line.
+    int x0 = shapeX0_, y0 = shapeY0_, x1 = shapeX1_, y1 = shapeY1_;
+    if (std::abs(x1 - x0) >= 2 * std::abs(y1 - y0)) y1 = y0;
+    else if (std::abs(y1 - y0) >= 2 * std::abs(x1 - x0)) x1 = x0;
+    const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    while (true) {
+        out.push_back({x0, y0});
+        if (x0 == x1 && y0 == y1) break;
+        const int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+    return out;
+}
+
+void Editor::applyShape() {
+    const auto cells = shapeCells();
+    if (cells.empty()) return;
+    pushUndo();  // the whole line / rectangle is one undo step
+    for (const auto& [x, y] : cells) {
+        if (shapeErase_) eraseAt(x * T + T / 2, y * T + T / 2);
+        else applyDraw(x * T + T / 2, y * T + T / 2, false);
+    }
+    markDirty();
+    toast(std::to_string(cells.size()) + (shapeErase_ ? " tiles erased" : " tiles drawn"));
+}
+
+// Drag-onto (ours, Beta 4.1): an item dropped on an enemy gives it the power-up flag (the format's "PowerUp"; the
+// enemy drops it when beaten); an item dropped on a block becomes its contents; anything else is placed there.
+void Editor::dropOnto(int wx, int wy) {
+    const ObjectGroup g = groupOfType(current_.type);
+    if (g == ObjectGroup::Item) {
+        if (ObjRef ref = objectAt(wx, wy); ref.valid() && ref.group == "Enemy") {
+            if (json* o = objectJson(ref)) {
+                pushUndo();
+                (*o)["PowerUp"] = true;
+                viewer_.objectsChanged();
+                markDirty();
+                const PaletteEntry* p = editorEntry(o->value("Type", 0));
+                toast(std::string(p ? p->name : "Enemy") + " now carries a power-up");
+                return;
+            }
+        }
+    }
+    applyDraw(wx, wy, true);  // items on a block: its contents (applyDraw puts the item in that cell)
+    markDirty();
+}
+
 void Editor::selectAll() {
     clearSelection();
     const Level& lv = viewer_.level();
@@ -470,12 +526,15 @@ void Editor::togglePlaytest(bool fromStart) {
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
     float x = -1, y = -1;
-    if (!fromStart)  // "Start test": from the PlayBot position when one is set (Design.PlayBot)
+    if (!fromStart) {  // "Start test": from the PlayBot position when one is set (Design.PlayBot)
         if (auto d = viewer_.levelData().find("Design"); d != viewer_.levelData().end() && d->is_object())
             if (auto p = d->find("PlayBot"); p != d->end() && p->is_object() && p->contains("X")) {
                 x = p->value("X", -1.0f);
                 y = p->value("Y", -1.0f);
             }
+        // Else from where the camera is (ours, Beta 4.1, Mario Maker style): a safe ground spot near the view centre.
+        if (x < 0 && cameraSpawn(x, y)) toast("Test from here (Ctrl+F5: from the start)");
+    }
     screenLayout().setZoom(100);  // tests always play at normal size
     editStage_ = viewer_.stage();
     trail_.clear();
@@ -485,6 +544,34 @@ void Editor::togglePlaytest(bool fromStart) {
     viewer_.startPlaytest(x, y);
     mode_ = Mode::Playtest;
     fx_.start(SceneTransition::Kind::CircleOpen, 30);  // like a stage start (Title -> StageIntro uses the circle)
+}
+
+// A cell to stand in near the middle of the view: empty, empty above (room for big Mario), a tile below. Columns are
+// tried outward from the centre, rows nearest the view's middle first. False when the view has no floor.
+bool Editor::cameraSpawn(float& feetX, float& feetY) const {
+    const Level& lv = viewer_.level();
+    if (lv.widthTiles <= 0 || lv.heightTiles <= 2) return false;
+    const ScreenLayout& s = screenLayout();  // still the editor's zoom here
+    const int cx = static_cast<int>((camX_ + s.worldW / 2.0) / T), cy = static_cast<int>((camY_ + s.worldH / 2.0) / T);
+    const int top = std::max(1, static_cast<int>(camY_ / T)), bottom = std::min(lv.heightTiles - 2, static_cast<int>((camY_ + s.worldH) / T));
+    auto solid = [&](int x, int y) { return lv.tileAt(x, y) != 0; };
+    const int span = std::max(4, static_cast<int>(s.worldW / T / 2));
+    for (int d = 0; d <= span; ++d)
+        for (int sign : {1, -1}) {
+            if (d == 0 && sign < 0) continue;
+            const int tx = cx + d * sign;
+            if (tx < 0 || tx >= lv.widthTiles) continue;
+            int best = -1;
+            for (int ty = top; ty <= bottom; ++ty)
+                if (!solid(tx, ty) && !solid(tx, ty - 1) && solid(tx, ty + 1) && (best < 0 || std::abs(ty - cy) < std::abs(best - cy)))
+                    best = ty;
+            if (best >= 0) {
+                feetX = static_cast<float>(tx * T + T / 2);
+                feetY = static_cast<float>((best + 1) * T);
+                return true;
+            }
+        }
+    return false;
 }
 
 void Editor::endPlaytest(int frames) {
@@ -1623,6 +1710,16 @@ void Editor::handleEvent(const SDL_Event& event) {
         return;
     }
     if (ctx_.open && handleContextEvent(e)) return;
+    if (paletteDrag_) {  // a palette icon dragged out of the panel: drop it where the mouse lets go
+        if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; return; }
+        if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
+            paletteDrag_ = false;
+            int wx, wy;
+            const bool moved = std::abs(e.button.x - dragFromX_) > 4 || std::abs(e.button.y - dragFromY_) > 4;
+            if (moved && worldAt(e.button.x, e.button.y, wx, wy)) dropOnto(wx, wy);
+            return;
+        }
+    }
     if (modern() && handleModernEvent(e)) return;
     if (e.type == SDL_KEYDOWN && !e.key.repeat) {
         if (ctrl) {
@@ -1659,7 +1756,10 @@ void Editor::handleEvent(const SDL_Event& event) {
             case SDLK_SPACE: spaceHeld_ = true; spacePanned_ = false; return;  // plays on release unless Space+drag panned
             case SDLK_F1: keysOpen_ = true; return;
             case SDLK_t: openThemeMenu(); return;  // the theme picker panel (Ctrl+T too)
-            case SDLK_SLASH: if (shift) keysOpen_ = true; return;  // ?
+            case SDLK_SLASH:  // ? : the cheat sheet; / : the palette search (ours)
+                if (shift) keysOpen_ = true;
+                else if (modern()) { searching_ = true; skipSlash_ = true; SDL_StartTextInput(); }
+                return;
             case SDLK_QUESTION: keysOpen_ = true; return;
             case SDLK_PAGEUP: cycleTab(-1); return;   // palette categories
             case SDLK_PAGEDOWN: cycleTab(1); return;
@@ -1802,6 +1902,11 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         case SDL_MOUSEMOTION: {
             mouseX_ = e.motion.x;
             mouseY_ = e.motion.y;
+            if (shape_) {  // line / rectangle: follow the mouse (ghost drawn in drawOverlays)
+                int sx, sy;
+                if (worldAt(mouseX_, mouseY_, sx, sy)) { shapeX1_ = sx / T; shapeY1_ = sy / T; }
+                return;
+            }
             if (midDown_ && !panning_ && (std::abs(mouseX_ - panX_) > 3 || std::abs(mouseY_ - panY_) > 3)) panning_ = true;  // middle-drag
             if (panning_) {  // Hand tool, Space+drag, middle-drag: the level follows the mouse
                 const ScreenLayout& s = screenLayout();
@@ -1845,6 +1950,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         }
         case SDL_MOUSEBUTTONUP:
             if (e.button.button == SDL_BUTTON_LEFT) {
+                if (shape_) { applyShape(); shape_ = 0; }
                 if (drag_ == Drag::RegionMove) moveRegion(moveDX_, moveDY_);
                 leftDown_ = false;
                 panning_ = false;
@@ -1918,6 +2024,16 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         panY_ = mouseY_;
         panCamX_ = camX_;
         panCamY_ = camY_;
+        return;
+    }
+    if (button == SDL_BUTTON_LEFT && (SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)) &&
+        ((tool_ == Tool::Draw && groupOfType(current_.type) == ObjectGroup::Tile) || tool_ == Tool::Erase)) {
+        // Shift+drag: a straight line; Ctrl+drag: a filled rectangle (ours, Beta 4.1). Drawn on release, one undo.
+        shape_ = (SDL_GetModState() & KMOD_CTRL) ? 2 : 1;
+        shapeErase_ = tool_ == Tool::Erase;
+        shapeX0_ = shapeX1_ = wx / T;
+        shapeY0_ = shapeY1_ = wy / T;
+        leftDown_ = true;
         return;
     }
     if (button == SDL_BUTTON_LEFT && spaceHeld_) {  // Space+drag pans (ours, like image editors)
@@ -2319,8 +2435,16 @@ void Editor::drawOverlays() {
             outline(r_, rc, edlook::kOverlay, blink ? 255 : 120);
         }
     }
+    if (shape_) {  // line / rectangle ghost
+        for (const auto& [tx, ty] : shapeCells()) {
+            const SDL_Rect rc{tx * T - cx, ty * T - cy, T, T};
+            if (shapeErase_) fillRect(r_, rc, L().danger, 0x70);
+            else if (!viewer_.drawTile(static_cast<uint16_t>(current_.type), rc.x, rc.y)) fillRect(r_, rc, L().selection, 0x70);
+            outline(r_, rc, edlook::kOverlay, 120);
+        }
+    }
     int wx, wy;
-    if (mode_ == Mode::Edit && worldAt(mouseX_, mouseY_, wx, wy)) {
+    if (mode_ == Mode::Edit && !shape_ && worldAt(mouseX_, mouseY_, wx, wy)) {
         const int x = wx / T * T - cx, y = wy / T * T - cy;
         if (tool_ == Tool::Draw || tool_ == Tool::Fill) {
             if (groupOfType(current_.type) == ObjectGroup::Tile) viewer_.drawTile(static_cast<uint16_t>(current_.type), x, y);

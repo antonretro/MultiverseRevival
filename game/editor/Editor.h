@@ -79,6 +79,7 @@ public:
     void renderUi();
     // Right-click menu on a placed object / block / tile (EditorContext.cpp): its properties, Delete, Copy, ...
     bool contextOpen() const { return ctx_.open; }
+    bool searchActive() const { return searching_; }
     // F1 or ? : the keyboard cheat sheet over the editor (any key or click closes it).
     bool keySheetOpen() const { return keysOpen_; }
     // The hover bubble's lines (one per line; empty when none shows), for tests.
@@ -197,6 +198,12 @@ private:
     void armRecent(int slot);                  // Ctrl+1..9: the Recent palette slot
     void nextStage(int dir);                   // Ctrl+Tab / Ctrl+Shift+Tab: main and the sub-stages that exist
     void drawKeySheet();                       // F1 / ?: every key (EditorDock.cpp)
+    // Beta 4.1 (ours):
+    bool cameraSpawn(float& feetX, float& feetY) const;  // F5: a safe ground spot near the view centre
+    void applyShape();                         // Shift+drag line / Ctrl+drag rectangle of the armed tile (or erase)
+    std::vector<std::array<int, 2>> shapeCells() const;
+    void dropOnto(int wx, int wy);             // a palette icon dragged onto the level
+    static std::string tabLabel(const char* name);  // Mario Maker names: Blocks -> Terrain, Enemy -> Enemies
     UiRect themeLabelRect() const;             // toolbar "Style / Theme" button (opens the theme picker)
     std::string styleThemeText() const;        // "SMB / Athletic"
     void liveTextEdit();
@@ -393,6 +400,12 @@ private:
     bool keysOpen_ = false;                 // the F1 cheat sheet
     bool spaceHeld_ = false, spacePanned_ = false;  // Space: play-test on release, unless Space+drag panned
     bool midDown_ = false;                  // middle button: a click picks, a drag pans
+    int shape_ = 0;                         // 1 line (Shift+drag), 2 rectangle (Ctrl+drag) in Draw / Eraser
+    bool shapeErase_ = false;
+    int shapeX0_ = 0, shapeY0_ = 0, shapeX1_ = 0, shapeY1_ = 0;  // tiles
+    bool paletteDrag_ = false;              // a palette icon is being dragged (drop it on a block / enemy)
+    int dragFromX_ = 0, dragFromY_ = 0;
+    bool skipSlash_ = false;                // "/" opened the search: drop its own text event
     int midWX_ = 0, midWY_ = 0;
     Drag drag_ = Drag::None;
     int dragStartX_ = 0, dragStartY_ = 0;  // world px

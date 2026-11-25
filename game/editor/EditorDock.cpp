@@ -284,6 +284,14 @@ UiRect Editor::bottomRect() const {
 
 UiRect Editor::dockRect() const { return inspectorRect(); }
 
+// Mario Maker's group names for the palette tabs (ours); the rest keep the original's names.
+std::string Editor::tabLabel(const char* name) {
+    const std::string n = name;
+    if (n == "Blocks") return "Terrain";
+    if (n == "Enemy") return "Enemies";
+    return n;
+}
+
 std::string Editor::styleThemeText() const {
     const std::string style = viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName();
     return viewer_.themeName().empty() ? style : style + " / " + viewer_.themeName();
@@ -368,18 +376,35 @@ std::vector<Editor::DockHit> Editor::layoutDock() const {
 
         std::vector<std::pair<std::string, std::string>> cats;
         for (int t = 3; t < static_cast<int>(tabs.size()) + 3; ++t)
-            cats.push_back({tabs[static_cast<size_t>(t - 3)].name, "cat:" + std::to_string(t)});
+            cats.push_back({tabLabel(tabs[static_cast<size_t>(t - 3)].name), "cat:" + std::to_string(t)});
         chips(cats);
         if (!search_.empty()) {
             label("Results");
             std::vector<int> found;
             const std::string q = lower(search_);
+            // Aliases (ours): what people type for an object, mapped to words in the palette names.
+            static const std::pair<const char*, const char*> kAliases[] = {
+                {"?", "item"},          {"question", "item"}, {"qblock", "item"},   {"shroom", "mushroom"},
+                {"1up", "1up"},         {"star", "star"},      {"flower", "flower"}, {"plant", "piranha"},
+                {"turtle", "koopa"},    {"shell", "koopa"},    {"cannon", "bill"},   {"fireball", "fire"},
+                {"spring", "spring"},   {"lift", "lift"},      {"platform", "lift"}, {"ground", "ground"},
+                {"block", "brick"},     {"flag", "goal"},      {"door", "door"},     {"warp", "pipe"},
+                {"tube", "pipe"},       {"vine", "vine"},      {"key", "key"},       {"bowser", "bowser"}};
+            std::vector<std::string> words{q};
+            for (const auto& [a, w] : kAliases)
+                if (std::string(a).rfind(q, 0) == 0 && q.size() >= std::min<size_t>(2, std::string(a).size())) words.push_back(w);
+            auto matches = [&](const char* name) {
+                const std::string n = lower(name);
+                for (const std::string& w : words)
+                    if (n.find(w) != std::string::npos) return true;
+                return false;
+            };
             const StyleRules& rules = viewer_.styleRules();
             for (const auto& tab : tabs)
                 for (const auto& p : tab.panels)
                     for (const auto& b : p.buttons)
                         for (const auto& v : b.variants)
-                            if (v.type < 60000 && rules.allows(v.type) && lower(v.name).find(q) != std::string::npos &&
+                            if (v.type < 60000 && rules.allows(v.type) && matches(v.name) &&
                                 std::find(found.begin(), found.end(), v.type) == found.end())
                                 found.push_back(v.type);
             if (found.empty()) label("(nothing)");
@@ -568,6 +593,8 @@ std::string Editor::iconSource(int type) const {
 bool Editor::handleModernEvent(const SDL_Event& e) {
     if (searching_) {
         if (e.type == SDL_TEXTINPUT) {
+            if (skipSlash_ && std::string(e.text.text) == "/") { skipSlash_ = false; return true; }
+            skipSlash_ = false;
             if (search_.size() < 40) search_ += e.text.text;
             dockScroll_ = 0;
             return true;
@@ -664,7 +691,7 @@ bool Editor::handleModernEvent(const SDL_Event& e) {
         else if (c.rfind("cat:", 0) == 0) { tab_ = std::stoi(c.substr(4)); dockScroll_ = 0; }
         else if (c == "pal") {
             if (pin) toggleFavourite(h.entry.type);
-            else armEntry(h.entry, true);
+            else { armEntry(h.entry, true); paletteDrag_ = button == SDL_BUTTON_LEFT; dragFromX_ = x; dragFromY_ = y; }
         } else if (h.tab >= 3) {
             if (pin) {
                 const auto vs = shownVariants(h.tab, h.panel, h.button);
@@ -673,6 +700,9 @@ bool Editor::handleModernEvent(const SDL_Event& e) {
                 toggleFavourite(vs[static_cast<size_t>(vi)].type);
             } else {
                 pickVariant(h, button);
+                paletteDrag_ = button == SDL_BUTTON_LEFT;  // drag it onto the level, a block or an enemy
+                dragFromX_ = x;
+                dragFromY_ = y;
             }
         } else if (c == "style") openThemeMenu();
         else if (c.rfind("theme:", 0) == 0) applyTheme(viewer_.styleName().empty() ? "SMB" : viewer_.styleName(), c.substr(6));
@@ -842,6 +872,10 @@ void Editor::drawKeySheet() {
 }
 
 void Editor::drawTooltip() {
+    if (paletteDrag_ && (std::abs(mouseX_ - dragFromX_) > 4 || std::abs(mouseY_ - dragFromY_) > 4)) {  // the dragged icon
+        drawEntryIcon(current_, mouseX_ - 8, mouseY_ - 8);
+        return;
+    }
     if (hoverName_.empty() || menuOpen_ >= 0) return;
     if (mouseX_ >= canvasLeft() && mouseX_ < canvasRight() && mouseY_ >= canvasTop() && mouseY_ < canvasBottom()) return;
     const int w = uiTextW(hoverName_) + 6;
@@ -1031,7 +1065,7 @@ void Editor::drawModern() {
                     {"locktiles", "Tiles"}, {"lockitems", "Items"}, {"lockobj", "Objects"}, {"hidetiles", "Tiles"},
                     {"hideitems", "Items"}, {"hideobj", "Objects"}, {"grid", "Grid"}, {"boundary", "Boundary"}};
                 for (const auto& [id, n] : names) if (c == id) text = n;
-                if (c.rfind("cat:", 0) == 0) text = paletteTabs()[static_cast<size_t>(std::stoi(c.substr(4)) - 3)].name;
+                if (c.rfind("cat:", 0) == 0) text = tabLabel(paletteTabs()[static_cast<size_t>(std::stoi(c.substr(4)) - 3)].name);
             }
             uiText(text, h.rc.x + 3, h.rc.y + 2, on ? edlook::accentText() : absent ? edlook::textDim() : edlook::text(), BitmapFont::Align::Left, false);
             if (hover) {

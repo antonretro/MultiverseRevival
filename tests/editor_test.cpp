@@ -315,6 +315,112 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         key(ed, SDLK_F5);
         for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
         CHECK(!ed.playtesting(), "F5 ends it");
+
+        // --- Beta 4.1: play-test from the camera ---
+        key(ed, SDLK_n, KMOD_LCTRL);  // fresh 16-page level, start point at the left
+        for (int i = 0; i < 150; ++i) { ed.handleEvent(keyDown(SDLK_RIGHT)); ed.tick(); }
+        {
+            SDL_Event rel{};
+            rel.type = SDL_KEYUP;
+            rel.key.keysym.sym = SDLK_RIGHT;
+            ed.handleEvent(rel);
+        }
+        const double camEdit = viewer.cameraX();
+        const int zoomEdit = ed.zoom();
+        CHECK(camEdit > 300, "Scrolled away from the start point");
+        key(ed, SDLK_F5);
+        const float px0 = viewer.playerX();
+        CHECK(ed.playtesting() && px0 > camEdit && px0 < camEdit + screenLayout().worldW,
+              "F5 starts Mario in the view (on the ground near the middle), not at the start point");
+        key(ed, SDLK_F5);
+        for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+        CHECK(!ed.playtesting() && std::abs(viewer.cameraX() - camEdit) < 1 && ed.zoom() == zoomEdit,
+              "Back from the test: same camera spot and zoom");
+        key(ed, SDLK_F5, KMOD_LCTRL);
+        CHECK(ed.playtesting() && viewer.playerX() < 200, "Ctrl+F5 still starts at the start point");
+        key(ed, SDLK_F5);
+        for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+
+        // --- palette search: aliases, "/" opens it ---
+        const int camL = static_cast<int>(std::floor(viewer.cameraX())), camT = static_cast<int>(std::floor(viewer.cameraY()));
+        auto sx = [&](int wx) { return wx - camL; };
+        auto sy = [&](int wy) { return wy - camT; };
+        key(ed, SDLK_SLASH);
+        {
+            SDL_Event t{};
+            t.type = SDL_TEXTINPUT;
+            SDL_strlcpy(t.text.text, "/", sizeof t.text.text);
+            ed.handleEvent(t);  // the "/" key's own text: not typed into the box
+        }
+        CHECK(ed.searchActive(), "/ opens the palette search");
+        typeText(ed, "?");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        CHECK(ed.findButton("pal:2", x, y), "Search '?' finds the ? block (alias)");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        press("search");
+        typeText(ed, "shroom");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        CHECK(ed.findButton("pal:2002", x, y), "Search 'shroom' finds the Mushroom (alias)");
+
+        // --- drag a Mushroom from the palette onto an enemy (PowerUp) and onto a ? block (contents) ---
+        const int ex = camL + 230, ey = 12 * 16 + 8;  // in the view, above the ground rows
+        viewer.addObject("Enemy", 3001, ex, ey);
+        viewer.objectsChanged();
+        auto& en = viewer.levelData()["Enemy"];
+        const size_t gi = en.size() - 1;
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(ex), sy(ey)));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(ex), sy(ey)));
+        CHECK(en[gi].value("PowerUp", false), "Dropping a Mushroom on an enemy gives it the power-up");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(!viewer.levelData()["Enemy"][gi].value("PowerUp", false), "...one undo takes it back");
+        const int bx = camL / 16 + 12, by = 10;
+        viewer.editTile(bx, by, 2);  // a ? block
+        ed.findButton("pal:2002", x, y);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(bx * 16 + 8), sy(by * 16 + 8)));
+        ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(bx * 16 + 8), sy(by * 16 + 8)));
+        CHECK(viewer.itemAt(bx, by) == 2002, "Dropping a Mushroom on a ? block makes it the block's contents");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+
+        // --- Shift+drag line, Ctrl+drag rectangle, erase the same way; one undo each ---
+        press("search");
+        typeText(ed, "brick");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        press("pal:1");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        auto dragWith = [&](Uint16 mod, int x0, int y0, int x1, int y1) {
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(x0), sy(y0)));
+            SDL_SetModState(static_cast<SDL_Keymod>(mod));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(x0), sy(y0)));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((x0 + x1) / 2), sy((y0 + y1) / 2)));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(x1), sy(y1)));
+            ed.renderWorld(1.0);  // the ghost preview draws
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(x1), sy(y1)));
+            SDL_SetModState(KMOD_NONE);
+        };
+        auto bricks = [&](int x0, int y0, int x1, int y1) {
+            int n = 0;
+            for (int ty = y0; ty <= y1; ++ty)
+                for (int tx = x0; tx <= x1; ++tx) n += viewer.level().tileAt(tx, ty) == 1;
+            return n;
+        };
+        const int lx = camL / 16 + 9;  // on the canvas (the panels cover x < 116 here)
+        dragWith(KMOD_LSHIFT, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 12);
+        CHECK(bricks(lx, 8, lx + 5, 8) == 6 && bricks(lx, 7, lx + 5, 7) == 0, "Shift+drag draws a straight line of 6 bricks");
+        dragWith(KMOD_LCTRL, lx * 16 + 8, 5 * 16 + 8, (lx + 2) * 16 + 8, 6 * 16 + 8);
+        CHECK(bricks(lx, 5, lx + 2, 6) == 6, "Ctrl+drag fills a 3x2 rectangle");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(bricks(lx, 5, lx + 2, 6) == 0 && bricks(lx, 8, lx + 5, 8) == 6, "One undo removes the whole rectangle");
+        key(ed, SDLK_e);
+        dragWith(KMOD_LCTRL, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 8);
+        CHECK(bricks(lx, 8, lx + 5, 8) == 0, "Eraser + Ctrl+drag erases a rectangle");
+        key(ed, SDLK_d);
     }
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
