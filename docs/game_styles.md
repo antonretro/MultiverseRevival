@@ -140,7 +140,15 @@ Data folder `v7.25` (not in git; built from Anthony's GameThemes.7z: `725<Style>
 - Every Mario form uses the same 64 Mario sheet (64 Mario has no suits).
 - Enemies (`tools/sm64/make_sm64_enemies.py`, models via the generic loader `tools/sm64/actor.py`: geo layout, switch
   cases, billboard cards unscaled like mtxf_billboard, the actor's own animations): E_Goomba, E_Koopa (+ koopa_shell),
-  E_Bobomb, 3/4 view facing right, the game's E_ animation names (Enemy::animation). Not yet made: fall back to SMB.
+  E_Bobomb (+ 'Lit'), E_RedKoopa (the green one recoloured), E_PiranhaPlant (front view, the upright part of the
+  grow clip), E_ChainChomp (+ metal-ball Chain / Stake), E_Thwomp (front view; Near / Anger + Horz / Up), E_Boo (Shy =
+  see-through, as in 64), E_BulletBill; the game's E_ animation names (Enemy::animation and each class's draw call).
+- Every 64 frame is the smooth HD render (Gouraud, bilinear, anti-aliased): the 1x frame is that render box-shrunk,
+  never pixel art (Anthony: not pixelated).
+- Thwomp (LevelViewerBatch1) and Chain Chomp (LevelViewerBatch2) now try the style's E_ sheet first (ours; they drew
+  only Enemy.sprite frames), like the Batch3 / v7.8 classes already did.
+- No SMB art in this style: build_sm64_style.py writes every palette enemy (30xx) without a 64 sheet into the style's
+  UnsupportedTypes, so the editor hides them. Not yet: skipping them when an old level is played in SM64.
 - HD: the @2x partners of the 64 models are rendered at 4x. Window::beginWorld draws the HD world at 2-4x (as many
   real pixels per game pixel as the window shows; ours, the original stops at 2) and partners scale by their real size.
 - Timing: Walk/Run frames step once per footstep (PlayerAnim.h), so 64 Mario's clips use the game's pace (5-frame walk,

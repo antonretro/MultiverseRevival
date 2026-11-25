@@ -62,6 +62,22 @@ def over_base(base: Path, top: Path, scale: int) -> Image.Image:
     return out
 
 
+# Enemy type -> its E_ sheet name (game/objects/Enemy.cpp Enemy::sheetKey); types sharing a sheet are listed together.
+ENEMY_SHEETS = {3001: "Goomba", 3002: "Koopa", 3004: "RedKoopa", 3022: "Bobomb", 3003: "PiranhaPlant",
+                3021: "ChainChomp", 3024: "Thwomp", 3033: "Boo", 3019: "BulletBill"}
+
+
+def unsupported_enemies(sprite: Path) -> list[int]:
+    """Every enemy type in the editor palette (30xx in game/editor/PaletteData.cpp) without a 64 E_ sheet here."""
+    src = HERE.parent / "game" / "editor" / "PaletteData.cpp"
+    if not src.exists():
+        return []
+    import re
+    types = sorted({int(t) for t in re.findall(r"\{(30\d\d), \"", src.read_text(encoding="utf-8"))})
+    have = {t for t, n in ENEMY_SHEETS.items() if (sprite / f"E_{n}.sprite").exists()}
+    return [t for t in types if t not in have]
+
+
 def build(art: Path, demo: Path, out: Path) -> None:
     style = out / "Resources" / "GameThemes" / STYLE
     sprite, sound = style / "Sprite", style / "Sound"
@@ -105,6 +121,10 @@ def build(art: Path, demo: Path, out: Path) -> None:
         # Ours: 64's power meter instead of power-up sizes - HP mode with 8 wedges, a hit costs one, Mario never shrinks.
         "PowerMeter": 8,
     }
+    # Never SMB art in this style (Anthony): enemies with no 64 sheet are hidden from the editor palette.
+    unsupported = unsupported_enemies(sprite)
+    if unsupported:
+        settings["UnsupportedTypes"] = ",".join(map(str, unsupported))
     (style / "ThemeSettings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     print(f"  {STYLE}: {len(list(sprite.glob('*.png')))} pictures, {len(list(sound.glob('*.wav')))} sounds -> {style}")
 

@@ -73,11 +73,13 @@ class Builder:
                 def pose(self, g, tr=tr, rots=rots):
                     return (tr[0], 170, tr[2]), rots
             anim = _A()
-        im = render.render(mdl, anim, f, cam)
-        # the HD (@2x) twin: same pose and camera at twice the size, smooth-shaded like the N64 (kept on the frame)
+        # Smooth N64 look at every size (Anthony: not pixelated): the HD render (HDK x, Gouraud, bilinear textures,
+        # anti-aliased) is the picture; the 1x frame is that render shrunk with a box filter, not pixel art.
         hcam = render.Cam(yaw=yaw, pitch=pitch, scale=SCALE * HDK * HD_FIT, size=(FW * HDK, FH * HDK),
                           feet=(FEET[0] * HDK, FEET[1] * HDK))
-        im.info['hd'] = render.render_hd(mdl, anim, f, hcam)
+        hd = render.render_hd(mdl, anim, f, hcam)
+        im = hd.resize((FW, FH), Image.BOX)
+        im.info['hd'] = hd
         return im
 
     def add(self, name, imgs, delay=0):

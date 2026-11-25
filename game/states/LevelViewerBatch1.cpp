@@ -543,8 +543,25 @@ void LevelViewer::drawBatch1(int cx, int cy) {
         drawTextureEx(renderer_, tex, &src, worldDst(centreX - f.w / 2.0, centreY - f.h / 2.0, f.w, f.h, cx, cy), s.angle(), SDL_FLIP_NONE);
     }
 
+    // A style's own E_<Name> sheet animation first (EnemySpriteVersion 2; the SM64 style's 64 models), else the
+    // Enemy.sprite frame below (ours: these classes drew only Enemy.sprite frames before).
+    auto enemyAnim = [&](int type, const char* anim, float x, float y, bool fx = false) {
+        const ESheet* es = enemySheet(type);
+        const SpriteAnimation* a = es ? es->sheet.animation(anim) : nullptr;
+        if (!a || a->frames.empty()) return false;
+        const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+        drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, fx);
+        return true;
+    };
+
     // Enemy.sprite things.
-    for (const Thwomp& t : b.thwomps) sprite("Enemy", t.frame(), t.x(), t.y());
+    for (const Thwomp& t : b.thwomps) {
+        // E_Thwomp names (CandyArcade / NSMB sheets): Idle, Near, Anger; Horz* sideways (direction 1 / 3), Up* rising (2).
+        const bool side = t.direction() == 1 || t.direction() == 3, up = t.direction() == 2;
+        const std::string anim = t.angry() ? (side ? "HorzAnger" : up ? "UpAnger" : "Anger")
+                                 : side ? "HorzNear" : t.nearMario() ? (up ? "UpNear" : "Near") : "Idle";
+        if (!enemyAnim(3024, anim.c_str(), t.x(), t.y())) sprite("Enemy", t.frame(), t.x(), t.y());
+    }
     for (const Podoboo& p : b.podoboos) sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped());
     for (const DryBone& d : b.dryBones) {
         if (d.state() == DryBone::State::Gone) continue;

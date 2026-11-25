@@ -69,11 +69,11 @@ class Sheet:
 class Shooter:
     """One actor, one camera fitted once (from a reference pose) so every frame shares size and feet."""
 
-    def __init__(self, a, cell, feet, height, ref_anim=None, yaw=YAW, pitch=PITCH, width=None):
+    def __init__(self, a, cell, feet, height, ref_anim=None, yaw=YAW, pitch=PITCH, width=None, ref_frame=0):
         self.a, self.cell, self.feet = a, cell, feet
         render.CUTOUT |= a.cutout
         c0 = render.Cam(yaw=yaw, pitch=pitch)
-        pts = np.concatenate([c0.project(t[0]) for t in a.posed(ref_anim, 0, c0.R)])
+        pts = np.concatenate([c0.project(t[0]) for t in a.posed(ref_anim, ref_frame, c0.R)])
         sc = height / max(np.ptp(pts[:, 1]), 1e-6)
         if width:
             sc = min(sc, width / max(np.ptp(pts[:, 0]), 1e-6))
@@ -88,8 +88,9 @@ class Shooter:
         else:  # same size and feet, another angle (spinning shells)
             cam = render.Cam(yaw=yaw, pitch=PITCH, scale=self.cam.scale, size=self.cam.size, feet=self.cam.feet)
             hcam = render.Cam(yaw=yaw, pitch=PITCH, scale=self.hcam.scale, size=self.hcam.size, feet=self.hcam.feet)
-        p = actor.Posed(self.a, cam.R)
-        return render.render(p, anim, f, cam, inner=False), render.render_hd(actor.Posed(self.a, hcam.R), anim, f, hcam)
+        # Smooth at every size (not pixel art): the 1x frame is the HD render shrunk with a box filter.
+        hd = render.render_hd(actor.Posed(self.a, hcam.R), anim, f, hcam)
+        return hd.resize(cam.size, Image.BOX), hd
 
     def clip(self, anim, n):
         return [self.shot(anim, int(i * anim.frames / n)) for i in range(n)]
@@ -102,7 +103,7 @@ def squash(pair, k=0.4):
     for im in pair:
         bb = im.getbbox() or (0, 0, im.width, im.height)
         part = im.crop(bb)
-        part = part.resize((part.width, max(1, int(part.height * k))), Image.NEAREST if im.width < 64 else Image.BILINEAR)
+        part = part.resize((part.width, max(1, int(part.height * k))), Image.BILINEAR)
         o = Image.new('RGBA', im.size, (0, 0, 0, 0))
         o.alpha_composite(part, (bb[0], bb[3] - part.height))
         out.append(o)
@@ -173,6 +174,8 @@ def bobomb():
     sh.add('Jump', [frames[2]])
     sh.add('WalkIgnite1', [tint(f, (255, 60, 40), 0.35) for f in frames], delay=4)
     sh.add('WalkIgnite2', [tint(f, (255, 255, 255), 0.3) for f in frames], delay=4)
+    # 'Lit' is the name the game's Bob-omb asks for (LevelViewerBatch3 drawBatch3): red / bright flashing walk
+    sh.add('Lit', [tint(f, (255, 60, 40), 0.35) if i % 2 == 0 else tint(f, (255, 255, 255), 0.3) for i, f in enumerate(frames)], delay=4)
     sh.add('JumpIgnited1', [tint(frames[2], (255, 60, 40), 0.35)])
     sh.add('JumpIgnited2', [tint(frames[2], (255, 255, 255), 0.3)])
     sh.add('Damaged', [flip(frames[0])])
@@ -181,7 +184,98 @@ def bobomb():
     return sh
 
 
-ENEMIES = {'Goomba': goomba, 'Koopa': koopa, 'Bobomb': bobomb}
+def shift(pair, dy):
+    """The same frame moved dy pixels (pixel frame) up/down in its cell (HD frame by HDK x dy)."""
+    out = []
+    for im, k in zip(pair, (1, HDK)):
+        o = Image.new('RGBA', im.size, (0, 0, 0, 0)); o.alpha_composite(im, (0, dy * k)) if dy >= 0 else o.alpha_composite(im.crop((0, -dy * k, im.width, im.height)), (0, 0))
+        out.append(o)
+    return tuple(out)
+
+
+def fade(pair, alpha):
+    """See-through copy (a shy Boo turns transparent in 64)."""
+    out = []
+    for im in pair:
+        a = np.asarray(im).copy(); a[..., 3] = (a[..., 3] * alpha).astype(np.uint8)
+        out.append(Image.fromarray(a, 'RGBA'))
+    return tuple(out)
+
+
+def piranha():
+    a = actor.Actor('piranha_plant', 'piranha_plant_geo')
+    bite = a.anims[2]               # grows out, stands biting (frames ~16-36), sinks: the upright middle loops
+    s = Shooter(a, (36, 36), (18, 35), 32, bite, yaw=0, pitch=15, width=32, ref_frame=26)
+    sh = Sheet(s.cell, s.feet)
+    pick = list(range(16, 36, 2))
+    sh.add('Idle', [s.shot(bite, f) for f in pick + pick[-2:0:-1]], delay=2)
+    sh.add('Die', [flip(sh.frames[sh.names['Idle'][0]])])
+    return sh
+
+
+def chain_chomp():
+    a = actor.Actor('chain_chomp', 'chain_chomp_geo')
+    bite = a.anims[0]
+    s = Shooter(a, (24, 24), (12, 22), 20, bite)
+    sh = Sheet(s.cell, s.feet)
+    sh.add('Idle', s.clip(bite, 10), delay=2)
+    sh.add('Die', [flip(f) for f in s.clip(bite, 10)], delay=2)
+    ball = actor.Actor('chain_ball', 'metallic_ball_geo')             # 64's chain links are metal balls
+    sh.add('Chain', [Shooter(ball, s.cell, s.feet, 7, None, yaw=0).shot(None, 0)])
+    sh.add('Stake', [Shooter(ball, s.cell, s.feet, 10, None, yaw=0).shot(None, 0)])
+    return sh
+
+
+def boo():
+    a = actor.Actor('boo', 'boo_geo')
+    s = Shooter(a, (20, 20), (10, 18), 16, None)
+    sh = Sheet(s.cell, s.feet)
+    base = s.shot(None, 0)
+    sh.add('Idle', [base, shift(base, -1)], delay=4)    # bobbing
+    sh.add('Shy', [fade(base, 0.45)])                   # 64's boos go see-through when Mario looks at them
+    return sh
+
+
+def thwomp():
+    a = actor.Actor('thwomp', 'thwomp_geo')
+    s = Shooter(a, (34, 34), (17, 33), 32, None, yaw=0)               # faces the viewer, like every Thwomp
+    sh = Sheet(s.cell, s.feet)
+    base = s.shot(None, 0)
+    angry = [shift(tint(base, (255, 60, 40), k), dy) for k, dy in ((0.08, 0), (0.16, -1), (0.22, 0), (0.16, -1))]
+    for pre in ('', 'Horz', 'Up'):
+        sh.add(pre + 'Near', [tint(base, (255, 60, 40), 0.08)])
+        sh.add(pre + 'Anger', angry, delay=7)
+    sh.add('Idle', [base])
+    return sh
+
+
+def bullet_bill():
+    a = actor.Actor('bullet_bill', 'bullet_bill_geo')
+    s = Shooter(a, (20, 16), (10, 15), 14, None, yaw=90, width=18)    # side on, flying right
+    sh = Sheet(s.cell, s.feet)
+    base = s.shot(None, 0)
+    sh.add('Idle', [base, shift(base, 1), base, shift(base, -1)])
+    return sh
+
+
+def red_koopa():
+    """No red Koopa in 64: the green one recoloured (shell and shoes green -> red), same frames and names."""
+    sh = koopa()
+    def recolor(im):
+        a = np.asarray(im.convert('RGBA')).astype(float)
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        green = (g > r * 1.15) & (g > b * 1.15)
+        out = a.copy()
+        out[..., 0] = np.where(green, g * 1.05, r)
+        out[..., 1] = np.where(green, r * 0.6, g)
+        out[..., 2] = np.where(green, b * 0.6, b)
+        return Image.fromarray(out.clip(0, 255).astype(np.uint8), 'RGBA')
+    sh.frames = [tuple(recolor(im) for im in pair) for pair in sh.frames]
+    return sh
+
+
+ENEMIES = {'Goomba': goomba, 'RedKoopa': red_koopa, 'Koopa': koopa, 'Bobomb': bobomb, 'PiranhaPlant': piranha, 'ChainChomp': chain_chomp,
+           'Boo': boo, 'Thwomp': thwomp, 'BulletBill': bullet_bill}
 
 
 def contact(names, width=1400):
@@ -190,11 +284,11 @@ def contact(names, width=1400):
     groups = []
     for n in names:
         meta = json.load(open(os.path.join(OUT, f'E_{n}.sprite')))
-        img = Image.open(os.path.join(OUT, f'E_{n}.png'))
-        cells = [tuple(map(int, f['Rect'].split())) for f in meta['Frames']]
+        img = Image.open(os.path.join(OUT, f'E_{n}@2x.png'))          # the HD picture, as the game shows it
+        cells = [tuple(v * HDK for v in map(int, f['Rect'].split())) for f in meta['Frames']]
         for an in meta['NamedAnimations']:
             fs = [img.crop(cells[int(i)]) for i in an['Frames'].split(',')]
-            groups.append((f'{n} {an["Name"]}', [f.resize((f.width * S, f.height * S), Image.NEAREST) for f in fs]))
+            groups.append((f'{n} {an["Name"]}', [f.resize((f.width * S // HDK, f.height * S // HDK), Image.LANCZOS) for f in fs]))
     place, x, y, rowh = [], pad, pad, 0
     for label, fs in groups:
         w = max(sum(f.width for f in fs) + 2 * (len(fs) - 1), len(label) * 6)

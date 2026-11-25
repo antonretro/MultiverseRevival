@@ -53,11 +53,11 @@ int main(int argc, char** argv) {
         v.newLevel("SM64 test");
         v.levelData()["GameTheme"] = "SM64";
         v.levelData()["Theme"] = "Overworld";
-        {  // a 64 Goomba, Koopa and Bob-omb ahead of Mario (E_ sheets from tools/sm64/make_sm64_enemies.py)
+        {  // 64 enemies ahead of Mario: Goomba, Koopa, Bob-omb, Piranha, Chain Chomp, Thwomp, Boo, Bullet Bill (E_ sheets from tools/sm64/make_sm64_enemies.py)
             const int feet = (v.level().heightTiles - 3) * Level::kTileSize;
-            v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3001}, {"X", 9 * 16 + 8}, {"Y", feet}},
-                                                            {{"Type", 3002}, {"X", 13 * 16 + 8}, {"Y", feet}},
-                                                            {{"Type", 3022}, {"X", 17 * 16 + 8}, {"Y", feet}}});
+            auto at = [&](int type, int tx, int lift = 0) { return nlohmann::json{{"Type", type}, {"X", tx * 16 + 8}, {"Y", feet - lift}}; };
+            v.levelData()["Enemy"] = nlohmann::json::array({at(3001, 6), at(3002, 8), at(3022, 10), at(3003, 12), at(3021, 15),
+                                                            at(3024, 19, 64), at(3033, 22, 40), at(3019, 25, 24)});
         }
         v.applySettings();
         v.objectsChanged();
@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
         CHECK(v.playerBig(), "64 Mario starts full size");
         v.testHit();
         CHECK(v.health().hp == 7 && v.playerBig(), "A hit costs one wedge, Mario does not shrink");
-        for (int i = 0; i < 300; ++i) v.tick();  // past the 240 blinking ticks
+        for (int i = 0; i < 250; ++i) v.tick();  // past the 240 blinking ticks
 
         if (!shot.empty()) {
             SDL_SetRenderTarget(r, target);

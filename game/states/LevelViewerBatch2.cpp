@@ -582,14 +582,26 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         sprite("MapObject", 80, g.x(), g.barY());
     }
 
+    // A style's own E_<Name> sheet animation first (EnemySpriteVersion 2; the SM64 style's 64 models), else the
+    // Enemy.sprite frame below (ours: these classes drew only Enemy.sprite frames before).
+    auto enemyAnim = [&](int type, const char* anim, float x, float y, bool fx = false) {
+        const ESheet* es = enemySheet(type);
+        const SpriteAnimation* a = es ? es->sheet.animation(anim) : nullptr;
+        if (!a || a->frames.empty()) return false;
+        const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+        drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, fx);
+        return true;
+    };
+
     // Enemy.sprite things.
     for (const ChainChomp& c : b.chomps) {
         if (c.gone()) continue;
         if (c.chained()) {
-            sprite("Enemy", 0x44, c.stakeX(), c.stakeY());  // the stake
-            for (int i = ChainChomp::kLinks - 1; i >= 0; --i) sprite("Enemy", 0x43, c.links()[i].x, c.links()[i].y + 4);
+            if (!enemyAnim(3021, "Stake", c.stakeX(), c.stakeY())) sprite("Enemy", 0x44, c.stakeX(), c.stakeY());  // the stake
+            for (int i = ChainChomp::kLinks - 1; i >= 0; --i)
+                if (!enemyAnim(3021, "Chain", c.links()[i].x, c.links()[i].y + 4)) sprite("Enemy", 0x43, c.links()[i].x, c.links()[i].y + 4);
         }
-        sprite("Enemy", c.frame(), c.x(), c.y(), c.flipX(), c.dying());
+        if (!enemyAnim(3021, c.dying() ? "Die" : "Idle", c.x(), c.y(), c.flipX())) sprite("Enemy", c.frame(), c.x(), c.y(), c.flipX(), c.dying());
     }
     for (const Bowser& w : b.bowsers) {
         if (w.gone()) continue;
