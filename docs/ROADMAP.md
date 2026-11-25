@@ -20,9 +20,11 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       + editor: Ctrl+/- zoom, builder shortcuts + cheat sheet, theme picker panel; player icon picker + name; final QA pass.
       FROZEN 2026-11-25 (Anthony). Beta 4.1: play-test from camera, searchable palette (favourites / recent), right-click
       object settings + drag-onto, drag lines / rectangles. Multiplayer and the 3DS rebuild wait until Beta 4 ships.
-- [ ] Beta 4.1 (Anthony, 2026-11-25: "finish everything, we'll upload the newest version"): hotfix for the music-channel
-      noise spam (BGM off stops it) and the world map / tiny map Mario; the 4 editor upgrades; 3DS speed-ups if verified;
-      regression pass; all 4 packages rebuilt. Multiplayer stays on its own branch.
+- [ ] Beta 4 (fixed) replaces today's Beta 4 files, same version "1.0 Beta 4" (Anthony, 2026-11-25): music-channel noise
+      spam fix (BGM off stops it), world map / tiny map Mario, the 4 editor upgrades, 3DS speed-ups if verified;
+      regression pass; all 4 packages rebuilt into Beta4\UPLOAD THESE.
+- [ ] Beta 5 = the online update: multiplayer (local co-op, online lobbies, cross-play), likes / featured levels,
+      AntonCut-style editor UI.
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
