@@ -499,6 +499,7 @@ private:
     Hud hud_;
     std::unique_ptr<TextureCache> hudTextures_;  // shared Resources/Sprite only: style folders have differently laid-out Hud.png
     bool hudLoaded_ = false;
+    std::unique_ptr<TextureCache> styleHudTextures_;  // the style's own Hud.png when its ThemeSettings say "MvrOwnHud" (ours)
     int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();
     void setTile(int tx, int ty, uint16_t id);

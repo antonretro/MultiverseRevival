@@ -153,8 +153,15 @@ Data folder `v7.25` (not in git; built from Anthony's GameThemes.7z: `725<Style>
   never pixel art (Anthony: not pixelated).
 - Thwomp (LevelViewerBatch1) and Chain Chomp (LevelViewerBatch2) now try the style's E_ sheet first (ours; they drew
   only Enemy.sprite frames), like the Batch3 / v7.8 classes already did.
-- No SMB art in this style: build_sm64_style.py writes every palette enemy (30xx) without a 64 sheet into the style's
-  UnsupportedTypes, so the editor hides them. Not yet: skipping them when an old level is played in SM64.
+- No SMB art in this style (Mario Maker rule): build_sm64_style.py hides every palette enemy and item without 64 art
+  (UnsupportedTypes) and allows no suits (SupportedPowerUps "": the "<suit> or Mushroom" items give the Mushroom).
+- Items (`tools/sm64/make_sm64_items.py`): the Demo's Item.sprite rects with 64's coin (gold / red key coin, from the
+  coin textures), Mushroom (the 1-up recoloured), 1UP, Power Star (Super Star), Bowser key, heart, sparkles; every other
+  frame empty. HUD: the Demo's Hud.png with 64's HUD coin and Mario head icons, used because ThemeSettings say
+  "MvrOwnHud" (LevelViewer styleHudTextures_, ours; other styles' Hud.png files have other layouts).
+- Tiles 64 has no art for (pipes, platforms, gimmick blocks) keep the Demo sheet's shapes and shading re-skinned with 64
+  textures (make_sm64_style.full_tiles: warp-pipe green, the course's ground, its stone; ON/OFF and coloured notes keep
+  their hue). Not yet: skipping hidden types when an old level is played in SM64.
 - HD: the @2x partners of the 64 models are rendered at 4x. Window::beginWorld draws the HD world at 2-4x (as many
   real pixels per game pixel as the window shows; ours, the original stops at 2) and partners scale by their real size.
 - Timing: Walk/Run frames step once per footstep (PlayerAnim.h), so 64 Mario's clips use the game's pace (5-frame walk,

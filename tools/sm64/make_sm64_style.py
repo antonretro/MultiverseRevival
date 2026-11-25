@@ -391,6 +391,59 @@ def tiles(k=1, theme=DEFAULT_THEME):
     return sheet
 
 
+# ----------------------------------------------------------------------------------- the rest of the tile sheet
+# Tiles 64 has no art for (pipes, platforms, gimmick blocks) keep the base sheet's SHAPE and shading but get 64's
+# textures: never SMB colours (Anthony: no SMB art in this style). Tile ids from the Demo's Tile sheets.
+PIPE_TILES = {11, 12, 13, 14, 15, 27, 28, 29, 30, 31, 46, 47, 142, 143, 158, 159}
+TOP_TILES = {51, 52, 53, 56, 57, 58, 59, 60, 61, 62, 63, 67, 68, 69, 97, 98, 99, 101, 115, 116, 117, 118, 131, 132,
+             133, 134, 147, 148, 149, 150}
+BODY_TILES = {8, 9, 10, 22, 23, 24, 25, 26, 38, 39, 40, 41, 42, 54, 55, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 86, 87,
+              88, 89, 90, 91, 92, 93, 94, 95, 103, 104, 105, 106, 107, 108, 109, 110, 111}
+COLOUR_TILES = set(range(176, 184)) | set(range(256, 272))   # ON/OFF and coloured note blocks: keep their colour
+WARP_PIPE = 'actors/warp_pipe/warp_pipe_side.rgba16.png'
+
+
+def _retex(tile, tex, keep_colour=False):
+    """tile's alpha and light/dark pattern, tex's colours: out = tex * luminance (scaled so the tile's mid tone = 1)."""
+    a = np.asarray(tile).astype(float)
+    alpha = a[..., 3:4]
+    if alpha.max() == 0:
+        return tile
+    lum = (a[..., :3] @ np.array([0.299, 0.587, 0.114]))[..., None]
+    mid = np.median(lum[alpha[..., 0] > 0]) or 1.0
+    shade = (lum / mid).clip(0.25, 1.6)
+    t = np.asarray(tex.convert('RGBA')).astype(float)[..., :3]
+    rgb = t * shade
+    if keep_colour:                         # colour-coded blocks: their own hue, 64's texture detail
+        rgb = rgb * 0.45 + a[..., :3] * 0.55
+    out = np.concatenate([rgb.clip(0, 255), alpha], -1)
+    return Image.fromarray(out.astype(np.uint8), 'RGBA')
+
+
+def full_tiles(k, theme, base_png):
+    """The whole Tile sheet for a theme at k x: the base (Demo) sheet re-skinned with 64 textures, then the course's own
+    64 tiles (tiles()) on top."""
+    th = THEMES[theme]
+    T = 16 * k
+    base = Image.open(base_png).convert('RGBA')
+    if k != 1:
+        base = base.resize((base.width * k, base.height * k), Image.NEAREST)
+    texs = {'pipe': _tex(WARP_PIPE, T, sat=1.1), 'top': _tex(th['top'], T), 'body': _tex(th['fill'], T),
+            'other': _tex(th['hard'], T)}
+    out = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    cols = base.width // T
+    for tid in range((base.height // T) * cols):
+        x, y = (tid % cols) * T, (tid // cols) * T
+        tile = base.crop((x, y, x + T, y + T))
+        if not tile.getbbox():
+            continue
+        kind = 'pipe' if tid in PIPE_TILES else 'top' if tid in TOP_TILES else 'body' if tid in BODY_TILES else 'other'
+        out.alpha_composite(_retex(tile, texs[kind], keep_colour=tid in COLOUR_TILES), (x, y))
+    own = tiles(k, theme)
+    out.alpha_composite(own.crop((0, 0, min(own.width, out.width), min(own.height, out.height))))
+    return out
+
+
 SEA = 60          # px of sea under the horizon (the kit hides the far layer's bottom 32 px behind the ground)
 HORIZON = 122     # skybox row of the horizon (the distant islands sit just above it)
 

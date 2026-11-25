@@ -171,6 +171,16 @@ void LevelViewer::setupLevel() {
         for (const std::string& st : {style, base})
             if (!st.empty() && vfs::exists(fs::path(root) / "Resources" / "GameThemes" / st / "Sprite"))
                 styleSpriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
+    // Ours: a style marked "MvrOwnHud" draws the HUD from its own Hud.png (the shared Hud.sprite layout; the SM64
+    // style's 64 head and coin icons). Other styles' Hud.png files have other layouts, so only marked styles use theirs.
+    styleHudTextures_.reset();
+    if (tj.value("MvrOwnHud", false))
+        for (const std::string& dir : styleSpriteDirs_)
+            if (vfs::exists(fs::path(dir) / "Hud.png")) {
+                styleHudTextures_ = std::make_unique<TextureCache>(renderer_);
+                styleHudTextures_->setSearchPaths({dir});
+                break;
+            }
     for (const auto& root : roots) {
         for (const std::string& st : {style, base, std::string("SMB")})
             if (!st.empty()) spriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
@@ -2486,11 +2496,12 @@ void LevelViewer::renderHud() {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }
-        hud_.draw(renderer_, *hudTextures_, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
+        TextureCache& hudTex = styleHudTextures_ ? *styleHudTextures_ : *hudTextures_;
+        hud_.draw(renderer_, hudTex, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
-            hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
+            hud_.drawBanner(renderer_, hudTex, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
         else if (dyingTicks_ > 0 && timeLeft_ <= 0)
-            hud_.drawBanner(renderer_, *hudTextures_, Hud::Banner::TimeUp, s.uiW / 2, s.uiH / 2);
+            hud_.drawBanner(renderer_, hudTex, Hud::Banner::TimeUp, s.uiW / 2, s.uiH / 2);
     }
 }
 

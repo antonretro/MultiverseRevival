@@ -37,7 +37,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "sm64"))
-from make_sm64_style import DEFAULT_THEME, THEME_MAP, THEMES  # noqa: E402  (the course table)
+from make_sm64_style import DEFAULT_THEME, THEME_MAP, THEMES, full_tiles  # noqa: E402  (the course table)
 ART = HERE / "sm64" / "cache" / "SM64"
 LIVE = Path(os.environ.get("USERPROFILE", "")) / "Downloads" / "Multiverse Revival"
 STYLE = "SM64"
@@ -53,29 +53,33 @@ def render(art: Path) -> None:
     subprocess.run([sys.executable, "-I", str(HERE / "sm64" / "make_sm64_style.py")], check=True, env=env)
 
 
-def over_base(base: Path, top: Path, scale: int) -> Image.Image:
-    """64's tiles over the Demo's SMB sheet: tiles the 64 sheet leaves empty keep the SMB art (pipes, coins, …)."""
-    sheet = Image.open(base).convert("RGBA")
-    if scale != 1:
-        sheet = sheet.resize((sheet.width * scale, sheet.height * scale), Image.NEAREST)
-    t = Image.open(top).convert("RGBA")
-    out = sheet.copy()
-    out.alpha_composite(t.crop((0, 0, min(t.width, out.width), min(t.height, out.height))))
-    return out
-
-
 # Enemy type -> its E_ sheet name (game/objects/Enemy.cpp Enemy::sheetKey); types sharing a sheet are listed together.
 ENEMY_SHEETS = {3001: "Goomba", 3002: "Koopa", 3004: "RedKoopa", 3022: "Bobomb", 3003: "PiranhaPlant",
                 3021: "ChainChomp", 3024: "Thwomp", 3033: "Boo", 3019: "BulletBill"}
 
 
-def unsupported_enemies(sprite: Path) -> list[int]:
-    """Every enemy type in the editor palette (30xx in game/editor/PaletteData.cpp) without a 64 E_ sheet here."""
+# Items with a 64 picture (tools/sm64/make_sm64_items.py): coin, Mushroom (the 1-up recoloured), 1UP, Super Star (the
+# Power Star), key coin (red coin), key (Bowser's), heart, and the "<suit> or Mushroom" items (they give the Mushroom here:
+# no suits in SupportedPowerUps). Every other item type is hidden (Mario Maker rule: no SMB art in this style).
+ITEMS_WITH_ART = {2001, 2002, 2003, 2005, 2024, 2025, 2036, 2040} | set(range(2100, 2113))
+
+
+def palette_types(prefixes: tuple[str, ...]) -> list[int]:
+    """Every object type in the editor palette (game/editor/PaletteData.cpp) whose id starts with one of `prefixes`."""
     src = HERE.parent / "game" / "editor" / "PaletteData.cpp"
     if not src.exists():
         return []
     import re
-    types = sorted({int(t) for t in re.findall(r"\{(30\d\d), \"", src.read_text(encoding="utf-8"))})
+    return sorted({int(t) for t in re.findall(r"\{(\d{4}), \"", src.read_text(encoding="utf-8")) if t.startswith(prefixes)})
+
+
+def unsupported_items() -> list[int]:
+    return [t for t in palette_types(("20", "21", "28")) if t not in ITEMS_WITH_ART]
+
+
+def unsupported_enemies(sprite: Path) -> list[int]:
+    """Every enemy type in the editor palette (30xx in game/editor/PaletteData.cpp) without a 64 E_ sheet here."""
+    types = palette_types(("30",))
     have = {t for t, n in ENEMY_SHEETS.items() if (sprite / f"E_{n}.sprite").exists()}
     return [t for t in types if t not in have]
 
@@ -95,17 +99,24 @@ def build(art: Path, demo: Path, out: Path) -> None:
         shutil.copy2(art / f"PowerMeter{n}.png", sprite / f"PowerMeter{n}.png")
     for f in art.glob("E_*"):  # 64 enemies (tools/sm64/make_sm64_enemies.py): the game's per-enemy E_<Name> sheets
         shutil.copy2(f, sprite / f.name)
+    # 64 items on the Demo's Item.sprite layout (tools/sm64/make_sm64_items.py); frames without 64 art are empty
+    import make_sm64_items
+    make_sm64_items.OUT = str(art)
+    make_sm64_items.sheet(str(demo / "Resources" / "Sprite"))
+    make_sm64_items.hud_sheet(str(demo / "Resources" / "Sprite"))  # 64's coin and Mario head HUD icons
+    for f in ("Item.sprite", "ItemOverworld.png", "ItemOverworld@2x.png", "Hud.sprite", "Hud.png"):
+        shutil.copy2(art / f, sprite / f)
 
     for old in list(sprite.glob("Tile*.png")) + list(sprite.glob("FarBackground*.png")):
         old.unlink()  # an earlier install's themes (e.g. the first TileOverworld) would show up as extra themes
     for name, th in THEMES.items():
-        # under the 64 tiles: the Demo sheet of the built-in theme it plays like (pipes etc. until those get 64 art)
+        # the Demo sheet of the built-in theme it plays like gives the tile shapes (re-skinned below)
         base = demo / "Resources" / "Sprite" / f"Tile{th['music']}.png"
         if not base.exists():
             base = demo / "Resources" / "Sprite" / "TileOverworld.png"
-        over_base(base, art / f"Tile{name}.png", 1).save(sprite / f"Tile{name}.png", optimize=True)
-        if (art / f"Tile{name}@2x.png").exists():
-            over_base(base, art / f"Tile{name}@2x.png", 2).save(sprite / f"Tile{name}@2x.png", optimize=True)
+        # the whole sheet in 64 textures: the base sheet's other tiles (pipes, platforms, ...) re-skinned, never SMB art
+        full_tiles(1, name, base).save(sprite / f"Tile{name}.png", optimize=True)
+        full_tiles(2, name, base).save(sprite / f"Tile{name}@2x.png", optimize=True)
         for f in (f"FarBackground{name}.png", f"FarBackground{name}@2x.png"):
             if (art / f).exists():
                 shutil.copy2(art / f, sprite / f)
@@ -134,10 +145,13 @@ def build(art: Path, demo: Path, out: Path) -> None:
         # Ours: 64's power meter instead of power-up sizes - HP mode with 8 wedges, a hit costs one, Mario never shrinks.
         "PowerMeter": 8,
     }
-    # Never SMB art in this style (Anthony): enemies with no 64 sheet are hidden from the editor palette.
-    unsupported = unsupported_enemies(sprite)
+    # Never SMB art in this style (Anthony, Mario Maker rule): enemies and items with no 64 art are hidden from the
+    # editor palette, and 64 Mario has no suits (the "<suit> or Mushroom" items give the Mushroom).
+    unsupported = unsupported_enemies(sprite) + unsupported_items()
     if unsupported:
         settings["UnsupportedTypes"] = ",".join(map(str, unsupported))
+    settings["SupportedPowerUps"] = ""
+    settings["MvrOwnHud"] = True  # ours: the HUD draws from this style's Hud.png (64's head and coin icons)
     (style / "ThemeSettings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     print(f"  {STYLE}: {len(list(sprite.glob('*.png')))} pictures, {len(list(sound.glob('*.wav')))} sounds -> {style}")
 
