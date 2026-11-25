@@ -90,7 +90,7 @@ public:
     bool editing() const { return mode_ == Mode::Edit; }
     void cycleTab(int dir);
     int zoom() const { return zoom_; }           // canvas zoom in percent (100, 75, 50, 25)
-    void setZoom(int pct);
+    void setZoom(int pct, bool announce = true);  // announce: the "Zoom n%" toast
     void stepZoom(int dir) { zoomStep(dir); }    // one zoom step (+1 closer, -1 further out): pad LT / RT
     // Action::PlayInGame ("In game" test): the saved level to start in the normal game flow.
     size_t playLevelIndex() const { return playIndex_; }

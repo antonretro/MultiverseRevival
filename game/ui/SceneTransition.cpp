@@ -14,6 +14,7 @@ void SceneTransition::start(Kind k, int frames, int delay) {
     frames_ = std::max(1, frames);
     delay_ = std::max(0, delay);
     frame_ = 0;
+    cx_ = cy_ = 0.5;
 }
 
 void SceneTransition::tick() {
@@ -54,7 +55,9 @@ void SceneTransition::draw(SDL_Renderer* r, int w, int h) const {
         return;
     }
     SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-    const double radius = circleDiameter(w) / 2.0, cx = w / 2.0, cy = h / 2.0;
+    // Off-centre circles start large enough to cover the far corner too.
+    const double reach = 1.0 + 2.0 * std::max(std::fabs(cx_ - 0.5), std::fabs(cy_ - 0.5));
+    const double radius = circleDiameter(w) / 2.0 * reach, cx = w * cx_, cy = h * cy_;
     for (int y = 0; y < h; ++y) {
         const double dy = y + 0.5 - cy;
         if (std::fabs(dy) >= radius) {

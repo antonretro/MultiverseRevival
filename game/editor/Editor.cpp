@@ -201,7 +201,7 @@ void Editor::toast(std::string text) {
 
 // Zoom keeps the point in the middle of the canvas where it is. The world target grows (view / zoom) and is drawn
 // down into the same screen rectangle (engine/platform/Screen.h); play-tests always run at 100%.
-void Editor::setZoom(int pct) {
+void Editor::setZoom(int pct, bool announce) {
     pct = std::clamp(pct, 25, 100);
     const ScreenLayout& s = screenLayout();
     const double cx = camX_ + s.worldW / 2.0, cy = camY_ + s.worldH / 2.0;
@@ -212,7 +212,7 @@ void Editor::setZoom(int pct) {
     viewer_.setCamera(camX_, camY_);
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
-    toast("Zoom " + std::to_string(pct) + "%");
+    if (announce) toast("Zoom " + std::to_string(pct) + "%");
 }
 
 void Editor::zoomStep(int dir) {

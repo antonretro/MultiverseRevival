@@ -22,6 +22,9 @@ public:
     enum class Kind { None, FadeOut, FadeIn, CircleClose, CircleOpen };
 
     void start(Kind k, int frames, int delay = 0);
+    // The circle's centre as fractions of the canvas (0.5, 0.5 = the middle; start() resets it). Ours: the title's iris
+    // closes on the demo Mario.
+    void setCentre(double fx, double fy) { cx_ = fx; cy_ = fy; }
     // Stops and uncovers the screen.
     void clear() { kind_ = Kind::None; }
     // One 60 Hz frame. FadeIn / CircleOpen end on their own; FadeOut / CircleClose stay black
@@ -47,6 +50,7 @@ private:
     double progress() const;  // t / d, 0..1
     Kind kind_ = Kind::None;
     int frames_ = 1, delay_ = 0, frame_ = 0;
+    double cx_ = 0.5, cy_ = 0.5;
 };
 
 }  // namespace mvr

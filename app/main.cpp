@@ -468,6 +468,22 @@ int main(int argc, char** argv) {
             if (!fx.active()) fx.start(Fx::FadeIn, 20);  // unless the new screen started its own (stage intro)
         });
     };
+    // Title card -> its screen (ours, 1.0 Beta 4, Mario Maker style): the circle closes on the demo Mario and opens on the
+    // next screen; a plain fade with Reduce motion.
+    auto irisThrough = [&](std::function<void()> then) {
+        if (config.reduceMotion) { fadeThrough(then); return; }
+        transition(Fx::CircleClose, 24, [&, then] {
+            then();
+            if (!fx.active()) fx.start(Fx::CircleOpen, 24);
+        });
+        const mvr::ScreenLayout& sl = mvr::screenLayout();
+        const double fx0 = (viewer.playerX() - viewer.cameraX()) / std::max(1, sl.worldW);
+        const double fy0 = (viewer.playerY() - 12 - viewer.cameraY()) / std::max(1, sl.worldH);
+        if (viewer.demo() && fx0 > 0 && fx0 < 1 && fy0 > 0 && fy0 < 1) fx.setCentre(fx0, fy0);
+    };
+    // Title -> editor: the editor opens on the same level zoomed out and eases in to 100 % (ours; none with Reduce motion).
+    int editorZoomIn = 0;
+    constexpr int kEditorZoomFrames = 40, kEditorZoomFrom = 55;
 
     // Attract stage behind the title. The original loads a stage named "Title" (GameStateTitle Init); none ships
     // in Demo 2.1, v5.22 or v7.8, so the title shows the first level and scrolls the camera slowly to the right,
@@ -1289,18 +1305,27 @@ int main(int argc, char** argv) {
                         case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
                             endRun();
                             fromHub = false;
-                            offerTutorial([&] { openSlots(); });
+                            irisThrough([&] { offerTutorial([&] { openSlots(); }); });
                             break;
-                        case mvr::TitleScreen::Action::StagePack: endRun(); openPackPicker(); break;
-                        case mvr::TitleScreen::Action::Challenge: endRun(); openChallenge(); break;
+                        case mvr::TitleScreen::Action::StagePack: endRun(); irisThrough([&] { openPackPicker(); }); break;
+                        case mvr::TitleScreen::Action::Challenge: endRun(); irisThrough([&] { openChallenge(); }); break;
                         case mvr::TitleScreen::Action::StageSelect:  // the "LEVELS" row
                             endRun();
-                            offerTutorial([&] { levelsHub->open(); screen = Screen::Levels; });
+                            irisThrough([&] { offerTutorial([&] { levelsHub->open(); screen = Screen::Levels; }); });
                             break;
                         case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
                         case mvr::TitleScreen::Action::Credits: credits.open(); screen = Screen::Credits; break;
                         case mvr::TitleScreen::Action::Editor:
-                            fadeThrough([&] { endRun(); fromHub = false; editor->open(); screen = Screen::Editor; });
+                            fadeThrough([&] {
+                                endRun();
+                                fromHub = false;
+                                editor->open();
+                                screen = Screen::Editor;
+                                if (!config.reduceMotion) {
+                                    editor->setZoom(kEditorZoomFrom, false);
+                                    editorZoomIn = kEditorZoomFrames;
+                                }
+                            });
                             break;
                         case mvr::TitleScreen::Action::Quit: quit = true; break;
                         default: break;
@@ -1623,6 +1648,11 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Editor:
+                    if (editorZoomIn > 0) {  // the title -> editor zoom-in (ease-out)
+                        --editorZoomIn;
+                        const double t = 1.0 - static_cast<double>(editorZoomIn) / kEditorZoomFrames, e = 1.0 - (1.0 - t) * (1.0 - t);
+                        editor->setZoom(static_cast<int>(std::lround(kEditorZoomFrom + (100 - kEditorZoomFrom) * e)), false);
+                    }
                     if (!config.editorTipsShown && editor->editing()) {  // the first time the editor opens: its tips (ours)
                         config.editorTipsShown = true;
                         saveConfig();
