@@ -13,6 +13,10 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       Grinder, Bumper, Snow, BGM Area, Speech Point
 - [x] NEW GAME → pick a stage pack, play it in order with lives and score carried over (Stage Pack card too)
 - [x] Beta 4: Classic Adventure (3 save slots with backup, SMW-style world map in the SMB Deluxe look, 8 islands), first-time tutorial level + editor tips, What's new / welcome screens from data/ours/changelog.json
+- [ ] Beta 4 also ships (Anthony, 2026-11-24): live title (done) + no grey box (done); hitboxes from each sprite with Big Mario's offset;
+      Mario Maker rule (no art in a style = hidden, never another style's art); theme switching (standard names carry over, custom/missing
+      -> the style's first classic theme, original remembered); NSMBWii/U layer-order check; SM64 batch 2 enemies + real 64 course themes;
+      smooth mode (pixel grid on/off, 144 Hz+, VSync toggle); music library + Snowfall / Twelve Magic Orbs songs; Yumetaro costume
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
