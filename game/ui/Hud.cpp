@@ -1,6 +1,7 @@
 #include "game/ui/Hud.h"
 #include <algorithm>
 #include <SDL.h>
+#include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 
 namespace mvr {
@@ -83,8 +84,20 @@ void Hud::text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, in
 }
 
 void Hud::draw(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, Layout layout, int screenW) const {
-    if (layout == Layout::Classic) drawClassic(r, tex, v, screenW);
-    else drawModern(r, tex, v, tick, screenW);
+    // Safe area (ScreenLayout::hudInsetX): draw inside a viewport inset from the window edges, so nothing is cut at 1080p
+    // full screen, on a TV or at any aspect. The HUD's own 16 px margins sit inside it.
+    const ScreenLayout& sl = screenLayout();
+    const int ix = sl.uiW == screenW ? sl.hudInsetX() : 0, iy = ix ? sl.hudInsetY() : 0;
+    SDL_Rect old{};
+    if (ix) {
+        SDL_RenderGetViewport(r, &old);
+        const SDL_Rect safe{old.x + ix, old.y + iy, screenW - 2 * ix, sl.uiH - 2 * iy};
+        SDL_RenderSetViewport(r, &safe);
+    }
+    const int w = screenW - 2 * ix;
+    if (layout == Layout::Classic) drawClassic(r, tex, v, w);
+    else drawModern(r, tex, v, tick, w);
+    if (ix) SDL_RenderSetViewport(r, &old);
 }
 
 // Original: FUN_00480900 and the helpers it calls (2019 build). Positions are confirmed from

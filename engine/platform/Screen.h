@@ -65,6 +65,11 @@ struct ScreenLayout {
         update(outW, outH);
     }
 
+    // HUD safe area (ours): the HUD keeps this many UI units clear of each window edge, so a full-screen window, a TV
+    // with overscan or a rounded display never cuts the coin count (top left) or the score and time (top right).
+    int hudInsetX() const { return uiW * 2 / 100; }
+    int hudInsetY() const { return uiH * 2 / 100; }
+
     // Recomputes the layout for a window whose drawable area is ow x oh real pixels.
     void update(int ow, int oh) {
         outW = ow > 0 ? ow : 1;
@@ -138,9 +143,10 @@ private:
             viewH = std::clamp(static_cast<int>(outH / sc + 1e-6), kWorldH, kLargeMaxH);
             viewW = clampW(static_cast<int>(outW / sc + 1e-6));
             // The view is a whole (even) number of pixels, so at `fit` it can fall 1-2 real px short of the window:
-            // scale up just enough to cover it both ways (at most one view pixel is cut at an edge; ours, Beta 3).
+            // scale up until it touches the window on its tighter side - never past it, so nothing is cropped (a bar
+            // of 1-2 real px may remain on the other side; ours, fullscreen fix).
             if (viewW < kMaxViewW && viewH < kLargeMaxH)
-                sc = std::max(outW / static_cast<double>(viewW), outH / static_cast<double>(viewH));
+                sc = std::min(outW / static_cast<double>(viewW), outH / static_cast<double>(viewH));
         } else if (viewMode == ViewLarge) {
             sc = outH / static_cast<double>(kLargeMaxH);  // 360 tall
             if (outW / sc < kWorldW) sc = outW / static_cast<double>(kWorldW);

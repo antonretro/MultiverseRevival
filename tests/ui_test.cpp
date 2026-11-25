@@ -321,6 +321,38 @@ int main(int argc, char** argv) {
               "Coin spins 12/13/14/13 over 60 frames");
         CHECK(Hud::frameFor('A', 0) == -1, "Letters fall back to the fixed Font");
     }
+    {
+        // Fullscreen / any window: the picture fits the window (aspect kept, nothing cropped) and the HUD, drawn inside
+        // the safe inset, stays on screen. HUD extents (Hud.cpp): left 16 .. right edge w - 16, top 14 .. about 50.
+        const int sizes[][2] = {{1920, 1080}, {1280, 720}, {1000, 613}, {2560, 1080}, {1440, 1080}, {1024, 768}, {800, 600}, {3840, 2160}};
+        bool fits = true, hudIn = true, aspect = true;
+        for (const auto& sz : sizes)
+            for (int pp = 0; pp < 2; ++pp)
+                for (int vm = 0; vm < 3; ++vm)
+                    for (int us = 0; us < 3; ++us) {
+                        ScreenLayout s;
+                        s.pixelPerfect = pp == 1;
+                        s.viewMode = vm;
+                        s.uiSize = us;
+                        s.update(sz[0], sz[1]);
+                        if (s.screenW > s.outW || s.screenH > s.outH || s.worldX < 0 || s.worldY < 0) fits = false;
+                        const double ax = s.screenW / static_cast<double>(s.viewW), ay = s.screenH / static_cast<double>(s.viewH);
+                        if (std::fabs(ax - ay) > 0.02 * ax) aspect = false;
+                        const int ix = s.hudInsetX(), iy = s.hudInsetY();
+                        const int left = (ix + 16) * s.uiScale, right = (s.uiW - ix - 16) * s.uiScale;
+                        const int top = (iy + 14) * s.uiScale, bottom = (iy + 50) * s.uiScale;
+                        if (left < 0 || right > s.outW || top < 0 || bottom > s.outH || ix * s.uiScale < s.outW / 100) hudIn = false;
+                    }
+        CHECK(fits, "World view never exceeds the window (1920x1080, 1280x720, 1000x613, 2560x1080, 4:3, 4K; both render modes)");
+        CHECK(aspect, "World view keeps its aspect ratio (no stretch) at every size");
+        CHECK(hudIn, "HUD (coins / lives top left, score / time top right) stays inside the safe area at every size");
+        ScreenLayout fs;
+        fs.pixelPerfect = false;
+        fs.viewMode = ScreenLayout::ViewFill;
+        fs.update(1920, 1080);
+        CHECK(fs.screenW <= 1920 && fs.screenH <= 1080 && fs.screenW >= 1918 && fs.screenH >= 1078,
+              "1920x1080 free Fill: the picture fills the screen and is not cropped");
+    }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;
 }
