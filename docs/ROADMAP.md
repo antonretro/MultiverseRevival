@@ -17,6 +17,8 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       Mario Maker rule (no art in a style = hidden, never another style's art); theme switching (standard names carry over, custom/missing
       -> the style's first classic theme, original remembered); NSMBWii/U layer-order check; SM64 batch 2 enemies + real 64 course themes;
       smooth mode (pixel grid on/off, 144 Hz+, VSync toggle); music library + Snowfall / Twelve Magic Orbs songs; Yumetaro costume
+      + editor: Ctrl+/- zoom, builder shortcuts + cheat sheet, theme picker panel, play-test from camera, searchable palette
+        (favourites / recent), right-click object settings, drag lines / rectangles; player icon picker + name; final QA pass
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
