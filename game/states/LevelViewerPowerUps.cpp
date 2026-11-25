@@ -42,6 +42,22 @@ const SpriteSheet& LevelViewer::marioLook() const {
     return (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
 }
 
+// The box follows the drawn sprite (ours, inferred): its top is the visible head top of the Idle frame (the anchor is
+// the feet), so a bonk puts the head flush under the block and a crouch matches the crouch frame. Heights from the
+// style's ThemeSettings (ControllableObjectSmall/BigHeight) stay as the fallback when a sheet cannot be measured.
+void LevelViewer::fitBoxToSprites() {
+    auto head = [this](const SpriteSheet& s, const char* anim) { return s.frames.empty() ? 0.0f : costume::headHeight(s, anim, spriteDirs_); };
+    const auto& tj = themeSettings_.raw();
+    const SpriteSheet* bigSheet = formSheet();
+    if (!bigSheet || form_ == powerup::Form::Giant) bigSheet = &marioBig_;
+    const float small = head(mario_, "Idle"), big = head(*bigSheet, "Idle");
+    player_.setSmallHeight(small >= 8 ? small : static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
+    player_.setBigHeight(big >= 8 ? big : static_cast<float>(tj.value("ControllableObjectBigHeight", 28)));
+    // Crouch: the Crouch frame's head, never taller than the stand, and small never above one tile (so he still fits a gap).
+    const float cs = head(mario_, "Crouch"), cb = head(*bigSheet, "Crouch");
+    player_.setCrouchHeights(cs >= 6 && cs < small ? std::min(cs, 16.0f) : 0.0f, cb >= 6 && cb < big ? cb : 0.0f);
+}
+
 // Applies a form to the player and the form's movement flags. Clearing a form never changes Mario's size (the callers
 // shrink him first: a hit, a life lost, the timer running out).
 void LevelViewer::setForm(powerup::Form f) {
@@ -54,20 +70,7 @@ void LevelViewer::setForm(powerup::Form f) {
     player_.setPropeller(f == powerup::Form::Propeller);
     player_.setWeird(f == powerup::Form::Weird);  // high jump, floaty gravity ([guess] numbers in Player.h)
     player_.setGiant(giant);
-    // A standing frame gives a stable size across animation changes. Measure the
-    // difference against the same style's normal big form and retain its body padding.
-    const float normalHeight = static_cast<float>(themeSettings_.raw().value("ControllableObjectBigHeight", 28));
-    auto standingHeight = [](const SpriteSheet& sheet) -> float {
-        const auto* idle = sheet.animation("Idle");
-        const int index = idle && !idle->frames.empty() ? idle->frames.front() : 0;
-        if (index < 0 || index >= static_cast<int>(sheet.frames.size())) return 0;
-        const auto& frame = sheet.frames[static_cast<size_t>(index)];
-        return frame.oy > 0 && frame.oy <= frame.h ? frame.oy : 0;
-    };
-    const float reference = standingHeight(marioBig_);
-    const SpriteSheet* suit = formSheet();
-    const float size = suit && !giant ? standingHeight(*suit) : 0;
-    player_.setBigHeight(size > 0 && reference > 0 ? std::clamp(normalHeight + size - reference, 16.0f, 48.0f) : normalHeight);
+    fitBoxToSprites();
     giantTicks_ = giant ? 900 : 0;  // Mega Mushroom: 15 s (ours)
     if (!giant) tailTicks_ = dashTicks_ = 0;
 }

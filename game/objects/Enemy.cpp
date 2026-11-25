@@ -32,7 +32,8 @@ void Enemy::activate(float marioX) {
 float Enemy::height() const {
     if (kind_ == Kind::Piranha) return kPiranhaHeight;
     if (kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa)
-        return (state_ == State::Walk) ? 24.0f : 14.0f;  // walking Koopa is tall (16x27 frame; inferred)
+        return (state_ == State::Walk) ? std::max(24.0f, walkH_) : 14.0f;  // walking Koopa is tall (16x27 frame; inferred)
+    if (state_ == State::Walk && walkH_ > 14.0f) return walkH_;
     return 14.0f;
 }
 

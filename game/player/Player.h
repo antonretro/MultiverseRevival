@@ -107,6 +107,11 @@ public:
     void setSmallHeight(float h) { smallHeight_ = h > 0 ? h : kSmallHeight; curH_ = standHeight(); }
     // Worn costume: its own standing height while big (costume::visibleHeight; inferred). <= 0 clears it.
     void setCostumeHeight(float h) { costumeHeight_ = h; curH_ = standHeight(); }
+    // Box from the drawn sprite (ours, inferred): the visible head top of the Idle / Crouch frames, so the box top is
+    // the head and a bonk lands flush. <= 0 keeps the default (kCrouchBig / kCrouchSmall).
+    void setCrouchHeights(float small, float big) { crouchSmallH_ = small; crouchBigH_ = big; curH_ = standHeight(); }
+    // A character that wears its own art in both sizes (roadmap Wario / Yoshi): one standing height. <= 0 clears it.
+    void setCharacterHeight(float h) { characterH_ = h; curH_ = standHeight(); }
     // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's box while
     // crouched is 10 tall big, 7 small (MarioBase / Toad vfunction232; the width there is a decompiler artefact: 12).
     bool crouching() const { return crouching_; }
@@ -156,12 +161,17 @@ private:
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, costumeHeight_ = 0, curH_ = kSmallHeight;
+    float crouchSmallH_ = 0, crouchBigH_ = 0, characterH_ = 0;
     bool crouching_ = false;
     float standHeight() const {
         const float s = giant_ ? 2.0f : 1.0f;
+        if (characterH_ > 0) return characterH_ * s;
         return (big_ ? (costumeHeight_ > 0 ? costumeHeight_ : bigHeight_) : smallHeight_) * s;
     }
-    float crouchHeight() const { return big_ ? kCrouchBig : kCrouchSmall; }
+    float crouchHeight() const {
+        const float c = big_ ? crouchBigH_ : crouchSmallH_;
+        return c > 0 ? c : (big_ ? kCrouchBig : kCrouchSmall);
+    }
     bool headBlocked(const SolidFn& isSolid, float h) const;
     void fitHeight(const PlayerInput& in, const SolidFn& isSolid);
     PhysicsMode mode_ = PhysicsMode::Classic;

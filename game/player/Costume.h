@@ -85,6 +85,8 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out);
 // the anchor at the feet), 16..32. The original has no per-costume size (its CostumeCharacter box comes from the stage's
 // small / big heights), so this is ours (inferred). Returns 0 if the picture cannot be read.
 float visibleHeight(const Sheet& s);
+// The same measure for any sheet and animation, unclamped (hitbox top = the drawn head top). 0 if unreadable.
+float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs = {});
 
 }  // namespace costume
 }  // namespace mvr

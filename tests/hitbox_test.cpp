@@ -5,6 +5,14 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <filesystem>
+#include <nlohmann/json.hpp>
+#include <SDL.h>
+#include <SDL_image.h>
+#undef main  // SDL.h renames main to SDL_main; this test links without SDL2main
+#include "engine/assets/Codec.h"
+#include "engine/assets/Sprite.h"
+#include "engine/platform/Vfs.h"
 #include "game/player/Costume.h"
 #include "game/player/Player.h"
 
@@ -20,9 +28,10 @@ static int failures = 0;
 // Floor from row 20 (top y = 320); optional ceiling tile row across the whole width.
 struct World {
     int ceilingRow = -1;
+    int ceilingFromTx = 0;  // the ceiling row starts at this column (a one-tile corridor to walk into)
     TileCollision operator()(int tx, int ty) const {
         if (ty >= 20) return TileCollision::Solid;
-        if (ty == ceilingRow && tx >= 0) return TileCollision::Solid;
+        if (ty == ceilingRow && tx >= ceilingFromTx) return TileCollision::Solid;
         return TileCollision::None;
     }
 };
@@ -119,6 +128,93 @@ int main(int argc, char** argv) {
             for (int t = 0; t < 200; ++t) { p.tick(in, ramp, 0.33f); best = std::min(best, p.y()); }
             CHECK(best < 320 - 8, bigForm ? "big Mario still walks up a slope" : "small Mario still walks up a slope");
         }
+    }
+
+    // Per style: the box top is the drawn head top (needs data: a dir that holds Resources/GameThemes).
+    if (argc > 1) {
+        namespace fs = std::filesystem;
+        auto readJson = [](const fs::path& p) {
+            nlohmann::json j;
+            try {
+                auto bytes = codec::readFile(p.string());
+                std::string text = codec::isNeoarcEncrypted(bytes) ? codec::decryptNeoarcJson(bytes) : std::string(bytes.begin(), bytes.end());
+                if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) text.erase(0, 3);
+                j = nlohmann::json::parse(text);
+            } catch (...) {}
+            return j;
+        };
+        // First opaque row of the animation's first frame, scanned here independently of costume::headHeight.
+        auto topRow = [](const SpriteSheet& sh, const std::string& png, const std::string& anim, float& oy) {
+            const SpriteAnimation* a = sh.animation(anim);
+            if (!a || a->frames.empty()) return -1;
+            const SpriteFrame& f = sh.frames[a->frames[0]];
+            oy = f.oy;
+            SDL_Surface* raw = vfs::loadSurface(png);
+            if (!raw) return -1;
+            SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+            SDL_FreeSurface(raw);
+            int top = -1;
+            for (int y = 0; y < f.h && top < 0; ++y)
+                for (int x = 0; x < f.w; ++x)
+                    if (static_cast<Uint8*>(px->pixels)[(f.y + y) * px->pitch + (f.x + x) * 4 + 3] > 8) { top = y; break; }
+            SDL_FreeSurface(px);
+            return top;
+        };
+        int boxes = 0, bad = 0;
+        for (const std::string& dir : std::vector<std::string>(argv + 1, argv + argc)) {
+            const fs::path themes = fs::path(dir) / "Resources" / "GameThemes";
+            if (!fs::exists(themes)) continue;
+            for (const auto& e : fs::directory_iterator(themes)) {
+                if (!e.is_directory()) continue;
+                const std::string style = e.path().filename().string();
+                const nlohmann::json ts = readJson(e.path() / "ThemeSettings.json");
+                const std::string base = ts.value("BaseTheme", std::string());
+                std::vector<fs::path> dirs{e.path() / "Sprite"};
+                if (!base.empty()) dirs.push_back(themes / base / "Sprite");
+                dirs.push_back(themes / "SMB" / "Sprite");
+                dirs.push_back(fs::path(dir) / "Resources" / "Sprite");
+                for (const char* form : {"MarioSmall", "MarioBig"}) {
+                    SpriteSheet sh;
+                    fs::path found;
+                    for (const auto& d : dirs) {
+                        if (!fs::exists(d / (std::string(form) + ".sprite"))) continue;
+                        try { sh = loadSprite(d.string(), form); found = d; } catch (...) {}
+                        if (sh.animation("Idle")) break;
+                    }
+                    float oy = 0;
+                    const fs::path png = found / (sh.image + ".png");
+                    const int top = sh.animation("Idle") ? topRow(sh, png.string(), "Idle", oy) : -1;
+                    if (top < 0) continue;  // an old text-format sheet without animations (the game borrows them): skipped here
+                    const bool big = std::string(form) == "MarioBig";
+                    const float head = costume::headHeight(sh, "Idle", {found.string()});
+                    const float crouchHead = costume::headHeight(sh, "Crouch", {found.string()});
+                    const std::string tag = style + (big ? " big" : " small");
+                    ++boxes;
+                    if (head != oy - top) { ++bad; std::printf("FAIL: %s headHeight %.0f != %.0f\n", tag.c_str(), head, oy - top); continue; }
+                    // A one-tile corridor ahead, the floor at row 20 -> the ceiling at row 18 (bottom y = 288).
+                    World ceil; ceil.ceilingRow = 16;  // bottom of the block at y = 272
+                    Player p; p.setSmallHeight(big ? 16 : head); p.setBigHeight(big ? head : 28); p.setBig(big); p.setCostumeHeight(0);
+                    p.spawn(100, 320);
+                    for (int i = 0; i < 3; ++i) p.tick({}, std::cref(ceil), 0.33f);
+                    const float feet = p.y();
+                    const float bonk = bonkY(p, ceil);
+                    // World y of the drawn head-top pixel at the bonk frame == the block's bottom edge (272).
+                    const float headTop = bonk - oy + top;
+                    const bool flush = headTop == 272.0f && feet == 320.0f;
+                    if (!flush) { ++bad; std::printf("FAIL: %s head-top pixel at the bonk is y=%.1f (block bottom 272), feet %.1f\n", tag.c_str(), headTop, feet); }
+                    // Small fits a one-tile corridor (standing if it fits, else crouched).
+                    if (!big) {
+                        World gap; gap.ceilingRow = 18; gap.ceilingFromTx = 10;
+                        Player q; q.setSmallHeight(head); q.setCrouchHeights(std::min(crouchHead, 16.0f), 0); q.setBig(false); q.spawn(100, 320);
+                        PlayerInput r; r.right = true; r.down = head > 16.0f;  // a taller small crouches to get through (crouch frame <= 16)
+                        for (int t = 0; t < 200; ++t) q.tick(r, std::cref(gap), 0.33f);
+                        if (q.x() < 200) { ++bad; std::printf("FAIL: %s small Mario cannot enter a one-tile gap (x=%.0f)\n", tag.c_str(), q.x()); }
+                    }
+                }
+            }
+        }
+        std::printf("      %d style x size boxes checked, %d problems\n", boxes, bad);
+        CHECK(bad == 0 && boxes > 20, "every style: the drawn head top meets the block bottom at the bonk, feet on the floor, small fits a gap");
     }
 
     // Costume sweep (needs data).

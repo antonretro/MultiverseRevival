@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 #include <set>
 #include <SDL.h>
 #include <SDL_image.h>
@@ -347,6 +348,38 @@ bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
         return true;
     }
     return false;
+}
+
+// Rows from the top opaque pixel of the named animation's first frame down to its anchor (the feet), unclamped; 0 when
+// the animation or picture is missing. Cached per picture + animation.
+float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs) {
+    static std::map<std::string, float> cache;
+    std::string png = sheet.image + ".png";
+    for (const std::string& d : dirs)
+        if (vfs::exists(fs::path(d) / png)) { png = (fs::path(d) / png).string(); break; }
+    const std::string key = png + "|" + anim + "|" + std::to_string(sheet.frames.size());
+    if (auto it = cache.find(key); it != cache.end()) return it->second;
+    float result = 0;
+    const SpriteAnimation* a = sheet.animation(anim);
+    if (a && !a->frames.empty() && a->frames[0] >= 0 && a->frames[0] < static_cast<int>(sheet.frames.size())) {
+        const SpriteFrame& f = sheet.frames[a->frames[0]];
+        if (SDL_Surface* raw = vfs::loadSurface(png)) {
+            if (SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+                int top = -1;
+                for (int y = 0; y < f.h && top < 0; ++y)
+                    for (int x = 0; x < f.w; ++x) {
+                        const int sx = f.x + x, sy = f.y + y;
+                        if (sx >= px->w || sy >= px->h) continue;
+                        if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] > 8) { top = y; break; }
+                    }
+                if (top >= 0) result = std::max(0.0f, f.oy - static_cast<float>(top));
+                SDL_FreeSurface(px);
+            }
+            SDL_FreeSurface(raw);
+        }
+    }
+    cache[key] = result;
+    return result;
 }
 
 float visibleHeight(const Sheet& s) {

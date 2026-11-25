@@ -65,6 +65,9 @@ public:
     float vx() const { return vx_; }
     float halfWidth() const { return 7.0f; }
     float height() const;
+    // Walking height from the drawn sprite (ours, inferred): never below the default, so a taller enemy sheet (NSMB
+    // Goomba 18 px) is hit where it is drawn. 0 = default.
+    void setWalkHeight(float h) { walkH_ = h; }
 
     // The placed type id (3001 Goomba, 3043 Galoomba, 3020 Muncher, 3026 Fire Piranha, ...): picks frames within a Kind.
     void setType(int type) { type_ = type; }
@@ -96,6 +99,7 @@ private:
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
     int type_ = 0;
+    float walkH_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)
 };
 

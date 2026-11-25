@@ -308,6 +308,10 @@ void LevelViewer::spawnEnemies() {
         if (o.group == "Enemy" && enemyKind(o.type, kind)) {
             enemies_.emplace_back(kind, static_cast<float>(o.x), static_cast<float>(o.y));
             enemies_.back().setType(o.type);
+            if (const ESheet* es = enemySheet(o.type)) {  // box at least as tall as the drawn walking sprite
+                const float walk = costume::headHeight(es->sheet, "Walk", styleSpriteDirs_);
+                if (walk > 14.0f && walk <= 32.0f) enemies_.back().setWalkHeight(walk);
+            }
             if(auto es=level_.raw.find("Enemy");es!=level_.raw.end()&&es->is_array())for(const auto& raw:*es)if(raw.is_object()&&raw.value("Type",0)==o.type&&raw.value("X",0.0)==o.x&&raw.value("Y",0.0)==o.y&&raw.value("MVRFrozen",false))enemies_.back().freeze(raw.value("MVRFreezeTicks",600));
             enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
         }
@@ -1400,6 +1404,7 @@ void LevelViewer::loadPlayerSprites() {
     // Every power-up form's sheet (PowerUp.h); a missing sheet falls back to big / small Mario when drawn.
     for (int i = 1; i < static_cast<int>(powerup::Form::Count); ++i)
         formSheets_[static_cast<size_t>(i)] = load(powerup::sheetName(static_cast<powerup::Form>(i)));
+    fitBoxToSprites();
 }
 
 // The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
@@ -2348,6 +2353,15 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     WorldDst dst = player_.giant() ? worldDst(px - ox * 2.0f, py - f.oy * 2.0f, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(px - ox, py - f.oy, f.w, f.h, cx, cy);
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
+    static const bool showBox = std::getenv("MVR_SHOW_HITBOX") != nullptr;
+    if (showBox) {
+        SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
+        const float bh = player_.height();
+        SDL_Rect r{static_cast<int>(std::lround(px - Player::kHalfWidth)) - cx, static_cast<int>(std::lround(py - bh)) - cy,
+                   static_cast<int>(Player::kHalfWidth * 2), static_cast<int>(std::lround(bh))};
+        SDL_RenderDrawRect(renderer_, &r);
+    }
 }
 
 void LevelViewer::render(double alpha) {

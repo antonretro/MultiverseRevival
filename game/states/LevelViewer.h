@@ -511,6 +511,7 @@ private:
     Player player_;
     PlayerInput input_;
     SpriteSheet mario_, marioBig_;
+    void fitBoxToSprites();  // hitbox heights from the drawn sprites (LevelViewerPowerUps.cpp)
     // Every power-up form's sheet (MarioIce, MarioTanooki, ...), loaded once at level start (PowerUp.h has the list).
     std::array<SpriteSheet, static_cast<size_t>(powerup::Form::Count)> formSheets_;
     const SpriteSheet* formSheet() const;
