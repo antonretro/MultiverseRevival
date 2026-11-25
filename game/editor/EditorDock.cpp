@@ -786,22 +786,30 @@ void Editor::drawKeySheet() {
     static const Group kGroups[] = {
         {"File", {{"Ctrl+N", "New"}, {"Ctrl+O", "Open"}, {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save as"}}},
         {"Edit", {{"Ctrl+Z", "Undo"}, {"Ctrl+Y, Ctrl+Shift+Z", "Redo"}, {"Ctrl+X / C / V", "Cut / copy / paste"},
-                  {"Ctrl+A", "Select the whole stage"}, {"Del", "Delete the selection"}, {"F2", "Edit text"},
-                  {"Ctrl+F", "Find an object"}, {"Esc", "Cancel, then the editor menu"}}},
+                  {"Ctrl+A", "Select all"}, {"Del", "Delete"}, {"F2", "Edit text"},
+                  {"Ctrl+F", "Find an object"}, {"Esc", "Cancel / menu"}}},
         {"Tools", {{"S", "Select"}, {"D", "Draw"}, {"E", "Eraser"}, {"F", "Fill"}, {"I", "Pick (eyedropper)"},
                    {"H", "Hand"}, {"B", "Test start point"}, {"Middle click", "Pick"}, {"Right click", "Object menu"},
-                   {"Right drag", "Erase"}, {"Shift+click", "Add to the selection"}}},
-        {"View", {{"Ctrl+= / Ctrl++", "Zoom in (at the mouse)"}, {"Ctrl+-", "Zoom out"}, {"Ctrl+0", "Zoom 100%"},
+                   {"Right drag", "Erase"}, {"Shift+click", "Add to selection"}}},
+        {"View", {{"Ctrl+= / Ctrl++", "Zoom in"}, {"Ctrl+-", "Zoom out"}, {"Ctrl+0", "Zoom 100%"},
                   {"Ctrl+wheel", "Zoom"}, {"Space+drag", "Pan"}, {"Middle drag", "Pan"},
-                  {"Arrows, wheel", "Scroll (Shift+wheel: up / down)"}, {"G", "Grid"}, {"Tab", "Collapse the panel"},
-                  {"PgUp / PgDn", "Palette category"}, {"T, Ctrl+T", "Style and theme picker"}}},
-        {"Stage", {{"`", "Main stage"}, {"1 - 4", "Sub-stages"}, {"Ctrl+Tab", "Next stage (Shift: back)"}}},
-        {"Objects", {{"W", "Winged"}, {"P", "Power-up"}, {"C", "Mystery shroom costume"},
-                     {"Ctrl+1 - 9", "Recent palette item"}}},
-        {"Play", {{"F5, Space", "Play-test"}, {"Ctrl+F5", "Test from the start"}, {"F5, Esc", "Back to the editor"}}},
+                  {"Arrows, wheel", "Scroll"}, {"G", "Grid"}, {"Tab", "Collapse panel"},
+                  {"PgUp / PgDn", "Palette category"}, {"T, Ctrl+T", "Theme picker"}}},
+        {"Stage", {{"`", "Main stage"}, {"1 - 4", "Sub-stages"}, {"Ctrl+Tab", "Next stage"}}},
+        {"Objects", {{"W", "Winged"}, {"P", "Power-up"}, {"C", "Shroom costume"},
+                     {"Ctrl+1 - 9", "Recent item"}}},
+        {"Play", {{"F5, Space", "Play-test"}, {"Ctrl+F5", "From the start"}, {"F5, Esc", "Back to the editor"}}},
         {"Help", {{"F1, ?", "This sheet"}}},
     };
-    constexpr int kRowH = 11, kColW = 236, kKeyW = 104, kPad = 10;
+    // Column widths from the text itself (the smooth UI font is wider than the pixel font).
+    int keyW = 0, whatW = 0;
+    for (const Group& g : kGroups)
+        for (const Key& k : g.keys) {
+            keyW = std::max(keyW, uiTextW(k.keys));
+            whatW = std::max(whatW, uiTextW(k.what));
+        }
+    constexpr int kRowH = 11, kPad = 10;
+    const int kKeyW = keyW + 10, kColW = keyW + whatW + 24;
     const int maxH = uiH() - 48;
     // Lay the groups out in columns.
     struct Placed { const Group* g; int col, y; };
