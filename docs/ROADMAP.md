@@ -25,6 +25,9 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       regression pass; all 4 packages rebuilt into Beta4\UPLOAD THESE.
 - [ ] Beta 5 = the online update: multiplayer (local co-op, online lobbies, cross-play), likes / featured levels,
       AntonCut-style editor UI.
+      + player feedback (2026-11-25, Anthony: "all for Beta 5"): per-style SFX (no SMB sounds in other styles),
+      no silent SFX, score popups (100-8000 / 1UP) on kills, power-up freeze / resume, fill missing tile art (solids),
+      NSMB pack levels starting with Mario stuck in a wall, ability cards (customise the moveset: wall jump etc.).
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
