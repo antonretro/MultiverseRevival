@@ -32,6 +32,8 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       his ROM, theme picker polish, Options list stripes, editor items without dark boxes.
       + characters that differ from Mario (Luigi / Peach / Toad physics from the decomp, Wario, Yoshi), rideable Yoshi and
       vehicles (Shoe, Clown Car, Cloud, helmets), remaining enemies / gizmos per docs/parity_beta5.md.
+      + self-hostable servers: Server address option + server list, one-command run / Docker, SELF_HOSTING.md, level
+      export / import between servers, lobbies on any server.
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
