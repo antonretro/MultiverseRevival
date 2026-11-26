@@ -30,6 +30,8 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       NSMB pack levels starting with Mario stuck in a wall, ability cards (customise the moveset: wall jump etc.).
       + per-style HUD (each game's own Mario head, coin, font, layout; option Multiverse / Per game), real SML1 sprites from
       his ROM, theme picker polish, Options list stripes, editor items without dark boxes.
+      + characters that differ from Mario (Luigi / Peach / Toad physics from the decomp, Wario, Yoshi), rideable Yoshi and
+      vehicles (Shoe, Clown Car, Cloud, helmets), remaining enemies / gizmos per docs/parity_beta5.md.
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
