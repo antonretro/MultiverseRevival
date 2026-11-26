@@ -2041,6 +2041,15 @@ Same format as the object entries. Each line gives the decomp location of the st
 - Yoshi: the Yoshi class is in 2019 and 7.8 (see the Yoshi entries 8001 and 8005 to 8007). The riding handler was not pinned to a function in this pass.
 - Shoe and Clown Car: see the GoombaShoe (8004) and ClownCar (8003) entries; riding numbers not extracted.
 
+### Ability cards / ability flags
+- Card effect class: `EffectAbilityFlagCard` in 7.8 (Mario78 `classes.tsv` l.118, decomp `EffectAbilityFlagCard.c`) and 2019 (classes.tsv l.240). [C] It is an effect object, not a gameplay pickup. Bodies: vfunction8 @00442ab0 loads the sprite `L"AbilityFlag"` via FUN_0053dd90; vfunction10 @00442ae0 sets the flag index from a parameter block; vfunction48 @00442b60 draws the card through FUN_00539460 with effect id 0x271e (10014); vfunction38 @00442b10 removes it when its offset 0xc0 reaches 0x140. [C] Constants: the effect id 0x271e and the 0x140 threshold; other values not extracted.
+- Stage key: `L"AbilityFlag"` is a stage setting. 7.8 `Stage.c` l.357 (settings table, next to `AutoScroll` and `PlayableCharacters`), l.476 (read/write path), l.1767 (absent key: default 1 when `NaEncryptedString` lookup fails). [C] Stage field offset +0x250 range (not decoded).
+- Demo 2.1: stage loader `L"AbilityFlag"` at `_global.c` l.276980 (stage struct offset 0x22c), l.301838 (else branch with PlayableCharacters and Tags). [C] Profile default: `L"defaultAbilityFlag"` at l.244880 (config offset 0x54). [C] Legacy key `L"AbilityFlagLegacy"` at l.141920 (demo `_global.c`). [C]
+- Abilities gated by the flag: the decomp uses `L"GroundPound"` in the 7.8 player-state switch (`_global.c` l.317859-317862, case 0xf/0x10, FUN_00534c30 and FUN_00535160 check the state). [I] `L"WallSlide"`, `L"WallJump"` as above. Bit-to-ability table: not decoded in this pass, so the full list (spin, run, double jump) is not confirmed. [not found]
+- UI: no separate ability-card menu string was found beyond the stage setting. Sprite: `AbilityFlag` only (sheet name not decoded).
+- Granting: no code path from a level pickup to a profile unlock was found; the flag appears to be a per-stage setting (editor/level file), not a collected card. [I]
+- Job size (for building): medium. Needs the stage key read/write (both builds have it), the bit table decoded from FUN_00534c30 / FUN_00535160, the ability checks in the player (ground pound, wall slide, wall jump), an editor field, and the card effect. Estimate: 2 to 3 focused sessions. The card effect itself is small (one class, 7 functions).
+
 ### Not found
 - `L"PoisonWater"`, `Hitbox`, `Riding`, `SubStage`: no string literal in any build; the matching behaviour (poison water is MapObjectPoisonWater, the riding is in the vehicle classes) is covered in the object entries.
 
