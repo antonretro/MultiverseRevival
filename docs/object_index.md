@@ -2048,6 +2048,19 @@ Same format as the object entries. Each line gives the decomp location of the st
 - Abilities gated by the flag: the decomp uses `L"GroundPound"` in the 7.8 player-state switch (`_global.c` l.317859-317862, case 0xf/0x10, FUN_00534c30 and FUN_00535160 check the state). [I] `L"WallSlide"`, `L"WallJump"` as above. Bit-to-ability table: not decoded in this pass, so the full list (spin, run, double jump) is not confirmed. [not found]
 - UI: no separate ability-card menu string was found beyond the stage setting. Sprite: `AbilityFlag` only (sheet name not decoded).
 - Granting: no code path from a level pickup to a profile unlock was found; the flag appears to be a per-stage setting (editor/level file), not a collected card. [I]
+- Ability checks (decoded): 7.8 `_global.c` calls `FUN_00534c30` (returns the start of an ability's range in the stage table, `FUN_00514030` gives start and count) and `FUN_00535160` (returns true when the given index is inside that range). [C] Each caller passes an action name: `Jump`, `JumpDown`, `Walk`, `WallSlide`, `GroundPound`, `ThrowFire`, `RaccoonAttack`, `RaccoonCrouchFloat`, `Statue`, `ToGiant`, `LookUp`, `Idle`, `Head`. [C] (`_global.c` near the 7.8 player-state code, around l.317859 and l.318950.) No separate spin-jump, run or double-jump action name was found in 7.8. [not found]
+- Editor default: `defaultAbilityFlag` (7.8 `MapEditorConfig.c` l.77); `MapEditor.DefaultAbilityFlag` (2019 `GameConfig.c` l.322). [C]
+- Pause screen: `GameStatePause.c` l.38 draws the `AbilityFlag` sprite (FUN_0053dd90), so the flag is shown to the player. [C]
+- `L"WallJump"` and `L"WallSlide"` are also in 2019 `_global.c` l.133551-133554 (in FUN_004cfd80, a state table). [C]
+- Placeable cards: none. The palette has no ability-card object; the only card code is the effect class. [C]
+
+#### Proposed design for Beta 5 (for a code session)
+- Abilities a creator can toggle, from the action names above: Jump, Walk (run speed), WallSlide and WallJump, GroundPound, ThrowFire, the Raccoon tail attack and float, Statue, ToGiant, LookUp. Spin jump and double jump are not in the original decomp; add them only as new features. [I]
+- Storage: a stage key `AbilityFlag` (per level, one entry per ability: on or off). Default from `defaultAbilityFlag`. Per player: not in the original; if wanted, add one table per `PlayableCharacters` entry. [I]
+- Editor: level settings only, as checkboxes or a list, one row per ability, plus a "Allow all" toggle (`AllowAll` is a UIEdit key in 2019, but its meaning as an ability toggle is not confirmed). Placeable cards are a new object if Anthony wants them in the level; the original does not have them. [I]
+- Runtime: the player checks each ability through the same index-range lookup as the original (action name to allowed). Show the enabled set on the pause screen using the `AbilityFlag` sprite. [I]
+- Size: medium; the key read/write, the checks, the editor rows and the pause display are each small. [I]
+
 - Job size (for building): medium. Needs the stage key read/write (both builds have it), the bit table decoded from FUN_00534c30 / FUN_00535160, the ability checks in the player (ground pound, wall slide, wall jump), an editor field, and the card effect. Estimate: 2 to 3 focused sessions. The card effect itself is small (one class, 7 functions).
 
 ### Not found
