@@ -11,6 +11,8 @@
   remove ID               take it down for good (code and id answer "level not available")
   versions ID             version history;  rollback ID VERSION  puts an old version back (goes to pending)
   ban-ip IP / unban-ip IP / ban-creator NAME / unban-creator NAME
+  export FILE.json[.gz] [--with-keys] [--all]    dump every approved level (+ preview, icon, proof) for another server
+  import FILE.json[.gz] [--pending] [--with-keys] [--keep-stats]    load such a dump here (validated again, safe to repeat)
   version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
           [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
 """
@@ -124,6 +126,23 @@ elif cmd in ("ban-ip", "unban-ip", "ban-creator", "unban-creator"):
         print("this command needs a value"); sys.exit(2)
     s.ban("ip" if cmd.endswith("ip") else "creator", rest[0], on=cmd.startswith("ban"))
     print("done")
+elif cmd in ("export", "import"):
+    from mvr_server import transfer
+    flags = {a for a in rest if a.startswith("--")}
+    files = [a for a in rest if not a.startswith("--")]
+    if len(files) != 1:
+        print(f"usage: admin.py {cmd} FILE.json[.gz] [--with-keys] " + ("[--all]" if cmd == "export" else "[--pending] [--keep-stats]"))
+        sys.exit(2)
+    try:
+        if cmd == "export":
+            n = transfer.export_levels(s, files[0], with_keys="--with-keys" in flags, include_hidden="--all" in flags)
+            print(f"exported {n} levels to {files[0]}")
+        else:
+            print(transfer.import_levels(s, files[0], status=dbm.PENDING if "--pending" in flags else dbm.APPROVED,
+                                         with_keys="--with-keys" in flags, keep_stats="--keep-stats" in flags))
+    except (OSError, ValueError) as e:
+        print("error:", e)
+        sys.exit(1)
 else:
     print(__doc__)
     sys.exit(2)

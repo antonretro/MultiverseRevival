@@ -188,6 +188,23 @@ class Store:
             self.db.commit()
             return cur.lastrowid, code, key
 
+    def import_level(self, info, description, proof, status, wanted_code=None, created=None, updated=None, version=None,
+                     edit_key_hash=None, likes=0, downloads=0):
+        """Adds a level that came from another server (transfer.py). Keeps its share code when free, else makes a new one.
+        With no edit_key_hash nobody can update the level (it has no owner key here). Returns (id, public_code, None)."""
+        now = time.time()
+        with self.lock:
+            code = wanted_code if wanted_code and not self.db.execute("SELECT 1 FROM levels WHERE public_code=?", (wanted_code,)).fetchone() else self._new_code()
+            cur = self.db.execute(
+                "INSERT INTO levels(public_code,content_hash,title,creator,description,game_theme,theme,code_version,code,level_crc,"
+                "edit_key_hash,version,clear_ms,proof,status,likes,downloads,created,updated,uploader_ip) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (code, info.content_hash, info.title, info.creator, description, info.game_theme, info.theme, info.version, info.code, info.level_crc,
+                 edit_key_hash, int(version) if isinstance(version, int) and version > 0 else 1, proof.get("clear_ms", 0), json.dumps(proof), status,
+                 int(likes or 0), int(downloads or 0), float(created) if isinstance(created, (int, float)) else now,
+                 float(updated) if isinstance(updated, (int, float)) else now, "import"))
+            self.db.commit()
+            return cur.lastrowid, code, None
+
     def status_of(self, lid):
         with self.lock:
             r = self.db.execute("SELECT status FROM levels WHERE id=?", (lid,)).fetchone()

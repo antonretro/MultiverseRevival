@@ -14,7 +14,7 @@ import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from mvr_server import avatar as avatarmod, content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod  # noqa: E402
+from mvr_server import transfer, avatar as avatarmod, content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod  # noqa: E402
 from mvr_server.app import Settings, make_server  # noqa: E402
 
 
@@ -710,6 +710,156 @@ class CreatorIconApiTests(ApiCase):
         self.assertEqual((m["creator_icon"], m["creator_bg"]), (d2, 0))
         self.store.set_status(lid, dbm.HIDDEN)
         self.assertEqual(self.req("GET", f"/api/levels/{lid}/creator.png")[0], 404)
+
+
+# ---------- export / import between servers ----------
+class TransferTests(ApiCase):
+    def setUp(self):
+        self.start(auto_approve=True)
+        self.tmp = tempfile.mkdtemp()
+        self.keys = {}
+        for title in ("First", "Second", "Third"):
+            code = make_code(Title=title)
+            body = {"code": code, "proof": make_proof(code), "description": title + " desc"}
+            if title == "First":
+                body["thumbnail"] = png_b64()
+                body["creator_icon"] = icon_data()
+                body["creator_bg"] = 0xFFE04040
+            s, j, _ = self.req("POST", "/api/levels", body, ip=f"10.1.0.{len(self.keys) + 1}")
+            self.assertEqual(s, 201, j)
+            self.keys[title] = j
+        self.store.set_status(self.keys["Third"]["id"], dbm.HIDDEN)
+        self.req("POST", f"/api/levels/{self.keys['First']['id']}/like", ip="2.2.2.2")
+
+    def tearDown(self):
+        super().tearDown()
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def target(self):
+        return dbm.Store()
+
+    def test_round_trip_keeps_what_players_see(self):
+        path = os.path.join(self.tmp, "out.json")
+        self.assertEqual(transfer.export_levels(self.store, path), 2)  # the hidden one stays home
+        b = self.target()
+        rep = transfer.import_levels(b, path)
+        self.assertEqual((rep.imported, rep.duplicates, len(rep.rejected), rep.new_codes), (2, 0, 0, 0))
+        got = {m["title"]: m for m in b.list()}
+        self.assertEqual(set(got), {"First", "Second"})
+        self.assertEqual(got["First"]["code"], self.keys["First"]["code"])           # the share code survives the move
+        self.assertEqual((got["First"]["has_thumb"], got["First"]["has_creator_icon"], got["First"]["creator_bg"]), (True, True, 0xFFE04040))
+        self.assertEqual(got["First"]["description"], "First desc")
+        self.assertEqual(got["First"]["likes"], 0)                                   # stats stay behind by default
+        self.assertEqual(b.meta_by_code(dbm.normalise_code(got["First"]["code"]))["creator_icon"], icon_data())
+        self.assertIsNotNone(b.thumb(got["First"]["id"]))
+        self.assertEqual(b.code(got["First"]["id"]), make_code(Title="First"))
+
+    def test_importing_twice_skips_duplicates_and_stats_are_optional(self):
+        path = os.path.join(self.tmp, "out.json.gz")
+        transfer.export_levels(self.store, path)
+        b = self.target()
+        transfer.import_levels(b, path, keep_stats=True)
+        self.assertEqual({m["title"]: m["likes"] for m in b.list()}["First"], 1)
+        rep = transfer.import_levels(b, path)
+        self.assertEqual((rep.imported, rep.duplicates), (0, 2))
+        self.assertEqual(len(b.list()), 2)
+
+    def test_taken_share_code_gets_a_new_one_and_pending_option(self):
+        path = os.path.join(self.tmp, "out.json")
+        transfer.export_levels(self.store, path)
+        b = self.target()
+        other = levelcode.parse(make_code(Title="Local"))
+        taken = dbm.normalise_code(self.keys["First"]["code"])
+        b.db.execute("INSERT INTO levels(public_code,content_hash,title,creator,status,created) VALUES(?,?,?,?,?,?)", (taken, "other", "Local", "x", "approved", 1.0))
+        b.db.commit()
+        rep = transfer.import_levels(b, path, status=dbm.PENDING)
+        self.assertEqual((rep.imported, rep.new_codes), (2, 1))
+        self.assertEqual({r["title"]: r["status"] for r in b.db.execute("SELECT title,status FROM levels WHERE title IN ('First','Second')")},
+                         {"First": "pending", "Second": "pending"})
+        self.assertNotEqual([r["public_code"] for r in b.db.execute("SELECT public_code FROM levels WHERE title='First'")][0], taken)
+
+    def test_with_keys_lets_the_creator_keep_updating(self):
+        path = os.path.join(self.tmp, "out.json")
+        transfer.export_levels(self.store, path, with_keys=True)
+        b = self.target()
+        transfer.import_levels(b, path, with_keys=True)
+        first = [m for m in b.list() if m["title"] == "First"][0]
+        self.assertTrue(b.check_key(first["id"], self.keys["First"]["edit_key"]))       # the same secret key still opens it
+        self.assertFalse(b.check_key(first["id"], "x" * 30))
+        c = self.target()
+        transfer.import_levels(c, path)  # exported with keys but imported without them: nobody owns the levels
+        self.assertFalse(c.check_key([m for m in c.list() if m["title"] == "First"][0]["id"], self.keys["First"]["edit_key"]))
+        plain = os.path.join(self.tmp, "plain.json")
+        transfer.export_levels(self.store, plain)
+        self.assertNotIn("edit_key", open(plain, encoding="utf-8").read())              # no hashes unless asked
+
+    def test_export_all_and_bad_levels_are_rejected_on_import(self):
+        path = os.path.join(self.tmp, "all.json")
+        self.assertEqual(transfer.export_levels(self.store, path, include_hidden=True), 3)
+        doc = json.load(open(path, encoding="utf-8"))
+        doc["levels"][0]["level_code"] = "MVR2-garbage"
+        doc["levels"][1]["title"] = "ignored"
+        doc["levels"][1]["level_code"] = make_code(Title="Sh1t Level")      # the target's own text rules apply
+        doc["levels"].append("not an object")
+        json.dump(doc, open(path, "w", encoding="utf-8"))
+        b = self.target()
+        rep = transfer.import_levels(b, path)
+        self.assertEqual((rep.imported, len(rep.rejected)), (1, 3))
+        with self.assertRaises(ValueError):
+            json.dump({"format": "other"}, open(path, "w", encoding="utf-8"))
+            transfer.import_levels(b, path)
+
+    def test_admin_cli(self):
+        import subprocess
+        db = os.path.join(self.tmp, "a.db")
+        a = dbm.Store(db)
+        code = make_code(Title="Cli")
+        a.add(levelcode.parse(code), "d", {"clear_ms": 1000}, "1.1.1.1", dbm.APPROVED)
+        a.db.close()
+        admin = os.path.join(os.path.dirname(__file__), "..", "admin.py")
+        out = os.path.join(self.tmp, "cli.json")
+        r = subprocess.run([sys.executable, "-I", admin, "--db", db, "export", out], capture_output=True, text=True)
+        self.assertEqual((r.returncode, "exported 1" in r.stdout), (0, True), r.stdout + r.stderr)
+        db2 = os.path.join(self.tmp, "b.db")
+        r = subprocess.run([sys.executable, "-I", admin, "--db", db2, "import", out], capture_output=True, text=True)
+        self.assertEqual((r.returncode, "imported 1" in r.stdout), (0, True), r.stdout + r.stderr)
+        r = subprocess.run([sys.executable, "-I", admin, "--db", db2, "import", out], capture_output=True, text=True)
+        self.assertIn("skipped 1 already present", r.stdout)
+        self.assertEqual(subprocess.run([sys.executable, "-I", admin, "--db", db2, "import", os.path.join(self.tmp, "nope.json")], capture_output=True, text=True).returncode, 1)
+
+
+class RunServerTests(unittest.TestCase):
+    def test_one_command_start(self):
+        import socket
+        import subprocess
+        with socket.socket() as sk:
+            sk.bind(("127.0.0.1", 0))
+            port = sk.getsockname()[1]
+        data = tempfile.mkdtemp()
+        script = os.path.join(os.path.dirname(__file__), "..", "run_server.py")
+        proc = subprocess.Popen([sys.executable, "-I", script, "--data", os.path.join(data, "nested"), "--port", str(port)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            ok = False
+            for _ in range(50):
+                try:
+                    ok = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1).read())["ok"]
+                    break
+                except (OSError, ValueError):
+                    time.sleep(0.2)
+            self.assertTrue(ok)
+            self.assertTrue(os.path.exists(os.path.join(data, "nested", "levels.db")))  # it made the data folder itself
+            self.assertIn(b"Online Levels", urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).read())
+            code = make_code(Title="Self hosted")                                      # new levels are public at once by default
+            r = urllib.request.Request(f"http://127.0.0.1:{port}/api/levels", data=json.dumps({"code": code, "proof": make_proof(code)}).encode(),
+                                       headers={"Content-Type": "application/json"}, method="POST")
+            self.assertEqual(json.loads(urllib.request.urlopen(r, timeout=3).read())["status"], "approved")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+            import shutil
+            shutil.rmtree(data, ignore_errors=True)
 
 
 # ---------- the web page ----------

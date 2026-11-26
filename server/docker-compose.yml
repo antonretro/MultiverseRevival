@@ -1,0 +1,35 @@
+# A level server with automatic HTTPS (Caddy gets and renews the certificate itself).
+#   1. Point a DNS name (e.g. levels.example.com) at this machine, open ports 80 and 443.
+#   2. Put the name in a file called .env next to this one:   DOMAIN=levels.example.com
+#   3. docker compose up -d
+# Players use https://levels.example.com in the game (Options > Server). Moderation: see SELF_HOSTING.md.
+# For a quick try without a domain: `docker compose up -d mvr` and use http://localhost:8080 (the caddy service needs DOMAIN).
+services:
+  mvr:
+    build: .
+    restart: unless-stopped
+    command: ["python", "run_server.py", "--data", "/data", "--public", "--port", "8080", "--trust-proxy", "--moderate"]
+    volumes:
+      - mvr-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"   # only this machine (and Caddy); remove "127.0.0.1:" to test from other computers without HTTPS
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - mvr
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    command: caddy reverse-proxy --from ${DOMAIN} --to mvr:8080
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  mvr-data:
+  caddy-data:
+  caddy-config:
