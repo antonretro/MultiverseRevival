@@ -34,6 +34,11 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       vehicles (Shoe, Clown Car, Cloud, helmets), remaining enemies / gizmos per docs/parity_beta5.md.
       + self-hostable servers: Server address option + server list, one-command run / Docker, SELF_HOSTING.md, level
       export / import between servers, lobbies on any server.
+      SCOPE (Anthony, 2026-11-25): Beta 5 = the features already built / in progress (ability cards, characters + Yoshi +
+      Shoe, lifts, tile art, per-style HUD, per-style SFX, NSMB spawn fix, server address screen, editor / options polish,
+      SML1 sprites, self-hosting, local co-op if ready).
+- [ ] Beta 6: online lobbies merged, score popups, power-up freeze, AntonCut-style UI, cannon / generator / conveyor /
+      burner keys, BackgroundTheme key, enemy fidelity numbers.
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
