@@ -39,6 +39,9 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       SML1 sprites, self-hosting, local co-op if ready).
       ADDED (Anthony, 2026-11-27): the UI redesign - neoarc MapEditor layout + AntonCut kit look + per-style dynamic
       looks incl. Mario Maker-style object shadows (docs/ui_redesign_plan.md).
+      ADDED (Anthony, 2026-11-27): real Crate 6065 with all 5 kinds from Demo 2.1 (Crate, Pumpkin, Metal, Ice, Crystal;
+      enum [C]), breaking + CrateBreakWooden/Ice/Metal/Crystal sounds; replaces our brown stand-in (find the class via the
+      demo strings `Crate` / `CrateSprite` in FUN_0041c180).
 - [ ] Beta 6: online lobbies merged, score popups, power-up freeze, cannon / generator / conveyor /
       burner keys, BackgroundTheme key, enemy fidelity numbers.
 
