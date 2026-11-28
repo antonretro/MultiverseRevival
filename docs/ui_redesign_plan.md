@@ -132,6 +132,8 @@ tags are kept in the titles. Groups:
   - **comments**: the commenter's big pixel avatar portrait on the left with a speech-bubble comment and
     "(5/7) name", stepping through all the comments. The portrait is the same generic commenter for everyone (only
     the name changes), the bubble grows to fit long comments and the text can include emoji;
+    the portrait **talks** while the text types out (mouth opens, little spit dots), and very long comments
+    **scroll up** inside the bubble, with older lines fading out on a dim strip above it;
   - **rating**: a player on the right holding up a **score sign** ("4") with their name;
   - bottom toolbar of pixel icon buttons: Back, Retry, Like (thumbs up), Comments (selected, red corner brackets);
   - sources: Demo 2.1 has `GameStateSingleStageClear::InitRating*`, and 7.8 has the leaderboard data
