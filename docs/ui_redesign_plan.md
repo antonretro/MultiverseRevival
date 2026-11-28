@@ -125,6 +125,17 @@ tags are kept in the titles. Groups:
   (Image: `Mario Multiverse Archive\Devlog\FromChat_2026-11-27\stage_intro_pest_control.png`. The subtitles in it
   belong to the YouTuber, not the game. Video: "Mario Multiverse in 2026 is INSANE!", stage "Pest control level".)
 
+- **Stage clear screen (F56, neoarc's newer build; Anthony 2026-11-27; `Archive\Devlog\FromChat_2026-11-27\stage_clear_comments_rating.webp`):**
+  - top band: the stage title and "by <creator>";
+  - **world records**: the top 3 players and their times to the millisecond (1st / 2nd / 3rd);
+  - behind it, faded: the normal results (Stage Clear, clear time, best time with a NEW! tag, best score);
+  - **comments**: the commenter's big pixel avatar portrait on the left with a speech-bubble comment and
+    "(5/7) name", stepping through all the comments;
+  - **rating**: a player on the right holding up a **score sign** ("4") with their name;
+  - bottom toolbar of pixel icon buttons: Back, Retry, Like (thumbs up), Comments (selected, red corner brackets);
+  - sources: Demo 2.1 has `GameStateSingleStageClear::InitRating*`, and 7.8 has the leaderboard data
+    (`ChallengeModeLeaderBoardData`), so check both decomps first.
+
 - **Profile / stats screen (F49):**
   - avatar, name, flag, coins and EXP;
   - 10 stat cards with tooltip bubbles ("Stages liked: 22 Click to see detail");
