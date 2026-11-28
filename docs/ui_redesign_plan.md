@@ -118,10 +118,12 @@ tags are kept in the titles. Groups:
   - a row of **tags** with small icons (e.g. Traditional, Short, Custom enemy);
   - the **playable characters** standing in the middle, with a red heart / arrow marker over the chosen one. Left and
     right pick the character (uses the stage's PlayableCharacters, F37);
-  - the **ability card(s)** at the bottom (the AbilityFlag card, F36), showing what this level changes;
+  - the **ability card(s)** at the bottom (the AbilityFlag card, F36), showing what this level changes. The card
+    **spins** like a coin (it narrows to its edge and turns) and shows a different card face each turn, so it
+    cycles through every ability the level changes;
   - our version adds the kit easing (the title drops in and the cards flip in) and any button starts the level.
   (Image: `Mario Multiverse Archive\Devlog\FromChat_2026-11-27\stage_intro_pest_control.png`. The subtitles in it
-  belong to the YouTuber, not the game.)
+  belong to the YouTuber, not the game. Video: "Mario Multiverse in 2026 is INSANE!", stage "Pest control level".)
 
 - **Profile / stats screen (F49):**
   - avatar, name, flag, coins and EXP;
