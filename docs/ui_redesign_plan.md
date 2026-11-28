@@ -139,6 +139,15 @@ tags are kept in the titles. Groups:
   - sources: Demo 2.1 has `GameStateSingleStageClear::InitRating*`, and 7.8 has the leaderboard data
     (`ChallengeModeLeaderBoardData`), so check both decomps first.
 
+- **Pause screen, 2026 look (F57; `Archive\Devlog\FromChat_2026-11-27\pause_ability_cards_toolbar.webp`):**
+  - the level dims behind; top: the stage title plus "by <creator>";
+  - a row of **ability cards** in pixel-art frames (Mario pictures, e.g. double jump, wall jump, ground pound,
+    spin, carrying a shell). The header colour shows the kind: **blue with a run icon** = movement ability, **orange
+    with a coin / ! icon** = another kind (e.g. a shell rule);
+  - bottom toolbar: Back, Sound, Screenshot/view, Camera, Character, **Continue** (selected, red corner brackets,
+    bubble tooltip "Continue"), Ability flags / World records toggle, MORE, **Report** (red !);
+  - this replaces the older coloured-square cards from the 1-2 pause screenshot. Ours uses this newer card art style.
+
 - **Profile / stats screen (F49):**
   - avatar, name, flag, coins and EXP;
   - 10 stat cards with tooltip bubbles ("Stages liked: 22 Click to see detail");
