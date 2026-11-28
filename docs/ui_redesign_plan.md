@@ -146,7 +146,15 @@ tags are kept in the titles. Groups:
    - the accent is clamped so text stays readable.
 2. **Icons:** palette and ribbon icons are drawn from the active style's sprites, and are hidden when the style
    has no art (the Mario Maker rule).
-3. **HUD:**
+3. **HUD, unique per style** (Anthony 2026-11-27: "the UIs are all unique for the themes"). Example, NSMB DS in
+   neoarc's newer build (`Archive\Devlog\FromChat_2026-11-27\hud_nsmbds_desert.webp`):
+   - top left: Mario's head on a teal brush-stroke banner with x lives, and the coin icon x count under it;
+   - top centre: the reserve-item bubble (a round green and white frame holding the stored item);
+   - top right: the 9-digit score, then a clock icon and the time;
+   - the DS-style chunky white numbers with dark outlines.
+   Every style gets its own layout, icons, font and banner like this (SMB1 plain text, SMB3 bottom bar, SMW reserve
+   box, NSMB as above and so on).
+   Also:
    - per style ("Text Width in HUD", each game's head icon), already planned for Beta 5;
    - the theme style "8bit (NES)" etc. picks the pixel font size.
 4. **Show Object Shadow:** the per-theme default from ThemeSettings, plus a global Options toggle. This is the
