@@ -42,6 +42,8 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       ADDED (Anthony, 2026-11-27): real Crate 6065 with all 5 kinds from Demo 2.1 (Crate, Pumpkin, Metal, Ice, Crystal;
       enum [C]), breaking + CrateBreakWooden/Ice/Metal/Crystal sounds; replaces our brown stand-in (find the class via the
       demo strings `Crate` / `CrateSprite` in FUN_0041c180).
+      ADDED (Anthony, 2026-11-27): Icicle - NEW object (ours; not in Demo 2.1, 7.8 or the devlog): hangs from the ceiling,
+      shakes when the player passes under, falls and breaks (Mario Maker 2 style); per-style art, hidden where a style has none.
 - [ ] Beta 6: online lobbies merged, score popups, power-up freeze, cannon / generator / conveyor /
       burner keys, BackgroundTheme key, enemy fidelity numbers.
 
