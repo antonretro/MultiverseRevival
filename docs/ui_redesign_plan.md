@@ -145,6 +145,12 @@ tags are kept in the titles. Groups:
     and undimmed, and the time counts down into the score first
     (`Archive\Devlog\FromChat_2026-11-27\clear_nsmbu_course_clear.webp`). Then the records / comments / rating
     panel slides in;
+  - **the base screen is already in Demo 2.1 (r101)** (Anthony's video of "Mario tutorial" by levi): the title band
+    with the stage name and creator, STAGE CLEAR, clear time / best time / best score with NEW!, and the toolbar
+    Back ("Back to the title" bubble) + Retry. Code: `GameStateSingleStageClear` (+ `InitRatingUI`, "Rating:", Likes,
+    Tags) and the local records `SingleStageRecord` / `StagePackRecord`. Revival today only draws the Stage Clear
+    banner (LevelViewer.cpp:2650), so rebuild this from the decomp, then add the online parts (records, comments,
+    rating) from the 2026 screenshots;
   - sources: Demo 2.1 has `GameStateSingleStageClear::InitRating*`, and 7.8 has the leaderboard data
     (`ChallengeModeLeaderBoardData`), so check both decomps first.
 
