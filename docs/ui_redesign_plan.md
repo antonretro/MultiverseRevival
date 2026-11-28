@@ -16,6 +16,11 @@ the AntonSuite for the design". Target: Beta 5 (moved from Beta 6 by Anthony, 20
   to `game/editor/EditorLook.h`.
 - **The existing ribbon and palette mapping:** `docs/editor.md`.
 
+## Base (Anthony, 2026-11-27)
+**Demo 2.1 (SFMB DEMO2 r101, 2025) is the framework.** Every screen and flow starts from its decomp
+(`recovery/export/MarioDemo21`). 7.8 (R6818) and 5.22 fill in content the demo lacks (profile, challenge, player list,
+shop). The 2026 screenshots are used only for what no decomp has.
+
 ## The one rule
 - **Layout** comes from neoarc: ribbon tabs, groups, property grid, stage tabs and status bar.
 - **Look and feel** comes from AntonCut: dark tokens, rounded panels, sliding tabs, switches, toasts and 0.12 to
