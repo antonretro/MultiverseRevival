@@ -37,8 +37,10 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       SCOPE (Anthony, 2026-11-25): Beta 5 = the features already built / in progress (ability cards, characters + Yoshi +
       Shoe, lifts, tile art, per-style HUD, per-style SFX, NSMB spawn fix, server address screen, editor / options polish,
       SML1 sprites, self-hosting, local co-op if ready).
-- [ ] Beta 6: online lobbies merged, score popups, power-up freeze, AntonCut-style UI, cannon / generator / conveyor /
-      burner keys, BackgroundTheme key, enemy fidelity numbers, Mario Maker-style drop shadows (Options toggle, per-style default; Anthony 2026-11-27).
+      ADDED (Anthony, 2026-11-27): the UI redesign - neoarc MapEditor layout + AntonCut kit look + per-style dynamic
+      looks incl. Mario Maker-style object shadows (docs/ui_redesign_plan.md).
+- [ ] Beta 6: online lobbies merged, score popups, power-up freeze, cannon / generator / conveyor /
+      burner keys, BackgroundTheme key, enemy fidelity numbers.
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)

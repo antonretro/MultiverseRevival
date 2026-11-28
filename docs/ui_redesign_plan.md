@@ -1,7 +1,7 @@
 # UI redesign plan: neoarc's MapEditor layout + the AntonCut / AntonSuite kit look, with dynamic per-style looks
 
 Anthony, 2026-11-27: "make a plan of how the menu will have all the dynamic looks", "use the UI kit from AntonCut and
-the AntonSuite for the design". Target: Beta 6 (after the Nov 29 usage reset). Stays 100% C++/SDL2 (console ports).
+the AntonSuite for the design". Target: Beta 5 (moved from Beta 6 by Anthony, 2026-11-27; work starts after the Nov 29 usage reset). Stays 100% C++/SDL2 (console ports).
 
 ## Sources (everything we know)
 - **Original editor, fully dumped** (git-ignored `recovery/export/editor_ui/`): `demo2.1/` and `v7.8-2023/`.
