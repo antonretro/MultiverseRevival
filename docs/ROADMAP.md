@@ -51,6 +51,10 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       F36 Select Ability Flags dialog, F37 select playable characters, F41 editor dark mode + options, F45 property
       description footer, F49 profile / stats screen, F50 title top bar, F51 heart HP / reserve / ms-timer HUD,
       F54 enemy PowerUp / Winged.
+      ADDED (Anthony, 2026-11-27): 2026-build screens rebuilt clean from screenshots (F55 stage intro, F56 clear screen with
+      records / comments / rating, F57 pause cards + toolbar, per-style clear banner and HUD; docs/ui_redesign_plan.md).
+      First job after the reset: a Haiku sweep of every Demo 2.1 + 7.8 class name, marked have / partial / missing, so
+      nothing in the decomps is left out.
 - [ ] Beta 6: online lobbies merged, score popups, power-up freeze, cannon / generator / conveyor /
       burner keys, BackgroundTheme key, enemy fidelity numbers.
       neoarc devlog features, Beta 6 half (Anthony, 2026-11-27): F4 Object Generator max-count / reset, F5-F7 NPC object +
