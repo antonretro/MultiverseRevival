@@ -121,6 +121,10 @@ tags are kept in the titles. Groups:
   - the **ability card(s)** at the bottom (the AbilityFlag card, F36), showing what this level changes. The card
     **spins** like a coin (it narrows to its edge and turns) and shows a different card face each turn, so it
     cycles through every ability the level changes;
+  - **variant (Sugar Siek 1-10):** when only one character can play, it shows that character in the **style's own
+    art** (NSMBU 3D-look Mario) with **x lives** next to it (the "Custom life" tag = InitialLifeCount, F13). The
+    backdrop is the **level's own background, dimmed** (dark cave), not black, and **all the ability cards spin
+    together in a row** at the bottom;
   - our version adds the kit easing (the title drops in and the cards flip in) and any button starts the level.
   (Image: `Mario Multiverse Archive\Devlog\FromChat_2026-11-27\stage_intro_pest_control.png`. The subtitles in it
   belong to the YouTuber, not the game. Video: "Mario Multiverse in 2026 is INSANE!", stage "Pest control level".)
@@ -175,6 +179,9 @@ tags are kept in the titles. Groups:
    - top centre: the reserve-item bubble (a round green and white frame holding the stored item);
    - top right: the 9-digit score, then a clock icon and the time;
    - the DS-style chunky white numbers with dark outlines.
+   NSMBU (the same video, dark cave): Mario's head with x004, the coin x02 under it, the 9-digit score, and a clock with
+   734 at the top right. No banner, no reserve bubble, and soft white numbers with grey outlines. The dark-cave light
+   circle follows Mario.
    Every style gets its own layout, icons, font and banner like this (SMB1 plain text, SMB3 bottom bar, SMW reserve
    box, NSMB as above and so on).
    Also:
