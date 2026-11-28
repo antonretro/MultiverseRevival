@@ -3,6 +3,11 @@
 One job at a time, in this order. Each job: build → all tests pass → screenshot check → commit → update the play copy
 (Downloads) → tick the box here and in site/data/project.js. Then start the next.
 
+**THE GOAL ORDER (Anthony, 2026-11-27):** first make the game **exactly like Demo 2.1 (SFMB DEMO2 r101, 2025)**. That is
+the engine, the best version of it: physics, objects, game flow, screens (stage intro, pause, stage clear), HUD, menus
+and editor, all from `recovery/export/MarioDemo21`. Only once that matches do we add the rest: 7.8 / 5.22 content the demo
+lacks, the 2026-screenshot screens, and our own extras. When a job conflicts, Demo 2.1 parity wins.
+
 Legend: [x] done · [~] started, not finished · [ ] to do
 
 ## 0. Finish what is half-done (uncommitted work in the checkout)
