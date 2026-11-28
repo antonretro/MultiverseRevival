@@ -38,7 +38,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       Shoe, lifts, tile art, per-style HUD, per-style SFX, NSMB spawn fix, server address screen, editor / options polish,
       SML1 sprites, self-hosting, local co-op if ready).
 - [ ] Beta 6: online lobbies merged, score popups, power-up freeze, AntonCut-style UI, cannon / generator / conveyor /
-      burner keys, BackgroundTheme key, enemy fidelity numbers.
+      burner keys, BackgroundTheme key, enemy fidelity numbers, Mario Maker-style drop shadows (Options toggle, per-style default; Anthony 2026-11-27).
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
