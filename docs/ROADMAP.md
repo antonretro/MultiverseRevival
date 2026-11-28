@@ -44,8 +44,22 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       demo strings `Crate` / `CrateSprite` in FUN_0041c180).
       ADDED (Anthony, 2026-11-27): Icicle - NEW object (ours; not in Demo 2.1, 7.8 or the devlog): hangs from the ceiling,
       shakes when the player passes under, falls and breaks (Mario Maker 2 style); per-style art, hidden where a style has none.
+      ADDED (Anthony, 2026-11-27): neoarc devlog features, Beta 5 half (F-numbers = Documents/Mario Multiverse Archive/
+      FEATURES.md; check the Demo 2.1 decomp first): F1 Safe Block, F3 character flags, F11 light Brightness, F12 HideHUD,
+      F13 InitialLifeCount, F14 RestartBGMMethod, F15 Continue BGM if difficult, F17 theme gallery, F18 title Gallery
+      button, F19 Manage ThemeSettings, F22 locked stage, F24 Magic Orb, F25 3UP Moon, F35 FlagPole PlayerCanJumpOver,
+      F36 Select Ability Flags dialog, F37 select playable characters, F41 editor dark mode + options, F45 property
+      description footer, F49 profile / stats screen, F50 title top bar, F51 heart HP / reserve / ms-timer HUD,
+      F54 enemy PowerUp / Winged.
 - [ ] Beta 6: online lobbies merged, score popups, power-up freeze, cannon / generator / conveyor /
       burner keys, BackgroundTheme key, enemy fidelity numbers.
+      neoarc devlog features, Beta 6 half (Anthony, 2026-11-27): F4 Object Generator max-count / reset, F5-F7 NPC object +
+      text options + voice, F16 other config options, F20 / F21 / F23 online stage browser, filter, mixed-theme download,
+      F27 / F33 / F34 Music Block tuner, helper, upload checks + CustomEnemy gallery, F28 / F30 Pixel Art wall, animated,
+      manager / favourites / import, F29 AutoScroll custom X/Y, F32 retro display options, F38 Custom Enemy transforms,
+      F39 Custom Blocks + Import TileSet, F40 Live Text Editor, F42 Angry Sun full config, F43 Resource Committer,
+      F44 pixel-shader star / charge effects, F46-F48 neoarc tilesets / backdrops (user-loaded, never committed),
+      F52 translucent item panels, F53 Halloween costumes. (Done already: F2, F8, F10, F26, F31; F9 = the Crate item above.)
 
 ## 1. Recovery (done)
 - [x] Decompile 2019 (v5.22), 7.8 (2021), Demo 2.1 (v8.3)
