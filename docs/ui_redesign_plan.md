@@ -112,6 +112,17 @@ tags are kept in the titles. Groups:
   - Up moves focus to the top icons, and down comes back to the row.
   - Each tile uses big framed pixel art, like neoarc's cards.
 
+- **Stage intro screen (F55, the newer neoarc look, from a player's video; Anthony 2026-11-27):**
+  - black screen with the stage **title** in big pixel letters;
+  - under it, the **creator's name + circle avatar + country flag**;
+  - a row of **tags** with small icons (e.g. Traditional, Short, Custom enemy);
+  - the **playable characters** standing in the middle, with a red heart / arrow marker over the chosen one. Left and
+    right pick the character (uses the stage's PlayableCharacters, F37);
+  - the **ability card(s)** at the bottom (the AbilityFlag card, F36), showing what this level changes;
+  - our version adds the kit easing (the title drops in and the cards flip in) and any button starts the level.
+  (Image: `Mario Multiverse Archive\Devlog\FromChat_2026-11-27\stage_intro_pest_control.png`. The subtitles in it
+  belong to the YouTuber, not the game.)
+
 - **Profile / stats screen (F49):**
   - avatar, name, flag, coins and EXP;
   - 10 stat cards with tooltip bubbles ("Stages liked: 22 Click to see detail");
