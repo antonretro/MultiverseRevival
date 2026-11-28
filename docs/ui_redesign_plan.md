@@ -1,0 +1,129 @@
+# UI redesign plan: neoarc's MapEditor layout + the AntonCut / AntonSuite kit look, with dynamic per-style looks
+
+Anthony, 2026-11-27: "make a plan of how the menu will have all the dynamic looks", "use the UI kit from AntonCut and
+the AntonSuite for the design". Target: Beta 6 (after the Nov 29 usage reset). Stays 100% C++/SDL2 (console ports).
+
+## Sources (everything we know)
+- **Original editor, fully dumped** (git-ignored `recovery/export/editor_ui/`): `demo2.1/` and `v7.8-2023/`.
+  - `dialogs.txt` has every dialog with every control and its position: 58 dialogs in Demo 2.1 and 49 in 7.8.
+  - `strings.tsv` has 339 strings. `ribbon_outline.txt` has the ribbon. There are 553 PNG icons in the exe.
+  - 7.8 only differs by "Manage PixelArt v0.6" and "Objects".
+- **neoarc's devlog:**
+  - `Documents\Mario Multiverse Archive\UI_LOOKS.md` covers every screen in the 58 screenshots and 5 clips.
+  - `FEATURES.md` has F1 to F45.
+  - The posts are in `Devlog\posts*.md`.
+- **The kit:** `docs/ui_kit_from_antoncut.md` has the anton-ui tokens, shapes, widgets, motion and focus, mapped
+  to `game/editor/EditorLook.h`.
+- **The existing ribbon and palette mapping:** `docs/editor.md`.
+
+## The one rule
+- **Layout** comes from neoarc: ribbon tabs, groups, property grid, stage tabs and status bar.
+- **Look and feel** comes from AntonCut: dark tokens, rounded panels, sliding tabs, switches, toasts and 0.12 to
+  0.16 s easing.
+- **Colour accents** come from the current style and theme.
+- There are no stock-Windows grey dialogs anywhere.
+- Every screen (editor, title, options, pause, online) is drawn by the same `edlook` helpers.
+
+## 1. Editor main window
+| Original | Ours |
+|---|---|
+| Office 2007 ribbon: Home / General / Blocks / Platforms / Items / Enemy / Gizmos / Events / Etc | The same tabs as a `segmented` strip with a sliding accent pill |
+| Groups with captions at the bottom; big and small icon buttons | Rounded group cards, caption in dim small text, icons from the **active style's sprites** |
+| Split buttons with sprite-thumbnail drop-downs (Goomba > Galoomba / Goombrat / Goombud) | Pop-up grid card with shadow, items easing in, keyboard and pad focus rim |
+| Home: File / Edit (Undo, Redo, Manage PixelArt, CustomEnemy, GameThemes) / Play test (Start, Stop, From StartPoint, In game) / Options (inputs, trail, boundary, Config) / About | Same groups and same order |
+| General: Tools / Lock x6 / Hide x6 / Stage Main, Sub1-4 | Same; Lock and Hide become icon toggles (`animated_switch` look) |
+| Document tabs ("My Stage1") | Tabs above the canvas (several stages open) |
+| Status bar: MainStage / Sub1-4, Selected, GAME size, TILE | 24 px `status_bar` with the same fields |
+| v9.1 dark mode | Dark is the default (AntonCut); a light theme stays as an option |
+| Korean captions on a Korean OS | The captions come from `Text/<lang>.txt` |
+
+## 2. Property grid (dock, right)
+- Category fold headers use `section_header`: a turning chevron, an accent dot when changed, and a reset button.
+- Each row is a `prop_row`, with a 92 px name column. The name is dim when the value is the default and bright when it has changed.
+- Value controls:
+  - Bool values use a switch.
+  - Enums use a drop-down card.
+  - Colours use a swatch and a picker.
+  - ".." cells open a dialog.
+- **Conditional rows**, as in the original: AutoScroll=Custom shows the X/Y speed rows.
+- **Description footer (F45)** at the bottom shows tips for the selected property from `Text/<lang>.txt`.
+
+## 3. Dialogs (all 45 real ones become kit windows)
+They share one window: 8 px corners, a soft shadow, a header strip, and OK/Cancel at the bottom right. The "vX.Y"
+tags are kept in the titles. Groups:
+- **Managers:**
+  - ThemeSettings (with clone, theme / character definitions, scan character, supported list);
+  - Theme Definition Editor and Character Definition;
+  - Manage PixelArt v0.8 (with its token budget, favourites and import);
+  - Manage CustomEnemy Template and the Custom Enemy Gallery / Favorites;
+  - Supported type management;
+  - Custom Blocks and Import TileSet (F39);
+  - Resource Committer with its agreement (F43).
+- **Pickers:**
+  - Select ability flags, as the card grid from the in-game look (blue = on, orange = changed, red = off, pink = hearts);
+  - Select characters (the 3 lists);
+  - Select BGM, Select Tags, Select Costume and Select Voice Type (with Test);
+  - the pipe stage picker and Select a theme;
+  - Select Color.
+- **Tools:**
+  - Music Block Tuner and Helper;
+  - the Live Text Editor with its symbol palette (F40);
+  - Edit Text and Creator's comment;
+  - the "Objects - double click to jump" list.
+- **App:** Welcome!, Config for MapEditor, About, Customize Keyboard and Help Keyboard.
+- **Patterns copied from the originals:**
+  - a list, a big preview, then the info;
+  - cost and token readouts;
+  - a red hatch for invalid cells;
+  - the transparent colour shown as a checker in our version.
+
+## 4. Game menus (title, options, pause, online, gallery)
+- **In-game pixel look (neoarc's):**
+  - dark navy rounded panels and the white pixel font;
+  - square icon buttons with a speech-bubble tooltip and a tail;
+  - red corner-bracket focus and the mushroom cursor;
+  - status-coloured badges.
+- Ours keeps that pixel look in play. Menus get the kit's spacing, easing, toasts and focus rim, plus the pixel-font option.
+- **Pause / level intro:**
+  - the ability-card row;
+  - the bottom icon toolbar (back, sound, view, characters, play, flags/records toggle, more);
+  - the bubble tooltip.
+- **Game Theme Gallery (F17):**
+  - a list on the left, a big preview and an info panel;
+  - download / archive / info buttons;
+  - a tiled checker backdrop.
+- **Online browser:**
+  - world list with tag chips, difficulty badges and stats;
+  - a lock instead of Play when the theme is missing (F22);
+  - the "Oops!" modal and the filter modal with a logo badge per game style.
+
+## 5. Dynamic looks (what changes with the current style or theme)
+1. **Accent and background colours from the style's ThemeSettings:**
+   - sky, underground, underwater and poison colours tint the editor canvas edge, the menu backdrops and the accent;
+   - the accent is clamped so text stays readable.
+2. **Icons:** palette and ribbon icons are drawn from the active style's sprites, and are hidden when the style
+   has no art (the Mario Maker rule).
+3. **HUD:**
+   - per style ("Text Width in HUD", each game's head icon), already planned for Beta 5;
+   - the theme style "8bit (NES)" etc. picks the pixel font size.
+4. **Show Object Shadow:** the per-theme default from ThemeSettings, plus a global Options toggle. This is the
+   Mario Maker shadow item already on the roadmap.
+5. **NPC text font** follows the theme font when set.
+6. **Config "Follow theme setting"** option values: shadow, classic water and so on.
+7. **Dark-cave light rings** scale with Brightness.
+8. **Lock states:** Play becomes a lock when the theme is missing, and uploads are blocked for removed themes.
+9. **Theme and difficulty badges** in the online and gallery lists.
+10. **Language:** every caption comes from `Text/<lang>.txt`.
+
+## 6. Order of work (one short session each; commit per item; Sonnet for code)
+1. `edlook` shapes, tokens and widgets from `ui_kit_from_antoncut.md` §7, plus a dynamic accent per style (§5.1).
+2. The ribbon: tabs, groups, split-button pop-ups and style icons.
+3. The property grid: sections, rows, switches, conditional rows and the description footer.
+4. Document tabs and the status bar.
+5. The dialog window shell, then the dialogs by group: pickers, then managers, then tools, then app.
+6. Game menus: the pause / intro toolbar and ability cards, the gallery and the online lists.
+7. Dynamic extras: object shadows, theme fonts, locks, badges and language captions.
+8. A screenshot check of every screen in 3 styles (SMB, SMW, NSMB) with `multiverse-screenshot-check`.
+
+Evidence: dialog and ribbon contents are [C] from the exe dumps. Looks are [C] from neoarc's screenshots. The
+AntonCut mapping is ours.
