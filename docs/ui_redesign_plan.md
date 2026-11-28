@@ -140,6 +140,11 @@ tags are kept in the titles. Groups:
     **scroll up** inside the bubble, with older lines fading out on a dim strip above it;
   - **rating**: a player on the right holding up a **score sign** ("4") with their name;
   - bottom toolbar of pixel icon buttons: Back, Retry, Like (thumbs up), Comments (selected, red corner brackets);
+  - **the clear banner is per style:** NSMBU shows "COURSE CLEAR!" in its orange logo font (SMB-style themes show
+    "Stage Clear"). Clear time and best time (with a yellow NEW!) are centred over the level, which stays visible
+    and undimmed, and the time counts down into the score first
+    (`Archive\Devlog\FromChat_2026-11-27\clear_nsmbu_course_clear.webp`). Then the records / comments / rating
+    panel slides in;
   - sources: Demo 2.1 has `GameStateSingleStageClear::InitRating*`, and 7.8 has the leaderboard data
     (`ChallengeModeLeaderBoardData`), so check both decomps first.
 
