@@ -97,6 +97,19 @@ tags are kept in the titles. Groups:
   - a lock instead of Play when the theme is missing (F22);
   - the "Oops!" modal and the filter modal with a logo badge per game style.
 
+- **neoarc's newer title screen (F50):**
+  - a profile chip at the top left, with a hover tooltip showing the Online / Local name;
+  - 8 blue icon buttons at the top right, including Gallery;
+  - 4 framed art tiles;
+  - a "Made by neoarc" credit line.
+- **Profile / stats screen (F49):**
+  - avatar, name, flag, coins and EXP;
+  - 10 stat cards with tooltip bubbles ("Stages liked: 22 Click to see detail");
+  - a name-change coupon and Back to Title.
+- **The newer HUD (F51):** a heart HP row, a reserve-item box and a millisecond timer. This joins the per-style HUD.
+- **Translucent item panels (F52)** with cloud handles, showing coins 10 / 30 / 50 and item icons.
+  (Source: Anthony's screenshots, `Mario Multiverse Archive\Devlog\AnthonyScreenshots`, catalogued in UI_LOOKS.md.)
+
 ## 5. Dynamic looks (what changes with the current style or theme)
 1. **Accent and background colours from the style's ThemeSettings:**
    - sky, underground, underwater and poison colours tint the editor canvas edge, the menu backdrops and the accent;
