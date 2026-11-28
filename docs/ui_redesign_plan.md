@@ -106,6 +106,13 @@ tags are kept in the titles. Groups:
   - avatar, name, flag, coins and EXP;
   - 10 stat cards with tooltip bubbles ("Stages liked: 22 Click to see detail");
   - a name-change coupon and Back to Title.
+- **Profile details (Anthony, 2026-11-27):**
+  - player avatars are drawn as **circles** everywhere: the profile, the title chip and online lists;
+  - an optional **country flag** next to the name, picked in the profile and saved with it;
+  - the stats are saved in the save file (and on the server when online). The top 5 follow neoarc: doors entered,
+    enemies stomped, deaths, fireballs thrown and total coins;
+  - the bottom 5 are ours: stages cleared, Yoshi rides, stages liked, comments and stages made;
+  - each card opens a details view.
 - **The newer HUD (F51):** a heart HP row, a reserve-item box and a millisecond timer. This joins the per-style HUD.
 - **Translucent item panels (F52)** with cloud handles, showing coins 10 / 30 / 50 and item icons.
   (Source: Anthony's screenshots, `Mario Multiverse Archive\Devlog\AnthonyScreenshots`, catalogued in UI_LOOKS.md.)
