@@ -102,6 +102,16 @@ tags are kept in the titles. Groups:
   - 8 blue icon buttons at the top right, including Gallery;
   - 4 framed art tiles;
   - a "Made by neoarc" credit line.
+- **Our title screen layout (Anthony, 2026-11-27): Switch HOME-menu style.**
+  - Keep neoarc's whole top part: the profile chip with the circle avatar and flag, plus the row of icon buttons
+    (Gallery and the rest) at the top right.
+  - Replace his 2x2 grid of 4 art tiles with **one horizontal row of all 5 main modes, centred on the screen**.
+  - Left / right (or d-pad, mouse wheel, swipe) moves between them. The selected tile grows a little, gets the accent
+    rim and shows its name underneath. The row slides smoothly (kit easing, Reduce motion = instant).
+  - A / click / Enter opens the mode.
+  - Up moves focus to the top icons, and down comes back to the row.
+  - Each tile uses big framed pixel art, like neoarc's cards.
+
 - **Profile / stats screen (F49):**
   - avatar, name, flag, coins and EXP;
   - 10 stat cards with tooltip bubbles ("Stages liked: 22 Click to see detail");
