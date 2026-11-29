@@ -108,6 +108,8 @@ public:
     void loadMetaNow(size_t maxCount = SIZE_MAX);
     bool popupOpen() const { return popup_ != Popup::None; }
     // Where the player's clear proofs and edit keys live (game/levels/OnlineLevelStore.h). Without it Upload stays locked.
+    // The server address changed (Options > Server): forget the old server's list and icons; the tab fetches again when opened.
+    void onlineServerChanged();
     void setOnlineStore(std::shared_ptr<OnlineLevelStore> store) { store_ = std::move(store); }
     // Runs one row action by label as if picked from its menu ("Rename" opens the name pop-up; tests type into it
     // with typeText and confirm with submitText).

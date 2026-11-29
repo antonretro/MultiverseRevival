@@ -145,6 +145,16 @@ void LevelsHub::ensureOnline(bool force) {
         onlinePreview_.push_back(s.previewFile.empty() ? LevelInfo{} : levelInfoFor(s.previewFile, LevelSource::Game, ""));
 }
 
+void LevelsHub::onlineServerChanged() {
+    online_.clear();
+    onlinePreview_.clear();
+    iconCache_.clear();
+    onlineError_.clear();
+    onlineFetched_ = false;
+    shown_.clear();
+    if (tab_ == Tab::Online) onlineWait_ = 2;
+}
+
 bool LevelsHub::remote() const { return service_ && service_->isRemote(); }
 
 void LevelsHub::startJob(JobKind kind, std::function<void(Job&, IStageService&)> work) {

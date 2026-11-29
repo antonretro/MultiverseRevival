@@ -81,6 +81,48 @@ void drawTextList(SDL_Renderer* r, const UiSkin& skin, const UiMenu& m) {
 }
 
 // A window sized around a menu's rows, with room for a hint line under them.
+// Settings lists (ours, 1.0 Beta 4 fix): value rows sit on ONE continuous dark panel with the selected row softly lit, and
+// button rows get plates exactly one row tall. UiMenu::draw pads every box 4 px on all sides; on lists with an 11 px pitch
+// those translucent boxes overlapped and the overlaps showed as black stripes between the rows.
+void drawSettingsRows(SDL_Renderer* r, const UiSkin& skin, const UiMenu& m, const std::vector<bool>& valueRow) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    auto fill = [&](unsigned argb, int x, int y, int w, int h) {
+        SDL_SetRenderDrawColor(r, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, argb >> 24);
+        const SDL_Rect rc{x, y, w, h};
+        SDL_RenderFillRect(r, &rc);
+    };
+    // Runs of consecutive value rows: one panel each.
+    for (size_t i = 0; i < m.items.size();) {
+        if (i >= valueRow.size() || !valueRow[i]) { ++i; continue; }
+        size_t j = i;
+        while (j + 1 < m.items.size() && j + 1 < valueRow.size() && valueRow[j + 1]) ++j;
+        const UiRect& a = m.items[i].rect;
+        const UiRect& z = m.items[j].rect;
+        fill(UiColor::ButtonBox, a.x - 4, a.y - 3, a.w + 8, z.y + z.h + 3 - (a.y - 3));
+        i = j + 1;
+    }
+    for (size_t i = 0; i < m.items.size(); ++i) {
+        const UiButton& b = m.items[i];
+        const bool focused = m.focus() == static_cast<int>(i);
+        const bool value = i < valueRow.size() && valueRow[i];
+        if (value) {
+            if (focused) fill(0x40FFD800, b.rect.x - 2, b.rect.y, b.rect.w + 4, b.rect.h);
+            continue;
+        }
+        // A button: a plate exactly its row tall (no overlap with the row below), label centred, '>' when focused.
+        fill(UiColor::ButtonBox, b.rect.x - 2, b.rect.y - 1, b.rect.w + 4, b.rect.h + 1);
+        if (focused) {
+            SDL_SetRenderDrawColor(r, 0xFF, 0xD8, 0x00, 0xC0);
+            const SDL_Rect rim{b.rect.x - 2, b.rect.y - 1, b.rect.w + 4, b.rect.h + 1};
+            SDL_RenderDrawRect(r, &rim);
+        }
+        const unsigned col = !b.enabled ? UiColor::TextDisabled : focused ? UiColor::TextFocus : UiColor::Text;
+        const int ty = b.rect.y + (b.rect.h - BitmapFont::kCell) / 2;
+        skin.text(r, b.label, b.rect.x + b.rect.w / 2, ty, col, BitmapFont::Align::Center);
+        if (focused) skin.text(r, ">", b.rect.x + 1, ty, UiColor::TextFocus);
+    }
+}
+
 UiRect windowAround(const UiMenu& m, int padX, int padTop, int padBottom) {
     const UiRect b = m.bounds();
     return {b.x - padX, b.y - padTop, b.w + 2 * padX, b.h + padTop + padBottom};
@@ -1090,10 +1132,9 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const UiRect win = windowAround(menu_, 16, kPadTop, kPadBottom);
     drawWindow(r, skin, win, page_ == Page::Display ? "DISPLAY" : "OPTIONS");
     // Buttons first (boxes, plain labels for Controls / Back), then label + value on value rows.
-    UiMenu shown = menu_;
-    for (size_t i = 0; i < rows_.size(); ++i)
-        if (isValueRow(rows_[i])) shown.items[i].label.clear();
-    shown.draw(r, skin);
+    std::vector<bool> valueRows(menu_.items.size(), false);
+    for (size_t i = 0; i < rows_.size() && i < valueRows.size(); ++i) valueRows[i] = isValueRow(rows_[i]);
+    drawSettingsRows(r, skin, menu_, valueRows);
     for (size_t i = 0; i < rows_.size(); ++i) {
         const int item = rows_[i];
         if (!isValueRow(item)) continue;
@@ -1268,9 +1309,9 @@ void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const UiRect win = windowAround(menu_, 16, 18, 34);
     drawWindow(r, skin, win, "PROFILE");
     const profile::Profile& p = profile::current();
-    UiMenu shown = menu_;
-    for (int i = kName; i <= kAvatarBg; ++i) shown.items[i].label.clear();
-    shown.draw(r, skin);
+    std::vector<bool> valueRows(menu_.items.size(), false);
+    for (int i = kName; i <= kAvatarBg; ++i) valueRows[static_cast<size_t>(i)] = true;
+    drawSettingsRows(r, skin, menu_, valueRows);
     for (int i = kName; i <= kAvatarBg; ++i) {
         const UiRect& rc = menu_.items[i].rect;
         const bool focused = menu_.focus() == i;

@@ -25,6 +25,9 @@ public:
 
     // The profile icon every upload carries (empty = none); call again when the profile changes. Thread-safe.
     void setCreator(std::string iconData, uint32_t bg);
+    // Points the service at another server (Options > Server). Thread-safe; later requests use it.
+    void setBase(std::string baseUrl);
+    std::string base() const;
 
     // Pure helpers (tests).
     static bool parseList(const std::string& json, std::vector<StageMeta>& out);

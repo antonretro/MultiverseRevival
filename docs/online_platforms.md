@@ -36,3 +36,16 @@ the list shows the URL and the reason ("no answer: ..."). Use it first on a new 
 - Not run on a device. The class `com.antonretro.multiverse.HttpBridge` is loaded through the activity's class loader (a native thread
   cannot `FindClass` app classes); if the Server test says "HttpBridge class not found", that lookup is the place to look.
 - Cleartext `http://` is blocked by Android 9+, which is fine: the server is https only.
+
+## Custom servers (Beta 5)
+Options > **Server** opens the server screen: the known servers (the official one first, then `servers.json` entries), **Custom address...**
+(type or paste any address; `levels.example.com` becomes `https://levels.example.com`), **Test connection**, Back. The choice is saved as
+`"OnlineServer"` in `config.json`, used at once by the ONLINE tab, uploads, downloads and reports, and the ONLINE list is fetched again
+(`game/levels/ServerList.*`, `game/states/ServerScreen.*`). Setting up a server: `server/SELF_HOSTING.md`.
+- **All platforms** go through the same HTTP layer, so any base URL works. A failed request whose reason mentions a certificate or TLS is
+  reported as such (expired / wrong address / not trusted / could not set up a secure connection) instead of "offline".
+- **Windows**: WinHTTP error numbers are mapped (12037 expired, 12038 wrong name, 12045 not trusted, 12157 / 12175 secure failure).
+- **Android**: system certificates; a self-signed certificate is refused ("not trusted"). Plain `http://` is blocked by Android 9+.
+- **Wii U / 3DS**: the console's TLS stack; a server needs a certificate the console trusts (Let's Encrypt works: the ISRG roots are built in;
+  use an RSA certificate for the Wii U). No keyboard in the game there: pick from the list, or add a `servers.json` next to `config.json`.
+- Plain `http://` works on Windows, 3DS and Wii U (a server on the home network); the screen warns that it is not encrypted.

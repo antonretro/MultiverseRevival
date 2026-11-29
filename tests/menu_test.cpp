@@ -383,7 +383,7 @@ int main(int, char**) {
                   "intro: a name too long even wrapped ends in ...");
             const L word = StageIntroCard::layoutName(std::string(120, 'A'));
             CHECK(word.size() == 3 && word[0].size() == StageIntroCard::kMaxChars, "intro: a word longer than a line is split");
-            CHECK(StageIntroCard::layoutName("Bad\x1B[31m\x07Name\x01\x02 with\ttabs") == L{"BadName with tabs"}, "intro: control codes dropped, tabs become spaces");
+            CHECK(StageIntroCard::layoutName("Bad\x1B[31m\x07Name\x01\x02 with\ttabs") == L{"BadName with tabs"}, "intro: escape sequences and control codes dropped, tabs become spaces");
             CHECK(StageIntroCard::layoutName("\xEB\xA7\x88\xEB\xA6\xAC\xEC\x98\xA4 Caf\xC3\xA9") == L{"Cafe"}, "intro: Korean dropped, accents to plain letters");
             CHECK(StageIntroCard::layoutName("\xEB\xA7\x88\xEB\xA6\xAC") == L{"Untitled level"}, "intro: nothing drawable -> Untitled level");
             CHECK(StageIntroCard::layoutName("") == L{"Untitled level"}, "intro: empty -> Untitled level");

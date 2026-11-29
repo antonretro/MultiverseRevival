@@ -13,6 +13,21 @@ std::wstring widen(const std::string& s) {
     MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
     return w;
 }
+// WinHTTP error numbers worth telling apart. The words "certificate" / "secure" make the online code say it is a certificate problem
+// (game/levels/ServerList.cpp tlsProblemMessage) instead of "offline".
+std::string winhttpReason(DWORD e) {
+    switch (e) {
+        case 12037: return "certificate has expired (date invalid)";
+        case 12038: return "certificate name does not match the address (CN invalid)";
+        case 12044: return "the server wants a client certificate";
+        case 12045: return "certificate not trusted (invalid CA)";
+        case 12157: case 12175: return "secure connection failed (TLS / certificate problem)";
+        case 12007: return "cannot find the server (name not resolved)";
+        case 12029: return "cannot connect";
+        case 12002: case 12152: return "no answer (timeout)";
+        default: return "no answer (error " + std::to_string(e) + ")";
+    }
+}
 struct Handle {
     HINTERNET h = nullptr;
     ~Handle() { if (h) WinHttpCloseHandle(h); }
@@ -49,7 +64,7 @@ HttpResponse httpRequest(const std::string& method, const std::string& url, cons
     if (!WinHttpSendRequest(req.h, hdr.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdr.c_str(), static_cast<DWORD>(-1L),
                             body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(body.data()), len, len, 0) ||
         !WinHttpReceiveResponse(req.h, nullptr)) {
-        res.error = "no answer (error " + std::to_string(GetLastError()) + ")";
+        res.error = winhttpReason(GetLastError());
         return res;
     }
     DWORD code = 0, sz = sizeof code;

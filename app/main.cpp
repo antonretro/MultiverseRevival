@@ -51,7 +51,10 @@
 #include "game/levels/ClearReplay.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
+#include "game/states/ServerScreen.h"
 #include "game/states/UpdateScreen.h"
+#include "game/levels/ServerList.h"
+#include "game/ui/Changelog.h"
 #include "game/update/UpdateCheck.h"
 #include "game/levels/OnlineUploader.h"
 #include <random>
@@ -164,7 +167,9 @@ int main(int argc, char** argv) {
     std::unique_ptr<mvr::TextureCache> bootTex;
     std::unique_ptr<mvr::UiSkin> bootSkin;
     auto bootFrame = [&](int pct) {
+#ifndef __3DS__
         if (!bootShownAt && SDL_GetTicks() - bootStart < 100) return;
+#endif
         SDL_PumpEvents();  // keeps the window responsive (not "not responding") while loading
         if (!bootSkin) {
             try {
@@ -184,8 +189,23 @@ int main(int argc, char** argv) {
         window.endWorld();
         window.beginUi();
         window.beginMenuArea();
-        const std::string text = pct <= 0 ? std::string("Loading...") : "Loading... " + std::to_string(std::min(pct, 100));
-        bootSkin->text(r, text, mvr::Hud::kScreenW / 2 - 40, 116);
+        const int clamped = std::clamp(pct, 0, 100);
+        const std::string text = clamped <= 0 ? std::string("Loading...") : "Loading... " + std::to_string(clamped) + "%";
+        bootSkin->text(r, text, mvr::Hud::kScreenW / 2 - 48, 108);
+        // Progress bar under the loading text (immediate visual feedback on slow SD/boot).
+        const int barW = 160, barH = 8, barX = (mvr::Hud::kScreenW - barW) / 2, barY = 126;
+        SDL_SetRenderDrawColor(r, 70, 80, 105, 255);
+        SDL_Rect frame{barX - 1, barY - 1, barW + 2, barH + 2};
+        SDL_RenderDrawRect(r, &frame);
+        SDL_SetRenderDrawColor(r, 24, 28, 42, 255);
+        SDL_Rect bg{barX, barY, barW, barH};
+        SDL_RenderFillRect(r, &bg);
+        const int fillW = (barW * clamped) / 100;
+        if (fillW > 0) {
+            SDL_SetRenderDrawColor(r, 250, 200, 50, 255);
+            SDL_Rect fill{barX, barY, fillW, barH};
+            SDL_RenderFillRect(r, &fill);
+        }
         window.endMenuArea();
         window.endUi();
         window.present();
@@ -361,6 +381,7 @@ int main(int argc, char** argv) {
     mvr::CreditsScreen credits;
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
     mvr::UpdateScreen updateScreen;
+    mvr::ServerScreen serverScreen;  // Options > Server: pick or type the level server
     mvr::update::Checker updateChecker;
     mvr::update::Info updateInfo;
     bool updateAvailable = false;
@@ -469,7 +490,7 @@ int main(int argc, char** argv) {
     const auto defaultKeys = mvr::GameConfig::defaultKeys();
 
     enum class Screen { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,
-                        StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Map, Update, PickIcon, Name };
+                        StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Update, Map, PickIcon, Name, Server };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
     auto openUpdate = [&] {  // the "Update available" screen (title notice: U key or a click / tap on it)
@@ -534,8 +555,8 @@ int main(int argc, char** argv) {
     auto openAttract = [&] {
         viewer.openLevel(kAttractLevel);
         viewer.newGame();
-        viewer.setPlaying(true);
-        viewer.setDemo(true);
+        viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
+        viewer.setDemo(false);
         demoTick = demoStuck = demoJump = 0;
         demoLastX = viewer.playerX();
         viewer.releaseInput();
@@ -886,6 +907,22 @@ int main(int argc, char** argv) {
         syncCreator();  // the profile (name, icon) may have changed
     };
     syncCreator();
+    // A server was chosen (known list or typed): remember it, point the online code at it, forget the old server's list.
+    auto useServer = [&](const std::string& url) {
+        config.onlineServer = url;
+        options.config.onlineServer = url;
+        onlineCfg.onlineServer = url;
+        saveConfig();
+        onlineService->setBase(url);
+        levelsHub->onlineServerChanged();
+        serverScreen.setCurrent(url);
+        serverScreen.setStatus(mvr::serverIsSecure(url) ? "Saved. Press Test connection." : "Saved. This address is not encrypted (http). Press Test connection.");
+        options.setOnlineStatus("tap to test", "");
+    };
+    auto openServerScreen = [&] {
+        serverScreen.open(mvr::loadKnownServers(mvr::changelog::searchDirs(), mvr::vfs::userDir()), onlineCfg.onlineServer);
+        screen = Screen::Server;
+    };
     // Avatar painter (R6, ours): Save keeps the picture as the profile's avatar and returns to the profile screen;
     // Esc / Cancel returns without saving.
     auto handleAvatar = [&](const SDL_Event& e) {
@@ -1238,7 +1275,7 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if ((screen == Screen::Pause || screen == Screen::Confirm || screen == Screen::Options ||
-                     screen == Screen::Controls || screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Profile || screen == Screen::Update) &&
+                     screen == Screen::Controls || screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Server || screen == Screen::Profile || screen == Screen::Update) &&
                     (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
                     if (e.type == SDL_MOUSEWHEEL) {
                         if (screen == Screen::Options) options.wheel(e.wheel.y); else if (screen == Screen::Profile) profileScreen.wheel(e.wheel.y);
@@ -1259,6 +1296,7 @@ int main(int argc, char** argv) {
                     else if (screen == Screen::Profile) profileScreen.pointer(mx, my, click);
                     else if (screen == Screen::StageSelect) stageSelect.pointer(mx, my, click);
                     else if (screen == Screen::Credits) credits.pointer(mx, my, click);
+                    else if (screen == Screen::Server) serverScreen.pointer(mx, my, click);
                     else if (screen == Screen::Update) updateScreen.pointer(mx, my, click);
                     continue;
                 }
@@ -1281,6 +1319,20 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (screen == Screen::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
+                if (screen == Screen::Server && serverScreen.editing() && (e.type == SDL_TEXTINPUT || e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)) {
+                    if (e.type == SDL_TEXTINPUT) serverScreen.typeText(e.text.text);
+                    else if (e.type == SDL_KEYDOWN) {
+                        const SDL_Keycode k = e.key.keysym.sym;
+                        if (k == SDLK_BACKSPACE) serverScreen.backspace();
+                        else if (k == SDLK_ESCAPE) serverScreen.cancelEdit();
+                        else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { if (serverScreen.submitEdit() == mvr::ServerScreen::Action::Use) useServer(serverScreen.chosen()); }
+                        else if (k == SDLK_v && (e.key.keysym.mod & KMOD_CTRL)) {
+                            char* clip = SDL_GetClipboardText();
+                            if (clip) { serverScreen.typeText(clip); SDL_free(clip); }
+                        }
+                    }
+                    continue;
+                }
                 if (screen == Screen::Avatar && e.type == SDL_KEYDOWN) { handleAvatar(e); continue; }
                 if (screen == Screen::Name && e.type == SDL_KEYDOWN) {  // typing; arrows still move the on-screen keyboard
                     const SDL_Keycode k = e.key.keysym.sym;
@@ -1496,9 +1548,7 @@ int main(int argc, char** argv) {
                     if (mvr::ProbeResult probe; onlineProbe.poll(probe))
                         options.setOnlineStatus(probe.ok ? "OK " + std::to_string(probe.ms) + " ms" : probe.status ? "not ready" : "offline", probe.detail);
                     switch (options.update(in)) {
-                        case mvr::OptionsScreen::Action::TestOnline:
-                            if (onlineProbe.start(onlineCfg.onlineServer)) options.setOnlineStatus("checking...", "Asking " + onlineCfg.onlineServer + " ...");
-                            break;
+                        case mvr::OptionsScreen::Action::TestOnline: openServerScreen(); break;  // the screen has the list, the address box and the test
                         case mvr::OptionsScreen::Action::Changed:
                             config = options.config;
                             saveConfig();
@@ -1576,6 +1626,21 @@ int main(int argc, char** argv) {
                             screen = Screen::Title;
                             break;
                         case mvr::UpdateScreen::Action::Back: title->showMenu(); screen = Screen::Title; break;
+                        default: break;
+                    }
+                    break;
+                case Screen::Server:
+                    if (mvr::ProbeResult probe; onlineProbe.poll(probe)) {
+                        const std::string why = probe.ok ? std::string() : mvr::tlsProblemMessage(probe.detail);
+                        serverScreen.setStatus(probe.ok ? "OK: the server answered in " + std::to_string(probe.ms) + " ms." : why.empty() ? probe.detail : why);
+                        options.setOnlineStatus(probe.ok ? "OK " + std::to_string(probe.ms) + " ms" : probe.status ? "not ready" : "offline", probe.detail);
+                    }
+                    switch (serverScreen.update(in)) {
+                        case mvr::ServerScreen::Action::Use: useServer(serverScreen.chosen()); break;
+                        case mvr::ServerScreen::Action::Test:
+                            if (onlineProbe.start(onlineCfg.onlineServer)) serverScreen.setStatus("Asking " + mvr::serverHost(onlineCfg.onlineServer) + " ...");
+                            break;
+                        case mvr::ServerScreen::Action::Back: screen = Screen::Options; break;
                         default: break;
                     }
                     break;
@@ -1946,6 +2011,7 @@ int main(int argc, char** argv) {
                 case Screen::Controls: menu = &controls; break;
                 case Screen::Profile: menu = &profileScreen; break;
                 case Screen::Credits: menu = &credits; break;
+                case Screen::Server: menu = &serverScreen; break;
                 case Screen::Update: menu = &updateScreen; break;
                 case Screen::Intro: menu = &intro; break;
                 case Screen::Pause: menu = &pause; break;
@@ -2040,6 +2106,7 @@ int main(int argc, char** argv) {
                     menuArea([&] { levelsHub->draw(r, skin); });
                     break;
                 case Screen::Credits: skin.dim(r, uw, uh); menuArea([&] { credits.draw(r, skin); }); break;
+                case Screen::Server: skin.dim(r, uw, uh); menuArea([&] { serverScreen.draw(r, skin); }); break;
                 case Screen::Update: skin.dim(r, uw, uh); menuArea([&] { updateScreen.draw(r, skin); }); break;
                 case Screen::Options:
                 case Screen::Controls:

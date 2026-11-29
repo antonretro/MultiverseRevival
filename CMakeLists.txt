@@ -104,6 +104,8 @@ add_library(mvr_game STATIC
     game/levels/OnlineStageService.cpp
     game/levels/OnlineLevelStore.cpp
     game/levels/ClearReplay.cpp
+    game/levels/ServerList.cpp
+    game/states/ServerScreen.cpp
     game/update/UpdateCheck.cpp
     game/states/UpdateScreen.cpp
     game/editor/EditorCostumes.cpp
@@ -331,6 +333,13 @@ if(MINGW)
     target_link_options(mvr_level_names_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Server list and address rules: build/mvr_server_list_tests
+add_executable(mvr_server_list_tests tests/server_list_test.cpp)
+target_link_libraries(mvr_server_list_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_server_list_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Slope test level generator + round-trip check: build/mvr_slope_level [out]
 add_executable(mvr_slope_level tests/slope_level_test.cpp)
 target_link_libraries(mvr_slope_level PRIVATE mvr_game)
@@ -523,6 +532,12 @@ target_link_libraries(mvr_batch2_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch2_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Slope art generated from the theme's own ground tiles (ours): unit tests, and contact sheets with --sheet <out> <data>...
+add_executable(mvr_slope_art_tests tests/slope_art_test.cpp)
+target_link_libraries(mvr_slope_art_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_slope_art_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Music library: base64, Ogg loop tags, loop finder, MIDI + SoundFont render: build/mvr_music_tests
 add_executable(mvr_music_tests tests/music_library_test.cpp)
 target_link_libraries(mvr_music_tests PRIVATE mvr_engine SDL2::SDL2main)
@@ -594,12 +609,6 @@ if(MINGW)
 endif()
 
 # Mario animation timing vs the original: build/mvr_mario_anim_tests [game data folder ...]
-# Slope art generated from the theme's own ground tiles (ours): unit tests, and contact sheets with --sheet <out> <data>...
-add_executable(mvr_slope_art_tests tests/slope_art_test.cpp)
-target_link_libraries(mvr_slope_art_tests PRIVATE mvr_engine)
-if(MINGW)
-    target_link_options(mvr_slope_art_tests PRIVATE -static -static-libgcc -static-libstdc++)
-endif()
 add_executable(mvr_mario_anim_tests tests/mario_anim_test.cpp)
 target_link_libraries(mvr_mario_anim_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)

@@ -6,6 +6,7 @@
 #include "engine/assets/Codec.h"
 #include "engine/net/Http.h"
 #include "game/levels/LevelCode.h"
+#include "game/levels/ServerList.h"
 
 namespace mvr {
 namespace fs = std::filesystem;
@@ -31,9 +32,13 @@ OnlineStageService::Reply OnlineStageService::call(const std::string& method, co
     std::vector<std::pair<std::string, std::string>> h;
     if (!key_.empty()) h.emplace_back("X-Device-Key", key_);
     if (!body.empty()) h.emplace_back("Content-Type", "application/json");
-    const net::HttpResponse resp = net::httpRequest(method, base_ + path, body, h, timeoutMs_);
+    const net::HttpResponse resp = net::httpRequest(method, base() + path, body, h, timeoutMs_);
     r.text = resp.body;
-    if (resp.status == 0) { r.error = offlineMessage(); return r; }
+    if (resp.status == 0) {
+        const std::string tls = tlsProblemMessage(resp.error);  // a bad certificate is not "offline": say so
+        r.error = tls.empty() ? offlineMessage() : tls;
+        return r;
+    }
     if (!resp.ok()) {
         const json j = json::parse(resp.body, nullptr, false);
         if (resp.status == 429) r.error = "Too many uploads today. Try again tomorrow.";
@@ -69,6 +74,17 @@ bool OnlineStageService::parseMeta(const json& l, StageMeta& s) {
     s.revision = l.value("version", 1);
     if (l.contains("created") && l["created"].is_number()) s.uploaded = static_cast<int64_t>(l["created"].get<double>());
     return true;
+}
+
+void OnlineStageService::setBase(std::string baseUrl) {
+    while (!baseUrl.empty() && baseUrl.back() == '/') baseUrl.pop_back();
+    std::lock_guard<std::mutex> lock(creatorMu_);
+    base_ = std::move(baseUrl);
+}
+
+std::string OnlineStageService::base() const {
+    std::lock_guard<std::mutex> lock(creatorMu_);
+    return base_;
 }
 
 void OnlineStageService::setCreator(std::string iconData, uint32_t bg) {

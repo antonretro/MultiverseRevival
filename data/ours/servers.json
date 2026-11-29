@@ -1,0 +1,4 @@
+{
+	"Comment": "Known level servers shown in Options > Server (the official one is always first and is built in). To be added: open an issue or pull request with the server name, its https address and who runs it (server/SELF_HOSTING.md). A player can also put a servers.json like this next to config.json for just their install.",
+	"Servers": []
+}
