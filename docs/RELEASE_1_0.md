@@ -51,6 +51,17 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       stage tabs and status bar (`recovery/export/editor_ui/demo2.1`).
 - [ ] B7 Config / Options: every Demo 2.1 config key, including "follow theme" values and ObjectShadow.
 
+- [ ] B8 **The correct ending for each stage and style (Anthony, 2026-11-29):** each goal plays its own full sequence.
+  - **Goals:** flagpole + FlagDown (score by height) and walking into the castle; Goal Box / roulette card (HitGoalBox);
+    Goal Post / tape (HitGoalPost); Magic Orb (HitGoalOrb); the axe + bridge cut + rescue the princess (CutBridge,
+    RescuePrincess); stars, keys and so on as the style uses them.
+  - **Per style:** each style shows its own version (SMB castle and fireworks, SMB3 card, SMW tape, NSMB flag + COURSE
+    CLEAR!, SML bell / gate…) with the right music, timing, score countdown and fireworks rules from the Demo 2.1
+    GameStates. Then the stage clear screen.
+- [ ] B9 **Per-theme custom UI (Anthony, 2026-11-29):** if a style / theme pack ships its own UI art (HUD, banners, fonts,
+      pause / clear / intro panels, cursor, sounds), the game uses it; otherwise it falls back to the shared kit
+      look. Document the override file names in docs/style_packs.md so pack makers can theme every screen.
+
 ## C. Content the demo lacks (7.8 / 5.22 code)
 - [ ] C1 Profile (name, special codes), avatar painter, player list, shop, inbox / mail, name-change coupon, EXP.
 - [ ] C2 Challenge mode with leaderboard and summary.
@@ -65,6 +76,8 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] D4 Stage intro (2026 look): title, creator + flag, tags, character pick, spinning ability cards, level backdrop.
 - [ ] D5 Pause (2026 look): pixel ability cards (blue / orange kinds) + full toolbar with bubble tooltips.
 - [ ] D6 Stage clear online parts: top-3 world records, comments (talking portrait, scrolling), rating sign, Like, Report.
+      The **two characters** (the commenter on the left who talks while their comment types out, and the rater on the
+      right holding up the score sign) are our own original pixel art, with talk, idle and sign-raise animations (F1).
 - [ ] D7 The editor in the kit: ribbon, property grid with tips, dialogs, dark mode default, document tabs.
 - [ ] D7b **Editor that is intuitive, fun and professional (Anthony, 2026-11-29: "right now it's really bad"):**
   - right click deletes (and right-drag erases); left click and drag paints;
