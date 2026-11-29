@@ -21,12 +21,8 @@ Task F0 of `docs/RELEASE_1_0.md`. Written 2026-11-29 from static reading only (g
 
 ## Audit findings that need Anthony's decision first
 
-1. **`data/ours/TitleLogo.png` looks like a Mario-branded logo** ("MARIO Multiverse", "Super Fanmade Mario Bros.",
-   with the rainbow lettering). Files in `data/ours/` are tracked in git. Under F2 (no Nintendo or neoarc assets
-   in git) and F3 (our own default style), this logo should be redrawn as an original title. Status: `placeholder`
-   (needs a decision). Origin is not known from the repo, so this is a flag, not a verdict.
-2. **`data/ours/EditorCard.png`** shows a Mario-like character with blocks and a pipe. Same question as 1. Status:
-   `placeholder` (needs a decision). It is the editor card / thumbnail.
+1. **`data/ours/TitleLogo.png`**: Anthony reviewed it (2026-11-29) and says it is fine. Not a placeholder; no redraw.
+2. **`data/ours/EditorCard.png`**: Anthony reviewed it and says it is fine. Not a placeholder; no redraw.
 3. **`data/ours/worldmap_art.png`** and `data/ours/WorldMap/classic.json` were not inspected in this pass.
    Check them before F1.
 4. **Count of palette icons and object frames is not done here.** The full per-style list of `PLACEHOLDER` and
@@ -164,7 +160,6 @@ Where the code says "placed by eye" or "[guess]", the size is the one the game d
 
 ## Suggested order for F1
 
-1. Decide the two `data/ours/` logos (audit findings 1-2).
-2. Generate the once-only UI sets: T1-T8, P1-P2, U1-U9, C3-C4, E1-E2 (one batch, consistent palette).
-3. Generate the object sets for the default style: O1-O21 (per-style items first in the F3 style).
-4. Flags (P3) and tags (I5) after the country and tag lists are decided.
+1. Generate the once-only UI sets: T1-T8, P1-P2, U1-U9, C3-C4, E1-E2 (one batch, consistent palette).
+2. Generate the object sets for the default style: O1-O21 (per-style items first in the F3 style).
+3. Flags (P3) and tags (I5) after the country and tag lists are decided.
