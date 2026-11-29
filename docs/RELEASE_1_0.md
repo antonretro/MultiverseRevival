@@ -112,6 +112,12 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
     - **a touch layout editor (Android):** drag, resize and fade every on-screen button; presets (Classic / One-hand /
       Big buttons); haptics on or off; and a preview with the game behind it.
   - **Every other menu** gets the same quality bar (D0 spec).
+- [ ] D13 **Every single menu redesigned, one cohesive game (Anthony, 2026-11-29).** Inventory every screen and pop-up
+      (title, name / avatar pick, save slots, welcome, what's new, tutorial prompts, levels hub, stage packs, adventure
+      map, online browser and details, server screen, profile, gallery, options, controls, credits, pause, intro,
+      clear, game over, time up, every dialog and confirm box, toasts, loading). Each one is redesigned from the D0
+      system, uses the same components, and is ticked off in a table in docs/ui_design_system.md. Nothing keeps the
+      old look.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
