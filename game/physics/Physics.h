@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 namespace mvr {
 
@@ -28,6 +29,26 @@ struct PhysicalProperties {
     float maxAccelOnAir = 0.08f;            //                                                  (confirmed)
     float goBackOnAirFactor = 1.0f;         //                                                  (confirmed)
     float goBackOnAirFactorFree = 1.25f;    //                                                  (confirmed)
+
+    // Character overrides from v5.22 / v7.8 / Demo 2.1 decomps (docs/parity_beta5.md section 1, all confirmed):
+    //   Luigi: decelWalk 0.025 (3x slide), accelSkid 0.15, jumpSpeed -4.5 (~16 px higher jump).
+    //   Toad:  maxWalk 1.75, maxRun 3.0 / 3.15 / 3.75, accelSkid 0.25, jumpSpeed -3.5 (-4.0 when ToadJumpsSameHeightAsMario).
+    static PhysicalProperties forCharacter(const std::string& name, bool toadSameJumpAsMario = false) {
+        PhysicalProperties p;
+        if (name == "Luigi" || name == "NyleLuigi") {
+            p.decelWalk = 0.025f;
+            p.accelSkid = 0.15f;
+            p.jumpSpeed = -4.5f;
+        } else if (name == "Toad") {
+            p.maxWalkSpeed = 1.75f;
+            p.maxRunSpeedClassic = 3.0f;
+            p.maxRunSpeedNonClassic = 3.15f;
+            p.maxRunSpeedInvincible = 3.75f;
+            p.accelSkid = 0.25f;
+            p.jumpSpeed = toadSameJumpAsMario ? -4.0f : -3.5f;
+        }
+        return p;
+    }
 };
 
 // Ground rules from the Demo walk state (005d80a0) and skid state (005dbb70). Status: confirmed.

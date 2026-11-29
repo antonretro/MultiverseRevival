@@ -119,6 +119,21 @@ void LevelViewer::setupLevel() {
     fallbacks_.clear();
     hideNoArtObjects();  // objects this style has no art for are left out (kept for saving; LevelViewerStyleHide.cpp)
     pristineTiles_ = level_.tiles;
+    hideHud_ = level_.raw.value("HideHUD", false);
+    if (level_.raw.contains("RestartBGMMethod") && level_.raw["RestartBGMMethod"].is_number())
+        restartBgmMethod_ = level_.raw["RestartBGMMethod"].get<int>();
+    else
+        restartBgmMethod_ = level_.raw.value("ForceRestartBGMAfterDie", false) ? 1 : 0;
+    // InitialLifeCount: lives at stage start (-1 = infinite). Ignored in Challenge mode (timePercent_ != 100) and sub-stages.
+    if (stage_ == 0 && !keepPower_ && timePercent_ == 100 &&
+        level_.raw.contains("InitialLifeCount") && level_.raw["InitialLifeCount"].is_number()) {
+        const int initLives = level_.raw["InitialLifeCount"].get<int>();
+        if (initLives < 0) { infiniteLives_ = true; lives_ = 99; }
+        else if (initLives > 0) { infiniteLives_ = false; lives_ = initLives; }
+        else { infiniteLives_ = false; }
+    } else if (stage_ == 0 && !keepPower_) {
+        infiniteLives_ = false;
+    }
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
 
@@ -823,8 +838,10 @@ void LevelViewer::hurtPlayer(bool lethal) {
     loseLife();
 }
 
-// Lives: start with 3 (temporary). Below 0 it is GAME OVER (reported by reportDeath). Status: inferred.
-void LevelViewer::loseLife() { --lives_; }
+// Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
+void LevelViewer::loseLife() {
+    if (!infiniteLives_) --lives_;
+}
 
 // Order follows the original states: time ran out -> GameStateTimeUp (which then goes to StageIntro
 // or GameOver); no lives left -> GameStateGameOver; otherwise GameStateDie -> StageIntro.
@@ -836,6 +853,7 @@ void LevelViewer::reportDeath() {
 void LevelViewer::continueAfterDeath() {
     deathReported_ = false;
     event_ = Event::None;
+    if (restartBgmMethod_ == 1) Audio::get().stopBGM();  // 1 (Force restart)
     resetDoors();  // keys are items in the stage: a lost life starts with none and every door closed
     if (stage_ != 0) switchStage(0);  // a life lost in a sub-stage starts again from the main stage (inferred)
     respawn();
@@ -880,6 +898,7 @@ void LevelViewer::buildStructures() {
     pipeExits_.clear();
     checkpoints_.clear();
     flagX_ = goalX_ = -1;
+    flagCanJumpOver_ = true;
     structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
     auto solidify = [&](int tx, int ty) {
         if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
@@ -895,7 +914,11 @@ void LevelViewer::buildStructures() {
         for (const auto& o : *ev) {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
-            if (type == 6001) { flagX_ = o.value("X", 0.0f); flagBaseY_ = o.value("Y", 0.0f); }  // FlagPole (pixels, base)
+            if (type == 6001) {
+                flagX_ = o.value("X", 0.0f);
+                flagBaseY_ = o.value("Y", 0.0f);
+                flagCanJumpOver_ = o.value("PlayerCanJumpOver", true);
+            }  // FlagPole (pixels, base)
             if (type == 6002) { goalX_ = o.value("X", 0.0f); goalY_ = o.value("Y", 0.0f); goalBigCastle_ = o.value("IsBigCastle", false); }  // GoalPoint
         }
 
@@ -1201,6 +1224,15 @@ void LevelViewer::drawFlagpole(int cx, int cy) {
     SDL_Rect src{flag.x, flag.y, flag.w, flag.h};
     SDL_Rect dst{px - flag.w - cx, topY + 4 + static_cast<int>(flagDrop_) - cy, flag.w, flag.h};
     drawTexture(renderer_, tex, &src, &dst);
+    // Editor indicator when PlayerCanJumpOver == false: red X barrier above the flagpole top (matches MarioMapEditor).
+    if (!playing_ && !flagCanJumpOver_) {
+        SDL_SetRenderDrawColor(renderer_, 230, 45, 25, 255);
+        for (int y = topY - T; y > cy - T; y -= T) {
+            const int x0 = px - 6 - cx, x1 = px + 6 - cx, y0 = y - 12 - cy, y1 = y - cy;
+            SDL_RenderDrawLine(renderer_, x0, y0, x1, y1);
+            SDL_RenderDrawLine(renderer_, x1, y0, x0, y1);
+        }
+    }
 }
 
 // Enter a pipe the player is using right now. Status: inferred entry rules (centred on a vertical pipe's head
@@ -1444,6 +1476,10 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
 void LevelViewer::loadPlayerSprites() {
     // The character in play: the chosen one when the style allows it, else Mario (StyleRules "SupportedCharacters").
     character_ = styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+    const nlohmann::json& tj = themeSettings_.raw();
+    player_.setProperties(PhysicalProperties::forCharacter(character_, tj.value("ToadJumpsSameHeightAsMario", false)));
+    // Toad big hitbox height is 24 px (Toad::vfunction232 @005c1610, confirmed); other characters use the style's height.
+    player_.setBigHeight(character_ == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 28)));
     auto hasSheet = [&](const std::string& name) {
         for (const auto& root : dataDirs_)
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
@@ -2346,8 +2382,9 @@ void LevelViewer::tick() {
                 spawnX_ = sx;
                 spawnY_ = sy;
             }
-        // Touching the flagpole starts the goal sequence.
-        if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < Player::kHalfWidth + 1 && player_.y() > flagBaseY_ - 10 * T) {
+        // Touching the flagpole starts the goal sequence (when PlayerCanJumpOver == false, jumping above the top also triggers it).
+        if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < Player::kHalfWidth + 1 &&
+            (!flagCanJumpOver_ || player_.y() > flagBaseY_ - 10 * T)) {
             playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
             goal_ = Goal::Slide;
             goalTicks_ = 0;
@@ -2387,7 +2424,7 @@ void LevelViewer::tick() {
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
     if (dyingTicks_ > 0 || deathReported_) {
-        a.playBGM("Death", false);  // Resources/BGM/Death.ogg (file name); GameStateDie use inferred
+        if (restartBgmMethod_ != 2) a.playBGM("Death", false);  // 2 = Force continue: keep stage BGM playing across death
     } else if (goal_ == Goal::Slide) {
         a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
     } else if (goal_ != Goal::None) {
@@ -2638,7 +2675,7 @@ void LevelViewer::renderHud() {
             hv.collectMax = std::max(keyNeeded, keys_);
         }
         TextureCache& hudTex = styleHudTextures_ ? *styleHudTextures_ : *hudTextures_;
-        hud_.draw(renderer_, hudTex, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
+        if (!hideHud_) hud_.draw(renderer_, hudTex, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             hud_.drawBanner(renderer_, hudTex, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
         else if (dyingTicks_ > 0 && timeLeft_ <= 0)

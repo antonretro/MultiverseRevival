@@ -18,6 +18,8 @@ public:
     enum class PhysicsMode { Classic = 0, SMB3 = 1, SMW = 2 };
     void setPhysicsMode(PhysicsMode m) { mode_ = m; }
     PhysicsMode physicsMode() const { return mode_; }
+    void setProperties(const PhysicalProperties& p) { props_ = p; }
+    const PhysicalProperties& properties() const { return props_; }
     // Wall slide + wall jump: ours, not in any original build (the Demo only has unused-looking WallSlide 0x12 / WallJump 0x13
     // state names; no rules or style list found). Styles: NSMB family + Odyssey. Option: GameConfig "WallJump".
     void setWallJump(bool on) { wallJump_ = on; }

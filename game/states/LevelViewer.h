@@ -441,7 +441,11 @@ private:
     // Flagpole (EventObject 6001) and GoalPoint (6002), in pixels. Status: inferred sequence (slide 2 px/tick,
     // walk to the goal, next stage = "NextStageName").
     float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1, goalY_ = 0;
+    bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
+    bool hideHud_ = false;         // stage "HideHUD"
+    bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
+    int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
     enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;
     int goalTicks_ = 0;
     float flagDrop_ = 0;

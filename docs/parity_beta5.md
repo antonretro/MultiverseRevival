@@ -100,7 +100,7 @@ Fire Mario fireball while mounted | 23 (Yoshi) | No source found [unknown] | Run
 8002 Lakitu's Cloud | 0 direct (Lakitu, 23 levels, drops it on defeat) | Cloud class (2019 ctor 005b0a90 [C]); vfunction115 has candidate constants 0.5, 2.0, 16.0, 3.0 [I]; Lakitu drops empty cloud on defeat [C] (Lakitu.h:10). FollowingCloud class also exists (classes.tsv:283), link to 8002 [unknown] | Rides when Mario touches it, moves with Left/Right/Up/Down at 1.5 px/tick, ~600-tick lifetime, then expires (`LakituCloud`, Lakitu.h:51-66; LevelViewerBatch1.cpp:491-502) | Movement numbers and lifetime are not from the decomp. Whether it follows Mario (FollowingCloud) is not checked. object_index.md:1895 still says "todo" (stale; AUDIT says DONE) | docs/object_index.md:1895-1911; game/objects/Lakitu.h:51-53
 9001 Buzzy Beetle shell helmet | 0 | HelmetBuzzyBeetle, id 0x2329 [C] (`_global.c:106823`); plays HelmetWear [C]. Hit filter blocks only ids 0xbc2-0xbc6 and 0xbde [I] | Touch to wear, one hit absorbed then gone, one helmet at a time [guess] (`updateHelmets`, `wearableAbsorbHit`) | Hit filter (vfunction247) not built: any hurt is absorbed | docs/object_index.md:2211-2213; game/states/LevelViewerBatch3.cpp:518-535, 540-560
 9002 Spiny shell helmet | 0 | HelmetSpiny, id 0x232a [C]; plays HelmetWearSpike [C]. Filter passes ids 0xbbe, 0xbd3, 0xbe5 [I]; meaning of absorbed hits not confirmed | Worn Spiny lets Mario stomp Spiny enemies [guess] (LevelViewer.cpp:2063) | Filter not built; stomp rule is a guess | docs/object_index.md:2212-2213
-HelmetPumpkin (no palette id) | n/a | Class exists in 2019 and 78 (classes.tsv:343; HelmetPumpkin.c) [C]. Not in the 2019 helmet id switch (`_global.c:106823-106877` only 0x2329/0x232a) and not in docs/object_index.md [unknown] | Not built, not in palette | Whole helmet missing from palette and docs; its placeable id is [unknown] | recovery/export/Mario2019/classes.tsv:343; Mario78 decomp HelmetPumpkin.c
+HelmetPumpkin (9500 / 0x251c) | n/a | Class `HelmetPumpkin` ctor @005b2000 sets type `0x251c` (9500), `Helmet.sprite` frames 8..11 [C] | Built (`ShellHelmet::Kind::Pumpkin`, `PaletteData.cpp` Etc > Helmets, `LevelViewerBatch3.cpp`) | Done (usable in any theme; original gated to Halloween / SMB / SMB1E) | recovery/export/Mario78/decomp/HelmetPumpkin.c; Resources/Sprite/Helmet.sprite
 
 Part 2 summary: Yoshi (23 levels) is the main gap. Mount trigger, colours, tongue limits, eat list, knock/hurt, and riding rules are all [guess]. The mounted Yoshi does not raise Mario, the colours have no art, the egg does not hatch Yoshi, and Fire Mario fires alongside the tongue. Shoe (10 levels) has riding rules as guesses and ignores its three settings keys.
 
@@ -207,7 +207,7 @@ Labels: [C] confirmed in code, data or string table; [I] inferred; [unknown] not
 
 ### Covered (checked, not listed as missing)
 
-- Level keys `Gravity`, `MaxHP`, `LiquidLayer`, `HideHUD`, `InitialLifeCount`, `Environment` (1 and 6), `AutoScroll` 1-13, `AbilityFlag` 0x1000 (HP mode), `PlayableCharacters` (`game/player/Character.h`): read by Revival [C].
+- Level keys `Gravity`, `MaxHP`, `LiquidLayer`, `Environment` (1 and 6), `AutoScroll` 1-13 (runtime; `AutoScrollX/YSpeed` missing from editor UI), `AbilityFlag` 0x1000 (HP mode only): read by Revival [C]. *(Correction: `HideHUD`, `InitialLifeCount`, and `PlayableCharacters` are editable in the editor or documented, but not yet wired in `LevelViewer` — see Section 6.)*
 - Sub-stages: 69 v5.22, 66 v7.8, 32 demo levels have a multi-sub-stage list [C]. Sub-stage travel is in play (roadmap section 2) [C].
 - Wind (6038, 2 / 2 / 1 levels) and rain (6039): drawn and used in play [C].
 - NPC (6032): 40 / 40 / 20 levels; Revival `game/states/LevelViewerBatch3.cpp` [C].
@@ -228,3 +228,36 @@ Labels: [C] confirmed in code, data or string table; [I] inferred; [unknown] not
 - docs/object_index.md:2041-2042 says riding numbers for Yoshi, Shoe and Clown Car were not extracted: still true for Yoshi and Clown Car; GoombaShoe.c exists.
 - objects.js shows 0 levels for tile-based blocks; unverified whether tile ids are counted.
 - Per-subtype Lift counts (BridgeType 0-14) were NOT extracted; a shipped-level scan is needed (recovery/tools/level_keys.py may do it) [unknown].
+
+## 6. Devlog archive enhancements & gaps (added 2026-11-26)
+
+Cataloged from neoarc's Discord devlog archive (`Documents\Mario Multiverse Archive\FEATURES.md`, F1–F43) and verified against the current codebase. These include both original features not yet wired and newer closed-beta / post-Demo 2.1 enhancements.
+
+### High-priority quick wins (already halfway in Revival)
+
+| Feature | Devlog spec | Revival today | Gap |
+|---|---|---|---|
+| `HideHUD` & `InitialLifeCount` (F12, F13) | Stage settings: hide HUD; starting lives (`-1` = infinite, ignored in Challenge mode) | Editable in `Editor.cpp:1162-1163` (0..99, no `-1`), never read by `LevelViewer` (`lives_` hardcoded to 3) | Wire both into `LevelViewer` and allow `-1` infinite |
+| Safe Block `138` (F1) | Enemy-only instant-kill death block; player safe; no coin drops; distinct animation & enemy death effect | Solid tile only (`LevelViewerBlockTiles.cpp:3`) | Add enemy-only kill check, coin suppression, animation/death effect |
+| Pixel Art `6040` `Brightness` glow (F11) | `Brightness` = glow radius in pixels in Dark Cave environments (`Behavior 0 = Fade if near`) | `6040` exists (`PixelArt.h`), ignores `Brightness` in `drawDarkness` (`LevelViewerBatch3.cpp:1466`) | Pass `6040` brightness radius into dark-cave light mask |
+| `RestartBGMMethod` & Continue BGM on hard levels (F14, F15) | Stage setting `0 Default / 1 Force restart / 2 Force continue`; config option to keep BGM playing on Hell/Hell+ or Precision/Shell/Technical/Speedrun tags | Documented in `docs/editor.md:99` only; not in `GameConfig.h` or `LevelViewer` | Add stage setting + config toggle |
+| Magic Orb `2050` & 3UP Moon `2051` polish (F24, F25) | MagicOrb: `Item.sprite` 76–79 (`I_MagicOrb`) + `BGM\HitGoalOrb.ogg`; 3UP: `Item.sprite` 80 (`I_3UP`), `Effect.sprite` 151, 1UP SFX 3× | `2050` uses frame `0x36` + `"Goal"` SE; `2051` reuses 1UP sprite + 1× SFX, no Effect 151 | Match sprite indices, effect 151, and audio |
+| FlagPole `6001` `PlayerCanJumpOver` (F35) | Boolean property on FlagPole; `false` draws red X barrier above flagpole top | Only reads `X`/`Y` (`LevelViewer.cpp:883`) | Add `PlayerCanJumpOver` property and top barrier |
+| `AutoScroll` `13 (Custom)` editor fields (F29) | `AutoScrollXSpeed` / `AutoScrollYSpeed` in editor stage settings | Runtime reads X/Y (`StageCamera.h:51-73`), missing from editor `settingsFields()` | Expose X/Y speed fields in editor |
+| Pixel Art Wall `6063` tiling (F28) | Tiles `Width × Height` copies of the chosen `PixelArtID` | Scales a single image instead of tiling (`GizmosBatch4.h:202-280`) | Tile `Width × Height` |
+| Custom Enemy `WeaponPosition` & `9 Baseball` (F38) | Top/middle/bottom projectile spawn offset + Baseball weapon | `TransformCondition` 0–6 & `FlyStyle 7 Patrol` done (`CustomEnemy.h`); missing `WeaponPosition` & Baseball | Add `WeaponPosition` offset + Baseball weapon |
+| NPC `AfterEvent`, `LookAt`, fonts & MIDI voice (F5–F7) | `ActionAfterEvent`, `ItemAfterEvent`, `LookAt`, `TextFont` (Small/Tiny/ThemeFont), `ProportionalPitch`, `WordWrap`, General MIDI `VoiceType` + `VoiceOctave` picker | Message/Trigger/bubble work; `ItemAfterEvent`/`ActionAfterEvent`/`LookAt` unread; fixed font & flat `"Text"` SE | Wire AfterEvent/LookAt; optional font & MIDI voice picker |
+
+### Larger closed-beta / post-Demo 2.1 enhancements (missing or partial)
+
+- **Select Ability Flags dialog (F36):** Visual checkbox picker + Presets dropdown for `AbilityFlag` (shell carry, spin jump, AutoRun, item reserve, wall jump, no-jump, ground pound, triple jump, no-run, 3-heart HP, crouch high jump). Currently only bit `0x1000` (HP) is checked.
+- **Per-stage Playable Characters picker (F37):** Common characters (Mario, Luigi, Toad, Peach, NyleLuigi) + Costume characters (Bowser, Goomba, Block, Trampoline, Bowser Jr., Silver/Golden/Builder Mario) selectable per stage.
+- **Manage Custom Blocks v0.1 & Import TileSet v0.1 (F39):** Built-in tile sprite overrides, TileSet sheet importer, and Custom Blocks `#1–#8` (`900–907`) with `BounceOnHit`, `CanHurtPlayer`, `CanKillEnemy`, `CanKillPlayer`, `CollideWith`, `Friction`, `PixelArtID`, `Strength`.
+- **Live Text Editor (F40):** `{Name}`, `{UserName}`, `{Progressing}` aliases + double-click pixel-art symbol/emoji grid.
+- **Angry Sun `3061` (F42):** Sprite indices `196–197` with `CanRespawn`, `CirclingCount`, `CirclingRadius`, `DelayAfterDive`, `DelayBeforeDive`, `DiveDepth`, `DiveDuration`, `DelayUntilFirstDive`, `StartFromLeft`, `StartMovement`.
+- **Character-specific Checkpoint & Goal Flag emblems (F3):** Touching a Checkpoint Flag flips the black Bowser-emblem flag to the active character's flag (e.g. blue Toad emblem) and powers them up; grabbing the Goal Flagpole leaves the character's flag at the grab height.
+- **Music Block Tuner dialog (F27):** Per-instrument octave table across all 128 GM instruments (currently single `Instrument` property on `6061`).
+- **PixelArt Manager v0.8 upgrades (F30):** 256-token budget, Favorites (`#showcase-sprites` share), and Import from file (recent list, sprite-sheet cropper, 32-color palette limit).
+- **Editor Layer Lock/Hide & ThemeSettings Manager (F19, F41):** Separate Lock/Hide for Semi Solids, Liquids, PixelArts; ThemeSettings property-grid editor + "Clone selected theme"; removed-GameTheme upload validation; `CustomEnemy Gallery` & `Music Block helper`.
+- **Config v2.0 retro & accessibility options (F16, F32):** `Lower FrameRate`, `Rough movement`, `Limit Sprite count` (Always off / Follow theme / Always on), `LightEngine quality`, `Screen shake strength`, `Show realtime timer`, `Language code`, PixelArtX/bad-theme warnings.
+- **Online Stage World & Theme Gallery polish (F17, F18, F20–F23):** Main menu top-bar icons, full Game Theme Gallery metadata/actions, locked-stage missing-theme popup ("You need '<theme>'"), mixed-theme stages, stage-filter difficulty/theme toggles & hide filters.
