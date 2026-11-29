@@ -155,6 +155,14 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       clear, game over, time up, every dialog and confirm box, toasts, loading). Each one is redesigned from the D0
       system, uses the same components, and is ticked off in a table in docs/ui_design_system.md. Nothing keeps the
       old look.
+- [ ] D14 **Dialogue box system redesigned (Anthony, 2026-11-29: "the UIs are so small").**
+  - **Message blocks, NPC talk, speech bubbles and signs** all go through one dialogue system, and it draws on top of
+    everything.
+  - **The box:** big readable text at every window size, a typewriter reveal with a sound blip, a speaker name plate +
+    portrait (NPC voice F7), a page arrow, choices, and a skip / fast-forward.
+  - **Style:** a frame per style or theme (B9), and it animates in and out (D11).
+  - **HUD:** Mario's head, lives, coins, score and time sized for the screen like the real games, not tiny.
+  - Mock it in the D0 system first, then build it on the D1 kit.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
