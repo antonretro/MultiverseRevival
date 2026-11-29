@@ -1176,6 +1176,17 @@ int main(int argc, char** argv) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) return false;
+#ifndef __ANDROID__
+                // F11 or Alt+Enter: toggle full screen anywhere, saved like Options > Full screen (Anthony, 2026-11-29).
+                if (e.type == SDL_KEYDOWN && !e.key.repeat &&
+                    (e.key.keysym.sym == SDLK_F11 ||
+                     ((e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER) && (e.key.keysym.mod & KMOD_ALT)))) {
+                    config.fullscreen = !config.fullscreen;
+                    applyWindow();
+                    saveConfig();
+                    continue;
+                }
+#endif
                 if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
                     if(workshop.active())workshop.key(SDLK_F6);
                     else if(screen==Screen::Title||screen==Screen::Levels||screen==Screen::Play||screen==Screen::Pause||(screen==Screen::Editor&&!editor->playtesting()))workshop.open();
