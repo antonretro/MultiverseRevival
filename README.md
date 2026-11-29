@@ -56,8 +56,7 @@ python -I tools/build_3ds.py --cia          # E:\mvr_3ds\MultiverseRevival.3dsx 
 python -I tools/make_3ds_data.py --folder E:\sd   # or --zip; make_release.ps1 -N3DS makes MultiverseRevival-<ver>-3DS.zip
 ```
 
-- **SD card:** `sdmc:/3ds/MultiverseRevival/` holds the 3dsx, `data_folders.txt` and the same `Data/` folders as the PC
-  (plus `Ours/`); config, saves and MyLevels are written there too. Install `cias/MultiverseRevival.cia` with FBI for a HOME
+- **SD card:** `sdmc:/3ds/MultiverseRevival/` holds `MultiverseRevival.3dsx` and a **single** `MultiverseRevival.pak` (containing `data_folders.txt`, `Data/` and `Ours/`, mounted at startup by `Vfs.cpp` `mountSelf()`). **Never ship loose `Data/` files on 3DS** — loose FAT32 files incur an FS IPC round-trip per file and take 1–2 minutes to load a stage on real hardware. `make_release.ps1 -N3DS` packs `MultiverseRevival.pak` automatically. Config, saves and MyLevels are written next to it. Install `cias/MultiverseRevival.cia` with FBI for a HOME
   Menu icon. The data tool leaves out the HD `@2x` pictures and stores the few giant background layers (up to 6119 px wide) at
   1/2-1/4 size with an `MVR3DS` size note, so the game still draws them at full size.
 - **Renderer:** SDL 2.30's 3DS port only draws in software, so `platform/3ds/sdl/SDL_render_n3ds.c` is a GPU (citro3d) render

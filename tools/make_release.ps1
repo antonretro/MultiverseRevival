@@ -113,13 +113,26 @@ if ($N3DS) {
     $tdsx = "$N3dsBuild\MultiverseRevival.3dsx"
     $cia = "$N3dsBuild\MultiverseRevival.cia"
     if (-not (Test-Path $cia)) { throw "No $cia (run python -I tools\build_3ds.py --cia)" }
+    # Always pack 3DS data into a single MultiverseRevival.pak (loose FAT32 files take 1-2 min/level on real 3DS hardware).
+    $stage = "$N3dsBuild\stage"
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours "$repo\data\ours" --cache "$N3dsBuild\shrunk"
+    if ($LASTEXITCODE) { throw 'make_3ds_data failed' }
+    $empty = "$N3dsBuild\empty.bin"
+    New-Item -ItemType File -Force $empty | Out-Null
+    $pak = "$N3dsBuild\MultiverseRevival.pak"
+    python -I "$repo\tools\make_pack.py" --exe $empty --src "$stage\3ds\MultiverseRevival" --ours "$stage\3ds\MultiverseRevival\Ours" --out $pak
+    if ($LASTEXITCODE) { throw 'make_pack (3DS) failed' }
     $zipPath = "$work\MultiverseRevival-$tag-3DS.zip"
     if (Test-Path $zipPath) { Remove-Item $zipPath }
-    $args3ds = @("$repo\tools\make_3ds_data.py", '--zip', $zipPath, '--play-folder', $PlayFolder, '--ours', "$repo\data\ours",
-                 '--3dsx', $tdsx, '--cia', $cia, '--cache', "$N3dsBuild\shrunk")
-    if (Test-Path $readme) { $args3ds += @('--readme', $readme) }
-    python -I @args3ds
-    if ($LASTEXITCODE) { throw 'make_3ds_data failed' }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
+    try {
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $tdsx, '3ds/MultiverseRevival/MultiverseRevival.3dsx', 'Optimal') | Out-Null
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $pak,  '3ds/MultiverseRevival/MultiverseRevival.pak',  'NoCompression') | Out-Null
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $cia,  'cias/MultiverseRevival.cia',                   'Optimal') | Out-Null
+        if (Test-Path $readme) { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $readme, 'README.txt', 'Optimal') | Out-Null }
+    } finally { $zip.Dispose() }
     $zipPath = Publish $zipPath
     "3DS: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
 }

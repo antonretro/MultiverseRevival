@@ -63,7 +63,11 @@ bool keyOf(const fs::path& p, std::string& key) {
     Pack& pk = pack();
     if (!pk.on) return false;
     std::error_code ec;
-    const fs::path a = p.is_absolute() ? p : fs::absolute(p, ec);
+    // On 3DS/Wii U (POSIX std::filesystem), "sdmc:/..." and "sd:/..." report is_absolute() == false;
+    // calling fs::absolute() prepends CWD and breaks matching against pk.baseKey ("sdmc:/3ds/...").
+    const std::string raw = p.string();
+    const bool hasDevPrefix = raw.find(":/") != std::string::npos;
+    const fs::path a = (p.is_absolute() || hasDevPrefix) ? p : fs::absolute(p, ec);
     std::string s = keyText(a);
     while (!s.empty() && s.back() == '/') s.pop_back();
     if (s + '/' == pk.baseKey) { key.clear(); return true; }
@@ -187,7 +191,14 @@ bool mount(const fs::path& file, const fs::path& base) {
 
 bool mountSelf() {
     if (pack().tried) return pack().on;
-#ifdef __ANDROID__
+#ifdef __3DS__
+    // On 3DS, loose FAT32 files incur an FS IPC round-trip per stat/open (10-30 s boot).
+    // Mounting a single MultiverseRevival.pak in sdmc:/3ds/MultiverseRevival/ keeps the whole index in RAM.
+    const fs::path base = baseDir();
+    const fs::path pak = base / "MultiverseRevival.pak";
+    std::error_code ec;
+    return fs::exists(pak, ec) && mount(pak, base);
+#elif defined(__ANDROID__)
     // The pack ships as assets/mvr.pack (stored, not deflated, so seeks are cheap); SDL opens relative paths from
     // the APK's assets. Its paths are relative to baseDir() (internal storage), where loose files would sit.
     Pack& pk = pack();
