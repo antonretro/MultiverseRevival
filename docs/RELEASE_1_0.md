@@ -7,6 +7,10 @@ checkpoints, not goals.
 
 **Order (ROADMAP "goal order"):** A, then B (exact Demo 2.1 parity = the engine), then C to F, then G. Every item: read the
 index and decomp first, then build, test, screenshot check, commit, and tick the box here.
+**Visual quality rule (Anthony, 2026-11-29):** the game must keep looking great. Every job that changes anything visible ends
+with a screenshot check (multiverse-screenshot-check) in at least 3 styles (SMB, SMW, NSMB) and every screen size it
+affects. Nothing ships that looks worse than before, and every wave ends with a full visual sweep
+(`--snapshot` of every style x theme, plus every menu screen).
 **Budget:** at most 3-4 sessions at once, a fresh short session per item, Haiku for lookups, Sonnet for code, Opus for
 design and review.
 
