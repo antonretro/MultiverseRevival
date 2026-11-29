@@ -86,6 +86,16 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - All of it in the new kit shell with dockable panels.
 - [ ] D8 Options, online browser (tags, badges, lock when a theme is missing), theme gallery, save slots, welcome / what's new.
 - [ ] D9 The 10 dynamic per-style looks (ui_redesign_plan §5), including Mario Maker object shadows.
+- [ ] D11 **High-quality, satisfying animation everywhere (Anthony, 2026-11-29):** "make it feel really satisfying and fun to use".
+  - **Screen transitions:** screens slide, scale and fade into each other; no hard cuts.
+  - **Buttons:** they squash on press and spring back, with a hover lift and a selection rim that glides between items.
+  - **Cards and tiles:** they flip, pop in staggered, and the Switch-style row eases with overshoot.
+  - **Numbers and rewards:** numbers count up, records burst with NEW!, and confetti and stars play on clears.
+  - **The editor:** objects pop and settle when placed, puff when deleted, panels spring when docked, and drag ghosts
+    are shown.
+  - **Feel:** every animation is paired with a sound and, on pads, a light rumble.
+  - **Rules:** 60 fps on every platform (light versions on 3DS), real spring / ease curves (no linear tweens), and
+    Reduce motion still works. A shared `anim` helper (springs, tweens, stagger, sequences) is used by every screen.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
