@@ -182,10 +182,10 @@ void LevelViewer::setupLevel() {
     spriteDirs_.clear();
     styleSpriteDirs_.clear();
     enemySheets_.clear();
-    for (const auto& root : roots)
-        for (const std::string& st : {style, base})
-            if (!st.empty() && vfs::exists(fs::path(root) / "Resources" / "GameThemes" / st / "Sprite"))
-                styleSpriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
+    for (const std::string& st : {style, base})
+        if (!st.empty())
+            for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
+                if (vfs::exists(f / "Sprite")) styleSpriteDirs_.push_back((f / "Sprite").string());
     // Ours: a style marked "MvrOwnHud" draws the HUD from its own Hud.png (the shared Hud.sprite layout; the SM64
     // style's 64 head and coin icons). Other styles' Hud.png files have other layouts, so only marked styles use theirs.
     styleHudTextures_.reset();
@@ -196,9 +196,16 @@ void LevelViewer::setupLevel() {
                 styleHudTextures_->setSearchPaths({dir});
                 break;
             }
-    for (const auto& root : roots) {
-        for (const std::string& st : {style, base, std::string("SMB")})
-            if (!st.empty()) spriteDirs_.push_back((fs::path(root) / "Resources" / "GameThemes" / st / "Sprite").string());
+    // Tier of each style folder (0 the style, 1 its BaseTheme, 2 SMB): decided here, because a pack's folder is not
+    // named after its style.
+    std::map<std::string, int> tierOf;
+    for (const std::string& st : {style, base, std::string("SMB")}) {
+        if (st.empty()) continue;
+        const int t = st == style ? 0 : st == base ? 1 : 2;
+        for (const fs::path& f : StyleCatalog::styleFolders(roots, st)) {
+            spriteDirs_.push_back((f / "Sprite").string());
+            tierOf.emplace((f / "Sprite").string(), t);
+        }
     }
     for (const auto& root : roots) spriteDirs_.push_back((fs::path(root) / "Resources" / "Sprite").string());
     spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !vfs::exists(d); }), spriteDirs_.end());
@@ -210,10 +217,8 @@ void LevelViewer::setupLevel() {
         // Confirmed order. Each group spans every data folder (the level's own first). "SMB" stays a last resort.
         std::vector<std::vector<std::string>> tiers(3);
         for (const auto& d : spriteDirs_) {
-            const fs::path p(d);
-            const std::string st = p.parent_path().filename().string();
-            const bool shared = p.parent_path().filename() == "Resources";
-            tiers[shared ? 2 : st == style ? 0 : st == base ? 1 : 2].push_back(d);
+            const auto t = tierOf.find(d);
+            tiers[t == tierOf.end() ? 2 : static_cast<size_t>(t->second)].push_back(d);
         }
         // Slope overrides (ours): data/ours/slopes/<Style>__<tile image>.png. The generator (tools/gen_slopes.py)
         // writes these; a missing sheet keeps the automatic shear.
@@ -268,10 +273,14 @@ void LevelViewer::setupLevel() {
                        for (const std::string& st : {style, base, std::string(theme_.smbLayers ? "SMB" : "")}) {
                            if (st.empty()) continue;
                            std::vector<std::string> dirs;
-                           for (const auto& root : roots) {
-                               const fs::path d = st == "SMB" ? fs::path(root) / "Resources" / "Sprite"
-                                                              : fs::path(root) / "Resources" / "GameThemes" / st / "Sprite";
-                               if (vfs::exists(d)) dirs.push_back(d.string());
+                           if (st == "SMB") {
+                               for (const auto& root : roots) {
+                                   const fs::path d = fs::path(root) / "Resources" / "Sprite";
+                                   if (vfs::exists(d)) dirs.push_back(d.string());
+                               }
+                           } else {
+                               for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
+                                   if (vfs::exists(f / "Sprite")) dirs.push_back((f / "Sprite").string());
                            }
                            for (const auto& d : dirs)
                                if (vfs::exists(fs::path(d) / ("Layer" + name + ".sprite"))) {

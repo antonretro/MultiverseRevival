@@ -119,10 +119,13 @@ std::string Editor::styleHash(const std::string& style) const {
     if (auto it = styleHashes_.find(style); it != styleHashes_.end()) return it->second;  // the folder walk is slow
     std::ostringstream h;
     std::error_code ec;
-    for (const std::string& root : viewer_.dataDirs()) {
-        const fs::path dir = style == "SMB" && !vfs::exists(fs::path(root) / "Resources" / "GameThemes" / style)
-                                 ? fs::path(root) / "Resources" / "Sprite"
-                                 : fs::path(root) / "Resources" / "GameThemes" / style;
+    std::vector<fs::path> dirs;
+    for (const std::string& root : viewer_.dataDirs())
+        dirs.push_back(style == "SMB" && !vfs::exists(fs::path(root) / "Resources" / "GameThemes" / style)
+                           ? fs::path(root) / "Resources" / "Sprite"
+                           : fs::path(root) / "Resources" / "GameThemes" / style);
+    if (StyleCatalog::packFor(style)) dirs = StyleCatalog::styleFolders(viewer_.dataDirs(), style);
+    for (const fs::path& dir : dirs) {
         if (!vfs::exists(dir)) continue;
         uint64_t sum = 0, count = 0;
         for (const auto& e : vfs::listRecursive(dir)) {  // names and sizes (packed files have no dates)
