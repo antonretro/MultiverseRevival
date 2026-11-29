@@ -1,0 +1,83 @@
+# Multiverse Revival 1.0: the complete list
+
+Anthony, 2026-11-29: "make this complete with all the features, everything polished, everything 100%, the new interfaces,
+UIs, icons… finish this game and make sure it's amazing." "I want the UI and the style of the UI to be extremely polished,
+high quality, world class." He prefers going straight to the **full release (1.0)**; Beta 5 / Beta 6 are optional
+checkpoints, not goals.
+
+**Order (ROADMAP "goal order"):** A, then B (exact Demo 2.1 parity = the engine), then C to F, then G. Every item: read the
+index and decomp first, then build, test, screenshot check, commit, and tick the box here.
+**Budget:** at most 3-4 sessions at once, a fresh short session per item, Haiku for lookups, Sonnet for code, Opus for
+design and review.
+
+Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, `docs/ui_kit_from_antoncut.md`,
+`docs/editor.md`, `Documents/Mario Multiverse Archive/FEATURES.md` (F1-F57) and `UI_LOOKS.md`.
+
+## A. Land the work already done (nothing lost)
+- [ ] A1 The main checkout's uncommitted changes (~70 files: lifts, HUD, editor, characters, online, BitmapFont, tests…):
+      sort them by feature, build and test, commit per feature, and list anything half-done.
+- [ ] A2 The ability cards WIP (`claude/peaceful-tesla-ea12b6`, 79b9022): finish, then merge.
+- [ ] A3 Multiplayer (`claude/multiplayer-7e7f93`, local co-op + online phase 1): rebase, test, merge.
+- [ ] A4 The Android debug APK branch: merge.
+- [ ] A5 The per-style HUD / UI-kit decode worktree (`sad-kepler-866c98`): land what's there.
+- [ ] A6 The NSMB stuck-in-wall starts: 26 left (CandyNights).
+- [ ] A7 Clean up stale worktrees on E: (remove junctions first, see build-env-quirks).
+
+## B. Demo 2.1 parity: the engine (must match before C-F)
+- [ ] B0 Parity sweep: every Demo 2.1 class, screen and system marked same / different / missing (`docs/demo21_parity.md`).
+- [ ] B1 Game flow and screens from the decomp: stage intro, pause (ability cards + toolbar), stage clear (title band,
+      clear / best time / best score, NEW!, Back / Retry, InitRatingUI), game over, time up, page scroll, mini game,
+      warp in/out, sky intro.
+- [ ] B2 Per-style HUD exactly like the demo (reserve-item bubble, banners, fonts), plus the per-style clear banner.
+- [ ] B3 Physics: Luigi / Toad / Peach numbers; Yoshi and the Goomba Shoe rules; the 23 enemies with guessed numbers.
+- [ ] B4 Gizmos: lift types 10-14 move; Cannon / Generator / Conveyor / Burner keys; the BackgroundTheme key.
+- [ ] B5 Demo 2.1 features (FEATURES.md):
+  - F1 Safe Block, F3 character flags, F4 generator limits, F5-F7 NPC + text options + voice;
+  - F9 / Crate 6065 with all 5 kinds, F11 light Brightness;
+  - F12 HideHUD, F13 InitialLifeCount, F14 RestartBGMMethod, F15 Continue BGM;
+  - F17 / F18 Gallery, F19 ThemeSettings, F22 locked stage, F24 Magic Orb, F25 3UP;
+  - F27 / F33 / F34 Music Block tools, F28 / F30 Pixel Art tools, F29 AutoScroll custom, F32 retro display;
+  - F35 FlagPole jump-over, F36 ability flags dialog, F37 character select, F38 custom enemy transforms;
+  - F40 Live Text Editor, F42 Angry Sun, F44 shader effects, F45 property tips, F54 enemy PowerUp / Winged.
+- [ ] B6 The editor matches the Demo 2.1 MapEditor: every ribbon command, every one of the 45 dialogs, the property grid,
+      stage tabs and status bar (`recovery/export/editor_ui/demo2.1`).
+- [ ] B7 Config / Options: every Demo 2.1 config key, including "follow theme" values and ObjectShadow.
+
+## C. Content the demo lacks (7.8 / 5.22 code)
+- [ ] C1 Profile (name, special codes), avatar painter, player list, shop, inbox / mail, name-change coupon, EXP.
+- [ ] C2 Challenge mode with leaderboard and summary.
+- [ ] C3 Any 7.8 / 5.22 objects or rules the B0 sweep finds missing.
+
+## D. World-class UI (the AntonCut / AntonSuite kit look, neoarc's layouts)
+- [ ] D0 The design system: tokens, type scale, spacing, motion, focus, sound feedback, per-style accents, and a mockup
+      of every screen before code (`docs/ui_design_system.md` + HTML mockups).
+- [ ] D1 The kit in C++ (`edlook`): rounded panels, shadows, sliding tabs, switches, toasts, easing, focus rims, Reduce motion.
+- [ ] D2 Title: neoarc's top bar (circle avatar, flag, 8 icons) + the Switch-style centred row of the 5 modes.
+- [ ] D3 Profile / stats screen (10 cards, details, circle avatars, country flag).
+- [ ] D4 Stage intro (2026 look): title, creator + flag, tags, character pick, spinning ability cards, level backdrop.
+- [ ] D5 Pause (2026 look): pixel ability cards (blue / orange kinds) + full toolbar with bubble tooltips.
+- [ ] D6 Stage clear online parts: top-3 world records, comments (talking portrait, scrolling), rating sign, Like, Report.
+- [ ] D7 The editor in the kit: ribbon, property grid with tips, dialogs, dark mode default, document tabs.
+- [ ] D8 Options, online browser (tags, badges, lock when a theme is missing), theme gallery, save slots, welcome / what's new.
+- [ ] D9 The 10 dynamic per-style looks (ui_redesign_plan §5), including Mario Maker object shadows.
+- [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
+
+## E. Ours (after parity)
+- [ ] E1 Icicle object. E2 Custom Blocks + Import TileSet (F39). E3 Resource Committer (F43).
+- [ ] E4 Score popups and the power-up freeze. E5 Online lobbies, likes and featured levels. E6 Translucent item panels (F52).
+- [ ] E7 Halloween costumes (F53). E8 neoarc tilesets as user-loaded packs (F46-F48, never committed).
+
+## F. Art and icons (no placeholders left)
+- [ ] F0 Placeholder audit: every missing or stand-in icon, card, portrait and sprite listed in `docs/art_needs.md`, each with a
+      size, palette and a written prompt.
+- [ ] F1 Generate the art (Anthony OK'd ChatGPT image generation), clean it to exact pixel sizes, and check it in each style.
+      This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating
+      portraits and the 8 title icons.
+- [ ] F2 Our own art only (no Nintendo or neoarc assets in git).
+
+## G. Release 1.0
+- [ ] G1 Release check: every level from every version plays without a crash; every palette object places, saves, reloads
+      and works; tests green.
+- [ ] G2 Performance: real New 3DS load times (.pak), Wii U, Android.
+- [ ] G3 Build all 4 packages (Windows, Android, Wii U, New 3DS), README, changelog, version 1.0.
+- [ ] G4 The website and version.json (only with Anthony's OK).
