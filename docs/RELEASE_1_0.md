@@ -32,7 +32,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] A7 Clean up stale worktrees on E: (remove junctions first, see build-env-quirks).
 
 ## B. Demo 2.1 parity: the engine (must match before C-F)
-- [ ] B0 Parity sweep: every Demo 2.1 class, screen and system marked same / different / missing (`docs/demo21_parity.md`).
+- [x] B0 Parity sweep: every Demo 2.1 class, screen and system marked same / different / missing (`docs/demo21_parity.md`).
 - [ ] B1 Game flow and screens from the decomp: stage intro, pause (ability cards + toolbar), stage clear (title band,
       clear / best time / best score, NEW!, Back / Retry, InitRatingUI), game over, time up, page scroll, mini game,
       warp in/out, sky intro.
