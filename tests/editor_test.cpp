@@ -289,6 +289,32 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         key(ed, SDLK_SLASH, KMOD_LSHIFT);
         CHECK(ed.keySheetOpen(), "? opens it too");
         key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_F1);
+        ed.renderUi();  // lays the sheet out: at 416x240 it is taller than the window
+        key(ed, SDLK_DOWN);
+        key(ed, SDLK_PAGEDOWN);
+        {
+            SDL_Event w{};
+            w.type = SDL_MOUSEWHEEL;
+            w.wheel.y = -1;
+            ed.handleEvent(w);
+        }
+        ed.renderUi();
+        CHECK(ed.keySheetOpen(), "A short window: arrows / PgDn / wheel scroll the cheat sheet instead of closing it");
+        key(ed, SDLK_x);
+        CHECK(!ed.keySheetOpen(), "Any other key closes it");
+        key(ed, SDLK_t);
+        {
+            SDL_Event w{};
+            w.type = SDL_MOUSEWHEEL;
+            w.wheel.y = -1;
+            ed.handleEvent(w);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, 200, 120));
+            ed.handleEvent(w);
+        }
+        ed.renderUi();
+        CHECK(!ed.editing(), "Theme picker: the wheel scrolls its lists (still open)");
+        key(ed, SDLK_ESCAPE);
         key(ed, SDLK_t);
         CHECK(!ed.editing(), "T opens the theme picker panel");
         key(ed, SDLK_ESCAPE);

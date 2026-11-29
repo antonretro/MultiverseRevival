@@ -841,26 +841,38 @@ void Editor::drawKeySheet() {
         }
     constexpr int kRowH = 11, kPad = 10;
     const int kKeyW = keyW + 10, kColW = keyW + whatW + 24;
-    const int maxH = uiH() - 48;
-    // Lay the groups out in columns.
+    // As many columns as the width allows, groups flowed to even column heights; taller than the window: it scrolls.
+    int totalH = 0, groupMax = 0;
+    for (const Group& g : kGroups) {
+        const int h = (static_cast<int>(g.keys.size()) + 1) * kRowH + 6;
+        totalH += h;
+        groupMax = std::max(groupMax, h);
+    }
+    const int fitCols = std::max(1, (uiW() - 24 - 2 * kPad) / kColW);
+    const int target = std::max(groupMax, (totalH + fitCols - 1) / fitCols);
     struct Placed { const Group* g; int col, y; };
     std::vector<Placed> placed;
     int col = 0, y = 0, tallest = 0;
     for (const Group& g : kGroups) {
         const int h = (static_cast<int>(g.keys.size()) + 1) * kRowH + 6;
-        if (y > 0 && y + h > maxH) { ++col; y = 0; }
+        if (y > 0 && y + h > target + kRowH && col + 1 < fitCols) { ++col; y = 0; }
         placed.push_back({&g, col, y});
         y += h;
         tallest = std::max(tallest, y);
     }
     const int cols = col + 1;
-    const UiRect win{(uiW() - cols * kColW - 2 * kPad) / 2, std::max(14, (uiH() - tallest - 2 * kPad - 12) / 2),
-                     cols * kColW + 2 * kPad, tallest + 2 * kPad + 12};
+    const int maxWinH = uiH() - 24;
+    const int winH = std::min(tallest + 2 * kPad + 12, maxWinH);
+    keysMaxScroll_ = std::max(0, tallest + 2 * kPad + 12 - winH);
+    keysScroll_ = std::clamp(keysScroll_, 0, keysMaxScroll_);
+    const UiRect win{(uiW() - cols * kColW - 2 * kPad) / 2, std::max(14, (uiH() - winH) / 2), cols * kColW + 2 * kPad, winH};
     edlook::dim(r_, uiW(), uiH());
     edlook::window(r_, skin_, win, "Keyboard shortcuts");
+    const SDL_Rect clip{win.x, win.y + 4, win.w, win.h - 18};
+    SDL_RenderSetClipRect(r_, &clip);
     for (const Placed& p : placed) {
         const int x = win.x + kPad + p.col * kColW;
-        int ry = win.y + kPad + 6 + p.y;
+        int ry = win.y + kPad + 6 + p.y - keysScroll_;
         uiText(p.g->name, x, ry, edlook::focus(), BitmapFont::Align::Left, false);
         ry += kRowH;
         for (const Key& k : p.g->keys) {
@@ -869,7 +881,14 @@ void Editor::drawKeySheet() {
             ry += kRowH;
         }
     }
-    uiText("Any key or click closes this", win.x + win.w / 2, win.y + win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
+    SDL_RenderSetClipRect(r_, nullptr);
+    if (keysMaxScroll_ > 0) {  // slim scrollbar
+        const int track = win.h - 30, th = std::max(10, track * (win.h - 18) / (win.h - 18 + keysMaxScroll_));
+        edlook::fill(r_, {win.x + win.w - 6, win.y + 8, 2, track}, edlook::cur().border);
+        edlook::fill(r_, {win.x + win.w - 7, win.y + 8 + (track - th) * keysScroll_ / keysMaxScroll_, 4, th}, edlook::cur().scrollbar);
+    }
+    uiText(keysMaxScroll_ > 0 ? "Wheel / arrows / PgUp PgDn: scroll    any other key: close" : "Any key or click closes this",
+           win.x + win.w / 2, win.y + win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
 }
 
 void Editor::drawTooltip() {

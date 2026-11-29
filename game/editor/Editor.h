@@ -398,6 +398,10 @@ private:
     int rightSX_ = 0, rightSY_ = 0, rightWX_ = 0, rightWY_ = 0;
     Context ctx_;
     bool keysOpen_ = false;                 // the F1 cheat sheet
+    int keysScroll_ = 0, keysMaxScroll_ = 0;  // the sheet scrolls when the window is shorter than it
+    int themeBarDrag_ = 0;                  // theme picker: 1 dragging the style list's scrollbar, 2 the grid's
+    SDL_Texture* paletteClean_ = nullptr;   // DesignPalette with opaque cell backgrounds made transparent
+    std::string paletteCleanKey_;
     bool spaceHeld_ = false, spacePanned_ = false;  // Space: play-test on release, unless Space+drag panned
     bool midDown_ = false;                  // middle button: a click picks, a drag pans
     int shape_ = 0;                         // 1 line (Shift+drag), 2 rectangle (Ctrl+drag) in Draw / Eraser

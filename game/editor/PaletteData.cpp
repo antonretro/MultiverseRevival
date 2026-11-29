@@ -192,6 +192,7 @@ const std::vector<PaletteTab>& paletteTabs() {
             {"Helmets", {
                 {{{9001, "BuzzyBeetle Shell", 173}}},
                 {{{9002, "Spiny Shell", 174}}},
+                {{{9500, "Pumpkin Head", 173}}},
             }},
         }},
     };

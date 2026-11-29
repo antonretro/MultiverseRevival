@@ -1,3 +1,4 @@
+#include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
@@ -82,6 +83,7 @@ const std::vector<std::string> kAutoScroll = {"None", "Horz SuperSlow", "Horz Ve
 const std::vector<std::string> kLiquid = {"Theme default", "None", "Water", "Poison", "Lava"};
 const std::vector<std::string> kEnvironment = {"Normal", "Dark cave", "Lighthouse", "ThunderStorm", "Silhouette",
                                                "ThunderStorm (far)", "Dark cave (less)"};
+const std::vector<std::string> kRestartBgm = {"Default", "Force restart", "Force continue"};
 
 const char* const kObjectGroups[] = {"EventObject", "Vehicle", "Helmet", "Enemy", "MapObject"};  // topmost first
 
@@ -117,6 +119,7 @@ json fieldDefault(const std::string& key) {
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return 1;
+    if (key == "PlayerCanJumpOver") return true;
     return nullptr;
 }
 
@@ -162,7 +165,7 @@ Editor::~Editor() {
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
     freeCostumeThumbs();
-    for (SDL_Texture* t : {previewTarget_, lastFrame_, fxFrame_}) if (t) SDL_DestroyTexture(t);
+    for (SDL_Texture* t : {previewTarget_, lastFrame_, fxFrame_, paletteClean_}) if (t) SDL_DestroyTexture(t);
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -1114,6 +1117,10 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"MoveDistance", "", Field::Int, {}, {}, 1, 0, 999});
         add({"MoveDuration", "", Field::Int, {}, {}, 10, 0, 9999});
         add({"IsShortSize", "", Field::Bool});
+    } else if (type == 6001) {
+        add({"PlayerCanJumpOver", "Player can jump over", Field::Bool});
+    } else if (type == 6040) {
+        add({"Brightness", "Glow radius (dark)", Field::Int, {}, {}, 8, 0, 255});
     } else if (type == 6009) {
         add({"Text", "", Field::Text});
         add({"Scale", "", Field::Float, {}, {}, 0.1, 0.1, 10});
@@ -1153,13 +1160,16 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"Time", "Time (-1 = none)", Field::Int, {}, {}, 10, -1, 999});
     f.push_back({"Gravity", "Gravity", Field::Float, {}, {}, 0.01, 0.01, 2});
     f.push_back({"AutoScroll", "Auto scroll", Field::Enum, kAutoScroll});
+    f.push_back({"AutoScrollXSpeed", "Scroll X speed", Field::Float, {}, {}, 0.1, -10, 10});
+    f.push_back({"AutoScrollYSpeed", "Scroll Y speed", Field::Float, {}, {}, 0.1, -10, 10});
     f.push_back({"LiquidLayer", "Liquid", Field::Enum, kLiquid});
     f.push_back({"LiquidLayerHeight", "Liquid height", Field::Int, {}, {}, 1, 1, 256});
     f.push_back({"Environment", "Environment", Field::Enum, kEnvironment});
     f.push_back({"NextStageName", "Next stage", Field::Text});
     f.push_back({"CanGoBack", "Can go back", Field::Bool});
     f.push_back({"HideHUD", "Hide HUD", Field::Bool});
-    f.push_back({"InitialLifeCount", "Lives at start", Field::Int, {}, {}, 1, 0, 99});
+    f.push_back({"InitialLifeCount", "Lives (-1 = inf)", Field::Int, {}, {}, 1, -1, 99});
+    f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     return f;
@@ -1704,8 +1714,17 @@ void Editor::handleEvent(const SDL_Event& event) {
     }
 
     // ---- Edit mode ----
-    if (keysOpen_) {  // the F1 cheat sheet: any key or click closes it
-        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) keysOpen_ = false;
+    if (keysOpen_) {  // the F1 cheat sheet: arrows / PgUp / PgDn / wheel scroll it (when taller than the window), else close
+        if (e.type == SDL_MOUSEWHEEL) { keysScroll_ = std::clamp(keysScroll_ - e.wheel.y * 22, 0, keysMaxScroll_); return; }
+        if (e.type == SDL_KEYDOWN) {
+            const SDL_Keycode k = e.key.keysym.sym;
+            const int step = k == SDLK_UP || k == SDLK_DOWN ? 11 : k == SDLK_PAGEUP || k == SDLK_PAGEDOWN ? 110 : 0;
+            if (step && keysMaxScroll_ > 0) {
+                keysScroll_ = std::clamp(keysScroll_ + (k == SDLK_UP || k == SDLK_PAGEUP ? -step : step), 0, keysMaxScroll_);
+                return;
+            }
+        }
+        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) { keysOpen_ = false; keysScroll_ = 0; }
         if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }
         return;
     }
@@ -2212,9 +2231,49 @@ SDL_Texture* Editor::paletteSheet() {
         paletteKey_ = key;
     }
     const std::string themed = "DesignPalette" + viewer_.themeName();
-    if (!viewer_.themeName().empty() && paletteTex_->exists(themed))
-        if (SDL_Texture* t = paletteTex_->get(themed)) return t;
-    return paletteTex_->get("DesignPalette");
+    const std::string name = !viewer_.themeName().empty() && paletteTex_->exists(themed) ? themed : std::string("DesignPalette");
+    // Some styles' DesignPalette.png (NSMBWii, ...) paint each 32x32 icon on an opaque square. Drawn over the level that
+    // shows as a dark box, so a cell whose four corners are the same opaque colour has that colour made transparent.
+    if (paletteKey_ + "|" + name != paletteCleanKey_) {
+        paletteCleanKey_ = paletteKey_ + "|" + name;
+        if (paletteClean_) SDL_DestroyTexture(paletteClean_);
+        paletteClean_ = nullptr;
+        std::vector<std::string> dirs = viewer_.styleSpriteDirs();
+        for (const auto& d : viewer_.spriteDirs())
+            if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+        for (const std::string& d : dirs) {
+            const fs::path p = fs::path(d) / (name + ".png");
+            if (!vfs::isFile(p)) continue;
+            SDL_Surface* raw = vfs::loadSurface(p);
+            if (!raw) break;
+            SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+            SDL_FreeSurface(raw);
+            if (!s) break;
+            auto* px = static_cast<uint32_t*>(s->pixels);
+            const int pitch = s->pitch / 4;
+            SDL_PixelFormat* fmt = s->format;
+            bool changed = false;
+            for (int cy = 0; cy + 32 <= s->h; cy += 32)
+                for (int cx = 0; cx + 32 <= s->w; cx += 32) {
+                    const uint32_t c = px[cy * pitch + cx];
+                    Uint8 cr, cg, cb, ca;
+                    SDL_GetRGBA(c, fmt, &cr, &cg, &cb, &ca);
+                    if (ca != 255 || px[cy * pitch + cx + 31] != c || px[(cy + 31) * pitch + cx] != c || px[(cy + 31) * pitch + cx + 31] != c)
+                        continue;
+                    for (int y = cy; y < cy + 32; ++y)
+                        for (int x = cx; x < cx + 32; ++x)
+                            if (px[y * pitch + x] == c) { px[y * pitch + x] = SDL_MapRGBA(fmt, 0, 0, 0, 0); changed = true; }
+                }
+            if (changed) {
+                paletteClean_ = SDL_CreateTextureFromSurface(r_, s);
+                if (paletteClean_) SDL_SetTextureBlendMode(paletteClean_, SDL_BLENDMODE_BLEND);
+            }
+            SDL_FreeSurface(s);
+            break;
+        }
+    }
+    if (paletteClean_) return paletteClean_;
+    return paletteTex_->get(name);
 }
 
 bool Editor::drawIcon(int icon, int x, int y, int size, uint8_t alpha) {
@@ -2357,7 +2416,8 @@ void Editor::drawOverlays() {
                 if (x < -T || x > ww || y < -T || y > wh) continue;
                 const PaletteEntry* e = editorEntry(o.value("Type", 0));
                 const bool inBlock = lv.tileAt(idx % lv.widthTiles, idx / lv.widthTiles) != 0;
-                if (!e || !drawIcon(e->icon, x + (inBlock ? 4 : 0), y + (inBlock ? 4 : 0), inBlock ? 8 : 16, inBlock ? 230 : 255))
+                if (!inBlock) continue;  // loose items (coins...) are drawn by the level itself, as in play
+                if (!e || !drawIcon(e->icon, x + 4, y + 4, 8, 230))  // a small, transparent preview of the contents
                     outline(r_, {x + 4, y + 4, 8, 8}, L().marker);
             }
     // Map objects the game draws from other data: start point (palette icon), pipe exits (index).
@@ -2503,6 +2563,7 @@ void Editor::renderUi() {
 }
 
 void Editor::drawUi() {
+    MVR_PROF(19, "ed:ui");
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
         if (showInputs_) drawInputs();

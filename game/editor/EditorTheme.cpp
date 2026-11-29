@@ -39,21 +39,98 @@ void outline(SDL_Renderer* r, SDL_Rect rc, uint8_t cr, uint8_t cg, uint8_t cb, u
     SDL_RenderDrawRect(r, &rc);
 }
 constexpr int kPrevW = 208, kPrevH = 120;  // stored picture: the 416x240 sample at half size
-constexpr int kCardW = 84, kCardH = 60, kCardGap = 4, kStyleRow = 15, kStyleW = 118;
+constexpr int kCardGap = 6, kStyleRow = 24, kStyleW = 150, kPaneW = 168, kMinCardW = 84;
 constexpr int kFxTicks = 30;  // the sweep: 0.5 s at 60 Hz (ours, under the 0.6 s limit)
 
+// The picker (Beta 5 polish, anton-ui look): style list on the left, the style's themes as a grid of cards centred in
+// the middle with even gutters, and a large preview of the focused theme on the right. Pictures are drawn at a whole
+// number of real pixels per preview pixel (nearest neighbour), so they stay sharp at any UI scale.
 struct ThemeLayout {
-    UiRect win, styles, grid;
+    UiRect win, styles, grid, pane;
     int cols = 1, rows = 1;
+    int cardW = kMinCardW, cardH = 60, gridX = 0;  // grid x after centring
+    float picW = 0, picH = 0;                       // UI units of a whole-pixel picture
+    float paneW = 0, paneH = 0;
+    UiRect card(int c, int r) const { return {gridX + c * (cardW + kCardGap), grid.y + r * (cardH + kCardGap), cardW, cardH}; }
+    // Card under (x, y): its index on the visible page (row * cols + col), or -1.
+    int hit(int x, int y) const {
+        if (!grid.contains(x, y) || x < gridX) return -1;
+        const int c = (x - gridX) / (cardW + kCardGap), r = (y - grid.y) / (cardH + kCardGap);
+        if (c >= cols || r >= rows || !card(c, r).contains(x, y)) return -1;
+        return r * cols + c;
+    }
 };
+// Largest picture of `scale`-multiples of the stored preview (kPrevW x kPrevH real pixels, halves allowed) that fits
+// `maxUnits` UI units wide: returned in UI units.
+float wholePixelWidth(int maxUnits, int uiScale) {
+    const int maxPx = maxUnits * uiScale;
+    int px = kPrevW / 2;  // half size is the smallest
+    for (int m = 2; kPrevW * m / 2 <= maxPx; ++m)
+        if (m % 2 == 0 || m == 1) px = kPrevW * m / 2;  // whole multiples of the preview
+    return static_cast<float>(px) / uiScale;
+}
 ThemeLayout themeLayout() {
     ThemeLayout l;
-    l.win = {6, 6, uiW() - 12, uiH() - 12};
-    l.styles = {l.win.x + 6, l.win.y + 18, kStyleW, l.win.h - 34};
-    l.grid = {l.styles.x + kStyleW + 8, l.win.y + 18, l.win.w - kStyleW - 20, l.win.h - 34};
-    l.cols = std::max(1, (l.grid.w + kCardGap) / (kCardW + kCardGap));
-    l.rows = std::max(1, (l.grid.h + kCardGap) / (kCardH + kCardGap));
+    const int sc = std::max(1, screenLayout().uiScale);
+    l.win = {6, 10, uiW() - 12, uiH() - 16};
+    const int top = l.win.y + 14, h = l.win.h - 14 - 26;  // under the title, above the key chips
+    l.styles = {l.win.x + 8, top, kStyleW, h};
+    const bool pane = l.win.w >= kStyleW + kPaneW + 2 * kMinCardW + 60;
+    const int paneW = pane ? kPaneW : 0;
+    l.grid = {l.styles.x + kStyleW + 12, top, l.win.w - kStyleW - paneW - 28 - (pane ? 12 : 0), h};
+    l.pane = {l.grid.x + l.grid.w + 12, top, paneW, h};
+    l.cols = std::max(1, (l.grid.w - 8 + kCardGap) / (kMinCardW + kCardGap));  // 8: room for the scrollbar
+    l.cardW = (l.grid.w - 8 - (l.cols - 1) * kCardGap) / l.cols;
+    l.picW = wholePixelWidth(l.cardW - 6, sc);
+    l.picH = l.picW * kPrevH / kPrevW;
+    l.cardH = static_cast<int>(l.picH) + 6 + 22;  // picture, then up to two lines of name
+    l.rows = std::max(1, (l.grid.h + kCardGap) / (l.cardH + kCardGap));
+    const int used = l.cols * l.cardW + (l.cols - 1) * kCardGap;
+    l.gridX = l.grid.x + (l.grid.w - 8 - used) / 2;
+    if (pane) {
+        l.paneW = wholePixelWidth(l.pane.w - 8, sc);
+        l.paneH = l.paneW * kPrevH / kPrevW;
+    }
     return l;
+}
+// Theme names as people say them: "OutSideGhostHouse" -> "Outside Ghost House", "UndergroundDark" -> "Underground
+// Dark", "AirShipNight" -> "Airship Night" (ours; the folder names stay as they are).
+std::string friendlyTheme(const std::string& id) {
+    std::string out;
+    for (size_t i = 0; i < id.size(); ++i) {
+        const char c = id[i];
+        const bool upper = c >= 'A' && c <= 'Z', digit = c >= '0' && c <= '9';
+        const char prev = i ? id[i - 1] : ' ';
+        const bool prevLower = prev >= 'a' && prev <= 'z', prevDigit = prev >= '0' && prev <= '9';
+        const bool nextLower = i + 1 < id.size() && id[i + 1] >= 'a' && id[i + 1] <= 'z';
+        const bool prevUpper = prev >= 'A' && prev <= 'Z';
+        if (i && ((upper && (prevLower || prevDigit || (prevUpper && nextLower))) || (digit && !prevDigit)) && out.back() != ' ')
+            out += ' ';
+        out += c == '_' ? ' ' : c;
+    }
+    static const std::pair<const char*, const char*> kFix[] = {{"Out Side", "Outside"}, {"In Side", "Inside"},
+                                                               {"Air Ship", "Airship"}, {"Under Water", "Underwater"}};
+    for (const auto& [a, b] : kFix)
+        for (size_t at; (at = out.find(a)) != std::string::npos;) out.replace(at, std::string(a).size(), b);
+    if (out.size() > 7 && out.compare(out.size() - 6, 6, " Ghost") == 0) out += " House";  // "Outside Ghost" (a house)
+    return out;
+}
+// Full names of the game styles under their short codes (ours; unknown codes show only the code).
+const char* styleFullName(const std::string& code) {
+    static const std::pair<const char*, const char*> kNames[] = {
+        {"SMB", "Super Mario Bros."},          {"SMB2", "Super Mario Bros. 2"},        {"SMB3", "Super Mario Bros. 3"},
+        {"SMBLL", "The Lost Levels"},          {"SMBS", "Super Mario Bros. Special"},  {"SMAS", "Super Mario All-Stars"},
+        {"SMA4", "Super Mario Advance 4"},     {"SMW", "Super Mario World"},           {"SMW2", "Yoshi's Island"},
+        {"YoshiIsland", "Yoshi's Island"},     {"NSMB", "New Super Mario Bros."},      {"NSMBWii", "New Super Mario Bros. Wii"},
+        {"NSMBU", "New Super Mario Bros. U"},  {"SM64", "Super Mario 64"},             {"SMO", "Super Mario Odyssey"},
+        {"SML1", "Super Mario Land"},          {"SML1GB", "Super Mario Land (Game Boy)"}, {"SML2", "Super Mario Land 2"},
+        {"SML2Color", "Super Mario Land 2 DX"}, {"SMEW", "Super Mario Eternal World"}, {"WL2", "Wario Land 2"},
+        {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},  {"MarioArcade", "Mario Bros. Arcade"},
+        {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},        {"City", "City"},
+        {"ASMB", "All-Stars SMB"}};
+    for (const auto& [c, n] : kNames)
+        if (code == c) return n;
+    return "";
 }
 std::string key(const std::string& style, const std::string& theme) { return style + "|" + theme; }
 }  // namespace
@@ -242,12 +319,30 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         if (row < themeScroll_) themeScroll_ = row;
         if (row >= themeScroll_ + l.rows) themeScroll_ = row - l.rows + 1;
     };
-    if (e.type == SDL_MOUSEWHEEL) {
-        int mx, my;
-        SDL_GetMouseState(&mx, &my);
-        if (themeGrid_) themeScroll_ = std::clamp(themeScroll_ - e.wheel.y, 0, std::max(0, (nThemes + l.cols - 1) / l.cols - l.rows));
-        else styleScroll_ = std::clamp(styleScroll_ - e.wheel.y * 2, 0, std::max(0, nStyles - l.styles.h / kStyleRow));
+    const int maxTheme = std::max(0, (nThemes + l.cols - 1) / l.cols - l.rows);
+    const int maxStyle = std::max(0, nStyles - l.styles.h / kStyleRow);
+    if (e.type == SDL_MOUSEWHEEL) {  // the list under the mouse scrolls (else the one with the focus)
+        const bool overStyles = l.styles.contains(mouseX_, mouseY_), overGrid = l.grid.contains(mouseX_, mouseY_);
+        if (overGrid || (!overStyles && themeGrid_)) themeScroll_ = std::clamp(themeScroll_ - e.wheel.y, 0, maxTheme);
+        else styleScroll_ = std::clamp(styleScroll_ - e.wheel.y * 2, 0, maxStyle);
         return;
+    }
+    // Scrollbars: press on the slim bar at a list's right edge and drag.
+    auto barScroll = [&](int bar, int y) {
+        const UiRect track = bar == 1 ? UiRect{0, l.styles.y, 0, (l.styles.h / kStyleRow) * kStyleRow} : UiRect{0, l.grid.y, 0, l.rows * (l.cardH + kCardGap)};
+        const int maxv = bar == 1 ? maxStyle : maxTheme;
+        const int v = track.h > 0 ? std::clamp((y - track.y) * (maxv + 1) / track.h, 0, maxv) : 0;
+        if (bar == 1) styleScroll_ = v; else themeScroll_ = v;
+    };
+    if (e.type == SDL_MOUSEBUTTONUP) { themeBarDrag_ = 0; return; }
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
+        const int x = e.button.x, y = e.button.y;
+        if (maxStyle > 0 && x >= l.styles.x + l.styles.w - 8 && x < l.styles.x + l.styles.w && l.styles.contains(x, y)) {
+            themeBarDrag_ = 1; barScroll(1, y); return;
+        }
+        if (maxTheme > 0 && x >= l.grid.x + l.grid.w - 8 && x < l.grid.x + l.grid.w && l.grid.contains(x, y)) {
+            themeBarDrag_ = 2; barScroll(2, y); return;
+        }
     }
     if (e.type == SDL_MOUSEBUTTONDOWN) {
         const int x = e.button.x, y = e.button.y;
@@ -257,10 +352,9 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
             pickStyle(styleScroll_ + (y - l.styles.y) / kStyleRow);
             return;
         }
-        if (l.grid.contains(x, y)) {
-            const int c = (x - l.grid.x) / (kCardW + kCardGap), r = (y - l.grid.y) / (kCardH + kCardGap);
-            const int i = (themeScroll_ + r) * l.cols + c;
-            if (c < l.cols && i < nThemes) {
+        if (const int k = l.hit(x, y); k >= 0) {
+            const int i = themeScroll_ * l.cols + k;
+            if (i < nThemes) {
                 themeGrid_ = true;
                 themeCard_ = i;
                 applyTheme(style, themes[static_cast<size_t>(i)]);
@@ -270,10 +364,12 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
     }
     if (e.type == SDL_MOUSEMOTION) {
         const int x = e.motion.x, y = e.motion.y;
-        if (l.grid.contains(x, y)) {
-            const int c = (x - l.grid.x) / (kCardW + kCardGap), r = (y - l.grid.y) / (kCardH + kCardGap);
-            const int i = (themeScroll_ + r) * l.cols + c;
-            if (c < l.cols && i < nThemes) { themeGrid_ = true; themeCard_ = i; }
+        mouseX_ = x;
+        mouseY_ = y;
+        if (themeBarDrag_) { barScroll(themeBarDrag_, y); return; }
+        if (const int k = l.hit(x, y); k >= 0) {
+            const int i = themeScroll_ * l.cols + k;
+            if (i < nThemes) { themeGrid_ = true; themeCard_ = i; }
         }
         return;
     }
@@ -310,63 +406,160 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
 
 void Editor::drawThemeMenu() {
     const ThemeLayout l = themeLayout();
-    edlook::window(r_, skin_, l.win, "Theme");
+    const EditorLook& L = edlook::cur();
+    const float sc = static_cast<float>(std::max(1, screenLayout().uiScale));
+    edlook::window(r_, skin_, l.win, "Style and theme");
     const int shimmer = static_cast<int>(ticks_ % 40);
-    auto loading = [&](SDL_Rect rc) {  // a soft light band moving across a card that has no picture yet
-        edlook::fill(r_, {rc.x, rc.y, rc.w, rc.h}, edlook::cur().bg);
-        const int bx = rc.x - rc.w / 3 + (rc.w + rc.w / 3) * shimmer / 40;
-        SDL_Rect band{std::max(rc.x, bx), rc.y, std::min(rc.w / 3, rc.x + rc.w - std::max(rc.x, bx)), rc.h};
-        if (band.w > 0) edlook::fill(r_, {band.x, band.y, band.w, band.h}, edlook::cur().hover);
+    auto loading = [&](SDL_FRect rc) {  // a soft light band moving across a picture that is not made yet
+        edlook::fill(r_, {static_cast<int>(rc.x), static_cast<int>(rc.y), static_cast<int>(rc.w), static_cast<int>(rc.h)}, L.bg);
+        const float bx = rc.x - rc.w / 3 + (rc.w + rc.w / 3) * shimmer / 40.0f;
+        const float x0 = std::max(rc.x, bx), x1 = std::min(rc.x + rc.w, bx + rc.w / 3);
+        if (x1 > x0) edlook::fill(r_, {static_cast<int>(x0), static_cast<int>(rc.y), static_cast<int>(x1 - x0), static_cast<int>(rc.h)}, L.hover);
     };
-    // Styles
+    // Snap to whole real pixels so nearest-neighbour pictures stay sharp.
+    auto snap = [&](float v) { return std::floor(v * sc + 0.5f) / sc; };
+    auto picture = [&](SDL_Texture* tex, SDL_FRect rc) {
+        rc = {snap(rc.x), snap(rc.y), rc.w, rc.h};
+        if (!tex) { loading(rc); return; }
+        SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+        SDL_RenderCopyF(r_, tex, nullptr, &rc);
+    };
+    auto slimBar = [&](UiRect track, int first, int visible, int total) {  // a 3-unit rounded track and thumb
+        if (total <= visible || total <= 0) return;
+        edlook::fill(r_, {track.x + 1, track.y, 2, track.h}, L.border);
+        const int th = std::max(10, track.h * visible / total), ty = track.y + (track.h - th) * first / std::max(1, total - visible);
+        edlook::fill(r_, {track.x, ty, 4, th}, L.scrollbar);
+    };
+    // A style's icon: the first of its themes whose picture could be made (a theme that fails falls through).
+    auto styleIcon = [&](const std::string& st) -> SDL_Texture* {
+        auto t = styleThemes_.find(st);
+        if (t == styleThemes_.end()) return nullptr;
+        int tried = 0;
+        for (const std::string& th : t->second) {
+            if (previewFailed_.count(st + "|" + th)) continue;
+            if (SDL_Texture* tex = previewFor(st, th)) return tex;
+            if (++tried == 2) break;  // the next one is being made
+        }
+        return nullptr;
+    };
+
+    // --- styles: icon, short code, full name ---
     const int visible = l.styles.h / kStyleRow;
     for (int i = 0; i < visible && styleScroll_ + i < static_cast<int>(themeStyles_.size()); ++i) {
         const int si = styleScroll_ + i;
-        const std::string& s = themeStyles_[static_cast<size_t>(si)];
+        const std::string& st = themeStyles_[static_cast<size_t>(si)];
         const int y = l.styles.y + i * kStyleRow;
         const bool f = si == themeStyle_;
-        if (f) edlook::fill(r_, {l.styles.x, y, l.styles.w, kStyleRow - 1}, themeGrid_ ? edlook::cur().hover : edlook::cur().accent);
-        const SDL_Rect icon{l.styles.x + 2, y + 1, 22, 12};
-        auto t = styleThemes_.find(s);
-        SDL_Texture* tex = t != styleThemes_.end() && !t->second.empty() ? previewFor(s, t->second.front()) : nullptr;
-        if (tex) SDL_RenderCopy(r_, tex, nullptr, &icon);
-        else loading(icon);
-        skin_.text(r_, s, l.styles.x + 28, y + 3, f && !themeGrid_ ? edlook::accentText() : f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        const UiRect row{l.styles.x, y, l.styles.w - 8, kStyleRow - 2};
+        if (f) edlook::fill(r_, row, themeGrid_ ? L.hover : L.accent);
+        else if (row.contains(mouseX_, mouseY_)) edlook::fill(r_, row, L.hover);
+        const float iw = static_cast<float>(kPrevW / 2) / sc, ih = static_cast<float>(kPrevH / 2) / sc;  // half-size picture
+        const float iconW = std::min(iw, 34.0f), iconH = iconW * kPrevH / kPrevW;
+        (void)ih;
+        picture(styleIcon(st), {static_cast<float>(row.x + 3), y + (kStyleRow - 2 - iconH) / 2, iconW, iconH});
+        const unsigned on = f && !themeGrid_ ? edlook::accentText() : f ? edlook::focus() : edlook::text();
+        const unsigned dim = f && !themeGrid_ ? edlook::accentText() : edlook::textDim();
+        const int tx = row.x + 3 + static_cast<int>(iconW) + 6;
+        const char* full = styleFullName(st);
+        uiText(st, tx, y + (full[0] ? 2 : 7), on, BitmapFont::Align::Left, false, 9);
+        if (full[0]) {
+            std::string fn = full;
+            while (fn.size() > 3 && uiTextW(fn, 7) > row.x + row.w - tx - 2) fn.pop_back();
+            uiText(fn, tx, y + 12, dim, BitmapFont::Align::Left, false, 7);
+        }
     }
-    skin_.scrollbar(r_, {l.styles.x + l.styles.w - 10, l.styles.y, 10, visible * kStyleRow}, styleScroll_, visible,
-                    static_cast<int>(themeStyles_.size()));
-    // Themes of the focused style
+    slimBar({l.styles.x + l.styles.w - 5, l.styles.y, 4, visible * kStyleRow}, styleScroll_, visible,
+            static_cast<int>(themeStyles_.size()));
+    edlook::fill(r_, {l.grid.x - 7, l.grid.y, 1, l.grid.h}, L.border);  // divider
+
     if (themeStyles_.empty()) return;
     const std::string& style = themeStyles_[static_cast<size_t>(themeStyle_)];
+    const std::string curStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
     auto found = styleThemes_.find(style);
     if (found == styleThemes_.end()) {
-        skin_.text(r_, "Loading " + style + "...", l.grid.x + 4, l.grid.y + 4, edlook::textDim(), BitmapFont::Align::Left, false);
+        uiText("Loading " + style + "...", l.grid.x + 4, l.grid.y + 4, edlook::textDim(), BitmapFont::Align::Left, false);
     } else {
+        // --- theme cards: whole-pixel picture, Current badge, name in one or two lines (never cut) ---
         const auto& themes = found->second;
         for (int r = 0; r < l.rows; ++r)
             for (int c = 0; c < l.cols; ++c) {
                 const int i = (themeScroll_ + r) * l.cols + c;
                 if (i >= static_cast<int>(themes.size())) break;
-                const SDL_Rect card{l.grid.x + c * (kCardW + kCardGap), l.grid.y + r * (kCardH + kCardGap), kCardW, kCardH};
+                const UiRect card = l.card(c, r);
                 const bool f = themeGrid_ && i == themeCard_;
-                const bool current = style == (viewer_.styleName().empty() ? "SMB" : viewer_.styleName()) && themes[static_cast<size_t>(i)] == viewer_.themeName();
-                edlook::fill(r_, {card.x, card.y, card.w, card.h}, f ? edlook::cur().hover : edlook::cur().panelAlt);
-                const SDL_Rect pic{card.x + 2, card.y + 2, kCardW - 4, (kCardW - 4) * kPrevH / kPrevW};
-                if (SDL_Texture* tex = previewFor(style, themes[static_cast<size_t>(i)])) SDL_RenderCopy(r_, tex, nullptr, &pic);
-                else loading(pic);
-                if (current) edlook::frame(r_, {pic.x, pic.y, pic.w, pic.h}, edlook::cur().selection);
-                if (f) edlook::frame(r_, {card.x, card.y, card.w, card.h}, edlook::cur().focus);
-                std::string name = themes[static_cast<size_t>(i)];
-                if (name.size() > 13) name = name.substr(0, 12) + "~";
-                skin_.text(r_, name, card.x + kCardW / 2, pic.y + pic.h + 2, f ? edlook::focus() : edlook::text(),
-                           BitmapFont::Align::Center, false);
+                const bool hover = card.contains(mouseX_, mouseY_);
+                const bool current = style == curStyle && themes[static_cast<size_t>(i)] == viewer_.themeName();
+                if (f) edlook::fill(r_, {card.x - 2, card.y - 2, card.w + 4, card.h + 4}, L.accent, 0x50);  // glow
+                edlook::fill(r_, card, f || hover ? L.hover : L.panelAlt);
+                const float px = card.x + (card.w - l.picW) / 2.0f;
+                picture(previewFor(style, themes[static_cast<size_t>(i)]), {px, card.y + 3.0f, l.picW, l.picH});
+                if (current) {
+                    edlook::frame(r_, {static_cast<int>(px) - 1, card.y + 2, static_cast<int>(l.picW) + 2, static_cast<int>(l.picH) + 2}, L.selection);
+                    const int bw = uiTextW("Current", 7) + 8;
+                    edlook::fill(r_, {static_cast<int>(px) + 2, card.y + 5, bw, 10}, L.accent);
+                    uiText("Current", static_cast<int>(px) + 6, card.y + 6, edlook::accentText(), BitmapFont::Align::Left, false, 7);
+                }
+                if (f) edlook::frame(r_, card, L.focus);
+                // Name: friendly, centred, wrapped onto a second line at a space when it is too wide.
+                const std::string name = friendlyTheme(themes[static_cast<size_t>(i)]);
+                const int ny = card.y + 3 + static_cast<int>(l.picH) + 3, room = card.w - 6;
+                const unsigned col = f ? edlook::focus() : edlook::text();
+                int size = 9;
+                if (uiTextW(name, size) > room) size = 8;
+                if (uiTextW(name, size) <= room) {
+                    uiText(name, card.x + card.w / 2, ny + 4, col, BitmapFont::Align::Center, false, size);
+                } else {
+                    size_t cut = name.size() / 2, best = std::string::npos;
+                    for (size_t k = 0; k < name.size(); ++k)
+                        if (name[k] == ' ' && (best == std::string::npos || (k > cut ? k - cut : cut - k) < (best > cut ? best - cut : cut - best))) best = k;
+                    const std::string a = best == std::string::npos ? name : name.substr(0, best);
+                    const std::string b = best == std::string::npos ? std::string() : name.substr(best + 1);
+                    uiText(a, card.x + card.w / 2, ny, col, BitmapFont::Align::Center, false, 8);
+                    uiText(b, card.x + card.w / 2, ny + 9, col, BitmapFont::Align::Center, false, 8);
+                }
             }
         const int rows = (static_cast<int>(themes.size()) + l.cols - 1) / l.cols;
-        if (rows > l.rows)
-            skin_.scrollbar(r_, {l.grid.x + l.grid.w - 10, l.grid.y, 10, l.rows * (kCardH + kCardGap)}, themeScroll_, l.rows, rows);
+        slimBar({l.grid.x + l.grid.w - 5, l.grid.y, 4, l.rows * (l.cardH + kCardGap) - kCardGap}, themeScroll_, l.rows, rows);
+
+        // --- preview pane: the focused theme, large ---
+        if (l.pane.w > 0 && !themes.empty()) {
+            const int fi = std::clamp(themeCard_, 0, static_cast<int>(themes.size()) - 1);
+            const std::string& th = themes[static_cast<size_t>(fi)];
+            edlook::fill(r_, {l.pane.x - 7, l.pane.y, 1, l.pane.h}, L.border);
+            const float px = l.pane.x + (l.pane.w - l.paneW) / 2.0f;
+            picture(previewFor(style, th), {px, static_cast<float>(l.pane.y + 2), l.paneW, l.paneH});
+            int y = l.pane.y + 2 + static_cast<int>(l.paneH) + 8;
+            uiText(friendlyTheme(th), l.pane.x + 4, y, edlook::text(), BitmapFont::Align::Left, false, 10);
+            y += 14;
+            const char* full = styleFullName(style);
+            uiText(full[0] ? std::string(full) : style, l.pane.x + 4, y, edlook::textDim(), BitmapFont::Align::Left, false, 8);
+            y += 12;
+            if (style == curStyle && th == viewer_.themeName()) {
+                const int bw = uiTextW("Current theme", 8) + 10;
+                edlook::fill(r_, {l.pane.x + 4, y, bw, 12}, L.accent);
+                uiText("Current theme", l.pane.x + 9, y + 2, edlook::accentText(), BitmapFont::Align::Left, false, 8);
+            } else {
+                uiText("Enter or click: use it", l.pane.x + 4, y + 2, edlook::textDim(), BitmapFont::Align::Left, false, 8);
+            }
+        }
     }
-    skin_.text(r_, "Arrows / mouse: pick   Enter: use it   Esc: cancel   (Ctrl+T)", l.win.x + l.win.w / 2,
-               l.win.y + l.win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
+
+    // --- key chips ---
+    static const std::pair<const char*, const char*> kChips[] = {
+        {"Arrows", "pick"}, {"Tab", "styles / themes"}, {"Enter", "use it"}, {"Esc", "cancel"}};
+    int total = 0;
+    for (const auto& [k, what] : kChips) total += uiTextW(k, 8) + 10 + 4 + uiTextW(what, 8) + 14;
+    int x = l.win.x + (l.win.w - total) / 2;
+    const int y = l.win.y + l.win.h - 18;
+    for (const auto& [k, what] : kChips) {
+        const int kw = uiTextW(k, 8) + 10;
+        edlook::fill(r_, {x, y, kw, 12}, L.panelAlt);
+        edlook::frame(r_, {x, y, kw, 12}, L.border);
+        uiText(k, x + kw / 2, y + 2, edlook::text(), BitmapFont::Align::Center, false, 8);
+        x += kw + 4;
+        uiText(what, x, y + 2, edlook::textDim(), BitmapFont::Align::Left, false, 8);
+        x += uiTextW(what, 8) + 14;
+    }
 }
 
 // ---------------------------------------------------------------- style switch sweep (ours)
