@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multiverse Mayhem — Ep 1 SFX &amp; Voice Reviewer</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --card: #1d212d;
+    --border: #2a3042;
+    --text: #eef1f7;
+    --muted: #939bb0;
+    --accent: #5b8cff;
+    --good: #2ecc71;
+    --wrong: #f39c12;
+    --bad: #e74c3c;
+    --remove: #9b59b6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(15, 17, 23, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+  }
+  .header-top {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+  .subtitle {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .save-status {
+    font-size: 0.8rem;
+    color: var(--good);
+    padding: 4px 10px;
+    background: rgba(46, 204, 113, 0.12);
+    border-radius: 999px;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: all 0.12s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+
+  .controls {
+    max-width: 1200px;
+    margin: 12px auto 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    background: var(--panel);
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .tab {
+    border: none;
+    background: transparent;
+    padding: 6px 12px;
+    border-radius: 7px;
+    color: var(--muted);
+  }
+  .tab.active {
+    background: var(--accent);
+    color: #fff;
+  }
+  input[type="search"], select {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 11px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+  }
+  input[type="search"] { min-width: 220px; flex: 1; max-width: 340px; }
+
+  .stats {
+    max-width: 1200px;
+    margin: 14px auto 0;
+    padding: 0 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .stat-pill {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .stat-pill strong { color: var(--text); }
+
+  main {
+    max-width: 1200px;
+    margin: 14px auto 80px;
+    padding: 0 20px;
+  }
+  .scene-header {
+    margin: 22px 0 10px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 5px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s ease;
+  }
+  .card.status-good { border-color: rgba(46, 204, 113, 0.55); }
+  .card.status-wrong_context { border-color: rgba(243, 156, 18, 0.75); background: rgba(243, 156, 18, 0.05); }
+  .card.status-sounds_bad { border-color: rgba(231, 76, 60, 0.75); background: rgba(231, 76, 60, 0.05); }
+  .card.status-remove { border-color: rgba(155, 89, 182, 0.75); background: rgba(155, 89, 182, 0.05); }
+  .card.playing { box-shadow: 0 0 0 2px var(--accent); }
+
+  .card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+  }
+  .badge.time { color: #8be9fd; font-variant-numeric: tabular-nums; }
+  .badge.char { color: #ffd166; }
+  .badge.kind-voice { color: #a3be8c; }
+  .badge.kind-sfx { color: #b48ead; }
+  .badge.used { color: var(--muted); }
+
+  .bubble-text {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  .file-path {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.76rem;
+    color: var(--muted);
+    word-break: break-all;
+  }
+
+  .player-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .play-btn {
+    min-width: 78px;
+    background: #273047;
+    border-color: #3a4668;
+  }
+  .play-btn.playing {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  audio {
+    height: 30px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .rating-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .rate-btn {
+    padding: 5px 4px;
+    font-size: 0.76rem;
+    text-align: center;
+    background: var(--panel);
+  }
+  .rate-btn.active[data-val="good"] { background: rgba(46, 204, 113, 0.22); border-color: var(--good); color: #7bed9f; }
+  .rate-btn.active[data-val="wrong_context"] { background: rgba(243, 156, 18, 0.22); border-color: var(--wrong); color: #f8c291; }
+  .rate-btn.active[data-val="sounds_bad"] { background: rgba(231, 76, 60, 0.22); border-color: var(--bad); color: #ff7979; }
+  .rate-btn.active[data-val="remove"] { background: rgba(155, 89, 182, 0.22); border-color: var(--remove); color: #d980fa; }
+
+  .notes-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .notes-grid input {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 9px;
+    border-radius: 7px;
+    font-size: 0.82rem;
+  }
+  .notes-grid input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .empty {
+    text-align: center;
+    padding: 40px;
+    color: var(--muted);
+  }
+
+  dialog {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    max-width: 720px;
+    width: 92%;
+    padding: 18px;
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+  textarea {
+    width: 100%;
+    min-height: 280px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.82rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div>
+      <h1 id="epTitle">Multiverse Mayhem — Episode 1 SFX &amp; Voice Reviewer</h1>
+      <div class="subtitle">Listen to every sound, mark what's wrong, and describe what the clips actually say or what should replace them.</div>
+    </div>
+    <div class="actions">
+      <span class="save-status" id="saveStatus">Loaded</span>
+      <button class="primary" id="copySummaryBtn">Copy Feedback Summary</button>
+      <button id="viewSummaryBtn">Preview Summary</button>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="tabs">
+      <button class="tab active" data-tab="timeline">Episode 1 Timeline</button>
+      <button class="tab" data-tab="voices">All Voice Clips</button>
+      <button class="tab" data-tab="source">Downloaded Library</button>
+    </div>
+    <input type="search" id="searchInput" placeholder="Search bubble text, character, file, scene...">
+    <select id="charFilter">
+      <option value="all">All Characters / Types</option>
+    </select>
+    <select id="statusFilter">
+      <option value="all">All Statuses</option>
+      <option value="flagged">Flagged Issues Only</option>
+      <option value="unreviewed">Unreviewed Only</option>
+      <option value="good">Good Only</option>
+    </select>
+    <select id="timelineModeFilter">
+      <option value="voices_and_key_sfx">Voices + Key SFX (deduped)</option>
+      <option value="voices_only">Voices Only</option>
+      <option value="all">All Cues (incl. every Jump)</option>
+    </select>
+  </div>
+</header>
+
+<div class="stats" id="statsBar"></div>
+<main id="content"></main>
+
+<dialog id="summaryDialog">
+  <h3 style="margin-top:0">Feedback Summary (auto-saved to sfx_feedback.json)</h3>
+  <textarea id="summaryText" readonly></textarea>
+  <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:10px;">
+    <button id="copyDialogBtn" class="primary">Copy to Clipboard</button>
+    <button id="closeDialogBtn">Close</button>
+  </div>
+</dialog>
+
+<script>
+const state = {
+  data: null,
+  feedback: {}, // id -> { status, actual, fix, meta }
+  tab: "timeline",
+  search: "",
+  char: "all",
+  status: "all",
+  timelineMode: "voices_and_key_sfx",
+  activeAudio: null,
+  activeCardId: null,
+};
+
+const RATINGS = [
+  { val: "good", label: "Good" },
+  { val: "wrong_context", label: "Wrong Context" },
+  { val: "sounds_bad", label: "Sounds Bad" },
+  { val: "remove", label: "Remove" },
+];
+
+function fmtTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = (sec % 60).toFixed(1).padStart(4, "0");
+  return `${m}:${s}`;
+}
+
+function audioUrl(absPath) {
+  return `/audio?path=${encodeURIComponent(absPath)}`;
+}
+
+async function init() {
+  const [dataRes, fbRes] = await Promise.all([
+    fetch("/api/data"),
+    fetch("/api/feedback"),
+  ]);
+  state.data = await dataRes.json();
+  state.feedback = await fbRes.json();
+  document.getElementById("epTitle").textContent = `${state.data.episodeTitle} — SFX & Voice Reviewer`;
+  populateCharFilter();
+  render();
+}
+
+function getCurrentList() {
+  if (!state.data) return [];
+  if (state.tab === "timeline") {
+    let list = state.data.timeline;
+    if (state.timelineMode === "voices_only") {
+      list = list.filter(x => x.kind === "voice");
+    } else if (state.timelineMode === "voices_and_key_sfx") {
+      const seenSfx = new Set();
+      list = list.filter(x => {
+        if (x.kind === "voice") return true;
+        const key = `${x.character}/${x.fileName}`;
+        if (seenSfx.has(key)) return false;
+        seenSfx.add(key);
+        return true;
+      });
+    }
+    return list;
+  }
+  if (state.tab === "voices") return state.data.voiceLibrary;
+  return state.data.sourceLibrary;
+}
+
+function populateCharFilter() {
+  const sel = document.getElementById("charFilter");
+  const prev = sel.value;
+  const chars = new Set();
+  getCurrentList().forEach(x => chars.add(x.character));
+  sel.innerHTML = `<option value="all">All Characters / Types</option>`;
+  [...chars].sort().forEach(c => {
+    const opt = document.createElement("option");
+    opt.value = c;
+    opt.textContent = c;
+    sel.appendChild(opt);
+  });
+  sel.value = [...chars].includes(prev) ? prev : "all";
+  state.char = sel.value;
+}
+
+function matchesFilters(item) {
+  if (state.char !== "all" && item.character !== state.char) return false;
+  const fb = state.feedback[item.id] || {};
+  const st = fb.status || "";
+  if (state.status === "flagged" && !["wrong_context", "sounds_bad", "remove"].includes(st)) return false;
+  if (state.status === "unreviewed" && (st || fb.actual || fb.fix)) return false;
+  if (state.status === "good" && st !== "good") return false;
+  if (state.search) {
+    const q = state.search.toLowerCase();
+    const hay = `${item.character} ${item.bubbleText || ""} ${item.fileName} ${item.relPath} ${item.scene || ""}`.toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+
+let saveTimer = null;
+function scheduleSave() {
+  document.getElementById("saveStatus").textContent = "Saving...";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state.feedback),
+      });
+      document.getElementById("saveStatus").textContent = "Saved to sfx_feedback.json";
+    } catch {
+      document.getElementById("saveStatus").textContent = "Save failed";
+    }
+  }, 300);
+}
+
+function updateFeedback(item, patch) {
+  const cur = state.feedback[item.id] || {};
+  const next = {
+    ...cur,
+    ...patch,
+    meta: {
+      tab: state.tab,
+      time: item.time ?? null,
+      scene: item.scene ?? null,
+      character: item.character,
+      bubbleText: item.bubbleText ?? null,
+      relPath: item.relPath,
+      fileName: item.fileName,
+    },
+  };
+  if (!next.status && !next.actual && !next.fix) {
+    delete state.feedback[item.id];
+  } else {
+    state.feedback[item.id] = next;
+  }
+  scheduleSave();
+  updateStats();
+}
+
+function updateStats() {
+  const allEntries = Object.values(state.feedback);
+  const flagged = allEntries.filter(x => ["wrong_context", "sounds_bad", "remove"].includes(x.status)).length;
+  const good = allEntries.filter(x => x.status === "good").length;
+  const withNotes = allEntries.filter(x => x.actual || x.fix).length;
+  const shown = getCurrentList().filter(matchesFilters).length;
+  document.getElementById("statsBar").innerHTML = `
+    <span class="stat-pill">Showing: <strong>${shown}</strong></span>
+    <span class="stat-pill">Flagged Issues: <strong style="color:#f39c12">${flagged}</strong></span>
+    <span class="stat-pill">Good: <strong style="color:#2ecc71">${good}</strong></span>
+    <span class="stat-pill">With Notes: <strong>${withNotes}</strong></span>
+  `;
+}
+
+function stopCurrentAudio() {
+  if (state.activeAudio) {
+    state.activeAudio.pause();
+    state.activeAudio.currentTime = 0;
+  }
+  document.querySelectorAll(".card.playing").forEach(el => el.classList.remove("playing"));
+  document.querySelectorAll(".play-btn.playing").forEach(el => {
+    el.classList.remove("playing");
+    el.textContent = "Play";
+  });
+  state.activeAudio = null;
+  state.activeCardId = null;
+}
+
+function createCard(item) {
+  const fb = state.feedback[item.id] || {};
+  const card = document.createElement("div");
+  card.className = `card ${fb.status ? "status-" + fb.status : ""}`;
+  card.dataset.id = item.id;
+
+  const timeBadge = item.time !== undefined ? `<span class="badge time">${fmtTime(item.time)}</span>` : "";
+  const usedBadge = item.usedInEp1 !== undefined ? `<span class="badge used">Used ${item.usedInEp1}x in Ep 1</span>` : "";
+  const kindLabel = item.kind === "voice" ? "Voice" : item.kind === "sfx" ? "Game SFX" : "Source";
+  const titleText = item.bubbleText ? `"${item.bubbleText}"` : item.fileName;
+
+  card.innerHTML = `
+    <div class="card-top">
+      <div>
+        <div class="badges">
+          ${timeBadge}
+          <span class="badge char">${item.character}</span>
+          <span class="badge kind-${item.kind}">${kindLabel}</span>
+          ${usedBadge}
+        </div>
+        <div class="bubble-text" style="margin-top:6px;">${escapeHtml(titleText)}</div>
+        <div class="file-path">${escapeHtml(item.relPath)}</div>
+      </div>
+    </div>
+    <div class="player-row">
+      <button class="play-btn" type="button">Play</button>
+      <audio preload="none" controls src="${audioUrl(item.absPath)}"></audio>
+    </div>
+    <div class="rating-row">
+      ${RATINGS.map(r => `<button type="button" class="rate-btn ${fb.status === r.val ? "active" : ""}" data-val="${r.val}">${r.label}</button>`).join("")}
+    </div>
+    <div class="notes-grid">
+      <input type="text" class="actual-input" placeholder="What this sound ACTUALLY says / is..." value="${escapeAttr(fb.actual || "")}">
+      <input type="text" class="fix-input" placeholder="Fix / what should play instead..." value="${escapeAttr(fb.fix || "")}">
+    </div>
+  `;
+
+  const audio = card.querySelector("audio");
+  const playBtn = card.querySelector(".play-btn");
+
+  playBtn.addEventListener("click", () => {
+    if (state.activeAudio === audio && !audio.paused) {
+      stopCurrentAudio();
+      return;
+    }
+    stopCurrentAudio();
+    state.activeAudio = audio;
+    state.activeCardId = item.id;
+    card.classList.add("playing");
+    playBtn.classList.add("playing");
+    playBtn.textContent = "Stop";
+    audio.play();
+  });
+
+  audio.addEventListener("play", () => {
+    if (state.activeAudio && state.activeAudio !== audio) {
+      stopCurrentAudio();
+    }
+    state.activeAudio = audio;
+    state.activeCardId = item.id;
+    card.classList.add("playing");
+    playBtn.classList.add("playing");
+    playBtn.textContent = "Stop";
+  });
+
+  audio.addEventListener("ended", () => {
+    if (state.activeAudio === audio) stopCurrentAudio();
+  });
+
+  card.querySelectorAll(".rate-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const val = btn.dataset.val;
+      const cur = (state.feedback[item.id] || {}).status;
+      const nextStatus = cur === val ? "" : val;
+      card.querySelectorAll(".rate-btn").forEach(b => b.classList.toggle("active", b.dataset.val === nextStatus));
+      card.className = `card ${nextStatus ? "status-" + nextStatus : ""}`;
+      updateFeedback(item, { status: nextStatus });
+    });
+  });
+
+  card.querySelector(".actual-input").addEventListener("input", e => {
+    updateFeedback(item, { actual: e.target.value });
+  });
+  card.querySelector(".fix-input").addEventListener("input", e => {
+    updateFeedback(item, { fix: e.target.value });
+  });
+
+  return card;
+}
+
+function render() {
+  document.getElementById("timelineModeFilter").style.display = state.tab === "timeline" ? "" : "none";
+  const main = document.getElementById("content");
+  main.innerHTML = "";
+  const list = getCurrentList().filter(matchesFilters);
+  updateStats();
+
+  if (!list.length) {
+    main.innerHTML = `<div class="empty">No matching sound effects found.</div>`;
+    return;
+  }
+
+  if (state.tab === "timeline") {
+    let lastScene = null;
+    let grid = null;
+    list.forEach(item => {
+      if (item.scene !== lastScene) {
+        lastScene = item.scene;
+        const h = document.createElement("div");
+        h.className = "scene-header";
+        h.textContent = item.scene;
+        main.appendChild(h);
+        grid = document.createElement("div");
+        grid.className = "grid";
+        main.appendChild(grid);
+      }
+      grid.appendChild(createCard(item));
+    });
+  } else {
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    list.forEach(item => grid.appendChild(createCard(item)));
+    main.appendChild(grid);
+  }
+}
+
+function buildSummaryText() {
+  const entries = Object.entries(state.feedback)
+    .filter(([, v]) => (v.status && v.status !== "good") || v.actual || v.fix);
+
+  if (!entries.length) {
+    return "No issues or notes flagged yet.";
+  }
+
+  const lines = ["# Episode 1 SFX & Voice Feedback", ""];
+  entries.sort((a, b) => (a[1].meta?.time ?? 9999) - (b[1].meta?.time ?? 9999));
+  for (const [id, v] of entries) {
+    const m = v.meta || {};
+    const timeStr = m.time !== null && m.time !== undefined ? `[${fmtTime(m.time)}] ` : "";
+    const bubbleStr = m.bubbleText ? `"${m.bubbleText}" ` : "";
+    lines.push(`- ${timeStr}**${m.character || ""}** ${bubbleStr}(\`${m.relPath || id}\`) — **${(v.status || "note").toUpperCase()}**`);
+    if (v.actual) lines.push(`  - What it actually is: ${v.actual}`);
+    if (v.fix) lines.push(`  - Requested fix: ${v.fix}`);
+  }
+  return lines.join("\n");
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function escapeAttr(s) {
+  return escapeHtml(s);
+}
+
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.tab = btn.dataset.tab;
+    populateCharFilter();
+    render();
+  });
+});
+
+document.getElementById("searchInput").addEventListener("input", e => {
+  state.search = e.target.value;
+  render();
+});
+document.getElementById("charFilter").addEventListener("change", e => {
+  state.char = e.target.value;
+  render();
+});
+document.getElementById("statusFilter").addEventListener("change", e => {
+  state.status = e.target.value;
+  render();
+});
+document.getElementById("timelineModeFilter").addEventListener("change", e => {
+  state.timelineMode = e.target.value;
+  render();
+});
+
+document.getElementById("copySummaryBtn").addEventListener("click", async () => {
+  const txt = buildSummaryText();
+  await navigator.clipboard.writeText(txt);
+  const btn = document.getElementById("copySummaryBtn");
+  btn.textContent = "Copied!";
+  setTimeout(() => { btn.textContent = "Copy Feedback Summary"; }, 1500);
+});
+
+document.getElementById("viewSummaryBtn").addEventListener("click", () => {
+  document.getElementById("summaryText").value = buildSummaryText();
+  document.getElementById("summaryDialog").showModal();
+});
+document.getElementById("copyDialogBtn").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(document.getElementById("summaryText").value);
+  document.getElementById("copyDialogBtn").textContent = "Copied!";
+  setTimeout(() => { document.getElementById("copyDialogBtn").textContent = "Copy to Clipboard"; }, 1500);
+});
+document.getElementById("closeDialogBtn").addEventListener("click", () => {
+  document.getElementById("summaryDialog").close();
+});
+
+init();
+</script>
+</body>
+</html>
