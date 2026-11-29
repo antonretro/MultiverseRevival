@@ -18,8 +18,23 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 `docs/editor.md`, `Documents/Mario Multiverse Archive/FEATURES.md` (F1-F57) and `UI_LOOKS.md`.
 
 ## A. Land the work already done (nothing lost)
-- [ ] A1 The main checkout's uncommitted changes (~70 files: lifts, HUD, editor, characters, online, BitmapFont, tests…):
+- [x] A1 The main checkout's uncommitted changes (~70 files: lifts, HUD, editor, characters, online, BitmapFont, tests…):
       sort them by feature, build and test, commit per feature, and list anything half-done.
+      Landed (ship.ps1: build ok, tests ok):
+      - 8a1e37a lifts carry enemies and items standing on them (Lift.h claimRiders/carryRiders, Enemy/Item carry), object_index notes.
+      - 23e6093 viewer: Luigi/Toad physics, HideHUD, InitialLifeCount (-1 = infinite), RestartBGMMethod, flagpole PlayerCanJumpOver, parity_beta5 notes.
+      - 862d358 objects: Pumpkin Head helmet 9500, 3UP Moon sprite 80, Safe Block 138, Pixel Art glow (Brightness), 6063 tiling.
+      - ff20047 editor: new fields, F1 sheet scrolling, theme picker wheel/scrollbars, clean palette backgrounds.
+      - 2db8d96 online: Options > Server screen (ServerList/ServerScreen, servers.json), TLS messages; 3DS boot progress bar; peaceful title attract; settings list panels.
+      - 26e0169 3DS single-file .pak mount + release packaging. 5561986 Costume165.png. 33c7131 CLAUDE.md, SFX review tool, .gitignore.
+      Care taken: the working tree had silently reverted the committed Mario Maker hide rule, theme fallbacks, semisolid /
+      layer-order audits and missing-layer backdrop (older tree state). Those 9 deleted files were restored and the revert
+      hunks undone; nothing of that was committed as a deletion. Two stale tests fixed (platforms riders count, server_list
+      bad-address case + focus step). BitmapFont.cpp and site/data/project.js had whitespace-only changes: dropped.
+      Half-done / for later: the new editor fields (Brightness, PlayerCanJumpOver, RestartBGMMethod) and Pumpkin Head have no
+      in-game screenshot check; Server screen on 3DS / Wii U has no keyboard (list + servers.json only); the 3DS boot bar and
+      .pak packaging are untested on real hardware; docs/parity_beta5.md section 6 lists remaining devlog gaps.
+      Disk note: C: hit 100% full once and broke ninja (failed recompaction); free space before long builds.
 - [ ] A2 The ability cards WIP (`claude/peaceful-tesla-ea12b6`, 79b9022): finish, then merge.
 - [ ] A3 Multiplayer (`claude/multiplayer-7e7f93`, local co-op + online phase 1): rebase, test, merge.
 - [ ] A4 The Android debug APK branch: merge.
