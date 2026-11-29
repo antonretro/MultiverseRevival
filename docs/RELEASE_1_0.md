@@ -100,6 +100,18 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Feel:** every animation is paired with a sound and, on pads, a light rumble.
   - **Rules:** 60 fps on every platform (light versions on 3DS), real spring / ease curves (no linear tweens), and
     Reduce motion still works. A shared `anim` helper (springs, tweens, stagger, sequences) is used by every screen.
+- [ ] D12 **Settings and controls, redesigned (Anthony, 2026-11-29):**
+  - **Options:** category tabs (Game / Video / Audio / Controls / Online / Accessibility), a live preview of each
+    setting (the window size or pixel mode changes behind the menu), descriptions, a search box, Reset per section,
+    and animated switches and sliders.
+  - **Controls:**
+    - a picture of the actual controller (Xbox / PlayStation / Switch / Wii U / 3DS glyphs auto-detected), with each
+      action shown on its button;
+    - press-to-rebind for keyboard and pad (this exists already, but gets the new look), with conflict warnings and
+      per-player profiles for co-op;
+    - **a touch layout editor (Android):** drag, resize and fade every on-screen button; presets (Classic / One-hand /
+      Big buttons); haptics on or off; and a preview with the game behind it.
+  - **Every other menu** gets the same quality bar (D0 spec).
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
