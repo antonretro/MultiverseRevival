@@ -159,7 +159,6 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | MagicBlast | magikoopa's magic blast | game/objects/ExtendedEnemies.h:346 | partial | [I] |
 | MagicOrb | magic orb | game/objects/GizmosBatch4.h:171 | partial | [I] |
 | MontyMole | monty mole | game/objects/CustomEnemy.h:69 | partial | [I] docs/parity_beta5.md: 7 levels |
-| Mushroom | mushroom item (name list) | game/objects/GoalBox.h:11 | partial | [I] |
 | PiranhaPlant | piranha plant | game/objects/Enemy.h:14 (Kind::Piranha) | partial | [C] |
 | JumpingPiranhaPlant | jumping piranha plant | game/objects/ExtendedEnemies.h:915 | partial | [I] |
 | Podoboo | podoboo lava ball | game/objects/Podoboo.cpp:1 | partial | [C] |
@@ -185,7 +184,6 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | IceBall | ice ball | game/objects/CustomEnemy.cpp:461 | partial | [I] |
 | Skewer | skewer | game/objects/Skewer.h:7 | partial | [C] |
 | SkewerBody | skewer body | none | missing | [I] |
-| SkyBridge | sky bridge | game/objects/Lift.h:9 | partial | [I] |
 | Yoshi | yoshi | game/objects/CustomEnemy.h:110, game/objects/ExtendedEnemies.h:563 | partial | [C] docs/parity_beta5.md section 2: mount / tongue numbers are guesses |
 | YoshiBlue | blue yoshi | none (colour name only) | partial | [I] |
 | YoshiRed | red yoshi | none | partial | [I] |
@@ -195,4 +193,166 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | YoshiTongue | yoshi tongue | game/objects/Vehicles.h:15 | partial | [C] |
 | Bumper | bumper (ball bumper) | game/objects/Bumper.cpp:1 | partial | [C] |
 | BumperV1 | bumper (v1) | game/objects/Bumper.h:6 | partial | [C] (V1 of Bumper) |
-<!-- ROWS:B0-PART2 -->
+### D. Items, power-ups and suits
+
+| Class | What it is | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| ItemObjectBase | base of item objects | game/objects/Item.h:11 | partial | [C] |
+| ItemFactory | makes items from a type id | game/objects/Item.h (factory in game/states/LevelViewerPowerUps.cpp) | partial | [I] |
+| FlowerItemBase | base of flower power-ups | game/objects/Item.h:26 | partial | [I] |
+| SuitItemBase | base of suit power-ups | game/player/PowerUp.h:10 | partial | [I] |
+| StaticCoin | coin that does not move | game/objects/Item.h:8 | same | [C] coins are the basic pickup |
+| ThrownCoin | coin thrown by a block / enemy | none | missing | [I] |
+| BigCoin | big coin (count 10 type) | game/objects/Item.cpp:39 | partial | [C] |
+| Clock | clock pickup (time) | game/objects/Item.cpp:41 | partial | [C] |
+| DoorKey | key for doors | game/objects/Item.cpp:37, Item.h:15 | partial | [C] |
+| DoorKeyCoin | coin key for the door | game/objects/Item.h:17, game/states/LevelViewerDoors.cpp:14 | partial | [C] |
+| FireFlower | fire flower | game/objects/Item.cpp:30 | partial | [C] |
+| IceFlower | ice flower | game/states/StyleRules.cpp:45, game/player/PowerUp.h:11 | partial | [I] |
+| BubbleFlower | bubble flower | game/states/StyleRules.cpp:48, game/player/PowerUp.h:15 | partial | [I] |
+| CloudFlower | cloud flower | game/states/StyleRules.cpp:46, game/player/PowerUp.h:11 | partial | [I] |
+| BoomerangFlower | boomerang flower | game/objects/Item.cpp:34 | partial | [C] |
+| Heart | heart pickup (1 HP) | game/objects/Item.cpp:32 | partial | [C] |
+| HeartContainer | heart container (max HP) | game/objects/Item.cpp:33 | partial | [C] |
+| Mushroom | mushroom (grow) | game/objects/Item.cpp (Mushroom type id) | partial | [I] |
+| Mushroom1UP | 1-UP mushroom | game/objects/Item.h:8 | partial | [C] |
+| Moon3UP | moon 3-UP | none | missing | [I] |
+| GiantMushroom | giant mushroom | game/player/PowerUp.h:14 | partial | [I] |
+| PoisonMushroom | poison mushroom | game/objects/Item.cpp:35, Item.h:27 | partial | [C] |
+| RottenMushroom | rotten mushroom | game/objects/Item.cpp:36 | partial | [C] |
+| WeirdMushroom | weird mushroom | game/objects/StageTiles.h:21, game/states/LevelViewerBatch3.cpp:6 | partial | [I] |
+| MysteryMushroom | mystery mushroom | game/states/LevelViewer.cpp:551 | partial | [C] |
+| SuperStar | super star | game/objects/Item.h:9, GoalBox.h:11 | partial | [C] |
+| SuperLeaf | super leaf (raccoon) | game/states/StyleRules.cpp:38, StyleRules.h:22 | partial | [I] |
+| PropellerMushroom | propeller mushroom | game/player/PowerUp.h:13 | partial | [I] |
+| TurtleShell | turtle shell (ride) | game/player/PowerUp.h:13 | partial | [I] |
+| TanookiSuit | tanooki suit | game/states/StyleRules.cpp:43, PaletteData.cpp:63 | partial | [I] |
+| HammerSuit | hammer suit | game/states/StyleRules.cpp:42, LevelViewerPowerUps.cpp:181 | partial | [I] |
+| FrogSuit | frog suit | game/states/StyleRules.cpp:41, PaletteData.cpp:63 | partial | [I] |
+| PenguinSuit | penguin suit | game/states/StyleRules.cpp:44, PaletteData.cpp:63 | partial | [I] |
+| FloatingPowBlock | floating POW block | none | missing | [I] |
+| HelmetObjectBase | base of helmets | game/objects/Vehicles.h (helmets) | partial | [I] |
+| HelmetBuzzyBeetle | buzzy beetle helmet | game/objects/Vehicles.h (helmets) | partial | [I] |
+| HelmetSpiny | spiny helmet | game/objects/Vehicles.h (helmets) | partial | [I] |
+| HelmetPumpkin | pumpkin helmet | game/objects/Vehicles.h:290 | partial | [I] |
+| HelmetSanta | santa helmet | none | missing | [I] |
+| HelmetSprite | helmet sprite | none (sprite only) | missing | [I] |
+
+### E. Blocks, platforms, pipes, doors, vehicles, PixelArt and map objects
+
+| Class | What it is | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| BgmArea | background music area | game/objects/BgmArea.cpp:1 | partial | [C] |
+| BillBlaster | bill blaster | game/objects/BillBlaster.cpp:1 | partial | [C] |
+| MapObjectBillBlaster | bill blaster map object | game/objects/BillBlaster.h:7 | partial | [C] |
+| Bridge | bridge / lift (Demo name for the moving platform) | game/objects/Lift.h:9 | partial | [C] docs/parity_beta5.md: lift types 10-14 stand still |
+| SkyBridge | sky bridge | game/objects/Lift.h:36 | partial | [I] |
+| BossBridge | boss bridge | game/objects/BossBridge.cpp:1 | partial | [C] |
+| BossBridgeAxe | boss bridge axe | game/objects/BossBridge.h:69 | partial | [C] |
+| BoundaryWarp | boundary warp | game/objects/WarpZone.h:54 | partial | [I] |
+| Burner | burner (fire) | game/objects/GizmosBatch4.h:39 | partial | [C] docs/parity_beta5.md: ignores Action, Bullet |
+| BurnerFlame | flame from burner | none | missing | [I] |
+| Camera | camera object | game/states/StageCamera.h | partial | [I] |
+| CameraBoundary | camera boundary | game/objects/GizmosBatch4.h:202 | partial | [I] |
+| Cannon | cannon | game/objects/Cannon.h:20 | partial | [C] docs/parity_beta5.md: ignores Chance, FireType, Ignited |
+| CheckPointFlag | checkpoint flag | game/objects/CheckPointFlag.h:6 | partial | [C] |
+| ConveyorBelt | conveyor belt | game/objects/ConveyorBelt.h:7 | partial | [C] docs/parity_beta5.md: ignores Design |
+| Crate | crate | game/objects/GizmosBatch4.h:202 | partial | [I] |
+| DonutBlock | donut block | game/objects/StageTiles.h:11 | partial | [C] |
+| Door | door | game/objects/Door.cpp:1 | partial | [C] |
+| PSwitch | P-switch (door) | game/objects/Door.h:20 | partial | [C] |
+| EventObjectBase | base of event objects | none | missing | [I] |
+| EventObjectFactory | event object factory | game/objects/Cannon.h:62 (name only) | partial | [I] |
+| EventManager | event manager | none | missing | [I] |
+| FlagPole | flag pole | game/states/LevelViewer.cpp:921 | partial | [C] |
+| FlipBlock | flip block | game/objects/StageTiles.h:12 | partial | [C] |
+| FrozenIce | frozen ice | game/objects/Enemy.h:49 | partial | [C] |
+| GoalBox | goal box | game/objects/GoalBox.h:7 | partial | [C] |
+| GoalPoint | goal point | game/states/LevelViewer.cpp:922 | partial | [C] |
+| GoalPost | goal post | game/objects/GoalPost.h:5 | partial | [C] |
+| GrowingVine | growing vine | game/objects/GrowingVine.h:6 | partial | [I] |
+| Vine | vine | game/objects/GrowingVine.h:6 | partial | [C] |
+| VineLadder | vine ladder | game/objects/VineLadder.h:6 | partial | [C] |
+| LightBlock | light block | game/objects/LightBlock.h:7 | partial | [C] |
+| LoopCorrectWay | loop correct-way gate | none | missing | [I] |
+| LoopGate | loop gate | none | missing | [I] |
+| LoopResetter | loop resetter | game/objects/LoopResetter.h:5 | partial | [C] |
+| Magnet | magnet | game/objects/GizmosBatch4.h:202 | partial | [I] |
+| MapObjectBase | base map object | game/objects/Platforms.h:26 | partial | [C] |
+| MapObjectCheckPoint | checkpoint map object | game/states/LevelViewer.cpp:942 | partial | [C] |
+| MapObjectCameraStop | camera stop | game/states/LevelViewer.cpp:2030 | partial | [C] |
+| MapObjectEnemyStop | enemy stop | game/objects/EnemyStop.h:7 | partial | [C] |
+| MapObjectFactory | map object factory | game/objects/MapObjectTiles.h:11 | partial | [I] |
+| MapObjectFactoryBase | base of factory | none | missing | [I] |
+| MapObjectIsland | island (Mushroom world) | game/objects/Platforms.h:168 | partial | [I] |
+| MapObjectLava | lava | none | missing | [I] |
+| MapObjectMessageBlock | message block | game/states/LevelViewer.cpp:943, GizmosBatch4.h:12 | partial | [C] |
+| MapObjectMushroomIsland | mushroom island | game/objects/Platforms.h:124 | partial | [I] |
+| MapObjectPipe | pipe | game/states/LevelViewer.cpp:945 | partial | [C] |
+| MapObjectPipeBody | pipe body | game/states/LevelViewer.cpp:1007 | partial | [C] |
+| MapObjectPipeExit | pipe exit | game/states/LevelViewer.cpp:941 | partial | [C] |
+| MapObjectPipeHorz | horizontal pipe | game/states/LevelViewer.cpp:1010 | partial | [C] |
+| MapObjectPoisonWater | poison water | none | missing | [I] |
+| MapObjectRiver | river | game/objects/MapObjectTiles.h:56 | partial | [I] |
+| MapObjectRiverBridge | river bridge | game/objects/Platforms.h:78 | partial | [I] |
+| MapObjectSemiSolid | semi-solid platform | game/objects/Platforms.h:20 | partial | [C] docs/object_index.md: done |
+| MapObjectSkyExit | sky exit marker | game/objects/SkyExit.h:6 | partial | [C] |
+| MapObjectSolid | solid platform | game/objects/Platforms.h:100 | partial | [C] |
+| MapObjectStartPoint | start point | none (start point is LevelViewer.cpp:1810) | partial | [I] |
+| MapObjectWall | wall | game/objects/MapObjectTiles.h:11 | partial | [I] |
+| MapObjectWallV1 | wall (v1) | game/objects/MapObjectTiles.h:10 | partial | [I] (V1 of MapObjectWall) |
+| MapObjectWater | water | game/objects/MapObjectTiles.h:18 | partial | [C] |
+| MapObjectWaterBase | base of water | game/objects/MapObjectTiles.h:19 | partial | [I] |
+| MusicBlockTuner | music block tuner | game/objects/GizmosBatch4.h:203, NoteBlock.h:8 | partial | [I] |
+| NoteBlock | note block | game/objects/NoteBlock.h:8 | partial | [C] |
+| ObjectGenerator | object generator | game/states/LevelViewerBatch3.cpp:2, PaletteData.cpp:178 | partial | [C] docs/parity_beta5.md: ignores Range |
+| ObjectGeneratorV2 | object generator (v2) | none | missing | [I] (V2 of ObjectGenerator) |
+| OneWayWall | one-way wall | game/objects/Lift.h:5 | partial | [C] |
+| OnOffButton | on/off button | game/states/LevelViewerOnOff.cpp:4 | partial | [C] |
+| PowBlock | POW block | game/objects/PowBlock.h:8 | partial | [C] |
+| RedPowBlock | red POW block | game/editor/PaletteData.cpp:73 | partial | [I] |
+| YellowPowBlock | yellow POW block | game/editor/PaletteData.cpp:73 | partial | [I] |
+| PixelArt | pixel art (picture object) | game/objects/PixelArt.h | partial | [C] |
+| PixelArtAnimation | pixel art animation | game/objects/GizmosBatch4.h:205 | partial | [I] |
+| PixelArtMetaEnemy | pixel art enemy | game/objects/CustomEnemy.h:13 | partial | [I] |
+| PixelArtWall | pixel art wall | game/objects/GizmosBatch4.h:202 | partial | [I] |
+| PixelArtAttachable | pixel art attachable part | none | missing | [I] |
+| PixelArtNPC | pixel art NPC | none | missing | [I] |
+| PlatformLikeObjectBase | base of platform-like objects | game/objects/Platforms.h | partial | [I] |
+| PipeInfo | pipe data record | none | missing | [I] |
+| PipeExitInfo | pipe exit data record | none | missing | [I] |
+| Rain | rain (weather) | game/objects/GizmosBatch4.h:194 | partial | [I] |
+| Wind | wind | game/objects/GizmosBatch4.h:194 | partial | [I] |
+| Snow | snow | game/objects/Snow.cpp:1 | partial | [C] |
+| Spring | spring | game/objects/NoteBlock.h:26, Spring.cpp | partial | [C] |
+| SignArrow | sign arrow | game/objects/CheckPointFlag.h:60 | partial | [I] |
+| StartPointSignArrow | start point arrow | game/objects/CheckPointFlag.h:60 | partial | [I] |
+| SpeechPoint | speech point | game/objects/SpeechPoint.cpp:1 | partial | [C] |
+| Stage | stage record | game/states/LevelsHub.cpp:601 | partial | [I] |
+| StagePack | stage pack | game/states/LevelViewer.h:91, MenuScreens.cpp:146 | partial | [I] |
+| StagePackRecord | stage pack record | none | missing | [I] |
+| SingleStageRecord | single stage record | none | missing | [I] |
+| StageWorldConfig | world config | none | missing | [I] |
+| StageIntroVisualizerBase | stage intro visualizer base | game/states/MenuScreens.h:412 | partial | [I] |
+| StageIntroVisualizerV3 | stage intro (v3) | none | missing | [I] (V3 of the intro card) |
+| StageIntroVisualizerV4 | stage intro (v4) | none | missing | [I] (V4 of the intro card) |
+| ThemeSetting | theme settings | game/states/StyleRules.h:13, engine/assets/Theme.h | partial | [C] |
+| ThemeSettingForTestMode | theme settings for test | none | missing | [I] |
+| Theme | theme | engine/assets/Theme.h | partial | [I] |
+| ThemeManager | theme manager | game/editor/EditorTheme.cpp (theme editing only) | partial | [I] |
+| BgObject | background object | engine/assets/Theme.h:51 | partial | [I] |
+| BgLayer | background layer | game/render/Backdrop.cpp:78 | partial | [C] |
+| BgLiquidBase | liquid base | game/states/LevelViewer.cpp:317 | partial | [I] |
+| BgLava | lava background | none | missing | [I] |
+| BgPoison | poison background | none | missing | [I] |
+| BgUnderWater | underwater background | none | missing | [I] |
+| BgWater | water background | none | missing | [I] |
+| BgColorDefine | background colour definition | none (colours in Theme JSON) | partial | [I] |
+| BgLayerDefine | background layer definition | game/render/Backdrop.cpp:78 | partial | [I] |
+| BgObjectDefine | background object definition | game/render/Backdrop.cpp:101 | partial | [I] |
+| BgObjectSetDefine | background object set definition | game/render/Backdrop.cpp:101 | partial | [I] |
+| VehicleObjectBase | base of vehicles | game/objects/Vehicles.h | partial | [I] |
+| VehicleFactory | vehicle factory | game/objects/Vehicles.h | partial | [I] |
+| ClownCar | clown car | game/objects/Vehicles.h:231 | partial | [C] |
+
+<!-- ROWS:B0-PART3 -->
