@@ -76,6 +76,15 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - instant play-test from the cursor, a snap and size readout, and friendly first-time tips;
   - small delight: place and remove pops, sounds, and tiny animations.
   Benchmark against Mario Maker 2 and modern editors. Mock it in D0 before coding.
+  **Inventory and selection (Anthony, 2026-11-29):**
+  - a **Mario Maker 1-style toolbar** along the top: your quick slots of blocks, items and enemies, one tap to pick.
+    You can **customize the toolbar** (drag items in and out, reorder them, save several bars) and it remembers
+    recently used items;
+  - a **Minecraft-style full inventory** (open with E / Y): every block, item, enemy and gizmo in clear categorised
+    tabs with big icons, **search as you type**, hover names, favourites, and drag an item straight onto the toolbar;
+  - **full controller support:** a cursor driven by the stick, shoulder buttons cycle the toolbar, a radial or
+    inventory button, and every action reachable without a mouse (Wii U GamePad touch and 3DS touch screen too);
+  - easy for everyone: big targets, readable labels, tooltips, and the same layout on every platform.
   **Rebuilt from scratch (Anthony, 2026-11-29):** not a reskin. The editor gets a new shell in the AntonCut kit look, with
   **movable, dockable sections**: drag panels (palette, properties, layers, minimap, objects list) to any edge, float
   them, tab them together, resize them and collapse them, and the layout is saved. Plus ready-made layouts (Simple /
