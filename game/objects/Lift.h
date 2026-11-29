@@ -25,13 +25,23 @@ namespace mvr {
 //              above them (FUN_00591d90). The one with more riders goes down 2 px per tick and the other up; equal
 //              riders: both stop; when a platform reaches the pulley (anchor <= 0) the rope breaks and both fall
 //              3 px per tick (vf110, vf36)                                                              (confirmed; "riders" = Mario only)
-//      9       sinks 2 px per tick while somebody stands on it, stops when empty (vf110 case 8)        (confirmed)
-//      10..14  newer builds, not in the code we have: stands still (guess)
+//      9       "Fall (stand on)": while ridden, sinks 2 px per tick (vf110 case 8, rider-count > 0, and the Mario flag
+//              +0x60 clear); with that flag set it accelerates 0.1 px/tick^2 to 3 px per tick like type 10 (vfunction62,
+//              args (0.1, 3.0)); stops when empty                                                       (confirmed; flag meaning [unknown])
+//      10      "Fall (after once)": still until something stands on it, then accelerates 0.1 px/tick^2 to 3 px per tick
+//              and keeps falling after the rider leaves (Mario78 Bridge::vfunction119 case 10)          (confirmed in v7.8;
+//              not in v5.22's switch, which stops at type 9)
+//      11..14  "D->U / R->L / U->D / L->R (after once)": editor names only, no decomp (v7.8 switch stops at 10)  (guess)
+//              Here: still until ridden, then 1 px per tick up / left / down / right, forever                (guess)
 // 6010 Sky Lift: Length * 16 wide, 8 tall; moves right 1 px per tick from the start (SkyBridge::vf49 sets the speed;
 // vf36 carries riders)                                                                                   (confirmed; size 8 tall confirmed)
 //
-// Carrying: every tick the platform moves by its speed and takes its riders along (vf36); Mario lands from above only
-// (inferred: the deck is a one-way platform). Enemies / items are not carried yet.
+// Carrying: every tick the platform moves by its speed and takes its riders along. Mario lands from above only
+// (inferred: the deck is a one-way platform). Enemies and items are carried by claimRiders / carryRiders below: a rider
+// is an object whose feet are in the deck's band and whose x overlaps it. Rider count (`riders`) includes them, so
+// the pulley and type 9-14 rules see them too. Carrying them is a [guess] built from the decomp rider list
+// (Mario2019 Bridge +0xf4, Mario78 Bridge::vfunction219 adds any object whose test passes); the per-tick carry code was
+// not located in the decomp, so the exact rule is [guess].
 class Lift {
 public:
     enum class Kind { Lift, SkyLift };
@@ -70,7 +80,7 @@ public:
     const Params& params() const { return p_; }
     int partner() const { return partner_; }
     void setPartner(int i) { partner_ = i; }
-    int riders = 0;  // set by the viewer before step()
+    int riders = 0;  // set by the viewer before step() (Mario + carried enemies / items)
 
     // Speed from the type (vf110 / FUN_00592xxx), then the move (vf36). `others` is the whole list, for pulley pairs.
     void step(std::vector<Lift>& others) {
@@ -133,6 +143,19 @@ private:
                 vx_ = 0;
                 vy_ = riders > 0 ? kPulleySpeed : 0.0f;
                 break;
+            case 10: case 11: case 12: case 13: case 14:
+                // Once triggered (a rider touched it) it keeps going, even when the rider leaves. Types 11-14 are [guess].
+                if (riders > 0) started_ = true;
+                vx_ = vy_ = 0;
+                if (!started_) break;
+                if (p_.type == 10) {
+                    fallSpeed_ = std::min(fallSpeed_ + kFallAccel, kFallMax);
+                    vy_ = fallSpeed_;
+                } else {
+                    vx_ = p_.type == 12 ? -kOnceSpeed : p_.type == 14 ? kOnceSpeed : 0.0f;
+                    vy_ = p_.type == 11 ? -kOnceSpeed : p_.type == 13 ? kOnceSpeed : 0.0f;
+                }
+                break;
             default:
                 vx_ = vy_ = 0;
                 break;
@@ -145,6 +168,9 @@ private:
     float vx_ = 0, vy_ = 0, dx_ = 0, dy_ = 0;
     int age_ = 0, partner_ = -1;
     bool fallen_ = false;
+    bool started_ = false;  // types 10-14: triggered once
+    float fallSpeed_ = 0;   // type 10: accumulated fall speed
+    static constexpr float kFallAccel = 0.1f, kFallMax = 3.0f, kOnceSpeed = 1.0f;  // [guess] for 11-14 speed
 };
 
 // Pairs every type 7 with the next type 8 whose X is greater by at most 128 (FUN_00591d90), sharing one pulley height.
@@ -164,13 +190,46 @@ inline void linkPulleys(std::vector<Lift>& v) {
 
 
 
+// Riders: any object with x(), y() (feet), halfWidth(), carriable() and carry(dx, feetY) (Enemy, Item).
+// claimRiders runs before the lifts move: an object whose feet are 2 px above to 6 px below a deck's top edge, with x
+// overlapping the deck, rides that deck (first deck wins). It adds one to that lift's `riders`. carryRiders runs after
+// the move: the object gets the deck's per-tick dx and its feet go onto the new top. Falling objects land in one tick
+// (Enemy fall is at most 4 px per tick), so the band is enough without per-object state.
+template <class T>
+void claimRiders(std::vector<Lift>& lifts, const std::vector<T>& objs, std::vector<int>& owner) {
+    owner.assign(objs.size(), -1);
+    for (size_t i = 0; i < objs.size(); ++i) {
+        const T& o = objs[i];
+        if (!o.carriable()) continue;
+        for (size_t l = 0; l < lifts.size(); ++l) {
+            const Lift& k = lifts[l];
+            if (!k.exists()) continue;
+            const bool over = o.x() + o.halfWidth() > k.left() && o.x() - o.halfWidth() < k.right();
+            if (!over || o.y() < k.top() - 2.0f || o.y() > k.top() + 6.0f) continue;
+            owner[i] = static_cast<int>(l);
+            lifts[l].riders++;
+            break;
+        }
+    }
+}
+
+template <class T>
+void carryRiders(const std::vector<Lift>& lifts, std::vector<T>& objs, const std::vector<int>& owner) {
+    for (size_t i = 0; i < objs.size() && i < owner.size(); ++i) {
+        if (owner[i] < 0) continue;
+        const Lift& k = lifts[static_cast<size_t>(owner[i])];
+        objs[i].carry(k.dx(), k.top());
+    }
+}
+
 // What the viewer keeps for the moving platforms: the lifts, which one Mario stands on, and where his feet were.
 struct PlatformState {
     std::vector<Lift> lifts;
     std::vector<OneWayWall> oneWayWalls;
     int standing = -1;
     float prevFeet = 0;
-    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; }
+    std::vector<int> enemyOwner, itemOwner;  // per frame: the lift each enemy / item rides (-1 none)
+    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); }
 };
 
 }  // namespace mvr

@@ -65,6 +65,13 @@ public:
     float vx() const { return vx_; }
     float halfWidth() const { return 7.0f; }
     float height() const;
+    // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
+    bool carriable() const {
+        return active_ && (state_ == State::Walk || state_ == State::Shell || state_ == State::ShellSliding) &&
+               kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
+    }
+    // Lift carry: moved by the deck's dx, feet put on the deck's top (Lift.h carryRiders).
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY - sink_; }
     // Walking height from the drawn sprite (ours, inferred): never below the default, so a taller enemy sheet (NSMB
     // Goomba 18 px) is hit where it is drawn. 0 = default.
     void setWalkHeight(float h) { walkH_ = h; }

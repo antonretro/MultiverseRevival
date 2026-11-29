@@ -59,6 +59,10 @@ public:
     State state() const { return state_; }
     float x() const { return x_; }
     float y() const { return y_; }  // feet
+    float halfWidth() const { return 8.0f; }  // items are 16 px wide (Lift.h claimRiders)
+    // On a lift: any item that is out (not emerging from its block, not gone) is carried (Lift.h carryRiders).
+    bool carriable() const { return state_ == State::Active; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; }
     // The block it comes out of (tile) and that block's bottom edge (world y). While Emerging, nothing of it is
     // drawn below the block, even while the block is bumped up.
     int blockTx() const { return static_cast<int>(startX_) / 16; }  // 16 px tiles

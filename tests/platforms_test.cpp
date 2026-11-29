@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "game/objects/Enemy.h"
+#include "game/objects/Item.h"
 #include "game/objects/Lift.h"
 #include "game/objects/MapObjectTiles.h"
 #include "game/objects/Platforms.h"
@@ -232,6 +234,87 @@ static void lifts() {
     CHECK(nearf(s[0].x(), 80) && nearf(s[0].width(), 64) && nearf(s[0].height(), 8), "Sky Lift: 1 px per tick to the right, Length * 16 wide, 8 tall");
 }
 
+// Types 10-14 (Lift.h): still until something stands on it, then they keep going after the rider leaves.
+// 10 "Fall (after once)" is decomp-backed (v7.8 case 10); 11-14 are [guess] speeds (1 px per tick).
+static void afterOnce() {
+    std::vector<Lift> v = {make(10)};
+    v[0].riders = 0;
+    for (int i = 0; i < 5; ++i) v[0].step(v);
+    CHECK(nearf(v[0].y(), 100), "Type 10: still until something stands on it");
+    v[0].riders = 1;
+    v[0].step(v);
+    CHECK(nearf(v[0].dy(), 0.1f, 0.01f), "Type 10: the first ridden tick falls 0.1 px");
+    for (int i = 0; i < 60; ++i) v[0].step(v);
+    CHECK(nearf(v[0].dy(), 3.0f, 0.01f), "Type 10: accelerates to 3 px per tick");
+    const float y1 = v[0].y();
+    v[0].riders = 0;
+    for (int i = 0; i < 5; ++i) v[0].step(v);
+    CHECK(v[0].y() > y1 + 10 && nearf(v[0].dy(), 3.0f, 0.01f), "Type 10: keeps falling after the rider leaves");
+
+    // 11 up, 12 left, 13 down, 14 right (names from the editor; 1 px per tick is a guess).
+    struct Dir { int type; bool horizontal; float sign; };
+    const Dir dirs[] = {{11, false, -1.0f}, {12, true, -1.0f}, {13, false, 1.0f}, {14, true, 1.0f}};
+    for (const Dir& d : dirs) {
+        std::vector<Lift> u = {make(d.type)};
+        const float x0 = u[0].x(), y0 = u[0].y();
+        u[0].riders = 0;
+        for (int i = 0; i < 3; ++i) u[0].step(u);
+        CHECK(nearf(u[0].x(), x0) && nearf(u[0].y(), y0), "Type 11-14: still until something stands on it");
+        u[0].riders = 1;
+        u[0].step(u);
+        const float first = d.horizontal ? u[0].dx() : u[0].dy();
+        CHECK(nearf(first, d.sign) && nearf(d.horizontal ? u[0].dy() : u[0].dx(), 0.0f), "Type 11-14: once ridden, moves in its named direction");
+        u[0].riders = 0;
+        for (int i = 0; i < 9; ++i) u[0].step(u);
+        const float moved = d.horizontal ? u[0].x() - x0 : u[0].y() - y0;
+        CHECK(nearf(moved, 10 * d.sign), "Type 11-14: keeps going after the rider leaves");
+    }
+}
+
+// Riders: enemies and items standing on a deck are carried with it (Lift.h claimRiders / carryRiders).
+// Per frame: claim (before the lifts move), step, carry; the enemy / item AI is not ticked here.
+static void frameRide(std::vector<Lift>& v, std::vector<Enemy>& e, std::vector<Item>& it, std::vector<int>& oe, std::vector<int>& oi) {
+    for (Lift& l : v) l.riders = 0;
+    claimRiders(v, e, oe);
+    claimRiders(v, it, oi);
+    for (Lift& l : v) l.step(v);
+    carryRiders(v, e, oe);
+    carryRiders(v, it, oi);
+}
+
+static void riders() {
+    // A Goomba and a mushroom on a Sky Lift (1 px per tick right): both go right with it, a Goomba off the deck stays.
+    Lift::Params sp;
+    sp.length = 3;
+    std::vector<Lift> v = {Lift(Lift::Kind::SkyLift, 100, 100, sp, 240)};
+    std::vector<Enemy> e;
+    e.emplace_back(Enemy::Kind::Goomba, 100, 100);
+    e.back().activate();
+    e.emplace_back(Enemy::Kind::Goomba, 200, 100);
+    e.back().activate();
+    std::vector<Item> it;
+    it.emplace_back(Item::Kind::Mushroom, 6, 7);
+    for (int i = 0; i < 80 && it.back().state() != Item::State::Active; ++i) it.back().tick([](int, int) { return TileCollision::None; }, 0.33f);
+    it.back().carry(110 - it.back().x(), 100);  // place it on the deck (test setup)
+    std::vector<int> oe, oi;
+    for (int i = 0; i < 10; ++i) frameRide(v, e, it, oe, oi);
+    CHECK(oe.size() == 2 && oe[0] == 0 && oe[1] == -1, "Riders: a Goomba on the deck is claimed, one off it is not");
+    CHECK(nearf(e[0].x(), 110) && nearf(e[0].y(), 100), "Riders: a Goomba on a Sky Lift moves with it (1 px per tick)");
+    CHECK(nearf(e[1].x(), 200), "Riders: a Goomba off the deck is not carried");
+    CHECK(nearf(it[0].x(), 120) && nearf(it[0].y(), 100), "Riders: an item on a Sky Lift moves with it");
+    CHECK(v[0].riders == 2, "Riders: the counter holds this frame's riders only (the Goomba and the item), not ten frames of them");
+
+    // A rising lift (type 1, 1 px per tick up): a Goomba standing on it goes up, its feet on the top edge.
+    std::vector<Lift> r = {make(1)};
+    std::vector<Enemy> re;
+    re.emplace_back(Enemy::Kind::Goomba, 100, 100);
+    re.back().activate();
+    std::vector<Item> ri;
+    std::vector<int> roe, roi;
+    for (int i = 0; i < 10; ++i) frameRide(r, re, ri, roe, roi);
+    CHECK(nearf(r[0].y(), 90) && nearf(re[0].y(), 90) && nearf(re[0].x(), 100), "Riders: a Goomba on a rising lift goes up with its feet on the top");
+}
+
 // --- Inside the game: a blank level (ground top at y = 208) ---
 static void put(LevelViewer& v, const char* group, nlohmann::json o) {
     nlohmann::json& list = v.levelData()[group];
@@ -328,6 +411,8 @@ int main(int argc, char** argv) {
     wall();
     oneWayWall();
     lifts();
+    afterOnce();
+    riders();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

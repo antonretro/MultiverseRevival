@@ -78,6 +78,9 @@ void LevelViewer::updatePlatforms() {
     std::vector<Lift>& v = plat_.lifts;
     if (!v.empty()) {
         for (size_t i = 0; i < v.size(); ++i) v[i].riders = plat_.standing == static_cast<int>(i) ? 1 : 0;
+        // Enemies and items standing on a deck (before the deck moves; Lift.h claimRiders)
+        claimRiders(v, enemies_, plat_.enemyOwner);
+        claimRiders(v, items_, plat_.itemOwner);
         for (Lift& l : v) l.step(v);
         const float hw = Player::kHalfWidth, px = player_.x(), feet = player_.y();
         if (plat_.standing >= 0) {
@@ -101,6 +104,8 @@ void LevelViewer::updatePlatforms() {
                 }
             }
         }
+        carryRiders(v, enemies_, plat_.enemyOwner);
+        carryRiders(v, items_, plat_.itemOwner);
         plat_.prevFeet = player_.y();
     }
 
