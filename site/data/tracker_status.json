@@ -1,0 +1,18 @@
+{
+  "updated": "2026-11-29 18:45",
+  "sessions": [
+    {"title": "UI kit + animation engine (D1)", "status": "waiting", "items": ["D1"], "note": "Code written; waiting for its build in the queue, then tests + restyled Options."},
+    {"title": "Pixel shimmer fix (A8)", "status": "waiting", "items": ["A8"], "note": "Fix written; waiting for its build, then jitter check + commit."},
+    {"title": "Stage endings + gizmos (B8, B4)", "status": "waiting", "items": ["B8", "B4"], "note": "Countdown, fireworks, flag score, goal box/orb, cannon/burner/conveyor keys, BackgroundTheme written; build queued."},
+    {"title": "Message box on top + HUD size", "status": "waiting", "items": ["D14"], "note": "Quick fix: dialogue box above sprites, HUD scales with the window; build queued."},
+    {"title": "Play copy update (style packs)", "status": "waiting", "items": ["E9"], "note": "Merged; build + tests queued, then your play copy gets the 11 theme packs."},
+    {"title": "Disk cleanup", "status": "waiting", "note": "Freed 5.3 GB on C:. Waiting for Anthony: which folders to measure next."}
+  ],
+  "landed": [
+    "A1: all leftover work committed (lifts carry enemies, Luigi/Toad physics, HideHUD, lives, BGM restart, jump-over flagpole, Pumpkin Head, Safe Block, 3UP Moon, editor fixes, Server screen)",
+    "B0: Demo 2.1 parity sweep (511 rows)",
+    "F0: art audit with image prompts",
+    "D0: UI design system + 14 animated mockups (approved)",
+    "E9: style packs folder + 11 theme packs installed (merged)"
+  ]
+}

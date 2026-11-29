@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multiverse Revival: road to 1.0</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg0:#101114; --bg1:#17181c; --bg2:#1f2026; --line:#2c2e36; --text:#e8e9ee; --dim:#9a9dab; --acc:#e8b41f; --ok:#4cc38a; --run:#5aa9ff; --wait:#f08c3c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg0); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { padding:22px 28px 14px; border-bottom:1px solid var(--line); background:var(--bg1); position:sticky; top:0; z-index:2; }
+  h1 { margin:0 0 4px; font-size:22px; font-weight:600; }
+  .sub { color:var(--dim); font-size:12.5px; }
+  .bar { height:10px; background:var(--bg2); border-radius:6px; overflow:hidden; margin-top:12px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),#ffd75a); width:0; transition:width .8s cubic-bezier(.2,.9,.3,1.2); }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:20px; padding:20px 28px 40px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--bg1); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  .card h2 { margin:0 0 10px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); font-weight:600; }
+  .sess { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line); }
+  .sess:first-of-type { border-top:0; }
+  .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; }
+  .s-working .dot { background:var(--run); box-shadow:0 0 0 0 var(--run); animation:pulse 1.6s infinite; }
+  .s-waiting .dot { background:var(--wait); }
+  .s-done .dot { background:var(--ok); }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(90,169,255,.6)} 70%{box-shadow:0 0 0 8px rgba(90,169,255,0)} 100%{box-shadow:0 0 0 0 rgba(90,169,255,0)} }
+  .sess b { display:block; font-weight:600; }
+  .sess span { color:var(--dim); font-size:12.5px; }
+  .section { margin-bottom:18px; }
+  .section h3 { margin:0 0 8px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
+  .section h3 small { color:var(--dim); font-weight:400; font-size:12px; }
+  .mini { height:6px; background:var(--bg2); border-radius:4px; overflow:hidden; margin-bottom:8px; }
+  .mini > i { display:block; height:100%; background:var(--ok); }
+  .item { display:flex; gap:10px; padding:7px 10px; border-radius:6px; background:var(--bg1); border:1px solid var(--line); margin-bottom:6px; }
+  .item.done { opacity:.6; }
+  .item .box { width:16px; height:16px; border-radius:4px; border:1.5px solid var(--dim); flex:none; margin-top:2px; display:grid; place-items:center; font-size:11px; }
+  .item.done .box { background:var(--ok); border-color:var(--ok); color:#0b2a1b; }
+  .item.active .box { border-color:var(--run); box-shadow:0 0 0 2px rgba(90,169,255,.25); }
+  .item .id { color:var(--acc); font-weight:600; margin-right:6px; }
+  .item details summary { cursor:pointer; list-style:none; }
+  .item details summary::-webkit-details-marker { display:none; }
+  .item .more { color:var(--dim); font-size:12.5px; margin-top:4px; white-space:pre-wrap; }
+  .tag { font-size:11px; padding:1px 7px; border-radius:10px; margin-left:6px; background:rgba(90,169,255,.15); color:var(--run); }
+  .err { color:#ff8a8a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Multiverse Revival: road to 1.0</h1>
+  <div class="sub" id="summary">Loading…</div>
+  <div class="bar"><i id="bar"></i></div>
+</header>
+<main>
+  <aside>
+    <div class="card"><h2>Working right now</h2><div id="sessions">Loading…</div></div>
+    <div class="card"><h2>Recently landed</h2><div id="landed" class="sub">Loading…</div></div>
+    <div class="card sub">Refreshes every 30 s. Sources: <code>docs/RELEASE_1_0.md</code> (the list) and <code>site/data/tracker_status.json</code> (sessions).</div>
+  </aside>
+  <section id="list">Loading…</section>
+</main>
+<script>
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function load() {
+  let md, st = {sessions:[], landed:[]};
+  try { md = await (await fetch('../docs/RELEASE_1_0.md?' + Date.now())).text(); }
+  catch (e) { document.getElementById('list').innerHTML = '<p class="err">Could not read docs/RELEASE_1_0.md. Open this page through the local server.</p>'; return; }
+  try { st = await (await fetch('data/tracker_status.json?' + Date.now())).json(); } catch (e) {}
+  const activeIds = new Set(st.sessions.filter(s => s.status !== 'done').flatMap(s => s.items || []));
+  const sections = []; let cur = null, item = null;
+  for (const line of md.split('\n')) {
+    const h = line.match(/^## (.+)/);
+    if (h) { cur = {title:h[1], items:[]}; sections.push(cur); item = null; continue; }
+    const m = line.match(/^- \[( |x|~)\] (.*)/);
+    if (m && cur) { item = {done:m[1]==='x', text:m[2], more:''}; cur.items.push(item); continue; }
+    if (item && /^\s{2,}\S/.test(line)) item.more += line.trim() + '\n';
+    else if (!line.trim()) {} else if (!/^\s/.test(line)) item = null;
+  }
+  let total = 0, done = 0, html = '';
+  for (const s of sections) {
+    if (!s.items.length) continue;
+    const d = s.items.filter(i => i.done).length; total += s.items.length; done += d;
+    html += `<div class="section"><h3>${esc(s.title)} <small>${d} / ${s.items.length}</small></h3><div class="mini"><i style="width:${100*d/s.items.length}%"></i></div>`;
+    for (const it of s.items) {
+      const id = (it.text.match(/^([A-G]\d+[a-z]?)/) || [,''])[1];
+      const rest = esc(it.text.replace(/^([A-G]\d+[a-z]?)\s*/, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+      const active = id && activeIds.has(id);
+      html += `<div class="item ${it.done?'done':''} ${active?'active':''}"><div class="box">${it.done?'✓':''}</div><div>` +
+        (it.more ? `<details><summary><span class="id">${id}</span>${rest}${active?'<span class="tag">in progress</span>':''}</summary><div class="more">${esc(it.more)}</div></details>`
+                 : `<span class="id">${id}</span>${rest}${active?'<span class="tag">in progress</span>':''}`) + `</div></div>`;
+    }
+    html += '</div>';
+  }
+  document.getElementById('list').innerHTML = html;
+  const pct = total ? Math.round(100*done/total) : 0;
+  document.getElementById('summary').textContent = `${done} of ${total} items done (${pct}%) · ${st.sessions.filter(s=>s.status==='working').length} working, ${st.sessions.filter(s=>s.status==='waiting').length} waiting · updated ${st.updated || '—'}`;
+  document.getElementById('bar').style.width = pct + '%';
+  document.getElementById('sessions').innerHTML = st.sessions.length ? st.sessions.map(s =>
+    `<div class="sess s-${s.status}"><div class="dot"></div><div><b>${esc(s.title)}</b><span>${esc(s.note||'')}</span></div></div>`).join('') : '<span class="sub">No sessions listed.</span>';
+  document.getElementById('landed').innerHTML = (st.landed||[]).map(l => `• ${esc(l)}`).join('<br>') || 'Nothing yet.';
+}
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>
