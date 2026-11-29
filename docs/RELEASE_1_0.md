@@ -76,6 +76,14 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   **movable, dockable sections**: drag panels (palette, properties, layers, minimap, objects list) to any edge, float
   them, tab them together, resize them and collapse them, and the layout is saved. Plus ready-made layouts (Simple /
   Pro). It should feel like a really good tool: super easy, never clunky.
+- [ ] D7c **Custom creation tools, easy but deep (Anthony, 2026-11-29):** the theme editor (ThemeSettings + Theme Definition
+      + Character Definition), custom enemies (templates, transformations, weapons, gallery), custom items, custom blocks
+      (+ Import TileSet) and pixel art.
+  - **Easy:** start from a template, live preview of the thing moving, plain-word property names with tips, and good
+    defaults.
+  - **Complex:** every original property is exposed (Demo 2.1 dialogs); there's an "Advanced" fold, behaviour chains
+    and conditions, and import / export / share.
+  - All of it in the new kit shell with dockable panels.
 - [ ] D8 Options, online browser (tags, badges, lock when a theme is missing), theme gallery, save slots, welcome / what's new.
 - [ ] D9 The 10 dynamic per-style looks (ui_redesign_plan §5), including Mario Maker object shadows.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
