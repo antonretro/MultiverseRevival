@@ -286,11 +286,11 @@ private:
     int cooldown_ = 0;
 };
 
-// 9001 BuzzyBeetle Shell Helmet & 9002 Spiny Shell Helmet: wearable head protection.
-// Original: Helmet classes (case 9001 / 0x2329, case 9002 / 0x232a).
+// 9001 BuzzyBeetle Shell Helmet, 9002 Spiny Shell Helmet & 9500 Pumpkin Head Helmet: wearable head protection.
+// Original: Helmet classes (case 9001 / 0x2329, case 9002 / 0x232a, HelmetPumpkin @005b2000 type 0x251c = 9500, Helmet.sprite frames 8..11).
 class ShellHelmet {
 public:
-    enum class Kind { Buzzy = 9001, Spiny = 9002 };
+    enum class Kind { Buzzy = 9001, Spiny = 9002, Pumpkin = 9500 };
 
     ShellHelmet(float x, float y, Kind kind = Kind::Buzzy)
         : x_(x), y_(y), kind_(kind) {}

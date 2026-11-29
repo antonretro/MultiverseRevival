@@ -26,7 +26,7 @@ int Item::frame(uint64_t tick) const {
     switch (kind_) {
         case Kind::Coin: { static const int spin[] = {1, 13, 14, 13}; return spin[(tick / 4) % 4]; }
         case Kind::Mushroom: return 2;
-        case Kind::OneUp: return 3;
+        case Kind::OneUp: return type_ == 2051 ? 80 : 3;  // 3UP Moon: Item.sprite index 80 (neoarc devlog 2023-12-31)
         case Kind::FireFlower: return 4 + static_cast<int>(tick / 4) % 4;
         case Kind::Star: return 8 + static_cast<int>(tick / 4) % 3;
         case Kind::Heart: { static const int a[] = {0, 0, 0, 0, 0, 1, 2, 1}; return 0x43 + a[(tick % 64) / 8]; }   // 67-69

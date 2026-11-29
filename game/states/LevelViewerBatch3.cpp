@@ -67,7 +67,7 @@ bool LevelViewer::isBatch3Object(const std::string& group, int type) {
                type == 8004 || type == 8003;
     }
     if (group == "Helmet") {
-        return type == 9001 || type == 9002;
+        return type == 9001 || type == 9002 || type == 9500;
     }
     return group == "EventObject" && (type == 6012 || type == 6035 || type == 6004 || type == 6014 ||
                                       type == 6015 || type == 6028 || type == 6030 || type == 6024 ||
@@ -195,6 +195,7 @@ void LevelViewer::spawnBatch3() {
             const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
             if (type == 9001) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Buzzy);
             else if (type == 9002) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Spiny);
+            else if (type == 9500) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Pumpkin);
         }
     }
 
@@ -627,6 +628,7 @@ void LevelViewer::updateBatch3() {
     }
     for (MagicOrb& orb : b3_.magicOrbs) {
         if (orb.checkCollect(px, py, Player::kHalfWidth * 2.0f, ph)) {
+            Audio::get().playBGM("HitGoalOrb", false);  // BGM\HitGoalOrb.ogg (neoarc devlog 2023-12-31)
             playSE("Goal");
             event_ = Event::Cleared;
         }
@@ -1113,7 +1115,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (orb.collected()) continue;
         const SpriteSheet* s = itemSheet;
         SDL_Texture* t = itemTex;
-        if (sheetWithFrame("Item", 0x36, s, t)) drawFrame(s, t, 0x36, orb.x(), orb.y(), cx, cy);
+        const int orbFi = 76 + static_cast<int>((tick_ / 6) % 4);  // Item.sprite 76~79 (neoarc devlog 2023-12-31)
+        if (sheetWithFrame("Item", orbFi, s, t)) drawFrame(s, t, orbFi, orb.x(), orb.y(), cx, cy);
+        else if (sheetWithFrame("Item", 0x36, s, t)) drawFrame(s, t, 0x36, orb.x(), orb.y(), cx, cy);
         else if (itemSheet && itemTex) drawFrame(itemSheet, itemTex, 4, orb.x(), orb.y(), cx, cy);
     }
 
@@ -1367,7 +1371,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     SDL_Texture* helmTex = helmSheet ? themedTexture("Helmet", helmSheet) : nullptr;
     for (const ShellHelmet& hm : b3_.helmets) { const auto lerpHere = lerpScope(b3_.helmets, hm);
         if (hm.broken()) continue;
-        const int fi = (hm.kind() == ShellHelmet::Kind::Spiny) ? 4 : 0;
+        const int fi = (hm.kind() == ShellHelmet::Kind::Spiny) ? 4
+                     : (hm.kind() == ShellHelmet::Kind::Pumpkin) ? 8 : 0;
         const SpriteSheet* s = helmSheet;
         SDL_Texture* t = helmTex;
         if (hm.worn()) {  // worn: drawn on Mario's head, just above his feet-to-top height [guess, placed by eye]
@@ -1464,6 +1469,14 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     std::vector<LightSource> lights;
     lights.push_back({static_cast<float>(player_.x() - cx), static_cast<float>(player_.y() - player_.height() * 0.5f - cy), kMarioRadius});
     for (const LightBlock& lb : b3_.lightBlocks) lights.push_back({lb.x() - cx, lb.y() - cy, lb.radius()});
+    // 6040 Pixel Art with Brightness > 0 glows in dark environments (radius in pixels, confirmed from devlog).
+    for (const PixelArt& pa : b2_.arts) {
+        if (!pa.visible() || pa.brightness() <= 0) continue;
+        float w = 16.0f, h = 16.0f;
+        for (const PixelArtImage& im : b2_.images)
+            if (im.id == pa.id()) { w = static_cast<float>(im.width * pa.drawScale()); h = static_cast<float>(im.height * pa.drawScale()); break; }
+        lights.push_back({pa.x() + w * 0.5f - cx, pa.y() + h * 0.5f - cy, static_cast<float>(pa.brightness())});
+    }
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(alpha));

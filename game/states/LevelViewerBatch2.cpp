@@ -128,7 +128,8 @@ void LevelViewer::spawnBatch2() {
                 case 6040:
                     b.arts.emplace_back(x, y, str(o, "PixelArtID"), flag(o, "IsFront", true), static_cast<int>(num(o, "Opacity", 100)),
                                         static_cast<int>(num(o, "Scale", 2)), flag(o, "FlipH", false), flag(o, "FlipV", false),
-                                        static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)));
+                                        static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)),
+                                        static_cast<int>(num(o, "Brightness", 0)));
                     break;
                 default: break;
             }
@@ -488,11 +489,20 @@ void LevelViewer::drawGizmoArt(int cx, int cy, bool front) {
         SDL_Texture* tex = artTexture(renderer_, b, idx);
         if (!tex) continue;
         const PixelArtImage& im = b.images[idx];
-        const WorldDst dst = worldDst(g.x, g.y, im.width * g.scale, im.height * g.scale, cx, cy);
-        if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+        const int cols = g.type == 6063 ? std::max(1, g.wTiles) : 1;
+        const int rows = g.type == 6063 ? std::max(1, g.hTiles) : 1;
+        const float tileW = static_cast<float>(im.width * g.scale);
+        const float tileH = static_cast<float>(im.height * g.scale);
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100));
         SDL_Rect src{0, 0, im.width, im.height};
-        drawTextureEx(renderer_, tex, &src, dst, 0, (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0));
+        const int flip = (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0);
+        for (int ry = 0; ry < rows; ++ry) {
+            for (int rx = 0; rx < cols; ++rx) {
+                const WorldDst dst = worldDst(g.x + rx * tileW, g.y + ry * tileH, tileW, tileH, cx, cy);
+                if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+                drawTextureEx(renderer_, tex, &src, dst, 0, flip);
+            }
+        }
     }
 }
 

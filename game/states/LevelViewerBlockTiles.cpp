@@ -11,7 +11,7 @@
 namespace mvr {
 
 static constexpr int T = Level::kTileSize;
-static constexpr uint16_t kDonut = 64, kFlip = 152, kIce = 120, kSpike = 66, kDeath = 136;
+static constexpr uint16_t kDonut = 64, kFlip = 152, kIce = 120, kSpike = 66, kDeath = 136, kSafe = 138;
 
 void LevelViewer::resetBlockTiles() {
     donuts_.clear();
@@ -83,6 +83,12 @@ void LevelViewer::updateBlockTiles() {
         const bool shoeImmune = b3_.shoeRider >= 0 && b3_.shoeRider < static_cast<int>(b3_.shoes.size()) &&
                                 b3_.shoes[b3_.shoeRider].spikeImmune();
         if (!shoeImmune) hurtPlayer();
+    }
+    // Safe Block (138): enemy-only instant kill (player is safe; no coins spawn, confirmed from devlog).
+    for (Enemy& e : enemies_) {
+        if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
+        if (boxTouchesTile(tileAt, e.x() - e.halfWidth(), e.x() + e.halfWidth(), e.y() - e.height(), e.y(), kSafe, T))
+            e.knockAway(e.x());
     }
 }
 

@@ -31,8 +31,8 @@ std::vector<PixelArtImage> loadPixelArtImages(const nlohmann::json& textures);
 
 class PixelArt {
 public:
-    PixelArt(float x, float y, std::string id, bool front, int opacity, int scale, bool flipH, bool flipV, float angle, int behavior)
-        : x_(x), y_(y), id_(std::move(id)), front_(front), opacity_(opacity), scale_(scale), flipH_(flipH), flipV_(flipV), angle_(angle), behavior_(behavior) {}
+    PixelArt(float x, float y, std::string id, bool front, int opacity, int scale, bool flipH, bool flipV, float angle, int behavior, int brightness = 0)
+        : x_(x), y_(y), id_(std::move(id)), front_(front), opacity_(opacity), scale_(scale), flipH_(flipH), flipV_(flipV), angle_(angle), behavior_(behavior), brightness_(brightness) {}
 
     // Mario's centre (for Behavior 2). imageW/H: the picture's size in pixels (scaled by drawScale()).
     void tick(float marioX, float marioY, int imageW, int imageH);
@@ -48,6 +48,7 @@ public:
     bool flipV() const { return flipV_; }
     float angle() const { return angle_; }
     int behavior() const { return behavior_; }
+    int brightness() const { return brightness_; }
     bool visible() const { return !gone_ && !blinkOff_; }
     bool gone() const { return gone_; }
     static constexpr float kBreakDistance = 32.0f;  // DAT_00790e98
@@ -60,6 +61,7 @@ private:
     bool flipH_, flipV_;
     float angle_;
     int behavior_;
+    int brightness_ = 0;
     int age_ = 0;
     bool gone_ = false, blinkOff_ = false;
 };
