@@ -3,76 +3,137 @@
 <link rel="stylesheet" href="mockup.css">
 <script src="juice.js"></script>
 <style>
-.win { position: absolute; left: 190px; top: 80px; width: 900px; height: 552px; display: grid; grid-template-columns: 230px 1fr; grid-template-rows: 56px 1fr 92px;
-  animation: modalIn var(--tPanel) cubic-bezier(.2,1.4,.4,1) both; }
+.live { position: absolute; inset: 0; z-index: -2; transition: filter 240ms; }
+.live .level { z-index: 0; }
+.livefig { position: absolute; left: 150px; bottom: 96px; animation: run 6s linear infinite; }
+@keyframes run { from { transform: translateX(0); } to { transform: translateX(1000px); } }
+.pixgrid { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 240ms; background-image: linear-gradient(rgba(0,0,0,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,.18) 1px, transparent 1px); background-size: 3px 3px; }
+.pixgrid.on { opacity: 1; }
+.win { position: absolute; left: 120px; top: 60px; width: 1040px; height: 600px; display: grid; grid-template-rows: 64px 1fr 84px; animation: modalIn 260ms cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes modalIn { from { transform: scale(.94); opacity: 0; } }
-.win .hd { grid-column: 1 / 3; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: var(--panelAlt); border-bottom: 1px solid var(--border); }
-.win .hd h1 { font: 700 20px var(--smooth); }
-.win .hd .k { margin-left: auto; font: 12px var(--smooth); color: var(--textDim); }
-.cats { padding: 12px; border-right: 1px solid var(--border); background: var(--panel); position: relative; }
-.cat { position: relative; z-index: 1; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: var(--rCard); font: 600 15px var(--smooth); color: var(--textDim); cursor: pointer; transition: color var(--tHover); }
-.cat svg { width: 20px; height: 20px; } .cat:hover { color: var(--text); }
-.cat.on { color: var(--accentText); }
-.pill { position: absolute; left: 12px; right: 12px; height: 44px; border-radius: var(--rCard); background: var(--accent); box-shadow: var(--e1); }
-.rows { padding: 12px 20px; overflow: hidden; }
-.rowi { position: relative; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-radius: var(--rCard); cursor: pointer; transition: background var(--tHover); }
+.top { display: flex; align-items: center; gap: 16px; padding: 0 18px; background: var(--panelAlt); border-bottom: 1px solid var(--border); }
+.top h1 { font: 800 20px var(--smooth); display: flex; align-items: center; gap: 10px; }
+.top h1 svg { width: 22px; height: 22px; color: var(--accent); }
+.tabs { position: relative; display: flex; padding: 4px; background: var(--bg); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); }
+.tabs .pill { position: absolute; top: 4px; height: 36px; border-radius: 6px; background: var(--accent); box-shadow: var(--e1); }
+.tab { position: relative; z-index: 1; height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px; font: 600 14px var(--smooth); color: var(--textDim); cursor: pointer; transition: color var(--tHover); white-space: nowrap; }
+.tab svg { width: 16px; height: 16px; } .tab:hover { color: var(--text); } .tab.on { color: var(--accentText); }
+.srch { margin-left: auto; width: 220px; height: 38px; border-radius: 999px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); display: flex; align-items: center; gap: 8px; padding: 0 14px; }
+.srch svg { width: 16px; height: 16px; color: var(--textDim); } .srch input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 14px var(--smooth); }
+.mid { display: grid; grid-template-columns: 1fr 320px; min-height: 0; }
+.rows { padding: 6px 16px 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
+.sec { display: flex; align-items: center; margin: 12px 12px 4px; font: 700 11px var(--smooth); letter-spacing: .1em; color: var(--textDim); }
+.sec a { margin-left: auto; font: 600 12px var(--smooth); letter-spacing: 0; color: var(--textDim); cursor: pointer; display: flex; align-items: center; gap: 4px; } .sec a:hover { color: var(--accent); } .sec a svg { width: 13px; height: 13px; }
+.rowi { height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: var(--rCard); cursor: pointer; transition: background var(--tHover); }
 .rowi:hover { background: var(--hover); }
 .rowi.foc { background: var(--hover); box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px var(--focus); }
-.rowi .nm { font: 15px var(--smooth); flex: 1; display: flex; align-items: center; gap: 8px; }
-.rowi .nm.def { color: var(--textDim); }
+.rowi .nm { flex: 1; font: 15px var(--smooth); display: flex; align-items: center; gap: 8px; } .rowi .nm.def { color: #C9C9D2; }
+.rowi .nm mark { background: color-mix(in srgb, var(--accent) 40%, transparent); color: inherit; border-radius: 2px; }
+.rowi .tchip { font: 600 10px var(--smooth); color: var(--textDim); background: var(--panelAlt); padding: 2px 6px; border-radius: 999px; }
 .rowi .ctl { display: flex; align-items: center; gap: 10px; }
-.slider { width: 200px; height: 6px; border-radius: 3px; background: var(--press); position: relative; }
+.slider { width: 210px; height: 6px; border-radius: 3px; background: var(--press); position: relative; cursor: pointer; }
 .slider i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
-.slider b { position: absolute; top: -7px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: var(--e1); }
-.val { width: 44px; text-align: right; font: 600 14px var(--smooth); font-variant-numeric: tabular-nums; }
-.reset { width: 26px; height: 26px; color: var(--textDim); opacity: 0; } .rowi.foc .reset, .rowi:hover .reset { opacity: 1; }
-.sec { font: 700 11px var(--smooth); letter-spacing: .1em; color: var(--textDim); margin: 14px 14px 6px; }
-.ft { grid-column: 1 / 3; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--panel); }
-.ft .desc { flex: 1; font: 14px/1.4 var(--smooth); color: var(--text); }
-.ft .desc b { display: block; font-size: 13px; color: var(--accent); }
-.accents { display: flex; gap: 8px; } .accents i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255,255,255,.2); cursor: pointer; }
+.slider b { position: absolute; top: -8px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff; box-shadow: var(--e1); }
+.slider em { position: absolute; top: -34px; margin-left: -20px; width: 40px; height: 22px; border-radius: 4px; background: var(--window); box-shadow: var(--e2), inset 0 0 0 1px var(--rim); font: 700 11px/22px var(--smooth); font-style: normal; text-align: center; opacity: 0; transition: opacity var(--tHover); }
+.rowi.foc .slider em { opacity: 1; }
+.val { width: 46px; text-align: right; font: 600 14px var(--smooth); font-variant-numeric: tabular-nums; }
+.reset { width: 18px; height: 18px; color: var(--textDim); opacity: 0; transition: opacity var(--tHover); } .rowi.foc .reset, .rowi:hover .reset { opacity: 1; }
+.prev { border-left: 1px solid var(--border); background: var(--panel); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.prev .lbl { font: 700 11px var(--smooth); letter-spacing: .1em; color: var(--textDim); }
+.pv { height: 200px; border-radius: var(--rCard); position: relative; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); }
+.pv .art { position: absolute; inset: 0; transform-origin: 50% 100%; transition: transform var(--tMove) var(--emph); }
+.pv .hud { position: absolute; left: 10px; top: 8px; font: 10px var(--pixel); color: #fff; transform-origin: 0 0; transition: transform var(--tMove) var(--emph); }
+.pv .cap { position: absolute; right: 8px; bottom: 8px; }
+.prev p { font: 13px/1.5 var(--smooth); color: #C9C9D2; }
+.cmp { display: flex; gap: 8px; } .cmp div { flex: 1; text-align: center; font: 600 11px var(--smooth); color: var(--textDim); } .cmp i { display: block; height: 44px; border-radius: 4px; margin-bottom: 4px; }
+.ft { display: flex; align-items: center; gap: 12px; padding: 0 18px; border-top: 1px solid var(--border); background: var(--panelAlt); }
+.ft .desc { flex: 1; font: 14px/1.4 var(--smooth); } .ft .desc b { display: block; font-size: 13px; color: var(--accent); }
+.ft kbd { font: 600 11px var(--smooth); color: var(--textDim); }
+.accents { display: flex; gap: 8px; } .accents i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255,255,255,.2); cursor: pointer; transition: transform var(--tFast); } .accents i:hover { transform: scale(1.15); }
 .accents i.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px #fff; }
+.empty { display: none; padding: 60px 0; text-align: center; color: var(--textDim); font: 14px var(--smooth); }
 </style></head>
 <body data-style="smw">
 <div class="stage">
-  <div class="level"></div><div class="scrim s60"></div>
+  <div class="live" id="live"><div class="level"></div><div class="fig livefig"></div><div class="pixgrid" id="pg"></div></div>
+  <div class="scrim" style="background:rgba(0,0,0,.35)"></div>
   <div class="win window">
-    <div class="hd"><svg style="width:22px;height:22px;color:var(--accent)"><use href="icons.svg#gear"/></svg><h1>Options</h1><span class="k">Q / E change page · Esc back</span></div>
-    <div class="cats" id="cats"><div class="pill" id="pill"></div>
-      <div class="cat"><svg><use href="icons.svg#sound"/></svg>Sound</div>
-      <div class="cat on"><svg><use href="icons.svg#view"/></svg>Display</div>
-      <div class="cat"><svg><use href="icons.svg#char"/></svg>Controls</div>
-      <div class="cat"><svg><use href="icons.svg#play"/></svg>Gameplay</div>
-      <div class="cat"><svg><use href="icons.svg#cloud"/></svg>Online</div>
-      <div class="cat"><svg><use href="icons.svg#eye"/></svg>Accessibility</div>
-      <div class="cat"><svg><use href="icons.svg#star"/></svg>Look</div>
+    <div class="top">
+      <h1><svg><use href="icons.svg#gear"/></svg>Options</h1>
+      <div class="tabs" id="tabs"><div class="pill" id="pill"></div>
+        <div class="tab"><svg><use href="icons.svg#play"/></svg>Game</div>
+        <div class="tab on"><svg><use href="icons.svg#view"/></svg>Video</div>
+        <div class="tab"><svg><use href="icons.svg#sound"/></svg>Audio</div>
+        <div class="tab"><svg><use href="icons.svg#char"/></svg>Controls</div>
+        <div class="tab"><svg><use href="icons.svg#cloud"/></svg>Online</div>
+        <div class="tab"><svg><use href="icons.svg#eye"/></svg>Accessibility</div>
+      </div>
+      <label class="srch"><svg><use href="icons.svg#search"/></svg><input id="q" placeholder="Search options"></label>
     </div>
-    <div class="rows stagger" id="rows">
-      <div class="sec">WINDOW</div>
-      <div class="rowi"><span class="nm def">Window size</span><div class="ctl"><div class="seg"><span>2x</span><span class="on">3x</span><span>4x</span><span>Fill</span></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
-      <div class="rowi"><span class="nm"><i class="dot"></i>Full screen</span><div class="ctl"><div class="switch on"></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
-      <div class="rowi foc"><span class="nm"><i class="dot"></i>UI size</span><div class="ctl"><div class="slider"><i style="width:62%"></i><b style="left:62%"></b></div><span class="val">125%</span><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
-      <div class="sec">PICTURE</div>
-      <div class="rowi"><span class="nm def">HD textures</span><div class="ctl"><div class="switch"></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
-      <div class="rowi"><span class="nm def">Pixel grid</span><div class="ctl"><div class="switch"></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
-      <div class="rowi"><span class="nm def">Frame rate</span><div class="ctl"><div class="seg"><span class="on">60</span><span>Follow theme</span></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
-      <div class="rowi"><span class="nm def">Accent colour</span><div class="ctl"><div class="accents"><i class="on" style="background:conic-gradient(#E4472C,#E8B020,#58B848,#2D9CDB,#D23CA8,#E4472C)" title="Follow style"></i><i style="background:#E60012"></i><i style="background:#4F8CFF"></i><i style="background:#F59E0B"></i><i style="background:#FF7A1A"></i><i style="background:#A855F7"></i></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+    <div class="mid">
+      <div class="rows" id="rows"></div>
+      <div class="prev">
+        <div class="lbl">LIVE PREVIEW</div>
+        <div class="pv" id="pv"><div class="art" id="pva"><div class="gnd"></div><div class="blk" style="left:90px;top:80px"></div><div class="blk" style="left:114px;top:80px"></div><div class="pipe" style="left:220px;height:50px"></div><div class="fig" style="position:absolute;left:40px;bottom:24%;transform:scale(.75);transform-origin:bottom"></div></div>
+          <div class="hud" id="hud">MARIO ×03  ◎×12  000400</div><span class="chip cap" id="pvc">UI size 125%</span></div>
+        <p id="pvt">The whole game behind this window changes too, so you can see exactly what you get.</p>
+        <div class="cmp"><div><i style="background:linear-gradient(#5C94FC,#8FB8FF)"></i>Before</div><div><i style="background:linear-gradient(#5C94FC,#8FB8FF);box-shadow:inset 0 0 0 2px var(--accent)"></i>Now</div></div>
+      </div>
     </div>
     <div class="ft">
-      <div class="desc"><b>UI size</b>Makes menus and text bigger or smaller. 100% fits a TV from the sofa; 125% helps on small screens.</div>
-      <button class="btn">Defaults</button><button class="btn primary" data-sfx="back">Back</button>
+      <div class="desc" id="desc"><b>UI size</b>Makes menus and text bigger or smaller. 100% fits a TV from the sofa; 125% helps on small screens.</div>
+      <kbd>Q / E tabs · Ctrl+F search</kbd>
+      <button class="btn"><svg style="width:16px;height:16px"><use href="icons.svg#reset"/></svg>Reset tab</button>
+      <button class="btn primary" data-sfx="back">Done</button>
     </div>
   </div>
 </div>
 <script>
-// The accent pill springs between categories; rows stagger in; switches toggle with a sound.
-const cats=[...document.querySelectorAll('.cat')], pill=document.getElementById('pill');
-const ps=new juice.Spring(0,'snappy',v=>pill.style.top=v+'px');
-function pick(i,quiet){ cats.forEach((c,k)=>c.classList.toggle('on',k===i)); const t=cats[i].offsetTop; quiet?ps.snap(t):ps.set(t); if(!quiet) juice.sfx('tick'); }
-cats.forEach((c,i)=>c.onclick=()=>pick(i)); pick(1,true);
-document.querySelectorAll('.switch').forEach(s=>s.parentElement.parentElement.onclick=()=>{ s.classList.toggle('on'); juice.sfx(s.classList.contains('on')?'ok':'back'); });
-const rows=[...document.querySelectorAll('.rowi')]; rows.forEach(r=>r.addEventListener('mouseenter',()=>{ rows.forEach(x=>x.classList.remove('foc')); r.classList.add('foc'); document.querySelector('.desc').innerHTML='<b>'+r.querySelector('.nm').textContent+'</b>'+(r.dataset.tip||'What this option does, in one plain sentence, from Text/&lt;lang&gt;.txt.'); }));
-document.querySelectorAll('.accents i').forEach((a,i,all)=>a.onclick=()=>{ all.forEach(x=>x.classList.remove('on')); a.classList.add('on'); juice.sfx('ok');
-  const c=['','#E60012','#4F8CFF','#F59E0B','#FF7A1A','#A855F7'][i]; document.body.style.setProperty('--accent', c||''); document.body.style.setProperty('--accentText', (c==='#F59E0B'||c==='#FF7A1A'||!c)?'#111114':'#fff'); });
+// Data: rows per tab. kind: sw (switch), sl (slider), seg (choice), acc (accent), go (sub-page).
+const D={
+ Game:[['GENERAL',[['Language','seg',['English','Deutsch','한국어'],0,0],['Skip stage intro','sw',0,0],['Show realtime timer','sw',1,1],['Hints','sw',1,0]]],['PLAY',[['Continue music after dying','seg',['Default','Always','Hard stages'],2,1],['Camera','seg',['Classic','Smooth'],1,0],['Character','go','Mario',0]]]],
+ Video:[['WINDOW',[['Window size','seg',['2x','3x','4x','Fill'],1,0],['Full screen','sw',1,1],['UI size','sl',125,1]]],['PICTURE',[['Pixel grid','sw',0,0],['Smooth UI font','sw',0,0],['HD textures','sw',0,0],['Object shadows','seg',['Off','Follow theme','On'],1,0],['Screen shake','sl',70,1]]],['LOOK',[['Accent colour','acc',0,0]]]],
+ Audio:[['VOLUME',[['Master','sl',90,1],['Music','sl',70,1],['Sound effects','sl',100,0],['UI sounds','sl',60,1],['Voices','sl',80,0]]],['OUTPUT',[['Mono audio','sw',0,0]]]],
+ Controls:[['INPUT',[['Controls and bindings','go','Pad 1 · Xbox',0],['Touch layout','go','Classic',0],['Rumble','seg',['Off','Light','Normal'],1,0],['Stick dead zone','sl',15,0]]]],
+ Online:[['ACCOUNT',[['Server','go','Official',0],['Online name','go','AntonRetro',0],['Show my flag','sw',1,0],['Auto-update','sw',1,0]]]],
+ Accessibility:[['COMFORT',[['Reduce motion','sw',0,0],['Text size','sl',100,0],['High-contrast UI','sw',0,0],['Colour-blind filter','seg',['Off','Deuter.','Protan.','Tritan.'],0,0]]],['CONTROLS',[['Hold to run','seg',['Hold','Toggle'],0,0],['Show inputs on screen','sw',0,0]]]]};
+const TIPS={'UI size':'Makes menus and text bigger or smaller. 100% fits a TV from the sofa; 125% helps on small screens.','Pixel grid':'Draws a faint grid between the big pixels, like an old TV. Watch the game behind.','Full screen':'Fills the whole monitor. Press F11 any time.','Accent colour':'The colour of everything selected. "Follow style" uses each game style\'s own colour.','Reduce motion':'No sliding, bouncing or confetti. Changes fade instead. Sounds stay.','Music':'How loud the stage music is. You hear a short sample while you change it.'};
+const tabs=[...document.querySelectorAll('.tab')], pill=document.getElementById('pill'), rows=document.getElementById('rows');
+const px=new juice.Spring(0,'snappy',v=>pill.style.left=v+'px'), pw=new juice.Spring(0,'snappy',v=>pill.style.width=v+'px');
+let cur='Video';
+function ctl(r){ const [n,k,v,cv]=r;
+  if(k==='sw') return `<span class="switch${v?' on':''}"></span>`;
+  if(k==='sl') return `<div class="slider"><i style="width:${v/1.6}%"></i><b style="left:${v/1.6}%"></b><em style="left:${v/1.6}%">${v}%</em></div><span class="val">${v}%</span>`;
+  if(k==='seg') return `<span class="seg">${v.map((o,i)=>`<span class="${i===cv?'on':''}">${o}</span>`).join('')}</span>`;
+  if(k==='acc') return `<div class="accents">${['conic-gradient(#E4472C,#E8B020,#58B848,#2D9CDB,#D23CA8,#E4472C)','#E60012','#4F8CFF','#F59E0B','#FF7A1A','#A855F7'].map((c,i)=>`<i class="${i?'':'on'}" style="background:${c}"></i>`).join('')}</div>`;
+  return `<span class="dim" style="font-size:13px">${v}</span><svg style="width:14px;height:14px;color:var(--textDim)"><use href="icons.svg#chev"/></svg>`; }
+function row(r,tab,q){ const ch=r[r.length-1]; let n=r[0]; if(q){ const i=n.toLowerCase().indexOf(q); n=n.slice(0,i)+'<mark>'+n.slice(i,i+q.length)+'</mark>'+n.slice(i+q.length); }
+  return `<div class="rowi" data-n="${r[0]}"><span class="nm${ch?'':' def'}">${ch?'<i class="dot"></i>':''}${n}${tab?`<span class="tchip">${tab}</span>`:''}</span><div class="ctl">${ctl(r)}<svg class="reset"><use href="icons.svg#reset"/></svg></div></div>`; }
+function render(q){ q=(q||'').trim().toLowerCase();
+  if(q){ const hits=[]; for(const t in D) for(const [,rs] of D[t]) for(const r of rs) if(r[0].toLowerCase().includes(q)) hits.push(row(r,t,q));
+    rows.innerHTML=hits.length?`<div class="sec">${hits.length} RESULTS FOR "${q.toUpperCase()}"</div>`+hits.join(''):`<div class="empty" style="display:block">Nothing called "${q}". Try "volume" or "size".</div>`; }
+  else rows.innerHTML=D[cur].map(([s,rs])=>`<div class="sec">${s}<a><svg><use href="icons.svg#reset"/></svg>Reset section</a></div>`+rs.map(r=>row(r)).join('')).join('');
+  wire(); juice.popIn(rows.querySelectorAll('.rowi'),25,.97); }
+function focusRow(r){ rows.querySelectorAll('.rowi').forEach(x=>x.classList.remove('foc')); r.classList.add('foc'); const n=r.dataset.n;
+  document.getElementById('desc').innerHTML='<b>'+n+'</b>'+(TIPS[n]||'What this option does, in one or two plain sentences, from Text/&lt;lang&gt;.txt.');
+  document.getElementById('pvc').textContent=n; }
+function wire(){ rows.querySelectorAll('.rowi').forEach(r=>{ r.onmouseenter=()=>focusRow(r);
+  const s=r.querySelector('.switch'); if(s) r.onclick=()=>{ s.classList.toggle('on'); const on=s.classList.contains('on'); juice.sfx(on?'ok':'back');
+    if(r.dataset.n==='Pixel grid') document.getElementById('pg').classList.toggle('on',on);
+    if(r.dataset.n==='Reduce motion') document.body.classList.toggle('rm',on); };
+  r.querySelectorAll('.seg span').forEach((o,i,a)=>o.onclick=e=>{ e.stopPropagation(); a.forEach(x=>x.classList.remove('on')); o.classList.add('on'); juice.sfx('tick'); });
+  const sl=r.querySelector('.slider'); if(sl){ const set=e=>{ const b=sl.getBoundingClientRect(); const p=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)); const v=Math.round(p*160);
+      sl.querySelector('i').style.width=p*100+'%'; sl.querySelector('b').style.left=p*100+'%'; const em=sl.querySelector('em'); em.style.left=p*100+'%'; em.textContent=v+'%'; r.querySelector('.val').textContent=v+'%'; juice.sfx('move',.6+p);
+      if(r.dataset.n==='UI size'){ document.getElementById('hud').style.transform=`scale(${v/100})`; } };
+    sl.onpointerdown=e=>{ sl.setPointerCapture(e.pointerId); set(e); sl.onpointermove=set; }; sl.onpointerup=()=>sl.onpointermove=null; }
+  r.querySelectorAll('.accents i').forEach((a,i,all)=>a.onclick=()=>{ all.forEach(x=>x.classList.remove('on')); a.classList.add('on'); juice.sfx('ok');
+    const c=['','#E60012','#4F8CFF','#F59E0B','#FF7A1A','#A855F7'][i]; document.body.style.setProperty('--accent',c||''); document.body.style.setProperty('--accentText',(!c||c==='#F59E0B'||c==='#FF7A1A')?'#111114':'#fff'); });
+  }); const f=[...rows.querySelectorAll('.rowi')].find(r=>r.dataset.n==='UI size')||rows.querySelector('.rowi'); if(f) focusRow(f); }
+function pick(i,quiet){ tabs.forEach((t,k)=>t.classList.toggle('on',k===i)); cur=tabs[i].textContent.trim(); const t=tabs[i]; if(quiet){px.snap(t.offsetLeft);pw.snap(t.offsetWidth);} else {px.set(t.offsetLeft);pw.set(t.offsetWidth);juice.sfx('tick');} document.getElementById('q').value=''; render(); }
+tabs.forEach((t,i)=>t.onclick=()=>pick(i));
+addEventListener('keydown',e=>{ const i=tabs.findIndex(t=>t.classList.contains('on')); if(document.activeElement.id==='q') return;
+  if(e.key==='q'||e.key==='Q') pick(Math.max(0,i-1)); else if(e.key==='e'||e.key==='E') pick(Math.min(5,i+1)); else if(e.ctrlKey&&e.key==='f'){ e.preventDefault(); document.getElementById('q').focus(); } });
+document.getElementById('q').oninput=e=>render(e.target.value);
+pick(1,true); if(/still/.test(location.search)) document.getElementById('pg').classList.add('on');
 </script>
 </body></html>

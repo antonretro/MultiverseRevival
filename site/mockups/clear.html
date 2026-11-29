@@ -30,11 +30,30 @@
 .cname { position: absolute; left: 20px; bottom: 0; font: 16px var(--pixel); color: #fff; }
 .rating { position: absolute; right: 60px; bottom: 132px; width: 260px; height: 300px; opacity: 0; transition: opacity 300ms; }
 .rating.in { opacity: 1; }
-.sign { position: absolute; left: 30px; top: 0; z-index: 2; width: 150px; height: 120px; background: #fff; box-shadow: inset 0 0 0 4px #111, 4px 6px 0 rgba(0,0,0,.4); display: grid; place-items: center; font: 64px var(--pixel); color: #111; transform-origin: 50% 200%; }
-.stick { z-index: 2; position: absolute; left: 98px; top: 120px; width: 14px; height: 70px; background: #D0D0D8; box-shadow: inset 0 0 0 3px #111; }
+.sign { position: absolute; left: -40px; top: 0; z-index: 2; width: 150px; height: 120px; background: #fff; box-shadow: inset 0 0 0 4px #111, 4px 6px 0 rgba(0,0,0,.4); display: grid; place-items: center; font: 64px var(--pixel); color: #111; transform-origin: 50% 200%; }
+.stick { z-index: 2; position: absolute; left: 28px; top: 120px; width: 14px; height: 70px; background: #D0D0D8; box-shadow: inset 0 0 0 3px #111; }
 .rating .b { position: absolute; left: 90px; bottom: 34px; width: 150px; height: 90px; background: #F2C63C; box-shadow: inset 0 0 0 4px #111; border-radius: 30px 30px 0 0; }
 .rating .nm { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 16px var(--pixel); color: #fff; }
 .skip { position: absolute; right: 48px; bottom: 46px; font: 600 13px var(--smooth); color: rgba(255,255,255,.7); }
+
+/* our original characters: idle breathe, blink, talk, hop, sign-raise (section 11.5) */
+.portrait, .rating .who { animation: breathe 1s steps(2) infinite; }
+@keyframes breathe { 50% { transform: translateY(2px); } }
+.portrait .e, .rating .who i { animation: blink 4s steps(1) infinite; }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 94%, 97% { transform: scaleY(.15); } }
+.portrait.hop { animation: hop 420ms cubic-bezier(.3,0,.3,1); }
+@keyframes hop { 40% { transform: translateY(-26px); } 70% { transform: translateY(0) scaleY(.94); } }
+.sign.idle { animation: wig 2s steps(1) infinite; } @keyframes wig { 0%, 90% { transform: rotate(0); } 92%, 96% { transform: rotate(-3deg); } 94%, 98% { transform: rotate(3deg); } }
+.spit { position: absolute; width: 6px; height: 6px; background: #fff; border-radius: 1px; animation: spit 400ms cubic-bezier(.2,0,0,1) forwards; }
+@keyframes spit { to { transform: translate(40px, -10px); opacity: 0; } }
+.ending { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+.ending .pole { position: absolute; left: 860px; top: 150px; width: 8px; height: 420px; background: #ddd; box-shadow: inset 0 0 0 2px #111; }
+.ending .pole::before { content: ""; position: absolute; left: -8px; top: -20px; width: 24px; height: 24px; border-radius: 50%; background: #3DBA5A; box-shadow: inset 0 0 0 3px #111; }
+.ending .flag { position: absolute; left: 812px; top: 160px; width: 48px; height: 36px; background: #fff; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.ending .castle { position: absolute; left: 1000px; top: 410px; width: 180px; height: 160px; background: repeating-linear-gradient(90deg, rgba(0,0,0,.25) 0 2px, transparent 2px 30px), repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 2px, transparent 2px 20px), #B86F32; box-shadow: inset 0 0 0 3px #111; }
+.ending .castle::after { content: ""; position: absolute; left: 66px; bottom: 0; width: 48px; height: 70px; background: #111; border-radius: 24px 24px 0 0; }
+.ending .hero { position: absolute; left: 836px; top: 170px; }
+.ending .step { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); }
 </style></head>
 <body data-style="nsmb">
 <div class="stage">
@@ -53,10 +72,10 @@
   </div>
   <div class="comment" id="com">
     <div class="bubble cbub" id="cb" style="animation:none"></div>
-    <div class="portrait"><div class="h"><div class="e l"></div><div class="e r"></div><div class="m" id="mouth"></div></div><div class="b"></div></div>
+    <div class="portrait" id="por"><div class="h"><div class="e l"></div><div class="e r"></div><div class="m" id="mouth"></div></div><div class="b"></div></div>
     <div class="cname outline-s">(5/7) skillaway</div>
   </div>
-  <div class="rating" id="rat"><div class="sign" id="sign">4</div><div class="stick"></div><div class="b"></div><div style="position:absolute;left:118px;bottom:110px;width:90px;height:84px;background:#F6C9A0;border-radius:6px 6px 10px 10px;box-shadow:inset 0 0 0 4px #111,inset 0 26px 0 #3B2412,inset 0 26px 0 4px #111"><i style="position:absolute;left:22px;top:40px;width:10px;height:14px;background:#111"></i><i style="position:absolute;right:22px;top:40px;width:10px;height:14px;background:#111"></i></div><div class="nm outline-s">skillaway</div></div>
+  <div class="rating" id="rat"><div class="sign" id="sign">4</div><div class="stick"></div><div class="b"></div><div class="who" style="position:absolute;left:118px;bottom:110px;width:90px;height:84px;background:#F6C9A0;border-radius:6px 6px 10px 10px;box-shadow:inset 0 0 0 4px #111,inset 0 26px 0 #3B2412,inset 0 26px 0 4px #111"><i style="position:absolute;left:22px;top:40px;width:10px;height:14px;background:#111"></i><i style="position:absolute;right:22px;top:40px;width:10px;height:14px;background:#111"></i></div><div class="nm outline-s">skillaway</div></div>
   <div class="toolbar">
     <div class="ibtn" data-sfx="back"><svg><use href="icons.svg#back"/></svg></div>
     <div class="ibtn"><svg><use href="icons.svg#retry"/></svg></div>
@@ -64,6 +83,7 @@
     <div class="ibtn focus" id="cbtn"><svg><use href="icons.svg#comment"/></svg></div>
     <div class="bubble" style="left:330px;top:-56px">Comments  ◀ ▶</div>
   </div>
+  <div class="ending" id="end" style="display:none"><div class="pole"></div><div class="flag" id="flag"></div><div class="castle"></div><div class="fig hero" id="hero"></div><span class="chip step">Phase 0: the style's own ending (SMB: flagpole + castle)</span></div>
   <div class="skip">Click to replay the sequence</div>
 </div>
 <script>
@@ -72,6 +92,10 @@
 const $=id=>document.getElementById(id), wait=ms=>new Promise(r=>setTimeout(r,juice.reduce?0:ms));
 async function run(){
   ['top','rec','com','rat'].forEach(i=>$(i).classList.remove('in')); $('res').style.opacity=1; $('dim').style.background='rgba(0,0,0,0)'; $('new').style.opacity=0; $('cb').textContent=''; $('sc').textContent='0';
+  if(!juice.reduce){ const e=$('end'); e.style.display='block'; $('ban').style.opacity=0; $('res').style.opacity=0;
+    $('hero').animate([{transform:'translate(0,0)'},{transform:'translate(0,360px)',offset:.45},{transform:'translate(0,360px)',offset:.55},{transform:'translate(240px,360px)',offset:.95},{transform:'translate(240px,360px)',opacity:0}],{duration:2200,easing:'linear',fill:'forwards'});
+    $('flag').animate([{transform:'translateY(0)'},{transform:'translateY(360px)'}],{duration:1000,easing:'linear',fill:'forwards'}); juice.sfx('fanfare');
+    await wait(2300); e.style.display='none'; $('ban').style.transition='none'; $('ban').style.opacity=1; $('res').style.opacity=1; }
   $('ban').animate([{transform:'scale(.2)',opacity:0},{transform:'scale(1.15)',opacity:1,offset:.6},{transform:'none'}],{duration:500,easing:'ease-out'}); juice.sfx('fanfare');
   await wait(500); await juice.countUp($('sc'),9132400,1100,n=>String(n).padStart(9,'0'));
   $('new').style.opacity=1; juice.burst($('new')); juice.sfx('fanfare'); juice.confetti(undefined,60,.5,.35);
@@ -79,13 +103,14 @@ async function run(){
   $('top').classList.add('in'); $('dim').style.background='rgba(0,0,0,.35)'; $('res').style.opacity=.18; $('ban').style.transition='opacity 400ms'; $('ban').style.opacity=.18;
   await wait(250); $('rec').classList.add('in'); juice.popIn($('rec').children,40,.9);
   await wait(400); $('com').classList.add('in'); $('rat').classList.add('in');
-  $('sign').animate([{transform:'rotate(0) scale(.4)'},{transform:'rotate(-6deg) scale(1.1)',offset:.4},{transform:'rotate(4deg)',offset:.7},{transform:'none'}],{duration:640,easing:'ease-out'});
+  $('sign').classList.remove('idle'); setTimeout(()=>$('sign').classList.add('idle'),700); $('sign').animate([{transform:'translateY(60px) rotate(0) scale(.7)'},{transform:'rotate(-6deg) scale(1.1)',offset:.4},{transform:'rotate(4deg)',offset:.7},{transform:'none'}],{duration:640,easing:'ease-out'});
   const text='yeah i love this stage, the ice part was so good 🎉', cb=$('cb'), m=$('mouth');
   if(juice.reduce){ cb.textContent=text; return; }
-  for(let i=1;i<=text.length;i++){ cb.textContent=text.slice(0,i); if(i%2) { m.classList.toggle('open'); juice.sfx('tick',.8+Math.random()*.3);} await wait(25); }
+  for(let i=1;i<=text.length;i++){ cb.textContent=text.slice(0,i); if(i%2) { m.classList.toggle('open'); juice.sfx('tick',.8+Math.random()*.3);} if(i%10===0){ const d=document.createElement('i'); d.className='spit'; d.style.left='120px'; d.style.top='90px'; $('por').appendChild(d); setTimeout(()=>d.remove(),420); } await wait(25); }
   m.classList.remove('open');
 }
 run(); $('top').style.transform && 0; document.querySelector('.stage').addEventListener('click',e=>{ if(!e.target.closest('.ibtn')) run(); });
-$('like').addEventListener('click',()=>juice.burst($('like'),'#48C778'));
+$('like').addEventListener('click',()=>{ juice.burst($('like'),'#48C778'); const p=$('por'); p.classList.remove('hop'); p.offsetWidth; p.classList.add('hop'); });
+if(juice.reduce) $('sign').classList.add('idle');
 </script>
 </body></html>

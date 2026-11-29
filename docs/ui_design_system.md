@@ -390,14 +390,22 @@ level or tiled pattern, dimmed.
   long comments scroll inside the bubble with older lines fading on a dim strip. **Rating** bottom-right: a figure
   holding a score sign with the number, name under it.
 - **Toolbar:** Back, Retry, Like, Comments (left/right on Comments steps through them).
+- **Phase 0, before all of this (B8):** the style's own ending sequence plays first, with its own music, timing,
+  score countdown and fireworks rules from the Demo 2.1 GameStates: SMB flagpole (score by height) + walk into the
+  castle + fireworks, SMB3 roulette card, SMW goal tape, the magic orb, axe + bridge cut + rescue, NSMB flag +
+  "COURSE CLEAR!", the SML bell / gate. Only then does the clear screen above start. Any button speeds the
+  sequence up but never skips the score count.
+- **The two characters are ours and stay** (original pixel characters, not neoarc's art; F1 makes them):
+  - **Commenter** (left, 40 x 48 u): *idle* (2-frame breathe at 2 fps + a blink every 3-5 s), *talk* (mouth 2 frames
+    at 8 fps while the bubble types, a spit-dot particle every ~10 chars), *react* (a hop when the player Likes).
+  - **Rater** (right, 40 x 56 u with the sign): *idle* (sign lowered, breathe), *sign-raise* (the sign lifts with
+    `spring.wobbly`, 640 ms, then holds with a 1-frame wiggle every 2 s), *flip* (the number flips when stepping
+    through ratings). The same two characters for every commenter; only the names change.
 
-### 11.6 Options (`options.html`) - D8
-- Window (`rWindow`, e3) 300 x 184 u centred over the dimmed title backdrop.
-- **Left:** category list (Sound, Display, Controls, Gameplay, Online, Accessibility, Look). **Right:** rows (12 u
-  tall): name left, control right (switch, slider with value, segmented choice, ".." for sub-pages).
-- Changed-from-default rows show a `warn` dot and a reset glyph on focus. Bottom: description footer (the tip for
-  the focused row, from `Text/<lang>.txt`) + "Defaults" + "Back".
-- Look category previews the accent and font live.
+### 11.6 Options (`options.html`) - D8 / D12
+Full spec in section 18.1. Summary: a wide kit window over the **live game** (the current stage keeps running
+behind, dimmed only behind the window), 6 category tabs on top, search, rows with animated controls, a preview
+strip that shows the change happening, Reset per section, and a description footer.
 
 ### 11.7 Online browser (`online.html`) - D8
 - Header: "Stage World", a search field, segmented sort (New / Popular / Hard / Liked), filter button with count.
@@ -520,6 +528,61 @@ never have to pick "Erase" to remove one block.
   follows.
 - **Inline text** for signs and messages: double-click the text to type in place.
 
+### 14.3b The hotbar (Mario Maker 1-style selection toolbar)
+
+The default way to pick what you place (Simple layout and every pad / touch layout):
+- A **hotbar** across the top of the canvas: 10 slots (8 on 3DS, 12 at 1080p+), 56 px square, big sprite icons from
+  the active style, the slot number under each (1-0). The current slot has the accent rim + a 1.08 scale (`spring.snappy`).
+- One tap / click / number key picks a slot. L / R (or the wheel with Ctrl) cycles it; the rim glides.
+- **Customisable:** drag an item from the inventory, palette or the canvas (eyedropper) onto a slot; drag a slot off
+  the bar to clear it (it puffs); drag slots to reorder. Several saved bars (Bar 1-4, a dot switch at the right end,
+  Shift+1-4 or a ZR + L/R chord); saved in `editor_ui.json`.
+- The last 3 slots are **Recent** (auto-filled, a small clock badge) unless you pin something there.
+- Variants: hold a slot (400 ms) or press Down on the pad to open a pop-out strip (Goomba > Galoomba / Goombrat).
+- Every slot has a tooltip with its name; with "Show labels" (on by default for new players) the name sits under
+  the icon.
+
+### 14.3c The inventory (Minecraft-style, E key / Y button)
+
+- Opens over the canvas (scrim 45%, the stage still visible) as a big kit window, 960 x 560 px at 720p, with the
+  hotbar mirrored along its bottom so you can drag straight onto it.
+- **Category tabs** down the left with big icons and names: Favourites, Recent, Terrain, Blocks, Items, Enemies,
+  Platforms, Gizmos, Pipes & Doors, Events, Custom (your custom enemies / blocks / pixel art). L / R or click switches.
+- **Search as you type:** typing anywhere starts the search (the field focuses itself), and the results filter live
+  across every category, with the matching letters bold. An empty result says so and suggests the closest match.
+- **Grid** of 64 px cells (big icons), group headers inside a category ("Goombas", "Koopas"), a hover / focus card
+  with the name, a one-line description and the shortcut. A star toggles Favourite.
+- **Drag** from the grid to a hotbar slot (it slots in with a pop); **click** an item = it becomes the brush and the
+  inventory closes (or stays, with Shift); **A** on pad = put it in the current hotbar slot.
+- Items the active style has no art for are hidden (Mario Maker rule); a dim "+12 hidden in this style" line says so.
+- Opening slides up 12 u + fades (`tPanel`); tabs slide their pill; results ease in with a 20 ms stagger.
+
+### 14.3d Full controller support in the editor (and touch)
+
+| Pad | Action |
+|---|---|
+| left stick / d-pad | move the cursor (accelerates; d-pad = one tile per press) |
+| right stick | pan the view; click = recentre on the cursor |
+| A | place (hold + move = paint) |
+| B | delete under the cursor (hold + move = erase) |
+| X | property popover / radial for blocks |
+| Y | inventory |
+| L / R | previous / next hotbar slot |
+| ZL / ZR | zoom out / in |
+| ZR + L/R | switch saved hotbar |
+| Select (- / View) | toggle Select mode: A starts a box, A again ends it |
+| Start (+ / Menu) | play-test from the cursor |
+| hold Start | editor menu (save, stage settings, layouts, help) |
+
+- The cursor is a big 2-tile glove with the brush ghost; it snaps to tiles, and a 6 px dead zone stops drift.
+- Every editor command lives in a radial **editor menu** (hold Start) so nothing needs a mouse; dialogs use the
+  standard pad focus rules (section 5).
+- **Wii U GamePad:** the canvas on the TV; the GamePad shows the hotbar + inventory + touch canvas (tap to place,
+  drag to paint, a trash bin to delete). **New 3DS:** the canvas on top; the bottom screen is the hotbar + inventory
+  (touch), the stylus places on a mini view.
+- Easy for everyone: hit targets at least 48 px with the mouse and 16 u on touch, labels under icons by default,
+  tooltips everywhere, and the first-time tips in 14.6 show the pad buttons when a pad is in use.
+
 ### 14.4 Finding things
 
 - **Quick search** (Ctrl+K): a centred command box over a 30% scrim, fuzzy-searching every object, variant, command
@@ -569,7 +632,7 @@ layout is a tree of splits and tab groups around the canvas (Visual Studio / Ble
 - **Resize:** 6 px splitters; min sizes (palette 180 px, properties 240 px); double-click resets.
 - **Collapse:** fold to the header, or to a 36 px icon strip on the side edges with hover fly-outs.
 - **Dock spring:** on drop the panel springs in (`spring.snappy`) and neighbours slide (`spring.gentle`); `ui_dock`.
-- **Layouts:** **Simple** (palette strip at the bottom like Mario Maker, properties as popovers only, no minimap),
+- **Layouts:** **Simple** (the hotbar across the top like Mario Maker 1 + the inventory on E / Y, properties as popovers only, no minimap),
   **Pro** (palette left, Properties + Layers tabbed right, Objects + Minimap tabbed bottom-right), **Classic**
   (neoarc's ribbon on top + Properties right). Window > Layout: pick, Save current as..., Reset. Saved in
   `MyLevels/editor_ui.json` per screen size class.
@@ -736,3 +799,157 @@ Options > Accessibility > Reduce motion (OS setting as the default): no position
 parallax, confetti or breathing; changes become 90 ms cross-fades; count-ups jump; flips cross-fade. Drag ghosts
 still follow the pointer (direct manipulation, not decoration). Sound and rumble stay. The mockups honour
 `prefers-reduced-motion`.
+
+---
+
+## 18. Settings and controls (D12)
+
+### 18.1 Options (`options.html`)
+
+- **Where:** a wide kit window (1040 x 600 px at 720p, `rWindow`, e3) over the **live game**: the title backdrop or
+  the paused stage keeps drawing behind, so changes show for real (window size, pixel grid, smooth font, accent,
+  HUD scale, Reduce motion). Only a 35% scrim, so you can see the effect.
+- **Tabs** across the top as a segmented strip with a sliding accent pill: **Game, Video, Audio, Controls, Online,
+  Accessibility** (L / R or Q / E). Each tab has an icon + a word.
+- **Search** box at the right of the tab strip (Ctrl+F, or just start typing): it filters rows across every tab,
+  shows the tab name as a small chip on each result, and highlights the matched letters.
+- **Rows** (44 px): the name, then the control on the right: animated **switch**, **slider** with a value bubble
+  that follows the knob, **segmented** choice, **stepper**, or ".." for a sub-page. A changed-from-default row shows
+  a `warn` dot and a reset arrow on focus.
+- **Live preview strip** (right column, 300 px): a small live picture of what the focused row does (a mini stage at
+  the new pixel scale, a HUD at the new size, a sound wave for volume with a test blip on change, a colour-blind
+  filter preview, the font sample). On Video rows the whole game behind reacts too.
+- **Section headers** inside a tab (e.g. Video > Window / Picture / Performance), each with **Reset section**.
+- **Footer:** the description of the focused row (one or two plain sentences from `Text/<lang>.txt`), then
+  **Reset tab** and **Done**. Changes apply instantly; a "Keep this window size? 10 s" confirm guards the risky ones.
+- **Rows per tab** (from the config keys, B7): Game (language, skip stage intro, continue BGM, show timer, camera,
+  character, hints), Video (window size, full screen, UI size, pixel grid, smooth font, HD textures, frame rate
+  "Follow theme", object shadows "Follow theme", screen shake, accent colour), Audio (master, BGM, S.E., UI sounds,
+  voice, mono), Controls (-> 18.2, rumble, stick dead zone, touch layout -> 18.3), Online (server, account, name,
+  privacy, auto-update), Accessibility (Reduce motion, colour-blind filter, high-contrast UI, text size, hold-to-run,
+  hold vs toggle, input display).
+
+### 18.2 Controls (`controls.html`)
+
+- **Device bar** at the top: chips for each connected device (Keyboard, Pad 1 "Xbox", Pad 2 "Switch Pro", Touch),
+  the active one first; glyphs switch automatically to the device last used. **Player profiles** for co-op: P1-P4
+  tabs, each with its own bindings and a name, saved per device.
+- **A drawn controller** (vector, our own drawing, never a photo or logo) in the centre for the detected family:
+  Xbox, PlayStation, Switch Pro / Joy-Con, Wii U GamePad / Pro, 3DS, plus a keyboard drawing. Each button has a
+  **callout line** to a label chip with its action ("Jump", "Run / Fire", "Pause"). Hovering a row lights the button
+  on the drawing, and pressing a real button lights its row (a live input test).
+- **Bindings list** (right): action, then primary and secondary binding chips with the device glyph. Click /
+  A on a chip = **press-to-rebind**: the chip pulses "Press a button... (Esc to cancel, 5 s)", the drawing waits
+  with a ring; on press it snaps in with a pop. **Conflicts:** if the button is already used in the same context,
+  a `warn` banner says "Run is already on X: Swap / Keep both / Cancel", and the other row flashes.
+- Reset to defaults per device; a "Glyphs" override (Auto / Xbox / PlayStation / Nintendo) for third-party pads.
+- Glyph sets: Xbox (A B X Y, LB RB LT RT, View Menu), PlayStation (cross circle square triangle, L1 R1 L2 R2,
+  Create Options), Nintendo (A B X Y with Nintendo positions, L R ZL ZR, - +), Wii U, 3DS (A B X Y L R, ZL ZR on
+  New 3DS, Start Select). Each glyph is our own drawing in the 8.1 icon rules, 16 u, filled circle or pill.
+
+### 18.3 Touch layout editor (Android, Wii U GamePad, 3DS bottom screen) (`touch.html`)
+
+Today (engine/platform/TouchControls.h): a slide d-pad on the left (one finger can hold two directions), a big
+Jump plus Run / Fire on the right, Start top-right, Back top-left, and the overlay fades after 5 s without a touch.
+The editor keeps that logic and makes the layout editable:
+- The **game runs behind** (a looping demo of the current stage) with the buttons drawn on top as they will look.
+- **Drag** any button to move it (snaps to an 8 u grid and to the other buttons' edges, with guide lines); **pinch
+  or drag the corner handle** to resize (min 16 u, max 64 u); a per-button **opacity** slider (20-100%) and a
+  global "Fade when idle" (Off / 5 s / 10 s).
+- The selected button shows handles, its name and its size; a side sheet has Opacity, Size, "Show label",
+  "Haptic on press".
+- **Presets** (segmented): **Classic** (today's layout), **One-hand** (d-pad and buttons both on the right, small),
+  **Big buttons** (everything +40%, more spacing), and Custom slots 1-3.
+- **Haptics** switch (Off / Light / Strong) with a test tap; d-pad style (Slide cross / Floating stick); left-handed
+  mirror.
+- **Try it** button: plays the stage for real with the new layout, a back arrow returns to the editor.
+- Saved per device in `config.json` ("TouchLayout"); Reset to Classic.
+
+## 19. Per-theme custom UI (B9): packs can skin any screen
+
+A style or theme pack can ship its own UI art. If a piece is there, that screen uses it; if not, it falls back to
+the kit. The kit always draws the *structure* (layout, focus, motion, sound timing, accessibility), so a themed
+screen still behaves like every other screen.
+
+| Element | Override file in the pack (`UI/`) | What the kit keeps |
+|---|---|---|
+| HUD | `HUD/layout.json` + sprites (lives, coins, score, timer, reserve box, banner) | safe area, scaling, HideHUD, colour-blind filter |
+| Clear banner | `Banners/clear.png` (or a font + text), `Banners/timeup.png`, `gameover.png` | timing, NEW! burst, count-up |
+| Fonts | `Fonts/pixel.png` + `.fnt` (big / small), `Fonts/number.png` | fallback glyphs (CJK -> smooth font), outline rules |
+| Panels | `Panels/window.9.png` (9-slice), `Panels/card.9.png`, `Panels/band.png` | padding, focus rim, shadow (unless the art has one: `"shadow": false`) |
+| Pause / intro / clear | `Screens/pause.json`, `intro.json`, `clear.json`: backdrop, band art, card frame art | the layout grid, the toolbar order, the characters |
+| Ability card frames | `Cards/movement.png`, `rule.png` | the face art, spin, flip |
+| Cursor | `Cursor/pointer.png`, `Cursor/brackets.png` | the glide and breathe motion |
+| Icons | `Icons/<name>.png` (24 u) | tooltips, labels, the 8.1 sizes |
+| Sounds | `Sounds/ui_*.wav` (any of section 7) | volume, the no-stack rule, rumble |
+| Accent / tint | `theme.json`: `accent`, `tint`, `textOnAccent` | the contrast clamp in 1.3 / 1.4 always runs |
+
+Rules so it stays cohesive: pack art is drawn at whole pixel multiples on the kit's grid; text colour and outline
+come from the kit unless the pack passes the contrast test; a screen may mix pack art and kit parts (e.g. a pack
+pause band with kit icon buttons). The full file list for pack makers goes in `docs/style_packs.md` (B9).
+
+## 20. Screen inventory (D13): every screen, one system
+
+Nothing keeps the old look. Each row is redesigned from this document; tick **Done** when the C++ screen matches
+its mockup or pattern. "Pattern" names the layout from section 21.
+
+| # | Screen / pop-up (code) | Pattern | Components | Mockup | Done |
+|---|---|---|---|---|---|
+| 1 | Boot / loading (main.cpp bootFrame; 3DS progress) | Loading | logo, 4 u progress bar, tip line | follows Loading | [ ] |
+| 2 | Title (`TitleScreen`) | Home | profile chip, icon buttons, mode row, bubble | `title.html` | [ ] |
+| 3 | Name prompt (`NamePromptScreen`) | Form modal | window, text field, on-screen keyboard (pad), OK | follows Form modal | [ ] |
+| 4 | Avatar pick / painter (`AvatarPickScreen`, PickIcon) | Grid picker | circle avatars, grid, tabs | follows Grid picker | [ ] |
+| 5 | Welcome / What's new / History (`ChangelogScreen` Mode) | Reader | window, header, scroll, chips per version | follows Reader | [ ] |
+| 6 | Update available (`UpdateScreen`) | Confirm | window, progress, two buttons | follows Confirm | [ ] |
+| 7 | Server screen (`ServerScreen`) | List + detail | rows, status dots, test button, toast | follows `online.html` | [ ] |
+| 8 | Profile (`ProfileScreen`) | Card grid | stat cards, count-up, bubble, toolbar | `profile.html` | [ ] |
+| 9 | Options (`OptionsScreen` Main / Display) | Settings | tabs, rows, switches, sliders, preview, search | `options.html` | [ ] |
+| 10 | Controls (`ControlsScreen`) | Settings | controller drawing, binding chips, rebind, conflicts | `controls.html` | [ ] |
+| 11 | Touch layout editor (new) | Canvas tool | draggable buttons, handles, presets | `touch.html` | [ ] |
+| 12 | Credits (`CreditsScreen`) | Reader | scrolling roll, section headers, avatars | follows Reader | [ ] |
+| 13 | Adventure save slots (`AdventureSlotScreen`) | Card row | 3 slot cards, stats, Continue / Worlds / Delete | follows Card row | [ ] |
+| 14 | World select (`WorldSelectScreen`) | Card row | world cards, locks, progress | follows Card row | [ ] |
+| 15 | Adventure world map (`WorldMapScreen`) | Map | path nodes, level card pop-up, HUD strip | follows Map | [ ] |
+| 16 | Stage select (`StageSelectScreen`) | List + detail | rows, preview, badges | follows `online.html` | [ ] |
+| 17 | Levels hub (`LevelsHub` tabs Mine / Game / Online) | List + detail | tabs, rows, search, filter, actions | `online.html` | [ ] |
+| 18 | Levels hub pop-ups (Actions, Confirm, Text, Filter, Detail, Rate, Code) | Modal / sheet | window, chips, stars, text field | follows Modal | [ ] |
+| 19 | Online stage browser + stage detail | List + detail | rows, badges, lock, comments | `online.html` | [ ] |
+| 20 | Filter modal / "Oops!" modal | Modal | logo toggles, difficulty badges / one message | follows Modal | [ ] |
+| 21 | Theme gallery (F17) | List + preview | style list, preview, info, accent change | `gallery.html` | [ ] |
+| 22 | Stage pack (`StagePackScreen`) | Card row | pack cards, progress, stage list | follows Card row | [ ] |
+| 23 | Challenge / planets (`ChallengeScreen`, `ChallengePlanetScreen`) | Card row / Map | planet cards, leaderboard | follows Card row | [ ] |
+| 24 | Run summary (`RunSummaryScreen`) | Results | count-up, records, toolbar | follows `clear.html` | [ ] |
+| 25 | Stage intro (`StageIntroCard` + modern branch) | Intro | title drop, tags, characters, spinning cards | `intro.html` | [ ] |
+| 26 | Play HUD (per style) | HUD | pack art or kit HUD (19) | per style (B2) | [ ] |
+| 27 | Pause (`PauseMenu`) | Overlay + toolbar | band, ability cards, toolbar, bubble | `pause.html` | [ ] |
+| 28 | Ending sequence (per style, B8) | In-game | style art, score count | per style | [ ] |
+| 29 | Stage clear (`Result`, Demo 2.1 SingleStageClear) | Results | banner, count-up, records, characters, rating | `clear.html` | [ ] |
+| 30 | Game over / Time up (`Kind`) | Banner | banner on scrim, Retry / Quit toolbar | follows Banner | [ ] |
+| 31 | Confirm dialog (`ConfirmDialog`, "Ask") | Confirm | window, message, Yes (primary) / No; danger variant for delete | follows Confirm | [ ] |
+| 32 | NPC / message boxes (F8) | Bubble | speech bubble, theme font, typing | follows Bubble | [ ] |
+| 33 | Toasts (game + editor) | Toast | bottom-right stack, Undo | in `editor.html` | [ ] |
+| 34 | Editor main window (`Editor` Edit / Menu / Settings) | Editor shell | hotbar, inventory, docking, popovers | `editor.html` | [ ] |
+| 35 | Editor Open / Prompt / ObjectList (`Editor::Mode`) | Modal / panel | file grid, text field, list with filter | follows Modal | [ ] |
+| 36 | Editor managers: Manage, Theme, Costume, PixelArt, EnemyTemplate, Music | Workspace | template strip, preview, props, Advanced | `creator.html` | [ ] |
+| 37 | The 45 MapEditor dialogs (pickers, managers, tools, app) | Kit dialog | window shell, list + preview + info | `dialog.html` | [ ] |
+| 38 | Play-test overlay (editor) | Overlay | iris wipe, "Esc back" chip | follows Overlay | [ ] |
+| 39 | Loading / skeleton (online lists, thumbnails) | Loading | skeleton rows, shimmer | in `online.html` | [ ] |
+| 40 | Error / offline states | State | inline error card, offline chip | section 9 | [ ] |
+
+## 21. Layout patterns (what "follows pattern X" means)
+
+| Pattern | Shape | Used by |
+|---|---|---|
+| Home | top bar + centred hero row + footer | Title |
+| Card row / Card grid | one or two rows of big cards, focus rim glides, details on A | Profile, save slots, worlds, packs, challenge |
+| List + detail | 60/40 split: rows left, big preview + actions right | Levels hub, online, stage select, server |
+| List + preview | narrow list, big preview, info column | Gallery |
+| Settings | tab strip, search, rows, live preview column, footer | Options, Controls |
+| Reader | one scrolling column in a window, version / section chips | Welcome, What's new, Credits |
+| Modal / Confirm / Form modal | window e3 on a scrim, title, body, actions bottom right (primary right) | every pop-up |
+| Overlay + toolbar | dim level + top band + bottom icon toolbar with bubbles | Pause, clear, summary |
+| Results | banner, count-up rows, then panels slide in | Clear, run summary |
+| Intro / Banner | centred title on black or dimmed level | Intro, game over, time up |
+| Map | scrolling map with path nodes and a level card | World map, planets |
+| Editor shell / Workspace / Canvas tool | docked panels around a canvas | Editor, creators, touch layout |
+| Toast / Bubble / State | small parts | everywhere |

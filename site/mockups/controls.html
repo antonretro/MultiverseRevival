@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Controls - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.win { position: absolute; left: 60px; top: 40px; width: 1160px; height: 640px; display: grid; grid-template-rows: 64px 1fr 72px; animation: modalIn 260ms cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes modalIn { from { transform: scale(.94); opacity: 0; } }
+.top { display: flex; align-items: center; gap: 14px; padding: 0 18px; background: var(--panelAlt); border-bottom: 1px solid var(--border); }
+.top h1 { font: 800 20px var(--smooth); display: flex; gap: 10px; align-items: center; } .top h1 svg { width: 22px; height: 22px; color: var(--accent); }
+.dev { display: flex; gap: 8px; margin-left: 18px; }
+.dv { height: 36px; padding: 0 12px; border-radius: 8px; display: flex; align-items: center; gap: 8px; font: 600 13px var(--smooth); color: var(--textDim); background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; }
+.dv.on { color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); } .dv i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.dv.off i { background: var(--iconOff); }
+.pl { margin-left: auto; }
+.mid { display: grid; grid-template-columns: 1fr 420px; min-height: 0; }
+.pad { position: relative; display: grid; place-items: center; background: radial-gradient(600px 400px at 50% 50%, color-mix(in srgb, var(--accent) 10%, var(--panel)), var(--panel)); }
+.pad svg.ctrl { width: 720px; height: 400px; overflow: visible; }
+.body { fill: #2A2A31; stroke: #4A4A54; stroke-width: 2; }
+.btnc { fill: #3A3A44; stroke: #55555F; stroke-width: 2; transition: fill var(--tHover); }
+.btnc.lit { fill: var(--accent); stroke: #fff; }
+.gl { font: 800 14px var(--smooth); fill: #E4E4E9; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.call { stroke: #5A5A64; stroke-width: 1.5; fill: none; } .call.lit { stroke: var(--accent); stroke-width: 2; }
+.lab { font: 600 15px var(--smooth); fill: #C9C9D2; } .lab.lit { fill: #fff; }
+.labbg { fill: #1E1E22; stroke: #34343C; } .labbg.lit { fill: color-mix(in srgb, var(--accent) 30%, #1E1E22); stroke: var(--accent); }
+.livet { position: absolute; left: 18px; bottom: 14px; }
+.livet i { background: var(--ok) !important; border-radius: 50% !important; width: 10px !important; height: 10px !important; animation: pulse 1.2s infinite; } @keyframes pulse { 50% { opacity: .3; } }
+.glyphs { position: absolute; right: 18px; bottom: 14px; }
+.list { border-left: 1px solid var(--border); background: var(--panel); padding: 10px 12px; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+.sec { font: 700 11px var(--smooth); letter-spacing: .1em; color: var(--textDim); margin: 10px 8px 4px; }
+.br { height: 42px; display: grid; grid-template-columns: 1fr 96px 96px; gap: 8px; align-items: center; padding: 0 8px; border-radius: 6px; cursor: pointer; transition: background var(--tHover); }
+.br:hover, .br.foc { background: var(--hover); }
+.br .a { font: 14px var(--smooth); }
+.bc { height: 30px; border-radius: 6px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 12px var(--smooth); transition: box-shadow var(--tHover); }
+.bc:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.bc .g { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 11px var(--smooth); color: #fff; }
+.bc.empty { color: var(--textDim); font-weight: 400; }
+.bc.wait { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); animation: waitp 1s ease-in-out infinite; } @keyframes waitp { 50% { box-shadow: inset 0 0 0 2px transparent; } }
+.conf { margin: 6px 0; padding: 10px 12px; border-radius: 8px; background: rgba(240,178,50,.12); box-shadow: inset 3px 0 0 var(--warn), inset 0 0 0 1px rgba(240,178,50,.3); font: 13px var(--smooth); animation: rise 240ms var(--decel) both; }
+.conf b { color: var(--warn); } .conf .acts { margin-top: 8px; display: flex; gap: 6px; } .conf .btn { height: 28px; padding: 0 10px; font-size: 12px; }
+.br.flash { animation: fl 600ms 2; } @keyframes fl { 50% { background: rgba(240,178,50,.25); } }
+.ft { display: flex; align-items: center; gap: 12px; padding: 0 18px; border-top: 1px solid var(--border); background: var(--panelAlt); font: 13px var(--smooth); color: var(--textDim); }
+.ft .btn:first-of-type { margin-left: auto; }
+</style></head>
+<body data-style="nsmbu">
+<div class="stage">
+  <div class="level"></div><div class="scrim s60"></div>
+  <div class="win window">
+    <div class="top">
+      <h1><svg><use href="icons.svg#char"/></svg>Controls</h1>
+      <div class="dev" id="dev">
+        <div class="dv">⌨ Keyboard<i></i></div>
+        <div class="dv on" data-f="xbox">🎮 Pad 1 · Xbox<i></i></div>
+        <div class="dv" data-f="nin">🎮 Pad 2 · Switch Pro<i></i></div>
+        <div class="dv off">✋ Touch<i></i></div>
+      </div>
+      <div class="seg pl" id="pl"><span class="on">P1 · Anton</span><span>P2 · Guest</span><span>P3</span><span>P4</span></div>
+    </div>
+    <div class="mid">
+      <div class="pad">
+        <svg class="ctrl" viewBox="-170 -30 900 420" id="svg"></svg>
+        <span class="chip livet"><i></i>Press any button to test it</span>
+        <span class="seg glyphs" id="gs"><span class="on">Auto</span><span>Xbox</span><span>PlayStation</span><span>Nintendo</span></span>
+      </div>
+      <div class="list" id="list"></div>
+    </div>
+    <div class="ft">Click a binding (or press A on it), then press the new button. Esc cancels.
+      <button class="btn"><svg style="width:16px;height:16px"><use href="icons.svg#reset"/></svg>Reset this pad</button><button class="btn primary" data-sfx="back">Done</button></div>
+  </div>
+</div>
+<script>
+// Our own simple controller drawing (no photos or logos). Each button has a callout to its action label.
+const FAM={xbox:{A:['A','#3DBA5A'],B:['B','#D3262E'],X:['X','#2D7FD8'],Y:['Y','#E8B020'],L:'LB',R:'RB',ZL:'LT',ZR:'RT',S:'≡',Sel:'⧉'},
+  ps:{A:['✕','#5A7BD8'],B:['○','#D3262E'],X:['□','#C45AB8'],Y:['△','#3DBA5A'],L:'L1',R:'R1',ZL:'L2',ZR:'R2',S:'☰',Sel:'⎘'},
+  nin:{A:['B','#555'],B:['A','#555'],X:['Y','#555'],Y:['X','#555'],L:'L',R:'R',ZL:'ZL',ZR:'ZR',S:'+',Sel:'−'}};
+const ACT=[['MOVE',[['Move','stick','D-pad / L stick'],['Look ahead','rs','R stick']]],['ACTIONS',[['Jump','A'],['Run / Fire','X'],['Spin jump','B'],['Use item','Y'],['Drop reserve','Sel']]],['MENU',[['Pause','S'],['Camera left','L'],['Camera right','R'],['Screenshot','ZR',null,true]]]];
+const POS={A:[430,190],B:[462,158],X:[398,158],Y:[430,126],L:[140,52],R:[420,52],ZL:[150,22],ZR:[410,22],S:[312,150],Sel:[248,150],stick:[150,160],rs:[350,240]};
+const LAB={ZR:[1,-10],R:[1,32],Y:[1,80],B:[1,125],X:[1,170],A:[1,215],S:[1,262],rs:[1,310],ZL:[0,-10],L:[0,32],stick:[0,140],Sel:[0,262]};
+let fam='xbox';
+function draw(){ const F=FAM[fam], s=document.getElementById('svg'); let h=`<path class="body" d="M120 90 Q280 60 440 90 Q520 110 540 250 Q550 330 480 330 Q440 330 410 280 L150 280 Q120 330 80 330 Q10 330 20 250 Q40 110 120 90Z"/>
+   <rect class="btnc" data-b="ZL" x="110" y="10" width="80" height="26" rx="10"/><rect class="btnc" data-b="ZR" x="370" y="10" width="80" height="26" rx="10"/>
+   <rect class="btnc" data-b="L" x="100" y="40" width="90" height="22" rx="8"/><rect class="btnc" data-b="R" x="370" y="40" width="90" height="22" rx="8"/>
+   <circle class="btnc" data-b="stick" cx="150" cy="160" r="34"/><circle cx="150" cy="160" r="22" fill="#24242A"/>
+   <circle class="btnc" data-b="rs" cx="350" cy="240" r="28"/><circle cx="350" cy="240" r="17" fill="#24242A"/>
+   <path class="btnc" d="M196 226h16v-16h16v16h16v16h-16v16h-16v-16h-16z" data-b="dpad"/>`;
+  for(const b of ['A','B','X','Y']){ const [x,y]=POS[b]; h+=`<circle class="btnc" data-b="${b}" cx="${x}" cy="${y}" r="20" style="fill:${F[b][1]}"/><text class="gl" x="${x}" y="${y}">${F[b][0]}</text>`; }
+  for(const b of ['L','R','ZL','ZR']){ const [x,y]=POS[b]; h+=`<text class="gl" x="${x+(b.length>1?0:5)}" y="${y+(b[0]==='Z'?1:-1)}" style="font-size:12px">${F[b]}</text>`; }
+  h+=`<circle class="btnc" data-b="S" cx="312" cy="150" r="12"/><text class="gl" x="312" y="150" style="font-size:11px">${F.S}</text><circle class="btnc" data-b="Sel" cx="248" cy="150" r="12"/><text class="gl" x="248" y="150" style="font-size:11px">${F.Sel}</text>`;
+  for(const [,rs] of ACT) for(const [a,b] of rs){ if(!POS[b]) continue; const [x,y]=POS[b], [side,ly]=LAB[b], w=a.length*8.6+24, left=side===0;
+    const bx=left?-30-w:590; const ex=left?60:500; h+=`<path class="call" data-c="${b}" d="M${x} ${y} L${ex} ${ly} L${left?bx+w:bx} ${ly}"/><rect class="labbg" data-c="${b}" x="${bx}" y="${ly-15}" width="${w}" height="30" rx="7"/><text class="lab" data-c="${b}" x="${bx+12}" y="${ly+5}">${a}</text>`; }
+  s.innerHTML=h; }
+function glyph(b){ const F=FAM[fam]; if(b==='stick') return '<span class="g" style="background:#3A3A44">L</span>Stick'; if(b==='rs') return '<span class="g" style="background:#3A3A44">R</span>Stick';
+  if(F[b] && Array.isArray(F[b])) return `<span class="g" style="background:${F[b][1]}">${F[b][0]}</span>`; return `<span class="g" style="background:#3A3A44;border-radius:6px;width:auto;padding:0 5px">${F[b]}</span>`; }
+function list(){ const L=document.getElementById('list'); L.innerHTML=ACT.map(([s,rs])=>`<div class="sec">${s}</div>`+rs.map(([a,b,alt,emp])=>`<div class="br" data-b="${b}"><span class="a">${a}</span><span class="bc">${glyph(b)}</span><span class="bc${emp?' empty':''}">${emp?'—':(b==='A'?'<span class="g" style="background:#3A3A44;border-radius:6px;width:auto;padding:0 5px">⌨ Z</span>':'+ Add')}</span></div>`).join('')).join('');
+  L.querySelectorAll('.br').forEach(r=>{ r.onmouseenter=()=>lite(r.dataset.b,r); r.querySelectorAll('.bc')[0].onclick=e=>rebind(r,e.currentTarget); }); juice.popIn(L.querySelectorAll('.br'),25,.97); }
+function lite(b,row){ document.querySelectorAll('.lit').forEach(e=>e.classList.remove('lit')); document.querySelectorAll(`[data-b="${b}"],[data-c="${b}"]`).forEach(e=>e.classList.add('lit'));
+  document.querySelectorAll('.br').forEach(r=>r.classList.toggle('foc',r===row)); }
+function rebind(row,chip){ const old=chip.innerHTML; chip.classList.add('wait'); chip.textContent='Press a button… 5'; juice.sfx('pop');
+  setTimeout(()=>{ chip.classList.remove('wait'); chip.innerHTML=glyph('X'); chip.animate([{transform:'scale(.6)'},{transform:'scale(1.15)'},{transform:'none'}],{duration:320,easing:'ease-out'}); juice.sfx('deny');
+    const other=[...document.querySelectorAll('.br')].find(r=>r.dataset.b==='X'&&r!==row); const c=document.createElement('div'); c.className='conf';
+    c.innerHTML=`<b>X is already Run / Fire.</b> What should happen?<div class="acts"><button class="btn primary">Swap them</button><button class="btn">Keep both</button><button class="btn">Cancel</button></div>`;
+    row.after(c); if(other){ other.classList.remove('flash'); other.offsetWidth; other.classList.add('flash'); }
+    c.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{ if(i===2) chip.innerHTML=old; else juice.sfx('ok'); c.remove(); }); },juice.reduce?0:1200); }
+document.querySelectorAll('#dev .dv').forEach(d=>d.onclick=()=>{ document.querySelectorAll('#dev .dv').forEach(x=>x.classList.remove('on')); d.classList.add('on'); if(d.dataset.f){ fam=d.dataset.f; draw(); list(); } juice.sfx('tick'); });
+document.querySelectorAll('#gs span').forEach((s,i,a)=>s.onclick=()=>{ a.forEach(x=>x.classList.remove('on')); s.classList.add('on'); fam=['xbox','xbox','ps','nin'][i]; draw(); list(); juice.sfx('tick'); });
+document.querySelectorAll('#pl span').forEach((s,i,a)=>s.onclick=()=>{ a.forEach(x=>x.classList.remove('on')); s.classList.add('on'); juice.sfx('tick'); });
+addEventListener('gamepadconnected',()=>{ document.querySelector('.livet').lastChild.textContent='Pad connected: press a button'; });
+(function poll(){ const p=navigator.getGamepads?.()[0]; if(p){ const map=['A','B','X','Y','L','R','ZL','ZR','Sel','S']; p.buttons.forEach((b,i)=>{ if(b.pressed&&map[i]) lite(map[i]); }); } requestAnimationFrame(poll); })();
+draw(); list(); lite('A',document.querySelector('.br[data-b="A"]'));
+if(/still/.test(location.search)) rebind(document.querySelector('.br[data-b="Y"]'),document.querySelector('.br[data-b="Y"] .bc'));
+</script>
+</body></html>

@@ -156,6 +156,63 @@
 .trash { width: 60px; height: 60px; border-radius: 10px; display: grid; place-items: center; color: var(--danger); background: rgba(235,96,88,.12); box-shadow: inset 0 0 0 1px rgba(235,96,88,.4); }
 .trash svg { width: 26px; height: 26px; }
 .body.simple .zoomchip { left: auto; right: 16px; bottom: auto; top: 16px; }
+
+/* Hotbar (Mario Maker 1-style, section 14.3b) + inventory (Minecraft-style, 14.3c) */
+.hot { display: none; }
+.body.simple .hot { display: flex; position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 12; align-items: flex-start; gap: 6px; padding: 8px 8px 6px;
+  border-radius: 14px; background: rgba(21,21,24,.9); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px var(--rim), var(--e3); animation: tipIn2 320ms cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes tipIn2 { from { transform: translate(-50%, -16px); opacity: 0; } }
+.hs { width: 60px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.hs .c { position: relative; width: 56px; height: 56px; border-radius: 10px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); display: grid; place-items: center; transition: transform 160ms cubic-bezier(.2,1.4,.4,1), box-shadow 160ms; }
+.hs .c .ic { transform: scale(1.15); }
+.hs .c b { position: absolute; left: 4px; top: 2px; font: 700 10px var(--smooth); color: var(--textDim); }
+.hs .c .clk { position: absolute; right: 3px; top: 3px; width: 12px; height: 12px; color: var(--textDim); }
+.hs span { font: 600 10px var(--smooth); color: var(--textDim); white-space: nowrap; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+.hs.on .c { transform: scale(1.08); box-shadow: inset 0 0 0 2px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.hs.on span { color: var(--text); }
+.hs.drop .c { box-shadow: inset 0 0 0 2px #fff; transform: scale(1.12); }
+.hsep { width: 1px; align-self: stretch; margin: 4px 4px 18px; background: var(--border); }
+.hbtn { width: 60px; height: 56px; border-radius: 10px; display: grid; place-items: center; align-content: center; gap: 2px; font: 700 10px var(--smooth); color: var(--accentText); background: var(--accent); cursor: pointer; box-shadow: var(--e1); }
+.hbtn svg { width: 22px; height: 22px; }
+.hbars { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 56px; padding: 0 2px; }
+.hbars i { width: 8px; height: 8px; border-radius: 4px; background: var(--press); cursor: pointer; } .hbars i.on { background: var(--accent); height: 16px; }
+.trash2 { display: none; }
+.body.simple .trash2 { display: grid; position: absolute; left: 16px; bottom: 16px; z-index: 12; width: 64px; height: 64px; border-radius: 14px; place-items: center; color: var(--danger); background: rgba(21,21,24,.9); box-shadow: inset 0 0 0 1px rgba(235,96,88,.4), var(--e2); }
+.trash2 svg { width: 28px; height: 28px; }
+.body.simple .sbar { display: none !important; }
+.body.simple .tip { top: auto; bottom: 16px; left: 92px; }
+.body.simple .zoomchip { top: auto; bottom: 16px; right: 16px; left: auto; }
+.body.simple .toasts { bottom: 60px; }
+.body.simple .sbub { top: 55%; }
+.inv { position: absolute; inset: 0; z-index: 45; display: none; background: rgba(0,0,0,.45); }
+.inv.open { display: block; }
+.iw { position: absolute; left: 50%; top: 50%; width: 980px; height: 580px; margin: -290px 0 0 -490px; display: grid; grid-template-columns: 200px 1fr; grid-template-rows: 60px 1fr 104px; animation: invIn 260ms cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes invIn { from { transform: translateY(18px) scale(.97); opacity: 0; } }
+.ihead { grid-column: 1 / 3; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--panelAlt); border-bottom: 1px solid var(--border); }
+.ihead h2 { font: 800 18px var(--smooth); display: flex; align-items: center; gap: 8px; } .ihead h2 svg { width: 20px; height: 20px; color: var(--accent); }
+.isearch { flex: 1; height: 40px; border-radius: 999px; background: var(--bg); box-shadow: inset 0 0 0 2px var(--accent); display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+.isearch svg { width: 18px; height: 18px; color: var(--textDim); } .isearch input { flex: 1; background: none; border: 0; outline: 0; color: var(--text); font: 16px var(--smooth); }
+.ihead kbd { font: 600 11px var(--smooth); color: var(--textDim); }
+.icats { position: relative; padding: 10px; border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; gap: 2px; }
+.icat { position: relative; z-index: 1; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 8px; font: 600 14px var(--smooth); color: var(--textDim); cursor: pointer; }
+.icat:hover { color: var(--text); background: var(--hover); } .icat.on { color: var(--accentText); background: var(--accent); }
+.icat .ic { transform: scale(.7); margin: -6px; } .icat em { margin-left: auto; font: 600 11px var(--smooth); font-style: normal; opacity: .7; }
+.ibody { padding: 12px 16px; overflow-y: auto; scrollbar-width: thin; }
+.igh { font: 700 11px var(--smooth); letter-spacing: .1em; color: var(--textDim); margin: 6px 2px 8px; display: flex; gap: 8px; }
+.igrid { display: grid; grid-template-columns: repeat(auto-fill, 72px); gap: 8px 10px; margin-bottom: 10px; }
+.it { position: relative; width: 72px; height: 72px; border-radius: 10px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); display: grid; place-items: center; cursor: grab; transition: transform 140ms var(--emph), box-shadow 140ms; }
+.it .ic { transform: scale(1.3); margin-top: -10px; }
+.it:hover, .it.foc { transform: translateY(-3px); box-shadow: inset 0 0 0 2px var(--accent), var(--e2); }
+.it .st { position: absolute; right: 5px; top: 3px; font-size: 12px; color: var(--warn); opacity: 0; } .it:hover .st, .it.fav .st { opacity: 1; }
+.it .nm { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font: 600 10px var(--smooth); color: #C9C9D2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
+.it mark { background: none; color: var(--accent); font-weight: 800; }
+.icard { position: absolute; z-index: 50; width: 230px; padding: 10px 12px; border-radius: 8px; background: var(--window); box-shadow: inset 0 0 0 1px var(--rim), var(--e3); font: 12px/1.4 var(--smooth); color: #C9C9D2; pointer-events: none; animation: tipIn 140ms var(--decel) both; }
+.icard b { display: block; font-size: 14px; color: var(--text); } .icard kbd { color: var(--textDim); }
+.ifoot { grid-column: 1 / 3; border-top: 1px solid var(--border); background: var(--panel); display: flex; align-items: center; gap: 6px; padding: 0 16px; }
+.ifoot .lbl { font: 700 11px var(--smooth); letter-spacing: .1em; color: var(--textDim); width: 74px; line-height: 1.3; }
+.hidden-note { font: 12px var(--smooth); color: var(--textDim); margin: 4px 2px 12px; }
+.dragg { position: absolute; z-index: 60; width: 64px; height: 64px; border-radius: 12px; display: grid; place-items: center; background: var(--window); box-shadow: 0 0 0 2px var(--accent), var(--e3); pointer-events: none; transform: rotate(-4deg); }
+.dragg .ic { transform: scale(1.3); }
 </style></head>
 <body data-style="smb3">
 <div class="stage" id="stage">
@@ -198,8 +255,9 @@
       <div class="zoomchip"><span class="chip" id="zchip">200%</span><span class="chip">Tile 16 px · snap on</span></div>
       <div class="toasts" id="toasts"></div>
       <div class="sbub"><div class="tool on" title="Paint (B)"><svg><use href="icons.svg#pencil"/></svg></div><div class="tool" title="Select (V)"><svg><use href="icons.svg#select"/></svg></div><div class="tool" title="Erase (E)"><svg><use href="icons.svg#eraser"/></svg></div><div class="tool" title="Eyedropper"><svg><use href="icons.svg#eye"/></svg></div><div class="tool" title="Undo"><svg><use href="icons.svg#undo"/></svg></div></div>
-      <div class="sbar" id="sbar"><div class="trash" title="Drag here to delete"><svg><use href="icons.svg#x"/></svg></div><span class="sep2"></span><div id="srecent" style="display:flex;gap:6px"></div><span class="sep2"></span>
-        <div class="catb on"><svg><use href="icons.svg#archive"/></svg>Blocks</div><div class="catb"><svg><use href="icons.svg#star"/></svg>Items</div><div class="catb"><svg><use href="icons.svg#char"/></svg>Enemies</div><div class="catb"><svg><use href="icons.svg#gear"/></svg>Gizmos</div><div class="catb" id="sfind"><svg><use href="icons.svg#search"/></svg>Find</div></div>
+      <div class="sbar" id="sbar"><div id="srecent"></div><div id="sfind"></div></div>
+      <div class="hot" id="hot"></div>
+      <div class="trash2" title="Drag here to delete"><svg><use href="icons.svg#x"/></svg></div>
     </div>
     <div class="dock r" id="dockR">
       <div class="pnl" style="flex:1">
@@ -229,6 +287,12 @@
     <span class="sep"></span><span id="sTool">Paint · ? Block</span><span class="sep"></span><span id="sPos">Tile 34, 9</span>
     <span style="margin-left:auto">GAME 351 × 90</span><span class="sep"></span><span id="sLay">Simple layout</span>
   </div>
+  <div class="inv" id="inv"><div class="iw window">
+    <div class="ihead"><h2><svg><use href="icons.svg#archive"/></svg>Inventory</h2><label class="isearch"><svg><use href="icons.svg#search"/></svg><input id="iq" placeholder="Type to search everything..."></label><kbd>E / Y close &middot; drag onto the hotbar</kbd></div>
+    <div class="icats" id="icats"></div>
+    <div class="ibody" id="ibody"></div>
+    <div class="ifoot"><span class="lbl">HOTBAR 1<br><span style="font-weight:400;letter-spacing:0">drop here</span></span><div id="ihot" style="display:flex;gap:6px"></div></div>
+  </div></div>
   <div class="qs" id="qs"><div class="box window"><svg style="position:absolute;left:16px;top:15px;width:18px;height:18px;color:var(--textDim)"><use href="icons.svg#search"/></svg><input id="qin" value="goom"><div class="res" id="qres"></div></div></div>
 </div>
 <script>
@@ -251,7 +315,7 @@ function del(x,y,quiet){ const k=x+','+y, o=map.get(k); if(!o) return 0; map.del
 for(let x=0;x<W;x++){ put(x,22,'ground'); put(x,23,'ground'); } for(let x=20;x<24;x++){ put(x,21,'ground'); }
 [[8,9,'brick'],[9,9,'q'],[10,9,'brick'],[11,9,'q'],[12,9,'brick'],[10,5,'q'],[16,12,'pipe'],[17,12,'pipe'],[16,13,'pipe'],[17,13,'pipe'],[13,13,'goomba'],[26,13,'koopa'],[3,13,'start'],[5,6,'cloud'],[6,6,'cloud'],[30,10,'coin'],[31,10,'coin'],[32,10,'coin'],[22,12,'spring']].forEach(([x,y,t])=>put(x,y+DY,t));
 // view (pan / zoom)
-let ox=-40, oy=cv.clientHeight-H*T-84, z=1; function view(){ world.style.transform=`translate(${ox}px,${oy}px) scale(${z})`; $('zchip').textContent=Math.round(z*200)+'%'; } view();
+let ox=-40, oy=cv.clientHeight-H*T, z=1; function view(){ world.style.transform=`translate(${ox}px,${oy}px) scale(${z})`; $('zchip').textContent=Math.round(z*200)+'%'; } view();
 const zs=new juice.Spring(1,'snappy',v=>{ z=v; view(); });
 function tileAt(e){ const r=cv.getBoundingClientRect(), s=cv.offsetWidth/r.width; const x=((e.clientX-r.left)*s-ox)/z/T, y=((e.clientY-r.top)*s-oy)/z/T; return [Math.floor(x),Math.floor(y),(e.clientX-r.left)*s,(e.clientY-r.top)*s]; }
 // interactions (section 14.1)
@@ -315,7 +379,7 @@ $('kopen').onclick=openQS; $('qs').onclick=e=>{ if(e.target.id==='qs') $('qs').s
 const tools=[...document.querySelectorAll('.tool')], tp=new juice.Spring(0,'snappy',v=>$('tpill').style.top=v+'px');
 tools.forEach(t=>t.onclick=()=>{ tools.forEach(x=>x.classList.remove('on')); t.classList.add('on'); tp.set(t.offsetTop); juice.sfx('tick'); }); tp.snap(tools[1].offsetTop);
 document.querySelectorAll('#layouts span').forEach((s,i,a)=>s.onclick=()=>{ a.forEach(x=>x.classList.remove('on')); s.classList.add('on'); juice.sfx('dock');
-  $('body').classList.toggle('simple',i===0); oy=cv.clientHeight-H*T-(i===0?84:0); view(); $('sLay').textContent=['Simple','Pro','Classic'][i]+' layout'; if(i===1&&first){ first=false; requestAnimationFrame(()=>{ docking=true; showDock(560,250,'R'); }); } });
+  $('body').classList.toggle('simple',i===0); oy=cv.clientHeight-H*T; view(); $('sLay').textContent=['Simple','Pro','Classic'][i]+' layout'; if(i===1&&first){ first=false; requestAnimationFrame(()=>{ docking=true; showDock(560,250,'R'); }); } });
 let first=!/layout=pro/.test(location.search);
 // docking (section 15): a frozen drag of the Minimap panel shows the ghost, compass and preview; drag any header to try it.
 function showDock(px,py,zone){ const fx=$('dockfx'), b=$('body').getBoundingClientRect(), s=$('body').offsetWidth/b.width, c=cv.getBoundingClientRect();
@@ -336,6 +400,62 @@ document.querySelectorAll('.ph').forEach(h=>h.addEventListener('pointerdown',e=>
   const mv=ev=>{ const r=b.getBoundingClientRect(), s=b.offsetWidth/r.width, px=(ev.clientX-r.left)*s, py=(ev.clientY-r.top)*s; if(!moved&&Math.hypot(ev.movementX,ev.movementY)<1) return; moved=true; z=zoneAt(px,py); showDock(px,py,z); };
   const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); endDock(moved,z); };
   addEventListener('pointermove',mv); addEventListener('pointerup',up); }));
-setBrush('q'); bindCells(); if(/still/.test(location.search)&&!docking) popover(13,13+DY,map.get(13+','+(13+DY))); $('sfind').onclick=openQS; document.querySelectorAll('.sbar .catb').forEach((c,i,a)=>c.onclick=()=>{ if(c.id) return; a.forEach(x=>x.classList.remove('on')); c.classList.add('on'); juice.sfx('tick'); });
+
+// ---- hotbar + inventory (sections 14.3b / 14.3c) ----
+const INV=[['Terrain','Ground','ground'],['Terrain','Hard block','ground','grayscale(1) brightness(1.1)'],['Terrain','Snow ground','ground','hue-rotate(180deg) saturate(.4) brightness(1.5)'],['Terrain','Semisolid','cloud'],['Terrain','Bridge','brick','sepia(1)'],
+ ['Blocks','Brick','brick'],['Blocks','? Block','q'],['Blocks','Hidden block','q','opacity(.45)'],['Blocks','Note block','spring','grayscale(1)'],['Blocks','Ice block','brick','hue-rotate(180deg) saturate(2)'],['Blocks','On/Off block','q','hue-rotate(300deg)'],['Blocks','Donut block','coin','hue-rotate(-30deg)'],
+ ['Items','Coin','coin'],['Items','Super Mushroom','mush'],['Items','Fire Flower','mush','hue-rotate(30deg) saturate(1.5)'],['Items','1-Up Mushroom','mush','hue-rotate(110deg)'],['Items','Super Star','coin','saturate(2) brightness(1.2)'],['Items','Big coin','coin','brightness(.9) contrast(1.3)'],
+ ['Enemies','Goomba','goomba'],['Enemies','Galoomba','goomba','hue-rotate(-20deg) brightness(1.2)'],['Enemies','Goombrat','goomba','hue-rotate(320deg) saturate(1.4)'],['Enemies','Goombud','goomba','hue-rotate(60deg)'],['Enemies','Goomba Tower','goomba','contrast(1.3)'],['Enemies','Goomba Shoe','goomba','hue-rotate(90deg) saturate(2)'],['Enemies','Koopa (green)','koopa'],['Enemies','Koopa (red)','koopa','hue-rotate(250deg)'],['Enemies','Paratroopa','koopa','brightness(1.3)'],['Enemies','Spiny','mush','saturate(2) brightness(.8)'],
+ ['Platforms','Cloud','cloud'],['Platforms','Lift','brick','grayscale(.6)'],['Platforms','Spring','spring'],['Platforms','Falling lift','brick','hue-rotate(90deg)'],
+ ['Gizmos','Pipe','pipe'],['Gizmos','Start point','start'],['Gizmos','Checkpoint','start','hue-rotate(90deg) saturate(3)'],['Gizmos','Goal pole','pipe','grayscale(1) brightness(1.4)'],['Gizmos','Cannon','goomba','grayscale(1) brightness(.5)'],
+ ['Custom','Lakitu Jr','koopa','hue-rotate(40deg)'],['Custom','Ghost brick','brick','opacity(.5)'],['Custom','Goomba King','goomba','hue-rotate(200deg) saturate(2)']];
+const CATS=[['Favourites','q'],['Recent','coin'],['Terrain','ground'],['Blocks','brick'],['Items','mush'],['Enemies','goomba'],['Platforms','cloud'],['Gizmos','pipe'],['Custom','koopa']];
+const favs=new Set(['? Block','Goomba','Coin']); let hot=['ground','brick','q','coin','mush','goomba','koopa','pipe','cloud','spring'], hsel=2, icat='Enemies';
+const itemOf=n=>INV.find(i=>i[1]===n), ico=(cls,f)=>`<div class="ic o-${cls}" style="${f?'filter:'+f:''}"></div>`;
+const hotName=t=>(INV.find(i=>i[2]===t&&!i[3])||[0,t])[1];
+function drawHot(){ const slots=hot.map((t,i)=>`<div class="hs${i===hsel?' on':''}" data-i="${i}"><div class="c">${t?ico(t):''}<b>${(i+1)%10}</b>${i>=7?'<svg class="clk"><use href="icons.svg#clock"/></svg>':''}</div><span>${t?hotName(t):'Empty'}</span></div>`).join('');
+  $('hot').innerHTML=slots+`<span class="hsep"></span><div class="hbtn" id="hinv"><svg><use href="icons.svg#archive"/></svg>Inventory</div><div class="hbars"><i class="on"></i><i></i><i></i><i></i></div>`;
+  $('ihot').innerHTML=slots; document.querySelectorAll('.hs').forEach(h=>h.onclick=()=>{ hsel=+h.dataset.i; if(hot[hsel]) setBrush(hot[hsel]); drawHot(); juice.sfx('move'); });
+  $('hinv').onclick=()=>openInv(); }
+function openInv(q){ $('inv').classList.add('open'); juice.sfx('pop'); $('iq').value=q||''; drawInv(); setTimeout(()=>$('iq').focus(),0); }
+function closeInv(){ $('inv').classList.remove('open'); if(cardEl) cardEl.remove(); juice.sfx('back'); }
+function drawInv(){ const q=$('iq').value.trim().toLowerCase();
+  $('icats').innerHTML=CATS.map(([c,i])=>{ const n=c==='Favourites'?favs.size:c==='Recent'?recent.length:INV.filter(x=>x[0]===c).length; return `<div class="icat${!q&&c===icat?' on':''}" data-c="${c}">${ico(i)}${c}<em>${n}</em></div>`; }).join('');
+  document.querySelectorAll('.icat').forEach(c=>c.onclick=()=>{ icat=c.dataset.c; $('iq').value=''; drawInv(); juice.sfx('tick'); });
+  let list, head;
+  if(q){ list=INV.filter(i=>i[1].toLowerCase().includes(q)); head=`${list.length} RESULTS FOR "${q.toUpperCase()}" · EVERY CATEGORY`; }
+  else if(icat==='Favourites'){ list=INV.filter(i=>favs.has(i[1])); head='FAVOURITES'; }
+  else if(icat==='Recent'){ list=recent.map(t=>INV.find(i=>i[2]===t&&!i[3])).filter(Boolean); head='RECENTLY USED'; }
+  else { list=INV.filter(i=>i[0]===icat); head=icat.toUpperCase(); }
+  const hl=n=>{ if(!q) return n; const k=n.toLowerCase().indexOf(q); return n.slice(0,k)+'<mark>'+n.slice(k,k+q.length)+'</mark>'+n.slice(k+q.length); };
+  const groups={}; for(const it of list){ const g=q?it[0]:(icat==='Enemies'?(/^G/.test(it[1])?'Goombas':/oopa/.test(it[1])?'Koopas':'Others'):''); (groups[g]=groups[g]||[]).push(it); }
+  $('ibody').innerHTML=`<div class="igh">${head}</div>`+(list.length?Object.entries(groups).map(([g,its])=>(g?`<div class="igh" style="margin-top:4px">${g.toUpperCase()}</div>`:'')+`<div class="igrid">${its.map(it=>`<div class="it${favs.has(it[1])?' fav':''}" data-n="${it[1]}">${ico(it[2],it[3])}<span class="st">★</span><span class="nm">${hl(it[1])}</span></div>`).join('')}</div>`).join('')
+    +(icat==='Enemies'&&!q?'<div class="hidden-note">+4 more are hidden: this style has no art for them.</div>':''):`<div class="hidden-note" style="padding:40px 0;text-align:center;font-size:14px">Nothing called "${q}". Did you mean <b style="color:var(--accent)">Goomba</b>?</div>`);
+  document.querySelectorAll('.it').forEach(el=>wireItem(el)); juice.popIn(document.querySelectorAll('.it'),20,.85);
+  const first=document.querySelector('.it'); if(first&&q) card(first); }
+let cardEl=null; function card(el){ if(cardEl) cardEl.remove(); const it=itemOf(el.dataset.n), r=el.getBoundingClientRect(), s=$('stage').getBoundingClientRect(), k=1280/s.width;
+  cardEl=document.createElement('div'); cardEl.className='icard'; cardEl.innerHTML=`<b>${it[1]}</b>${it[0]} · Walks and turns at walls. Stomp it to win.<br><kbd>Click = brush · drag = hotbar · F = favourite</kbd>`;
+  cardEl.style.left=((r.left-s.left)*k)+'px'; cardEl.style.top=((r.bottom-s.top)*k+8)+'px'; $('stage').appendChild(cardEl); el.classList.add('foc'); }
+function wireItem(el){ el.onmouseenter=()=>{ document.querySelectorAll('.it.foc').forEach(x=>x.classList.remove('foc')); card(el); };
+  el.onmouseleave=()=>{ if(cardEl) cardEl.remove(); el.classList.remove('foc'); };
+  el.onpointerdown=e=>{ e.preventDefault(); const it=itemOf(el.dataset.n); let g=null, moved=false, over=null; const s=$('stage').getBoundingClientRect(), k=1280/s.width;
+    const mv=m=>{ if(!moved&&Math.abs(m.clientX-e.clientX)+Math.abs(m.clientY-e.clientY)<5) return; moved=true;
+      if(!g){ g=document.createElement('div'); g.className='dragg'; g.innerHTML=ico(it[2],it[3]); $('stage').appendChild(g); if(cardEl) cardEl.remove(); }
+      g.style.left=((m.clientX-s.left)*k-32)+'px'; g.style.top=((m.clientY-s.top)*k-32)+'px';
+      document.querySelectorAll('#ihot .hs').forEach(h=>h.classList.remove('drop')); over=document.elementsFromPoint(m.clientX,m.clientY).map(x=>x.closest&&x.closest('#ihot .hs')).find(Boolean)||null; if(over) over.classList.add('drop'); };
+    const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); if(g) g.remove();
+      if(!moved){ setBrush(it[2],true); hot[hsel]=it[2]; drawHot(); closeInv(); toast('Brush: '+it[1]); return; }
+      if(over){ hot[+over.dataset.i]=it[2]; hsel=+over.dataset.i; drawHot(); const n=document.querySelector(`#ihot .hs[data-i="${hsel}"] .c`); if(n) n.animate([{transform:'scale(.5)'},{transform:'scale(1.2)'},{transform:'none'}],{duration:320,easing:'ease-out'}); juice.sfx('place'); } };
+    addEventListener('pointermove',mv); addEventListener('pointerup',up); }; }
+$('iq').oninput=drawInv; $('inv').onpointerdown=e=>{ if(e.target.id==='inv') closeInv(); };
+addEventListener('keydown',e=>{ if(document.activeElement===$('iq')||document.activeElement===$('qin')){ if(e.key==='Escape') closeInv(); return; }
+  if(e.key==='e'||e.key==='E'){ $('inv').classList.contains('open')?closeInv():openInv(); }
+  if(/^[0-9]$/.test(e.key)){ hsel=(+e.key+9)%10; if(hot[hsel]) setBrush(hot[hsel]); drawHot(); juice.sfx('move'); } });
+const gp={last:[]}; (function pad(){ const p=navigator.getGamepads?.()[0]; if(p){ const b=p.buttons.map(x=>x.pressed);
+  if(b[3]&&!gp.last[3]) ($('inv').classList.contains('open')?closeInv():openInv()); if(b[4]&&!gp.last[4]){ hsel=(hsel+9)%10; drawHot(); juice.sfx('move'); } if(b[5]&&!gp.last[5]){ hsel=(hsel+1)%10; drawHot(); juice.sfx('move'); } gp.last=b; } requestAnimationFrame(pad); })();
+drawHot();
+const invq=(location.search.match(/inv=([^&]*)/)||[])[1]; if(invq!==undefined) openInv(decodeURIComponent(invq));
+
+setBrush('q'); bindCells(); if(/still/.test(location.search)&&!docking&&!/inv=/.test(location.search)) popover(13,13+DY,map.get(13+','+(13+DY))); 
 </script>
 </body></html>
