@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Theme gallery - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+body, .stage { transition: --accent 240ms; }
+.pattern { transition: background-color 240ms; }
+.hd { position: absolute; left: 40px; top: 28px; display: flex; align-items: center; gap: 14px; }
+.hd h1 { font: 800 26px var(--smooth); }
+.list { position: absolute; left: 40px; top: 90px; width: 300px; bottom: 140px; padding: 10px; overflow: hidden; }
+.it { position: relative; height: 47px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: var(--rCard); cursor: pointer; transition: background var(--tHover); }
+.it:hover { background: var(--hover); }
+.it.sel { background: color-mix(in srgb, var(--accent) 22%, var(--panelAlt)); box-shadow: inset 3px 0 0 var(--accent); }
+.it .lg { width: 52px; height: 22px; border-radius: 4px; font: 800 11px/22px var(--smooth); text-align: center; color: #fff; flex: none; }
+.it .nm { font: 600 13px var(--smooth); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.it .bar { width: 50px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; } .it .bar i { display: block; height: 100%; background: var(--ok); }
+.prev { position: absolute; left: 360px; top: 90px; width: 560px; bottom: 140px; display: flex; flex-direction: column; gap: 12px; }
+.prev .seg { align-self: flex-start; }
+.prev .art { flex: 1; border-radius: var(--rCard); transition: filter 240ms; }
+.info { position: absolute; right: 40px; top: 90px; width: 300px; bottom: 140px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.info h2 { font: 800 22px var(--smooth); }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; font: 14px var(--smooth); }
+.kv span:nth-child(odd) { color: var(--textDim); }
+.meter { height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 6px; } .meter i { display: block; height: 100%; background: var(--accent); transition: width var(--tPanel) var(--emph); }
+.info p { font: 14px/1.45 var(--smooth); color: #C9C9D2; }
+.swatches { display: flex; gap: 6px; } .swatches i { flex: 1; height: 26px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rim); }
+</style></head>
+<body data-style="smb3">
+<div class="stage">
+  <div class="pattern"></div><div class="vignette"></div>
+  <div class="hd"><svg style="width:30px;height:30px;color:var(--accent)"><use href="icons.svg#gallery"/></svg><h1>Game Theme Gallery</h1><span class="chip"><i></i>32 styles · 6 installed</span></div>
+  <div class="list glass" id="list"></div>
+  <div class="prev">
+    <div class="seg" id="sub"><span class="on">Overworld</span><span>Underground</span><span>Underwater</span><span>Castle</span><span>Airship</span></div>
+    <div class="art" id="art"><div class="gnd"></div><div class="blk" style="left:180px;top:150px"></div><div class="blk" style="left:204px;top:150px"></div><div class="blk" style="left:228px;top:150px"></div><div class="pipe" style="left:400px;height:80px"></div><div class="coin" style="left:190px;top:110px"></div><div class="coin" style="left:216px;top:110px"></div><div class="fig" style="position:absolute;left:80px;bottom:24%"></div></div>
+  </div>
+  <div class="info glass">
+    <h2 id="nm">Super Mario Bros. 3</h2>
+    <div class="kv"><span>Status</span><span id="stt" style="color:var(--ok)">Installed</span><span>Manager</span><span>neoarc</span><span>Version</span><span>2.4</span></div>
+    <div><div class="kv"><span>Completeness</span><span id="pc">92%</span></div><div class="meter"><i id="mt" style="width:92%"></i></div></div>
+    <p>Grass lands, deserts, giant land and the airships. Has its own HUD bar with item cards and the P-meter.</p>
+    <div><div class="kv" style="margin-bottom:6px"><span>Colours</span><span></span></div><div class="swatches" id="sw"><i style="background:#6FA8DC"></i><i style="background:#3B2A1A"></i><i style="background:#2A6FB8"></i><i style="background:#6B4FA0"></i></div></div>
+  </div>
+  <div class="toolbar">
+    <div class="ibtn" data-sfx="back"><svg><use href="icons.svg#back"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#download"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#archive"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#info"/></svg></div>
+    <span style="margin-left:auto;font:600 13px var(--smooth);color:var(--textDim)">The whole menu takes the colours of the style you pick</span>
+  </div>
+</div>
+<script>
+// Picking a style cross-fades the whole UI to that style's accent and tint (dynamic look #1, section 1.3).
+const S=[['SMB','Super Mario Bros.','smb','#E4472C',100,'Installed'],['SMB3','Super Mario Bros. 3','smb3','#F2A81D',92,'Installed'],['SMW','Super Mario World','smw','#E8B020',88,'Installed'],['YI',"Yoshi's Island",'yi','#58B848',64,'Not installed'],['SML','Super Mario Land','gb','#8BAC0F',71,'Installed'],['NSMB','New Super Mario Bros.','nsmb','#E25A1C',80,'Installed'],['NSMBU','New Super Mario Bros. U','nsmbu','#2D9CDB',58,'Update available'],['SM64','Super Mario 64','sm64','#F0C419',35,'Not installed'],['WL','Wario Land','wl','#C88A1A',47,'Not installed']];
+const list=document.getElementById('list'), rim=juice.glider();
+list.innerHTML=S.map(s=>`<div class="it"><span class="lg" style="background:${s[3]}">${s[0]}</span><span class="nm">${s[1]}</span><span class="bar"><i style="width:${s[4]}%"></i></span></div>`).join('');
+const its=[...list.children];
+function pick(i,q){ its.forEach((x,k)=>x.classList.toggle('sel',k===i)); const s=S[i]; document.body.dataset.style=s[2];
+  document.getElementById('nm').textContent=s[1]; document.getElementById('pc').textContent=s[4]+'%'; document.getElementById('mt').style.width=s[4]+'%';
+  const st=document.getElementById('stt'); st.textContent=s[5]; st.style.color=s[5]==='Installed'?'var(--ok)':s[5].startsWith('Update')?'var(--warn)':'var(--textDim)';
+  document.getElementById('art').style.filter=['none','none','saturate(1.2)','sepia(.4) saturate(1.5) hue-rotate(40deg)','grayscale(1) sepia(1) hue-rotate(40deg) saturate(2)','contrast(1.1)','saturate(1.3)','hue-rotate(-10deg) saturate(.8)','sepia(.6)'][i];
+  if(!q) juice.sfx('move'); }
+its.forEach((x,i)=>x.addEventListener('click',()=>pick(i))); addEventListener('keydown',e=>{ const c=its.findIndex(x=>x.classList.contains('sel')); if(e.key==='ArrowDown')pick(Math.min(8,c+1)); if(e.key==='ArrowUp')pick(Math.max(0,c-1)); });
+pick(1,true); juice.popIn(its,30,.9);
+document.querySelectorAll('#sub span').forEach((s,i,a)=>s.onclick=()=>{ a.forEach(x=>x.classList.remove('on')); s.classList.add('on'); juice.sfx('tick'); document.getElementById('art').style.background=['','linear-gradient(#26324A,#0C1020)','linear-gradient(#2A6FB8,#103A6B)','linear-gradient(#3A2A2A,#1A1010)','linear-gradient(#F2C68A,#7A5030)'][i]; });
+</script>
+</body></html>

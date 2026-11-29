@@ -68,7 +68,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] C3 Any 7.8 / 5.22 objects or rules the B0 sweep finds missing.
 
 ## D. World-class UI (the AntonCut / AntonSuite kit look, neoarc's layouts)
-- [ ] D0 The design system: tokens, type scale, spacing, motion, focus, sound feedback, per-style accents, and a mockup
+- [x] D0 The design system: tokens, type scale, spacing, motion, focus, sound feedback, per-style accents, and a mockup
       of every screen before code (`docs/ui_design_system.md` + HTML mockups).
 - [ ] D1 The kit in C++ (`edlook`): rounded panels, shadows, sliding tabs, switches, toasts, easing, focus rims, Reduce motion.
 - [ ] D2 Title: neoarc's top bar (circle avatar, flag, 8 icons) + the Switch-style centred row of the 5 modes.

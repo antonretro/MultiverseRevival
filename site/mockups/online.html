@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Online browser - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.bg { position: absolute; inset: 0; z-index: -2; background: radial-gradient(1px 1px at 10% 20%, #fff, transparent), radial-gradient(1px 1px at 60% 12%, #fff, transparent), radial-gradient(2px 2px at 80% 40%, #cfe, transparent), radial-gradient(1px 1px at 30% 70%, #fff, transparent), radial-gradient(1200px 700px at 50% 0%, #1B2A5C, #090D1E); }
+.hd { position: absolute; left: 40px; right: 40px; top: 28px; height: 52px; display: flex; align-items: center; gap: 14px; }
+.hd h1 { font: 800 26px var(--smooth); margin-right: 8px; }
+.search { flex: 0 0 260px; height: 40px; border-radius: 999px; background: rgba(0,0,0,.4); box-shadow: inset 0 0 0 1px var(--rim); display: flex; align-items: center; gap: 10px; padding: 0 14px; color: var(--textDim); font: 14px var(--smooth); }
+.search svg { width: 18px; height: 18px; }
+.fbtn { margin-left: auto; }
+.off { height: 30px; padding: 0 12px; border-radius: 999px; background: rgba(240,178,50,.15); color: var(--warn); font: 600 12px/30px var(--smooth); box-shadow: inset 0 0 0 1px rgba(240,178,50,.4); }
+.list { position: absolute; left: 40px; top: 98px; width: 720px; bottom: 140px; display: flex; flex-direction: column; gap: 8px; }
+.st { position: relative; height: 84px; display: grid; grid-template-columns: 112px 1fr auto; gap: 14px; align-items: center; padding: 8px; border-radius: var(--rCard);
+  background: rgba(21,21,24,.78); box-shadow: inset 0 0 0 1px var(--rim); cursor: pointer; transition: background var(--tHover); }
+.st:hover { background: rgba(53,53,60,.85); }
+.st.sel { background: rgba(53,53,60,.95); }
+.thumb { width: 112px; height: 68px; border-radius: 4px; box-shadow: inset 0 0 0 2px #111; position: relative; overflow: hidden; }
+.thumb::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: #B86F32; box-shadow: inset 0 3px 0 #59C25B; }
+.st .t { font: 700 16px var(--smooth); display: flex; gap: 8px; align-items: center; }
+.st .m { margin-top: 3px; display: flex; gap: 8px; align-items: center; font: 13px var(--smooth); color: var(--textDim); }
+.st .m .avatar { width: 18px; height: 18px; box-shadow: 0 0 0 2px #fff; }
+.st .m .new { color: var(--danger); font-weight: 700; }
+.st .tags { margin-top: 6px; display: flex; gap: 6px; }
+.st .tags span { height: 20px; padding: 0 8px; border-radius: 999px; background: rgba(255,255,255,.08); font: 600 11px/20px var(--smooth); color: #C9C9D2; }
+.st .r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-right: 6px; }
+.stats { display: flex; gap: 12px; font: 600 12px var(--smooth); color: #C9C9D2; } .stats span { display: flex; align-items: center; gap: 4px; } .stats svg { width: 14px; height: 14px; }
+.logo { height: 22px; padding: 0 8px; border-radius: 4px; font: 800 11px/22px var(--smooth); background: #fff; color: #C8102E; box-shadow: inset 0 0 0 2px #C8102E; }
+.det { position: absolute; right: 40px; top: 98px; width: 440px; bottom: 140px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.det .pv { height: 190px; border-radius: var(--rCard); }
+.det h2 { font: 800 22px var(--smooth); }
+.det p { font: 14px/1.45 var(--smooth); color: #C9C9D2; }
+.det .acts { margin-top: auto; display: flex; gap: 10px; }
+.det .acts .btn { flex: 1; justify-content: center; height: 46px; }
+.lockbtn { background: #2C2C32 !important; color: var(--text) !important; }
+.lockbtn svg { color: var(--danger); }
+.cm { display: flex; gap: 10px; align-items: flex-start; font: 13px var(--smooth); }
+.cm .avatar { width: 26px; height: 26px; }
+.cm b { color: var(--text); } .cm .sys { color: var(--warn); }
+.sk { background: linear-gradient(90deg, rgba(255,255,255,.04) 0 40%, rgba(255,255,255,.10) 50%, rgba(255,255,255,.04) 60%) 0 0/300% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+</style></head>
+<body data-style="nsmbu">
+<div class="stage">
+  <div class="bg"></div>
+  <div class="hd">
+    <h1>Stage World</h1>
+    <div class="search"><svg><use href="icons.svg#search"/></svg>Search stages, creators, tags</div>
+    <div class="seg"><span class="on">New</span><span>Popular</span><span>Hard</span><span>Liked</span></div>
+    <button class="btn fbtn"><svg style="width:18px;height:18px"><use href="icons.svg#filter"/></svg>Filter · 3</button>
+  </div>
+  <div class="list" id="list">
+    <div class="st sel"><div class="thumb" style="background:linear-gradient(#5C94FC,#8FB8FF)"></div>
+      <div><div class="t">Koopa Canyon Dash <span class="badge b-normal">NORMAL</span></div>
+        <div class="m"><span class="avatar" style="--av:#58B848"></span>skillaway <span class="flag br" style="width:18px;height:12px"></span> · <span class="new">2 h ago</span></div>
+        <div class="tags"><span>Traditional</span><span>Speedrun</span><span>Short</span></div></div>
+      <div class="r"><span class="logo">SMB3</span><div class="stats"><span><svg><use href="icons.svg#download"/></svg>1.2k</span><span><svg><use href="icons.svg#flag"/></svg>38%</span><span><svg><use href="icons.svg#like"/></svg>212</span></div></div></div>
+    <div class="st"><div class="thumb" style="background:linear-gradient(#26324A,#0C1020)"></div>
+      <div><div class="t">Boo's Midnight Manor <span class="badge b-hard">HARD</span></div>
+        <div class="m"><span class="avatar" style="--av:#8E4FD8"></span>spidey <span class="flag kr" style="width:18px;height:12px"></span> · Nov 27</div>
+        <div class="tags"><span>Puzzle</span><span>Ghost house</span></div></div>
+      <div class="r"><span class="logo" style="color:#2D7FD8;box-shadow:inset 0 0 0 2px #2D7FD8">SMW</span><div class="stats"><span><svg><use href="icons.svg#download"/></svg>842</span><span><svg><use href="icons.svg#flag"/></svg>12%</span><span><svg><use href="icons.svg#like"/></svg>97</span></div></div></div>
+    <div class="st"><div class="thumb" style="background:linear-gradient(#F2E6C8,#E8D29A)"></div>
+      <div><div class="t">Crayon Clouds <span class="badge b-easy">EASY</span> <svg style="width:16px;height:16px;color:var(--danger)"><use href="icons.svg#lock"/></svg></div>
+        <div class="m"><span class="avatar" style="--av:#F2A81D"></span>keyaan <span class="flag mt" style="width:18px;height:12px"></span> · Nov 25</div>
+        <div class="tags"><span>Relaxing</span><span>Yoshi</span></div></div>
+      <div class="r"><span class="logo" style="color:#3A8A2A;box-shadow:inset 0 0 0 2px #3A8A2A">YI</span><div class="stats"><span><svg><use href="icons.svg#download"/></svg>2.4k</span><span><svg><use href="icons.svg#flag"/></svg>81%</span><span><svg><use href="icons.svg#like"/></svg>530</span></div></div></div>
+    <div class="st"><div class="thumb sk"></div><div><div class="sk" style="height:16px;width:240px;border-radius:4px"></div><div class="sk" style="height:12px;width:160px;border-radius:4px;margin-top:10px"></div></div><div></div></div>
+    <div class="st"><div class="thumb sk"></div><div><div class="sk" style="height:16px;width:200px;border-radius:4px"></div><div class="sk" style="height:12px;width:180px;border-radius:4px;margin-top:10px"></div></div><div></div></div>
+  </div>
+  <div class="det glass" id="det">
+    <div class="pv art"><div class="gnd"></div><div class="blk" style="left:120px;top:70px"></div><div class="blk" style="left:144px;top:70px"></div><div class="pipe" style="left:300px;height:60px"></div><div class="fig" style="position:absolute;left:60px;bottom:24%;transform:scale(.8);transform-origin:bottom"></div></div>
+    <h2 id="dt">Koopa Canyon Dash</h2>
+    <p id="dp">A fast run through a canyon full of Koopas. Keep running, the floor falls behind you. Best with a pad.</p>
+    <div class="cm"><span class="avatar" style="--av:#D8352A"></span><div><b>keyaan</b> <span class="dim">· 1 h</span><br>that last jump is evil, loved it</div></div>
+    <div class="cm"><svg style="width:26px;height:26px;color:var(--warn)"><use href="icons.svg#info"/></svg><div class="sys">SYSTEM: This stage was featured today.</div></div>
+    <div class="acts" id="acts">
+      <button class="btn primary" style="flex:2"><svg style="width:18px;height:18px"><use href="icons.svg#play"/></svg>Play</button>
+      <button class="btn"><svg style="width:18px;height:18px"><use href="icons.svg#download"/></svg></button>
+      <button class="btn" data-sfx="like"><svg style="width:18px;height:18px"><use href="icons.svg#like"/></svg></button>
+      <button class="btn"><svg style="width:18px;height:18px"><use href="icons.svg#comment"/></svg></button>
+    </div>
+  </div>
+  <div class="toolbar">
+    <div class="ibtn" data-sfx="back"><svg><use href="icons.svg#back"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#retry"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#search"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#filter"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#char"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#more"/></svg></div>
+    <span class="off" style="margin-left:auto">● Online · 1,204 stages</span>
+  </div>
+</div>
+<script>
+// Rows ease in (30 ms stagger); the bracket rim glides between rows; a stage whose theme is missing locks Play.
+const rows=[...document.querySelectorAll('.st')].slice(0,3), rim=juice.glider(), acts=document.getElementById('acts');
+juice.popIn(document.querySelectorAll('.st'),30,.96);
+const info=[["Koopa Canyon Dash","A fast run through a canyon full of Koopas. Keep running, the floor falls behind you. Best with a pad.",0],["Boo's Midnight Manor","Find the real door. Five rooms, one way out, and the lights keep going out.",0],["Crayon Clouds","A calm stroll in the clouds. You need the YoshiIsland game theme to play it.",1]];
+function pick(i,q){ rows.forEach((r,k)=>r.classList.toggle('sel',k===i)); rim(rows[i],q); document.getElementById('dt').textContent=info[i][0]; document.getElementById('dp').textContent=info[i][1];
+  const p=acts.firstElementChild; p.className='btn '+(info[i][2]?'lockbtn':'primary'); p.innerHTML=info[i][2]?'<svg style="width:18px;height:18px"><use href="icons.svg#lock"/></svg>Needs YoshiIsland theme':'<svg style="width:18px;height:18px"><use href="icons.svg#play"/></svg>Play'; p.dataset.sfx=info[i][2]?'deny':'ok'; }
+rows.forEach((r,i)=>r.addEventListener('mouseenter',()=>pick(i))); setTimeout(()=>pick(0,true),200);
+</script>
+</body></html>

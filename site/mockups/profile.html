@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Profile - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.head { position: absolute; left: 48px; right: 48px; top: 36px; height: 108px; display: flex; align-items: center; gap: 20px;
+  padding: 0 24px 0 18px; }
+.head .avatar { width: 84px; height: 84px; box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--accent), var(--e2); }
+.head .nm { font: 800 32px var(--smooth); display: flex; align-items: center; gap: 12px; }
+.head .id { font: 13px var(--smooth); color: var(--textDim); margin-top: 2px; }
+.coupon { margin-left: 10px; }
+.stats { margin-left: auto; display: flex; gap: 12px; }
+.stat { height: 60px; padding: 0 18px; border-radius: var(--rCard); background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px var(--rim); display: flex; align-items: center; gap: 10px; }
+.stat svg { width: 30px; height: 30px; }
+.stat b { font: 800 24px var(--smooth); font-variant-numeric: tabular-nums; }
+.stat small { display: block; font: 600 11px var(--smooth); color: var(--textDim); letter-spacing: .06em; }
+.exp { width: 160px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; margin-top: 4px; }
+.exp i { display: block; height: 100%; width: 64%; background: var(--accent); }
+.grid { position: absolute; left: 48px; right: 48px; top: 168px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; }
+.sc { position: relative; height: 270px; border-radius: var(--rCard); padding: 6px; background: #111114; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), var(--e2);
+  transition: transform var(--tMove) var(--emph), box-shadow var(--tMove); cursor: pointer; }
+.sc:hover { transform: translateY(-4px); }
+.sc .art { height: 100%; border-radius: 3px; }
+.sc .n { position: absolute; right: 18px; top: 14px; font: 18px var(--pixel); color: #fff; }
+.sc .t { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 10px 12px; font: 600 13px var(--smooth); background: linear-gradient(transparent, rgba(0,0,0,.8)); border-radius: 0 0 3px 3px; }
+.sc.short { height: 150px; }
+.sc.short .art { background: #26262C; box-shadow: inset 0 0 0 3px #111; }
+.sc.short .art svg { position: absolute; left: 18px; bottom: 18px; width: 54px; height: 54px; color: rgba(255,255,255,.35); }
+.sc.sel { z-index: 5; transform: translateY(-4px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), var(--glow), var(--e3); }
+.count { animation: fadeIn 600ms var(--decel) both; }
+.details { position: absolute; right: 0; top: 0; bottom: 0; width: 0; }
+</style></head>
+<body data-style="smw">
+<div class="stage">
+  <div class="pattern"></div><div class="vignette"></div>
+  <div class="head glass">
+    <div class="avatar" style="--av:#58B848"></div>
+    <div>
+      <div class="nm">AntonRetro <span class="flag mt"></span>
+        <span class="chip coupon"><svg style="width:16px;height:16px"><use href="icons.svg#tag"/></svg>Change name · 1</span></div>
+      <div class="id">ID 1042 · Local: Anthony · Joined Nov 2026</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><svg><use href="icons.svg#coin"/></svg><div><small>COINS</small><b>8,938</b></div></div>
+      <div class="stat"><svg style="color:var(--accent)"><use href="icons.svg#star"/></svg><div><small>EXP · LV 12</small><b>10,767</b><div class="exp"><i></i></div></div></div>
+    </div>
+  </div>
+
+  <div class="grid stagger">
+    <div class="sc"><div class="art" style="background:linear-gradient(#000,#1A1A1A)"><div style="position:absolute;left:44px;top:60px;width:66px;height:120px;background:#fff;box-shadow:inset 0 0 0 4px #111"></div><div class="fig" style="position:absolute;left:120px;bottom:52px;--cap:#E0457B;--shirt:#E0457B;--pants:#111"></div></div><div class="n outline-s">6120</div><div class="t">Doors entered</div></div>
+    <div class="sc"><div class="art" style="background:radial-gradient(circle at 60% 30%,#6B4FD8,#2A1C60)"><div class="fig" style="position:absolute;left:60px;bottom:70px"></div><div style="position:absolute;left:110px;bottom:46px;width:42px;height:30px;border-radius:50% 50% 4px 4px;background:#2EA84A;box-shadow:inset 0 0 0 3px #111"></div></div><div class="n outline-s">5984</div><div class="t">Enemies stomped</div></div>
+    <div class="sc"><div class="art" style="background:radial-gradient(circle at 50% 30%,#A8243A,#3A0A14)"><svg style="position:absolute;left:62px;top:60px;width:70px;height:70px;color:#fff"><use href="icons.svg#x"/></svg></div><div class="n outline-s">728</div><div class="t">Deaths</div></div>
+    <div class="sc sel focus"><div class="art" style="background:radial-gradient(circle at 70% 60%,#FFB23C,#7A2A10 70%)"><div style="position:absolute;left:110px;top:120px;width:48px;height:48px;border-radius:50%;background:radial-gradient(#FFF6B0,#FF8A1A);box-shadow:0 0 24px #FFB23C"></div><div class="fig" style="position:absolute;left:44px;bottom:56px;--cap:#fff;--shirt:#fff;--pants:#D8352A"></div></div><div class="n outline-s count">6666</div><div class="t">Fireballs thrown</div>
+      <div class="bubble up" style="left:50%;top:calc(100% + 14px);transform:translateX(-50%);z-index:5">Fireballs thrown: 6666<br><span style="font-size:11px;color:#555">Press A to see details</span></div></div>
+    <div class="sc"><div class="art" style="background:radial-gradient(circle at 50% 50%,#F2A81D,#7A3A0F)"><div class="coin" style="left:50px;top:80px;transform:scale(2.4)"></div><div class="coin" style="left:110px;top:120px;transform:scale(2)"></div><div class="coin" style="left:80px;top:170px;transform:scale(1.6)"></div></div><div class="n outline-s">24475</div><div class="t">Total coins</div></div>
+
+    <div class="sc short"><div class="art"><svg><use href="icons.svg#flag"/></svg></div><div class="n">552</div><div class="t">Stages cleared</div></div>
+    <div class="sc short"><div class="art"><svg><use href="icons.svg#run"/></svg></div><div class="n">269</div><div class="t">Yoshi rides</div></div>
+    <div class="sc short"><div class="art"><svg><use href="icons.svg#like"/></svg></div><div class="n">22</div><div class="t">Stages liked</div></div>
+    <div class="sc short"><div class="art"><svg><use href="icons.svg#comment"/></svg></div><div class="n">522</div><div class="t">Comments</div></div>
+    <div class="sc short"><div class="art"><svg><use href="icons.svg#pencil"/></svg></div><div class="n">650</div><div class="t">Stages made</div></div>
+  </div>
+
+  <div class="toolbar" style="height:96px;background:rgba(11,11,13,.7)">
+    <div class="ibtn"><svg><use href="icons.svg#back"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#pencil"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#flag"/></svg></div>
+    <div class="ibtn"><svg><use href="icons.svg#tag"/></svg></div>
+    <div style="margin-left:auto;font:600 13px var(--smooth);color:var(--textDim)">Stats are saved in your save file and synced when online</div>
+  </div>
+</div>
+<script>
+// Cards pop in staggered, numbers count up (section 17.2).
+const cards=document.querySelectorAll('.sc'); juice.popIn(cards, 40);
+cards.forEach((c,i)=>{ const n=c.querySelector('.n'); const v=+n.textContent; n.textContent='0'; setTimeout(()=>juice.countUp(n,v,null,x=>String(x)), 200+Math.min(i,9)*40); });
+const rim=juice.glider(); const sel=document.querySelector('.sc.sel'); sel.classList.remove('focus'); rim(sel,true);
+cards.forEach(c=>c.addEventListener('mouseenter',()=>{ cards.forEach(x=>x.classList.remove('sel')); c.classList.add('sel'); rim(c); const b=document.querySelector('.sc .bubble'); c.appendChild(b); b.innerHTML=c.querySelector('.t').textContent+': '+c.querySelector('.n').textContent+'<br><span style="font-size:11px;color:#555">Press A to see details</span>'; }));
+</script>
+</body></html>

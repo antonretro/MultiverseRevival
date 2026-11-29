@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Stage intro - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.title { position: absolute; left: 0; right: 0; top: 70px; text-align: center; font: 40px var(--pixel); color: #fff;
+  animation: drop var(--tSpring) var(--spring) both; }
+@keyframes drop { from { transform: translateY(-60px); opacity: 0; } }
+.by { position: absolute; left: 0; right: 0; top: 140px; display: flex; justify-content: center; align-items: center; gap: 12px;
+  font: 16px var(--pixel); color: #fff; animation: rise var(--tPanel) 160ms var(--decel) both; }
+.by .avatar { width: 36px; height: 36px; }
+.tags { position: absolute; left: 0; right: 0; top: 196px; display: flex; justify-content: center; gap: 10px; animation: rise var(--tPanel) 240ms var(--decel) both; }
+.tags .chip { background: rgba(255,255,255,.1); }
+.chars { position: absolute; left: 0; right: 0; top: 236px; height: 160px; display: flex; justify-content: center; align-items: flex-end; gap: 72px; }
+.ch { position: relative; transition: transform var(--tMove) var(--emph), opacity var(--tMove); opacity: .45; }
+.ch.on { opacity: 1; transform: scale(1.15); }
+.ch .fig { transform: scale(1.5); transform-origin: bottom center; }
+.ch .mk { position: absolute; left: 50%; top: -84px; margin-left: -16px; width: 32px; height: 32px; color: #E8242C; animation: bob 700ms ease-in-out infinite alternate; filter: drop-shadow(0 2px 0 #000); }
+@keyframes bob { to { transform: translateY(8px); } }
+.ch .nm { position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); font: 12px var(--pixel); white-space: nowrap; color: #fff; }
+.cards { position: absolute; left: 0; right: 0; top: 504px; display: flex; justify-content: center; gap: 22px; }
+.ab { width: 120px; height: 156px; border-radius: 6px; background: #CFCFD6; padding: 6px; box-shadow: 0 0 0 3px #111, 0 6px 0 rgba(0,0,0,.4);
+  animation: spin 1.8s linear infinite; }
+.ab .hd { height: 24px; border-radius: 3px 3px 0 0; display: grid; place-items: center; color: #fff; }
+.ab .hd svg { width: 18px; height: 18px; }
+.ab .pic { height: 108px; background: linear-gradient(#5C94FC, #8FB8FF); position: relative; overflow: hidden; box-shadow: inset 0 0 0 2px #111; }
+.ab .pic .gnd { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: #B86F32; box-shadow: inset 0 4px 0 #59C25B; }
+.ab .foot { height: 12px; }
+.mv .hd { background: #2D9CDB; } .rl .hd { background: #F08A24; }
+@keyframes spin { 0%,100% { transform: scaleX(1); } 25% { transform: scaleX(.04); } 50% { transform: scaleX(1); filter: brightness(1.15); } 75% { transform: scaleX(.04); } }
+.ab:nth-child(2) { animation-delay: -.15s; } .ab:nth-child(3) { animation-delay: -.3s; } .ab:nth-child(4) { animation-delay: -.45s; }
+.press { position: absolute; right: 48px; bottom: 32px; font: 12px var(--pixel); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.lives { position: absolute; left: 48px; bottom: 32px; font: 14px var(--pixel); color: #fff; display: flex; align-items: center; gap: 10px; }
+.lives svg { width: 22px; height: 22px; color: #E8242C; }
+.hint { position: absolute; left: 0; right: 0; top: 466px; text-align: center; font: 600 13px var(--smooth); color: rgba(255,255,255,.65); }
+</style></head>
+<body data-style="smb">
+<div class="stage" style="background:#000">
+  <div class="level cave" style="opacity:.35"></div>
+  <div class="title">Pest Control</div>
+  <div class="by"><span class="avatar" style="--av:#8E4FD8"></span>by levi<span class="flag br" style="width:30px;height:20px"></span></div>
+  <div class="tags">
+    <span class="chip"><i style="background:#58B848"></i>Traditional</span>
+    <span class="chip"><i style="background:#F2A81D"></i>Short</span>
+    <span class="chip"><i style="background:#D23CA8"></i>Custom enemy</span>
+    <span class="chip"><svg style="width:18px;height:18px;color:#E8242C"><use href="icons.svg#heart"/></svg>Custom life</span>
+  </div>
+  <div class="chars">
+    <div class="ch"><div class="fig" style="--cap:#2EA84A;--shirt:#2EA84A"></div><div class="nm">Luigi</div></div>
+    <div class="ch on"><svg class="mk"><use href="icons.svg#heart"/></svg><div class="fig"></div><div class="nm">Mario</div></div>
+    <div class="ch"><div class="fig" style="--cap:#fff;--shirt:#2B4FB8;--pants:#fff"></div><div class="nm">Toad</div></div>
+    <div class="ch"><div class="fig" style="--cap:#F2A81D;--shirt:#F28AB8;--pants:#F28AB8"></div><div class="nm">Peach</div></div>
+  </div>
+  <div class="hint">◀ ▶ choose who plays</div>
+  <div class="cards">
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div class="gnd"></div><div class="fig" style="position:absolute;left:36px;bottom:18px;transform:scale(.6);transform-origin:bottom"></div></div><div class="foot"></div></div>
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div style="position:absolute;left:0;top:0;bottom:18px;width:18px;background:#8A4B0F"></div><div class="gnd"></div><div class="fig" style="position:absolute;left:26px;bottom:44px;transform:scale(.6);transform-origin:bottom"></div></div><div class="foot"></div></div>
+    <div class="ab rl"><div class="hd"><svg><use href="icons.svg#coin"/></svg></div><div class="pic" style="background:#111"><div style="position:absolute;left:30px;bottom:18px;width:48px;height:34px;border-radius:50% 50% 4px 4px;background:#2EA84A;box-shadow:inset 0 0 0 3px #111"></div><div class="gnd" style="background:#2B3A5A;box-shadow:none"></div></div><div class="foot"></div></div>
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div class="gnd"></div><div class="fig" style="position:absolute;left:36px;bottom:18px;transform:scale(.6) rotate(20deg);transform-origin:bottom"></div></div><div class="foot"></div></div>
+  </div>
+  <div class="lives"><svg><use href="icons.svg#heart"/></svg>× 5 lives</div>
+  <div class="press">Press any button</div>
+</div>
+</body></html>

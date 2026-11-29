@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>UI mockups - Multiverse Revival</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+body { background: var(--bg); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 40px 24px 60px; }
+h1 { font: 800 30px var(--smooth); } h1 b { color: var(--accent); }
+.lead { margin-top: 8px; max-width: 820px; font: 15px/1.55 var(--smooth); color: var(--textDim); }
+.lead a { color: var(--accent); }
+.grid { margin-top: 28px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.card { display: block; text-decoration: none; color: var(--text); border-radius: 8px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rim), var(--e1); overflow: hidden; transition: translate var(--tHover) var(--emph), box-shadow var(--tHover); }
+.card:hover { translate: 0 -4px; box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 2px var(--accent), var(--e3); }
+.thumb { position: relative; height: 218px; overflow: hidden; background: #000; }
+.thumb iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; border: 0; transform: scale(.3016); transform-origin: 0 0; pointer-events: none; }
+.meta { padding: 12px 14px; } .meta b { font: 700 15px var(--smooth); } .meta p { margin-top: 3px; font: 13px/1.4 var(--smooth); color: var(--textDim); }
+.tag { float: right; font: 700 11px var(--smooth); color: var(--textDim); }
+.keys { margin-top: 26px; font: 13px/1.6 var(--smooth); color: var(--textDim); }
+.keys code { color: var(--text); background: var(--panelAlt); padding: 1px 6px; border-radius: 4px; }
+</style></head>
+<body data-style="nsmbu">
+<div class="wrap">
+  <h1>Multiverse Revival · <b>UI mockups</b></h1>
+  <p class="lead">One page per screen, at 1280x720 (1 UI unit = 3 px). It's a CSS stand-in: the art is placeholder boxes, and the game draws each style's own sprites. The rules are in
+    <code>docs/ui_design_system.md</code>. Everything moves and makes sounds (click once to turn sound on). Hover, click, use the arrow keys, and in the editor try right-click, double-click, Alt+click, right-drag, Space-drag, the wheel and Ctrl+K.</p>
+  <div class="grid" id="g"></div>
+  <p class="keys">Add <code>?still</code> to any page to see the final frame with no motion (that's what the screenshots use). The editor's docking demo is at <code>editor.html?layout=pro</code>. Reduce motion follows your OS setting.</p>
+</div>
+<script>
+const P=[['title','Title','D2 · profile chip, 8 icons, Switch-style row of 5 modes'],['profile','Profile / stats','D3 · circle avatar, flag, 10 stat cards, count-up'],['intro','Stage intro','D4 · title drop, tags, character pick, spinning ability cards'],
+ ['pause','Pause','D5 · ability cards (blue / orange), toolbar with gliding brackets'],['clear','Stage clear','D6 · count-up, NEW! burst, confetti, records, talking comment, rating'],['options','Options','D8 · categories with a sliding pill, switches, tips, accent'],
+ ['online','Online browser','D8 · rows, badges, theme lock, skeleton loading'],['gallery','Theme gallery','D8 · picking a style recolours the whole UI'],['editor','Editor (Simple)','D7b · Mario Maker-style canvas, in-place editing, right-click delete'],
+ ['editor.html?layout=pro','Editor (Pro + docking)','D7b · dockable panels, drop compass, preview'],['dialog','Editor dialog','D7 · Select ability flags in the kit window'],['creator','Custom enemy editor','D7c · template, live preview, plain words, Advanced, rules']];
+document.getElementById('g').innerHTML=P.map(([f,n,d])=>{ const u=f.includes('.html')?f:f+'.html'; const s=u+(u.includes('?')?'&':'?')+'still'; return `<a class="card" href="${u}"><div class="thumb"><iframe src="${s}" tabindex="-1"></iframe></div><div class="meta"><b>${n}</b><p>${d}</p></div></a>`; }).join('');
+juice.popIn(document.querySelectorAll('.card'),40,.9);
+</script>
+</body></html>

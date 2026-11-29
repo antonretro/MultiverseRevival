@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Pause - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.top { top: 0; height: 132px; text-align: center; padding-top: 26px; animation: fadeIn var(--tPanel) both; }
+.top h1 { font: 36px var(--pixel); color: #fff; }
+.top p { margin-top: 12px; font: 15px var(--pixel); color: #fff; display: flex; justify-content: center; gap: 10px; align-items: center; }
+.top .avatar { width: 30px; height: 30px; }
+.seg-top { position: absolute; top: 152px; left: 50%; transform: translateX(-50%); }
+.cards { position: absolute; top: 210px; left: 0; right: 0; display: flex; justify-content: center; gap: 22px; perspective: 800px; }
+.ab { width: 138px; height: 180px; border-radius: 8px; padding: 7px; background: linear-gradient(#DADAE2, #A9A9B4);
+  box-shadow: 0 0 0 3px #111, 0 6px 0 rgba(0,0,0,.45); position: relative; cursor: pointer; transition: translate var(--tHover) var(--emph); }
+.ab:hover { translate: 0 -6px; }
+.ab .hd { height: 28px; border-radius: 4px 4px 0 0; display: grid; place-items: center; color: #fff; box-shadow: inset 0 -2px 0 rgba(0,0,0,.2); }
+.ab .hd svg { width: 20px; height: 20px; }
+.ab .pic { height: 122px; position: relative; overflow: hidden; background: linear-gradient(#7E8CF0, #A7B2FF); box-shadow: inset 0 0 0 3px #111; }
+.ab .pic .gnd { position: absolute; left: 0; right: 0; bottom: 0; height: 20px; background: repeating-linear-gradient(90deg,#B86F32 0 18px,#8A4B0F 18px 20px); box-shadow: inset 0 3px 0 #F2C68A; }
+.ab .lbl { position: absolute; left: 0; right: 0; bottom: -34px; text-align: center; font: 600 13px var(--smooth); color: #fff; text-shadow: 0 1px 2px #000; }
+.mv .hd { background: #2D9CDB; } .rl .hd { background: #F08A24; }
+.records { position: absolute; top: 210px; left: 50%; width: 640px; margin-left: -320px; display: none; }
+.records .r { display: grid; grid-template-columns: 70px 1fr 200px; align-items: center; height: 56px; padding: 0 20px; font: 18px var(--pixel); color: #fff; }
+.records .r:nth-child(odd) { background: rgba(255,255,255,.05); border-radius: 6px; }
+.tb .ibtn.cont { background: linear-gradient(color-mix(in srgb, var(--accent) 80%, #fff), var(--accent)); color: var(--accentText); }
+.legend { position: absolute; right: 48px; bottom: 140px; font: 600 12px var(--smooth); color: rgba(255,255,255,.7); display: flex; gap: 16px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+</style></head>
+<body data-style="smb">
+<div class="stage">
+  <div class="level cave"></div><div class="scrim"></div>
+  <div class="band top">
+    <h1>Sugar Rush 1-10</h1>
+    <p><span class="avatar" style="--av:#F2A81D"></span>by S4ndy <span class="flag br" style="width:27px;height:18px"></span></p>
+  </div>
+  <div class="seg seg-top" id="seg"><span class="on">Ability cards</span><span>World records</span></div>
+  <div class="cards" id="cards">
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div class="gnd"></div><div class="fig" style="position:absolute;left:30px;bottom:30px;transform:scale(.7);transform-origin:bottom"></div><div class="fig" style="position:absolute;left:62px;bottom:52px;transform:scale(.7);transform-origin:bottom;opacity:.5"></div></div><div class="lbl">Double jump</div></div>
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div style="position:absolute;left:0;top:0;bottom:20px;width:22px;background:#8A4B0F;box-shadow:inset -3px 0 0 #111"></div><div class="gnd"></div><div class="fig" style="position:absolute;left:28px;bottom:50px;transform:scale(.7);transform-origin:bottom"></div></div><div class="lbl">Wall jump</div></div>
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div class="gnd"></div><div class="fig" style="position:absolute;left:44px;bottom:20px;transform:scale(.7);transform-origin:bottom"></div><div style="position:absolute;left:58px;top:14px;width:4px;height:30px;background:#fff;box-shadow:10px 0 #fff"></div></div><div class="lbl">Ground pound</div></div>
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div class="gnd"></div><div class="fig" style="position:absolute;left:44px;bottom:20px;transform:scale(.7) rotate(-12deg);transform-origin:bottom"></div></div><div class="lbl">Spin</div></div>
+    <div class="ab rl"><div class="hd"><svg><use href="icons.svg#coin"/></svg></div><div class="pic" style="background:#111"><div style="position:absolute;left:34px;bottom:20px;width:56px;height:40px;border-radius:50% 50% 4px 4px;background:#2EA84A;box-shadow:inset 0 0 0 3px #111"></div><div class="gnd" style="background:#2B3A5A;box-shadow:none"></div></div><div class="lbl">Shells break bricks</div></div>
+    <div class="ab mv"><div class="hd"><svg><use href="icons.svg#run"/></svg></div><div class="pic"><div class="gnd"></div><div class="fig" style="position:absolute;left:26px;bottom:20px;transform:scale(.7);transform-origin:bottom"></div><div style="position:absolute;left:64px;bottom:40px;width:30px;height:22px;border-radius:50% 50% 3px 3px;background:#2EA84A;box-shadow:inset 0 0 0 3px #111"></div></div><div class="lbl">Carry shells</div></div>
+  </div>
+  <div class="records" id="rec">
+    <div class="r"><span>1st</span><span>keyaan</span><span style="text-align:right">2m 11.483s</span></div>
+    <div class="r"><span>2nd</span><span>skillaway</span><span style="text-align:right">2m 18.900s</span></div>
+    <div class="r"><span>3rd</span><span>spidey</span><span style="text-align:right">2m 26.550s</span></div>
+    <div class="r" style="color:var(--accent)"><span>27th</span><span>You</span><span style="text-align:right">4m 16.380s</span></div>
+  </div>
+  <div class="legend"><span><i style="background:#2D9CDB"></i>Movement ability</span><span><i style="background:#F08A24"></i>Stage rule</span></div>
+
+  <div class="toolbar tb" id="tb">
+    <div class="ibtn" data-tip="Back to title" data-sfx="back"><svg><use href="icons.svg#back"/></svg></div>
+    <div class="ibtn" data-tip="Sound"><svg><use href="icons.svg#sound"/></svg></div>
+    <div class="ibtn" data-tip="Screenshot"><svg><use href="icons.svg#view"/></svg></div>
+    <div class="ibtn" data-tip="Camera"><svg><use href="icons.svg#camera"/></svg></div>
+    <div class="ibtn" data-tip="Character"><svg><use href="icons.svg#char"/></svg></div>
+    <div class="ibtn cont" data-tip="Continue"><svg><use href="icons.svg#play"/></svg></div>
+    <div class="ibtn" data-tip="Ability flags / World records"><svg><use href="icons.svg#trophy"/></svg></div>
+    <div class="ibtn" data-tip="More"><svg><use href="icons.svg#more"/></svg></div>
+    <div class="ibtn" data-tip="Report this stage" data-sfx="deny"><svg><use href="icons.svg#report"/></svg></div>
+  </div>
+  <div class="bubble" id="tip" style="z-index:70">Continue</div>
+</div>
+<script>
+// Cards flip in staggered; the bracket rim glides along the toolbar (arrow keys / hover); the tip follows.
+const btns=[...document.querySelectorAll('#tb .ibtn')], tip=document.getElementById('tip'), rim=juice.glider(); let f=5;
+function focus(i,quiet){ f=(i+btns.length)%btns.length; const b=btns[f]; rim(b,quiet);
+  const r=b.getBoundingClientRect(), s=document.querySelector('.stage').getBoundingClientRect();
+  tip.textContent=b.dataset.tip; tip.style.left=(r.left-s.left+r.width/2)+'px'; tip.style.top=(r.top-s.top-62)+'px'; tip.style.transform='translateX(-50%)';
+  tip.style.animation='none'; tip.offsetWidth; tip.style.animation=''; }
+btns.forEach((b,i)=>b.addEventListener('mouseenter',()=>focus(i)));
+addEventListener('keydown',e=>{ if(e.key==='ArrowLeft')focus(f-1); if(e.key==='ArrowRight')focus(f+1); });
+setTimeout(()=>focus(5,true),260);
+document.querySelectorAll('#cards .ab').forEach((c,i)=>{ if(juice.reduce) return;
+  c.animate([{transform:'rotateY(90deg)',opacity:0},{transform:'rotateY(-8deg)',opacity:1,offset:.7},{transform:'none'}],{duration:420,delay:120+i*40,easing:'cubic-bezier(.2,0,0,1)',fill:'backwards'});
+  setTimeout(()=>juice.sfx('flip',1+i*.05),120+i*40); });
+const seg=document.getElementById('seg'); [...seg.children].forEach((s,i)=>s.onclick=()=>{ [...seg.children].forEach(x=>x.classList.remove('on')); s.classList.add('on'); juice.sfx('tick');
+  document.getElementById('cards').style.display=i?'none':'flex'; const rec=document.getElementById('rec'); rec.style.display=i?'block':'none'; if(i) juice.popIn(rec.children,30,.9); });
+</script>
+</body></html>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<!-- UI glyphs on a 16 u grid, 2 u outline, square ends, 1 u keyline (docs/ui_design_system.md section 8.1). -->
+<defs><style>.g{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square;stroke-linejoin:miter}.f{fill:currentColor}</style></defs>
+<symbol id="back" viewBox="0 0 16 16"><path class="g" d="M5 3 2 6l3 3"/><path class="g" d="M3 6h7a4 4 0 0 1 0 8H6"/></symbol>
+<symbol id="retry" viewBox="0 0 16 16"><path class="g" d="M13 8a5 5 0 1 1-2-4"/><path class="f" d="M9 1h5v5z"/></symbol>
+<symbol id="like" viewBox="0 0 16 16"><path class="g" d="M2 7h3v7H2zM5 7l3-5c2 0 2 1 2 2v2h4l-1 7H5"/></symbol>
+<symbol id="comment" viewBox="0 0 16 16"><path class="g" d="M2 3h12v8H7l-3 3v-3H2z"/><path class="f" d="M5 6h2v2H5zM9 6h2v2H9z"/></symbol>
+<symbol id="play" viewBox="0 0 16 16"><path class="f" d="M5 2l9 6-9 6z"/></symbol>
+<symbol id="sound" viewBox="0 0 16 16"><path class="f" d="M2 6h3l4-3v10l-4-3H2z"/><path class="g" d="M11 5c1 1 1 5 0 6M13 3c2 2 2 8 0 10"/></symbol>
+<symbol id="camera" viewBox="0 0 16 16"><path class="g" d="M2 5h3l1-2h4l1 2h3v8H2z"/><circle class="g" cx="8" cy="9" r="2"/></symbol>
+<symbol id="view" viewBox="0 0 16 16"><path class="g" d="M2 3h12v10H2z"/><path class="f" d="M3 12l4-4 3 3 2-2 2 2v1H3z"/><path class="f" d="M10 5h2v2h-2z"/></symbol>
+<symbol id="char" viewBox="0 0 16 16"><circle class="g" cx="8" cy="5" r="3"/><path class="g" d="M3 15c0-4 2-5 5-5s5 1 5 5"/></symbol>
+<symbol id="flags" viewBox="0 0 16 16"><path class="g" d="M3 2h10v12H3zM6 6h4M6 9h4"/><path class="f" d="M4 3h2v2H4z"/></symbol>
+<symbol id="trophy" viewBox="0 0 16 16"><path class="g" d="M5 2h6v5a3 3 0 0 1-6 0zM5 4H2c0 3 1 4 3 4M11 4h3c0 3-1 4-3 4M8 10v2M5 14h6"/></symbol>
+<symbol id="more" viewBox="0 0 16 16"><path class="f" d="M2 7h3v3H2zM6.5 7h3v3h-3zM11 7h3v3h-3z"/></symbol>
+<symbol id="report" viewBox="0 0 16 16"><path class="g" d="M2 3h12v8H7l-3 3v-3H2z"/><path class="f bang" style="color:#EB6058" d="M7 4h2v4H7zM7 9h2v1H7z"/></symbol>
+<symbol id="lock" viewBox="0 0 16 16"><path class="g" d="M3 7h10v7H3zM5 7V5a3 3 0 0 1 6 0v2"/><path class="f" d="M7 9h2v3H7z"/></symbol>
+<symbol id="gallery" viewBox="0 0 16 16"><path class="g" d="M1 2h14v12H1z"/><path class="f" d="M3 12l4-5 3 3 2-2 2 4z"/><path class="f" d="M10 4h2v2h-2z"/></symbol>
+<symbol id="music" viewBox="0 0 16 16"><path class="g" d="M6 12V3l8-1v9"/><circle class="f" cx="4" cy="12" r="2"/><circle class="f" cx="12" cy="11" r="2"/></symbol>
+<symbol id="mail" viewBox="0 0 16 16"><path class="g" d="M1 3h14v10H1zM1 3l7 6 7-6"/></symbol>
+<symbol id="msg" viewBox="0 0 16 16"><path class="g" d="M1 2h10v7H5l-3 3V9H1z"/><path class="g" d="M13 6h2v7h-1v2l-3-2H7v-2"/></symbol>
+<symbol id="shop" viewBox="0 0 16 16"><path class="g" d="M2 6h12l-1 8H3zM5 6V4a3 3 0 0 1 6 0v2"/></symbol>
+<symbol id="help" viewBox="0 0 16 16"><circle class="g" cx="8" cy="8" r="6"/><path class="g" d="M6 6a2 2 0 1 1 2 2v1"/><path class="f" d="M7 11h2v2H7z"/></symbol>
+<symbol id="friends" viewBox="0 0 16 16"><circle class="g" cx="5" cy="5" r="2"/><circle class="g" cx="11" cy="5" r="2"/><path class="g" d="M1 13c0-3 2-4 4-4s4 1 4 4M9 10c1-1 1-1 2-1 2 0 4 1 4 4"/></symbol>
+<symbol id="exit" viewBox="0 0 16 16"><path class="g" d="M7 2H2v12h5M6 8h8M11 5l3 3-3 3"/></symbol>
+<symbol id="search" viewBox="0 0 16 16"><circle class="g" cx="7" cy="7" r="4"/><path class="g" d="M10 10l4 4"/></symbol>
+<symbol id="filter" viewBox="0 0 16 16"><path class="g" d="M2 3h12l-5 6v5l-2-1V9z"/></symbol>
+<symbol id="download" viewBox="0 0 16 16"><path class="g" d="M8 2v8M4 7l4 4 4-4M2 14h12"/></symbol>
+<symbol id="archive" viewBox="0 0 16 16"><path class="g" d="M2 3h12v3H2zM3 6v8h10V6M6 9h4"/></symbol>
+<symbol id="info" viewBox="0 0 16 16"><circle class="g" cx="8" cy="8" r="6"/><path class="f" d="M7 7h2v5H7zM7 4h2v2H7z"/></symbol>
+<symbol id="coin" viewBox="0 0 16 16"><ellipse class="f" cx="8" cy="8" rx="5" ry="7" style="color:#FFD23C"/><path class="f" d="M7 4h2v8H7z" style="color:#C98A00"/></symbol>
+<symbol id="run" viewBox="0 0 16 16"><circle class="f" cx="10" cy="3" r="2"/><path class="g" d="M4 7l3-2 3 2 2 3M7 5l-1 5-3 4M6 10l4 1 1 3"/></symbol>
+<symbol id="heart" viewBox="0 0 16 16"><path class="f" d="M8 14 2 8a3 3 0 0 1 6-4 3 3 0 0 1 6 4z"/></symbol>
+<symbol id="clock" viewBox="0 0 16 16"><circle class="g" cx="8" cy="8" r="6"/><path class="g" d="M8 5v3h3"/></symbol>
+<symbol id="chev" viewBox="0 0 16 16"><path class="g" d="M6 4l4 4-4 4"/></symbol>
+<symbol id="reset" viewBox="0 0 16 16"><path class="g" d="M3 8a5 5 0 1 0 2-4"/><path class="f" d="M2 2h4v4z"/></symbol>
+<symbol id="x" viewBox="0 0 16 16"><path class="g" d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="check" viewBox="0 0 16 16"><path class="g" d="M3 8l3 3 7-7"/></symbol>
+<symbol id="save" viewBox="0 0 16 16"><path class="g" d="M2 2h10l2 2v10H2zM5 2v4h6V2M5 14v-4h6v4"/></symbol>
+<symbol id="undo" viewBox="0 0 16 16"><path class="g" d="M5 3 2 6l3 3"/><path class="g" d="M3 6h7a4 4 0 0 1 0 8H6"/></symbol>
+<symbol id="redo" viewBox="0 0 16 16"><path class="g" d="M11 3l3 3-3 3"/><path class="g" d="M13 6H6a4 4 0 0 0 0 8h4"/></symbol>
+<symbol id="stop" viewBox="0 0 16 16"><path class="f" d="M3 3h10v10H3z"/></symbol>
+<symbol id="gear" viewBox="0 0 16 16"><circle class="g" cx="8" cy="8" r="3"/><path class="g" d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.5 1.5M11.5 11.5 13 13M3 13l1.5-1.5M11.5 4.5 13 3"/></symbol>
+<symbol id="eye" viewBox="0 0 16 16"><path class="g" d="M1 8s3-5 7-5 7 5 7 5-3 5-7 5-7-5-7-5z"/><circle class="f" cx="8" cy="8" r="2"/></symbol>
+<symbol id="pencil" viewBox="0 0 16 16"><path class="g" d="M3 13l1-4 7-7 3 3-7 7zM9 4l3 3"/></symbol>
+<symbol id="eraser" viewBox="0 0 16 16"><path class="g" d="M2 11l6-6 5 5-4 4H5zM6 14h8"/></symbol>
+<symbol id="select" viewBox="0 0 16 16"><path class="f" d="M3 2l10 6-4 1 3 5-2 1-3-5-4 3z"/></symbol>
+<symbol id="hand" viewBox="0 0 16 16"><path class="g" d="M5 9V3h2v5V2h2v6V3h2v6V5h2v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-3L3 9"/></symbol>
+<symbol id="cloud" viewBox="0 0 16 16"><path class="g" d="M4 13a3 3 0 0 1 0-6 4 4 0 0 1 8 0 3 3 0 0 1 0 6zM8 8v4M6 10l2-2 2 2"/></symbol>
+<symbol id="star" viewBox="0 0 16 16"><path class="f" d="M8 1l2 5h5l-4 3 2 6-5-4-5 4 2-6-4-3h5z"/></symbol>
+<symbol id="flag" viewBox="0 0 16 16"><path class="g" d="M3 15V2M3 3h9l-2 3 2 3H3"/></symbol>
+<symbol id="tag" viewBox="0 0 16 16"><path class="g" d="M2 2h6l6 6-6 6-6-6z"/><path class="f" d="M4 4h2v2H4z"/></symbol>
+</svg>

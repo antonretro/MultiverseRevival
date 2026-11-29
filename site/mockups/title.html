@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Title - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.topbar { position: absolute; left: 48px; right: 48px; top: 36px; height: 60px; display: flex; align-items: center; justify-content: space-between; }
+.profile { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 20px 0 6px; border-radius: 999px;
+  background: rgba(16,16,20,.78); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px var(--rim), var(--e2); position: relative; cursor: pointer; transition: background var(--tHover); }
+.profile:hover { background: rgba(40,40,48,.9); }
+.profile .avatar { width: 48px; height: 48px; }
+.profile .name { font: 700 17px var(--smooth); }
+.profile .sub { font: 12px var(--smooth); color: var(--textDim); }
+.profile .lvl { margin-left: 8px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--accent); color: var(--accentText); font: 700 12px/26px var(--smooth); }
+.icons { display: flex; gap: 12px; }
+.icons .ibtn { width: 48px; height: 48px; } .icons .ibtn svg { width: 26px; height: 26px; }
+.logo { position: absolute; top: 124px; left: 0; right: 0; text-align: center; }
+.logo .m { font: 900 68px/1 var(--smooth); letter-spacing: -.01em; color: #fff;
+  -webkit-text-stroke: 10px #0B0B0D; paint-order: stroke fill; text-shadow: 0 6px 0 #0B0B0D, 0 10px 28px rgba(0,0,0,.45); }
+.logo .m b { color: var(--accent); }
+.logo .r { margin-top: 10px; font-family: var(--pixel); font-size: 15px; letter-spacing: .3em; color: #fff; }
+.logo .r span { background: rgba(11,11,13,.75); padding: 6px 12px; border-radius: 4px; }
+.rowwrap { position: absolute; left: 0; right: 0; top: 262px; height: 300px; }
+.modes { position: absolute; top: 18px; left: 50%; display: flex; gap: 24px; }
+.tile { width: 192px; height: 240px; flex: none; border-radius: var(--rCard); padding: 6px; position: relative; cursor: pointer;
+  background: linear-gradient(#3A3A44, #1E1E24); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), var(--e2);
+  transition: transform var(--tMove) var(--emph), box-shadow var(--tMove) var(--emph), opacity var(--tMove); opacity: .78; }
+.tile:hover { opacity: .95; }
+.tile .art { width: 100%; height: 100%; border-radius: 3px; }
+.tile.sel { transform: scale(1.08); opacity: 1; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), 0 0 0 4px var(--accent), 0 0 28px color-mix(in srgb, var(--accent) 60%, transparent), var(--e3); }
+.tile .lbl { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 40px; display: grid; place-items: center;
+  background: linear-gradient(transparent, rgba(0,0,0,.75)); font: 12px var(--pixel); color: #fff; border-radius: 0 0 3px 3px; }
+.caption { position: absolute; left: 0; right: 0; top: 572px; text-align: center; }
+.caption h2 { font: 800 30px var(--smooth); color: #fff; text-shadow: 0 2px 0 #000, 0 4px 14px rgba(0,0,0,.6); animation: rise var(--tPanel) var(--decel) both; }
+.caption p { margin-top: 4px; font: 15px var(--smooth); color: #E9E9EE; text-shadow: 0 1px 2px #000; }
+.prompts { position: absolute; right: 48px; bottom: 30px; display: flex; gap: 18px; font: 600 13px var(--smooth); color: #fff; text-shadow: 0 1px 2px #000; }
+.k { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; margin-right: 6px; border-radius: 12px; background: #fff; color: #111; font: 800 12px var(--smooth); }
+.foot { position: absolute; left: 48px; bottom: 30px; font: 12px var(--smooth); color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
+.dots { position: absolute; left: 50%; transform: translateX(-50%); top: 640px; display: flex; gap: 8px; }
+.dots i { width: 8px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.4); transition: width var(--tMove) var(--emph), background var(--tMove); }
+.dots i.on { width: 24px; background: #fff; }
+/* tile art compositions (CSS boxes only) */
+.a-adv { background: linear-gradient(#5C94FC, #9CC4FF); }
+.a-lv { background: #1C2440; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 10px 46px; }
+.a-lv > i { border-radius: 2px; box-shadow: inset 0 0 0 2px #111; }
+.a-pack { background: radial-gradient(circle at 50% 40%, #6B4FD8, #2A1C60); }
+.a-ch { background: radial-gradient(circle at 50% 35%, #F2A81D, #8A3A0F 75%); }
+.a-ed { background-color: #5C94FC; background-image: linear-gradient(rgba(255,255,255,.25) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.25) 1px, transparent 1px); background-size: 24px 24px; }
+.card3 { position: absolute; width: 96px; height: 120px; border-radius: 4px; box-shadow: inset 0 0 0 3px #111, 0 4px 0 rgba(0,0,0,.3); }
+</style></head>
+<body data-style="nsmbu">
+<div class="stage">
+  <div class="level"></div><div class="vignette"></div>
+
+  <div class="topbar">
+    <div class="profile">
+      <div class="avatar" style="--av:#D8352A"></div>
+      <div><div class="name">AntonRetro <span class="flag mt" style="display:inline-block;width:24px;height:16px;vertical-align:-2px;margin-left:6px"></span></div>
+        <div class="sub">Online · Lv 12 · 8,938 coins</div></div>
+    </div>
+    <div class="icons">
+      <div class="ibtn focus" id="gal"><svg><use href="icons.svg#gallery"/></svg>
+        <div class="bubble up" style="top:66px;left:50%;transform:translateX(-50%)">Gallery</div></div>
+      <div class="ibtn"><svg><use href="icons.svg#music"/></svg></div>
+      <div class="ibtn"><svg><use href="icons.svg#mail"/></svg></div>
+      <div class="ibtn"><svg><use href="icons.svg#msg"/></svg></div>
+      <div class="ibtn"><svg><use href="icons.svg#shop"/></svg></div>
+      <div class="ibtn"><svg><use href="icons.svg#help"/></svg></div>
+      <div class="ibtn"><svg><use href="icons.svg#friends"/></svg></div>
+      <div class="ibtn"><svg><use href="icons.svg#exit"/></svg></div>
+    </div>
+  </div>
+
+  <div class="logo"><div class="m">MULTI<b>VERSE</b></div><div class="r"><span>REVIVAL</span></div></div>
+
+  <div class="rowwrap">
+    <div class="modes" id="modes">
+      <div class="tile"><div class="art a-adv">
+        <div class="gnd"></div><div class="blk" style="left:40px;top:70px"></div><div class="blk" style="left:64px;top:70px"></div>
+        <div class="pipe" style="left:126px;height:52px"></div><div class="fig" style="position:absolute;left:62px;bottom:24%;transform:scale(.75);transform-origin:bottom"></div>
+      </div><div class="lbl">ADVENTURE</div></div>
+      <div class="tile"><div class="art a-lv">
+        <i style="background:#5C94FC"></i><i style="background:#3B4A6B"></i><i style="background:#58B848"></i><i style="background:#E25A1C"></i><i style="background:#8FA3C2"></i><i style="background:#D23CA8"></i>
+      </div><div class="lbl">LEVELS</div></div>
+      <div class="tile sel"><div class="art a-pack">
+        <div class="card3" style="left:30px;top:38px;background:#3B4A6B;transform:rotate(-10deg)"></div>
+        <div class="card3" style="left:60px;top:30px;background:#58B848;transform:rotate(6deg)"></div>
+        <div class="card3" style="left:44px;top:34px;background:#5C94FC"><div class="coin" style="left:40px;top:44px"></div></div>
+      </div><div class="lbl">STAGE PACK</div></div>
+      <div class="tile"><div class="art a-ch">
+        <svg style="position:absolute;left:46px;top:40px;width:84px;height:84px;color:#FFE38A"><use href="icons.svg#trophy"/></svg>
+        <div class="pixel outline-s" style="position:absolute;left:0;right:0;top:140px;text-align:center;font-size:14px;color:#fff">00:59.99</div>
+      </div><div class="lbl">CHALLENGE</div></div>
+      <div class="tile"><div class="art a-ed">
+        <div class="gnd"></div><div class="blk" style="left:48px;top:96px"></div><div class="blk" style="left:96px;top:72px;opacity:.5;outline:3px dashed #fff"></div>
+        <svg style="position:absolute;left:112px;top:30px;width:48px;height:48px;color:#fff;filter:drop-shadow(0 2px 0 #000)"><use href="icons.svg#pencil"/></svg>
+      </div><div class="lbl">EDITOR</div></div>
+    </div>
+  </div>
+
+  <div class="caption" id="cap"><h2>Stage Pack</h2><p>Play a pack of stages in order</p></div>
+  <div class="dots" id="dots"><i></i><i></i><i class="on"></i><i></i><i></i></div>
+  <div class="foot">Made by neoarc · Revival by Anthony (AntonRetro) · v1.0</div>
+  <div class="prompts"><span><span class="k">◀▶</span>Choose</span><span><span class="k">A</span>Open</span><span><span class="k">▲</span>Menu</span></div>
+</div>
+<script>
+// Motion demo: left/right slides the row so the selected tile is centred (tMove), wheel too.
+const names = [["Adventure","Classic Adventure: 1-1 to 8-4, 3 save slots"],["Levels","Play stages from the community"],["Stage Pack","Play a pack of stages in order"],["Challenge","Beat the clock, climb the leaderboard"],["Editor","Make your own stage"]];
+let sel = 2; const rowSpring = new juice.Spring(-(2*216+96), 'bouncy', v => row.style.transform = `translateX(${v}px)`); const row = document.getElementById('modes'), tiles=[...row.children], dots=[...document.getElementById('dots').children], cap=document.getElementById('cap');
+function go(i){ sel=(i+5)%5; tiles.forEach((t,k)=>t.classList.toggle('sel',k===sel)); dots.forEach((d,k)=>d.classList.toggle('on',k===sel));
+  rowSpring.set(-(sel*216+96)); juice.sfx('move'); cap.innerHTML=`<h2>${names[sel][0]}</h2><p>${names[sel][1]}</p>`; }
+tiles.forEach((t,k)=>t.onclick=()=>go(k));
+addEventListener('keydown',e=>{ if(e.key==='ArrowLeft')go(sel-1); if(e.key==='ArrowRight')go(sel+1); });
+addEventListener('wheel',e=>go(sel+(e.deltaY>0?1:-1)));
+rowSpring.snap(-(sel*216+96)); go(sel);
+juice.popIn(tiles, 40); juice.popIn(document.querySelectorAll('.icons .ibtn'), 30, .8);
+</script>
+</body></html>

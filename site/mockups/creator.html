@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Custom enemy editor - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.stage { display: grid; grid-template-rows: 40px 1fr 26px; user-select: none; }
+.tbar { display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--panelAlt); border-bottom: 1px solid var(--border); font-size: 13px; }
+.brand { width: 26px; height: 26px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; font: 900 13px var(--smooth); color: var(--accentText); }
+.doc { white-space: nowrap; height: 30px; align-self: flex-end; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 6px 6px 0 0; color: var(--textDim); }
+.doc.on { background: var(--bg); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+.checks { height: 28px; padding: 0 10px; border-radius: 999px; display: flex; align-items: center; gap: 6px; font: 600 12px var(--smooth); color: var(--warn); background: rgba(240,178,50,.12); box-shadow: inset 0 0 0 1px rgba(240,178,50,.35); }
+.tbar .btn { height: 30px; padding: 0 12px; font-size: 12px; } .tbar .btn svg { width: 14px; height: 14px; }
+.wrk { display: grid; grid-template-columns: 1fr 330px; grid-template-rows: 1fr 196px; min-height: 0; }
+.ph { height: 28px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; background: var(--panelAlt); cursor: grab; font: 600 12px var(--smooth); }
+.grip { width: 10px; height: 14px; background: radial-gradient(circle, var(--textDim) 1px, transparent 1.5px) 0 0/5px 5px; opacity: .7; }
+.ph .sp { flex: 1; } .ph .dim { font-weight: 400; }
+.center { grid-column: 1; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+.tpl { display: flex; gap: 8px; padding: 10px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.tc { width: 104px; flex: none; border-radius: 6px; padding: 4px; background: var(--panelAlt); box-shadow: inset 0 0 0 1px var(--rim); cursor: pointer; transition: translate var(--tHover) var(--emph); }
+.tc:hover { translate: 0 -3px; } .tc.on { box-shadow: 0 0 0 2px var(--accent); }
+.tc .mini { height: 48px; border-radius: 3px; background: linear-gradient(#6CB4FF, #A9D6FF); position: relative; overflow: hidden; }
+.tc .mini::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: #B86F32; box-shadow: inset 0 2px 0 #59C25B; }
+.tc .mini i { position: absolute; bottom: 9px; left: 10px; width: 16px; height: 14px; border-radius: 50% 50% 3px 3px; background: #8A4B1F; animation: walk 2.4s ease-in-out infinite alternate; }
+.tc .nm { font: 600 11px var(--smooth); text-align: center; margin-top: 4px; }
+@keyframes walk { to { transform: translateX(64px); } }
+@keyframes fly { 50% { transform: translate(32px,-20px); } 100% { transform: translateX(64px); } }
+@keyframes hop { 0%,100% { transform: translate(0,0); } 25% { transform: translate(16px,-22px); } 50% { transform: translate(32px,0); } 75% { transform: translate(48px,-22px); } }
+.room { flex: 1; position: relative; overflow: hidden; background: linear-gradient(#6CB4FF, #A9D6FF); }
+.room::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.15) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.15) 1px, transparent 1px); background-size: 32px 32px; }
+.room .gnd { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: repeating-linear-gradient(90deg, rgba(0,0,0,.2) 0 2px, transparent 2px 32px), #B86F32; box-shadow: inset 0 8px 0 #59C25B; }
+.lak { position: absolute; left: 140px; top: 90px; width: 96px; height: 112px; animation: patrol 4s ease-in-out infinite alternate; }
+@keyframes patrol { 0% { transform: translate(0,0); } 50% { transform: translate(180px,-24px); } 100% { transform: translate(360px,0); } }
+.lak .cloud { position: absolute; left: 0; bottom: 0; width: 96px; height: 44px; border-radius: 22px; background: #fff; box-shadow: inset 0 -6px 0 #DDE6F2, 0 0 0 3px #111; }
+.lak .body { position: absolute; left: 26px; top: 8px; width: 44px; height: 64px; border-radius: 20px 20px 8px 8px; background: #2EA84A; box-shadow: inset 0 0 0 3px #111; }
+.lak .body::before { content: ""; position: absolute; left: 6px; top: -14px; width: 32px; height: 30px; border-radius: 50%; background: #F6E27A; box-shadow: inset 0 0 0 3px #111; }
+.lak .body::after { content: ""; position: absolute; left: 22px; top: -4px; width: 6px; height: 8px; background: #111; }
+.spiny { left: 380px; top: 110px; position: absolute; width: 26px; height: 22px; border-radius: 50% 50% 4px 4px; background: #D8352A; box-shadow: inset 0 0 0 3px #111; animation: throw 2s cubic-bezier(.3,0,.6,1) infinite; }
+@keyframes throw { 0% { left: 330px; top: 150px; opacity: 0; } 10% { opacity: 1; } 50% { left: 380px; top: 110px; } 100% { left: 440px; top: calc(100% - 86px); } }
+.ctrl { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; }
+.ctrl .tb { width: 34px; height: 34px; border-radius: 6px; background: rgba(21,21,24,.88); display: grid; place-items: center; color: var(--icon); box-shadow: var(--e2); cursor: pointer; } .ctrl .tb svg { width: 16px; height: 16px; }
+.ctrl .tb.on { background: var(--accent); color: var(--accentText); }
+.ctrl .seg { margin-left: 6px; }
+.livechip { position: absolute; right: 12px; top: 12px; }
+.livechip i { background: var(--ok) !important; border-radius: 50% !important; width: 10px !important; height: 10px !important; animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.props { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; background: var(--panel); min-height: 0; font-size: 13px; }
+.pscroll { flex: 1; overflow: hidden; }
+.sh { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font: 700 12px var(--smooth); border-bottom: 1px solid var(--border); cursor: pointer; }
+.sh svg { width: 12px; height: 12px; transition: transform var(--tMove) var(--emph); } .sh.open svg { transform: rotate(90deg); }
+.sh .n { margin-left: auto; font-weight: 400; color: var(--textDim); }
+.pr { height: 36px; display: grid; grid-template-columns: 128px 1fr; align-items: center; gap: 8px; padding: 0 10px 0 14px; }
+.pr .k { color: var(--textDim); } .pr .k.ch { color: var(--text); }
+.pr .k small { display: block; font: 10px var(--smooth); color: #6A6A74; margin-top: -2px; }
+.pr.sel { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.pr.warn .k::after { content: " ●"; color: var(--warn); }
+.dd { height: 26px; border-radius: 4px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; } .dd::after { content: "▾"; margin-left: auto; color: var(--textDim); }
+.sl { display: flex; align-items: center; gap: 8px; } .sl .t { flex: 1; height: 5px; border-radius: 3px; background: var(--press); position: relative; } .sl .t i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); } .sl .t b { position: absolute; top: -6px; width: 17px; height: 17px; margin-left: -8px; border-radius: 50%; background: #fff; box-shadow: var(--e1); } .sl span { width: 28px; text-align: right; font-weight: 600; }
+.pr .switch { transform: scale(.8); transform-origin: left center; }
+.adv .pr { height: 30px; } .adv .pr .k { font-size: 12px; }
+.desc { flex: none; height: 70px; padding: 8px 12px; background: var(--bg); border-top: 1px solid var(--border); font-size: 12px; line-height: 1.4; color: var(--textDim); } .desc b { color: var(--text); display: block; }
+.chain { grid-column: 1; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); border-right: 1px solid var(--border); background: var(--panel); }
+.cards { display: flex; gap: 10px; padding: 12px; overflow: hidden; align-items: stretch; }
+.rule { width: 232px; flex: none; border-radius: 8px; background: var(--panelAlt); box-shadow: inset 0 0 0 1px var(--rim), var(--e1); padding: 10px; display: flex; flex-direction: column; gap: 8px; cursor: grab; transition: translate var(--tHover) var(--emph); }
+.rule:hover { translate: 0 -3px; }
+.rule .top { display: flex; align-items: center; gap: 8px; font: 700 11px var(--smooth); color: var(--textDim); letter-spacing: .08em; } .rule .top .switch { margin-left: auto; transform: scale(.75); transform-origin: right center; }
+.rule .w, .rule .d { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 6px; font-size: 13px; }
+.rule .w { background: rgba(45,156,219,.15); box-shadow: inset 3px 0 0 #2D9CDB; } .rule .d { background: rgba(240,138,36,.15); box-shadow: inset 3px 0 0 #F08A24; }
+.rule .w b, .rule .d b { font-size: 11px; color: var(--textDim); width: 34px; }
+.rule.offr { opacity: .5; }
+.addr { width: 120px; flex: none; border-radius: 8px; border: 2px dashed var(--border); display: grid; place-items: center; color: var(--textDim); font: 600 13px var(--smooth); cursor: pointer; } .addr:hover { border-color: var(--accent); color: var(--accent); }
+.status { display: flex; align-items: center; gap: 12px; padding: 0 10px; background: var(--bg); border-top: 1px solid var(--border); font-size: 12px; color: var(--textDim); }
+</style></head>
+<body data-style="smb3">
+<div class="stage">
+  <div class="tbar">
+    <div class="brand">M</div>
+    <div class="doc">My Stage 1</div><div class="doc on">Enemy: Lakitu Jr ●</div>
+    <div style="flex:1"></div>
+    <span class="checks"><svg style="width:14px;height:14px"><use href="icons.svg#info"/></svg>1 check: Throw has no sound</span>
+    <button class="btn"><svg><use href="icons.svg#download"/></svg>Import</button>
+    <button class="btn"><svg><use href="icons.svg#archive"/></svg>Export .mvenemy</button>
+    <button class="btn primary"><svg><use href="icons.svg#cloud"/></svg>Share</button>
+  </div>
+  <div class="wrk">
+    <div class="center">
+      <div class="ph"><span class="grip"></span>Start from a template<span class="sp"></span><span class="dim">one click makes a copy</span></div>
+      <div class="tpl" id="tpl">
+        <div class="tc"><div class="mini"><i></i></div><div class="nm">Walker</div></div>
+        <div class="tc on"><div class="mini"><i style="animation-name:fly;background:#fff;border-radius:8px"></i></div><div class="nm">Flyer</div></div>
+        <div class="tc"><div class="mini"><i style="animation-name:hop;background:#2EA84A"></i></div><div class="nm">Jumper</div></div>
+        <div class="tc"><div class="mini"><i style="background:#3A3A44;animation-duration:3.4s"></i></div><div class="nm">Shooter</div></div>
+        <div class="tc"><div class="mini"><i style="width:26px;height:24px;background:#D8352A;animation-duration:4s"></i></div><div class="nm">Boss</div></div>
+        <div class="tc"><div class="mini" style="background:var(--bg)"></div><div class="nm">Blank</div></div>
+        <div class="tc"><div class="mini" style="background:linear-gradient(135deg,#8E4FD8,#2D9CDB)"></div><div class="nm">Gallery…</div></div>
+      </div>
+      <div class="room" id="room">
+        <div class="gnd"></div>
+        <div class="lak"><div class="body"></div><div class="cloud"></div></div>
+        <div class="spiny"></div>
+        <div class="fig" style="position:absolute;left:60px;bottom:64px"></div>
+        <div class="ctrl"><span class="tb on" title="Play / pause"><svg><use href="icons.svg#play"/></svg></span><span class="tb" title="Reset"><svg><use href="icons.svg#retry"/></svg></span><span class="tb" title="Spawn player"><svg><use href="icons.svg#char"/></svg></span>
+          <span class="seg"><span>½×</span><span class="on">1×</span><span>2×</span></span></div>
+        <span class="chip livechip"><i></i>Live preview · SMB3 test room</span>
+      </div>
+    </div>
+    <div class="props">
+      <div class="ph"><span class="grip"></span>Lakitu Jr<span class="sp"></span><span class="dim">Basic</span></div>
+      <div class="pscroll">
+        <div class="sh open"><svg><use href="icons.svg#chev"/></svg>Basics</div>
+        <div class="pr"><span class="k ch">Looks like</span><span class="dd"><span class="ic o-cloud" style="width:16px;height:16px"></span>Cloud rider</span></div>
+        <div class="pr sel"><span class="k ch">How it moves</span><span class="dd">Floats back and forth</span></div>
+        <div class="pr"><span class="k ch">Speed</span><span class="sl"><span class="t"><i style="width:40%"></i><b style="left:40%"></b></span><span>4</span></span></div>
+        <div class="pr"><span class="k">Hurts when touched</span><span><span class="switch on"></span></span></div>
+        <div class="pr"><span class="k">Can be stomped</span><span><span class="switch on"></span></span></div>
+        <div class="sh open"><svg><use href="icons.svg#chev"/></svg>Throwing</div>
+        <div class="pr"><span class="k ch">What it throws</span><span class="dd">Spiny egg</span></div>
+        <div class="pr warn"><span class="k ch">How often</span><span class="sl"><span class="t"><i style="width:55%"></i><b style="left:55%"></b></span><span>2s</span></span></div>
+        <div class="sh open" id="advh"><svg><use href="icons.svg#chev"/></svg>Advanced<span class="n">all 41 original properties</span></div>
+        <div class="adv" id="adv">
+          <div class="pr"><span class="k">Fly pattern<small>[FlyStyle]</small></span><span class="dd">7 Patrol</span></div>
+          <div class="pr"><span class="k">Fly angle<small>[FlyAngle]</small></span><span class="dd">0</span></div>
+          <div class="pr"><span class="k">Fly distance<small>[FlyDistance]</small></span><span class="dd">180</span></div>
+          <div class="pr"><span class="k">Throw height<small>[WeaponPosition]</small></span><span class="dd">Top</span></div>
+          <div class="pr"><span class="k">Throw chance<small>[WeaponChance]</small></span><span class="dd">100</span></div>
+          <div class="pr"><span class="k">Changes when<small>[TransformCondition]</small></span><span class="dd">0 None</span></div>
+        </div>
+      </div>
+      <div class="desc"><b>How it moves</b>The basic path it follows. "Floats back and forth" flies over the player's head between two points. The exact numbers are under Advanced.</div>
+    </div>
+    <div class="chain">
+      <div class="ph"><span class="grip"></span>Behaviour<span class="sp"></span><span class="dim">When … → Do … · drag to reorder</span></div>
+      <div class="cards" id="rules">
+        <div class="rule"><div class="top">RULE 1<span class="switch on"></span></div><div class="w"><b>WHEN</b>Player is near (5 tiles)</div><div class="d"><b>DO</b>Throw Spiny egg</div></div>
+        <div class="rule"><div class="top">RULE 2<span class="switch on"></span></div><div class="w"><b>WHEN</b>Is stomped</div><div class="d"><b>DO</b>Drop the cloud, fall</div></div>
+        <div class="rule offr"><div class="top">RULE 3<span class="switch"></span></div><div class="w"><b>WHEN</b>Health below 2</div><div class="d"><b>DO</b>Transform into Lakitu</div></div>
+        <div class="addr" id="addr">+ Add rule</div>
+      </div>
+    </div>
+  </div>
+  <div class="status"><span>Custom enemy #12 · based on Flyer</span><span style="margin-left:auto">Saved 2 s ago</span><span>Undo history: 34</span></div>
+</div>
+<script>
+// Template pick, the Advanced fold, rule switches and "Add rule" pop-in (section 16).
+document.querySelectorAll('.tc').forEach((t,i,a)=>t.onclick=()=>{ a.forEach(x=>x.classList.remove('on')); t.classList.add('on'); juice.sfx('ok');
+  const r=document.getElementById('room'); if(!juice.reduce) r.animate([{opacity:.3,transform:'scale(.98)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.2,0,0,1)'}); });
+const advh=document.getElementById('advh'), adv=document.getElementById('adv');
+advh.onclick=()=>{ const o=advh.classList.toggle('open'); adv.style.display=o?'block':'none'; juice.sfx(o?'ok':'back'); if(o) juice.popIn(adv.children,20,.95); };
+document.querySelectorAll('.rule .switch').forEach(s=>s.onclick=()=>{ s.classList.toggle('on'); s.closest('.rule').classList.toggle('offr',!s.classList.contains('on')); juice.sfx(s.classList.contains('on')?'ok':'back'); });
+document.getElementById('addr').onclick=function(){ const n=document.createElement('div'); n.className='rule'; const k=document.querySelectorAll('.rule').length+1;
+  n.innerHTML=`<div class="top">RULE ${k}<span class="switch on"></span></div><div class="w"><b>WHEN</b>Pick a trigger…</div><div class="d"><b>DO</b>Pick an action…</div>`; this.before(n); juice.popIn([n]); juice.sfx('place'); };
+juice.popIn(document.querySelectorAll('.tc'),30,.85);
+</script>
+</body></html>

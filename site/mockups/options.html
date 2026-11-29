@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Options - Multiverse Revival mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<script src="juice.js"></script>
+<style>
+.win { position: absolute; left: 190px; top: 80px; width: 900px; height: 552px; display: grid; grid-template-columns: 230px 1fr; grid-template-rows: 56px 1fr 92px;
+  animation: modalIn var(--tPanel) cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes modalIn { from { transform: scale(.94); opacity: 0; } }
+.win .hd { grid-column: 1 / 3; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: var(--panelAlt); border-bottom: 1px solid var(--border); }
+.win .hd h1 { font: 700 20px var(--smooth); }
+.win .hd .k { margin-left: auto; font: 12px var(--smooth); color: var(--textDim); }
+.cats { padding: 12px; border-right: 1px solid var(--border); background: var(--panel); position: relative; }
+.cat { position: relative; z-index: 1; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: var(--rCard); font: 600 15px var(--smooth); color: var(--textDim); cursor: pointer; transition: color var(--tHover); }
+.cat svg { width: 20px; height: 20px; } .cat:hover { color: var(--text); }
+.cat.on { color: var(--accentText); }
+.pill { position: absolute; left: 12px; right: 12px; height: 44px; border-radius: var(--rCard); background: var(--accent); box-shadow: var(--e1); }
+.rows { padding: 12px 20px; overflow: hidden; }
+.rowi { position: relative; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-radius: var(--rCard); cursor: pointer; transition: background var(--tHover); }
+.rowi:hover { background: var(--hover); }
+.rowi.foc { background: var(--hover); box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px var(--focus); }
+.rowi .nm { font: 15px var(--smooth); flex: 1; display: flex; align-items: center; gap: 8px; }
+.rowi .nm.def { color: var(--textDim); }
+.rowi .ctl { display: flex; align-items: center; gap: 10px; }
+.slider { width: 200px; height: 6px; border-radius: 3px; background: var(--press); position: relative; }
+.slider i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+.slider b { position: absolute; top: -7px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: var(--e1); }
+.val { width: 44px; text-align: right; font: 600 14px var(--smooth); font-variant-numeric: tabular-nums; }
+.reset { width: 26px; height: 26px; color: var(--textDim); opacity: 0; } .rowi.foc .reset, .rowi:hover .reset { opacity: 1; }
+.sec { font: 700 11px var(--smooth); letter-spacing: .1em; color: var(--textDim); margin: 14px 14px 6px; }
+.ft { grid-column: 1 / 3; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--panel); }
+.ft .desc { flex: 1; font: 14px/1.4 var(--smooth); color: var(--text); }
+.ft .desc b { display: block; font-size: 13px; color: var(--accent); }
+.accents { display: flex; gap: 8px; } .accents i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255,255,255,.2); cursor: pointer; }
+.accents i.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px #fff; }
+</style></head>
+<body data-style="smw">
+<div class="stage">
+  <div class="level"></div><div class="scrim s60"></div>
+  <div class="win window">
+    <div class="hd"><svg style="width:22px;height:22px;color:var(--accent)"><use href="icons.svg#gear"/></svg><h1>Options</h1><span class="k">Q / E change page · Esc back</span></div>
+    <div class="cats" id="cats"><div class="pill" id="pill"></div>
+      <div class="cat"><svg><use href="icons.svg#sound"/></svg>Sound</div>
+      <div class="cat on"><svg><use href="icons.svg#view"/></svg>Display</div>
+      <div class="cat"><svg><use href="icons.svg#char"/></svg>Controls</div>
+      <div class="cat"><svg><use href="icons.svg#play"/></svg>Gameplay</div>
+      <div class="cat"><svg><use href="icons.svg#cloud"/></svg>Online</div>
+      <div class="cat"><svg><use href="icons.svg#eye"/></svg>Accessibility</div>
+      <div class="cat"><svg><use href="icons.svg#star"/></svg>Look</div>
+    </div>
+    <div class="rows stagger" id="rows">
+      <div class="sec">WINDOW</div>
+      <div class="rowi"><span class="nm def">Window size</span><div class="ctl"><div class="seg"><span>2x</span><span class="on">3x</span><span>4x</span><span>Fill</span></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+      <div class="rowi"><span class="nm"><i class="dot"></i>Full screen</span><div class="ctl"><div class="switch on"></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+      <div class="rowi foc"><span class="nm"><i class="dot"></i>UI size</span><div class="ctl"><div class="slider"><i style="width:62%"></i><b style="left:62%"></b></div><span class="val">125%</span><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+      <div class="sec">PICTURE</div>
+      <div class="rowi"><span class="nm def">HD textures</span><div class="ctl"><div class="switch"></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+      <div class="rowi"><span class="nm def">Pixel grid</span><div class="ctl"><div class="switch"></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+      <div class="rowi"><span class="nm def">Frame rate</span><div class="ctl"><div class="seg"><span class="on">60</span><span>Follow theme</span></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+      <div class="rowi"><span class="nm def">Accent colour</span><div class="ctl"><div class="accents"><i class="on" style="background:conic-gradient(#E4472C,#E8B020,#58B848,#2D9CDB,#D23CA8,#E4472C)" title="Follow style"></i><i style="background:#E60012"></i><i style="background:#4F8CFF"></i><i style="background:#F59E0B"></i><i style="background:#FF7A1A"></i><i style="background:#A855F7"></i></div><svg class="reset"><use href="icons.svg#reset"/></svg></div></div>
+    </div>
+    <div class="ft">
+      <div class="desc"><b>UI size</b>Makes menus and text bigger or smaller. 100% fits a TV from the sofa; 125% helps on small screens.</div>
+      <button class="btn">Defaults</button><button class="btn primary" data-sfx="back">Back</button>
+    </div>
+  </div>
+</div>
+<script>
+// The accent pill springs between categories; rows stagger in; switches toggle with a sound.
+const cats=[...document.querySelectorAll('.cat')], pill=document.getElementById('pill');
+const ps=new juice.Spring(0,'snappy',v=>pill.style.top=v+'px');
+function pick(i,quiet){ cats.forEach((c,k)=>c.classList.toggle('on',k===i)); const t=cats[i].offsetTop; quiet?ps.snap(t):ps.set(t); if(!quiet) juice.sfx('tick'); }
+cats.forEach((c,i)=>c.onclick=()=>pick(i)); pick(1,true);
+document.querySelectorAll('.switch').forEach(s=>s.parentElement.parentElement.onclick=()=>{ s.classList.toggle('on'); juice.sfx(s.classList.contains('on')?'ok':'back'); });
+const rows=[...document.querySelectorAll('.rowi')]; rows.forEach(r=>r.addEventListener('mouseenter',()=>{ rows.forEach(x=>x.classList.remove('foc')); r.classList.add('foc'); document.querySelector('.desc').innerHTML='<b>'+r.querySelector('.nm').textContent+'</b>'+(r.dataset.tip||'What this option does, in one plain sentence, from Text/&lt;lang&gt;.txt.'); }));
+document.querySelectorAll('.accents i').forEach((a,i,all)=>a.onclick=()=>{ all.forEach(x=>x.classList.remove('on')); a.classList.add('on'); juice.sfx('ok');
+  const c=['','#E60012','#4F8CFF','#F59E0B','#FF7A1A','#A855F7'][i]; document.body.style.setProperty('--accent', c||''); document.body.style.setProperty('--accentText', (c==='#F59E0B'||c==='#FF7A1A'||!c)?'#111114':'#fff'); });
+</script>
+</body></html>
