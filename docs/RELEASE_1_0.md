@@ -77,7 +77,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] F3 **Our own default style (Anthony, 2026-11-29):** a complete original pixel-art style that isn't Mario. It has its own
       hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new
       look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so
-      a fresh install with no Nintendo data still looks complete. Steps: design bible (hero + palette + 16 px grid),
+      a fresh install with no Nintendo data still looks complete. Hero: a brand-new original character (Anthony, 2026-11-29). Steps: design bible (hero + palette + 16 px grid),
       then the object-by-object sprite list from art_needs.md, then generate and clean the art, then wire it in as a
       style and run the snapshot check.
 
