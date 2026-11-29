@@ -72,7 +72,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] E7 Halloween costumes (F53). E8 neoarc tilesets as user-loaded packs (F46-F48, never committed).
 
 ## F. Art and icons (no placeholders left)
-- [ ] F0 Placeholder audit: every missing or stand-in icon, card, portrait and sprite listed in `docs/art_needs.md`, each with a
+- [x] F0 Placeholder audit: every missing or stand-in icon, card, portrait and sprite listed in `docs/art_needs.md`, each with a
       size, palette and a written prompt.
 - [ ] F1 Generate the art (Anthony OK'd ChatGPT image generation), clean it to exact pixel sizes, and check it in each style.
       This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating
