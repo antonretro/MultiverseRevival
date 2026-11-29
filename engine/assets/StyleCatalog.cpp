@@ -73,10 +73,102 @@ const Rename kRenames[] = {
     {"MarioArcade", "Athletic", "Sky"},
 };
 constexpr const char* kExtraTag = " (E)";
+std::vector<StyleCatalog::PackInfo> gPacks;
+std::vector<std::string> gExtraPackDirs;
+
+bool hasThemeSettings(const fs::path& d) {
+    return vfs::exists(d / "ThemeSettings.sfmb_theme") || vfs::exists(d / "ThemeSettings.json");
+}
 }  // namespace
 
+void StyleCatalog::addPackDir(const std::string& dir) {
+    if (std::find(gExtraPackDirs.begin(), gExtraPackDirs.end(), dir) == gExtraPackDirs.end()) gExtraPackDirs.push_back(dir);
+}
+
+bool StyleCatalog::looksLikePackDir(const std::string& dir) {
+    const fs::path d(dir);
+    if (!vfs::isDir(d) || vfs::exists(d / "Resources")) return false;
+    if (lower(d.filename().string()) == "styles") return true;
+    for (const vfs::Entry& e : vfs::list(d))
+        if (e.is_directory() && hasThemeSettings(e.path())) return true;
+    return false;
+}
+
+const std::vector<StyleCatalog::PackInfo>& StyleCatalog::packs() { return gPacks; }
+
+const StyleCatalog::PackInfo* StyleCatalog::packFor(const std::string& style) {
+    for (const PackInfo& p : gPacks) if (lower(p.style) == lower(style)) return &p;
+    return nullptr;
+}
+
+std::vector<fs::path> StyleCatalog::styleFolders(const std::vector<std::string>& roots, const std::string& style) {
+    std::vector<fs::path> out;
+    if (const PackInfo* p = packFor(style)) {
+        out.push_back(fs::path(p->folder));
+        return out;
+    }
+    for (const auto& root : roots) {
+        const fs::path d = fs::path(root) / "Resources" / "GameThemes" / style;
+        if (vfs::exists(d)) out.push_back(d);
+    }
+    return out;
+}
+
+bool StyleCatalog::insideStyleFolder(const std::string& path) {
+    if (path.find("GameThemes") != std::string::npos) return true;
+    for (const PackInfo& p : gPacks) if (path.rfind(p.folder, 0) == 0) return true;
+    return false;
+}
+
 void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
-    dirs_ = std::move(dirs);
+    // A "Styles" line in data_folders.txt (or any listed folder that holds packs) is a pack folder, not a game folder.
+    std::vector<std::string> packDirs = gExtraPackDirs;
+    std::vector<std::string> roots;
+    for (const std::string& d : dirs) (looksLikePackDir(d) ? packDirs : roots).push_back(d);
+    dirs_ = std::move(roots);
+    // Auto-scan: <data folder>/../Styles (Data/Styles next to Data/<version>), and Styles / Data/Styles next to the exe.
+    for (const std::string& r : dirs_) packDirs.push_back((fs::path(r).parent_path() / "Styles").string());
+    packDirs.push_back((fs::path(vfs::baseDir()) / "Data" / "Styles").string());
+    packDirs.push_back((fs::path(vfs::baseDir()) / "Styles").string());
+    // Official style names (every folder in every data folder, v3 copies and E add-ons included): a pack may not take them.
+    std::vector<std::string> taken;
+    for (const std::string& r : dirs_)
+        for (const vfs::Entry& e : vfs::list(fs::path(r) / "Resources" / "GameThemes"))
+            if (e.is_directory()) taken.push_back(lower(e.path().filename().string()));
+    taken.push_back("smb");
+    gPacks.clear();
+    std::vector<std::string> seenDirs;
+    for (const std::string& pd : packDirs) {
+        std::error_code ec;
+        const std::string canon = lower(fs::weakly_canonical(fs::path(pd), ec).string());
+        if (std::find(seenDirs.begin(), seenDirs.end(), canon) != seenDirs.end()) continue;
+        seenDirs.push_back(canon);
+        std::vector<vfs::Entry> entries = vfs::list(fs::path(pd));
+        std::sort(entries.begin(), entries.end(), [](const vfs::Entry& a, const vfs::Entry& b) { return a.path().filename() < b.path().filename(); });
+        for (const vfs::Entry& e : entries) {
+            if (!e.is_directory() || !hasThemeSettings(e.path())) continue;
+            PackInfo p;
+            p.id = e.path().filename().string();
+            p.folder = e.path().string();
+            nlohmann::json j;
+            std::string text;
+            if (vfs::readText(e.path() / "pack.json", text)) j = nlohmann::json::parse(text, nullptr, false);
+            if (!j.is_object()) j = nlohmann::json::object();
+            auto str = [&](const char* k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string(); };
+            p.name = str("name").empty() ? p.id : str("name");
+            p.author = str("author"); p.version = str("version"); p.source = str("source");
+            p.description = str("description"); p.preview = str("preview");
+            const std::string wanted = str("style").empty() ? p.id : str("style");
+            auto clash = [&](const std::string& n) { return std::find(taken.begin(), taken.end(), lower(n)) != taken.end(); };
+            p.style = wanted;
+            if (clash(p.style)) p.style = p.name;
+            if (clash(p.style)) p.style = wanted + " (" + p.id + ")";
+            if (clash(p.style)) continue;  // same folder name twice: first wins
+            p.renamed = p.style != wanted;
+            taken.push_back(lower(p.style));
+            gPacks.push_back(std::move(p));
+        }
+    }
     settings_.clear();
     own_.clear();
     extras_.clear();
@@ -144,6 +236,7 @@ std::vector<std::string> StyleCatalog::styles() const {
             if (std::none_of(names.begin(), names.end(), [&](const std::string& m) { return lower(m) == lower(n); })) names.push_back(n);
         }
     }
+    for (const PackInfo& p : gPacks) names.push_back(p.style);
     std::sort(names.begin(), names.end());
     return names;
 }
@@ -151,8 +244,7 @@ std::vector<std::string> StyleCatalog::styles() const {
 // Every version of a style's settings, newest first, with each version's own Sprite folder.
 std::vector<std::pair<ThemeSettings, std::vector<std::string>>> StyleCatalog::versions(const std::string& style) const {
     std::vector<std::pair<ThemeSettings, std::vector<std::string>>> out;
-    for (const auto& root : dirs_) {
-        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
+    for (const fs::path& dir : styleFolders(dirs_, style)) {
         if (!vfs::exists(dir / "ThemeSettings.sfmb_theme") && !vfs::exists(dir / "ThemeSettings.json")) continue;
         ThemeSettings s;
         s.load(dir.string());
@@ -219,8 +311,8 @@ const ThemeSettings& StyleCatalog::settings(const std::string& style) const {
 
 std::vector<std::string> StyleCatalog::spriteDirs(const std::string& style) const {
     std::vector<std::string> out;
-    for (const auto& root : dirs_) {
-        const fs::path d = fs::path(root) / "Resources" / "GameThemes" / style / "Sprite";
+    for (const fs::path& f : styleFolders(dirs_, style)) {
+        const fs::path d = f / "Sprite";
         if (vfs::exists(d)) out.push_back(d.string());
     }
     return out;
@@ -232,8 +324,7 @@ std::vector<std::string> StyleCatalog::own(const std::string& style) const {
     // The legacy builder scans the style's own Sprite folder: the newest folder that has the style's settings (others
     // could add Tile pictures that version never had). Ours: newest folder only.
     std::vector<std::string> dirs;
-    for (const auto& root : dirs_) {
-        const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / style;
+    for (const fs::path& dir : styleFolders(dirs_, style)) {
         if (vfs::exists(dir / "ThemeSettings.sfmb_theme") || vfs::exists(dir / "ThemeSettings.json")) {
             if (vfs::exists(dir / "Sprite")) dirs.push_back((dir / "Sprite").string());
             break;

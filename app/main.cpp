@@ -139,6 +139,10 @@ int main(int argc, char** argv) {
                 }
             }
         }
+    // A "Styles" line (a folder of community style packs) is not a game folder: hand it to the style catalog.
+    for (auto it = dataDirs.begin(); it != dataDirs.end();)
+        if (mvr::StyleCatalog::looksLikePackDir(*it)) { mvr::StyleCatalog::addPackDir(*it); it = dataDirs.erase(it); }
+        else ++it;
     if (snapshotDir.empty())
         if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
 

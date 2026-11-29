@@ -161,6 +161,8 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] E1 Icicle object. E2 Custom Blocks + Import TileSet (F39). E3 Resource Committer (F43).
 - [ ] E4 Score popups and the power-up freeze. E5 Online lobbies, likes and featured levels. E6 Translucent item panels (F52).
 - [ ] E7 Halloween costumes (F53). E8 neoarc tilesets as user-loaded packs (F46-F48, never committed).
+- [~] E9 style packs + gallery downloads: **local part done** (`Data\Styles\<PackId>\` + `pack.json`, auto-scan, clash renames, 10 community packs
+      installed and rendering, `docs/style_packs.md`, `docs/style_packs_check.md`, never in releases); **later**: Theme Gallery download (needs server endpoints + Anthony's OK to deploy).
 
 ## F. Art and icons (no placeholders left)
 - [x] F0 Placeholder audit: every missing or stand-in icon, card, portrait and sprite listed in `docs/art_needs.md`, each with a

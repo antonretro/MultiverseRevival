@@ -1,4 +1,5 @@
 #include "engine/audio/SoundLibrary.h"
+#include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Vfs.h"
 
 #include <algorithm>
@@ -48,9 +49,9 @@ std::vector<std::string> SoundLibrary::styleDirs(const std::vector<std::string>&
         const std::string s = p.string();
         if (std::find(dirs.begin(), dirs.end(), s) == dirs.end()) dirs.push_back(s);
     };
-    for (const auto& root : roots)
-        for (const std::string& st : {style, baseStyle, std::string("SMB")})
-            if (!st.empty()) add(fs::path(root) / "Resources" / "GameThemes" / st / sub);
+    for (const std::string& st : {style, baseStyle, std::string("SMB")})
+        if (!st.empty())
+            for (const fs::path& f : StyleCatalog::styleFolders(roots, st)) add(f / sub);
     for (const auto& root : roots) add(fs::path(root) / "Resources" / sub);
     return dirs;
 }
@@ -89,7 +90,7 @@ std::string SoundLibrary::resolveBgm(const std::string& name, const std::vector<
     if (!findMusic(name, dirs).empty()) return name;
     std::vector<std::string> own;
     for (const std::string& d : dirs)
-        if (d.find("GameThemes") != std::string::npos) own.push_back(d);
+        if (StyleCatalog::insideStyleFolder(d)) own.push_back(d);
     const std::vector<std::string> cands = bgmFallbacks(name);
     const std::vector<std::string>* sets[] = {&own, &dirs};
     for (const auto* set : sets)

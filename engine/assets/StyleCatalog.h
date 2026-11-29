@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <map>
 #include <string>
 #include <utility>
@@ -21,6 +22,29 @@ namespace mvr {
 //    version; this guard is ours, so newer data never loses a theme).
 class StyleCatalog {
 public:
+    // A community style pack (docs/style_packs.md): Data/Styles/<PackId>/ is one GameTheme folder (ThemeSettings,
+    // Sprite, Sound, BGM, ...) plus pack.json. `style` is the name the game uses for it (levels name it in GameTheme):
+    // pack.json "style", else the folder name; on a clash with an official style (or another pack) it becomes the pack's
+    // "name" (e.g. "SML2 (Up-To-Date)") so nothing is overwritten. Ours.
+    struct PackInfo {
+        std::string id;      // folder name under Data/Styles
+        std::string style;   // the style id the game shows and levels store
+        std::string name, author, version, source, description, preview;
+        std::string folder;  // full path of the pack folder
+        bool renamed = false;  // `style` differs from the wanted name because of a clash
+    };
+    // Extra folders to scan for packs (a "Styles" line in data_folders.txt). Call before setDataDirs.
+    static void addPackDir(const std::string& dir);
+    // True when `dir` holds packs (no Resources folder, sub-folders with a ThemeSettings file).
+    static bool looksLikePackDir(const std::string& dir);
+    static const std::vector<PackInfo>& packs();            // every pack found by the last setDataDirs
+    static const PackInfo* packFor(const std::string& style);  // nullptr for an official style
+    // A style's GameTheme folders that exist, newest first: <root>/Resources/GameThemes/<style> per data folder, or the
+    // pack's own folder for a pack style. The one place that knows both layouts.
+    static std::vector<std::filesystem::path> styleFolders(const std::vector<std::string>& roots, const std::string& style);
+    // Is this path inside a style's folder (GameThemes/<style> or a pack folder)?
+    static bool insideStyleFolder(const std::string& path);
+
     void setDataDirs(std::vector<std::string> dirs);  // newest first
     const std::vector<std::string>& dataDirs() const { return dirs_; }
 
