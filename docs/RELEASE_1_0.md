@@ -62,6 +62,16 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] D5 Pause (2026 look): pixel ability cards (blue / orange kinds) + full toolbar with bubble tooltips.
 - [ ] D6 Stage clear online parts: top-3 world records, comments (talking portrait, scrolling), rating sign, Like, Report.
 - [ ] D7 The editor in the kit: ribbon, property grid with tips, dialogs, dark mode default, document tabs.
+- [ ] D7b **Editor that is intuitive, fun and professional (Anthony, 2026-11-29: "right now it's really bad"):**
+  - right click deletes (and right-drag erases); left click and drag paints;
+  - hover outlines what you'd hit; double-click an object opens its properties right there (a popover), and you edit
+    blocks in place (block contents picked from a radial / quick menu);
+  - middle-click or Alt+click picks the hovered object as the brush (eyedropper);
+  - drag to move, Shift+drag to box-select, Ctrl+C / V / D, arrow-key nudge, and undo for everything;
+  - a quick-search palette (type "goomba"), recently-used items, and Space+drag / wheel to pan and zoom;
+  - instant play-test from the cursor, a snap and size readout, and friendly first-time tips;
+  - small delight: place and remove pops, sounds, and tiny animations.
+  Benchmark against Mario Maker 2 and modern editors. Mock it in D0 before coding.
 - [ ] D8 Options, online browser (tags, badges, lock when a theme is missing), theme gallery, save slots, welcome / what's new.
 - [ ] D9 The 10 dynamic per-style looks (ui_redesign_plan §5), including Mario Maker object shadows.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
