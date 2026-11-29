@@ -22,7 +22,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 
 ## Rows
 
-### A. Game states (`GameState*`, 45 classes)
+### A. Game states (`GameState*`, 43 classes in the exe)
 
 | Class | What it is | Revival file:line | Status | Evidence |
 |---|---|---|---|---|
@@ -355,4 +355,314 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | VehicleFactory | vehicle factory | game/objects/Vehicles.h | partial | [I] |
 | ClownCar | clown car | game/objects/Vehicles.h:231 | partial | [C] |
 
-<!-- ROWS:B0-PART3 -->
+### F. Effects (visual debris, sparkles, scene transitions)
+
+| Class | What it is | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| EffectObjectBase | base of effect objects | none (effects are plain draws in LevelViewer.cpp) | missing | [I] |
+| EffectFactory | makes effects | none | missing | [I] |
+| EffectDebrisBase | base of debris effects | none | missing | [I] |
+| EffectAbilityFlagCard | ability flag card popup | none (ability cards: game/states/LevelViewerPowerUps.cpp, name only) | missing | [I] |
+| EffectAirBubble | air bubble | game/states/LevelViewer.cpp (bubble draw) | partial | [I] |
+| EffectAirSpinSplash | air spin splash | none | missing | [I] |
+| EffectBrickDebris | brick debris | none | missing | [I] |
+| EffectChainDebris | chain debris | none | missing | [I] |
+| EffectCoin | coin pop effect | game/states/LevelViewer.cpp:539 | partial | [C] |
+| EffectCrateDebris | crate debris | none | missing | [I] |
+| EffectDeathPosition | death position marker | none | missing | [I] |
+| EffectDryBoneDebris | dry bone debris | game/objects/DryBone.h:19 | partial | [C] |
+| EffectDryBowserBones | dry bowser bones | none | missing | [I] |
+| EffectDust | dust puff | none | missing | [I] |
+| EffectEggDebris | egg debris | none | missing | [I] |
+| EffectFireBoom | fire boom | none | missing | [I] |
+| EffectFireDust | fire dust | none | missing | [I] |
+| EffectFireSplash | fire splash | none | missing | [I] |
+| EffectHit | hit sparkle | none | missing | [I] |
+| EffectHurryUp | hurry up effect (time low) | none | missing | [I] |
+| EffectIceDebris | ice debris | none | missing | [I] |
+| EffectLeaf | leaf (raccoon) | none | missing | [I] |
+| EffectMagicBubble | magic bubble | none | missing | [I] |
+| EffectMagicTeleport | magic teleport | none | missing | [I] |
+| EffectMegaTransformRing | mega transform ring | none | missing | [I] |
+| EffectMegaTransformStar | mega transform star | none | missing | [I] |
+| EffectParalyze | paralyze stars | none | missing | [I] |
+| EffectPipeDebris | pipe debris | none | missing | [I] |
+| EffectPoisonSkull | poison skull | game/states/LevelViewerObjects.cpp:365 | partial | [C] |
+| EffectPop | pop effect | none | missing | [I] |
+| EffectRainDrop | rain drop | game/objects/GizmosBatch4.h:194 (rain) | partial | [I] |
+| EffectScore | score popup (100, 200 ...) | game/states/LevelViewer.cpp (score text) | partial | [I] |
+| EffectSnow | snow flake | game/objects/Snow.h:8 | partial | [C] |
+| EffectSpin | spin effect | none | missing | [I] |
+| EffectSplash | water splash | none | missing | [I] |
+| EffectStarDust | star dust | none | missing | [I] |
+| EffectTwinkle | twinkle sparkle | none | missing | [I] |
+| EffectWingDebris | wing debris | none | missing | [I] |
+| EffectSceneCircle | circle scene transition | game/ui/SceneTransition.h:8 | partial | [C] |
+| EffectSceneCurtain | curtain scene transition | none | missing | [I] |
+| EffectSceneFade | fade scene transition | game/ui/SceneTransition.h:8 | partial | [C] |
+
+### G. Engine, managers, config and infrastructure
+
+| Class | What it is | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| BGMInfo | BGM info record | game/objects/BgmArea.h (name only) | partial | [I] |
+| BassManager | BASS audio manager | engine/audio/Audio.h | partial | [I] (Revival audio is engine/audio) |
+| FModManager | FMOD audio manager | engine/audio/Audio.h:15 | partial | [I] |
+| SoundManager | sound manager | engine/audio/Audio.h | partial | [I] |
+| SoundEffectObjectBase | base of sound effect objects | none | missing | [I] |
+| SoundEffectSpookyBoos | spooky boo sound effect | none | missing | [I] |
+| DirectInputManager | DirectInput (Windows input) | none (SDL2 input: engine/platform/GamePad.h) | missing | [I] superseded by SDL2 |
+| DirectXManager | DirectX (Windows renderer) | none (SDL2 renderer: engine/platform/Window.cpp) | missing | [I] superseded by SDL2 |
+| DirectXHDManager | DirectX HD manager | none | missing | [I] superseded by SDL2 |
+| OpenGLManager | OpenGL renderer | none | missing | [I] superseded by SDL2 |
+| DiscordManager | Discord integration | none | missing | [I] |
+| NaCurl | network client (curl) | engine/net/Http.cpp | partial | [I] |
+| NaDiscordBuddy | Discord buddy | none | missing | [I] |
+| NaCustomTexture | custom texture | engine/render/TextureCache.cpp | partial | [I] |
+| NaEncryptedString | encrypted string | engine/assets/Codec.cpp | partial | [I] |
+| NaException | exception wrapper | none (C++ exceptions) | missing | [I] |
+| NaFrameSkipper | frame skipper | engine/core/GameLoop.cpp | partial | [I] |
+| NaInputCommand | input command record | none | missing | [I] |
+| NaLogger | logger | none | missing | [I] |
+| NaProgramProtector | anti-tamper | none (not needed) | missing | [I] |
+| NaPropertyObjectBase | property object base (JSON) | engine/assets/Level.cpp | partial | [I] |
+| NaString | string wrapper | std::string | same | [I] |
+| NaStringNoCase | case-insensitive string | std::string + case-insensitive compare | partial | [I] |
+| Logger | logger | none | missing | [I] |
+| CacheManager | cache manager | engine/render/TextureCache.cpp | partial | [I] |
+| ResourceHolder | resource holder | engine/render/TextureCache.cpp | partial | [I] |
+| SpriteManager | sprite manager | engine/assets/Sprite.cpp | partial | [I] |
+| SpriteFrame | sprite frame | engine/assets/Sprite.cpp | partial | [C] |
+| SpriteAnimation | sprite animation | game/states/LevelViewer.cpp:2160 | partial | [I] |
+| SpriteRenderInfo | sprite render info | none | missing | [I] |
+| Sprite | sprite | engine/assets/Sprite.cpp | partial | [C] |
+| SpriteEditorConfig | sprite editor config | none (PixelArt editor: game/editor/PixelArtEditor.cpp) | partial | [I] |
+| SpriteEditorMainViewConfig | sprite editor main view config | none | missing | [I] |
+| SpriteEditorPreviewConfig | sprite editor preview config | none | missing | [I] |
+| GameConfig | game settings | game/states/GameConfig.cpp | same | [C] |
+| MapEditorConfig | map editor config | game/editor/Editor.cpp | partial | [I] |
+| WindowPlacementConfig | window placement config | engine/platform/Window.cpp | partial | [I] |
+| SubConfigBase | base of config sections | game/states/GameConfig.h | partial | [I] |
+| GameObjectBase | base of game objects | game/objects/Enemy.h:23 | partial | [C] |
+| GameObjectFactoryBase | base factory | none | missing | [I] |
+| GameObjectSharedIF | shared interface | none | missing | [I] |
+| RenderManager | render manager | game/ui/Hud.cpp:31, game/render/LightMask.h:10 | partial | [I] |
+| ReplayController | replay controller | game/levels/ClearReplay.cpp | partial | [I] |
+| DemoStageMetaInfo | demo stage meta | none | missing | [I] |
+| Game | the game object (top-level) | app/main.cpp (state machine) | partial | [I] |
+| CustomEnemy | custom enemy (PixelArt / template) | game/objects/CustomEnemy.cpp:1 | partial | [C] |
+| Bubble | bubble | game/states/LevelViewerObjects.cpp:674 | partial | [I] |
+| BaseBall | baseball (mini game object) | none | missing | [I] |
+| BowserFireShooter | fire shooter for Bowser | none | missing | [I] |
+| BulletObjectBase | base of bullet objects | none | missing | [I] |
+| BurnerFlame | flame from burner | none | missing | [I] |
+| CheepCheepFly | flying cheep cheep (v1 name) | game/objects/CheepCheep.h:8 | partial | [I] |
+| ClawShot | claw shot | none | missing | [I] |
+| CloudItem | cloud item | none | missing | [I] |
+| CraftedCloud | crafted cloud | none | missing | [I] |
+| HammerBroBase | hammer bro base | none | missing | [I] |
+| NpcSprite | NPC sprite | none | missing | [I] |
+| ShoeSmoke | shoe smoke (Goomba Shoe) | none | missing | [I] |
+| Vortex | vortex | none | missing | [I] |
+
+### H. UI classes (`UI*`, the Demo 2.1 menu and HUD widgets)
+
+| Class | What it is | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| UIBase | base of UI widgets | engine/ui/UiKit.h:55 | partial | [I] |
+| UIManager | UI manager (screen stack) | game/states/MenuScreens.h:28 (screens own their widgets) | partial | [I] |
+| UIButton | button | game/states/MenuScreens.cpp:68 | same | [C] |
+| UIImageButton | image button | engine/ui/UiKit.h (button kinds) | partial | [I] |
+| UICustomGameButton | custom game button | none | missing | [I] |
+| UISingleStageButton | single stage button (stage select) | game/states/LevelsHub.cpp:601 (stage tile) | partial | [I] |
+| UIDemoWorldStageButton | world stage button | game/states/LevelsHub.h:30 | partial | [I] |
+| UICheckBox | check box | none | missing | [I] |
+| UIEdit | text edit field | none (name entry in MenuScreens) | partial | [I] |
+| UISpin | spin (number picker) | none | missing | [I] |
+| UIList | list | game/states/MenuScreens.h:170 | partial | [C] |
+| UIVirtualList | virtual list | game/states/MenuScreens.h:170 | partial | [I] |
+| UIContainer | container | game/states/MenuScreens.cpp:349 | partial | [C] |
+| UIScrollForm | scroll form | engine/ui/UiKit.h:31 | partial | [I] |
+| UIPanel | panel | engine/ui/UiKit.h:55 | same | [C] |
+| UIRectangle | rectangle | engine/ui/UiKit.h:55 | same | [C] |
+| UIPopup | popup | game/states/MenuScreens.cpp:818 | partial | [C] |
+| UITooltip | tooltip | none | missing | [I] |
+| UIText | text | engine/ui/BitmapFont.h:24, UiKit.h:56 | partial | [C] |
+| UIAreaText | area text (wrapped) | engine/ui/BitmapFont.h (wrap) | partial | [I] |
+| UIString | string widget | engine/ui (std::string) | partial | [I] |
+| UIAbilityFlagImage | ability flag picture | none | missing | [I] |
+| UIDefine | UI constants | engine/ui/UiKit.h | partial | [I] |
+
+### I. Editor dialogs (`dialogs.txt`, 33 Demo 2.1 dialogs; MFC stock dialogs skipped, see the summary)
+
+| Dialog | What it is | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| 100 About this program | about box with hotkeys | none (no About in the Revival editor) | missing | [C] |
+| 325 Select Costume | costume picker for the mystery mushroom | game/editor/Editor.h:257 (EditorCostumes.cpp) | same | [C] |
+| 327 Pick a stage to move through this pipe | pipe destination chooser (Main, Sub1..4) | game/editor/Editor.cpp:73 (kPipeTypes) | partial | [I] |
+| 331 Select ability flags | ability flags picker | game/states/LevelViewerObjects.cpp:70 (AbilityFlag field only, no picker) | partial | [C] |
+| 338 Welcome! | welcome (first run) | game/states/AdventureScreens.cpp:384 | partial | [I] |
+| 340 Question | question box | game/ui/MessageBox.cpp (name match only) | partial | [I] |
+| 342 Creator's comment | creator comment for a level | game/states/LevelsHub.cpp:1548 (shown in hub) | partial | [I] |
+| 350 Manage ThemeSettings | theme settings list | game/editor/EditorTheme.cpp | partial | [I] |
+| 352 Select characters to join this stage | multi-select character picker | none | missing | [I] |
+| 360 Dialog | generic dialog | game/ui/MessageBox.cpp | partial | [I] |
+| 363 Select a theme for this stage | theme picker | game/editor/EditorTheme.cpp | partial | [I] |
+| 365 Config for MapEditor v0.2 | editor config | game/states/GameConfig.cpp | partial | [I] |
+| 367 Manage PixelArt v0.8 | pixel art manager | game/editor/PixelArtEditor.cpp | partial | [I] |
+| 369 Create new PixelArt | new pixel art | game/editor/PixelArtEditor.cpp | partial | [I] |
+| 373 PixelArt Favorites | pixel art favourites | none | missing | [I] |
+| 375 Import PixelArt from file | pixel art import | none (only `Imported` picture ids, game/objects/CustomEnemy.h:77) | missing | [I] |
+| 378 Select Tags | tag picker | game/editor/MusicPicker.cpp:143 | partial | [I] |
+| 386 Select a theme for this stage (2) | theme picker (second copy) | game/editor/EditorTheme.cpp | partial | [I] |
+| 388 Theme Definition Editor | theme definition editor | game/editor/EditorTheme.cpp | partial | [I] |
+| 398 Choose Frames for PixelArt Animation | frame picker for pixel art animation | game/editor/PixelArtEditor.cpp | partial | [I] |
+| 400 Edit Text | edit a text object | game/editor/Editor.cpp:1256 (F2 live text) | partial | [I] |
+| 402 Objects - double click to jump | object list jump | none | missing | [I] |
+| 404 Select BGM | BGM picker | game/editor/MusicPicker.cpp, EditorMusic.cpp | same | [C] |
+| 406 Supported type management | supported power-up / type list | game/states/LevelViewer.h:196 (StyleRules) | partial | [I] |
+| 410 Live Text Editor | live text editor | game/editor/Editor.cpp:1256 | partial | [I] |
+| 412 Character Definition | character definition | game/player/Character.h | partial | [I] |
+| 415 Cloning GameTheme | clone a game theme | none | missing | [I] |
+| 417 Manage CustomEnemy Template | custom enemy templates | game/editor/EnemyTemplateEditor.h | partial | [I] |
+| 420 Music Block Helper | music block helper | game/states/LevelViewerNotes.cpp (name match) | partial | [I] |
+| 423 Select Voice Type | voice / instrument picker | game/objects/NoteBlock.cpp:18 (instrument list) | partial | [I] |
+| 426 Music Block Tuner | music block tuner | game/editor/PaletteData.cpp:24 | partial | [I] |
+| 428 Custom Enemy Favorites | enemy favourites | none | missing | [I] |
+| 432 Custom Enemy Gallery | enemy gallery | none | missing | [I] |
+
+### J. Editor ribbon commands (`ribbon_outline.txt`, 37 commands)
+
+| Command | What it does | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| File > New | new level | game/editor/Editor.cpp:612 | same | [C] |
+| File > Open | open level | game/editor/Editor.cpp:613 | same | [C] |
+| File > Save as | save under a new name | game/editor/Editor.cpp:369 | same | [C] |
+| File > Save | save | game/editor/Editor.cpp:44 (Ctrl+S) | same | [C] |
+| Edit > Undo | undo | game/editor/Editor.cpp:625 | same | [C] |
+| Edit > Redo | redo | game/editor/Editor.cpp:626 | same | [C] |
+| Edit > Manage PixelArt | pixel art manager | game/editor/Editor.cpp (manage) | partial | [I] |
+| Edit > Manage CustomEnemy Template | enemy template manager | game/editor/EnemyTemplateEditor.h | partial | [I] |
+| Edit > Manage GameThemes | theme manager | game/editor/EditorTheme.cpp | partial | [I] |
+| Play test > Start test | play from the editor | game/editor/Editor.cpp:47 ("Start test") | same | [C] |
+| Play test > Stop test | stop the test | game/editor/Editor.cpp:147 ("Resume") | partial | [I] |
+| Play test > From StartPoint | test from the start point | game/editor/Editor.cpp:48 ("From start") | same | [C] |
+| Play test > In game | save then play in game | game/editor/Editor.cpp:509 | same | [C] |
+| Options > Show inputs | inputs on screen during test | game/editor/Editor.cpp:2521 | same | [C] |
+| Options > Show trail | Mario's trail | game/editor/Editor.cpp:2465 | same | [C] |
+| Options > Show boundary | level edges | game/editor/Editor.cpp:2445 | same | [C] |
+| Options > Config | editor config | game/states/GameConfig.cpp | partial | [I] |
+| Etc > About | about box | none | missing | [I] |
+| Tools > Selection Tool | select tool | game/editor/Editor.cpp:55 (select) | same | [C] |
+| Tools > Eraser | eraser tool | game/editor/Editor.cpp:55 (erase) | same | [C] |
+| Lock > Lock Tiles | lock tiles | game/editor/Editor.cpp:648 (locktiles) | same | [C] |
+| Lock > Lock Items | lock items | game/editor/Editor.cpp:649 (lockitems) | same | [C] |
+| Lock > Lock Objects | lock objects | game/editor/Editor.cpp:650 (lockobj) | same | [C] |
+| Lock > Lock Semi Solids | lock semi solids | none | missing | [I] |
+| Lock > Lock Liquids | lock liquids | none | missing | [I] |
+| Lock > Lock PixelArts | lock pixel arts | none | missing | [I] |
+| Hide > Hide Tiles | hide tiles | game/editor/Editor.cpp:651 (hidetiles) | same | [C] |
+| Hide > Hide Items | hide items | game/editor/Editor.cpp:652 (hideitems) | same | [C] |
+| Hide > Hide Objects | hide objects | game/editor/Editor.cpp:653 (hideobj) | same | [C] |
+| Hide > Hide Semi Solids | hide semi solids | none | missing | [I] |
+| Hide > Hide Liquids | hide liquids | none | missing | [I] |
+| Hide > Hide PixelArts | hide pixel arts | none | missing | [I] |
+| Stage > Go to Main Stage | main stage | game/editor/Editor.cpp:58 ("Main") | same | [C] |
+| Stage > Go to Sub1 | sub-stage 1 | game/states/LevelViewerStages.cpp:1 | same | [I] |
+| Stage > Go to Sub2 | sub-stage 2 | game/states/LevelViewerStages.cpp:1 | same | [I] |
+| Stage > Go to Sub3 | sub-stage 3 | game/states/LevelViewerStages.cpp:1 | same | [I] |
+| Stage > Go to Sub4 | sub-stage 4 | game/states/LevelViewerStages.cpp:1 | same | [I] |
+
+### K. Rows found on the final pass (were missing from B-E)
+
+| Class | What it is | Revival file:line | Status | Evidence |
+|---|---|---|---|---|
+| DryBone | dry bones | game/objects/DryBone.cpp:1 | partial | [C] |
+| DryBowser | dry bowser boss | game/objects/Bosses.h:228 | partial | [C] |
+| DryBowserBone | dry bowser bone | game/objects/Bosses.h:230 | partial | [I] |
+| DryBowserFire | dry bowser fire | game/objects/Bosses.h:230 | partial | [I] |
+| NonPlayerCharacter | NPC that talks (speech) | game/objects/NonPlayerCharacter.h:9 | partial | [C] |
+| Princess | princess (end of level) | game/objects/Princess.h:6 | partial | [C] |
+| WarpZoneFlag | warp zone flag | game/objects/WarpZone.h:44 | partial | [C] |
+| WarpZoneText | warp zone text | game/objects/WarpZone.h:7 | partial | [C] |
+| InvisibleOneWayWall | one-way wall that is not drawn | game/objects/Lift.h:5 (one-way wall; no invisible variant found) | partial | [I] |
+
+## Summary
+
+### Counts
+
+Per-section status counts, computed from the status column of the tables above: 511 rows = 441 game-class rows (sections A-H, plus the 9 final-pass rows in K), 33 editor dialogs and 37 ribbon commands.
+
+| Section | Rows | same | partial | missing |
+|---|---|---|---|---|
+| A. Game states (43 `GameState*` classes in the exe) | 43 | 0 | 30 | 13 |
+| B. Player, characters, input | 26 | 2 | 18 | 6 |
+| C. Enemies | 88 | 0 | 81 | 7 |
+| D. Items, power-ups, suits | 40 | 1 | 34 | 5 |
+| E. Blocks, platforms, pipes, doors, vehicles, PixelArt, map objects | 112 | 0 | 89 | 23 |
+| F. Effects | 41 | 0 | 9 | 32 |
+| G. Engine, managers, config, infrastructure | 59 | 2 | 27 | 30 |
+| H. UI classes | 23 | 3 | 15 | 5 |
+| K. Final pass (game classes) | 9 | 0 | 9 | 0 |
+| I. Editor dialogs (33) | 33 | 2 | 23 | 8 |
+| J. Editor ribbon (37) | 37 | 25 | 5 | 7 |
+| **All** | **511** | **35** | **340** | **136** |
+
+The 441 game-class rows do not map 1:1 to the 432 real game-class names in the exe (445 minus 13 MFC leftovers the filter let through): a few rows are family or alias rows (e.g. `HelmetSprite`, `BgLayerDefine`, `Physics`). These counts come from name matches (see "How this sweep was done"), so they are a first pass, not an audit line by line.
+
+Skipped as noise: 307 MFC / ATL / CRT / std / Gdiplus / D2D / AFX symbols in `Mario.exe` (752 AV symbols minus 445 game-class names), and the 590 rows of `classes.tsv` (all MFC / CRT). Stock dialogs 16104-17076, 30721-30734 and 34465 (Customize, Toolbars, Colors, Select Color) are MFC and were skipped.
+
+### Top 40: missing or partial, by how often a player meets it
+
+Order: how many levels use the object (`docs/parity_beta5.md`, `site/data/objects.js`) first, then how often a player meets it [I]. Where the source is not a level count, the position is a judgement and is marked [I].
+
+| # | Class / item | Status | Why it matters |
+|---|---|---|---|
+| 1 | Bridge (lift) | partial | in 268 levels; riders not carried; types 10-14 stand still |
+| 2 | Cannon | partial | 32 levels; Chance, FireType, Ignited ignored |
+| 3 | ObjectGenerator | partial | 29 levels; Range ignored |
+| 4 | ConveyorBelt | partial | 20 levels; Design ignored |
+| 5 | Burner | partial | 8 levels; Action, Bullet ignored |
+| 6 | Luigi | partial | 3 big physics gaps when picked |
+| 7 | Toad | partial | walk / run / jump / hitbox differ |
+| 8 | Peach | partial | physics numbers not recovered |
+| 9 | Yoshi | partial | 23 levels; mount, tongue, eat list guessed; egg never hatches |
+| 10 | YoshiEgg | partial | egg does not hatch Yoshi |
+| 11 | BowserJunior | partial | 11 levels; enemy fidelity |
+| 12 | Boo | missing | 10 levels; no class found |
+| 13 | BoomBoom | partial | 8 levels |
+| 14 | Goombrat | partial | 8 levels |
+| 15 | MontyMole | partial | 7 levels |
+| 16 | MagiKoopa | partial | 7 levels |
+| 17 | GoombaShoe | partial | 10 levels; riding rules not extracted |
+| 18 | Rex | partial | unrecoverable with the current decomp |
+| 19 | Eerie | partial | no original numbers |
+| 20 | RugbyBall | partial | unrecoverable with the current decomp |
+| 21 | PixelArtAnimation | partial | 11 levels; Behavior key unknown |
+| 22 | BackgroundTheme (Backdrop: BgLayer) | partial | key never read: about 85 v5.22, 80 v7.8 levels [I] |
+| 23 | GameStateEnterSky / ExitSky / SkyIntro | missing | sky stages not built (about 5 levels per set) |
+| 24 | GameStateEnterStage (EntranceType) | partial | 8-9 levels per set |
+| 25 | MapObjectLava | missing | lava tiles / object |
+| 26 | MapObjectPoisonWater, BgPoison | missing | poison water |
+| 27 | BgWater, BgUnderWater | missing | underwater backdrop (water object exists, backdrop not confirmed) |
+| 28 | MapObjectPipeExit / MapObjectPipe | partial | every pipe level [I] |
+| 29 | ClownCar | partial | vehicle; riding rules guessed |
+| 30 | DoorKey / DoorKeyCoin / Door | partial | door levels [I] |
+| 31 | GameStateFlagDown / GoalPoint / FlagPole | partial | every level end [I] |
+| 32 | GameStateStageIntro | partial | every level start [I] |
+| 33 | GameStateTitle / GameStatePause | partial | every session [I] |
+| 34 | GameStateGameOver / GameStateTimeUp | partial | every death [I] |
+| 35 | Spiny / Koopa / Goomba (Enemy Kind) | partial | common; numbers partly guessed per parity_beta5 |
+| 36 | Mushroom1UP / Mushroom / FireFlower | partial | common pickups [I] |
+| 37 | SuperLeaf / TanookiSuit / HammerSuit / FrogSuit / PenguinSuit | partial | power-ups from StyleRules; ability rules [I] |
+| 38 | GameStateSelfSpeech / GameStateSpeech / NonPlayerCharacter | missing / partial | speech in some stages [I] |
+| 39 | Editor: Lock / Hide Semi Solids, Liquids, PixelArts (6 commands) | missing | editor only, but every level author meets it |
+| 40 | Editor: About box, Import PixelArt, Custom Enemy Favorites / Gallery, Cloning GameTheme | missing | editor only [I] |
+
+### Open questions for B1 and later
+
+1. The brief's 932 classes and the `classes.tsv` export do not match `Mario.exe`: the export has no game classes. A Demo 2.1 decomp of the game classes is needed before the "same / partial" calls can be checked against code instead of names.
+2. `docs/parity_beta5.md` section 3 lists enemies as 0 of 50 spawn-and-draw only, which conflicts with the name-only evidence here. Recheck the enemy rows first.
+3. Revival's "Demo 2.1 base" claim (`docs/RELEASE_1_0.md`) cannot be checked for the 43 GameState classes until the Demo 2.1 state machine is decompiled. Sky-stage and StageIntro rows depend on this.
+
+
