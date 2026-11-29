@@ -74,6 +74,12 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating
       portraits and the 8 title icons.
 - [ ] F2 Our own art only (no Nintendo or neoarc assets in git).
+- [ ] F3 **Our own default style (Anthony, 2026-11-29):** a complete original pixel-art style that isn't Mario. It has its own
+      hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new
+      look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so
+      a fresh install with no Nintendo data still looks complete. Steps: design bible (hero + palette + 16 px grid),
+      then the object-by-object sprite list from art_needs.md, then generate and clean the art, then wire it in as a
+      style and run the snapshot check.
 
 ## G. Release 1.0
 - [ ] G1 Release check: every level from every version plays without a crash; every palette object places, saves, reloads
