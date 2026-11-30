@@ -11,6 +11,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
+#include "game/states/MenuScreens.h"
 #include "game/states/MusicScreen.h"
 
 using namespace mvr;
@@ -57,12 +58,25 @@ int main(int argc, char** argv) {
                 m.draw(r, skin);
                 anim::tick(1.0f / 60);
             }
-            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
-            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
-            const std::string path = (fs::path(out) / (std::string("jukebox_") + sz.name + ".png")).string();
-            if (IMG_SavePNG(s, path.c_str()) != 0) rc = 1;
-            SDL_FreeSurface(s);
-            std::printf("%s\n", path.c_str());
+            auto save = [&](const std::string& file) {
+                SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+                const std::string path = (fs::path(out) / file).string();
+                if (IMG_SavePNG(s, path.c_str()) != 0) rc = 1;
+                SDL_FreeSurface(s);
+                std::printf("%s\n", path.c_str());
+            };
+            save(std::string("jukebox_") + sz.name + ".png");
+            // the title Exit icon's question (the D13 confirm dialog), over a plain backdrop
+            ConfirmDialog quit;
+            quit.open("Quit Multiverse Revival?", "No, stay", "Yes, quit");
+            for (int f = 0; f < 30; ++f) {
+                SDL_SetRenderDrawColor(r, 40, 70, 150, 255);
+                SDL_RenderClear(r);
+                quit.draw(r, skin);
+                anim::tick(1.0f / 60);
+            }
+            save(std::string("quit_confirm_") + sz.name + ".png");
         }
         mvr::kit::shutdown();
         SDL_DestroyRenderer(r);
