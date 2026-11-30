@@ -1,13 +1,17 @@
 {
-  "updated": "2026-11-29 19:10",
+  "updated": "2026-11-29 19:45",
   "sessions": [
     {
-      "title": "UI kit + animation engine (D1)",
-      "status": "waiting",
-      "items": [
-        "D1"
-      ],
-      "note": "Code written; waiting for its build in the queue, then tests + restyled Options."
+      "title": "Theme picker lag fix",
+      "status": "working",
+      "items": [],
+      "note": "Got the build slot; measuring 'before' timings, then async previews + background cache."
+    },
+    {
+      "title": "SM64 polish",
+      "status": "working",
+      "items": [],
+      "note": "Blocks, pipes, backdrop height, ground tiling, Toad, textures, SFX, walk speed, 3/4 camera-facing sprites."
     },
     {
       "title": "Pixel shimmer fix (A8)",
@@ -15,7 +19,21 @@
       "items": [
         "A8"
       ],
-      "note": "Fix committed on its branch (0c5c729); now running the full tests + the real frame-by-frame jitter check before it lands."
+      "note": "Fix committed on its branch; running the full tests + real frame-by-frame jitter check."
+    },
+    {
+      "title": "Yumetaro costume fix",
+      "status": "working",
+      "items": [],
+      "note": "Checking every frame: alignment, cropping, animation order, facing left."
+    },
+    {
+      "title": "UI kit + animation engine (D1)",
+      "status": "waiting",
+      "items": [
+        "D1"
+      ],
+      "note": "Code written; waiting for its build, then tests + restyled Options."
     },
     {
       "title": "Stage endings + gizmos (B8, B4)",
@@ -24,7 +42,7 @@
         "B8",
         "B4"
       ],
-      "note": "Code written; build queued (waiting behind an AntonCut Rust build)."
+      "note": "Code written; rebuilding after a wrong target name."
     },
     {
       "title": "Message box on top + HUD size",
@@ -32,23 +50,27 @@
       "items": [
         "D14"
       ],
-      "note": "Quick fix: dialogue box above sprites, HUD scales with the window; build queued."
+      "note": "Code written; waiting for its build."
     },
     {
-      "title": "Play copy update (style packs)",
+      "title": "Community style packs online (E9b)",
       "status": "waiting",
       "items": [
-        "E9"
+        "E9b"
       ],
-      "note": "Merged; build + tests queued, then your play copy gets the 11 theme packs."
+      "note": "Next: pack format + validator, server upload/download, gallery client (local server only)."
     },
     {
       "title": "Disk cleanup",
-      "status": "waiting",
-      "note": "Freed 5.3 GB on C:. Waiting for Anthony: which folders to measure next."
+      "status": "working",
+      "items": [],
+      "note": "Measuring every folder; clearing only pure junk; Claude chats + PicoDS/YSMenu/oddity-rpg protected."
     }
   ],
   "landed": [
+    "F11 / Alt+Enter full screen (next build)",
+    "build_lock no longer waits 45 min for AntonCut builds",
+    "SMB1 Reimagined installed (12 theme packs total)",
     "A1: all leftover work committed (lifts carry enemies, Luigi/Toad physics, HideHUD, lives, BGM restart, jump-over flagpole, Pumpkin Head, Safe Block, 3UP Moon, editor fixes, Server screen)",
     "B0: Demo 2.1 parity sweep (511 rows)",
     "F0: art audit with image prompts",
