@@ -306,24 +306,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Update:
-            switch (updateScreen.update(in)) {
-                case mvr::UpdateScreen::Action::OpenLink:
-                    if (mvr::update::allowedUrl(updateScreen.link())) SDL_OpenURL(updateScreen.link().c_str());  // https, allow-listed hosts only
-                    break;
-                case mvr::UpdateScreen::Action::TurnOff:
-                    config.checkUpdates = false;
-                    options.config.checkUpdates = false;
-                    saveConfig();
-                    updateAvailable = false;
-                    title->setUpdateNotice("");
-                    title->showMenu();
-                    screen = ScreenId::Title;
-                    break;
-                case mvr::UpdateScreen::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
-                default: break;
-            }
-            break;
         case ScreenId::Server:
             if (mvr::ProbeResult probe; onlineProbe.poll(probe)) {
                 const std::string why = probe.ok ? std::string() : mvr::tlsProblemMessage(probe.detail);
@@ -718,7 +700,6 @@ void AppContext::tick() {
         case ScreenId::Controls: menu = &controls; break;
         case ScreenId::Profile: menu = &profileScreen; break;
         case ScreenId::Server: menu = &serverScreen; break;
-        case ScreenId::Update: menu = &updateScreen; break;
         case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
@@ -742,7 +723,7 @@ void AppContext::tick() {
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
     const bool inOptions = flags().inOptions;
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
-    else if (screen == ScreenId::Title || screen == ScreenId::Update || (screen == ScreenId::Ask && !askOverMap) || (screen == ScreenId::Changelog && changelogReturn == ScreenId::Title) ||
+    else if (screen == ScreenId::Title || (screen == ScreenId::Ask && !askOverMap) || (screen == ScreenId::Changelog && changelogReturn == ScreenId::Title) ||
         (inOptions && optionsReturn == ScreenId::Title))
         audio.playBGM(mvr::TitleScreen::kBgm);
     else if (screen == ScreenId::StageSelect || screen == ScreenId::Levels || screen == ScreenId::StagePack || screen == ScreenId::Adventure ||
@@ -813,7 +794,6 @@ void AppContext::render(double alpha) {
             menuArea([&] { levelsHub->draw(r, skin); });
             break;
         case ScreenId::Server: serverScreen.draw(r, skin); break;
-        case ScreenId::Update: updateScreen.draw(r, skin); break;
         case ScreenId::Options:  // the kit window over the live game (D1); it draws its own 35% scrim
             mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);
             if (mvr::Window::hasBottomScreen()) {  // New 3DS (D17): the real game + HUD + the row's card up here
