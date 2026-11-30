@@ -126,9 +126,42 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 22; ++i) v.tick();  // the locked-door attempt added a 20-tick door cooldown
         v.setTestInput(up);
         v.tick();
-        CHECK(nearf(v.playerX(), 300), "Door: one key opens the locked pair and Mario travels");
-        CHECK(v.keyCount() == 0, "Door: the key is spent");
-        CHECK(!v.doorLocked(0) && !v.doorLocked(1), "Door: both ends stay open");
+        CHECK(nearf(v.playerX(), 100) && v.keyCount() == 0 && v.keysFlying() == 1, "Door: Up with a key sends the key flying; Mario waits");
+        CHECK(v.doorLocked(0), "Door: still locked while the key is in the air");
+        v.setTestInput({});
+        for (int i = 0; i < 75; ++i) v.tick();
+        CHECK(v.doorLocked(0) && v.keysFlying() == 1, "Door: the key needs 76 ticks (16 hop + 60 travel)");
+        v.tick();
+        CHECK(!v.doorLocked(0) && !v.doorLocked(1) && v.keysFlying() == 0, "Door: the key arrives and opens both ends");
+        v.setTestInput(up);
+        v.tick();
+        CHECK(nearf(v.playerX(), 300), "Door: with the pair open Mario travels");
+
+        // Two keys, two pairs: each key opens only the pair of the door it flew to.
+        v.newLevel("doortwo");
+        put(v, "EventObject", {{"Type", 6023}, {"X", 100.0}, {"Y", 208.0}, {"PairIndex", 1}, {"Locked", true}});
+        put(v, "EventObject", {{"Type", 6023}, {"X", 200.0}, {"Y", 208.0}, {"PairIndex", 1}, {"Locked", true}});
+        put(v, "EventObject", {{"Type", 6023}, {"X", 300.0}, {"Y", 208.0}, {"PairIndex", 2}, {"Locked", true}});
+        put(v, "EventObject", {{"Type", 6023}, {"X", 380.0}, {"Y", 208.0}, {"PairIndex", 2}, {"Locked", true}});
+        v.startPlaytest(100, 208);
+        v.giveKeys(2);
+        v.setTestInput(up);
+        v.tick();
+        v.setTestInput({});
+        for (int i = 0; i < 80; ++i) v.tick();
+        CHECK(!v.doorLocked(0) && !v.doorLocked(1) && v.doorLocked(2) && v.doorLocked(3), "Two keys: the first key opens pair 1 only");
+        CHECK(v.keyCount() == 1, "Two keys: the second key is still held");
+
+        // KeyCoins: two in the level, collecting one reads 1 / 2.
+        v.newLevel("keycoins");
+        v.startPlaytest(100, 208);
+        v.testPlaceBlock(5, 8, 2, 2024);
+        v.testPlaceBlock(8, 8, 2, 2024);
+        CHECK(v.keyCoinMax() == 2 && v.keyCoinCount() == 0, "KeyCoin: 0 / 2 at the start");
+        v.testHitBlock(5, 8);
+        v.setTestInput({});
+        v.tick();
+        CHECK(v.keyCoinCount() == 1 && v.keyCoinMax() == 2, "KeyCoin: collecting one reads 1 / 2");
 
         // P door + P switch: the switch arms the stage timer (0x2d0 = 720 ticks), then the P door opens.
         v.newLevel("doorp");
@@ -156,6 +189,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.giveKeys(1);
         v.setTestInput(up);
         v.tick();
+        v.setTestInput({});
+        for (int i = 0; i < 80; ++i) v.tick();
         CHECK(!v.doorLocked(0), "Door: opened by the key in play");
         v.continueAfterDeath();
         CHECK(v.keyCount() == 0 && v.doorLocked(0), "Door: a new life closes the doors and drops the keys");
