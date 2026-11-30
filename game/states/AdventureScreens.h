@@ -62,6 +62,9 @@ private:
     std::string hoverSound_;  // set by pointer(), played once by update()
 };
 
+// What's new / Welcome / the full history (D13, kit look): a kit window with a smooth-scrolling list of versions (accent version,
+// title, date chip, dotted changes). Up / Down / the wheel / Left / Right scroll; Confirm, Back or the footer button leave; a
+// click outside the window leaves too. Pointer coordinates are window-UI units (menu-area units + the menu offset).
 class ChangelogScreen : public MenuScreenBase {
 public:
     enum class Mode { Welcome, WhatsNew, History };
@@ -74,26 +77,39 @@ public:
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     Mode mode() const { return mode_; }
     const std::string& title() const { return title_; }
-    // The text box inside the window (menu-area units); every wrapped line fits its width.
+    float scrollTarget() const { return target_; }
+    // The text box of the old bitmap window (menu-area units); the test wraps every changelog line to its width.
     UiRect textArea() const;
     // Word wrap by the font's measured width; "- " bullets continue with a 2-space hanging indent (tests use it too).
     static std::vector<std::string> wrapToWidth(const BitmapFont& font, const std::string& line, int width);
 
 private:
-    void rewrap(const BitmapFont& font, int width) const;
+    struct Block {
+        enum Kind { Intro, Heading, Version, Bullet, Feature, Gap } kind = Gap;
+        std::vector<std::string> lines;  // wrapped (Bullet) or the single text(s): Version = {version, title, date}; Feature = {label, text}
+        float y = 0, h = 0;
+    };
+    void layout(float cw) const;
     Mode mode_ = Mode::History;
     std::string title_;
     std::vector<std::string> raw_;  // unwrapped lines
     std::vector<bool> heading_;
-    mutable std::vector<std::string> rows_;  // wrapped to the text area (made on draw, when the width is known)
-    mutable std::vector<bool> rowHeading_;
-    mutable int wrapWidth_ = -1;
-    mutable int first_ = 0;
-    int frame_ = 0;
-    bool clicked_ = false;
-    int pendingWheel_ = 0;
+    size_t intro_ = 0;  // the welcome's own lines before the version entries
+    mutable float target_ = 0;
+    int frame_ = 0, pendingWheel_ = 0;
+    bool pendingDone_ = false, dragBar_ = false;
+    mutable pane::Chrome chrome_;
+    mutable anim::SpringValue pos_;
+    mutable std::vector<Block> blocks_;
+    mutable float laidW_ = -1, totalH_ = 0, maxScroll_ = 100000, viewH_ = 100;
+    mutable bool laidPixel_ = false;
+    struct Hits {
+        bool valid = false;
+        kit::FRect win, view, track, done;
+    };
+    mutable Hits hits_;
+    mutable float px_ = -1, py_ = -1;
 };
-
 // A tip pop-up near the top of the screen: gold title, white text wrapped to the box, an optional hint line.
 void drawTipBox(SDL_Renderer* r, const UiSkin& skin, const std::string& title, const std::string& text,
                 const std::string& hint = "", int y = 22);

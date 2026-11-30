@@ -12,6 +12,8 @@ namespace mvr {
 // (Action::Use + chosen()), runs the test (Action::Test) and shows its outcome with setStatus().
 // Typing: while editing() the caller routes text input, Backspace, Enter, Esc and Ctrl+V here (SDL text input is switched on by open
 // of the box). Without a keyboard (Wii U, 3DS) pick from the list; a servers.json next to the game adds more entries.
+// D13: a kit window (server rows with a check on the one in use, an info card with the address, a security note and the test result,
+// footer buttons, the glide rim). Pointer coordinates are window-UI units (menu-area units + the menu offset).
 class ServerScreen : public MenuScreenBase {
 public:
     enum class Action { None, Use, Test, Back };
@@ -45,7 +47,17 @@ private:
     UiMenu menu_;
     bool editing_ = false;
     int ptrX_ = -1, ptrY_ = -1;
-    bool pendingMove_ = false, pendingClick_ = false;
+    bool pendingMove_ = false, pendingClick_ = false, pendingSubmit_ = false, pendingCancel_ = false;
+    mutable pane::Chrome chrome_;
+    mutable kit::FocusRim rim_;
+    mutable float px_ = -1, py_ = -1, top_ = 0;  // top_: first shown server row
+    struct Hits {
+        bool valid = false;
+        kit::FRect win, rows;
+        std::vector<kit::FRect> row, btn;  // server rows; footer buttons (Custom, Test, Back - or Cancel, Use while typing)
+        float rowH = 17;
+    };
+    mutable Hits hits_;
 };
 
 }  // namespace mvr

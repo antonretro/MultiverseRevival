@@ -1417,8 +1417,8 @@ int main(int argc, char** argv) {
                     else if (screen == Screen::Planet) planetScreen.pointer(mx, my, click);
                     else if (screen == Screen::Adventure) slotScreen.pointer(mx, my, click);
                     else if (screen == Screen::Worlds) worldScreen.pointer(mx, my, click);
-                    else if (screen == Screen::Changelog) changelogScreen.pointer(mx, my, click);
-                    else if (screen == Screen::Ask) ask.pointer(mx, my, click);
+                    else if (screen == Screen::Changelog) changelogScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
+                    else if (screen == Screen::Ask) ask.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
                     else if (screen == Screen::Map) mapScreen.pointer(mx, my, click);
                     else if (screen == Screen::PickIcon) avatarPick.pointer(mx, my, click);
                     else if (screen == Screen::Name) namePrompt.pointer(mx, my, click);
@@ -1445,6 +1445,7 @@ int main(int argc, char** argv) {
                         if (screen == Screen::Options) options.wheel(e.wheel.y); else if (screen == Screen::Profile) profileScreen.wheel(e.wheel.y);
                         else if (screen == Screen::StageSelect) stageSelect.wheel(e.wheel.y);
                         else if (screen == Screen::Credits) credits.wheel(e.wheel.y);
+                        else if (screen == Screen::Update) updateScreen.wheel(e.wheel.y);
                         continue;
                     }
                     SDL_Event h = e;
@@ -1454,18 +1455,18 @@ int main(int argc, char** argv) {
                     const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
                     const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
                     if (screen == Screen::Pause) pause.pointer(mx, my, click);
-                    else if (screen == Screen::Confirm) confirm.pointer(mx, my, click);
+                    else if (screen == Screen::Confirm) confirm.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
 #ifdef __3DS__
                     else if (screen == Screen::Options) options.pointer(motion ? e.motion.x : e.button.x, motion ? e.motion.y : e.button.y, click);  // touch screen pixels
 #else
                     else if (screen == Screen::Options) options.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
 #endif
-                    else if (screen == Screen::Controls) controls.pointer(mx, my, click);
+                    else if (screen == Screen::Controls) controls.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
                     else if (screen == Screen::Profile) profileScreen.pointer(mx, my, click);
-                    else if (screen == Screen::StageSelect) stageSelect.pointer(mx, my, click);
-                    else if (screen == Screen::Credits) credits.pointer(mx, my, click);
-                    else if (screen == Screen::Server) serverScreen.pointer(mx, my, click);
-                    else if (screen == Screen::Update) updateScreen.pointer(mx, my, click);
+                    else if (screen == Screen::StageSelect) stageSelect.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
+                    else if (screen == Screen::Credits) credits.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
+                    else if (screen == Screen::Server) serverScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
+                    else if (screen == Screen::Update) updateScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
                     continue;
                 }
                 if (screen == Screen::Title && e.type == SDL_MOUSEWHEEL) { title->wheel(e.wheel.y > 0 ? -1 : 1); continue; }  // D2: wheel steps the tiles
@@ -2283,6 +2284,9 @@ int main(int argc, char** argv) {
                 draw();
                 window.endMenuArea();
             };
+            if (screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Controls || screen == Screen::Confirm || screen == Screen::Ask ||
+                screen == Screen::Server || screen == Screen::Update || screen == Screen::Changelog)
+                mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
             switch (screen) {
                 case Screen::Title:
                     if (avatarFaceOf != config.character) {  // the default face follows Options > Character
@@ -2296,14 +2300,14 @@ int main(int argc, char** argv) {
                     mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // the accent follows the stage behind
                     title->draw(r, skin);  // D2: the kit home screen over the whole UI canvas (top bar, tiles, footer)
                     break;
-                case Screen::StageSelect: skin.dim(r, uw, uh); menuArea([&] { stageSelect.draw(r, skin); }); break;
+                case Screen::StageSelect: stageSelect.draw(r, skin); break;  // D13: the kit windows draw their own scrim
                 case Screen::Levels:
                     levelsHub->drawBackground(r, skin, uw, uh);
                     menuArea([&] { levelsHub->draw(r, skin); });
                     break;
-                case Screen::Credits: skin.dim(r, uw, uh); menuArea([&] { credits.draw(r, skin); }); break;
-                case Screen::Server: skin.dim(r, uw, uh); menuArea([&] { serverScreen.draw(r, skin); }); break;
-                case Screen::Update: skin.dim(r, uw, uh); menuArea([&] { updateScreen.draw(r, skin); }); break;
+                case Screen::Credits: credits.draw(r, skin); break;
+                case Screen::Server: serverScreen.draw(r, skin); break;
+                case Screen::Update: updateScreen.draw(r, skin); break;
                 case Screen::Options:  // the kit window over the live game (D1); it draws its own 35% scrim
                     mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);
                     if (mvr::Window::hasBottomScreen()) {  // New 3DS (D17): the real game + HUD + the row's card up here
@@ -2314,8 +2318,7 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::Controls:
-                    skin.dim(r, uw, uh);
-                    menuArea([&] { controls.draw(r, skin); });
+                    controls.draw(r, skin);
                     break;
                 case Screen::Profile:
                     skin.dim(r, uw, uh);
@@ -2361,7 +2364,8 @@ int main(int argc, char** argv) {
                 case Screen::Pause: if (!mvr::Window::hasBottomScreen()) viewer.renderHud(); menuArea([&] { pause.draw(r, skin); }); break;
                 case Screen::Confirm:
                     if (!mvr::Window::hasBottomScreen()) viewer.renderHud();
-                    menuArea([&] { pause.draw(r, skin); confirm.draw(r, skin); });
+                    menuArea([&] { pause.draw(r, skin); });
+                    confirm.draw(r, skin);
                     break;
                 case Screen::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
                 case Screen::StagePack: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); packScreen.draw(r, skin); break;  // D13: kit screen
@@ -2370,14 +2374,13 @@ int main(int argc, char** argv) {
                 case Screen::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen
                 case Screen::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
                 case Screen::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
-                case Screen::Changelog: skin.dim(r, uw, uh); menuArea([&] { changelogScreen.draw(r, skin); }); break;
+                case Screen::Changelog: changelogScreen.draw(r, skin); break;
                 case Screen::Ask:
                     if (askOverMap) {
                         mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);
                         menuArea([&] { mapScreen.draw(r, skin); });
                     }
-                    skin.dim(r, uw, uh);
-                    menuArea([&] { ask.draw(r, skin); });
+                    ask.draw(r, skin);
                     break;
                 case Screen::PickIcon: skin.dim(r, uw, uh); menuArea([&] { avatarPick.draw(r, skin); }); break;
                 case Screen::Name: skin.dim(r, uw, uh); menuArea([&] { namePrompt.draw(r, skin); }); break;

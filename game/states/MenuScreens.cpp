@@ -187,27 +187,65 @@ void ListView::draw(SDL_Renderer* r, const UiSkin& skin, UiRect area, int pitch)
 
 // --- StageSelectScreen ---
 
+namespace {
+// "12. SMB/1-2" -> {"12", "SMB/1-2"}; a label without a leading number is all text.
+std::pair<std::string, std::string> splitNumber(const std::string& s) {
+    size_t i = 0;
+    while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) ++i;
+    if (i > 0 && i + 2 <= s.size() && s[i] == '.' && s[i + 1] == ' ') return {s.substr(0, i), s.substr(i + 2)};
+    return {"", s};
+}
+}  // namespace
+
 void StageSelectScreen::open(std::vector<std::string> levels, int current) {
     list_.rows = std::move(levels);
-    list_.visible = 14;
+    visible_ = 14;
+    list_.visible = visible_;
     list_.setFocus(current);
+    const int n = static_cast<int>(list_.rows.size());
+    top_ = static_cast<float>(std::clamp(list_.focus() - visible_ / 2, 0, std::max(0, n - visible_)));
+    sv_.s = anim::kGentle;
+    sv_.snap(top_);
+    rim_.hide();
+    chrome_.open();
+    hits_.valid = false;
     ptrX_ = ptrY_ = -1;
     pendingWheel_ = 0;
-    pendingMove_ = pendingClick_ = pendingCancel_ = false;
+    pendingMove_ = pendingClick_ = pendingCancel_ = dragBar_ = false;
     sound_.clear();
+}
+
+void StageSelectScreen::keepVisible() const {
+    const int n = static_cast<int>(list_.rows.size()), f = list_.focus();
+    if (f < top_) top_ = static_cast<float>(f);
+    else if (f > top_ + visible_ - 1) top_ = static_cast<float>(f - visible_ + 1);
+    top_ = std::clamp(top_, 0.0f, static_cast<float>(std::max(0, n - visible_)));
 }
 
 void StageSelectScreen::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
-    const UiRect win{40, 24, kW - 80, 196};
-    if (click && !win.contains(x, y)) { pendingCancel_ = true; return; }
+    pane::toKit(x, y, px_, py_);
+    if (!hits_.valid) return;
+    const int n = static_cast<int>(list_.rows.size());
+    auto barTo = [&](float py) {
+        const float frac = std::clamp((py - hits_.track.y) / std::max(1.0f, hits_.track.h), 0.0f, 1.0f);
+        top_ = frac * static_cast<float>(std::max(0, n - visible_));
+        sv_.snap(top_);
+    };
+    if (dragBar_) {
+        if (!pane::mouseHeld() && !click) dragBar_ = false;
+        else { barTo(py_); return; }
+    }
+    if (click && !hits_.win.contains(px_, py_)) { pendingCancel_ = true; return; }
+    if (click && n > visible_ && hits_.track.inset(-6, 0).contains(px_, py_)) { dragBar_ = true; barTo(py_); return; }
+    if (click && hits_.back.contains(px_, py_)) { pendingCancel_ = true; return; }
+    if (click && hits_.play.contains(px_, py_)) { pendingClick_ = true; return; }
     if (!moved && !click) return;
-    const int listX = win.x + 10, listY = win.y + 14, listW = win.w - 30, pitch = 11;
-    if (x >= listX && x < listX + listW && y >= listY && y < listY + list_.visible * pitch) {
-        const int row = list_.first() + (y - listY) / pitch;
-        if (row >= 0 && row < static_cast<int>(list_.rows.size())) {
+    if (hits_.list.contains(px_, py_)) {
+        const int row = static_cast<int>(std::floor((py_ - hits_.list.y) / hits_.rowH + sv_.value));
+        if (row >= 0 && row < n) {
             if (row != list_.focus()) { list_.setFocus(row); pendingMove_ = true; }
             if (click) pendingClick_ = true;
         }
@@ -222,8 +260,9 @@ StageSelectScreen::Action StageSelectScreen::update(const UiInput& input) {
     UiInput in = input;
     if (pendingCancel_) in.cancel = true;
     if (pendingClick_) in.confirm = true;
-    if (pendingWheel_ > 0) in.up = true;
-    else if (pendingWheel_ < 0) in.down = true;
+    const int n = static_cast<int>(list_.rows.size());
+    if (pendingWheel_ != 0)  // the wheel scrolls the view (three rows a notch); the focus stays where it is
+        top_ = std::clamp(top_ - 3.0f * static_cast<float>(pendingWheel_), 0.0f, static_cast<float>(std::max(0, n - visible_)));
     const bool moved = pendingMove_;
     pendingCancel_ = pendingClick_ = pendingMove_ = false;
     pendingWheel_ = 0;
@@ -234,44 +273,123 @@ StageSelectScreen::Action StageSelectScreen::update(const UiInput& input) {
         sound_ = MenuSound::Confirm;
         return Action::Play;
     }
-    if (list_.update(in)) sound_ = MenuSound::Move;
+    list_.visible = std::max(1, visible_);
+    if (list_.update(in)) {
+        sound_ = MenuSound::Move;
+        keepVisible();
+    }
     return Action::None;
 }
 
 void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win{40, 24, kW - 80, 196};
-    drawWindow(r, skin, win, "STAGE SELECT");
-    list_.draw(r, skin, {win.x + 10, win.y + 14, win.w - 20, 0});
-    const std::string pos = std::to_string(list_.focus() + 1) + " / " + std::to_string(list_.rows.size());
-    skin.text(r, pos, win.x + win.w - 12, win.y + win.h - 14, kHint, BitmapFont::Align::Right);
-    skin.text(r, "Left/Right: page", win.x + 12, win.y + win.h - 14, kHint);
+    const kit::Canvas cv = chrome_.start(r, skin);
+    const kit::Look& L = kit::look();
+    const bool pixel = cv.pixel;
+    const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
+    const float rowH = pixel ? 16.0f : 14.0f;
+    const int n = static_cast<int>(list_.rows.size());
+    const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 300.0f, pixel ? cv.h - 8 : 214.0f, headH, footH);
+    chrome_.title(r, f, kit::Icon::Play, "Stage select", n ? std::to_string(list_.focus() + 1) + " / " + std::to_string(n) : std::string());
+
+    kit::FRect list = f.body.inset(6, 4);
+    list.w -= 8;  // the scroll bar's lane
+    visible_ = std::max(1, static_cast<int>(std::floor(list.h / rowH)));
+    list.y += (list.h - visible_ * rowH) / 2;
+    list.h = visible_ * rowH;
+    keepVisible();
+    sv_.s = anim::kGentle;
+    if (!dragBar_) sv_.set(top_);
+    sv_.step(anim::lastDt());
+    const float shown = sv_.value;
+
+    Hits h;
+    h.win = f.win;
+    h.list = list;
+    h.rowH = rowH;
+    h.track = {list.r() + 3, list.y, pixel ? 4.0f : 3.0f, list.h};
+    const bool listHover = hits_.valid && hits_.list.contains(px_, py_);
+    if (n == 0) {
+        kit::icon(r, kit::Icon::Search, f.body.cx(), f.body.cy() - 8, 24, L.textDim);
+        kit::textMid(r, "No stages found", f.body.cx(), f.body.cy() + 4, 12, pane::kBody, L.textDim, kit::Align::Center);
+    } else {
+        const SDL_Rect clip{static_cast<int>(std::floor(list.x - 2)), static_cast<int>(std::floor(list.y - 2)), static_cast<int>(std::ceil(list.w + 4)),
+                            static_cast<int>(std::ceil(list.h + 4))};
+        SDL_RenderSetClipRect(r, &clip);
+        const float numW = pixel ? 28.0f : 24.0f;
+        for (int i = std::max(0, static_cast<int>(std::floor(shown))); i < std::min(n, static_cast<int>(std::ceil(shown)) + visible_ + 1); ++i) {
+            const kit::FRect rc{list.x, list.y + (static_cast<float>(i) - shown) * rowH, list.w, rowH};
+            const bool foc = i == list_.focus();
+            const bool hov = listHover && rc.contains(px_, py_);
+            kit::propRow(r, anim::id("ss.row", static_cast<uint32_t>(i) + 1), rc.inset(0, 0.4f), {hov, false, false, false});
+            const auto [num, name] = splitNumber(list_.rows[static_cast<size_t>(i)]);
+            float tx = rc.x + 5;
+            if (!num.empty()) {
+                kit::textMid(r, num, tx + numW, rc.y, rc.h, pane::kBody, foc ? L.accent : L.textDim, kit::Align::Right, kit::Weight::Bold);
+                tx += numW + 6;
+            }
+            const float maxW = rc.r() - tx - (foc ? 16.0f : 6.0f);
+            kit::textMid(r, kit::fit(name, pane::kBody, maxW), tx, rc.y, rc.h, pane::kBody, foc ? L.textBright : L.text, kit::Align::Left,
+                         foc ? kit::Weight::Bold : kit::Weight::Regular);
+            if (foc) kit::icon(r, kit::Icon::Play, rc.r() - 8, rc.cy(), 7, L.accent, true);
+        }
+        pane::edgeFades(r, list.inset(-1, 0), 7, shown > 0.05f, shown < static_cast<float>(n - visible_) - 0.05f);
+        const float fi = static_cast<float>(list_.focus()) - shown;
+        if (fi > -0.5f && fi < static_cast<float>(visible_) - 0.5f) {
+            rim_.to(kit::FRect{list.x, list.y + fi * rowH, list.w, rowH}.inset(0.3f), !rim_.shown() || !sv_.resting() || dragBar_);
+            rim_.draw(r, kit::rCard, pixel);
+        } else {
+            rim_.hide();
+        }
+        SDL_RenderSetClipRect(r, nullptr);
+        pane::scrollbar(r, h.track, shown, static_cast<float>(visible_), static_cast<float>(n), dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
+    }
+
+    // footer: Back (left), the keys (middle), Play (right)
+    const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
+    const pane::Btn backB{"Back", kit::Icon::Left, false}, playB{"Play", kit::Icon::Play, true};
+    const auto rects = pane::layoutButtons({playB}, fa, bh, 4, true);
+    h.play = rects[0];
+    h.back = {fa.x, fa.cy() - bh / 2, pane::buttonW(backB, bh), bh};
+    kit::button(r, anim::id("ss.back"), h.back, backB.label, false, {hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false}, backB.icon);
+    kit::button(r, anim::id("ss.play"), h.play, playB.label, true, {hits_.valid && h.play.contains(px_, py_), pane::mouseHeld() && h.play.contains(px_, py_), false, n == 0}, playB.icon);
+    const float midL = h.back.r() + 8, midR = h.play.x - 8;
+    if (!pixel && midR - midL > 90 && n > visible_) kit::textMid(r, "Left / Right: page", midL, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    h.valid = true;
+    hits_ = h;
+    chrome_.finish(r, f);
 }
 
 // --- ConfirmDialog ---
 
 void ConfirmDialog::open(std::string question, std::string no, std::string yes) {
     question_ = std::move(question);
+    no_ = no;
+    yes_ = yes;
     menu_ = UiMenu{};
     menu_.columns = 2;
     menu_.add(std::move(no));
     menu_.add(std::move(yes));
-    const int w = std::max(guessWidth(menu_.items[0].label), guessWidth(menu_.items[1].label));
-    menu_.layout(kW / 2 - w - 6, 128, w, 12, 12);
     menu_.setFocus(0);
+    rim_.hide();
+    chrome_.open();
+    hit_[0] = hit_[1] = {};
     ptrX_ = ptrY_ = -1;
     pendingMove_ = pendingClick_ = false;
     sound_.clear();
+    anim::cue(UiSfx::Pop);
 }
 
 void ConfirmDialog::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
+    pane::toKit(x, y, px_, py_);
     if (!moved && !click) return;
-    const int i = menu_.hit(x, y);
-    if (i < 0) return;
-    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
-    if (click) pendingClick_ = true;
+    for (int i = 0; i < 2; ++i) {
+        if (!hit_[i].contains(px_, py_)) continue;
+        if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+        if (click) pendingClick_ = true;
+    }
 }
 
 ConfirmDialog::Action ConfirmDialog::update(const UiInput& input) {
@@ -289,15 +407,52 @@ ConfirmDialog::Action ConfirmDialog::update(const UiInput& input) {
 }
 
 void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    skin.dim(r, kW, kH);  // UIPopup dim, confirmed colour
-    const UiRect b = menu_.bounds();
-    const int w = std::max(b.w + 32, skin.font().textWidth(question_) + 32);
-    const UiRect win{kW / 2 - w / 2, 96, w, 56};
-    skin.panel(r, win, PanelStyle::Navy);
-    skin.text(r, question_, kW / 2, win.y + 12, UiColor::Text, BitmapFont::Align::Center);
-    menu_.draw(r, skin);
-}
+    const kit::Canvas cv = chrome_.start(r, skin);
+    const kit::Look& L = kit::look();
+    const bool pixel = cv.pixel;
+    const float pad = pixel ? 8.0f : 12.0f, bh = pane::buttonH(), gap = 4;
+    const bool badge = cv.w >= 150;
+    const float badgeD = pixel ? 20.0f : 24.0f, tsz = pixel ? pane::kBody : 6.0f;
+    const float maxTextW = std::min(pixel ? 250.0f : 190.0f, cv.w - 2 * pad - 24 - (badge ? badgeD + 8 : 0));
+    const auto lines = pane::wrap(question_, tsz, maxTextW, 4, kit::Weight::Heavy);
+    float tw = 0;
+    for (const std::string& l : lines) tw = std::max(tw, kit::textW(l, tsz, kit::Weight::Heavy));
+    const float lh = kit::lineH(tsz) + 1.5f, textH = lh * static_cast<float>(lines.size());
+    const std::vector<pane::Btn> btns{{no_, kit::Icon::Close, false}, {yes_, kit::Icon::Check, false}};
+    const float rowW = gap + pane::buttonW(btns[0], bh) + pane::buttonW(btns[1], bh);
+    const float contentW = (badge ? badgeD + 8 : 0) + tw;
+    const float W = std::min(cv.w - 16, std::max({contentW, rowW, 120.0f}) + 2 * pad);
+    const float btnH = pane::buttonsHeight(btns, W - 2 * pad, bh, gap);
+    const float topH = std::max(badge ? badgeD : 0.0f, textH);
+    const float H = pad + topH + 10 + btnH + pad;
+    const pane::Frame f = chrome_.shell(r, W, H, 0, 0, 0.6f);
 
+    const float x0 = f.win.x + pad, y0 = f.win.y + pad;
+    float tx = x0;
+    if (badge) {
+        const float cx = x0 + badgeD / 2, cy = y0 + topH / 2;
+        kit::circle(r, cx, cy, badgeD / 2, kit::withAlpha(L.warn, 0.16f));
+        kit::ring(r, cx, cy, badgeD / 2 - 0.5f, 1.0f, kit::withAlpha(L.warn, 0.7f));
+        kit::icon(r, kit::Icon::Warning, cx, cy, badgeD * 0.55f, L.warn, true);
+        tx += badgeD + 8;
+    }
+    float ty = y0 + (topH - textH) / 2;
+    for (const std::string& l : lines) {
+        kit::text(r, l, tx, ty + (lh - kit::lineH(tsz)) / 2, tsz, L.text, kit::Align::Left, kit::Weight::Heavy);
+        ty += lh;
+    }
+    const kit::FRect area{f.win.x + pad, f.win.b() - pad - btnH, W - 2 * pad, btnH};
+    const auto rects = pane::layoutButtons(btns, area, bh, gap, true);
+    for (int i = 0; i < 2; ++i) {
+        hit_[i] = rects[static_cast<size_t>(i)];
+        const bool hov = hit_[i].contains(px_, py_);
+        kit::button(r, anim::id("cfm.b", static_cast<uint32_t>(i) + 1), hit_[i], btns[static_cast<size_t>(i)].label, i == menu_.focus(),
+                    {hov, hov && pane::mouseHeld(), false, false}, btns[static_cast<size_t>(i)].icon);
+    }
+    rim_.to(hit_[menu_.focus()], !rim_.shown());
+    rim_.draw(r, kit::rSmall, pixel);
+    chrome_.finish(r, f);
+}
 // --- PauseMenu ---
 
 PauseMenu::PauseMenu() {
@@ -554,14 +709,17 @@ ControlsScreen::ControlsScreen() {
     for (int a = 0; a < GameConfig::kActionCount; ++a) menu_.add(GameConfig::actionName(a));
     menu_.add("Reset to defaults");
     menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 40, 192, 12, 4);
 }
 
 void ControlsScreen::open() {
     menu_.setFocus(0);
     waiting_ = false;
+    rim_.hide();
+    chrome_.open();
+    hits_.valid = false;
     ptrX_ = ptrY_ = -1;
-    pendingMove_ = pendingClick_ = pendingTab_ = false;
+    pendingMove_ = pendingClick_ = false;
+    pendingTabTo_ = -1;
     sound_.clear();
 }
 
@@ -570,14 +728,20 @@ void ControlsScreen::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
-    if (click && y >= 14 && y < 38 && x >= kW / 2 - 96 && x <= kW / 2 + 96) {
-        pendingTab_ = true;
-        return;
-    }
-    if (!moved && !click) return;
-    const int i = menu_.hit(x, y);
-    if (i < 0) return;
-    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+    pane::toKit(x, y, px_, py_);
+    if (!hits_.valid || (!moved && !click)) return;
+    for (int t = 0; t < 2; ++t)
+        if (click && hits_.tabs[t].contains(px_, py_)) {
+            if ((t == 1) != padTab_) pendingTabTo_ = t;
+            return;
+        }
+    int hit = -1;
+    for (int a = 0; a < GameConfig::kActionCount; ++a)
+        if (a < static_cast<int>(hits_.row.size()) && hits_.row[static_cast<size_t>(a)].contains(px_, py_)) hit = a;
+    if (hits_.reset.contains(px_, py_)) hit = GameConfig::kActionCount;
+    if (hits_.back.contains(px_, py_)) hit = GameConfig::kActionCount + 1;
+    if (hit < 0) return;
+    if (hit != menu_.focus()) { menu_.setFocus(hit); pendingMove_ = true; }
     if (click) pendingClick_ = true;
 }
 
@@ -606,13 +770,19 @@ ControlsScreen::Action ControlsScreen::capturePad(int button) {
 ControlsScreen::Action ControlsScreen::update(const UiInput& input) {
     UiInput in = input;
     if (pendingClick_) in.confirm = true;
-    if (pendingTab_) in.right = true;
     const bool moved = pendingMove_;
-    pendingClick_ = pendingMove_ = pendingTab_ = false;
+    const int tabTo = pendingTabTo_;
+    pendingClick_ = pendingMove_ = false;
+    pendingTabTo_ = -1;
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
     if (waiting_) return Action::None;
-    if (in.left || in.right) {  // switch tab
+    if (tabTo >= 0) {
+        padTab_ = tabTo == 1;
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
+    if (in.left || in.right || in.prevTab || in.nextTab) {  // switch tab
         padTab_ = !padTab_;
         sound_ = MenuSound::Move;
         return Action::None;
@@ -647,25 +817,106 @@ std::string ControlsScreen::valueText(int a) const {
 }
 
 void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win = windowAround(menu_, 28, 18, 30);
-    drawWindow(r, skin, win, padTab_ ? "CONTROLS  < GAMEPAD >" : "CONTROLS  < KEYBOARD >");
-    UiMenu shown = menu_;
-    for (int a = 0; a < GameConfig::kActionCount; ++a) shown.items[a].label.clear();
-    shown.draw(r, skin);
-    for (int a = 0; a < GameConfig::kActionCount; ++a) {
-        const UiRect& rc = menu_.items[a].rect;
-        const bool focused = menu_.focus() == a;
-        const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
-        const int ty = rc.y + (rc.h - BitmapFont::kCell) / 2;
-        skin.text(r, menu_.items[a].label, rc.x + 8, ty, col);
-        const std::string key = focused && waiting_ ? (padTab_ ? "press a button..." : "press a key...") : valueText(a);
-        skin.text(r, key, rc.x + rc.w - 8, ty, col, BitmapFont::Align::Right);
+    const kit::Canvas cv = chrome_.start(r, skin);
+    const kit::Look& L = kit::look();
+    const bool pixel = cv.pixel;
+    const int nA = GameConfig::kActionCount;
+    const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
+    const float rowH = pixel ? 18.0f : 17.0f, capH = pixel ? 12.0f : 11.0f, hintH = 14;
+    const float W = pixel ? cv.w - 16 : 320, H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
+    const pane::Frame f = chrome_.shell(r, W, H, headH, footH);
+    chrome_.title(r, f, kit::Icon::Pad, "Controls");
+
+    Hits h;
+    h.win = f.win;
+    h.rowH = rowH;
+    // header tabs: Keyboard | Gamepad
+    {
+        const std::vector<kit::TabItem> items{{"Keyboard", kit::Icon::None}, {"Gamepad", kit::Icon::Pad}};
+        const float titleEnd = f.head.x + 6 + 22.0f / 3 + 10.0f / 3 + kit::textW("Controls", pane::kTitle, kit::Weight::Heavy) + 8;
+        const bool iconsOnly = kit::tabsWidth(items, pane::kBody, false) > f.head.r() - 6 - titleEnd;
+        const float tw = kit::tabsWidth(items, pane::kBody, iconsOnly), th = pixel ? 16.0f : 44.0f / 3;
+        const kit::FRect track{f.head.r() - 6 - tw, f.head.cy() - th / 2, tw, th};
+        int hov = -1;
+        for (int t = 0; t < 2 && t < static_cast<int>(hits_.valid ? 2 : 0); ++t)
+            if (hits_.tabs[t].contains(px_, py_)) hov = t;
+        std::vector<kit::FRect> out;
+        kit::tabs(r, anim::id("ctl.tabs"), track, items, padTab_ ? 1 : 0, hov, &out, pane::kBody, iconsOnly);
+        for (size_t t = 0; t < out.size() && t < 2; ++t) h.tabs[t] = out[t];
     }
-    std::string hint;
-    if (waiting_) hint = padTab_ ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels" : "Esc cancels";
-    else if (PadPrompts::active) hint = std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + ": change   Left/Right: tab";
-    else hint = padTab_ ? "Confirm, then press a pad button" : "Confirm, then press a key";
-    skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
+    // rows
+    const float rx = f.body.x + 6, rw = f.body.w - 12;
+    float y = f.body.y + 6;
+    h.rows = {rx, y, rw, nA * rowH};
+    for (int a = 0; a < nA; ++a) {
+        const kit::FRect rc{rx, y + a * rowH, rw, rowH};
+        h.row.push_back(rc);
+        const bool foc = menu_.focus() == a, hov = hits_.valid && rc.contains(px_, py_);
+        kit::propRow(r, anim::id("ctl.row", static_cast<uint32_t>(a) + 1), rc.inset(0, 0.4f), {hov, false, false, false});
+        kit::textMid(r, GameConfig::actionName(a), rc.x + 7, rc.y, rc.h, pane::kBody, foc ? L.textBright : L.text, kit::Align::Left, kit::Weight::Bold);
+        if (foc && waiting_) {
+            const std::string msg = padTab_ ? "Press a button..." : "Press a key...";
+            const float pw = kit::textW(msg, pane::kBody, kit::Weight::Bold) + 12;
+            const kit::FRect pill{rc.r() - 6 - pw, rc.cy() - capH / 2, pw, capH};
+            const float br = anim::breathe();
+            kit::roundFill(r, pill, kit::rSmall, kit::withAlpha(L.accent, 0.18f + 0.14f * br));
+            kit::roundFrame(r, pill, kit::rSmall, 0.8f, L.accent);
+            kit::textMid(r, msg, pill.cx(), pill.y, pill.h, pane::kBody, L.accent, kit::Align::Center, kit::Weight::Bold);
+            continue;
+        }
+        // the binding: one keycap per key / button
+        std::vector<std::string> caps;
+        {
+            std::string v = valueText(a), part;
+            for (size_t i = 0; i <= v.size(); ++i) {
+                if (i == v.size() || (v[i] == '/' && i > 0 && v[i - 1] == ' ')) {
+                    while (!part.empty() && part.back() == ' ') part.pop_back();
+                    if (!part.empty()) caps.push_back(part);
+                    part.clear();
+                    if (i < v.size()) ++i;  // the space after the slash
+                } else {
+                    part.push_back(v[i]);
+                }
+            }
+        }
+        float total = 3.0f * static_cast<float>(caps.size() > 0 ? caps.size() - 1 : 0);
+        for (const std::string& c : caps) total += pane::keycap(nullptr, c, 0, 0, capH);
+        float cx = rc.r() - 6 - total;
+        for (const std::string& c : caps) cx += pane::keycap(r, c, cx, rc.cy(), capH, foc) + 3;
+    }
+    y += nA * rowH + 4;
+    {  // the hint under the rows
+        std::string hint;
+        if (waiting_) hint = padTab_ ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels" : "Esc cancels";
+        else if (PadPrompts::active) hint = std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + ": change   Left / Right: tab";
+        else hint = padTab_ ? "Pick a row, confirm, then press a pad button" : "Pick a row, press Enter, then press the new key";
+        kit::textMid(r, kit::fit(hint, pane::kSmall, rw), f.body.cx(), y, hintH, pane::kSmall, waiting_ ? L.accent : L.textDim, kit::Align::Center, kit::Weight::Bold);
+    }
+    // footer: Reset to defaults, Done
+    {
+        const std::vector<pane::Btn> bt{{"Reset to defaults", kit::Icon::Reset, false}, {"Done", kit::Icon::None, true}};
+        const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
+        const auto rc = pane::layoutButtons(bt, fa, bh, 4, true);
+        h.reset = rc[0];
+        h.back = rc[1];
+        for (int i = 0; i < 2; ++i) {
+            const bool hov = hits_.valid && rc[static_cast<size_t>(i)].contains(px_, py_);
+            kit::button(r, anim::id("ctl.btn", static_cast<uint32_t>(i) + 1), rc[static_cast<size_t>(i)], bt[static_cast<size_t>(i)].label,
+                        bt[static_cast<size_t>(i)].primary, {hov, hov && pane::mouseHeld(), false, false}, bt[static_cast<size_t>(i)].icon);
+        }
+    }
+    {  // the one focus rim
+        kit::FRect target;
+        float rad = kit::rCard;
+        const int fo = menu_.focus();
+        if (fo < nA) target = h.row[static_cast<size_t>(fo)].inset(0.3f);
+        else { target = fo == nA ? h.reset : h.back; rad = kit::rSmall; }
+        rim_.to(target, !rim_.shown());
+        rim_.draw(r, rad, pixel);
+    }
+    h.valid = true;
+    hits_ = h;
+    chrome_.finish(r, f);
 }
 
 // --- CreditsScreen ---
@@ -673,90 +924,90 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 CreditsScreen::CreditsScreen() {
     // Demo 2.1 credit strings. The names and headings are verbatim; which names sit under which
     // heading follows their order in the string pool (inferred).
-    struct Line { const char* text; bool heading; };
-    static const Line lines[] = {
-        {"Mario Multiverse", true},
-        {"* Project Name *", false},
-        {"Super fanmade Mario Bros.", false},
-        {"* Code Name *", false},
-        {"MarioV3 - since 2016.06.17", false},
-        {"", false},
-        {"Development", true},
-        {"Engine & Game", false},
-        {"neoarc", false},
-        {"Presented by neoarc", false},
-        {"", false},
-        {"Supporters", true},
-        {"Mad Nyle", false},
-        {"hyron", false},
-        {"Johanna", false},
-        {"GlitchyPSI", false},
-        {"ProneSlone", false},
-        {"Idiwit", false},
-        {"BatteryShark", false},
-        {"Toonn", false},
-        {"Cloudz :3", false},
-        {"Abacta", false},
-        {"Hooked", false},
-        {"DeepInside", false},
-        {"", false},
-        {"DEMO2 Testers", true},
-        {"SharkyTheGamingShark aka. JDFRG", false},
-        {"Paperou", false},
-        {"Pikachu Gamer", false},
-        {"OrangeBucketGamer_", false},
-        {"C_cat", false},
-        {"Arkium", false},
-        {"Gaco=MarioStormZ=Cake=Toadlie=Ali", false},
-        {"Someone who made 5.22/7.8 patcher", false},
-        {"", false},
-        {"Every current and past beta tester", false},
-        {"has contributed to the game in some way,", false},
-        {"big or small.", false},
-        {"", false},
-        {"Inspired By", true},
-        {"Super Mario Bros. 1,2,3", false},
-        {"Super Mario World", false},
-        {"Super Mario Maker 1,2", false},
-        {"", false},
-        {"Original Game By", true},
-        {"Nintendo", false},
-        {"", false},
-        {"Multiverse Revival", true},
-        {"Mario Multiverse by neoarc.", false},
-        {"Not affiliated with or endorsed by Nintendo.", false},
-        {"", false},
-        {"Costumes", true},
-        {"Hotel Mario (Philips / Fantasy Factory, 1994)", false},
-        {"A celebration of Mario", false},
-    };
-    for (const Line& l : lines) {
-        list_.rows.push_back(l.text);
-        list_.colours.push_back(l.heading ? kHeading : 0u);
-    }
+    using K = Kind;
+    auto add = [&](K k, const char* text = "") { lines_.push_back({text, k}); };
+    add(K::Heading, "Mario Multiverse");
+    add(K::Label, "Project name");
+    add(K::Name, "Super fanmade Mario Bros.");
+    add(K::Label, "Code name");
+    add(K::Name, "MarioV3 - since 2016.06.17");
+    add(K::Gap);
+    add(K::Heading, "Development");
+    add(K::Label, "Engine & Game");
+    add(K::Name, "neoarc");
+    add(K::Note, "Presented by neoarc");
+    add(K::Gap);
+    add(K::Heading, "Supporters");
+    for (const char* n : {"Mad Nyle", "hyron", "Johanna", "GlitchyPSI", "ProneSlone", "Idiwit", "BatteryShark", "Toonn", "Cloudz :3", "Abacta",
+                          "Hooked", "DeepInside"})
+        add(K::Name, n);
+    add(K::Gap);
+    add(K::Heading, "DEMO2 Testers");
+    for (const char* n : {"SharkyTheGamingShark aka. JDFRG", "Paperou", "Pikachu Gamer", "OrangeBucketGamer_", "C_cat", "Arkium",
+                          "Gaco=MarioStormZ=Cake=Toadlie=Ali", "Someone who made 5.22/7.8 patcher"})
+        add(K::Name, n);
+    add(K::Gap);
+    add(K::Note, "Every current and past beta tester has contributed to the game in some way, big or small.");
+    add(K::Gap);
+    add(K::Heading, "Inspired by");
+    for (const char* n : {"Super Mario Bros. 1,2,3", "Super Mario World", "Super Mario Maker 1,2"}) add(K::Name, n);
+    add(K::Gap);
+    add(K::Heading, "Original game by");
+    add(K::Name, "Nintendo");
+    add(K::Gap);
+    add(K::Heading, "Multiverse Revival");
+    add(K::Label, "Revival by");
+    add(K::Name, "Anthony (AntonRetro)");
+    add(K::Note, "Mario Multiverse by neoarc.");
+    add(K::Note, "Not affiliated with or endorsed by Nintendo.");
+    add(K::Gap);
+    add(K::Heading, "Costumes");
+    add(K::Name, "Hotel Mario (Philips / Fantasy Factory, 1994)");
+    add(K::Note, "A celebration of Mario");
     // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
     const auto music = musiclib::creditsScreenLines();
-    if (!music.empty()) { list_.rows.push_back(""); list_.colours.push_back(0u); }
-    for (const auto& [text, heading] : music) {
-        list_.rows.push_back(text);
-        list_.colours.push_back(heading ? kHeading : 0u);
-    }
-    list_.selectable = false;
-    list_.visible = 15;
+    if (!music.empty()) add(K::Gap);
+    for (const auto& [text, heading] : music) lines_.push_back({text, heading ? K::Heading : K::Name});
+    add(K::Gap);
+    add(K::Heading, "Icons");
+    add(K::Name, "Phosphor Icons");
+    add(K::Note, "MIT license");
+    add(K::Gap);
+    add(K::Note, "Thank you for playing!");
 }
 
 void CreditsScreen::open() {
-    list_.setFocus(0);
-    while (list_.update({true}))  // back to the top
-        ;
+    target_ = 0;
+    pos_.s = anim::kGentle;
+    pos_.snap(0);
+    idle_ = 0;
+    maxScroll_ = 100000;
+    chrome_.open();
+    hits_.valid = false;
     ptrX_ = ptrY_ = -1;
     pendingWheel_ = 0;
-    pendingMove_ = pendingClick_ = pendingCancel_ = false;
+    pendingBack_ = dragBar_ = false;
     sound_.clear();
 }
 
-void CreditsScreen::pointer(int, int, bool click) {
-    if (click) pendingClick_ = true;
+void CreditsScreen::pointer(int x, int y, bool click) {
+    ptrX_ = x;
+    ptrY_ = y;
+    pane::toKit(x, y, px_, py_);
+    if (!hits_.valid) return;
+    auto barTo = [&](float py) {
+        const float frac = std::clamp((py - hits_.track.y) / std::max(1.0f, hits_.track.h), 0.0f, 1.0f);
+        target_ = frac * std::max(0.0f, maxScroll_);
+        pos_.snap(target_);
+        idle_ = 0;
+    };
+    if (dragBar_) {
+        if (!pane::mouseHeld() && !click) dragBar_ = false;
+        else { barTo(py_); return; }
+    }
+    if (!click) return;
+    if (!hits_.win.contains(px_, py_) || hits_.back.contains(px_, py_)) { pendingBack_ = true; return; }
+    if (maxScroll_ > 0 && hits_.track.inset(-6, 0).contains(px_, py_)) { dragBar_ = true; barTo(py_); }
 }
 
 void CreditsScreen::wheel(int dy) {
@@ -764,24 +1015,148 @@ void CreditsScreen::wheel(int dy) {
 }
 
 CreditsScreen::Action CreditsScreen::update(const UiInput& input) {
-    UiInput in = input;
-    if (pendingClick_ || pendingCancel_) in.confirm = true;
-    if (pendingWheel_ > 0) in.up = true;
-    else if (pendingWheel_ < 0) in.down = true;
-    pendingClick_ = pendingCancel_ = pendingMove_ = false;
-    pendingWheel_ = 0;
     sound_.clear();
-    if (in.cancel || in.confirm) return Action::Back;
-    list_.update(in);
+    bool touched = false;
+    if (pendingWheel_ != 0) {
+        target_ -= 40.0f * static_cast<float>(pendingWheel_);
+        pendingWheel_ = 0;
+        touched = true;
+    }
+    if (input.up) { target_ -= 28; touched = true; }
+    if (input.down) { target_ += 28; touched = true; }
+    if (input.left) { target_ -= std::max(40.0f, viewH_ - 24); touched = true; }
+    if (input.right) { target_ += std::max(40.0f, viewH_ - 24); touched = true; }
+    if (pendingBack_ || input.cancel || input.confirm) {
+        pendingBack_ = false;
+        sound_ = MenuSound::Confirm;
+        return Action::Back;
+    }
+    target_ = std::clamp(target_, 0.0f, std::max(0.0f, maxScroll_));
+    if (touched || dragBar_) idle_ = 0;
+    else ++idle_;
+    if (idle_ > 150 && target_ < maxScroll_) target_ = std::min(maxScroll_, target_ + 0.2f);  // the roll: 12 u a second after 2.5 s without input
     return Action::None;
 }
 
 void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win{48, 20, kW - 96, 200};
-    drawWindow(r, skin, win, "CREDITS");
-    list_.draw(r, skin, {win.x + 10, win.y + 14, win.w - 20, 0});
-}
+    const kit::Canvas cv = chrome_.start(r, skin);
+    const kit::Look& L = kit::look();
+    const bool pixel = cv.pixel;
+    const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
+    const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 280, pixel ? cv.h - 8 : 216.0f, headH, footH);
+    chrome_.title(r, f, kit::Icon::Star, "Credits");
 
+    const kit::FRect view = f.body;
+    const float cw = std::min(230.0f, view.w - 28);
+    const float cx = view.x + (view.w - 8) / 2;  // the centre of the text column (the bar's lane is on the right)
+    // Lay the roll out: y of each block from the top of the content.
+    struct Placed {
+        const Line* ln;
+        std::vector<std::string> wrapped;
+        float y, h;
+    };
+    std::vector<Placed> placed;
+    const float nameSz = 5.2f, labelSz = 3.9f, noteSz = 4.4f, headSz = 4.4f;
+    float y = 10;
+    const float heroH = 46;
+    y += heroH;
+    for (const Line& l : lines_) {
+        Placed p{&l, {}, y, 0};
+        switch (l.kind) {
+            case Kind::Heading:
+                p.y = y + (y > 10 + heroH ? 6.0f : 0.0f);
+                p.h = (p.y - y) + kit::lineH(headSz) + 5;
+                break;
+            case Kind::Label: p.h = kit::lineH(labelSz) + 1; break;
+            case Kind::Name:
+                p.wrapped = pane::wrap(l.text, nameSz, cw);
+                p.h = static_cast<float>(p.wrapped.size()) * (kit::lineH(nameSz) + 2.5f);
+                break;
+            case Kind::Note:
+                p.wrapped = pane::wrap(l.text, noteSz, cw);
+                p.h = static_cast<float>(p.wrapped.size()) * (kit::lineH(noteSz) + 2.0f) + 1;
+                break;
+            case Kind::Gap: p.h = 8; break;
+        }
+        y += p.h;
+        placed.push_back(std::move(p));
+    }    totalH_ = y + 14;
+    viewH_ = view.h;
+    maxScroll_ = std::max(0.0f, totalH_ - view.h);
+    target_ = std::clamp(target_, 0.0f, maxScroll_);
+    pos_.s = anim::kGentle;
+    if (!dragBar_) pos_.set(target_);
+    pos_.step(anim::lastDt());
+    const float scroll = pos_.value;
+
+    const SDL_Rect clip{static_cast<int>(std::floor(view.x)), static_cast<int>(std::floor(view.y)), static_cast<int>(std::ceil(view.w)),
+                        static_cast<int>(std::ceil(view.h))};
+    SDL_RenderSetClipRect(r, &clip);
+    const float oy = view.y - scroll;
+    {  // the hero
+        const float hy = oy + 10;
+        kit::text(r, "MULTIVERSE REVIVAL", cx, hy, pixel ? 8.0f : 12.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+        kit::text(r, "A fan-made rebuild of Mario Multiverse", cx, hy + kit::lineH(12.0f) + 3, 4.6f, L.textDim, kit::Align::Center);
+        kit::roundFill(r, {cx - 14, hy + kit::lineH(12.0f) + kit::lineH(4.6f) + 9, 28, 1.6f}, 0.8f, L.accent);
+    }
+    for (const Placed& p : placed) {
+        const float py = oy + p.y;
+        if (py > view.b() + 4 || py + p.h < view.y - 4) continue;
+        switch (p.ln->kind) {
+            case Kind::Heading: {
+                const std::string t = [&] { std::string s = p.ln->text; for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return s; }();
+                const float w = kit::textSpacedW(t, headSz, 0.12f);
+                kit::textSpaced(r, t, cx - w / 2, py, headSz, L.accent, 0.12f);
+                const float ly = py + kit::lineH(headSz) / 2;
+                const float gl = std::min(34.0f, std::max(0.0f, (cw - w) / 2 - 6));
+                if (gl > 6) {
+                    kit::fill(r, {cx - w / 2 - 5 - gl, ly, gl, 0.5f}, kit::withAlpha(L.accent, 0.5f));
+                    kit::fill(r, {cx + w / 2 + 5, ly, gl, 0.5f}, kit::withAlpha(L.accent, 0.5f));
+                }
+                break;
+            }
+            case Kind::Label: kit::text(r, p.ln->text, cx, py, labelSz, L.textDim, kit::Align::Center, kit::Weight::Bold); break;
+            case Kind::Name: {
+                float ly = py;
+                for (const std::string& s : p.wrapped) {
+                    kit::text(r, s, cx, ly, nameSz, L.text, kit::Align::Center, kit::Weight::Bold);
+                    ly += kit::lineH(nameSz) + 2.5f;
+                }
+                break;
+            }
+            case Kind::Note: {
+                float ly = py;
+                for (const std::string& s : p.wrapped) {
+                    kit::text(r, s, cx, ly, noteSz, L.textSoft, kit::Align::Center);
+                    ly += kit::lineH(noteSz) + 2.0f;
+                }
+                break;
+            }
+            case Kind::Gap: break;
+        }
+    }
+    pane::edgeFades(r, view, 12, scroll > 1, scroll < maxScroll_ - 1);
+    SDL_RenderSetClipRect(r, nullptr);
+
+    Hits h;
+    h.win = f.win;
+    h.view = view;
+    h.track = {view.r() - 7, view.y + 6, pixel ? 4.0f : 3.0f, view.h - 12};
+    pane::scrollbar(r, h.track, scroll, view.h, totalH_, dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
+
+    const pane::Btn backB{"Back", kit::Icon::Left, false};
+    h.back = {f.foot.x + 8, f.foot.cy() - bh / 2, pane::buttonW(backB, bh), bh};
+    const bool bhov = hits_.valid && h.back.contains(px_, py_);
+    kit::button(r, anim::id("cr.back"), h.back, backB.label, true, {bhov, bhov && pane::mouseHeld(), false, false}, backB.icon);
+    kit::FocusRim ring;
+    ring.to(h.back, true);
+    ring.draw(r, kit::rSmall, pixel);
+    if (!pixel && f.foot.w - h.back.w > 150)
+        kit::textMid(r, "Scroll with the wheel or arrow keys", h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    h.valid = true;
+    hits_ = h;
+    chrome_.finish(r, f);
+}
 // --- StageIntroCard ---
 
 void StageIntroCard::load(const std::string& spriteDir, const std::string& character) {

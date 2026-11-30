@@ -9,6 +9,7 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Kit.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/ui/MenuPane.h"
 #include "game/states/GameConfig.h"
 
 struct SDL_Renderer;
@@ -212,9 +213,12 @@ private:
     int focus_ = 0, first_ = 0;
 };
 
-// "STAGE SELECT": pick one level from the loaded data folders.
-// Original: Demo 2.1 title strings "STAGE SELECT" and "%d-%d" (world-level numbering). Labels here
-// are the caller's (level file names), so the "%d-%d" form is not used. Layout placed by eye.
+// "STAGE SELECT" (D13, kit look): pick one level from the loaded data folders. A kit window over the title's attract stage:
+// header (icon, title, "n / total"), a smooth-scrolling list (wheel, drag the bar, arrows; the focus rim glides), and a
+// footer with Back and Play. Up / Down move (wrapping), Left / Right jump a page, Confirm plays, Back leaves; a click on a
+// row plays it, a click outside the window leaves. Labels are the caller's (level file names).
+// Original: Demo 2.1 title strings "STAGE SELECT" and "%d-%d" (world-level numbering); the layout is ours.
+// Pointer coordinates are window-UI units (the menu-area units + the menu offset), like Options.
 class StageSelectScreen : public MenuScreenBase {
 public:
     enum class Action { None, Play, Back };
@@ -225,30 +229,49 @@ public:
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     int selected() const { return list_.focus(); }
+    int visibleRows() const { return visible_; }  // rows the list shows (the page size of Left / Right)
 
 private:
+    void keepVisible() const;
     ListView list_;
-    int ptrX_ = -1, ptrY_ = -1, pendingWheel_ = 0;
-    bool pendingMove_ = false, pendingClick_ = false, pendingCancel_ = false;
+    mutable int visible_ = 14;
+    mutable float top_ = 0;  // first shown row (target), in rows
+    int pendingWheel_ = 0;
+    bool pendingMove_ = false, pendingClick_ = false, pendingCancel_ = false, dragBar_ = false;
+    int ptrX_ = -1, ptrY_ = -1;
+    mutable pane::Chrome chrome_;
+    mutable kit::FocusRim rim_;
+    mutable anim::SpringValue sv_;  // the shown top row
+    struct Hits {
+        bool valid = false;
+        kit::FRect win, list, track, back, play;
+        float rowH = 14;
+    };
+    mutable Hits hits_;
+    mutable float px_ = -1, py_ = -1;
 };
 
-// Yes / No pop-up. Default focus is the safe answer (No). Back = No.
-// Original: Demo 2.1 strings "ARE YOU SURE TO RESTART ?!?", "No, It's mistake!", "Yes, Please!".
-// The pop-up look (UIPopup dim 0x70000000) is confirmed; layout placed by eye.
+// Yes / No pop-up (D13, kit look): a small window over a scrim with a warning badge, the question and two buttons. Default
+// focus is the safe answer (No); Left / Right move, Confirm answers, Back = No. Hover focuses, a click answers.
+// Original: Demo 2.1 strings "ARE YOU SURE TO RESTART ?!?", "No, It's mistake!", "Yes, Please!". Layout ours.
 class ConfirmDialog : public MenuScreenBase {
 public:
     enum class Action { None, Yes, No };
 
     void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!");
-    void pointer(int x, int y, bool click);
+    void pointer(int x, int y, bool click);  // window-UI coordinates
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
 private:
-    std::string question_;
+    std::string question_, no_, yes_;
     int ptrX_ = -1, ptrY_ = -1;
     bool pendingMove_ = false, pendingClick_ = false;
     UiMenu menu_;
+    mutable pane::Chrome chrome_;
+    mutable kit::FocusRim rim_;
+    mutable kit::FRect hit_[2];
+    mutable float px_ = -1, py_ = -1;
 };
 
 // In-level pause pop-up.
@@ -446,10 +469,11 @@ private:
     bool pendingMove_ = false, pendingClick_ = false;
 };
 
-// Controls: two tabs, KEYBOARD and GAMEPAD (left/right switch). One row per action with its key or
-// pad buttons; confirm on a row waits for the next key / pad button (Esc or the pad's Back cancels),
-// "Reset to defaults" (this tab only), Back. Demo 2.1 has a rebindable config ("InputKeyCode",
-// "InputJoyCode", "Joypad.ButtonMap", confirmed field names) but no traced screen: this layout is ours.
+// Controls (D13, kit look): a kit window with two tabs, KEYBOARD and GAMEPAD (Left / Right, L / R, Q / E or a click switch).
+// One row per action with its key or pad buttons as keycaps; Confirm on a row waits for the next key / pad button (Esc or the
+// pad's Back cancels), "Reset to defaults" (this tab only) and Back are the footer buttons. Demo 2.1 has a rebindable config
+// ("InputKeyCode", "InputJoyCode", "Joypad.ButtonMap", confirmed field names) but no traced screen: this layout is ours.
+// Pointer coordinates are window-UI units (menu-area units + the menu offset).
 class ControlsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Changed, Back };
@@ -474,13 +498,24 @@ private:
     UiMenu menu_;
     bool waiting_ = false;
     bool padTab_ = false;
-    int ptrX_ = -1, ptrY_ = -1;
-    bool pendingMove_ = false, pendingClick_ = false, pendingTab_ = false;
+    int ptrX_ = -1, ptrY_ = -1, pendingTabTo_ = -1;
+    bool pendingMove_ = false, pendingClick_ = false;
+    mutable pane::Chrome chrome_;
+    mutable kit::FocusRim rim_;
+    struct Hits {
+        bool valid = false;
+        kit::FRect win, rows, tabs[2], reset, back;
+        std::vector<kit::FRect> row;
+        float rowH = 15;
+    };
+    mutable Hits hits_;
+    mutable float px_ = -1, py_ = -1, scroll_ = 0;
 };
 
-// "See credits": a scrolling credits page in a window. Content from Demo 2.1's credit strings
-// (names confirmed; their grouping into sections is inferred from the string pool order), plus a
-// short section for this remake. Up/down scroll; confirm or back leaves.
+// "See credits" (D13, kit look): a kit window with a smooth, slowly auto-scrolling credits roll (hero, sections, names). Up /
+// Down / the wheel / Left / Right (pages) scroll it by hand and the roll waits a few seconds before it moves on; Confirm,
+// Back, the Back button or a click outside leaves. Content from Demo 2.1's credit strings (names confirmed; their grouping
+// into sections is inferred from the string pool order), plus sections for this remake and the music library.
 class CreditsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Back };
@@ -489,14 +524,32 @@ public:
     void open();
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
-    const ListView& list() const { return list_; }
-    void pointer(int x, int y, bool click);
+    void pointer(int x, int y, bool click);  // window-UI coordinates
     void wheel(int dy);
+    float scrollTarget() const { return target_; }  // where the roll is heading (u from the top)
+
+    enum class Kind { Heading, Label, Name, Note, Gap };
+    struct Line {
+        std::string text;
+        Kind kind = Kind::Name;
+    };
+    const std::vector<Line>& lines() const { return lines_; }
 
 private:
-    ListView list_;
-    int ptrX_ = -1, ptrY_ = -1, pendingWheel_ = 0;
-    bool pendingMove_ = false, pendingClick_ = false, pendingCancel_ = false;
+    std::vector<Line> lines_;
+    mutable float target_ = 0;
+    int idle_ = 0, pendingWheel_ = 0;
+    bool pendingBack_ = false, dragBar_ = false;
+    int ptrX_ = -1, ptrY_ = -1;
+    mutable pane::Chrome chrome_;
+    mutable anim::SpringValue pos_;
+    mutable float maxScroll_ = 100000, viewH_ = 100, totalH_ = 0;
+    struct Hits {
+        bool valid = false;
+        kit::FRect win, view, track, back;
+    };
+    mutable Hits hits_;
+    mutable float px_ = -1, py_ = -1;
 };
 
 // Stage intro card: "WORLD <name>" and the character with "* <lives>" on black.
