@@ -274,6 +274,22 @@ void LevelViewer::updateBatch1() {
             if (hazard()) return;
         }
     }
+    // Spiny spike bursts (SpinySpike.h): fired by Spinys, straight lines, hurt on touch, gone off screen.
+    for (Enemy& e : enemies_) {
+        if (e.kind() != Enemy::Kind::Spiny) continue;
+        const int burst = e.takeSpikeBurst();
+        if (!burst) continue;
+        for (const auto& v : SpinySpike::burst(burst == 2)) b.spinySpikes.emplace_back(e.x(), e.y() - e.height() * 0.5f, v[0], v[1]);  // sound id 0x44 not mapped
+    }
+    for (SpinySpike& s : b.spinySpikes) {
+        s.tick();
+        if (s.x() < nearL - 4 * T || s.x() > nearR + 4 * T || s.y() < -4 * T || s.y() > stageH + 32) { s.pop(); continue; }
+        if (alive && boxesOverlap(ml, mt, mr, mb, s.x() - SpinySpike::kHalf, s.y() - SpinySpike::kHalf, s.x() + SpinySpike::kHalf, s.y() + SpinySpike::kHalf)) {
+            s.pop();
+            if (hazard()) return;
+        }
+    }
+    b.spinySpikes.erase(std::remove_if(b.spinySpikes.begin(), b.spinySpikes.end(), [](const SpinySpike& s) { return !s.alive(); }), b.spinySpikes.end());
     b.hammers.erase(std::remove_if(b.hammers.begin(), b.hammers.end(), [](const ThrownHammer& h) { return !h.alive(); }), b.hammers.end());
     b.dryBones.erase(std::remove_if(b.dryBones.begin(), b.dryBones.end(), [](const DryBone& d) { return d.state() == DryBone::State::Gone; }), b.dryBones.end());
     b.hammerBros.erase(std::remove_if(b.hammerBros.begin(), b.hammerBros.end(), [](const HammerBro& h) { return h.gone(); }), b.hammerBros.end());
@@ -619,6 +635,15 @@ void LevelViewer::drawBatch1(int cx, int cy) {
             blit(bullets, btex, f, hb.body.handX(), hb.body.handY(), false, false);
         }
         for (const ThrownHammer& h : b.hammers) { const auto lerpHere = lerpScope(b.hammers, h); blit(bullets, btex, h.frame(), h.x(), h.y(), false, false); }
+        for (const SpinySpike& s : b.spinySpikes) {  // frame 14 rotated to its heading (vf52 table)
+            const auto lerpHere = lerpScope(b.spinySpikes, s);
+            if (SDL_Texture* st = textures_->get(bullets->image); st && SpinySpike::kFrame < static_cast<int>(bullets->frames.size())) {
+                const SpriteFrame& f = bullets->frames[SpinySpike::kFrame];
+                SDL_Rect src{f.x, f.y, f.w, f.h};
+                const WorldDst dst = worldDst(s.x() - f.w * 0.5f, s.y() - f.h * 0.5f, f.w, f.h, cx, cy);
+                drawTextureEx(renderer_, st, &src, dst, s.angle(), SDL_FLIP_NONE);
+            }
+        }
         for (const FireBrothers& fb : b.fireBros)
             if (const auto lerpHere = lerpScope(b.fireBros, fb); !fb.gone() && fb.holding()) blit(bullets, btex, 0, fb.handX(), fb.handY(), false, false);
         for (const Fireball& f : b.fireBalls) { const auto lerpHere = lerpScope(b.fireBalls, f); blit(bullets, btex, f.frame(tick_), f.x(), f.y(), false, false); }

@@ -50,6 +50,9 @@ public:
     void freeze(int ticks) { frozenTicks_ = std::max(0, ticks); }
     bool frozen() const { return frozenTicks_ > 0; }
 
+    // Spiny (v5.22 SpinySpike launcher, see SpinySpike.h): 0 nothing, 1 cardinal burst, 2 diagonal burst this tick.
+    int takeSpikeBurst() { const int b = pendingBurst_; pendingBurst_ = 0; return b; }
+
     Kind kind() const { return kind_; }
     State state() const { return state_; }
     bool active() const { return active_; }
@@ -105,6 +108,8 @@ private:
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
+    int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
+    bool spikeDiagonal_ = false;
     int type_ = 0;
     float walkH_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)

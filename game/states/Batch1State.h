@@ -14,6 +14,7 @@
 #include "game/objects/Lakitu.h"
 #include "game/objects/Podoboo.h"
 #include "game/objects/SledgeBrothers.h"
+#include "game/objects/SpinySpike.h"
 #include "game/objects/Thwomp.h"
 #include "game/objects/VineLadder.h"
 
@@ -28,6 +29,7 @@ struct Batch1State {
     std::vector<DryBone> dryBones;
     std::vector<HammerBro> hammerBros;
     std::vector<ThrownHammer> hammers;
+    std::vector<SpinySpike> spinySpikes;
     std::vector<FireBrothers> fireBros;
     std::vector<Fireball> fireBalls;
     std::vector<BoomerangBrothers> boomerangBros;

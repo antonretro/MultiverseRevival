@@ -140,9 +140,13 @@ void LevelViewer::spawnBatch3() {
                     b3_.dryBowsers.emplace_back(x, y, true, true, false, 8, true, 3082u);
                     b3_.dryBowsers.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
                     break;
-                case 3033: b3_.boos.emplace_back(x, y); break;
+                case 3033:
+                    if (num(o, "CirclingBuddies", 0) != 0) {  // ring of 10, 30 degrees apart (ExtendedEnemies.h)
+                        for (int i = 0; i < 10; ++i) b3_.boos.emplace_back(x, y, num(o, "Winged", 0) != 0, i * 30.0f);
+                    } else b3_.boos.emplace_back(x, y);
+                    break;
                 case 3044: b3_.stretches.emplace_back(x, y); break;
-                case 3085: b3_.eeries.emplace_back(x, y); break;
+                case 3085: b3_.eeries.emplace_back(x, y, static_cast<int>(num(o, "MoveType", 0)), static_cast<int>(num(o, "Direction", 0)), num(o, "Winged", 0) != 0); break;
                 case 3035: b3_.montyMoles.emplace_back(x, y); break;
                 case 3036: b3_.rockyWrenches.emplace_back(x, y); break;
                 case 3041: b3_.magikoopas.emplace_back(x, y); break;
@@ -1284,7 +1288,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3044, "Idle", frame, st.x(), st.y(), player_.x() > st.x());
     }
     for (const EerieEnemy& ee : b3_.eeries) { const auto lerpHere = lerpScope(b3_.eeries, ee);
-        enemyFrame(3085, "Walk", 0x7b, ee.x(), ee.y(), false);
+        enemyFrame(3085, "Walk", 0x7b, ee.x(), ee.y(), ee.facingRight());
     }
     // Frame numbers are the B3 walkers lookup (Enemy.sprite indices); "" skips the named animations. Placeholders [guess] for
     // the Wrench and the Magikoopa blast (their sprites are not mapped yet).

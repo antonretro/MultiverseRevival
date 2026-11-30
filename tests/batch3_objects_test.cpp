@@ -19,6 +19,9 @@
 #include "game/objects/EnemyGenerator.h"
 #include "game/objects/EnemyStop.h"
 #include "game/objects/ExtendedEnemies.h"
+#include "game/objects/Enemy.h"
+#include "game/objects/FollowingCloud.h"
+#include "game/objects/SpinySpike.h"
 #include "game/objects/GizmosBatch4.h"
 #include "game/objects/GoalBox.h"
 #include "game/objects/GrinderV1.h"
@@ -745,6 +748,76 @@ static void walkers() {
     CHECK(rs.squashedOnce(), "Rex: IsSquished starts it squashed (one stomp left)");
 }
 
+// --- 1.0 B3 enemy parity, batch 1: Boo ring, Eerie, FollowingCloud ---
+static void b3EnemyParity() {
+    // Boo CirclingBuddies: radius age^2 * 0.01 up to 40, then 1 degree a tick [C numbers]
+    BooEnemy ring(200, 100, false, 0.0f);
+    for (int i = 0; i < 10; ++i) ring.tick(0, 0, true);
+    CHECK(nearf(ring.orbitRadius(), 0.81f) && ring.orbitAngleDeg() == 0.0f, "Boo ring: radius 9^2*0.01 after 10 ticks, no turn yet");
+    for (int i = 0; i < 100; ++i) ring.tick(0, 0, true);
+    CHECK(nearf(ring.orbitRadius(), 40.0f) && ring.orbitAngleDeg() > 0.0f, "Boo ring: capped at 40 px, then it turns");
+    const float a0 = ring.orbitAngleDeg();
+    ring.tick(0, 0, true);
+    CHECK(nearf(ring.orbitAngleDeg() - a0, 1.0f) && !ring.isHiding(), "Boo ring: 1 degree a tick, never hides");
+    BooEnemy wide(200, 100, true, 0.0f);
+    for (int i = 0; i < 400; ++i) wide.tick(0, 0, false);
+    CHECK(nearf(wide.orbitRadius(), 80.0f), "Boo ring: Winged radius 80");
+    // Eerie: confirmed Demo 2.1 speeds / amplitude
+    EerieEnemy straight(100, 100);
+    straight.tick();
+    CHECK(nearf(straight.x(), 99.0f) && nearf(straight.y(), 100.0f), "Eerie: straight, left at 1.0, no wave");
+    EerieEnemy fast(100, 100, 0, 1, true);
+    fast.tick();
+    CHECK(nearf(fast.x(), 101.5f), "Eerie: Winged straight goes right at 1.5");
+    EerieEnemy wave(100, 100, 1, 0);
+    float lo = 1e9f, hi = -1e9f;
+    for (int i = 0; i < 400; ++i) { wave.tick(); lo = std::min(lo, wave.y()); hi = std::max(hi, wave.y()); }
+    CHECK(hi > 100 + 44 && lo < 100 - 44 && hi <= 145.01f && lo >= 54.99f, "Eerie: wave amplitude 45 px");
+    EerieEnemy w1(100, 100, 1, 0), w2(100, 100, 2, 0);
+    for (int i = 0; i < 5; ++i) { w1.tick(); w2.tick(); }
+    CHECK(w1.y() != 100 && ((w1.y() > 100) != (w2.y() > 100)), "Eerie: MoveType 1 and 2 wave in opposite phase");
+    CHECK(nearf(EerieEnemy(0, 0, 1, 0).facingRight() ? 1.0f : 0.0f, 0.0f) && EerieEnemy(0, 0, 0, 1).facingRight(), "Eerie: Direction 0 left, 1 right");
+    // FollowingCloud: 5% chase, damps inside 16 px
+    FollowingCloud c(0, 0);
+    c.tick(100, 0);
+    CHECK(nearf(c.vx(), 5.0f) && nearf(c.x(), 5.0f), "FollowingCloud: velocity = 0.05 x distance");
+    FollowingCloud n(0, 0);
+    n.tick(10, 0);
+    n.tick(10, 0);
+    CHECK(nearf(n.vx(), 0.0f) , "FollowingCloud: within 16 px the velocity decays by 0.9 (starts at 0)");
+    FollowingCloud n2(0, 0);
+    n2.tick(100, 0);
+    n2.tick(30, 0);  // from x=5, vx 5; distance 25 > 16 -> re-aimed
+    CHECK(nearf(n2.vx(), (30 - 5.0f) * 0.05f), "FollowingCloud: re-aims every tick while far");
+    CHECK(c.frame() == 50 && nearf(c.scale(), 1.0f / 16.0f), "FollowingCloud: frame 50 at first, grows from 1/16");
+    for (int i = 0; i < 16; ++i) c.tick(100, 0);
+    CHECK(c.frame() == 51 && nearf(c.scale(), 1.0f), "FollowingCloud: frame steps every 16 ticks, full size after 16");
+    c.tick(0, 0, false);
+    CHECK(c.gone(), "FollowingCloud: gone when its target is gone");
+    float tx, ty;
+    FollowingCloud::playerTarget(50, 40, true, tx, ty);
+    CHECK(nearf(tx, 54.0f) && nearf(ty, 40.0f), "FollowingCloud: trails 4 px to the player's facing side");
+    // SpinySpike: headings and burst patterns
+    CHECK(nearf(SpinySpike(0, 0, 0, -1.5f).angle(), 0.0f) && nearf(SpinySpike(0, 0, 1.5f, 0).angle(), 90.0f) &&
+          nearf(SpinySpike(0, 0, 0, 1.5f).angle(), 180.0f) && nearf(SpinySpike(0, 0, -1.5f, 0).angle(), 270.0f) &&
+          nearf(SpinySpike(0, 0, 1, 1).angle(), 135.0f) && nearf(SpinySpike(0, 0, -1, -1).angle(), 315.0f), "SpinySpike: angle table (vf52)");
+    Enemy sp(Enemy::Kind::Spiny, 160, 160);
+    sp.activate();
+    auto room = [](int, int ty) { return ty >= 11 ? TileCollision::Solid : TileCollision::None; };
+    int bursts = 0, firstAt = -1, secondAt = -1, firstKind = 0, secondKind = 0;
+    for (int t = 1; t <= 400; ++t) {
+        sp.tick(room, 0.33f);
+        if (const int b = sp.takeSpikeBurst()) {
+            ++bursts;
+            if (firstAt < 0) { firstAt = t; firstKind = b; } else if (secondAt < 0) { secondAt = t; secondKind = b; }
+        }
+    }
+    CHECK(firstKind == 1 && secondKind == 2 && secondAt - firstAt == 160 && bursts == 2, "Spiny: a burst every 160 ticks, cardinal then diagonal");
+    CHECK(firstAt >= 128 && firstAt <= 134, "Spiny: first burst 50 ticks after the countdown starts at age 80");
+    const auto card = SpinySpike::burst(false);
+    CHECK(nearf(card[0][0], 1.5f) && nearf(card[3][1], -1.5f), "SpinySpike: cardinal speed 1.5");
+}
+
 // --- B4 ghosts: 3033 Boo, 3044 Stretch, 3085 Eerie, 3034 Fish Bone (rules: docs/object_index.md, B4 ghosts) ---
 static void ghosts() {
     bool s = false, h = false;
@@ -1450,6 +1523,7 @@ int main(int argc, char** argv) {
     walkers();
     e2Faithful();
     ghosts();
+    b3EnemyParity();
     variants();
     customEnemy();
     banzaiBill();
