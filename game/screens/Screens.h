@@ -238,4 +238,15 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// The stage intro card (world name and lives) before a stage; the world pass is black.
+class Intro : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawWorld(double alpha) override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens

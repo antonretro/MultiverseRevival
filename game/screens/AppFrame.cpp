@@ -102,11 +102,6 @@ void AppContext::tick() {
     }
     if (AppScreen* s = screens.get(screen)) s->update(in);  // the screen's own update (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Intro:
-            // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
-            if (intro.update(in) == mvr::StageIntroCard::Action::Done)
-                transition(Fx::FadeOut, mvr::StageIntroCard::kTransitionFrames, [&] { screen = ScreenId::Play; });
-            break;
         case ScreenId::Play:
             viewer.tick();
             if (run == Run::Adventure) ++advFrames;
@@ -302,7 +297,6 @@ void AppContext::tick() {
     const mvr::MenuScreenBase* menu = nullptr;
     if (AppScreen* s = screens.get(ticked)) menu = s->menu();
     else switch (ticked) {
-        case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
@@ -313,7 +307,6 @@ void AppContext::tick() {
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
-    else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
     else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
     // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
@@ -341,7 +334,7 @@ void AppContext::render(double alpha) {
     window.beginWorld();
     if (AppScreen* s = screens.get(screen)) s->drawWorld(alpha);
     else switch (screen) {
-        case ScreenId::Intro: case ScreenId::Result: break;  // black
+        case ScreenId::Result: break;  // black
         case ScreenId::Editor: editor->renderWorld(alpha); break;
         default: viewer.render(alpha); break;
     }
@@ -358,7 +351,6 @@ void AppContext::render(double alpha) {
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
     if (AppScreen* s = screens.get(screen)) s->drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Intro: menuArea([&] { intro.draw(r, skin); }); break;
         case ScreenId::Play:
             if (!mvr::Window::hasBottomScreen()) viewer.renderHud();  // 3DS: on the bottom screen
             if (run == Run::Tutorial && tutTip >= 0 && tutTip < static_cast<int>(tutScript.tips.size())) {
