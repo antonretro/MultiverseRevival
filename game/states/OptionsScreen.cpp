@@ -50,6 +50,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kHdTextures, O::kTabVideo, "PICTURE"},
         {O::kFrameRate, O::kTabVideo, "PERFORMANCE"},
         {O::kVSync, O::kTabVideo, "PERFORMANCE"},
+        {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
@@ -121,6 +122,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
     labels_[kVSync] = "VSync";
+    labels_[kHudStyle] = "HUD style";
     labels_[kCamera] = "Camera";
     labels_[kCharacter] = "Character";
     labels_[kUpdates] = "Check for updates";
@@ -136,7 +138,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: return Kind::Slider;
-    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: return Kind::Choice;
+    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -184,8 +186,9 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
     case kCharacter: return c.character;
     case kUpdates: return c.checkUpdates ? "On" : "Off";
-    case kTextOutline: return c.textOutline ? "On" : "Off";
+    case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
     case kVSync: return c.vsync ? "On" : "Off";
+    case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
     case kControls: return "Keyboard and pads";
     case kProfile: return "Name, flag, avatar";
@@ -207,6 +210,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kView: return {"Original", "Fill", "Large"};
 #endif
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
+    case kTextOutline: return {"Auto", "On", "Off"};
     case kCamera: return {"Original", "Revival"};
     case kCharacter: return {character::kNames.begin(), character::kNames.begin() + 4};
     default: return {};
@@ -224,6 +228,7 @@ int OptionsScreen::choiceIndex(int item) const {
 #endif
     case kFrameRate: return config.frameRate;
     case kCamera: return config.cameraMode;
+    case kTextOutline: return config.textOutline;
     case kCharacter:
         for (int i = 0; i < 4; ++i)
             if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
@@ -257,6 +262,7 @@ void OptionsScreen::resetItem(int item) {
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
     case kFrameRate: config.frameRate = d.frameRate; break;
     case kVSync: config.vsync = d.vsync; break;
+    case kHudStyle: config.perGameHud = d.perGameHud; break;
     case kCamera: config.cameraMode = d.cameraMode; break;
     case kCharacter: config.character = d.character; break;
     case kUpdates: config.checkUpdates = d.checkUpdates; break;
@@ -293,10 +299,11 @@ std::string OptionsScreen::description(int item) const {
                : config.frameRate == GameConfig::FpsUnlimited ? "As fast as your PC can draw. The game itself still runs at 60."
                                                                : "Your monitor's rate (144 Hz...). The game itself still runs at 60.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
+    case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
     case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's camera." : "Revival: looks ahead and stays calm when you jump.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
-    case kTextOutline: return "A black outline round text over the game, so it reads on clouds and busy tiles.";
+    case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kProfile: return "Your name, country flag and avatar, kept on this PC.";
     case kOnline: return onlineDetail_.empty() ? "Checks the online level server. Select it to test the connection." : onlineDetail_;
@@ -394,8 +401,8 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
+        case kHudStyle: config.perGameHud = !config.perGameHud; break;
         case kUpdates: config.checkUpdates = !config.checkUpdates; break;
-        case kTextOutline: config.textOutline = !config.textOutline; break;
         default: break;
         }
     } else if (k == Kind::Slider && dir != 0) {
@@ -418,6 +425,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
 #endif
         case kFrameRate: config.frameRate = next; break;
         case kCamera: config.cameraMode = next; break;
+        case kTextOutline: config.textOutline = next; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
         case kAccent: config.uiAccent = next; break;
         default: break;

@@ -305,7 +305,7 @@ public:
     // kCharacter: GameConfig "Character" (ours). kAccent: GameConfig "UiAccent" (ours, D1). kProfile / kOnline /
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kFrameRate, kVSync, kCamera, kCharacter, kUpdates, kTextOutline, kAccent, kProfile, kOnline, kWhatsNew,
+                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kAccent, kProfile, kOnline, kWhatsNew,
                 kTutorial, kControls, kItemCount };
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };

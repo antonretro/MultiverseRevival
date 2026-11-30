@@ -307,6 +307,17 @@ int main(int, char**) {
         o.update(press(&UiInput::down));  // VSync
         CHECK(o.config.vsync && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.vsync,
               "VSync is on by default and Confirm turns it off");
+        o.update(press(&UiInput::down));  // HUD style
+        CHECK(o.config.perGameHud && o.valueText(OptionsScreen::kHudStyle) == "Per game", "HUD style is Per game by default");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.perGameHud &&
+                  o.valueText(OptionsScreen::kHudStyle) == "Multiverse",
+              "Confirm switches the HUD to the original Multiverse one");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(!back.perGameHud && o.config.toJson().find("\"HudStyle\": \"Multiverse\"") != std::string::npos, "HudStyle is saved and loaded");
+        }
+        o.config.perGameHud = true;
         o.update(press(&UiInput::down));  // Accent colour
         CHECK(o.focusItem() == OptionsScreen::kAccent && o.config.uiAccent == 0, "Accent colour follows the style by default");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.uiAccent == 1, "Right picks AntonCut Red");

@@ -1,0 +1,99 @@
+#pragma once
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "game/ui/Hud.h"
+
+struct SDL_Renderer;
+
+namespace mvr {
+
+class TextureCache;
+
+// Which real game's HUD arrangement a style gets in "Per game" mode (Options > Display > HUD style; ours).
+// Multiverse = the original Multiverse arrangement (FUN_00480900), used for fan / arcade styles with no real game.
+enum class HudLook { Multiverse, SMB, SMB2, SMB3, SMW, NSMB, SML2, YoshiIsland, WarioLand, SM64, SMO };
+
+// The in-level HUD for one game style.
+//
+// Art (evidence in docs/hud_by_style.md):
+//  - Each style's own Resources/GameThemes/<Style>/Sprite/Hud.png + Hud.sprite: the same frame numbering as the shared
+//    Hud.sprite (0-36 in 2019 / v7.8 packs, 0-42 in v7.25), drawn in that game's art: head, coin, digits, reserve
+//    box, banners. The theme's HUD picture comes from the "Hud" sprite inheritance (ThemeDefinition HudSprite, e.g.
+//    HudUnderground), like the other sheets. Status: inferred (Demo FUN_00612790 builds the "Hud" list; sheets confirmed).
+//  - Pitch: the style's ThemeSettings "HUDTextWidth" (8, 9 for NSMBR, 10 for NSMBWii / NSMBU — their digits are 9-10 px).
+//    Status: inferred (key name; it fills the per-stage HUD pitch Stage+0x2A8).
+//  - A style without a Hud sheet may use its BaseTheme's only when that base is the same game (same HudLook);
+//    otherwise, and for any frame its sheet lacks (e.g. heads 40-43 in 37-frame sheets), the shared Multiverse
+//    Hud.sprite is used. Never another game's sheet.
+//  - Letters (MARIO, WORLD, TIME...) use the shared fixed Font: no style ships a HUD font.
+//  - Game Boy styles with no Hud sheet (SML1, SML1GB): the shared pieces are tinted with the darkest colour of the
+//    style's own 3-4 colour art (ours).
+class StyleHud {
+public:
+    enum class Mode { Multiverse, PerGame };
+
+    // The shared HUD (Resources/Sprite/Hud.sprite) and the texture cache that finds its Hud.png and Font.png.
+    void setShared(const Hud* shared, TextureCache* sharedTex) { shared_ = shared; sharedTex_ = sharedTex; }
+    // Picks the art for a style. `roots` are the game data folders (newest first); `hudSuffixes` is the theme's "Hud"
+    // inheritance list (ResolvedTheme::suffixes("Hud")): Hud<suffix>.png is used when the style has it.
+    void configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
+                   const std::vector<std::string>& hudSuffixes = {});
+
+    // GameConfig "TextOutline": 0 Auto (the style decides, outlineFor), 1 On, 2 Off. The HUD letters and pictures follow it.
+    void setOutlineMode(int mode) { outlineMode_ = mode; }
+    // Does this game style's HUD art carry the black outline (ours)? Flat retro styles (SMB, SMB2, SMB3, SMW, Yoshi's Island,
+    // Wario Land, SML2, Game Boy) do not; New SMB, Odyssey, SM64 and the Multiverse styles do.
+    static bool outlineFor(HudLook look);
+
+    void draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, int screenW = Hud::kScreenW) const;
+    void drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const;
+
+    static HudLook lookFor(std::string_view style);
+    static const char* lookName(HudLook look);
+
+    // What configure() found (for tests and docs).
+    bool hasOwnSheet() const { return own_ != nullptr; }
+    const std::string& sheetDir() const { return sheetDir_; }   // folder of the style's Hud.sprite ("" = shared)
+    const std::string& sheetImage() const { return image_; }   // e.g. "Hud" or "HudUnderground"
+    int pitch() const { return pitch_; }
+    unsigned tint() const { return tint_; }
+    HudLook look() const { return look_; }
+
+private:
+    const Hud& hud() const { return own_ ? *own_ : *shared_; }
+    TextureCache& tex() const { return own_ ? *ownTex_ : *sharedTex_; }
+    void piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb = 0xFFFFFFFF) const;
+    int pieceW(int frame) const;
+    void nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick, unsigned argb = 0xFFFFFFFF) const;
+    void label(SDL_Renderer* r, std::string_view s, int x, int y) const;
+    void bar(SDL_Renderer* r, int x, int y, int w, int h, unsigned argb) const;
+
+    void drawSMB(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawSMB2(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, int h) const;
+    void drawSMW(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawNSMB(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawSML2(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawYoshi(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawWario(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawSM64(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawSMO(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawHearts(SDL_Renderer* r, const HudValues& v, int x, int y) const;
+    void lives(SDL_Renderer* r, const HudValues& v, int x, int y, int tick, int width) const;
+    void coins(SDL_Renderer* r, const HudValues& v, int x, int y, int tick, int width) const;
+    void time(SDL_Renderer* r, const HudValues& v, int xRight, int y, int tick, bool clock) const;
+
+    const Hud* shared_ = nullptr;
+    TextureCache* sharedTex_ = nullptr;
+    std::unique_ptr<Hud> own_;
+    std::unique_ptr<TextureCache> ownTex_;
+    std::string style_, sheetDir_, image_;
+    HudLook look_ = HudLook::Multiverse;
+    int pitch_ = Hud::kPitch;
+    unsigned tint_ = 0xFFFFFFFF;
+    int outlineMode_ = 0;
+};
+
+}  // namespace mvr

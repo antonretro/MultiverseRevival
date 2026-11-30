@@ -56,6 +56,10 @@ int Hud::frameFor(char c, int tick) {
 }
 
 void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, unsigned argb) const {
+    if (index >= static_cast<int>(sheet_.frames.size()) && fallback_ && fallbackTex_ && fallback_ != this) {
+        fallback_->frame(r, *fallbackTex_, index, x, y, argb);
+        return;
+    }
     if (index < 0 || index >= static_cast<int>(sheet_.frames.size())) return;
     SDL_Texture* t = tex.get(sheet_.image);
     if (!t) return;
@@ -73,6 +77,7 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
 
 void Hud::text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, int y, int tick, unsigned argb,
                int pitch) const {
+    if (pitch <= 0) pitch = pitch_;
     int pen = x;
     for (char c : s) {
         if (c == '\n') { pen = x; y += BitmapFont::kCell; continue; }
@@ -101,9 +106,9 @@ void Hud::draw(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick,
 }
 
 // Original: FUN_00480900 and the helpers it calls (2019 build). Positions are confirmed from
-// the call arguments; P = kPitch (the pitch value itself is a guess, see Hud.h).
+// the call arguments; P = the pitch: the style's "HUDTextWidth" (inferred), 8 for the shared HUD.
 void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w) const {
-    const int P = kPitch;
+    const int P = pitch_;
     const int c = std::clamp(static_cast<int>(v.character), 0, 4);
 
     // HP row — v7.8 FUN_0054a210: FUN_0054a500(16, H + 6) with H = HUDHPSectionHeight; when it draws, the left

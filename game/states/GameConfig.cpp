@@ -92,6 +92,7 @@ std::string GameConfig::toJson() const {
     j["PixelGrid"] = pixelPerfect;
     j["FrameRate"] = frameRate;
     j["VSync"] = vsync;
+    j["HudStyle"] = perGameHud ? "PerGame" : "Multiverse";
     j["CameraMode"] = cameraMode;
     j["Character"] = character;
     j["OnlineServer"] = onlineServer;
@@ -100,7 +101,7 @@ std::string GameConfig::toJson() const {
     j["LastVersionSeen"] = lastVersionSeen;
     j["TutorialOffered"] = tutorialOffered;
     j["EditorTipsShown"] = editorTipsShown;
-    j["TextOutline"] = textOutline;
+    j["TextOutline"] = textOutline == 1 ? "On" : textOutline == 2 ? "Off" : "Auto";
     j["UiAccent"] = uiAccent;
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     j["Stats"] = stats::toJson(stats::current());  // D3 (ours): the profile screen's counters
@@ -149,6 +150,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("PixelGrid", pixelPerfect);
     num("FrameRate", frameRate, 0, 2);
     flag("VSync", vsync);
+    if (auto it = j.find("HudStyle"); it != j.end() && it->is_string()) perGameHud = it->get<std::string>() != "Multiverse";
     num("CameraMode", cameraMode, 0, 1);
     if (auto it = j.find("OnlineServer"); it != j.end() && it->is_string() && it->get<std::string>().rfind("http", 0) == 0)
         onlineServer = it->get<std::string>();
@@ -158,7 +160,10 @@ bool GameConfig::fromJson(std::string_view text) {
         lastVersionSeen = it->get<std::string>();
     flag("TutorialOffered", tutorialOffered);
     flag("EditorTipsShown", editorTipsShown);
-    flag("TextOutline", textOutline);
+    if (auto it = j.find("TextOutline"); it != j.end()) {
+        if (it->is_boolean()) textOutline = it->get<bool>() ? 0 : 2;  // Beta 4 saved a bool: on = Auto
+        else if (it->is_string()) textOutline = it->get<std::string>() == "On" ? 1 : it->get<std::string>() == "Off" ? 2 : 0;
+    }
     num("UiAccent", uiAccent, 0, 5);
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();

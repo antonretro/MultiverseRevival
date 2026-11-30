@@ -44,6 +44,7 @@
 #include "game/states/StageCamera.h"
 #include "game/states/StyleRules.h"
 #include "game/ui/Hud.h"
+#include "game/ui/StyleHud.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -192,6 +193,10 @@ public:
     const std::string& character() const { return character_; }
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
+    // Options > Display > HUD style (GameConfig "HudStyle", ours): true = each game's own arrangement, false = the original
+    // Multiverse one. Both use the style's own HUD art.
+    void setPerGameHud(bool on) { perGameHud_ = on; }
+    void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     void setWallJumpOption(bool on) { wallJumpOption_ = on; player_.setWallJump(on && styleWallJump_); }  // GameConfig "WallJump" (ours)
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
@@ -548,7 +553,8 @@ private:
     Hud hud_;
     std::unique_ptr<TextureCache> hudTextures_;  // shared Resources/Sprite only: style folders have differently laid-out Hud.png
     bool hudLoaded_ = false;
-    std::unique_ptr<TextureCache> styleHudTextures_;  // the style's own Hud.png when its ThemeSettings say "MvrOwnHud" (ours)
+    StyleHud styleHud_;       // the style's own HUD art and arrangement (game/ui/StyleHud)
+    bool perGameHud_ = true;  // GameConfig "HudStyle": Per game (default) or Multiverse (ours)
     int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();
     void setTile(int tx, int ty, uint16_t id);

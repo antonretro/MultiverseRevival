@@ -1,0 +1,415 @@
+#include "game/ui/StyleHud.h"
+#include <algorithm>
+#include <filesystem>
+#include <SDL.h>
+#include <SDL_image.h>
+#include "engine/assets/StyleCatalog.h"
+#include "engine/assets/Theme.h"
+#include "engine/platform/Screen.h"
+#include "engine/platform/Vfs.h"
+#include "engine/render/TextureCache.h"
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr int kHeadFrame[] = {25, 40, 41, 43, 42};  // Mario, Luigi, Toad, Peach, Unknown (Hud.sprite)
+constexpr const char* kName[] = {"MARIO", "LUIGI", "TOAD", "PEACH", "?"};
+constexpr int kArrow = 23, kArrowLit = 24, kReserveBox = 27;
+
+// Style folder -> real game. Status: ours (the folder names say which game each pack draws).
+struct LookRule {
+    const char* style;
+    HudLook look;
+};
+constexpr LookRule kLooks[] = {
+    {"SMB", HudLook::SMB},          {"SMB1E", HudLook::SMB},        {"SMBLL", HudLook::SMB},
+    {"SMAS", HudLook::SMB},         {"SMASE", HudLook::SMB},        {"SMASv3", HudLook::SMB},
+    {"SMBS", HudLook::SMB},         {"SML1", HudLook::SMB},         {"SML1GB", HudLook::SMB},
+    {"SMB2", HudLook::SMB2},        {"SMB2E", HudLook::SMB2},       {"SMB2v3", HudLook::SMB2},
+    {"SMB3", HudLook::SMB3},        {"SMB3E", HudLook::SMB3},       {"SMB3v3", HudLook::SMB3},
+    {"SMA4", HudLook::SMB3},        {"SMW", HudLook::SMW},          {"SMWE", HudLook::SMW},
+    {"SMWv3", HudLook::SMW},        {"NSMB", HudLook::NSMB},        {"NSMBR", HudLook::NSMB},
+    {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"SML2", HudLook::SML2},
+    {"SML2v3", HudLook::SML2},      {"SML2Color", HudLook::SML2},   {"YoshiIsland", HudLook::YoshiIsland},
+    {"WarioLand", HudLook::WarioLand}, {"WL2", HudLook::WarioLand}, {"SM64", HudLook::SM64},
+    {"SMO", HudLook::SMO},
+};
+
+unsigned mul(unsigned a, unsigned b) {
+    auto ch = [&](int s) { return (((a >> s) & 0xFF) * ((b >> s) & 0xFF) / 255) << s; };
+    const unsigned aa = (a >> 24) ? (a >> 24) : 0xFF, ba = (b >> 24) ? (b >> 24) : 0xFF;
+    return ((aa * ba / 255) << 24) | ch(16) | ch(8) | ch(0);
+}
+
+bool iequalsPrefix(const std::string& name, std::string_view prefix) {
+    if (name.size() < prefix.size()) return false;
+    for (size_t i = 0; i < prefix.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(name[i])) != std::tolower(static_cast<unsigned char>(prefix[i]))) return false;
+    return true;
+}
+
+// Darkest colour of a 2-4 colour (Game Boy) picture in `dir`, or 0 when the style's art is not that kind.
+// Looks at the style's tile and background pictures (ours).
+unsigned gameBoyInk(const std::string& dir) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        const std::string n = e.path().filename().string();
+        if (e.path().extension() != ".png" || !(iequalsPrefix(n, "Tile") || iequalsPrefix(n, "FarBackground"))) continue;
+        SDL_Surface* raw = IMG_Load(e.path().string().c_str());
+        if (!raw) continue;
+        SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
+        SDL_FreeSurface(raw);
+        if (!s) continue;
+        std::vector<unsigned> colours;
+        bool few = true;
+        SDL_LockSurface(s);
+        for (int y = 0; y < s->h && few; ++y) {
+            const auto* row = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(s->pixels) + y * s->pitch);
+            for (int x = 0; x < s->w; ++x) {
+                if ((row[x] >> 24) < 0x80) continue;
+                const unsigned c = row[x] & 0xFFFFFF;
+                if (std::find(colours.begin(), colours.end(), c) == colours.end()) {
+                    colours.push_back(c);
+                    if (colours.size() > 4) { few = false; break; }
+                }
+            }
+        }
+        SDL_UnlockSurface(s);
+        SDL_FreeSurface(s);
+        if (!few || colours.size() < 2) return 0;
+        auto lum = [](unsigned c) { return ((c >> 16) & 0xFF) * 3 + ((c >> 8) & 0xFF) * 6 + (c & 0xFF); };
+        return 0xFF000000u | *std::min_element(colours.begin(), colours.end(), [&](unsigned a, unsigned b) { return lum(a) < lum(b); });
+    }
+    return 0;
+}
+
+// Switches the global outline to what this HUD wants for the length of one draw call, then puts it back.
+struct OutlineScope {
+    bool saved;
+    explicit OutlineScope(bool want) : saved(BitmapFont::outlineEnabled()) { BitmapFont::setOutlineEnabled(want); }
+    ~OutlineScope() { BitmapFont::setOutlineEnabled(saved); }
+};
+
+}  // namespace
+
+bool StyleHud::outlineFor(HudLook look) {
+    switch (look) {
+    case HudLook::SMB: case HudLook::SMB2: case HudLook::SMB3: case HudLook::SMW: case HudLook::SML2:
+    case HudLook::YoshiIsland: case HudLook::WarioLand: return false;
+    default: return true;  // NSMB, SM64, SMO, Multiverse
+    }
+}
+
+HudLook StyleHud::lookFor(std::string_view style) {
+    for (const LookRule& r : kLooks)
+        if (style == r.style) return r.look;
+    return HudLook::Multiverse;
+}
+
+const char* StyleHud::lookName(HudLook look) {
+    switch (look) {
+    case HudLook::SMB: return "SMB";
+    case HudLook::SMB2: return "SMB2";
+    case HudLook::SMB3: return "SMB3 status bar";
+    case HudLook::SMW: return "SMW";
+    case HudLook::NSMB: return "New SMB";
+    case HudLook::SML2: return "SML2";
+    case HudLook::YoshiIsland: return "Yoshi's Island";
+    case HudLook::WarioLand: return "Wario Land";
+    case HudLook::SM64: return "SM64";
+    case HudLook::SMO: return "Odyssey";
+    default: return "Multiverse";
+    }
+}
+
+void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
+                         const std::vector<std::string>& hudSuffixes) {
+    own_.reset();
+    ownTex_.reset();
+    style_ = style;
+    sheetDir_.clear();
+    image_ = "Hud";
+    look_ = lookFor(style);
+    pitch_ = Hud::kPitch;
+    tint_ = 0xFFFFFFFF;
+
+    // BaseTheme from the newest folder that has the style; HUDTextWidth from the newest one that sets it (the v7.25
+    // packs leave it out).
+    std::string base;
+    bool haveBase = false, havePitch = false;
+    for (const fs::path& gameDir : StyleCatalog::styleFolders(roots, style)) {
+        ThemeSettings settings;
+        settings.load(gameDir.string());
+        const nlohmann::json& j = settings.raw();
+        if (!j.is_object()) continue;
+        if (!haveBase) { base = j.value("BaseTheme", std::string()); haveBase = true; }
+        if (auto it = j.find("HUDTextWidth"); !havePitch && it != j.end() && it->is_number()) {
+            pitch_ = std::clamp(it->get<int>(), 4, 16);
+            havePitch = true;
+        }
+        if (havePitch) break;
+    }
+
+    // The style's own sheet, then a same-game BaseTheme's; never another game's.
+    std::vector<std::string> sheetStyles{style};
+    if (!base.empty() && base != style && lookFor(base) == look_ && look_ != HudLook::Multiverse) sheetStyles.push_back(base);
+    std::string firstStyleDir;
+    for (const std::string& st : sheetStyles)
+        for (const fs::path& folder : StyleCatalog::styleFolders(roots, st)) {
+            const fs::path dir = folder / "Sprite";
+            if (firstStyleDir.empty() && st == style && vfs::exists(dir)) firstStyleDir = dir.string();
+            if (sheetDir_.empty() && vfs::exists(dir / "Hud.sprite")) sheetDir_ = dir.string();
+        }
+
+    if (!sheetDir_.empty()) {
+        try {
+            SpriteSheet sheet = loadSprite(sheetDir_, "Hud");
+            for (const std::string& suffix : hudSuffixes)
+                if (!suffix.empty() && vfs::exists(fs::path(sheetDir_) / ("Hud" + suffix + ".png"))) {
+                    image_ = "Hud" + suffix;
+                    break;
+                }
+            sheet.image = image_;
+            if (!sheet.frames.empty()) {
+                own_ = std::make_unique<Hud>(std::move(sheet), BitmapFont::fixedGrid());
+                own_->setPitch(pitch_);
+                own_->setFallback(shared_, sharedTex_);
+                std::vector<std::string> dirs{sheetDir_};
+                for (const auto& root : roots) {
+                    const fs::path shared = fs::path(root) / "Resources" / "Sprite";
+                    if (vfs::exists(shared)) dirs.push_back(shared.string());  // Font.png for letters
+                }
+                ownTex_ = std::make_unique<TextureCache>(r);
+                ownTex_->setSearchPaths(dirs);
+            }
+        } catch (const std::exception& e) {
+            SDL_Log("StyleHud: %s/Hud.sprite: %s", sheetDir_.c_str(), e.what());
+            own_.reset();
+        }
+        if (!own_) sheetDir_.clear();
+    }
+    if (!own_ && !firstStyleDir.empty())
+        if (const unsigned ink = gameBoyInk(firstStyleDir)) tint_ = ink;
+}
+
+void StyleHud::piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb) const {
+    hud().frame(r, tex(), frame, x, y, mul(argb, tint_));
+}
+
+int StyleHud::pieceW(int frame) const {
+    const Hud* h = &hud();
+    if (frame >= static_cast<int>(h->sheet().frames.size()) && shared_) h = shared_;
+    return frame >= 0 && frame < static_cast<int>(h->sheet().frames.size()) ? h->sheet().frames[static_cast<size_t>(frame)].w : 0;
+}
+
+void StyleHud::nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick, unsigned argb) const {
+    hud().text(r, tex(), s, x, y, tick, mul(argb, tint_), pitch_);
+}
+
+void StyleHud::label(SDL_Renderer* r, std::string_view s, int x, int y) const {
+    hud().font().draw(r, tex(), s, x, y, tint_, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+}
+
+void StyleHud::bar(SDL_Renderer* r, int x, int y, int w, int h, unsigned argb) const {
+    SDL_BlendMode old;
+    SDL_GetRenderDrawBlendMode(r, &old);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, argb >> 24);
+    const SDL_Rect rc{x, y, w, h};
+    SDL_RenderFillRect(r, &rc);
+    SDL_SetRenderDrawBlendMode(r, old);
+}
+
+void StyleHud::lives(SDL_Renderer* r, const HudValues& v, int x, int y, int tick, int width) const {
+    piece(r, kHeadFrame[std::clamp(static_cast<int>(v.character), 0, 4)], x + 6, y + 8);  // heads anchor bottom-centre
+    nums(r, "*" + Hud::digits(v.lives, width), x + 6 + pitch_, y, tick);
+}
+
+void StyleHud::coins(SDL_Renderer* r, const HudValues& v, int x, int y, int tick, int width) const {
+    nums(r, "$*" + Hud::digits(v.coins, width), x, y, tick);
+}
+
+void StyleHud::time(SDL_Renderer* r, const HudValues& v, int xRight, int y, int tick, bool clock) const {
+    const std::string t = std::string(clock ? "\x0F" : "") + (v.time < 0 || v.time > 999 ? std::string("---") : Hud::digits(v.time, 3));
+    nums(r, t, xRight - static_cast<int>(t.size()) * pitch_, y, tick);
+}
+
+void StyleHud::drawHearts(SDL_Renderer* r, const HudValues& v, int x, int y) const {
+    for (int i = 0; i < v.hpSlots; ++i) {
+        const int f = i < v.hp ? 34 : i < v.hpMax ? 35 : 36;
+        piece(r, f, x, y);
+        x += std::max(8, pieceW(f) + 1);
+    }
+}
+
+void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, int screenW) const {
+    if (!shared_ || !sharedTex_) return;
+    // Auto (0): the style decides; Game Boy tinted SML1 styles count as retro. On / Off (1 / 2) are the player's choice.
+    // Mode::Multiverse draws the original layout, so Auto keeps its outline there.
+    const OutlineScope outline(outlineMode_ == 1 ? true : outlineMode_ == 2 ? false : (mode == Mode::Multiverse || outlineFor(look_)));
+    if (mode == Mode::Multiverse || look_ == HudLook::Multiverse) {
+        // The original arrangement, in the style's own art (what the original game draws).
+        hud().draw(r, tex(), v, tick, Hud::Layout::Modern, screenW);
+        return;
+    }
+    // Same safe area as Hud::draw.
+    const ScreenLayout& sl = screenLayout();
+    const int ix = sl.uiW == screenW ? sl.hudInsetX() : 0, iy = ix ? sl.hudInsetY() : 0;
+    SDL_Rect old{};
+    if (ix) {
+        SDL_RenderGetViewport(r, &old);
+        const SDL_Rect safe{old.x + ix, old.y + iy, screenW - 2 * ix, sl.uiH - 2 * iy};
+        SDL_RenderSetViewport(r, &safe);
+    }
+    const int w = screenW - 2 * ix, h = (sl.uiW == screenW ? sl.uiH : Hud::kScreenH) - 2 * iy;
+    switch (look_) {
+    case HudLook::SMB: drawSMB(r, v, tick, w); break;
+    case HudLook::SMB2: drawSMB2(r, v, tick, w); break;
+    case HudLook::SMB3: drawSMB3(r, v, tick, w, h); break;
+    case HudLook::SMW: drawSMW(r, v, tick, w); break;
+    case HudLook::NSMB: drawNSMB(r, v, tick, w); break;
+    case HudLook::SML2: drawSML2(r, v, tick, w); break;
+    case HudLook::YoshiIsland: drawYoshi(r, v, tick, w); break;
+    case HudLook::WarioLand: drawWario(r, v, tick, w); break;
+    case HudLook::SM64: drawSM64(r, v, tick, w); break;
+    case HudLook::SMO: drawSMO(r, v, tick, w); break;
+    default: break;
+    }
+    if (ix) SDL_RenderSetViewport(r, &old);
+}
+
+void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const {
+    if (!shared_ || !sharedTex_) return;
+    const OutlineScope outline(outlineMode_ == 1 ? true : outlineMode_ == 2 ? false : outlineFor(look_));
+    hud().drawBanner(r, tex(), b, cx, cy);
+}
+
+// --- Per game arrangements (ours: placed by eye from the real games, built from the style's own pieces) ---
+
+// SMB / Lost Levels / All-Stars / SML1: one row of labels over values, no lives on screen.
+// Positions are the original Multiverse classic HUD's (FUN_00480030, confirmed); the pieces are the style's.
+void StyleHud::drawSMB(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    const int c = std::clamp(static_cast<int>(v.character), 0, 4);
+    label(r, kName[c], 22, 14);
+    nums(r, Hud::digits(v.score, 6), 22, 24, tick);
+    coins(r, v, 88, 24, tick, 2);
+    label(r, "WORLD", w - 112, 14);
+    if (!v.worldName.empty()) label(r, " " + v.worldName, w - 112, 24);
+    label(r, "TIME", w - 56, 14);
+    if (v.time >= 0 && v.time <= 999) time(r, v, w - 56 + 4 * pitch_, 24, tick, false);
+    if (v.hpSlots > 0) drawHearts(r, v, 22, 44);
+}
+
+// SMB2 (USA): the life meter stands on the left; lives and time small at the top. No score on screen.
+void StyleHud::drawSMB2(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    lives(r, v, 16, 12, tick, 2);
+    coins(r, v, 16 + 6 + 4 * pitch_ + 8, 12, tick, 2);
+    time(r, v, w - 16, 12, tick, true);
+    for (int i = 0; i < v.hpSlots; ++i) {  // one heart per slot, top to bottom
+        const int f = i < v.hp ? 34 : i < v.hpMax ? 35 : 36;
+        piece(r, f, 20, 40 + i * 14);
+    }
+}
+
+// SMB3 / SMA4: the black status bar along the bottom: WORLD, P-meter, coins / lives, score, time, and three
+// item-card boxes (the style's reserve box picture).
+void StyleHud::drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, int h) const {
+    constexpr int kBarH = 32;
+    const int top = h - kBarH;
+    bar(r, 0, top, w, kBarH, 0xFF000000);
+    const int px = 24, pw = std::min(196, w - 24 - 3 * 30 - 24);
+    bar(r, px - 2, top + 3, pw + 4, kBarH - 6, 0xFFFFFFFF);  // the panel's white rim
+    bar(r, px - 1, top + 4, pw + 2, kBarH - 8, 0xFF000000);
+    const int row1 = top + 8, row2 = top + 18;
+    label(r, "WORLD", px + 2, row1);
+    if (!v.worldName.empty()) label(r, v.worldName.substr(0, v.worldName.find('-')), px + 46, row1);
+    const int lit = v.pMeter < 0 ? 0 : std::min(6, v.pMeter / 10);
+    for (int i = 0; i < 6; ++i) piece(r, i < lit ? kArrowLit : kArrow, px + 62 + i * 9, row1, i < lit ? 0xFFFFFFFF : 0x80FFFFFF);
+    label(r, "P", px + 62 + 6 * 9 + 2, row1);
+    nums(r, "$" + Hud::digits(v.coins, 2), px + pw - 3 * pitch_ - 2, row1, tick);
+    label(r, std::string(1, kName[std::clamp(static_cast<int>(v.character), 0, 4)][0]), px + 2, row2);
+    nums(r, "*" + Hud::digits(v.lives, 2), px + 10, row2, tick);
+    nums(r, Hud::digits(v.score, 7), px + 40, row2, tick);
+    time(r, v, px + pw - 2, row2, tick, true);
+    for (int i = 0; i < 3; ++i) piece(r, kReserveBox, w - 24 - 13 - i * 30, top + kBarH - 3);
+    if (v.hpSlots > 0) drawHearts(r, v, 16, 14);
+}
+
+// SMW: name and lives top-left, the item box in the middle, TIME beside it, coins and score at the right.
+void StyleHud::drawSMW(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    const int c = std::clamp(static_cast<int>(v.character), 0, 4);
+    label(r, kName[c], 24, 10);
+    nums(r, "*" + Hud::digits(v.lives, 2), 32, 20, tick);
+    piece(r, kReserveBox, w / 2, 36);  // SMW always shows the box
+    label(r, "TIME", w / 2 + 28, 10);
+    time(r, v, w / 2 + 28 + 4 * 8, 20, tick, false);
+    coins(r, v, w - 16 - 4 * pitch_, 10, tick, 2);
+    nums(r, Hud::digits(v.score, 7), w - 16 - 7 * pitch_, 20, tick);
+    if (v.hpSlots > 0) drawHearts(r, v, 24, 34);
+}
+
+// New Super Mario Bros. family: head x lives and coins at the top-left, score and clock + time at the top-right,
+// the collectible bar (star coins) in the middle.
+void StyleHud::drawNSMB(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    lives(r, v, 16, 12, tick, 2);
+    coins(r, v, 16, 28, tick, 3);
+    nums(r, Hud::digits(v.score, 8), w - 16 - 8 * pitch_, 12, tick);
+    time(r, v, w - 16, 28, tick, true);
+    if (v.collectMax > 0 && v.collectMax < 7) {
+        const int n = std::clamp(v.collected, 0, v.collectMax);
+        const std::string s = "{" + std::string(static_cast<size_t>(n), '+') + std::string(static_cast<size_t>(v.collectMax - n), '=') + "}";
+        nums(r, s, w / 2 - static_cast<int>(s.size()) * pitch_ / 2, 12, tick);
+    }
+    if (v.hpSlots > 0) drawHearts(r, v, 16, 50);
+}
+
+// Super Mario Land 2: one row: lives, coins, time.
+void StyleHud::drawSML2(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    lives(r, v, 16, 12, tick, 2);
+    coins(r, v, w / 2 - 3 * pitch_, 12, tick, 3);
+    time(r, v, w - 16, 12, tick, true);
+    if (v.hpSlots > 0) drawHearts(r, v, 16, 30);
+}
+
+// Yoshi's Island keeps the screen almost empty: lives and coins small at the top-left, time at the right.
+void StyleHud::drawYoshi(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    lives(r, v, 16, 12, tick, 2);
+    coins(r, v, 16, 26, tick, 2);
+    if (v.time >= 0 && v.time <= 999) time(r, v, w - 16, 12, tick, true);
+    if (v.hpSlots > 0) drawHearts(r, v, 16, 44);
+}
+
+// Wario Land: one row along the top: lives, coins, hearts, time.
+void StyleHud::drawWario(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    lives(r, v, 16, 10, tick, 2);
+    coins(r, v, 16 + 6 + 4 * pitch_ + 12, 10, tick, 3);
+    if (v.hpSlots > 0) drawHearts(r, v, w / 2, 18);
+    time(r, v, w - 16, 10, tick, true);
+}
+
+// Super Mario 64: lives top-left, the power meter in the middle, coins right of it. No score.
+void StyleHud::drawSM64(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    lives(r, v, 16, 12, tick, 2);
+    if (v.powerMeter) {
+        constexpr int kMeter = 40;
+        const SDL_Rect dst{w / 2 - kMeter / 2, 4, kMeter, kMeter};
+        SDL_RenderCopy(r, v.powerMeter, nullptr, &dst);
+    } else if (v.hpSlots > 0) {
+        drawHearts(r, v, w / 2 - v.hpSlots * 5, 16);
+    }
+    coins(r, v, w / 2 + 32, 12, tick, 3);
+    if (v.time >= 0 && v.time <= 999) time(r, v, w - 16, 12, tick, true);
+}
+
+// Super Mario Odyssey: coins big at the top-left, the life gauge at the top-right; lives small under the coins.
+void StyleHud::drawSMO(SDL_Renderer* r, const HudValues& v, int tick, int w) const {
+    nums(r, "$" + Hud::digits(v.coins, 3), 16, 12, tick);
+    lives(r, v, 16, 28, tick, 2);
+    if (v.hpSlots > 0) drawHearts(r, v, w - 16 - v.hpSlots * 12, 16);
+    if (v.time >= 0 && v.time <= 999) time(r, v, w - 16, v.hpSlots > 0 ? 32 : 12, tick, true);
+}
+
+}  // namespace mvr
