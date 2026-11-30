@@ -33,6 +33,7 @@
 #include "game/objects/Skewer.h"
 #include "game/objects/StageTiles.h"
 #include "game/objects/StarDust.h"
+#include "game/objects/Effects.h"
 #include "game/objects/PixelArt.h"
 #include "game/objects/Vehicles.h"
 #include "game/objects/Wiggler.h"
@@ -1547,6 +1548,40 @@ static void b5Batch2() {
     CHECK(!orb.checkCollect(100, 100, 12, 24), "Magic Orb: a collected orb does not trigger again");
 }
 
+// Effects batch 1 (Dust 5009, Twinkle 5015, Hit 5011, FireBoom 5004): frames, lives, size and fade [C] (Effects.h).
+static void effectsBatch1() {
+    Effect d; d.kind = FxKind::Dust;
+    CHECK(d.frame() == 0x23 && nearf(d.scale(), 0.5f), "Dust: starts on Effect frame 0x23 (0x20 + 3) at half size [C]");
+    for (int i = 0; i < 8; ++i) d.tick();
+    CHECK(nearf(d.scale(), 1.0f) && d.alpha() == 255 && d.frame() == 0x22, "Dust: full size at age 8, frame 0x22 [C]");
+    for (int i = 0; i < 4; ++i) d.tick();
+    CHECK(d.frame() == 0x20 && d.alpha() == 255 - 4 * 16, "Dust: ends on frame 0x20 and fades 0x10 a tick [C]");
+    d.tick(); d.tick();
+    CHECK(d.done() && d.frame() == -1, "Dust: gone after 14 ticks [C]");
+    Effect t; t.kind = FxKind::Twinkle;
+    CHECK(t.frame() == 0x2e, "Twinkle: starts on frame 0x2e [C]");
+    for (int i = 0; i < 4; ++i) t.tick();
+    CHECK(t.frame() == 0x2e + 3, "Twinkle: age 4 shows 0x2e + 3 [C]");
+    for (int i = 0; i < 14; ++i) t.tick();
+    CHECK(t.done(), "Twinkle: gone after 18 ticks [C]");
+    Effect w; w.kind = FxKind::Twinkle; w.age = -5;
+    CHECK(!w.visible() && w.frame() == -1, "Effects wait while age < 0 (the delay) [C]");
+    Effect h; h.kind = FxKind::Hit;
+    CHECK(h.frame() == 0x28 && !h.flipX(), "Hit: frame 0x28 [C]");
+    h.tick(); h.tick();
+    CHECK(h.flipX(), "Hit: mirrored on ages 2 and 3 [C]");
+    for (int i = 0; i < 8; ++i) h.tick();
+    CHECK(nearf(h.scale(), 0.7f), "Hit: from age 8 the size drops 0.1 a tick (age 10 = 0.7) [C]");
+    for (int i = 0; i < 3; ++i) h.tick();
+    CHECK(h.done(), "Hit: gone at age 13 [C]");
+    Effect b; b.kind = FxKind::FireBoom;
+    CHECK(b.frame() == 0x0f, "FireBoom: starts on frame 0x0f [C]");
+    for (int i = 0; i < 4; ++i) b.tick();
+    CHECK(b.frame() == 0x11, "FireBoom: age 4 = frame 0x11 (capped) [C]");
+    for (int i = 0; i < 3; ++i) b.tick();
+    CHECK(b.done(), "FireBoom: gone at age 7 [C]");
+}
+
 int main(int argc, char** argv) {
     generator();
     chuckGroup();
@@ -1566,6 +1601,7 @@ int main(int argc, char** argv) {
     blockTiles();
     autoScrollAndLight();
     b5Batch2();
+    effectsBatch1();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

@@ -20,6 +20,7 @@
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
 #include "game/objects/StarDust.h"
+#include "game/objects/Effects.h"
 #include "game/objects/BallNChain.h"
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
@@ -446,6 +447,10 @@ private:
     std::vector<DonutLiftState> donuts_;
     std::vector<FlipBlockState> flipBlocks_;
     std::vector<StarDust> starDusts_;  // Safe Block kill puffs (effect 5012, game/objects/StarDust.h)
+    std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom (game/objects/Effects.h)
+    void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
+    void updateEffects();
+    void drawEffects(int cx, int cy);
     void resetBlockTiles();
     void updateBlockTiles();  // donut / flip timers, Death Block and Spike Block contact
     void hitFlipBlock(int tx, int ty);  // head hit on tile 152

@@ -18,6 +18,7 @@ void LevelViewer::resetBlockTiles() {
     donuts_.clear();
     flipBlocks_.clear();
     starDusts_.clear();
+    fx_.clear();
 }
 
 // Ice (120): the tile under Mario's feet decides the ground grip for the next walk tick.

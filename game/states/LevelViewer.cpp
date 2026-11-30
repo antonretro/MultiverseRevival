@@ -795,6 +795,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
                 if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // knocked out: Goomba::vfunction54 "Kicked" (confirmed)
                 else playSE("HitBlock");  // FireBall::vfunction62 "HitBlock" (confirmed name; this use inferred)
+                spawnEffect(FxKind::FireBoom, f.x(), f.y());  // [I] spawn point; frames / life [C] (Effects.h)
                 f.pop();
                 break;
             }
@@ -2146,7 +2147,7 @@ void LevelViewer::updateEnemies() {
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
-            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; playSE("Pressed"); stats::bump(stats::Stomps); }
+            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; playSE("Pressed"); stats::bump(stats::Stomps); spawnEffect(FxKind::Hit, e.x(), e.y() - e.height() * 0.5f); }  // Hit sparkle: spawn point [I]
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
                 e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
             }
