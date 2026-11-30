@@ -905,7 +905,13 @@ uint32_t iconCodepoint(Icon i) {
     case Icon::Crosshair: return 0xE1D6;     // CROSSHAIR
     case Icon::ArrowsH: return 0xEB06;       // ARROWS_HORIZONTAL
     case Icon::ArrowsV: return 0xEB04;       // ARROWS_VERTICAL
-    case Icon::TextSize: return 0xE6EE;      // TEXT_AA
+    case Icon::TextSize: return 0xE6EE;
+    case Icon::Funnel: return 0xE266;        // FUNNEL
+    case Icon::More: return 0xE1FE;          // DOTS_THREE
+    case Icon::SkipForward: return 0xE5A6;   // SKIP_FORWARD
+    case Icon::Back: return 0xE058;          // ARROW_LEFT
+    case Icon::Shuffle: return 0xE422;       // SHUFFLE
+    case Icon::ThumbsUp: return 0xE48E;      // THUMBS_UP      // TEXT_AA
     default: return 0;
     }
 }
@@ -943,6 +949,19 @@ void loadIcons() {
 bool iconFontLoaded() {
     loadIcons();
     return st().fonts.iconOutline != nullptr;
+}
+
+bool iconAt(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, float pxPerUnit, bool on) {
+    if (i == Icon::None || ch(c, 24) == 0) return true;
+    loadIcons();
+    Fonts& f = st().fonts;
+    const float scale = std::max(0.25f, pxPerUnit);
+    const int px = std::max(1, static_cast<int>(std::lround(size * scale)));
+    IconFont* font = on && f.iconFill ? f.iconFill.get() : px < 14 && f.iconBold ? f.iconBold.get() : f.iconOutline.get();
+    const uint32_t cp = iconCodepoint(i);
+    if (!font || !cp || !font->has(cp)) return false;
+    font->draw(r, cp, cx, cy, px, scale, c, false);
+    return true;
 }
 
 void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool on) {

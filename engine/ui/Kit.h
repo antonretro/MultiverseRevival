@@ -178,12 +178,17 @@ enum class Icon {
     Pad, Star, Trash, Plus, Minus, Home, Picture, Info, Warning, Gallery, Music, Mail, Messages, Shop, Help, Friends,
     Exit, Trophy, Flag, Door, Stomp, Skull, Fire, Coin, Goal, Egg, Heart, Comment, Build, Pencil,
     // editor tools and commands (D7 C4c)
-    Hand, Cursor, Bucket, Eyedropper, Save, SaveAs, Folder, FileNew, Grid, ZoomIn, ZoomOut, Keyboard, List, Import, Export, Eraser, Palette, Squares, PathLine, Bounds, Runner, EyeOff, Crosshair, ArrowsH, ArrowsV, TextSize, kCount
+    Hand, Cursor, Bucket, Eyedropper, Save, SaveAs, Folder, FileNew, Grid, ZoomIn, ZoomOut, Keyboard, List, Import, Export, Eraser, Palette, Squares, PathLine, Bounds, Runner, EyeOff, Crosshair, ArrowsH, ArrowsV, TextSize,
+    // the game's menus (UIElement icons -> Phosphor, D7)
+    Funnel, More, SkipForward, Back, Shuffle, ThumbsUp, kCount
 };
 uint32_t iconCodepoint(Icon i);  // the Phosphor codepoint (same in the outline and fill fonts)
 // `size` is the icon's em box in u (Phosphor draws inside it with its own margin); snapped to whole device pixels.
 void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool on = false);
 bool iconFontLoaded();
+// The same Phosphor glyph outside a kit canvas (the game's UiSkin screens): `pxPerUnit` real pixels per unit, the
+// current render scale untouched. False when the icon font is missing (the caller then draws its old art).
+bool iconAt(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, float pxPerUnit, bool on = false);
 // Extra folders to look in for Resources/Font/Phosphor*.ttf (the game passes its data folders named "ours").
 void addIconDir(const std::string& dir);
 
