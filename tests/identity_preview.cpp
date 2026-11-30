@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/levels/Adventure.h"
 #include "game/profile/AvatarPresets.h"
@@ -121,6 +122,7 @@ int main(int argc, char** argv) {
             rc = 1;
         }
     }
+    mvr::kit::shutdown();  // the kit's icon fonts must go before the renderer (an access violation at exit otherwise)
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     return rc;
