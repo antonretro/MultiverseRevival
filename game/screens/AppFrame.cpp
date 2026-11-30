@@ -224,30 +224,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Profile:
-            switch (profileScreen.update(in)) {
-                case mvr::ProfileScreen::Action::Changed: saveConfig(); break;
-                case mvr::ProfileScreen::Action::PaintAvatar:  // the icon grid; "Paint my own" opens the painter
-                    avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
-                    screen = ScreenId::PickIcon;
-                    break;
-                case mvr::ProfileScreen::Action::EditName:
-                    namePrompt.open(mvr::profile::current().name, false);
-                    screen = ScreenId::Name;
-                    break;
-                case mvr::ProfileScreen::Action::Back:
-                    if (profileNav.leave() == ScreenId::Title) {  // opened from the title's chip: back to the title
-                        screen = ScreenId::Title;
-                        title->showMenu();
-                    } else {
-                        options.config = config;
-                        options.resume();
-                        screen = ScreenId::Options;
-                    }
-                    break;
-                default: break;
-            }
-            break;
         case ScreenId::Avatar: break;  // the painter takes its events from the event loop
         case ScreenId::Intro:
             // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
@@ -623,7 +599,6 @@ void AppContext::tick() {
     else switch (ticked) {
         case ScreenId::Title: menu = title.get(); break;
         case ScreenId::Levels: menu = levelsHub.get(); break;
-        case ScreenId::Profile: menu = &profileScreen; break;
         case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
@@ -715,10 +690,6 @@ void AppContext::render(double alpha) {
         case ScreenId::Levels:
             levelsHub->drawBackground(r, skin, uw, uh);
             menuArea([&] { levelsHub->draw(r, skin); });
-            break;
-        case ScreenId::Profile:
-            skin.dim(r, uw, uh);
-            menuArea([&] { profileScreen.draw(r, skin); });
             break;
         case ScreenId::Avatar:
             skin.dim(r, uw, uh);

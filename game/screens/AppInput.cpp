@@ -437,11 +437,9 @@ bool AppContext::pollEvents() {
             handleAvatar(h);
             continue;
         }
-        if ((screen == ScreenId::Pause || screen == ScreenId::Confirm ||
-             screen == ScreenId::Profile) &&
+        if ((screen == ScreenId::Pause || screen == ScreenId::Confirm) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
-                if (screen == ScreenId::Profile) profileScreen.wheel(e.wheel.y);
                 continue;
             }
             SDL_Event h = e;
@@ -452,7 +450,6 @@ bool AppContext::pollEvents() {
             const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
             if (screen == ScreenId::Pause) pause.pointer(mx, my, click);
             else if (screen == ScreenId::Confirm) confirm.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
-            else if (screen == ScreenId::Profile) profileScreen.pointer(mx, my, click);
             continue;
         }
         if (screen == ScreenId::Title && e.type == SDL_MOUSEWHEEL) { title->wheel(e.wheel.y > 0 ? -1 : 1); continue; }  // D2: wheel steps the tiles
@@ -474,12 +471,6 @@ bool AppContext::pollEvents() {
                 namePrompt.typeKey(k, (SDL_GetModState() & KMOD_SHIFT) != 0);  // Enter / Esc finish on the next update
                 continue;
             }
-        }
-        if (screen == ScreenId::Profile && profileScreen.editingName() && e.type == SDL_KEYDOWN) {
-            if (profileScreen.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_SHIFT) != 0) ==
-                mvr::ProfileScreen::Action::Changed)
-                saveConfig();
-            continue;
         }
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;
