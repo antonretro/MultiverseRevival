@@ -15,6 +15,12 @@ void LevelViewer::spawnEffect(FxKind kind, float x, float y, int delay) {
     fx_.push_back(e);
 }
 
+// n Dust puffs spread round (x, y) [I]: the original spawns 4 at a power-down (FUN_00607a10) and 1 per smoke site.
+void LevelViewer::dustPuff(float x, float y, int n) {
+    static constexpr float kDx[4] = {-8.0f, 8.0f, 0.0f, 0.0f}, kDy[4] = {0.0f, 0.0f, -8.0f, 8.0f};
+    for (int i = 0; i < n && i < 4; ++i) spawnEffect(FxKind::Dust, x + kDx[i], y + kDy[i], i);
+}
+
 void LevelViewer::updateEffects() {
     if (!playing_) return;
     for (Effect& e : fx_) e.tick();

@@ -449,6 +449,7 @@ private:
     std::vector<StarDust> starDusts_;  // Safe Block kill puffs (effect 5012, game/objects/StarDust.h)
     std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom (game/objects/Effects.h)
     void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
+    void dustPuff(float x, float y, int n);
     void updateEffects();
     void drawEffects(int cx, int cy);
     void resetBlockTiles();
