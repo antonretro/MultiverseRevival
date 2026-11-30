@@ -100,20 +100,14 @@ void AppContext::tick() {
         updateAvailable = true;
         title->setUpdateNotice("Update available: " + found.version + "  (U / tap)");
     }
-    if (AppScreen* s = screens.get(screen)) s->update(in);  // the screen's own update (game/screens/<Name>.cpp)
-    else switch (screen) {
-    }
+    current().update(in);  // the screen's own update (game/screens/<Name>.cpp)
     // Menu sound cues: the screen updated this frame says which (MenuTok / MenuTak / ...).
-    const mvr::MenuScreenBase* menu = nullptr;
-    if (AppScreen* s = screens.get(ticked)) menu = s->menu();
-    else switch (ticked) {
-        default: break;
-    }
+    const mvr::MenuScreenBase* menu = screens.get(ticked)->menu();
     if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
     // Menu music (the play state picks its own in LevelViewer::updateMusic). Names confirmed from the v7.8
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
-    if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
+    current().music();  // the screen's own (most screens: none)
     // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
     audio.pauseBGM(flags().pausesMusic);
 }
@@ -137,10 +131,7 @@ void AppContext::render(double alpha) {
         thumbs->work(*thumbViewer, 1);
     }
     window.beginWorld();
-    if (AppScreen* s = screens.get(screen)) s->drawWorld(alpha);
-    else switch (screen) {
-        default: viewer.render(alpha); break;
-    }
+    current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
     if (flags().attractFade)
         attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
     window.endWorld();
@@ -152,9 +143,7 @@ void AppContext::render(double alpha) {
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
-    if (AppScreen* s = screens.get(screen)) s->drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
-    else switch (screen) {
-    }
+    current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
     if (kitDemo.active()) kitDemo.draw(r, skin);

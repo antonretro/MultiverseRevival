@@ -152,7 +152,7 @@ void AppContext::onPad(const mvr::PadEvent& p) {
     if (workshop.active()) {
         if(p.down){SDL_Keycode key=padDirKey(p.button);if(p.button==A)key=SDLK_RETURN;if(p.button==B||p.button==Back)key=SDLK_ESCAPE;if(p.button==LeftShoulder)key=SDLK_1;if(p.button==RightShoulder)key=SDLK_3;if(key!=SDLK_UNKNOWN)workshop.key(key);}return;
     }
-    if (AppScreen* s = screens.get(screen); s && s->pad(p)) return;  // the screen's own pad handling
+    if (current().pad(p)) return;  // the screen's own pad handling
     if (!p.down) return;
     ui.any = true;
     switch (p.button) {
@@ -192,7 +192,7 @@ void AppContext::tickEditorPad() {
 void AppContext::onTouch(const mvr::TouchEdge& t) {
     using mvr::TouchButton;
     using mvr::GameConfig;
-    if (AppScreen* s = screens.get(screen); s && s->touch(t)) return;  // the screen's own touch handling
+    if (current().touch(t)) return;  // the screen's own touch handling
     if (!t.down) return;
     using namespace mvr::PadButton;
     ui.any = true;
@@ -282,7 +282,7 @@ bool AppContext::pollEvents() {
                 kitDemo.key(SDLK_ESCAPE);
             continue;
         }
-        if (AppScreen* s = screens.get(screen); s && s->earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
+        if (current().earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
         if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
             if(workshop.active())workshop.key(SDLK_F6);
             else if(flags().allowsWorkshop)workshop.open();
@@ -328,7 +328,7 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
-        if (AppScreen* s = screens.get(screen); s && s->event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
+        if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;
         const int action = config.actionForKey(sym);
@@ -344,7 +344,7 @@ bool AppContext::pollEvents() {
             if (sym == SDLK_q || sym == SDLK_PAGEUP) ui.prevTab = true;  // tabbed screens (Options, D1)
             if (sym == SDLK_e || sym == SDLK_PAGEDOWN) ui.nextTab = true;
         }
-        if (AppScreen* s = screens.get(screen)) { s->key(e, action); continue; }  // keys left after the menu input
+        current().key(e, action);  // keys left after the menu input (Play: pause, keys to the level)
     }
     return !quit;
 }

@@ -112,6 +112,11 @@ current 3DS behaviour).
    object when one is registered, else the old switch.
 4. One commit per screen: its `case`s, event blocks, pad / touch bits, music branch and sound cue move into
    `game/screens/<Name>.cpp`. The old switch shrinks each time and is gone after the last one.
+5. Cleanup: every ScreenId has its screen, so the loop calls `AppContext::current()` (no fallback switches left).
+
+Note for review: the Levels commit (329c870) also removed the shared Pause / Confirm mouse block by mistake (a block
+cut ran one block too far); hover / click on the pause menu and the restart question was missing in the four commits
+329c870..4cfcdb2 and comes back in the Confirm / Pause commits through their own `event()`. The final tree has it.
 
 Each commit builds `MultiverseRevival` (+ `mvr_screen_tests` from step 3) through `tools/build_lock.ps1 -j 6`. At the end
 every `mvr_*` test runs and a screenshot sweep of every screen (SMB / SMW / NSMB attract stage at 1280x720, 1920x1080

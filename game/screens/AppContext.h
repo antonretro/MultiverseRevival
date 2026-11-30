@@ -71,6 +71,7 @@ struct AppContext {
     void tick();
     void render(double alpha);
     ScreenFlags flags() const;  // the current screen's flags (game/screens/ScreenFlags.h)
+    AppScreen& current() { return *screens.get(screen); }  // the current screen's object (game/screens/<Name>.cpp)
 
     // --- shared helpers (the old lambdas of main(); AppContext.cpp) ---
     void openStats();
