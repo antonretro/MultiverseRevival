@@ -36,6 +36,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       .pak packaging are untested on real hardware; docs/parity_beta5.md section 6 lists remaining devlog gaps.
       Disk note: C: hit 100% full once and broke ninja (failed recompaction); free space before long builds.
 - [ ] A2 The ability cards WIP (`claude/peaceful-tesla-ea12b6`, 79b9022): finish, then merge.
+  Anthony, 2026-11-30: every extra move is an ability card the stage can switch on or off (the F36 ability flags
+  picker, with presets): **triple jump, wall jump, slope slide (E19), spin jump, ground pound**, plus the original
+  flags. Each style has defaults (e.g. triple jump on in SM64 / NSMB, off in SMB1); a stage can override them, and the
+  intro / pause screens (D4 / D5) show the cards that are on.
 - [ ] A3 Multiplayer (`claude/multiplayer-7e7f93`, local co-op + online phase 1): rebase, test, merge.
 - [ ] A4 The Android debug APK branch: merge.
 - [ ] A5 The per-style HUD / UI-kit decode worktree (`sad-kepler-866c98`): land what's there.
