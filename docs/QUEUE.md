@@ -18,6 +18,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to the bottom (Anthony: "never below Mario"), game pauses while open, close with Jump / Enter / click / tap and a visible close hint, text types out and a second press shows it all. Also fix the look: text and box edges get cut off or drawn oddly (Anthony); wrap text inside the box, size the box to the text, and check long messages in SMB / SMW / NSMB at 720p, 1080p and 400x240. This is the first slice of D14.
    - NSMB Wii style shows no HUD / UI at all (HUD session).
    - NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.
+   - Platforms (Anthony): the toolbar icon is right, but once placed in a level the platform draws the top of a *different* platform. Check every platform type's in-level sprite frame / width pieces against the decomp, in SMB / SMW / NSMB, with before/after shots.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
 3. **Game flow restored from Mario Multiverse (B1; Anthony 2026-11-30: "a major thing").** Everything between levels must work and look like the original (Demo 2.1 decomp first, 7.8 / 2026 for later screens):
    - Stage start: the intro card / transition and Mario's entry animation.
