@@ -49,7 +49,12 @@ foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     # HUD sheets per style live in the 2019 GameThemes (the play copy's Data\Classic 2019); output stays in build\.
     if ($exe.Name -match 'hud_style') { $args2 = @($demo, "$env:USERPROFILE\Downloads\Multiverse Revival\Data\Classic 2019", '--out', "$root\build") }
     $res = & $exe.FullName @args2 2>&1
-    if ($LASTEXITCODE -ne 0) { $fail++; "FAIL $($exe.BaseName)"; $res | Select-String 'FAIL' | Select-Object -First 4 | ForEach-Object { "  $($_.Line)" } }
+    if ($LASTEXITCODE -ne 0) {
+        $fail++; "FAIL $($exe.BaseName) (exit $LASTEXITCODE)"
+        $lines = @($res | Select-String 'FAIL' | Select-Object -First 4 | ForEach-Object { $_.Line })
+        if (-not $lines) { $lines = @($res | Select-Object -Last 3 | ForEach-Object { "$_" }) }  # a crash prints no FAIL line
+        $lines | ForEach-Object { "  $_" }
+    }
 }
 $env:TEMP = $oldTemp; $env:TMP = $oldTmp
 Remove-Item -Recurse -Force $testTemp -ErrorAction SilentlyContinue
