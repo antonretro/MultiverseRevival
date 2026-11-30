@@ -91,6 +91,8 @@ add_library(mvr_engine STATIC
     engine/ui/BitmapFont.cpp
     engine/ui/TrueTypeFont.cpp
     engine/ui/UiKit.cpp
+    engine/ui/Anim.cpp
+    engine/ui/Kit.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
@@ -190,6 +192,8 @@ add_library(mvr_game STATIC
     game/states/AvatarScreens.cpp
     game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
+    game/states/OptionsScreen.cpp
+    game/states/KitDemo.cpp
     game/profile/Profile.cpp
     game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
@@ -262,6 +266,12 @@ target_link_libraries(mvr_item_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_item_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# UI kit motion (anim springs, tweens, stagger, sequences, Reduce motion) + accent contrast loop: build/mvr_anim_tests
+add_executable(mvr_anim_tests tests/anim_test.cpp)
+target_link_libraries(mvr_anim_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_anim_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_ui_tests tests/ui_test.cpp)
 target_link_libraries(mvr_ui_tests PRIVATE mvr_game)
 if(MINGW)
@@ -279,6 +289,12 @@ if(MINGW)
     target_link_options(mvr_menu_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Renders each menu screen to a BMP for eyeballing (needs the original Resources/Sprite).
+# UI kit preview (D1): Options + the kit demo rendered offscreen at 720p / 1080p / 400x240: build/mvr_kit_preview <Resources/Sprite> <out>
+add_executable(mvr_kit_preview tests/kit_preview.cpp)
+target_link_libraries(mvr_kit_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_kit_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_menu_preview tests/menu_preview.cpp)
 target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)

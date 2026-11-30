@@ -85,7 +85,11 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 ## D. World-class UI (the AntonCut / AntonSuite kit look, neoarc's layouts)
 - [x] D0 The design system: tokens, type scale, spacing, motion, focus, sound feedback, per-style accents, and a mockup
       of every screen before code (`docs/ui_design_system.md` + HTML mockups).
-- [ ] D1 The kit in C++ (`edlook`): rounded panels, shadows, sliding tabs, switches, toasts, easing, focus rims, Reduce motion.
+- [x] D1 The kit in C++ (`edlook`): rounded panels, shadows, sliding tabs, switches, toasts, easing, focus rims, Reduce motion.
+      Done as `engine/ui/Kit.*` (tokens in one runtime-swappable table, per-style accent clamp, AA shapes and soft shadows,
+      every component) and `engine/ui/Anim.*` (springs, beziers, stagger, sequences, per-id ease, Reduce motion, light 3DS
+      mode); demo on F7 / `--kit-demo`; Options restyled to `site/mockups/options.html` as the proof; tests
+      `mvr_anim_tests`, previews `mvr_kit_preview` (720p / 1080p / 400x240).
 - [ ] D2 Title: neoarc's top bar (circle avatar, flag, 8 icons) + the Switch-style centred row of the 5 modes.
 - [ ] D3 Profile / stats screen (10 cards, details, circle avatars, country flag).
 - [ ] D4 Stage intro (2026 look): title, creator + flag, tags, character pick, spinning ability cards, level backdrop.

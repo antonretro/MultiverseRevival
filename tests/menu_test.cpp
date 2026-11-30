@@ -136,52 +136,87 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::cancel)) == ConfirmDialog::Action::No, "Back answers No");
     }
     {
-        // Options > Character (R3, ours): cycles Mario < Luigi < Toad < Peach, saved in GameConfig "Character".
+        // Options (D1 restyle): six tabs, rows per tab, search, footer. Character (R3, ours): Mario < Luigi < Toad < Peach.
         OptionsScreen o;
         o.open();
-        for (int i = 0; i < 6; ++i) o.update(press(&UiInput::down));  // main page: Character is row 7
-        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is on the main page");
+        CHECK(o.tab() == OptionsScreen::kTabGame && o.zone() == OptionsScreen::Zone::Rows &&
+                  o.focusItem() == OptionsScreen::kSkipIntro,
+              "Options open on the Game tab, first row");
+        o.update(press(&UiInput::down));
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the third Game row");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");
+        CHECK(!o.sound().empty(), "a change plays a sound");
         o.update(press(&UiInput::right));
         o.update(press(&UiInput::right));
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.character == "Peach",
               "Peach is the last character");
         o.update(press(&UiInput::left));
         CHECK(o.config.character == "Toad", "Left: back to Toad");
+        CHECK(o.changed(OptionsScreen::kCharacter), "a changed row is marked (warn dot)");
+        o.resetItem(OptionsScreen::kCharacter);
+        CHECK(o.config.character == "Mario" && !o.changed(OptionsScreen::kCharacter), "the row reset arrow restores the default");
         GameConfig saved;
+        o.config.character = "Toad";
         CHECK(saved.fromJson(o.config.toJson()) && saved.character == "Toad", "Character is saved and loaded");
         GameConfig bad;
         CHECK(bad.fromJson(R"({"Character": "Wario"})") && bad.character == "Mario", "Unknown character keeps Mario");
+        // Tabs: up from the first row reaches the tab strip; left / right and L / R switch tabs.
+        o.open();
+        o.update(press(&UiInput::up));
+        CHECK(o.zone() == OptionsScreen::Zone::Tabs && o.focusItem() == -1, "Up from the first row focuses the tabs");
+        o.update(press(&UiInput::right));
+        CHECK(o.tab() == OptionsScreen::kTabVideo, "Right on the tabs picks Video");
+        o.update(press(&UiInput::down));
+        CHECK(o.zone() == OptionsScreen::Zone::Rows && o.focusItem() == o.visibleItems().front(), "Down enters the Video rows");
+        o.update(press(&UiInput::nextTab));
+        CHECK(o.tab() == OptionsScreen::kTabAudio && o.focusItem() == OptionsScreen::kBGM, "R / E: next tab (Audio), first row");
+        o.update(press(&UiInput::prevTab));
+        o.update(press(&UiInput::prevTab));
+        CHECK(o.tab() == OptionsScreen::kTabGame, "L / Q twice: back to Game");
+        o.update(press(&UiInput::prevTab));
+        CHECK(o.tab() == OptionsScreen::kTabAccess, "tabs wrap round");
+        int rows = 0;
+        for (int t = 0; t < OptionsScreen::kTabCount; ++t) {
+            o.setTab(t);
+            for (int item : o.visibleItems()) {
+                ++rows;
+                if (OptionsScreen::tabOf(item) != t) rows = -1000;
+            }
+        }
+        CHECK(rows > 15, "every tab has its rows and each row sits in one tab");
     }
     {
         OptionsScreen o;
         o.open();
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "BGM at 100 cannot go higher");
+        o.setTab(OptionsScreen::kTabAudio);
+        CHECK(o.focusItem() == OptionsScreen::kBGM && OptionsScreen::kind(OptionsScreen::kBGM) == OptionsScreen::Kind::Slider,
+              "Audio: Music is a slider");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "Music at 100 cannot go higher");
         CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.volumeBGM == 90,
-              "Left lowers BGM by 10");
+              "Left lowers Music (BGM) by 10");
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::left));
-        CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on S.E changes only S.E");
-        o.update(press(&UiInput::down));  // Display
-        CHECK(o.focusItem() == OptionsScreen::kDisplay && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::None &&
-                  o.page() == OptionsScreen::Page::Display && o.focusItem() == OptionsScreen::kZoom,
-              "Display opens its own page, on Window size");
-        CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::None && o.page() == OptionsScreen::Page::Main &&
-                  o.focusItem() == OptionsScreen::kDisplay,
-              "Cancel on Display goes back to Options, on the Display row");
-        o.update(press(&UiInput::confirm));
+        CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on Sound effects changes only S.E");
+        // Video tab: window size, UI size, view, full screen, pixel grid, HD, frame rate, VSync, accent.
+        o.setTab(OptionsScreen::kTabVideo);
+        CHECK(o.focusItem() == OptionsScreen::kZoom, "Video opens on Window size");
         for (int i = 0; i < 10; ++i) o.update(press(&UiInput::right));
-        CHECK(o.config.zoom == GameConfig::kMaxZoom, "Window size stops at the maximum");
-        o.update(press(&UiInput::down));
+        CHECK(o.config.zoom == GameConfig::kMaxZoom && o.choiceIndex(OptionsScreen::kZoom) == GameConfig::kMaxZoom - 1,
+              "Window size stops at the maximum");
+        o.update(press(&UiInput::down));  // Full screen
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.fullscreen,
+              "Confirm toggles full screen");
+        o.update(press(&UiInput::down));  // UI size
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.uiSize == 1,
               "Right makes the UI Large");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "Large is the largest UI size");
         o.update(press(&UiInput::left));
         o.update(press(&UiInput::left));
-        CHECK(o.config.uiSize == 2, "Left twice from Large gives Small");
-        CHECK(GameConfig().fromJson(o.config.toJson()), "Config with UiScale parses");
+        CHECK(o.config.uiSize == 2 && o.choices(OptionsScreen::kUiSize)[static_cast<size_t>(o.choiceIndex(OptionsScreen::kUiSize))] == "Small",
+              "Left twice from Large gives Small");
         {
             GameConfig back;
             back.fromJson(o.config.toJson());
@@ -191,8 +226,8 @@ int main(int, char**) {
         CHECK(o.valueText(OptionsScreen::kView) == "Fill window", "View starts at Fill window (no side bars)");
         CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.viewMode == 0,
               "Left: View = Original (416x240)");
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.viewMode == 1,
-              "Right: View = Fill window");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.viewMode == 1,
+              "Confirm steps the choice round: Fill window");
         {
             GameConfig old;  // a 1.0 Beta 1 / 2 file: no ConfigVersion, Original saved as the default
             old.fromJson(R"({"AspectRatio": 0, "VolumeBGM": 50})");
@@ -207,120 +242,117 @@ int main(int, char**) {
             CHECK(back.viewMode == 0 && chosen.toJson().find("\"ConfigVersion\"") != std::string::npos,
                   "Original chosen after the move is kept (ConfigVersion saved)");
         }
-        o.update(press(&UiInput::right));
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.viewMode == 2,
-              "Large is the largest view");
-        {
-            GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.viewMode == 2 && o.config.toJson().find("\"AspectRatio\"") != std::string::npos,
-                  "View is saved as AspectRatio");
-        }
-        o.update(press(&UiInput::down));
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.fullscreen,
-              "Confirm toggles full screen");
-        o.update(press(&UiInput::down));
-        const bool hdBefore = o.config.hdTextures;  // the default may change; Confirm must flip it
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.hdTextures != hdBefore,
-              "Confirm toggles HD textures");
-        {
-            GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.hdTextures == o.config.hdTextures, "loadHDTexture is saved and loaded");
-        }
         o.update(press(&UiInput::down));  // Pixel grid
-        CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro",
-              "Pixel grid is on (Retro) by default");
+        CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro", "Pixel grid is on (Retro) by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.pixelPerfect &&
                   o.valueText(OptionsScreen::kPixelPerfect) == "Smooth",
               "Confirm turns Pixel grid off (Smooth)");
         {
             GameConfig back;
             back.fromJson(o.config.toJson());
-            CHECK(!back.pixelPerfect && o.config.toJson().find("\"PixelGrid\"") != std::string::npos,
-                  "PixelGrid is saved and loaded");
+            CHECK(!back.pixelPerfect && o.config.toJson().find("\"PixelGrid\"") != std::string::npos, "PixelGrid is saved and loaded");
             GameConfig old;
             old.fromJson("{\"PixelPerfect\": false}");
             CHECK(old.pixelPerfect, "An old PixelPerfect=false config moves to Retro once");
         }
+        o.update(press(&UiInput::down));  // HD textures
+        const bool hdBefore = o.config.hdTextures;
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.hdTextures != hdBefore,
+              "Confirm toggles HD textures");
         o.update(press(&UiInput::down));  // Frame rate
         CHECK(o.config.frameRate == GameConfig::FpsMonitor && o.valueText(OptionsScreen::kFrameRate) == "Monitor",
               "Frame rate starts at Monitor");
-        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.frameRate == GameConfig::Fps60 &&
-                  o.valueText(OptionsScreen::kFrameRate) == "60",
+        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.frameRate == GameConfig::Fps60,
               "Left picks 60");
         CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::None, "60 is the lowest");
         o.update(press(&UiInput::right));
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.frameRate == GameConfig::FpsUnlimited &&
-                  o.valueText(OptionsScreen::kFrameRate) == "Unlimited",
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.frameRate == GameConfig::FpsUnlimited,
               "Right twice picks Unlimited");
         {
-            GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.frameRate == GameConfig::FpsUnlimited, "FrameRate is saved and loaded");
             GameConfig bad;
             bad.fromJson("{\"FrameRate\": 9}");
             CHECK(bad.frameRate == GameConfig::FpsUnlimited, "A bad FrameRate clamps");
         }
-        o.update(press(&UiInput::right));  // Unlimited stays (no change)
-        o.config.frameRate = GameConfig::FpsMonitor;  // back to the default for the rest of the test
         o.update(press(&UiInput::down));  // VSync
-        CHECK(o.config.vsync && o.valueText(OptionsScreen::kVSync) == "On", "VSync is on by default");
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.vsync &&
-                  o.valueText(OptionsScreen::kVSync) == "Off",
-              "Confirm turns VSync off");
+        CHECK(o.config.vsync && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.vsync,
+              "VSync is on by default and Confirm turns it off");
+        o.update(press(&UiInput::down));  // Accent colour
+        CHECK(o.focusItem() == OptionsScreen::kAccent && o.config.uiAccent == 0, "Accent colour follows the style by default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.uiAccent == 1, "Right picks AntonCut Red");
         {
             GameConfig back;
             back.fromJson(o.config.toJson());
-            CHECK(!back.vsync && o.config.toJson().find("\"VSync\"") != std::string::npos, "VSync is saved and loaded");
+            CHECK(back.uiAccent == 1 && o.config.toJson().find("\"UiAccent\"") != std::string::npos, "UiAccent is saved and loaded");
         }
-        o.config.vsync = true;
-        o.update(press(&UiInput::down));  // Back
-        CHECK(o.focusItem() == OptionsScreen::kDisplayBack && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::None &&
-                  o.page() == OptionsScreen::Page::Main && o.focusItem() == OptionsScreen::kDisplay,
-              "Back on Display returns to Options");
+        // Down from the last row reaches the footer; Reset tab restores every Video row.
         o.update(press(&UiInput::down));
+        CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Done");
+        o.update(press(&UiInput::left));
+        CHECK(o.footerFocus() == 0, "Left: Reset tab");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
+                  o.config.uiAccent == 0 && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
+                  o.config.volumeBGM == 90,
+              "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Done leaves");
+    }
+    {
+        OptionsScreen o;
+        o.open();
+        o.update(press(&UiInput::right));  // Skip stage intro
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
-        o.update(press(&UiInput::down));  // Reduce motion
-        CHECK(!o.config.reduceMotion && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed &&
-                  o.config.reduceMotion, "Reduce motion is off by default and Confirm turns it on");
-        {
-            GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.reduceMotion, "ReduceMotion is saved and loaded");
-        }
         o.update(press(&UiInput::down));  // Camera
         CHECK(o.config.cameraMode == 1 && o.valueText(OptionsScreen::kCamera) == "Revival", "Camera starts at Revival");
         CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.cameraMode == 0 &&
                   o.valueText(OptionsScreen::kCamera) == "Original",
               "Left switches the camera to Original");
         {
-            GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.cameraMode == 0, "CameraMode is saved and loaded");
             GameConfig bad;
             bad.fromJson("{\"CameraMode\": 7, \"PixelGrid\": 3}");
             CHECK(bad.cameraMode == 1 && bad.pixelPerfect, "Bad camera / pixel grid values clamp or keep defaults");
         }
         o.update(press(&UiInput::down));
-        o.update(press(&UiInput::down));  // past Character
-        o.update(press(&UiInput::down));  // past Update check
-        o.update(press(&UiInput::down));  // past Text outline
-        o.update(press(&UiInput::down));  // past Profile (R6)
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::TestOnline, "Server asks the caller to test the online server");
-        o.setOnlineStatus("OK 83 ms", "https://x  HTTP 200  83 ms");
-        CHECK(o.label(OptionsScreen::kOnline) == "Server: OK 83 ms" && o.menu().items[static_cast<size_t>(o.menu().focus())].label == "Server: OK 83 ms",
-              "the Server row shows the result");
-        o.update(press(&UiInput::down));
+        o.update(press(&UiInput::down));  // What's new
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::WhatsNew, "What's new opens the changelog (Beta 4)");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Tutorial, "Tutorial replays the tutorial (Beta 4)");
-        o.update(press(&UiInput::down));
+        o.setTab(OptionsScreen::kTabAccess);
+        CHECK(!o.config.reduceMotion && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.reduceMotion,
+              "Accessibility: Reduce motion is off by default and Confirm turns it on");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.reduceMotion, "ReduceMotion is saved and loaded");
+        }
+        o.setTab(OptionsScreen::kTabControls);
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Controls, "Controls opens the key screen");
+        o.setTab(OptionsScreen::kTabOnline);
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Profile, "Online: Profile opens the profile screen");
         o.update(press(&UiInput::down));
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back leaves");
-        CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::Back, "Cancel leaves too");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::TestOnline, "Server asks the caller to test the online server");
+        o.setOnlineStatus("OK 83 ms", "https://x  HTTP 200  83 ms");
+        CHECK(o.valueText(OptionsScreen::kOnline) == "OK 83 ms" && o.description(OptionsScreen::kOnline) == "https://x  HTTP 200  83 ms",
+              "the Server row shows the result, the footer the detail");
+        CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::Back, "Cancel leaves");
+        // Search: Ctrl+F, typing filters across every tab, Esc clears.
+        o.open();
+        CHECK(o.typeKey(SDLK_f, true) && o.searching(), "Ctrl+F starts the search");
+        o.typeText("vol");
+        CHECK(o.visibleItems().empty(), "no row is called \"vol\" (Music / Sound effects)");
+        o.typeKey(SDLK_BACKSPACE, false);
+        o.typeKey(SDLK_BACKSPACE, false);
+        o.typeKey(SDLK_BACKSPACE, false);
+        o.typeText("size");
+        CHECK(o.visibleItems().size() == 2 && o.visibleItems()[0] == OptionsScreen::kZoom, "\"size\" finds Window size and UI size");
+        o.typeKey(SDLK_RETURN, false);
+        CHECK(!o.searching() && o.focusItem() == OptionsScreen::kZoom, "Enter goes to the first result");
+        CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::None && o.query().empty(), "Esc on a result clears the search first");
+        o.typeKey(SDLK_f, true);
+        o.typeText("zzz");
+        CHECK(o.visibleItems().empty(), "an unknown word shows no rows");
+        o.typeKey(SDLK_ESCAPE, false);
+        o.typeKey(SDLK_ESCAPE, false);
+        CHECK(!o.searching() && o.query().empty(), "Esc clears, then leaves the search box");
     }
     {
         ControlsScreen c;

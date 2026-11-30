@@ -73,6 +73,9 @@ struct GameConfig {
     bool editorTipsShown = false;
     // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
     bool textOutline = true;
+    // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
+    // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
+    int uiAccent = 0;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

@@ -26,6 +26,7 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
         auto font = std::unique_ptr<TrueTypeFont>(new TrueTypeFont());
         font->atlasPx_ = std::max(16, atlasPx);
         font->scale_ = stbtt_ScaleForPixelHeight(&info, static_cast<float>(font->atlasPx_));
+        font->emToHeight_ = stbtt_ScaleForMappingEmToPixels(&info, 1.0f) / stbtt_ScaleForPixelHeight(&info, 1.0f);
         int asc = 0, desc = 0, gap = 0;
         stbtt_GetFontVMetrics(&info, &asc, &desc, &gap);
         font->ascent_ = asc * font->scale_;
@@ -105,17 +106,34 @@ void TrueTypeFont::draw(SDL_Renderer* r, std::string_view text, int x, int y, in
     if (!texture_ || size <= 0) return;
     if (shadow) {
         const unsigned a = (argb >> 24) & 0xFF;
-        drawOnce(r, text, x + 1, y + 1, size, 0x00000000u | (a << 24));
+        drawOnce(r, text, static_cast<float>(x + 1), static_cast<float>(y + 1), static_cast<float>(size), 0x00000000u | (a << 24));
     }
+    drawOnce(r, text, static_cast<float>(x), static_cast<float>(y), static_cast<float>(size), argb);
+}
+
+float TrueTypeFont::widthF(std::string_view text, float size) const {
+    if (!texture_ || size <= 0) return 0;
+    const float s = size / atlasPx_;
+    float w = 0;
+    for (char ch : text) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (c < 32 || c >= 128) continue;
+        w += glyphs_[c].advance * s;
+    }
+    return w;
+}
+
+void TrueTypeFont::drawF(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const {
+    if (!texture_ || size <= 0) return;
     drawOnce(r, text, x, y, size, argb);
 }
 
-void TrueTypeFont::drawOnce(SDL_Renderer* r, std::string_view text, int x, int y, int size, unsigned argb) const {
-    const float s = static_cast<float>(size) / atlasPx_;
+void TrueTypeFont::drawOnce(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const {
+    const float s = size / atlasPx_;
     const float baseline = y + ascent_ * s;
     SDL_SetTextureColorMod(texture_, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
     SDL_SetTextureAlphaMod(texture_, (argb >> 24) & 0xFF);
-    float pen = static_cast<float>(x);
+    float pen = x;
     for (char ch : text) {
         const unsigned char c = static_cast<unsigned char>(ch);
         if (c < 32 || c >= 128) continue;

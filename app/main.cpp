@@ -35,6 +35,9 @@
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
+#include "engine/ui/Anim.h"
+#include "engine/ui/Kit.h"
+#include "game/states/KitDemo.h"
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
@@ -100,6 +103,8 @@ int main(int argc, char** argv) {
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
     int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
+    bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
+    int forceW = 0, forceH = 0;  // --size WxH: window size (screenshots at 720p / 1080p / 400x240)
     double snapshotPan = mvr::Window::kVirtualWidth;  // --pan: where the second snapshot view is (pixels right of the start)
     std::vector<std::string> args(argc > 1 ? argv + 1 : argv, argc > 1 ? argv + argc : argv);  // a 3dsx can start with argc 0
 #ifdef __3DS__
@@ -111,6 +116,14 @@ int main(int argc, char** argv) {
         else if (a == "--pan" && i + 1 < args.size()) snapshotPan = std::atof(args[++i].c_str());
         else if (a == "--editor") startInEditor = true;
         else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
+        else if (a == "--options") startInOptions = true;
+        else if (a == "--kit-demo") startInKitDemo = true;
+        else if (a == "--anim-slow") mvr::anim::setTimeScale(0.25f);  // UI animation at 1/4 speed (section 17.4)
+        else if (a == "--size" && i + 1 < args.size()) {
+            const std::string v = args[++i];
+            const size_t xpos = v.find('x');
+            if (xpos != std::string::npos) { forceW = std::atoi(v.c_str()); forceH = std::atoi(v.c_str() + xpos + 1); }
+        }
         else dataDirs.push_back(a);
     }
     if (dataDirs.empty())
@@ -278,6 +291,7 @@ int main(int argc, char** argv) {
     menuTex->setSearchPaths({spriteDir});
     mvr::UiSkin skin = mvr::UiSkin::load(*menuTex, spriteDir);
     mvr::RoadmapHub workshop(viewer,dataDirs);
+    mvr::KitDemo kitDemo;  // F7: the UI kit demo (D1)
     mvr::Hud hud = mvr::Hud::load(spriteDir);
     bootFrame(50);
     auto title = std::make_unique<mvr::TitleScreen>();
@@ -457,6 +471,11 @@ int main(int argc, char** argv) {
         mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
         window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
         editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
+        mvr::anim::setReduceMotion(config.reduceMotion);  // and the UI kit's springs / tweens snap (D1)
+        kitDemo.setBaseReduceMotion(config.reduceMotion);
+#ifdef __3DS__
+        mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
+#endif
         viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
         mvr::BitmapFont::setOutlineEnabled(config.textOutline);  // Options > Text outline
         viewer.setHdTextures(config.hdTextures);
@@ -484,7 +503,11 @@ int main(int argc, char** argv) {
         return;  // always full screen
 #endif
         SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-        if (!config.fullscreen) {
+        if (forceW > 0 && forceH > 0) {  // --size WxH (screenshots)
+            SDL_SetWindowFullscreen(w, 0);
+            SDL_SetWindowSize(w, forceW, forceH);
+            SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        } else if (!config.fullscreen) {
             SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
             SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         }
@@ -899,6 +922,11 @@ int main(int argc, char** argv) {
         optionsReturn = from;
         screen = Screen::Options;
     };
+    if (startInOptions) {  // --options: straight to Options over the title (screenshots, D1)
+        title->showMenu();
+        openOptions(Screen::Title);
+    }
+    if (startInKitDemo) kitDemo.open();  // --kit-demo
     // The profile icon every online upload carries (empty icon = a blank, unpainted avatar: none is sent).
     auto syncCreator = [&] {
         const mvr::profile::Profile& pr = mvr::profile::current();
@@ -1061,6 +1089,8 @@ int main(int argc, char** argv) {
             case A: ui.confirm = true; break;
             case B: case Back: ui.cancel = true; break;
             case Start: (screen == Screen::Pause ? ui.cancel : ui.confirm) = true; break;  // Start resumes, like Esc
+            case LeftShoulder: ui.prevTab = true; break;  // tabbed screens (Options, D1)
+            case RightShoulder: ui.nextTab = true; break;
             default: break;
         }
     };
@@ -1188,6 +1218,30 @@ int main(int argc, char** argv) {
                     continue;
                 }
 #endif
+                if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F7 && !fx.blocksInput() && !workshop.active() &&
+                    screen != Screen::Play && screen != Screen::Editor) {  // UI kit demo (D1)
+                    if (kitDemo.active()) kitDemo.key(SDLK_F7);
+                    else kitDemo.open();
+                    continue;
+                }
+                if (kitDemo.active()) {
+                    if (e.type == SDL_KEYDOWN && !e.key.repeat) kitDemo.key(e.key.keysym.sym);
+                    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+                        SDL_Event h = e;
+                        window.toUi(h);
+                        const bool motion = e.type == SDL_MOUSEMOTION;
+                        kitDemo.pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y,
+                                        e.type == SDL_MOUSEBUTTONDOWN, e.type == SDL_MOUSEBUTTONUP);
+                    }
+                    if (e.type == SDL_CONTROLLERBUTTONDOWN &&
+                        (e.cbutton.button == SDL_CONTROLLER_BUTTON_B || e.cbutton.button == SDL_CONTROLLER_BUTTON_BACK))
+                        kitDemo.key(SDLK_ESCAPE);
+                    continue;
+                }
+                if (screen == Screen::Options && e.type == SDL_TEXTINPUT && options.typeText(e.text.text)) continue;
+                if (screen == Screen::Options && e.type == SDL_KEYDOWN && !fx.blocksInput() &&
+                    options.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_CTRL) != 0))
+                    continue;
                 if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
                     if(workshop.active())workshop.key(SDLK_F6);
                     else if(screen==Screen::Title||screen==Screen::Levels||screen==Screen::Play||screen==Screen::Pause||(screen==Screen::Editor&&!editor->playtesting()))workshop.open();
@@ -1307,7 +1361,7 @@ int main(int argc, char** argv) {
                     const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
                     if (screen == Screen::Pause) pause.pointer(mx, my, click);
                     else if (screen == Screen::Confirm) confirm.pointer(mx, my, click);
-                    else if (screen == Screen::Options) options.pointer(mx, my, click);
+                    else if (screen == Screen::Options) options.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
                     else if (screen == Screen::Controls) controls.pointer(mx, my, click);
                     else if (screen == Screen::Profile) profileScreen.pointer(mx, my, click);
                     else if (screen == Screen::StageSelect) stageSelect.pointer(mx, my, click);
@@ -1383,6 +1437,8 @@ int main(int argc, char** argv) {
                     if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE || action == mvr::GameConfig::kJump)
                         ui.confirm = true;
                     if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
+                    if (sym == SDLK_q || sym == SDLK_PAGEUP) ui.prevTab = true;  // tabbed screens (Options, D1)
+                    if (sym == SDLK_e || sym == SDLK_PAGEDOWN) ui.nextTab = true;
                     if (screen == Screen::Play && (sym == SDLK_ESCAPE || action == mvr::GameConfig::kPause)) {
                         openPause();
                         continue;
@@ -2072,6 +2128,12 @@ int main(int argc, char** argv) {
         // the whole canvas.
         .render = [&](double alpha) {
             SDL_Renderer* r = window.renderer();
+            {  // the UI motion clock (engine/ui/Anim.h): once per drawn frame, frame-rate independent
+                static uint64_t lastCount = SDL_GetPerformanceCounter();
+                const uint64_t count = SDL_GetPerformanceCounter();
+                mvr::anim::tick(static_cast<float>(static_cast<double>(count - lastCount) / SDL_GetPerformanceFrequency()));
+                lastCount = count;
+            }
 #ifdef __3DS__
             mvr::n3ds::mark(0);
 #endif
@@ -2124,13 +2186,13 @@ int main(int argc, char** argv) {
                 case Screen::Credits: skin.dim(r, uw, uh); menuArea([&] { credits.draw(r, skin); }); break;
                 case Screen::Server: skin.dim(r, uw, uh); menuArea([&] { serverScreen.draw(r, skin); }); break;
                 case Screen::Update: skin.dim(r, uw, uh); menuArea([&] { updateScreen.draw(r, skin); }); break;
-                case Screen::Options:
+                case Screen::Options:  // the kit window over the live game (D1); it draws its own 35% scrim
+                    mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);
+                    options.draw(r, skin);
+                    break;
                 case Screen::Controls:
                     skin.dim(r, uw, uh);
-                    menuArea([&] {
-                        if (screen == Screen::Options) options.draw(r, skin);
-                        else controls.draw(r, skin);
-                    });
+                    menuArea([&] { controls.draw(r, skin); });
                     break;
                 case Screen::Profile:
                     skin.dim(r, uw, uh);
@@ -2203,6 +2265,7 @@ int main(int argc, char** argv) {
             }
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
             if(workshop.active())menuArea([&]{workshop.draw(r,skin);});
+            if (kitDemo.active()) kitDemo.draw(r, skin);
             window.endUi();
 #ifdef __3DS__
             mvr::n3ds::mark(2);
