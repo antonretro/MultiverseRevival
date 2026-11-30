@@ -953,7 +953,8 @@ void LevelViewer::buildStructures() {
         const int type = o.value("Type", 0);
         const int x = o.value("X", 0), y = o.value("Y", 0);
         const int color = o.value("Color", 0);
-        auto add = [&](int tx, int ty, int tileId) { pipeTiles_.push_back({tx, ty, tileId, color}); solidify(tx, ty); };
+        const bool frontPipe = type == 1001;  // MapObjectPipe pieces draw at priority 45; PipeBody / PipeHorz at 15 (docs/layer_order.md)
+        auto add = [&](int tx, int ty, int tileId) { pipeTiles_.push_back({tx, ty, tileId, color, 14, frontPipe}); solidify(tx, ty); };
 
         if (type == 1006) { rawPipeExits.push_back({o.value("ExitIndex", 0), {x, y}}); continue; }  // MapObjectPipeExit marker
         if (type == 1008) { checkpoints_.push_back({x, y}); continue; }                 // MapObjectCheckPoint
@@ -1151,11 +1152,12 @@ void LevelViewer::drawLiquids(int cx, int cy) {
     }
 }
 
-void LevelViewer::drawStructures(int cx, int cy) {
+void LevelViewer::drawStructures(int cx, int cy, bool front) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     const auto pipeLookup = textures_->findThemed("Pipe", theme_.suffixes("Pipe"), "Pipe");
     const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier;
     for (const PipeTile& pt : pipeTiles_) {
+        if (pt.front != front) continue;
         SDL_Texture* sheet = tiles;
         int col = pt.tileId % 16, row = pt.tileId / 16;
         if (pt.color >= 1 && pt.color <= 3) {
@@ -1189,6 +1191,7 @@ void LevelViewer::drawStructures(int cx, int cy) {
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
         drawTexture(renderer_, sheet, &src, &dst);
     }
+    if (front) return;
     for (const Pipe& p : pipes_) {  // pipes facing other directions: outline until MapObjectPipe is rebuilt
         noteFallback("PLACEHOLDER", "MapObject 1001 pipe outline");
         SDL_SetRenderDrawColor(renderer_, 40, 180, 60, 255);
@@ -2626,6 +2629,7 @@ void LevelViewer::render(double alpha) {
 
     if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy); }
     if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
     if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");
@@ -2668,8 +2672,6 @@ void LevelViewer::render(double alpha) {
         drawPlatforms(cx, cy);
         drawRoadmap(cx, cy);
     }
-    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, false); }
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
@@ -2686,6 +2688,10 @@ void LevelViewer::render(double alpha) {
             for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
+    // Original order (docs/layer_order.md): Mario 28, items 29, enemies 41, pipes 45 -- so items and enemies draw over Mario.
+    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, false); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawStructures(cx, cy, true);  // pipes: priority 45, above Mario (28), items (29), enemies (41)
     if (showSceneLayer(SceneLayer::Foreground)) {
         MVR_PROF(14, "front");
         drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors

@@ -1,0 +1,52 @@
+# Draw order (layers) of the original engine
+
+Evidence labels: [C] read from the decompiled code, [I] inferred. Source: 2019 / v5.22 (`recovery/export/Mario2019`, RTTI names) and 7.8
+(`recovery/export/Mario78`). **Demo 2.1 has no game-class decomp (only MFC/editor code), so its numbers are unknown**; the 2019 numbers are
+assumed to be the same family [I]. 7.8 shifts most layers up by 13 but keeps the same relative order.
+
+## The queue [C]
+- Every sprite draw is queued by `FUN_00473a20` with a **priority** (9th argument). Nothing draws immediately.
+- `FUN_00478350` (once per frame) stable-sorts the queue ascending by priority (`FUN_004753e0`: `*a < *b`) and executes it.
+  **Low number = back, high number = front. Equal priority keeps call order** (no x / y / id tie-break).
+- Drop shadows are queued as copies at priority 5.
+- There is no clip / scissor: things are hidden inside a pipe only because the pipe is drawn at a higher priority.
+
+## Priorities (2019) [C unless noted]
+| Priority | What |
+|---|---|
+| 2 | sky row |
+| 3 | far backgrounds (BackgroundObjectBase classes), underwater layer |
+| 5 | drop shadows |
+| 6 / 7 | tile layer 3 / tile layer 2 (decoration); main-layer decoration tiles (set 0x20-0x22, 0x36, 0x46-0x4f, ...) are demoted 15 -> 7 |
+| 8 | SignArrow |
+| 10 / 11 | Mario in some states / Mario inside a pipe (states 0x29-0x2c) |
+| 14 | Vine and VineLadder; Wall; Water / Poison / Lava; semisolid, island, mushroom-island, bill-blaster **bodies**; anything emerging from a block (states 0x24 / 0x25); **Piranha Plant while moving in / out** (states 0x44 / 0x45, state meaning [I]) |
+| 15 | main tile layer (ground, ? and brick blocks); semisolid / island / bill-blaster **tops**; River, RiverBridge; PipeBody (1010), PipeHorz (1009); message block; checkpoint flag, start arrow; FlipBlock |
+| 16 | a tile that is bouncing (hit block) [I: pops in front] |
+| 17 | FireBar, Bumper, Grinder, Podoboo, Skewer, Thwomp |
+| 20 / 21 / 23 | Door / NPC / Yoshi |
+| 28 | **Mario**; Piranha Plant (normal); PSwitch / POW; Donut block; Cannon, Burner, bridge |
+| 29 | **items** (mushroom, flower, coins, star ...) |
+| 41 | **enemies** (Goomba, Koopa, ... ); FireBar arm pieces |
+| 43 / 44 | helmets, Clown Car, Goomba Shoe / projectiles (fireball, hammer, tongue ...), Bullet Bill |
+| **45** | **MapObjectPipe (1001): every piece, head and body; PipeExit; SkyExit** |
+| 46 | editor markers (start, checkpoint, camera / enemy stop) |
+| 50 | effects (dust, stars, debris, score) |
+| 60 / 10002+ / 10014 / 10020 | pause overlay / UI widgets / HUD text / scene fade |
+
+Full table with function addresses: `side-session-notes/.../layer_priorities_raw.md` (2019 and 7.8 numbers per class).
+
+## What this means (and what is by design)
+- A `MapObjectPipe` (45) draws **over** Mario (28), items (29) and enemies (41): they pass behind the pipe head. `PipeBody` / `PipeHorz` (15) are
+  plain tile-level pieces. A pipe that overlaps ground tiles (15) always wins over them, so "pipe inside the dirt" is the level's design.
+- A Piranha Plant is hidden in its pipe by priority alone (plant 28, or 14 while moving, pipe 45). Draw it first, the pipe last.
+- Vines (14) are **behind** blocks and ground (15). Blocks never need a layer of their own: ? / brick blocks are tiles.
+- Mario (28) is behind items (29) and enemies (41).
+- Semisolid / island / mushroom bodies (14) are behind main tiles; their tops (15) tie with main tiles, so call order decides.
+
+## Revival renderer (`LevelViewer::render`) after this change
+sky + far bg -> decorations -> back structures (water / wall / semisolid bodies 14, tops 15) -> liquids -> emerging items -> **vines (14)** ->
+tiles (15) -> back Piranha Plants -> structures (PipeBody / PipeHorz / blasters / flagpole) -> objects -> platforms -> **Mario (28) -> items (29)
+-> enemies (41) -> MapObjectPipe pieces (45)** -> foreground.
+Still approximations (not 1:1): objects at 17-23 and 43-44 (FireBar, NPC, Yoshi, helmets, projectiles) are drawn in one block before Mario;
+the semisolid-top vs main-tile tie uses our own order; Demo 2.1 numbers are unconfirmed.

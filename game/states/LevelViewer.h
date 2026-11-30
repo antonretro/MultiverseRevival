@@ -410,7 +410,7 @@ private:
     // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
     struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
-    struct PipeTile { int tx, ty, tileId, color; int priority = 14; };
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
@@ -484,7 +484,7 @@ private:
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
     void buildStructures();
     void drawBackStructures(int cx, int cy);
-    void drawStructures(int cx, int cy);
+    void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
     std::unordered_map<std::string, SpriteSheet> objectSheets_;
@@ -703,7 +703,7 @@ private:
     void spawnBatch1();
     void updateBatch1();  // after updateV78Objects; may hurt / kill Mario
     bool climbVine();     // true while Mario hangs on a vine (replaces his physics tick)
-    void drawBatch1(int cx, int cy);
+    void drawBatch1(int cx, int cy, bool vinesOnly = false);  // vinesOnly: Vine, priority 14, behind the tiles
 
     // Batch 2 objects (game/states/LevelViewerBatch2.cpp): Boss Bridge, Axe, Bowser, Bill Blaster, Chain Chomp, Princess,
     // Goal Post, Spring, Trampoline, Wall, Water, Pixel Art.
