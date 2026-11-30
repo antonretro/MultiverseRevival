@@ -388,6 +388,7 @@ int main(int argc, char** argv) {
     auto thumbs = std::make_unique<mvr::LevelThumbnails>(window.renderer(), (fs::path(saveDir) / ".thumbs").string());
     std::unique_ptr<mvr::LevelViewer> thumbViewer;
     levelsHub->setThumbnails(thumbs.get());
+    editor->setThumbnails(thumbs.get());  // the Open list's detail pane shows level pictures too
     // File > Upload level online: the picture is the hub's card picture for the same file, if it has been made.
     editor->setUploadHook([&uploader, &thumbs, saveDir](const std::string& levelKey, const std::string& code) {
         const std::string path = (fs::path(saveDir) / levelKey).string();
@@ -2257,7 +2258,7 @@ int main(int argc, char** argv) {
 #ifdef __3DS__
             mvr::n3ds::mark(0);
 #endif
-            if (screen == Screen::Levels && thumbs->busy()) {  // one level picture per frame, before the world pass
+            if ((screen == Screen::Levels || (screen == Screen::Editor && editor->picking())) && thumbs->busy()) {  // one level picture per frame, before the world pass
                 if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, dataDirs);
                 thumbs->work(*thumbViewer, 1);
             }
