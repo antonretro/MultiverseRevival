@@ -15,7 +15,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of checks).
    - HUD cut off in some levels (e.g. Indigo Cave); timer missing in some styles (e.g. All-Stars SMB). HUD session.
    - Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pack texture loads on the UI thread.
-   - Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: one fixed spot at the top of the screen (bottom only if Mario is under it), game pauses while open, close with Jump / Enter / click / tap and a visible close hint, text types out and a second press shows it all. This is the first slice of D14.
+   - Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to the bottom (Anthony: "never below Mario"), game pauses while open, close with Jump / Enter / click / tap and a visible close hint, text types out and a second press shows it all. This is the first slice of D14.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
 5. (camera fall fix moved into 4)
 6. Layering fixes: vines / pipes / Piranha order (`claude/layer-order`, `E:\mvr_goomba`, committed).
