@@ -63,10 +63,16 @@ public:
     // Does a HUD sheet have the standard frame layout (digits 0-9 of one size, reserve box at 27, 28+ frames)? Ours; public for the test.
     static bool standardLayout(const SpriteSheet& sheet);
 
+    bool bakedOutline() const { return baked_; }
+    int styleOutline() const { return styleOutline_; }
+    // Does a HUD picture sheet already carry a dark outline round its digits and head? True when most of the edge pixels of
+    // frames 0-9 and 25 are dark (ours; public for the test).
+    static bool sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet);
 
 private:
     const Hud& hud() const { return own_ ? *own_ : *shared_; }
     TextureCache& tex() const { return own_ ? *ownTex_ : *sharedTex_; }
+    bool wantOutline(bool multiverseMode) const;
     void piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb = 0xFFFFFFFF) const;
     int pieceW(int frame) const;
     void nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick, unsigned argb = 0xFFFFFFFF) const;
@@ -97,6 +103,8 @@ private:
     int pitch_ = Hud::kPitch;
     unsigned tint_ = 0xFFFFFFFF;
     int outlineMode_ = 0;
+    bool baked_ = false;       // the style's own HUD art already has a dark outline (detected in configure)
+    int styleOutline_ = -1;    // ThemeSettings "MvrHudOutline" (ours): -1 not set, 0 off, 1 on
 };
 
 }  // namespace mvr

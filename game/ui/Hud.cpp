@@ -70,7 +70,7 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
     // white clouds and busy tiles, like the outlined HUD text (BitmapFont::Style::Outline). Keeps the tint's alpha.
     const unsigned a = argb >> 24;
     drawFrameOutline(r, t, sheet_.frames, static_cast<size_t>(index), dst.x, dst.y, ((a ? a : 0xFFu) << 24));
-    if (!BitmapFont::outlineEnabled()) {  // no outline (flat retro styles, Auto): the same soft 1 px shadow the HUD letters have, so white
+    if (!BitmapFont::outlineEnabled() && !bakedOutline_) {  // no outline (flat retro styles, Auto): the same soft 1 px shadow the HUD letters have, so white
         // digits stay readable over a white cloud (Anthony's SMB 1-3 shot: the HUD was on top but white on white). Ours.
         setTextureTint(t, (0x90u * (a ? a : 0xFFu) / 0xFFu) << 24);  // the shadow fades with its piece (no dark ghost when it blinks)
         const SDL_Rect sh{dst.x + 1, dst.y + 1, dst.w, dst.h};
