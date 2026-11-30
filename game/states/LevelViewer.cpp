@@ -26,7 +26,7 @@ namespace mvr {
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
 
-LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
+LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
     : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)) {
     dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
@@ -39,7 +39,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
             catalog_.setThemeFallbacks(nlohmann::json::parse(text, nullptr, false));
     }
     // Levels from every data folder, in folder order. Each level remembers which folder it came from.
-    for (size_t root = 0; root < dataDirs_.size(); ++root) {
+    for (size_t root = 0; root < dataDirs_.size() && !previewOnly; ++root) {
         fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
         if (!vfs::exists(mapDir)) continue;
         std::vector<std::string> files;
@@ -59,6 +59,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
     } catch (const std::exception& ex) {
         SDL_Log("Hud.sprite not loaded: %s", ex.what());
     }
+    if (previewOnly) return;
     if (levelFiles_.empty()) error_ = "No levels found in the given data folder(s)";
     else openLevel(0);
 }
@@ -567,7 +568,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
         items_.back().setType(itemType);  // 2800 / 2801+N: a Mushroom that gives a costume (MysteryMushroom; confirmed)
     };
     for (MessageBlock& mb : b3_.messageBlocks)
-        if (mb.tileX() == tx && mb.tileY() == ty) { mb.bonkFromBelow(); bump(); return; }
+        if (mb.tileX() == tx && mb.tileY() == ty) { mb.bonkFromBelow(); msgJumpHeld_ = true; bump(); return; }
     if (false) {
     };
 
@@ -2334,6 +2335,21 @@ void LevelViewer::tick() {
         stepPlayerAnim();
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
+        if (swallowJump_) {  // the press that closed a message: no jump until it is let go
+            if (input_.jump) input_.jump = false;
+            else swallowJump_ = false;
+        }
+        // Message Block popup: the original shows it in a game state of its own (GameStateMessageBlock @ 0x005ffc10), so
+        // play waits while it is up [I]. A fresh jump press closes it (the old check in updateBatch3 compared against
+        // prevJumpHeld_, already updated this tick, so it never fired and the box stayed: Anthony 2026-11-30).
+        if (std::any_of(b3_.messageBlocks.begin(), b3_.messageBlocks.end(), [](const MessageBlock& mb) { return mb.activePopup(); })) {
+            if (input_.jump && !msgJumpHeld_) {
+                for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+                swallowJump_ = true;
+            }
+            msgJumpHeld_ = input_.jump;
+            return;
+        }
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
             ++dyingTicks_;

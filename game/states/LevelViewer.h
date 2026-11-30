@@ -62,7 +62,9 @@ class LevelViewer {
 public:
     // dataDirs: one or more original game folders (each containing Resources/). The first is the primary one
     // (shared sprites, HUD); levels and styles come from all of them, e.g. Demo 2.1 + the 2019 package.
-    LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs);
+    // previewOnly (ours): no level list and no level opened; only for renderPreview (the editor's background theme
+    // pictures use one so the open level is never touched).
+    LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
 
     void handleEvent(const SDL_Event& e);
@@ -610,6 +612,8 @@ private:
     void updateFireballs(bool runPressed);
     bool prevRun_ = false;
     bool prevJumpHeld_ = false;
+    bool msgJumpHeld_ = true;    // Message Block popup: jump must be let go, then pressed, to close it
+    bool swallowJump_ = false;   // the press that closed a popup does not also jump
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the
