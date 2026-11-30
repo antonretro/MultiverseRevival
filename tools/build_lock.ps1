@@ -16,9 +16,14 @@ function Enter-BuildLock {
     # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
     # time stalled every Multiverse job. One Multiverse build + one cargo build at a time is fine on this PC.
     $saidRust = $false
-    # (2026-11-30) C: is nearly full: compiler / linker temp files go to E: (252 GB free) instead of C:\...\Temp.
-    if (Test-Path 'E:\') {
-        $tmp = 'E:\mvr_tmp'; if (-not (Test-Path $tmp)) { New-Item -ItemType Directory -Force $tmp | Out-Null }
+    # (2026-12-01, Anthony: "Yes, move to C:") Compiler / linker temp files go to C:\mvr_tmp on the NVMe SSD. E: is a slow USB
+    # drive that can disconnect. If C: drops under 10 GB free, fall back to E:\mvr_tmp with a warning.
+    $freeC = (Get-PSDrive C -ErrorAction SilentlyContinue).Free
+    if ($freeC -and $freeC -ge 10GB) { $tmp = 'C:\mvr_tmp' }
+    elseif (Test-Path 'E:\') { $tmp = 'E:\mvr_tmp'; Write-Host "build lock: WARNING C: has $([int]($freeC/1GB)) GB free (< 10): temp files go to E:\mvr_tmp" }
+    else { $tmp = $null }
+    if ($tmp) {
+        if (-not (Test-Path $tmp)) { New-Item -ItemType Directory -Force $tmp | Out-Null }
         $env:TEMP = $tmp; $env:TMP = $tmp
     }
     if ($said -or $saidRust) { Write-Host "build lock: acquired after $([int]((Get-Date) - $t0).TotalSeconds) s" }
