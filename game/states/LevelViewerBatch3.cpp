@@ -268,7 +268,7 @@ void LevelViewer::spawnBatch3() {
                     b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
                     break;
                 case 6024:
-                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 100), num(o, "FireType", 0),
+                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 100), num(o, "FireType", 1),
                                              o.value("Ignited", false));
                     break;
                 case 6033:
@@ -696,6 +696,14 @@ void LevelViewer::updateBatch3() {
     for (Cannon& c : b3_.cannons) {
         if (c.tick()) {
             playSE("Cannon");
+            if (const int shot = c.pendingShot()) {  // FireType 2 / 3 / 4: an item or a Bob-omb instead of a ball (Cannon.h)
+                c.clearPending();
+                const float dirX = (c.direction() == 0 || c.direction() == 1 || c.direction() == 7) ? 1.0f : (c.direction() == 2 || c.direction() == 6) ? 0.0f : -1.0f;
+                if (shot == 3022 || shot == 3047)
+                    b3_.bobombs.emplace_back(c.x() + dirX * 12.0f, c.y(), shot == 3047, dirX <= 0);  // 3047 is ignited [C]
+                else
+                    items_.emplace_back(Item::Kind::Coin, static_cast<int>((c.x() + dirX * 16.0f) / 16.0f), static_cast<int>(c.y() / 16.0f));  // [guess] placement
+            }
         }
         for (CannonBall& ball : const_cast<std::vector<CannonBall>&>(c.balls())) {
             bool stomp = false;
