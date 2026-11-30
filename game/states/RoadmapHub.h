@@ -1,6 +1,7 @@
 #pragma once
 #include "game/levels/RoadmapData.h"
 #include "game/editor/Palette.h"
+#include "engine/ui/Kit.h"
 #include <SDL.h>
 #include <memory>
 namespace mvr {
@@ -15,6 +16,9 @@ public:
     bool active() const{return active_;}
     void key(SDL_Keycode key);
     void draw(SDL_Renderer* r,const UiSkin& skin);
+    // Mouse / touch (D13): `x`, `y` are UI-canvas points (what window.toUi gives); a click presses what is under it.
+    void pointer(int x,int y,bool click);
+    void wheel(int dy);
     int takeLaunch(){int n=launch_;launch_=-1;return n;}
     bool cleared();
     void cancelRun(){runNode_=-1;}
@@ -34,5 +38,14 @@ private:
     std::unique_ptr<LevelViewer> galleryViewer_;
     int previewIndex_=-1;
     void save();
+    // The kit layout (D13): rectangles of the last draw, so pointer() hits what the player saw.
+    struct Hit{kit::FRect rc;int id;};
+    std::vector<Hit> hits_;
+    kit::FRect trackMap_;
+    float trackOx_=0,trackScale_=1;
+    float ptrX_=-1,ptrY_=-1,openAt_=0;
+    int hover_=-1;
+    kit::Layer layer_;
+    void hit(int id);
 };
 }

@@ -1341,6 +1341,8 @@ int main(int argc, char** argv) {
                 }
                 if(workshop.active()){
                     if(e.type==SDL_KEYDOWN&&!e.key.repeat)workshop.key(e.key.keysym.sym);
+                    if(e.type==SDL_MOUSEMOTION||e.type==SDL_MOUSEBUTTONDOWN){SDL_Event h=e;window.toUi(h);const bool mo=e.type==SDL_MOUSEMOTION;workshop.pointer(mo?h.motion.x:h.button.x,mo?h.motion.y:h.button.y,!mo&&h.button.button==SDL_BUTTON_LEFT);}  // D13
+                    if(e.type==SDL_MOUSEWHEEL)workshop.wheel(e.wheel.y);
                     // Keep controller events flowing through the existing pad mapper.
                     if(e.type!=SDL_CONTROLLERBUTTONDOWN&&e.type!=SDL_CONTROLLERBUTTONUP&&e.type!=SDL_CONTROLLERAXISMOTION&&e.type!=SDL_CONTROLLERDEVICEADDED&&e.type!=SDL_CONTROLLERDEVICEREMOVED)continue;
                 }
@@ -2362,10 +2364,10 @@ int main(int argc, char** argv) {
                     menuArea([&] { pause.draw(r, skin); confirm.draw(r, skin); });
                     break;
                 case Screen::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-                case Screen::StagePack: skin.dim(r, uw, uh); menuArea([&] { packScreen.draw(r, skin); }); break;
-                case Screen::Challenge: skin.dim(r, uw, uh); menuArea([&] { challengeScreen.draw(r, skin); }); break;
-                case Screen::Planet: skin.dim(r, uw, uh); menuArea([&] { planetScreen.draw(r, skin); }); break;
-                case Screen::Summary: menuArea([&] { summary.draw(r, skin); }); break;
+                case Screen::StagePack: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); packScreen.draw(r, skin); break;  // D13: kit screen
+                case Screen::Challenge: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); challengeScreen.draw(r, skin); break;  // D13: kit screen
+                case Screen::Planet: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); planetScreen.draw(r, skin); break;  // D13: kit screen
+                case Screen::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen
                 case Screen::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
                 case Screen::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
                 case Screen::Changelog: skin.dim(r, uw, uh); menuArea([&] { changelogScreen.draw(r, skin); }); break;
@@ -2385,7 +2387,7 @@ int main(int argc, char** argv) {
                     break;
             }
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
-            if(workshop.active())menuArea([&]{workshop.draw(r,skin);});
+            if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
             if (kitDemo.active()) kitDemo.draw(r, skin);
             if (statsScreen.active()) {
                 mvr::kit::setStyle(profileStyle.empty() ? viewer.styleName() : profileStyle, 0, config.uiAccent);
