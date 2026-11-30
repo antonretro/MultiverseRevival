@@ -39,6 +39,7 @@ $testTemp = Join-Path ([IO.Path]::GetTempPath()) "ship_tests_$PID"
 New-Item -ItemType Directory -Force $testTemp | Out-Null
 $oldTemp = $env:TEMP; $oldTmp = $env:TMP
 $env:TEMP = $testTemp; $env:TMP = $testTemp
+$oldAudio = $env:SDL_AUDIODRIVER; $env:SDL_AUDIODRIVER = 'dummy'   # tests are silent (Anthony, 2026-12-01)
 
 $fail = 0
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
@@ -56,7 +57,7 @@ foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
         $lines | ForEach-Object { "  $_" }
     }
 }
-$env:TEMP = $oldTemp; $env:TMP = $oldTmp
+$env:TEMP = $oldTemp; $env:TMP = $oldTmp; $env:SDL_AUDIODRIVER = $oldAudio
 Remove-Item -Recurse -Force $testTemp -ErrorAction SilentlyContinue
 if ($fail) { "$fail test exe(s) failed"; exit 1 }
 "tests ok"

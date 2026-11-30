@@ -26,6 +26,9 @@ function Enter-BuildLock {
         if (-not (Test-Path $tmp)) { New-Item -ItemType Directory -Force $tmp | Out-Null }
         $env:TEMP = $tmp; $env:TMP = $tmp
     }
+    # (2026-12-01) Anything run through the lock (tests, sweeps, shots, timings) is SILENT: a test run once blasted Anthony with
+    # repeated Mario sounds. SDL's dummy audio driver plays nothing; children inherit it.
+    $env:SDL_AUDIODRIVER = 'dummy'
     if ($said -or $saidRust) { Write-Host "build lock: acquired after $([int]((Get-Date) - $t0).TotalSeconds) s" }
     return $m
 }
