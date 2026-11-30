@@ -10,6 +10,7 @@
 #include <fstream>
 #include <string>
 #include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
@@ -950,6 +951,20 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(!ed.costumeMenuOpen() && poolSize() == 1, "Pick one: Enter on Random arms it and closes the picker");
         key(ed, SDLK_z, KMOD_LCTRL);
         CHECK(poolSize() == 0, "Undo takes the pool edits back in one step");
+        {  // a stage without a pool saves neither key, also after ticking one and taking it off again
+            const auto saved = levelToJson(viewer.level());
+            bool clean = !saved.contains("CostumePool") && !saved.contains("CostumePoolOnce");
+            key(ed, SDLK_c);
+            key(ed, SDLK_TAB);
+            key(ed, SDLK_SPACE);  // tick
+            const bool had = levelToJson(viewer.level()).contains("CostumePool");
+            key(ed, SDLK_SPACE);  // untick
+            const auto after = levelToJson(viewer.level());
+            clean = clean && had && !after.contains("CostumePool") && !after.contains("CostumePoolOnce");
+            key(ed, SDLK_ESCAPE);
+            CHECK(clean, "Saving a stage with no Random pool writes no CostumePool / CostumePoolOnce keys");
+            key(ed, SDLK_z, KMOD_LCTRL);
+        }
         // the play rule: a Random shroom picks only from the pool; once per play keeps the first pick
         int chosen = -1, calls = 0;
         auto rng = [&] { return calls++; };

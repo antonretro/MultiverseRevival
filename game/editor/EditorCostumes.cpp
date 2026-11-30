@@ -291,10 +291,14 @@ void Editor::setCostumePool(const std::vector<int>& pool, int once) {
     }
     json& raw = viewer_.levelData();
     std::set<int> sorted(pool.begin(), pool.end());
-    if (sorted.empty()) raw.erase("CostumePool");
-    else raw["CostumePool"] = std::vector<int>(sorted.begin(), sorted.end());
     if (once == 1) raw["CostumePoolOnce"] = true;
     else if (once == 0) raw.erase("CostumePoolOnce");
+    if (sorted.empty()) {  // no pool: the stage keeps neither key (a level without one saves exactly as before)
+        raw.erase("CostumePool");
+        raw.erase("CostumePoolOnce");
+    } else {
+        raw["CostumePool"] = std::vector<int>(sorted.begin(), sorted.end());
+    }
     dirty_ = true;
 }
 
