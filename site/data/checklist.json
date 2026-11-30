@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 02:57",
+ "generated": "2026-11-30 02:58",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -946,63 +946,12 @@
    "session": "waiting"
   },
   {
-   "id": "E11",
-   "title": "Super Mario Bros. Wonder style (Anthony, 2026-11-29), from his own dump",
-   "status": "todo",
-   "area": "Styles & themes",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 264,
-   "queue": "17",
-   "now": false,
-   "note": "(E:\\08 Archive\\Super Mario Bros. Wonder [010015100B514000][v0][Base]….xci; the file name was copied from a friend's, but it is his dump). Steps: 1. Extract the romfs to E: with his own console keys (the emulator's prod.keys); local only. 2. Inventory the models, textures, sounds and music. 3. Render every character, e…",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "17"
-   ],
-   "session": ""
-  },
-  {
-   "id": "E12",
-   "title": "Minecraft style + resource pack support (Anthony, 2026-11-29).",
-   "status": "todo",
-   "area": "Styles & themes",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 275,
-   "queue": "17",
-   "now": false,
-   "note": "Base style from his own Minecraft Java install (%APPDATA%\\.minecraft\\versions\\<ver>\\<ver>.jar textures, local only, never in git). Its 16×16 textures map 1:1 onto our tiles. Map every object by Minecraft texture name: ground = grass / dirt / stone; ? = chest; used = bedrock; brick = cracked stone bricks; note block =……",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "17"
-   ],
-   "session": ""
-  },
-  {
-   "id": "E13",
-   "title": "Gimmick! style (Anthony, 2026-11-29) from his own Gimmick! ROM (+ the GimmickRevival decomp and costume #166):",
-   "status": "todo",
-   "area": "Styles & themes",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 305,
-   "queue": "17",
-   "now": false,
-   "note": "Look: tiles, slopes, the real parallax backgrounds and the music; Gimmick enemies mapped to ours (Ohagi → Goomba…); a Gimmick-style HUD. Default hero = Yumetaro (his sprites, jump, star throw instead of fireballs). Local only.",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "17"
-   ],
-   "session": ""
-  },
-  {
    "id": "E14",
    "title": "Per-style default hero: each style or pack can set its default playable character (Gimmick! → Yumetaro,",
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 310,
+   "line": 264,
    "queue": null,
    "now": false,
    "note": "our own style → the new hero, Mario styles → Mario); the player can always switch in the character menu.",
@@ -1011,80 +960,12 @@
    "session": ""
   },
   {
-   "id": "E15",
-   "title": "Lua scripting and mods (Anthony, 2026-11-29). Embed Lua (all platforms).",
-   "status": "todo",
-   "area": "Editor",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 313,
-   "queue": "18",
-   "now": false,
-   "note": "Scripts on custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels (events, timers, cutscenes, custom win rules) and mod packs (new objects / power-ups / rules / HUD bits) that are shareable via the gallery. Sandboxed: no file / network / OS access, with a CPU / memory budget so……",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "18"
-   ],
-   "session": ""
-  },
-  {
-   "id": "E16",
-   "title": "MCP / AI integration, off by default (Anthony, 2026-11-29).",
-   "status": "todo",
-   "area": "Tools / Release",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 320,
-   "queue": "18",
-   "now": false,
-   "note": "What it is: the game / editor runs an optional local MCP server (localhost only) so an AI client can build content: \"add a block that…\", \"add an enemy that…\". Tools: create custom blocks / enemies / items (properties + a Lua script, E15), draw their sprites through the pixel-art API, place and edit objects in the open…",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "18"
-   ],
-   "session": ""
-  },
-  {
-   "id": "E17",
-   "title": "Gravity Flip block / switch and gravity zones (ours, Anthony, 2026-11-29):",
-   "status": "todo",
-   "area": "Gameplay & objects",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 329,
-   "queue": "15",
-   "now": false,
-   "note": "Flip block / switch: hit it and gravity reverses (Mario, enemies and items fall up; the camera and controls adapt; the sprites flip). Zones: areas with low, high or reversed gravity (an editor rectangle object with a strength property). Works with every power-up, vehicle and enemy, in every style. Also scriptable thro…",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "15"
-   ],
-   "session": ""
-  },
-  {
-   "id": "E18",
-   "title": "Big blocks, 2x2 / 3x3 (ours, Anthony, 2026-11-30): like SMB3's giant blocks. Any block (? Block, brick,",
-   "status": "todo",
-   "area": "Gameplay & objects",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 335,
-   "queue": "15",
-   "now": false,
-   "note": "used block, note, coin...) gets a Size property in the editor: 1x1 (default), 2x2 or 3x3 tiles. The art scales up pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from any tile under it bumps the whole block. Contents pop out of the centre. Saved in the l…",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "15"
-   ],
-   "session": ""
-  },
-  {
    "id": "E19",
    "title": "Better slopes (ours, Anthony, 2026-11-30): slopes work but are our own addition (Demo 2.1 has none), so",
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 340,
+   "line": 267,
    "queue": "15",
    "now": false,
    "note": "they get the SMB3 / SMW / NSMB feel: Slide: press Down on a slope to slide on your bottom, gaining speed, and knock enemies out of the way. A per-style default (on in SMB3, SMW, NSMB and later; off in SMB1 / SML) plus a Stage Settings switch, so it's optional per level. Speed: walking and running speed changes going u…",
@@ -1096,43 +977,12 @@
    "session": ""
   },
   {
-   "id": "E20",
-   "title": "Dialogue trees (ours, Anthony, 2026-11-30): level makers build their own conversations for NPCs, signs and",
-   "status": "todo",
-   "area": "Styles & themes",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 349,
-   "queue": null,
-   "now": false,
-   "note": "message blocks, on top of the D14 dialogue box (pauses the game, pages, button to advance). Editor: a node graph (drag nodes, connect them): Say (speaker + portrait + text), Choice (2-4 answers, each to its own branch), Condition (has power-up / coins >= N / flag set / visited before), Set flag, Give item / coins, Tri…",
-   "links": [],
-   "kind": "release",
-   "session": ""
-  },
-  {
-   "id": "E10",
-   "title": "SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29): Downloads\\Redrawn Overworld Pack.zip",
-   "status": "todo",
-   "area": "Styles & themes",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 357,
-   "queue": "17",
-   "now": false,
-   "note": "(redrawn FG / Mario ExGFX .bin) and SMBD - Overworld.zip (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in Data\\Styles (local only), credit the authors, and snapshot check.",
-   "links": [],
-   "kind": "release",
-   "queue_all": [
-    "17"
-   ],
-   "session": ""
-  },
-  {
    "id": "E9",
    "title": "style packs + gallery downloads: local part done (Data\\Styles\\<PackId>\\ + pack.json, auto-scan, clash renames, 10 community packs",
    "status": "partial",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 361,
+   "line": 276,
    "queue": "17",
    "now": false,
    "note": "installed and rendering, docs/style_packs.md, docs/style_packs_check.md, never in releases); later: Theme Gallery download (needs server endpoints + Anthony's OK to deploy).",
@@ -1149,7 +999,7 @@
    "status": "done",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 365,
+   "line": 280,
    "queue": null,
    "now": false,
    "note": "size, palette and a written prompt.",
@@ -1163,7 +1013,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 367,
+   "line": 282,
    "queue": null,
    "now": false,
    "note": "This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating portraits and the 8 title icons.",
@@ -1177,7 +1027,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 370,
+   "line": 285,
    "queue": null,
    "now": false,
    "note": "",
@@ -1186,31 +1036,12 @@
    "session": ""
   },
   {
-   "id": "F3",
-   "title": "Our own default style (Anthony, 2026-11-29): a complete original pixel-art style that isn't Mario. It has its own",
-   "status": "todo",
-   "area": "Styles & themes",
-   "source": "docs/RELEASE_1_0.md",
-   "line": 371,
-   "queue": "19",
-   "now": false,
-   "note": "hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so a fresh install with no Nintendo data still looks complete. Hero: a brand-new original char…",
-   "links": [
-    "DL-F3"
-   ],
-   "kind": "release",
-   "queue_all": [
-    "19"
-   ],
-   "session": ""
-  },
-  {
    "id": "G1",
    "title": "Release check: every level from every version plays without a crash; every palette object places, saves, reloads",
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 379,
+   "line": 288,
    "queue": null,
    "now": false,
    "note": "and works; tests green.",
@@ -1224,7 +1055,7 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 381,
+   "line": 290,
    "queue": null,
    "now": false,
    "note": "",
@@ -1238,7 +1069,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 382,
+   "line": 291,
    "queue": null,
    "now": false,
    "note": "",
@@ -1252,7 +1083,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 383,
+   "line": 292,
    "queue": null,
    "now": false,
    "note": "exception filter + minidump, Android signal handler, Wii U / 3DS error screen), save crash-<time>.txt (version, platform, style / level, what and where), and on the next start show \"Multiverse Revival closed unexpectedly\" with Send / View / Don't send (+ \"always send\"). Opt-in only; usernames and paths stripped, no le…",
@@ -1266,12 +1097,181 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 388,
+   "line": 297,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
+   "session": ""
+  },
+  {
+   "id": "E11",
+   "title": "Super Mario Bros. Wonder style (Anthony, 2026-11-29), from his own dump",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 303,
+   "queue": "17",
+   "now": false,
+   "note": "(E:\\08 Archive\\Super Mario Bros. Wonder [010015100B514000][v0][Base]….xci; the file name was copied from a friend's, but it is his dump). Steps: 1. Extract the romfs to E: with his own console keys (the emulator's prod.keys); local only. 2. Inventory the models, textures, sounds and music. 3. Render every character, e…",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "17"
+   ],
+   "session": ""
+  },
+  {
+   "id": "E12",
+   "title": "Minecraft style + resource pack support (Anthony, 2026-11-29).",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 314,
+   "queue": "17",
+   "now": false,
+   "note": "Base style from his own Minecraft Java install (%APPDATA%\\.minecraft\\versions\\<ver>\\<ver>.jar textures, local only, never in git). Its 16×16 textures map 1:1 onto our tiles. Map every object by Minecraft texture name: ground = grass / dirt / stone; ? = chest; used = bedrock; brick = cracked stone bricks; note block =……",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "17"
+   ],
+   "session": ""
+  },
+  {
+   "id": "E13",
+   "title": "Gimmick! style (Anthony, 2026-11-29) from his own Gimmick! ROM (+ the GimmickRevival decomp and costume #166):",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 344,
+   "queue": "17",
+   "now": false,
+   "note": "Look: tiles, slopes, the real parallax backgrounds and the music; Gimmick enemies mapped to ours (Ohagi → Goomba…); a Gimmick-style HUD. Default hero = Yumetaro (his sprites, jump, star throw instead of fireballs). Local only.",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "17"
+   ],
+   "session": ""
+  },
+  {
+   "id": "E15",
+   "title": "Lua scripting and mods (Anthony, 2026-11-29). Embed Lua (all platforms).",
+   "status": "todo",
+   "area": "Editor",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 349,
+   "queue": "18",
+   "now": false,
+   "note": "Scripts on custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels (events, timers, cutscenes, custom win rules) and mod packs (new objects / power-ups / rules / HUD bits) that are shareable via the gallery. Sandboxed: no file / network / OS access, with a CPU / memory budget so……",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "18"
+   ],
+   "session": ""
+  },
+  {
+   "id": "E16",
+   "title": "MCP / AI integration, off by default (Anthony, 2026-11-29).",
+   "status": "todo",
+   "area": "Tools / Release",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 356,
+   "queue": "18",
+   "now": false,
+   "note": "What it is: the game / editor runs an optional local MCP server (localhost only) so an AI client can build content: \"add a block that…\", \"add an enemy that…\". Tools: create custom blocks / enemies / items (properties + a Lua script, E15), draw their sprites through the pixel-art API, place and edit objects in the open…",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "18"
+   ],
+   "session": ""
+  },
+  {
+   "id": "E17",
+   "title": "Gravity Flip block / switch and gravity zones (ours, Anthony, 2026-11-29):",
+   "status": "todo",
+   "area": "Gameplay & objects",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 365,
+   "queue": "15",
+   "now": false,
+   "note": "Flip block / switch: hit it and gravity reverses (Mario, enemies and items fall up; the camera and controls adapt; the sprites flip). Zones: areas with low, high or reversed gravity (an editor rectangle object with a strength property). Works with every power-up, vehicle and enemy, in every style. Also scriptable thro…",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "15"
+   ],
+   "session": ""
+  },
+  {
+   "id": "E18",
+   "title": "Big blocks, 2x2 / 3x3 (ours, Anthony, 2026-11-30): like SMB3's giant blocks. Any block (? Block, brick,",
+   "status": "todo",
+   "area": "Gameplay & objects",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 371,
+   "queue": "15",
+   "now": false,
+   "note": "used block, note, coin...) gets a Size property in the editor: 1x1 (default), 2x2 or 3x3 tiles. The art scales up pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from any tile under it bumps the whole block. Contents pop out of the centre. Saved in the l…",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "15"
+   ],
+   "session": ""
+  },
+  {
+   "id": "E20",
+   "title": "Dialogue trees (ours, Anthony, 2026-11-30): level makers build their own conversations for NPCs, signs and",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 376,
+   "queue": null,
+   "now": false,
+   "note": "message blocks, on top of the D14 dialogue box (pauses the game, pages, button to advance). Editor: a node graph (drag nodes, connect them): Say (speaker + portrait + text), Choice (2-4 answers, each to its own branch), Condition (has power-up / coins >= N / flag set / visited before), Set flag, Give item / coins, Tri…",
+   "links": [],
+   "kind": "release",
+   "session": ""
+  },
+  {
+   "id": "E10",
+   "title": "SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29): Downloads\\Redrawn Overworld Pack.zip",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 384,
+   "queue": "17",
+   "now": false,
+   "note": "(redrawn FG / Mario ExGFX .bin) and SMBD - Overworld.zip (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in Data\\Styles (local only), credit the authors, and snapshot check.",
+   "links": [],
+   "kind": "release",
+   "queue_all": [
+    "17"
+   ],
+   "session": ""
+  },
+  {
+   "id": "F3",
+   "title": "Our own default style (Anthony, 2026-11-29): a complete original pixel-art style that isn't Mario. It has its own",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 388,
+   "queue": "19",
+   "now": false,
+   "note": "hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so a fresh install with no Nintendo data still looks complete. Hero: a brand-new original char…",
+   "links": [
+    "DL-F3"
+   ],
+   "kind": "release",
+   "queue_all": [
+    "19"
+   ],
    "session": ""
   },
   {
