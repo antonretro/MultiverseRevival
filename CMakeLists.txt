@@ -203,6 +203,8 @@ add_library(mvr_game STATIC
     game/states/OptionsScreen.cpp
     game/states/KitDemo.cpp
     game/profile/Profile.cpp
+    game/profile/Stats.cpp
+    game/states/StatsScreen.cpp
     game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
@@ -392,6 +394,13 @@ add_executable(mvr_profile_tests tests/profile_test.cpp)
 target_link_libraries(mvr_profile_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_profile_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Profile stats (D3, ours): counters, JSON, config round trip, stats screen keys: build/mvr_stats_tests
+add_executable(mvr_stats_tests tests/stats_test.cpp)
+target_link_libraries(mvr_stats_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_stats_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Custom Enemy template editor (data helpers, LevelWriter round trip, keys, preview): build/mvr_enemy_template_editor_tests <game data folder>

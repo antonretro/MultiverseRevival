@@ -210,6 +210,7 @@ bool LevelViewer::enterDoor() {
             return true;
         }
 
+        stats::bump(stats::Doors);
         if (destStage != stage_) {
             const bool big = player_.big();
             const powerup::Form form = form_;

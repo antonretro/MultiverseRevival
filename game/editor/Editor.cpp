@@ -1,5 +1,6 @@
 #include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
+#include "game/profile/Stats.h"
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
 #include <SDL.h>
@@ -375,7 +376,9 @@ bool Editor::saveTo(const std::string& name) {
     try {
         fs::create_directories(saveDir_);
         const fs::path out = fs::path(saveDir_) / (name + ".sfmb_map");
+        const bool isNew = !fs::exists(out);  // D3: "Stages made" counts a stage the first time it is saved
         viewer_.saveLevelAs(out.string());
+        if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
         dirty_ = false;
         toast("Saved " + out.filename().string());

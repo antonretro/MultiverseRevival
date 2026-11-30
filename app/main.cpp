@@ -39,6 +39,8 @@
 #include "engine/ui/Kit.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
+#include "game/states/StatsScreen.h"
+#include "game/profile/Stats.h"
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
@@ -104,6 +106,9 @@ int main(int argc, char** argv) {
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
     int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
+    bool startInProfile = false;  // --profile [--profile-style SMW]: the stats screen (D3, screenshots)
+    std::string profileStyle;
+    std::string profileLayout;  // single | portrait | top | bottom (screenshots of the other devices' layouts)
     bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
     std::string attractStyle;  // --attract-style SMW: the title's attract stage is the first level of that style (screenshots)
     int forceW = 0, forceH = 0;  // --size WxH: window size (screenshots at 720p / 1080p / 400x240)
@@ -121,6 +126,9 @@ int main(int argc, char** argv) {
         else if (a == "--options") startInOptions = true;
         else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];
         else if (a == "--kit-demo") startInKitDemo = true;
+        else if (a == "--profile") startInProfile = true;
+        else if (a == "--profile-layout" && i + 1 < args.size()) profileLayout = args[++i];
+        else if (a == "--profile-style" && i + 1 < args.size()) profileStyle = args[++i];
         else if (a == "--anim-slow") mvr::anim::setTimeScale(0.25f);  // UI animation at 1/4 speed (section 17.4)
         else if (a == "--size" && i + 1 < args.size()) {
             const std::string v = args[++i];
@@ -295,6 +303,12 @@ int main(int argc, char** argv) {
     mvr::UiSkin skin = mvr::UiSkin::load(*menuTex, spriteDir);
     mvr::RoadmapHub workshop(viewer,dataDirs);
     mvr::KitDemo kitDemo;  // F7: the UI kit demo (D1)
+    mvr::StatsScreen statsScreen;  // F8: the profile / stats screen (D3)
+    statsScreen.load(spriteDir);
+    if (profileLayout == "single") statsScreen.setLayout(mvr::StatsScreen::Layout::Single);
+    else if (profileLayout == "portrait") statsScreen.setLayout(mvr::StatsScreen::Layout::Portrait);
+    else if (profileLayout == "top") statsScreen.setLayout(mvr::StatsScreen::Layout::Top);
+    else if (profileLayout == "bottom") statsScreen.setLayout(mvr::StatsScreen::Layout::Bottom);
     mvr::Hud hud = mvr::Hud::load(spriteDir);
     bootFrame(50);
     auto title = std::make_unique<mvr::TitleScreen>();
@@ -320,6 +334,7 @@ int main(int argc, char** argv) {
             for (char& c : leaf) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             if (leaf == "ours") picDirs.push_back(fs::path(d));
         }
+        { std::vector<std::string> sd; for (const fs::path& d : picDirs) sd.push_back(d.generic_string()); statsScreen.setArtDirs(sd); }  // D3: Profile/stat_*.png
         bool logo = false, card = false;
         for (const fs::path& d : picDirs) {
             if (!logo) logo = title->loadImageLogo((d / "TitleLogo.png").string());
@@ -455,6 +470,15 @@ int main(int argc, char** argv) {
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     mvr::GameConfig config;
+    auto openStats = [&] {  // D3: the default face follows Options > Character, like the title's corner
+        if (avatarFaceOf != config.character) {
+            avatarFaceOf = config.character;
+            avatarFace = mvr::profile::characterFace(avatarDirs, config.character);
+            profileScreen.setFallbackAvatar(avatarFace);
+        }
+        statsScreen.setFallbackAvatar(avatarFace);
+        statsScreen.open();
+    };
     config.load(configPath);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
@@ -942,6 +966,7 @@ int main(int argc, char** argv) {
         openOptions(Screen::Title);
     }
     if (startInKitDemo) kitDemo.open();  // --kit-demo
+    if (startInProfile) openStats();  // --profile
     // The profile icon every online upload carries (empty icon = a blank, unpainted avatar: none is sent).
     auto syncCreator = [&] {
         const mvr::profile::Profile& pr = mvr::profile::current();
@@ -1237,6 +1262,34 @@ int main(int argc, char** argv) {
                     screen != Screen::Play && screen != Screen::Editor) {  // UI kit demo (D1)
                     if (kitDemo.active()) kitDemo.key(SDLK_F7);
                     else kitDemo.open();
+                    continue;
+                }
+                if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F8 && !fx.blocksInput() && !workshop.active() && !kitDemo.active() &&
+                    screen != Screen::Play && screen != Screen::Editor && !statsScreen.active()) {  // profile / stats screen (D3)
+                    openStats();
+                    continue;
+                }
+                if (statsScreen.active()) {
+                    if (e.type == SDL_KEYDOWN && !e.key.repeat) statsScreen.key(e.key.keysym.sym);
+                    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+                        SDL_Event h = e;
+                        window.toUi(h);
+                        const bool motion = e.type == SDL_MOUSEMOTION;
+                        statsScreen.pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y,
+                                            e.type == SDL_MOUSEBUTTONDOWN, e.type == SDL_MOUSEBUTTONUP);
+                    }
+                    if (e.type == SDL_MOUSEWHEEL) statsScreen.wheel(e.wheel.y);
+                    if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+                        switch (e.cbutton.button) {
+                            case SDL_CONTROLLER_BUTTON_DPAD_LEFT: statsScreen.key(SDLK_LEFT); break;
+                            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: statsScreen.key(SDLK_RIGHT); break;
+                            case SDL_CONTROLLER_BUTTON_DPAD_UP: statsScreen.key(SDLK_UP); break;
+                            case SDL_CONTROLLER_BUTTON_DPAD_DOWN: statsScreen.key(SDLK_DOWN); break;
+                            case SDL_CONTROLLER_BUTTON_A: statsScreen.key(SDLK_RETURN); break;
+                            case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: statsScreen.key(SDLK_ESCAPE); break;
+                            default: break;
+                        }
+                    }
                     continue;
                 }
                 if (kitDemo.active()) {
@@ -2290,6 +2343,12 @@ int main(int argc, char** argv) {
             fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
             if(workshop.active())menuArea([&]{workshop.draw(r,skin);});
             if (kitDemo.active()) kitDemo.draw(r, skin);
+            if (statsScreen.active()) {
+                mvr::kit::setStyle(profileStyle.empty() ? viewer.styleName() : profileStyle, 0, config.uiAccent);
+                if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
+                else statsScreen.draw(r, skin);
+            }
+            if (screen != Screen::Play && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
             window.endUi();
 #ifdef __3DS__
             mvr::n3ds::mark(2);
@@ -2331,6 +2390,10 @@ int main(int argc, char** argv) {
                 } else if (screen == Screen::Options) {  // D17: the Options panel on the touch screen
                     options.setBottomScreen(320, 240);
                     options.draw(r, skin);
+                } else if (statsScreen.active()) {  // D3 / D17: the tappable card grid and Back
+                    lay.uiW = 320, lay.uiH = 240, lay.uiScale = 1;
+                    statsScreen.drawBottom(r, skin);
+                    lay = saved;
                 } else if (inPlay) {
                     lay.uiW = 320, lay.uiH = 220, lay.uiScale = 1;
                     viewer.renderHud();

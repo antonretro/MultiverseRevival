@@ -1,4 +1,5 @@
 #pragma once
+#include "game/profile/Stats.h"  // D3: lifetime counters bumped from play code
 #include <array>
 #include <set>
 #include <cmath>

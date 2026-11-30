@@ -557,6 +557,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
         if (kind == Item::Kind::Coin) {
             ++coins_;
+            stats::bump(stats::Coins);
             score_ += 200;
             playSE("Coin");
             if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
@@ -784,6 +785,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
     if (form_ == powerup::Form::Fire && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0) {
         const float dir = static_cast<float>(player_.facing());
         fireballs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing());
+        stats::bump(stats::Fireballs);
         throwTicks_ = 8;
         playSE("ThrowFireball");  // name confirmed (FireBrothers throw + preload); Mario's call point inferred
     }
@@ -858,6 +860,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
 
 // Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
 void LevelViewer::loseLife() {
+    stats::bump(stats::Deaths);
     if (!infiniteLives_) --lives_;
 }
 
@@ -2139,7 +2142,7 @@ void LevelViewer::updateEnemies() {
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
-            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; playSE("Pressed"); }
+            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; playSE("Pressed"); stats::bump(stats::Stomps); }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
                 e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
             }
@@ -2418,6 +2421,7 @@ void LevelViewer::tick() {
             (!flagCanJumpOver_ || player_.y() > flagBaseY_ - 10 * T)) {
             playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
             goal_ = Goal::Slide;
+            stats::bump(stats::StagesCleared);
             goalTicks_ = 0;
             score_ += goalseq::flagScore(flagBaseY_ - player_.y());  // by grab height [I]
             goalCd_ = {}; goalCd_.timeLeft = timeLeft_; goalCd_.fireworks = goalseq::fireworkCount(timeLeft_, level_.gameTheme);
