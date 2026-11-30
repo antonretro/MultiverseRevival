@@ -119,3 +119,8 @@ goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe
   6. Note blocks (local_2b82a97b, noteblock_plan.md): tiles 164-167 / 169-171 passable today; landing bounce is newer-build [I].
   7. Star kills + stomp chains + music resume (local_f2159ccc, contact_plan.md): star 768 ticks [C].
 - Landed list for Anthony: side-session-notes/.../landed_while_away.md.
+
+## Rules added 2026-12-01 (coordinator #3)
+- **Push every branch after each commit** (Anthony OK): `git push -u origin <branch>` with Git for Windows (`C:\Program Files\Git\cmd\git.exe`, never devkitPro's msys git), so no work lives only on this PC. All 23 local-only claude/* branches were pushed as a backup.
+- **Work on C:** (Anthony: "Yes, move to C:"; E: is a slow USB drive). Build temp = C:\mvr_tmp and ccache = C:\mvr_ccache (max 3 GB), both falling back to E: when C: has under 10 GB free. New worktrees: `tools\new_worktree.ps1 <name> <branch>` → C:\mvr\<name> (recovery\data junction + offline configure from C:\mvr\deps). Remove ONLY with `tools\remove_worktree.ps1 <path>` (unlinks junctions, checks recovery\data, no --force).
+- Hide SML2Color (Anthony): levels in SML2Color open as the SML2DX pack; then the Data\SML2Color line comes out of his data_folders.txt (folder kept).
