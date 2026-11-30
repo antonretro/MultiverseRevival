@@ -94,6 +94,26 @@ static void tableChecks() {
         const float h = ok ? costume::visibleHeight(pt) : 0;
         CHECK(ok && h >= 16 && h <= 32, "Tomataro (ours, 164) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
     }
+    {  // ours: Hotel Mario (167), Mario of the Philips CD-i game; ships in data/ours, so it is always there
+        CHECK(std::string(costume::name(costume::kHotelMario)) == "Hotel Mario", "Costume 167 is named Hotel Mario");
+        const auto ours = costume::oursAvailable();
+        const bool listed = std::find(ours.begin(), ours.end(), costume::kHotelMario) != ours.end();
+        costume::Sheet hm;
+        const bool loads = costume::load({}, costume::kHotelMario, hm);
+        bool ok = listed && loads;
+        if (loads) {
+            for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory"})
+                ok &= hm.sheet.animation(an) && !hm.sheet.animation(an)->frames.empty();
+            ok &= hm.sheet.animation("Walk") && hm.sheet.animation("Walk")->frames.size() >= 6;
+            const float h = costume::visibleHeight(hm);
+            ok &= h >= 16 && h <= 32;
+            bool same = !hm.sheet.frames.empty();
+            for (const SpriteFrame& f : hm.sheet.frames)
+                same &= f.w == hm.sheet.frames[0].w && f.h == hm.sheet.frames[0].h && f.ox * 2 == f.w;
+            ok &= same;
+        }
+        CHECK(ok, "Hotel Mario (ours, 167) is listed, loads idle/walk/jump and every other animation, 6+ walk slots, sane hitbox, centred shared frames");
+    }
     {  // ours: Yumetaro (166), only when built from the player's own Gimmick! ROM (tools/build_gimmick_costume.py)
         CHECK(std::string(costume::name(costume::kYumetaro)) == "Yumetaro", "Costume 166 is named Yumetaro");
         const auto ours = costume::oursAvailable();
@@ -312,6 +332,25 @@ int main(int argc, char** argv) {
                 savePng(r, target, fs::path(shots) / name);
                 SDL_SetRenderTarget(r, nullptr);
                 viewer.stopPlaytest();
+            }
+            {   // Hotel Mario (ours, 167): standing, walking, jumping
+                struct Pose { const char* name; SDL_Keycode hold; int ticks; };
+                const Pose poses[] = {{"stand", 0, 20}, {"walk_a", SDLK_RIGHT, 14}, {"walk_b", SDLK_RIGHT, 22},
+                                      {"jump", SDLK_z, 8}, {"left", SDLK_LEFT, 18}};
+                for (const Pose& ps : poses) {
+                    viewer.startPlaytest(12 * 16 + 8, static_cast<float>(ground * 16));
+                    for (int t = 0; t < 10; ++t) viewer.tick();
+                    viewer.wearCostume(costume::kHotelMario);
+                    for (int t = 0; t < 10; ++t) viewer.tick();
+                    if (ps.hold) viewer.handleEvent(keyEvent(ps.hold, true));
+                    for (int t = 0; t < ps.ticks; ++t) viewer.tick();
+                    SDL_SetRenderTarget(r, target);
+                    viewer.render(1.0);
+                    savePng(r, target, fs::path(shots) / (std::string("costume_hotelmario_") + ps.name + ".png"));
+                    SDL_SetRenderTarget(r, nullptr);
+                    if (ps.hold) viewer.handleEvent(keyEvent(ps.hold, false));
+                    viewer.stopPlaytest();
+                }
             }
             // Yumetaro (ours, 166), when its sheet was built from the player's Gimmick! ROM: standing, walking, jumping.
             const auto ours = costume::oursAvailable();
