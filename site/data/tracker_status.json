@@ -1,37 +1,6 @@
 {
-  "updated": "2026-11-29 23:00",
+  "updated": "2026-11-29 23:20",
   "sessions": [
-    {
-      "title": "Theme picker lag fix",
-      "status": "done",
-      "items": [],
-      "note": "Done on claude/theme-picker-lag: stepping styles 47 ms avg / 2.2 s spikes -> 0.08 ms / 3 ms; second open instant. Waiting for merge OK."
-    },
-    {
-      "title": "UI kit + animation engine (D1)",
-      "status": "done",
-      "items": [
-        "D1"
-      ],
-      "note": "D1 done: kit + motion engine + restyled Options (6 tabs, search), colours swappable for Classic. Rebasing onto main, then merge OK."
-    },
-    {
-      "title": "Stage endings + gizmos (B8, B4)",
-      "status": "done",
-      "items": [
-        "B8",
-        "B4"
-      ],
-      "note": "B4 done (cannon timing/chance, burner, conveyor design, BackgroundTheme). B8 half: classic SMB flag score, time bonus, fireworks, goal jingle; per-style variants still open. Waiting for merge OK."
-    },
-    {
-      "title": "Message box on top + HUD size",
-      "status": "done",
-      "items": [
-        "D14"
-      ],
-      "note": "Done on claude/msgbox-hud: message box drawn on top of everything; HUD/menus now the same scale as the world. Waiting for merge OK."
-    },
     {
       "title": "Community style packs online (E9b)",
       "status": "waiting",
@@ -48,6 +17,10 @@
     }
   ],
   "landed": [
+    "Message box on top + HUD size: merged 2026-11-29; play copy refresh running.",
+    "Stage endings + gizmos (B8, B4): merged 2026-11-29; play copy refresh running.",
+    "UI kit + animation engine (D1): merged 2026-11-29; play copy refresh running.",
+    "Theme picker lag fix: merged 2026-11-29; play copy refresh running.",
     "Yumetaro costume fix: In the play copy (2026-11-29).",
     "Pixel shimmer fix (A8): Merged 6c9dd35; goes into the next play copy refresh.",
     "SM64 polish: In the play copy (2026-11-29).",
