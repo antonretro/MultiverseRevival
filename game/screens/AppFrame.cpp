@@ -400,27 +400,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Worlds:
-            switch (worldScreen.update(in)) {
-                case mvr::WorldSelectScreen::Action::Back: slotScreen.open(saves, advPath, advSlot); screen = ScreenId::Adventure; break;
-                case mvr::WorldSelectScreen::Action::Play: {
-                    // Onto the map at the chosen world's island (its start); without a map, play its course.
-                    int area = 0, node = 0;
-                    const int c = worldScreen.course();
-                    if (advSlot >= 0 && c >= 0 && c < static_cast<int>(advPath.courses.size()) &&
-                        worldMap.findCourse(advPath.courses[static_cast<size_t>(c)].stem, area, node)) {
-                        mvr::adventure::Slot& s = saves.slot(advSlot);
-                        s.map.area = area;
-                        s.map.node = worldMap.areas[static_cast<size_t>(area)].nodes[static_cast<size_t>(node)].id;
-                        fadeThrough([&] { openMap(); });
-                    } else {
-                        playCourse(c);
-                    }
-                    break;
-                }
-                default: break;
-            }
-            break;
         case ScreenId::Confirm:
             switch (confirm.update(in)) {
                 case mvr::ConfirmDialog::Action::Yes:
@@ -441,7 +420,6 @@ void AppContext::tick() {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
-        case ScreenId::Worlds: menu = &worldScreen; break;
         case ScreenId::Map: menu = &mapScreen; break;
         default: break;
     }
@@ -452,7 +430,7 @@ void AppContext::tick() {
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
     else if (screen == ScreenId::Title)
         audio.playBGM(mvr::TitleScreen::kBgm);
-    else if (screen == ScreenId::Levels || screen == ScreenId::Worlds || screen == ScreenId::Map)
+    else if (screen == ScreenId::Levels || screen == ScreenId::Map)
         audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
@@ -555,7 +533,6 @@ void AppContext::render(double alpha) {
             confirm.draw(r, skin);
             break;
         case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-        case ScreenId::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
         case ScreenId::Map:
             mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens
             menuArea([&] { mapScreen.draw(r, skin); });
