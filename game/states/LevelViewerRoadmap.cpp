@@ -33,16 +33,8 @@ bool LevelViewer::setRoadmapCharacter(int character) {
         const int mirrored=costume::sheetFor(id,true);
         if(mirrored!=id)costume::load(dataDirs_,mirrored,sheets[1]);
     }
-    // Wario / Yoshi wear their costume art at both sizes: the box is their drawn height (head top to feet), so a
-    // bonk and a ceiling meet the sprite's head (before, a small Wario had the 16 px Mario box under a taller body).
-    float boxH=0,crouchH=0;
-    if(character&&!sheets[0].sheet.frames.empty()){
-        boxH=costume::bigBoxHeight(sheets[0].sheet);
-        crouchH=costume::headHeight(sheets[0].sheet,costume::animationFor("Crouch"));
-    }
-    player_.setCharacterHeight(boxH>=8?boxH:0.0f);
-    player_.setCrouchHeights(crouchH>=6&&crouchH<boxH?std::min(crouchH,16.0f):0.0f,crouchH>=6&&crouchH<boxH?crouchH:0.0f);
-    if(!character)fitBoxToSprites();
+    // Wario / Yoshi use the style's small / big box like Mario (Anthony): the box never follows a drawn sprite.
+    fitBoxToSprites();
     characterSheets_=std::move(sheets);
     roadmapCharacter_=character;flutterTicks_=0;resetRoadmap();return true;
 }

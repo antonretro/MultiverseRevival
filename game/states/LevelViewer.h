@@ -248,6 +248,7 @@ public:
     int dyingTicksForTests() const { return dyingTicks_; }
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
+    float playerBoxHeight() const { return player_.height(); }  // the collision box height right now (tests)
     void giveBig() { player_.setBig(true); fitBoxToSprites(); }  // plain Super Mario, no form (tests/hitbox_snapshot.cpp)
     void editTiles(const std::vector<std::array<int, 3>>& edits);  // many tiles at once {tx, ty, id}, one re-shape
     void stopPlaytest();
@@ -625,7 +626,6 @@ private:
     void setForm(powerup::Form f);              // applies the sheet flags to the player (frog, float, jumps, giant)
     void clearForm() { setForm(powerup::Form::None); }
     bool hasForm() const { return form_ != powerup::Form::None; }
-    float costumeHitHeight_ = 0;  // worn costume's hitbox height (costume::visibleHeight), 0 = none
     int costume_ = -1;            // Mystery Mushroom costume (power state 5; implies big), -1 = none
     int poolPick_ = -1;           // ours: the stage's "CostumePoolOnce" pick for this play (-1 = none yet; kept across deaths)
     costume::Sheet costumeSheets_[2];  // [0] the costume, [1] its pre-mirrored copy for facing left (if any)

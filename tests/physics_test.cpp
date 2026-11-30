@@ -100,25 +100,21 @@ int main() {
         p.setBig(true);
         p.tick(in, floorAt, 0.33f);
         CHECK(p.height() == 28.0f, "Big Mario's box is the style's big height");
-        p.setCostumeHeight(31);
-        p.tick(in, floorAt, 0.33f);
-        CHECK(p.height() == 31.0f, "A tall costume gets a taller box");
         in.down = true;
         p.tick(in, floorAt, 0.33f);
-        CHECK(p.height() == Player::kCrouchBig && p.crouching(), "Crouching shrinks the box");
-        // A solid row 18 leaves a 1-tile gap (row 19) above the floor: too low to stand at 31.
+        CHECK(p.height() == Player::kCrouchHeight && p.crouching(), "Crouching shrinks the box to the Demo's 14 px duck box");
+        // A solid row 18 leaves a 1-tile gap (row 19) above the floor: too low to stand at 32.
         auto lowCeiling = [](int tx, int ty) { return ty >= 20 || ty == 18 ? TileCollision::Solid : TileCollision::None; };
         Player q;
         q.spawn(100, 320);
-        q.setBigHeight(28);
+        q.setBigHeight(32);
         q.setBig(true);
-        q.setCostumeHeight(31);
         PlayerInput d;
         d.down = true;
         q.tick(d, lowCeiling, 0.33f);
         d.down = false;
         for (int i = 0; i < 5; ++i) q.tick(d, lowCeiling, 0.33f);
-        CHECK(q.crouching() && q.height() <= 16.0f, "Under a 1-tile gap a tall costume stays crouched (no clipping)");
+        CHECK(q.crouching() && q.height() <= 16.0f, "Under a 1-tile gap big Mario stays crouched (no clipping)");
         CHECK(q.y() == 320.0f, "...and stays on the floor");
     }
 

@@ -187,7 +187,7 @@ void LevelViewer::setupLevel() {
     styleWallJump_ = tj.contains("WallJump") ? tj.value("WallJump", false)
                                              : (style == "NSMB" || style == "NSMBR" || style == "NSMBU" || style == "NSMBWii" || style == "SMO");
     player_.setWallJump(wallJumpOption_ && styleWallJump_);
-    player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
+    player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
     player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
 
     // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
@@ -450,7 +450,6 @@ void LevelViewer::respawn() {
         player_.setBig(false);
         clearForm();
         costume_ = -1;
-        player_.setCostumeHeight(0);
     }
     keepPower_ = false;
     if (hp_.meter && !player_.big()) player_.setBig(true);  // power-meter style (SM64): Mario is always full size (ours)
@@ -720,7 +719,7 @@ void LevelViewer::updateItems() {
         }
     }
     // A flower form replaces the costume (power 4 etc.; confirmed); a small Mario (time up, give up) has none.
-    if (hasForm() || !player_.big()) { costume_ = -1; player_.setCostumeHeight(0); }
+    if (hasForm() || !player_.big()) costume_ = -1;
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
 }
 
@@ -731,7 +730,7 @@ bool LevelViewer::messagePopupOpen() const {
 
 void LevelViewer::wearCostume(int id) {
     costume_ = id;
-    if (id < 0) { player_.setCostumeHeight(0); return; }
+    if (id < 0) return;
     player_.setBig(true);
     clearForm();
     for (int k = 0; k < 2; ++k) {
@@ -740,8 +739,6 @@ void LevelViewer::wearCostume(int id) {
         if (k == 1 && sheet == id) continue;
         if (!costume::load(dataDirs_, sheet, costumeSheets_[k])) costumeSheets_[k] = {};
     }
-    costumeHitHeight_ = costume::visibleHeight(costumeSheets_[0]);  // hitbox from the sprite's visible pixels (inferred)
-    player_.setCostumeHeight(costumeHitHeight_);
 }
 
 // emergingOnly: items still rising out of their block, drawn before the tiles so the block covers them (as in the
@@ -856,7 +853,6 @@ void LevelViewer::hurtPlayer(bool lethal) {
                 player_.setBig(hp_.hp == 2 && power == 2);  // flower form at 2 HP -> Big, else small
                 clearForm();
                 costume_ = -1;
-                player_.setCostumeHeight(0);  // HP mode in costume: like a big Mario (ours)
                 invincibleTicks_ = HealthPoint::kInvincibleTicks;
                 playSE("PowerDown");
                 return;
@@ -864,7 +860,6 @@ void LevelViewer::hurtPlayer(bool lethal) {
     } else if (costume_ >= 0 && player_.big()) {  // costume -> small, "PowerDownHelmet" (Demo FUN_005e5d30; confirmed)
         player_.setBig(false);
         costume_ = -1;
-        player_.setCostumeHeight(0);
         invincibleTicks_ = 120;
         playSE("PowerDownHelmet");
         return;
@@ -1555,8 +1550,7 @@ void LevelViewer::loadPlayerSprites() {
     character_ = styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
     const nlohmann::json& tj = themeSettings_.raw();
     player_.setProperties(PhysicalProperties::forCharacter(character_, tj.value("ToadJumpsSameHeightAsMario", false)));
-    // Toad big hitbox height is 24 px (Toad::vfunction232 @005c1610, confirmed); other characters use the style's height.
-    player_.setBigHeight(character_ == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 28)));
+    // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
     auto hasSheet = [&](const std::string& name) {
         for (const auto& root : dataDirs_)
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
@@ -2479,7 +2473,6 @@ void LevelViewer::tick() {
         // Frozen by an ice ball: no control, the body still falls (inferred).
         if (!climbVine()) { // Hanging on a vine replaces the physics tick.
             player_.setSlippery(onIce());  // Ice 120 under the feet (LevelViewerBlockTiles.cpp)
-            player_.setCostumeHeight(costume_ >= 0 ? costumeHitHeight_ : 0.0f);
             PlayerInput in = frozenTicks_ > 0 ? PlayerInput{} : input_;
             if (swallowJump_) in.jump = false;  // the press that closed a message box
             player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
@@ -2518,7 +2511,7 @@ void LevelViewer::tick() {
         }
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
-        if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
+        for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }

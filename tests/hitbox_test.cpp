@@ -36,10 +36,9 @@ struct World {
     }
 };
 
-static Player settled(const World& w, bool big, float bigH = 28, float costumeH = 0) {
+static Player settled(const World& w, bool big, float bigH = 32) {
     Player p;
     p.setBigHeight(bigH);
-    p.setCostumeHeight(costumeH);
     p.setBig(big);
     p.spawn(100, 320);
     for (int i = 0; i < 3; ++i) p.tick({}, std::cref(w), 0.33f);
@@ -62,23 +61,22 @@ int main(int argc, char** argv) {
     World open;
     // Heights by form.
     CHECK(settled(open, false).height() == 16.0f, "small Mario is 16 tall (ControllableObjectSmallHeight, confirmed)");
-    CHECK(settled(open, true).height() == 28.0f, "big Mario uses the style's big height (28)");
-    CHECK(settled(open, true, 32).height() == 32.0f, "big Mario in a 32 style is 32 tall");
+    CHECK(settled(open, true).height() == 32.0f, "big Mario defaults to 32 (Demo PlayableCharacterDefine)");
+    CHECK(settled(open, true, 28).height() == 28.0f, "big Mario in SMB3 is 28 tall");
     CHECK(settled(open, true, 29).height() == 29.0f, "big Mario in SMW is 29 tall");
-    CHECK(settled(open, true, 28, 30).height() == 30.0f, "a costume 30 tall makes the box 30");
-    CHECK(settled(open, false, 28, 30).height() == 16.0f, "the costume height only counts while big");
+    CHECK(settled(open, false, 29).height() == 16.0f, "small Mario is 16 whatever the big height");
 
     // Crouching.
     {
         Player p = settled(open, true);
         PlayerInput d; d.down = true;
         p.tick(d, std::cref(open), 0.33f);
-        CHECK(p.crouching() && p.height() == Player::kCrouchBig, "big Mario crouches to 10");
+        CHECK(p.crouching() && p.height() == Player::kCrouchHeight && p.height() <= 16.0f, "big Mario crouches to the Demo's 14 px duck box (never above 16)");
         p.tick({}, std::cref(open), 0.33f);
-        CHECK(!p.crouching() && p.height() == 28.0f, "he stands up again with room");
+        CHECK(!p.crouching() && p.height() == 32.0f, "he stands up again with room");
         Player s = settled(open, false);
         s.tick(d, std::cref(open), 0.33f);
-        CHECK(s.height() == Player::kCrouchSmall, "small Mario crouches to 7");
+        CHECK(s.height() == Player::kCrouchHeight, "small Mario crouches to 14 too");
     }
 
     // Low ceiling: row 18 leaves exactly 16 above the floor.
@@ -87,12 +85,44 @@ int main(int argc, char** argv) {
         Player s = settled(low, false);
         CHECK(s.height() == 16.0f && !s.crouching(), "small Mario fits under a 16 px ceiling");
         Player b = settled(low, true);
-        CHECK(b.crouching() && b.height() == Player::kCrouchBig, "growing under a low ceiling keeps him crouched");
-        b.setCostumeHeight(0);
+        CHECK(b.crouching() && b.height() == Player::kCrouchHeight, "growing under a low ceiling keeps him crouched");
         // Ceiling removed: stands up.
         Player b2 = b;
         b2.tick({}, std::cref(open), 0.33f);
-        CHECK(b2.height() == 28.0f, "and he stands once the ceiling is gone");
+        CHECK(b2.height() == 32.0f, "and he stands once the ceiling is gone");
+    }
+
+    // The exact stand-up rule (Demo FUN_005e7940, [C]): ducked big Mario stands once 13 px are free above the 14 px duck box
+    // (27 px clear in all); with less he stays ducked. Ours clamps the box to the free room (it never sits inside a tile).
+    {
+        // Floor top y = 320. A ceiling made of ONE block row whose bottom edge is `bottom` px above y = 0.
+        auto standsUnder = [&](int ceilingRow) {
+            World w; w.ceilingRow = ceilingRow;
+            Player p = settled(open, true);
+            PlayerInput d; d.down = true;
+            p.tick(d, std::cref(w), 0.33f);
+            for (int i = 0; i < 4; ++i) p.tick({}, std::cref(w), 0.33f);
+            return p;
+        };
+        Player gap16 = standsUnder(18);  // bottom of row 18 = 304: 16 px clear
+        CHECK(gap16.crouching() && gap16.height() == Player::kCrouchHeight, "big Mario ducked under a one-tile (16 px) gap stays ducked after Down is released");
+        Player gap32 = standsUnder(17);  // bottom of row 17 = 288: 32 px clear
+        CHECK(!gap32.crouching() && gap32.height() == 32.0f, "with 32 px clear (a two-tile gap) he stands full height");
+        // Tile ceilings sit on 16 px edges, so the 13-px partial stand (27..31 px clear) only happens over slopes; here the two
+        // reachable cases: 16 px clear (2 px above the duck box) stays ducked, 32 px clear stands.
+    }
+
+    // Walking out from under a low ceiling never leaves him stuck: ducked in a one-tile corridor, release Down and walk on.
+    {
+        World corridor; corridor.ceilingRow = 18; corridor.ceilingFromTx = 10;
+        Player p = settled(open, true);
+        PlayerInput in; in.right = true; in.down = true;
+        for (int t = 0; t < 120; ++t) p.tick(in, std::cref(corridor), 0.33f);
+        CHECK(p.x() > 200 && p.crouching(), "ducked big Mario walks through a one-tile corridor");
+        in.down = false;
+        float x0 = p.x();
+        for (int t = 0; t < 60; ++t) p.tick(in, std::cref(corridor), 0.33f);
+        CHECK(p.x() > x0 && p.height() <= 16.0f, "released under the corridor he stays ducked and keeps walking (never stuck)");
     }
 
     // A taller box bonks lower: ceiling row 16 (bottom at y = 272).
@@ -100,10 +130,71 @@ int main(int argc, char** argv) {
         World c; c.ceilingRow = 16;
         const float small = bonkY(settled(c, false), c);
         const float big = bonkY(settled(c, true), c);
-        const float tall = bonkY(settled(c, true, 28, 32), c);
-        std::printf("      bonk feet y: small %.1f big %.1f tall costume %.1f\n", small, big, tall);
-        CHECK(small == 272 + 16 && big == 272 + 28 && tall == 272 + 32, "head hits the ceiling at the box top for each height");
-        CHECK(tall > big && big > small, "a taller character's feet stop lower under the same ceiling");
+        const float tall = bonkY(settled(c, true, 28), c);
+        std::printf("      bonk feet y: small %.1f big(32) %.1f big(28) %.1f\n", small, big, tall);
+        CHECK(small == 272 + 16 && big == 272 + 32 && tall == 272 + 28, "head hits the ceiling at the box top for each height");
+        CHECK(big > tall && tall > small, "a taller box's feet stop lower under the same ceiling");
+    }
+
+    // Head bump (Demo FUN_00562a80 [C]): every tile column under the box is hit, Classic only the contact tile, and a corner overlap
+    // of 2 px or less slides him past without a bump.
+    {
+        auto jumpUnder = [&](float x, bool classic, int& hits, float& minY, bool& bumped) {
+            World c; c.ceilingRow = 16; c.ceilingFromTx = 8;  // ceiling tiles from column 8 on (x >= 128)
+            Player p = settled(open, true);
+            p.setClassicPack(classic);
+            p.spawn(x, 320);
+            for (int i = 0; i < 3; ++i) p.tick({}, std::cref(c), 0.33f);  // land
+            PlayerInput in; in.jump = true;
+            hits = 0; minY = 1e9f; bumped = false;
+            for (int t = 0; t < 60; ++t) {
+                p.tick(in, std::cref(c), 0.33f);
+                minY = std::min(minY, p.y());
+                for (int tx, ty; p.takeHeadHit(tx, ty);) { ++hits; bumped = true; }
+            }
+        };
+        int hits; float minY; bool bumped;
+        jumpUnder(128.0f, false, hits, minY, bumped);  // centred on the boundary tile 7 | 8: columns 7 (free) and 8 (solid)
+        CHECK(bumped && hits >= 1, "head bump: a ceiling tile centred over Mario is hit");
+        // Two solid columns: ceiling from column 7, Mario straddling 7 and 8 (x = 128): both are hit when not Classic.
+        {
+            World c2; c2.ceilingRow = 16; c2.ceilingFromTx = 7;
+            auto count = [&](bool classic) {
+                Player p = settled(open, true);
+                p.setClassicPack(classic);
+                p.spawn(128.0f, 320);
+                for (int i = 0; i < 3; ++i) p.tick({}, std::cref(c2), 0.33f);  // land
+                PlayerInput in; in.jump = true;
+                int n = 0;
+                for (int t = 0; t < 60 && n == 0; ++t) {
+                    p.tick(in, std::cref(c2), 0.33f);
+                    for (int tx, ty; p.takeHeadHit(tx, ty);) ++n;
+                }
+                return n;
+            };
+            CHECK(count(false) == 2, "head bump: both tiles under a straddling Mario are hit (non-Classic)");
+            CHECK(count(true) == 1, "head bump: Classic hits only the contact tile");
+        }
+        jumpUnder(124.0f, false, hits, minY, bumped);  // box right edge at 130: 2 px into column 8, centre tile 7 is free
+        CHECK(!bumped && minY < 272.0f - 1.0f, "head bump: a 2 px corner overlap slides him past, no bump, he keeps rising");
+    }
+
+    // The corner rule counts the velocity once (ours runs after the move; the Demo adds vx to the pre-move x): d = centre - x.
+    {
+        float slide = 0;
+        CHECK(Player::headCorner(136.0f, 124.0f, slide) && slide == -1.0f, "corner: 12 px from the tile centre slides him away (left)");
+        CHECK(Player::headCorner(136.0f, 148.0f, slide) && slide == 1.0f, "corner: the same on the other side slides him right (away from the tile)");
+        CHECK(!Player::headCorner(136.0f, 125.0f, slide), "corner: 11 px from the centre is a real bump");
+        CHECK(Player::headCorner(136.0f, 121.0f, slide) && slide == -1.0f, "corner: 15 px still slides");
+        CHECK(Player::headCorner(136.0f, 120.0f, slide) && slide == 0.0f, "corner: 16 px or more is ignored");
+        // A bump on the tick of a respawn must not leave tiles behind for the next stage.
+        World c; c.ceilingRow = 16;
+        Player p = settled(open, true);
+        PlayerInput in; in.jump = true;
+        for (int t = 0; t < 60; ++t) { p.tick(in, std::cref(c), 0.33f); if (p.vy() == 0 && p.y() < 330) break; }
+        p.spawn(100, 320);
+        int tx, ty;
+        CHECK(!p.takeHeadHit(tx, ty), "spawn clears pending head-hit tiles");
     }
 
     // Stomp bounce unchanged.
@@ -130,7 +221,8 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Per style: the box top is the drawn head top (needs data: a dir that holds Resources/GameThemes).
+    // Per style (needs data: a dir that holds Resources/GameThemes): the box is the style's ControllableObjectSmall/BigHeight
+    // (fallback 16 / 32), never the drawn sprite; ducking is the fixed 14 px box and fits a one-tile gap.
     if (argc > 1) {
         namespace fs = std::filesystem;
         auto readJson = [](const fs::path& p) {
@@ -143,129 +235,43 @@ int main(int argc, char** argv) {
             } catch (...) {}
             return j;
         };
-        // First opaque row of the animation's first frame, scanned here independently of costume::headHeight.
-        auto topRow = [](const SpriteSheet& sh, const std::string& png, const std::string& anim, float& oy) {
-            const SpriteAnimation* a = sh.animation(anim);
-            if (!a || a->frames.empty()) return -1;
-            const SpriteFrame& f = sh.frames[a->frames[0]];
-            oy = f.oy;
-            SDL_Surface* raw = vfs::loadSurface(png);
-            if (!raw) return -1;
-            SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
-            SDL_FreeSurface(raw);
-            int top = -1;
-            for (int y = 0; y < f.h && top < 0; ++y)
-                for (int x = 0; x < f.w; ++x)
-                    if (static_cast<Uint8*>(px->pixels)[(f.y + y) * px->pitch + (f.x + x) * 4 + 3] > 8) { top = y; break; }
-            SDL_FreeSurface(px);
-            return top;
-        };
-        // Tallest opaque row over up to 12 frames of Idle / Walk / Jump, scanned here independently of costume::spriteTop.
-        auto reach = [](const SpriteSheet& sh, const std::string& png) {
-            float best = 0;
-            SDL_Surface* raw = vfs::loadSurface(png);
-            if (!raw) return 0.0f;
-            SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
-            SDL_FreeSurface(raw);
-            for (const char* an : {"Idle", "Walk", "Jump"}) {
-                const SpriteAnimation* a = sh.animation(an);
-                if (!a) continue;
-                for (size_t k = 0; k < a->frames.size() && k < 12; ++k) {
-                    const SpriteFrame& f = sh.frames[a->frames[k]];
-                    int top = -1;
-                    for (int y = 0; y < f.h && top < 0; ++y)
-                        for (int x = 0; x < f.w; ++x)
-                            if (static_cast<Uint8*>(px->pixels)[(f.y + y) * px->pitch + (f.x + x) * 4 + 3] > 8) { top = y; break; }
-                    if (top >= 0) best = std::max(best, f.oy - top);
-                }
-            }
-            SDL_FreeSurface(px);
-            return best;
-        };
-        int boxes = 0, bad = 0, tunnelsBig = 0;
+        int styles = 0, bad = 0, tunnelsBig = 0;
         for (const std::string& dir : std::vector<std::string>(argv + 1, argv + argc)) {
             const fs::path themes = fs::path(dir) / "Resources" / "GameThemes";
             if (!fs::exists(themes)) continue;
             for (const auto& e : fs::directory_iterator(themes)) {
                 if (!e.is_directory()) continue;
-                const std::string style = e.path().filename().string();
                 const nlohmann::json ts = readJson(e.path() / "ThemeSettings.json");
-                if (!ts.is_object()) continue;  // a theme folder without a readable ThemeSettings
-                const std::string base = ts.value("BaseTheme", std::string());
-                std::vector<fs::path> dirs{e.path() / "Sprite"};
-                if (!base.empty()) dirs.push_back(themes / base / "Sprite");
-                dirs.push_back(themes / "SMB" / "Sprite");
-                dirs.push_back(fs::path(dir) / "Resources" / "Sprite");
-                for (const char* form : {"MarioSmall", "MarioBig"}) {
-                    SpriteSheet sh;
-                    fs::path found;
-                    for (const auto& d : dirs) {
-                        if (!fs::exists(d / (std::string(form) + ".sprite"))) continue;
-                        try { sh = loadSprite(d.string(), form); found = d; } catch (...) {}
-                        if (sh.animation("Idle")) break;
-                    }
-                    float oy = 0;
-                    const fs::path png = found / (sh.image + ".png");
-                    const int top = sh.animation("Idle") ? topRow(sh, png.string(), "Idle", oy) : -1;
-                    if (top < 0) continue;  // an old text-format sheet without animations (the game borrows them): skipped here
-                    const bool big = std::string(form) == "MarioBig";
-                    const float head = costume::headHeight(sh, "Idle", {found.string()});
-                    const float crouchHead = costume::headHeight(sh, "Crouch", {found.string()});
-                    const std::string tag = style + (big ? " big" : " small");
-                    ++boxes;
-                    if (head != oy - top) { ++bad; std::printf("FAIL: %s headHeight %.0f != %.0f\n", tag.c_str(), head, oy - top); continue; }
-                    // Anthony's rule: big box top = 2 px below the sprite's top opaque pixel (tallest of Idle/Walk/Jump), <= 32.
-                    const float top3 = reach(sh, png.string());
-                    const float want = std::min(32.0f, top3 - 2.0f);
-                    if (big && (costume::bigBoxHeight(sh, {found.string()}) != want)) { ++bad; std::printf("FAIL: %s box %.0f != sprite top %.0f - 2\n", tag.c_str(), costume::bigBoxHeight(sh, {found.string()}), top3); continue; }
-                    // A block over his head, the floor at row 20: the box top meets the block bottom (y = 272).
-                    World ceil; ceil.ceilingRow = 16;  // bottom of the block at y = 272
-                    Player p; p.setSmallHeight(16); p.setBigHeight(big ? want : 28); p.setBig(big); p.setCostumeHeight(0);
-                    p.spawn(100, 320);
-                    for (int i = 0; i < 3; ++i) p.tick({}, std::cref(ceil), 0.33f);
-                    const float feet = p.y();
-                    const float bonk = bonkY(p, ceil);
-                    // World y of the sprite's top pixel at the bonk frame is 2 px above the block's bottom edge (272) when not capped.
-                    const float headTop = bonk - top3;
-                    if (big && (feet != 320.0f || (top3 - 2.0f <= 32.0f && headTop != 270.0f))) { ++bad; std::printf("FAIL: %s sprite top at the bonk is y=%.1f (want 270), feet %.1f\n", tag.c_str(), headTop, feet); }
-                    if (big) {  // big fits a two-tile gap (floor y 320, ceiling bottom y 288)
-                        World gap2; gap2.ceilingRow = 17; gap2.ceilingFromTx = 10;
-                        Player q; q.setSmallHeight(16); q.setBigHeight(want); q.setBig(true); q.spawn(100, 320);
-                        PlayerInput r; r.right = true;
-                        for (int t = 0; t < 200; ++t) q.tick(r, std::cref(gap2), 0.33f);
-                        if (q.x() < 200) { ++bad; std::printf("FAIL: %s big Mario cannot enter a two-tile gap (x=%.0f)\n", tag.c_str(), q.x()); } else ++tunnelsBig;
-                    }
-                    // Small keeps the 16 px box in every style (Anthony's call): walks into a one-tile corridor standing.
-                    if (!big) {
-                        (void)crouchHead;
-                        World gap; gap.ceilingRow = 18; gap.ceilingFromTx = 10;
-                        Player q; q.setSmallHeight(16); q.setBig(false); q.spawn(100, 320);
-                        PlayerInput r; r.right = true;
-                        for (int t = 0; t < 200; ++t) q.tick(r, std::cref(gap), 0.33f);
-                        if (q.x() < 200) { ++bad; std::printf("FAIL: %s small Mario cannot enter a one-tile gap (x=%.0f)\n", tag.c_str(), q.x()); }
-                    }
+                if (!ts.is_object()) continue;
+                const std::string style = e.path().filename().string();
+                const float small = static_cast<float>(ts.value("ControllableObjectSmallHeight", 16));
+                const float big = static_cast<float>(ts.value("ControllableObjectBigHeight", 32));
+                ++styles;
+                Player b; b.setSmallHeight(small); b.setBigHeight(big); b.setBig(true); b.spawn(100, 320);
+                Player sm; sm.setSmallHeight(small); sm.setBigHeight(big); sm.spawn(100, 320);
+                World open;
+                for (int i = 0; i < 3; ++i) { b.tick({}, std::cref(open), 0.33f); sm.tick({}, std::cref(open), 0.33f); }
+                if (b.height() != big || sm.height() != small) { ++bad; std::printf("FAIL: %s box %.0f / %.0f != style %.0f / %.0f\n", style.c_str(), b.height(), sm.height(), big, small); }
+                // Ducking: 14 px, fits a one-tile gap (floor y 320, ceiling bottom y 304) and walks in.
+                World gap; gap.ceilingRow = 18; gap.ceilingFromTx = 10;
+                Player q; q.setSmallHeight(small); q.setBigHeight(big); q.setBig(true); q.spawn(100, 320);
+                PlayerInput r; r.right = true; r.down = true;
+                for (int t = 0; t < 200; ++t) q.tick(r, std::cref(gap), 0.33f);
+                if (q.x() < 200 || q.height() > 16.0f) { ++bad; std::printf("FAIL: %s ducked big Mario cannot enter a one-tile gap (x=%.0f h=%.0f)\n", style.c_str(), q.x(), q.height()); }
+                if (big <= 32) {  // fits a two-tile gap standing
+                    World gap2; gap2.ceilingRow = 17; gap2.ceilingFromTx = 10;
+                    Player w; w.setSmallHeight(small); w.setBigHeight(big); w.setBig(true); w.spawn(100, 320);
+                    PlayerInput rr; rr.right = true;
+                    for (int t = 0; t < 200; ++t) w.tick(rr, std::cref(gap2), 0.33f);
+                    if (w.x() < 200) { ++bad; std::printf("FAIL: %s big Mario cannot enter a two-tile gap (x=%.0f)\n", style.c_str(), w.x()); } else ++tunnelsBig;
                 }
             }
         }
-        std::printf("      %d style x size boxes checked, %d problems\n", boxes, bad);
-        CHECK(bad == 0 && boxes > 20, "every style: big box top = sprite top - 2 (<= 32), feet on the floor, small (16 px) walks into a one-tile gap");
+        std::printf("      %d styles checked, %d problems\n", styles, bad);
+        CHECK(bad == 0 && styles > 20, "every style: box = ControllableObjectSmall/BigHeight, ducked big Mario enters a one-tile gap");
         CHECK(tunnelsBig > 10, "every style: big Mario walks into a two-tile gap");
     }
 
-    // Costume sweep (needs data).
-    if (argc > 1) {
-        std::vector<std::string> dirs(argv + 1, argv + argc);
-        int n = 0, bad = 0, lo = 99, hi = 0;
-        for (int id : costume::available(dirs)) {
-            costume::Sheet sh;
-            if (!costume::load(dirs, id, sh)) continue;
-            const float h = costume::visibleHeight(sh);
-            ++n;
-            if (h < 16 || h > 32) ++bad; else { lo = std::min(lo, static_cast<int>(h)); hi = std::max(hi, static_cast<int>(h)); }
-        }
-        std::printf("      %d costumes measured, heights %d..%d, unreadable %d\n", n, lo, hi, bad);
-        CHECK(n > 100 && bad == 0, "every costume has a measured box height of 16..32");
-    }
     std::printf(failures ? "%d FAILED\n" : "all hitbox tests passed\n", failures);
     return failures ? 1 : 0;
 }

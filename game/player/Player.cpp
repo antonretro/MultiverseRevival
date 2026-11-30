@@ -18,6 +18,8 @@ void Player::spawn(float feetX, float feetY) {
     onGround_ = false;
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
+    headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
+    headCount_ = 0;
 }
 
 void Player::bounce(bool jumpHeld) {
@@ -180,10 +182,22 @@ bool Player::headBlocked(const SolidFn& isSolid, float h) const {
 // Box height for this tick: crouch on Down while standing on the ground; stand (or grow) only when the ceiling leaves
 // room, otherwise stay crouched. Status: crouch sizes confirmed (Demo vfunction232), the rules around them ours.
 void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
+    const float duck = crouchHeight(), stand = standHeight();
     const bool want = in.down && onGround_ && !swimming_;
-    float target = want ? crouchHeight() : standHeight();
-    if (target > crouchHeight() && headBlocked(isSolid, target)) target = crouchHeight();
-    crouching_ = target <= crouchHeight() && standHeight() > crouchHeight();
+    float target = want ? duck : stand;
+    if (!want && stand > duck && headBlocked(isSolid, stand)) {
+        if (big_ && bigHeight_ > 16.0f) {
+            // Demo FUN_005e7940 [C]: with the stand box blocked he may leave the duck once 13 px are free above the 14 px duck
+            // box (FUN_00561b80 steps the box up pixel by pixel). The original then stands full height and may overlap the
+            // ceiling by up to 5 px; ours stands as tall as the free room allows so the box never sits inside a tile [I].
+            float room = 0;
+            while (room < stand - duck && !headBlocked(isSolid, duck + room + 1.0f)) room += 1.0f;
+            target = room >= kStandRoom ? duck + room : duck;
+        } else {
+            target = duck;  // 005e7940 lets small forms and a box of 16 or less stand anywhere; ours stays ducked while the box would sit in a tile
+        }
+    }
+    crouching_ = target <= duck && stand > duck;
     curH_ = target;
 }
 
@@ -432,25 +446,51 @@ void Player::moveY(const SolidFn& collisionAt) {
         const float tolUp = std::fabs(vx_) + 2.0f;
         float sUp = 0;
         if (slopeFloor(collisionAt, y_ - tolUp - 1.0f, y_, sUp, y_ - tolUp, y_ - 0.001f)) y_ = sUp;
-        // Head bonk. Hidden blocks only count when the head was below them last tick.
-        // The hit block is the one under Mario's centre, else the other one he touches. Status: inferred.
+        // Head bump, Demo FUN_00562a80 [C] (the head contact is vfunc +0x50(1); side 1 = top, side 3 = the floor):
+        //  1. A corner nudge: when the tile straight above Mario's centre is free and the touched tile's centre is 12..16 px
+        //     away (the box overlaps it by 2 px or less), he slides 1 px away from it, keeps rising and nothing is hit.
+        //  2. Otherwise vy = 0 and his head meets the block's bottom.
+        //  3. The blocks hit: Classic pack = the contact tile only; every other style = EVERY tile column across the box
+        //     width, left to right, skipping a column whose cell below the block row is solid.
+        // The contact tile ties (two touched) are not read in the decomp [not found]; ours picks the one nearest his centre.
+        // Hidden blocks only count when the head was below them last tick (ours, inferred).
         const int ty = static_cast<int>(std::floor((y_ - height()) / T));
         const float prevHead = prevY - height();
-        int hitTx = -1;
-        for (int tx = left; tx <= right; ++tx) {
+        auto blocksAt = [&](int tx) {
             const TileCollision c = collisionAt(tx, ty);
-            const bool blocks = isSolid(tx, ty) || (c == TileCollision::Hidden && prevHead >= (ty + 1) * T - 0.01f);
-            if (!blocks) continue;
-            if (hitTx < 0 || std::fabs((tx * T + T / 2.0f) - x_) < std::fabs((hitTx * T + T / 2.0f) - x_)) hitTx = tx;
+            return isSolid(tx, ty) || (c == TileCollision::Hidden && prevHead >= (ty + 1) * T - 0.01f);
+        };
+        int contactTx = -1;
+        for (int tx = left; tx <= right; ++tx) {
+            if (!blocksAt(tx)) continue;
+            if (contactTx < 0 || std::fabs((tx * T + T / 2.0f) - x_) < std::fabs((contactTx * T + T / 2.0f) - x_)) contactTx = tx;
         }
-        if (hitTx >= 0) {
+        bool nudged = false;
+        if (contactTx >= 0) {
+            const int centreTx = static_cast<int>(std::floor(x_ / T));
+            float slide = 0;
+            if (!blocksAt(centreTx) && headCorner(contactTx * T + T / 2.0f, x_, slide)) {
+                nudged = true;  // 16 or more: the contact was not really under him; 12..16: slide past the corner
+                x_ += slide;
+            }
+        }
+        if (contactTx >= 0 && !nudged) {
             y_ = (ty + 1) * T + height();
             vy_ = 0;
             holdTicks_ = 0;
             jumpState_ = false;
-            headHit_ = true;
-            headTx_ = hitTx;
+            headCount_ = 0;
             headTy_ = ty;
+            headHit_ = true;
+            if (classicPack_) {
+                headTiles_[headCount_++] = contactTx;
+            } else {
+                headTiles_[headCount_++] = contactTx;  // the nearest to his centre first
+                const int l = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
+                const int r = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+                for (int tx = l; tx <= r && headCount_ < kMaxHeadTiles; ++tx)
+                    if (tx != contactTx && blocksAt(tx) && !isSolid(tx, ty + 1)) headTiles_[headCount_++] = tx;
+            }
         }
     }
     if (!grounded) slopeContact_ = false;
