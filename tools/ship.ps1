@@ -32,6 +32,14 @@ $errs = $out | Select-String -CaseSensitive -Pattern 'error:|undefined reference
 if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) }; exit 1 }
 "build ok"
 
+# Tests write to fixed folders under TEMP (mvr_online_test, mvr_costume_test, ...). Every session's build_lock points TEMP
+# at the same E:\mvr_tmp, so a test run in another worktree at the same time clobbered ours (random FAILs, 2026-11-30).
+# Give this run its own TEMP; removed afterwards.
+$testTemp = Join-Path ([IO.Path]::GetTempPath()) "ship_tests_$PID"
+New-Item -ItemType Directory -Force $testTemp | Out-Null
+$oldTemp = $env:TEMP; $oldTmp = $env:TMP
+$env:TEMP = $testTemp; $env:TMP = $testTemp
+
 $fail = 0
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     $args2 = @()
@@ -43,6 +51,8 @@ foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     $res = & $exe.FullName @args2 2>&1
     if ($LASTEXITCODE -ne 0) { $fail++; "FAIL $($exe.BaseName)"; $res | Select-String 'FAIL' | Select-Object -First 4 | ForEach-Object { "  $($_.Line)" } }
 }
+$env:TEMP = $oldTemp; $env:TMP = $oldTmp
+Remove-Item -Recurse -Force $testTemp -ErrorAction SilentlyContinue
 if ($fail) { "$fail test exe(s) failed"; exit 1 }
 "tests ok"
 Exit-BuildLock $buildLock; $buildLock = $null
