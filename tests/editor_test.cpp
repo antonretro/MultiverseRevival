@@ -654,6 +654,10 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             key(ed, SDLK_LEFT);
             CHECK(viewer.level().tiles == tilesBefore && viewer.levelData().value("Item", nlohmann::json::array()).size() == itemsBefore,
                   "Nudging past the level's edge does nothing (no tile or item dropped)");
+            key(ed, SDLK_RIGHT);
+            key(ed, SDLK_UP);
+            key(ed, SDLK_DOWN);
+            CHECK(viewer.level().tiles == tilesBefore, "A whole-level selection can't move right, up or down either (clamped, no undefined clamp)");
             ed.selectNone();
             key(ed, SDLK_d);
         }

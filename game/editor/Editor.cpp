@@ -960,7 +960,11 @@ bool Editor::onTestFlag(int wx, int wy) const {
     auto p = d->find("PlayBot");
     if (p == d->end() || !p->is_object() || !p->contains("X")) return false;
     const int x = static_cast<int>(p->value("X", 0.0)), y = static_cast<int>(p->value("Y", 0.0));
-    return wx >= x - 12 && wx < x + 12 && wy >= y - 40 && wy < y;  // the label, the flag and its pole
+    // Only the flag's own pixels (a bigger box stole clicks on the tiles next to it): pole + pennant, and the label.
+    const int half = (skin_.font().textWidth("TEST") + 4) / 2;
+    const bool pole = wx >= x - 2 && wx < x + 9 && wy >= y - 28 && wy < y;
+    const bool label = wx >= x - half && wx < x + half && wy >= y - 40 && wy < y - 30;
+    return pole || label;
 }
 
 // Mario Maker rule (Anthony agreed): a palette type with no picture in this style's DesignPalette is hidden. Tiles
@@ -1174,8 +1178,10 @@ void Editor::moveRegion(int dx, int dy) {
     if (!region_.valid()) return;
     {  // the region stays inside the level (nothing is dropped off an edge)
         const Level& lv = viewer_.level();
-        dx = std::clamp(dx, -region_.x0, lv.widthTiles - 1 - region_.x1);
-        dy = std::clamp(dy, -region_.y0, lv.heightTiles - 1 - region_.y1);
+        const int loX = -region_.x0, hiX = lv.widthTiles - 1 - region_.x1;  // (a region already past an edge: no move on
+        const int loY = -region_.y0, hiY = lv.heightTiles - 1 - region_.y1;  // that axis; std::clamp needs lo <= hi)
+        dx = loX > hiX ? 0 : std::clamp(dx, loX, hiX);
+        dy = loY > hiY ? 0 : std::clamp(dy, loY, hiY);
     }
     if (dx == 0 && dy == 0) return;
     const Region from = region_;
