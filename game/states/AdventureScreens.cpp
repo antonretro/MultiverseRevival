@@ -79,7 +79,7 @@ void drawTipBox(SDL_Renderer* r, const UiSkin& skin, const std::string& title, c
     const UiRect box{kW / 2 - 156, y, 312, h};
     skin.panel(r, box, PanelStyle::Navy);
     ClipTo clip(r, {box.x + 2, box.y + 2, box.w - 4, box.h - 4});
-    skin.frame(r, UiIcon::Info, box.x + 6, box.y + 4);  // the "i" icon (UIElement frame 178)
+    skin.icon(r, UiIcon::Info, box.x + 6, box.y + 4, false);  // the "i" icon (Phosphor Info; UIElement frame 178 without the font)
     skin.text(r, fitText(skin.font(), title, textW), box.x + 34, box.y + 9, kGold);
     for (size_t i = 0; i < lines.size(); ++i) skin.text(r, lines[i], box.x + 34, box.y + 22 + static_cast<int>(i) * 11);
     if (!hint.empty()) skin.text(r, fitText(skin.font(), hint, box.w - 20), box.x + box.w - 10, box.y + box.h - 13, kHint, BitmapFont::Align::Right);

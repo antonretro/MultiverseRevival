@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <SDL.h>
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr {
 
@@ -84,7 +85,34 @@ void UiSkin::panel(SDL_Renderer* r, UiRect rc, PanelStyle style, unsigned argb) 
     setTextureTint(t, 0xFFFFFFFF);
 }
 
+// The menus' icons are Phosphor glyphs now (Anthony 2026-11-30: "I want all of them updated"), the same set as the
+// kit screens, in the old frames' colours: white, the focus yellow, the disabled grey. Without the icon font the
+// UIElement frames (base, +1 focused, +2 disabled) are drawn as before.
 void UiSkin::icon(SDL_Renderer* r, int base, int x, int y, bool focused, bool enabled) const {
+    kit::Icon ic = kit::Icon::None;
+    switch (base) {
+        case UiIcon::Back: ic = kit::Icon::Back; break;
+        case UiIcon::Play: ic = kit::Icon::Play; break;
+        case UiIcon::Delete: ic = kit::Icon::Trash; break;
+        case UiIcon::Retry: ic = kit::Icon::Reset; break;
+        case UiIcon::Like: ic = kit::Icon::ThumbsUp; break;
+        case UiIcon::Comment: ic = kit::Icon::Comment; break;
+        case UiIcon::More: ic = kit::Icon::More; break;
+        case UiIcon::Trophy: ic = kit::Icon::Trophy; break;
+        case UiIcon::Help: ic = kit::Icon::Help; break;
+        case UiIcon::Skip: ic = kit::Icon::SkipForward; break;
+        case UiIcon::Search: ic = kit::Icon::Search; break;
+        case 99: ic = kit::Icon::Reset; break;  // reset (the Levels hub's "Reset search options")
+        case UiIcon::Filter: ic = kit::Icon::Funnel; break;
+        case UiIcon::Music: ic = kit::Icon::Music; break;
+        case UiIcon::Info: ic = kit::Icon::Info; break;
+        case UiIcon::Lock: ic = kit::Icon::Lock; break;
+        default: break;
+    }
+    const unsigned col = !enabled ? UiColor::TextDisabled : focused ? UiColor::TextFocus : UiColor::Text;
+    if (ic != kit::Icon::None &&
+        kit::iconAt(r, ic, x + kUiIconSize / 2.0f, y + kUiIconSize / 2.0f, 16, col, screenLayout().uiScale, focused))
+        return;
     frame(r, base + (!enabled ? 2 : focused ? 1 : 0), x, y);
 }
 

@@ -1100,6 +1100,26 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
             SDL_FreeSurface(shot);
             std::printf("  shot %s\n", file.c_str());
         }
+    {  // play-test at 1080p: the game's own scale while playing, the editor's again after (Anthony: "after playing the
+       // level the UI went all weird, and really huge")
+        auto dump = [&](const char* when) {
+            const ScreenLayout& l = screenLayout();
+            std::printf("  layout %-14s editorUi %d uiScale %.2f ui %dx%d world %d x%d (%dx%d) zoom %d menu %d,%d text %.2f\n", when,
+                        l.editorUi, l.uiScale, l.uiW, l.uiH, l.worldScale, l.worldW, l.worldH, l.viewW, l.zoomPct, l.menuX, l.menuY,
+                        l.editorTextScale);
+        };
+        ed.tick();
+        dump("edit");
+        const ScreenLayout before = screenLayout();
+        key(ed, SDLK_F5);
+        for (int i = 0; i < 60; ++i) ed.tick();
+        dump("playtest");
+        key(ed, SDLK_ESCAPE);
+        for (int i = 0; i < 90; ++i) ed.tick();
+        dump("back");
+        std::printf("  play-test round trip: uiScale %.2f -> %.2f, uiW %d -> %d\n", before.uiScale, screenLayout().uiScale, before.uiW,
+                    screenLayout().uiW);
+    }
     {  // UI sizes at 1080p: the new Small / Medium / Large, and today's Medium (4) and Large (5) for comparison
         auto sizeShot = [&](const std::string& name, float scale) {
             screenLayout().uiScale = scale;
@@ -1204,6 +1224,39 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     SDL_SetRenderTarget(r, nullptr);
     SDL_DestroyTexture(target);
     screenLayout() = saved;
+}
+
+// MVR_EDITOR_SHOTS: the game menus' icons, old UIElement frames (top) and the Phosphor glyphs now drawn (bottom),
+// normal / focused / disabled, at 3 px per unit.
+static void menuIconSheet(const UiSkin& skin, SDL_Renderer* r, const std::string& dir) {
+    static const int kIcons[] = {UiIcon::Back, UiIcon::Play, UiIcon::Delete, UiIcon::Retry, UiIcon::Like, UiIcon::Comment, UiIcon::More,
+                                 UiIcon::Trophy, UiIcon::Help, UiIcon::Skip, UiIcon::Search, 99, UiIcon::Filter, UiIcon::Music,
+                                 UiIcon::Info, UiIcon::Lock};
+    constexpr int n = static_cast<int>(sizeof(kIcons) / sizeof(kIcons[0]));
+    const int W = (n * 28 + 8) * 3, H = (3 * 28 * 2 + 24) * 3;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    const ScreenLayout saved = screenLayout();
+    screenLayout().uiScale = 3;
+    SDL_SetRenderTarget(r, target);
+    SDL_SetRenderDrawColor(r, 30, 30, 36, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, 3, 3);
+    for (int row = 0; row < 3; ++row)
+        for (int k = 0; k < n; ++k) {
+            const bool focused = row == 1, enabled = row != 2;
+            skin.frame(r, kIcons[k] + (!enabled ? 2 : focused ? 1 : 0), 4 + k * 28, 4 + row * 28);    // before
+            skin.icon(r, kIcons[k], 4 + k * 28, 4 + (row + 3) * 28 + 16, focused, enabled);           // after
+        }
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    IMG_SavePNG(shot, (dir + "/menu_icons_before_after.png").c_str());
+    SDL_FreeSurface(shot);
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+    std::printf("  shot %s/menu_icons_before_after.png\n", dir.c_str());
 }
 
 static size_t findLevel(LevelViewer& v, const char* part) {
@@ -1631,7 +1684,10 @@ int main(int argc, char** argv) {
         }
         newFeatureChecks(ed, viewer, skin, saveDir);
         modernChecks(ed, viewer, saveDir);
-        if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) editorShots(ed, viewer, r, dir);
+        if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
+            editorShots(ed, viewer, r, dir);
+            menuIconSheet(skin, r, dir);
+        }
     }
     fs::remove_all(saveDir);
     kit::shutdown();  // the kit's font textures go before the renderer (else: a crash at exit)
