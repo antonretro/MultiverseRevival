@@ -124,6 +124,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - instant play-test from the cursor, a snap and size readout, and friendly first-time tips;
   - small delight: place and remove pops, sounds, and tiny animations.
   Benchmark against Mario Maker 2 and modern editors. Mock it in D0 before coding.
+  **Not too simple (Anthony, 2026-11-29: "it's trying to be too simple that it's appealing to absolutely no one"):** a
+  powerful, professional level-design tool (the full Demo 2.1 MapEditor feature set plus modern pro-editor features:
+  layers, multi-select / edit-many, outline, find and replace, history, minimap, custom shortcuts), with the easy layer
+  on top. Pro is the default; nothing is removed or hidden.
   **Inventory and selection (Anthony, 2026-11-29):**
   - a **Mario Maker 1-style toolbar** along the top: your quick slots of blocks, items and enemies, one tap to pick.
     You can **customize the toolbar** (drag items in and out, reorder them, save several bars) and it remembers
