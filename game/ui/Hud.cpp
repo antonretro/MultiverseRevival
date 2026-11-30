@@ -207,7 +207,13 @@ void Hud::drawBanner(SDL_Renderer* r, TextureCache& tex, Banner b, int cx, int c
     // Banner frames are anchored bottom-centre (e.g. GAME OVER: 85x12, offset 43,12).
     const int i = static_cast<int>(b);
     if (i >= static_cast<int>(sheet_.frames.size())) return;
-    frame(r, tex, i, cx, cy + sheet_.frames[i].h / 2);
+    // The banner stays on screen: a frame wider than its slot, or one whose anchor is not its centre (a style's own STAGE CLEAR picture
+    // on a narrow layout), was cut off at the left edge. `cx` is the screen's centre, so the screen is 2 * cx wide.
+    const SpriteFrame& f = sheet_.frames[i];
+    int x = cx;
+    if (x - static_cast<int>(f.ox) + f.w > cx * 2) x = cx * 2 - f.w + static_cast<int>(f.ox);
+    if (x - static_cast<int>(f.ox) < 0) x = static_cast<int>(f.ox);
+    frame(r, tex, i, x, cy + f.h / 2);
 }
 
 }  // namespace mvr

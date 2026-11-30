@@ -1,0 +1,183 @@
+// Clear sequences never stall (docs/gameflow_parity.md, castle soft-lock plan).
+// Run: build/mvr_goal_flow_tests <game data folder> [more folders]   (each needs Resources/Map)
+// A shipped level that a scripted autoplay clears with the clear-check start (stop at goal) is played again in FREE PLAY (stop at
+// goal off, like a level opened from Levels / Stage Select). The old code restarted the level at the end of the sequence or, with a
+// goal box, reported a Cleared nobody handled. Now the sequence must end within N seconds with Event::Cleared, or by loading the
+// level's next stage, and it must never end by restarting the same level.
+#include <SDL.h>
+#include <SDL_image.h>
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include "engine/assets/GroundAutoTile.h"
+#include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
+#include "engine/audio/Audio.h"
+#include "game/states/LevelViewer.h"
+
+using namespace mvr;
+
+static int failures = 0;
+static void check(bool ok, const std::string& what) {
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL %s\n", what.c_str());
+    }
+}
+
+static PlayerInput script(int t) {
+    PlayerInput in;
+    in.right = true;
+    in.run = true;
+    in.jump = (t % 50) < 25;
+    return in;
+}
+
+static void start(LevelViewer& v, size_t idx, bool stopAtGoal) {
+    v.newGame();
+    v.setStopAtGoal(stopAtGoal);
+    v.openLevel(idx);
+    v.setPlaying(true);
+    v.releaseInput();
+}
+
+// Ticks the script on `idx` for at most `maxTicks`; returns the tick of the first Cleared (or -1) and fills `how`.
+static int clearTick(LevelViewer& v, size_t idx, bool stopAtGoal, int maxTicks, bool& movedOn) {
+    start(v, idx, stopAtGoal);
+    movedOn = false;
+    for (int t = 0; t < maxTicks; ++t) {
+        v.setTestInput(script(t));
+        v.tick();
+        const LevelViewer::Event ev = v.takeEvent();
+        if (ev == LevelViewer::Event::Cleared) return t;
+        if (ev != LevelViewer::Event::None) return -1;
+        if (v.currentLevel() != idx) { movedOn = true; return t; }  // the level's next stage was loaded
+    }
+    return -1;
+}
+
+
+// --- Synthetic levels: one goal type each, flat ground, Mario runs right ---------------------------------------------------------
+// Positions are pixels (EventObject X / Y), the base of an object stands on the ground top.
+static Level makeGoalLevel(const std::string& name, const nlohmann::json& events) {
+    Level lv;
+    lv.widthTiles = 4 * Level::kPageTiles;
+    lv.heightTiles = Level::kPageTiles;
+    lv.tiles.assign(static_cast<size_t>(lv.widthTiles) * lv.heightTiles, 0);
+    const int g = lv.heightTiles - 3;
+    for (int y = g; y < lv.heightTiles; ++y)
+        for (int x = 0; x < lv.widthTiles; ++x) lv.tiles[static_cast<size_t>(y) * lv.widthTiles + x] = static_cast<uint16_t>(GroundAutoTile::kGround);
+    lv.gameTheme = "SMB";
+    lv.theme = "Overworld";
+    lv.title = name;
+    lv.raw = {{"Version", "Neoarc's Mario Map v2.4"}, {"Title", name}, {"Creator", "Multiverse Revival"}, {"GameTheme", "SMB"},
+              {"Theme", "Overworld"}, {"MaxPage", 4}, {"MaxVerticalPage", 1}, {"Time", 120},
+              {"MapObject", nlohmann::json::array({{{"Type", 1003}, {"X", 3}, {"Y", lv.heightTiles - 4}}})},
+              {"EventObject", events}};
+    return lv;
+}
+
+static nlohmann::json ev(int type, int xTile, int baseY, nlohmann::json extra = nlohmann::json::object()) {
+    nlohmann::json o = {{"Type", type}, {"X", xTile * 16}, {"Y", baseY}};
+    for (auto it = extra.begin(); it != extra.end(); ++it) o[it.key()] = it.value();
+    return o;
+}
+
+// Free play (stop at goal off): the run must end with Cleared, or by loading another stage, within N seconds.
+static void syntheticGoalTests(LevelViewer& v) {
+    const int ground = (Level::kPageTiles - 3) * 16;
+    struct Case { std::string name; nlohmann::json events; };
+    const std::vector<Case> cases = {
+        {"flag pole + castle door, no NextStageName", nlohmann::json::array({ev(6001, 20, ground), ev(6002, 30, ground)})},
+        {"flag pole + big castle door", nlohmann::json::array({ev(6001, 20, ground), ev(6002, 30, ground, {{"IsBigCastle", true}})})},
+        {"flag pole, no castle door", nlohmann::json::array({ev(6001, 20, ground)})},
+        {"flag pole + door, NextStageName of a stage that does not exist", nlohmann::json::array({ev(6001, 20, ground), ev(6002, 30, ground)})},
+        {"goal box", nlohmann::json::array({ev(6028, 20, ground)})},
+        {"axe with no bridge", nlohmann::json::array({ev(6006, 20, ground)})},
+        {"princess", nlohmann::json::array({ev(6007, 20, ground)})},
+    };
+    std::filesystem::create_directories("temp");
+    int i = 0;
+    for (const Case& c : cases) {
+        Level lv = makeGoalLevel(c.name, c.events);
+        if (c.name.find("does not exist") != std::string::npos) lv.raw["NextStageName"] = "NoSuchStage";
+        const std::string file = "temp/goal_flow_" + std::to_string(i++) + ".sfmb_map";
+        saveLevel(lv, file);
+        const size_t idx = v.addLevelFile(file);
+        // Run right and let the level's own goal end it: the whole walk (about 10 s) + the sequence (watchdog 45 s) + slack.
+        constexpr int kMax = 60 * 70;
+        start(v, idx, false);
+        bool done = false;
+        for (int t = 0; t < kMax && !done; ++t) {
+            PlayerInput in;
+            in.right = true;
+            in.run = true;
+            v.setTestInput(in);
+            v.tick();
+            const LevelViewer::Event e = v.takeEvent();
+            if (e == LevelViewer::Event::Cleared) done = true;
+            else if (e != LevelViewer::Event::None) break;
+        }
+        check(done, "synthetic goal \"" + c.name + "\": the clear sequence ends (Cleared) within 70 s and does not stall");
+    }
+}
+
+// Death: the original plays SE "Die" (the style's Sound/Die.wav) and no BGM; the old code started BGM "Death", which most data sets
+// do not have. A hit on small Mario must end in Event::Died and must not start the "Death" track (editor test play uses the same viewer).
+static void deathTest(LevelViewer& v) {
+    std::filesystem::create_directories("temp");
+    Level lv = makeGoalLevel("death", nlohmann::json::array());
+    saveLevel(lv, "temp/goal_flow_death.sfmb_map");
+    const size_t idx = v.addLevelFile("temp/goal_flow_death.sfmb_map");
+    start(v, idx, false);
+    v.testHit();
+    bool died = false;
+    for (int t = 0; t < 60 * 20 && !died; ++t) {
+        v.setTestInput(PlayerInput{});
+        v.tick();
+        const LevelViewer::Event e = v.takeEvent();
+        if (e == LevelViewer::Event::Died) died = true;
+        check(Audio::get().bgm() != "Death", "no BGM \"Death\" track on death (the death sound is SE \"Die\")");
+    }
+    check(died, "a hit on small Mario ends in Event::Died");
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::printf("usage: mvr_goal_flow_tests <game data folder> [more folders]\n");
+        return 2;
+    }
+    std::vector<std::string> dirs(argv + 1, argv + argc);
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("goal flow test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    LevelViewer v(r, dirs);
+
+    syntheticGoalTests(v);
+    deathTest(v);
+
+    constexpr int kSequenceTicks = 60 * 50;  // N: the whole sequence (watchdog 45 s) plus slack
+    int tried = 0, passed = 0;
+    const size_t n = std::min<size_t>(v.levelCount(), 120);
+    for (size_t i = 0; i < n && passed < 6; ++i) {
+        bool moved = false;
+        const int t = clearTick(v, i, true, 3000, moved);
+        if (t < 0) continue;  // not cleared by the simple autoplay: not a candidate
+        ++tried;
+        bool movedFree = false;
+        const int tf = clearTick(v, i, false, t + kSequenceTicks, movedFree);
+        check(tf >= 0, "level " + std::to_string(i) + " (" + v.levelPath(i) + "): free play ended its clear sequence (Cleared or next stage) within " +
+                           std::to_string(kSequenceTicks / 60) + " s after the goal");
+        if (tf >= 0) ++passed;
+    }
+    std::printf("%d cleared levels tried, %d moved on in free play\n", tried, passed);
+    check(tried > 0, "at least one shipped level is cleared by the scripted autoplay");
+
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+    std::printf(failures ? "goal flow tests: %d FAILED\n" : "goal flow tests passed\n", failures);
+    return failures ? 1 : 0;
+}

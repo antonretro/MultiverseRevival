@@ -451,6 +451,7 @@ void AppContext::startLevel(size_t index) {
     lastPlayed = index;
     if (clearCheck) { clearRec.clear(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
     else viewer.setInputRecorder(nullptr);
+    if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
     viewer.openLevel(index);
     viewer.setPlaying(true);
