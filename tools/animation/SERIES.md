@@ -91,7 +91,8 @@ Anthony's ideas (queued):
 
 - **The big ARMY / WAR episode** (Anthony, Nov 30; later, not next): EVERY character from the game, the costumes
   included, as two huge armies facing off across a wide battlefield. Anthony's tone reference: "like the LEGO pizza
-  deliveries", as a **numbered run: Part 1, 2, 3, 4, 5, 6...** (each part still stands alone, per the standalone rule;
+  deliveries" = **Michael Hickox Films' LEGO "Pizza Delivery" stop-motion series** (format + energy reference:
+  a numbered run where each part escalates the chaos; watch one before writing beats). So: a **numbered run: Part 1, 2, 3, 4, 5, 6...** (each part still stands alone, per the standalone rule;
   confirm the details with him before writing beats; make our own take, not a copy). Ideas: a roll-call
   pan along the lines (the costume variety IS the joke), a charge, the classic cartoon dust-cloud brawl, a tiny
   standoff payoff (two leaders, one Goomba in the middle). Kit work it needs first:
