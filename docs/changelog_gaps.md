@@ -39,17 +39,17 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 
 | # | Feature | Version | Revival status | Decomp | Size | Pri | 1.0 item |
 |---|---|---|---|---|---|---|---|
-| F1 | Safe Block (enemy-only kill, no coins) | devlog 2022 | **partial, re-checked**: enemy-only kill now in `game/states/LevelViewerBlockTiles.cpp:87` (138 is "Safe"); coin suppression and custom anim/effect not re-checked | not looked up | S | 1 | B5 |
+| F1 | Safe Block (enemy-only kill, no coins) | devlog 2022 | **done (B5 batch 2)**: enemy-only kill in `LevelViewerBlockTiles.cpp`; two star-dust puffs (effect 5012, `game/objects/StarDust.h`, EffectStarDust v5.22 [C]); no Revival enemy drops coins, so none spawn | `FUN_004a5cf0` ProcessHurtByStarBlock, `FUN_005a91a0` (Demo 2.1) | S | 1 | B5 |
 | F2 | Goomba variants (Galoomba, Goombrat, Goombud) | devlog | have (from FEATURES.md) `PaletteData.cpp:84`, `ExtendedEnemies.h:886-930` | - | - | - | done |
 | F3 | Toad playable: own physics, 24 px hitbox, Toad flags | devlog 2023 | partial, from FEATURES.md; `docs/parity_beta5.md:49-56` says Toad uses Mario physics (`game/states/LevelViewer.cpp:1481`, re-checked) | parity: `Toad` | M | 2 | B5 (F3) / B3 physics |
-| F4 | Object Generator spawners (count / reset / range) | devlog 2022 | partial, from FEATURES.md: `6035` exists, ignores `Range`; `docs/demo21_parity.md` Generator Range "already read" (B4) | `GizmosBatch4` area [not looked up] | S | 2 | B5 (F4) |
+| F4 | Object Generator spawners (count / reset / range) | devlog 2022 | **done (B5 batch 2)**: Range 1 rides the camera (already built); GenerateType items 2002-2005 now spawn as Items; enemy 3019 plays Cannon [C]. Not built: on/off-switch stop (tiles 0xb2/0xb6), item 2018 | `EnemyGenerator::vfunction49` @00598e40 (v5.22) | S | 2 | B5 (F4) |
 | F5 | NPC object (message, trigger, look-at, after-event) | devlog | partial: message / trigger / bubble work; `ItemAfterEvent` now read (`game/states/LevelViewerBatch3.cpp:293`, re-checked); `ActionAfterEvent` and `LookAt` not re-checked | `NonPlayerCharacter` [not looked up] | M | 2 | B5 (F5) |
 | F6 | NPC text options (font sizes, proportional, word wrap) | devlog | missing: one bitmap font (`MessageBox.h`, from FEATURES.md) | - | M | 3 | B5 (F6) |
 | F7 | NPC voice (General MIDI voice type + octave) | devlog | missing: flat "Text" SE (`LevelViewerBatch3.cpp:1067`, from FEATURES.md) | - | M | 3 | B5 (F7) |
 | F8 | Message block (long text box) | devlog | have (`GizmosBatch4.h:14`, `MessageBox.h`) | - | - | - | done |
 | F9 | Themed solid blocks (pink, pumpkin, grate, glass; crate kinds) | devlog | partial: 1027 Solid, 120 Ice, stand-in 6065 Crate; rest missing (from FEATURES.md) | not looked up | M | 2 | B5 (F9) |
 | F10 | Dark cave environment | devlog | have (`LevelViewerBatch3.cpp:1458-1475`, `LightMask.h:9`, from FEATURES.md) | - | - | - | done |
-| F11 | Light objects: Brightness glow in dark caves (6040) | devlog | partial, from FEATURES.md: `Brightness` exists in editor (`Editor.cpp:1126`) ; the dark-cave pass is `drawDarkness` (`LevelViewer.cpp:2701`). Whether it reads per-object `Brightness` was not re-checked | not looked up | S | 2 | B5 (F11) |
+| F11 | Light objects: Brightness glow in dark caves (6040) | devlog | **done (B5 batch 2)**: 6040 Brightness feeds `drawDarkness` (radius px); test added. No decomp has a Brightness key for Pixel Art, so it is devlog-sourced; Mario's disc radius is [guess] | none (devlog only) | S | 2 | B5 (F11) |
 | F12 | Stage setting HideHUD | devlog | **have, corrected**: read at `game/states/LevelViewer.cpp:122`, HUD skipped at `:2706`. FEATURES.md was stale. Open: confirm the editor field matches the original | parity: HideHUD | S | 2 | B5 (F12) |
 | F13 | Stage setting InitialLifeCount (-1 = infinite) | devlog | **have, corrected**: read at `LevelViewer.cpp:131-132` (-1 = infinite lives, 99 shown). Open: editor range 0..99 lacks -1 limit check; ignored in Challenge mode not checked | parity | S | 2 | B5 (F13) |
 | F14 | Stage setting RestartBGMMethod (Default / Force restart / Force continue) | devlog | **have, corrected**: read at `LevelViewer.cpp:123-126`, editor field `Editor.cpp:1175`. FEATURES.md and `docs/editor.md:99` are stale | parity: RestartBGM | S | 2 | B5 (F14) |
@@ -62,7 +62,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F21 | Stage filter (difficulty / theme toggles, hide undesired) | devlog | partial: sorts + search (`StageService.cpp:16-59`); toggles and hide filters missing | - | M | 3 | D8 |
 | F22 | Locked stage (missing theme shows a lock) | devlog | missing: missing themes fall back to SMB (`LevelViewer.cpp:125`, from FEATURES.md) | - | S | 2 | D8 (lock) / B5 (F22) |
 | F23 | Mixed-theme stages; "updated by creator (rN)" comment; stage download | devlog | partial: download and revision exist; no multi-theme stages | - | M | 3 | D8 |
-| F24 | Magic Orb item (sprite 76-79, HitGoalOrb.ogg) | devlog | partial: type 2050 works (`GizmosBatch4.h:171`); wrong frame and SE | `MagicOrb` (`parity` row) | S | 2 | B5 (F24) / B8 |
+| F24 | Magic Orb item (sprite 76-79, HitGoalOrb.ogg) | devlog | **done (B5 batch 2)**: frames 76-79 and HitGoalOrb already in; styles without `HitGoalOrb.ogg` (only Demo 2.1 has it) play HitGoalBox [guess]; collect SE "Goal" has no decomp source | `MagicOrb` item case 0x802 (Demo 2.1) | S | 2 | B5 (F24) / B8 |
 | F25 | 3UP Moon item (sprite 80, Effect 151, 1UP sound x3) | devlog | partial: 2051 gives +3 lives (`LevelViewer.cpp:495`); reuses 1UP sprite, no effect 151 | `Moon3UP` (parity: missing) | S | 2 | B5 (F25) |
 | F26 | P-Block (tiles 80/81, 720 ticks) | devlog 2024 | have (`StageTiles.h:127-154`) | - | - | - | done |
 | F27 | Music Block Tuner (per-instrument octave dialog) | devlog | partial: one Instrument property (`NoteBlock.h:23-69`); no dialog | `MusicBlockTuner` | M | 3 | B5 (F27) |

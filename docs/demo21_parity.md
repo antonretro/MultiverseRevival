@@ -157,7 +157,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | FollowingCloud | following cloud | none | missing | [I] |
 | MagiKoopa | magikoopa | game/objects/ExtendedEnemies.h:340 | partial | [I] docs/parity_beta5.md: 7 levels |
 | MagicBlast | magikoopa's magic blast | game/objects/ExtendedEnemies.h:346 | partial | [I] |
-| MagicOrb | magic orb | game/objects/GizmosBatch4.h:171 | partial | [I] |
+| MagicOrb | magic orb | game/objects/GizmosBatch4.h:171 | built | [C] frames 76-79 and HitGoalOrb; SE "Goal" [guess] |
 | MontyMole | monty mole | game/objects/CustomEnemy.h:69 | partial | [I] docs/parity_beta5.md: 7 levels |
 | PiranhaPlant | piranha plant | game/objects/Enemy.h:14 (Kind::Piranha) | partial | [C] |
 | JumpingPiranhaPlant | jumping piranha plant | game/objects/ExtendedEnemies.h:915 | partial | [I] |
@@ -305,7 +305,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | MapObjectWaterBase | base of water | game/objects/MapObjectTiles.h:19 | partial | [I] |
 | MusicBlockTuner | music block tuner | game/objects/GizmosBatch4.h:203, NoteBlock.h:8 | partial | [I] |
 | NoteBlock | note block | game/objects/NoteBlock.h:8 | partial | [C] |
-| ObjectGenerator | object generator | game/states/LevelViewerBatch3.cpp:2, PaletteData.cpp:178 | partial | [C] docs/parity_beta5.md: ignores Range |
+| ObjectGenerator | object generator | game/states/LevelViewerBatch3.cpp:2, PaletteData.cpp:178 | built | [C] Range 1 rides the camera; items 2002-2005 spawn; off-switch tiles 0xb2/0xb6 and item 2018 not built |
 | ObjectGeneratorV2 | object generator (v2) | none | missing | [I] (V2 of ObjectGenerator) |
 | OneWayWall | one-way wall | game/objects/Lift.h:5 | partial | [C] |
 | OnOffButton | on/off button | game/states/LevelViewerOnOff.cpp:4 | partial | [C] |
@@ -394,7 +394,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | EffectSnow | snow flake | game/objects/Snow.h:8 | partial | [C] |
 | EffectSpin | spin effect | none | missing | [I] |
 | EffectSplash | water splash | none | missing | [I] |
-| EffectStarDust | star dust | none | missing | [I] |
+| EffectStarDust | star dust | game/objects/StarDust.h | built (Safe Block kill only) | [C] frames, life, fade; drift [guess] |
 | EffectTwinkle | twinkle sparkle | none | missing | [I] |
 | EffectWingDebris | wing debris | none | missing | [I] |
 | EffectSceneCircle | circle scene transition | game/ui/SceneTransition.h:8 | partial | [C] |
