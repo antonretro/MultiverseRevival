@@ -4,6 +4,7 @@
 //       the message (vfunction3 @ 0x005013xx: FUN_004305d0 with L"\\n" -> L"\n", strings at 0x007A7DD4 / 0x007A7DD0).
 //   ours: "\r\n" written the same way, "\t" (and real tabs) as a space, real CR LF as one break; word wrap by the font's
 //       measured width (a word wider than the line is split), so a long message never runs off the screen.
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,5 +19,11 @@ std::string unescapeLevelText(std::string_view raw);
 std::vector<std::string> wrapLevelText(const BitmapFont& font, std::string_view text, int width);
 // One line that fits `width` pixels: cut and ended with "..." when it would not (ours: text never runs out of its box).
 std::string fitText(const BitmapFont& font, std::string_view text, int width);
+
+// A speech bubble `width` wide whose ideal left edge is `left`: kept inside a view `viewW` wide (ours: a bubble over a
+// speaker near the edge used to run out of the window and cut its text). A bubble wider than the view sits at the margin.
+inline int clampBubbleLeft(int left, int width, int viewW, int margin = 2) {
+    return std::clamp(left, margin, std::max(margin, viewW - width - margin));
+}
 
 }  // namespace mvr

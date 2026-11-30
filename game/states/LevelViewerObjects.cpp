@@ -707,8 +707,11 @@ void LevelViewer::drawSpeech(int cx, int cy) {
         const float scale = s.speechType() == 2 ? 2.0f : 1.0f;
         const int tw = std::max(8, speechFont_.textWidth(wrapped)), th = std::max(8, speechFont_.textHeight(wrapped));
         const int pw = static_cast<int>((tw + 10) * scale), phh = static_cast<int>((th + 10) * scale);
-        const int left = static_cast<int>(s.x()) - cx - pw / 2;
-        const int top = static_cast<int>(s.top()) - cy - phh - 8;
+        // Centred over the speaker but kept inside the view, so the text never runs out of the window (Anthony); the tail
+        // still points at the speaker as far as the bubble reaches.
+        const int speakerX = static_cast<int>(s.x()) - cx;
+        const int left = clampBubbleLeft(speakerX - pw / 2, pw, screenLayout().worldW);
+        const int top = std::max(2, static_cast<int>(s.top()) - cy - phh - 8);
         // 9-slice: corners 5x5, edges stretched.
         auto piece = [&](int idx, int x, int y, int w, int h) {
             const SpriteFrame& f = etc->frames[static_cast<size_t>(base + idx)];
@@ -729,7 +732,8 @@ void LevelViewer::drawSpeech(int cx, int cy) {
         {
             const SpriteFrame& f = etc->frames[static_cast<size_t>(base + (s.speechType() == 0 ? 10 : 9))];  // tail
             SDL_Rect src{f.x, f.y, f.w, f.h};
-            SDL_Rect dst{static_cast<int>(s.x()) - cx - static_cast<int>(f.w * scale / 2), top + phh - 1,
+            const int tailX = std::clamp(speakerX, left + c + static_cast<int>(f.w * scale / 2), std::max(left + c + static_cast<int>(f.w * scale / 2), left + pw - c - static_cast<int>(f.w * scale / 2)));
+            SDL_Rect dst{tailX - static_cast<int>(f.w * scale / 2), top + phh - 1,
                          static_cast<int>(f.w * scale), static_cast<int>(f.h * scale)};
             if (worldFree()) drawTexture(renderer_, tex, &src, &dst);
             else SDL_RenderCopy(renderer_, tex, &src, &dst);
