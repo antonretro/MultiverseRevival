@@ -249,4 +249,15 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// TIME UP / GAME OVER banners; the world pass is black.
+class Result : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawWorld(double alpha) override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens

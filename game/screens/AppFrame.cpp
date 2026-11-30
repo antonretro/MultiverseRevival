@@ -195,39 +195,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Result:
-            if (result.update(in) == mvr::ResultBanner::Action::Done) {
-                if (result.kind() == mvr::ResultBanner::Kind::TimeUp && viewer.lives() < 0) {
-                    result.open(mvr::ResultBanner::Kind::GameOver);  // GameStateTimeUp -> GameOver
-                } else if (result.kind() == mvr::ResultBanner::Kind::TimeUp) {
-                    viewer.continueAfterDeath();  // GameStateTimeUp -> StageIntro
-                    showIntro();
-                } else if (run == Run::Adventure) {
-                    // Game over: the slot keeps its course and score; lives back to the start, power-up gone (ours).
-                    if (advSlot >= 0) {
-                        mvr::adventure::Slot& s = saves.slot(advSlot);
-                        s.lives = mvr::adventure::kStartLives;
-                        s.big = false;
-                        s.form = 0;
-                        saveAdventure(false);
-                    }
-                    viewer.newGame();
-                    runToPicker();
-                } else if (run == Run::Tutorial) {
-                    viewer.newGame();
-                    runToPicker();
-                } else if (run == Run::Pack) {
-                    viewer.newGame();  // a pack's game over goes back to the pack list (inferred)
-                    runToPicker();
-                } else if (run == Run::Challenge) {
-                    openAttract();
-                    finishChallenge("Challenge over");  // GameStateChallengeSummary
-                } else {
-                    viewer.newGame();  // GameStateGameOver -> Title
-                    toTitle(true);
-                }
-            }
-            break;
         case ScreenId::Editor:
             if (editorZoomIn > 0) {  // the title -> editor zoom-in (ease-out)
                 --editorZoomIn;
@@ -299,7 +266,6 @@ void AppContext::tick() {
     else switch (ticked) {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
-        case ScreenId::Result: menu = &result; break;
         default: break;
     }
     if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
@@ -307,7 +273,6 @@ void AppContext::tick() {
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
-    else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
     else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
     // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
     audio.pauseBGM(flags().pausesMusic);
@@ -334,7 +299,6 @@ void AppContext::render(double alpha) {
     window.beginWorld();
     if (AppScreen* s = screens.get(screen)) s->drawWorld(alpha);
     else switch (screen) {
-        case ScreenId::Result: break;  // black
         case ScreenId::Editor: editor->renderWorld(alpha); break;
         default: viewer.render(alpha); break;
     }
@@ -389,7 +353,6 @@ void AppContext::render(double alpha) {
             menuArea([&] { pause.draw(r, skin); });
             confirm.draw(r, skin);
             break;
-        case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
     }
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
