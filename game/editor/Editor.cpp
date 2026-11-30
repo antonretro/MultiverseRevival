@@ -1,5 +1,6 @@
 #include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
+#include "game/player/Character.h"
 #include "game/profile/Stats.h"
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
@@ -1429,6 +1430,14 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"StageName", "", Field::Text, stageNameChoices()});  // left/right: Main, Sub1..4; click: type a level name
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
         add({"UseAsExitIndex", "", Field::Int, {}, {}, 1, -1, 99});
+    } else if (type == 1003) {
+        // The original's start point has no properties of its own (MapObjectStartPoint: vfunction4 / 5 / 9 only, no
+        // property list; Mario2019 decomp [C]). Ours: who you play as. Characters the style does not allow are listed
+        // with "(not in this style)": the level then plays as Mario (StyleRules::characterAllowed).
+        Field ch{"MVRCharacter", "Character", Field::Choice};
+        for (const char* n : character::kNames)
+            ch.options.push_back(viewer_.styleRules().characterAllowed(n) ? std::string(n) : std::string(n) + " (not in this style)");
+        add(std::move(ch));
     } else if (type == 1006) {
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
     } else if (type == 1022 || type == 6032 || type == 6052 || type == 6043) {
@@ -1511,7 +1520,17 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     return f;
 }
 
+std::string Editor::currentCharacter() const {
+    return character::normalize(getCharacter_ ? getCharacter_() : viewer_.character());
+}
+
 std::string Editor::fieldValue(const Field& f, const json& data) const {
+    if (f.key == "MVRCharacter") {  // the player's choice, not a level key
+        const std::string cur = currentCharacter();
+        for (const std::string& o : f.options)
+            if (o.rfind(cur, 0) == 0) return o;
+        return cur;
+    }
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
     switch (f.kind) {
         case Field::Bool: return v.is_boolean() && v.get<bool>() ? "Yes" : "No";

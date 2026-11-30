@@ -142,6 +142,12 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
             if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
     boot.frame(60);
     editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
+    editor->setCharacterHooks([this] { return config.character; },
+                              [this](const std::string& name) {  // the START marker's Character row = Options > Character
+                                  config.character = name;
+                                  viewer.setCharacter(name);
+                                  if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+                              });
     boot.frame(70);
     // LEVELS hub (title menu): MyLevels, every game level by pack, and online levels (OnlineStageService).
     // ONLINE tab: the level server named in config.json ("OnlineServer"). Not live yet, so it shows "server offline".

@@ -1060,6 +1060,47 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         mo2.erase(mo2.size() - 1);
         viewer.objectsChanged();
     }
+    {  // the START marker's Character row: the player's choice, never a level key
+        std::string chosen = "Mario";
+        ed.setCharacterHooks([&] { return chosen; }, [&](const std::string& n) { chosen = n; });
+        auto& mo = viewer.levelData()["MapObject"];
+        int si = -1;
+        for (size_t i = 0; i < mo.size(); ++i)
+            if (mo[i].value("Type", 0) == 1003) si = static_cast<int>(i);
+        if (si < 0) {
+            mo.push_back({{"Type", 1003}, {"X", static_cast<int>(viewer.cameraX()) / 16 + 8}, {"Y", 10}});
+            viewer.objectsChanged();
+            si = static_cast<int>(mo.size()) - 1;
+        }
+        // The editor keeps its own camera: put the START marker where the view is (and back afterwards).
+        ed.tick();
+        const int camL2 = static_cast<int>(std::floor(viewer.cameraX())), camT2 = static_cast<int>(std::floor(viewer.cameraY()));
+        const nlohmann::json oldX = mo[static_cast<size_t>(si)]["X"], oldY = mo[static_cast<size_t>(si)]["Y"];
+        const int stx = camL2 / 16 + 9, sty = (camT2 + 130) / 16;
+        mo[static_cast<size_t>(si)]["X"] = stx;
+        mo[static_cast<size_t>(si)]["Y"] = sty;
+        viewer.objectsChanged();
+        key(ed, SDLK_s);
+        click(ed, stx * 16 + 8 - camL2, sty * 16 + 8 - camT2);
+        int px = 0, py = 0;
+        const bool row = ed.findButton("prop:MVRCharacter", px, py);
+        CHECK(row, "Clicking the START marker shows a Character row in Properties");
+        if (row) {
+            click(ed, px + 4, py);    // the value: its list opens under the row
+            ed.renderUi();
+            click(ed, px + 10, py + 24);  // the second entry: Luigi
+            std::printf("  character row at %d,%d -> chosen %s, level key %d\n", px, py, chosen.c_str(),
+                        viewer.levelData()["MapObject"][static_cast<size_t>(si)].contains("MVRCharacter") ? 1 : 0);
+        }
+        CHECK(chosen == "Luigi" && !viewer.levelData()["MapObject"][static_cast<size_t>(si)].contains("MVRCharacter"),
+              "...stepping it picks Luigi as the player's character (saved as the setting, not in the level)");
+        ed.setCharacterHooks(nullptr, nullptr);
+        ed.selectNone();
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["X"] = oldX;
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["Y"] = oldY;
+        viewer.objectsChanged();
+        key(ed, SDLK_d);
+    }
     ed.setUiScale(2);
     ed.tick();
     CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
