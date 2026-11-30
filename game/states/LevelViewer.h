@@ -208,6 +208,8 @@ public:
     // Options > Display > HUD style (GameConfig "HudStyle", ours): true = each game's own arrangement, false = the original
     // Multiverse one. Both use the style's own HUD art.
     void setPerGameHud(bool on) { perGameHud_ = on; }
+    // The small sample stage in a style / theme (for the --play screenshot arg of styles that have no level of their own).
+    void openStyleSample(const std::string& style) { loadPreviewStage(style, previewThemes(style).front()); }
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     void setWallJumpOption(bool on) { wallJumpOption_ = on; player_.setWallJump(on && styleWallJump_); }  // GameConfig "WallJump" (ours)
     int cameraMode() const { return cameraMode_; }

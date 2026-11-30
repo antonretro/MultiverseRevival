@@ -147,6 +147,7 @@ struct AppContext {
     std::unique_ptr<TextureCache> packUiTex;
     std::unique_ptr<UiSkin> packUiSkin;
     std::string packUiDir;
+    std::string packUiKey, packUiWant;  // playSkin(): the style looked at last, and its UIElement folder ("" = none)
     RoadmapHub workshop;
     KitDemo kitDemo;  // F7: the UI kit demo (D1)
     StatsScreen statsScreen;  // F8: the profile / stats screen (D3)

@@ -253,6 +253,11 @@ void AppContext::start() {
             viewer.openLevel(li);
             if (viewer.level().gameTheme == args.startPlayStyle) { viewer.startPlaytest(); screen = ScreenId::Play; break; }
         }
+        if (screen != ScreenId::Play) {  // a style with no level of its own (a style pack): the small sample stage in that style
+            viewer.openStyleSample(args.startPlayStyle);
+            viewer.startPlaytest();
+            screen = ScreenId::Play;
+        }
     }
     if (args.startInProfile) openStats();  // --profile
     syncCreator();
@@ -294,6 +299,8 @@ void AppContext::shutdown() {
     thumbViewer.reset();
     title.reset();  // menu textures go before the renderer
     mvr::kit::shutdown();  // and the UI kit's font / icon textures
+    packUiSkin.reset();  // before the textures it draws from, which go before the renderer
+    packUiTex.reset();
     menuTex.reset();
 }
 
@@ -804,9 +811,14 @@ void AppContext::openPause() {
 }
 
 UiSkin& AppContext::playSkin() {
-    std::string dir;
-    for (const std::string& d : viewer.styleSpriteDirs())
-        if (vfs::exists(fs::path(d) / "UIElement.sprite")) { dir = d; break; }
+    const std::string key = viewer.styleName();
+    if (key != packUiKey) {  // the file lookup runs once per style, not every frame
+        packUiKey = key;
+        packUiWant.clear();
+        for (const std::string& d : viewer.styleSpriteDirs())
+            if (vfs::exists(fs::path(d) / "UIElement.sprite")) { packUiWant = d; break; }
+    }
+    const std::string& dir = packUiWant;
     if (dir.empty()) { packUiSkin.reset(); packUiTex.reset(); packUiDir.clear(); return skin; }
     if (dir != packUiDir) {
         packUiDir = dir;
