@@ -11,7 +11,7 @@ namespace mvr {
 
 namespace {
 using kit::FRect;
-using kit::Glyph;
+using kit::Icon;
 const char* kStyles[] = {"SMB", "SMB3", "SMW", "YoshiIsland", "SML2Color", "NSMB", "NSMBU", "SM64", "WarioLand", "MarioArcade"};
 constexpr int kStyleCount = static_cast<int>(sizeof(kStyles) / sizeof(kStyles[0]));
 constexpr float kS = 13.0f / 3;  // small text
@@ -132,11 +132,11 @@ void KitDemo::draw(SDL_Renderer* r, const UiSkin& skin) {
         auto mouse = [&](const FRect& b) { return kit::Interact{b.contains(px_, py_), down_ && b.contains(px_, py_), false, false}; };
         kit::button(r, anim::id("demo.b0"), b0, "Rest", false, mouse(b0));
         kit::button(r, anim::id("demo.b1"), b1, "Hover", false, {true, false, false, false});
-        kit::button(r, anim::id("demo.b2"), b2, "Press", false, {false, pulse || mouse(b2).pressed, false, false}, Glyph::Check);
+        kit::button(r, anim::id("demo.b2"), b2, "Press", false, {false, pulse || mouse(b2).pressed, false, false}, Icon::Check);
         kit::button(r, anim::id("demo.b3"), b3, "Primary", true, {mouse(b3).hover, mouse(b3).pressed, true, false});
         const float iy = c.y + 22 + 2 * bh;
         const float is = 16;
-        const Glyph gl[] = {Glyph::Undo, Glyph::Search, Glyph::Star, Glyph::Lock, Glyph::Cloud};
+        const Icon gl[] = {Icon::Undo, Icon::Search, Icon::Star, Icon::Lock, Icon::Cloud};
         for (int i = 0; i < 5; ++i) {
             const FRect ib{c.x + 5 + i * (is + 5), iy, is, is};
             const bool auto_ = static_cast<int>(t / 0.9f) % 5 == i;
@@ -147,7 +147,7 @@ void KitDemo::draw(SDL_Renderer* r, const UiSkin& skin) {
     {
         const FRect c = card(1, 22, 66);
         cardTitle(r, c, "SLIDING TABS / SEGMENTED");
-        const std::vector<kit::TabItem> items = {{"Game", Glyph::Play}, {"Video", Glyph::View}, {"Audio", Glyph::Sound}};
+        const std::vector<kit::TabItem> items = {{"Game", Icon::Play}, {"Video", Icon::View}, {"Audio", Icon::Sound}};
         const int sel = static_cast<int>(t / 1.4f) % 3;
         const bool fit = kit::tabsWidth(items, 14.0f / 3, false) <= c.w - 10;
         kit::tabs(r, anim::id("demo.tabs"), {c.x + 5, c.y + 14, c.w - 10, 44.0f / 3}, items, sel, -1, nullptr, 14.0f / 3, !fit);
@@ -223,7 +223,7 @@ void KitDemo::draw(SDL_Renderer* r, const UiSkin& skin) {
         for (int i = 0; i < n; ++i) {
             const FRect tile{c.x + 5 + i * (tw + 5), c.y + 18, tw, 18};
             kit::roundFill(r, tile, kit::rCard, i == at ? L.hover : L.button);
-            kit::glyph(r, i % 2 ? Glyph::Star : Glyph::Play, tile.cx(), tile.cy(), 8, L.icon);
+            kit::icon(r, i % 2 ? Icon::Star : Icon::Play, tile.cx(), tile.cy(), 8, L.icon);
             if (i == at) rim_.to(tile);
         }
         rim_.draw(r, kit::rCard, false);
@@ -277,7 +277,7 @@ void KitDemo::draw(SDL_Renderer* r, const UiSkin& skin) {
         kit::chip(r, cx, c.y + 26, "Short", L.ok);
         tipBtn = {c.r() - 26, c.b() - 22, 16, 16};
         tipShow = std::fmod(t, 2.4f) < 1.6f;
-        kit::iconButton(r, anim::id("demo.tipbtn"), tipBtn, Glyph::Lock, {tipShow, false, tipShow, false});
+        kit::iconButton(r, anim::id("demo.tipbtn"), tipBtn, Icon::Lock, {tipShow, false, tipShow, false});
     }
     {
         const FRect c = card(2, 174, cv.h - 174 - 8);

@@ -15,7 +15,7 @@ namespace mvr {
 
 namespace {
 using kit::FRect;
-using kit::Glyph;
+using kit::Icon;
 using stats::Counter;
 
 constexpr int kCols = 5, kTall = 5;  // the first five cards are the tall row
@@ -27,19 +27,19 @@ constexpr Counter kOrder[10] = {stats::Doors,        stats::Stomps,    stats::De
                                 stats::StagesCleared, stats::YoshiRides, stats::StagesLiked, stats::Comments, stats::StagesMade};
 
 // Icons come from the kit's glyph set only (D16 swaps the set to Phosphor; no new drawings here).
-Glyph glyphFor(Counter c) {
+Icon iconFor(Counter c) {
     switch (c) {
-        case stats::Doors: return Glyph::Lock;
-        case stats::Stomps: return Glyph::Chev;
-        case stats::Deaths: return Glyph::Close;
-        case stats::Fireballs: return Glyph::Star;
-        case stats::Coins: return Glyph::Star;
-        case stats::StagesCleared: return Glyph::Check;
-        case stats::YoshiRides: return Glyph::Play;
-        case stats::StagesLiked: return Glyph::Star;
-        case stats::Comments: return Glyph::Cloud;
-        case stats::StagesMade: return Glyph::Gear;
-        default: return Glyph::None;
+        case stats::Doors: return Icon::Door;
+        case stats::Stomps: return Icon::Stomp;
+        case stats::Deaths: return Icon::Skull;
+        case stats::Fireballs: return Icon::Fire;
+        case stats::Coins: return Icon::Coin;
+        case stats::StagesCleared: return Icon::Goal;
+        case stats::YoshiRides: return Icon::Egg;
+        case stats::StagesLiked: return Icon::Heart;
+        case stats::Comments: return Icon::Comment;
+        case stats::StagesMade: return Icon::Build;
+        default: return Icon::None;
     }
 }
 
@@ -347,14 +347,14 @@ void StatsScreen::drawHeader(SDL_Renderer* r, const UiSkin& skin, FRect head, bo
         const FRect box{tx, top + nameH + 16, std::min(head.r() - tx - 10, 96.0f), 20};
         kit::roundFill(r, box, kit::rCard, kit::withAlpha(L.bg, 0.6f));
         kit::roundFrame(r, box, kit::rCard, 0.4f, L.rim);
-        kit::glyph(r, Glyph::Star, box.x + 9, box.cy(), 8, L.accent);
+        kit::icon(r, Icon::Star, box.x + 9, box.cy(), 8, L.accent);
         kit::textMid(r, coins, box.x + 17, box.y, box.h, 9, L.text, kit::Align::Left, kit::Weight::Heavy);
     } else {
         const float bw = std::max(46.0f, kit::textW(coins, 8, kit::Weight::Heavy) + (pixel ? 20.0f : 30.0f));
         const FRect box = narrow ? FRect{tx, head.cy() + 1, head.r() - tx - 5, head.h / 2 - 4} : FRect{head.r() - bw - 6, head.y + 4, bw, head.h - 8};
         kit::roundFill(r, box, kit::rCard, kit::withAlpha(L.bg, 0.6f));
         kit::roundFrame(r, box, kit::rCard, 0.4f, L.rim);
-        kit::glyph(r, Glyph::Star, box.x + 8, box.cy(), 7, L.accent);
+        kit::icon(r, Icon::Star, box.x + 8, box.cy(), 7, L.accent);
         if (!pixel) kit::text(r, "COINS", box.x + 15, box.y + 1.5f, 3.4f, L.textDim, kit::Align::Left, kit::Weight::Bold);
         kit::textMid(r, coins, box.x + 15, pixel ? box.y : box.y + 5.0f, pixel ? box.h : 11.0f, 8, L.text, kit::Align::Left,
                      kit::Weight::Heavy);
@@ -426,7 +426,7 @@ void StatsScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int i, FRect bas
         // No art file (a pack without data/ours/Profile): the kit gradient and glyph.
         const kit::Argb tint = kit::mix(L.accent, kit::argb(0x000000), 0.4f);
         kit::roundGradient(r, face, 0.8f, kit::mix(tint, kit::argb(0xFFFFFF), 0.12f), kit::mix(tint, kit::argb(0x000000), 0.6f));
-        kit::glyph(r, glyphFor(c), artR.cx(), artR.cy(), std::min(artR.w, artR.h) * 0.4f, kit::withAlpha(L.textBright, 0.9f));
+        kit::icon(r, iconFor(c), artR.cx(), artR.cy(), std::min(artR.w, artR.h) * 0.4f, kit::withAlpha(L.textBright, 0.9f));
     }
     // The number, big white pixel digits over the band like neoarc's (the game's own bitmap font, whole-number scale).
     if (alpha > 0.95f) {
@@ -599,7 +599,7 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
         drawCards(r, skin, {gm, gm, cv.w - 2 * gm, cv.h - 2 * gm - backH - 4}, t, false);
         back_ = {gm, cv.h - gm - backH, 64, backH};
         kit::button(r, anim::id("stats.back"), back_, "Back", false,
-                    {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Glyph::Chev);
+                    {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Icon::Left);
         kit::textMid(r, "Tap a card", cv.w - gm, cv.h - gm - backH, backH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     } else {
         // PC / TV / Wii U off-TV / tablets / phones: header, the cards (grid or one row by fit), footer.
@@ -612,7 +612,7 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
         kit::fill(r, {0, bar.y, cv.w, 0.4f}, L.border);
         back_ = {m + sl, bar.y + 3, 44, 22 - 6};
         kit::button(r, anim::id("stats.back"), back_, "Back", false,
-                    {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Glyph::Chev);
+                    {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Icon::Left);
         const char* hint = rowMode_ ? "Swipe or arrows, hold for details" : (cv.pixel ? "Arrows move, Enter details, Esc back" : "Counted from your play: saved in your save file");
         if (cv.w >= 200) kit::textMid(r, hint, cv.w - m - sr, bar.y, 22, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     }

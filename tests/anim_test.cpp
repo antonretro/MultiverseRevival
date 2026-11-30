@@ -6,7 +6,10 @@
 #include <string>
 #include <vector>
 #include "engine/ui/Anim.h"
+#include "engine/platform/Vfs.h"
+#include "engine/ui/IconFont.h"
 #include "engine/ui/Kit.h"
+#include <set>
 
 using namespace mvr;
 
@@ -225,6 +228,27 @@ int main() {
         kit::setTheme(kit::baseLook());
         CHECK(kit::look().panel == kit::baseLook().panel, "setTheme back to Modern");
         anim::setReduceMotion(false);
+    }
+    // --- Phosphor icons (D16): one codepoint per Icon, present in the outline and fill fonts
+    {
+        std::set<uint32_t> seen;
+        bool unique = true;
+        for (int i = 1; i < static_cast<int>(kit::Icon::kCount); ++i) {
+            const uint32_t cp = kit::iconCodepoint(static_cast<kit::Icon>(i));
+            if (cp == 0 || !seen.insert(cp).second) unique = false;
+        }
+        CHECK(unique, "every kit::Icon has its own Phosphor codepoint");
+        const std::string dir = vfs::baseDir() + "../data/ours/Resources/Font/";
+        bool all = true, loaded = true;
+        for (const char* file : {"Phosphor.ttf", "Phosphor-Fill.ttf", "Phosphor-Bold.ttf"}) {
+            std::vector<uint8_t> bytes;
+            auto font = vfs::read(dir + file, bytes) ? IconFont::load(std::move(bytes)) : nullptr;
+            if (!font) { loaded = false; continue; }
+            for (uint32_t cp : seen)
+                if (!font->has(cp)) all = false;
+        }
+        CHECK(loaded, "Phosphor outline, fill and bold fonts ship in data/ours/Resources/Font");
+        CHECK(all, "every icon is in all three weights");
     }
     // --- colour helpers
     {
