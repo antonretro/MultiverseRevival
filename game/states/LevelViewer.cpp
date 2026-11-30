@@ -2488,7 +2488,13 @@ void LevelViewer::updateMusic() {
 // while run is held, "Walk" below speed 2.0, "Run" above (confirmed; the run-held reading of the +0x470 check is ours).
 std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dyingTicks_ > 0) return "DieFreeze";
-    if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) return pipeAnimHorz_ ? "Walk" : (pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle");
+    if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) {
+        if (pipeAnimHorz_) return "Walk";
+        // A costume may have its own "PipeIn" / "PipeOut" (Hotel Mario faces the camera in pipes); others keep Crouch / Idle (ours).
+        const char* own = pipeEnterTicks_ > 0 ? "PipeIn" : "PipeOut";
+        if (look.animation(own)) return own;
+        return pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle";
+    }
     if (throwTicks_ > 0 && form_ == powerup::Form::Fire) return "ThrowFire";
     if (throwTicks_ > 0 && form_ == powerup::Form::Boomerang) return "ThrowBoomerang";
     if (throwTicks_ > 0 && form_ == powerup::Form::Ice) return "ThrowIce";

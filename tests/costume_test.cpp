@@ -102,7 +102,7 @@ static void tableChecks() {
         const bool loads = costume::load({}, costume::kHotelMario, hm);
         bool ok = listed && loads;
         if (loads) {
-            for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory"})
+            for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory", "PipeIn", "PipeOut", "DieFreeze"})
                 ok &= hm.sheet.animation(an) && !hm.sheet.animation(an)->frames.empty();
             ok &= hm.sheet.animation("Walk") && hm.sheet.animation("Walk")->frames.size() >= 4;
             const float h = costume::visibleHeight(hm);
