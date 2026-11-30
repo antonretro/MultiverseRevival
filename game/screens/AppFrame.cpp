@@ -250,22 +250,12 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Confirm:
-            switch (confirm.update(in)) {
-                case mvr::ConfirmDialog::Action::Yes:
-                    transition(Fx::FadeOut, 20, [&] { startLevel(viewer.currentLevel()); });  // stage intro fades in
-                    break;
-                case mvr::ConfirmDialog::Action::No: pause.resume(); screen = ScreenId::Pause; break;
-                default: break;
-            }
-            break;
     }
     // Menu sound cues: the screen updated this frame says which (MenuTok / MenuTak / ...).
     const mvr::MenuScreenBase* menu = nullptr;
     if (AppScreen* s = screens.get(ticked)) menu = s->menu();
     else switch (ticked) {
         case ScreenId::Pause: menu = &pause; break;
-        case ScreenId::Confirm: menu = &confirm; break;
         default: break;
     }
     if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
@@ -348,11 +338,6 @@ void AppContext::render(double alpha) {
             }
             break;
         case ScreenId::Pause: if (!mvr::Window::hasBottomScreen()) viewer.renderHud(); menuArea([&] { pause.draw(r, skin); }); break;
-        case ScreenId::Confirm:
-            if (!mvr::Window::hasBottomScreen()) viewer.renderHud();
-            menuArea([&] { pause.draw(r, skin); });
-            confirm.draw(r, skin);
-            break;
     }
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
