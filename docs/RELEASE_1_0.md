@@ -292,6 +292,13 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] E14 **Per-style default hero:** each style or pack can set its default playable character (Gimmick! → Yumetaro,
       Sonic pack → Sonic, our own style → the new hero, Mario styles → Mario); the player can always switch in the
       character menu.
+- [ ] E15 **Lua scripting and mods (Anthony, 2026-11-29).** Embed Lua (all platforms).
+  - **Scripts on** custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels
+    (events, timers, cutscenes, custom win rules) and mod packs (new objects / power-ups / rules / HUD bits) that
+    are shareable via the gallery.
+  - **Sandboxed:** no file / network / OS access, with a CPU / memory budget so a bad script can't freeze the game.
+  - **Code editor panel** in the editor: syntax colours, live errors, API docs.
+  - **Later:** a "When… → Do…" event editor that writes the Lua for non-coders.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
