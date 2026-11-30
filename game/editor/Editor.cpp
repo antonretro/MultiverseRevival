@@ -1947,9 +1947,14 @@ void Editor::handleEvent(const SDL_Event& event) {
     SDL_Event e = event;  // mouse in UI units; pop-ups get it relative to the menu area
     if (fxTicks_ > 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) fxTicks_ = 0;  // any input skips the sweep
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) hoverSince_ = ticks_;  // the hover bubble waits for a rest
-    if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL || e.type == SDL_MOUSEMOTION ||
-        e.type == SDL_CONTROLLERBUTTONDOWN)
-        bgIdle_ = 0;  // background theme pictures wait for a quiet moment
+    switch (e.type) {  // background theme pictures wait for a quiet moment: any input restarts the wait
+        case SDL_KEYDOWN: case SDL_KEYUP: case SDL_TEXTINPUT: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEWHEEL:
+        case SDL_MOUSEMOTION: case SDL_FINGERDOWN: case SDL_FINGERUP: case SDL_FINGERMOTION: case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP: case SDL_CONTROLLERAXISMOTION:
+            bgIdle_ = 0;
+            break;
+        default: break;
+    }
     if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme &&
         !(mode_ == Mode::Costume && modern())) {  // the Theme menu and the kit costume picker use the whole canvas
         const ScreenLayout& s = screenLayout();

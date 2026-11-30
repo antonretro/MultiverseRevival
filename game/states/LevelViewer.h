@@ -240,6 +240,11 @@ public:
     double cameraY() const { return camY_; }
     // Play-test from the start point / back to editing with the level as edited.
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
+    // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
+    void hitBlockForTests(int tx, int ty) { hitBlock(tx, ty); }
+    bool messagePopupOpen() const;
+    void killForTests() { hurtPlayer(true); }
+    int dyingTicksForTests() const { return dyingTicks_; }
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
     void giveBig() { player_.setBig(true); fitBoxToSprites(); }  // plain Super Mario, no form (tests/hitbox_snapshot.cpp)
@@ -613,7 +618,8 @@ private:
     bool prevRun_ = false;
     bool prevJumpHeld_ = false;
     bool msgJumpHeld_ = true;    // Message Block popup: jump must be let go, then pressed, to close it
-    bool swallowJump_ = false;   // the press that closed a popup does not also jump
+    bool swallowJump_ = false;   // the press that closed a popup does not also jump: Mario sees no jump until it is let go
+    bool previewOnly_ = false;   // a hidden viewer for theme pictures: never touches the game's audio
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the

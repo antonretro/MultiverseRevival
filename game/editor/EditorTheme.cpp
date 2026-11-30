@@ -363,8 +363,8 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
             std::ofstream(dir / "hash.txt", std::ios::binary) << styleHash(style);
             cacheValid_[style] = true;
         }
-        IMG_SavePNG(small, png.string().c_str());
-        previewOnDisk_[style].insert(theme);
+        if (IMG_SavePNG(small, png.string().c_str()) == 0) previewOnDisk_[style].insert(theme);
+        else if (!keep) previewFailed_.insert(k);  // could not write it: the background pass does not try it again every frame
     }
     if (keep) {
         previews_[k] = SDL_CreateTextureFromSurface(r_, small);
@@ -468,7 +468,9 @@ void Editor::tickBackgroundPreviews() {
         if (!styleThemes_.count(st)) { bgStep_ = "themes"; styleThemes_[st] = viewer_.previewThemes(st); return; }
         if (!previewOnDisk_.count(st)) { bgStep_ = "hash"; previewOnDisk(st, ""); return; }  // hash + directory listing (a folder walk)
         for (const std::string& th : styleThemes_[st]) {
-            if (previewFailed_.count(key(st, th)) || previewOnDisk(st, th)) continue;
+            // done already: failed, saved, or made by the picker this run (makePreview returns at once for those, so
+            // they must not be picked again every frame)
+            if (previewFailed_.count(key(st, th)) || previews_.count(key(st, th)) || previewOnDisk(st, th)) continue;
             if (!bgViewer_) { bgStep_ = "viewer"; bgViewer_ = std::make_unique<LevelViewer>(r_, viewer_.dataDirs(), true); return; }
             bgStep_ = "picture";
             makePreview(st, th, false, bgViewer_.get());  // saved as PNG, no texture kept

@@ -18,6 +18,7 @@
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
+#include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -933,6 +934,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     }
     {  // background theme pictures: made while the editor is idle, without touching the open level
         const std::string before = viewer.levelData().dump();
+        const std::string musicBefore = Audio::get().musicStyle();
         const fs::path previews = saveDir.parent_path() / "ThemePreviews";
         std::error_code ec;
         fs::remove_all(previews, ec);
@@ -953,6 +955,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             for (const auto& f : fs::recursive_directory_iterator(previews)) pngs += f.path().extension() == ".png";
         CHECK(ed.backgroundPreviewsDone() && pngs > 0, "Idle editor makes the theme pictures in the background (saved as PNG)");
         CHECK(viewer.levelData().dump() == before && !viewer.previewing(), "...without touching the open level");
+        CHECK(Audio::get().musicStyle() == musicBefore, "...nor the game's music / sounds (still the open level's style)");
         ed.setBackgroundPreviews(false);
         ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
     }
@@ -1019,6 +1022,43 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(costume::readPool(notArray).empty() && costume::readPoolOnce(notArray), "...a pool that is not a list is empty");
         }
         press("pal:1");
+    }
+    {  // Message Blocks in play: an empty one opens nothing; a box closes on a fresh jump press; death is never frozen
+        auto& mo = viewer.levelData()["MapObject"];
+        const int tx = static_cast<int>(viewer.cameraX()) / 16 + 10, ty = 5;
+        mo.push_back({{"Type", 1022}, {"X", tx}, {"Y", ty}, {"Message", "Hello"}});
+        mo.push_back({{"Type", 1022}, {"X", tx + 2}, {"Y", ty}, {"Message", ""}});
+        viewer.objectsChanged();
+        viewer.startPlaytest();
+        auto keyEv = [&](bool down) {
+            SDL_Event k{};
+            k.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+            k.key.keysym.sym = SDLK_z;
+            viewer.handleEvent(k);
+        };
+        viewer.hitBlockForTests(tx + 2, ty);
+        CHECK(!viewer.messagePopupOpen(), "A Message Block with no text opens nothing (play never pauses on an empty box)");
+        viewer.hitBlockForTests(tx, ty);
+        CHECK(viewer.messagePopupOpen(), "A Message Block hit from below shows its box");
+        keyEv(true);
+        for (int i = 0; i < 5; ++i) viewer.tick();
+        CHECK(viewer.messagePopupOpen(), "...jump still held from the hit does not close it");
+        keyEv(false);
+        viewer.tick();
+        keyEv(true);
+        viewer.tick();
+        CHECK(!viewer.messagePopupOpen(), "...a fresh jump press closes it");
+        keyEv(false);
+        viewer.tick();
+        viewer.hitBlockForTests(tx, ty);
+        viewer.killForTests();
+        for (int i = 0; i < 10; ++i) viewer.tick();
+        CHECK(viewer.dyingTicksForTests() > 5 && !viewer.messagePopupOpen(), "A box opened as Mario dies closes; the death goes on");
+        viewer.stopPlaytest();
+        auto& mo2 = viewer.levelData()["MapObject"];
+        mo2.erase(mo2.size() - 1);
+        mo2.erase(mo2.size() - 1);
+        viewer.objectsChanged();
     }
     ed.setUiScale(2);
     ed.tick();
