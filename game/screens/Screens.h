@@ -280,4 +280,15 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// A stage being played (the level viewer), with the tutorial tips; pause, death, time up, game over and the goal.
+class Play : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    void key(SDL_Event& e, int action) override;
+    bool pad(const PadEvent& p) override;
+    bool touch(const TouchEdge& t) override;
+    void update(const UiInput& in) override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens

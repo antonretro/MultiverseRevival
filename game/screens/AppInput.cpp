@@ -154,16 +154,6 @@ void AppContext::onPad(const mvr::PadEvent& p) {
     }
     if (AppScreen* s = screens.get(screen); s && s->pad(p)) return;  // the screen's own pad handling
     if (screen == ScreenId::Editor) { onEditorPad(p); return; }
-    if (screen == ScreenId::Play) {
-        const int action = config.actionForPad(p.button);
-        if (action == mvr::GameConfig::kPause) {
-            if (p.down) openPause();
-        } else if (action >= 0) {
-            SDL_Event k = keyEvent(defaultKeys[action], p.down);
-            viewer.handleEvent(k);
-        }
-        return;
-    }
     if (!p.down) return;
     ui.any = true;
     switch (p.button) {
@@ -204,20 +194,6 @@ void AppContext::onTouch(const mvr::TouchEdge& t) {
     using mvr::TouchButton;
     using mvr::GameConfig;
     if (AppScreen* s = screens.get(screen); s && s->touch(t)) return;  // the screen's own touch handling
-    if (screen == ScreenId::Play) {
-        switch (t.button) {
-            case TouchButton::Left: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kLeft], t.down)); break;
-            case TouchButton::Right: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kRight], t.down)); break;
-            case TouchButton::Up: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kUp], t.down)); break;
-            case TouchButton::Down: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kDown], t.down)); break;
-            case TouchButton::Jump: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kJump], t.down)); break;
-            case TouchButton::Run: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kRun], t.down)); break;
-            case TouchButton::Start:
-            case TouchButton::Back: if (t.down) openPause(); break;
-            default: break;
-        }
-        return;
-    }
     if (screen == ScreenId::Editor || !t.down) return;
     using namespace mvr::PadButton;
     ui.any = true;
@@ -381,21 +357,8 @@ bool AppContext::pollEvents() {
             if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
             if (sym == SDLK_q || sym == SDLK_PAGEUP) ui.prevTab = true;  // tabbed screens (Options, D1)
             if (sym == SDLK_e || sym == SDLK_PAGEDOWN) ui.nextTab = true;
-            if (screen == ScreenId::Play && (sym == SDLK_ESCAPE || action == mvr::GameConfig::kPause)) {
-                openPause();
-                continue;
-            }
         }
         if (AppScreen* s = screens.get(screen)) { s->key(e, action); continue; }  // keys left after the menu input
-        if (screen != ScreenId::Play) continue;
-        // Key rebinding: the level code reads its default keys, so a bound key is passed on as the
-        // default key of its action, and a default key that no action uses any more is dropped.
-        if (action >= 0 && action != mvr::GameConfig::kPause) {
-            e.key.keysym.sym = defaultKeys[action];
-        } else if (std::find(defaultKeys.begin(), defaultKeys.end(), sym) != defaultKeys.end()) {
-            continue;
-        }
-        viewer.handleEvent(e);
     }
     return !quit;
 }

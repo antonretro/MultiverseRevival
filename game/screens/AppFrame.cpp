@@ -102,99 +102,6 @@ void AppContext::tick() {
     }
     if (AppScreen* s = screens.get(screen)) s->update(in);  // the screen's own update (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Play:
-            viewer.tick();
-            if (run == Run::Adventure) ++advFrames;
-            if (run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)
-                tutTip = viewer.stage() == 0 ? tutTracker.update(tutScript, static_cast<int>(viewer.playerX()) / 16) : -1;
-            switch (clearCheck ? clearCheckEvent(viewer.takeEvent()) : viewer.takeEvent()) {
-                case mvr::LevelViewer::Event::Died:  // GameStateDie: 20-frame fade out (confirmed)
-                    transition(Fx::FadeOut, 20, [&] { viewer.continueAfterDeath(); showIntro(); });
-                    break;
-                case mvr::LevelViewer::Event::TimeUp:
-                    result.open(mvr::ResultBanner::Kind::TimeUp);
-                    screen = ScreenId::Result;
-                    break;
-                case mvr::LevelViewer::Event::GameOver:
-                    result.open(mvr::ResultBanner::Kind::GameOver);
-                    screen = ScreenId::Result;
-                    break;
-                case mvr::LevelViewer::Event::Cleared:
-                    if(workshop.cleared()){viewer.setPlaying(false);screen=ScreenId::Title;title->showMenu();break;}
-                    if (run == Run::Pack && packIndex < packs.size()) {
-                        const std::string next = mvr::nextStage(packs[packIndex], runStage, viewer.clearedNext());
-                        if (next.empty()) {
-                            transition(Fx::FadeOut, 30, [&] {
-                                const mvr::StagePackInfo& p = packs[packIndex];
-                                summary.open("STAGE PACK CLEAR!", {p.name, "Score " + std::to_string(viewer.score()),
-                                                                   "Coins " + std::to_string(viewer.coins()) + "   Lives " + std::to_string(viewer.lives())});
-                                screen = ScreenId::Summary;
-                            });
-                        } else {
-                            transition(Fx::FadeOut, 20, [&, next] { openRunStage(next, true); });
-                        }
-                    } else if (run == Run::Adventure && advSlot >= 0) {
-                        // Autosave after each cleared course; the map's event reveals the paths it opens.
-                        mvr::adventure::Slot& slot = saves.slot(advSlot);
-                        mvr::adventure::clearCourse(slot, advPath, advCourse);
-                        std::vector<std::string> opened;
-                        bool castle = false;
-                        if (int area = 0, node = 0; advCourse >= 0 &&
-                            worldMap.findCourse(advPath.courses[static_cast<size_t>(advCourse)].stem, area, node)) {
-                            const mvr::worldmap::Node& n = worldMap.areas[static_cast<size_t>(area)].nodes[static_cast<size_t>(node)];
-                            // A secret exit: the goal's NextStageName is not the course after this one (ours).
-                            const std::string natural = advCourse + 1 < static_cast<int>(advPath.courses.size())
-                                                            ? advPath.courses[static_cast<size_t>(advCourse) + 1].stem : std::string();
-                            const bool secret = n.secret && !viewer.clearedNext().empty() && viewer.clearedNext() != natural;
-                            slot.map.area = area;
-                            slot.map.node = n.id;
-                            opened = mvr::worldmap::clearNode(worldMap, area, n.id, secret ? "Secret" : "Normal", slot.map);
-                            castle = n.type == mvr::worldmap::NodeType::Castle;
-                        }
-                        saveAdventure(true);
-                        const int next = advCourse + 1;
-                        if (!worldMap.areas.empty() && next < static_cast<int>(advPath.courses.size())) {
-                            transition(Fx::FadeOut, 30, [&, opened, castle] {
-                                endRun();
-                                openAttract();
-                                openMap();
-                                mapScreen.reveal(opened);
-                                castlePrompt = castle;
-                                fx.start(Fx::FadeIn, 30);
-                            });
-                        } else if (next >= static_cast<int>(advPath.courses.size())) {
-                            transition(Fx::FadeOut, 30, [&] {
-                                const mvr::adventure::Slot& s = saves.slot(advSlot);
-                                summary.open("ADVENTURE CLEAR!", {advPath.packName + " is cleared. Well done, " + s.name + "!",
-                                                                  "Score " + std::to_string(s.score) + "   Lives " + std::to_string(s.lives),
-                                                                  "Time " + mvr::adventure::formatPlayTime(s.playSeconds)});
-                                screen = ScreenId::Summary;
-                            });
-                        } else {
-                            advCourse = next;
-                            const std::string path = advPath.courses[static_cast<size_t>(next)].path;
-                            transition(Fx::FadeOut, 20, [&, path] { openRunStage(path, true); });
-                        }
-                    } else if (run == Run::Tutorial) {
-                        transition(Fx::FadeOut, 30, [&] {
-                            tutTip = -1;
-                            summary.open("TUTORIAL CLEAR!", {"You know the basics now.", "Walk, run, jump, stomp, blocks,",
-                                                             "power-ups, pipes and the flag.", "Have fun!"});
-                            screen = ScreenId::Summary;
-                        });
-                    } else if (run == Run::Challenge) {
-                        challenge.cleared();
-                        mvr::playSE("ClapLong");  // GameStateChallengeMode (name confirmed; when it plays: inferred)
-                        transition(Fx::FadeOut, 30, [&] {
-                            if (challenge.finished()) { finishChallenge("To be continued..."); return; }
-                            openAttract();
-                            openPlanet();
-                        });
-                    }
-                    break;
-                default: break;
-            }
-            break;
         case ScreenId::Editor:
             if (editorZoomIn > 0) {  // the title -> editor zoom-in (ease-out)
                 --editorZoomIn;
@@ -285,18 +192,6 @@ void AppContext::render(double alpha) {
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
     if (AppScreen* s = screens.get(screen)) s->drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Play:
-            if (!mvr::Window::hasBottomScreen()) viewer.renderHud();  // 3DS: on the bottom screen
-            if (run == Run::Tutorial && tutTip >= 0 && tutTip < static_cast<int>(tutScript.tips.size())) {
-                const mvr::tutorial::Tip& tip = tutScript.tips[static_cast<size_t>(tutTip)];
-                const std::string text = mvr::tutorial::fillKeys(tip.text, [&](const std::string& a) {
-                    for (int i = 0; i < mvr::GameConfig::kActionCount; ++i)
-                        if (a == mvr::GameConfig::actionName(i)) return std::string(SDL_GetKeyName(config.keys[static_cast<size_t>(i)]));
-                    return std::string();
-                });
-                menuArea([&] { mvr::drawTipBox(r, skin, tip.title, text, "Tutorial " + std::to_string(tutTip + 1) + "/" + std::to_string(tutScript.tips.size()), 34); });
-            }
-            break;
         case ScreenId::Editor:
             editor->renderUi();
             if (editorTip >= 0 && editorTip < static_cast<int>(mvr::tutorial::editorTips().size())) {  // first-time tips (ours)
