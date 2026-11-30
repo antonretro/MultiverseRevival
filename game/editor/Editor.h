@@ -134,7 +134,10 @@ public:
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool themeListView() const { return themeList_; }
-    bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker  // placement notes played so far (tests: one per stroke)
+    bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
+    bool backgroundPreviewsDone() const { return bgDone_; }
+    const char* backgroundStep() const { return bgStep_; }  // tests: what the last idle step did  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -340,7 +343,19 @@ private:
     void drawThemeMenu();
     void applyTheme(const std::string& style, const std::string& theme);
     SDL_Texture* previewFor(const std::string& style, const std::string& theme);  // nullptr while it is being made
-    bool makePreview(const std::string& style, const std::string& theme, bool keep);
+    bool makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via = nullptr);
+    // Background theme pictures (ours, Anthony 2026-11-30: "takes such a long time to load"): while the editor sits idle
+    // (1.5 s without input, Edit mode), one missing picture per frame for every style, drawn by a hidden preview-only
+    // viewer (the open level is never touched; it is freed after each style). Saved PNGs are then ready when the picker
+    // opens; a style whose files change (new / imported) gets new ones (styleHash).
+    void tickBackgroundPreviews();
+    std::unique_ptr<LevelViewer> bgViewer_;
+    std::vector<std::string> bgStyles_;
+    size_t bgNext_ = 0;
+    int bgIdle_ = 0;
+    bool bgDone_ = false;
+    bool bgPreviews_ = true;
+    const char* bgStep_ = "";
     bool previewOnDisk(const std::string& style, const std::string& theme);
     void trimPreviews();
     std::string styleHash(const std::string& style) const;

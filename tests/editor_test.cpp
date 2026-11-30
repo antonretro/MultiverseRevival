@@ -920,6 +920,31 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         key(ed, SDLK_ESCAPE);
         CHECK(!ed.themeMenuOpen(), "Esc closes the picker (decodes still in flight are dropped)");
     }
+    {  // background theme pictures: made while the editor is idle, without touching the open level
+        const std::string before = viewer.levelData().dump();
+        const fs::path previews = saveDir.parent_path() / "ThemePreviews";
+        std::error_code ec;
+        fs::remove_all(previews, ec);
+        ed.setBackgroundPreviews(true);
+        int pngs = 0;
+        std::map<std::string, std::pair<double, int>> steps;  // kind -> slowest ms, count
+        for (int i = 0; i < 4000 && !ed.backgroundPreviewsDone(); ++i) {
+            const Uint64 t0 = SDL_GetPerformanceCounter();
+            ed.tick();
+            const double ms = (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency();
+            auto& st = steps[ed.backgroundStep()];
+            st.first = std::max(st.first, ms);
+            ++st.second;
+        }
+        for (const auto& [kind, v] : steps)
+            if (*kind.c_str()) std::printf("  background step %-8s slowest %.1f ms (%d)\n", kind.c_str(), v.first, v.second);
+        if (fs::exists(previews))
+            for (const auto& f : fs::recursive_directory_iterator(previews)) pngs += f.path().extension() == ".png";
+        CHECK(ed.backgroundPreviewsDone() && pngs > 0, "Idle editor makes the theme pictures in the background (saved as PNG)");
+        CHECK(viewer.levelData().dump() == before && !viewer.previewing(), "...without touching the open level");
+        ed.setBackgroundPreviews(false);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
+    }
     {  // (C4b) the costume picker in the kit look: Pick one / Random pool, search, the pool saved in the stage
         auto poolSize = [&] {
             const auto& raw = viewer.levelData();
@@ -1350,6 +1375,7 @@ int main(int argc, char** argv) {
         UiSkin skin = UiSkin::load(tex, spriteDir);
         LevelViewer viewer(r, dirs);
         Editor ed(r, viewer, skin, saveDir.string());
+        ed.setBackgroundPreviews(false);  // only the check below makes them (they take a while for every style)
         CHECK(!ed.classicLayout(), "The new layout (menu bar, tools, dock) is the default");
         ed.setClassicLayout(true);  // the ribbon checks below click the classic layout; modernChecks() the new one
 

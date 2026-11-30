@@ -331,7 +331,7 @@ void Editor::trimPreviews() {
 
 // Makes one picture: from its PNG when the cache is valid, else by drawing the sample stage (and saving the PNG).
 // keep = false (background fill): no texture is kept. Returns true when it drew the sample stage.
-bool Editor::makePreview(const std::string& style, const std::string& theme, bool keep) {
+bool Editor::makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via) {
     const std::string k = key(style, theme);
     if (previews_.count(k)) return false;
     bool drew = false;
@@ -348,7 +348,7 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
     if (!small) {
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
-        if (!viewer_.renderPreview(style, theme, previewTarget_)) { previewFailed_.insert(k); return false; }
+        if (!(via ? *via : viewer_).renderPreview(style, theme, previewTarget_)) { previewFailed_.insert(k); return false; }
         drew = true;
         SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, ScreenLayout::kWorldW, ScreenLayout::kWorldH, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_Texture* old = SDL_GetRenderTarget(r_);
@@ -450,6 +450,35 @@ void Editor::tickThemeMenu() {
             return;
         }
     }
+}
+
+void Editor::tickBackgroundPreviews() {
+    bgStep_ = "";
+    if (bgDone_ || ++bgIdle_ < 90) return;  // 1.5 s without input
+    if (bgStyles_.empty()) {
+        bgStyles_ = viewer_.styleNames();
+        const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+        if (auto it = std::find(bgStyles_.begin(), bgStyles_.end(), cur); it != bgStyles_.end()) std::rotate(bgStyles_.begin(), it, it + 1);  // the open style first
+        if (bgStyles_.empty()) bgDone_ = true;
+        return;
+    }
+    // One step per frame: a style's theme list, its hash check, making the hidden viewer, or one picture.
+    while (bgNext_ < bgStyles_.size()) {
+        const std::string& st = bgStyles_[bgNext_];
+        if (!styleThemes_.count(st)) { bgStep_ = "themes"; styleThemes_[st] = viewer_.previewThemes(st); return; }
+        if (!previewOnDisk_.count(st)) { bgStep_ = "hash"; previewOnDisk(st, ""); return; }  // hash + directory listing (a folder walk)
+        for (const std::string& th : styleThemes_[st]) {
+            if (previewFailed_.count(key(st, th)) || previewOnDisk(st, th)) continue;
+            if (!bgViewer_) { bgStep_ = "viewer"; bgViewer_ = std::make_unique<LevelViewer>(r_, viewer_.dataDirs(), true); return; }
+            bgStep_ = "picture";
+            makePreview(st, th, false, bgViewer_.get());  // saved as PNG, no texture kept
+            return;
+        }
+        bgViewer_.reset();  // the style is done: free its pictures
+        ++bgNext_;
+    }
+    bgViewer_.reset();
+    bgDone_ = true;
 }
 
 void Editor::handleThemeEvent(const SDL_Event& e) {

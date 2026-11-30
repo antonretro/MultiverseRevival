@@ -1945,6 +1945,9 @@ void Editor::handleEvent(const SDL_Event& event) {
     SDL_Event e = event;  // mouse in UI units; pop-ups get it relative to the menu area
     if (fxTicks_ > 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) fxTicks_ = 0;  // any input skips the sweep
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) hoverSince_ = ticks_;  // the hover bubble waits for a rest
+    if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL || e.type == SDL_MOUSEMOTION ||
+        e.type == SDL_CONTROLLERBUTTONDOWN)
+        bgIdle_ = 0;  // background theme pictures wait for a quiet moment
     if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme &&
         !(mode_ == Mode::Costume && modern())) {  // the Theme menu and the kit costume picker use the whole canvas
         const ScreenLayout& s = screenLayout();
@@ -2723,6 +2726,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
 
 Editor::Action Editor::tick() {
     ++ticks_;
+    if (mode_ == Mode::Edit && bgPreviews_) tickBackgroundPreviews();
     if (ticks_ >= 20 && ticks_ % 30 == 20 && mode_ == Mode::Edit && modern())  // screenshot checks (dev): MVR_EDITOR_DEMO
         if (const char* demo = std::getenv("MVR_EDITOR_DEMO"))
             if (ticks_ == 20 || (std::string(demo) == "ctx" && !ctx_.open)) runDemoScene(demo);  // (ctx: kept open)
