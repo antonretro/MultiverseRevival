@@ -42,23 +42,15 @@ const SpriteSheet& LevelViewer::marioLook() const {
     return (player_.big() && !marioBig_.frames.empty()) ? marioBig_ : mario_;
 }
 
-// The box follows the drawn sprite (Anthony's rule, reference measured from SMB big Mario [I], see costume::kBoxBelowSprite):
-// the big box top is 2 px below the sprite's top opaque pixel (tallest of Idle / Walk / Jump; the anchor is the feet),
-// at most 32 so big still fits a two-tile gap, and a crouch matches the crouch frame. Heights from the style's
-// ThemeSettings (ControllableObjectSmall/BigHeight) stay as the fallback when a sheet cannot be measured.
+// The box is the style's, not the drawn sprite's (Anthony: "Same as Mario" for every form, character and costume): small =
+// ControllableObjectSmallHeight (16 in all 34 styles), big = ControllableObjectBigHeight (SMB 32, SMB3 28, SMW 29), fallbacks
+// 16 / 32. The 2019 box function ControllableObject::vfunction232 @005fcd30 reads exactly these two numbers [C]; the Demo has
+// 16 / 32 in PlayableCharacterDefine (FUN_005b8470 [C]). Crouch is the fixed 14 px duck box (Player::kCrouchHeight). A head
+// that pokes out of the box is fixed with the sprite's draw offset, never the box.
 void LevelViewer::fitBoxToSprites() {
-    auto head = [this](const SpriteSheet& s, const char* anim) { return s.frames.empty() ? 0.0f : costume::headHeight(s, anim, spriteDirs_); };
     const auto& tj = themeSettings_.raw();
-    const SpriteSheet* bigSheet = formSheet();
-    if (!bigSheet || form_ == powerup::Form::Giant) bigSheet = &marioBig_;
-    // Small stays the style's ControllableObjectSmallHeight (16 in every style, confirmed) so a small character always
-    // fits a one-tile gap without crouching (Anthony's call); only the big box follows the drawn head.
-    const float small = static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)), big = costume::bigBoxHeight(*bigSheet, spriteDirs_);
-    player_.setSmallHeight(small);
-    player_.setBigHeight(big >= 8 ? big : static_cast<float>(tj.value("ControllableObjectBigHeight", 28)));
-    // Crouch: the Crouch frame's head, never taller than the stand, and small never above one tile (so he still fits a gap).
-    const float cs = head(mario_, "Crouch"), cb = head(*bigSheet, "Crouch");
-    player_.setCrouchHeights(cs >= 6 && cs < small ? std::min(cs, 16.0f) : 0.0f, cb >= 6 && cb < big ? cb : 0.0f);
+    player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
+    player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
 }
 
 // Applies a form to the player and the form's movement flags. Clearing a form never changes Mario's size (the callers

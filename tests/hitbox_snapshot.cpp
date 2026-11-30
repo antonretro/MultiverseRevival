@@ -38,6 +38,13 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (specPath == "themes") {  // the style (gameTheme) of every level, to pick an SMW / NSMB / SMB one
+        for (size_t i = 0; i < v.levelCount(); ++i) {
+            v.openLevel(i);
+            std::printf("%zu\t%s\t%s\n", i, v.levelLabel(i).c_str(), v.level().gameTheme.c_str());
+        }
+        return 0;
+    }
     if (specPath.rfind("gaps:", 0) == 0) {  // one-tile gaps (solid floor, 1 empty row, solid ceiling) in the first level matching the label
         const std::string want = specPath.substr(5);
         for (size_t i = 0; i < v.levelCount(); ++i) {
