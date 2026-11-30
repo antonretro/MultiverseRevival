@@ -10,6 +10,8 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 1b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
 2. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
 3. **Anthony's play bugs (2026-11-30):**
+   - **Hitbox / block-hit accuracy (Anthony: "I'm hitting blocks and it doesn't seem right"; his main concern).** Today big Mario's box height is measured from the drawn sprite (ours, `fitBoxToSprites`), not the style's ControllableObjectBigHeight (SMB 32, SMB3 28, SMW 29 [C]); go back to the original per-style numbers (Anthony already said "back to original"). The head-bump rule (which block a head hits, any corner nudge) is inferred, not from the decomp: take it from Demo 2.1's ControllableObject. Small stays 16 [C], width 12 [C].
+   - **Movement accuracy audit vs the Demo 2.1 decomp:** coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or removed if it's ours and the demo has none.
    - Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).
    - Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of checks).
    - HUD cut off in some levels (e.g. Indigo Cave); timer missing in some styles (e.g. All-Stars SMB). HUD session.
