@@ -1126,7 +1126,9 @@ void LevelViewer::drawBackStructures(int cx, int cy) {
         SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
+        if (pt.tinted) SDL_SetTextureColorMod(tiles, 255, 215, 150);  // Solid borrowing the Wall's art: warm tint, so it reads as its own block
         drawTexture(renderer_, tiles, &src, &dst);
+        if (pt.tinted) SDL_SetTextureColorMod(tiles, 255, 255, 255);
     }
 }
 

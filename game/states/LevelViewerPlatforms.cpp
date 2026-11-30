@@ -34,7 +34,16 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
         // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
-        backTiles_.push_back({c.tx, c.ty, c.tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14});
+        int tile = c.tile;
+        bool tinted = false;
+        // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block): the palette
+        // icon (cell 195) is blank too, so borrow the style's Wall 1026 art (113 top row, 114 body, kWallTop / kWallBody) with a tint
+        // (the queued rule), so the solid block is never invisible.
+        if (type == 1027 && textures_ && !theme_.tileImage.empty() && !textures_->tileHasArt(theme_.tileImage, tile)) {
+            const int wall = c.ty == y ? 113 : 114;
+            if (textures_->tileHasArt(theme_.tileImage, wall)) { tile = wall; tinted = true; noteFallback("STANDIN", "Solid 1027: no art in this style's tile sheet, drew the Wall tile with a tint"); }
+        }
+        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, tinted});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
