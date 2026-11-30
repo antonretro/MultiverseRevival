@@ -16,7 +16,13 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pack texture loads on the UI thread.
    - Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to the bottom (Anthony: "never below Mario"), game pauses while open, close with Jump / Enter / click / tap and a visible close hint, text types out and a second press shows it all. Also fix the look: text and box edges get cut off or drawn oddly (Anthony); wrap text inside the box, size the box to the text, and check long messages in SMB / SMW / NSMB at 720p, 1080p and 400x240. This is the first slice of D14.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
-3. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
+3. **Game flow restored from Mario Multiverse (B1; Anthony 2026-11-30: "a major thing").** Everything between levels must work and look like the original (Demo 2.1 decomp first, 7.8 / 2026 for later screens):
+   - Stage start: the intro card / transition and Mario's entry animation.
+   - Death: the death animation, losing a life, the lives screen, then back into the stage (not dumped to the title screen). Game over and time up as in the original, and where each one returns to.
+   - Stage clear: the goal sequence (flagpole / goal box / axe), score tally, then the result screen: title band, clear / best time / best score, NEW!, Back / Retry, rating (InitRatingUI). D6's 2026 look builds on this.
+   - Every state change from the decomp's GameState machine (warp in / out, page scroll, sky intro, mini game), with a test per flow and screenshots.
+   Anthony: "the result screen when you win the level ... is currently really bad".
+3b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
 4. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
 5. (camera fall fix moved into 4)
 6. Layering fixes: vines / pipes / Piranha order (`claude/layer-order`, `E:\mvr_goomba`, committed).
