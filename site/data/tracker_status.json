@@ -227,7 +227,8 @@
         "import a sheet + map frames",
         "pick which animations; skipped ones fall back",
         "small + big, share with levels",
-        "hitbox from the drawing"
+        "hitbox from the drawing",
+        "clone a frame, an animation or a whole costume"
       ]
     }
   ]
