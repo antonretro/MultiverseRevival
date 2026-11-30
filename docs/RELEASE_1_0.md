@@ -308,6 +308,12 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **A toggle in Options > Advanced** ("AI tools (MCP)"): off by default, not hidden. When off, no server runs and
     no AI UI appears; when on, a small status chip plus connection instructions.
   - Same sandbox and safety rules as Lua.
+- [ ] E17 **Gravity Flip block / switch and gravity zones (ours, Anthony, 2026-11-29):**
+  - **Flip block / switch:** hit it and gravity reverses (Mario, enemies and items fall up; the camera and controls
+    adapt; the sprites flip).
+  - **Zones:** areas with low, high or reversed gravity (an editor rectangle object with a strength property).
+  - **Works with** every power-up, vehicle and enemy, in every style.
+  - **Also scriptable** through the E15 Lua API.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
