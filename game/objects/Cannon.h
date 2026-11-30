@@ -64,14 +64,23 @@ private:
 // Status: confirmed unless marked.
 //   Direction  0: Right, 1: Down-Right, 2: Down, 3: Down-Left,
 //              4: Left, 5: Up-Left, 6: Up, 7: Up-Right                               (confirmed)
-//   Interval   ticks between firing (default 180 ticks = 3 sec)                      (confirmed)
+//   Interval   fires when age % (Interval * 24) == 23, Interval at least 1 (Cannon::vf42, Mario78 @0x00458xxx:
+//              `iVar7 % (iVar6 * 0x18) != 0x17` returns)                                (confirmed; the old "ticks" reading was wrong)
+//   Chance     0..100: after the timing test it fires only when rand % 100 <= Chance      (confirmed; Chance < rand%100 returns)
+//   FireType   index into the id table at DAT_0090bb38 (7.8). 0xbdd = 3037 Cannon Ball is the default; the table itself could
+//              not be read from the exe (PE section error), so any other value still fires a cannon ball [unknown]
+//   Ignited    only used when the fired id is 0xbe7 (3047): the shot starts ignited      (confirmed; 3047 not built here)
 //   Sound      Plays "Cannon" sound when firing                                      (confirmed)
 class Cannon {
 public:
-    Cannon(float x, float y, int direction = 4, int interval = 180)
+    // `intervalUnits` is the Interval property (units of 24 ticks), `chance` the Chance property in percent.
+    Cannon(float x, float y, int direction = 4, int intervalUnits = 3, int chance = 100, int fireType = 0, bool ignited = false)
         : x_(x), y_(y), dir_(std::clamp(direction, 0, 7)),
-          interval_(std::max(30, interval)),
-          timer_(interval) {}
+          interval_(std::max(1, intervalUnits) * 24), chance_(chance), fireType_(fireType), ignited_(ignited),
+          rng_(static_cast<uint32_t>(x * 7919.0f + y * 104729.0f) | 1u) {}
+    int chance() const { return chance_; }
+    int fireType() const { return fireType_; }
+    bool ignited() const { return ignited_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -87,12 +96,13 @@ public:
                                     [](const CannonBall& b) { return !b.active(); }),
                      balls_.end());
 
-        if (--timer_ <= 0) {
-            timer_ = interval_;
-            fire();
-            return true;
-        }
-        return false;
+        const bool due = age_ % interval_ == 23;
+        ++age_;
+        if (!due) return false;
+        rng_ = rng_ * 1664525u + 1013904223u;  // a fixed generator: replays stay identical (the original uses its own rand)
+        if (chance_ < static_cast<int>((rng_ >> 8) % 100)) return false;
+        fire();
+        return true;
     }
 
     void fire() {
@@ -114,8 +124,11 @@ private:
     float x_ = 0;
     float y_ = 0;
     int dir_ = 4;
-    int interval_ = 180;
-    int timer_ = 180;
+    int interval_ = 72;
+    int chance_ = 100, fireType_ = 0;
+    bool ignited_ = false;
+    int age_ = 0;
+    uint32_t rng_ = 1;
     std::vector<CannonBall> balls_;
 };
 

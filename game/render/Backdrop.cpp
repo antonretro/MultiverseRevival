@@ -99,6 +99,10 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
     // Ground decorations (FUN_00614eb0). Pattern "Name:XxY,..." in tiles; repeated every 48 tiles (0x300 px).
     decoSheet_ = sheet("Background");
     const json* set = findDef(defs, "BgObjectSetDefinition", theme.background);
+    if (const char* cls = theme.backgroundClass >= 0 ? backgroundSetName(theme.backgroundClass) : nullptr) {
+        if (!*cls) set = nullptr;  // class 2: no decorations
+        else if (const json* own = findDef(defs, "BgObjectSetDefinition", cls)) set = own;  // else the theme's own set stays
+    }
     if (!decoSheet_ || !set) return;
     std::stringstream entries(set->value("Patterns", ""));
     for (std::string entry; std::getline(entries, entry, ',');) {

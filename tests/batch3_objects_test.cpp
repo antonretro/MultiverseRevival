@@ -165,10 +165,16 @@ static void expandedBatch3() {
     CHECK(lb.y() > 100.0f, "LightBlock: falls under gravity when not carried");
 
     // 6024 Cannon & 3037 Cannon Ball
-    Cannon can(160, 160, 0, 30); // dir 0 = right, interval 30
-    bool fired = false;
-    for (int i = 0; i < 30; ++i) fired = can.tick();
-    CHECK(fired && can.balls().size() == 1, "Cannon: fires CannonBall after interval");
+    Cannon can(160, 160, 0, 1); // dir 0 = right, Interval 1 = 24 ticks
+    int firedAt = -1;
+    for (int i = 0; i < 24; ++i) if (can.tick() && firedAt < 0) firedAt = i;
+    CHECK(firedAt == 23 && can.balls().size() == 1, "Cannon: fires on age 23 of each Interval*24 ticks (Cannon decomp)");
+    Cannon never(160, 160, 0, 1, -1);  // Chance below every roll: never fires
+    int nf = 0; for (int i = 0; i < 240; ++i) nf += never.tick();
+    CHECK(nf == 0, "Cannon: Chance below the roll never fires");
+    Cannon half(160, 160, 0, 1, 50);
+    int hf = 0; for (int i = 0; i < 24 * 400; ++i) hf += half.tick();
+    CHECK(hf > 120 && hf < 280, "Cannon: Chance 50 fires about half of the due shots");
     CHECK(can.balls()[0].vx() > 1.4f && nearf(can.balls()[0].vy(), 0.0f), "CannonBall: flies right at 1.5 px/frame");
     bool stompBall = false;
     CannonBall cb(100, 100, 1.5f, 0.0f);

@@ -40,13 +40,18 @@ private:
 // Original: Burner (v7.8 class name; EventObjectFactory case 0x1791).
 class BurnerHazard {
 public:
-    BurnerHazard(float x, float y, int direction = 0, int period = 180)
-        : x_(x), y_(y), dir_(std::clamp(direction, 0, 3)), period_(std::max(60, period)) {}
+    // `action` is the Action key: 0 starts in the flame state (state 0x47), anything else in the idle state (0x28) and
+    // lights up when the age reaches 180 (Burner::vf57 / vf124 / vf122, Mario78) [C for the two states; reading the
+    // idle start as "first 180 ticks without flame" is [I]]. `bullet` is the Bullet key (a picture key, [C] a draw lookup).
+    BurnerHazard(float x, float y, int direction = 0, int period = 180, int action = 0, int bullet = 0)
+        : x_(x), y_(y), dir_(std::clamp(direction, 0, 3)), period_(std::max(60, period)), action_(action), bullet_(bullet) {}
+    int action() const { return action_; }
+    int bullet() const { return bullet_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
     int direction() const { return dir_; }
-    bool flaming() const { return (tick_ % period_) >= (period_ / 2); }
+    bool flaming() const { return (action_ == 0 || tick_ >= 180) && (tick_ % period_) >= (period_ / 2); }
 
     void tick() { ++tick_; }
 
@@ -68,6 +73,7 @@ private:
     float x_ = 0, y_ = 0;
     int dir_ = 0;
     int period_ = 180;
+    int action_ = 0, bullet_ = 0;
     uint64_t tick_ = 0;
 };
 

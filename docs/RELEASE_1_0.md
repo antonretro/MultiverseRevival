@@ -53,7 +53,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       warp in/out, sky intro.
 - [ ] B2 Per-style HUD exactly like the demo (reserve-item bubble, banners, fonts), plus the per-style clear banner.
 - [ ] B3 Physics: Luigi / Toad / Peach numbers; Yoshi and the Goomba Shoe rules; the 23 enemies with guessed numbers.
-- [ ] B4 Gizmos: lift types 10-14 move; Cannon / Generator / Conveyor / Burner keys; the BackgroundTheme key.
+- [x] B4 Gizmos: lift types 10-14 move (10 [C] from 7.8, 11-14 [guess]); Cannon Interval x24 / Chance / FireType / Ignited, Burner Action / Bullet, Conveyor Design, Generator Range (was already read); the BackgroundTheme key (2019 int-Theme maps). Open: Cannon FireType table unreadable [unknown]. Branch claude/endings-gizmos.
 - [ ] B5 Demo 2.1 features (FEATURES.md):
   - F1 Safe Block, F3 character flags, F4 generator limits, F5-F7 NPC + text options + voice;
   - F9 / Crate 6065 with all 5 kinds, F11 light Brightness;
@@ -66,7 +66,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       stage tabs and status bar (`recovery/export/editor_ui/demo2.1`).
 - [ ] B7 Config / Options: every Demo 2.1 config key, including "follow theme" values and ObjectShadow.
 
-- [ ] B8 **The correct ending for each stage and style (Anthony, 2026-11-29):** each goal plays its own full sequence.
+- [ ] B8 (half done on claude/endings-gizmos: flag score by height, time countdown, SMB fireworks, goal box / orb jingle + countdown, all [I]: the decomps have no such numbers; still open: per-style SMB3 / SMW / NSMB variants, post / bridge / princess checks, frame dumps) **The correct ending for each stage and style (Anthony, 2026-11-29):** each goal plays its own full sequence.
   - **Goals:** flagpole + FlagDown (score by height) and walking into the castle; Goal Box / roulette card (HitGoalBox);
     Goal Post / tape (HitGoalPost); Magic Orb (HitGoalOrb); the axe + bridge cut + rescue the princess (CutBridge,
     RescuePrincess); stars, keys and so on as the style uses them.
