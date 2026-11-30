@@ -26,11 +26,11 @@
     },
     {
       "title": "Message box on top + HUD size",
-      "status": "waiting",
+      "status": "done",
       "items": [
         "D14"
       ],
-      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
+      "note": "Done on claude/msgbox-hud: message box drawn on top of everything; HUD/menus now the same scale as the world. Waiting for merge OK."
     },
     {
       "title": "Community style packs online (E9b)",
