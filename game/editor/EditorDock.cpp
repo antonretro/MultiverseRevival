@@ -340,6 +340,14 @@ std::string Editor::iconSource(int type) const {
 
 void Editor::drawToolGlyph(int i, UiRect rc, bool on) {
     if (i < 0 || i >= static_cast<int>(toolIcons_.size())) return;
+    if (modern()) {  // the kit look: the same Phosphor set as everything else (D7 C4c)
+        static const kit::Icon kTool[] = {kit::Icon::Cursor, kit::Icon::Pencil, kit::Icon::Eraser,  kit::Icon::Bucket, kit::Icon::Eyedropper,
+                                          kit::Icon::Hand,   kit::Icon::Runner, kit::Icon::ZoomIn, kit::Icon::ZoomOut, kit::Icon::Play};
+        if (i < static_cast<int>(sizeof(kTool) / sizeof(kTool[0])))
+            kit::icon(r_, kTool[i], rc.x + rc.w / 2.0f, rc.y + rc.h / 2.0f, std::min(rc.w, rc.h) * 0.9f,
+                      on ? kit::look().accentText : kit::look().icon, on);
+        return;
+    }
     if (!toolIcons_[static_cast<size_t>(i)]) {
         // Original vector artwork, rasterized once at high resolution with coverage AA.
         // Tool art is independent of the nearest-neighbour game sprite renderer.

@@ -880,6 +880,32 @@ uint32_t iconCodepoint(Icon i) {
     case Icon::Comment: return 0xE17A;  // CHAT_TEXT
     case Icon::Build: return 0xE80E;    // HAMMER
     case Icon::Pencil: return 0xE3B4;   // PENCIL-SIMPLE (the avatar painter's "Paint")
+    case Icon::Hand: return 0xE298;          // HAND
+    case Icon::Cursor: return 0xE1DC;        // CURSOR
+    case Icon::Bucket: return 0xE392;        // PAINT_BUCKET
+    case Icon::Eyedropper: return 0xE568;    // EYEDROPPER
+    case Icon::Save: return 0xE248;          // FLOPPY_DISK
+    case Icon::SaveAs: return 0xEAF4;        // FLOPPY_DISK_BACK
+    case Icon::Folder: return 0xE256;        // FOLDER_OPEN
+    case Icon::FileNew: return 0xE236;       // FILE_PLUS
+    case Icon::Grid: return 0xE296;          // GRID_FOUR
+    case Icon::ZoomIn: return 0xE310;        // MAGNIFYING_GLASS_PLUS
+    case Icon::ZoomOut: return 0xE30E;       // MAGNIFYING_GLASS_MINUS
+    case Icon::Keyboard: return 0xE2D8;      // KEYBOARD
+    case Icon::List: return 0xE2F2;          // LIST_BULLETS
+    case Icon::Import: return 0xE20C;        // DOWNLOAD_SIMPLE
+    case Icon::Export: return 0xE4C0;        // UPLOAD_SIMPLE
+    case Icon::Eraser: return 0xE21E;        // ERASER
+    case Icon::Palette: return 0xE6C8;       // PALETTE
+    case Icon::Squares: return 0xE464;       // SQUARES_FOUR
+    case Icon::PathLine: return 0xE39C;      // PATH
+    case Icon::Bounds: return 0xE6CE;        // BOUNDING_BOX
+    case Icon::Runner: return 0xE730;        // PERSON_SIMPLE_RUN
+    case Icon::EyeOff: return 0xE224;        // EYE_SLASH
+    case Icon::Crosshair: return 0xE1D6;     // CROSSHAIR
+    case Icon::ArrowsH: return 0xEB06;       // ARROWS_HORIZONTAL
+    case Icon::ArrowsV: return 0xEB04;       // ARROWS_VERTICAL
+    case Icon::TextSize: return 0xE6EE;      // TEXT_AA
     default: return 0;
     }
 }

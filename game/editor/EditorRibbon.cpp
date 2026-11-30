@@ -249,10 +249,39 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     return out;
 }
 
-// Vector icons for the Home / General buttons (our own drawings in the kit's stroke style).
+// The Home / General buttons: Phosphor icons (kit::Icon, D7 C4c), the same set as the rest of the UI. A few keep a
+// small accent mark (Test from the start, the UI sizes) or our drawing (sub-stage pages).
+kit::Icon ribbonIcon(const std::string& id) {
+    static const std::map<std::string, kit::Icon> k = {
+        {"new", kit::Icon::FileNew},        {"open", kit::Icon::Folder},       {"import", kit::Icon::Import},
+        {"save", kit::Icon::Save},          {"saveas", kit::Icon::SaveAs},     {"export", kit::Icon::Export},
+        {"undo", kit::Icon::Undo},          {"redo", kit::Icon::Redo},         {"manage", kit::Icon::Squares},
+        {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
+        {"teststart", kit::Icon::Flag},     {"ingame", kit::Icon::Pad},        {"inputs", kit::Icon::Keyboard},
+        {"trail", kit::Icon::PathLine},     {"boundary", kit::Icon::Bounds},   {"settings", kit::Icon::Gear},
+        {"zoomin", kit::Icon::ZoomIn},      {"zoomout", kit::Icon::ZoomOut},   {"zoom100", kit::Icon::Search},
+        {"uismall", kit::Icon::TextSize},   {"uimed", kit::Icon::TextSize},    {"uilarge", kit::Icon::TextSize},
+        {"pagew+", kit::Icon::ArrowsH},     {"pagew-", kit::Icon::ArrowsH},    {"pageh+", kit::Icon::ArrowsV},
+        {"pageh-", kit::Icon::ArrowsV},     {"grid", kit::Icon::Grid},         {"objects", kit::Icon::List},
+        {"keys", kit::Icon::Keyboard},      {"about", kit::Icon::Info},        {"select", kit::Icon::Cursor},
+        {"draw", kit::Icon::Pencil},        {"erase", kit::Icon::Eraser},      {"fill", kit::Icon::Bucket},
+        {"pick", kit::Icon::Eyedropper},    {"pan", kit::Icon::Hand},          {"playbot", kit::Icon::Runner}};
+    const auto it = k.find(id);
+    return it == k.end() ? kit::Icon::None : it->second;
+}
+
 void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float s, bool on) {
     const std::string id = baseId(rawId);
     const kit::Argb ink = on ? K().accentText : K().icon, acc = on ? K().accentText : K().accent;
+    if (id.rfind("lock", 0) == 0) { kit::icon(r_, kit::Icon::Lock, cx, cy, s * 1.15f, on ? ink : K().iconOff, on); return; }
+    if (id.rfind("hide", 0) == 0) { kit::icon(r_, on ? kit::Icon::EyeOff : kit::Icon::Eye, cx, cy, s * 1.15f, ink); return; }
+    if (const kit::Icon ic = ribbonIcon(id); ic != kit::Icon::None) {
+        const float k = id == "uismall" ? 0.85f : id == "uilarge" ? 1.3f : 1.15f;  // the three sizes read at a glance
+        kit::icon(r_, ic, cx, cy, s * k, id == "test" ? (on ? ink : 0xFF3DD68Cu) : ink, on);
+        if (id == "pagew-" || id == "pageh-") kit::icon(r_, kit::Icon::Minus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
+        else if (id == "pagew+" || id == "pageh+") kit::icon(r_, kit::Icon::Plus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
+        return;
+    }
     const float t = std::max(0.6f, s / 12);  // stroke
     auto page = [&](float x, float y, float w, float h) {
         kit::line(r_, x, y, x + w * 0.65f, y, t, ink);
