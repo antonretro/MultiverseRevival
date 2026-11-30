@@ -61,4 +61,16 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// Options (from the title or the pause menu): the kit window over the live game (D1).
+class Options : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool earlyEvent(SDL_Event& e) override;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens

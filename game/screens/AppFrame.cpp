@@ -224,43 +224,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Options:
-            if (mvr::ProbeResult probe; onlineProbe.poll(probe))
-                options.setOnlineStatus(probe.ok ? "OK " + std::to_string(probe.ms) + " ms" : probe.status ? "not ready" : "offline", probe.detail);
-            switch (options.update(in)) {
-                case mvr::OptionsScreen::Action::TestOnline: openServerScreen(); break;  // the screen has the list, the address box and the test
-                case mvr::OptionsScreen::Action::Changed:
-                    config = options.config;
-                    saveConfig();
-                    applyWindow();
-                    audio.setVolumes(config.volumeBGM, config.volumeSE);
-                    break;
-                case mvr::OptionsScreen::Action::Profile:
-                    profileNav.enter(ScreenId::Options);
-                    profileScreen.open();
-                    screen = ScreenId::Profile;
-                    break;
-                case mvr::OptionsScreen::Action::Controls:
-                    controls.config = config;
-                    controls.open();
-                    screen = ScreenId::Controls;
-                    break;
-                case mvr::OptionsScreen::Action::WhatsNew:
-                    changelogScreen.open(mvr::ChangelogScreen::Mode::History, MVR_VERSION, changes);
-                    changelogReturn = ScreenId::Options;
-                    screen = ScreenId::Changelog;
-                    break;
-                case mvr::OptionsScreen::Action::Tutorial:
-                    if (optionsReturn == ScreenId::Title) startTutorial(nullptr);  // not from the pause menu (a stage is open)
-                    break;
-                case mvr::OptionsScreen::Action::Back:
-                    screen = optionsReturn;
-                    if (screen == ScreenId::Title) title->showMenu();
-                    else pause.resume();
-                    break;
-                default: break;
-            }
-            break;
         case ScreenId::Profile:
             switch (profileScreen.update(in)) {
                 case mvr::ProfileScreen::Action::Changed: saveConfig(); break;
@@ -660,7 +623,6 @@ void AppContext::tick() {
     else switch (ticked) {
         case ScreenId::Title: menu = title.get(); break;
         case ScreenId::Levels: menu = levelsHub.get(); break;
-        case ScreenId::Options: menu = &options; break;
         case ScreenId::Profile: menu = &profileScreen; break;
         case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
@@ -753,15 +715,6 @@ void AppContext::render(double alpha) {
         case ScreenId::Levels:
             levelsHub->drawBackground(r, skin, uw, uh);
             menuArea([&] { levelsHub->draw(r, skin); });
-            break;
-        case ScreenId::Options:  // the kit window over the live game (D1); it draws its own 35% scrim
-            mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);
-            if (mvr::Window::hasBottomScreen()) {  // New 3DS (D17): the real game + HUD + the row's card up here
-                viewer.renderHudPreview(uw);
-                options.drawTopInfo(r, skin);
-            } else {
-                options.draw(r, skin);
-            }
             break;
         case ScreenId::Profile:
             skin.dim(r, uw, uh);

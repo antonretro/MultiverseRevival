@@ -332,10 +332,6 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (AppScreen* s = screens.get(screen); s && s->earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
-        if (screen == ScreenId::Options && e.type == SDL_TEXTINPUT && options.typeText(e.text.text)) continue;
-        if (screen == ScreenId::Options && e.type == SDL_KEYDOWN && !fx.blocksInput() &&
-            options.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_CTRL) != 0))
-            continue;
         if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
             if(workshop.active())workshop.key(SDLK_F6);
             else if(flags().allowsWorkshop)workshop.open();
@@ -441,11 +437,11 @@ bool AppContext::pollEvents() {
             handleAvatar(h);
             continue;
         }
-        if ((screen == ScreenId::Pause || screen == ScreenId::Confirm || screen == ScreenId::Options ||
+        if ((screen == ScreenId::Pause || screen == ScreenId::Confirm ||
              screen == ScreenId::Profile) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
-                if (screen == ScreenId::Options) options.wheel(e.wheel.y); else if (screen == ScreenId::Profile) profileScreen.wheel(e.wheel.y);
+                if (screen == ScreenId::Profile) profileScreen.wheel(e.wheel.y);
                 continue;
             }
             SDL_Event h = e;
@@ -456,11 +452,6 @@ bool AppContext::pollEvents() {
             const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
             if (screen == ScreenId::Pause) pause.pointer(mx, my, click);
             else if (screen == ScreenId::Confirm) confirm.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
-#ifdef __3DS__
-            else if (screen == ScreenId::Options) options.pointer(motion ? e.motion.x : e.button.x, motion ? e.motion.y : e.button.y, click);  // touch screen pixels
-#else
-            else if (screen == ScreenId::Options) options.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
-#endif
             else if (screen == ScreenId::Profile) profileScreen.pointer(mx, my, click);
             continue;
         }
