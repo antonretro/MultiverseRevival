@@ -326,6 +326,15 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from
   any tile under it bumps the whole block. Contents pop out of the centre. Saved in the level file as an extra property
   so old levels load unchanged.
+- [ ] E19 **Better slopes (ours, Anthony, 2026-11-30):** slopes work but are our own addition (Demo 2.1 has none), so
+  they get the SMB3 / SMW / NSMB feel:
+  - **Slide:** press Down on a slope to slide on your bottom, gaining speed, and knock enemies out of the way. A
+    per-style default (on in SMB3, SMW, NSMB and later; off in SMB1 / SML) plus a Stage Settings switch, so it's
+    optional per level.
+  - **Speed:** walking and running speed changes going up / down (slower uphill, faster downhill), and Mario leans.
+  - **Enemies and items:** Goombas, Koopas, shells, mushrooms and stars follow slopes; shells and items roll down.
+  - **More shapes:** gentle (1:2), normal (1:1) and steep slopes, ceiling slopes, and smooth joins between them.
+  - **Art:** every style's own slope tiles where it has them, with clean edges where slopes meet ground.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
