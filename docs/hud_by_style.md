@@ -3,7 +3,10 @@
 Every game style draws its own HUD. **Options > Display > HUD style** chooses between two modes:
 
 - **Per game** (default, ours): the HUD is laid out like that style's real game, using the style's own art.
-- **Multiverse**: the original Multiverse layout (`FUN_00480900`), also using the style's own art. This is what the
+  The arrangements are **ours [guess]**: placed by eye from the real games. Demo 2.1 has one HUD layout for every style (its
+  only per-theme HUD data is the Hud sheet, `HudSprite`, `HUDTextWidth`, `HUDHPSectionHeight`, `HideHUD`), so there is
+  no decomp layout to copy. Decision (Anthony, 2026-11-30): Per game stays the default; the faithful layout is the option.
+- **Multiverse** (the option, confirmed): the original Multiverse layout (`FUN_00480900`), also using the style's own art. This is what the
   original game itself draws.
 
 Code: `game/ui/StyleHud.{h,cpp}`. Option: GameConfig `"HudStyle"` (`"PerGame"` / `"Multiverse"`).
