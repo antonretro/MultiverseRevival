@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30 01:10",
+  "updated": "2026-11-30 01:30",
   "sessions": [
     {
       "title": "Menus redesign, groups A, B, D (D13)",
@@ -24,7 +24,7 @@
         "C1b",
         "C1"
       ],
-      "note": "C1b merged (f290b9b). Next: clean '+' for empty slots, then the avatar creator + PixelArt painter."
+      "note": "'+' icon for empty slots merged (46d76ea). Next: the shared pixel painter (avatar creator, then PixelArt editor)."
     },
     {
       "title": "Editor rebuilt from scratch (D7 / D7b)",
@@ -70,6 +70,7 @@
     }
   ],
   "landed": [
+    "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",
     "Menus group C (D13): merged 84b8847; Stage Pack, Challenge, Planet, Summary and Revival Workshop on the UI kit, Workshop takes mouse + wheel.",
     "B3 enemies batch 1 + B5 fixes batch 2: merged 13e0311.",
     "Per-style HUD (B2): merged cf64a28; each style draws its own HUD and clear banner; Options > HUD style ('Per game' default).",
