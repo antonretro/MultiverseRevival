@@ -53,7 +53,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       warp in/out, sky intro.
 - [ ] B2 Per-style HUD exactly like the demo (reserve-item bubble, banners, fonts), plus the per-style clear banner.
 - [ ] B3 Physics: Luigi / Toad / Peach numbers; Yoshi and the Goomba Shoe rules; the 23 enemies with guessed numbers.
-- [ ] B4 Gizmos: lift types 10-14 move; Cannon / Generator / Conveyor / Burner keys; the BackgroundTheme key.
+- [x] B4 Gizmos: lift types 10-14 move (10 [C] from 7.8, 11-14 [guess]); Cannon Interval x24 / Chance / FireType / Ignited, Burner Action / Bullet, Conveyor Design, Generator Range (was already read); the BackgroundTheme key (2019 int-Theme maps). Open: Cannon FireType table unreadable [unknown]. Branch claude/endings-gizmos.
 - [ ] B5 Demo 2.1 features (FEATURES.md):
   - F1 Safe Block, F3 character flags, F4 generator limits, F5-F7 NPC + text options + voice;
   - F9 / Crate 6065 with all 5 kinds, F11 light Brightness;

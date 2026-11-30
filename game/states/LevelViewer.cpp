@@ -278,6 +278,12 @@ void LevelViewer::setupLevel() {
             theme_.bgm = bgm;
         }
     }
+    // Only the 2019 int-Theme maps: a named (Demo-era) Theme keeps the theme's own decoration set [I].
+    if (auto bt = level_.raw.find("BackgroundTheme"); bt != level_.raw.end() && bt->is_number_integer() && level_.raw.contains("Theme") && level_.raw["Theme"].is_number()) {
+        static const int kSetClass[] = {-1, 0, 9, 10, 3, 11, 12, 5, 2};  // ThemeSet 1..8 forces its own class (FUN_00537840) [C]
+        theme_.backgroundClass = level_.themeSet >= 1 && level_.themeSet <= 8 ? kSetClass[level_.themeSet] : bt->get<int>();
+    }
+    else theme_.backgroundClass = -1;
     backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
                    [this](int tx, int ty) {
                        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return -1;
@@ -2358,7 +2364,15 @@ void LevelViewer::tick() {
                 walk.right = goalX_ < 0 || player_.x() < goalX_;
                 player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
                 if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
-            } else if (goalTicks_ > 60) {
+            } else {
+                const int before = goalCd_.score;
+                const bool over = goalCd_.tick();
+                score_ += goalCd_.score - before;
+                timeLeft_ = goalCd_.timeLeft;
+                if (goalCd_.fireworkDue()) { playSE("Coin"); bursts_.emplace_back(static_cast<float>((goalCd_.fired % 3 - 1) * 28), 0); }  // SE name [guess]
+                for (auto& b : bursts_) ++b.second;
+                if (!over) { followCamera(); return; }
+                if (goalViaEvent_) { if (!clearedReported_) { clearedReported_ = true; event_ = Event::Cleared; } followCamera(); return; }
                 const std::string next = level_.raw.value("NextStageName", std::string());
                 if (stopAtGoal_ && !isOwnStage(next)) {  // a run: the caller opens the next stage (Event::Cleared)
                     if (!clearedReported_) { clearedReported_ = true; clearedNext_ = next; event_ = Event::Cleared; }
@@ -2405,6 +2419,9 @@ void LevelViewer::tick() {
             playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
             goal_ = Goal::Slide;
             goalTicks_ = 0;
+            score_ += goalseq::flagScore(flagBaseY_ - player_.y());  // by grab height [I]
+            goalCd_ = {}; goalCd_.timeLeft = timeLeft_; goalCd_.fireworks = goalseq::fireworkCount(timeLeft_, level_.gameTheme);
+            goalViaEvent_ = false; bursts_.clear();
             return;
         }
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
@@ -2673,6 +2690,7 @@ void LevelViewer::render(double alpha) {
         drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors
         drawBatch2Front(cx, cy);
         drawCastleFront(cx, cy);
+        drawFireworks(cx, cy);
         drawSnow(cx, cy);
     }
     if (!hideObjects_) drawSpeech(cx, cy);
@@ -2709,4 +2727,35 @@ void LevelViewer::renderHud() {
     }
 }
 
+}  // namespace mvr
+
+namespace mvr {
+// Plain expanding sparks (the original shows its own sprite; none is traced) [guess].
+void LevelViewer::drawFireworks(int cx, int cy) {
+    if (bursts_.empty() || goalX_ < 0) return;
+    static const SDL_Color kCols[3] = {{255, 80, 60, 255}, {255, 230, 80, 255}, {120, 200, 255, 255}};
+    for (size_t i = 0; i < bursts_.size(); ++i) {
+        const int age = bursts_[i].second;
+        if (age > 40) continue;
+        const SDL_Color c = kCols[i % 3];
+        SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, static_cast<Uint8>(255 - age * 6));
+        const float bx = goalX_ + bursts_[i].first, by = goalY_ - 120.0f - static_cast<float>(i % 2) * 20.0f;
+        for (int k = 0; k < 8; ++k) {
+            const float a = k * 0.785398f, r = age * 0.9f;
+            SDL_Rect d{static_cast<int>(bx + std::cos(a) * r) - cx - 1, static_cast<int>(by + std::sin(a) * r) - cy - 1, 3, 3};
+            SDL_RenderFillRect(renderer_, &d);
+        }
+    }
+}
+// Goal Box / Magic Orb: the jingle named after the state (HitGoalBox / HitGoalOrb, confirmed strings) plays once, then
+// the time converts to points like at the flagpole, then the stage clear.
+void LevelViewer::beginGoalEnd(const char* music, bool viaEvent) {
+    goal_ = Goal::Done;
+    goalTicks_ = 0;
+    goalViaEvent_ = viaEvent;
+    goalCd_ = {};
+    goalCd_.timeLeft = timeLeft_;
+    b2_.keepJingle = true;
+    Audio::get().playBGM(music, false);
+}
 }  // namespace mvr

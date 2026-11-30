@@ -261,13 +261,14 @@ void LevelViewer::spawnBatch3() {
                     b3_.magicOrbs.emplace_back(x, y);
                     break;
                 case 6030:
-                    b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1));
+                    b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
                     break;
                 case 6024:
-                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3) * 60);
+                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 100), num(o, "FireType", 0),
+                                             o.value("Ignited", false));
                     break;
                 case 6033:
-                    b3_.burners.emplace_back(x, y, num(o, "Direction", 0));
+                    b3_.burners.emplace_back(x, y, num(o, "Direction", 0), 180, num(o, "Action", 0), num(o, "Bullet", 0));
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
@@ -632,14 +633,13 @@ void LevelViewer::updateBatch3() {
         gb.tick(static_cast<uint64_t>(tick_));
         if (gb.checkHit(px, py, Player::kHalfWidth * 2.0f, ph)) {
             playSE("Goal");
-            event_ = Event::Cleared;
+            beginGoalEnd("HitGoalBox", true);
         }
     }
     for (MagicOrb& orb : b3_.magicOrbs) {
         if (orb.checkCollect(px, py, Player::kHalfWidth * 2.0f, ph)) {
-            Audio::get().playBGM("HitGoalOrb", false);  // BGM\HitGoalOrb.ogg (neoarc devlog 2023-12-31)
             playSE("Goal");
-            event_ = Event::Cleared;
+            beginGoalEnd("HitGoalOrb", true);  // BGM\HitGoalOrb.ogg (neoarc devlog 2023-12-31)
         }
     }
 

@@ -7,6 +7,25 @@
 
 namespace mvr {
 
+// BackgroundTheme int -> BgObjectSet name (docs: backgrounds_2019.md section 4; FUN_00542ab0) [C]. "" = no decorations
+// (2 = Athletic), nullptr for an unknown class.
+inline const char* backgroundSetName(int cls) {
+    switch (cls) {
+        case 0: case 6: return "Mountain";
+        case 1: return "Cloud";
+        case 2: return "";
+        case 3: return "UnderWater";
+        case 4: return "Fence";
+        case 5: case 7: return "SnowFence";
+        case 8: return "RedCloud";
+        case 9: return "Underground";
+        case 10: return "Castle";
+        case 11: return "GhostHouse";
+        case 12: return "AirShip";
+        default: return nullptr;
+    }
+}
+
 // A game style's ThemeSettings (e.g. Resources/GameThemes/SMB/ThemeSettings.sfmb_theme or .json),
 // resolved for one theme name (e.g. "Overworld", "Castle").
 struct ResolvedTheme {
@@ -25,6 +44,9 @@ struct ResolvedTheme {
     // ThemeDefinition "BGM" (e.g. SMB3 Castle-style themes name "Castle", "OverworldDark"), else the theme name.
     // Status: key confirmed in v7.8 ThemeSettings; "empty = theme name" inferred (most entries are "").
     std::string bgm;
+    // The level's 2019 "BackgroundTheme" int (-1 = key absent): picks the ground-decoration set instead of the theme's own
+    // (FUN_00542ab0 factory, Mario2019 Stage key +0x180) [C]. See backgroundSetName().
+    int backgroundClass = -1;
     bool legacyBackground = false;  // style has no GameThemeDefinitions: one 2019 FarBackground<name> image
     // The theme came from a copy of SMB's settings (v7.25 pack): its layers are SMB's, so they may come from SMB's
     // pictures (the shared Resources/Sprite) after the style's own and BaseTheme's (ours).
