@@ -194,6 +194,11 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       clear, game over, time up, every dialog and confirm box, toasts, loading). Each one is redesigned from the D0
       system, uses the same components, and is ticked off in a table in docs/ui_design_system.md. Nothing keeps the
       old look.
+- [ ] D19 **Help / documentation, like AntonCut's Help (Anthony, 2026-11-30).** A Help section reachable from the title
+  and the editor (F1), in the kit look, searchable: getting started, controls (keyboard / controller / touch), playing
+  (power-ups, ability cards), the editor (every tool, panel and shortcut), every object and enemy with its properties,
+  styles and themes, stage packs and adventures, style packs and mods (Lua), online and settings. The same pages are
+  also published as a docs page on the Revival site. Pages are written as the features land, so they stay current.
 - [ ] D14 **Dialogue box system redesigned (Anthony, 2026-11-29: "the UIs are so small").**
   - **Message blocks, NPC talk, speech bubbles and signs** all go through one dialogue system, and it draws on top of
     everything.
