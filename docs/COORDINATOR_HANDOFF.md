@@ -106,3 +106,16 @@ goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe
    - E1 Icicle; the Crate 5 kinds.
 6. F: the art (ChatGPT image generation OK'd) and F3 our own default style with a brand-new hero.
 7. G: release check, 4 platforms, 1.0.
+
+## Coordinator #3 state at shutdown (2026-11-30 ~05:30)
+- Play copy: 05:20, db75c89 (D13 A + C, stage select, D7 editor + C1-C3 follow-ups, layer order + vine fix, D1b split, sharp icons, one paint note).
+- Rules added today: docs/QUEUE.md is one-thing-at-a-time; auto-merge (Anthony typed "Yes, auto-merge" in coordinator #3) when build + tests + independent review fixed + SMB/SMW/NSMB shots + clean pre-check; new looks / his files / website still ask. ship.ps1 runs tests with a private TEMP (other worktrees' tests clobbered E:\mvr_tmp). Worktree junctions: unlink only with (Get-Item p).Delete() or C:\Windows\System32\cmd.exe /c rmdir; recovery\data was emptied by D1b cleanup and restored from the play copy.
+- Next builds, in order (all planned, all waiting for "go"):
+  1. D7 C4a review fixes (local_5ef64680, claude/d7-c4; 10 findings sent), then C4b new looks (shots to Anthony first).
+  2. Hitbox (local_e351d417): Show hitboxes toggle, per-style heights (2019), crouch 12x14, exact stand-up rule (13 px), head bump 00562a80, camera. hitbox_findings.md.
+  3. Platform art = editor icon, lifts 6003 first (local_ad00bfe3, lift_art_plan.md).
+  4. HUD bugs (local_95d744e5, plan_hud_play_bugs.md): CommonEx file-stem world name, clamp, HUD above clouds, Indigo Caves, All-Stars timer, NSMB Wii.
+  5. Castle soft-lock + STAGE CLEAR (local_f2d599a1, castle_softlock_plan.md).
+  6. Note blocks (local_2b82a97b, noteblock_plan.md): tiles 164-167 / 169-171 passable today; landing bounce is newer-build [I].
+  7. Star kills + stomp chains + music resume (local_f2159ccc, contact_plan.md): star 768 ticks [C].
+- Landed list for Anthony: side-session-notes/.../landed_while_away.md.
