@@ -35,24 +35,36 @@ Finish **Multiverse Revival 1.0**: everything in `docs/RELEASE_1_0.md`.
   oddity-rpg, Docs, all Claude / AI chat folders.
 - **Defender:** an exclusion for the build folders was blocked for us. Anthony may add it himself.
 
-## Sessions in flight (2026-11-30 ~00:30, coordinator = local_9520516f-e4b5-4f0a-857d-19de3183fd79)
-Landed today (in the play copy): SM64 polish, Yumetaro fix, A8 pixel shimmer, theme picker lag, msgbox + HUD scale,
-B4 gizmos + B8 (half: classic SMB goal rules), D1 UI kit, Hotel Mario #167 (real sprites).
+## Sessions in flight (2026-11-30 ~04:10, coordinator #2 = local_9520516f-e4b5-4f0a-857d-19de3183fd79, handing off)
+In the play copy: SM64 polish, Yumetaro, A8 shimmer, theme picker lag, msgbox + HUD scale, B4 + B8 half, D1 UI kit +
+restyled Options with a real-game live preview, Hotel Mario #167, D2 title.
+Merged but NOT yet in the play copy (refresh waits for Anthony to close both game windows, Downloads + dist):
+D3 profile / stats (482ca1d), title icon line fix (9426267). Run `tools\ship.ps1 -NoBackup` when he says go.
+ALL sessions below were stopped at ~04:00; restart each only with Anthony's yes ("go on" message).
 | Session | Job | State |
 |---|---|---|
-| ui-kit-cpp `local_0cb1b91c-221f-46d5-b431-d1ce09a3d39f` | Options live preview = real game (Anthony: "EWW" at placeholder art), then D16 Phosphor icons (claude/options-live-preview, claude/phosphor-game) | working |
-| D2 title `local_46b3f2a7-7ca2-43da-8a25-2c692521edd4` | claude/d2-title, E:\mvr_d2title (Sonnet) | working |
-| D3 profile `local_4c81117b-638e-44fa-8b91-a6b584bd7a0c` | claude/d3-profile, E:\mvr_d3profile (Sonnet) | working |
+| ui-kit-cpp `local_0cb1b91c-221f-46d5-b431-d1ce09a3d39f` | D16 Phosphor icons in the kit (E:\mvr_phosphor, claude/phosphor-game, uncommitted WIP); no bottom strip under kit icon buttons | stopped |
+| d3-profile `local_4c81117b-638e-44fa-8b91-a6b584bd7a0c` | next: Back arrow direction fix, C1b 10 avatar slots, then the avatar creator redesign (separate commits) | stopped |
+| d7-editor `local_5ef64680-949b-4b81-9950-bc76c4d5059f` | D7 / D7b editor rebuild (Opus, E:\mvr_d7editor, claude/d7-editor); waits for "go on" | stopped |
+| goomba-sprite-fix `local_ad00bfe3-ff32-4d0a-91bb-6b1d6bd16224` | NSMB Goomba, pipes / ground, split Piranha, layer order, floating fence, overlapping dirt pillars | stopped |
+| pixel-shimmer `local_e351d417-e83c-4c62-9b4f-88c9bd90fff4` | camera jumpy when falling; then Big Mario back to per-style ControllableObjectBigHeight (Anthony: "back to original"); then pipe enter / exit states from the decomp | stopped |
+| qa-bughunt `local_a9a7a544-f77f-41e1-ba87-c54ee830bdcb` | auto bug-hunt across every level (started by local_d7af378e) | stopped |
 | style-packs `local_efde7f1b-a424-4e9a-8b8c-67bd99ca3b6c` | E9b, waiting on Anthony's "big / small pumpkin" answer | idle |
-AntonCut: claude/phosphor-icons in AntonRetro-Editor + anton-ui (not merged, not screenshot-checked: a hook blocks launching AntonCut).
-Briefs: side-session-notes/.../brief_*.md; every UI brief follows side-session-notes/.../ui_brief_rules.md
-(kit, no placeholder art, D17 3DS + Wii U dual screen, D18 Android phone + tablet, ccache).
-**This coordinator can't start sessions while Anthony is on Remote Control**: ask local_d7af378e (Anthony's own
-session) to start them from a brief file.
+Queued briefs (side-session-notes/.../): brief_b2_style_hud.md (HIGH: every style shows the SMB1 HUD; start when a slot
+frees), brief_d1b_main_refactor.md (after B2), D2 follow-up for D17 / D18 layouts. New list items: C1b, D17 (3DS / Wii U
+dual screen), D18 (Android), E15 Lua mods, E16 MCP / AI (both after the D7 editor; plug into its undo system), G5 crash
+reports (plan: his server + crash page, shared with AntonCut).
+AntonCut: claude/phosphor-icons in AntonRetro-Editor + anton-ui (not merged, not screenshot-checked: a hook blocks
+launching AntonCut).
+Briefs follow side-session-notes/.../ui_brief_rules.md (kit, no placeholder art, D17, D18, ccache, line endings).
+**A coordinator started by another session can't start sessions while Anthony is on Remote Control**: ask
+local_d7af378e (Anthony's own session) to start them from a brief file.
 Lessons: check every branch for whole-file CRLF churn before merging (`git diff --shortstat` vs `--ignore-space-at-eol`);
-helpers must never switch branches in a shared checkout (use a worktree).
-Build speed: ccache 4.14.3 is on (E:\mvr_ccache, 25 GB, base_dir E:\), commit 6aa032c; E: worktrees share hits.
-Crash reports (G5): plan = Anthony's server + a crash page, shared with AntonCut (not started).
+helpers must never switch branches in a shared checkout (use a worktree); ship.ps1 prints only "BUILD FAILED", so rerun
+`toolsuild_lock.ps1 cmake --build build -j 6` to see the error; game/editor/ObjectStatus.cpp has a stray uncommitted
+2-line edit (generated file, harmless) that nobody owns.
+Disk: C: breakdown in E:\c_drive_big.txt / E:\c_drive_deep.txt (Documents 188 GB, AppData 170, Program Files 126 + 77);
+Anthony was offered: clear C:	mp + Recycle Bin (15 GB), old emulators (9 GB), Steam move (48 GB). No answer yet.
 
 ## Next, once these land (in order)
 1. Merge each finished branch (ask Anthony), run ship.ps1, tell him what to try.
