@@ -15,6 +15,7 @@
 #include "engine/assets/Theme.h"
 #include "engine/core/Interp.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/DoorKey.h"
 #include "game/objects/Enemy.h"
 #include "game/levels/RoadmapData.h"
 #include "game/objects/Fireball.h"
@@ -290,6 +291,14 @@ public:
     bool doorLocked(size_t i) const { return i < doors_.size() && doors_[i].locked && !doorUnlocked(stage_, doors_[i].pair); }
     size_t pSwitchCount() const { return pSwitches_.size(); }
     int keyCount() const { return keys_; }
+    int keyCoinCount() const { return keyCoinCur_; }
+    int keyCoinMax() const {  // KeyCoins in this stage's blocks
+        int n = 0;
+        for (const auto& c : blockContents_) n += c.second == 2024;
+        return n;
+    }
+    int keysFlying() const { return static_cast<int>(keyFlights_.size()); }
+
     // Testing / tools: hand Mario keys (the real pickup is a block item 2025, awkward to stage in a unit test).
     void giveKeys(int n) { keys_ += n; if (keys_ < 0) keys_ = 0; }
     int lockedDoorPairs() const;  // locked door pairs still closed in this stage (HUD key bar max)
@@ -448,6 +457,10 @@ private:
     std::vector<PSwitchInfo> pSwitches_;
     std::vector<std::pair<int, int>> unlockedDoors_;  // (stage, PairIndex) opened with a key, kept across stages
     int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
+    int keyCoinCur_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
+    std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
+    void updateKeyFlights();
+    void drawKeyFlights(int cx, int cy);
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
     // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.

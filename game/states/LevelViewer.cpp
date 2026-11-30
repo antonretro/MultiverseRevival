@@ -428,6 +428,7 @@ void LevelViewer::respawn() {
         display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     }
     loadBlockContents();
+    keyCoinCur_ = 0;
     items_.clear();
     bumps_.clear();
     debris_.clear();
@@ -553,6 +554,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
         }
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
+        if (itemType == 2024) ++keyCoinCur_;  // a KeyCoin out of a block counts toward the stage counter
         if (kind == Item::Kind::Coin) {
             ++coins_;
             stats::bump(stats::Coins);
@@ -650,6 +652,7 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
+        if (it.type() == 2024) ++keyCoinCur_;
         if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
             score_ += 1000;
@@ -2419,6 +2422,7 @@ void LevelViewer::tick() {
         }
         prevJumpHeld_ = input_.jump;
         if (enterPipe()) return;
+        updateKeyFlights();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
@@ -2757,7 +2761,10 @@ void LevelViewer::renderHud() {
         // Keys: the original HUD collectible bar (FUN_00481300) is the stage counter; our key inventory stands in for
         // the flying key, so show keys held against the locked pairs still closed (LevelViewerDoors.cpp).
         const int keyNeeded = lockedDoorPairs();
-        if (keys_ > 0 || keyNeeded > 0) {
+        if (keyCoinMax() > 0) {  // KeyCoins make the stage counter (Stage+0x338 in the original; "CurKeyCoin / Max") [C]
+            hv.collected = keyCoinCur_;
+            hv.collectMax = keyCoinMax();
+        } else if (keys_ > 0 || keyNeeded > 0) {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }
