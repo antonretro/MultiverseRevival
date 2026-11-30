@@ -499,6 +499,8 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
 
 void Editor::setShellPreset(int preset) {
     if (preset == 2) { setClassicLayout(true); return; }
+    focusSaved_ = json();  // a preset replaces any focus-mode layout
+    splitDragId_ = 0;
     if (classic_) setClassicLayout(false);
     shellPreset_ = std::clamp(preset, 0, 1);
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
@@ -513,6 +515,22 @@ void Editor::shellCommand(const std::string& id) {
     else if (id == "pro") setShellPreset(1);
     else if (id == "resetlayout") setShellPreset(shellPreset_);
     else if (id == "hotbar") { hotbarOn_ = !hotbarOn_; saveUiPrefs(); }
+    else if (id == "pagew+" || id == "pagew-" || id == "pageh+" || id == "pageh-") {  // Home > Stage size
+        json& raw = viewer_.levelData();
+        const bool w = id[4] == 'w';
+        const char* key = w ? "MaxPage" : "MaxVerticalPage";
+        const int cur = raw.value(key, w ? 16 : 1), next = std::clamp(cur + (id.back() == '+' ? 1 : -1), 1, w ? 200 : 50);
+        if (next == cur) return;
+        undoWhat_ = w ? "Stage width" : "Stage height";
+        pushUndo();
+        raw[key] = next;
+        settingsChanged(key);
+        toast(std::string(w ? "Width: " : "Height: ") + std::to_string(next) + (next == 1 ? " page" : " pages"));
+    } else if (id == "unavailable") {
+        showUnavailable_ = !showUnavailable_;
+        saveUiPrefs();
+        toast(showUnavailable_ ? "Objects with no art in this style are shown (greyed)" : "Objects with no art in this style are hidden");
+    }
     else if (id == "inventory") toggleInventory();
     else if (id.rfind("win:", 0) == 0) {  // Window > a panel: show it (docked where it fits) or close it
         dock::Panel p;
@@ -533,6 +551,58 @@ void Editor::showProperties() {
     if (!dock_->shown(dock::Panel::Properties)) dock_->dockEdge(dock::Panel::Properties, dock::Side::Right, std::clamp(uiW() * 26 / 100, 120, 170));
     dock_->activate(dock::Panel::Properties);  // in front of its tabs, unfolded
     dockDirty_ = true;
+}
+
+// Dev only (screenshot checks of the D7 follow-ups): stages one scene on the open level without any input.
+void Editor::runDemoScene(const std::string& scene) {
+    const ScreenLayout& sl = screenLayout();
+    auto toUi = [&](double wxp, double wyp, int& ux, int& uy) {
+        ux = static_cast<int>((sl.worldX + (wxp - std::floor(camX_)) * sl.worldPx) / sl.uiScale);
+        uy = static_cast<int>((sl.worldY + (wyp - std::floor(camY_)) * sl.worldPx) / sl.uiScale);
+    };
+    json& raw = viewer_.levelData();
+    if (scene == "ctx") {  // right-click menu on the first enemy in view
+        if (auto it = raw.find("Enemy"); it != raw.end() && it->is_array())
+            for (const json& o : *it) {
+                int ux, uy;
+                toUi(o.value("X", 0.0), o.value("Y", 0.0) - 8, ux, uy);
+                if (canvasRect().contains(ux, uy)) {
+                    mouseX_ = ux;
+                    mouseY_ = uy;
+                    openContext(ux, uy);
+                    return;
+                }
+            }
+    } else if (scene == "multi") {  // a box selection over the start area: tiles + objects
+        const Level& lv = viewer_.level();
+        const int x0 = std::max(0, static_cast<int>(camX_) / T + 6), y0 = std::max(0, lv.heightTiles - 9);
+        region_ = {x0, y0, x0 + 9, std::min(lv.heightTiles - 1, y0 + 6)};
+        tool_ = Tool::Select;
+    } else if (scene == "markers") {  // START, a TEST flag, a trail arc, the yellow boundary, a selected platform
+        float sx = -1, sy = -1;
+        if (auto it = raw.find("MapObject"); it != raw.end() && it->is_array())
+            for (const json& o : *it)
+                if (o.value("Type", 0) == 1003) { sx = o.value("X", 0) * T + T / 2.0f; sy = (o.value("Y", 0) + 1) * T; }
+        if (sx < 0) return;
+        raw["Design"]["PlayBot"] = {{"X", static_cast<double>(sx + 7 * T)}, {"Y", static_cast<double>(sy)}};
+        trail_.clear();
+        trailStage_ = viewer_.stage();
+        for (int i = 0; i <= 120; ++i) {  // a run and two jumps
+            const float t = i / 120.0f, x = sx + t * 12 * T;
+            const float j1 = t > 0.15f && t < 0.45f ? std::sin((t - 0.15f) / 0.3f * 3.14159f) * 3.5f * T : 0;
+            const float j2 = t > 0.6f && t < 0.85f ? std::sin((t - 0.6f) / 0.25f * 3.14159f) * 2.5f * T : 0;
+            trail_.push_back({x, sy - j1 - j2});
+        }
+        showBoundary_ = showTrail_ = true;
+        if (auto it = raw.find("MapObject"); it != raw.end() && it->is_array())
+            for (int i = 0; i < static_cast<int>(it->size()); ++i)
+                if (extentOf({"MapObject", i}).resizable) {
+                    const Box b = extentOf({"MapObject", i}).box;
+                    int ux, uy;
+                    toUi(b.x, b.y, ux, uy);
+                    if (canvasRect().contains(ux, uy)) { selected_ = {"MapObject", i}; showProperties(); break; }
+                }
+    }
 }
 
 void Editor::toggleInventory() {
@@ -1199,6 +1269,40 @@ void Editor::drawCanvasChrome() {
         kit::fill(r_, {ax, ay, bx - ax, by - ay}, kit::withAlpha(K().accent, 0.12f));
         kit::roundFrame(r_, {ax, ay, bx - ax, by - ay}, 0, 0.5f, K().accent);
     }
+    // The selected object's resize handles (every side it can grow from).
+    if (selected_.valid() && mode_ == Mode::Edit)
+        for (const auto& [edges, p] : const_cast<Editor*>(this)->handlePoints(selected_)) {
+            float hx, hy;
+            toUi(p[0], p[1], hx, hy);
+            const bool hot = std::abs(mouseX_ - hx) < 5 && std::abs(mouseY_ - hy) < 5;
+            kit::circle(r_, hx, hy, hot ? 3.4f : 2.6f, 0xFFFFFFFF);
+            kit::ring(r_, hx, hy, hot ? 3.4f : 2.6f, 0.8f, K().accent);
+            if (hot) hoverName_ = "Drag to resize";
+        }
+    // Stage size handles on the level's right and top edges (drag: more / fewer pages).
+    {
+        const Level& lv = viewer_.level();
+        float rx, ry, tx, ty;
+        toUi(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
+        toUi(std::min(lv.widthTiles * T / 2.0, camX_ + s.worldW / 2.0), 0, tx, ty);
+        const kit::FRect rh{rx - 3, ry - 9, 6, 18}, th{tx - 9, ty - 3, 18, 6};
+        for (int k = 0; k < 2; ++k) {
+            const kit::FRect h = k == 0 ? rh : th;
+            if (!c.contains(static_cast<int>(h.cx()), static_cast<int>(h.cy()))) continue;
+            const bool hot = h.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_)) || levelDrag_ == k + 1;
+            kit::roundFill(r_, h, 2, hot ? K().accent : kit::withAlpha(0xFFFFD800, 0.9f));
+            if (hot) hoverName_ = k == 0 ? "Drag: make the stage wider or narrower" : "Drag: make the stage taller or shorter";
+        }
+        if (levelDrag_) {
+            const std::string t = (levelDrag_ == 1 ? "Width: " : "Height: ") + std::to_string(levelDragPages_) + (levelDragPages_ == 1 ? " page" : " pages");
+            const float w = kit::textW(t, kTiny) + 10;
+            const kit::FRect chip{mouseX_ + 10.0f, mouseY_ - 14.0f, w, 10};
+            kit::roundFill(r_, chip, kit::rSmall, K().accent);
+            kit::textMid(r_, t, chip.x + 5, chip.y, chip.h, kTiny, K().accentText, kit::Align::Left, kit::Weight::Bold);
+        } else if (over && wy < T) {
+            hoverName_ = "The top of the stage: drag the yellow handle up (or Home > Taller) to make it taller";
+        }
+    }
     if (region_.valid() && mode_ == Mode::Edit) {  // the selection: its objects outlined, a count chip
         int tiles = 0;
         std::vector<ObjRef> objs;
@@ -1515,6 +1619,18 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         if (menuOpen_ >= 0 && mouseY_ < kTitleH)
             for (int m = 0; m < 6; ++m)
                 if (menuTitleRect(m).contains(mouseX_, mouseY_)) menuOpen_ = m;
+        if (levelDrag_) {  // the stage size from the pointer (pages of 16 tiles; the bottom-left corner stays)
+            int wx = 0, wy = 0;
+            const ScreenLayout& sl = screenLayout();
+            int px = 0, py = 0;
+            sl.uiToWorld(mouseX_, mouseY_, px, py);
+            wx = px + static_cast<int>(std::floor(camX_));
+            wy = py + static_cast<int>(std::floor(camY_));
+            const int page = T * Level::kPageTiles;
+            if (levelDrag_ == 1) levelDragPages_ = std::clamp((wx + page / 2) / page, 1, 200);
+            else levelDragPages_ = std::clamp((viewer_.level().heightTiles * T - wy + page / 2) / page, 1, 50);
+            return true;
+        }
         if (minimapDrag_ && dock_->visible(dock::Panel::Minimap)) {  // dragging on the minimap moves the view
             for (dock::Node* g : dock_->groups())
                 if (!g->collapsed && !g->tabs.empty() && g->tabs[static_cast<size_t>(g->active)] == dock::Panel::Minimap && panelContent(g).contains(mouseX_, mouseY_)) {
@@ -1548,6 +1664,18 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         }
         if (splitDragId_) { splitDragId_ = 0; saveUiPrefs(); return true; }
         if (minimapDrag_) { minimapDrag_ = false; return true; }
+        if (levelDrag_) {
+            const char* key = levelDrag_ == 1 ? "MaxPage" : "MaxVerticalPage";
+            levelDrag_ = 0;
+            json& raw = viewer_.levelData();
+            if (raw.value(key, key[3] == 'P' ? 16 : 1) != levelDragPages_) {
+                undoWhat_ = "Stage size";
+                pushUndo();
+                raw[key] = levelDragPages_;
+                settingsChanged(key);
+            }
+            return true;
+        }
         if (slotDrag_ >= 0) {  // reorder, or off the bar to clear it (puff)
             const int from = slotDrag_;
             slotDrag_ = -1;
@@ -1658,6 +1786,23 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         return true;
     }
     if (menuOpen_ < 0 && (ribbonDrop_ >= 0 || (y >= kTitleH && y < kTop)) && handleRibbonClick(x, y, button)) return true;
+    if (button == SDL_BUTTON_LEFT && canvasRect().contains(x, y) && !pop_.open && menuOpen_ < 0) {  // stage size handles
+        const ScreenLayout& sl = screenLayout();
+        const Level& lv = viewer_.level();
+        auto ui = [&](double wxp, double wyp, float& ux, float& uy) {
+            ux = static_cast<float>((sl.worldX + (wxp - std::floor(camX_)) * sl.worldPx) / sl.uiScale);
+            uy = static_cast<float>((sl.worldY + (wyp - std::floor(camY_)) * sl.worldPx) / sl.uiScale);
+        };
+        float rx, ry, tx, ty;
+        ui(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
+        ui(std::min(lv.widthTiles * T / 2.0, camX_ + sl.worldW / 2.0), 0, tx, ty);
+        const int hit = (std::abs(x - rx) <= 4 && std::abs(y - ry) <= 10) ? 1 : (std::abs(x - tx) <= 10 && std::abs(y - ty) <= 4) ? 2 : 0;
+        if (hit) {
+            levelDrag_ = hit;
+            levelDragPages_ = hit == 1 ? viewer_.levelData().value("MaxPage", 16) : viewer_.levelData().value("MaxVerticalPage", 1);
+            return true;
+        }
+    }
     if (menuOpen_ >= 0) {
         const UiRect drop = menuDropRect(menuOpen_);
         if (drop.contains(x, y)) {

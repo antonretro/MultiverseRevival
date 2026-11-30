@@ -594,7 +594,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.selectNone();
             (void)ei;
             // A Solid 3 x 2: a click on its bottom-right tile selects it (Properties shows its Width).
-            const int stx = lx + 8, sty = 6;
+            const int stx = lx + 2, sty = 10;  // on the canvas (the Properties pane covers x >= 296 here)
             viewer.addObject("MapObject", 1027, stx * 16, sty * 16);
             auto& mo = viewer.levelData()["MapObject"];
             mo.back()["Width"] = 3;
@@ -604,6 +604,12 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             click(ed, sx((stx + 2) * 16 + 8), sy((sty + 1) * 16 + 8));
             ed.renderUi();
             CHECK(ed.findButton("prop:cat:Object", x, y), "A sized object is selected by a click on any of its tiles");
+            // Its right-edge handle: drag 2 tiles right -> Width 5; the left edge: drag 1 left -> X - 1, Width 6.
+            const int hy = sy((sty + 1) * 16);
+            drag(ed, sx((stx + 3) * 16 - 1), hy, sx((stx + 5) * 16 - 1), hy);
+            CHECK(mo.back().value("Width", 0) == 5, "Dragging the right handle widens it (Width 5)");
+            drag(ed, sx(stx * 16), hy, sx((stx - 1) * 16 + 2), hy);
+            CHECK(mo.back().value("Width", 0) == 6 && mo.back().value("X", 0) == stx - 1, "Dragging the left handle grows it to the left");
             ed.selectNone();
             mo.erase(mo.size() - 1);
             viewer.objectsChanged();
@@ -634,6 +640,21 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
               "Menu > Properties shows the enemy's settings");
         ed.selectNone();
         CHECK(ed.findButton("rtab:5", x, y) || ed.findButton("rtab:4", x, y), "The ribbon lists the palette tabs");
+        // Stage size from Home, the TEST flag (right-click clears it), zoom in from an off-step zoom.
+        {
+            const int pages = viewer.levelData().value("MaxPage", 16);
+            CHECK(press("menu:3") && press("item:pagew+") && viewer.levelData().value("MaxPage", 0) == pages + 1, "Stage > Wider adds a page");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(viewer.levelData().value("MaxPage", 0) == pages, "...one undo");
+            viewer.levelData()["Design"]["PlayBot"] = {{"X", static_cast<double>(camL + 120 + 8)}, {"Y", 12.0 * 16}};
+            click(ed, sx(camL + 120 + 8), sy(12 * 16 - 20), SDL_BUTTON_RIGHT);
+            CHECK(!viewer.levelData()["Design"].contains("PlayBot"), "Right-click on the TEST flag clears it");
+            ed.setZoom(130, false);
+            key(ed, SDLK_EQUALS);
+            CHECK(ed.zoom() > 130, "Zoom in from an off-step zoom goes in, not out");
+            key(ed, SDLK_0, KMOD_LCTRL);
+            press("rtab:3");
+        }
     }
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);

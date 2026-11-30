@@ -113,6 +113,8 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
                                    big("settings", "Stage settings")}});
+        out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
+                                      small("pageh-", "Shorter")}});
         out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
                                 small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts")}});
         out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
@@ -291,6 +293,14 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
         kit::roundFrame(r_, {cx - h * k, cy - h * k, s * k, s * k}, 1, t, ink);
         kit::text(r_, "A", cx, cy - h * k * 0.8f, s * k * 0.9f, acc, kit::Align::Center, kit::Weight::Heavy);
     }
+    else if (id.rfind("page", 0) == 0) {  // stage size: an arrow out of a box
+        const bool w = id[4] == 'w', grow = id.back() == '+';
+        kit::roundFrame(r_, {cx - h * 0.9f, cy - h * 0.9f, s * 0.9f, s * 0.9f}, 1, t, ink);
+        if (w) kit::triangle(r_, cx + (grow ? h * 0.2f : h * 0.75f), cy - h * 0.45f, cx + (grow ? h * 0.2f : h * 0.75f), cy + h * 0.45f,
+                             cx + (grow ? h * 0.75f : h * 0.2f), cy, acc);
+        else kit::triangle(r_, cx - h * 0.45f, cy - (grow ? h * 0.2f : h * 0.75f), cx + h * 0.45f, cy - (grow ? h * 0.2f : h * 0.75f),
+                           cx, cy - (grow ? h * 0.75f : h * 0.2f), acc);
+    }
     else if (id == "grid") { for (int k = 0; k < 3; ++k) { kit::line(r_, cx - h + k * h, cy - h, cx - h + k * h, cy + h, t * 0.8f, ink); kit::line(r_, cx - h, cy - h + k * h, cx + h, cy - h + k * h, t * 0.8f, ink); } }
     else if (id == "objects") { for (int k = 0; k < 3; ++k) { kit::circle(r_, cx - h * 0.75f, cy - h * 0.6f + k * h * 0.6f, h * 0.15f, acc); kit::line(r_, cx - h * 0.4f, cy - h * 0.6f + k * h * 0.6f, cx + h, cy - h * 0.6f + k * h * 0.6f, t, ink); } }
     else if (id == "keys") { kit::roundFrame(r_, {cx - h, cy - h * 0.6f, s, h * 1.2f}, 1, t, ink); for (int k = 0; k < 3; ++k) kit::fill(r_, {cx - h * 0.7f + k * h * 0.55f, cy - h * 0.25f, h * 0.3f, h * 0.2f}, ink); kit::fill(r_, {cx - h * 0.5f, cy + h * 0.15f, h, h * 0.2f}, acc); }
@@ -405,6 +415,11 @@ void Editor::drawRibbonBar() {
             kit::roundFill(r_, r, kit::rSmall, on ? kit::mix(K().bg, K().accent, 0.22f) : hover ? K().hover : kit::withAlpha(K().bg, 0.6f));
             if (on) kit::roundFrame(r_, r, kit::rSmall, 0.8f, K().accent);
             drawEntryIconAt(e, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2, 16);
+            if (iconMissing(e)) {  // shown only with View > Show unavailable: greyed, with a badge
+                kit::roundFill(r_, r, kit::rSmall, kit::withAlpha(K().bg, 0.6f));
+                kit::textMid(r_, "n/a", r.cx(), r.y, r.h, 4.5f, K().textDim, kit::Align::Center, kit::Weight::Bold);
+                if (hover) hoverName_ = std::string(e.name) + "  - no art in this style";
+            }
             if (vs.size() > 1) {
                 const bool dh = hover && mouseX_ >= h.rc.x + h.rc.w - 6 && mouseY_ >= h.rc.y + h.rc.h - 6;
                 kit::triangle(r_, r.r() - 4.5f, r.b() - 3.5f, r.r() - 1.0f, r.b() - 3.5f, r.r() - 2.75f, r.b() - 1.2f, dh ? K().accent : K().textBright);

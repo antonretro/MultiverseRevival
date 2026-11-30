@@ -106,7 +106,7 @@ std::vector<std::pair<std::string, std::string>> Editor::contextActions() const 
 
 UiRect Editor::contextRect() const {
     const int rows = static_cast<int>(contextFields().size() + contextActions().size());
-    return {ctx_.x, ctx_.y, kW, kHead + rows * kRow + 6};
+    return {ctx_.x, ctx_.y, modern() ? 108 : kW, kHead + rows * kRow + 6};  // the D7 menu: a normal menu width
 }
 
 void Editor::contextAction(const std::string& id) {
