@@ -11,6 +11,7 @@
 #include "game/editor/PixelArtEditor.h"
 #include "game/ui/MenuPane.h"
 #include "game/states/GameConfig.h"
+#include "game/levels/LevelLibrary.h"
 
 struct SDL_Renderer;
 struct SDL_Rect;
@@ -19,6 +20,7 @@ struct SDL_Texture;
 namespace mvr {
 
 class Hud;
+class LevelThumbnails;
 
 // The game's menu screens: title + main menu, stage select, pause, confirm pop-up, options,
 // controls, credits, stage intro card and the GAME OVER / TIME UP banners. Each screen is a
@@ -230,7 +232,11 @@ public:
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     int selected() const { return list_.focus(); }
     int visibleRows() const { return visible_; }  // rows the list shows (the page size of Left / Right)
-
+    // Optional: the level files behind the labels (same order) and the picture source. With them the list shows each level's style
+    // plate and the right 40% of the window (List + detail, docs/ui_design_system.md) shows its picture and info: style, theme,
+    // creator, size in pages, time limit. Without them the list is just the labels.
+    void setSource(std::vector<std::string> paths, LevelThumbnails* thumbs);
+    bool hasSource() const { return !paths_.empty(); }
 private:
     void keepVisible() const;
     ListView list_;
@@ -244,11 +250,23 @@ private:
     mutable anim::SpringValue sv_;  // the shown top row
     struct Hits {
         bool valid = false;
-        kit::FRect win, list, track, back, play;
+        kit::FRect win, list, track, back, play, detail;
         float rowH = 14;
     };
     mutable Hits hits_;
     mutable float px_ = -1, py_ = -1;
+    // What is known about each level (loaded lazily while drawing: a few rows a frame, the focused one in full).
+    struct Meta {
+        bool loaded = false, detailed = false;
+        LevelInfo info;
+        int timeLimit = -1;  // seconds, -1 = none
+    };
+    void loadMeta(int i, bool detail) const;
+    std::vector<std::string> paths_;
+    LevelThumbnails* thumbs_ = nullptr;
+    mutable std::vector<Meta> meta_;
+    mutable int lastFocus_ = -1;
+    mutable float focusAt_ = 0;
 };
 
 // Yes / No pop-up (D13, kit look): a small window over a scrim with a warning badge, the question and two buttons. Default

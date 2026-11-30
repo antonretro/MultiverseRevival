@@ -1,7 +1,7 @@
 // D13 group A preview: renders the redesigned Credits, Stage select, Confirm, Controls, Update, Server and What's new screens
 // offscreen at 720p / 1080p / 400x240 in three styles, for checking them against the design system. Time is stepped by hand
 // (60 fps), so frames are repeatable.
-// Run: build/mvr_d13a_preview <Resources/Sprite> <out folder> <data/ours folder>
+// Run: build/mvr_d13a_preview <Resources/Sprite> <out folder> <data/ours folder> [game data folders...]`n// With game data folders the Stage select shots show those real levels with their pictures (cached in <out>/.thumbs).
 // The output shows the game's own UI only over a stand-in backdrop; keep it out of git anyway.
 #include <SDL.h>
 #include <SDL_image.h>
@@ -13,7 +13,10 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
+#include <memory>
+#include "game/levels/LevelThumbnails.h"
 #include "game/states/AdventureScreens.h"
+#include "game/states/LevelViewer.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/ServerScreen.h"
 #include "game/states/UpdateScreen.h"
@@ -27,6 +30,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string spriteDir = argv[1], out = argv[2], oursDir = argv[3];
+    const std::vector<std::string> dataDirs(argv + 4, argv + argc);
     SDL_Init(SDL_INIT_VIDEO);
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("d13a preview", 0, 0, 640, 360, SDL_WINDOW_HIDDEN);
@@ -38,6 +42,12 @@ int main(int argc, char** argv) {
         tex.setSearchPaths({spriteDir});
         UiSkin skin = UiSkin::load(tex, spriteDir);
         const std::vector<changelog::Entry> changes = changelog::load({oursDir});
+        std::unique_ptr<LevelThumbnails> thumbs;
+        std::unique_ptr<LevelViewer> viewer;
+        if (!dataDirs.empty()) {
+            thumbs = std::make_unique<LevelThumbnails>(r, out + "/.thumbs");
+            viewer = std::make_unique<LevelViewer>(r, dataDirs);
+        }
         const struct {
             const char* style;
             uint32_t sky0, sky1, ground;
@@ -87,19 +97,35 @@ int main(int argc, char** argv) {
                 UiInput down, up, left, right, confirm;
                 down.down = up.up = left.left = right.right = confirm.confirm = true;
 
-                {  // Stage select: scrolled to a level in the middle, and the top
+                {  // Stage select: the top, then scrolled to a level in the middle (real levels + pictures when game data is given)
                     StageSelectScreen s;
-                    std::vector<std::string> levels;
-                    const char* names[] = {"SMB/1-1", "SMB/1-2", "SMW/Donut Plains 1", "NSMBU/Acorn Plains", "SMB3/Desert Hill", "Custom/My first stage"};
-                    for (int i = 0; i < 640; ++i) levels.push_back(std::to_string(i + 1) + ". " + names[i % 6]);
+                    std::vector<std::string> levels, paths;
+                    if (viewer) {
+                        for (size_t i = 0; i < viewer->levelCount(); ++i) {
+                            levels.push_back(std::to_string(i + 1) + ". " + viewer->levelLabel(i));
+                            paths.push_back(viewer->levelPath(i));
+                        }
+                    } else {
+                        const char* names[] = {"SMB/1-1", "SMB/1-2", "SMW/Donut Plains 1", "NSMBU/Acorn Plains", "SMB3/Desert Hill", "Custom/My first stage"};
+                        for (int i = 0; i < 640; ++i) levels.push_back(std::to_string(i + 1) + ". " + names[i % 6]);
+                    }
                     s.open(levels, 0);
-                    run(s, {}, 40);
+                    if (viewer) s.setSource(paths, thumbs.get());
+                    auto pump = [&](int frames) {
+                        for (int i = 0; i < frames; ++i) {
+                            if (thumbs && thumbs->busy()) {
+                                thumbs->work(*viewer, 1);
+                                SDL_SetRenderTarget(r, target);
+                            }
+                            run(s, {}, 1);
+                        }
+                    };
+                    pump(viewer ? 300 : 40);
                     save("stageselect");
                     for (int i = 0; i < 20; ++i) run(s, down, 1);
-                    run(s, {}, 30);
+                    pump(viewer ? 300 : 30);
                     save("stageselect-scrolled");
-                }
-                {  // Confirm: the safe No, then Yes
+                }                {  // Confirm: the safe No, then Yes
                     ConfirmDialog c;
                     c.open("ARE YOU SURE TO RESTART ?!?");
                     run(c, {}, 40);

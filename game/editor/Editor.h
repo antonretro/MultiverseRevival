@@ -101,6 +101,9 @@ public:
     void setReduceMotion(bool on) { reduceMotion_ = on; }
     // Called with the open level's code when the player picks File > Upload level online. Returns at once (the upload
     // runs on a worker thread); main shows the result with showMessage().
+    // The level pictures for the Open list's detail pane (main's LevelThumbnails; main pumps them while picking() is true).
+    void setThumbnails(LevelThumbnails* t) { thumbs_ = t; }
+    bool picking() const { return mode_ == Mode::Open; }
     void setUploadHook(std::function<void(const std::string& levelKey, const std::string& code)> hook) { uploadHook_ = std::move(hook); }
     void showMessage(std::string text) { toast(std::move(text)); }
     bool switchEffectRunning() const { return fxTicks_ > 0; }
@@ -363,6 +366,7 @@ private:
     Tool tool_ = Tool::Draw;
     UiMenu menu_;
     StageSelectScreen openList_;
+    LevelThumbnails* thumbs_ = nullptr;
 
     // modern layout
     bool classic_ = false;

@@ -10,6 +10,8 @@
 #include "engine/render/TextureCache.h"
 #include "game/player/Character.h"
 #include "game/levels/LevelLibrary.h"
+#include "game/levels/LevelThumbnails.h"
+#include "engine/assets/Level.h"
 #include "game/profile/Profile.h"
 #include "game/ui/Hud.h"
 
@@ -195,6 +197,25 @@ std::pair<std::string, std::string> splitNumber(const std::string& s) {
     if (i > 0 && i + 2 <= s.size() && s[i] == '.' && s[i + 1] == ' ') return {s.substr(0, i), s.substr(i + 2)};
     return {"", s};
 }
+
+// A style's icon: a plate in the style's own accent colour (the designer-picked seed, kit::styleSeed) with its short code.
+// Styles with no seed get the neutral plate. Ours (kit only; the games' logos are not ours to ship).
+void stylePlate(SDL_Renderer* r, kit::FRect rc, const std::string& style) {
+    const kit::Look& L = kit::look();
+    const uint32_t seed = style.empty() ? 0 : kit::styleSeed(style);
+    const uint32_t rgb = seed ? kit::clampAccent(seed) : 0;
+    kit::roundFill(r, rc, 2.0f, seed ? kit::argb(rgb) : L.panelAlt);
+    kit::roundFrame(r, rc, 2.0f, 0.5f, seed ? kit::withAlpha(kit::argb(0x000000), 0.4f) : L.rim);
+    const std::string code = kit::fit(style.empty() ? std::string("?") : style, pane::kSmall, rc.w - 4, kit::Weight::Bold);
+    kit::textMid(r, code, rc.cx(), rc.y, rc.h, pane::kSmall, seed ? kit::argb(kit::textOn(rgb)) : L.textDim, kit::Align::Center, kit::Weight::Bold);
+}
+
+std::string stemOf(const std::string& path) {
+    const size_t s = path.find_last_of("/\\");
+    std::string n = s == std::string::npos ? path : path.substr(s + 1);
+    if (const size_t d = n.rfind('.'); d != std::string::npos) n.resize(d);
+    return n;
+}
 }  // namespace
 
 void StageSelectScreen::open(std::vector<std::string> levels, int current) {
@@ -209,10 +230,50 @@ void StageSelectScreen::open(std::vector<std::string> levels, int current) {
     rim_.hide();
     chrome_.open();
     hits_.valid = false;
+    paths_.clear();
+    thumbs_ = nullptr;
+    meta_.assign(static_cast<size_t>(n), Meta{});
+    lastFocus_ = -1;
     ptrX_ = ptrY_ = -1;
     pendingWheel_ = 0;
     pendingMove_ = pendingClick_ = pendingCancel_ = dragBar_ = false;
     sound_.clear();
+}
+
+void StageSelectScreen::setSource(std::vector<std::string> paths, LevelThumbnails* thumbs) {
+    paths_ = std::move(paths);
+    if (paths_.size() != list_.rows.size()) paths_.clear();
+    thumbs_ = thumbs;
+    meta_.assign(list_.rows.size(), Meta{});
+}
+
+// Style / theme / creator / size of level i from its file; `detail` also reads the time limit (the focused level only).
+void StageSelectScreen::loadMeta(int i, bool detail) const {
+    if (i < 0 || i >= static_cast<int>(paths_.size())) return;
+    Meta& m = meta_[static_cast<size_t>(i)];
+    if (m.detailed || (m.loaded && !detail)) return;
+    if (m.info.path.empty()) m.info = levelInfoFor(paths_[static_cast<size_t>(i)], LevelSource::Game, "");
+    if (detail) {
+        try {
+            const Level lv = loadLevel(m.info.path);
+            m.info.title = lv.title;
+            m.info.creator = lv.creator;
+            m.info.style = lv.gameTheme.empty() ? "SMB" : lv.gameTheme;
+            m.info.theme = lv.theme;
+            m.info.pagesW = lv.widthTiles / Level::kPageTiles;
+            m.info.pagesH = lv.heightTiles / Level::kPageTiles;
+            const int t = lv.raw.value("Time", 300);
+            m.timeLimit = t > 0 ? t : -1;
+            m.info.broken = false;
+        } catch (const std::exception&) {
+            m.info.broken = true;
+        }
+        m.info.metaLoaded = true;
+        m.loaded = m.detailed = true;
+        return;
+    }
+    mvr::loadMeta(m.info);
+    m.loaded = true;
 }
 
 void StageSelectScreen::keepVisible() const {
@@ -286,12 +347,16 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
-    const float rowH = pixel ? 16.0f : 14.0f;
+    const float rowH = pixel ? 17.0f : 16.0f;
+    if (thumbs_) thumbs_->beginFrame();
     const int n = static_cast<int>(list_.rows.size());
-    const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 300.0f, pixel ? cv.h - 8 : 214.0f, headH, footH);
+    const bool split = cv.w >= 260;  // phone-upright widths get the list alone (the Play button moves to the footer)
+    const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 8 : 400.0f, pixel ? cv.h - 8 : 224.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Play, "Stage select", n ? std::to_string(list_.focus() + 1) + " / " + std::to_string(n) : std::string());
 
-    kit::FRect list = f.body.inset(6, 4);
+    const float listW = split ? std::floor(f.body.w * 0.6f) : f.body.w;
+    const kit::FRect listArea{f.body.x, f.body.y, listW, f.body.h};
+    kit::FRect list = listArea.inset(6, 4);
     list.w -= 8;  // the scroll bar's lane
     visible_ = std::max(1, static_cast<int>(std::floor(list.h / rowH)));
     list.y += (list.h - visible_ * rowH) / 2;
@@ -301,6 +366,10 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (!dragBar_) sv_.set(top_);
     sv_.step(anim::lastDt());
     const float shown = sv_.value;
+    const bool src = !paths_.empty();
+    const float now = anim::now();
+    const int foc = n ? list_.focus() : -1;
+    if (foc != lastFocus_) { lastFocus_ = foc; focusAt_ = now; }
 
     Hits h;
     h.win = f.win;
@@ -309,28 +378,38 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     h.track = {list.r() + 3, list.y, pixel ? 4.0f : 3.0f, list.h};
     const bool listHover = hits_.valid && hits_.list.contains(px_, py_);
     if (n == 0) {
-        kit::icon(r, kit::Icon::Search, f.body.cx(), f.body.cy() - 8, 24, L.textDim);
-        kit::textMid(r, "No stages found", f.body.cx(), f.body.cy() + 4, 12, pane::kBody, L.textDim, kit::Align::Center);
+        kit::icon(r, kit::Icon::Search, listArea.cx(), f.body.cy() - 8, 24, L.textDim);
+        kit::textMid(r, "No stages found", listArea.cx(), f.body.cy() + 4, 12, pane::kBody, L.textDim, kit::Align::Center);
     } else {
         const SDL_Rect clip{static_cast<int>(std::floor(list.x - 2)), static_cast<int>(std::floor(list.y - 2)), static_cast<int>(std::ceil(list.w + 4)),
                             static_cast<int>(std::ceil(list.h + 4))};
         SDL_RenderSetClipRect(r, &clip);
-        const float numW = pixel ? 28.0f : 24.0f;
-        for (int i = std::max(0, static_cast<int>(std::floor(shown))); i < std::min(n, static_cast<int>(std::ceil(shown)) + visible_ + 1); ++i) {
+        const float numW = pixel ? 24.0f : 18.0f, plateW = pixel ? 38.0f : 30.0f, plateH = pixel ? 12.0f : 10.0f;
+        int budget = 3;  // rows read from disk this frame
+        const int i0 = std::max(0, static_cast<int>(std::floor(shown))), i1 = std::min(n, static_cast<int>(std::ceil(shown)) + visible_ + 1);
+        for (int i = i0; i < i1; ++i) {
+            if (src && !meta_[static_cast<size_t>(i)].loaded && budget > 0) { loadMeta(i, false); --budget; }
             const kit::FRect rc{list.x, list.y + (static_cast<float>(i) - shown) * rowH, list.w, rowH};
-            const bool foc = i == list_.focus();
+            const bool fo = i == list_.focus();
             const bool hov = listHover && rc.contains(px_, py_);
             kit::propRow(r, anim::id("ss.row", static_cast<uint32_t>(i) + 1), rc.inset(0, 0.4f), {hov, false, false, false});
             const auto [num, name] = splitNumber(list_.rows[static_cast<size_t>(i)]);
-            float tx = rc.x + 5;
+            float tx = rc.x + 4;
             if (!num.empty()) {
-                kit::textMid(r, num, tx + numW, rc.y, rc.h, pane::kBody, foc ? L.accent : L.textDim, kit::Align::Right, kit::Weight::Bold);
-                tx += numW + 6;
+                kit::textMid(r, num, tx + numW, rc.y, rc.h, pane::kSmall, fo ? L.accent : L.textDim, kit::Align::Right, kit::Weight::Bold);
+                tx += numW + 5;
             }
-            const float maxW = rc.r() - tx - (foc ? 16.0f : 6.0f);
-            kit::textMid(r, kit::fit(name, pane::kBody, maxW), tx, rc.y, rc.h, pane::kBody, foc ? L.textBright : L.text, kit::Align::Left,
-                         foc ? kit::Weight::Bold : kit::Weight::Regular);
-            if (foc) kit::icon(r, kit::Icon::Play, rc.r() - 8, rc.cy(), 7, L.accent, true);
+            if (src) {
+                const Meta& m = meta_[static_cast<size_t>(i)];
+                if (m.loaded && !m.info.broken) stylePlate(r, {tx, rc.cy() - plateH / 2, plateW, plateH}, m.info.style);
+                else if (m.loaded) kit::badge(r, {tx, rc.cy() - plateH / 2, plateW, plateH}, "BAD", L.danger, kit::argb(0xFFFFFF));
+                else kit::roundFill(r, {tx, rc.cy() - plateH / 2, plateW, plateH}, 2.0f, kit::withAlpha(L.panelAlt, 0.6f));
+                tx += plateW + 5;
+            }
+            const float maxW = rc.r() - tx - (fo ? 14.0f : 4.0f);
+            kit::textMid(r, kit::fit(name, pane::kBody, maxW), tx, rc.y, rc.h, pane::kBody, fo ? L.textBright : L.text, kit::Align::Left,
+                         fo ? kit::Weight::Bold : kit::Weight::Regular);
+            if (fo) kit::icon(r, kit::Icon::Play, rc.r() - 7, rc.cy(), 7, L.accent, true);
         }
         pane::edgeFades(r, list.inset(-1, 0), 7, shown > 0.05f, shown < static_cast<float>(n - visible_) - 0.05f);
         const float fi = static_cast<float>(list_.focus()) - shown;
@@ -344,21 +423,95 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         pane::scrollbar(r, h.track, shown, static_cast<float>(visible_), static_cast<float>(n), dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
     }
 
-    // footer: Back (left), the keys (middle), Play (right)
+    // the detail pane (right 40%): picture, title, info, Play
+    const pane::Btn playB{"Play", kit::Icon::Play, true};
+    if (split) {
+        const kit::FRect side{f.body.x + listW, f.body.y, f.body.w - listW, f.body.h};
+        kit::fill(r, side, L.panel);
+        kit::fill(r, {side.x, side.y, f.px, side.h}, L.border);
+        h.detail = side;
+        if (n > 0) {
+            if (src && now - focusAt_ > 0.1f) loadMeta(foc, true);
+            else if (src && !meta_[static_cast<size_t>(foc)].loaded) loadMeta(foc, false);
+            const Meta* m = src ? &meta_[static_cast<size_t>(foc)] : nullptr;
+            const kit::FRect in = side.inset(8, 7);
+            const float playH = bh, lh = kit::lineH(pane::kBody) + 1.5f;
+            const bool full = m && m->detailed;
+            const int infoRows = src ? 4 : 0;
+            const float titleH = kit::lineH(8.0f) + (src ? kit::lineH(pane::kSmall) + 3 : 2);
+            const float infoH = infoRows * lh;
+            // the picture: as large as the room allows, in the level's 416 x 240 shape
+            const float roomH = in.h - playH - 6 - titleH - infoH - 6;
+            const float aspect = 416.0f / 240.0f;
+            const float tw = std::min(in.w, std::max(40.0f, roomH) * aspect), th = tw / aspect;
+            const kit::FRect pic{in.x + (in.w - tw) / 2, in.y, tw, th};
+            if (th >= 30 && src) {
+                kit::roundFill(r, pic.inset(-1), 2.0f, kit::argb(0x000000));
+                SDL_Texture* tex = m && !m->info.path.empty() && thumbs_ ? thumbs_->get(m->info) : nullptr;
+                const bool failed = m && (m->info.broken || (thumbs_ && thumbs_->failed(m->info)));
+                const float a = anim::fade(anim::id("ss.pic", static_cast<uint32_t>(foc) + 1), tex ? 1.0f : 0.0f, 0.18f);
+                if (tex) {
+                    SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+                    SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(255 * std::clamp(a, 0.0f, 1.0f)));
+                    const SDL_FRect d{pic.x, pic.y, pic.w, pic.h};
+                    SDL_RenderCopyF(r, tex, nullptr, &d);
+                    SDL_SetTextureAlphaMod(tex, 255);
+                } else {
+                    kit::textMid(r, failed ? "No picture" : "Making picture...", pic.cx(), pic.y, pic.h, pane::kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+                }
+                kit::roundFrame(r, pic.inset(-1), 2.0f, 0.5f, L.rim);
+            }
+            float y = in.y + (th >= 30 && src ? th + 6 : 0);
+            const std::string name = src && m && !m->info.path.empty() ? displayNameFor(stemOf(m->info.path), full ? m->info.title : std::string()) : splitNumber(list_.rows[static_cast<size_t>(foc)]).second;
+            kit::text(r, kit::fit(name, 8.0f, in.w, kit::Weight::Heavy), in.x, y, 8.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+            y += kit::lineH(8.0f) + 1;
+            if (src) {
+                const std::string by = m && m->info.metaLoaded && !m->info.creator.empty() ? "by " + m->info.creator : std::string(full ? "" : "Reading the level...");
+                kit::text(r, kit::fit(by, pane::kSmall, in.w), in.x, y, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+                y += kit::lineH(pane::kSmall) + 3;
+                const std::string rowsK[4] = {"Style", "Theme", "Size", "Time limit"};
+                std::string rowsV[4];
+                if (m && m->info.metaLoaded && !m->info.broken) {
+                    rowsV[0] = m->info.style;
+                    rowsV[1] = m->info.theme.empty() ? "Default" : m->info.theme;
+                    rowsV[2] = m->info.pagesW ? std::to_string(m->info.pagesW) + (pixel ? "x" : " x ") + std::to_string(m->info.pagesH) + (m->info.pagesW * m->info.pagesH == 1 ? " page" : " pages") : "-";
+                    rowsV[3] = !full ? "-" : m->timeLimit > 0 ? std::to_string(m->timeLimit) + " s" : "No limit";
+                } else if (m && m->info.broken) {
+                    rowsV[0] = "This level could not be read";
+                }
+                const float keyW = pixel ? 66.0f : 40.0f;
+                for (int k = 0; k < 4; ++k) {
+                    if (rowsV[k].empty()) continue;
+                    const float ry = y + k * lh;
+                    kit::textMid(r, rowsK[k], in.x, ry, lh, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+                    if (k == 0 && !m->info.broken) {
+                        stylePlate(r, {in.x + keyW, ry + (lh - 10) / 2, pixel ? 44.0f : 30.0f, pixel ? 12.0f : 10.0f}, rowsV[0]);
+                    } else {
+                        kit::textMid(r, kit::fit(rowsV[k], pane::kBody, in.w - keyW), in.x + keyW, ry, lh, pane::kBody, k == 0 ? L.danger : L.text);
+                    }
+                }
+            }
+            h.play = {in.r() - pane::buttonW(playB, bh), in.b() - playH, pane::buttonW(playB, bh), playH};
+            const bool hov = hits_.valid && h.play.contains(px_, py_);
+            kit::button(r, anim::id("ss.play"), h.play, playB.label, true, {hov, hov && pane::mouseHeld(), false, false}, playB.icon);
+        }
+    }
+
+    // footer: Back (left), the keys (middle); Play too when there is no detail pane
     const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
-    const pane::Btn backB{"Back", kit::Icon::Left, false}, playB{"Play", kit::Icon::Play, true};
-    const auto rects = pane::layoutButtons({playB}, fa, bh, 4, true);
-    h.play = rects[0];
+    const pane::Btn backB{"Back", kit::Icon::Left, false};
     h.back = {fa.x, fa.cy() - bh / 2, pane::buttonW(backB, bh), bh};
     kit::button(r, anim::id("ss.back"), h.back, backB.label, false, {hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false}, backB.icon);
-    kit::button(r, anim::id("ss.play"), h.play, playB.label, true, {hits_.valid && h.play.contains(px_, py_), pane::mouseHeld() && h.play.contains(px_, py_), false, n == 0}, playB.icon);
-    const float midL = h.back.r() + 8, midR = h.play.x - 8;
-    if (!pixel && midR - midL > 90 && n > visible_) kit::textMid(r, "Left / Right: page", midL, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    if (!split) {
+        const auto rects = pane::layoutButtons({playB}, fa, bh, 4, true);
+        h.play = rects[0];
+        kit::button(r, anim::id("ss.play"), h.play, playB.label, true, {hits_.valid && h.play.contains(px_, py_), pane::mouseHeld() && h.play.contains(px_, py_), false, n == 0}, playB.icon);
+    }
+    if (!pixel && f.foot.w > 230 && n > visible_) kit::textMid(r, "Up / Down level    Left / Right page", h.back.r() + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);
 }
-
 // --- ConfirmDialog ---
 
 void ConfirmDialog::open(std::string question, std::string no, std::string yes) {

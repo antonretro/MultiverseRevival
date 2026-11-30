@@ -617,6 +617,11 @@ void Editor::command(const std::string& id) {
         std::vector<std::string> labels;
         for (size_t i = 0; i < viewer_.levelCount(); ++i) labels.push_back(std::to_string(i + 1) + ". " + viewer_.levelLabel(i));
         openList_.open(std::move(labels), static_cast<int>(viewer_.currentLevel()));
+        {
+            std::vector<std::string> paths;
+            for (size_t i = 0; i < viewer_.levelCount(); ++i) paths.push_back(viewer_.levelPath(i));
+            openList_.setSource(std::move(paths), thumbs_);
+        }
         mode_ = Mode::Open;
     } else if (id == "save") save(false);
     else if (id == "saveas") save(true);
