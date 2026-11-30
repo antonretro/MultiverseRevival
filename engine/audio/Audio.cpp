@@ -221,7 +221,8 @@ std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const st
     // Loop points: the .bgm beside the file (the original's), else Ogg LOOPSTART tags, else (music library songs)
     // a loop found in the audio, remembered in a .bgm when the folder can be written.
     std::optional<LoopPoints> lp;
-    if (const std::string loopFile = lib_.loopFileFor(path); !loopFile.empty()) lp = loadLoopPoints(loopFile);
+    SoundLibrary threadLib;  // its own folder listings: lib_ belongs to the main thread
+    if (const std::string loopFile = threadLib.loopFileFor(path); !loopFile.empty()) lp = loadLoopPoints(loopFile);
     else if (const SongMeta meta = musiclib::readMeta(path); meta.loop) lp = meta.loop;
     if (!lp) lp = musiclib::oggLoopTags(bytes);
     if (!lp && musiclib::isLibraryPath(path)) {

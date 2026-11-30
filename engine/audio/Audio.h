@@ -85,6 +85,10 @@ private:
         std::shared_ptr<std::atomic<bool>> done = std::make_shared<std::atomic<bool>>(false);
         std::shared_ptr<std::shared_ptr<Music>> result = std::make_shared<std::shared_ptr<Music>>();  // set before done
         std::thread thread;
+        Task() = default;
+        Task(Task&&) = default;
+        Task& operator=(Task&&) = default;
+        ~Task() { if (thread.joinable()) thread.join(); }  // never terminate() on a running decode
     };
     std::vector<Task> tasks_;
     std::string pendingName_, pendingPath_;  // a playBGMAsync waiting for its decode

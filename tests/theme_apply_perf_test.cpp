@@ -67,5 +67,6 @@ int main(int argc, char** argv) {
     }
     const auto ps = prefetch::stats();
     std::printf("prefetch: %d files requested, %d used, %d not started in time\n", ps.requested, ps.hits, ps.queuedMisses);
+    Audio::get().shutdown();
     return 0;
 }
