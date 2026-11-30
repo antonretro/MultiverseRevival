@@ -180,6 +180,17 @@ static void expandedBatch3() {
     Cannon half(160, 160, 0, 1, 50);
     int hf = 0; for (int i = 0; i < 24 * 400; ++i) hf += half.tick();
     CHECK(hf > 120 && hf < 280, "Cannon: Chance 50 fires about half of the due shots");
+    CHECK(Cannon::shotId(0) == 0 && Cannon::shotId(1) == 3037 && Cannon::shotId(2) == 2023 && Cannon::shotId(3) == 3022 &&
+          Cannon::shotId(4) == 3047, "Cannon: FireType table (DAT_0090bb38)");
+    Cannon two(160, 160, 0, 1, 100, 2);  // FireType 2 (id 2023, not decoded): a cannon ball [I]
+    int twoShots = 0; for (int i = 0; i < 24; ++i) twoShots += two.tick();
+    CHECK(twoShots == 1 && two.pendingShot() == 0 && two.balls().size() == 1, "Cannon: FireType 2 fires a cannon ball [I]");
+    Cannon bomb(160, 160, 0, 1, 100, 4);
+    int bombShots = 0; for (int i = 0; i < 24; ++i) bombShots += bomb.tick();
+    CHECK(bombShots == 1 && bomb.pendingShot() == 3047 && bomb.balls().empty(), "Cannon: FireType 4 fires an ignited Bob-omb, no ball");
+    Cannon none(160, 160, 0, 1, 100, 0);
+    int noneShots = 0; for (int i = 0; i < 48; ++i) noneShots += none.tick();
+    CHECK(noneShots == 0, "Cannon: FireType 0 fires nothing");
     CHECK(can.balls()[0].vx() > 1.4f && nearf(can.balls()[0].vy(), 0.0f), "CannonBall: flies right at 1.5 px/frame");
     bool stompBall = false;
     CannonBall cb(100, 100, 1.5f, 0.0f);

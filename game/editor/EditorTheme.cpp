@@ -67,8 +67,8 @@ struct ThemeLayout {
 };
 // Largest picture of `scale`-multiples of the stored preview (kPrevW x kPrevH real pixels, halves allowed) that fits
 // `maxUnits` UI units wide: returned in UI units.
-float wholePixelWidth(int maxUnits, int uiScale) {
-    const int maxPx = maxUnits * uiScale;
+float wholePixelWidth(int maxUnits, float uiScale) {
+    const int maxPx = static_cast<int>(maxUnits * uiScale);
     int px = kPrevW / 2;  // half size is the smallest
     for (int m = 2; kPrevW * m / 2 <= maxPx; ++m)
         if (m % 2 == 0 || m == 1) px = kPrevW * m / 2;  // whole multiples of the preview
@@ -76,7 +76,7 @@ float wholePixelWidth(int maxUnits, int uiScale) {
 }
 ThemeLayout themeLayout(bool modern = false, bool list = false) {
     ThemeLayout l;
-    const int sc = std::max(1, screenLayout().uiScale);
+    const float sc = std::max(1.0f, screenLayout().uiScale);
     l.win = modern ? UiRect{8, 8, uiW() - 16, uiH() - 16} : UiRect{6, 10, uiW() - 12, uiH() - 16};
     const int head = modern ? 24 : 14;  // the kit header holds the search field and the Grid / List switch
     const int top = l.win.y + head, h = l.win.h - head - (modern ? 22 : 26);  // under the title, above the key chips
@@ -138,7 +138,7 @@ const char* styleFullName(const std::string& code) {
         {"YoshiIsland", "Yoshi's Island"},     {"NSMB", "New Super Mario Bros."},      {"NSMBWii", "New Super Mario Bros. Wii"},
         {"NSMBU", "New Super Mario Bros. U"},  {"SM64", "Super Mario 64"},             {"SMO", "Super Mario Odyssey"},
         {"SML1", "Super Mario Land"},          {"SML1GB", "Super Mario Land (Game Boy)"}, {"SML2", "Super Mario Land 2"},
-        {"SML2Color", "Super Mario Land 2 DX"}, {"SMEW", "Super Mario Eternal World"}, {"WL2", "Wario Land 2"},
+        {"SML2DX", "Super Mario Land 2 DX"}, {"SMEW", "Super Mario Eternal World"}, {"WL2", "Wario Land 2"},
         {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},  {"MarioArcade", "Mario Bros. Arcade"},
         {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},        {"City", "City"},
         {"ASMB", "All-Stars SMB"}};
@@ -331,7 +331,7 @@ void Editor::trimPreviews() {
 
 // Makes one picture: from its PNG when the cache is valid, else by drawing the sample stage (and saving the PNG).
 // keep = false (background fill): no texture is kept. Returns true when it drew the sample stage.
-bool Editor::makePreview(const std::string& style, const std::string& theme, bool keep) {
+bool Editor::makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via) {
     const std::string k = key(style, theme);
     if (previews_.count(k)) return false;
     bool drew = false;
@@ -348,7 +348,7 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
     if (!small) {
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
-        if (!viewer_.renderPreview(style, theme, previewTarget_)) { previewFailed_.insert(k); return false; }
+        if (!(via ? *via : viewer_).renderPreview(style, theme, previewTarget_)) { previewFailed_.insert(k); return false; }
         drew = true;
         SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, ScreenLayout::kWorldW, ScreenLayout::kWorldH, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_Texture* old = SDL_GetRenderTarget(r_);
@@ -363,8 +363,8 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
             std::ofstream(dir / "hash.txt", std::ios::binary) << styleHash(style);
             cacheValid_[style] = true;
         }
-        IMG_SavePNG(small, png.string().c_str());
-        previewOnDisk_[style].insert(theme);
+        if (IMG_SavePNG(small, png.string().c_str()) == 0) previewOnDisk_[style].insert(theme);
+        else if (!keep) previewFailed_.insert(k);  // could not write it: the background pass does not try it again every frame
     }
     if (keep) {
         previews_[k] = SDL_CreateTextureFromSurface(r_, small);
@@ -450,6 +450,37 @@ void Editor::tickThemeMenu() {
             return;
         }
     }
+}
+
+void Editor::tickBackgroundPreviews() {
+    bgStep_ = "";
+    if (bgDone_ || ++bgIdle_ < 90) return;  // 1.5 s without input
+    if (bgStyles_.empty()) {
+        bgStyles_ = viewer_.styleNames();
+        const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+        if (auto it = std::find(bgStyles_.begin(), bgStyles_.end(), cur); it != bgStyles_.end()) std::rotate(bgStyles_.begin(), it, it + 1);  // the open style first
+        if (bgStyles_.empty()) bgDone_ = true;
+        return;
+    }
+    // One step per frame: a style's theme list, its hash check, making the hidden viewer, or one picture.
+    while (bgNext_ < bgStyles_.size()) {
+        const std::string& st = bgStyles_[bgNext_];
+        if (!styleThemes_.count(st)) { bgStep_ = "themes"; styleThemes_[st] = viewer_.previewThemes(st); return; }
+        if (!previewOnDisk_.count(st)) { bgStep_ = "hash"; previewOnDisk(st, ""); return; }  // hash + directory listing (a folder walk)
+        for (const std::string& th : styleThemes_[st]) {
+            // done already: failed, saved, or made by the picker this run (makePreview returns at once for those, so
+            // they must not be picked again every frame)
+            if (previewFailed_.count(key(st, th)) || previews_.count(key(st, th)) || previewOnDisk(st, th)) continue;
+            if (!bgViewer_) { bgStep_ = "viewer"; bgViewer_ = std::make_unique<LevelViewer>(r_, viewer_.dataDirs(), true); return; }
+            bgStep_ = "picture";
+            makePreview(st, th, false, bgViewer_.get());  // saved as PNG, no texture kept
+            return;
+        }
+        bgViewer_.reset();  // the style is done: free its pictures
+        ++bgNext_;
+    }
+    bgViewer_.reset();
+    bgDone_ = true;
 }
 
 void Editor::handleThemeEvent(const SDL_Event& e) {
@@ -608,7 +639,7 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
 void Editor::drawThemeMenu() {
     const ThemeLayout l = themeLayout();
     const EditorLook& L = edlook::cur();
-    const float sc = static_cast<float>(std::max(1, screenLayout().uiScale));
+    const float sc = std::max(1.0f, screenLayout().uiScale);
     edlook::window(r_, skin_, l.win, "Style and theme");
     const int shimmer = static_cast<int>(ticks_ % 40);
     auto loading = [&](SDL_FRect rc) {  // a soft light band moving across a picture that is not made yet
@@ -770,7 +801,7 @@ void Editor::drawThemeKit() {
     const ThemeLayout l = themeLayout(true, themeList_);
     const ThemeHeader hd = themeHeader(l);
     const kit::Look& K = kit::look();
-    const float sc = static_cast<float>(std::max(1, screenLayout().uiScale));
+    const float sc = std::max(1.0f, screenLayout().uiScale);
     constexpr float kTxt = 6.0f, kSmall = 5.5f, kTiny = 5.0f;
     const float mx = static_cast<float>(mouseX_), my = static_cast<float>(mouseY_);
     kit::fill(r_, {0, 0, static_cast<float>(uiW()), static_cast<float>(uiH())}, K.bg);

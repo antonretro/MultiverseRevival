@@ -15,6 +15,7 @@
 #include "engine/assets/Theme.h"
 #include "engine/core/Interp.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/DoorKey.h"
 #include "game/objects/Enemy.h"
 #include "game/levels/RoadmapData.h"
 #include "game/objects/Fireball.h"
@@ -62,7 +63,9 @@ class LevelViewer {
 public:
     // dataDirs: one or more original game folders (each containing Resources/). The first is the primary one
     // (shared sprites, HUD); levels and styles come from all of them, e.g. Demo 2.1 + the 2019 package.
-    LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs);
+    // previewOnly (ours): no level list and no level opened; only for renderPreview (the editor's background theme
+    // pictures use one so the open level is never touched).
+    LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
 
     void handleEvent(const SDL_Event& e);
@@ -238,6 +241,11 @@ public:
     double cameraY() const { return camY_; }
     // Play-test from the start point / back to editing with the level as edited.
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
+    // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
+    void hitBlockForTests(int tx, int ty) { hitBlock(tx, ty); }
+    bool messagePopupOpen() const;
+    void killForTests() { hurtPlayer(true); }
+    int dyingTicksForTests() const { return dyingTicks_; }
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
     void giveBig() { player_.setBig(true); fitBoxToSprites(); }  // plain Super Mario, no form (tests/hitbox_snapshot.cpp)
@@ -290,6 +298,11 @@ public:
     bool doorLocked(size_t i) const { return i < doors_.size() && doors_[i].locked && !doorUnlocked(stage_, doors_[i].pair); }
     size_t pSwitchCount() const { return pSwitches_.size(); }
     int keyCount() const { return keys_; }
+    int keyCoinCount() const { return keyCoinCur_; }
+    int keyCoinMax() const { return keyCoinMax_; }  // KeyCoins this stage held when it loaded
+    bool pairUnlockedForTest(int stage, int pair) const { return doorUnlocked(stage, pair); }
+    int keysFlying() const { return static_cast<int>(keyFlights_.size()); }
+
     // Testing / tools: hand Mario keys (the real pickup is a block item 2025, awkward to stage in a unit test).
     void giveKeys(int n) { keys_ += n; if (keys_ < 0) keys_ = 0; }
     int lockedDoorPairs() const;  // locked door pairs still closed in this stage (HUD key bar max)
@@ -448,6 +461,10 @@ private:
     std::vector<PSwitchInfo> pSwitches_;
     std::vector<std::pair<int, int>> unlockedDoors_;  // (stage, PairIndex) opened with a key, kept across stages
     int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
+    int keyCoinCur_ = 0, keyCoinMax_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
+    std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
+    void updateKeyFlights();
+    void drawKeyFlights(int cx, int cy);
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
     // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.
@@ -484,6 +501,13 @@ private:
     int goalTicks_ = 0;
     goalseq::Countdown goalCd_;         // the Done phase: time -> points, then fireworks (GoalSequence.h, [I])
     bool goalViaEvent_ = false;         // Goal Box / Orb: report Cleared when the countdown ends
+    // Soft-lock guard (docs/gameflow_parity.md, castle plan): a clear sequence ends by itself, whatever the level holds.
+    static constexpr int kGoalWatchTicks = 60 * 45;   // whole sequence (slide + walk + tally + fireworks / axe / post / princess) [ours]
+    static constexpr int kGoalSlideCapTicks = 300;    // the pole slide [ours]
+    int goalWatch_ = 0;                 // ticks since the first goal tick
+    bool goalSkipHeld_ = false;         // jump held last tick: a fresh press in the tally skips it (original: skip key, AddScore(Time*50) [C])
+    void tallyGoalNow();                // all time left -> points at once, fireworks done
+    void reportCleared(const std::string& next);
     std::vector<std::pair<float, int>> bursts_;  // fireworks: x offset from the castle, age in ticks
     void drawFireworks(int cx, int cy);  // bursts_ above the castle
     void beginGoalEnd(const char* music, bool viaEvent);  // goal box / orb / post start the same Done phase
@@ -491,7 +515,7 @@ private:
     void drawFlagpole(int cx, int cy);
     void drawCastleFront(int cx, int cy);
     bool enterPipe();
-    void goToStage(const std::string& stage, int exitIndex);
+    bool goToStage(const std::string& stage, int exitIndex);  // false: no such stage next to this level
     bool keepPower_ = false;  // carry power-up state into the next stage
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
     void buildStructures();
@@ -603,13 +627,16 @@ private:
     bool hasForm() const { return form_ != powerup::Form::None; }
     float costumeHitHeight_ = 0;  // worn costume's hitbox height (costume::visibleHeight), 0 = none
     int costume_ = -1;            // Mystery Mushroom costume (power state 5; implies big), -1 = none
-    int poolPick_ = -1;           // ours: the stage's "CostumePoolOnce" pick for this play (-1 = none yet)
+    int poolPick_ = -1;           // ours: the stage's "CostumePoolOnce" pick for this play (-1 = none yet; kept across deaths)
     costume::Sheet costumeSheets_[2];  // [0] the costume, [1] its pre-mirrored copy for facing left (if any)
     int throwTicks_ = 0;          // > 0 while the throw pose shows
     std::vector<Fireball> fireballs_;
     void updateFireballs(bool runPressed);
     bool prevRun_ = false;
     bool prevJumpHeld_ = false;
+    bool msgJumpHeld_ = true;    // Message Block popup: jump must be let go, then pressed, to close it
+    bool swallowJump_ = false;   // the press that closed a popup does not also jump: Mario sees no jump until it is let go
+    bool previewOnly_ = false;   // a hidden viewer for theme pictures: never touches the game's audio
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the
@@ -775,7 +802,8 @@ private:
     NoteState notes_;
     void spawnNotes();
     void updateNotes();                         // after updateBatch2: landing bounce and side bumps
-    void noteHit(int tx, int ty, int dir);      // dir: -1 from below, 0 side, +1 landed on
+    void noteHit(int tx, int ty, int dir);
+    void bounceEnemies();  // enemies standing on a note block hop (LevelViewerNotes.cpp)      // dir: -1 from below, 0 side, +1 landed on
 public:
     const NoteState& notes() const { return notes_; }
     const Batch2State& batch2() const { return b2_; }
@@ -788,6 +816,7 @@ public:
     void testPlaceBlock(int tx, int ty, uint16_t tile, int content) {
         setTile(tx, ty, tile);
         blockContents_[ty * level_.widthTiles + tx] = content;
+        if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
 };

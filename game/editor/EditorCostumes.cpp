@@ -275,14 +275,7 @@ std::vector<int> Editor::costumeShown() const {
     return out;
 }
 
-std::vector<int> Editor::costumePool() const {
-    std::vector<int> out;
-    const json& raw = const_cast<LevelViewer&>(viewer_).levelData();
-    if (auto p = raw.find("CostumePool"); p != raw.end() && p->is_array())
-        for (const auto& v : *p)
-            if (v.is_number_integer()) out.push_back(v.get<int>());
-    return out;
-}
+std::vector<int> Editor::costumePool() const { return costume::readPool(const_cast<LevelViewer&>(viewer_).levelData()); }
 
 void Editor::setCostumePool(const std::vector<int>& pool, int once) {
     if (!costumeUndoPushed_) {  // one undo step for this opening's pool edits
@@ -388,7 +381,11 @@ void Editor::handleCostumeKit(const SDL_Event& e) {
     if (k == SDLK_f && (SDL_GetModState() & KMOD_CTRL)) { setCostumeSearch(true); return; }
     if (costumeSearch_) {
         if (k == SDLK_BACKSPACE) {
-            if (!costumeQuery_.empty()) { costumeQuery_.pop_back(); refilter(); }
+            if (!costumeQuery_.empty()) {  // a whole UTF-8 character
+                do costumeQuery_.pop_back();
+                while (!costumeQuery_.empty() && (static_cast<unsigned char>(costumeQuery_.back()) & 0xC0) == 0x80);
+                refilter();
+            }
             return;
         }
         if (k == SDLK_ESCAPE) {  // first Esc clears the search, the next stops typing
@@ -541,7 +538,7 @@ void Editor::drawCostumeKit() {
         kit::text(r_, kit::fit("Random shrooms in this stage", kTiny, pw), px, l.pane.y + 24.0f, kTiny, K.textDim);
         kit::text(r_, kit::fit("pick only from these.", kTiny, pw), px, l.pane.y + 31.0f, kTiny, K.textDim);
         kit::text(r_, "New costume", px, l.pane.y + 48.0f, kTiny, K.textDim);
-        const bool once = const_cast<LevelViewer&>(viewer_).levelData().value("CostumePoolOnce", false);
+        const bool once = costume::readPoolOnce(const_cast<LevelViewer&>(viewer_).levelData());
         for (int t = 0; t < 2; ++t) {
             const UiRect rc = t == 0 ? l.each : l.once;
             const bool on = (t == 1) == once, hot = rc.contains(mouseX_, mouseY_);

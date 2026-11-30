@@ -165,21 +165,25 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     // Collectible bar — FUN_00481300(-16, 26): "{" + one '+' per collected, '=' per missing + "}"
     // when the max is under 7, else "+*n/max".
     bool barDrawn = false;
-    if (v.collectMax > 0) {
-        const int n = std::clamp(v.collected, 0, v.collectMax);
-        if (v.collectMax < 7) {
-            const std::string bar = "{" + std::string(n, '+') + std::string(v.collectMax - n, '=') + "}";
-            text(r, tex, bar, w - 16 - v.collectMax * P - 12, 26, tick);
+    int barY = 26;
+    auto bar = [&](int collected, int collectMax) {
+        const int n = std::clamp(collected, 0, collectMax);
+        if (collectMax < 7) {
+            const std::string b = "{" + std::string(n, '+') + std::string(collectMax - n, '=') + "}";
+            text(r, tex, b, w - 16 - collectMax * P - 12, barY, tick);
         } else {
             // Status: inferred — x for the numeric form is not traced; right-aligned like the rest.
-            const std::string s = "+*" + std::to_string(n) + "/" + std::to_string(v.collectMax);
-            text(r, tex, s, w - 16 - static_cast<int>(s.size()) * P, 26, tick);
+            const std::string s = "+*" + std::to_string(n) + "/" + std::to_string(collectMax);
+            text(r, tex, s, w - 16 - static_cast<int>(s.size()) * P, barY, tick);
         }
         barDrawn = true;
-    }
+        barY += 14;
+    };
+    if (v.collectMax > 0) bar(v.collected, v.collectMax);
+    if (v.collectMax2 > 0) bar(v.collected2, v.collectMax2);  // KeyCoins and door keys both present: two rows
 
     // "P%03d" — FUN_004811B0(-16, 26 or 40), below the collectible bar when there is one.
-    if (v.pSwitch >= 0) text(r, tex, "P" + digits(v.pSwitch, 3), w - 16 - 4 * P, barDrawn ? 40 : 26, tick, kPCounterArgb);
+    if (v.pSwitch >= 0) text(r, tex, "P" + digits(v.pSwitch, 3), w - 16 - 4 * P, barDrawn ? barY : 26, tick, kPCounterArgb);
 }
 
 // Original: FUN_00480030 (2019 build) — fixed 8 px Font, white, no shadow (ours, Beta 4: outlined, readable over any level). Status: positions
@@ -207,7 +211,13 @@ void Hud::drawBanner(SDL_Renderer* r, TextureCache& tex, Banner b, int cx, int c
     // Banner frames are anchored bottom-centre (e.g. GAME OVER: 85x12, offset 43,12).
     const int i = static_cast<int>(b);
     if (i >= static_cast<int>(sheet_.frames.size())) return;
-    frame(r, tex, i, cx, cy + sheet_.frames[i].h / 2);
+    // The banner stays on screen: a frame wider than its slot, or one whose anchor is not its centre (a style's own STAGE CLEAR picture
+    // on a narrow layout), was cut off at the left edge. `cx` is the screen's centre, so the screen is 2 * cx wide.
+    const SpriteFrame& f = sheet_.frames[i];
+    int x = cx;
+    if (x - static_cast<int>(f.ox) + f.w > cx * 2) x = cx * 2 - f.w + static_cast<int>(f.ox);
+    if (x - static_cast<int>(f.ox) < 0) x = static_cast<int>(f.ox);
+    frame(r, tex, i, x, cy + f.h / 2);
 }
 
 }  // namespace mvr

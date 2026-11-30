@@ -167,6 +167,8 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
 }
 
 Editor::~Editor() {
+    drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
+    bgViewer_.reset();
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
     freeCostumeThumbs();
@@ -1945,6 +1947,14 @@ void Editor::handleEvent(const SDL_Event& event) {
     SDL_Event e = event;  // mouse in UI units; pop-ups get it relative to the menu area
     if (fxTicks_ > 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) fxTicks_ = 0;  // any input skips the sweep
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) hoverSince_ = ticks_;  // the hover bubble waits for a rest
+    switch (e.type) {  // background theme pictures wait for a quiet moment: any input restarts the wait
+        case SDL_KEYDOWN: case SDL_KEYUP: case SDL_TEXTINPUT: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEWHEEL:
+        case SDL_MOUSEMOTION: case SDL_FINGERDOWN: case SDL_FINGERUP: case SDL_FINGERMOTION: case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP: case SDL_CONTROLLERAXISMOTION:
+            bgIdle_ = 0;
+            break;
+        default: break;
+    }
     if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme &&
         !(mode_ == Mode::Costume && modern())) {  // the Theme menu and the kit costume picker use the whole canvas
         const ScreenLayout& s = screenLayout();
@@ -2723,6 +2733,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
 
 Editor::Action Editor::tick() {
     ++ticks_;
+    if (mode_ == Mode::Edit && bgPreviews_) tickBackgroundPreviews();
     if (ticks_ >= 20 && ticks_ % 30 == 20 && mode_ == Mode::Edit && modern())  // screenshot checks (dev): MVR_EDITOR_DEMO
         if (const char* demo = std::getenv("MVR_EDITOR_DEMO"))
             if (ticks_ == 20 || (std::string(demo) == "ctx" && !ctx_.open)) runDemoScene(demo);  // (ctx: kept open)
@@ -3185,6 +3196,10 @@ void Editor::renderUi() {
 
 void Editor::drawUi() {
     MVR_PROF(19, "ed:ui");
+    struct TextFloor {  // Small UI: the editor's text keeps Medium's size; the game's screens never see it
+        explicit TextFloor(float s) { kit::setMinTextScale(s); }
+        ~TextFloor() { kit::setMinTextScale(0); }
+    } textFloor(modern() ? screenLayout().editorTextScale : 0.0f);
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
         if (showInputs_) drawInputs();
@@ -3267,7 +3282,7 @@ void Editor::drawUi() {
     SDL_RenderSetViewport(r_, nullptr);
     if (keysOpen_ && mode_ == Mode::Edit) drawKeySheet();
     else if (ctx_.open && mode_ == Mode::Edit) { if (modern()) drawContextKit(); else drawContext(); }
-    else if (mode_ == Mode::Edit) drawHoverBubble();
+    else if (mode_ == Mode::Edit && !modern()) drawHoverBubble();  // the kit look's hover tip is the shell's (one tip only)
     if (toastTicks_ > 0 && !modern())  // over the level: outlined
         skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, edlook::argb(edlook::kOverlay), BitmapFont::Align::Center, BitmapFont::Style::Outline);
 }

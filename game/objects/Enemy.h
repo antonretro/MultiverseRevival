@@ -44,6 +44,9 @@ public:
     // Fired from a Bill Blaster: awake at once and moving at vx (Bullet Bill 2.0 straight; others walk off at their pace).
     void launch(float vx) { active_ = true; vx_ = vx; }
     void remove() { state_ = State::Gone; }
+    // Standing on solid ground this tick, and a note-block bounce (vy < 0 = up) [I: NoteBlock.h].
+    bool standing() const { return onGround_; }
+    void bounce(float vy) { vy_ = vy; onGround_ = false; }
 
     // Frozen by an Ice Ball (Mario's ice form): stands still like a block for `ticks` (ours: the frozen-enemy rule
     // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.

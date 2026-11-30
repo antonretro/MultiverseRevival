@@ -26,8 +26,8 @@ namespace mvr {
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
 
-LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
-    : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)) {
+LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
+    : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)), previewOnly_(previewOnly) {
     dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
     {
@@ -39,7 +39,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
             catalog_.setThemeFallbacks(nlohmann::json::parse(text, nullptr, false));
     }
     // Levels from every data folder, in folder order. Each level remembers which folder it came from.
-    for (size_t root = 0; root < dataDirs_.size(); ++root) {
+    for (size_t root = 0; root < dataDirs_.size() && !previewOnly; ++root) {
         fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
         if (!vfs::exists(mapDir)) continue;
         std::vector<std::string> files;
@@ -59,6 +59,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
     } catch (const std::exception& ex) {
         SDL_Log("Hud.sprite not loaded: %s", ex.what());
     }
+    if (previewOnly) return;
     if (levelFiles_.empty()) error_ = "No levels found in the given data folder(s)";
     else openLevel(0);
 }
@@ -67,6 +68,7 @@ LevelViewer::~LevelViewer() = default;
 
 void LevelViewer::openLevel(size_t index) {
     current_ = index;
+    poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     newName_.clear();
     error_.clear();
     resetDoors();
@@ -254,11 +256,13 @@ void LevelViewer::setupLevel() {
         styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
-    Audio::get().setMusicStyle(style, roots);
-    refreshStageMusic();
+    if (!previewOnly_) {  // the editor's hidden picture viewer leaves the game's music alone
+        Audio::get().setMusicStyle(style, roots);
+        refreshStageMusic();
+    }
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     if (!reuseStyle) {
-    Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
+    if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
                                SoundLibrary::styleDirs(roots, style, base, "BGM"));
     objectSheets_.clear();
     themedImages_.clear();
@@ -428,6 +432,9 @@ void LevelViewer::respawn() {
         display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     }
     loadBlockContents();
+    keyCoinMax_ = 0;  // counted once: hitBlock erases the contents as they come out
+    for (const auto& c : blockContents_) keyCoinMax_ += c.second == 2024;
+    keyCoinCur_ = 0;
     items_.clear();
     bumps_.clear();
     debris_.clear();
@@ -446,13 +453,14 @@ void LevelViewer::respawn() {
         player_.setCostumeHeight(0);
     }
     keepPower_ = false;
-    poolPick_ = -1;  // a new play: "once per level" picks again
     if (hp_.meter && !player_.big()) player_.setBig(true);  // power-meter style (SM64): Mario is always full size (ours)
     goal_ = Goal::None;
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
     goalTicks_ = 0;
+    goalWatch_ = 0;
+    goalSkipHeld_ = false;
     flagDrop_ = 0;
     fireballs_.clear();
     marioIceBalls_.clear();
@@ -553,6 +561,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
         }
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
+        if (itemType == 2024) ++keyCoinCur_;  // a KeyCoin out of a block counts toward the stage counter
         if (kind == Item::Kind::Coin) {
             ++coins_;
             stats::bump(stats::Coins);
@@ -567,7 +576,14 @@ void LevelViewer::hitBlock(int tx, int ty) {
         items_.back().setType(itemType);  // 2800 / 2801+N: a Mushroom that gives a costume (MysteryMushroom; confirmed)
     };
     for (MessageBlock& mb : b3_.messageBlocks)
-        if (mb.tileX() == tx && mb.tileY() == ty) { mb.bonkFromBelow(); bump(); return; }
+        if (mb.tileX() == tx && mb.tileY() == ty) {
+            if (!mb.message().empty()) {  // an empty message shows nothing, so it opens (and pauses) nothing
+                mb.bonkFromBelow();
+                msgJumpHeld_ = true;
+            }
+            bump();
+            return;
+        }
     if (false) {
     };
 
@@ -650,6 +666,7 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
+        if (it.type() == 2024) ++keyCoinCur_;
         if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
             score_ += 1000;
@@ -676,11 +693,9 @@ void LevelViewer::updateItems() {
         if (costume::isCostumeItem(it.type())) {
             playSE("PowerUp");
             score_ += costume::kPoints;
-            std::vector<int> pool;  // ours: the stage's Random pool (editor), empty in original levels
-            if (auto p = level_.raw.find("CostumePool"); p != level_.raw.end() && p->is_array())
-                for (const auto& v : *p)
-                    if (v.is_number_integer()) pool.push_back(v.get<int>());
-            const int id = costume::pickWithPool(it.type(), pool, level_.raw.value("CostumePoolOnce", false), &poolPick_,
+            // ours: the stage's Random pool (editor), empty in original levels; read defensively (Costume.h)
+            const std::vector<int> pool = costume::readPool(level_.raw);
+            const int id = costume::pickWithPool(it.type(), pool, costume::readPoolOnce(level_.raw), &poolPick_,
                                                  [] { return std::rand(); });
             if (costume_ != id) wearCostume(id);
             continue;
@@ -707,6 +722,11 @@ void LevelViewer::updateItems() {
     // A flower form replaces the costume (power 4 etc.; confirmed); a small Mario (time up, give up) has none.
     if (hasForm() || !player_.big()) { costume_ = -1; player_.setCostumeHeight(0); }
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
+}
+
+bool LevelViewer::messagePopupOpen() const {
+    return std::any_of(b3_.messageBlocks.begin(), b3_.messageBlocks.end(),
+                       [](const MessageBlock& mb) { return mb.activePopup() && !mb.message().empty(); });
 }
 
 void LevelViewer::wearCostume(int id) {
@@ -864,6 +884,12 @@ void LevelViewer::hurtPlayer(bool lethal) {
 // Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
 void LevelViewer::loseLife() {
     stats::bump(stats::Deaths);
+    // GameStateDie::Enter: stop the BGM, then SE "Die" (the style's own Sound/Die.wav) [C v5.22 @004dd240; v7.8 same]. The old code played
+    // BGM "Death", which only the v7.8 shared BGM folder has: any other style or data set died in silence.
+    if (!demo_) {
+        if (restartBgmMethod_ != 2) Audio::get().stopBGM();  // 2 = Force continue: the stage music keeps playing across the death
+        playSE("Die");
+    }
     if (!infiniteLives_) --lives_;
 }
 
@@ -884,6 +910,7 @@ void LevelViewer::continueAfterDeath() {
 }
 
 void LevelViewer::newGame() {
+    poolPick_ = -1;
     lives_ = 3;
     coins_ = 0;
     score_ = 0;
@@ -1400,9 +1427,26 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
 }
 
 #endif
+// All the time left becomes points now, the fireworks are skipped (the original's skip key: AddScore(Time * 50), Time = 0 [C]).
+void LevelViewer::tallyGoalNow() {
+    score_ += goalCd_.timeLeft * goalseq::kPointsPerTimeUnit;
+    goalCd_.timeLeft = 0;
+    timeLeft_ = 0;
+    goalCd_.fired = goalCd_.fireworks;
+    goalCd_.wait = goalseq::kFireworkTail;
+}
+
+// The one place a finished clear sequence tells the caller (Event::Cleared). `next` = NextStageName ("" when none).
+void LevelViewer::reportCleared(const std::string& next) {
+    if (clearedReported_) return;
+    clearedReported_ = true;
+    clearedNext_ = next;
+    event_ = Event::Cleared;
+}
+
 // Load another stage from the same folder and place Mario at its PipeExit (or its start point). Keeps power-ups.
-void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
-    if (goToSubStage(stage, exitIndex)) return;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
+bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
+    if (goToSubStage(stage, exitIndex)) return true;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
     const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
     for (size_t i = 0; i < levelFiles_.size(); ++i) {
         const fs::path p(levelFiles_[i]);
@@ -1412,7 +1456,7 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
         keepPower_ = true;
         openLevel(i);
         spawnAtPipeExit(exitIndex, big, form);
-        return;
+        return true;
         if (false) {
         if (false) {
             // PipeExit marks the tile above the pipe Mario climbs out of: stand on top of it, centred on the 2-wide pipe.
@@ -1423,13 +1467,14 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
             setForm(form);
             respawn();
         }
-        return;
+        return true;
         }
         player_.setBig(big);
         setForm(form);
-        return;
+        return true;
     }
     SDL_Log("Stage '%s' not found next to %s", stage.c_str(), levelFiles_[current_].c_str());
+    return false;
 }
 
 void LevelViewer::drawObjects(int cx, int cy) {
@@ -1848,6 +1893,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
         spawnX_ = feetX;
         spawnY_ = feetY;
     }
+    poolPick_ = -1;  // each test is a new play
     respawn();
 }
 
@@ -2334,6 +2380,20 @@ void LevelViewer::tick() {
         stepPlayerAnim();
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
+        if (swallowJump_ && !input_.jump) swallowJump_ = false;  // the closing press was let go
+        if (dyingTicks_ > 0)  // death goes on (a box opened in the same tick closes)
+            for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+        // Message Block popup: the original shows it in a game state of its own (GameStateMessageBlock @ 0x005ffc10), so
+        // play waits while it is up [I]. A fresh jump press closes it (the old check in updateBatch3 compared against
+        // prevJumpHeld_, already updated this tick, so it never fired and the box stayed: Anthony 2026-11-30).
+        if (dyingTicks_ == 0 && messagePopupOpen()) {
+            if (input_.jump && !msgJumpHeld_) {
+                for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+                swallowJump_ = true;
+            }
+            msgJumpHeld_ = input_.jump;
+            return;
+        }
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
             ++dyingTicks_;
@@ -2365,22 +2425,34 @@ void LevelViewer::tick() {
             followCamera();
             return;
         }
-        if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) finishGhost();
+        if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) {
+            finishGhost();
+            // Watchdog: a clear sequence can never stall (a missing door, a blocked walk, an axe with nothing to cut ...).
+            if (++goalWatch_ > kGoalWatchTicks && !clearedReported_) {
+                SDL_Log("Clear sequence watchdog: forced the end after %d ticks", goalWatch_);
+                b2_.seq = Batch2State::Seq::None;
+                goal_ = Goal::Done;
+                tallyGoalNow();
+            }
+        }
         if (goal_ == Goal::None && b2_.seq != Batch2State::Seq::None && runBatch2Sequence()) return;  // castle / goal post / princess endings
         if (goal_ != Goal::None) {
             // Flagpole sequence: slide down, walk to the goal point, then the next stage. Status: inferred.
             ++goalTicks_;
+            const bool skipPressed = input_.jump && !goalSkipHeld_;  // a fresh press, not the jump that grabbed the pole
+            goalSkipHeld_ = input_.jump;
             const float poleBottom = flagBaseY_;
             if (goal_ == Goal::Slide) {
                 flagDrop_ = std::min(flagDrop_ + 2.0f, 7.0f * T);
                 player_.spawn(flagX_ - Player::kHalfWidth, std::min(player_.y() + 2.0f, poleBottom));
-                if (player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) { goal_ = Goal::Walk; goalTicks_ = 0; }
+                if ((player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) || goalTicks_ > kGoalSlideCapTicks) { goal_ = Goal::Walk; goalTicks_ = 0; }
             } else if (goal_ == Goal::Walk) {
                 PlayerInput walk;
                 walk.right = goalX_ < 0 || player_.x() < goalX_;
                 player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
                 if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
             } else {
+                if (skipPressed && !clearedReported_) tallyGoalNow();  // skip key: the tally at once (original [C])
                 const int before = goalCd_.score;
                 const bool over = goalCd_.tick();
                 score_ += goalCd_.score - before;
@@ -2388,12 +2460,12 @@ void LevelViewer::tick() {
                 if (goalCd_.fireworkDue()) { playSE("Coin"); bursts_.emplace_back(static_cast<float>((goalCd_.fired % 3 - 1) * 28), 0); }  // SE name [guess]
                 for (auto& b : bursts_) ++b.second;
                 if (!over) { followCamera(); return; }
-                if (goalViaEvent_) { if (!clearedReported_) { clearedReported_ = true; event_ = Event::Cleared; } followCamera(); return; }
+                if (clearedReported_) { followCamera(); return; }
+                if (goalViaEvent_) { reportCleared(std::string()); followCamera(); return; }
                 const std::string next = level_.raw.value("NextStageName", std::string());
-                if (stopAtGoal_ && !isOwnStage(next)) {  // a run: the caller opens the next stage (Event::Cleared)
-                    if (!clearedReported_) { clearedReported_ = true; clearedNext_ = next; event_ = Event::Cleared; }
-                } else if (!next.empty()) goToStage(next, -1);
-                else { goal_ = Goal::None; respawn(); }
+                if (stopAtGoal_ && !isOwnStage(next)) reportCleared(next);  // a run: the caller opens the next stage (Event::Cleared)
+                else if (!next.empty() && goToStage(next, -1)) {}           // the next stage of this level folder
+                else reportCleared(next);  // nothing to load (free play, or the stage is missing): the caller moves on, never a restart
             }
             followCamera();
             return;
@@ -2408,7 +2480,9 @@ void LevelViewer::tick() {
         if (!climbVine()) { // Hanging on a vine replaces the physics tick.
             player_.setSlippery(onIce());  // Ice 120 under the feet (LevelViewerBlockTiles.cpp)
             player_.setCostumeHeight(costume_ >= 0 ? costumeHitHeight_ : 0.0f);
-            player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+            PlayerInput in = frozenTicks_ > 0 ? PlayerInput{} : input_;
+            if (swallowJump_) in.jump = false;  // the press that closed a message box
+            player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         }
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
@@ -2419,6 +2493,7 @@ void LevelViewer::tick() {
         }
         prevJumpHeld_ = input_.jump;
         if (enterPipe()) return;
+        updateKeyFlights();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
@@ -2476,7 +2551,7 @@ void LevelViewer::tick() {
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
     if (dyingTicks_ > 0 || deathReported_) {
-        if (restartBgmMethod_ != 2) a.playBGM("Death", false);  // 2 = Force continue: keep stage BGM playing across death
+        // Silence (or the kept stage music, RestartBGMMethod 2): the death sound is the SE "Die" played once in loseLife().
     } else if (goal_ == Goal::Slide) {
         a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
     } else if (goal_ != Goal::None) {
@@ -2557,6 +2632,9 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
+    // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
+    // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
+    if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
     // Costume: its own sheet (the pre-mirrored copy when facing left); while dying Mario's own frames (ours: the
     // costume sheets have no death frame).
     const bool facingLeft = player_.facing() < 0;
@@ -2757,7 +2835,12 @@ void LevelViewer::renderHud() {
         // Keys: the original HUD collectible bar (FUN_00481300) is the stage counter; our key inventory stands in for
         // the flying key, so show keys held against the locked pairs still closed (LevelViewerDoors.cpp).
         const int keyNeeded = lockedDoorPairs();
-        if (keys_ > 0 || keyNeeded > 0) {
+        const bool keyBar = keys_ > 0 || keyNeeded > 0;
+        if (keyCoinMax_ > 0) {  // KeyCoins make the stage counter (Stage+0x338 in the original; "CurKeyCoin / Max") [C]
+            hv.collected = keyCoinCur_;
+            hv.collectMax = keyCoinMax_;
+            if (keyBar) { hv.collected2 = keys_; hv.collectMax2 = std::max(keyNeeded, keys_); }  // door keys on a second row
+        } else if (keyBar) {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }

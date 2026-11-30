@@ -377,6 +377,9 @@ std::vector<std::string> StyleCatalog::themes(const std::string& style) const {
 StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::string& theme) const {
     std::string s = style.empty() ? "SMB" : style;
     if (std::string b = v3Base(s); !b.empty()) s = b;
+    // SML2Color is retired (Anthony, 2026-11-30: the SML2DX pack replaces it). Where it is not installed, a level that names it
+    // loads as SML2DX when that is installed (ours; the level keeps its own GameTheme text).
+    if (lower(s) == "sml2color" && !settings(s).raw().is_object() && settings("SML2DX").raw().is_object()) s = "SML2DX";
     // A style no data folder has (a level made with a style that is not installed): drawn as SMB (ours; the level keeps
     // its own GameTheme).
     if (lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object()) s = "SMB";

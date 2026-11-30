@@ -143,6 +143,17 @@ void Play::update([[maybe_unused]] const UiInput& in) {
                     a.openAttract();
                     a.openPlanet();
                 });
+            } else {
+                // Free play (Levels hub, Stage Select, editor "In game") or a run whose list is gone: the stage is cleared. Fade out and go
+                // back where it was opened from; Mario never stands in the finished stage (castle soft-lock fix). Stop-gap for the
+                // SingleStageClear result screen (docs/gameflow_parity.md, batch 2), which replaces this hop.
+                a.transition(Fx::FadeOut, 30, [&] {
+                    const Run was = a.run;
+                    a.viewer.setStopAtGoal(false);
+                    a.toTitle(false);
+                    if (a.fromHub) { a.levelsHub->resume(); a.screen = ScreenId::Levels; }  // a LEVELS stage goes back there
+                    else if (was != Run::None) a.runToPicker();
+                });
             }
             break;
         default: break;
