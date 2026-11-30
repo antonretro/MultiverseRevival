@@ -28,14 +28,28 @@ bool sameBitmap(const pixelart::Bitmap& a, const pixelart::Bitmap& b) { return a
 
 // --- AvatarPickScreen ---
 
-void AvatarPickScreen::open(std::vector<std::pair<std::string, pixelart::Bitmap>> icons, const pixelart::Bitmap& current) {
+void AvatarPickScreen::open(std::vector<std::pair<std::string, pixelart::Bitmap>> icons, const pixelart::Bitmap& current,
+                            std::vector<pixelart::Bitmap> slots, int activeSlot) {
     icons_ = std::move(icons);
+    slots_ = std::move(slots);
+    activeSlot_ = activeSlot < static_cast<int>(slots_.size()) ? activeSlot : -1;
     current_ = -1;
-    for (size_t i = 0; i < icons_.size(); ++i)
-        if (sameBitmap(icons_[i].second, current)) current_ = static_cast<int>(i) + 1;
-    focus_ = current_ > 0 ? current_ : (icons_.empty() ? 0 : 1);
-    clicked_ = -1;
+    if (activeSlot_ < 0)
+        for (size_t i = 0; i < icons_.size(); ++i)
+            if (sameBitmap(icons_[i].second, current)) current_ = 1 + kSlotCells + static_cast<int>(i);
+    focus_ = activeSlot_ >= 0 ? 1 + activeSlot_ : current_ > 0 ? current_ : (icons_.empty() ? 0 : 1 + kSlotCells);
+    clicked_ = clickedBar_ = bar_ = deleteAsk_ = slot_ = -1;
+    pending_ = Action::None;
     sound_.clear();
+}
+
+void AvatarPickScreen::setSlots(std::vector<pixelart::Bitmap> slots, int activeSlot) {
+    slots_ = std::move(slots);
+    activeSlot_ = activeSlot < static_cast<int>(slots_.size()) ? activeSlot : -1;
+    deleteAsk_ = -1;
+    bar_ = -1;
+    if (focus_ >= 1 && focus_ <= kSlotCells && focus_ - 1 >= static_cast<int>(slots_.size()))  // the focused slot went away
+        focus_ = std::max(0, static_cast<int>(slots_.size()));
 }
 
 UiRect AvatarPickScreen::cellRect(int i) const {
@@ -43,65 +57,149 @@ UiRect AvatarPickScreen::cellRect(int i) const {
     return {x0 + (i % kCols) * kCell, 34 + (i / kCols) * kCell, kCell - 2, kCell - 2};
 }
 
+UiRect AvatarPickScreen::barRect(int b) const {
+    const int rows = (count() + kCols - 1) / kCols;
+    const int x0 = kW / 2 - kCols * kCell / 2;
+    return {x0 + b * 70, 34 + rows * kCell + 1, 66, 16};
+}
+
 void AvatarPickScreen::pointer(int x, int y, bool click) {
     const bool moved = x != lastX_ || y != lastY_;
     lastX_ = x;
     lastY_ = y;
+    if (onSlot() || bar_ >= 0)
+        for (int b = 0; b < 3; ++b)
+            if (barRect(b).contains(x, y)) {
+                if (click) clickedBar_ = b;
+                return;
+            }
     for (int i = 0; i < count(); ++i)
         if (cellRect(i).contains(x, y)) {
-            if ((moved || click) && i != focus_) { focus_ = i; hoverSound_ = MenuSound::Move; }
+            if ((moved || click) && i != focus_) { focus_ = i; bar_ = -1; hoverSound_ = MenuSound::Move; }
             if (click) clicked_ = i;
             return;
         }
 }
 
+AvatarPickScreen::Action AvatarPickScreen::slotAction(int which) {
+    if (!onSlot()) return Action::None;
+    slot_ = focus_ - 1;
+    sound_ = MenuSound::Confirm;
+    if (which == 0) return Action::EditSlot;
+    if (which == 1) return Action::DuplicateSlot;
+    if (deleteAsk_ != slot_) {  // delete asks twice, so a stray press never loses a picture
+        deleteAsk_ = slot_;
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
+    deleteAsk_ = -1;
+    return Action::DeleteSlot;
+}
+
+void AvatarPickScreen::key(SDL_Keycode k) {
+    if (!onSlot()) return;
+    if (k == SDLK_e) pending_ = Action::EditSlot;
+    else if (k == SDLK_d) pending_ = Action::DuplicateSlot;
+    else if (k == SDLK_DELETE || k == SDLK_x) pending_ = Action::DeleteSlot;
+}
+
 AvatarPickScreen::Action AvatarPickScreen::update(const UiInput& in) {
-    const int clicked = clicked_;
-    clicked_ = -1;
+    const int clicked = clicked_, clickedBar = clickedBar_;
+    clicked_ = clickedBar_ = -1;
     const std::string hover = hoverSound_;  // a hover cue plays once
     hoverSound_.clear();
     sound_.clear();
+    if (pending_ != Action::None) {
+        const Action p = pending_;
+        pending_ = Action::None;
+        return slotAction(p == Action::EditSlot ? 0 : p == Action::DuplicateSlot ? 1 : 2);
+    }
+    if (clickedBar >= 0) return slotAction(clickedBar);
     const int n = count();
     auto choose = [&](int i) {
         sound_ = MenuSound::Confirm;
         focus_ = i;
-        return i == 0 ? Action::Paint : Action::Pick;
+        if (i == 0) {
+            if (static_cast<int>(slots_.size()) >= kSlotCells) { sound_ = MenuSound::Move; return Action::None; }  // all 10 used
+            return Action::Paint;
+        }
+        if (i <= kSlotCells) {
+            if (i - 1 < static_cast<int>(slots_.size())) { slot_ = i - 1; return Action::PickSlot; }
+            return Action::Paint;  // an empty slot paints a new one (it is the next free slot, so there is room)
+        }
+        return Action::Pick;
     };
     if (clicked >= 0) return choose(clicked);
     sound_ = hover;
-    if (in.cancel) return Action::Back;
+    if (in.cancel) {
+        if (bar_ >= 0) { bar_ = -1; return Action::None; }
+        if (deleteAsk_ >= 0) { deleteAsk_ = -1; return Action::None; }
+        return Action::Back;
+    }
+    if (bar_ >= 0) {  // the Edit / Copy / Delete buttons
+        if (in.confirm) return slotAction(bar_);
+        const int was = bar_;
+        if (in.left && bar_ > 0) { --bar_; sound_ = MenuSound::Move; }
+        if (in.right && bar_ < 2) { ++bar_; sound_ = MenuSound::Move; }
+        if (in.up || in.nextTab || in.prevTab) { bar_ = -1; sound_ = MenuSound::Move; }
+        if (bar_ != was) deleteAsk_ = -1;
+        return Action::None;
+    }
     if (in.confirm) return choose(focus_);
+    if ((in.nextTab || in.prevTab) && onSlot()) { bar_ = 0; sound_ = MenuSound::Move; return Action::None; }
     int f = focus_;
     if (in.left) f = (f + n - 1) % n;
     if (in.right) f = (f + 1) % n;
     if (in.up) f = f - kCols >= 0 ? f - kCols : f;
     if (in.down) f = f + kCols < n ? f + kCols : f;
-    if (f != focus_) { focus_ = f; sound_ = MenuSound::Move; }
+    if (f != focus_) { focus_ = f; sound_ = MenuSound::Move; deleteAsk_ = -1; }
     return Action::None;
 }
 
 void AvatarPickScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const int rows = (count() + kCols - 1) / kCols;
-    const UiRect win{kW / 2 - kCols * kCell / 2 - 12, 12, kCols * kCell + 22, 24 + rows * kCell + 30};
+    const UiRect win{kW / 2 - kCols * kCell / 2 - 12, 4, kCols * kCell + 22, 24 + rows * kCell + 20 + 30};
     drawWindow(r, skin, win, "Choose your icon");
+    const uint32_t bgc = profile::avatarBgArgb(profile::current().avatarBg);  // the icon colour behind every choice
+    const bool full = static_cast<int>(slots_.size()) >= kSlotCells;
     for (int i = 0; i < count(); ++i) {
         const UiRect c = cellRect(i);
-        const bool on = i == focus_, mine = i == current_;
-        plate(r, c, on ? 0xFF203A70u : 0xFF141A30u, on ? kGold : mine ? 0xFF58D800u : 0xFF485070u);
-        if (i == 0) {  // Paint my own: a little pencil drawn by code, and "Paint"
-            solid(r, 0xFFFFD800, c.x + 10, c.y + 7, 12, 4);
-            solid(r, 0xFFF0C8A8, c.x + 22, c.y + 7, 4, 4);
-            solid(r, 0xFF303030, c.x + 26, c.y + 8, 2, 2);
-            skin.text(r, "Paint", c.x + c.w / 2, c.y + 18, on ? kGold : UiColor::Text, BitmapFont::Align::Center, false);
+        const bool on = i == focus_ && bar_ < 0;
+        const bool isSlot = i >= 1 && i <= kSlotCells, filled = isSlot && i - 1 < static_cast<int>(slots_.size());
+        const bool mine = isSlot ? i - 1 == activeSlot_ && filled : i == current_;
+        plate(r, c, on ? 0xFF203A70u : isSlot && !filled ? 0xFF0E1224u : 0xFF141A30u, on ? kGold : mine ? 0xFF58D800u : 0xFF485070u);
+        if (i == 0 || (isSlot && !filled)) {  // Paint my own / an empty slot: a little pencil drawn by code
+            const bool dim = isSlot || full;
+            solid(r, dim ? 0x60FFD800u : 0xFFFFD800u, c.x + 10, c.y + 7, 12, 4);
+            solid(r, dim ? 0x60F0C8A8u : 0xFFF0C8A8u, c.x + 22, c.y + 7, 4, 4);
+            solid(r, dim ? 0x60303030u : 0xFF303030u, c.x + 26, c.y + 8, 2, 2);
+            skin.text(r, i == 0 ? "Paint" : "New", c.x + c.w / 2, c.y + 18, on ? kGold : (dim ? kHint : UiColor::Text),
+                      BitmapFont::Align::Center, false);
             continue;
         }
-        if (const uint32_t bgc = profile::avatarBgArgb(profile::current().avatarBg))  // the icon colour behind every choice
-            solid(r, bgc, c.x + c.w / 2 - 16, c.y + c.h / 2 - 16, 32, 32);
-        drawAvatarAt(r, icons_[static_cast<size_t>(i - 1)].second, c.x + c.w / 2 - 16, c.y + c.h / 2 - 16, 2);
+        const pixelart::Bitmap& pic = isSlot ? slots_[static_cast<size_t>(i - 1)] : icons_[static_cast<size_t>(i - 1 - kSlotCells)].second;
+        if (bgc) solid(r, bgc, c.x + c.w / 2 - 16, c.y + c.h / 2 - 16, 32, 32);
+        drawAvatarAt(r, pic, c.x + c.w / 2 - 16, c.y + c.h / 2 - 16, 2);
     }
-    const std::string label = focus_ == 0 ? "Paint my own icon" : icons_[static_cast<size_t>(focus_ - 1)].first;
+    // Edit / Copy / Delete for the focused slot (touch, mouse, or R / E then left / right).
+    if (onSlot() || bar_ >= 0) {
+        static const char* kNames[3] = {"Edit", "Copy", "Delete"};
+        for (int b = 0; b < 3; ++b) {
+            const UiRect k = barRect(b);
+            const bool on = bar_ == b, ask = b == 2 && deleteAsk_ >= 0;
+            plate(r, k, on ? 0xFFFFD800u : ask ? 0xFF8A1818u : 0xFF141A30u, on ? 0xFFFFF0A0u : 0xFF485070u);
+            skin.text(r, ask ? "Sure?" : kNames[b], k.x + k.w / 2, k.y + 4, on ? 0xFF201000 : UiColor::Text, BitmapFont::Align::Center, false);
+        }
+    }
+    std::string label;
+    if (focus_ == 0) label = full ? "All 10 slots are used: delete one first" : "Paint a new icon";
+    else if (focus_ <= kSlotCells)
+        label = focus_ - 1 < static_cast<int>(slots_.size()) ? "My icon " + std::to_string(focus_) + (focus_ - 1 == activeSlot_ ? " (in use)" : "")
+                                                              : "Empty slot: paint a new icon";
+    else label = icons_[static_cast<size_t>(focus_ - 1 - kSlotCells)].first;
     skin.text(r, fitText(skin.font(), label, win.w - 20), kW / 2, win.y + win.h - 26, kGold, BitmapFont::Align::Center);
-    skin.text(r, fitText(skin.font(), "Arrows: choose   Enter: pick   Esc: back", win.w - 20), kW / 2, win.y + win.h - 14, kHint, BitmapFont::Align::Center);
+    skin.text(r, fitText(skin.font(), onSlot() ? "Enter: use  E edit  D copy  Del remove  Esc: back" : "Arrows: choose   Enter: pick   Esc: back", win.w - 20),
+              kW / 2, win.y + win.h - 14, kHint, BitmapFont::Align::Center);
 }
 
 // --- NamePromptScreen ---

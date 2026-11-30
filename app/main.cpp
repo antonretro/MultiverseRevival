@@ -412,6 +412,7 @@ int main(int argc, char** argv) {
     mvr::AvatarPickScreen avatarPick;
     mvr::NamePromptScreen namePrompt;
     bool firstRunSetup = false;
+    int paintSlot = -1;  // C1b: the avatar slot the painter is editing (-1 = a new slot)
     mvr::pixelart::Bitmap avatarFace(16, 16);
     std::string avatarFaceOf;
     mvr::StageSelectScreen stageSelect;
@@ -1003,16 +1004,34 @@ int main(int argc, char** argv) {
     // Esc / Cancel returns without saving.
     auto handleAvatar = [&](const SDL_Event& e) {
         switch (avatarPaint.handleEvent(e)) {
-            case mvr::PixelArtEditor::Result::Save:
-                profileScreen.setAvatar(avatarPaint.bitmap());
+            case mvr::PixelArtEditor::Result::Save: {  // C1b: into its slot (a new one, or the one being edited); it becomes the avatar
+                mvr::profile::Profile p = mvr::profile::current();
+                int idx = paintSlot;
+                if (idx >= 0) mvr::profile::setSlot(p, idx, avatarPaint.bitmap());
+                else idx = mvr::profile::addSlot(p, avatarPaint.bitmap());
+                if (idx >= 0) mvr::profile::useSlot(p, idx);
+                else { p.avatar = avatarPaint.bitmap(); p.activeSlot = -1; }  // no free slot: still the current avatar
+                mvr::profile::setCurrent(p);
                 saveConfig();
-                screen = Screen::Profile;
+                avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
+                screen = Screen::PickIcon;
                 break;
-            case mvr::PixelArtEditor::Result::Cancel: screen = Screen::Profile; break;
+            }
+            case mvr::PixelArtEditor::Result::Cancel:
+                avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
+                screen = Screen::PickIcon;
+                break;
             case mvr::PixelArtEditor::Result::None: break;
         }
     };
 
+    auto openPaint = [&](int slot) {  // C1b: open the painter on slot slot (-1 = a new one, starting from the current avatar)
+        paintSlot = slot;
+        nlohmann::json pictures = nlohmann::json::array();
+        const mvr::profile::Profile& cur = mvr::profile::current();
+        pictures.push_back(mvr::pixelart::makeEntry("Avatar", slot >= 0 && slot < static_cast<int>(cur.slots.size()) ? cur.slots[static_cast<size_t>(slot)] : cur.avatar));
+        if (avatarPaint.open(pictures, 0)) screen = Screen::Avatar;
+    };
     auto openPause = [&] {
         viewer.releaseInput();
         pause.open();
@@ -1469,6 +1488,7 @@ int main(int argc, char** argv) {
                     }
                     continue;
                 }
+                if (screen == Screen::PickIcon && e.type == SDL_KEYDOWN && !e.key.repeat) avatarPick.key(e.key.keysym.sym);  // E / D / Del on a slot (C1b)
                 if (screen == Screen::Avatar && e.type == SDL_KEYDOWN) { handleAvatar(e); continue; }
                 if (screen == Screen::Name && e.type == SDL_KEYDOWN) {  // typing; arrows still move the on-screen keyboard
                     const SDL_Keycode k = e.key.keysym.sym;
@@ -1729,7 +1749,7 @@ int main(int argc, char** argv) {
                     switch (profileScreen.update(in)) {
                         case mvr::ProfileScreen::Action::Changed: saveConfig(); break;
                         case mvr::ProfileScreen::Action::PaintAvatar:  // the icon grid; "Paint my own" opens the painter
-                            avatarPick.open(avatarIcons, mvr::profile::current().avatar);
+                            avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
                             screen = Screen::PickIcon;
                             break;
                         case mvr::ProfileScreen::Action::EditName:
@@ -2101,7 +2121,7 @@ int main(int argc, char** argv) {
                             saveConfig();
                         }
                         if (firstRunSetup) {
-                            avatarPick.open(avatarIcons, mvr::profile::current().avatar);
+                            avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
                             screen = Screen::PickIcon;
                         } else {
                             profileScreen.open();
@@ -2110,21 +2130,38 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case Screen::PickIcon:
-                    switch (avatarPick.update(in)) {
+                    switch (const auto act = avatarPick.update(in); act) {
                         case mvr::AvatarPickScreen::Action::Pick: {
                             mvr::profile::Profile p = mvr::profile::current();
                             p.avatar = avatarPick.picked();
+                            p.activeSlot = -1;  // a built-in icon, not one of the slots
                             mvr::profile::setCurrent(p);
                             saveConfig();
                             if (firstRunSetup) { firstRunSetup = false; screen = Screen::Title; }
                             else { profileScreen.open(); screen = Screen::Profile; }
                             break;
                         }
-                        case mvr::AvatarPickScreen::Action::Paint: {
-                            firstRunSetup = false;
-                            nlohmann::json pictures = nlohmann::json::array();
-                            pictures.push_back(mvr::pixelart::makeEntry("Avatar", mvr::profile::current().avatar));
-                            if (avatarPaint.open(pictures, 0)) screen = Screen::Avatar;
+                        case mvr::AvatarPickScreen::Action::PickSlot: {  // C1b: a saved avatar becomes the current one
+                            mvr::profile::Profile p = mvr::profile::current();
+                            mvr::profile::useSlot(p, avatarPick.slot());
+                            mvr::profile::setCurrent(p);
+                            saveConfig();
+                            if (firstRunSetup) { firstRunSetup = false; screen = Screen::Title; }
+                            else { profileScreen.open(); screen = Screen::Profile; }
+                            break;
+                        }
+                        case mvr::AvatarPickScreen::Action::Paint: firstRunSetup = false; openPaint(-1); break;
+                        case mvr::AvatarPickScreen::Action::EditSlot: openPaint(avatarPick.slot()); break;
+                        case mvr::AvatarPickScreen::Action::DuplicateSlot:
+                        case mvr::AvatarPickScreen::Action::DeleteSlot: {
+                            mvr::profile::Profile p = mvr::profile::current();
+                            if (avatarPick.slot() >= 0) {
+                                if (act == mvr::AvatarPickScreen::Action::DuplicateSlot) mvr::profile::duplicateSlot(p, avatarPick.slot());
+                                else mvr::profile::deleteSlot(p, avatarPick.slot());
+                            }
+                            mvr::profile::setCurrent(p);
+                            saveConfig();
+                            avatarPick.setSlots(mvr::profile::current().slots, mvr::profile::current().activeSlot);
                             break;
                         }
                         case mvr::AvatarPickScreen::Action::Back:

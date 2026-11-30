@@ -17,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <nlohmann/json.hpp>
 #include "game/editor/PixelArtEditor.h"
 
@@ -27,6 +28,7 @@ constexpr size_t kMaxName = 16;      // longest name kept (ours)
 constexpr int kFlagCount = 45;       // WorldFlag.sprite frames in v5.22 (confirmed count)
 constexpr int kNoFlag = -1;          // no flag chosen (ours)
 constexpr const char* kDefaultName = "Player";  // ours
+constexpr int kMaxSlots = 10;        // saved avatars (C1b, ours): painted in the avatar painter, kept in the profile save
 
 // The icon's background colours (ours, 1.0 Beta 4): 0xAARRGGBB, entry 0 = none (transparent).
 inline constexpr std::array<uint32_t, 14> kAvatarBgs = {0x00000000, 0xFFE04040, 0xFFF08830, 0xFFF8D040, 0xFF58C838, 0xFF30B0A0,
@@ -38,8 +40,20 @@ struct Profile {
     std::string name = kDefaultName;
     int avatarBg = 0;  // "AvatarBg": index into kAvatarBgs
     int flag = kNoFlag;  // WorldFlag frame, 0 .. kFlagCount - 1, or kNoFlag
-    pixelart::Bitmap avatar{kAvatarSide, kAvatarSide};  // transparent until painted
+    pixelart::Bitmap avatar{kAvatarSide, kAvatarSide};  // transparent until painted: THE current avatar (title chip, profile, online)
+    // C1b: up to kMaxSlots saved avatars (no gaps), and which one is the current avatar (-1 = a built-in icon or none).
+    // Using a slot copies it into `avatar`; editing the active slot updates `avatar` too.
+    std::vector<pixelart::Bitmap> slots;
+    int activeSlot = -1;  // "ActiveSlot"
 };
+
+// Slot helpers (C1b). Every picture must be kAvatarSide square (else it is refused / blanked).
+bool slotsFull(const Profile& p);
+int addSlot(Profile& p, const pixelart::Bitmap& b);        // appends; the new index, or -1 when full / wrong size
+bool setSlot(Profile& p, int i, const pixelart::Bitmap& b);  // replaces slot i (also the avatar when it is the active slot)
+int duplicateSlot(Profile& p, int i);                       // appends a copy of slot i; the new index or -1
+bool deleteSlot(Profile& p, int i);                         // removes slot i; later slots move down, the active index follows
+bool useSlot(Profile& p, int i);                            // avatar := slot i, activeSlot := i
 
 // Printable ASCII only (0x20..0x7E), trimmed, at most kMaxName characters; empty becomes kDefaultName.
 std::string cleanName(const std::string& raw);
@@ -48,7 +62,8 @@ int clampFlag(int flag);
 // Makes a profile valid: name cleaned, flag clamped, avatar must be kAvatarSide square (else blank).
 Profile sanitized(Profile p);
 
-// JSON: {"Name": "...", "Flag": n, "Avatar": {"ID", "Width", "Height", "DataType": "ZippedBase64", "Data"}}.
+// JSON: {"Name": "...", "Flag": n, "Avatar": {"ID", "Width", "Height", "DataType": "ZippedBase64", "Data"}, "Slots": [<Texture entries>],
+// "ActiveSlot": n}.
 // The avatar is the same Texture entry the level pictures use (pixelart::makeEntry).
 nlohmann::json toJson(const Profile& p);
 // Bad or missing fields keep their defaults; the result is always sanitized.

@@ -16,23 +16,41 @@ namespace mvr {
 
 class AvatarPickScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Pick, Paint, Back };
-    static constexpr int kCols = 11, kCell = 34;
-    void open(std::vector<std::pair<std::string, pixelart::Bitmap>> icons, const pixelart::Bitmap& current);
+    // C1b: the first row is "Paint" + the 10 saved slots (filled ones first), the built-in icons follow below.
+    //   Pick          a built-in icon  (picked())
+    //   PickSlot      a saved slot becomes the current avatar  (slot())
+    //   Paint         paint a NEW avatar into the next free slot
+    //   EditSlot      open slot slot() in the painter;  DuplicateSlot / DeleteSlot: copy / remove it (delete asks twice)
+    enum class Action { None, Pick, PickSlot, Paint, EditSlot, DuplicateSlot, DeleteSlot, Back };
+    static constexpr int kCols = 11, kCell = 34, kSlotCells = 10;
+    void open(std::vector<std::pair<std::string, pixelart::Bitmap>> icons, const pixelart::Bitmap& current,
+              std::vector<pixelart::Bitmap> slots = {}, int activeSlot = -1);
+    // After an action changed the slots: shows the new list, keeps the focus where it was.
+    void setSlots(std::vector<pixelart::Bitmap> slots, int activeSlot);
     Action update(const UiInput& in);
+    // Keyboard shortcuts on a focused slot: E edit, D duplicate, Delete / X remove.
+    void key(SDL_Keycode key);
     void pointer(int x, int y, bool click);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     // After Action::Pick: the chosen icon.
-    const pixelart::Bitmap& picked() const { return icons_[static_cast<size_t>(focus_ - 1)].second; }
-    int focus() const { return focus_; }  // 0 = Paint my own, 1.. = icons
-    int count() const { return static_cast<int>(icons_.size()) + 1; }
+    const pixelart::Bitmap& picked() const { return icons_[static_cast<size_t>(focus_ - 1 - kSlotCells)].second; }
+    int slot() const { return slot_; }    // after PickSlot / EditSlot / DuplicateSlot / DeleteSlot
+    int focus() const { return focus_; }  // 0 = Paint, 1..10 = slots, 11.. = icons
+    int count() const { return 1 + kSlotCells + static_cast<int>(icons_.size()); }
+    bool deleteAsked() const { return deleteAsk_ >= 0; }  // the slot waits for a second Delete
+    bool onSlot() const { return focus_ >= 1 && focus_ <= kSlotCells && focus_ - 1 < static_cast<int>(slots_.size()); }
 
 private:
     UiRect cellRect(int i) const;
+    UiRect barRect(int b) const;  // the Edit / Copy / Delete buttons under the grid (b = 0..2)
+    Action slotAction(int which);  // 0 edit, 1 duplicate, 2 delete
     std::vector<std::pair<std::string, pixelart::Bitmap>> icons_;
-    int focus_ = 0, current_ = -1;
+    std::vector<pixelart::Bitmap> slots_;
+    int activeSlot_ = -1;
+    int focus_ = 0, current_ = -1, slot_ = -1, bar_ = -1, deleteAsk_ = -1;  // bar_: focused button, -1 = the grid
     std::string hoverSound_;  // set by pointer(), played once by update()
-    int clicked_ = -1, lastX_ = -1, lastY_ = -1;
+    int clicked_ = -1, lastX_ = -1, lastY_ = -1, clickedBar_ = -1;
+    Action pending_ = Action::None;  // from key()
 };
 
 class NamePromptScreen : public MenuScreenBase {
