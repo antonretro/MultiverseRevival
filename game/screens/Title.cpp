@@ -53,7 +53,12 @@ void Title::update(const UiInput& in) {
                 }
             });
             break;
-        case mvr::TitleScreen::Action::Quit: a.quit = true; break;
+        case mvr::TitleScreen::Action::Quit:  // the Exit icon: ask first, so a stray click never closes the game
+            a.askYesNo("Quit Multiverse Revival?", "No, stay", "Yes, quit", [&](bool yes) {
+                if (yes) a.quit = true;
+                else { a.title->showMenu(); a.screen = ScreenId::Title; }
+            });
+            break;
         default: break;
     }
 }
