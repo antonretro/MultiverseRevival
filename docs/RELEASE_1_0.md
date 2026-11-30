@@ -202,6 +202,16 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Wii U too (Anthony):** use the TV and the GamePad screen the same way. The TV shows the game and big visuals; the
     GamePad (854×480, touch) shows menus, the editor tools / inventory / properties, the map and stats (off-TV play
     keeps a full single-screen layout). Use Wii U button glyphs, and check it on Cemu and the real console.
+- [ ] D18 **Great Android phone and tablet touch experience (Anthony, 2026-11-29).**
+  - **Polished on-screen controls:** semi-transparent and styled per the kit; press feedback and haptics; a slide
+    d-pad or a floating joystick (option); auto-hide; the D12 layout editor with phone and tablet presets.
+  - **Menus** built touch-first: big tap targets, swipe through the title row and lists, pull / scroll with
+    momentum, long-press for info.
+  - **Editor on touch:** tap to place, drag to paint, two-finger pan and pinch zoom, long-press to edit, swipe-up
+    inventory sheet.
+  - **Tablets:** a layout using the larger screen (side panels like the PC docking); landscape plus portrait for
+    menus; safe areas and notches respected; 60 fps.
+  - **Checked on** the emulator (phone + tablet sizes) and Anthony's devices.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
