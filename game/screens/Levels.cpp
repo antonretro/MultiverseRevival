@@ -4,6 +4,7 @@
 #include "game/screens/Screens.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/TouchControls.h"
+#include "engine/ui/Kit.h"
 #include <filesystem>
 
 namespace mvr::screens {
@@ -90,9 +91,10 @@ const MenuScreenBase* Levels::menu() {
     return a.levelsHub.get();
 }
 
-void Levels::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.levelsHub->drawBackground(r, a.skin, uw, uh);
-    a.menuArea([&] { a.levelsHub->draw(r, a.skin); });
+void Levels::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    // D13: the kit list + detail screen over the whole canvas (the pointer comes in UI units, no menu offset).
+    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+    a.levelsHub->draw(r, a.skin);
 }
 
 }  // namespace mvr::screens
