@@ -90,6 +90,9 @@ private:
     pixelart::Bitmap fallback_;
     std::vector<std::string> artDirs_;
     SDL_Texture* art_[10] = {};
+    uint32_t artCol_[10] = {};  // each picture's average colour (top rows for the cut cards, whole picture for the sketches)
+    uint32_t bandCol_[10][8] = {};  // the blurred number bar of a cut card: its top rows in eight colours
+    bool bandArt_[10] = {};
     bool artTried_ = false;
 };
 

@@ -104,7 +104,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
     change, and every test plus a screenshot sweep must pass.
   - **Timing:** after D2 / D3 merge, before D4-D6.
 - [ ] D2 Title: neoarc's top bar (circle avatar, flag, 8 icons) + the Switch-style centred row of the 5 modes.
-- [ ] D3 Profile / stats screen (10 cards, details, circle avatars, country flag).
+- [x] D3 Profile / stats screen (10 cards, details, circle avatars, country flag). Done as `game/states/StatsScreen.*` on the kit:
+      ten equal portrait cards (two rows of five, or one swipeable row when they do not fit), real counters in
+      `game/profile/Stats.*` saved in the config, card art in `data/ours/Profile`; F8 / `--profile`; test `mvr_stats_tests`.
+      Not yet checked on hardware: Azahar (top / bottom screens), Cemu (GamePad), Android phone + tablet emulator.
 - [ ] D4 Stage intro (2026 look): title, creator + flag, tags, character pick, spinning ability cards, level backdrop.
 - [ ] D5 Pause (2026 look): pixel ability cards (blue / orange kinds) + full toolbar with bubble tooltips.
 - [ ] D6 Stage clear online parts: top-3 world records, comments (talking portrait, scrolling), rating sign, Like, Report.

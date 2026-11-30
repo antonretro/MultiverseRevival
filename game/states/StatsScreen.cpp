@@ -146,6 +146,34 @@ void StatsScreen::loadArt(SDL_Renderer* r) {
             if (!vfs::exists(p)) continue;
             art_[i] = vfs::loadTexture(r, p);
             if (art_[i]) {
+                if (SDL_Surface* s = vfs::loadSurface(p)) {  // the average colour, for the number band and the sketch cards' fill
+                    SDL_Surface* c = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ARGB8888, 0);
+                    if (c) {
+                        const int rows = i < 5 ? std::max(1, c->h / 30) : c->h;
+                        unsigned long long rr = 0, gg = 0, bb = 0, n = 0;
+                        for (int y = 0; y < rows; ++y)
+                            for (int x = 0; x < c->w; ++x) {
+                                const uint32_t px = static_cast<const uint32_t*>(c->pixels)[y * (c->pitch / 4) + x];
+                                rr += (px >> 16) & 0xFF; gg += (px >> 8) & 0xFF; bb += px & 0xFF; ++n;
+                            }
+                        if (n) artCol_[i] = 0xFF000000u | static_cast<uint32_t>(rr / n) << 16 | static_cast<uint32_t>(gg / n) << 8 | static_cast<uint32_t>(bb / n);
+                        if (c->w > 0 && c->h > 0 && static_cast<float>(c->w) / static_cast<float>(c->h) > 0.85f) {
+                            const int br = std::max(1, c->h / 25);
+                            for (int sg = 0; sg < 8; ++sg) {
+                                unsigned long long r2 = 0, g2 = 0, b2 = 0, n2 = 0;
+                                for (int y = 0; y < br; ++y)
+                                    for (int x = sg * c->w / 8; x < (sg + 1) * c->w / 8; ++x) {
+                                        const uint32_t px = static_cast<const uint32_t*>(c->pixels)[y * (c->pitch / 4) + x];
+                                        r2 += (px >> 16) & 0xFF; g2 += (px >> 8) & 0xFF; b2 += px & 0xFF; ++n2;
+                                    }
+                                if (n2) bandCol_[i][sg] = 0xFF000000u | static_cast<uint32_t>(r2 / n2) << 16 | static_cast<uint32_t>(g2 / n2) << 8 | static_cast<uint32_t>(b2 / n2);
+                            }
+                            bandArt_[i] = true;
+                        }
+                        SDL_FreeSurface(c);
+                    }
+                    SDL_FreeSurface(s);
+                }
                 SDL_SetTextureScaleMode(art_[i], SDL_ScaleModeLinear);  // the art is a downscaled screenshot: smooth it
                 break;
             }
@@ -299,7 +327,7 @@ void StatsScreen::drawHeader(SDL_Renderer* r, const UiSkin& skin, FRect head, bo
     const float nameSize = big ? 15.0f : 8.0f;
     const float nameH = nameSize * 1.5f;
     const float top = big ? head.cy() - 26.0f : head.cy() - nameH / 2 - 4;
-    const std::string nm = kit::fit(pr.name, nameSize, head.r() - tx - (big ? 10.0f : 70.0f), kit::Weight::Heavy);
+    const std::string nm = kit::fit(pr.name, nameSize, head.r() - tx - (big ? 10.0f : kit::canvas().w < 200 ? 6.0f : 70.0f), kit::Weight::Heavy);
     kit::textMid(r, nm, tx, top, nameH, nameSize, L.text, kit::Align::Left, kit::Weight::Heavy);
     const float fx = tx + kit::textW(nm, nameSize, kit::Weight::Heavy) + 5;
     const float fy = top + (nameH - 11) / 2;
@@ -312,7 +340,8 @@ void StatsScreen::drawHeader(SDL_Renderer* r, const UiSkin& skin, FRect head, bo
             kit::roundFrame(r, {dst.x, dst.y, dst.w, dst.h}, 0.5f, 0.5f, kit::argb(0x000000, 90));
         }
     }
-    kit::textMid(r, "Local profile", tx, top + nameH, 9, kSmall, L.textDim);
+    const bool narrow = kit::canvas().w < 200 && !big;  // a phone held upright: two short lines, no flag / subtitle room
+    if (!narrow) kit::textMid(r, "Local profile", tx, top + nameH, 9, kSmall, L.textDim);
     const std::string coins = withCommas(stats::get(stats::Coins));
     if (big) {
         const FRect box{tx, top + nameH + 16, std::min(head.r() - tx - 10, 96.0f), 20};
@@ -322,7 +351,7 @@ void StatsScreen::drawHeader(SDL_Renderer* r, const UiSkin& skin, FRect head, bo
         kit::textMid(r, coins, box.x + 17, box.y, box.h, 9, L.text, kit::Align::Left, kit::Weight::Heavy);
     } else {
         const float bw = std::max(46.0f, kit::textW(coins, 8, kit::Weight::Heavy) + (pixel ? 20.0f : 30.0f));
-        const FRect box{head.r() - bw - 6, head.y + 4, bw, head.h - 8};
+        const FRect box = narrow ? FRect{tx, head.cy() + 1, head.r() - tx - 5, head.h / 2 - 4} : FRect{head.r() - bw - 6, head.y + 4, bw, head.h - 8};
         kit::roundFill(r, box, kit::rCard, kit::withAlpha(L.bg, 0.6f));
         kit::roundFrame(r, box, kit::rCard, 0.4f, L.rim);
         kit::glyph(r, Glyph::Star, box.x + 8, box.cy(), 7, L.accent);
@@ -359,15 +388,37 @@ void StatsScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int i, FRect bas
     SDL_Texture* tex = art_[i];
     int tw = 0, th = 0;
     if (tex) SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
-    if (tex && i < 5) {
+    if (tex) {
         // The picture under the band; the band is its own top row stretched up, so the number sits on the art's colour.
-        const SDL_Rect whole{0, 0, tw, th}, topRow{0, 0, tw, 1};
-        const SDL_FRect d1{artR.x, artR.y, artR.w, artR.h}, d0{face.x, face.y, face.w, band + 0.3f};
-        SDL_RenderCopyF(r, tex, &whole, &d1);
-        SDL_RenderCopyF(r, tex, &topRow, &d0);
+        if (bandArt_[i]) {
+            // A cut card (the picture starts below the number): the number bar is ONE smooth colour taken from the picture's top
+            // rows, a little darker at the top, and the picture's top edge fades into it, so there is no seam and no stripes.
+            unsigned rs = 0, gs = 0, bs = 0;
+            for (int sg = 0; sg < 8; ++sg) { rs += (bandCol_[i][sg] >> 16) & 0xFF; gs += (bandCol_[i][sg] >> 8) & 0xFF; bs += bandCol_[i][sg] & 0xFF; }
+            const kit::Argb col = 0xFF000000u | (rs / 8) << 16 | (gs / 8) << 8 | (bs / 8);
+            kit::roundGradient(r, {face.x, face.y, face.w, band + 1.0f}, 0, kit::mix(col, kit::argb(0x000000), 0.38f), col);
+            const SDL_FRect d1{artR.x, artR.y, artR.w, artR.h};
+            SDL_RenderCopyF(r, tex, nullptr, &d1);
+            // The picture's top edge dissolves into the bar (a gradient from the bar colour to clear), over a soft shadow line.
+            const float fh = std::min(artR.h * 0.22f, 16.0f);
+            kit::roundGradient(r, {artR.x, artR.y - 0.1f, artR.w, fh}, 0, (col & 0x00FFFFFFu) | 0xF2000000u, col & 0x00FFFFFFu);
+        } else {
+            // Art made at the card's own shape (338 x 450): the picture fills the whole card, the number goes straight onto it.
+            SDL_Rect src{0, 0, tw, th};
+            const float artAspect = static_cast<float>(tw) / static_cast<float>(th);
+            if (artAspect > kAspect) {
+                src.w = static_cast<int>(std::lround(th * kAspect));
+                src.x = (tw - src.w) / 2;
+            } else if (artAspect < kAspect) {
+                src.h = static_cast<int>(std::lround(tw / kAspect));
+                src.y = th - src.h;
+            }
+            const SDL_FRect d1{face.x, face.y, face.w, face.h};
+            SDL_RenderCopyF(r, tex, &src, &d1);
+        }
     } else if (tex) {
         // neoarc's sketch cards: the line drawing on a dark card, at its native shape, in the middle of the picture area.
-        kit::roundFill(r, face, 0.6f, kit::argb(0x28292C));
+        kit::roundFill(r, face, 0.6f, artCol_[i] ? artCol_[i] : kit::argb(0x28292C));
         const float h = artR.w * static_cast<float>(th) / static_cast<float>(tw);
         const SDL_FRect d{artR.x, artR.y + (artR.h - h) / 2, artR.w, h};
         SDL_RenderCopyF(r, tex, nullptr, &d);
@@ -382,7 +433,11 @@ void StatsScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int i, FRect bas
         const std::string num = std::to_string(value);
         const int cell = BitmapFont::kCell;
         const float usableW = face.w - 6;
-        const int k = std::clamp(static_cast<int>(usableW / (static_cast<float>(cell) * std::max<size_t>(num.size(), 4))), 1, 4);
+        const int k = std::clamp(static_cast<int>(usableW / (static_cast<float>(cell) * std::max<size_t>(num.size(), 4))), 1, 3);
+        {  // a soft shadow behind the digits, so they read on any picture
+            const float tw2 = static_cast<float>(num.size() * static_cast<size_t>(cell) * static_cast<size_t>(k)), th2 = static_cast<float>(cell * k);
+            kit::soft(r, {face.r() - 3 - tw2 - 3, face.y + (band - th2) / 2 - 2, tw2 + 6, th2 + 4}, 2.5f, 5.0f, kit::argb(0x000000, 150));
+        }
         float sx = 1, sy = 1;
         SDL_RenderGetScale(r, &sx, &sy);
         SDL_RenderSetScale(r, sx * k, sy * k);
@@ -424,7 +479,8 @@ void StatsScreen::drawCards(SDL_Renderer* r, const UiSkin& skin, FRect area, flo
     }
     // One row: the cards keep their full size (the height of the area less the dots), the row moves.
     const float dotsH = 9;
-    const float ch = std::max(40.0f, area.h - dotsH - 4), rw = ch * kAspect;
+    // The cards keep their shape: as tall as the area allows, but never wider than the view (a phone upright is ~111 u wide).
+    const float ch = std::max(40.0f, std::min(area.h - dotsH - 4, (area.w - 10) / kAspect)), rw = ch * kAspect;
     cardStep_ = rw + gap;
     viewCards_ = area.w / cardStep_;
     const float content = 10 * rw + 9 * gap;
@@ -558,7 +614,7 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
         kit::button(r, anim::id("stats.back"), back_, "Back", false,
                     {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Glyph::Chev);
         const char* hint = rowMode_ ? "Swipe or arrows, hold for details" : (cv.pixel ? "Arrows move, Enter details, Esc back" : "Counted from your play: saved in your save file");
-        kit::textMid(r, hint, cv.w - m - sr, bar.y, 22, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+        if (cv.w >= 200) kit::textMid(r, hint, cv.w - m - sr, bar.y, 22, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     }
 
     // ---- details window for the selected card
