@@ -114,6 +114,7 @@ bool StyleHud::standardLayout(const SpriteSheet& sheet) {
     }
     const SpriteFrame& box = sheet.frames[27];
     return maxW - minW <= 8 && box.w >= 16 && box.h >= 8;  // ten digits of about one size (official sheets differ by up to 4 px), a box-sized frame 27
+}
 
 bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet) {
     SDL_Surface* raw = IMG_Load(pngPath.c_str());
