@@ -24,8 +24,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "1.0 work: the new UI kit is in (restyled Options with a real-game live preview); title screen, profile, Phosphor icons and the editor rebuild are being built.",
-  next: ["D2 title screen", "D3 profile / stats", "D16 Phosphor icons", "D7 editor rebuilt", "D1b main.cpp split into screens", "D4-D6 intro / pause / clear"],
+  now: "1.0 play bugs: hitbox + crouch, platforms drawn like their editor icons, per-style HUD fixes, castle soft-lock, note blocks, Star / stomps / music, effects, compact message box. Title, profile, the new editor and the main.cpp split have landed.",
+  next: ["Editor: Phosphor icons everywhere, bigger UI sizes, block contents, slopes", "Changelog features (3UP Moon, Angry Sun, locked stages, crates) and custom blocks 900-907", "D4-D6 intro / pause / clear (game flow)", "Menus B / D (Levels hub, Adventures)", "Experimental styles (SM64, SML1, SML2)"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -72,17 +72,18 @@ window.MVR = {
       { name: "Original layout: ribbon tabs, full original palette (DesignPalette icons), tools, status bar", status: "done", size: 2 },
       { name: "Place, move and delete every object type (select, drag, region copy/cut/paste, fill)", status: "done", size: 3 },
       { name: "Property panel (pipes, doors, enemies, lifts, text, warps, any stored key)", status: "done", size: 3 },
-      {name: "Stage settings, resize, lock/hide, auto-save (sub-stages, object list to do)", status: "partial", part: 0.8, size: 3},
-      {name: "Custom enemies, pixel art editor (draw, fill, undo, save) and theme manager: custom enemy and theme editing still view / remove only", status: "partial", part: 0.65, size: 3},
+      {name: "Stage settings, resize, lock/hide, auto-save, sub-stages, object list done (copy between levels, auto-save recovery screen to do)", status: "partial", part: 0.9, size: 3},
+      {name: "Custom enemies, pixel art editor (draw, fill, undo, save) and theme manager: custom enemy template editor with live preview done, theme editing still pick-only", status: "partial", part: 0.8, size: 3},
     ]},
     { phase: "5. 2019 features", blurb: "Things the 2025 demo dropped, brought back from the 2019 build.", items: [
       {name: "Profiles (local: name, flag, avatar; no server)", status: "partial", part: 0.6, size: 2},
       {name: "Avatar painter (16x16, local)", status: "done", size: 2},
-      {name: "Revival server: spec done (docs/server_protocol.md); only a local mock service exists, no real server yet", status: "partial", part: 0.3, size: 5},
+      {name: "Revival server: spec done (docs/server_protocol.md); real server code in server/ (self-hosting, Docker, anti-spam, level export / import); not deployed live yet, Online tab still on the offline stub by default", status: "partial", part: 0.55, size: 5},
     ]},
     { phase: "6. Platforms & extras", blurb: "Beyond the original.", items: [
       { name: "Windows build + one-folder play package", status: "done", size: 1 },
       {name: "Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run still to do)", status: "partial", size: 4},
+      {name: "New 3DS build (citro3d port, dual screens, 3D slider, single-file .pak, CIA); real-hardware run not confirmed", status: "partial", part: 0.7, size: 4},
       {name: "macOS build", status: "todo", size: 2},
       {name: "Android build (TV box APK done: remote + pad, data pack in assets; touch to do)", status: "partial", size: 3},
       {name: "High refresh rate (144 Hz+) smoothness, more video settings", status: "todo", size: 1},
