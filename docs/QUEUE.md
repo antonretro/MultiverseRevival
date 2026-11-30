@@ -29,6 +29,9 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.
    - Platforms (Anthony): the toolbar icon is right, but once placed in a level the platform draws the top of a *different* platform. Check every platform type's in-level sprite frame / width pieces against the decomp, in SMB / SMW / NSMB, with before/after shots.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
+2b. **Experimental styles + SM64 (Anthony 2026-11-30):**
+   - New "Experimental" flag for styles: shown in their own section of the style picker with an "Experimental" badge, still playable, plus an Options switch "Show experimental styles" (on by default). SM64 is the first experimental style ("a cool look ... but not polished").
+   - SM64 fixes for later: Mario's animations are too fast (match frame timing to the style's sprite data); Toad is very low resolution (use high-res art like Mario's, never upscaled low-res); Fire Mario doesn't change colours (fire palette / sheet); springboards draw as stones instead of trampoline-looking blocks (wrong sprite mapping); and the theme is mostly SMB1 reskinned: use SM64's textures in their own ways (unique terrain, backgrounds, block looks) instead of 1:1 SMB tiles.
 3. **Game flow restored from Mario Multiverse (B1; Anthony 2026-11-30: "a major thing").** Everything between levels must work and look like the original (Demo 2.1 decomp first, 7.8 / 2026 for later screens):
    - Stage start: the intro card / transition and Mario's entry animation.
    - Death: the death animation, losing a life, the lives screen, then back into the stage (not dumped to the title screen). Game over and time up as in the original, and where each one returns to.
