@@ -3199,6 +3199,7 @@ void Editor::drawUi() {
         return;
     }
     if (mode_ == Mode::Theme) {
+        if (modern()) { drawThemeKit(); return; }
         edlook::fill(r_, {0, 0, uiW(), uiH()}, L().bg);
         drawThemeMenu();
         if (toastTicks_ > 0) skin_.text(r_, toast_, uiW() / 2, 4, edlook::text(), BitmapFont::Align::Center, BitmapFont::Style::Plain);

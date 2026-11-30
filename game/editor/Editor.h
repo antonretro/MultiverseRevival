@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <set>
 #include <memory>
@@ -130,7 +131,9 @@ public:
         const PaletteEntry* e = editorEntry(type);
         return e && !iconMissing(*e);
     }
-    int placeSounds() const { return placeSoundCount_; }  // placement notes played so far (tests: one per stroke)
+    int placeSounds() const { return placeSoundCount_; }
+    bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
+    bool themeListView() const { return themeList_; }  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -640,6 +643,14 @@ private:
     int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;
+    std::string themeQuery_;                        // theme picker search (kit look): filters the theme cards
+    bool themeSearch_ = false;                      // typing into the search field
+    bool themeList_ = false;                        // compact list instead of cards (editor_ui.json "ThemeList")
+    std::map<std::string, std::future<SDL_Surface*>> previewLoads_;  // "style|theme" -> its PNG, decoded off the UI thread
+    std::vector<std::string> themeCards() const;    // the focused style's themes, filtered by the search
+    void setThemeSearch(bool on);
+    void drainPreviewLoads();
+    void drawThemeKit();                            // the picker in the kit look (modern layout)
     SDL_Texture* previewTarget_ = nullptr;
     // switch effect
     SDL_Texture* lastFrame_ = nullptr;  // the world as last drawn (before a style change)
