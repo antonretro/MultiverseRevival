@@ -98,6 +98,7 @@ ThemeLayout themeLayout(bool modern = false, bool list = false) {
         l.cardH = std::max(20, static_cast<int>(l.picH) + 4);
     }
     l.rows = std::max(1, (l.grid.h + kCardGap) / (l.cardH + kCardGap));
+    if (modern && !list) l.cardH = (l.grid.h - (l.rows - 1) * kCardGap) / l.rows;  // kit cards fill the height (no empty band)
     const int used = l.cols * l.cardW + (l.cols - 1) * kCardGap;
     l.gridX = l.grid.x + (l.grid.w - 8 - used) / 2;
     if (pane) {
@@ -887,8 +888,14 @@ void Editor::drawThemeKit() {
                         const kit::FRect pic{card.x + 3, card.y + (card.h - l.picH) / 2, l.picW, l.picH};
                         picture(previewFor(style, th), pic);
                         const float tx = pic.x + pic.w + 6;
-                        kit::text(r_, name, tx, card.y + 2.5f, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
-                        kit::text(r_, th, tx, card.y + 10.5f, kTiny, K.textDim);
+                        std::string bare = lowerTheme(name);  // the folder name only when it says something the name does not
+                        bare.erase(std::remove(bare.begin(), bare.end(), ' '), bare.end());
+                        if (bare == lowerTheme(th)) {
+                            kit::textMid(r_, name, tx, card.y, card.h, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+                        } else {
+                            kit::text(r_, name, tx, card.y + 2.5f, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+                            kit::text(r_, th, tx, card.y + 10.5f, kTiny, K.textDim);
+                        }
                         if (current) {
                             const float bw = kit::textW("Current", kTiny, kit::Weight::Bold) + 6;
                             kit::badge(r_, {card.x + card.w - bw - 4, card.y + (card.h - 9) / 2, bw, 9}, "Current", K.accent, K.accentText);
@@ -902,10 +909,12 @@ void Editor::drawThemeKit() {
                             const float bw = kit::textW("Current", kTiny, kit::Weight::Bold) + 6;
                             kit::badge(r_, {pic.x + 2, pic.y + 2, bw, 9}, "Current", K.accent, K.accentText);
                         }
-                        const float ny = pic.y + pic.h + 3, room = card.w - 6;
+                        const float below = card.y + card.h - (pic.y + pic.h), room = card.w - 6;
+                        const float ny = pic.y + pic.h + std::max(2.0f, (below - 16) / 2);  // the name centred under the picture
                         const kit::Argb ink = f ? K.textBright : K.text;
                         if (kit::textW(name, kSmall, kit::Weight::Bold) <= room) {
-                            kit::text(r_, name, card.x + card.w / 2, ny + 3, kSmall, ink, kit::Align::Center, kit::Weight::Bold);
+                            kit::text(r_, name, card.x + card.w / 2, pic.y + pic.h + std::max(2.0f, (below - 8) / 2), kSmall, ink,
+                                      kit::Align::Center, kit::Weight::Bold);
                         } else {  // wrap at the space nearest the middle (never cut)
                             size_t cut = name.size() / 2, best = std::string::npos;
                             for (size_t k = 0; k < name.size(); ++k)

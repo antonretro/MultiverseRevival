@@ -240,6 +240,7 @@ CostumeLayout costumeLayout() {
     l.cols = std::max(1, (l.grid.w + 3) / (l.cellW + 3));
     l.cellW = (l.grid.w - (l.cols - 1) * 3) / l.cols;
     l.rows = std::max(1, (l.grid.h + 3) / (l.cellH + 3));
+    l.cellH = (l.grid.h - (l.rows - 1) * 3) / l.rows;  // the cards fill the height (no empty band under them)
     // pane controls (pool tab), from the pane's top down
     const int px = l.pane.x + 4, pw = l.pane.w - 8;
     l.each = {px, top + 58, pw / 2, 12};
