@@ -175,6 +175,15 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   `glyph()` icons in the kit with Phosphor (outline at rest, filled for on / selected), one metaphor per action
   (ui_design_system 8.1). Game-content icons stay drawn from the active style's sprites (8.2). Optional later: a
   pixel icon set (e.g. Pixelarticons, MIT) used only by the D15 Classic theme. Do right after D1, before D2.
+- [ ] D17 **A native-feeling New 3DS version (Anthony, 2026-11-29):** every menu and screen is designed for the 3DS, not
+      squeezed onto one screen.
+  - **Top screen (400×240, 3D-capable):** the game, title art, previews, the level, stage intro / clear art.
+  - **Bottom screen (320×240, touch):** menus, buttons, the editor palette / toolbar / inventory / properties, the
+    map, stats, options, keyboard; big touch targets.
+  - **Each screen** gets a deliberate 3DS layout (the D0 screen inventory gets a 3DS column) with crisp pixel fonts
+    sized for the small screens, 3DS button glyphs, and light animations that hold 60 fps.
+  - **Fast:** loads from the .pak.
+  - Checked on Azahar and on real hardware.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
