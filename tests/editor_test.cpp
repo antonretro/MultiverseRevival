@@ -234,7 +234,40 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(viewer.levelData().value("CanGoBack", true) == back, "...one undo");
         press("psearch");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
+        // Typing in the ribbon search with the mouse over the grid: the keys stay in the search box.
+        press("psearch");
+        typeText(ed, "time");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.renderUi();
+        press("prop:Time");  // focuses Time (a click on the value types a number: cancel that prompt)
+        key(ed, SDLK_ESCAPE);
+        int gx = 0, gy = 0;
+        ed.findButton("prop:Time", gx, gy);
+        const std::string levelBefore = viewer.levelData().dump();
+        press("search");
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, gx, gy));  // the mouse rests on the grid while typing
+        typeText(ed, "go");
+        ed.handleEvent(keyDown(SDLK_RIGHT));
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        CHECK(viewer.levelData().dump() == levelBefore, "Keys typed into the / search never change a property");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        press("psearch");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.dockLayout().setCollapsed(lower, false);
+        // Tab hides the panels; quitting meanwhile saves the real layout, Tab again brings it back.
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 150, 150));
+        key(ed, SDLK_TAB);
+        CHECK(!ed.dockLayout().shown(dock::Panel::Properties), "Tab: focus mode hides the panels");
+        ed.setUiScale(ed.uiScale());  // writes editor_ui.json
+        {
+            std::ifstream in(saveDir / "editor_ui.json");
+            const auto j = nlohmann::json::parse(in, nullptr, false);
+            CHECK(j.is_object() && j.contains("Dock") && j["Dock"].dump().find("Properties") != std::string::npos,
+                  "In focus mode the saved layout is the real one (Properties kept)");
+        }
+        key(ed, SDLK_TAB);
+        CHECK(ed.dockLayout().shown(dock::Panel::Properties), "Tab again: the panels come back");
     }
     // --- the dock: move a panel to the left edge, float it, tab it back ---
     {
@@ -325,11 +358,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         key(ed, SDLK_EQUALS);
         CHECK(ed.zoom() == 100, "= zooms back in");
         key(ed, SDLK_EQUALS);
-        CHECK(ed.zoom() == 125, "= zooms past 100% (125%)");
+        CHECK(ed.zoom() == 200, "= zooms past 100% (whole pixels: 2x here)");
         key(ed, SDLK_EQUALS, KMOD_LCTRL);
         CHECK(ed.uiScale() == 3, "Ctrl+= makes the editor UI bigger (Large)");
         key(ed, SDLK_MINUS, KMOD_LCTRL);
-        CHECK(ed.uiScale() == 2 && ed.zoom() == 125, "Ctrl+- back to Medium; the canvas zoom is untouched");
+        CHECK(ed.uiScale() == 2 && ed.zoom() == 200, "Ctrl+- back to Medium; the canvas zoom is untouched");
         key(ed, SDLK_KP_MINUS);
         key(ed, SDLK_0, KMOD_LCTRL);
         CHECK(ed.zoom() == 100, "Ctrl+0: 100%");
@@ -514,6 +547,22 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(bricks(lx + 2, 8, lx + 3, 8) == 2, "Shift+drag box-selects, Ctrl+D duplicates it beside");
         key(ed, SDLK_z, KMOD_LCTRL);
         CHECK(bricks(lx + 2, 8, lx + 3, 8) == 0, "...one undo");
+        // Arrow keys nudge a box-selected region: the box moves with its tiles (twice: no drift, nothing scrambled).
+        ed.selectNone();
+        viewer.editTile(lx, 8, 1);
+        viewer.editTile(lx + 1, 8, 1);
+        for (int k = 2; k <= 5; ++k) viewer.editTile(lx + k, 8, 0);
+        dragWith(KMOD_LSHIFT, lx * 16 + 4, 8 * 16 + 4, (lx + 1) * 16 + 8, 8 * 16 + 8);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy(6 * 16 + 8)));  // over the canvas
+        key(ed, SDLK_RIGHT);
+        key(ed, SDLK_RIGHT);
+        CHECK(bricks(lx + 2, 8, lx + 3, 8) == 2 && bricks(lx, 8, lx + 1, 8) == 0 && bricks(lx + 4, 8, lx + 5, 8) == 0,
+              "Right twice nudges the selection 2 tiles (box and tiles together)");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(bricks(lx, 8, lx + 1, 8) == 2 && bricks(lx + 2, 8, lx + 3, 8) == 0, "...two undos put it back");
+        ed.selectNone();
+        key(ed, SDLK_d);
         const int gx = camL + 200, gy = 12 * 16 + 8;
         viewer.addObject("Enemy", 3001, gx, gy);
         viewer.objectsChanged();

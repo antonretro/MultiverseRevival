@@ -95,6 +95,7 @@ public:
     bool isFloating(const Node* group) const;
     Node* groupById(uint32_t id);
     Node* groupOf(Panel p);  // the group holding the panel (docked or floating), else nullptr
+    Node* splitById(uint32_t id);  // a split node (splitters are dragged by id: the tree may change meanwhile)
     bool shown(Panel p) { return groupOf(p) != nullptr; }
     bool visible(Panel p);   // shown, active tab of its group and not collapsed
 

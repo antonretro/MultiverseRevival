@@ -675,8 +675,8 @@ int main(int argc, char** argv) {
     };
     openAttract();
     if (startInEditor) {
-        if (!editorStyle.empty()) { viewer.levelData()["GameTheme"] = editorStyle; viewer.levelData()["Theme"] = ""; viewer.applySettings(); }
         editor->open();
+        if (!editorStyle.empty()) editor->switchStyle(editorStyle);
         editor->setZoom(editor->comfortZoom(), false);
         screen = Screen::Editor;
     }

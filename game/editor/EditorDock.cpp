@@ -74,39 +74,47 @@ const std::vector<DockItem> kMenuItems[] = {
 // ---------------------------------------------------------------- settings
 
 void Editor::loadUiPrefs() {
+    // Every key is read on its own: one key of the wrong type (an old or hand-edited file) never skips the others.
+    if (!dock_) { dock_ = std::make_unique<dock::Layout>(); dock_->pro(screenLayout().uiW > 0 ? screenLayout().uiW : 640); }
+    tab_ = 3;  // the first palette category
+    json j;
     try {
         std::ifstream in(fs::path(saveDir_) / "editor_ui.json");
-        if (!dock_) { dock_ = std::make_unique<dock::Layout>(); dock_->pro(screenLayout().uiW > 0 ? screenLayout().uiW : 640); }
-        if (!in) { tab_ = 3; return; }
-        const json j = json::parse(in);
-        classic_ = j.value("Classic", false);
-        if (j.value("Version", 1) >= 4 && j.contains("Dock")) dock_->load(j["Dock"]);  // v3 was the first D7 try
-        hotbarOn_ = j.value("Version", 1) >= 4 && j.value("HotbarOn", false);
-        if (j.contains("Hotbar")) hotbar_.load(j["Hotbar"]);
-        if (j.value("Version", 1) >= 2) uiScale_ = std::clamp(j.value("Scale", 2), 1, 3);  // v1 saved the old, too small default
-        dockShut_ = j.value("Collapsed", false);
-        bottomShut_ = j.value("ThemesCollapsed", false);
-        if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>();
-        if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>();
-        showRecent_ = j.value("ShowRecent", false);
-        showUnfinished_ = j.value("ShowUnfinished", false);
-        edlook::set(j.value("Theme", 0));  // View > Theme (EditorLook.h)
-        smoothFont_ = j.value("SmoothFont", true);
+        if (!in) return;
+        j = json::parse(in);
+    } catch (const std::exception&) {
+        return;
+    }
+    if (!j.is_object()) return;
+    auto get = [&](const char* key, auto def) {
+        try { return j.value(key, def); } catch (const std::exception&) { return def; }
+    };
+    const int version = get("Version", 1);
+    classic_ = get("Classic", false);
+    if (version >= 2) uiScale_ = std::clamp(get("Scale", 2), 1, 3);  // v1 saved the old, too small default
+    try { if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>(); } catch (const std::exception&) {}
+    try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
+    showRecent_ = get("ShowRecent", false);
+    showUnfinished_ = get("ShowUnfinished", false);
+    edlook::set(get("Theme", 0));  // View > Theme (EditorLook.h)
+    smoothFont_ = get("SmoothFont", true);
+    try {
         if (j.contains("SceneLayers") && j["SceneLayers"].is_array())
-            for (size_t i=0;i<9 && i<j["SceneLayers"].size();++i)
-                if (j["SceneLayers"][i].is_boolean()) viewer_.setSceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i),j["SceneLayers"][i].get<bool>());
-        recentNext_ = j.value("RecentNext", 0);
-        savedZoom_ = std::clamp(j.value("Zoom", 0), 0, 200);
-    } catch (const std::exception&) {
-    }
-    if (!classic_) tab_ = 3;  // the first palette category
-    try {  // the ribbon tab last used (ours)
-        std::ifstream in(fs::path(saveDir_) / "editor_ui.json");
-        const json j = json::parse(in);
-        if (!classic_ && j.value("Version", 1) >= 4) tab_ = std::clamp(j.value("RibbonTab", 3), 0, static_cast<int>(paletteTabs().size()) + 2);
+            for (size_t i = 0; i < 9 && i < j["SceneLayers"].size(); ++i)
+                if (j["SceneLayers"][i].is_boolean())
+                    viewer_.setSceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i), j["SceneLayers"][i].get<bool>());
+    } catch (const std::exception&) {}
+    recentNext_ = get("RecentNext", 0);
+    savedZoom_ = std::clamp(get("Zoom", 0), 0, 200);
+    if (version >= 4) {  // the D7 layout (v3 was a first try with other panels)
+        shellPreset_ = std::clamp(get("Preset", 0), 0, 1);
+        try { if (j.contains("Dock")) dock_->load(j["Dock"]); } catch (const std::exception&) {}
+        hotbarOn_ = get("HotbarOn", false);
+        try { if (j.contains("Hotbar")) hotbar_.load(j["Hotbar"]); } catch (const std::exception&) {}
+        if (!classic_) tab_ = std::clamp(get("RibbonTab", 3), 0, static_cast<int>(paletteTabs().size()) + 2);
         if (tab_ == 2) tab_ = 3;
-    } catch (const std::exception&) {
     }
+    if (classic_) tab_ = 2;
 }
 
 void Editor::saveUiPrefs() const {
@@ -117,7 +125,7 @@ void Editor::saveUiPrefs() const {
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
                   {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
-                  {"Dock", dock_ ? dock_->save() : json()}}.dump(1);
+                  {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {
     }
 }
@@ -485,22 +493,6 @@ void Editor::drawKeySheet() {
     }
     uiText(keysMaxScroll_ > 0 ? "Wheel / arrows / PgUp PgDn: scroll    any other key: close" : "Any key or click closes this",
            win.x + win.w / 2, win.y + win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
-}
-
-void Editor::drawTooltip() {
-    if (paletteDrag_ && (std::abs(mouseX_ - dragFromX_) > 4 || std::abs(mouseY_ - dragFromY_) > 4)) {  // the dragged icon
-        drawEntryIcon(current_, mouseX_ - 8, mouseY_ - 8);
-        return;
-    }
-    if (hoverName_.empty() || menuOpen_ >= 0) return;
-    if (mouseX_ >= canvasLeft() && mouseX_ < canvasRight() && mouseY_ >= canvasTop() && mouseY_ < canvasBottom()) return;
-    const int w = uiTextW(hoverName_) + 6;
-    int x = mouseX_ + 10, y = mouseY_ + 12;
-    if (x + w > uiW()) x = std::max(0, mouseX_ - w - 4);
-    if (y + 11 > uiH()) y = mouseY_ - 14;
-    fill(r_, {x, y, w, 11}, L().panelAlt, 0xF4);
-    frame(r_, {x, y, w, 11}, L().border);
-    uiText(hoverName_, x + 3, y + 1, edlook::text());
 }
 
 // Smooth (anti-aliased) text for the modern layout. The pixel font stays available as View > Smooth UI font off and

@@ -123,6 +123,8 @@ public:
     // Start plays from the cursor.
     void hotbarCycle(int dir);
     void popoverAtMouse();
+    // Switch the open level to another game style through the editor's own path (a theme that style has).
+    void switchStyle(const std::string& style);
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -150,7 +152,9 @@ public:
 
     static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
-    static constexpr std::array<int, 7> kZoomSteps = {200, 150, 125, 100, 75, 50, 25};
+    // Zoom steps: whole screen pixels per game pixel (1x .. 2 x the window's base scale, at most 200%), then 75 / 50 /
+    // 25% below 1x. At 1080p (base 4x): 200 175 150 125 100 75 50 25.
+    std::vector<int> zoomSteps() const;
     // The zoom the editor opens at: the first whole-pixel zoom above 100% (one more screen pixel per game pixel).
     int comfortZoom() const;
     int savedZoom_ = 0;  // the zoom last chosen (editor_ui.json "Zoom"); 0 = none yet
@@ -234,7 +238,6 @@ private:
     std::vector<std::array<int, 2>> shapeCells() const;
     void dropOnto(int wx, int wy);             // a palette icon dragged onto the level
     static std::string tabLabel(const char* name);  // Mario Maker names: Blocks -> Terrain, Enemy -> Enemies
-    UiRect themeLabelRect() const;             // toolbar "Style / Theme" button (opens the theme picker)
     std::string styleThemeText() const;        // "SMB / Athletic"
     void liveTextEdit();
     void playInGame();
@@ -243,12 +246,6 @@ private:
     bool worldAt(int sx, int sy, int& wx, int& wy) const;  // screen -> world pixels, false over the UI
     int canvasTop() const { return !classic_ ? canvasRect().y : ribbon_ ? kTabH + kStripH : 0; }
     int canvasLeft() const { return classic_ ? 0 : canvasRect().x; }
-    int paletteW() const;
-    int inspectorW() const;
-    int bottomH() const;
-    UiRect paletteRect() const;
-    UiRect inspectorRect() const;
-    UiRect bottomRect() const;
     int canvasRight() const;
     int canvasBottom() const;
     ObjRef objectAt(int wx, int wy) const;
@@ -338,9 +335,6 @@ private:
     std::vector<MenuItem> menuItems(int menu) const;
     UiRect menuTitleRect(int menu) const;
     UiRect menuDropRect(int menu) const;
-    std::vector<DockHit> layoutTools() const;
-    std::vector<DockHit> layoutDock() const;
-    UiRect dockRect() const;
     bool commandOn(const std::string& id) const;
     void modernCommand(const std::string& id);
     void armEntry(const PaletteEntry& e, bool fromPalette);
@@ -352,10 +346,7 @@ private:
     bool unfinished(int type) const { return type >= 1000 && objectStatus(type) == ObjectStatus::Todo; }
     bool placeable(int type) const { return showUnfinished_ || !unfinished(type); }
     std::string statusNote(int type) const;  // tool-tip suffix: "", "  (partly built)", "  - Not in the game yet"
-    bool handleModernEvent(const SDL_Event& e);  // true when the menu bar / tools / dock used it
-    void drawModern();
     void drawToolGlyph(int i, UiRect rc, bool on);
-    void drawTooltip();
     // Smooth text for the modern layout (TrueTypeFont); falls back to the pixel font when no face was found.
     void uiText(std::string_view s, int x, int y, unsigned argb = 0xFFFFFFFF,
                 BitmapFont::Align a = BitmapFont::Align::Left, bool shadow = false, int size = 9);
@@ -380,23 +371,19 @@ private:
     dock::Rect shellArea() const;              // the window minus title bar, status bar and the Pro tool rail
     UiRect titleRect() const;
     UiRect statusRect() const;
-    UiRect railRect() const;                   // tool rail: fixed column (Pro) or floating pill (Simple)
     UiRect hotbarRect() const;                 // the floating hotbar plate (empty when hidden)
     UiRect hotbarSlotRect(int i) const;
     UiRect hotbarInvRect() const;              // the Inventory button at the hotbar's right end
-    UiRect trashRect() const;                  // bottom-left of the canvas: drop to delete, click = eraser
     UiRect popoverRect() const;
     bool shellCovers(int x, int y) const;      // a shell surface (not the level) is under the point
     UiRect panelContent(const dock::Node* g) const;
     std::vector<DockHit> titleHits() const;    // menus, doc tab, undo / redo, play, layout, search
     std::vector<DockHit> statusHits() const;   // stage tabs, style button, zoom
-    std::vector<DockHit> railHits() const;
     std::vector<DockHit> panelHits(dock::Panel p, UiRect rc) const;  // contents of one docked panel
     std::vector<DockHit> headerHits() const;   // tabs, collapse and menu buttons of every group
     void drawShell();
     void drawTitleBar();
     void drawStatusBar();
-    void drawRail();
     void drawHotbar();
     void drawGroups();
     void drawPanelBody(dock::Panel p, UiRect rc);
@@ -510,7 +497,10 @@ private:
     bool hotbarOn_ = false;                    // Window > Hotbar (Mario Maker toolbar, off by default)
     std::map<int, int> panelScroll_;           // per dock::Panel
     PanelDrag pdrag_;
-    dock::Node* splitDrag_ = nullptr;
+    uint32_t splitDragId_ = 0;                 // the splitter being dragged (by node id)
+    bool minimapDrag_ = false;
+    nlohmann::json focusSaved_;                // Tab (focus mode): the layout to come back to (and to save meanwhile)
+    size_t deleteUndoSize_ = 0;                // undo_.size() right after the last "Deleted" toast's step
     int slotDrag_ = -1;                        // a hotbar slot being dragged (reorder / off the bar)
     int dragType_ = 0;                         // an inventory item being dragged toward the hotbar
     int dragX0_ = 0, dragY0_ = 0;

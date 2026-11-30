@@ -178,6 +178,20 @@ Node* Layout::groupById(uint32_t id) {
     return nullptr;
 }
 
+Node* Layout::splitById(uint32_t id) {
+    if (id == 0) return nullptr;
+    std::vector<Node*> stack{root_.get()};
+    while (!stack.empty()) {
+        Node* n = stack.back();
+        stack.pop_back();
+        if (!n || n->kind != Node::Split) continue;
+        if (n->id == id) return n;
+        stack.push_back(n->a.get());
+        stack.push_back(n->b.get());
+    }
+    return nullptr;
+}
+
 Node* Layout::groupOf(Panel p) {
     for (Node* g : groups())
         if (std::find(g->tabs.begin(), g->tabs.end(), p) != g->tabs.end()) return g;

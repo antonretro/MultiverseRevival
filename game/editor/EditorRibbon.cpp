@@ -714,11 +714,18 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
         if (propDrop_.field >= 0 && propDrop_.field < static_cast<int>(fields.size()) && propDrop_.rc.contains(e.button.x, e.button.y)) {
             const Field& f = fields[static_cast<size_t>(propDrop_.field)];
             const int i = (e.button.y - propDrop_.rc.y - 2) / kRow + propDrop_.scroll;
-            if (i >= 0 && i < static_cast<int>(f.options.size()))
+            if (i >= 0 && i < static_cast<int>(f.options.size())) {
+                if (stage && f.key == "GameTheme") {  // a style: through switchStyle (a theme the new style has)
+                    undoWhat_ = "Change " + f.label;
+                    pushUndo();
+                    switchStyle(f.options[static_cast<size_t>(i)]);
+                    return true;
+                }
                 apply(f, [&](json& d) {
                     if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
                     else d[f.key] = f.options[static_cast<size_t>(i)];
                 });
+            }
             return true;
         }
         if (!rc.contains(e.button.x, e.button.y)) return false;

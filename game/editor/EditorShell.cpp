@@ -57,6 +57,17 @@ std::string lower(std::string s) {
     return s;
 }
 bool usesTiles(const std::string& group) { return group == "MapObject"; }  // as in Editor.cpp
+kit::Icon panelIcon(dock::Panel p) {
+    switch (p) {
+        case dock::Panel::Palette: return kit::Icon::Build;
+        case dock::Panel::Properties: return kit::Icon::Gear;
+        case dock::Panel::Layers: return kit::Icon::Eye;
+        case dock::Panel::Objects: return kit::Icon::Search;
+        case dock::Panel::Minimap: return kit::Icon::Picture;
+        case dock::Panel::History: return kit::Icon::Undo;
+        default: return kit::Icon::None;
+    }
+}
 int tw(const std::string& s, float size = kTxt) { return static_cast<int>(std::ceil(kit::textW(s, size))); }
 void sfx(UiSfx s) {
     if (const char* n = kit::soundName(s); n && *n) playSE(n);
@@ -94,15 +105,6 @@ UiRect Editor::canvasRect() const {
     return U(dock_->canvas());
 }
 
-UiRect Editor::railRect() const {
-    return {};  // the tools live in the ribbon's General tab (the original's place)
-    const int n = static_cast<int>(std::size(kRail));
-    if (shellPreset_ == 1) return {0, kTitleH, kRailW, uiH() - kTitleH - kSbarH};
-    const UiRect c = canvasRect();
-    const int h = n * 18 + 6;
-    return {c.x + 6, c.y + std::max(4, (c.h - h) / 2), kRailW, h};
-}
-
 UiRect Editor::hotbarRect() const {
     if (!hotbarOn_) return {};
     const UiRect c = canvasRect();
@@ -121,18 +123,11 @@ UiRect Editor::hotbarInvRect() const {
     return {b.x + 6 + hotbar_.shown() * (kSlot + kSlotGap) + 4, b.y + 4, kSlot, kSlot};
 }
 
-UiRect Editor::trashRect() const {
-    return {};
-    const UiRect c = canvasRect();
-    return {c.x + 6, c.y + c.h - 6 - 20, 20, 20};
-}
-
 bool Editor::shellCovers(int x, int y) const {
     if (!modern()) return false;
     if (y < kTop || statusRect().contains(x, y)) return true;
     if (ribbonDrop_ >= 0 || propDrop_.open) return true;
     if (hotbarOn_ && hotbarRect().contains(x, y)) return true;
-    if (trashRect().contains(x, y)) return true;
     if (pop_.open && popoverRect().contains(x, y)) return true;
     if (!canvasRect().contains(x, y)) return true;
     for (const dock::Node* g : dock_->groups())
@@ -185,7 +180,7 @@ std::vector<Editor::DockHit> Editor::statusHits() const {
         x += w + 1;
     }
     const std::string st = styleThemeText();
-    const int zw = 26, sw = tw(st) + 12;
+    const int zw = 44, sw = tw(st) + 12;
     DockHit zp;
     zp.rc = {s.x + s.w - 4 - 11, s.y + 1, 11, s.h - 2};
     zp.cmd = "sbzoom+";
@@ -202,18 +197,6 @@ std::vector<Editor::DockHit> Editor::statusHits() const {
     t.rc = {zm.rc.x - 3 - sw, s.y + 1, sw, s.h - 2};
     t.cmd = "style";
     out.push_back(t);
-    return out;
-}
-
-std::vector<Editor::DockHit> Editor::railHits() const {
-    std::vector<DockHit> out;
-    const UiRect r = railRect();
-    for (size_t i = 0; i < std::size(kRail); ++i) {
-        DockHit h;
-        h.rc = {r.x + 2, r.y + 3 + static_cast<int>(i) * 18, kRailW - 4, 17};
-        h.cmd = std::string("tool:") + kRail[i].id;
-        out.push_back(h);
-    }
     return out;
 }
 
@@ -236,10 +219,11 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
         int natural = 0;
         for (dock::Panel p : g->tabs) natural += tw(dock::panelName(p), kSmall) + 8;
         const int room = rc.w - 8 - 22;
+        const bool squeeze = natural > room;
         for (size_t i = 0; i < g->tabs.size(); ++i) {
             const std::string name = dock::panelName(g->tabs[i]);
-            int w = tw(name, kSmall) + 8;
-            if (natural > room) w = std::max(10, w * room / std::max(1, natural));  // squeeze: every tab stays reachable
+            const bool active = static_cast<int>(i) == g->active;
+            int w = squeeze && !active ? 13 : tw(name, kSmall) + 8;  // squeezed: icon tabs, the active one named
             DockHit h;
             h.rc = {x, rc.y + 1, w, dock::Layout::kHeader - 2};
             h.cmd = "ptab:" + name;
@@ -490,7 +474,7 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
         }
         return false;
     }
-    for (const auto& list : {titleHits(), statusHits(), railHits(), headerHits()})
+    for (const auto& list : {titleHits(), statusHits(), headerHits()})
         for (const DockHit& h : list)
             if (h.cmd == id) return at(h.rc);
     if (hotbarOn_) {
@@ -498,7 +482,6 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
             if (id == "slot:" + std::to_string(i)) return at(hotbarSlotRect(i));
         if (id == "inv") return at(hotbarInvRect());
     }
-    if (id == "trash") return at(trashRect());
     int cell = 0;
     for (dock::Node* g : dock_->groups()) {
         if (g->collapsed || g->tabs.empty()) continue;
@@ -686,8 +669,7 @@ void Editor::duplicateSelection() {
 
 void Editor::nudgeSelection(int dx, int dy) {
     if (region_.valid()) {
-        moveRegion(dx, dy);
-        region_ = {region_.x0 + dx, region_.y0 + dy, region_.x1 + dx, region_.y1 + dy};
+        moveRegion(dx, dy);  // moves region_ with its contents
         return;
     }
     if (!selected_.valid()) return;
@@ -885,7 +867,10 @@ void Editor::drawStatusBar() {
             if (hover) hoverName_ = "Change style / theme  [T]";
         } else if (h.cmd == "zoomchip") {
             if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
-            kit::textMid(r_, std::to_string(zoom_) + "%", h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kSmall, K().text, kit::Align::Center, kit::Weight::Bold);
+            const double px = screenLayout().worldPx;  // screen pixels per game pixel
+            char mult[16];
+            SDL_snprintf(mult, sizeof mult, std::abs(px - std::round(px)) < 0.05 ? "%.0fx" : "%.1fx", px);
+            kit::textMid(r_, std::to_string(zoom_) + "%  " + mult, h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kSmall, K().text, kit::Align::Center, kit::Weight::Bold);
             if (hover) hoverName_ = "Zoom: click for 100%  [wheel, = / -]";
         } else if (h.cmd == "sbzoom-" || h.cmd == "sbzoom+") {
             if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
@@ -907,35 +892,6 @@ void Editor::drawStatusBar() {
     if (region_.valid()) info += "    Selection " + std::to_string(region_.x1 - region_.x0 + 1) + " x " + std::to_string(region_.y1 - region_.y0 + 1);
     else if (selected_.valid()) info += "    " + std::to_string(extraSel_.size() + 1) + " selected";
     kit::textMid(r_, kit::fit(info, kSmall, std::max(10.0f, uiW() * 0.45f)), static_cast<float>(x), s.y, s.h, kSmall, K().textDim);
-}
-
-void Editor::drawRail() {
-    const UiRect r = railRect();
-    if (shellPreset_ == 1) {
-        kit::fill(r_, F(r), K().panel);
-        kit::fill(r_, {r.x + r.w - 0.5f, static_cast<float>(r.y), 0.5f, static_cast<float>(r.h)}, K().border);
-    } else {
-        kit::shadow(r_, F(r), kit::rWindow, 2);
-        kit::roundFill(r_, F(r), kit::rWindow, kit::withAlpha(K().panel, 0.96f));
-        kit::roundFrame(r_, F(r), kit::rWindow, 0.5f, K().rim);
-    }
-    const auto hits = railHits();
-    int sel = -1;
-    for (size_t i = 0; i < hits.size(); ++i)
-        if (commandOn(kRail[i].id)) sel = static_cast<int>(i);
-    if (sel >= 0) {  // the accent pill glides between tools
-        const float y = anim::ease(hashId("railpill"), static_cast<float>(hits[static_cast<size_t>(sel)].rc.y), anim::kSnappy);
-        const UiRect h = hits[static_cast<size_t>(sel)].rc;
-        kit::shadow(r_, {static_cast<float>(h.x), y, static_cast<float>(h.w), static_cast<float>(h.h)}, kit::rSmall, 1);
-        kit::roundFill(r_, {static_cast<float>(h.x), y, static_cast<float>(h.w), static_cast<float>(h.h)}, kit::rSmall, K().accent);
-    }
-    for (size_t i = 0; i < hits.size(); ++i) {
-        const UiRect h = hits[i].rc;
-        const bool hover = h.contains(mouseX_, mouseY_), on = static_cast<int>(i) == sel;
-        if (hover && !on) kit::roundFill(r_, F(h), kit::rSmall, K().hover);
-        drawToolGlyph(kRail[i].glyph, {h.x + 2, h.y + 2, h.w - 4, h.h - 4}, on);
-        if (hover) hoverName_ = std::string(kRail[i].label) + (kRail[i].key[0] ? std::string("  [") + kRail[i].key + "]" : std::string());
-    }
 }
 
 void Editor::drawHotbar() {
@@ -998,7 +954,7 @@ void Editor::drawHotbar() {
 void Editor::drawGroups() {
     // splitters under the pointer glow
     for (const dock::Splitter& s : dock_->splitters())
-        if (s.split == splitDrag_ || U(s.rc).contains(mouseX_, mouseY_))
+        if ((splitDragId_ && s.split && s.split->id == splitDragId_) || U(s.rc).contains(mouseX_, mouseY_))
             kit::fill(r_, F(U(s.rc)), kit::withAlpha(K().accent, 0.6f));
     for (dock::Node* g : dock_->groups()) {
         const UiRect rc = U(g->rc);
@@ -1033,7 +989,10 @@ void Editor::drawGroups() {
                 const std::string name = h.cmd.substr(5);
                 const bool on = g->tabs[static_cast<size_t>(g->active)] == [&] { dock::Panel p{}; dock::panelFromName(name, p); return p; }();
                 if (on && g->tabs.size() > 1) kit::roundFill(r_, F(h.rc).inset(0, 1), kit::rSmall, K().bg);
-                kit::textMid(r_, kit::fit(name, kSmall, h.rc.w - 6.0f), h.rc.x + 4.0f, h.rc.y, h.rc.h, kSmall, on ? K().text : K().textDim, kit::Align::Left, kit::Weight::Bold);
+                dock::Panel tp{};
+                dock::panelFromName(name, tp);
+                if (h.rc.w <= 13) kit::icon(r_, panelIcon(tp), h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 7, hover ? K().text : K().textDim);
+                else kit::textMid(r_, kit::fit(name, kSmall, h.rc.w - 6.0f), h.rc.x + 4.0f, h.rc.y, h.rc.h, kSmall, on ? K().text : K().textDim, kit::Align::Left, kit::Weight::Bold);
                 if (hover) hoverName_ = name + ": drag to move, double-click to float";
             } else if (h.cmd.rfind("pcol:", 0) == 0) {
                 if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
@@ -1097,16 +1056,6 @@ void Editor::drawPropGrid(const std::string& title, const std::vector<Field>& fi
 
 void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
     if (p == dock::Panel::Properties) { drawPropertyGrid(rc); return; }
-    if (false) {
-        if (json* o = objectJson(selected_)) {
-            const int type = o->value("Type", 0);
-            const PaletteEntry* e = editorEntry(type);
-            drawPropGrid((e ? std::string(e->name) : std::to_string(type)) + "  #" + std::to_string(type), objectFields(*o), *o, panelFocus_, rc);
-        } else {
-            drawPropGrid("Stage settings: " + LevelViewer::stageName(viewer_.stage()), settingsFields(), viewer_.levelData(), settingsFocus_, rc);
-        }
-        return;
-    }
     if (p == dock::Panel::Minimap) { drawMinimap(rc); return; }
     const auto list = p == dock::Panel::Objects ? listEntries() : std::vector<ListEntry>{};
     for (const DockHit& h : panelHits(p, rc)) {
@@ -1277,25 +1226,6 @@ void Editor::drawCanvasChrome() {
         kit::roundFill(r_, chip, kit::rSmall, kit::withAlpha(0xFF0B0B0D, 0.85f));
         kit::textMid(r_, ro, chip.x + 4, chip.y, chip.h, kTiny, 0xFFFFFFFF, kit::Align::Left, kit::Weight::Bold);
     }
-    if (false) {  // (the Simple layout's trash bin; the ribbon layout deletes with right-click / Del)
-        const UiRect t = trashRect();
-        const bool hot = t.contains(mouseX_, mouseY_) || (tool_ == Tool::Erase);
-        kit::shadow(r_, F(t), kit::rWindow, 2);
-        kit::roundFill(r_, F(t), kit::rWindow, hot ? kit::mix(K().panel, K().danger, 0.35f) : K().panel);
-        kit::line(r_, t.x + 6.0f, t.y + 6.0f, t.x + t.w - 6.0f, t.y + t.h - 6.0f, 1.6f, K().danger);
-        kit::line(r_, t.x + t.w - 6.0f, t.y + 6.0f, t.x + 6.0f, t.y + t.h - 6.0f, 1.6f, K().danger);
-        if (t.contains(mouseX_, mouseY_)) hoverName_ = "Eraser (or drag something here to delete it)";
-    }
-    if (false) {  // zoom / snap chips: the status bar shows the zoom
-        const std::string snap = "Tile 16 px - snap on";
-        const float sw = kit::textW(snap, kTiny) + 10, zw = kit::textW(std::to_string(zoom_) + "%", kTiny) + 10;
-        const float y = c.y + c.h - 6.0f - 11;
-        const kit::FRect sr{c.x + c.w - 6 - sw, y, sw, 11}, zr{sr.x - 3 - zw, y, zw, 11};
-        for (const auto& [r, text] : {std::pair{sr, snap}, std::pair{zr, std::to_string(zoom_) + "%"}}) {
-            kit::roundFill(r_, r, r.h / 2, kit::withAlpha(0xFF0B0B0D, 0.85f));
-            kit::textMid(r_, text, r.x + r.w / 2, r.y, r.h, kTiny, 0xFFFFFFFF, kit::Align::Center, kit::Weight::Bold);
-        }
-    }
 }
 
 // World pass (after the level): place pops, delete puffs, undo flashes. Coordinates are world pixels in the view.
@@ -1437,7 +1367,7 @@ bool Editor::handlePanelClick(const DockHit& h, int button, int x, int y) {
             paletteDrag_ = button == SDL_BUTTON_LEFT;
             dragFromX_ = x;
             dragFromY_ = y;
-            dragType_ = button == SDL_BUTTON_LEFT ? h.entry.type : 0;
+            dragType_ = hotbarOn_ && button == SDL_BUTTON_LEFT ? h.entry.type : 0;
             dragX0_ = x;
             dragY0_ = y;
         }
@@ -1455,7 +1385,7 @@ bool Editor::handlePanelClick(const DockHit& h, int button, int x, int y) {
             paletteDrag_ = button == SDL_BUTTON_LEFT;
             dragFromX_ = x;
             dragFromY_ = y;
-            dragType_ = button == SDL_BUTTON_LEFT ? current_.type : 0;
+            dragType_ = hotbarOn_ && button == SDL_BUTTON_LEFT ? current_.type : 0;
             dragX0_ = x;
             dragY0_ = y;
         }
@@ -1490,15 +1420,6 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     shellRelayout();
     if (invOpen_) return handleInventoryEvent(e);
-    if (dock_->visible(dock::Panel::Properties)) {  // the property grid: its search, value lists and keys
-        const UiRect pr = panelContent(dock_->groupOf(dock::Panel::Properties));
-        if (propSplitDrag_) {
-            if (e.type == SDL_MOUSEMOTION) { propSplit_ = std::clamp((e.motion.x - pr.x) / static_cast<float>(std::max(1, pr.w)), 0.25f, 0.75f); return true; }
-            if (e.type == SDL_MOUSEBUTTONUP) { propSplitDrag_ = false; return true; }
-        }
-        if (propSearching_ || propDrop_.open || e.type == SDL_KEYDOWN || e.type == SDL_MOUSEWHEEL)
-            if (handlePropertyGrid(e, pr)) return true;
-    }
     if (searching_) {  // the palette panel's search box
         if (e.type == SDL_TEXTINPUT) {
             if (skipSlash_ && std::string(e.text.text) == "/") { skipSlash_ = false; return true; }
@@ -1520,6 +1441,15 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         if (e.type == SDL_KEYUP) return true;
         if (e.type == SDL_MOUSEBUTTONDOWN) { searching_ = false; SDL_StopTextInput(); }
     }
+    if (dock_->visible(dock::Panel::Properties)) {  // the property grid: its search, value lists and keys
+        const UiRect pr = panelContent(dock_->groupOf(dock::Panel::Properties));
+        if (propSplitDrag_) {
+            if (e.type == SDL_MOUSEMOTION) { propSplit_ = std::clamp((e.motion.x - pr.x) / static_cast<float>(std::max(1, pr.w)), 0.25f, 0.75f); return true; }
+            if (e.type == SDL_MOUSEBUTTONUP) { propSplitDrag_ = false; return true; }
+        }
+        if (propSearching_ || propDrop_.open || e.type == SDL_KEYDOWN || e.type == SDL_MOUSEWHEEL)
+            if (handlePropertyGrid(e, pr)) return true;
+    }
 
     // ---- drags in progress ----
     if (e.type == SDL_MOUSEMOTION) {
@@ -1530,18 +1460,22 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             if (pdrag_.lifted) pdrag_.target = dock_->dropAt(mouseX_, mouseY_, pdrag_.panel);
             return true;
         }
-        if (splitDrag_) {
-            dock_->dragSplitter(splitDrag_, splitDrag_->column ? mouseY_ : mouseX_);
-            dockDirty_ = true;
+        if (splitDragId_) {
+            if (dock::Node* n = dock_->splitById(splitDragId_)) {
+                dock_->dragSplitter(n, n->column ? mouseY_ : mouseX_);
+                dockDirty_ = true;
+            } else {
+                splitDragId_ = 0;  // the layout changed under the drag
+            }
             return true;
         }
         if (slotDrag_ >= 0 || dragType_) return slotDrag_ >= 0 || !paletteDrag_;
         if (menuOpen_ >= 0 && mouseY_ < kTitleH)
             for (int m = 0; m < 6; ++m)
                 if (menuTitleRect(m).contains(mouseX_, mouseY_)) menuOpen_ = m;
-        if (leftDown_ && dock_->visible(dock::Panel::Minimap)) {  // dragging on the minimap moves the view
+        if (minimapDrag_ && dock_->visible(dock::Panel::Minimap)) {  // dragging on the minimap moves the view
             for (dock::Node* g : dock_->groups())
-                if (!g->collapsed && !g->tabs.empty() && g->tabs[static_cast<size_t>(g->active)] == dock::Panel::Minimap && panelContent(g).contains(mouseX_, mouseY_) && drag_ == Drag::None && !shape_) {
+                if (!g->collapsed && !g->tabs.empty() && g->tabs[static_cast<size_t>(g->active)] == dock::Panel::Minimap && panelContent(g).contains(mouseX_, mouseY_)) {
                     const UiRect rc = panelContent(g);
                     const Level& lv = viewer_.level();
                     const float s = std::min((rc.w - 6.0f) / lv.widthTiles, (rc.h - 6.0f) / lv.heightTiles);
@@ -1570,7 +1504,8 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             }
             return true;
         }
-        if (splitDrag_) { splitDrag_ = nullptr; saveUiPrefs(); return true; }
+        if (splitDragId_) { splitDragId_ = 0; saveUiPrefs(); return true; }
+        if (minimapDrag_) { minimapDrag_ = false; return true; }
         if (slotDrag_ >= 0) {  // reorder, or off the bar to clear it (puff)
             const int from = slotDrag_;
             slotDrag_ = -1;
@@ -1636,9 +1571,9 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         switch (k) {
             case SDLK_v: tool_ = Tool::Select; return true;  // (the original's keys E, S, D, F, B, I, H stay in Editor.cpp)
             case SDLK_TAB: {  // focus mode: hide / show every panel
-                static json saved;
-                if (saved.is_null()) { saved = dock_->save(); dock_->simple(); }
-                else { dock_->load(saved); saved = json(); }
+                if (focusSaved_.is_null()) { focusSaved_ = dock_->save(); dock_->simple(); }
+                else { dock_->load(focusSaved_); focusSaved_ = json(); }
+                splitDragId_ = 0;
                 dockDirty_ = true;
                 return true;
             }
@@ -1674,7 +1609,10 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     mouseX_ = x;
     mouseY_ = y;
     if (const int ti = toasts_.actionAt(static_cast<float>(x), static_cast<float>(y)); ti >= 0) {  // a toast's Undo
-        if (toasts_.takeAction(ti) == "Undo") undo();
+        if (toasts_.takeAction(ti) == "Undo") {
+            if (deleteUndoSize_ && undo_.size() == deleteUndoSize_) undo();
+            else toast("Other changes came after it: Edit > Undo or the History panel");
+        }
         return true;
     }
     if (menuOpen_ < 0 && (ribbonDrop_ >= 0 || (y >= kTitleH && y < kTop)) && handleRibbonClick(x, y, button)) return true;
@@ -1741,9 +1679,6 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         return true;
     }
     if (statusRect().contains(x, y)) return true;
-    for (const DockHit& h : railHits())
-        if (h.rc.contains(x, y)) { modernCommand(h.cmd.substr(5)); sfx(UiSfx::Move); return true; }
-    if (railRect().contains(x, y)) return true;
     if (hotbarOn_ && hotbarRect().contains(x, y)) {
         for (int i = 0; i < hotbar_.shown(); ++i)
             if (hotbarSlotRect(i).contains(x, y)) {
@@ -1764,12 +1699,11 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             }
         return true;
     }
-    if (trashRect().contains(x, y)) { tool_ = tool_ == Tool::Erase ? Tool::Draw : Tool::Erase; return true; }
     // splitters
     for (const dock::Splitter& s : dock_->splitters())
         if (U(s.rc).contains(x, y)) {
             if (e.button.clicks >= 2) { dock_->resetSplitter(s.split); dockDirty_ = true; }
-            else splitDrag_ = s.split;
+            else splitDragId_ = s.split->id;
             return true;
         }
     // group headers (floating ones on top: test them last-first)
@@ -1838,7 +1772,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
                     const float ox = body.x + (body.w - lv.widthTiles * s) / 2, oy = body.y + (body.h - lv.heightTiles * s) / 2;
                     camX_ = (x - ox) / s * T - screenLayout().worldW / 2.0;
                     camY_ = (y - oy) / s * T - screenLayout().worldH / 2.0;
-                    leftDown_ = true;  // a drag keeps moving the view (released in handleEditEvent)
+                    minimapDrag_ = true;  // a drag keeps moving the view
                 }
                 return true;
             }

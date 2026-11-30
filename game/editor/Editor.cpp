@@ -203,8 +203,9 @@ void Editor::open() {
 }
 
 void Editor::toast(std::string text) {
-    if (modern() && mode_ != Mode::Theme) {
-        const bool undoable = text.rfind("Deleted", 0) == 0 || text.rfind("Erased", 0) == 0;
+    if (modern() && mode_ != Mode::Theme) {  // (play-tests draw them too: drawUi)
+        const bool undoable = (text.rfind("Deleted", 0) == 0 || text.rfind("Erased", 0) == 0) && !undo_.empty();
+        if (undoable) deleteUndoSize_ = undo_.size();  // the Undo button undoes this step only while it is the last
         toasts_.push(text, false, undoable ? "Undo" : "");
         return;
     }
@@ -232,22 +233,47 @@ void Editor::setZoom(int pct, bool announce) {
     }
 }
 
+std::vector<int> Editor::zoomSteps() const {
+    const int ws = std::max(1, screenLayout().worldScale);  // screen pixels per game pixel at 100%
+    std::vector<int> out;
+    for (int k = 2 * ws; k >= 1; --k) {
+        const int pct = 100 * k / ws;  // k screen pixels per game pixel
+        if (pct <= 200 && (out.empty() || out.back() != pct)) out.push_back(pct);
+    }
+    for (int pct : {75, 50, 25})  // below 1x: no whole-pixel step exists
+        if (pct < out.back()) out.push_back(pct);
+    return out;
+}
+
+// The zoom the editor opens at: the one last chosen (editor_ui.json "Zoom"), else the whole-pixel step that shows a game
+// pixel as 2 screen pixels at 720p and 3 at 1080p (the window's base scale divided down, never above 1:1 of the base).
 int Editor::comfortZoom() const {
-    if (savedZoom_ >= 25 && savedZoom_ <= 200) return savedZoom_;  // the zoom last used (editor_ui.json "Zoom")
+    if (savedZoom_ >= 25 && savedZoom_ <= 200) return savedZoom_;
     const ScreenLayout& s = screenLayout();
     const int ws = std::max(1, s.worldScale);
-    const int target = std::max(1, (s.outH + 180) / 360);  // screen pixels per game pixel: 720p 2, 1080p 3
-    return std::clamp(100 * target / ws, 25, 200);
+    const int target = std::clamp((s.outH + 180) / 360, 1, ws);  // 720p 2, 1080p 3
+    return 100 * target / ws;
+}
+
+void Editor::switchStyle(const std::string& style) {
+    json& raw = viewer_.levelData();
+    raw["GameTheme"] = style;
+    viewer_.applySettings();
+    const auto themes = viewer_.themeNames();  // the new style's themes: keep the level's theme when the style has it
+    const std::string cur = raw.value("Theme", std::string());
+    if (!themes.empty() && std::find(themes.begin(), themes.end(), cur) == themes.end()) raw["Theme"] = themes.front();
+    settingsChanged("GameTheme");
 }
 
 void Editor::zoomStep(int dir) {
+    const auto steps = zoomSteps();
     size_t i = 0;
-    while (i + 1 < kZoomSteps.size() && kZoomSteps[i] > zoom_) ++i;
-    if (dir > 0 && i > 0) --i;
-    else if (dir < 0 && i + 1 < kZoomSteps.size()) ++i;
+    while (i + 1 < steps.size() && steps[i] > zoom_) ++i;
+    if (dir > 0 && i > 0 && steps[i] >= zoom_) --i;
+    else if (dir < 0 && steps[i] >= zoom_ && i + 1 < steps.size()) ++i;
     int wx, wy;
-    if (mode_ == Mode::Edit && worldAt(mouseX_, mouseY_, wx, wy)) zoomAround(kZoomSteps[i], mouseX_, mouseY_);
-    else setZoom(kZoomSteps[i]);
+    if (mode_ == Mode::Edit && worldAt(mouseX_, mouseY_, wx, wy)) zoomAround(steps[i], mouseX_, mouseY_);
+    else setZoom(steps[i]);
 }
 
 // Zoom toward the mouse (ours, like image editors): the world point under (ux, uy) stays under it.
@@ -1824,6 +1850,15 @@ void Editor::handleEvent(const SDL_Event& event) {
         if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; return; }
         if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
             paletteDrag_ = false;
+            const int toBar = dragType_;
+            dragType_ = 0;  // (handleShellEvent never sees this release)
+            if (modern() && hotbarOn_ && toBar)
+                for (int i = 0; i < hotbar_.shown(); ++i)
+                    if (hotbarSlotRect(i).contains(e.button.x, e.button.y)) {
+                        hotbar_.put(i, toBar);
+                        saveUiPrefs();
+                        return;
+                    }
             int wx, wy;
             const bool moved = std::abs(e.button.x - dragFromX_) > 4 || std::abs(e.button.y - dragFromY_) > 4;
             if (moved && worldAt(e.button.x, e.button.y, wx, wy)) dropOnto(wx, wy);
@@ -2080,7 +2115,6 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         }
         case SDL_MOUSEBUTTONUP:
             if (e.button.button == SDL_BUTTON_LEFT) {
-                if (modern() && drag_ == Drag::Object && trashRect().contains(e.button.x, e.button.y)) deleteSelection();  // into the bin
                 if (boxSelecting_) {  // the marquee becomes a tile region (tiles, items and objects in it)
                     boxSelecting_ = false;
                     selected_ = {};
@@ -2750,6 +2784,12 @@ void Editor::drawUi() {
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
                                                     : "F5 / Esc: back to editor";
         skin_.text(r_, back, uiW() - 4, uiH() - 12, edlook::argb(edlook::kOverlay), BitmapFont::Align::Right, BitmapFont::Style::Outline);
+        if (modern() && toasts_.size()) {  // toasts raised while testing ("Test from here...")
+            kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+            toasts_.update(anim::lastDt());
+            toasts_.draw(r_, static_cast<float>(uiW() - 6), static_cast<float>(uiH() - 20));
+            kit::end(r_);
+        }
         return;
     }
     if (mode_ == Mode::Theme) {
