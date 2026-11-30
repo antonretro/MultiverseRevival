@@ -70,6 +70,7 @@
     }
   ],
   "landed": [
+    "Editor move tool: grab platforms by their border while painting, Alt for free pixel placement, a drag handle for a lift's path, hand cursor when panning.",
     "main.cpp split into one class per screen (game/screens/): a pure refactor, no change in how the game behaves.",
     "Editor palette icons drawn from each style's own sprites (sharp in NSMBU / HD styles); one note per paint stroke instead of one per tile.",
     "Editor follow-ups: right-click menu with Properties, click opens Properties, test play from START (or the TEST flag), box selection moves tiles + objects, resize and stage-size handles, yellow camera line, dotted trail.",

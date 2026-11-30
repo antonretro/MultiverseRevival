@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 05:08",
+ "generated": "2026-11-30 14:42",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -14,14 +14,14 @@
  "counts": {
   "by_status": {
    "done": 74,
-   "todo": 93,
+   "todo": 98,
    "partial": 408,
    "missing": 162,
    "wrong": 40
   },
   "by_source": {
    "docs/RELEASE_1_0.md": 76,
-   "docs/QUEUE.md": 29,
+   "docs/QUEUE.md": 34,
    "docs/demo21_parity.md": 548,
    "docs/gameflow_parity.md": 30,
    "docs/changelog_gaps.md": 57,
@@ -50,7 +50,7 @@
    },
    "Bugs (QA)": {
     "done": 0,
-    "total": 57
+    "total": 62
    },
    "Game flow": {
     "done": 4,
@@ -1273,7 +1273,7 @@
   },
   {
    "id": "Q2.2",
-   "title": "Bumping a block from below affects what's on top (Anthony asked): today only enemies standing on the bumped block get knocked away (LevelViewer.cpp ~514, area inferred:…",
+   "title": "Crouch box (Anthony: \"CROUCHING SHOULD BE 16\"; SMB 1-2 underground, stage pack, big/Fire Mario half inside a brick column over a one-tile gap): today the big crouch heig…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1287,7 +1287,7 @@
   },
   {
    "id": "Q2.3",
-   "title": "Title screen (Anthony's screenshot 2026-11-30): (1) the attract background level ends in a hard vertical cut about 2/3 across at 1080p: the camera pans past the level's…",
+   "title": "Moving platforms / lifts draw the wrong art (moved up, Anthony confirmed with SMB 1-3 stage-pack shot: green treetop caps instead of the thin SMB lift bar). Find the obj…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1301,7 +1301,7 @@
   },
   {
    "id": "Q2.4",
-   "title": "Pipe warp loop (Anthony's screenshot, a [DEMO] underwater cave stage, 2026-11-30): going UP a ceiling pipe to leave the sub-area puts Mario right back out of the same pi…",
+   "title": "Soft-lock at the castle (Anthony: \"is he supposed to just be stuck there\"; end of the neoarc [DEMO] note-block level). After the goal Mario walks to the castle door and…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1315,7 +1315,7 @@
   },
   {
    "id": "Q2.5",
-   "title": "HUD text overflow: a long world name (\"[DEMO] ...\") spills into the TIME field and garbles it; the water surface draws over the HUD. Clamp / ellipsize the world label to…",
+   "title": "Note blocks don't work (Anthony: \"it's not working, the music things\"; a [DEMO] level by neoarc (@06arc), SMB3-style night, tan + red note blocks). Per the decomp: landi…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1329,7 +1329,7 @@
   },
   {
    "id": "Q2.6",
-   "title": "SML1 (Game Boy) style: Mario, enemies, coins and items are drawn too small next to the tiles (Anthony's screenshot 2026-11-30). The sprites look about half size against…",
+   "title": "Bumping a block from below affects what's on top (Anthony asked): today only enemies standing on the bumped block get knocked away (LevelViewer.cpp ~514, area inferred:…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1343,7 +1343,7 @@
   },
   {
    "id": "Q2.7",
-   "title": "\"Spooky Large Mansion\" (Demo 2.1 official level by JDFRG, GhostYard) is impossible to finish (Anthony 2026-11-30). It's a Demo 2.1 shipped level, so it must be beatable.…",
+   "title": "Title screen (Anthony's screenshot 2026-11-30): (1) the attract background level ends in a hard vertical cut about 2/3 across at 1080p: the camera pans past the level's…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1357,7 +1357,7 @@
   },
   {
    "id": "Q2.8",
-   "title": "Overlapping decorations draw in the wrong order (Anthony's screenshot of \"1-1 Goomba Plains\" by MisterBeanJeans, v7.8 NSMBWii Overworld, at the start): the smaller hill/…",
+   "title": "Pipe warp loop (Anthony's screenshot, a [DEMO] underwater cave stage, 2026-11-30): going UP a ceiling pipe to leave the sub-area puts Mario right back out of the same pi…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1371,7 +1371,7 @@
   },
   {
    "id": "Q2.9",
-   "title": "Movement accuracy audit vs the Demo 2.1 decomp: coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or rem…",
+   "title": "HUD text overflow: a long world name (\"[DEMO] ...\") spills into the TIME field and garbles it; the water surface draws over the HUD. Clamp / ellipsize the world label to…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1385,21 +1385,7 @@
   },
   {
    "id": "Q2.10",
-   "title": "Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).",
-   "status": "todo",
-   "area": "Bugs (QA)",
-   "source": "docs/QUEUE.md",
-   "line": 37,
-   "queue": "2",
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "Q2.11",
-   "title": "Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of ch…",
+   "title": "SML1 (Game Boy) style: Mario, enemies, coins and items are drawn too small next to the tiles (Anthony's screenshot 2026-11-30). The sprites look about half size against…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1412,8 +1398,8 @@
    "session": ""
   },
   {
-   "id": "Q2.12",
-   "title": "HUD cut off in some levels (e.g. Indigo Caves, Classic 2019, style SMEW); timer missing in some styles (e.g. All-Stars SMB). HUD session.",
+   "id": "Q2.11",
+   "title": "\"Spooky Large Mansion\" (Demo 2.1 official level by JDFRG, GhostYard) is impossible to finish (Anthony 2026-11-30). It's a Demo 2.1 shipped level, so it must be beatable.…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1426,8 +1412,8 @@
    "session": ""
   },
   {
-   "id": "Q2.13",
-   "title": "Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pa…",
+   "id": "Q2.12",
+   "title": "Overlapping decorations draw in the wrong order (Anthony's screenshot of \"1-1 Goomba Plains\" by MisterBeanJeans, v7.8 NSMBWii Overworld, at the start): the smaller hill/…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1440,8 +1426,8 @@
    "session": ""
   },
   {
-   "id": "Q2.14",
-   "title": "Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to…",
+   "id": "Q2.13",
+   "title": "Movement accuracy audit vs the Demo 2.1 decomp: coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or rem…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1454,8 +1440,8 @@
    "session": ""
   },
   {
-   "id": "Q2.15",
-   "title": "NSMB Wii style shows no HUD / UI at all (HUD session).",
+   "id": "Q2.14",
+   "title": "Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1468,8 +1454,8 @@
    "session": ""
   },
   {
-   "id": "Q2.16",
-   "title": "NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.",
+   "id": "Q2.15",
+   "title": "Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of ch…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1482,8 +1468,8 @@
    "session": ""
   },
   {
-   "id": "Q2.17",
-   "title": "Anthony's screenshot (SMB, World 1-3 end, from a Stage Pack, likely Classic SuperMarioBros. StagePack, 2026-11-30; the real SMB 1-3 has green treetops on striped trunks)…",
+   "id": "Q2.16",
+   "title": "Starman doesn't kill enemies (Anthony: \"it just makes you invincible, it's weird\"). With a Star, touching an enemy kills it as the original does: flip + fall off screen,…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1496,8 +1482,8 @@
    "session": ""
   },
   {
-   "id": "Q2.18",
-   "title": "Platforms (Anthony): the toolbar icon is right, but once placed in a level the platform draws the top of a *different* platform. Check every platform type's in-level spr…",
+   "id": "Q2.17",
+   "title": "Music switches to the wrong track (Anthony): a level starts with Airship music, then switches to the 1-1 overworld theme. Suspects: after the Star music ends, a pipe / s…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1510,12 +1496,96 @@
    "session": ""
   },
   {
-   "id": "Q2.19",
-   "title": "Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.",
+   "id": "Q2.18",
+   "title": "HUD cut off in some levels (e.g. Indigo Caves, Classic 2019, style SMEW); timer missing in some styles (e.g. All-Stars SMB). HUD session.",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
    "line": 46,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.19",
+   "title": "Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pa…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 47,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.20",
+   "title": "Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 48,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.21",
+   "title": "NSMB Wii style shows no HUD / UI at all (HUD session).",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 49,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.22",
+   "title": "NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 50,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.23",
+   "title": "Anthony's screenshot (SMB, World 1-3 end, from a Stage Pack, likely Classic SuperMarioBros. StagePack, 2026-11-30; the real SMB 1-3 has green treetops on striped trunks)…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 51,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.24",
+   "title": "Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 52,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1529,7 +1599,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
-   "line": 47,
+   "line": 53,
    "queue": "2b",
    "now": false,
    "note": "",
@@ -1543,7 +1613,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/QUEUE.md",
-   "line": 60,
+   "line": 66,
    "queue": "7",
    "now": false,
    "note": "",
@@ -1557,7 +1627,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/QUEUE.md",
-   "line": 62,
+   "line": 68,
    "queue": "9",
    "now": false,
    "note": "",
@@ -1571,7 +1641,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/QUEUE.md",
-   "line": 84,
+   "line": 90,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1585,7 +1655,7 @@
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 85,
+   "line": 91,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1599,7 +1669,7 @@
    "status": "done",
    "area": "Tools / Release",
    "source": "docs/QUEUE.md",
-   "line": 86,
+   "line": 92,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1613,7 +1683,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/QUEUE.md",
-   "line": 87,
+   "line": 93,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1627,7 +1697,7 @@
    "status": "done",
    "area": "Online",
    "source": "docs/QUEUE.md",
-   "line": 88,
+   "line": 94,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1641,7 +1711,7 @@
    "status": "done",
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
-   "line": 89,
+   "line": 95,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1655,7 +1725,7 @@
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 90,
+   "line": 96,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -11285,6 +11355,7 @@
   }
  ],
  "landed": [
+  "Editor move tool: grab platforms by their border while painting, Alt for free pixel placement, a drag handle for a lift's path, hand cursor when panning.",
   "main.cpp split into one class per screen (game/screens/): a pure refactor, no change in how the game behaves.",
   "Editor palette icons drawn from each style's own sprites (sharp in NSMBU / HD styles); one note per paint stroke instead of one per tile.",
   "Editor follow-ups: right-click menu with Properties, click opens Properties, test play from START (or the TEST flag), box selection moves tiles + objects, resize and stage-size handles, yellow camera line, dotted trail.",
