@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29 23:50",
+  "updated": "2026-11-30 01:00",
   "sessions": [
     {
       "title": "Title screen (D2)",
@@ -18,12 +18,12 @@
       "note": "10 stat cards, details, circle avatars, flag."
     },
     {
-      "title": "Options live preview fix + Phosphor icons (D16)",
+      "title": "Phosphor icons (D16)",
       "status": "working",
       "items": [
         "D16"
       ],
-      "note": "Preview shows the real game instead of placeholder art; then Phosphor icons."
+      "note": "Live preview fix merged (cfc558e); now Phosphor icons in the game."
     },
     {
       "title": "Community style packs online (E9b)",
@@ -38,6 +38,15 @@
       "status": "working",
       "items": [],
       "note": "Measuring every folder; clearing only pure junk; Claude chats + PicoDS/YSMenu/oddity-rpg protected."
+    },
+    {
+      "title": "Editor rebuilt from scratch (D7 / D7b)",
+      "status": "working",
+      "items": [
+        "D7",
+        "D7b"
+      ],
+      "note": "Docking shell, MM1 toolbar, Minecraft-style inventory, controller; plans the 3DS / Wii U / Android layouts."
     }
   ],
   "landed": [
