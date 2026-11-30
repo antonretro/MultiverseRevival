@@ -330,6 +330,7 @@ Not one big 2.0: small updates that keep players coming back, each a themed bund
 - **1.4 Experimental styles polished:** SM64, SML1, SML2DX and the other experimental styles to full support (E14 per-style hero).
 - **1.5 Gimmick!:** the Gimmick! style with Yumetaro (E13).
 - **1.6 Creator tools:** PixelArt manager, Resource Committer, pixel shaders, theme gallery, config v2, Live Text Editor, Help (D19), UI themes (D15).
+- **1.7 Level Bot (Anthony approved):** from the release-check beatable-levels bot: goals (beat it, collect all / N coins then finish, find the secret exit, no damage, speedrun); editor "Can the bot beat it?" clear check, optionally required before upload (may move earlier if cheap once the bot is solid); "Watch the bot play" demo mode (title attract or any level); hint / ghost mode when a player is stuck.
 - Later: online community packs (E9b), Lua mods (E15), MCP / AI (E16), Wonder / Minecraft / SMW packs (E10-E12), gravity (E17), big blocks (E18), our own style (F3).
 
 ## After 1.0 (Anthony, 2026-11-30: "split it")
