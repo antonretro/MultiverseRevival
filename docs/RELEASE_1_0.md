@@ -321,6 +321,11 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Zones:** areas with low, high or reversed gravity (an editor rectangle object with a strength property).
   - **Works with** every power-up, vehicle and enemy, in every style.
   - **Also scriptable** through the E15 Lua API.
+- [ ] E18 **Big blocks, 2x2 / 3x3 (ours, Anthony, 2026-11-30):** like SMB3's giant blocks. Any block (? Block, brick,
+  used block, note, coin...) gets a Size property in the editor: 1x1 (default), 2x2 or 3x3 tiles. The art scales up
+  pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from
+  any tile under it bumps the whole block. Contents pop out of the centre. Saved in the level file as an extra property
+  so old levels load unchanged.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
