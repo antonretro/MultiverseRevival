@@ -111,6 +111,10 @@ public:
     // uses the same box as Mario (Anthony): the box never follows a drawn sprite.
     void setBigHeight(float h) { bigHeight_ = h > 0 ? h : kBigHeight; curH_ = standHeight(); }
     void setSmallHeight(float h) { smallHeight_ = h > 0 ? h : kSmallHeight; curH_ = standHeight(); }
+    // A worn costume / roadmap Wario or Yoshi (Anthony, final): the box depends on the costume sheet. `stand` is its measured
+    // standing height (costume::boxFor, 16..32, replaces the style's big height while big) and `crouch` its measured duck
+    // height (at most 16); 0 clears them. Normal Mario never uses these.
+    void setCostume(float stand, float crouch) { costumeStand_ = stand; costumeCrouch_ = crouch; curH_ = standHeight(); }
     // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's duck box is 12 x 14
     // for every form: FUN_0061c7d0 (0x530) returns obj[0x3d] * 12.0 x obj[0x3e] * 14.0 on the duck frame (FUN_0061bbd0), before
     // the 10 / 7 frame test [C; constants c32814 / c32820 read from the exe]. Never above one tile (16).
@@ -179,14 +183,16 @@ private:
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
+    float costumeStand_ = 0, costumeCrouch_ = 0;
     bool crouching_ = false;
     float standHeight() const {
         const float s = giant_ ? 2.0f : 1.0f;
-        return (big_ ? bigHeight_ : smallHeight_) * s;
+        return (big_ ? (costumeStand_ > 0 ? costumeStand_ : bigHeight_) : smallHeight_) * s;
     }
     float crouchHeight() const {
         // The Demo scales the whole box by the object's scale (+0xf8, FUN_005e91f0 / FUN_0061c7d0 [C]): Giant ducks to 28.
-        return std::min(kCrouchHeight, 16.0f) * (giant_ ? 2.0f : 1.0f);
+        const float base = costumeCrouch_ > 0 ? costumeCrouch_ : kCrouchHeight;
+        return std::min(base, 16.0f) * (giant_ ? 2.0f : 1.0f);
     }
     bool headBlocked(const SolidFn& isSolid, float h) const;
     void fitHeight(const PlayerInput& in, const SolidFn& isSolid);

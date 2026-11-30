@@ -232,6 +232,25 @@ int main(int argc, char** argv) {
     tableChecks();
     loaderChecks(dirs);
     {
+        // The hitbox depends on the costume (Anthony, final): every costume has a standing box of 16..32 and a duck box of
+        // 6..16 (or none, then the Demo's 14); Yumetaro (Costume166) is the first test case.
+        int n = 0, bad = 0, tall = 0, small = 0;
+        for (int id : costume::available(dirs)) {
+            costume::Sheet sh;
+            if (!costume::load(dirs, id, sh)) continue;
+            const costume::Box b = costume::boxFor(sh);
+            ++n;
+            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand)) {
+                ++bad;
+                std::printf("      costume %d box %.0f / %.0f out of range\n", id, b.stand, b.crouch);
+            }
+            if (b.stand >= 28) ++tall; else ++small;
+            if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f\n", b.stand, b.crouch);
+        }
+        std::printf("      %d costume boxes: %d standing >= 28, %d shorter, %d out of range\n", n, tall, small, bad);
+        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16");
+    }
+    {
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
         TextureCache tex(r);
         tex.setSearchPaths({spriteDir});

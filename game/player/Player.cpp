@@ -186,7 +186,7 @@ void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
     const bool want = in.down && onGround_ && !swimming_;
     float target = want ? duck : stand;
     if (!want && stand > duck && headBlocked(isSolid, stand)) {
-        if (big_ && bigHeight_ > 16.0f) {
+        if (big_ && stand > 16.0f) {
             // Demo FUN_005e7940 [C]: with the stand box blocked he may leave the duck once 13 px are free above the 14 px duck
             // box (FUN_00561b80 steps the box up pixel by pixel). The original then stands full height and may overlap the
             // ceiling by up to 5 px; ours stands as tall as the free room allows so the box never sits inside a tile [I].

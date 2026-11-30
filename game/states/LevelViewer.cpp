@@ -739,6 +739,12 @@ void LevelViewer::wearCostume(int id) {
         if (k == 1 && sheet == id) continue;
         if (!costume::load(dataDirs_, sheet, costumeSheets_[k])) costumeSheets_[k] = {};
     }
+    {
+        const costume::Box b = costume::boxFor(costumeSheets_[0]);  // the box depends on the costume sheet (Anthony)
+        costumeStand_ = b.stand;
+        costumeCrouch_ = b.crouch;
+        player_.setCostume(costumeStand_, costumeCrouch_);
+    }
 }
 
 // emergingOnly: items still rising out of their block, drawn before the tiles so the block covers them (as in the
@@ -2468,6 +2474,8 @@ void LevelViewer::tick() {
         if (loseHpTicks_ > 0) { --loseHpTicks_; return; }
         // GameStateSpeech: a Speech Point with PauseGame freezes everything but itself (confirmed).
         if (updateSpeech()) return;
+        if (costume_ >= 0) player_.setCostume(costumeStand_, costumeCrouch_);  // every costume change clears it below
+        else if (!roadmapCharacter_) player_.setCostume(0, 0);
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
