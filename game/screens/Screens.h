@@ -116,4 +116,15 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// What's new / welcome (game/ui/Changelog.h): at start after an update or on the first launch, or from Options.
+class Changelog : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens

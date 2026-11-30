@@ -506,16 +506,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Changelog:
-            if (changelogScreen.update(in) == mvr::ChangelogScreen::Action::Done) {
-                if (changelogReturn == ScreenId::Options) { options.resume(); screen = ScreenId::Options; }
-                else if (changelogScreen.mode() == mvr::ChangelogScreen::Mode::Welcome) {  // first launch: name, then icon
-                    firstRunSetup = true;
-                    namePrompt.open(mvr::profile::current().name, true);
-                    screen = ScreenId::Name;
-                } else screen = ScreenId::Title;
-            }
-            break;
         case ScreenId::Ask:
             if (const auto a = ask.update(in); a != mvr::ConfirmDialog::Action::None) {
                 auto then = std::move(askThen);
@@ -549,7 +539,6 @@ void AppContext::tick() {
         case ScreenId::Summary: menu = &summary; break;
         case ScreenId::Adventure: menu = &slotScreen; break;
         case ScreenId::Worlds: menu = &worldScreen; break;
-        case ScreenId::Changelog: menu = &changelogScreen; break;
         case ScreenId::Ask: menu = &ask; break;
         case ScreenId::Map: menu = &mapScreen; break;
         default: break;
@@ -558,10 +547,8 @@ void AppContext::tick() {
     // Menu music (the play state picks its own in LevelViewer::updateMusic). Names confirmed from the v7.8
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
-    const bool inOptions = flags().inOptions;
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
-    else if (screen == ScreenId::Title || (screen == ScreenId::Ask && !askOverMap) || (screen == ScreenId::Changelog && changelogReturn == ScreenId::Title) ||
-        (inOptions && optionsReturn == ScreenId::Title))
+    else if (screen == ScreenId::Title || (screen == ScreenId::Ask && !askOverMap))
         audio.playBGM(mvr::TitleScreen::kBgm);
     else if (screen == ScreenId::Levels || screen == ScreenId::StagePack || screen == ScreenId::Adventure ||
              screen == ScreenId::Worlds || screen == ScreenId::Map || (screen == ScreenId::Ask && askOverMap))
@@ -675,7 +662,6 @@ void AppContext::render(double alpha) {
         case ScreenId::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
         case ScreenId::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
-        case ScreenId::Changelog: changelogScreen.draw(r, skin); break;
         case ScreenId::Ask:
             if (askOverMap) {
                 mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);
