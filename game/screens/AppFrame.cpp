@@ -139,24 +139,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Planet:
-            switch (planetScreen.update(in)) {
-                case mvr::ChallengePlanetScreen::Action::Go: {
-                    const std::string path = challenge.current();
-                    const bool keep = challenge.rules().keepPower;
-                    transition(Fx::CircleClose, 30, [&, path, keep] { openRunStage(path, keep); });
-                    break;
-                }
-                case mvr::ChallengePlanetScreen::Action::Skip:
-                    if (challenge.skip()) {
-                        if (challenge.finished()) finishChallenge("To be continued...");
-                        else openPlanet();
-                    }
-                    break;
-                case mvr::ChallengePlanetScreen::Action::Quit: endRun(); challenge.end(); openChallenge(); break;
-                default: break;
-            }
-            break;
         case ScreenId::Summary:
             if (summary.update(in) == mvr::RunSummaryScreen::Action::Done) runToPicker();
             break;
@@ -495,7 +477,6 @@ void AppContext::tick() {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
-        case ScreenId::Planet: menu = &planetScreen; break;
         case ScreenId::Summary: menu = &summary; break;
         case ScreenId::Adventure: menu = &slotScreen; break;
         case ScreenId::Worlds: menu = &worldScreen; break;
@@ -512,7 +493,6 @@ void AppContext::tick() {
     else if (screen == ScreenId::Levels || screen == ScreenId::Adventure ||
              screen == ScreenId::Worlds || screen == ScreenId::Map)
         audio.playBGM(mvr::LevelsHub::kBgm);
-    else if (screen == ScreenId::Planet) audio.playBGM(mvr::challengeBgm(challenge.difficulty()));  // confirmed names
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
     else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
@@ -614,7 +594,6 @@ void AppContext::render(double alpha) {
             confirm.draw(r, skin);
             break;
         case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-        case ScreenId::Planet: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); planetScreen.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
         case ScreenId::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;

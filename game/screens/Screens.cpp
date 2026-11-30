@@ -20,6 +20,7 @@ AppScreen::MenuPointer AppScreen::menuPointer(const SDL_Event& e) const {
 
 void makeScreens([[maybe_unused]] AppContext& a, [[maybe_unused]] ScreenStack& stack) {
     using namespace screens;
+    stack.add(ScreenId::Planet, std::make_unique<Planet>(a));
     stack.add(ScreenId::Challenge, std::make_unique<Challenge>(a));
     stack.add(ScreenId::StagePack, std::make_unique<StagePack>(a));
     stack.add(ScreenId::Ask, std::make_unique<Ask>(a));
