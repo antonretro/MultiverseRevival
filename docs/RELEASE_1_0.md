@@ -2,8 +2,8 @@
 
 Anthony, 2026-11-29: "make this complete with all the features, everything polished, everything 100%, the new interfaces,
 UIs, icons… finish this game and make sure it's amazing." "I want the UI and the style of the UI to be extremely polished,
-high quality, world class." He prefers going straight to the **full release (1.0)**; Beta 5 / Beta 6 are optional
-checkpoints, not goals.
+high quality, world class." **Decided (2026-11-29): no more betas. The next release is 1.0**, when this list is done. Play copies still update as
+things land, so Anthony can test along the way.
 
 **Order (ROADMAP "goal order"):** A, then B (exact Demo 2.1 parity = the engine), then C to F, then G. Every item: read the
 index and decomp first, then build, test, screenshot check, commit, and tick the box here.
