@@ -191,6 +191,19 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   5. Run the snapshot check.
   - Reference: his footage in `E:\01 Footage Library\Nintendo Switch\Super Mario Bros. Wonder`.
   - Never in git; the build scripts are committed.
+- [ ] E12 **Minecraft style + resource pack support (Anthony, 2026-11-29).**
+  - **Base style** from his own Minecraft Java install (`%APPDATA%\.minecraft\versions\<ver>\<ver>.jar` textures,
+    local only, never in git). Its 16×16 textures map 1:1 onto our tiles.
+  - **Map every object by Minecraft texture name:** ground = grass / dirt / stone; ? = chest; used = bedrock; brick =
+    cracked stone bricks; note block = note block; pipes = stone / copper tunnels.
+  - **Enemies:** Goomba = zombie, Koopa = creeper, Piranha = cave-vine trap, Bullet Bill = ghast fireball, boss =
+    Wither / Ender Dragon.
+  - **Player:** a Steve / Alex costume.
+  - **Themes:** Overworld, Caves, Nether, the End, Ocean, Snowy Taiga.
+  - **HUD:** hearts and hotbar, with block sounds and calm music.
+  - **Resource packs:** drop any Java Edition 16× resource pack `.zip` into the style and it re-skins (Mario Mash-Up
+    fan ports, Faithful…).
+  - Later, an original blocky version we can share.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
