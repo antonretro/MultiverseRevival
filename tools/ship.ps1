@@ -65,7 +65,20 @@ Exit-BuildLock $buildLock; $buildLock = $null
 if (-not $NoCopy) {
     foreach ($d in "$root\dist\Multiverse Revival", "$env:USERPROFILE\Downloads\Multiverse Revival") {
         if (Test-Path $d) {
-            Copy-Item "$root\build\MultiverseRevival.exe" $d -Force
+            # Anthony (2026-12-01): he must be able to test each new version. If his game is open the exe is locked:
+            # land the build next to it as MultiverseRevival-New.exe instead of failing (he can run that one now).
+            try { Copy-Item "$root\build\MultiverseRevival.exe" $d -Force -ErrorAction Stop }
+            catch {
+                try {
+                    Copy-Item "$root\build\MultiverseRevival.exe" "$d\MultiverseRevival-New.exe" -Force -ErrorAction Stop
+                    "game is open: new build saved as $d\MultiverseRevival-New.exe (replaces the main exe on the next ship with the game closed)"
+                } catch { "game is open (both exes): NOT copied to $d; ship again after closing the game" }
+            }
+            if (Test-Path "$d\MultiverseRevival-New.exe") {
+                $main = Get-Item "$d\MultiverseRevival.exe" -ErrorAction SilentlyContinue
+                $new = Get-Item "$d\MultiverseRevival-New.exe"
+                if ($main -and $main.LastWriteTime -ge $new.LastWriteTime) { Remove-Item "$d\MultiverseRevival-New.exe" -Force -ErrorAction SilentlyContinue }
+            }
             New-Item -ItemType Directory -Force "$d\Ours" | Out-Null
             Copy-Item "$root\data\ours\*" "$d\Ours" -Recurse -Force  # our own costumes (Paintra)
         }
