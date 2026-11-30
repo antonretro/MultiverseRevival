@@ -111,7 +111,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       Done on branch claude/d2-title as `game/states/TitleScreen.cpp` (kit chip + icons with tooltips, 5 picture tiles with springs, rim,
       sounds, pad / key / mouse / wheel; attract cycles through the first 8 stages with a fade; preview `mvr_title_preview`).
       Open: 8 icons use temporary kit glyphs until D16 (kit::Icon); the dual-screen 3DS / Wii U GamePad and Android portrait / swipe layouts (D17 / D18) are not done.
-- [ ] D3 Profile / stats screen (10 cards, details, circle avatars, country flag).
+- [x] D3 Profile / stats screen (10 cards, details, circle avatars, country flag). Done as `game/states/StatsScreen.*` on the kit:
+      ten equal portrait cards (two rows of five, or one swipeable row when they do not fit), real counters in
+      `game/profile/Stats.*` saved in the config, card art in `data/ours/Profile`; F8 / `--profile`; test `mvr_stats_tests`.
+      Not yet checked on hardware: Azahar (top / bottom screens), Cemu (GamePad), Android phone + tablet emulator.
 - [ ] D4 Stage intro (2026 look): title, creator + flag, tags, character pick, spinning ability cards, level backdrop.
 - [ ] D5 Pause (2026 look): pixel ability cards (blue / orange kinds) + full toolbar with bubble tooltips.
 - [ ] D6 Stage clear online parts: top-3 world records, comments (talking portrait, scrolling), rating sign, Like, Report.

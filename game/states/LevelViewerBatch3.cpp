@@ -360,6 +360,7 @@ void LevelViewer::updateYoshi() {
         for (size_t i = 0; i < ys.size(); ++i) {
             if (ys[i].canMount(player_.x(), player_.y(), player_.vy())) {
                 ys[i].mount();
+                stats::bump(stats::YoshiRides);
                 b3_.yoshiRider = static_cast<int>(i);
                 playSE("Stomp");
                 break;

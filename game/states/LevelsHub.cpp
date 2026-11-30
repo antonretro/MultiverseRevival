@@ -1,5 +1,6 @@
 #include <thread>
 #include "game/states/LevelsHub.h"
+#include "game/profile/Stats.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <algorithm>
@@ -201,7 +202,10 @@ LevelsHub::Action LevelsHub::finishJob() {
         case JobKind::Like:
             if (!job->ok) { showToast(job->error.empty() ? "Like failed" : job->error); return Action::None; }
             for (StageMeta& s : online_)
-                if (s.id == job->stageId) s.likes = job->likes;
+                if (s.id == job->stageId) {
+                    if (job->likes > s.likes) stats::bump(stats::StagesLiked);  // a repeat like does not count (the server keeps one per player)
+                    s.likes = job->likes;
+                }
             showToast("Liked! (" + std::to_string(job->likes) + ")");
             return Action::None;
         case JobKind::Report:
@@ -760,6 +764,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         int count = 0;
         std::string error;
         if (service_ && service_->like(*s, count, error)) {
+            if (count > online_[shown_[indexOfRow(focus_)]].likes) stats::bump(stats::StagesLiked);
             online_[shown_[indexOfRow(focus_)]].likes = count;
             showToast("Liked! (" + std::to_string(count) + ")");
         } else {
