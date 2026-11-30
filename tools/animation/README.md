@@ -373,3 +373,5 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 90 | Red end-screen labels sat on the boxes | Label drawn across the box's top edge | Labels fully above the boxes |
 | 91 | Ep 2 opened on the normal cast standing still; the weird part came half a second later | Cold open built in story order | Rule: frame one = the most surprising image (giant Mario from frame 0) |
 | 92 | Loop seam would jump (Short 2): counter + game-name pill popped in at frame 0, song restarted | HUD keys at t=0 animate a pop; music began at offset 0 | Set the start keys before t=0; opening music starts at the offset the closing music reaches; compare `ep.frame(0)` with the last frame (must be identical) |
+| 93 | Bubble pointer in the middle of the bubble, not over the speaker, near the screen edge | Clamping slid the bubble on screen; the tail was always drawn centred | Framework: a clamped bubble is redrawn with its tail over the speaker (`pixel_bubble(tail_dx=)`) |
+| 94 | Kirby sucked in / spat the Goomba without facing it (Ep 2) | No facing set for the swallow | Face the target before the swallow and the spit, then turn to the others |

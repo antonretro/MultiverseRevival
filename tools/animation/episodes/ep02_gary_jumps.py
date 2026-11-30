@@ -333,17 +333,22 @@ def build(portrait=False):
     ep.emote(mario, t + 0.3, t + 1.3, 'POYO!', voice=('Kirby', 'poyo'))
     t += 1.5
     gx, _ = gary.xy(t)
-    gary.move(t, 0.35, x=mario.xy(t)[0] + 6, kind='in')
+    kx = mario.xy(t)[0]
+    to_gary = 1 if gx > kx else -1
+    mario.face(t - 0.15, to_gary)                 # Kirby faces the Goomba before sucking it in
+    gary.move(t, 0.35, x=kx + 6 * to_gary, kind='in')
     ep.sfx(t, 'YoshiTongue'); ep.sfx(t + 0.35, 'YoshiSwallow')
     gary.hide(t + 0.35)
     mario.grow(t + 0.35, 0.25, 1.0, 1.5, 'back')
     t += 0.8
     ep.emote(luigi, t + 0.2, t + 1.4, '!!!')
     t += 2.0
-    gary.show(t); gary.at(t, mario.xy(t)[0] + 10, G - 10)
-    gary.move(t, 0.6, x=gx + 30, y=G, arc=30, kind='linear')
+    gary.show(t); gary.at(t, kx + 10 * to_gary, G - 10)
+    gary.move(t, 0.6, x=gx + 30 * to_gary, y=G, arc=30, kind='linear')   # spat out the way Kirby faces
     ep.sfx(t, 'YoshiSpit')
     mario.grow(t, 0.2, 1.5, 1.0)
+    lx = luigi.xy(t)[0]
+    mario.face(t + 0.7, 1 if lx > kx else -1)     # then turns to the others
     t += 0.9
     gary.set_anim(t, ([0], 99))
     ep.emote(gary, t, t + 1.2, '>:(')
