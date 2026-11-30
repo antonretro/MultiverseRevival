@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29 21:00",
+  "updated": "2026-11-29 21:30",
   "sessions": [
     {
       "title": "Theme picker lag fix",
@@ -11,7 +11,7 @@
       "title": "SM64 polish",
       "status": "done",
       "items": [],
-      "note": "Done on claude/sm64-polish (af106ef): ! / cork boxes vanish, pipes, tall sky, ground, Toad NPC, ~25 SM64 sounds, distance-based walk, 3/4 view. Waiting for Anthony's OK to merge."
+      "note": "Merged (3f3a708); play copy refresh running."
     },
     {
       "title": "Pixel shimmer fix (A8)",
@@ -23,9 +23,9 @@
     },
     {
       "title": "Yumetaro costume fix",
-      "status": "waiting",
+      "status": "done",
       "items": [],
-      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
+      "note": "Done on claude/yumetaro-fix (9bbf3ad): right graphics bank per pose, real walk/jump/blink/victory frames from the ROM code, no cropping. New sheet already in the play copy. Waiting for merge OK."
     },
     {
       "title": "UI kit + animation engine (D1)",
