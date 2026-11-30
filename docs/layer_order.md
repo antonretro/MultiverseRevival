@@ -48,5 +48,9 @@ Full table with function addresses: `side-session-notes/.../layer_priorities_raw
 sky + far bg -> decorations -> back structures (water / wall / semisolid bodies 14, tops 15) -> liquids -> emerging items -> **vines (14)** ->
 tiles (15) -> back Piranha Plants -> structures (PipeBody / PipeHorz / blasters / flagpole) -> objects -> platforms -> **Mario (28) -> items (29)
 -> enemies (41) -> MapObjectPipe pieces (45)** -> foreground.
+Mario's own priority per state ([C] `ControllableObject::vfunction224` @005fcf10): 28 normally, 11 in the pipe states 0x29-0x2c, and **49** in state 0x36
+(above enemies 41 and pipes 45). What state 0x36 is (death? goal? carried?) is **not identified** in the decomp, so dying Mario is not given
+priority 49 here: he draws at 28 like normal Mario, under items and enemies. Change this only once 0x36 is identified.
+
 Still approximations (not 1:1): objects at 17-23 and 43-44 (FireBar, NPC, Yoshi, helmets, projectiles) are drawn in one block before Mario;
 the semisolid-top vs main-tile tie uses our own order; Demo 2.1 numbers are unconfirmed.
