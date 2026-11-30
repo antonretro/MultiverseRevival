@@ -214,6 +214,7 @@ add_library(mvr_game STATIC
     game/profile/Profile.cpp
     game/profile/Stats.cpp
     game/states/StatsScreen.cpp
+    game/states/MusicScreen.cpp
     game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
@@ -267,6 +268,7 @@ set(MVR_APP_SOURCES
     game/screens/StageSelect.cpp
     game/screens/Update.cpp
     game/screens/Credits.cpp
+    game/screens/Music.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -522,6 +524,18 @@ if(MINGW)
     target_link_options(mvr_touch_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# The jukebox (title Music icon): track scan, navigation, play / pause / step, audio folders restored: build/mvr_jukebox_tests
+add_executable(mvr_jukebox_tests tests/jukebox_test.cpp)
+target_link_libraries(mvr_jukebox_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_jukebox_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The jukebox to PNG over the real tracks: build/mvr_music_preview <out folder> <game data>...
+add_executable(mvr_music_preview tests/music_preview.cpp)
+target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Screen flags (D1b): every flag against the old screen lists of app/main.cpp (no window): build/mvr_screen_tests
 add_executable(mvr_screen_tests tests/screen_flags_test.cpp game/screens/ScreenFlags.cpp)
 target_include_directories(mvr_screen_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
