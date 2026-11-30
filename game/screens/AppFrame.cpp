@@ -139,9 +139,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Summary:
-            if (summary.update(in) == mvr::RunSummaryScreen::Action::Done) runToPicker();
-            break;
         case ScreenId::Levels:
             switch (levelsHub->update(in)) {
                 case mvr::LevelsHub::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
@@ -477,7 +474,6 @@ void AppContext::tick() {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
-        case ScreenId::Summary: menu = &summary; break;
         case ScreenId::Adventure: menu = &slotScreen; break;
         case ScreenId::Worlds: menu = &worldScreen; break;
         case ScreenId::Map: menu = &mapScreen; break;
@@ -594,7 +590,6 @@ void AppContext::render(double alpha) {
             confirm.draw(r, skin);
             break;
         case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-        case ScreenId::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
         case ScreenId::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
         case ScreenId::Map:

@@ -388,8 +388,7 @@ bool AppContext::pollEvents() {
             window.toUi(h);
             if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
         }
-        if ((screen == ScreenId::Summary ||
-             screen == ScreenId::Adventure || screen == ScreenId::Worlds || screen == ScreenId::Map) &&
+        if ((screen == ScreenId::Adventure || screen == ScreenId::Worlds || screen == ScreenId::Map) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
                 continue;
@@ -403,7 +402,6 @@ bool AppContext::pollEvents() {
             if (screen == ScreenId::Adventure) slotScreen.pointer(mx, my, click);
             else if (screen == ScreenId::Worlds) worldScreen.pointer(mx, my, click);
             else if (screen == ScreenId::Map) mapScreen.pointer(mx, my, click);
-            else if (click) summary.click();
             continue;
         }
         if ((screen == ScreenId::Pause || screen == ScreenId::Confirm) &&
