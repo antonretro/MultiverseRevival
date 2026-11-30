@@ -859,6 +859,12 @@ void LevelViewer::hurtPlayer(bool lethal) {
 // Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
 void LevelViewer::loseLife() {
     stats::bump(stats::Deaths);
+    // GameStateDie::Enter: stop the BGM, then SE "Die" (the style's own Sound/Die.wav) [C v5.22 @004dd240; v7.8 same]. The old code played
+    // BGM "Death", which only the v7.8 shared BGM folder has: any other style or data set died in silence.
+    if (!demo_) {
+        if (restartBgmMethod_ != 2) Audio::get().stopBGM();  // 2 = Force continue: the stage music keeps playing across the death
+        playSE("Die");
+    }
     if (!infiniteLives_) --lives_;
 }
 
@@ -2499,7 +2505,7 @@ void LevelViewer::tick() {
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
     if (dyingTicks_ > 0 || deathReported_) {
-        if (restartBgmMethod_ != 2) a.playBGM("Death", false);  // 2 = Force continue: keep stage BGM playing across death
+        // Silence (or the kept stage music, RestartBGMMethod 2): the death sound is the SE "Die" played once in loseLife().
     } else if (goal_ == Goal::Slide) {
         a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
     } else if (goal_ != Goal::None) {

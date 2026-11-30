@@ -14,6 +14,7 @@
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 using namespace mvr;
@@ -123,6 +124,26 @@ static void syntheticGoalTests(LevelViewer& v) {
     }
 }
 
+// Death: the original plays SE "Die" (the style's Sound/Die.wav) and no BGM; the old code started BGM "Death", which most data sets
+// do not have. A hit on small Mario must end in Event::Died and must not start the "Death" track (editor test play uses the same viewer).
+static void deathTest(LevelViewer& v) {
+    std::filesystem::create_directories("temp");
+    Level lv = makeGoalLevel("death", nlohmann::json::array());
+    saveLevel(lv, "temp/goal_flow_death.sfmb_map");
+    const size_t idx = v.addLevelFile("temp/goal_flow_death.sfmb_map");
+    start(v, idx, false);
+    v.testHit();
+    bool died = false;
+    for (int t = 0; t < 60 * 20 && !died; ++t) {
+        v.setTestInput(PlayerInput{});
+        v.tick();
+        const LevelViewer::Event e = v.takeEvent();
+        if (e == LevelViewer::Event::Died) died = true;
+        check(Audio::get().bgm() != "Death", "no BGM \"Death\" track on death (the death sound is SE \"Die\")");
+    }
+    check(died, "a hit on small Mario ends in Event::Died");
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: mvr_goal_flow_tests <game data folder> [more folders]\n");
@@ -136,6 +157,7 @@ int main(int argc, char** argv) {
     LevelViewer v(r, dirs);
 
     syntheticGoalTests(v);
+    deathTest(v);
 
     constexpr int kSequenceTicks = 60 * 50;  // N: the whole sequence (watchdog 45 s) plus slack
     int tried = 0, passed = 0;
