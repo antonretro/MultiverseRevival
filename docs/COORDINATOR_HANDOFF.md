@@ -75,6 +75,14 @@ helpers must never switch branches in a shared checkout (use a worktree); ship.p
 Disk: C: breakdown in E:\c_drive_big.txt / E:\c_drive_deep.txt (Documents 188 GB, AppData 170, Program Files 126 + 77);
 Anthony was offered: clear C:\tmp (12 GB; NOT the Recycle Bin: it holds his Top 10 Switch AntonCut projects, leave it), old emulators (9 GB), Steam move (48 GB). No answer yet.
 
+
+Update 2026-11-30 ~01:30: merged + pushed since: C1b avatar slots (f290b9b), B2 per-style HUD (cf64a28; "Per game" stays the
+default by Anthony, layouts are ours: Demo 2.1 has one HUD layout), B5 batch 2 + B3 enemies batch 1 (13e0311). Play copy refresh
+for 13e0311 is queued from E:\mvr_ship (log E:\mvr_ship_12.log). In flight: HUD follow-up (B9 + tracking, claude/style-hud-decomp),
+d3 session: "+" icon for empty avatar slots, then the shared pixel painter (avatar creator + PixelArt editor), D7 editor,
+goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe states), QA bug-hunt, D13 menus groups A-D
+(started by local_d7af378e; group C ready: claude/d13-menus-c, clean, needs Anthony OK). D1b waits until ALL D13 groups merge.
+
 ## Next, once these land (in order)
 1. Merge each finished branch (ask Anthony), run ship.ps1, tell him what to try.
 1b. Right after D2 + D3 merge: D1b main.cpp -> screen classes (brief_d1b_main_refactor.md), before D4-D6.
