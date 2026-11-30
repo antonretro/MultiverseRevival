@@ -17,6 +17,24 @@ design and review.
 Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, `docs/ui_kit_from_antoncut.md`,
 `docs/editor.md`, `Documents/Mario Multiverse Archive/FEATURES.md` (F1-F57) and `UI_LOOKS.md`.
 
+## 1.0 scope is LOCKED (Anthony, 2026-12-01: "Yes, lock it")
+This replaces E0 ("every changelog feature is 1.0"). **1.0 = only these must-haves; every other open item is 1.1** (listed in
+"## 1.1" below, items stay where they are with their notes and branches). Already built and reviewed 1.1 work may still land;
+no NEW 1.1 work starts before the must-haves are done.
+1. **Play bugs:** hitbox + crouch, platform art = editor icon, the HUD fixes + one treatment per style (B9), castle soft-lock,
+   note blocks, Star / stomps / music, effects, message box redesign, pipe loop, Spooky Large Mansion beatable, decoration
+   order, signs not flipping, Hotel Mario, dialogue (D14), slopes (E19). Also B3 / B5 / B8 where they are these bugs.
+2. **Game flow (B1, D4, D5, D6):** intro, death / lives, stage clear + result, pause, game over (docs/gameflow_parity.md).
+3. **Menus + editor finished in the kit (D7, D7b, D13):** Phosphor icons, UI sizes, sub-menus, block contents, Object
+   properties, the F5 hint, menus B / D.
+4. **Every shipped level beatable (A6, G1):** release check re-run, 0 crashes, the official-levels-beatable test.
+5. **Builds (A4, G2, G3):** PC, 3DS (.pak), Wii U, Android.
+**1.0 IDs:** A4 A6 B1 B3 B5 B8 B9 D4 D5 D6 D7 D7b D13 D14 E19 G1 G2 G3 (+ the play bugs in docs/QUEUE.md item 2).
+**1.1 IDs (open):** A2 A3 A5 A7 B6 B7 C1 C1b C2 C3 D7c D8 D9 D10 D11 D12 D15 D17 D18 D19 E0 E1 E2 E3 E4 E5 E6 E7 E8 E9 E9b E14 E21 F1 F2 G4 G5
+(custom blocks 900-907, NPC voice / text options, PixelArt manager, Resource Committer, shaders, theme gallery, config v2,
+Live Text Editor, Experimental style polish SM64 / SML, seasonal extras: Halloween costumes, boot logo variants, Santa helmet;
+Angry Sun, 3UP Moon effect and crates may land if already built and reviewed). After-1.0 items stay After 1.0.
+
 ## A. Land the work already done (nothing lost)
 - [x] A1 The main checkout's uncommitted changes (~70 files: lifts, HUD, editor, characters, online, BitmapFont, tests…):
       sort them by feature, build and test, commit per feature, and list anything half-done.
@@ -100,7 +118,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       every component) and `engine/ui/Anim.*` (springs, beziers, stagger, sequences, per-id ease, Reduce motion, light 3DS
       mode); demo on F7 / `--kit-demo`; Options restyled to `site/mockups/options.html` as the proof; tests
       `mvr_anim_tests`, previews `mvr_kit_preview` (720p / 1080p / 400x240).
-- [ ] D1b **Refactor `app/main.cpp` (Anthony, 2026-11-29).** Today it is 2,337 lines: one `main()` with 47 lambdas, a 27-value
+- [x] D1b **Refactor `app/main.cpp` (Anthony, 2026-11-29).** Today it is 2,337 lines: one `main()` with 47 lambdas, a 27-value
       `Screen` enum and about 92 scattered `screen == Screen::` checks.
   - **Screens:** one class per screen in `game/screens/` (enter / exit / update / draw / input), plus a screen stack
     (push / pop / replace with kit transitions; no more `optionsReturn`).
@@ -247,7 +265,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
-- [ ] E0 **Every open changelog feature is 1.0 (Anthony, 2026-12-01):** all 43 partial / missing / todo items in `docs/changelog_gaps.md`, run as the changelog-features track (docs/QUEUE.md 2d), gameplay-visible first, tooling last. **Custom Blocks 900-907 + TileSet import / tile sprite overrides first** ("we need custom blocks as well for release"): properties, art import and level-file format as the v7.8 decomp, editor UI to create / pick them in the kit look, and a save / load test. (Custom-block Lua scripts stay with E15, After 1.0.)
+- [ ] E0 **(1.1 since the 1.0 lock, 2026-12-01) Every open changelog feature (was 1.0 earlier the same day):** all 43 partial / missing / todo items in `docs/changelog_gaps.md`, run as the changelog-features track (docs/QUEUE.md 2d), gameplay-visible first, tooling last. **Custom Blocks 900-907 + TileSet import / tile sprite overrides first** ("we need custom blocks as well for release"): properties, art import and level-file format as the v7.8 decomp, editor UI to create / pick them in the kit look, and a save / load test. (Custom-block Lua scripts stay with E15, After 1.0.)
 - [ ] E1 Icicle object (Anthony: like Mario Maker 2: a falling icicle that shakes then drops and breaks, and a fixed one that doesn't fall; both hurt on touch). E2 Custom Blocks + Import TileSet (F39). E3 Resource Committer (F43).
 - [ ] E4 Score popups and the power-up freeze. E5 Online lobbies, likes and featured levels. E6 Translucent item panels (F52).
 - [ ] E7 Halloween costumes (F53). E8 neoarc tilesets as user-loaded packs (F46-F48, never committed).
@@ -296,6 +314,9 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   with Send / View / Don't send (+ "always send"). Opt-in only; usernames and paths stripped, no level files. Where
   reports go (his server + crash page, or email / GitHub) is decided once for both apps.
 - [ ] G4 The website and version.json (only with Anthony's OK).
+
+## 1.1 (Anthony, 2026-12-01: "Yes, lock it")
+The open items tagged 1.1 in the LOCKED section at the top. They stay in their sections above with their notes; tools/make_checklist.py tags them 1.1.
 
 ## After 1.0 (Anthony, 2026-11-30: "split it")
 

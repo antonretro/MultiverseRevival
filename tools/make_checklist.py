@@ -322,6 +322,22 @@ def parse_tracker(items):
     return sessions, st.get('landed', [])
 
 
+def release_tags():
+    """ID -> '1.1' / 'after' from RELEASE_1_0.md (the '**1.1 IDs (open):**' line and the '## After 1.0' section)."""
+    lines = read(os.path.join(ROOT, 'docs', 'RELEASE_1_0.md')) or []
+    tags, after = {}, False
+    for line in lines:
+        if line.startswith('**1.1 IDs'):
+            for iid in re.findall(ID_RE, line.split(':', 1)[1].split('(')[0]):
+                tags[iid] = '1.1'
+        if line.startswith('## '):
+            after = line.startswith('## After 1.0')
+        m = re.match(r'^- \[[ x~]\] (%s)' % ID_RE, line)
+        if after and m:
+            tags[m.group(1)] = 'after'
+    return tags
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--qa-dir', default=os.environ.get('MVR_QA_DIR', 'E:/mvr_qa_out2'))
@@ -337,7 +353,17 @@ def main():
 
     for it in items:
         it.setdefault('session', '')
-    counts = {'by_status': {}, 'by_source': {}, 'by_area': {}}
+    # Release tag (Anthony 2026-12-01 "Yes, lock it"): RELEASE_1_0.md's LOCKED section lists the 1.1 IDs; changelog gaps
+    # are 1.1; After-1.0 section items are "after"; everything else is 1.0.
+    tags = release_tags()
+    for it in items:
+        if it['source'] == 'docs/changelog_gaps.md':
+            it['release'] = '1.1'
+        else:
+            it['release'] = tags.get(it['id'], '1.0') if it['kind'] == 'release' else '1.0'
+    counts = {'by_status': {}, 'by_source': {}, 'by_area': {}, 'by_release': {}}
+    for it in items:
+        counts['by_release'][it['release']] = counts['by_release'].get(it['release'], 0) + 1
     for it in items:
         counts['by_status'][it['status']] = counts['by_status'].get(it['status'], 0) + 1
         counts['by_source'][it['source']] = counts['by_source'].get(it['source'], 0) + 1
