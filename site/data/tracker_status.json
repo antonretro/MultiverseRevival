@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30 02:10",
+  "updated": "2026-11-30",
   "sessions": [
     {
       "title": "Menus redesign, groups A, B, D (D13)",
@@ -33,7 +33,7 @@
         "D7",
         "D7b"
       ],
-      "note": ""
+      "note": "First version merged (c8579b1). Next: yellow camera line, start / test-start markers, dotted trail."
     },
     {
       "title": "Camera fall, Big Mario heights, pipe states",
@@ -70,6 +70,7 @@
     }
   ],
   "landed": [
+    "Editor (D7): merged c8579b1; Demo 2.1 MapEditor layout in the kit, docking panels, properties grid with search, whole-pixel zoom (3x at 1080p), style switch keeps the theme.",
     "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
     "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
     "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",

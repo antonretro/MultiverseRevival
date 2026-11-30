@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 02:23",
+ "generated": "2026-11-30 02:28",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -13,16 +13,17 @@
  ],
  "counts": {
   "by_status": {
-   "done": 65,
+   "done": 71,
    "todo": 83,
-   "partial": 395,
-   "missing": 153,
-   "wrong": 37
+   "partial": 408,
+   "missing": 162,
+   "wrong": 40
   },
   "by_source": {
    "docs/RELEASE_1_0.md": 74,
-   "docs/QUEUE.md": 17,
+   "docs/QUEUE.md": 18,
    "docs/demo21_parity.md": 548,
+   "docs/gameflow_parity.md": 30,
    "docs/changelog_gaps.md": 57,
    "mvr_qa_out2/findings_*.tsv": 37
   },
@@ -37,31 +38,31 @@
    },
    "Online": {
     "done": 1,
-    "total": 12
+    "total": 13
    },
    "Platforms": {
     "done": 0,
     "total": 5
    },
    "Menus & UI": {
-    "done": 10,
-    "total": 49
+    "done": 11,
+    "total": 55
    },
    "Bugs (QA)": {
     "done": 0,
     "total": 49
    },
    "Game flow": {
-    "done": 0,
-    "total": 52
+    "done": 4,
+    "total": 72
    },
    "Editor": {
-    "done": 27,
-    "total": 78
+    "done": 28,
+    "total": 81
    },
    "Styles & themes": {
     "done": 3,
-    "total": 14
+    "total": 15
    }
   }
  },
@@ -482,13 +483,13 @@
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
    "line": 103,
-   "queue": "1b",
-   "now": false,
+   "queue": "1",
+   "now": true,
    "note": "Screen enum and about 92 scattered screen == Screen:: checks. Screens: one class per screen in game/screens/ (enter / exit / update / draw / input), plus a screen stack (push / pop / replace with kit transitions; no more optionsReturn). Per-screen flags (pausesWorld, showsAttract, allowsWorkshop, wantsTouchPad) instea…",
    "links": [],
    "kind": "release",
    "queue_all": [
-    "1b",
+    "1",
     "10"
    ],
    "session": ""
@@ -584,13 +585,13 @@
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
    "line": 129,
-   "queue": "1",
-   "now": true,
+   "queue": "1c",
+   "now": false,
    "note": "",
    "links": [],
    "kind": "release",
    "queue_all": [
-    "1"
+    "1c"
    ],
    "session": "working"
   },
@@ -1489,6 +1490,20 @@
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
    "line": 53,
+   "queue": null,
+   "now": false,
+   "note": "landed",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "QD4",
+   "title": "2026-11-30 D7 editor first version merged (c8579b1): Demo 2.1 MapEditor layout in the kit, docking panels, properties grid, whole-pixel zoom, style switch fix; 10 review…",
+   "status": "done",
+   "area": "Editor",
+   "source": "docs/QUEUE.md",
+   "line": 54,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -9169,6 +9184,426 @@
    "session": ""
   },
   {
+   "id": "GF-Death trigger: enemy / lava / pit / time",
+   "title": "Death trigger: enemy / lava / pit / time: Hurt with no armour: 4 dust puffs (EffectDust 5009) at Mario +-8 px, Mario action 0x36, ChangeState(Die). Pit: y past stage bot…",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 38,
+   "queue": null,
+   "now": false,
+   "note": "3",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Die: motion",
+   "title": "Die: motion: Mario freezes at the spot, sprite 0x31 (7.8: 0x40); world keeps simulating; no hop, no fall [C/I]",
+   "status": "wrong",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 40,
+   "queue": null,
+   "now": false,
+   "note": "2",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Die: wait",
+   "title": "Die: wait: 300 frames; skip key jumps to 300 [C]",
+   "status": "wrong",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 41,
+   "queue": null,
+   "now": false,
+   "note": "2",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-After Die fade",
+   "title": "After Die fade: OnTransitionEnd: remove objects, PopAllStage; time == 0 -> TimeUp, else StageIntro (respawn branch) [C]",
+   "status": "done",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 45,
+   "queue": null,
+   "now": false,
+   "note": "-",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-SingleStageGameOver",
+   "title": "SingleStageGameOver: Enter: lock input, BGM \"GameOver\". World keeps updating. At frame 25 release input; at frame 136 builds a dialog with buttons Retry, Rate this stage…",
+   "status": "missing",
+   "area": "Editor",
+   "source": "docs/gameflow_parity.md",
+   "line": 48,
+   "queue": null,
+   "now": false,
+   "note": "1",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-\"Give up 1 life - Continue from CheckPoint\"",
+   "title": "\"Give up 1 life - Continue from CheckPoint\": Mario action 0x36 -> Die -> (300 f) -> StageIntro at checkpoint [C]",
+   "status": "done",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 51,
+   "queue": null,
+   "now": false,
+   "note": "-",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Title -> intro transition",
+   "title": "Title -> intro transition: Circle close on screen centre, 30 frames (FUN_004E46F0) [C, Demo 2.1]",
+   "status": "done",
+   "area": "Menus & UI",
+   "source": "docs/gameflow_parity.md",
+   "line": 58,
+   "queue": null,
+   "now": false,
+   "note": "-",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-StageIntro: stage state reset",
+   "title": "StageIntro: stage state reset: On transition end: lives/coins unchanged, Player+0xd4, hurry marker reset, time := stage limit (Stage+0x320), fade IN 30 (delay -10) then…",
+   "status": "done",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 60,
+   "queue": null,
+   "now": false,
+   "note": "-",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Start type (EnterStage)",
+   "title": "Start type (EnterStage): Stage start type Stage+0x2dc: 1 = EnterStage: input locked, virtual button 1 (right) held, Mario auto-walks into the stage until he reaches the…",
+   "status": "missing",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 61,
+   "queue": null,
+   "now": false,
+   "note": "3",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-ExitPipe at start / warp in",
+   "title": "ExitPipe at start / warp in: Iris OPEN on Mario's screen position, 60 frames, delay 30; pipe slide; SE \"PipeEnter\" at frame 30; ends frame 61 -> Play [C]",
+   "status": "partial",
+   "area": "Menus & UI",
+   "source": "docs/gameflow_parity.md",
+   "line": 62,
+   "queue": null,
+   "now": false,
+   "note": "3",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Stage-intro 2026 look (F55)",
+   "title": "Stage-intro 2026 look (F55): Title, creator name + circle avatar + country flag, tag chips (Traditional / Short / Custom enemy), playable characters with a heart marker…",
+   "status": "missing",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 63,
+   "queue": null,
+   "now": false,
+   "note": "6",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Loading screen on stage load",
+   "title": "Loading screen on stage load: Game::vfunction16 draws \"Loading...\" (white, x=W/2-40, y=116) then loader thread; wake loop draws \"Loading... %d\" counter; no progress bar…",
+   "status": "partial",
+   "area": "Menus & UI",
+   "source": "docs/gameflow_parity.md",
+   "line": 64,
+   "queue": null,
+   "now": false,
+   "note": "5",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Sky stage (EnterSky / SkyIntro)",
+   "title": "Sky stage (EnterSky / SkyIntro): EnterSky: Mario x := vine x +-6; at frame 60 load sky stage; if start type 3 find sky vine, vine +0xf4 = 0x60, Mario action 0x22 (climb)…",
+   "status": "missing",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 65,
+   "queue": null,
+   "now": false,
+   "note": "7",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-FlagDown state",
+   "title": "FlagDown state: Enter: stop BGM, lock input. Frame 120: hold Right, play BGM \"LevelComplete\" once. Mode 2: frame 500 hold Left, 501 release, 640 -> SingleStageClear. Mod…",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 72,
+   "queue": null,
+   "now": false,
+   "note": "3",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Castle Goal state",
+   "title": "Castle Goal state: Mario clamped to 1.5 speed walking right; at frame 16 stops, stand pose. While Time>0: tally every frame. Door GoalPoint flag rises (20 ticks). Firewo…",
+   "status": "wrong",
+   "area": "Styles & themes",
+   "source": "docs/gameflow_parity.md",
+   "line": 73,
+   "queue": null,
+   "now": false,
+   "note": "1",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Time bonus tally",
+   "title": "Time bonus tally: 50 points per time unit, converted in chunks per tick: Time>=2000 -> everything above 2000 at once (Time-2000 units, 75000 points as coded), >=1000: -1…",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 74,
+   "queue": null,
+   "now": false,
+   "note": "1",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Goal Post (SMW gate)",
+   "title": "Goal Post (SMW gate): BGM \"HitGoalPost\"; hold Right 450 frames, tally after; bar sweeps -130..+2 at 2 px/tick; score popup = int(bar% x 100) x 100; bar drops 2/tick afte…",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 76,
+   "queue": null,
+   "now": false,
+   "note": "3",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Princess rescue",
+   "title": "Princess rescue: Camera pans right to the next 256-px page; texts by IsReal: Toad (0) \"THANK YOU <name>!\" at t0, \"BUT OUR PRINCESS IS IN\" / \"ANOTHER CASTLE!\" at t128; re…",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 78,
+   "queue": null,
+   "now": false,
+   "note": "4",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Clear screen",
+   "title": "Clear screen: GameStateSingleStageClear (mode 2, from FlagDown 640 / Goal / HitGoalBox / HitGoalPost / CutBridge / RescuePrincess). Stage + HUD behind. Title band: sprit…",
+   "status": "missing",
+   "area": "Menus & UI",
+   "source": "docs/gameflow_parity.md",
+   "line": 85,
+   "queue": null,
+   "now": false,
+   "note": "1",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Clear screen timeline",
+   "title": "Clear screen timeline: Frame 1: if source is \"Download\" queue 2 server jobs (bump stage meta counter; send record \"V:%d,T:%ld\"); frame 25: release virtual input; frame 1…",
+   "status": "missing",
+   "area": "Online",
+   "source": "docs/gameflow_parity.md",
+   "line": 86,
+   "queue": null,
+   "now": false,
+   "note": "1",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Clear buttons",
+   "title": "Clear buttons: id 1 Retry (PopAllStage, reload, StageIntro, no life lost); id 9 Back to the main menu (-> Title; SE \"NotCorrect\" if the busy check says transactions pend…",
+   "status": "missing",
+   "area": "Editor",
+   "source": "docs/gameflow_parity.md",
+   "line": 87,
+   "queue": null,
+   "now": false,
+   "note": "1 (Retry/Back), 5 (rating, needs server)",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-2026 clear look (F56)",
+   "title": "2026 clear look (F56): Title + creator; top-3 times (ms); faded results (clear / best time NEW!, best score); commenter avatar + speech bubble (5/7); rating sign held up…",
+   "status": "missing",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 89,
+   "queue": null,
+   "now": false,
+   "note": "6 (D6)",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Pause 2026 (F57)",
+   "title": "Pause 2026 (F57): Title + creator; row of pixel-art ability cards (blue = movement, orange = other); toolbar Back / Sound / Screenshot / Camera / Character / Continue /…",
+   "status": "missing",
+   "area": "Menus & UI",
+   "source": "docs/gameflow_parity.md",
+   "line": 98,
+   "queue": null,
+   "now": false,
+   "note": "6 (D5; A2 cards)",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-EnterPipe",
+   "title": "EnterPipe: Pre-roll N frames walking to pipe centre at 1 px/frame (N = ceil(",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 99,
+   "queue": null,
+   "now": false,
+   "note": "3",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-ExitPipe",
+   "title": "ExitPipe: Iris OPEN at Mario (y-32), 60 frames, delay 30; SE \"PipeEnter\" at frame 30; frame 61 -> Play [C]",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 100,
+   "queue": null,
+   "now": false,
+   "note": "3",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-NPC / Speech",
+   "title": "NPC / Speech: NPC text 1 char / 2 frames, +10 after \\n . , !, confirm = 1/frame, SE \"Text\"; Speech Point freezes world, closes 90 frames after text finishes (7.8) [C]",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 103,
+   "queue": null,
+   "now": false,
+   "note": "queue #2",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-LoseHP (7.8)",
+   "title": "LoseHP (7.8): World frozen 40 frames, Mario blinks 2 on / 2 off [C]",
+   "status": "done",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 105,
+   "queue": null,
+   "now": false,
+   "note": "-",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Warp zone",
+   "title": "Warp zone: WarpZoneFlag: when camera page reaches it, spawn \"WELCOME TO WARP ZONE!\" at (page x+40, 112) and a label per kind-3 pipe (pipe world name at (x+16, 112)); tex…",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 106,
+   "queue": null,
+   "now": false,
+   "note": "5",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-Title entry",
+   "title": "Title entry: After WorldStage: fade IN 15; else circle OPEN 60 frames centred; BGM \"Title\"; no profile -> Profile screen [C]",
+   "status": "partial",
+   "area": "Menus & UI",
+   "source": "docs/gameflow_parity.md",
+   "line": 111,
+   "queue": null,
+   "now": false,
+   "note": "6",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
+   "id": "GF-SystemAlert / ErrorMessage",
+   "title": "SystemAlert / ErrorMessage: One centred label per line, row pitch 16, char width 8; SystemAlert dismissible by any key/click; ErrorMessage has no exit [C]",
+   "status": "partial",
+   "area": "Game flow",
+   "source": "docs/gameflow_parity.md",
+   "line": 112,
+   "queue": null,
+   "now": false,
+   "note": "6",
+   "links": [],
+   "kind": "parity",
+   "session": ""
+  },
+  {
    "id": "DL-F1",
    "title": "Safe Block (enemy-only kill, no coins)",
    "status": "done",
@@ -10661,7 +11096,7 @@
     "D7",
     "D7b"
    ],
-   "note": ""
+   "note": "First version merged (c8579b1). Next: yellow camera line, start / test-start markers, dotted trail."
   },
   {
    "title": "Camera fall, Big Mario heights, pipe states",
@@ -10698,6 +11133,7 @@
   }
  ],
  "landed": [
+  "Editor (D7): merged c8579b1; Demo 2.1 MapEditor layout in the kit, docking panels, properties grid with search, whole-pixel zoom (3x at 1080p), style switch keeps the theme.",
   "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
   "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
   "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",
