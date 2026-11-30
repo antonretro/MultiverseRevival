@@ -1311,18 +1311,16 @@ void Editor::drawCanvasChrome() {
         kit::roundFrame(r_, {ax, ay, bx - ax, by - ay}, 0, 0.5f, K().accent);
     }
     // A moving platform's path: a dotted line to where it travels, the end handle sets the distance.
-    if (selected_.valid() && mode_ == Mode::Edit)
-        for (const auto& [edges, p] : const_cast<Editor*>(this)->handlePoints(selected_))
-            if (edges == 16) {
-                const Box b = const_cast<Editor*>(this)->extentOf(selected_).box;
-                float ax, ay, bx, by;
-                toUi(b.x + b.w / 2.0, b.y + b.h / 2.0, ax, ay);
-                toUi(p[0], p[1], bx, by);
-                const float len = std::hypot(bx - ax, by - ay);
-                for (float t = 0; t < len; t += 4) kit::circle(r_, ax + (bx - ax) * t / len, ay + (by - ay) * t / len, 0.7f, K().accent);
-                const float bw = b.w * tile / T, bh = b.h * tile / T;
-                kit::roundFrame(r_, {bx - bw / 2, by - bh / 2, bw, bh}, 0, 0.5f, kit::withAlpha(K().accent, 0.7f));
-            }
+    if (int ex, ey; selected_.valid() && mode_ == Mode::Edit && const_cast<Editor*>(this)->pathEnd(selected_, ex, ey)) {
+        const Box b = const_cast<Editor*>(this)->extentOf(selected_).box;
+        float ax, ay, bx, by;
+        toUi(b.x + b.w / 2.0, b.y + b.h / 2.0, ax, ay);
+        toUi(ex, ey, bx, by);
+        const float len = std::hypot(bx - ax, by - ay);
+        for (float t = 0; t < len; t += 4) kit::circle(r_, ax + (bx - ax) * t / len, ay + (by - ay) * t / len, 0.7f, K().accent);
+        const float bw = b.w * tile / T, bh = b.h * tile / T;
+        if (len > 0.5f) kit::roundFrame(r_, {bx - bw / 2, by - bh / 2, bw, bh}, 0, 0.5f, kit::withAlpha(K().accent, 0.7f));
+    }
     // The selected object's resize handles (every side it can grow from).
     if (selected_.valid() && mode_ == Mode::Edit)
         for (const auto& [edges, p] : const_cast<Editor*>(this)->handlePoints(selected_)) {

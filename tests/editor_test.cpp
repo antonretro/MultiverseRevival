@@ -678,26 +678,41 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             key(ed, SDLK_d);
         }
         {  // (C4a) a lift's path handle sets MoveDistance; Alt+click places an enemy at the exact pixel
-            const int lxp = (lx + 2) * 16, lyp = (camT + 120) / 16 * 16;
-            viewer.addObject("EventObject", 6003, lxp, lyp);
-            auto& ev = viewer.levelData()["EventObject"];
-            ev.back()["BridgeType"] = 6;  // left -> right
-            ev.back()["Length"] = 2;
-            ev.back()["MoveDistance"] = 32;
-            viewer.objectsChanged();
-            const size_t li = ev.size() - 1;
-            key(ed, SDLK_s);
-            click(ed, sx(static_cast<int>(ev[li].value("X", 0.0)) + 4), sy(static_cast<int>(ev[li].value("Y", 0.0)) - 8));
-            int hx = 0, hy = 0;
-            const double cxp = ev[li].value("X", 0.0) - 8 + 16, cyp = ev[li].value("Y", 0.0) - 8;  // box centre (2 tiles wide)
-            hx = sx(static_cast<int>(cxp) + 32);
-            hy = sy(static_cast<int>(cyp));
-            drag(ed, hx, hy, hx + 16, hy);
-            CHECK(ev[li].value("MoveDistance", 0) == 48, "A moving platform's path handle sets how far it travels");
-            key(ed, SDLK_z, KMOD_LCTRL);
-            ed.selectNone();
-            viewer.levelData()["EventObject"].erase(li);
-            viewer.objectsChanged();
+            // A Lift at world x (its X), selected; dragging its path handle from hx0 to hx1 (screen = world here).
+            // The box centre is X - 8 + 8 * Length (the box starts half a tile left of X), Y - 8 for the handle row.
+            auto liftDrag = [&](int x, int bridgeType, int length, int dist, int fromOff, int toOff, int& lengthAfter) {
+                viewer.addObject("EventObject", 6003, x, (camT + 120) / 16 * 16);
+                {
+                    auto& ev = viewer.levelData()["EventObject"];
+                    ev.back()["BridgeType"] = bridgeType;
+                    ev.back()["Length"] = length;
+                    if (dist >= 0) ev.back()["MoveDistance"] = dist;
+                }
+                viewer.objectsChanged();
+                auto& ev = viewer.levelData()["EventObject"];
+                const size_t li = ev.size() - 1;
+                const int X = static_cast<int>(ev[li].value("X", 0.0)), Y = static_cast<int>(ev[li].value("Y", 0.0));
+                key(ed, SDLK_s);
+                click(ed, sx(X + 4), sy(Y - 8));
+                const int cx = X - 8 + 8 * length, hy = sy(Y - 8);
+                drag(ed, sx(cx + fromOff), hy, sx(cx + toOff), hy);
+                const int got = ev[li].value("MoveDistance", -1);
+                lengthAfter = ev[li].value("Length", 0);
+                key(ed, SDLK_z, KMOD_LCTRL);
+                ed.selectNone();
+                viewer.levelData()["EventObject"].erase(li);
+                viewer.objectsChanged();
+                return got;
+            };
+            int len = 0;
+            const int lxp = (lx + 2) * 16;
+            // (review 2) directions as the game moves them: 4 goes right, 6 goes left
+            CHECK(liftDrag(lxp, 4, 2, 32, 32, 48, len) == 48, "A moving platform's path handle sets how far it travels (4: right)");
+            CHECK(liftDrag(camL + 230, 6, 2, 32, -32, -48, len) == 48, "BridgeType 6's path handle is on the left (the way it moves)");
+            // (review 4) no MoveDistance in the file: the handle sits at the game's default, 104
+            CHECK(liftDrag(camL + 230, 6, 2, -1, -104, -96, len) == 96, "A lift without MoveDistance: the path handle starts at 104 (the game's default)");
+            // (review 5) Length 1, distance 8: the path handle sits past the right-edge handle and wins over it
+            CHECK(liftDrag(lxp, 4, 1, 8, 16, 32, len) == 32 && len == 1, "A short path's handle never turns into the length handle");
             key(ed, SDLK_d);
             press("search");
             typeText(ed, "goomba");
@@ -707,15 +722,45 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.handleEvent(keyDown(SDLK_ESCAPE));
             const size_t enemies = viewer.levelData()["Enemy"].size();
             const int px = (lx + 3) * 16 + 5, py = (camT + 120) / 16 * 16 + 3;
-            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(px), sy(py)));
-            SDL_SetModState(KMOD_LALT);
-            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(px), sy(py)));
-            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(px), sy(py)));
-            SDL_SetModState(KMOD_NONE);
+            auto altClick = [&](int x0, int y0, int x1, int y1) {
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(x0), sy(y0)));
+                SDL_SetModState(KMOD_LALT);
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(x0), sy(y0)));
+                if (x1 != x0 || y1 != y0) ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(x1), sy(y1)));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(x1), sy(y1)));
+                SDL_SetModState(KMOD_NONE);
+            };
+            altClick(px, py, px, py);
             CHECK(viewer.levelData()["Enemy"].size() == enemies + 1 &&
                       std::abs(viewer.levelData()["Enemy"].back().value("X", 0.0) - px) < 0.5,
                   "Alt+click places an enemy at the exact pixel (free placement)");
             key(ed, SDLK_z, KMOD_LCTRL);
+            {  // (review 1) a locked layer: Alt+click places nothing and never moves the selected enemy
+                viewer.addObject("Enemy", 3001, (lx + 5) * 16 + 8, py);
+                viewer.objectsChanged();
+                const size_t n = viewer.levelData()["Enemy"].size();
+                const double ax = viewer.levelData()["Enemy"].back().value("X", 0.0), ay = viewer.levelData()["Enemy"].back().value("Y", 0.0);
+                click(ed, sx(static_cast<int>(ax)), sy(static_cast<int>(ay) - 8));  // the Paint tool grabs (selects) it
+                CHECK(press("menu:3") && press("item:lockobj"), "Stage > Lock objects (Alt placement)");
+                altClick(px, py, px, py);
+                const auto& en = viewer.levelData()["Enemy"];
+                CHECK(en.size() == n && en.back().value("X", 0.0) == ax && en.back().value("Y", 0.0) == ay,
+                      "Alt+click with objects locked places nothing and leaves the selected enemy where it was");
+                press("menu:3");
+                press("item:lockobj");
+                // (review 7) Alt+click with a 1 px wobble is still the eyedropper: the enemy stays put
+                press("pal:1");
+                altClick(static_cast<int>(ax), static_cast<int>(ay) - 8, static_cast<int>(ax) + 1, static_cast<int>(ay) - 7);
+                CHECK(viewer.levelData()["Enemy"].back().value("X", 0.0) == ax, "Alt+click with a 1 px wobble does not move the enemy");
+                const size_t before = viewer.levelData()["Enemy"].size();
+                click(ed, sx(px), sy(py));  // the brush is now the picked Goomba
+                CHECK(viewer.levelData()["Enemy"].size() == before + 1, "... it picks the enemy as the brush (eyedropper)");
+                key(ed, SDLK_z, KMOD_LCTRL);
+                ed.selectNone();
+                auto& en2 = viewer.levelData()["Enemy"];
+                en2.erase(en2.size() - 1);
+                viewer.objectsChanged();
+            }
             press("pal:1");
         }
         {  // (review 3) a locked layer is never duplicated by a move

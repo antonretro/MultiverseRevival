@@ -884,14 +884,17 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
 namespace {
 constexpr int kL = 1, kR = 2, kT = 4, kB = 8;  // resize edges
 constexpr int kPath = 16;                      // a moving platform's path end (MoveDistance)
-// A moving platform's direction from its BridgeType (docs/data/editor_enums.txt: 3 Down->Up, 4 Right->Left,
-// 5 Up->Down, 6 Left->Right, 11-14 the same "after once"); {0, 0} for the others.
+constexpr int kLiftMoveDistance = 104;          // Lift MoveDistance default (Lift.h, Bridge::vf2: confirmed)
+// A Lift's travel direction from its BridgeType, the way the game moves it (Lift.h step(): 3 goes down, 4 right,
+// 5 up, 6 left, MoveDistance and back: confirmed from the decomp). Others (11-14, the Sky Lift) don't use
+// MoveDistance: {0, 0}.
 std::array<int, 2> pathDir(const json& o) {
+    if (o.value("Type", 0) != 6003) return {0, 0};
     switch (o.value("BridgeType", 0)) {
-        case 3: case 11: return {0, -1};
-        case 4: case 12: return {-1, 0};
-        case 5: case 13: return {0, 1};
-        case 6: case 14: return {1, 0};
+        case 3: return {0, 1};
+        case 4: return {1, 0};
+        case 5: return {0, -1};
+        case 6: return {-1, 0};
         default: return {0, 0};
     }
 }
@@ -900,9 +903,22 @@ std::array<int, 2> pathDir(const json& o) {
 bool Editor::onBodyBorder(const ObjRef& ref, int wx, int wy) {
     const Extent e = extentOf(ref);
     if (!e.resizable) return false;
-    const int tol = std::max(2, static_cast<int>(3 / screenLayout().worldPx));  // ~3 screen pixels
     const Box b = e.box;
+    // ~3 screen pixels, but never more than a quarter of the body (zoomed out, a 9 px lift would be all border)
+    const int tol = std::max(1, std::min(static_cast<int>(3 / screenLayout().worldPx), std::min(b.w, b.h) / 4));
     return wx - b.x < tol || b.x + b.w - 1 - wx < tol || wy - b.y < tol || b.y + b.h - 1 - wy < tol;
+}
+
+bool Editor::pathEnd(const ObjRef& ref, int& ex, int& ey) {
+    const json* o = objectJson(ref);
+    if (!o) return false;
+    const auto d = pathDir(*o);
+    if (!d[0] && !d[1]) return false;
+    const Box b = extentOf(ref).box;
+    const int dist = o->value("MoveDistance", kLiftMoveDistance);
+    ex = b.x + b.w / 2 + d[0] * dist;
+    ey = b.y + b.h / 2 + d[1] * dist;
+    return true;
 }
 
 // The resize handles of a resizable object: right / bottom (and that corner) for every one; left / top (and the other
@@ -915,16 +931,17 @@ std::vector<std::pair<int, std::array<int, 2>>> Editor::handlePoints(const ObjRe
     const bool box = o && usesTiles(ref.group) && (o->contains("Width") || o->contains("Height"));
     const int l = e.box.x, r = e.box.x + e.box.w - 1, t = e.box.y, b = e.box.y + e.box.h - 1;
     const int mx = e.box.x + e.box.w / 2, my = e.box.y + e.box.h / 2;
-    if (e.horizontal) out.push_back({kR, {r, my}});
-    if (e.vertical) out.push_back({kB, {mx, b}});
-    if (e.horizontal && e.vertical) out.push_back({kR | kB, {r, b}});
-    if (o && (o->value("Type", 0) == 6003 || o->value("Type", 0) == 6010)) {  // the end of a moving platform's path
+    if (o) {  // the end of a moving lift's path; first, so it wins a tie with the length handle
         const auto d = pathDir(*o);
         if (d[0] || d[1]) {
-            const int dist = o->value("MoveDistance", 0);
+            const int half = d[0] ? e.box.w / 2 : e.box.h / 2;
+            const int dist = std::max(o->value("MoveDistance", kLiftMoveDistance), half + T / 2);
             out.push_back({kPath, {mx + d[0] * dist, my + d[1] * dist}});
         }
     }
+    if (e.horizontal) out.push_back({kR, {r, my}});
+    if (e.vertical) out.push_back({kB, {mx, b}});
+    if (e.horizontal && e.vertical) out.push_back({kR | kB, {r, b}});
     if (box) {
         if (e.horizontal) out.push_back({kL, {l, my}});
         if (e.vertical) out.push_back({kT, {mx, t}});
@@ -942,7 +959,10 @@ int Editor::handleEdges(const ObjRef& ref, int wx, int wy) {
     int best = 0, bestD = 1 << 30;
     for (const auto& [edges, p] : handlePoints(ref)) {
         const int d = std::abs(wx - p[0]) + std::abs(wy - p[1]);
-        if (std::abs(wx - p[0]) <= tol && std::abs(wy - p[1]) <= tol && d < bestD) { best = edges; bestD = d; }
+        if (std::abs(wx - p[0]) <= tol && std::abs(wy - p[1]) <= tol && (d < bestD || (d == bestD && edges == kPath))) {
+            best = edges;
+            bestD = d;
+        }
     }
     return best;
 }
@@ -1023,31 +1043,31 @@ static void clearSlopePartner(LevelViewer& v, int tx, int ty) {
     if (v.level().tileAt(px, ty) == want) v.editTile(px, ty, 0);
 }
 
-void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
+bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const int tx = wx / T, ty = wy / T;
     const ObjectGroup g = groupOfType(current_.type);
-    if (locked(g)) return;
+    if (locked(g)) return false;
     if (!placeable(current_.type)) {  // armed by Pick or the classic ribbon: not in the game yet
         if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (View > Show unfinished objects)");
-        return;
+        return false;
     }
     if (g == ObjectGroup::Tile) {
-        if (viewer_.level().tileAt(tx, ty) == current_.type) return;
+        if (viewer_.level().tileAt(tx, ty) == current_.type) return false;
         if (startOfStroke) { undoWhat_ = std::string("Paint ") + current_.name; pushUndo(); }
         clearSlopePartner(viewer_, tx, ty);
         if (current_.type == 770 || current_.type == 772) {  // gentle slope: both halves in one go, the right half one tile on
             clearSlopePartner(viewer_, tx + 1, ty);
             viewer_.editTiles({{tx, ty, current_.type}, {tx + 1, ty, current_.type + 1}});
-            return;
+            return true;
         }
         viewer_.editTile(tx, ty, static_cast<uint16_t>(current_.type));
         if (modern()) {
             addFx(0, tx * T, ty * T);
             if (startOfStroke) placeSound(current_.type);  // one note per stroke (Anthony: a note per tile was annoying)
         }
-        return;
+        return true;
     }
-    if (!startOfStroke) return;  // objects and items: one per click, like the original
+    if (!startOfStroke) return false;  // objects and items: one per click, like the original
     undoWhat_ = std::string("Place ") + current_.name;
     pushUndo();
     if (modern()) {
@@ -1056,7 +1076,7 @@ void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     }
     if (g == ObjectGroup::Item) {
         viewer_.setItemAt(tx, ty, current_.type);
-        return;
+        return true;
     }
     const std::string group = groupName(g);
     viewer_.addObject(group, current_.type, wx, wy);
@@ -1066,6 +1086,7 @@ void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     extraSel_.clear();
     selected_ = {group, static_cast<int>(list.size()) - 1};
     panelFocus_ = 0;
+    return true;
 }
 
 void Editor::eraseAt(int wx, int wy) {
@@ -2306,12 +2327,14 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             }
             if (leftDown_ && modern() && drag_ == Drag::Object && (tool_ != Tool::Select || freeDrag_)) {  // a grabbed object follows
                 if (freeDrag_) {  // Alt: pixel objects move freely; map objects still by tiles
-                    if (std::abs(wx - dragStartX_) < 2 && std::abs(wy - dragStartY_) < 2 && dragUndoPending_) return;
+                    const double px = screenLayout().worldPx;  // ~4 screen pixels before a click becomes a drag
+                    if (std::abs(wx - dragStartX_) * px < 4 && std::abs(wy - dragStartY_) * px < 4 && dragUndoPending_) return;
                     pickOnRelease_ = false;
                     if (dragUndoPending_) { undoWhat_ = "Move"; pushUndo(); dragUndoPending_ = false; }
                     if (json* o = objectJson(selected_); o && !usesTiles(selected_.group)) {
-                        (*o)["X"] = static_cast<double>(wx + grabOffX_);
-                        (*o)["Y"] = static_cast<double>(wy + grabOffY_);
+                        const Level& lv = viewer_.level();
+                        (*o)["X"] = static_cast<double>(std::clamp(wx + grabOffX_, 0, lv.widthTiles * T));
+                        (*o)["Y"] = static_cast<double>(std::clamp(wy + grabOffY_, 0, lv.heightTiles * T));
                         viewer_.objectsChanged();
                     } else {
                         moveSelectedTo(wx + grabOffX_, wy + grabOffY_);
@@ -2377,9 +2400,10 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                         toast("Selected " + std::to_string(region_.x1 - region_.x0 + 1) + " x " + std::to_string(region_.y1 - region_.y0 + 1) +
                               "  (Ctrl+C / D, Del, arrows)");
                 }
-                if (pickOnRelease_ && modern()) {  // Alt+click without a drag: the eyedropper
-                    int pwx, pwy;
-                    if (worldAt(e.button.x, e.button.y, pwx, pwy)) pick(pwx, pwy);
+                if (pickOnRelease_ && modern()) {  // Alt+click without a drag: the eyedropper, at the press point
+                    selected_ = altPrevSel_;
+                    extraSel_ = altPrevExtra_;
+                    pick(dragStartX_, dragStartY_);
                 }
                 pickOnRelease_ = freeDrag_ = false;
                 dragUndoPending_ = false;
@@ -2467,7 +2491,14 @@ void Editor::handleEditEvent(const SDL_Event& e) {
     if (modern() && button == SDL_BUTTON_LEFT && (mods & KMOD_ALT)) {
         // Alt: on an object, a drag moves it freely (no tile snap) and a click without a drag picks it (eyedropper);
         // on empty space with an object brush, the object goes exactly where you click.
-        if (const ObjRef ref = objectAt(wx, wy); ref.valid()) {
+        const ObjectGroup g = groupOfType(current_.type);
+        const bool objectBrush = tool_ == Tool::Draw && g != ObjectGroup::Tile && g != ObjectGroup::Item &&
+                                 g != ObjectGroup::MapObject && placeable(current_.type);
+        const ObjRef ref = objectAt(wx, wy);
+        // An object brush over a body (platform, pipe) places; a point object is grabbed.
+        if (ref.valid() && !(objectBrush && extentOf(ref).resizable)) {
+            altPrevSel_ = selected_;
+            altPrevExtra_ = extraSel_;
             extraSel_.clear();
             selected_ = ref;
             region_ = {};
@@ -2484,12 +2515,12 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             leftDown_ = true;
             return;
         }
-        const ObjectGroup g = groupOfType(current_.type);
-        if (tool_ == Tool::Draw && g != ObjectGroup::Tile && g != ObjectGroup::Item && g != ObjectGroup::MapObject && placeable(current_.type)) {
-            applyDraw(wx, wy, true);  // places (snapped), then the exact spot
-            if (json* o = objectJson(selected_)) {
+        if (objectBrush) {
+            if (!applyDraw(wx, wy, true)) return;  // locked layer: nothing placed, nothing else moves
+            if (json* o = objectJson(selected_)) {  // placed (snapped): now the exact spot
+                const bool deck = current_.type == 6003 || current_.type == 6010;  // a lift's Y is its deck top
                 (*o)["X"] = static_cast<double>(wx);
-                (*o)["Y"] = static_cast<double>(wy + T / 2);  // feet half a tile under the pointer
+                (*o)["Y"] = static_cast<double>(deck ? wy : wy + T / 2);  // others: feet half a tile under the pointer
                 viewer_.objectsChanged();
                 toast("Free placement (Alt)");
             }
