@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 14:51",
+ "generated": "2026-11-30 14:52",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -15,14 +15,14 @@
   "by_status": {
    "done": 74,
    "todo": 100,
-   "partial": 408,
-   "missing": 162,
+   "partial": 409,
+   "missing": 148,
    "wrong": 40
   },
   "by_source": {
    "docs/RELEASE_1_0.md": 77,
    "docs/QUEUE.md": 35,
-   "docs/demo21_parity.md": 548,
+   "docs/demo21_parity.md": 535,
    "docs/gameflow_parity.md": 30,
    "docs/changelog_gaps.md": 57,
    "mvr_qa_out2/findings_*.tsv": 37
@@ -34,7 +34,7 @@
    },
    "Gameplay & objects": {
     "done": 22,
-    "total": 463
+    "total": 450
    },
    "Online": {
     "done": 1,
@@ -2673,20 +2673,6 @@
    "session": ""
   },
   {
-   "id": "P-UserProfile",
-   "title": "UserProfile: save profile",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 99,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
    "id": "P-WeaponOwner",
    "title": "WeaponOwner: holds a throwable weapon (hammer / fireball)",
    "status": "partial",
@@ -2931,20 +2917,6 @@
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 122,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-BowserFireShooter",
-   "title": "BowserFireShooter: fire shooter for Bowser",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 123,
    "queue": null,
    "now": false,
    "note": "",
@@ -3225,20 +3197,6 @@
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 143,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-HammerBroBase",
-   "title": "HammerBroBase: hammer bro base",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 144,
    "queue": null,
    "now": false,
    "note": "",
@@ -4017,20 +3975,6 @@
    "session": ""
   },
   {
-   "id": "P-ThrownCoin",
-   "title": "ThrownCoin: coin thrown by a block / enemy",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 205,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
    "id": "P-BigCoin",
    "title": "BigCoin: big coin (count 10 type)",
    "status": "partial",
@@ -4215,7 +4159,7 @@
   {
    "id": "P-Moon3UP",
    "title": "Moon3UP: moon 3-UP",
-   "status": "missing",
+   "status": "partial",
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 219,
@@ -4401,20 +4345,6 @@
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 232,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-FloatingPowBlock",
-   "title": "FloatingPowBlock: floating POW block",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 233,
    "queue": null,
    "now": false,
    "note": "",
@@ -4955,34 +4885,6 @@
    "session": ""
   },
   {
-   "id": "P-LoopCorrectWay",
-   "title": "LoopCorrectWay: loop correct-way gate",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 277,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-LoopGate",
-   "title": "LoopGate: loop gate",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 278,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
    "id": "P-LoopResetter",
    "title": "LoopResetter: loop resetter",
    "status": "partial",
@@ -5109,20 +5011,6 @@
    "session": ""
   },
   {
-   "id": "P-MapObjectLava",
-   "title": "MapObjectLava: lava",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 288,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
    "id": "P-MapObjectMessageBlock",
    "title": "MapObjectMessageBlock: message block",
    "status": "partial",
@@ -5199,20 +5087,6 @@
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 294,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-MapObjectPoisonWater",
-   "title": "MapObjectPoisonWater: poison water",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 295,
    "queue": null,
    "now": false,
    "note": "",
@@ -5543,20 +5417,6 @@
    "session": ""
   },
   {
-   "id": "P-PixelArtNPC",
-   "title": "PixelArtNPC: pixel art NPC",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 320,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
    "id": "P-PlatformLikeObjectBase",
    "title": "PlatformLikeObjectBase: base of platform-like objects",
    "status": "partial",
@@ -5717,20 +5577,6 @@
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 332,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-StagePackRecord",
-   "title": "StagePackRecord: stage pack record",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 333,
    "queue": null,
    "now": false,
    "note": "",
@@ -7293,20 +7139,6 @@
    "session": ""
   },
   {
-   "id": "P-BowserFireShooter~2",
-   "title": "BowserFireShooter: fire shooter for Bowser",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 456,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
    "id": "P-BulletObjectBase~2",
    "title": "BulletObjectBase: base of bullet objects",
    "status": "missing",
@@ -7383,20 +7215,6 @@
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 462,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-HammerBroBase~2",
-   "title": "HammerBroBase: hammer bro base",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 463,
    "queue": null,
    "now": false,
    "note": "",
