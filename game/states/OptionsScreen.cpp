@@ -671,11 +671,38 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
 
 // ================================================================ draw
 
-void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+void OptionsScreen::drawTopInfo(SDL_Renderer* r, const UiSkin& skin) const {
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
     const kit::Canvas cv = kit::begin(r);
     const kit::Look& L = kit::look();
+    const int item = focusItem();
+    const std::string head = item >= 0 ? labels_[static_cast<size_t>(item)] : tabName(tab_);
+    const std::string value = item >= 0 && kind(item) != Kind::Go ? valueText(item) : std::string();
+    const std::string body = item >= 0 ? description(item) : "Touch a setting on the bottom screen, or use the +Control Pad.";
+    const float w = cv.w - 24, h = 50;
+    const FRect card{12, cv.h - 12 - h, w, h};
+    kit::shadow(r, card, kit::rCard, 2);
+    kit::roundFill(r, card, kit::rCard, kit::withAlpha(L.window, 0.92f));
+    kit::roundFrame(r, card, kit::rCard, 1.0f / cv.scale, L.rim);
+    kit::fill(r, {card.x, card.y + 4, 3, card.h - 8}, L.accent);
+    kit::text(r, head, card.x + 9, card.y + 5, kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
+    if (!value.empty()) kit::text(r, value, card.r() - 8, card.y + 5, kSmall, L.text, kit::Align::Right, kit::Weight::Bold);
+    float y = card.y + 5 + kit::lineH(kSmall) + 3;
+    for (const std::string& ln : wrap(body, kBody, card.w - 18, 2)) {
+        kit::text(r, ln, card.x + 9, y, kBody, L.text);
+        y += kit::lineH(kBody) + 1;
+    }
+    kit::end(r);
+}
+
+void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r, canvasW_, canvasH_);
+    const kit::Look& L = kit::look();
+    const bool touch = bottomScreen();  // 3DS bottom screen: full-screen panel, big touch rows
+    const float rowH = touch ? 24.0f : kRowH, topH = touch ? 30.0f : kTopH, footH = touch ? 28.0f : kFootH;
     const float now = anim::now();
     const bool rm = anim::reduceMotion();
     const float pOpen = rm ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
@@ -685,17 +712,17 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // Scrim: 35% over the live game (fades in with the window).
     kit::scrim(r, 0.35f * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
 
-    const float W = std::min(kWinW, cv.w - 24), H = std::min(kWinH, cv.h - 24);
+    const float W = touch ? cv.w : std::min(kWinW, cv.w - 24), H = touch ? cv.h : std::min(kWinH, cv.h - 24);
     const FRect win{std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
     hits.window = win;
     const bool layered = pOpen < 1 && layer_.begin(r);
 
     // --- window shell: body, header strip, footer strip (rounded outer corners), rim on top at the end.
     kit::window(r, win);
-    kit::roundFill(r, {win.x, win.b() - kFootH - kit::rWindow, W, kFootH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::roundFill(r, {win.x, win.y, W, kTopH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    kit::roundFill(r, {win.x, win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
     const bool showPreview = !cv.pixel && W >= 300;
-    const FRect mid{win.x, win.y + kTopH, W, H - kTopH - kFootH};
+    const FRect mid{win.x, win.y + topH, W, H - topH - footH};
     const FRect rowsArea{mid.x, mid.y, mid.w - (showPreview ? kPrevW : 0), mid.h};
     const FRect prev{rowsArea.r(), mid.y, showPreview ? kPrevW : 0, mid.h};
     kit::fill(r, rowsArea, L.window);
@@ -705,19 +732,21 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (showPreview) kit::fill(r, {prev.x, prev.y, px1, prev.h}, L.border);
 
     // --- top: title, tabs, search
-    const float cy = win.y + kTopH / 2;
-    float x = win.x + kEdge;
+    const float cy = win.y + topH / 2;
+    float x = win.x + (touch ? 4 : kEdge);
     const float titleSize = 20.0f / 3;
+    if (!touch) {
     kit::glyph(r, Glyph::Gear, x + 11.0f / 3, cy, 22.0f / 3, L.accent);
     x += 22.0f / 3 + 10.0f / 3;
-    kit::textMid(r, "Options", x, win.y, kTopH, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
+    kit::textMid(r, "Options", x, win.y, topH, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
     x += kit::textW("Options", titleSize, kit::Weight::Heavy) + 16.0f / 3;
+    }
     std::vector<kit::TabItem> tabItems;
     for (int t = 0; t < kTabCount; ++t) tabItems.push_back({tabName(t), kTabIcons[t]});
-    float searchW = 220.0f / 3;
-    const float tabsH = 44.0f / 3;
-    float avail = win.r() - kEdge - searchW - 16.0f / 3 - x;
-    bool iconsOnly = kit::tabsWidth(tabItems, kBody, false) > avail;
+    float searchW = touch ? 0.0f : 220.0f / 3;  // no keyboard on the 3DS: no search box there
+    const float tabsH = touch ? 26.0f : 44.0f / 3;
+    float avail = win.r() - (touch ? 4 : kEdge) - searchW - (touch ? 0 : 16.0f / 3) - x;
+    bool iconsOnly = touch || kit::tabsWidth(tabItems, kBody, false) > avail;
     if (iconsOnly && kit::tabsWidth(tabItems, kBody, true) > avail) {
         searchW = std::max(36.0f, searchW - (kit::tabsWidth(tabItems, kBody, true) - avail));
         avail = win.r() - kEdge - searchW - 4 - x;
@@ -725,9 +754,11 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const FRect track{x, cy - tabsH / 2, avail, tabsH};
     const int shownTab = query_.empty() ? tab_ : -1;
     kit::tabs(r, anim::id("opt.tabs"), track, tabItems, shownTab, hoverTab_, &hits.tabs, kBody, iconsOnly);
-    hits.search = {win.r() - kEdge - searchW, cy - 38.0f / 6, searchW, 38.0f / 3};
-    kit::searchField(r, anim::id("opt.search"), hits.search, query_, cv.pixel ? "Search" : "Search options",
-                     zone_ == Zone::Search, hoverSearch_);
+    if (!touch) {
+        hits.search = {win.r() - kEdge - searchW, cy - 38.0f / 6, searchW, 38.0f / 3};
+        kit::searchField(r, anim::id("opt.search"), hits.search, query_, cv.pixel ? "Search" : "Search options",
+                         zone_ == Zone::Search, hoverSearch_);
+    }
 
     // --- rows (clipped, scrolling)
     struct Entry {
@@ -757,7 +788,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float secH = kSecTop + kit::lineH(kSecText) + kSecBottom;
     float cyRows = 2;  // 6 px top padding
     for (Entry& e : entries) {
-        e.h = e.section ? secH : kRowH;
+        e.h = e.section ? secH : rowH;
         e.y = cyRows;
         cyRows += e.h;
     }
@@ -809,8 +840,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const int item = e.item;
         const bool focused = item == focus;
         const bool hov = rowNo == hoverRow_;
-        const FRect rc{rowX, ey + dy, rowW, kRowH};
-        if (focused) focusRect = {rowX, ey, rowW, kRowH};
+        const FRect rc{rowX, ey + dy, rowW, rowH};
+        if (focused) focusRect = {rowX, ey, rowW, rowH};
         kit::propRow(r, anim::id("opt.row", static_cast<uint32_t>(item) + 1), rc, {hov, false, focused, false});
         RowHit hit;
         hit.item = item;
@@ -922,82 +953,70 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::roundFill(r, {rowsArea.r() - 3, ty + 2, 1.67f, th - 4}, 0.8f, L.press);
     }
 
-    // --- live preview
+    // --- live preview: the real game (the caller's drawer copies the live world at whole-pixel scale + the real HUD)
     if (showPreview) {
         const float pad = 16.0f / 3;
         float py = prev.y + pad;
         kit::textSpaced(r, "LIVE PREVIEW", prev.x + pad, py, kSecText, L.textDim, 0.1f);
         py += kit::lineH(kSecText) + 4;
-        const FRect pv{prev.x + pad, py, prev.w - 2 * pad, 200.0f / 3};
         const int pitem = focus >= 0 ? focus : visibleItems().empty() ? kUiSize : visibleItems().front();
-        // mini stage (placeholder art drawn with the kit: no game sprites)
-        kit::roundGradient(r, pv, kit::rCard, kit::argb(0x5C94FC), kit::argb(0x8FB8FF));
-        const float uiScale = config.uiSize == 1 ? 1.25f : config.uiSize == 2 ? 0.85f : 1.0f;
-        const float zoom = pitem == kZoom ? 0.85f + 0.06f * choiceIndex(kZoom) : pitem == kView ? (config.viewMode == 2 ? 0.8f : 1.0f) : 1.0f;
-        const float z = anim::ease(anim::id("opt.pvzoom"), zoom, anim::kSnappy);
-        const float gy = pv.b() - pv.h * 0.24f * z;
-        kit::roundFill(r, {pv.x, gy, pv.w, pv.b() - gy}, kit::rCard, kit::argb(0xB86F32));
-        kit::fill(r, {pv.x, gy, pv.w, 2 * z}, kit::argb(0x59C25B));
-        for (float gx = pv.x + 8 * z; gx < pv.r() - 1; gx += 8 * z) kit::fill(r, {gx, gy + 2 * z, 0.67f, pv.b() - gy - 2 * z - 1}, kit::argb(0, 46));
-        for (int b = 0; b < 2; ++b) {
-            const FRect blk{pv.x + (30 + 8 * b) * z, pv.y + 26.67f * z + (1 - z) * 20, 8 * z, 8 * z};
-            kit::fill(r, blk, kit::argb(0xF2A81D));
-            kit::roundFrame(r, blk, 0, z, kit::argb(0x8A4B0F));
+        // The box on whole device pixels, so the game's pixels map 1:1 (or 2:1, ...) onto the screen.
+        const SDL_Rect dev{static_cast<int>(std::lround((prev.x + pad) * cv.scale)), static_cast<int>(std::lround(py * cv.scale)),
+                           static_cast<int>(std::lround((prev.w - 2 * pad) * cv.scale)), static_cast<int>(std::lround(200.0f / 3 * cv.scale))};
+        const FRect pv{dev.x / cv.scale, dev.y / cv.scale, dev.w / cv.scale, dev.h / cv.scale};
+        kit::fill(r, pv, L.bg);
+        if (previewDrawer_) {
+            previewDrawer_(r, dev, pitem);
+            SDL_RenderSetViewport(r, nullptr);  // the drawer restores what it changes; make sure of the kit's state
+            SDL_RenderSetScale(r, cv.scale, cv.scale);
+            SDL_RenderSetClipRect(r, nullptr);
         }
-        const FRect pipe{pv.x + 73.33f * z, gy - 16.67f * z, 12 * z, 16.67f * z};
-        kit::roundGradient(r, pipe, 0, kit::argb(0x5ED06F), kit::argb(0x1E8E3E));
-        kit::roundFrame(r, pipe, 0, z, kit::argb(0x0B3D19));
-        // the runner: moves unless Reduce motion is on (it shows what the switch does)
-        const float run = rm || config.reduceMotion ? 0.0f : std::fmod(now * 24, pv.w - 16);
-        const float fx = pv.x + 13.33f * z + (pitem == kReduceMotion ? run : 0), fh = 18 * z;
-        kit::fill(r, {fx + 2 * z, gy - fh, 8 * z, 7 * z}, kit::argb(0xF6C9A0));
-        kit::fill(r, {fx + 2 * z, gy - fh, 8 * z, 2.5f * z}, kit::argb(0xD8352A));
-        kit::fill(r, {fx + 1 * z, gy - fh + 7.5f * z, 10 * z, 5 * z}, kit::argb(0xD8352A));
-        kit::fill(r, {fx + 1 * z, gy - fh + 12.5f * z, 10 * z, 5.5f * z}, kit::argb(0x2B4FB8));
-        // pixel grid over the mini stage (Pixel grid row)
-        if (pitem == kPixelPerfect && config.pixelPerfect) {
-            const kit::Argb g = kit::argb(0, 40);
-            for (float gx = pv.x + 1; gx < pv.r(); gx += 1) kit::fill(r, {gx, pv.y, px1, pv.h}, g);
-            for (float gyy = pv.y + 1; gyy < pv.b(); gyy += 1) kit::fill(r, {pv.x, gyy, pv.w, px1}, g);
-        }
-        // volume: a live wave whose height follows the slider
+        // volume: a live level meter over the scene, its height following the slider
         if (kind(pitem) == Kind::Slider) {
             const float v = (pitem == kBGM ? config.volumeBGM : config.volumeSE) / 100.0f;
             const float vv = anim::ease(anim::id("opt.pvvol"), v, anim::kSnappy);
             const int bars = 24;
             const float bw = (pv.w - 16) / bars;
-            kit::roundFill(r, pv.inset(4, 10), kit::rCard, kit::argb(0x0B0B0D, 150));
+            kit::roundFill(r, pv.inset(4, 10), kit::rCard, kit::withAlpha(L.bg, 0.6f));
             for (int i = 0; i < bars; ++i) {
                 const float hh = (0.25f + 0.75f * std::fabs(std::sin(i * 0.7f + now * 6))) * vv * (pv.h - 26);
                 kit::roundFill(r, {pv.x + 8 + i * bw + bw * 0.2f, pv.cy() - hh / 2, bw * 0.6f, std::max(0.67f, hh)}, bw * 0.3f, L.accent);
             }
         }
-        // HUD (size follows UI size, outline follows Text outline)
-        {
-            const float hs = 10.0f / 3 * anim::ease(anim::id("opt.pvhud"), uiScale, anim::kSnappy);
-            std::string who = config.character;
-            for (char& c : who) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            const std::string hud = who + " x03   x12   000400";
-            if (config.textOutline)
-                for (int k = 0; k < 8; ++k) {
-                    static constexpr float ox[] = {-1, 0, 1, -1, 1, -1, 0, 1}, oy[] = {-1, -1, -1, 0, 0, 1, 1, 1};
-                    kit::text(r, hud, pv.x + 10.0f / 3 + ox[k] * px1, pv.y + 8.0f / 3 + oy[k] * px1, hs, kit::argb(0), kit::Align::Left, kit::Weight::Heavy);
-                }
-            kit::text(r, hud, pv.x + 10.0f / 3, pv.y + 8.0f / 3, hs, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Heavy);
+        // Controls: the game's actions as chips; the one being pressed right now lights up (a live input test).
+        if (tabOf(pitem) == kTabControls) {
+            const Uint8* keys = SDL_GetKeyboardState(nullptr);
+            float cx = pv.x + 4, cy = pv.b() - 4 - 2 * 12;
+            for (int a = 0; a < GameConfig::kActionCount; ++a) {
+                const SDL_Scancode sc = SDL_GetScancodeFromKey(config.keys[static_cast<size_t>(a)]);
+                const bool down = keys && sc != SDL_SCANCODE_UNKNOWN && keys[sc];
+                const std::string name = GameConfig::actionName(a);
+                const float w = kit::textW(name, kSmall, kit::Weight::Bold) + 8;
+                if (cx + w > pv.r() - 4) { cx = pv.x + 4; cy += 12; }
+                const FRect chip{cx, cy, w, 10};
+                const float lit = anim::fade(anim::id("opt.key", static_cast<uint32_t>(a) + 1), down ? 1.0f : 0.0f, anim::tFast);
+                kit::roundFill(r, chip, 5, kit::mix(kit::withAlpha(L.bg, 0.85f), L.accent, lit));
+                kit::textMid(r, name, chip.cx(), chip.y, chip.h, kSmall, kit::mix(L.text, L.accentText, lit), kit::Align::Center, kit::Weight::Bold);
+                cx += w + 3;
+            }
         }
-        if (pitem == kAccent) kit::roundFill(r, {pv.x + 6, pv.b() - 22, 30, 8}, kit::rSmall, L.accent);
+        // Frame: panel-coloured corners outside the rounded edge (the scene stays square inside), then the border.
+        kit::roundFrame(r, pv, kit::rCard, kit::rCard, L.panel, kit::rCard);
         kit::roundFrame(r, pv, kit::rCard, px1, L.border);
-        // caption chip bottom-right
-        {
-            const std::string cap = labels_[static_cast<size_t>(pitem)];
+        // caption chip bottom-right: the setting, or the size it gives (not on Controls: the action chips are there)
+        if (tabOf(pitem) != kTabControls) {
+            std::string cap = labels_[static_cast<size_t>(pitem)];
+#ifndef __3DS__
+            if (pitem == kZoom) cap = std::to_string(416 * config.zoom) + " x " + std::to_string(240 * config.zoom);
+#endif
             const float cw = 8.0f / 3 + kit::textW(cap, kSmall, kit::Weight::Bold) + 4;
-            const float chx = pv.r() - 8.0f / 3 - cw;
-            kit::chip(r, chx, pv.b() - 8.0f / 3 - 10, cap, 0, kSmall);
+            kit::chip(r, pv.r() - 8.0f / 3 - cw, pv.b() - 8.0f / 3 - 10, cap, 0, kSmall);
         }
         py = pv.b() + 4;
         const std::string line = tabOf(pitem) == kTabVideo ? "The whole game behind this window changes too, so you can see exactly what you get."
                                  : tabOf(pitem) == kTabAudio ? "You hear the change at once: the music playing now follows the slider."
-                                                             : description(pitem);
+                                 : tabOf(pitem) == kTabControls ? "Press any key: its action lights up in the preview."
+                                                                : description(pitem);
         for (const std::string& ln : wrap(line, kSmall, pv.w, 3)) {
             kit::text(r, ln, pv.x, py, kSmall, L.textSoft);
             py += kSmall * 1.5f;
@@ -1009,11 +1028,10 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const std::string before = valueTextOf(GameConfig{}, pitem), nowV = valueText(pitem);
             for (int k = 0; k < 2; ++k) {
                 const FRect b{pv.x + k * (bw + 8.0f / 3), py, bw, bh};
-                kit::roundGradient(r, b, kit::rSmall, kit::argb(0x5C94FC), kit::argb(0x8FB8FF));
-                kit::roundFill(r, b.inset(1.5f), kit::rSmall, kit::argb(0x0B0B0D, 120));
+                kit::roundFill(r, b, kit::rSmall, L.panelAlt);
+                kit::roundFrame(r, b, kit::rSmall, k == 1 ? 2.0f / 3 : px1, k == 1 ? L.accent : L.border);
                 kit::textMid(r, k == 0 ? (kind(pitem) == Kind::Slider ? before + "%" : before) : (kind(pitem) == Kind::Slider ? nowV + "%" : nowV),
-                             b.cx(), b.y, b.h, kSmall, kit::argb(0xFFFFFF), kit::Align::Center, kit::Weight::Bold);
-                if (k == 1) kit::roundFrame(r, b, kit::rSmall, 2.0f / 3, L.accent);
+                             b.cx(), b.y, b.h, kSmall, L.text, kit::Align::Center, kit::Weight::Bold);
                 kit::text(r, k == 0 ? "Before" : "Now", b.cx(), b.b() + 4.0f / 3, 11.0f / 3, L.textDim, kit::Align::Center, kit::Weight::Bold);
             }
         }
@@ -1021,8 +1039,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // --- footer: description, key hint, Reset tab, Done
     {
-        const FRect ft{win.x, mid.b(), W, kFootH};
-        const float bh = 40.0f / 3;
+        const FRect ft{win.x, mid.b(), W, footH};
+        const float bh = touch ? 22.0f : 40.0f / 3;
         const float doneW = kit::textW("Done", kBody, kit::Weight::Bold) + 40.0f / 3;
         const float resetW = kit::textW("Reset tab", kBody, kit::Weight::Bold) + 40.0f / 3 + 16.0f / 3 + 8.0f / 3;
         hits.done = {ft.r() - kEdge - doneW, ft.cy() - bh / 2, doneW, bh};
@@ -1039,22 +1057,24 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
         }
         const int ditem = focus >= 0 ? focus : -1;
-        const std::string head = ditem >= 0 ? labels_[static_cast<size_t>(ditem)]
-                                 : zone_ == Zone::Tabs ? tabName(tab_) : zone_ == Zone::Search ? "Search" : footer_ == 0 ? "Reset tab" : "Done";
-        const std::string body = ditem >= 0 ? description(ditem)
-                                 : zone_ == Zone::Tabs ? "Left and right pick a tab; down goes to its settings."
-                                 : zone_ == Zone::Search ? "Type to find any setting in every tab."
-                                 : footer_ == 0 ? std::string("Puts every setting in ") + tabName(tab_) + " back to its default."
-                                                : "Closes Options. Everything is already saved.";
-        const float dx = ft.x + kEdge, dw = descR - dx;
-        const std::vector<std::string> lines = wrap(body, kBody, dw, 2);
-        const float lh = kBody * 1.4f, hh = kit::lineH(kSmall);
-        float dy = ft.cy() - (hh + lh * lines.size()) / 2;
-        kit::text(r, head, dx, dy, kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
-        dy += hh;
-        for (const std::string& ln : lines) {
-            kit::text(r, ln, dx, dy + (lh - kit::lineH(kBody)) / 2, kBody, L.text);
-            dy += lh;
+        if (!touch) {  // on the 3DS the description is on the top screen (drawTopInfo)
+            const std::string head = ditem >= 0 ? labels_[static_cast<size_t>(ditem)]
+                                     : zone_ == Zone::Tabs ? tabName(tab_) : zone_ == Zone::Search ? "Search" : footer_ == 0 ? "Reset tab" : "Done";
+            const std::string body = ditem >= 0 ? description(ditem)
+                                     : zone_ == Zone::Tabs ? "Left and right pick a tab; down goes to its settings."
+                                     : zone_ == Zone::Search ? "Type to find any setting in every tab."
+                                     : footer_ == 0 ? std::string("Puts every setting in ") + tabName(tab_) + " back to its default."
+                                                    : "Closes Options. Everything is already saved.";
+            const float dx = ft.x + kEdge, dw = descR - dx;
+            const std::vector<std::string> lines = wrap(body, kBody, dw, 2);
+            const float lh = kBody * 1.4f, hh = kit::lineH(kSmall);
+            float dy = ft.cy() - (hh + lh * lines.size()) / 2;
+            kit::text(r, head, dx, dy, kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
+            dy += hh;
+            for (const std::string& ln : lines) {
+                kit::text(r, ln, dx, dy + (lh - kit::lineH(kBody)) / 2, kBody, L.text);
+                dy += lh;
+            }
         }
     }
 

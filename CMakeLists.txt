@@ -199,6 +199,7 @@ add_library(mvr_game STATIC
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
+    game/ui/OptionsPreview.cpp
     game/ui/Changelog.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
@@ -290,6 +291,12 @@ if(MINGW)
 endif()
 # Renders each menu screen to a BMP for eyeballing (needs the original Resources/Sprite).
 # UI kit preview (D1): Options + the kit demo rendered offscreen at 720p / 1080p / 400x240: build/mvr_kit_preview <Resources/Sprite> <out>
+# Options over a real stage (the LIVE PREVIEW): build/mvr_options_preview <Resources/Sprite> <out> <data folders...>
+add_executable(mvr_options_preview tests/options_preview.cpp)
+target_link_libraries(mvr_options_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_options_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_kit_preview tests/kit_preview.cpp)
 target_link_libraries(mvr_kit_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)

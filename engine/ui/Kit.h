@@ -95,7 +95,7 @@ struct Canvas {
     bool pixel = true;                  // < 2 px per u: bitmap font, hard shadows
 };
 // Draw in design units over the whole output. Call end() to restore the previous scale and viewport.
-Canvas begin(SDL_Renderer* r);
+Canvas begin(SDL_Renderer* r, int outW = 0, int outH = 0);  // size 0 = the target / output size
 void end(SDL_Renderer* r);
 const Canvas& canvas();
 // px per u for an output of outH pixels (at least 1).

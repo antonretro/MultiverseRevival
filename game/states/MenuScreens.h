@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <SDL_keycode.h>
 #include <array>
@@ -11,6 +12,7 @@
 #include "game/states/GameConfig.h"
 
 struct SDL_Renderer;
+struct SDL_Rect;
 struct SDL_Texture;
 
 namespace mvr {
@@ -330,6 +332,16 @@ public:
     // shows the outcome here: a short row value ("OK 83 ms", "offline") and a longer line in the description footer.
     void setOnlineStatus(const std::string& rowText, const std::string& detail);
     const std::string& onlineStatus() const { return onlineStatus_; }
+    // The LIVE PREVIEW picture: the caller draws the real game into `box` (device pixels, whole) for the focused row's
+    // Item. It may change the renderer's scale, viewport and clip; the screen resets them after. Without a drawer the box
+    // stays empty (tests).
+    using PreviewDrawer = std::function<void(SDL_Renderer* r, const SDL_Rect& box, int item)>;
+    void setPreviewDrawer(PreviewDrawer d) { previewDrawer_ = std::move(d); }
+    // New 3DS (D17): the panel fills the bottom touch screen (w x h, 24 u touch rows, icon tabs, no search box) while
+    // the top screen shows the real game with drawTopInfo's card (the focused row, its value and description).
+    void setBottomScreen(int w, int h) { canvasW_ = w; canvasH_ = h; }
+    bool bottomScreen() const { return canvasW_ > 0; }
+    void drawTopInfo(SDL_Renderer* r, const UiSkin& skin) const;
 
 private:
     bool adjust(int item, int dir, bool confirm);  // left / right / confirm on a value row; true when config changed
@@ -368,6 +380,8 @@ private:
     UiSfx pendingSfx_ = UiSfx::None;
     std::array<std::string, kItemCount> labels_;
     std::string onlineStatus_ = "Tap to test", onlineDetail_;
+    PreviewDrawer previewDrawer_;
+    int canvasW_ = 0, canvasH_ = 0;
 };
 
 // Profile (R6, ours): name (typed on the keyboard), country flag (WorldFlag frame, left / right) and avatar (opens the

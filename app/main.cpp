@@ -38,6 +38,7 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "game/states/KitDemo.h"
+#include "game/ui/OptionsPreview.h"
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
@@ -104,6 +105,7 @@ int main(int argc, char** argv) {
     bool startInEditor = false;  // --editor: skip the title (testing)
     int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
     bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
+    std::string attractStyle;  // --attract-style SMW: the title's attract stage is the first level of that style (screenshots)
     int forceW = 0, forceH = 0;  // --size WxH: window size (screenshots at 720p / 1080p / 400x240)
     double snapshotPan = mvr::Window::kVirtualWidth;  // --pan: where the second snapshot view is (pixels right of the start)
     std::vector<std::string> args(argc > 1 ? argv + 1 : argv, argc > 1 ? argv + argc : argv);  // a 3dsx can start with argc 0
@@ -117,6 +119,7 @@ int main(int argc, char** argv) {
         else if (a == "--editor") startInEditor = true;
         else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
         else if (a == "--options") startInOptions = true;
+        else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];
         else if (a == "--kit-demo") startInKitDemo = true;
         else if (a == "--anim-slow") mvr::anim::setTimeScale(0.25f);  // UI animation at 1/4 speed (section 17.4)
         else if (a == "--size" && i + 1 < args.size()) {
@@ -571,7 +574,12 @@ int main(int argc, char** argv) {
     // in Demo 2.1, v5.22 or v7.8, so the title shows the first level and scrolls the camera slowly to the right,
     // fading to black and back to the start at the end (ours: speed, loop, fade). The fade covers only the world.
     constexpr double kAttractSpeed = 0.5;  // px per frame; ours
-    constexpr size_t kAttractLevel = 0;
+    size_t kAttractLevel = 0;
+    if (!attractStyle.empty())  // --attract-style: the first level of that style
+        for (size_t i = 0; i < viewer.levelCount() && i < 600; ++i) {
+            viewer.openLevel(i);
+            if (viewer.styleName() == attractStyle) { kAttractLevel = i; break; }
+        }
     mvr::SceneTransition attractFx;
     double attractX = 0;
     size_t lastPlayed = 0;  // stage select opens on the last stage played
@@ -922,6 +930,13 @@ int main(int argc, char** argv) {
         optionsReturn = from;
         screen = Screen::Options;
     };
+    // Options > LIVE PREVIEW: the real game. The attract (or paused) stage the world pass just drew is copied into the box
+    // at a whole number of screen pixels per game pixel (1:1 at 720p, 2:1 at 1080p), so Pixel grid / Smooth, HD textures
+    // and the view all show exactly as they will; Window size / View rows show the whole view to see its shape; Pixel grid
+    // zooms in to show the pixels. The real HUD is drawn on top at the live UI-to-world size ratio (UI size).
+    options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
+        mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
+    });
     if (startInOptions) {  // --options: straight to Options over the title (screenshots, D1)
         title->showMenu();
         openOptions(Screen::Title);
@@ -1361,7 +1376,11 @@ int main(int argc, char** argv) {
                     const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
                     if (screen == Screen::Pause) pause.pointer(mx, my, click);
                     else if (screen == Screen::Confirm) confirm.pointer(mx, my, click);
+#ifdef __3DS__
+                    else if (screen == Screen::Options) options.pointer(motion ? e.motion.x : e.button.x, motion ? e.motion.y : e.button.y, click);  // touch screen pixels
+#else
                     else if (screen == Screen::Options) options.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
+#endif
                     else if (screen == Screen::Controls) controls.pointer(mx, my, click);
                     else if (screen == Screen::Profile) profileScreen.pointer(mx, my, click);
                     else if (screen == Screen::StageSelect) stageSelect.pointer(mx, my, click);
@@ -2188,7 +2207,12 @@ int main(int argc, char** argv) {
                 case Screen::Update: skin.dim(r, uw, uh); menuArea([&] { updateScreen.draw(r, skin); }); break;
                 case Screen::Options:  // the kit window over the live game (D1); it draws its own 35% scrim
                     mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);
-                    options.draw(r, skin);
+                    if (mvr::Window::hasBottomScreen()) {  // New 3DS (D17): the real game + HUD + the row's card up here
+                        viewer.renderHudPreview(uw);
+                        options.drawTopInfo(r, skin);
+                    } else {
+                        options.draw(r, skin);
+                    }
                     break;
                 case Screen::Controls:
                     skin.dim(r, uw, uh);
@@ -2304,6 +2328,9 @@ int main(int argc, char** argv) {
                     SDL_RenderSetViewport(r, nullptr);
                     SDL_RenderSetScale(r, 1, 1);
                     skin.text(r, "STYLUS = MOUSE  (TOUCH THE PICTURE)", 8, mvr::n3ds::kMirrorH + 8);
+                } else if (screen == Screen::Options) {  // D17: the Options panel on the touch screen
+                    options.setBottomScreen(320, 240);
+                    options.draw(r, skin);
                 } else if (inPlay) {
                     lay.uiW = 320, lay.uiH = 220, lay.uiScale = 1;
                     viewer.renderHud();

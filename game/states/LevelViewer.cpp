@@ -2698,6 +2698,21 @@ void LevelViewer::render(double alpha) {
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }
 
+void LevelViewer::renderHudPreview(int screenW) {
+    if (!hudLoaded_ || hideHud_) return;
+    HudValues hv;
+    hv.character = static_cast<HudValues::Character>(character::hudIndex(character_));
+    hv.lives = lives_;
+    hv.coins = coins_;
+    hv.score = score_;
+    hv.time = timeLeft_;
+    hv.worldName = worldName();
+    if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
+    if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
+    TextureCache& hudTex = styleHudTextures_ ? *styleHudTextures_ : *hudTextures_;
+    hud_.draw(renderer_, hudTex, hv, static_cast<int>(tick_), Hud::Layout::Modern, screenW);
+}
+
 void LevelViewer::renderHud() {
     if (playing_ && hudLoaded_) {
         const ScreenLayout& s = screenLayout();

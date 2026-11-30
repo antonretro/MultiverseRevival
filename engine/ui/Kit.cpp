@@ -410,13 +410,14 @@ const Look& look() {
 
 float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / 240.0f); }
 
-Canvas begin(SDL_Renderer* r) {
+Canvas begin(SDL_Renderer* r, int outW, int outH) {
     State& g = st();
     SDL_RenderGetScale(r, &g.savedSx, &g.savedSy);
     SDL_RenderGetViewport(r, &g.savedVp);
     int ow = 0, oh = 0;
     if (SDL_Texture* t = SDL_GetRenderTarget(r)) SDL_QueryTexture(t, nullptr, nullptr, &ow, &oh);
     else SDL_GetRendererOutputSize(r, &ow, &oh);
+    if (outW > 0 && outH > 0) { ow = outW; oh = outH; }  // e.g. the 3DS bottom screen (320x240)
     const float s = scaleFor(oh);
     SDL_RenderSetViewport(r, nullptr);
     SDL_RenderSetScale(r, s, s);
@@ -860,8 +861,10 @@ float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhe
 float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>& items, int selected, int hovered,
            std::vector<FRect>* out, float size, bool iconsOnlyWhenOff, bool focused) {
     const Look& l = look();
-    const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
-    const float pad = px ? 3.0f : 14.0f / 3, gap = 8.0f / 3, ic = px ? 8.0f : 16.0f / 3, trackPad = 4.0f / 3;
+    const bool px = st().canvas.pixel;  // 3DS: icons and padding follow the track height (24 u touch targets)
+    const float trackPad = 4.0f / 3, gap = 8.0f / 3;
+    const float ic = px ? std::max(8.0f, std::round((track.h - 2 * trackPad) * 0.5f)) : 16.0f / 3;
+    const float pad = px ? std::max(3.0f, std::round((track.h - 2 * trackPad - ic) / 2)) : 14.0f / 3;
     std::vector<FRect> rects;
     float x = track.x + trackPad;
     const float ih = track.h - 2 * trackPad;
