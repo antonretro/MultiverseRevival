@@ -35,22 +35,28 @@ Finish **Multiverse Revival 1.0**: everything in `docs/RELEASE_1_0.md`.
   oddity-rpg, Docs, all Claude / AI chat folders.
 - **Defender:** an exclusion for the build folders was blocked for us. Anthony may add it himself.
 
-## Sessions in flight (2026-11-29 ~20:00)
+## Sessions in flight (2026-11-30 ~00:30, coordinator = local_9520516f-e4b5-4f0a-857d-19de3183fd79)
+Landed today (in the play copy): SM64 polish, Yumetaro fix, A8 pixel shimmer, theme picker lag, msgbox + HUD scale,
+B4 gizmos + B8 (half: classic SMB goal rules), D1 UI kit, Hotel Mario #167 (real sprites).
 | Session | Job | State |
 |---|---|---|
-| ui-kit-cpp `local_0cb1b91c-221f-46d5-b431-d1ce09a3d39f` | D1 UI kit + Anim engine + restyled Options (E:\mvr_uikit, claude/ui-kit) | building |
-| pixel-shimmer `local_e351d417-e83c-4c62-9b4f-88c9bd90fff4` | A8 (claude/pixel-shimmer, 1 commit) | final probe + tests |
-| msgbox-hud-fix `local_851aee5c-6f18-4ce1-ac68-5f3ad39f1c7f` | message box above sprites + HUD scale (claude/msgbox-hud) | building |
-| endings-gizmos `local_b3a302fe-69a2-4d4f-b0bf-779c273870bd` | B8 endings + B4 gizmos (claude/endings-gizmos) | building |
-| theme-picker-lag `local_0f11bf29-9a60-424c-858f-4d73f70307de` | async / cached previews (claude/theme-picker-lag) | building |
-| sm64-polish `local_eddcde30-5fdc-4231-90d9-e76aa1a14ed3` | SM64 engine fixes; the art / SFX part is already in the play copy (claude/sm64-polish) | building |
-| yumetaro `local_8b6008a6-053f-4e2c-94b4-61839de349ac` | costume #166 frame fixes (claude/yumetaro-fix) | building |
-| hotel-mario `local_c2affbe6-2dfc-4c97-96d7-3e4def5300e3` | Hotel Mario character: run the compiled sprite routines via the decomp port, ship it in data/ours (no ROM) | working |
-| style-packs `local_efde7f1b-a424-4e9a-8b8c-67bd99ca3b6c` | E9b community packs online (server + gallery client), local server only | queued |
-| disk-cleanup `local_1849223f-f27b-4c42-bd1f-c9a101cf78b4` | measuring; moves on hold | idle |
+| ui-kit-cpp `local_0cb1b91c-221f-46d5-b431-d1ce09a3d39f` | Options live preview = real game (Anthony: "EWW" at placeholder art), then D16 Phosphor icons (claude/options-live-preview, claude/phosphor-game) | working |
+| D2 title `local_46b3f2a7-7ca2-43da-8a25-2c692521edd4` | claude/d2-title, E:\mvr_d2title (Sonnet) | working |
+| D3 profile `local_4c81117b-638e-44fa-8b91-a6b584bd7a0c` | claude/d3-profile, E:\mvr_d3profile (Sonnet) | working |
+| style-packs `local_efde7f1b-a424-4e9a-8b8c-67bd99ca3b6c` | E9b, waiting on Anthony's "big / small pumpkin" answer | idle |
+AntonCut: claude/phosphor-icons in AntonRetro-Editor + anton-ui (not merged, not screenshot-checked: a hook blocks launching AntonCut).
+Briefs: side-session-notes/.../brief_*.md; every UI brief follows side-session-notes/.../ui_brief_rules.md
+(kit, no placeholder art, D17 3DS + Wii U dual screen, D18 Android phone + tablet, ccache).
+**This coordinator can't start sessions while Anthony is on Remote Control**: ask local_d7af378e (Anthony's own
+session) to start them from a brief file.
+Lessons: check every branch for whole-file CRLF churn before merging (`git diff --shortstat` vs `--ignore-space-at-eol`);
+helpers must never switch branches in a shared checkout (use a worktree).
+Build speed: ccache 4.14.3 is on (E:\mvr_ccache, 25 GB, base_dir E:\), commit 6aa032c; E: worktrees share hits.
+Crash reports (G5): plan = Anthony's server + a crash page, shared with AntonCut (not started).
 
 ## Next, once these land (in order)
 1. Merge each finished branch (ask Anthony), run ship.ps1, tell him what to try.
+1b. Right after D2 + D3 merge: D1b main.cpp -> screen classes (brief_d1b_main_refactor.md), before D4-D6.
 2. On the UI kit:
    - D2 title (Switch-style row + neoarc top bar);
    - D3 profile / stats;
