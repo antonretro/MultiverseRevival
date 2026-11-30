@@ -121,8 +121,7 @@ void Editor::contextAction(const std::string& id) {
             }
             clearSelection();
         } else {
-            if (c.kind == 1) viewer_.setItemAt(c.tx, c.ty, 0);
-            eraseAt(c.tx * T + T / 2, c.ty * T + T / 2);  // the block (and its contents)
+            eraseCell(c.tx, c.ty, c.kind == 1, true);  // the item and its block / the tile, never a body around them
         }
         markDirty();
     } else if (id == "clear") {

@@ -1704,6 +1704,11 @@ void LevelViewer::resizeLevel(int pagesX, int pagesY) {
     level_.tiles = std::move(tiles);
     level_.widthTiles = w;
     level_.heightTiles = h;
+    if (auto d = level_.raw.find("Design"); d != level_.raw.end() && d->is_object())  // the editor's test start (PlayBot)
+        if (auto p = d->find("PlayBot"); p != d->end() && p->is_object() && p->contains("Y")) {
+            (*p)["Y"] = std::clamp(p->value("Y", 0.0) + dy * T, static_cast<double>(T), static_cast<double>(h * T));
+            (*p)["X"] = std::clamp(p->value("X", 0.0), static_cast<double>(T / 2), static_cast<double>(w * T - T / 2));
+        }
     level_.raw["MaxPage"] = pagesX;
     level_.raw["MaxVerticalPage"] = pagesY;
     applySettings();

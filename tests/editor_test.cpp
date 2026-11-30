@@ -610,10 +610,61 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(mo.back().value("Width", 0) == 5, "Dragging the right handle widens it (Width 5)");
             drag(ed, sx(stx * 16), hy, sx((stx - 1) * 16 + 2), hy);
             CHECK(mo.back().value("Width", 0) == 6 && mo.back().value("X", 0) == stx - 1, "Dragging the left handle grows it to the left");
+            // (review 1) A tile inside a body: right-click deletes the tile, the body stays.
+            ed.selectNone();
+            viewer.editTile(stx + 1, sty + 1, 1);
+            const size_t bodies = mo.size();
+            click(ed, sx((stx + 1) * 16 + 8), sy((sty + 1) * 16 + 8), SDL_BUTTON_RIGHT);
+            CHECK(viewer.level().tileAt(stx + 1, sty + 1) == 0 && mo.size() == bodies, "Right-click a tile inside a platform: the tile goes, the platform stays");
             ed.selectNone();
             mo.erase(mo.size() - 1);
             viewer.objectsChanged();
             key(ed, SDLK_d);
+        }
+        {  // (review 3) a locked layer is never duplicated by a move
+            ed.selectNone();
+            const int ry = (camT + 140) / 16;  // a row well inside the canvas
+            for (int k = 0; k <= 4; ++k) viewer.editTile(lx + k, ry, 0);
+            viewer.editTile(lx, ry, 1);
+            viewer.addObject("Enemy", 3001, (lx + 1) * 16 + 8, ry * 16 + 8);
+            viewer.objectsChanged();
+            const int enemiesBefore = count(viewer.levelData(), "Enemy", 3001);
+            CHECK(press("menu:3") && press("item:lockobj"), "Stage > Lock objects");
+            key(ed, SDLK_s);
+            drag(ed, sx(lx * 16 + 2), sy(ry * 16 + 2), sx((lx + 1) * 16 + 14), sy(ry * 16 + 14));  // a region: tile + enemy
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy((ry - 1) * 16 + 8)));
+            key(ed, SDLK_RIGHT);
+            CHECK(viewer.level().tileAt(lx + 1, ry) == 1 && count(viewer.levelData(), "Enemy", 3001) == enemiesBefore,
+                  "Nudging a region with objects locked moves the tile and never duplicates the locked enemy");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            press("menu:3");
+            press("item:lockobj");
+            auto& enl = viewer.levelData()["Enemy"];
+            enl.erase(enl.size() - 1);
+            viewer.objectsChanged();
+            viewer.editTile(lx, ry, 0);
+            viewer.editTile(lx + 1, ry, 0);
+            ed.selectNone();
+        }
+        {  // (review 4) a move stops at the level's edge: the whole stage nudged left loses nothing
+            const auto tilesBefore = viewer.level().tiles;
+            const size_t itemsBefore = viewer.levelData().value("Item", nlohmann::json::array()).size();
+            key(ed, SDLK_s);
+            key(ed, SDLK_a, KMOD_LCTRL);
+            key(ed, SDLK_LEFT);
+            CHECK(viewer.level().tiles == tilesBefore && viewer.levelData().value("Item", nlohmann::json::array()).size() == itemsBefore,
+                  "Nudging past the level's edge does nothing (no tile or item dropped)");
+            ed.selectNone();
+            key(ed, SDLK_d);
+        }
+        {  // (review 5) a taller stage moves the TEST flag with the level
+            viewer.levelData()["Design"]["PlayBot"] = {{"X", 100.0}, {"Y", 192.0}};
+            const int rows = viewer.level().heightTiles;
+            CHECK(press("menu:3") && press("item:pageh+"), "Stage > Taller");
+            const double ny = viewer.levelData()["Design"]["PlayBot"].value("Y", 0.0);
+            CHECK(std::abs(ny - (192.0 + (viewer.level().heightTiles - rows) * 16)) < 0.5, "Taller: the TEST flag moves down with the level");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            viewer.levelData()["Design"].erase("PlayBot");
         }
         const int gx = camL + 200, gy = 12 * 16 + 8;
         viewer.addObject("Enemy", 3001, gx, gy);
@@ -646,8 +697,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(press("menu:3") && press("item:pagew+") && viewer.levelData().value("MaxPage", 0) == pages + 1, "Stage > Wider adds a page");
             key(ed, SDLK_z, KMOD_LCTRL);
             CHECK(viewer.levelData().value("MaxPage", 0) == pages, "...one undo");
-            viewer.levelData()["Design"]["PlayBot"] = {{"X", static_cast<double>(camL + 120 + 8)}, {"Y", 12.0 * 16}};
-            click(ed, sx(camL + 120 + 8), sy(12 * 16 - 20), SDL_BUTTON_RIGHT);
+            const double fy = (camT + 170) / 16 * 16.0;  // the flag's foot well inside the canvas
+            viewer.levelData()["Design"]["PlayBot"] = {{"X", static_cast<double>(camL + 120 + 8)}, {"Y", fy}};
+            click(ed, sx(camL + 120 + 8), sy(static_cast<int>(fy) - 20), SDL_BUTTON_RIGHT);
             CHECK(!viewer.levelData()["Design"].contains("PlayBot"), "Right-click on the TEST flag clears it");
             ed.setZoom(130, false);
             key(ed, SDLK_EQUALS);

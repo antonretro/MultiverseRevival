@@ -521,11 +521,13 @@ void Editor::shellCommand(const std::string& id) {
         const char* key = w ? "MaxPage" : "MaxVerticalPage";
         const int cur = raw.value(key, w ? 16 : 1), next = std::clamp(cur + (id.back() == '+' ? 1 : -1), 1, w ? 200 : 50);
         if (next == cur) return;
+        const int lost = next < cur ? contentOutside(w ? next * 16 : viewer_.level().widthTiles, w ? viewer_.level().heightTiles : next * 16) : 0;
         undoWhat_ = w ? "Stage width" : "Stage height";
         pushUndo();
         raw[key] = next;
         settingsChanged(key);
-        toast(std::string(w ? "Width: " : "Height: ") + std::to_string(next) + (next == 1 ? " page" : " pages"));
+        if (lost > 0) toast("Deleted a page with " + std::to_string(lost) + " things on it");  // (Undo on the toast)
+        else toast(std::string(w ? "Width: " : "Height: ") + std::to_string(next) + (next == 1 ? " page" : " pages"));
     } else if (id == "unavailable") {
         showUnavailable_ = !showUnavailable_;
         saveUiPrefs();
@@ -752,9 +754,21 @@ void Editor::nudgeSelection(int dx, int dy) {
         return;
     }
     if (!selected_.valid()) return;
-    pushUndo();
     std::vector<ObjRef> all{selected_};
     all.insert(all.end(), extraSel_.begin(), extraSel_.end());
+    {  // stays inside the level
+        const Level& lv = viewer_.level();
+        for (const ObjRef& ref : all)
+            if (const json* o = objectJson(ref)) {
+                const int ox = usesTiles(ref.group) ? o->value("X", 0) : static_cast<int>(o->value("X", 0.0)) / T;
+                const int oy = usesTiles(ref.group) ? o->value("Y", 0) : static_cast<int>(o->value("Y", 0.0) - 1) / T;
+                dx = std::clamp(dx, -ox, lv.widthTiles - 1 - ox);
+                dy = std::clamp(dy, -oy, lv.heightTiles - 1 - oy);
+            }
+        if (dx == 0 && dy == 0) return;
+    }
+    undoWhat_ = "Nudge";
+    pushUndo();
     for (const ObjRef& ref : all)
         if (json* o = objectJson(ref)) {
             if (usesTiles(ref.group)) {
@@ -1285,7 +1299,7 @@ void Editor::drawCanvasChrome() {
         float rx, ry, tx, ty;
         toUi(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
         toUi(std::min(lv.widthTiles * T / 2.0, camX_ + s.worldW / 2.0), 0, tx, ty);
-        const kit::FRect rh{rx - 3, ry - 9, 6, 18}, th{tx - 9, ty - 3, 18, 6};
+        const kit::FRect rh{rx + 1, ry - 9, 5, 18}, th{tx - 9, ty - 6, 18, 5};  // outside the edge
         for (int k = 0; k < 2; ++k) {
             const kit::FRect h = k == 0 ? rh : th;
             if (!c.contains(static_cast<int>(h.cx()), static_cast<int>(h.cy()))) continue;
@@ -1668,11 +1682,17 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             const char* key = levelDrag_ == 1 ? "MaxPage" : "MaxVerticalPage";
             levelDrag_ = 0;
             json& raw = viewer_.levelData();
-            if (raw.value(key, key[3] == 'P' ? 16 : 1) != levelDragPages_) {
+            const int cur = raw.value(key, key[3] == 'P' ? 16 : 1);
+            if (cur != levelDragPages_) {
+                const bool w = key[3] == 'P';
+                const int lost = levelDragPages_ < cur
+                                     ? contentOutside(w ? levelDragPages_ * 16 : viewer_.level().widthTiles, w ? viewer_.level().heightTiles : levelDragPages_ * 16)
+                                     : 0;
                 undoWhat_ = "Stage size";
                 pushUndo();
                 raw[key] = levelDragPages_;
                 settingsChanged(key);
+                if (lost > 0) toast("Deleted pages with " + std::to_string(lost) + " things on them");
             }
             return true;
         }
@@ -1796,7 +1816,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         float rx, ry, tx, ty;
         ui(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
         ui(std::min(lv.widthTiles * T / 2.0, camX_ + sl.worldW / 2.0), 0, tx, ty);
-        const int hit = (std::abs(x - rx) <= 4 && std::abs(y - ry) <= 10) ? 1 : (std::abs(x - tx) <= 10 && std::abs(y - ty) <= 4) ? 2 : 0;
+        const int hit = (x > rx && x <= rx + 7 && std::abs(y - ry) <= 10) ? 1 : (std::abs(x - tx) <= 10 && y < ty && y >= ty - 7) ? 2 : 0;
         if (hit) {
             levelDrag_ = hit;
             levelDragPages_ = hit == 1 ? viewer_.levelData().value("MaxPage", 16) : viewer_.levelData().value("MaxVerticalPage", 1);

@@ -660,6 +660,8 @@ void Editor::switchStage(int stage) {
     if (stage < 0 || stage >= LevelViewer::kStageCount) return;
     if (stage == viewer_.stage()) { toast(LevelViewer::stageName(stage)); return; }
     const bool existed = viewer_.stageExists(stage);
+    selItemCell_ = -1;
+    region_ = {};
     stageUndo_[static_cast<size_t>(viewer_.stage())] = std::move(undo_);
     stageRedo_[static_cast<size_t>(viewer_.stage())] = std::move(redo_);
     viewer_.switchStage(stage);
@@ -773,9 +775,10 @@ void Editor::regionContents(int& tiles, std::vector<ObjRef>& objects) const {
     const Level& lv = viewer_.level();
     for (int ty = region_.y0; ty <= region_.y1; ++ty)
         for (int tx = region_.x0; tx <= region_.x1; ++tx)
-            tiles += lv.tileAt(tx, ty) != 0 || viewer_.itemAt(tx, ty) != 0;
+            tiles += (!lockTiles_ && lv.tileAt(tx, ty) != 0) || (!lockItems_ && viewer_.itemAt(tx, ty) != 0);
     const json& raw = const_cast<LevelViewer&>(viewer_).levelData();
     for (const char* group : kObjectGroups) {
+        if (lockObjects_) break;
         auto it = raw.find(group);
         if (it == raw.end() || !it->is_array()) continue;
         for (int i = 0; i < static_cast<int>(it->size()); ++i) {
@@ -786,6 +789,26 @@ void Editor::regionContents(int& tiles, std::vector<ObjRef>& objects) const {
             if (ox >= region_.x0 && ox <= region_.x1 && oy >= region_.y0 && oy <= region_.y1) objects.push_back({group, i});
         }
     }
+}
+
+int Editor::contentOutside(int widthTiles, int heightTiles) const {
+    const Level& lv = viewer_.level();
+    const int top = lv.heightTiles - heightTiles;  // rows that go at the top
+    int n = 0;
+    for (int y = 0; y < lv.heightTiles; ++y)
+        for (int x = 0; x < lv.widthTiles; ++x)
+            if ((x >= widthTiles || y < top) && (lv.tileAt(x, y) != 0 || viewer_.itemAt(x, y) != 0)) ++n;
+    const json& raw = const_cast<LevelViewer&>(viewer_).levelData();
+    for (const char* group : kObjectGroups) {
+        auto it = raw.find(group);
+        if (it == raw.end() || !it->is_array()) continue;
+        for (const json& o : *it) {
+            const int ox = usesTiles(group) ? o.value("X", 0) : static_cast<int>(o.value("X", 0.0)) / T;
+            const int oy = usesTiles(group) ? o.value("Y", 0) : static_cast<int>(o.value("Y", 0.0) - 1) / T;
+            if (ox >= widthTiles || oy < top) ++n;
+        }
+    }
+    return n;
 }
 
 bool Editor::locked(ObjectGroup g) const {
@@ -902,9 +925,9 @@ bool Editor::handleAt(const ObjRef& ref, int wx, int wy) {
     return e != 0;
 }
 
-void Editor::resizeTo(int wx, int wy) {
+bool Editor::resizeTo(int wx, int wy) {
     json* o = objectJson(selected_);
-    if (!o) return;
+    if (!o) return false;
     const Extent e = extentOf(selected_);
     const int type = o->value("Type", 0);
     const bool lengthKey = type == 1001 || type == 1009 || type == 6003 || type == 6010;
@@ -927,6 +950,7 @@ void Editor::resizeTo(int wx, int wy) {
         }
     }
     if (changed) viewer_.objectsChanged();
+    return changed;
 }
 
 bool Editor::onTestFlag(int wx, int wy) const {
@@ -936,7 +960,7 @@ bool Editor::onTestFlag(int wx, int wy) const {
     auto p = d->find("PlayBot");
     if (p == d->end() || !p->is_object() || !p->contains("X")) return false;
     const int x = static_cast<int>(p->value("X", 0.0)), y = static_cast<int>(p->value("Y", 0.0));
-    return wx >= x - 8 && wx < x + 10 && wy >= y - 30 && wy < y;  // the flag and its pole
+    return wx >= x - 12 && wx < x + 12 && wy >= y - 40 && wy < y;  // the label, the flag and its pole
 }
 
 // Mario Maker rule (Anthony agreed): a palette type with no picture in this style's DesignPalette is hidden. Tiles
@@ -1014,14 +1038,16 @@ void Editor::eraseAt(int wx, int wy) {
         if (ticks_ != lastEraseTick_) playSE("BubblePop");
         lastEraseTick_ = ticks_;
     };
-    if (ObjRef ref = objectAt(wx, wy); ref.valid()) {
+    auto removeObject = [&](const ObjRef& ref) {
         const Extent ex = extentOf(ref);
         puff(ex.box.x, ex.box.y, std::max(T, ex.box.w), std::max(T, ex.box.h));
         viewer_.levelData()[ref.group].erase(static_cast<size_t>(ref.index));
         viewer_.objectsChanged();
         clearSelection();
-        return;
-    }
+    };
+    const ObjRef ref = objectAt(wx, wy);
+    const bool body = ref.valid() && extentOf(ref).resizable;
+    if (ref.valid() && !body) { removeObject(ref); return; }  // a point object (enemy, spring, lift...)
     const int tx = wx / T, ty = wy / T;
     if (!lockItems_ && !hideItems_ && viewer_.itemAt(tx, ty)) {
         puff(tx * T, ty * T);
@@ -1032,7 +1058,38 @@ void Editor::eraseAt(int wx, int wy) {
         puff(tx * T, ty * T);
         clearSlopePartner(viewer_, tx, ty);
         viewer_.editTile(tx, ty, 0);
+        return;
     }
+    if (body) {  // a sized body goes only from its anchor tile (or its own menu / Del when selected)
+        const Box b = extentOf(ref).box;
+        if (tx == b.x / T && ty == b.y / T) removeObject(ref);
+    }
+}
+
+void Editor::eraseCell(int tx, int ty, bool item, bool tile) {
+    if (item && !lockItems_) viewer_.setItemAt(tx, ty, 0);
+    if (tile && !lockTiles_ && viewer_.level().tileAt(tx, ty) != 0) {
+        clearSlopePartner(viewer_, tx, ty);
+        viewer_.editTile(tx, ty, 0);
+    }
+    if (modern()) addFx(1, tx * T, ty * T);
+}
+
+void Editor::beginPendingUndo(const std::string& what) {
+    pendingSnap_ = std::make_unique<LevelViewer::Snapshot>(viewer_.snapshot());
+    pendingWhat_ = what;
+}
+
+void Editor::commitPendingUndo() {
+    if (!pendingSnap_) return;
+    undoNames_.resize(undo_.size(), "Edit");
+    undo_.push_back(std::move(*pendingSnap_));
+    undoNames_.push_back(pendingWhat_.empty() ? std::string("Edit") : pendingWhat_);
+    pendingSnap_.reset();
+    if (undo_.size() > 100) { undo_.erase(undo_.begin()); undoNames_.erase(undoNames_.begin()); }
+    redo_.clear();
+    redoNames_.clear();
+    dirty_ = true;
 }
 
 // "Fill here with selected Tile": flood fill (4-way) of the touching area of the same tile.
@@ -1114,7 +1171,13 @@ void Editor::moveSelectedTo(int wx, int wy) {
 
 // Moves everything in the selected tile region (tiles, items, objects) by (dx, dy) tiles.
 void Editor::moveRegion(int dx, int dy) {
-    if (!region_.valid() || (dx == 0 && dy == 0)) return;
+    if (!region_.valid()) return;
+    {  // the region stays inside the level (nothing is dropped off an edge)
+        const Level& lv = viewer_.level();
+        dx = std::clamp(dx, -region_.x0, lv.widthTiles - 1 - region_.x1);
+        dy = std::clamp(dy, -region_.y0, lv.heightTiles - 1 - region_.y1);
+    }
+    if (dx == 0 && dy == 0) return;
     const Region from = region_;
     const Clip saved = clip_;  // the move uses its own clip, the clipboard stays
     pushUndo();
@@ -1251,12 +1314,14 @@ void Editor::paste(int tx, int ty, bool undoable) {
     if (clip_.tiles.empty() && clip_.objects.empty()) { toast("Clipboard is empty"); return; }
     if (undoable) pushUndo();
     std::vector<std::array<int, 3>> edits;
-    for (int y = 0; y < clip_.h; ++y)
-        for (int x = 0; x < clip_.w; ++x) edits.push_back({tx + x, ty + y, clip_.tiles[static_cast<size_t>(y) * clip_.w + x]});
+    if (!lockTiles_)  // locked layers are neither cut nor pasted (a move never duplicates them)
+        for (int y = 0; y < clip_.h; ++y)
+            for (int x = 0; x < clip_.w; ++x) edits.push_back({tx + x, ty + y, clip_.tiles[static_cast<size_t>(y) * clip_.w + x]});
     viewer_.editTiles(edits);
     json& raw = viewer_.levelData();
     const int w = viewer_.level().widthTiles, h = viewer_.level().heightTiles;
     for (auto it = clip_.objects.begin(); it != clip_.objects.end(); ++it) {
+        if (it.key() == "Item" ? lockItems_ : lockObjects_) continue;
         if (it.key() == "Item") {
             json& items = raw["Item"];
             if (!items.is_array()) items = json::array();
@@ -1482,6 +1547,8 @@ void Editor::settingsChanged(const std::string& key) {
     if (key == "MaxPage" || key == "MaxVerticalPage") {
         viewer_.resizeLevel(raw.value("MaxPage", 16), raw.value("MaxVerticalPage", 1));
         clearSelection();
+        region_ = {};
+        selItemCell_ = -1;
     } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic") {
         viewer_.applySettings();
     }
@@ -2172,9 +2239,29 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 region_ = {std::min(boxX0_, wx) / T, std::min(boxY0_, wy) / T, std::max(boxX0_, wx) / T, std::max(boxY0_, wy) / T};
                 return;
             }
-            if (leftDown_ && modern() && drag_ == Drag::Resize && tool_ != Tool::Select) { resizeTo(wx, wy); return; }
+            if (leftDown_ && modern() && drag_ == Drag::Resize && tool_ != Tool::Select) {
+                if (pendingSnap_) {  // the undo step goes in only when the size really changes
+                    const json before = *objectJson(selected_);
+                    if (resizeTo(wx, wy)) {
+                        json after = *objectJson(selected_);
+                        *objectJson(selected_) = before;
+                        viewer_.objectsChanged();
+                        commitPendingUndo();
+                        *objectJson(selected_) = after;
+                        viewer_.objectsChanged();
+                    }
+                } else {
+                    resizeTo(wx, wy);
+                }
+                return;
+            }
             if (leftDown_ && drag_ == Drag::TestFlag) {
-                viewer_.levelData()["Design"]["PlayBot"] = {{"X", static_cast<double>(wx / T * T + T / 2)}, {"Y", static_cast<double>((wy / T + 1) * T)}};
+                const json pos = {{"X", static_cast<double>(wx / T * T + T / 2)}, {"Y", static_cast<double>((wy / T + 1) * T)}};
+                json& d = viewer_.levelData()["Design"];
+                if (!d.contains("PlayBot") || d["PlayBot"] != pos) {
+                    commitPendingUndo();
+                    viewer_.levelData()["Design"]["PlayBot"] = pos;
+                }
                 return;
             }
             if (leftDown_ && modern() && drag_ == Drag::Object && tool_ != Tool::Select) {  // a grabbed object follows
@@ -2189,7 +2276,20 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 else if (tool_ == Tool::Select) {
                     switch (drag_) {
                         case Drag::Object: moveSelectedTo(wx, wy); break;
-                        case Drag::Resize: resizeTo(wx, wy); break;
+                        case Drag::Resize:
+                            if (pendingSnap_) {
+                                const json before = *objectJson(selected_);
+                                if (resizeTo(wx, wy)) {
+                                    json after = *objectJson(selected_);
+                                    *objectJson(selected_) = before;
+                                    commitPendingUndo();
+                                    *objectJson(selected_) = after;
+                                    viewer_.objectsChanged();
+                                }
+                            } else {
+                                resizeTo(wx, wy);
+                            }
+                            break;
                         case Drag::Region:
                             region_ = {std::min(dragStartX_, wx) / T, std::min(dragStartY_, wy) / T,
                                        std::max(dragStartX_, wx) / T, std::max(dragStartY_, wy) / T};
@@ -2225,6 +2325,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                               "  (Ctrl+C / D, Del, arrows)");
                 }
                 dragUndoPending_ = false;
+                pendingSnap_.reset();  // a press that changed nothing leaves no undo step
                 if (shape_) { applyShape(); shape_ = 0; }
                 if (drag_ == Drag::RegionMove) moveRegion(moveDX_, moveDY_);
                 leftDown_ = false;
@@ -2316,6 +2417,13 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         leftDown_ = true;
         return;
     }
+    if (modern() && button == SDL_BUTTON_RIGHT && onTestFlag(wx, wy)) {  // right-click clears the TEST flag (first)
+        undoWhat_ = "Clear test start";
+        pushUndo();
+        viewer_.levelData()["Design"].erase("PlayBot");
+        toast("Test start cleared: tests start at START");
+        return;
+    }
     if (modern() && button == SDL_BUTTON_RIGHT && !(mods & KMOD_SHIFT) && !locked(ObjectGroup::Tile) &&
         viewer_.level().tileAt(wx / T, wy / T) != 0 && !viewer_.itemAt(wx / T, wy / T) &&
         (!objectAt(wx, wy).valid() || extentOf(objectAt(wx, wy)).resizable)) {  // (a tile inside a big platform too)
@@ -2334,22 +2442,13 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         return;
     }
     if (modern() && button == SDL_BUTTON_LEFT && onTestFlag(wx, wy) && tool_ != Tool::Erase) {  // drag the TEST flag
-        undoWhat_ = "Move test start";
-        pushUndo();
+        beginPendingUndo("Move test start");
         drag_ = Drag::TestFlag;
         leftDown_ = true;
         return;
     }
-    if (modern() && button == SDL_BUTTON_RIGHT && onTestFlag(wx, wy)) {  // right-click clears it: tests start at START
-        undoWhat_ = "Clear test start";
-        pushUndo();
-        viewer_.levelData()["Design"].erase("PlayBot");
-        toast("Test start cleared: tests start at START");
-        return;
-    }
     if (modern() && button == SDL_BUTTON_LEFT && tool_ != Tool::Select && selected_.valid() && handleAt(selected_, wx, wy)) {
-        undoWhat_ = "Resize";
-        pushUndo();
+        beginPendingUndo("Resize");
         drag_ = Drag::Resize;
         leftDown_ = true;
         return;
@@ -2357,7 +2456,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
     if (modern() && button == SDL_BUTTON_LEFT && tool_ == Tool::Draw && !(mods & KMOD_CTRL) && !spaceHeld_) {
         const ObjRef ref = objectAt(wx, wy);
         const bool sized = ref.valid() && extentOf(ref).resizable;  // platforms, pipes: painting tiles over them stays
-        if (ref.valid() && !(sized && groupOfType(current_.type) == ObjectGroup::Tile)) {  // a click on an object grabs it
+        if (ref.valid() && !sized) {  // a click on a point object grabs it (inside a body the brush places)
             extraSel_.clear();
             selected_ = ref;
             panelFocus_ = 0;
@@ -2437,8 +2536,8 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             dragStartY_ = wy;
             // The selected object's resize handle.
             if (selected_.valid() && handleAt(selected_, wx, wy)) {
-                undoWhat_ = "Resize";
-                pushUndo();
+                if (modern()) beginPendingUndo("Resize");
+                else pushUndo();
                 drag_ = Drag::Resize;
                 break;
             }
@@ -2811,9 +2910,10 @@ void Editor::drawOverlays() {
             const int x = static_cast<int>(startX) - cx, y = static_cast<int>(startY) - cy;
             if (modern()) {  // the TEST flag: a pole and a pennant (drag it; right-click clears it)
                 fillRect(r_, {x - 1, y - 28, 2, 28}, 0xFFFFFF, 230);
+                fillRect(r_, {x + 1, y - 28, 8, 6}, 0x2D7FF9, 235);  // the pennant
                 const int w = skin_.font().textWidth("TEST") + 4;
-                fillRect(r_, {x + 1, y - 29, w, 10}, 0x2D7FF9, 235);
-                skin_.text(r_, "TEST", x + 1 + w / 2, y - 28, 0xFFFFFFFF, BitmapFont::Align::Center, BitmapFont::Style::Plain);
+                fillRect(r_, {x - w / 2, y - 40, w, 10}, 0x2D7FF9, 235);  // the label above it, clear of the blocks
+                skin_.text(r_, "TEST", x, y - 39, 0xFFFFFFFF, BitmapFont::Align::Center, BitmapFont::Style::Plain);
             } else {
                 outline(r_, {x - 6, y - 16, 12, 16}, L().marker, 200);
                 skin_.text(r_, "T", x, y - 13, edlook::argb(L().marker), BitmapFont::Align::Center, BitmapFont::Style::Outline);
