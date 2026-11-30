@@ -154,6 +154,8 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       Big buttons); haptics on or off; and a preview with the game behind it.
   - **Every other menu** gets the same quality bar (D0 spec).
 - [ ] D13 **Every single menu redesigned, one cohesive game (Anthony, 2026-11-29).** Inventory every screen and pop-up
+  The screen inventory has a **3DS column** (D17): for each screen, what sits on the top screen (400x240) and what on
+  the bottom touch screen (320x240), checked on Azahar.
       (title, name / avatar pick, save slots, welcome, what's new, tutorial prompts, levels hub, stage packs, adventure
       map, online browser and details, server screen, profile, gallery, options, controls, credits, pause, intro,
       clear, game over, time up, every dialog and confirm box, toasts, loading). Each one is redesigned from the D0
