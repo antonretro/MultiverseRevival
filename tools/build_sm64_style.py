@@ -68,7 +68,7 @@ ITEMS_WITH_ART = {2001, 2002, 2003, 2005, 2024, 2025, 2036, 2040} | set(range(21
 
 
 # Gimmick blocks 64 never had: hidden from the palette (old levels draw them as a plain course block, make_sm64_style).
-HIDDEN_TILE_TYPES = [4, 64, 80, 81, 136, 138, 152, 168, 176, 256, 6061, 6062]
+HIDDEN_TILE_TYPES = [4, 64, 66, 80, 81, 84, 136, 138, 152, 168, 176, 256, 6061, 6062]  # 66 / 84 spikes: 64 has none
 
 
 def palette_types(prefixes: tuple[str, ...]) -> list[int]:
@@ -173,6 +173,8 @@ def build(art: Path, demo: Path, out: Path) -> None:
         settings["UnsupportedTypes"] = ",".join(map(str, unsupported))
     settings["SupportedPowerUps"] = ""
     settings["MvrSkipHidden"] = True  # ours: hidden types are not spawned when a level plays in this style
+    settings["MvrWalkStridePx"] = 15  # ours: one walk / run cycle per 15 px (64: 4 x 77-frame walk loop x 0.0507 px/unit)
+    settings["MvrBlocksVanish"] = True  # ours: a hit ! box / brick breaks away, no used block (as in 64)
     settings["MvrOwnHud"] = True  # ours: the HUD draws from this style's Hud.png (64's head and coin icons)
     (style / "ThemeSettings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     print(f"  {STYLE}: {len(list(sprite.glob('*.png')))} pictures, {len(list(sound.glob('*.wav')))} sounds -> {style}")

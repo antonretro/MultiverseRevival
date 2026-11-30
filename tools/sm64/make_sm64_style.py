@@ -16,7 +16,7 @@ Only this code goes into git.
 """
 import json, os, sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -26,7 +26,7 @@ KIT = os.path.normpath(os.path.join(HERE, '..', 'animation'))   # mvanim.world: 
 OUT = os.environ.get('SM64_OUT', os.path.join(HERE, 'cache', 'SM64'))
 FW, FH = 48, 48
 FEET = (24, 46)
-SIDE = 90                     # camera yaw: pure side view, Mario faces straight screen-right like a 2D side-scroller sprite
+SIDE = 60                     # camera yaw: 3/4 view (2026-11-29, Anthony): turned 30 deg toward the camera, faces screen-right (90 = pure side-on)
 SAME_FORMS = ('Big', 'Small', 'Fire', 'Ice', 'Hammer', 'Boomerang', 'Raccoon', 'Tanooki', 'Frog', 'Penguin',
               'Propeller', 'Shell', 'Cloud', 'Weird')   # Giant keeps the game's own art (64 has no mega form)
 HD_FIT = 1.0                  # HD body size vs 2x the pixel one (the pixel frames' 1 px outline adds height)
@@ -333,6 +333,21 @@ THEME_MAP = [
 DEFAULT_THEME = 'BobombBattlefield'
 
 
+def used_box(T):
+    """The ! box with its "!" painted over by the panel colour and the colours drained (the spent ? block)."""
+    src = rom.texture('actors/exclamation_box/exclamation_box_front.rgba16.png').convert('RGBA')
+    a = np.asarray(src).astype(int)
+    panel = a[8, 8, :3].copy()                              # the orange panel's colour, left of the "!"
+    inner = a[7:25, 7:25, :3]
+    notpanel = (np.abs(inner - panel).sum(-1) > 60)         # the "!" and its shading
+    inner[notpanel] = panel
+    a[7:25, 7:25, :3] = inner
+    im = Image.fromarray(a.astype(np.uint8), 'RGBA')
+    im = im.resize((T, T), Image.BOX if T < 32 else Image.BILINEAR)
+    im = ImageEnhance.Color(im).enhance(0.0)                # grey (Anthony: spent blocks plain grey)
+    return ImageEnhance.Brightness(im).enhance(0.8)
+
+
 def tiles(k=1, theme=DEFAULT_THEME):
     """A theme's tile set; k=2 is the HD (@2x) version - 32 px tiles straight from the N64 textures, same layout."""
     th = THEMES[theme]
@@ -345,8 +360,20 @@ def tiles(k=1, theme=DEFAULT_THEME):
     dark = th['edge'] + (255,)
     E = T - 1
 
-    def ground(role):
-        im = dirt_in.copy()
+    # Polish (2026-11-29, Anthony: "ground texture repeats in an obvious grid"): the game swaps a few ground shapes for
+    # look-alike variants by position (GroundAutoTile::variant: interior 246 <-> 196-198, edges 210 / 243 / 245 / 247 /
+    # 249 <-> their three). Each variant gets its own copy of the dirt (the texture tiles seamlessly, so it is rolled by
+    # half a tile and / or mirrored, and its brightness nudged), so the same 16 px square no longer repeats everywhere.
+    def dirt_variant(vk):
+        d = dirt_in
+        sh = T // 2
+        if vk == 1: d = ImageChops.offset(d, sh, sh)
+        elif vk == 2: d = ImageChops.offset(d.transpose(Image.FLIP_LEFT_RIGHT), sh, 0)
+        elif vk == 3: d = ImageChops.offset(d.transpose(Image.FLIP_TOP_BOTTOM), 0, sh)
+        return ImageEnhance.Brightness(d).enhance((1.0, 1.05, 0.95, 1.025)[vk])
+
+    def ground(role, vk=0):
+        im = dirt_variant(vk).copy()
         if 'top' in role:
             im.paste(top.crop((0, 0, T, 6 * k)), (0, 0))
             d = ImageDraw.Draw(im)
@@ -371,24 +398,32 @@ def tiles(k=1, theme=DEFAULT_THEME):
     def put(tid, im):
         sheet.alpha_composite(im, ((tid % 16) * T, (tid // 16) * T))
     roles = _roles()
+    vkind = {}
+    for base, vb in ((210, 190), (243, 193), (245, 202), (246, 196), (247, 205), (249, 199)):
+        for j in range(3):
+            vkind[vb + j] = j + 1
     for tid in range(184, 256):
-        put(tid, ground(roles.get(tid, set())))
+        put(tid, ground(roles.get(tid, set()), vkind.get(tid, 0)))
 
     def bevel(im):
         im = im.copy(); d = ImageDraw.Draw(im)
         d.rectangle([0, 0, E, k - 1], fill=(255, 255, 255, 120)); d.rectangle([0, k, k - 1, E], fill=(255, 255, 255, 120))
         d.rectangle([k, T - k, E, E], fill=(0, 0, 0, 160)); d.rectangle([T - k, k, E, T - k - 1], fill=(0, 0, 0, 160))
         return im
-    put(1, bevel(checker)); put(6, bevel(stone))
+    put(6, bevel(stone))
+    # Polish (2026-11-29, Anthony: "closed / ? boxes look odd"): the Brick block is 64's own breakable cork box (the swirly
+    # BoB checker it had was a lava-looking square), outlined like the ! box; the Taken (used) block is the same ! box with
+    # the "!" wiped out and turned grey, so a hit block reads as the spent twin of the ? block.
+    cork = _tex('actors/breakable_box/cork_box_surface.rgba16.png', T, sat=1.0, con=1.05)
+    d = ImageDraw.Draw(cork)
+    d.rectangle([0, 0, E, E], outline=(40, 22, 8, 255), width=k)
+    put(1, bevel(cork))
     # ? blocks -> 64's yellow item box (the "!" box); the 4 anim frames shine like the box in the game
     box = _tex('actors/exclamation_box/exclamation_box_front.rgba16.png', T, sat=1.1)
     put(2, box)
     for tid, b in zip((160, 161, 162, 163), (1.0, 1.12, 1.22, 1.12)):
         put(tid, ImageEnhance.Brightness(box).enhance(b))
-    # used block: the box's plain yellow side, darkened (hit and empty)
-    side = rom.texture('actors/exclamation_box/exclamation_box_side.rgba16.png').crop((16, 0, 48, 32))
-    side = side.resize((T, T), Image.BOX if T < 32 else Image.BILINEAR)
-    put(5, bevel(ImageEnhance.Brightness(ImageEnhance.Color(side).enhance(0.5)).enhance(0.62)))
+    put(5, used_box(T))
     return sheet
 
 
@@ -451,6 +486,64 @@ def _cylinder(T, left):
     return np.tile((0.55 + 0.75 * np.sin(np.pi * u) ** 0.6 * (1.15 - 0.35 * u))[None, :], (T, 1))
 
 
+def _pipe_piece(kind, half, T, k):
+    """One 16 x 16 (T) piece of a vertical pipe, drawn from 64's warp-pipe texture: `kind` head (the lip: light rim over a
+    dark shadow band, as the top of the texture) or body (the plain wall); `half` 0 / 1 = left / right half of the 2-wide
+    pipe. The body is one flat tone from the texture's wall rows (no per-tile band), cylinder-shaded continuously across
+    both halves; the lip is a full tile (overhangs the body by one pixel each side), outlined on its outer edges."""
+    tex = rom.texture(TEX64['pipe']).convert('RGB')
+    cyl = _cylinder(T, half == 0)
+    if kind == 'head':
+        src = tex.crop((0, 0, 32, 32)).resize((2 * T, T), Image.BOX if T < 32 else Image.BILINEAR)
+        col = np.asarray(src).astype(float)[:, half * T:(half + 1) * T]
+    else:
+        wall = np.asarray(tex.crop((0, 40, 32, 64))).astype(float).mean((0, 1))
+        col = np.tile(wall, (T, T, 1))
+    rgb = col * cyl[..., None]
+    alpha = np.full((T, T), 255, np.uint8)
+    dark = np.array((0, 40, 0), float)
+
+    def line(mask):
+        rgb[mask] = rgb[mask] * 0.35 + dark * 0.65
+    outer = slice(0, k) if half == 0 else slice(T - k, T)
+    if kind == 'head':
+        m = np.zeros((T, T), bool); m[:k, :] = True; m[T - k:, :] = True; m[:, outer] = True
+        line(m)
+    else:
+        if half == 0:
+            alpha[:, :k] = 0
+            m = np.zeros((T, T), bool); m[:, k:2 * k] = True
+        else:
+            alpha[:, T - k:] = 0
+            m = np.zeros((T, T), bool); m[:, T - 2 * k:T - k] = True
+        line(m)
+    return Image.fromarray(np.dstack([rgb.clip(0, 255), alpha]).astype(np.uint8), 'RGBA')
+
+
+def pipe_tile(tid, T, k):
+    """64 art for pipe tile `tid`, or None. Vertical: head 14/15 (mouth up), body 30/31, 46/47 (mouth down). Horizontal (two
+    rows, top 11-13 / bottom 27-29): mouth left 11 / 27, body 12 / 28, mouth right 13 / 29 - the vertical pieces turned on
+    their side (top row = left half). Junction 143 / 159: a pipe wall piece."""
+    V = {14: ('head', 0), 15: ('head', 1), 30: ('body', 0), 31: ('body', 1), 46: ('head', 0), 47: ('head', 1)}
+    H = {11: ('head', 0), 12: ('body', 0), 13: ('head', 0), 27: ('head', 1), 28: ('body', 1), 29: ('head', 1),
+         143: ('body', 0), 159: ('body', 1)}
+    if tid in V:
+        im = _pipe_piece(*V[tid], T, k)
+        return im.transpose(Image.FLIP_TOP_BOTTOM) if tid in (46, 47) else im
+    if tid in H:
+        im = _pipe_piece(*H[tid], T, k).transpose(Image.TRANSPOSE)       # across-pipe axis x -> y; rim at the left
+        return im.transpose(Image.FLIP_LEFT_RIGHT) if tid in (13, 29) else im
+    return None
+
+
+def _water_tint(tex, rgb):
+    """The water texture's light / dark pattern re-coloured: `rgb` x (0.75 .. 1.25) by its brightness."""
+    a = np.asarray(tex.convert('RGBA')).astype(float)
+    lum = a[..., :3].mean(-1, keepdims=True) / max(float(a[..., :3].mean()), 1.0)
+    a[..., :3] = np.array(rgb, float) * (0.75 + 0.5 * np.clip(lum - 0.5, 0, 1.0) + 0.25 * np.clip(lum, 0, 1.0))
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
+
+
 def full_tiles(k, theme, base_png):
     """The whole Tile sheet for a theme at k x: 64 versions of every tile the base (Demo) sheet has (shape only), then
     the course's own 64 tiles (tiles()) on top."""
@@ -471,12 +564,9 @@ def full_tiles(k, theme, base_png):
         if not tile.getbbox() or tid in EMPTY_TILES or 184 <= tid <= 255:
             continue                                   # 184-255: ground, drawn by tiles() below
         a = _shape(tile)
-        if tid in PIPE_V_LEFT | PIPE_V_RIGHT:
-            im = _paint(tex['pipe'], a, _cylinder(T, tid in PIPE_V_LEFT), (0, 40, 0))
-        elif tid in PIPE_H_TOP | PIPE_H_BOTTOM:
-            im = _paint(tex['pipe'].transpose(Image.ROTATE_90), a, _cylinder(T, tid in PIPE_H_TOP).T, (0, 40, 0))
-        elif tid in PIPE_JUNCTION:
-            im = _paint(tex['pipe'], a, _bevel_shade(T, k), (0, 40, 0))
+        pt = pipe_tile(tid, T, k)
+        if pt is not None:
+            im = pt
         elif tid in TOP_TILES:
             sh = np.ones((T, T)); sh[:k, :] = 1.3                     # lit top edge
             im = _paint(top, a, sh, th['edge'])
@@ -486,11 +576,10 @@ def full_tiles(k, theme, base_png):
             im = _paint(tex['wood'], a, None, (40, 20, 8))
         elif tid in LAVA_TILES:
             im = _paint(tex['lava'], a, None, (90, 10, 0))
-        elif tid in WATER_TILES:
-            im = _paint(tex['water'], a, None, (10, 30, 80))
+        elif tid in WATER_TILES:                                      # 64 water: bright translucent blue (the raw texture is near black)
+            im = _paint(_water_tint(tex['water'], (35, 125, 245)), a, None, (20, 70, 170))
         elif tid in POISON_TILES:
-            g = np.asarray(tex['water']).astype(float); g[..., [0, 2]] *= 0.45; g[..., 1] *= 1.05
-            im = _paint(Image.fromarray(g.clip(0, 255).astype(np.uint8), 'RGBA'), a, None, (10, 50, 10))
+            im = _paint(_water_tint(tex['water'], (90, 170, 40)), a, None, (10, 50, 10))   # poison: the same water, green
         elif tid == 102:
             im = _paint(tex['cloud'], a, None, (150, 160, 190))
         elif tid == 120:
@@ -543,14 +632,20 @@ def far_background(k=1, theme=DEFAULT_THEME):
         lum = a[..., :3].mean(-1, keepdims=True) / 255.0
         a[..., :3] = a[..., :3] * 0.4 + np.array(th['tint'], float) * (0.35 + 0.5 * lum)
         sky = Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
-    top_col = tuple(int(v) for v in np.asarray(sky.crop((0, 0, 248, 2)))[..., :3].reshape(-1, 3).mean(0))
-    im = Image.new('RGBA', (W, H), top_col + (255,))
-    above = sky.crop((0, 0, 248, HORIZON)).resize((256 * k, HORIZON * k), f)
-    sea = sky.crop((0, HORIZON, 248, HORIZON + 40)).resize((256 * k, SEA * k), f)
+    # Polish (2026-11-29, Anthony: "the background doesn't extend to the top ... zoom the background in"): the panorama is
+    # zoomed 3x (one 744 px wide tile, wraps like the original's) so its 122 rows above the horizon fill the layer from
+    # the horizon to its top edge (a few spare rows at the top repeat the zenith row). No flat colour block, no seam.
+    ZOOM = 3
+    W = 248 * ZOOM * k
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+    above = sky.crop((0, 0, 248, HORIZON)).resize((W, HORIZON * ZOOM * k), f)
+    sea = sky.crop((0, HORIZON, 248, HORIZON + 40)).resize((W, SEA * k), f)
     y_h = H - SEA * k
-    for x in range(0, W, 256 * k):
-        im.paste(above, (x, y_h - HORIZON * k))
-        im.paste(sea, (x, y_h))
+    y_a = y_h - above.height
+    im.paste(above, (0, y_a))
+    if y_a > 0:
+        im.paste(above.crop((0, 0, W, 1)).resize((W, y_a), Image.NEAREST), (0, 0))
+    im.paste(sea, (0, y_h))
     return im
 
 
@@ -586,10 +681,27 @@ SOUNDS = {
     'HitBlock': ['prog:sound_action_hit'],
     'BreakBlock': ['prog:sound_general_break_box'],
     'Pressed': ['prog:sound_action_bounce_off_object'],
-    'Kicked': ['prog:sound_action_hit', V + '0A_mario_attacked.aiff'],
+    'Stomp': ['prog:sound_obj_stomped', 'prog:sound_action_bounce_off_object'],
+    # Kicked = an enemy / shell knocked away (48 uses): the thump + the enemy's own pop, no Mario yelp (that is HPLose only).
+    'Kicked': ['prog:sound_action_hit', 'prog:sound_obj_default_death'],
     'HPLose': ['prog:sound_action_hit', V + '0A_mario_attacked.aiff'],
     'Die': [VP + '03_mario_dying.aiff'],
     'MarioLetsGo': [V + '1A_mario_lets_a_go.aiff'],
+    # Audit (2026-11-29, Anthony: "some sound effects don't make sense"): every event the game plays that 64 has a sound for,
+    # so none falls back to the SMB sound. Event -> what 64 plays for that action.
+    'HPGet': ['prog:sound_general_heart_spin'],                 # recovery heart
+    'PowerUp': ['prog:sound_menu_star_sound'],                  # collecting a power-up item
+    'ItemPop': ['prog:sound_general_1up_appear'],               # an item pops out of a box
+    'PipeEnter': ['prog:sound_menu_enter_pipe'],
+    'Goal': ['prog:sound_menu_star_sound'], 'FlagDown': ['prog:sound_general_star_appears'],
+    'CheckPoint': ['prog:sound_menu_collect_secret'],
+    'Cannon': ['prog:sound_obj_cannon2'], 'Thwomp': ['prog:sound_obj_thwomp'],
+    'SwimJump': ['prog:sound_action_swim'], 'Vine': ['prog:sound_action_climb_up_tree'],
+    'DoorOpen': ['prog:sound_general_open_wood_door'], 'DoorLocked': ['prog:sound_action_bonk'],
+    'DoorKey': ['prog:sound_general_door_insert_key'], 'DoorUnlock': ['prog:sound_general_door_turn_key'],
+    'OnOffSwitch': ['prog:sound_general_button_press'], 'Clock': ['prog:sound_general_big_clock'],
+    'Text': ['prog:sound_menu_message_next_page'], 'BowserFire': ['prog:sound_air_bowser_spit_fire'],
+    'BowserFall': ['prog:sound_general_bowser_explode'], 'BreakBridge': ['prog:sound_general_wall_explosion'],
     # 64 extras for the cartoons: ep.sfx(t, 'Yahoo')
     'Yahoo': [V + '04_mario_yahoo.aiff'], 'Wahoo': [V + '18_mario_waha.aiff'], 'Yippee': [V + '19_mario_yippee.aiff'],
     'HereWeGo': [V + '0C_mario_here_we_go.aiff'], 'Doh': [V + '10_mario_doh.aiff'], 'Ooof': [V + '0B_mario_ooof.aiff'],
@@ -599,6 +711,9 @@ SOUNDS = {
     'OkeyDokey': [VP + '0B_mario_okey_dokey.aiff'], 'Waaaooow': [VP + '00_mario_waaaooow.aiff'],
     'GameOver': [V + '11_mario_game_over.aiff'], 'SoLongaBowser': [V + '16_mario_so_longa_bowser.aiff'],
 }
+
+
+LIMIT = {'BowserFire': 1.2, 'BowserFall': 1.5, 'ItemPop': 0.9, 'Cannon': 1.2}   # seconds: longest a sound may run
 
 
 def _part(src):
@@ -620,6 +735,11 @@ def save_sounds():
         mix = np.zeros(max(len(p) for p in pcs), np.float32)
         for p in pcs:
             mix[:len(p)] += p
+        lim = int(LIMIT.get(name, 3.0) * sound.OUT_RATE)         # looping sound programs would never end: cap + fade out
+        if len(mix) > lim:
+            mix = mix[:lim].copy()
+            f = min(lim, int(0.08 * sound.OUT_RATE))
+            mix[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
         sound.write_wav(os.path.join(d, name + '.wav'), mix)
     return len(SOUNDS)
 

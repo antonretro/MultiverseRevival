@@ -187,6 +187,7 @@ public:
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
+    void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     void setWallJumpOption(bool on) { wallJumpOption_ = on; player_.setWallJump(on && styleWallJump_); }  // GameConfig "WallJump" (ours)
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
@@ -368,6 +369,7 @@ private:
     nlohmann::json themeDefs_;  // the style's GameThemeDefinitions
     std::string newName_;       // set while a new, unsaved level is open
     bool hideTiles_ = false, hideObjects_ = false;
+    bool styleBlocksVanish_ = false, vanishOption_ = true;  // ours: style flag "MvrBlocksVanish" (SM64: a hit ! box breaks away, no used block) and GameConfig "SpentBlocksVanish" (off: a grey used block)
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
     bool drawLiquidTile(int id, int x, int y, int worldTileX);
     void drawLiquids(int cx, int cy);
@@ -581,6 +583,10 @@ private:
     // state age, reset on a state change), and the walk step counter that rises with speed.
     int animAge_ = 0;
     int walkStep_ = 0;
+    // ours: style key "MvrWalkStridePx" (SM64: 15): the walk / run animation advances by distance, one full cycle per this
+    // many pixels, so the feet match the ground speed (the original steps it by a speed table).
+    float styleWalkStride_ = 0.0f;
+    double walkCycles_ = 0.0;
     std::string animGroup_;
     bool marioSameSpeedAnim_ = false;   // ThemeSettings MarioUsesSameSpeedForRunAnimation (walk anims run at one speed)
     float marioMinRun_ = 3.11f;         // ThemeSettings MarioMinimumSpeedForRun (RunMax from this speed)

@@ -35,6 +35,7 @@ struct GameConfig {
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
     bool wallJump = true;  // "WallJump" (ours, not in any original build): wall slide + wall jump in NSMB-family / Odyssey styles
+    bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
     bool stereo3d = true;   // "Stereo3D" (ours): the 3DS 3D slider effect (Options > 3D effect, 3DS only)
     int stereoDepth = 3;    // "Stereo3DDepth" (ours): 1..5, how deep the 3D goes
