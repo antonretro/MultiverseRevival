@@ -231,31 +231,11 @@ void AppContext::tick() {
                 });
             }
             break;
-        case ScreenId::Pause:
-            switch (pause.update(in)) {
-                case mvr::PauseMenu::Action::Continue: screen = ScreenId::Play; break;
-                case mvr::PauseMenu::Action::Restart:
-                    confirm.open("ARE YOU SURE TO RESTART ?!?");
-                    screen = ScreenId::Confirm;
-                    break;
-                case mvr::PauseMenu::Action::GiveUp: viewer.giveUpLife(); screen = ScreenId::Play; break;
-                case mvr::PauseMenu::Action::SoundSettings: openOptions(ScreenId::Pause); break;
-                case mvr::PauseMenu::Action::GoToTitle:
-                    transition(Fx::FadeOut, 30, [&] {  // ours
-                        toTitle(false);
-                        if (fromHub) { levelsHub->resume(); screen = ScreenId::Levels; }  // a LEVELS stage goes back there
-                        else if (run != Run::None) runToPicker();  // a run goes back to its list (progress lost)
-                    });
-                    break;
-                default: break;
-            }
-            break;
     }
     // Menu sound cues: the screen updated this frame says which (MenuTok / MenuTak / ...).
     const mvr::MenuScreenBase* menu = nullptr;
     if (AppScreen* s = screens.get(ticked)) menu = s->menu();
     else switch (ticked) {
-        case ScreenId::Pause: menu = &pause; break;
         default: break;
     }
     if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
@@ -337,7 +317,6 @@ void AppContext::render(double alpha) {
                 SDL_RenderDrawLine(r, cx, cy - 3, cx, cy + 3);
             }
             break;
-        case ScreenId::Pause: if (!mvr::Window::hasBottomScreen()) viewer.renderHud(); menuArea([&] { pause.draw(r, skin); }); break;
     }
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen

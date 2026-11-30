@@ -270,4 +270,14 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// The pause menu (Continue, Restart Stage, Give up 1 life, Sound settings, Go to Title); the stage music is held.
+class Pause : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens
