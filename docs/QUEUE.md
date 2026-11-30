@@ -6,7 +6,8 @@ When NOW lands (merged + play copy updated + Anthony told), the coordinator tick
 Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseRevival <its test>`), not every test target.
 
 ## Queue (top = next)
-1. **NOW** D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
+1. **NOW** Stage select to spec (Anthony: "shouldn't it show the icons and the information?"): list + detail per ui_design_system row 16, style icon per row, preview + style / theme / creator / size / time / best time. Group A follow-up, `claude/d13-menus-a2`.
+1b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
 2. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
 3. **Anthony's play bugs (2026-11-30), before the editor:**
    - Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).
