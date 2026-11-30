@@ -7,9 +7,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 
 ## Queue (top = next)
 1. **NOW** **D7 editor first version** (Anthony: "really important to get in here"; `E:\mvr_d7editor`): fix the test-exit crash (cleanup order) + 3 Properties-search checks, commit, pre-check, merge.
-1b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
-2. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
-3. **Anthony's play bugs (2026-11-30):**
+2. **Anthony's play bugs (hitbox first) (2026-11-30):**
    - **Hitbox / block-hit accuracy (Anthony: "I'm hitting blocks and it doesn't seem right"; his main concern).** Today big Mario's box height is measured from the drawn sprite (ours, `fitBoxToSprites`), not the style's ControllableObjectBigHeight (SMB 32, SMB3 28, SMW 29 [C]); go back to the original per-style numbers (Anthony already said "back to original"). The head-bump rule (which block a head hits, any corner nudge) is inferred, not from the decomp: take it from Demo 2.1's ControllableObject. Small stays 16 [C], width 12 [C].
    - **Movement accuracy audit vs the Demo 2.1 decomp:** coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or removed if it's ours and the demo has none.
    - Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).
@@ -18,6 +16,8 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pack texture loads on the UI thread.
    - Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to the bottom (Anthony: "never below Mario"), game pauses while open, close with Jump / Enter / click / tap and a visible close hint, text types out and a second press shows it all. Also fix the look: text and box edges get cut off or drawn oddly (Anthony); wrap text inside the box, size the box to the text, and check long messages in SMB / SMW / NSMB at 720p, 1080p and 400x240. This is the first slice of D14.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
+3. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
+4. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
 5. (camera fall fix moved into 4)
 6. Layering fixes: vines / pipes / Piranha order (`claude/layer-order`, `E:\mvr_goomba`, committed).
 7. QA bug-hunt report over all 635 levels (`E:\mvr_qa_out2`), then fix batches.
