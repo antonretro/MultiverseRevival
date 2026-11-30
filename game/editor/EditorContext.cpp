@@ -10,6 +10,7 @@
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr {
 
@@ -51,7 +52,7 @@ bool Editor::openContext(int sx, int sy) {
 }
 
 std::vector<Editor::Field> Editor::contextFields() const {
-    if (ctx_.kind != 0) return {};
+    if (ctx_.kind != 0 || modern()) return {};  // the D7 layout: settings live in Properties (the menu's first row)
     const json* o = const_cast<Editor*>(this)->objectJson(ctx_.ref);
     if (!o) return {};
     auto f = objectFields(*o);
@@ -61,6 +62,32 @@ std::vector<Editor::Field> Editor::contextFields() const {
 
 std::vector<std::pair<std::string, std::string>> Editor::contextActions() const {
     std::vector<std::pair<std::string, std::string>> a;
+    if (modern()) {  // the D7 menu (Anthony: right-click must reach an object's settings)
+        if (ctx_.kind == 0) {
+            a.push_back({"props", "Properties"});
+            a.push_back({"delete", "Delete  [Del]"});
+            a.push_back({"duplicate", "Duplicate  [Ctrl+D]"});
+            a.push_back({"front", "Bring to front"});
+            a.push_back({"back", "Send to back"});
+            a.push_back({"copy", "Copy  [Ctrl+C]"});
+            const json* o = const_cast<Editor*>(this)->objectJson(ctx_.ref);
+            if (o && o->value("Type", 0) == 3068) a.push_back({"savetpl", "Save as template"});
+            a.push_back({"pick", "Use this one (pick)"});
+        } else if (ctx_.kind == 1) {
+            if (costume::isCostumeItem(viewer_.itemAt(ctx_.tx, ctx_.ty))) a.push_back({"costume", "Costume...  [C]"});
+            a.push_back({"props", "Properties"});
+            a.push_back({"clear", "Clear contents"});
+            a.push_back({"delete", viewer_.level().tileAt(ctx_.tx, ctx_.ty) ? "Delete block" : "Delete  [Del]"});
+            a.push_back({"copy", "Copy  [Ctrl+C]"});
+            a.push_back({"pick", "Use this one (pick)"});
+        } else {
+            a.push_back({"delete", "Delete  [Del]"});
+            a.push_back({"copy", "Copy  [Ctrl+C]"});
+            a.push_back({"pick", "Use this one (pick)"});
+            a.push_back({"fill", "Fill here with selected tile"});
+        }
+        return a;
+    }
     if (ctx_.kind == 1) {
         if (costume::isCostumeItem(viewer_.itemAt(ctx_.tx, ctx_.ty))) a.push_back({"costume", "Costume...  [C]"});
         a.push_back({"clear", "Clear contents"});
@@ -79,7 +106,7 @@ std::vector<std::pair<std::string, std::string>> Editor::contextActions() const 
 
 UiRect Editor::contextRect() const {
     const int rows = static_cast<int>(contextFields().size() + contextActions().size());
-    return {ctx_.x, ctx_.y, kW, kHead + rows * kRow + 6};
+    return {ctx_.x, ctx_.y, modern() ? 108 : kW, kHead + rows * kRow + 6};  // the D7 menu: a normal menu width
 }
 
 void Editor::contextAction(const std::string& id) {
@@ -94,8 +121,7 @@ void Editor::contextAction(const std::string& id) {
             }
             clearSelection();
         } else {
-            if (c.kind == 1) viewer_.setItemAt(c.tx, c.ty, 0);
-            eraseAt(c.tx * T + T / 2, c.ty * T + T / 2);  // the block (and its contents)
+            eraseCell(c.tx, c.ty, c.kind == 1, true);  // the item and its block / the tile, never a body around them
         }
         markDirty();
     } else if (id == "clear") {
@@ -125,6 +151,32 @@ void Editor::contextAction(const std::string& id) {
             viewer_.objectsChanged();
             markDirty();
             toast("Saved as template " + viewer_.levelData()["CustomEnemyTemplate"][static_cast<size_t>(i)].value("ID", std::string()));
+        }
+    } else if (id == "props") {
+        clearSelection();
+        region_ = {};
+        selItemCell_ = -1;
+        if (c.kind == 0) selected_ = c.ref;
+        else selItemCell_ = c.ty * std::max(1, viewer_.level().widthTiles) + c.tx;
+        showProperties();
+    } else if (id == "duplicate") {
+        clearSelection();
+        region_ = {};
+        selected_ = c.ref;
+        duplicateSelection();
+    } else if (id == "front" || id == "back") {  // drawing / hit order: later in the list is on top
+        json& list = viewer_.levelData()[c.ref.group];
+        if (list.is_array() && c.ref.index >= 0 && c.ref.index < static_cast<int>(list.size())) {
+            undoWhat_ = id == "front" ? "Bring to front" : "Send to back";
+            pushUndo();
+            json o = list[static_cast<size_t>(c.ref.index)];
+            list.erase(static_cast<size_t>(c.ref.index));
+            if (id == "front") list.push_back(o);
+            else list.insert(list.begin(), o);
+            viewer_.objectsChanged();
+            markDirty();
+            clearSelection();
+            selected_ = {c.ref.group, id == "front" ? static_cast<int>(list.size()) - 1 : 0};
         }
     } else if (id == "costume") {
         openCostumePicker(c.ty * std::max(1, viewer_.level().widthTiles) + c.tx);
@@ -235,6 +287,50 @@ void Editor::drawContext() {
         const bool on = static_cast<int>(fields.size() + i) == ctx_.focus;
         skin_.text(r_, actions[i].second, rc.x + 5, y, on ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
     }
+}
+
+// The D7 look: a kit menu with the same rows (and the same geometry: contextRect, findButton "ctx:<id>").
+void Editor::drawContextKit() {
+    const json* o = ctx_.kind == 0 ? objectJson(ctx_.ref) : nullptr;
+    if (ctx_.kind == 0 && !o) { ctx_.open = false; return; }
+    const auto actions = contextActions();
+    const UiRect rc = contextRect();
+    kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    const kit::Look& K = kit::look();
+    const kit::FRect fr{static_cast<float>(rc.x), static_cast<float>(rc.y), static_cast<float>(rc.w), static_cast<float>(rc.h)};
+    kit::shadow(r_, fr, kit::rCard, 3);
+    kit::roundFill(r_, fr, kit::rCard, K.window);
+    kit::roundFrame(r_, fr, kit::rCard, 0.5f, K.rim);
+    std::string title;
+    int icon = 0;
+    if (ctx_.kind == 0) {
+        icon = o->value("Type", 0);
+        const PaletteEntry* p = editorEntry(icon);
+        title = p ? p->name : std::to_string(icon);
+    } else {
+        icon = ctx_.kind == 1 ? viewer_.itemAt(ctx_.tx, ctx_.ty) : viewer_.level().tileAt(ctx_.tx, ctx_.ty);
+        const PaletteEntry* p = editorEntry(icon);
+        title = (ctx_.kind == 1 ? "Item: " : "Tile: ") + (p ? std::string(p->name) : std::to_string(icon));
+    }
+    if (const PaletteEntry* p = editorEntry(icon)) drawEntryIconAt(*p, rc.x + 4.0f, rc.y + 3.0f, 10);
+    kit::textMid(r_, kit::fit(title, 5.5f, rc.w - 20.0f), rc.x + 17.0f, rc.y + 2.0f, 11, 5.5f, K.textBright, kit::Align::Left, kit::Weight::Bold);
+    kit::fill(r_, {fr.x + 2, rc.y + kHead - 2.0f, fr.w - 4, 0.5f}, K.border);
+    int y = rc.y + kHead;
+    for (size_t i = 0; i < actions.size(); ++i, y += kRow) {
+        const UiRect row{rc.x + 2, y - 1, rc.w - 4, kRow};
+        const bool on = static_cast<int>(i) == ctx_.focus;
+        const kit::FRect rr{static_cast<float>(row.x), static_cast<float>(row.y), static_cast<float>(row.w), static_cast<float>(row.h)};
+        if (on) kit::roundFill(r_, rr, kit::rSmall, actions[i].first == "delete" ? kit::mix(K.window, K.danger, 0.5f) : K.hover);
+        const std::string& id = actions[i].first;
+        const kit::Icon ic = id == "props" ? kit::Icon::Gear : id == "delete" ? kit::Icon::Trash : id == "duplicate" ? kit::Icon::Plus
+                           : id == "costume" ? kit::Icon::Char : id == "pick" ? kit::Icon::Pencil : kit::Icon::None;
+        if (ic != kit::Icon::None) kit::icon(r_, ic, rr.x + 6, rr.y + rr.h / 2, 6.5f, id == "delete" ? K.danger : K.icon, on);
+        std::string label = actions[i].second, key;
+        if (const size_t k = label.find("  ["); k != std::string::npos) { key = label.substr(k + 3, label.size() - k - 4); label = label.substr(0, k); }
+        kit::textMid(r_, label, rr.x + 13, rr.y, rr.h, 5.5f, K.text);
+        if (!key.empty()) kit::textMid(r_, key, rr.r() - 4, rr.y, rr.h, 4.8f, K.textDim, kit::Align::Right);
+    }
+    kit::end(r_);
 }
 
 std::string Editor::hoverText() {

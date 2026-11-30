@@ -428,7 +428,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
         CHECK(!ed.playtesting(), "F5 ends it");
 
-        // --- Beta 4.1: play-test from the camera ---
+        // --- play-test from START by default (Anthony), "Test from here" on request ---
         key(ed, SDLK_n, KMOD_LCTRL);  // fresh 16-page level, start point at the left
         for (int i = 0; i < 150; ++i) { ed.handleEvent(keyDown(SDLK_RIGHT)); ed.tick(); }
         {
@@ -442,8 +442,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(camEdit > 300, "Scrolled away from the start point");
         key(ed, SDLK_F5);
         const float px0 = viewer.playerX();
-        CHECK(ed.playtesting() && px0 > camEdit && px0 < camEdit + screenLayout().worldW,
-              "F5 starts Mario in the view (on the ground near the middle), not at the start point");
+        CHECK(ed.playtesting() && px0 < 200, "F5 starts Mario at the level's START (not where the camera is)");
         key(ed, SDLK_F5);
         for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
         CHECK(!ed.playtesting() && std::abs(viewer.cameraX() - camEdit) < 1 && ed.zoom() == zoomEdit,
@@ -452,6 +451,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(ed.playtesting() && viewer.playerX() < 200, "Ctrl+F5 still starts at the start point");
         key(ed, SDLK_F5);
         for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+        {  // Ctrl+Enter: from the cursor (the floor under it)
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, 150, 150));
+            int cwx = 0, cwy = 0;
+            screenLayout().uiToWorld(150, 150, cwx, cwy);
+            const double mouseWorldX = cwx + viewer.cameraX();
+            key(ed, SDLK_RETURN, KMOD_LCTRL);
+            CHECK(ed.playtesting() && std::abs(viewer.playerX() - mouseWorldX) <= 16, "Ctrl+Enter tests from the cursor");
+            key(ed, SDLK_F5);
+            for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+        }
 
         // --- palette search: aliases, "/" opens it ---
         const int camL = static_cast<int>(std::floor(viewer.cameraX())), camT = static_cast<int>(std::floor(viewer.cameraY()));
@@ -563,6 +572,104 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(bricks(lx, 8, lx + 1, 8) == 2 && bricks(lx + 2, 8, lx + 3, 8) == 0, "...two undos put it back");
         ed.selectNone();
         key(ed, SDLK_d);
+        // A box selection holds tiles AND objects: dragging it moves both (Anthony: "I can't select a bunch of
+        // objects and move it"); a sized object is clickable anywhere on it, not only its corner.
+        {
+            for (int k = 0; k <= 6; ++k) viewer.editTile(lx + k, 8, 0);
+            viewer.editTile(lx, 8, 1);
+            const int ex2 = (lx + 1) * 16 + 8, ey2 = 8 * 16 + 8;  // an enemy standing in row 8 (feet snapped to its bottom)
+            viewer.addObject("Enemy", 3001, ex2, ey2);
+            viewer.objectsChanged();
+            auto& en2 = viewer.levelData()["Enemy"];
+            const size_t ei = en2.size() - 1;
+            dragWith(KMOD_LSHIFT, lx * 16 + 2, 8 * 16 + 2, (lx + 1) * 16 + 14, 8 * 16 + 14);  // box: tile + enemy
+            ed.renderUi();
+            drag(ed, sx(lx * 16 + 8), sy(8 * 16 + 8), sx((lx + 3) * 16 + 8), sy(8 * 16 + 8));  // drag it 3 right
+            CHECK(viewer.level().tileAt(lx + 3, 8) == 1 && viewer.level().tileAt(lx, 8) == 0, "Dragging a box selection moves its tiles");
+            bool moved = false;
+            for (const auto& o : viewer.levelData()["Enemy"])
+                moved = moved || (o.value("Type", 0) == 3001 && std::abs(o.value("X", 0.0) - (ex2 + 48)) < 1);
+            CHECK(moved, "...and the object inside it, together");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            ed.selectNone();
+            (void)ei;
+            // A Solid 3 x 2: a click on its bottom-right tile selects it (Properties shows its Width).
+            const int stx = lx + 2, sty = 10;  // on the canvas (the Properties pane covers x >= 296 here)
+            viewer.addObject("MapObject", 1027, stx * 16, sty * 16);
+            auto& mo = viewer.levelData()["MapObject"];
+            mo.back()["Width"] = 3;
+            mo.back()["Height"] = 2;
+            viewer.objectsChanged();
+            key(ed, SDLK_s);
+            click(ed, sx((stx + 2) * 16 + 8), sy((sty + 1) * 16 + 8));
+            ed.renderUi();
+            CHECK(ed.findButton("prop:cat:Object", x, y), "A sized object is selected by a click on any of its tiles");
+            // Its right-edge handle: drag 2 tiles right -> Width 5; the left edge: drag 1 left -> X - 1, Width 6.
+            const int hy = sy((sty + 1) * 16);
+            drag(ed, sx((stx + 3) * 16 - 1), hy, sx((stx + 5) * 16 - 1), hy);
+            CHECK(mo.back().value("Width", 0) == 5, "Dragging the right handle widens it (Width 5)");
+            drag(ed, sx(stx * 16), hy, sx((stx - 1) * 16 + 2), hy);
+            CHECK(mo.back().value("Width", 0) == 6 && mo.back().value("X", 0) == stx - 1, "Dragging the left handle grows it to the left");
+            // (review 1) A tile inside a body: right-click deletes the tile, the body stays.
+            ed.selectNone();
+            viewer.editTile(stx + 1, sty + 1, 1);
+            const size_t bodies = mo.size();
+            click(ed, sx((stx + 1) * 16 + 8), sy((sty + 1) * 16 + 8), SDL_BUTTON_RIGHT);
+            CHECK(viewer.level().tileAt(stx + 1, sty + 1) == 0 && mo.size() == bodies, "Right-click a tile inside a platform: the tile goes, the platform stays");
+            ed.selectNone();
+            mo.erase(mo.size() - 1);
+            viewer.objectsChanged();
+            key(ed, SDLK_d);
+        }
+        {  // (review 3) a locked layer is never duplicated by a move
+            ed.selectNone();
+            const int ry = (camT + 140) / 16;  // a row well inside the canvas
+            for (int k = 0; k <= 4; ++k) viewer.editTile(lx + k, ry, 0);
+            viewer.editTile(lx, ry, 1);
+            viewer.addObject("Enemy", 3001, (lx + 1) * 16 + 8, ry * 16 + 8);
+            viewer.objectsChanged();
+            const int enemiesBefore = count(viewer.levelData(), "Enemy", 3001);
+            CHECK(press("menu:3") && press("item:lockobj"), "Stage > Lock objects");
+            key(ed, SDLK_s);
+            drag(ed, sx(lx * 16 + 2), sy(ry * 16 + 2), sx((lx + 1) * 16 + 14), sy(ry * 16 + 14));  // a region: tile + enemy
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy((ry - 1) * 16 + 8)));
+            key(ed, SDLK_RIGHT);
+            CHECK(viewer.level().tileAt(lx + 1, ry) == 1 && count(viewer.levelData(), "Enemy", 3001) == enemiesBefore,
+                  "Nudging a region with objects locked moves the tile and never duplicates the locked enemy");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            press("menu:3");
+            press("item:lockobj");
+            auto& enl = viewer.levelData()["Enemy"];
+            enl.erase(enl.size() - 1);
+            viewer.objectsChanged();
+            viewer.editTile(lx, ry, 0);
+            viewer.editTile(lx + 1, ry, 0);
+            ed.selectNone();
+        }
+        {  // (review 4) a move stops at the level's edge: the whole stage nudged left loses nothing
+            const auto tilesBefore = viewer.level().tiles;
+            const size_t itemsBefore = viewer.levelData().value("Item", nlohmann::json::array()).size();
+            key(ed, SDLK_s);
+            key(ed, SDLK_a, KMOD_LCTRL);
+            key(ed, SDLK_LEFT);
+            CHECK(viewer.level().tiles == tilesBefore && viewer.levelData().value("Item", nlohmann::json::array()).size() == itemsBefore,
+                  "Nudging past the level's edge does nothing (no tile or item dropped)");
+            key(ed, SDLK_RIGHT);
+            key(ed, SDLK_UP);
+            key(ed, SDLK_DOWN);
+            CHECK(viewer.level().tiles == tilesBefore, "A whole-level selection can't move right, up or down either (clamped, no undefined clamp)");
+            ed.selectNone();
+            key(ed, SDLK_d);
+        }
+        {  // (review 5) a taller stage moves the TEST flag with the level
+            viewer.levelData()["Design"]["PlayBot"] = {{"X", 100.0}, {"Y", 192.0}};
+            const int rows = viewer.level().heightTiles;
+            CHECK(press("menu:3") && press("item:pageh+"), "Stage > Taller");
+            const double ny = viewer.levelData()["Design"]["PlayBot"].value("Y", 0.0);
+            CHECK(std::abs(ny - (192.0 + (viewer.level().heightTiles - rows) * 16)) < 0.5, "Taller: the TEST flag moves down with the level");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            viewer.levelData()["Design"].erase("PlayBot");
+        }
         const int gx = camL + 200, gy = 12 * 16 + 8;
         viewer.addObject("Enemy", 3001, gx, gy);
         viewer.objectsChanged();
@@ -575,9 +682,35 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         }
         CHECK(ed.popoverOpen(), "Double-click an enemy: the property popover");
         ed.renderUi();
-        key(ed, SDLK_ESCAPE);
-        CHECK(!ed.popoverOpen(), "Esc closes it");
+        CHECK(press("pop:close") && !ed.popoverOpen(), "The popover's X closes it");
+        click(ed, sx(gx), sy(gy - 4), SDL_BUTTON_RIGHT);
+        CHECK(ed.contextOpen() && ed.findButton("ctx:props", x, y) && ed.findButton("ctx:duplicate", x, y),
+              "Right-click an enemy: its menu (Properties, Duplicate...), not a delete");
+        ed.renderUi();
+        const size_t enemies = viewer.levelData()["Enemy"].size();
+        CHECK(press("ctx:duplicate") && viewer.levelData()["Enemy"].size() == enemies + 1, "Menu > Duplicate");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        click(ed, sx(gx), sy(gy - 4), SDL_BUTTON_RIGHT);
+        CHECK(press("ctx:props") && ed.dockLayout().visible(dock::Panel::Properties) && ed.findButton("prop:cat:Object", x, y),
+              "Menu > Properties shows the enemy's settings");
+        ed.selectNone();
         CHECK(ed.findButton("rtab:5", x, y) || ed.findButton("rtab:4", x, y), "The ribbon lists the palette tabs");
+        // Stage size from Home, the TEST flag (right-click clears it), zoom in from an off-step zoom.
+        {
+            const int pages = viewer.levelData().value("MaxPage", 16);
+            CHECK(press("menu:3") && press("item:pagew+") && viewer.levelData().value("MaxPage", 0) == pages + 1, "Stage > Wider adds a page");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(viewer.levelData().value("MaxPage", 0) == pages, "...one undo");
+            const double fy = (camT + 170) / 16 * 16.0;  // the flag's foot well inside the canvas
+            viewer.levelData()["Design"]["PlayBot"] = {{"X", static_cast<double>(camL + 120 + 8)}, {"Y", fy}};
+            click(ed, sx(camL + 120 + 8), sy(static_cast<int>(fy) - 20), SDL_BUTTON_RIGHT);
+            CHECK(!viewer.levelData()["Design"].contains("PlayBot"), "Right-click on the TEST flag clears it");
+            ed.setZoom(130, false);
+            key(ed, SDLK_EQUALS);
+            CHECK(ed.zoom() > 130, "Zoom in from an off-step zoom goes in, not out");
+            key(ed, SDLK_0, KMOD_LCTRL);
+            press("rtab:3");
+        }
     }
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);

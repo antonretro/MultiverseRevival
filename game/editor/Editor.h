@@ -125,7 +125,7 @@ public:
     void popoverAtMouse();
     // Switch the open level to another game style through the editor's own path (a theme that style has).
     void switchStyle(const std::string& style);
-    void selectNone() { clearSelection(); region_ = {}; pop_.open = false; }  // Esc without opening the menu
+    void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
     const Hotbar& hotbar() const { return hotbar_; }
@@ -162,7 +162,7 @@ public:
 private:
     enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
-    enum class Drag { None, Object, Region, RegionMove, Resize };
+    enum class Drag { None, Object, Region, RegionMove, Resize, TestFlag };
     struct ObjRef {
         std::string group;
         int index = -1;
@@ -218,6 +218,9 @@ private:
     bool handleContextEvent(const SDL_Event& e);  // true when used (the menu is open)
     void contextAction(const std::string& id);
     void drawContext();
+    void drawContextKit();                     // the D7 look of the same menu (actions only; settings: Properties)
+    void showProperties();
+    void runDemoScene(const std::string& scene);  // MVR_EDITOR_DEMO=ctx|multi|markers: a scene for screenshot checks                     // the Properties panel shown, open and in front (docked right if closed)
     // Hover bubble (ours): the mouse / pad cursor resting ~0.4 s on a placed object or a block with contents shows
     // what it is (icon, name, contents, a few settings) and "Right-click to edit". Read-only: editing stays on right-click.
     void drawHoverBubble();
@@ -251,10 +254,17 @@ private:
     ObjRef objectAt(int wx, int wy) const;
     nlohmann::json* objectJson(const ObjRef& ref);
     Extent extentOf(const ObjRef& ref);
-    bool handleAt(const ObjRef& ref, int wx, int wy);  // on the resize handle of that object
-    void resizeTo(int wx, int wy);
+    bool handleAt(const ObjRef& ref, int wx, int wy);  // on a resize handle of that object (sets resizeEdge_)
+    int handleEdges(const ObjRef& ref, int wx, int wy);  // the handle under the point: kL | kR | kT | kB bits, 0 none
+    std::vector<std::pair<int, std::array<int, 2>>> handlePoints(const ObjRef& ref);  // {edges, world point}
+    bool onTestFlag(int wx, int wy) const;               // the TEST start flag (Design.PlayBot) is under the point
+    bool iconMissing(const PaletteEntry& e) const;       // no art for it in the style's DesignPalette (hidden)
+    bool resizeTo(int wx, int wy);  // true when the size changed
     void applyDraw(int wx, int wy, bool startOfStroke);
+    // Erases what is under a point, layer by layer: a point object (enemy, item object...), else the item, else the
+    // tile, else a sized body only at its anchor tile (a tile inside a Semi Solid / Wall / Water never takes the body).
     void eraseAt(int wx, int wy);
+    void eraseCell(int tx, int ty, bool item, bool tile);  // the item and / or tile of one cell (menu Delete)
     void fillAt(int tx, int ty);
     void pick(int wx, int wy);
     void deleteSelection();
@@ -265,6 +275,8 @@ private:
     void clearSelection() { selected_ = {}; extraSel_.clear(); }
     void toggleSelectedKey(const char* key);
     bool locked(ObjectGroup g) const;
+    void regionContents(int& tiles, std::vector<ObjRef>& objects) const;
+    int contentOutside(int widthTiles, int heightTiles) const;  // what a smaller stage (bottom-left kept) would lose  // what the tile region selection holds
 
     // --- panels ---
     std::vector<Field> objectFields(const nlohmann::json& o) const;
@@ -516,7 +528,16 @@ private:
     bool rightErased_ = false;                 // this right press deleted something (no menu on release)
     int eraseCount_ = 0;                       // cells / objects this right press or drag erased (the toast)
     uint64_t lastEraseTick_ = 0;
-    bool dragUndoPending_ = false;             // a grabbed object pushes its undo step once it moves
+    bool dragUndoPending_ = false;
+    std::unique_ptr<LevelViewer::Snapshot> pendingSnap_;  // the state before a press; pushed once something changes
+    std::string pendingWhat_;
+    void beginPendingUndo(const std::string& what);
+    void commitPendingUndo();  // the press changed something: its undo step goes in now
+    int selItemCell_ = -1;
+    int resizeEdge_ = 0;                       // the handle being dragged (kL / kR / kT / kB bits)
+    int levelDrag_ = 0, levelDragPages_ = 0;   // 1 the level's right edge, 2 its top edge (drag to resize the stage)
+    bool showUnavailable_ = false;             // View > Show objects with no art in this style
+    mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)                     // an item clicked (cell index): Properties shows it (costume...)             // a grabbed object pushes its undo step once it moves
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
     std::vector<std::string> undoNames_, redoNames_;
 
@@ -556,7 +577,8 @@ private:
     bool grid_ = true;
     bool lockTiles_ = false, lockItems_ = false, lockObjects_ = false;
     bool hideTiles_ = false, hideItems_ = false, hideObjects_ = false;
-    bool showBoundary_ = false, showTrail_ = false, showInputs_ = false;  // Home > Options (original)
+    // Home > Options (original). The D7 layout shows the boundary (the original's yellow line) and the trail by default.
+    bool showBoundary_ = true, showTrail_ = true, showInputs_ = false;
     std::vector<std::array<float, 2>> trail_;                         // last test's path (feet), on trailStage_
     int trailStage_ = 0;
     int scrollX_ = 0, scrollY_ = 0;

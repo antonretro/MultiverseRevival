@@ -55,11 +55,12 @@ const std::vector<DockItem> kMenuItems[] = {
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
-     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"smoothfont", "Smooth UI font", ""}, {"classic", "Classic layout", ""},
+     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"unavailable", "Show objects with no art in this style", ""}, {"smoothfont", "Smooth UI font", ""}, {"classic", "Classic layout", ""},
      {"look0", "Theme: Dark", ""}, {"look1", "Theme: Light", ""}, {"look2", "Theme: Classic", ""},
      {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""}, {"keys", "Keyboard shortcuts", "F1"}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
-     {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"settings", "Stage settings...", ""},
+     {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
+     {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""},
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
      {"lockobj", "Lock objects", ""}},
     {{"test", "Play-test", "F5"}, {"fromcursor", "Play from the cursor", "Ctrl+Enter"}, {"teststart", "Test from start", "F6"}, {"ingame", "Play in game", ""},
@@ -106,6 +107,9 @@ void Editor::loadUiPrefs() {
     } catch (const std::exception&) {}
     recentNext_ = get("RecentNext", 0);
     savedZoom_ = std::clamp(get("Zoom", 0), 0, 200);
+    showUnavailable_ = get("ShowUnavailable", false);
+    showBoundary_ = get("ShowBoundary", true);
+    showTrail_ = get("ShowTrail", true);
     if (version >= 4) {  // the D7 layout (v3 was a first try with other panels)
         shellPreset_ = std::clamp(get("Preset", 0), 0, 1);
         try { if (j.contains("Dock")) dock_->load(j["Dock"]); } catch (const std::exception&) {}
@@ -124,6 +128,7 @@ void Editor::saveUiPrefs() const {
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
                   {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
+                  {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {
@@ -166,7 +171,7 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "hideobj" && hideObjects_) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale_ == 1) || (id == "uimed" && uiScale_ == 2) || (id == "uilarge" && uiScale_ == 3) ||
-           (id == "recent" && showRecent_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "classic" && classic_) ||
+           (id == "recent" && showRecent_) || (id == "unavailable" && showUnavailable_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "classic" && classic_) ||
            (id.size() == 5 && id.rfind("look", 0) == 0 && id[4] - '0' == edlook::index()) ||
            (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
 }
@@ -424,7 +429,8 @@ void Editor::drawKeySheet() {
                   {"Ctrl+A", "Select all"}, {"Del", "Delete"}, {"F2", "Edit text"},
                   {"Ctrl+F", "Find an object"}, {"Esc", "Cancel / menu"}}},
         {"Tools", {{"S", "Select"}, {"D", "Draw"}, {"E", "Eraser"}, {"F", "Fill"}, {"I", "Pick (eyedropper)"},
-                   {"H", "Hand"}, {"B", "Test start point"}, {"Middle click", "Pick"}, {"Right click", "Object menu"},
+                   {"H", "Hand"}, {"B", "Test start point"}, {"Middle click", "Pick"}, {"Click an object", "Its Properties"},
+                   {"Double-click", "Quick edit"}, {"Right click", "Object menu / delete a tile"},
                    {"Right drag", "Erase"}, {"Shift+click", "Add to selection"}}},
         {"View", {{"Ctrl+= / Ctrl++", "Zoom in"}, {"Ctrl+-", "Zoom out"}, {"Ctrl+0", "Zoom 100%"},
                   {"Ctrl+wheel", "Zoom"}, {"Space+drag", "Pan"}, {"Middle drag", "Pan"},
@@ -433,7 +439,7 @@ void Editor::drawKeySheet() {
         {"Stage", {{"`", "Main stage"}, {"1 - 4", "Sub-stages"}, {"Ctrl+Tab", "Next stage"}}},
         {"Objects", {{"W", "Winged"}, {"P", "Power-up"}, {"C", "Shroom costume"},
                      {"Ctrl+1 - 9", "Recent item"}}},
-        {"Play", {{"F5, Space", "Play-test"}, {"Ctrl+F5", "From the start"}, {"F5, Esc", "Back to the editor"}}},
+        {"Play", {{"F5, Space", "Test from START"}, {"Ctrl+Enter", "Test from the cursor"}, {"F5, Esc", "Back to the editor"}}},
         {"Help", {{"F1, ?", "This sheet"}}},
     };
     // Column widths from the text itself (the smooth UI font is wider than the pixel font).
