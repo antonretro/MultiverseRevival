@@ -1,6 +1,9 @@
 #pragma once
+#include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/levels/Adventure.h"
 #include "game/states/MenuScreens.h"
@@ -10,12 +13,45 @@ struct SDL_Renderer;
 
 namespace mvr {
 
-// Screens for 1.0 Beta 4's player experience (all ours, in the game's window style; layouts placed by eye):
-//   AdventureSlotScreen  Classic Adventure's three save slots: Continue / New game, Worlds, Delete.
-//   WorldSelectScreen    the slot's worlds as a list (a world map comes later: adventure::World has the fields).
-//   ChangelogScreen      Welcome (first launch), What's new in <version> (once after an update), full history.
+// Screens for 1.0 Beta 4's player experience, drawn with the D1 UI kit (engine/ui/Kit.h; 1.0 list D13, group D):
+//   AdventureSlotScreen  Classic Adventure's three save files as cards: Continue / New game, Worlds, Delete.
+//   WorldSelectScreen    the slot's worlds as cards (progress, locks) with the focused world's courses beside them.
+//   ChangelogScreen      Welcome (first launch), What's new in <version> (once after an update), full history: a reader.
 //   drawTipBox           the tutorial / editor tip pop-up.
-// Keys / pad through UiInput; mouse through pointer() in menu-area units (hover focuses, a click activates).
+// Keys / pad through UiInput; mouse and touch through pointer() in menu-area units (hover focuses, a click activates).
+// Everything is laid out in design units (the kit canvas), so it reads the same at 400x240, 720p and 1080p.
+
+// Shared by the group-D screens (and the world map's menu).
+namespace advui {
+// A menu-area point (what pointer() gets, the menu area's own origin taken off) in kit units.
+void toKit(int x, int y, float& kx, float& ky);
+// Word wrap by the kit's measured width (smooth or pixel font); '\n' breaks a line.
+std::vector<std::string> wrapKit(std::string_view text, float size, float maxW, kit::Weight w = kit::Weight::Regular);
+std::string withCommas(long long v);
+
+// The window every screen of the group sits in: a scrim over the game, a window with a header strip (back arrow, icon,
+// title, right-hand label) and a footer strip, springing open (scale 0.94 -> 1 + fade).
+struct Frame {
+    kit::FRect win, head, body, foot, back;
+};
+class Shell {
+public:
+    Shell();
+    ~Shell();
+    Shell(Shell&&) noexcept;
+    Shell& operator=(Shell&&) noexcept;
+    void open();  // restarts the open motion (call from the screen's open())
+    float since() const;
+    // Draws the scrim and the window shell; the caller draws into frame.body / frame.foot, then calls end().
+    Frame begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view title, kit::Icon icon, std::string_view chip,
+                float maxW, float maxH, bool backHover);
+    void end(SDL_Renderer* r);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> d_;
+};
+}  // namespace advui
 
 class AdventureSlotScreen : public MenuScreenBase {
 public:
@@ -31,6 +67,10 @@ public:
     const UiMenu& menu() const { return menu_; }
 
 private:
+    struct Hits {
+        bool valid = false;
+        kit::FRect back, card[adventure::kSlots], act[adventure::kSlots][kColumns];
+    };
     Action actionOf(int item) const;
     const adventure::SaveStore* store_ = nullptr;
     const adventure::Path* path_ = nullptr;
@@ -38,7 +78,11 @@ private:
     UiMenu menu_;  // kSlots * kColumns buttons, then Back
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;
+    float ptrX_ = -1, ptrY_ = -1;  // the pointer in kit units (hover washes)
     std::string hoverSound_;  // set by pointer(), played once by update()
+    mutable advui::Shell shell_;
+    mutable kit::FocusRim rim_;
+    mutable Hits hits_;
 };
 
 class WorldSelectScreen : public MenuScreenBase {
@@ -46,24 +90,33 @@ public:
     enum class Action { None, Play, Back, Edit };
     // Open in Editor (ours, 1.0): the Edit button, key E or pad X; the next update returns Edit for an unlocked world.
     void requestEdit() { editRequested_ = true; }
-    UiRect editRect() const;
     void open(const adventure::Slot& slot, const adventure::Path& path);
     Action update(const UiInput& in);
     void pointer(int x, int y, bool click);
+    void wheel(int dy);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     // The course to start: the slot's course when it is in the chosen world, else the world's first course.
     int course() const;
 
 private:
-    UiRect listArea() const;
+    struct Hits {
+        bool valid = false;
+        kit::FRect back, play, edit, list;
+        std::vector<kit::FRect> rows;  // per world, as drawn (scrolled)
+    };
     const adventure::Slot* slot_ = nullptr;
     const adventure::Path* path_ = nullptr;
-    ListView list_;
+    ListView list_;  // the world rows' text and focus (up / down wrap, left / right page)
     int unlocked_ = 1;
-    bool clicked_ = false;
+    bool clicked_ = false, backClicked_ = false;
     bool editRequested_ = false;
     int lastX_ = -1, lastY_ = -1;
+    float ptrX_ = -1, ptrY_ = -1;
+    mutable float scroll_ = 0;  // rows scrolled off the top, in u
     std::string hoverSound_;  // set by pointer(), played once by update()
+    mutable advui::Shell shell_;
+    mutable kit::FocusRim rim_;
+    mutable Hits hits_;
 };
 
 // What's new / Welcome / the full history (D13, kit look): a kit window with a smooth-scrolling list of versions (accent version,
@@ -114,7 +167,8 @@ private:
     mutable Hits hits_;
     mutable float px_ = -1, py_ = -1;
 };
-// A tip pop-up near the top of the screen: gold title, white text wrapped to the box, an optional hint line.
+// A tip pop-up near the top of the screen: accent title, text wrapped to the card, an optional hint line.
+// `y` is in menu-area units (the callers draw inside the menu area); drawn with the kit over the whole canvas.
 void drawTipBox(SDL_Renderer* r, const UiSkin& skin, const std::string& title, const std::string& text,
                 const std::string& hint = "", int y = 22);
 // Wraps text to lines of at most `maxChars` characters (at spaces).

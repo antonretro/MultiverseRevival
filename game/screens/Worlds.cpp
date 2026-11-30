@@ -2,11 +2,15 @@
 // D1b: was the `Worlds` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr::screens {
 
 bool Worlds::event(SDL_Event& e) {
-    if (e.type == SDL_MOUSEWHEEL) return true;
+    if (e.type == SDL_MOUSEWHEEL) {  // D13: the world list scrolls
+        a.worldScreen.wheel(e.wheel.y);
+        return true;
+    }
     if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_e && !e.key.repeat) {  // Edit (Open in Editor)
         a.worldScreen.requestEdit();
         return true;
@@ -64,7 +68,9 @@ const MenuScreenBase* Worlds::menu() {
 }
 
 void Worlds::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.skin.dim(r, uw, uh); a.menuArea([&] { a.worldScreen.draw(r, a.skin); });
+    (void)uw; (void)uh;  // D13: a kit window with its own scrim over the whole canvas
+    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+    a.worldScreen.draw(r, a.skin);
 }
 
 }  // namespace mvr::screens

@@ -411,6 +411,13 @@ target_link_libraries(mvr_levels_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_levels_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# D13 group D (Adventure save files, Select World, tip pop-up, world map) to PNG at 720p / 1080p / 400x240:
+# build/mvr_d13_menus_d_preview <game data folder> <out folder> [data/ours folders]
+add_executable(mvr_d13_menus_d_preview tests/d13_menus_d_preview.cpp)
+target_link_libraries(mvr_d13_menus_d_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_d13_menus_d_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_kit_preview tests/kit_preview.cpp)
 target_link_libraries(mvr_kit_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)

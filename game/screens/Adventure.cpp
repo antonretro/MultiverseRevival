@@ -2,6 +2,7 @@
 // D1b: was the `Adventure` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr::screens {
 
@@ -58,7 +59,9 @@ const MenuScreenBase* Adventure::menu() {
 }
 
 void Adventure::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.skin.dim(r, uw, uh); a.menuArea([&] { a.slotScreen.draw(r, a.skin); });
+    (void)uw; (void)uh;  // D13: a kit window with its own scrim over the whole canvas
+    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+    a.slotScreen.draw(r, a.skin);
 }
 
 }  // namespace mvr::screens
