@@ -23,6 +23,8 @@ struct HudValues {
     int pMeter = -1;         // run speed 0..70+ (one arrow per 10); < 0 hides the P-meter
     int collected = 0;       // collectible bar (red coins / keys?); hidden when collectMax <= 0
     int collectMax = 0;
+    int collected2 = 0;      // a second bar below the first (door keys when KeyCoins use the first); hidden when collectMax2 <= 0
+    int collectMax2 = 0;
     int pSwitch = -1;        // "P%03d" counter (P-switch timer?); < 0 hides it
     bool showReserve = false;  // reserve-item box at the top centre
     std::string worldName;   // Classic layout only (the modern HUD has no world name)
