@@ -66,9 +66,9 @@ int main(int argc, char** argv) {
     SDL_SetMainReady();
     if (SDL_Init(0) != 0) { std::printf("SDL_Init: %s\n", SDL_GetError()); return 1; }
     IMG_Init(IMG_INIT_PNG);
-    CHECK(Hud::fit("CommonExit", 6) == "Comm..", "A long HUD name is cut with .. to its slot");
-    CHECK(Hud::fit("1-1", 6) == "1-1" && Hud::fit("abcdef", 6) == "abcdef", "A name that fits is left alone");
-    CHECK(Hud::fit("[DEMO] A very long level name", 6).size() == 6 && Hud::fit("abc", 2) == "ab" && Hud::fit("abc", 0).empty(), "fit never exceeds its slot");
+    CHECK(Hud::fit("CommonExit", 6) == "Comm..", std::string("A long HUD name is cut with .. to its slot"));
+    CHECK(Hud::fit("1-1", 6) == "1-1" && Hud::fit("abcdef", 6) == "abcdef", std::string("A name that fits is left alone"));
+    CHECK(Hud::fit("[DEMO] A very long level name", 6).size() == 6 && Hud::fit("abc", 2) == "ab" && Hud::fit("abc", 0).empty(), std::string("fit never exceeds its slot"));
 
     // Every style in every folder, in first-seen order.
     std::vector<std::string> styles;
