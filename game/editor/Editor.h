@@ -125,7 +125,7 @@ public:
     void popoverAtMouse();
     // Switch the open level to another game style through the editor's own path (a theme that style has).
     void switchStyle(const std::string& style);
-    void selectNone() { clearSelection(); region_ = {}; pop_.open = false; }  // Esc without opening the menu
+    void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
     const Hotbar& hotbar() const { return hotbar_; }
@@ -218,6 +218,8 @@ private:
     bool handleContextEvent(const SDL_Event& e);  // true when used (the menu is open)
     void contextAction(const std::string& id);
     void drawContext();
+    void drawContextKit();                     // the D7 look of the same menu (actions only; settings: Properties)
+    void showProperties();                     // the Properties panel shown, open and in front (docked right if closed)
     // Hover bubble (ours): the mouse / pad cursor resting ~0.4 s on a placed object or a block with contents shows
     // what it is (icon, name, contents, a few settings) and "Right-click to edit". Read-only: editing stays on right-click.
     void drawHoverBubble();
@@ -516,7 +518,8 @@ private:
     bool rightErased_ = false;                 // this right press deleted something (no menu on release)
     int eraseCount_ = 0;                       // cells / objects this right press or drag erased (the toast)
     uint64_t lastEraseTick_ = 0;
-    bool dragUndoPending_ = false;             // a grabbed object pushes its undo step once it moves
+    bool dragUndoPending_ = false;
+    int selItemCell_ = -1;                     // an item clicked (cell index): Properties shows it (costume...)             // a grabbed object pushes its undo step once it moves
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
     std::vector<std::string> undoNames_, redoNames_;
 

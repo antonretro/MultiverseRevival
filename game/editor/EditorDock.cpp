@@ -424,7 +424,8 @@ void Editor::drawKeySheet() {
                   {"Ctrl+A", "Select all"}, {"Del", "Delete"}, {"F2", "Edit text"},
                   {"Ctrl+F", "Find an object"}, {"Esc", "Cancel / menu"}}},
         {"Tools", {{"S", "Select"}, {"D", "Draw"}, {"E", "Eraser"}, {"F", "Fill"}, {"I", "Pick (eyedropper)"},
-                   {"H", "Hand"}, {"B", "Test start point"}, {"Middle click", "Pick"}, {"Right click", "Object menu"},
+                   {"H", "Hand"}, {"B", "Test start point"}, {"Middle click", "Pick"}, {"Click an object", "Its Properties"},
+                   {"Double-click", "Quick edit"}, {"Right click", "Object menu / delete a tile"},
                    {"Right drag", "Erase"}, {"Shift+click", "Add to selection"}}},
         {"View", {{"Ctrl+= / Ctrl++", "Zoom in"}, {"Ctrl+-", "Zoom out"}, {"Ctrl+0", "Zoom 100%"},
                   {"Ctrl+wheel", "Zoom"}, {"Space+drag", "Pan"}, {"Middle drag", "Pan"},
@@ -433,7 +434,7 @@ void Editor::drawKeySheet() {
         {"Stage", {{"`", "Main stage"}, {"1 - 4", "Sub-stages"}, {"Ctrl+Tab", "Next stage"}}},
         {"Objects", {{"W", "Winged"}, {"P", "Power-up"}, {"C", "Shroom costume"},
                      {"Ctrl+1 - 9", "Recent item"}}},
-        {"Play", {{"F5, Space", "Play-test"}, {"Ctrl+F5", "From the start"}, {"F5, Esc", "Back to the editor"}}},
+        {"Play", {{"F5, Space", "Test from START"}, {"Ctrl+Enter", "Test from the cursor"}, {"F5, Esc", "Back to the editor"}}},
         {"Help", {{"F1, ?", "This sheet"}}},
     };
     // Column widths from the text itself (the smooth UI font is wider than the pixel font).

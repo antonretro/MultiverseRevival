@@ -448,6 +448,7 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
     if (pop_.open) {
         const UiRect p = popoverRect();
         if (id == "pop:all") return at({p.x + 6, p.y + p.h - 16, p.w - 12, 12});
+        if (id == "pop:close") return at({p.x + p.w - 12, p.y + 2, 10, 10});
         if (id.rfind("pop:row:", 0) == 0) return at({p.x, p.y + 16 + std::stoi(id.substr(8)) * kRow, p.w, kRow});
     }
     {  // the ribbon: "rtab:N", "search", "cmd:<id>", "cell:N" (palette buttons of the open tab), "pal:<type>" (results)
@@ -524,6 +525,14 @@ void Editor::shellCommand(const std::string& id) {
         sfx(UiSfx::Dock);
         saveUiPrefs();
     } else modernCommand(id);
+}
+
+void Editor::showProperties() {
+    if (!modern() || !dock_) return;
+    if (!focusSaved_.is_null()) { dock_->load(focusSaved_); focusSaved_ = json(); }  // out of focus mode
+    if (!dock_->shown(dock::Panel::Properties)) dock_->dockEdge(dock::Panel::Properties, dock::Side::Right, std::clamp(uiW() * 26 / 100, 120, 170));
+    dock_->activate(dock::Panel::Properties);  // in front of its tabs, unfolded
+    dockDirty_ = true;
 }
 
 void Editor::toggleInventory() {
@@ -810,10 +819,10 @@ void Editor::drawTitleBar() {
             kit::roundFill(r_, r.moved(0, press), kit::rSmall, hover ? kit::mix(K().accent, 0xFFFFFFFF, 0.12f) : K().accent);
             kit::icon(r_, kit::Icon::Play, r.x + 8, r.y + r.h / 2 + press, 6, K().accentText);
             if (r.w > 30) {
-                kit::textMid(r_, "Play from here", r.x + 14, r.y + press, r.h, kTxt, K().accentText, kit::Align::Left, kit::Weight::Bold);
-                kit::textMid(r_, "Ctrl+Enter", r.x + r.w - 4, r.y + press, r.h, kTiny, kit::withAlpha(K().accentText, 0.75f), kit::Align::Right);
+                kit::textMid(r_, "Play test", r.x + 14, r.y + press, r.h, kTxt, K().accentText, kit::Align::Left, kit::Weight::Bold);
+                kit::textMid(r_, "F5", r.x + r.w - 4, r.y + press, r.h, kTiny, kit::withAlpha(K().accentText, 0.75f), kit::Align::Right);
             }
-            if (hover) hoverName_ = "Play-test from the cursor  [Ctrl+Enter / F5]";
+            if (hover) hoverName_ = "Play-test from the START  [F5]   from the cursor: Ctrl+Enter";
         } else if (c.rfind("lay:", 0) == 0) {
             const int i = c[4] - '0';
             const int sel = classic_ ? 2 : shellPreset_;
@@ -1200,13 +1209,18 @@ void Editor::drawCanvasChrome() {
             toUi(ex.box.x, ex.box.y, ax, ay);
             box = {ax, ay, std::max(1, ex.box.w) * tile / T, std::max(1, ex.box.h) * tile / T};
             if (const json* o = const_cast<Editor*>(this)->objectJson(ref))
-                if (const PaletteEntry* e = editorEntry(o->value("Type", 0))) hoverName_ = std::string(e->name) + "  (double-click: edit, right-click: delete)";
+                if (const PaletteEntry* e = editorEntry(o->value("Type", 0))) hoverName_ = std::string(e->name) + "  (click: Properties, right-click: menu)";
         } else {
             float ax, ay;
             toUi(wx / T * T, wy / T * T, ax, ay);
             box = {ax, ay, tile, tile};
         }
         const bool somethingThere = ref.valid() || viewer_.level().tileAt(wx / T, wy / T) != 0 || viewer_.itemAt(wx / T, wy / T) != 0;
+        if (ref.valid() || viewer_.itemAt(wx / T, wy / T) != 0) {  // the "Edit" pencil (click opens Properties)
+            const float px = box.r() + 1, py = box.y - 7;
+            kit::circle(r_, px, py, 4.2f, K().accent);
+            kit::icon(r_, kit::Icon::Pencil, px, py, 6, K().accentText);
+        }
         if (somethingThere || tool_ != Tool::Draw) {
             kit::roundFrame(r_, box, 0, 0.5f, 0xFF000000, 0.5f);
             kit::roundFrame(r_, box, 0, 0.5f, 0xFFFFFFFF);
@@ -1299,6 +1313,12 @@ void Editor::drawPopover() {
     const int type = o->value("Type", 0);
     const PaletteEntry* e = editorEntry(type);
     drawPropGrid(e ? e->name : std::to_string(type), fields, *o, pop_.focus, {p.x, p.y, p.w, p.h - 20});
+    {  // close X
+        const UiRect x{p.x + p.w - 12, p.y + 2, 10, 10};
+        const bool h = x.contains(mouseX_, mouseY_);
+        if (h) kit::roundFill(r_, F(x), kit::rSmall, K().hover);
+        kit::icon(r_, kit::Icon::Close, x.x + 5.0f, x.y + 5.0f, 6, h ? K().text : K().textDim);
+    }
     const UiRect all{p.x + 6, p.y + p.h - 16, p.w - 12, 12};
     const bool hover = all.contains(mouseX_, mouseY_);
     kit::roundFill(r_, F(all), kit::rSmall, hover ? K().hover : K().button);
@@ -1637,7 +1657,8 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     }
     if (pop_.open) {
         const UiRect p = popoverRect();
-        if (p.contains(x, y)) {
+        if (p.contains(x, y) && button == SDL_BUTTON_LEFT) {
+            if (UiRect{p.x + p.w - 12, p.y + 2, 10, 10}.contains(x, y)) { pop_.open = false; return true; }  // X
             if (UiRect{p.x + 6, p.y + p.h - 16, p.w - 12, 12}.contains(x, y)) {  // All properties: the Properties panel
                 pop_.open = false;
                 if (!dock_->shown(dock::Panel::Properties))
@@ -1662,7 +1683,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         if (c.rfind("menu:", 0) == 0) menuOpen_ = c[5] - '0';
         else if (c == "undo") { undo(); }
         else if (c == "redo") { redo(); }
-        else if (c == "play") playFromCursor();
+        else if (c == "play") togglePlaytest(false);  // from START (or the TEST flag)
         else if (c.rfind("lay:", 0) == 0) { setShellPreset(c[4] - '0'); sfx(UiSfx::Tab); }
         else if (c == "qsearch") { toggleInventory(); }
         else if (c == "doc") { if (e.button.clicks >= 2) command("settings"); }

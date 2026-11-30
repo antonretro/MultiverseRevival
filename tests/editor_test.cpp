@@ -428,7 +428,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
         CHECK(!ed.playtesting(), "F5 ends it");
 
-        // --- Beta 4.1: play-test from the camera ---
+        // --- play-test from START by default (Anthony), "Test from here" on request ---
         key(ed, SDLK_n, KMOD_LCTRL);  // fresh 16-page level, start point at the left
         for (int i = 0; i < 150; ++i) { ed.handleEvent(keyDown(SDLK_RIGHT)); ed.tick(); }
         {
@@ -442,8 +442,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(camEdit > 300, "Scrolled away from the start point");
         key(ed, SDLK_F5);
         const float px0 = viewer.playerX();
-        CHECK(ed.playtesting() && px0 > camEdit && px0 < camEdit + screenLayout().worldW,
-              "F5 starts Mario in the view (on the ground near the middle), not at the start point");
+        CHECK(ed.playtesting() && px0 < 200, "F5 starts Mario at the level's START (not where the camera is)");
         key(ed, SDLK_F5);
         for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
         CHECK(!ed.playtesting() && std::abs(viewer.cameraX() - camEdit) < 1 && ed.zoom() == zoomEdit,
@@ -452,6 +451,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(ed.playtesting() && viewer.playerX() < 200, "Ctrl+F5 still starts at the start point");
         key(ed, SDLK_F5);
         for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+        {  // Ctrl+Enter: from the cursor (the floor under it)
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, 150, 150));
+            int cwx = 0, cwy = 0;
+            screenLayout().uiToWorld(150, 150, cwx, cwy);
+            const double mouseWorldX = cwx + viewer.cameraX();
+            key(ed, SDLK_RETURN, KMOD_LCTRL);
+            CHECK(ed.playtesting() && std::abs(viewer.playerX() - mouseWorldX) <= 16, "Ctrl+Enter tests from the cursor");
+            key(ed, SDLK_F5);
+            for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+        }
 
         // --- palette search: aliases, "/" opens it ---
         const int camL = static_cast<int>(std::floor(viewer.cameraX())), camT = static_cast<int>(std::floor(viewer.cameraY()));
@@ -575,8 +584,18 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         }
         CHECK(ed.popoverOpen(), "Double-click an enemy: the property popover");
         ed.renderUi();
-        key(ed, SDLK_ESCAPE);
-        CHECK(!ed.popoverOpen(), "Esc closes it");
+        CHECK(press("pop:close") && !ed.popoverOpen(), "The popover's X closes it");
+        click(ed, sx(gx), sy(gy - 4), SDL_BUTTON_RIGHT);
+        CHECK(ed.contextOpen() && ed.findButton("ctx:props", x, y) && ed.findButton("ctx:duplicate", x, y),
+              "Right-click an enemy: its menu (Properties, Duplicate...), not a delete");
+        ed.renderUi();
+        const size_t enemies = viewer.levelData()["Enemy"].size();
+        CHECK(press("ctx:duplicate") && viewer.levelData()["Enemy"].size() == enemies + 1, "Menu > Duplicate");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        click(ed, sx(gx), sy(gy - 4), SDL_BUTTON_RIGHT);
+        CHECK(press("ctx:props") && ed.dockLayout().visible(dock::Panel::Properties) && ed.findButton("prop:cat:Object", x, y),
+              "Menu > Properties shows the enemy's settings");
+        ed.selectNone();
         CHECK(ed.findButton("rtab:5", x, y) || ed.findButton("rtab:4", x, y), "The ribbon lists the palette tabs");
     }
     // UI scale and the classic layout from the View menu.

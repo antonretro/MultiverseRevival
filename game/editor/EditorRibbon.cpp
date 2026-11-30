@@ -12,6 +12,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Screen.h"
 #include "game/editor/Editor.h"
+#include "game/player/Costume.h"
 
 namespace mvr {
 
@@ -540,6 +541,28 @@ std::vector<Editor::PropRow> Editor::propRows(const std::vector<Field>& fields, 
 
 void Editor::drawPropertyGrid(UiRect rc) {
     json* obj = objectJson(selected_);
+    if (!obj && selItemCell_ >= 0) {  // an item (no fields of its own): what it is, and its costume when it has one
+        const int w = std::max(1, viewer_.level().widthTiles);
+        const int type = viewer_.itemAt(selItemCell_ % w, selItemCell_ / w);
+        if (type) {
+            const PaletteEntry* e = editorEntry(type);
+            if (e) drawEntryIconAt(*e, rc.x + 4.0f, rc.y + 2.0f, 10);
+            kit::textMid(r_, kit::fit("Item: " + std::string(e ? e->name : std::to_string(type)), kSmall, rc.w - 18.0f), rc.x + 17.0f,
+                         rc.y + 1.0f, 12, kSmall, K().textBright, kit::Align::Left, kit::Weight::Bold);
+            if (costume::isCostumeItem(type)) {
+                const UiRect b{rc.x + 6, rc.y + 18, rc.w - 12, 14};
+                const bool h = b.contains(mouseX_, mouseY_);
+                kit::roundFill(r_, F(b), kit::rSmall, h ? kit::mix(K().accent, 0xFFFFFFFF, 0.12f) : K().accent);
+                kit::icon(r_, kit::Icon::Char, b.x + 8.0f, b.y + b.h / 2.0f, 7, K().accentText);
+                kit::textMid(r_, "Choose costume...  [C]", b.x + 15.0f, b.y, b.h, kSmall, K().accentText, kit::Align::Left, kit::Weight::Bold);
+                kit::text(r_, "A costume, or Random", rc.x + 6.0f, rc.y + 36.0f, kTiny, K().textDim);
+            } else {
+                kit::text(r_, "Items have no settings. Right-click for more.", rc.x + 6.0f, rc.y + 20.0f, kTiny, K().textDim);
+            }
+            return;
+        }
+        selItemCell_ = -1;
+    }
     const bool stage = !obj;
     json& data = obj ? *obj : viewer_.levelData();
     const auto fields = obj ? objectFields(*obj) : settingsFields();
@@ -669,6 +692,18 @@ void Editor::drawPropDrop() {
 
 bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
     json* obj = objectJson(selected_);
+    if (!obj && selItemCell_ >= 0) {  // an item: the costume button
+        if (e.type == SDL_MOUSEBUTTONDOWN && rc.contains(e.button.x, e.button.y)) {
+            const int w = std::max(1, viewer_.level().widthTiles);
+            if (UiRect{rc.x + 6, rc.y + 18, rc.w - 12, 14}.contains(e.button.x, e.button.y) &&
+                costume::isCostumeItem(viewer_.itemAt(selItemCell_ % w, selItemCell_ / w)))
+                openCostumePicker(selItemCell_);
+            return true;
+        }
+        if (viewer_.itemAt(selItemCell_ % std::max(1, viewer_.level().widthTiles), selItemCell_ / std::max(1, viewer_.level().widthTiles)))
+            return false;
+        selItemCell_ = -1;
+    }
     const bool stage = !obj;
     json& data = obj ? *obj : viewer_.levelData();
     const auto fields = obj ? objectFields(*obj) : settingsFields();

@@ -598,8 +598,8 @@ void Editor::togglePlaytest(bool fromStart) {
                 x = p->value("X", -1.0f);
                 y = p->value("Y", -1.0f);
             }
-        // Else from where the camera is (ours, Beta 4.1, Mario Maker style): a safe ground spot near the view centre.
-        if (x < 0 && cameraSpawn(x, y)) toast("Test from here (Ctrl+F5: from the start)");
+        // Else from the level's real START point (Anthony, 2026-11-30: not from the camera spot). "Test from here"
+        // is playFromCursor (Ctrl+Enter, Home > From cursor).
     }
     screenLayout().setZoom(100);  // tests always play at normal size
     editStage_ = viewer_.stage();
@@ -2217,8 +2217,9 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         return;
     }
     if (modern() && button == SDL_BUTTON_RIGHT && !(mods & KMOD_SHIFT) && !locked(ObjectGroup::Tile) &&
-        (objectAt(wx, wy).valid() || viewer_.itemAt(wx / T, wy / T) || viewer_.level().tileAt(wx / T, wy / T) != 0)) {
-        // Mario Maker rule: right-click deletes what is under it at once; keep holding and drag to erase more.
+        viewer_.level().tileAt(wx / T, wy / T) != 0 && !objectAt(wx, wy).valid() && !viewer_.itemAt(wx / T, wy / T)) {
+        // A tile: right-click deletes it at once; keep holding and drag to erase more. Objects and items open their
+        // menu on release (Properties, Delete...); dragging from them erases too (the classic path below).
         rightDown_ = true;
         rightDragged_ = true;
         rightSX_ = mouseX_;
@@ -2242,7 +2243,8 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             dragStartX_ = wx;
             dragStartY_ = wy;
             leftDown_ = true;
-            if (dock_->shown(dock::Panel::Properties)) { dock_->activate(dock::Panel::Properties); dockDirty_ = true; }
+            selItemCell_ = -1;
+            showProperties();  // a click on an object shows its settings
             return;
         }
     }
@@ -2350,7 +2352,12 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             }
             panelFocus_ = 0;
             region_ = {};
-            if (ref.valid() && modern() && dock_->shown(dock::Panel::Properties)) { dock_->activate(dock::Panel::Properties); dockDirty_ = true; }
+            selItemCell_ = -1;
+            if (ref.valid() && modern()) showProperties();
+            else if (modern() && !shift && viewer_.itemAt(tx, ty)) {  // an item (Mystery Mushroom...): its own settings
+                selItemCell_ = ty * std::max(1, viewer_.level().widthTiles) + tx;
+                showProperties();
+            }
             if (ref.valid()) { pushUndo(); drag_ = Drag::Object; }  // the drag may move it
             else { drag_ = Drag::Region; region_ = {tx, ty, tx, ty}; }
             break;
@@ -2858,7 +2865,7 @@ void Editor::drawUi() {
     }
     SDL_RenderSetViewport(r_, nullptr);
     if (keysOpen_ && mode_ == Mode::Edit) drawKeySheet();
-    else if (ctx_.open && mode_ == Mode::Edit) drawContext();
+    else if (ctx_.open && mode_ == Mode::Edit) { if (modern()) drawContextKit(); else drawContext(); }
     else if (mode_ == Mode::Edit) drawHoverBubble();
     if (toastTicks_ > 0 && !modern())  // over the level: outlined
         skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, edlook::argb(edlook::kOverlay), BitmapFont::Align::Center, BitmapFont::Style::Outline);
