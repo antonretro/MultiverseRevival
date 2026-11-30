@@ -17,23 +17,30 @@ design and review.
 Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, `docs/ui_kit_from_antoncut.md`,
 `docs/editor.md`, `Documents/Mario Multiverse Archive/FEATURES.md` (F1-F57) and `UI_LOOKS.md`.
 
-## 1.0 scope is LOCKED (Anthony, 2026-12-01: "Yes, lock it")
-This replaces E0 ("every changelog feature is 1.0"). **1.0 = only these must-haves; every other open item is 1.1** (listed in
-"## 1.1" below, items stay where they are with their notes and branches). Already built and reviewed 1.1 work may still land;
-no NEW 1.1 work starts before the must-haves are done.
-1. **Play bugs:** hitbox + crouch, platform art = editor icon, the HUD fixes + one treatment per style (B9), castle soft-lock,
-   note blocks, Star / stomps / music, effects, message box redesign, pipe loop, Spooky Large Mansion beatable, decoration
-   order, signs not flipping, Hotel Mario, dialogue (D14), slopes (E19). Also B3 / B5 / B8 where they are these bugs.
-2. **Game flow (B1, D4, D5, D6):** intro, death / lives, stage clear + result, pause, game over (docs/gameflow_parity.md).
-3. **Menus + editor finished in the kit (D7, D7b, D13):** Phosphor icons, UI sizes, sub-menus, block contents, Object
-   properties, the F5 hint, menus B / D.
-4. **Every shipped level beatable (A6, G1):** release check re-run, 0 crashes, the official-levels-beatable test.
-5. **Builds (A4, G2, G3):** PC, 3DS (.pak), Wii U, Android.
-**1.0 IDs:** A4 A6 B1 B3 B5 B8 B9 D4 D5 D6 D7 D7b D13 D14 E19 G1 G2 G3 (+ the play bugs in docs/QUEUE.md item 2).
-**1.1 IDs (open):** A2 A3 A5 A7 B6 B7 C1 C1b C2 C3 D7c D8 D9 D10 D11 D12 D15 D17 D18 D19 E0 E1 E2 E3 E4 E5 E6 E7 E8 E9 E9b E14 E21 F1 F2 G4 G5
-(custom blocks 900-907, NPC voice / text options, PixelArt manager, Resource Committer, shaders, theme gallery, config v2,
-Live Text Editor, Experimental style polish SM64 / SML, seasonal extras: Halloween costumes, boot logo variants, Santa helmet;
-Angry Sun, 3UP Moon effect and crates may land if already built and reviewed). After-1.0 items stay After 1.0.
+## 1.0 scope is LOCKED: three pillars (Anthony, 2026-12-01)
+Anthony: "Yes, lock it", then "get everything from the original games in here, and that the 3DS, Wii U, PC and Android
+versions are really great, and that the game flow is really high quality." Built + reviewed 1.1 work may still land; no NEW
+1.1 work starts before these are done. Items stay in their sections below with their notes; tools/make_checklist.py tags them.
+1. **Full parity with the ORIGINAL games:** Demo 2.1 (the base) + the v5.22 / v7.8 content. Every row of docs/demo21_parity.md
+   and docs/gameflow_parity.md built and checked against the decomp. Plus the play bugs (docs/QUEUE.md item 2) and every
+   shipped level beatable (release check, 0 crashes, official-levels-beatable test). Only 2026 devlog / changelog features
+   (no decomp) and our own extras go to the 1.1+ updates.
+2. **All four platforms genuinely good, not just compiling** (platform checklist below): PC, New 3DS (.pak, fast boot, 3DS
+   layouts for title / menus / editor), Wii U, Android (touch controls, phone layouts), each tested on hardware or an emulator.
+3. **High-quality game flow:** intro card, death / lives, game over, time up, goal sequences, score tally, result screen, pause,
+   warps and transitions, every flow matching the decomp and polished in the kit. Menus + editor finished in the kit.
+**1.0 IDs:** A4 A5 A6 B1 B3 B5 B6 B7 B8 B9 C1 C1b C2 C3 D4 D5 D6 D7 D7b D10 D12 D13 D14 D17 D18 E4 E19 G1 G2 G3 (+ every parity row,
++ the QUEUE item 2 play bugs).
+**1.1 IDs (open):** A2 A3 A7 D7c D8 D9 D11 D15 D19 E0 E1 E2 E3 E5 E6 E7 E8 E9 E9b E14 E21 F1 F2 G4 G5 (F1 placeholder art is
+1.0 wherever it shows in shipped content). After-1.0 items stay After 1.0.
+
+### Platform checklist (1.0)
+- [ ] **PC (Windows):** single-file exe, every screen at 720p / 1080p / 1440p / fill, keyboard + mouse + controller on every screen.
+- [ ] **New 3DS:** .pak single file (CLAUDE.md rule 1), boot to title in seconds on real hardware, loading bar, 3DS layouts
+      (top 400x240 + bottom 320x240 touch) for title, menus, pause, editor; tested on hardware and Azahar.
+- [ ] **Wii U:** .wuhb runs on hardware / Cemu, TV + GamePad layouts, GamePad touch, controller on every screen.
+- [ ] **Android:** APK installs and runs on a phone and a tablet, touch controls tuned, phone + tablet layouts, back button.
+- [ ] **All:** the official-levels-beatable test passes on each build; no crash in a full release check per platform.
 
 ## A. Land the work already done (nothing lost)
 - [x] A1 The main checkout's uncommitted changes (~70 files: lifts, HUD, editor, characters, online, BitmapFont, tests…):
@@ -315,8 +322,15 @@ Angry Sun, 3UP Moon effect and crates may land if already built and reviewed). A
   reports go (his server + crash page, or email / GitHub) is decided once for both apps.
 - [ ] G4 The website and version.json (only with Anthony's OK).
 
-## 1.1 (Anthony, 2026-12-01: "Yes, lock it")
-The open items tagged 1.1 in the LOCKED section at the top. They stay in their sections above with their notes; tools/make_checklist.py tags them 1.1.
+## Updates after 1.0: small, regular, themed (Anthony, 2026-12-01)
+Not one big 2.0: small updates that keep players coming back, each a themed bundle of 3-6 items that ships on its own.
+- **1.1 Custom Blocks:** Custom Blocks 900-907, Import TileSet, tile sprite overrides, Manage Custom Blocks dialog (E0/F39).
+- **1.2 NPCs that talk:** NPC voice + octave, text options (font, ProportionalPitch, WordWrap), ActionAfterEvent, LookAt, dialogue trees (E20).
+- **1.3 Seasonal pack:** Halloween costumes (E7), boot logo variants, Santa helmet, Angry Sun, crates.
+- **1.4 Experimental styles polished:** SM64, SML1, SML2DX and the other experimental styles to full support (E14 per-style hero).
+- **1.5 Gimmick!:** the Gimmick! style with Yumetaro (E13).
+- **1.6 Creator tools:** PixelArt manager, Resource Committer, pixel shaders, theme gallery, config v2, Live Text Editor, Help (D19), UI themes (D15).
+- Later: online community packs (E9b), Lua mods (E15), MCP / AI (E16), Wonder / Minecraft / SMW packs (E10-E12), gravity (E17), big blocks (E18), our own style (F3).
 
 ## After 1.0 (Anthony, 2026-11-30: "split it")
 
