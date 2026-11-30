@@ -46,7 +46,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - Stage clear: the goal sequence (flagpole / goal box / axe), score tally, then the result screen: title band, clear / best time / best score, NEW!, Back / Retry, rating (InitRatingUI). D6's 2026 look builds on this.
    - Every state change from the decomp's GameState machine (warp in / out, page scroll, sky intro, mini game), with a test per flow and screenshots.
    Anthony: "the result screen when you win the level ... is currently really bad".
-3b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written). Also (Anthony): uploading a level and loading online lists / downloads have no animation. Add a kit progress state for upload, download and list loading (spinner or progress bar plus a short status line, then a success / error toast), never a frozen screen.
+3b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written). Also (Anthony): uploading a level and loading online lists / downloads have no animation. Add a kit progress state for upload, download and list loading (spinner or progress bar plus a short status line, then a success / error toast), never a frozen screen. And make editing obvious (Anthony couldn't find it): the detail panel shows a visible **Edit** button (Mine) / **Edit a copy** button (Game / Downloaded levels, copies to My levels first), not only in the actions pop-up.
 4. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
 5. (camera fall fix moved into 4)
 6. (layering fix moved up to 1a)
