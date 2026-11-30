@@ -1,0 +1,783 @@
+// The title screen on the D1 UI kit (D2, 1.0). Layout, behaviour and what is ours: see game/states/MenuScreens.h.
+#include <SDL.h>
+#include <algorithm>
+#include <cmath>
+#include "engine/platform/Screen.h"
+#include "engine/platform/Vfs.h"
+#include "game/profile/Profile.h"
+#include "game/states/MenuScreens.h"
+
+namespace mvr {
+
+using kit::FRect;
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr float kDesignW = 416;  // the original screen the logo's anchors are measured on
+
+float easeOutCubic(float t) { const float u = t - 1.0f; return u * u * u + 1.0f; }
+
+SpriteSheet tryLoadSheet(const std::string& dir, const std::string& name) {
+    try {
+        return loadSprite(dir, name);
+    } catch (...) {
+        return {};
+    }
+}
+
+constexpr TitleScreen::Item kModes[] = {TitleScreen::kNewGame, TitleScreen::kStageSelect, TitleScreen::kStagePack,
+                                        TitleScreen::kChallenge, TitleScreen::kEditor};
+
+const char* modeName(int item) {
+    switch (item) {
+    case TitleScreen::kNewGame: return "ADVENTURE";
+    case TitleScreen::kStageSelect: return "LEVELS";
+    case TitleScreen::kStagePack: return "STAGE PACK";
+    case TitleScreen::kChallenge: return "CHALLENGE";
+    case TitleScreen::kEditor: return "EDITOR";
+    default: return "";
+    }
+}
+
+// One icon per top-bar button. The kit has no picture / note / envelope / chat / shop / people / power glyphs yet, so these
+// are the nearest ones it does have (ours, temporary): D16 (Phosphor, kit::Icon) swaps this one table for Picture,
+// MusicNote, Envelope, ChatCircle, Storefront, Question, Users and Power.
+kit::Glyph topGlyph(int top) {
+    switch (top) {
+    case TitleScreen::kTopGallery: return kit::Glyph::View;
+    case TitleScreen::kTopMusic: return kit::Glyph::Sound;
+    case TitleScreen::kTopMail: return kit::Glyph::Cloud;
+    case TitleScreen::kTopMessages: return kit::Glyph::Search;
+    case TitleScreen::kTopShop: return kit::Glyph::Star;
+    case TitleScreen::kTopHelp: return kit::Glyph::Gear;
+    case TitleScreen::kTopFriends: return kit::Glyph::Char;
+    case TitleScreen::kTopExit: return kit::Glyph::Close;
+    default: return kit::Glyph::None;
+    }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- setup
+
+// The five modes are the picture tiles; CONTINUE stays a disabled stub (needs saves). OPTIONS / CREDITS / CLOSE GAME are
+// reached from the top bar and the footer (Help, Credits link, Exit), their items stay for the callers' enum.
+TitleScreen::TitleScreen() {
+    menu_.add("ADVENTURE");            // Classic Adventure (1.0 Beta 4, ours): was NEW GAME
+    menu_.add("CONTINUE", -1, false);  // "CONTINUE (%s)": needs profiles / saves
+    menu_.add("LEVELS");               // was "STAGE SELECT": opens the LEVELS hub (game/states/LevelsHub.h)
+    menu_.add("STAGE PACK");           // "Select Stage Pack" (game/states/PlayModeScreens.h)
+    menu_.add("CHALLENGE");            // Challenge mode (game/levels/PlayModes.h)
+    menu_.add("EDITOR");               // the in-app editor (game/editor/Editor)
+    menu_.add("OPTIONS");
+    menu_.add("CREDITS");              // Title.ui button text "Credits", tooltip "See credits"
+    menu_.add("CLOSE GAME");
+    layout(kDesignW, 240);
+}
+
+TitleScreen::~TitleScreen() {
+    if (logoTex_) SDL_DestroyTexture(logoTex_);
+    if (cardsTex_) SDL_DestroyTexture(cardsTex_);
+    if (editorTex_) SDL_DestroyTexture(editorTex_);
+    if (flagsTex_) SDL_DestroyTexture(flagsTex_);
+}
+
+const char* TitleScreen::hint(int item) {
+    switch (item) {  // ours
+    case kNewGame: return "Classic Adventure: 1-1 to 8-4, 3 save slots";
+    case kContinue: return "Carry on with a saved game";
+    case kStageSelect: return "Your levels, game levels, online";
+    case kStagePack: return "Play a pack of stages";
+    case kChallenge: return "Clear stages under special rules";
+    case kEditor: return "Build and test your stages";
+    case kOptions: return "Sound, window and controls";
+    case kCredits: return "Who made the game";
+    case kQuit: return "Back to the desktop";
+    default: return "";
+    }
+}
+
+const char* TitleScreen::topName(int top) {
+    switch (top) {  // ours; the 8 icons are the ones of docs/ui_design_system.md 11.1
+    case kTopProfile: return "Profile";
+    case kTopGallery: return "Gallery";
+    case kTopMusic: return "Music";
+    case kTopMail: return "Mail";
+    case kTopMessages: return "Messages";
+    case kTopShop: return "Shop";
+    case kTopHelp: return "Help";
+    case kTopFriends: return "Friends";
+    case kTopExit: return "Exit";
+    default: return "";
+    }
+}
+
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopHelp || top == kTopExit; }
+
+bool TitleScreen::isMode(int item) const {
+    return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
+}
+
+// Tile pictures (100x64 on the Demo's / v7.8's Etc sheet), found by their sheet rectangle because the frame numbers differ
+// per build (v5.22: 10, 11, 12; Demo 2.1 and v7.8: 9, 10, 11, 12).
+// Stage Pack (33,94), Single Stage (134,94), Stage World (33,159): confirmed by Title.ui (v5.22).
+// Challenge (234,340): a 4th picture on Demo 2.1 / v7.8 only (rocket, "CHALLENGE" plate); that it belongs to the
+// Challenge entry is inferred from the picture. Adventure uses the Stage World picture, Levels the Single Stage one (ours).
+int TitleScreen::sheetFrame(int item) const {
+    int x = -1, y = 0;
+    switch (item) {
+    case kNewGame: x = 33; y = 159; break;
+    case kStageSelect: x = 134; y = 94; break;
+    case kStagePack: x = 33; y = 94; break;
+    case kChallenge: x = 234; y = 340; break;
+    default: return -1;
+    }
+    for (size_t i = 0; i < cards_.frames.size(); ++i) {
+        const SpriteFrame& f = cards_.frames[i];
+        if (f.x == x && f.y == y && f.w == kCardW && f.h == kCardH) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir) {
+    const std::string& dir = logoDir.empty() ? spriteDir : logoDir;
+    etc_ = tryLoadSheet(dir, "Etc");
+    imageLogo_ = false;
+    cards_ = tryLoadSheet(spriteDir, "Etc");  // tile pictures always come from the game's own sheet
+    cardsPng_ = spriteDir + "/" + (cards_.image.empty() ? std::string("Etc") : cards_.image) + ".png";
+    if (cardsTex_) SDL_DestroyTexture(cardsTex_);
+    cardsTex_ = nullptr;
+    flags_ = tryLoadSheet(spriteDir, "WorldFlag");
+    flagsPng_ = spriteDir + "/" + (flags_.image.empty() ? std::string("WorldFlag") : flags_.image) + ".png";
+    if (flagsTex_) SDL_DestroyTexture(flagsTex_);
+    flagsTex_ = nullptr;
+    logoPng_ = dir + "/" + (etc_.image.empty() ? std::string("Etc") : etc_.image) + ".png";
+    if (logoTex_) SDL_DestroyTexture(logoTex_);
+    logoTex_ = nullptr;
+}
+
+bool TitleScreen::loadEditorCard(const std::string& pngPath) {
+    if (!vfs::exists(pngPath)) return false;
+    editorPng_ = pngPath;
+    if (editorTex_) SDL_DestroyTexture(editorTex_);
+    editorTex_ = nullptr;
+    return true;
+}
+
+bool TitleScreen::loadImageLogo(const std::string& pngPath) {
+    if (!vfs::exists(pngPath)) return false;
+    logoPng_ = pngPath;
+    imageLogo_ = true;
+    if (logoTex_) SDL_DestroyTexture(logoTex_);
+    logoTex_ = nullptr;
+    return true;
+}
+
+bool TitleScreen::releaseLogo() const {
+    return !imageLogo_ && etc_.frames.size() >= 3 && etc_.frames[0].oy == 0 && etc_.frames[1].oy == 0;
+}
+
+void TitleScreen::reset() {
+    pressStart_ = true;
+    frame_ = 0;
+    leave_ = kLeaveFrames;
+    slide_ = kMenuSlideFrames + 8;
+    menu_.setFocus(kNewGame);
+    zone_ = Zone::Row;
+    top_ = lastTop_ = kTopGallery;
+    sound_.clear();
+    rim_.hide();
+}
+
+void TitleScreen::showMenu() {
+    pressStart_ = false;
+    ptrX_ = ptrY_ = -1;
+    leave_ = kLeaveFrames;
+    slide_ = kMenuSlideFrames + 8;
+    frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);
+    zone_ = Zone::Row;
+    sound_.clear();
+}
+
+void TitleScreen::setEnabled(Item item, bool on) {
+    menu_.items[item].enabled = on;
+    menu_.setFocus(menu_.focus());
+}
+
+bool TitleScreen::hitNotice(int x, int y) const {
+    if (notice_.empty()) return false;
+    return noticeRect_.contains(static_cast<float>(x) * kitPerUi_, static_cast<float>(y) * kitPerUi_);
+}
+
+int TitleScreen::logoOffsetY() const {
+    if (frame_ < kLogoDropFrames) {  // falls in from above the screen, speeding up
+        const double t = static_cast<double>(frame_) / kLogoDropFrames;
+        return -static_cast<int>(std::lround((kLogoBottom + 16) * (1.0 - t * t)));
+    }
+    const int f = frame_ - kLogoDropFrames;
+    if (f < kLogoBounceFrames)  // one small hop
+        return -static_cast<int>(std::lround(6.0 * std::sin(kPi * f / kLogoBounceFrames)));
+    return static_cast<int>(std::lround(std::sin(2.0 * kPi * (f - kLogoBounceFrames) / 150.0)));  // 1 px idle bob
+}
+
+// ---------------------------------------------------------------- layout
+
+// Hit rects in kit units (u) for a canvas w x h u. Vertical plan on 240 u: top bar 8..26, logo, the tile row at 52 % of the
+// height, name + hint + dots under it, footer lines in the last 24 u. (Ours; the proportions follow site/mockups/title.html.)
+void TitleScreen::layout(float w, float h) const {
+    const bool pix = kit::canvas().pixel;
+    const float m = pix ? 6.0f : 10.0f;                // screen margin
+    const float icon = pix ? 12.0f : 16.0f;            // top-bar icon button
+    const float gap = pix ? 3.0f : 4.0f;
+    const float chipH = pix ? 14.0f : 18.0f;
+    // top bar
+    float x = w - m;
+    for (int t = kTopExit; t >= kTopGallery; --t) {
+        x -= icon;
+        topRects_[t] = {x, m + (chipH - icon) / 2, icon, icon};
+        x -= gap;
+    }
+    const float nameSize = pix ? 5.0f : 6.2f;
+    const float chipW = chipH + 2 + std::min(pix ? 84.0f : 60.0f, kit::textW(profileName_.empty() ? "Player" : profileName_, nameSize, kit::Weight::Bold)) +
+                        (profileFlag_ >= 0 ? 16.0f : 4.0f) + 5;
+    topRects_[kTopProfile] = {m, m, chipW, chipH};
+    // the tile row
+    int n = 0;
+    for (Item it : kModes)
+        if (menu_.items[it].enabled) ++n;
+    n = std::max(n, 1);
+    const float rowGap = pix ? 5.0f : 8.0f;
+    float tw = std::clamp((w - 2 * m - (n - 1) * rowGap) / n, 40.0f, 76.0f);
+    const float th = std::round((tw - 4) * kCardH / kCardW) + 4;
+    const float pitch = tw + rowGap;
+    const float rowW = tw + pitch * (n - 1);
+    const float y = std::round(h * (pix ? 0.47f : 0.52f));
+    const float x0 = (w - rowW) / 2 + (shiftInit_ ? rowShift_.value : 0.0f);
+    int k = 0;
+    for (int i = 0; i < kItemCount; ++i) rects_[i] = {};
+    for (Item it : kModes)
+        if (menu_.items[it].enabled) rects_[it] = {std::round(x0 + pitch * k++), y, tw, th};
+    // the Credits link, centred at the bottom
+    const float cw = kit::textW("Credits", pix ? 4.4f : 4.6f, kit::Weight::Bold) + 12;
+    footRect_ = {(w - cw) / 2, h - 15, cw, 11};
+}
+
+// ---------------------------------------------------------------- input
+
+void TitleScreen::pointer(int x, int y, bool click) {
+    if (pressStart_) {
+        if (click) pendingAny_ = true;
+        return;
+    }
+    const ScreenLayout& sl = screenLayout();
+    const float scale = kit::scaleFor(sl.outH);
+    kitPerUi_ = static_cast<float>(sl.uiScale) / scale;
+    layout(static_cast<float>(sl.outW) / scale, static_cast<float>(sl.outH) / scale);
+    // Hover follows the mouse only once it moves after the menu opens (ours): a mouse resting on a tile at start would
+    // otherwise take the focus from ADVENTURE. A click always counts.
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    hoverX_ = static_cast<float>(x) * kitPerUi_;
+    hoverY_ = static_cast<float>(y) * kitPerUi_;
+    if (!moved && !click) return;
+    Zone z = zone_;
+    int mode = -1, tp = -1;
+    for (Item it : kModes)
+        if (menu_.items[it].enabled && rects_[it].contains(hoverX_, hoverY_)) mode = it;
+    for (int t = 0; t < kTopCount; ++t)
+        if (topRects_[t].contains(hoverX_, hoverY_)) tp = t;
+    const bool foot = footRect_.contains(hoverX_, hoverY_);
+    if (tp >= 0) z = Zone::Top;
+    else if (mode >= 0) z = Zone::Row;
+    else if (foot) z = Zone::Foot;
+    else return;
+    const bool changed = z != zone_ || (z == Zone::Top && tp != top_) || (z == Zone::Row && mode != menu_.focus());
+    zone_ = z;
+    if (z == Zone::Top) top_ = lastTop_ = tp;
+    if (z == Zone::Row) menu_.setFocus(mode);
+    if (changed) pendingMove_ = true;
+    if (click) pendingClick_ = true;
+}
+
+void TitleScreen::step(int dir) {
+    int order[5], n = 0;
+    for (Item it : kModes)
+        if (menu_.items[it].enabled) order[n++] = it;
+    if (n == 0) return;
+    int idx = 0;
+    for (int i = 0; i < n; ++i)
+        if (order[i] == menu_.focus()) idx = i;
+    menu_.setFocus(order[(idx + dir + n) % n]);
+}
+
+void TitleScreen::wheel(int dir) {
+    if (pressStart_ || dir == 0) return;
+    zone_ = Zone::Row;
+    step(dir > 0 ? 1 : -1);
+    pendingMove_ = true;
+}
+
+TitleScreen::Action TitleScreen::activate() {
+    if (zone_ == Zone::Foot) return Action::Credits;
+    if (zone_ == Zone::Top) {
+        switch (top_) {
+        case kTopProfile: return Action::Profile;
+        case kTopHelp: return Action::Options;
+        case kTopExit: return Action::Quit;
+        default: {  // the online icons: a toast, a "no" tone
+            toasts_.push(std::string(topName(top_)) + " comes with the online service, which is not available yet");
+            const char* deny = kit::soundName(UiSfx::Deny);
+            sound_ = deny && *deny ? deny : MenuSound::Move;
+            return Action::None;
+        }
+        }
+    }
+    switch (menu_.focus()) {
+    case kNewGame: return Action::NewGame;
+    case kContinue: return Action::Continue;
+    case kStageSelect: return Action::StageSelect;
+    case kStagePack: return Action::StagePack;
+    case kChallenge: return Action::Challenge;
+    case kEditor: return Action::Editor;
+    default: return Action::None;
+    }
+}
+
+TitleScreen::Action TitleScreen::update(const UiInput& input) {
+    UiInput in = input;
+    if (pendingAny_) in.any = true;
+    if (pendingClick_) in.confirm = true;
+    const bool moved = pendingMove_;
+    pendingAny_ = pendingClick_ = pendingMove_ = false;
+    sound_.clear();
+    if (frame_ < (1 << 30)) ++frame_;
+    if (leave_ < kLeaveFrames) ++leave_;
+    else if (slide_ < kMenuSlideFrames + 8) ++slide_;
+    if (pressStart_) {
+        if (in.any || in.confirm) {
+            pressStart_ = false;
+            leave_ = slide_ = 0;
+            frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);  // a press skips the logo drop
+            menu_.setFocus(kNewGame);
+            zone_ = Zone::Row;
+            ptrX_ = ptrY_ = -1;
+            sound_ = MenuSound::Confirm;
+        }
+        return Action::None;
+    }
+    // Navigation (ours; Demo 2.1's UIContainer steps previous / next with MenuTok, confirmed): left / right along the
+    // zone's row, Up from the tiles goes to the top bar (it remembers the last icon), Down from them to the Credits link.
+    const Zone z0 = zone_;
+    const int f0 = menu_.focus(), t0 = top_;
+    if (in.cancel) {
+        if (zone_ != Zone::Row) {
+            zone_ = Zone::Row;
+            sound_ = MenuSound::Move;
+        } else {
+            // Back on the tiles returns to the press-start page (ours), without replaying the logo drop.
+            reset();
+            frame_ = kLogoDropFrames + kLogoBounceFrames;
+        }
+        return Action::None;
+    }
+    if (zone_ == Zone::Row) {
+        if (in.left) step(-1);
+        else if (in.right) step(1);
+        else if (in.up) { zone_ = Zone::Top; top_ = lastTop_; }
+        else if (in.down) zone_ = Zone::Foot;
+    } else if (zone_ == Zone::Top) {
+        if (in.left) top_ = std::max(0, top_ - 1);
+        else if (in.right) top_ = std::min(static_cast<int>(kTopCount) - 1, top_ + 1);
+        else if (in.down) zone_ = Zone::Row;
+        lastTop_ = top_;
+    } else {
+        if (in.up) zone_ = Zone::Row;
+    }
+    const bool shifted = zone_ != z0 || menu_.focus() != f0 || top_ != t0 || moved;
+    if (in.confirm && !shifted) {
+        const Action a = activate();
+        if (a != Action::None) sound_ = MenuSound::Confirm;
+        return a;
+    }
+    if (in.confirm) {  // a click that also moved the focus (touch): activate the new focus too
+        const Action a = activate();
+        sound_ = a != Action::None ? MenuSound::Confirm : sound_;
+        if (sound_.empty()) sound_ = MenuSound::Move;
+        return a;
+    }
+    if (shifted) sound_ = MenuSound::Move;
+    return Action::None;
+}
+
+// ---------------------------------------------------------------- drawing
+
+namespace {
+
+void copyF(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect& src, FRect d) {
+    const SDL_FRect dst{d.x, d.y, d.w, d.h};
+    SDL_RenderCopyF(r, t, &src, &dst);
+}
+
+}  // namespace
+
+// A mode tile: framed picture (the game's own art), name strip along the bottom. `lit` 0..1 = how selected it is.
+void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const {
+    const kit::Look& L = kit::look();
+    kit::shadow(r, rc, kit::rCard, lit > 0.5f ? 3 : 2);
+    kit::roundGradient(r, rc, kit::rCard, L.buttonTop, L.button);
+    kit::roundFrame(r, rc, kit::rCard, 0.5f, kit::withAlpha(L.rim, 0.9f));
+    const FRect art = rc.inset(2);
+    const Uint8 mod = static_cast<Uint8>(0xA8 + static_cast<int>(0x57 * lit));
+    const Uint8 alpha = static_cast<Uint8>(255.0f * kit::opacity());
+    const int fi = sheetFrame(item);
+    if (item == kEditor && !editorPng_.empty() && !editorTex_) editorTex_ = vfs::loadTexture(r, editorPng_);
+    if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
+        SDL_SetTextureColorMod(editorTex_, mod, mod, mod);
+        SDL_SetTextureAlphaMod(editorTex_, alpha);
+        int tw = 0, th = 0;
+        SDL_QueryTexture(editorTex_, nullptr, nullptr, &tw, &th);
+        copyF(r, editorTex_, SDL_Rect{0, 0, tw, th}, art);
+    } else if (fi >= 0) {
+        if (!cardsTex_) cardsTex_ = vfs::loadTexture(r, cardsPng_);
+        if (cardsTex_) {
+            const SpriteFrame& f = cards_.frames[static_cast<size_t>(fi)];
+            SDL_SetTextureColorMod(cardsTex_, mod, mod, mod);
+            SDL_SetTextureAlphaMod(cardsTex_, alpha);
+            copyF(r, cardsTex_, SDL_Rect{f.x, f.y, f.w, f.h}, art);
+            SDL_SetTextureColorMod(cardsTex_, 0xFF, 0xFF, 0xFF);
+            SDL_SetTextureAlphaMod(cardsTex_, 0xFF);
+        }
+    } else {
+        // Ours: the Editor tile when there is no EditorCard.png (also the fallback when the Etc sheet has no picture):
+        // a night-sky gradient, ground tiles, a "?" block and the editor's grid cursor.
+        const float dim = 0.65f + 0.35f * lit;
+        kit::roundGradient(r, art, 1.0f, kit::mix(kit::argb(0x000000), kit::argb(0x1C2458), dim),
+                           kit::mix(kit::argb(0x000000), kit::argb(0x4C3C88), dim));
+        const float gy = art.b() - art.h * 0.22f;
+        for (float gx = art.x; gx < art.r(); gx += art.h * 0.22f) {
+            const float cwid = std::min(art.h * 0.22f - 0.4f, art.r() - gx);
+            kit::fill(r, {gx, gy, cwid, art.b() - gy}, kit::mix(kit::argb(0x000000), kit::argb(0xB06020), dim));
+            kit::fill(r, {gx, gy, cwid, 1.0f}, kit::mix(kit::argb(0x000000), kit::argb(0xE09840), dim));
+        }
+        const float q = art.h * 0.26f;
+        const FRect blk{art.cx() - q / 2, art.y + (gy - art.y - q) / 2, q, q};
+        kit::fill(r, blk, kit::argb(0xF8D030));
+        kit::text(r, "?", blk.cx(), blk.y + q * 0.08f, q * 0.8f, kit::argb(0x804000), kit::Align::Center, kit::Weight::Heavy);
+        kit::roundFrame(r, blk.inset(-1.6f), 0.8f, 0.8f, kit::argb(0xFFFFFF));
+    }
+    // The name strip.
+    const float stripH = std::round(rc.h * 0.30f);
+    kit::roundGradient(r, {art.x, art.b() - stripH, art.w, stripH}, 0, kit::withAlpha(L.shadow, 0.0f), kit::withAlpha(L.shadow, 0.78f));
+    const bool pix = kit::canvas().pixel;
+    kit::textMid(r, modeName(item), rc.cx(), art.b() - stripH * 0.62f, stripH * 0.62f, pix ? 4.4f : 4.8f, L.textBright, kit::Align::Center,
+                 kit::Weight::Heavy);
+}
+
+// The profile chip: pill, circle avatar (its icon colour behind, the painted face in front), name, flag, a dim second line.
+void TitleScreen::drawChip(SDL_Renderer* r, FRect rc, float lit, float alpha) const {
+    const kit::Look& L = kit::look();
+    kit::Opacity op(alpha);
+    const bool pix = kit::canvas().pixel;
+    kit::shadow(r, rc, rc.h / 2, 2);
+    kit::roundFill(r, rc, rc.h / 2, kit::mix(kit::withAlpha(L.window, 0.80f), L.hover, lit * 0.8f));
+    kit::roundFrame(r, rc, rc.h / 2, 0.6f, L.rim);
+    const float d = rc.h - 4;
+    const float cx = rc.x + 2 + d / 2, cy = rc.cy();
+    const uint32_t bg = profile::avatarBgArgb(profileBg_);
+    kit::circle(r, cx, cy, d / 2, bg ? kit::argb(bg & 0xFFFFFF) : L.panelAlt);
+    bool painted = false;
+    for (int i = 0; i < profileAvatar_.w * profileAvatar_.h && !painted; ++i)
+        painted = pixelart::channel(profileAvatar_.get(i % profileAvatar_.w, i / profileAvatar_.w), 3) != 0;
+    if (painted && profileAvatar_.w > 0) {
+        // The 16 x 16 face sits in the square inscribed in the circle, one rect per painted pixel.
+        const float side = d * 0.74f, cell = side / static_cast<float>(profileAvatar_.w);
+        const float ox = cx - side / 2, oy = cy - side / 2;
+        for (int py = 0; py < profileAvatar_.h; ++py)
+            for (int px = 0; px < profileAvatar_.w; ++px) {
+                const pixelart::Colour c = profileAvatar_.get(px, py);
+                if (pixelart::channel(c, 3) == 0) continue;
+                const uint32_t rgb = (static_cast<uint32_t>(pixelart::channel(c, 0)) << 16) | (static_cast<uint32_t>(pixelart::channel(c, 1)) << 8) |
+                                     static_cast<uint32_t>(pixelart::channel(c, 2));
+                kit::fill(r, {ox + px * cell, oy + py * cell, cell + 0.02f, cell + 0.02f}, kit::argb(rgb));
+            }
+    }
+    kit::ring(r, cx, cy, d / 2, 0.6f, kit::withAlpha(L.textBright, 0.85f));
+    const float tx = rc.x + 2 + d + 3;
+    const float size = pix ? 5.0f : 6.2f;
+    const std::string nm = kit::fit(profileName_.empty() ? "Player" : profileName_, size, pix ? 84.0f : 60.0f, kit::Weight::Bold);
+    if (pix) {
+        kit::textMid(r, nm, tx, rc.y, rc.h, size, L.text, kit::Align::Left, kit::Weight::Bold);
+    } else {
+        kit::text(r, nm, tx, rc.y + 2.2f, size, L.text, kit::Align::Left, kit::Weight::Bold);
+        kit::text(r, "Local player", tx, rc.y + 2.2f + kit::lineH(size) - 0.6f, 3.9f, L.textDim);
+    }
+    if (profileFlag_ >= 0 && profileFlag_ < static_cast<int>(flags_.frames.size())) {
+        if (!flagsTex_) flagsTex_ = vfs::loadTexture(r, flagsPng_);
+        if (flagsTex_) {
+            const SpriteFrame& f = flags_.frames[static_cast<size_t>(profileFlag_)];
+            const float fh = pix ? 6.0f : 7.5f, fw = fh * static_cast<float>(f.w) / static_cast<float>(std::max(1, f.h));
+            const FRect fr{rc.r() - 4 - fw, rc.cy() - fh / 2, fw, fh};
+            SDL_SetTextureAlphaMod(flagsTex_, static_cast<Uint8>(255.0f * kit::opacity()));
+            copyF(r, flagsTex_, SDL_Rect{f.x, f.y, f.w, f.h}, fr);
+            kit::roundFrame(r, fr, 0.4f, 0.4f, kit::withAlpha(L.shadow, 0.6f));
+        }
+    }
+}
+
+// The logo, mapped from its 416 x 240 anchors into [top, bottom] on a canvas cw wide (never scaled up).
+void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const {
+    if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) logoTex_ = vfs::loadTexture(r, logoPng_);
+    struct Piece { SDL_Rect src; float x, y; int w, h; };  // x, y: design anchors (top-left)
+    std::vector<Piece> pieces;
+    if (logoTex_ && imageLogo_) {
+        int w = 0, h = 0;
+        SDL_QueryTexture(logoTex_, nullptr, nullptr, &w, &h);
+        pieces.push_back({{0, 0, w, h}, kDesignW / 2 - w / 2.0f, static_cast<float>(kLogoBottom - h), w, h});
+    } else if (logoTex_) {
+        auto piece = [&](int i, int x, int y) {
+            const SpriteFrame& f = etc_.frames[static_cast<size_t>(i)];
+            pieces.push_back({{f.x, f.y, f.w, f.h}, static_cast<float>(x - static_cast<int>(f.ox)), static_cast<float>(y - static_cast<int>(f.oy)), f.w, f.h});
+        };
+        if (releaseLogo()) {
+            for (int i = 0; i < 3; ++i) piece(i, static_cast<int>(kDesignW) / 2, kLogoY[i]);  // GameStateTitle::vfunction5
+        } else {
+            piece(0, static_cast<int>(kDesignW) / 2, kLogoBottom);
+        }
+    }
+    const kit::Look& L = kit::look();
+    if (pieces.empty()) {
+        kit::text(r, "MARIO MULTIVERSE", cw / 2, (top + bottom) / 2 - 8 + dy, 14, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+        return;
+    }
+    float bx0 = 1e9f, bx1 = -1e9f, by0 = 1e9f, by1 = -1e9f;
+    for (const Piece& p : pieces) {
+        bx0 = std::min(bx0, p.x);
+        bx1 = std::max(bx1, p.x + p.w);
+        by0 = std::min(by0, p.y);
+        by1 = std::max(by1, p.y + p.h);
+    }
+    // Whole-pixel steps keep the pixel art crisp: the largest of 1x, 3/4 and 1/2 that fits the space.
+    const float availH = bottom - top;
+    float s = 1.0f;
+    for (float c : {1.0f, 0.75f, 0.5f}) {
+        s = c;
+        if ((by1 - by0) * c <= availH) break;
+    }
+    const float ox = cw / 2 - (bx0 + bx1) / 2 * s, oy = top + std::max(0.0f, (availH - (by1 - by0) * s) / 2) - by0 * s + dy;
+    auto place = [&](float x, float y, float w, float h) { return FRect{ox + x * s, oy + y * s, w * s, h * s}; };
+    // A soft shadow under the whole logo so it reads over any stage.
+    kit::soft(r, place(bx0 + 6, by0 + 10, bx1 - bx0 - 12, by1 - by0 - 6), 14, 10, kit::argb(0, 0x2A));
+    const Uint8 a = static_cast<Uint8>(255.0f * kit::opacity());
+    SDL_SetTextureAlphaMod(logoTex_, a);
+    for (const Piece& p : pieces) copyF(r, logoTex_, p.src, place(p.x, p.y, static_cast<float>(p.w), static_cast<float>(p.h)));
+    // Shine (ours): a slanted light band sweeps across the logo every few seconds, drawn as the logo itself added on top,
+    // one row strip at a time, so only the logo's pixels light up.
+    const int settled = kLogoDropFrames + kLogoBounceFrames;
+    const int phase = frame_ - settled;
+    if (phase >= 0 && phase % kShinePeriod < kShineFrames && !anim::reduceMotion()) {
+        constexpr float kBand = 10;
+        const float travel = bx1 - bx0 + 2 * kBand + 60;
+        const float bandX = bx0 - kBand + travel * static_cast<float>(phase % kShinePeriod) / kShineFrames;
+        SDL_SetTextureBlendMode(logoTex_, SDL_BLENDMODE_ADD);
+        SDL_SetTextureColorMod(logoTex_, 0x60, 0x60, 0x60);
+        for (const Piece& p : pieces)
+            for (int y = 0; y < p.h; ++y) {
+                const float skew = (p.y + y - by0) / 2;
+                const float x0 = std::max(p.x, bandX - skew), x1 = std::min(p.x + p.w, bandX - skew + kBand);
+                if (x1 <= x0) continue;
+                const SDL_Rect src{p.src.x + static_cast<int>(x0 - p.x), p.src.y + y, static_cast<int>(x1 - x0), 1};
+                copyF(r, logoTex_, src, place(x0, p.y + y, x1 - x0, 1.0f + 0.02f));
+            }
+        SDL_SetTextureColorMod(logoTex_, 0xFF, 0xFF, 0xFF);
+        SDL_SetTextureBlendMode(logoTex_, SDL_BLENDMODE_BLEND);
+    }
+    SDL_SetTextureAlphaMod(logoTex_, 0xFF);
+}
+
+void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    const float W = cv.w, H = cv.h;
+    const bool pix = cv.pixel;
+    kitPerUi_ = static_cast<float>(screenLayout().uiScale) / cv.scale;
+    // The row drifts a little against the focus so it feels like it slides (the tiles all fit, so it never scrolls).
+    {
+        int idx = 0, n = 0;
+        for (Item it : kModes) {
+            if (!menu_.items[it].enabled) continue;
+            if (it == menu_.focus()) idx = n;
+            ++n;
+        }
+        const float target = -(static_cast<float>(idx) - static_cast<float>(n - 1) / 2) * 2.0f;
+        if (!shiftInit_) { rowShift_.snap(0); shiftInit_ = true; }
+        rowShift_.s = anim::kGentle;
+        rowShift_.set(zone_ == Zone::Row ? target : target * 0.5f);
+        rowShift_.step(anim::lastDt());
+    }
+    layout(W, H);
+
+    // --- backdrop: a light scrim and a soft vignette over the attract stage
+    kit::scrim(r, 0.12f);
+    kit::roundGradient(r, {0, 0, W, 46}, 0, kit::withAlpha(L.shadow, 0.55f), kit::withAlpha(L.shadow, 0.0f));
+    kit::roundGradient(r, {0, H - 40, W, 40}, 0, kit::withAlpha(L.shadow, 0.0f), kit::withAlpha(L.shadow, 0.88f));
+
+    const float slideT = pressStart_ ? 0.0f : (leave_ < kLeaveFrames ? 0.0f : std::clamp(static_cast<float>(slide_) / kMenuSlideFrames, 0.0f, 1.0f));
+    const float rowTop = rects_[kNewGame].h > 0 ? rects_[kNewGame].y : std::round(H * (pix ? 0.47f : 0.52f));
+
+    // --- logo (above the row)
+    const float barBottom = topRects_[kTopProfile].b();
+    drawLogo(r, W, barBottom + 6, rowTop - 14, static_cast<float>(logoOffsetY()) * 0.85f);
+
+    // --- top bar
+    FRect focusRc{};
+    bool haveFocus = false;
+    {
+        const float a = pressStart_ && frame_ < kLogoDropFrames ? 0.0f : 1.0f;
+        const float barFade = anim::fade(anim::id("title.bar"), a, anim::tPanel);
+        const bool chipHover = !pressStart_ && hoverX_ >= 0 && topRects_[kTopProfile].contains(hoverX_, hoverY_);
+        const bool chipFocus = zone_ == Zone::Top && top_ == kTopProfile && !pressStart_;
+        drawChip(r, topRects_[kTopProfile], anim::fade(anim::id("title.chip"), chipHover || chipFocus ? 1.0f : 0.0f), barFade);
+        kit::Opacity op(barFade);
+        for (int t = kTopGallery; t < kTopCount; ++t) {
+            const bool hov = !pressStart_ && hoverX_ >= 0 && topRects_[t].contains(hoverX_, hoverY_);
+            kit::iconButton(r, anim::id("title.icon", static_cast<uint32_t>(t)), topRects_[t], topGlyph(t),
+                            {hov, false, false, !topWorks(t)});
+        }
+        if (!pressStart_ && zone_ == Zone::Top) { focusRc = topRects_[top_]; haveFocus = true; }
+    }
+
+    if (pressStart_ || leave_ < kLeaveFrames) {
+        // "PRESS ANY KEY TO START": a soft pulse (ours), then a quick flicker after the press.
+        float alpha = 1.0f;
+        if (pressStart_) {
+            if (frame_ >= kLogoDropFrames) alpha = 0.38f + 0.62f * (0.5f + 0.5f * std::cos(2.0 * kPi * (frame_ - kLogoDropFrames) / 90.0));
+            else alpha = 0.0f;
+        } else if ((leave_ / 2) % 2) {
+            alpha = 0.0f;
+        }
+        if (alpha > 0.01f) {
+            kit::Opacity op(alpha);
+            const float y = std::round(H * 0.62f);
+            kit::text(r, "PRESS ANY KEY TO START", W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
+            kit::text(r, "PRESS ANY KEY TO START", W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+        }
+    } else {
+        // --- the tile row: rises in one after another, the focused one lifts and glows
+        int order = 0;
+        for (Item it : kModes) {
+            if (!menu_.items[it].enabled) continue;
+            const float local = static_cast<float>(slide_) - static_cast<float>(order) * 3;
+            ++order;
+            const float s = easeOutCubic(std::clamp(local / kMenuSlideFrames, 0.0f, 1.0f));
+            const bool sel = it == menu_.focus();
+            const bool lit = sel && zone_ == Zone::Row;
+            const float sc = anim::ease(anim::id("title.tile", static_cast<uint32_t>(it)), lit ? 1.08f : sel ? 1.04f : 1.0f, anim::kBouncy);
+            const float op = anim::fade(anim::id("title.tileop", static_cast<uint32_t>(it)), sel ? 1.0f : 0.78f);
+            const float lift = anim::ease(anim::id("title.lift", static_cast<uint32_t>(it)), lit ? -3.0f : 0.0f, anim::kSnappy);
+            const FRect base = rects_[it].moved(0, (1.0f - s) * 60 + lift);
+            const FRect rc = base.scaled(sc);
+            kit::Opacity o(s * op);
+            if (lit && !anim::light()) kit::glow(r, rc, kit::rCard, L.accent, 0.8f);
+            drawTile(r, it, rc, lit ? 1.0f : sel ? 0.6f : 0.0f);
+            if (lit) { focusRc = rc; haveFocus = true; }
+        }
+        // The focused mode's name and one-line hint, fading between modes; then the position dots.
+        const float capY = rowTop + rects_[menu_.focus()].h + (pix ? 9.0f : 11.0f);
+        for (Item it : kModes) {
+            if (!menu_.items[it].enabled) continue;
+            const float f = anim::fade(anim::id("title.cap", static_cast<uint32_t>(it)), it == menu_.focus() ? 1.0f : 0.0f);
+            if (f < 0.02f) continue;
+            kit::Opacity o(f * std::clamp(static_cast<float>(slide_ - 10) / 10.0f, 0.0f, 1.0f));
+            const char* nm = modeName(it);
+            kit::text(r, nm, W / 2 + 0.4f, capY + (1 - f) * 2 + 0.8f, pix ? 7.0f : 9.5f, kit::argb(0x000000, 0xA0), kit::Align::Center, kit::Weight::Heavy);
+            kit::text(r, nm, W / 2, capY + (1 - f) * 2, pix ? 7.0f : 9.5f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+            kit::text(r, hint(it), W / 2 + 0.3f, capY + (pix ? 9.0f : 12.5f) + 0.5f, pix ? 4.6f : 5.2f, kit::argb(0x000000, 0xA0), kit::Align::Center);
+            kit::text(r, hint(it), W / 2, capY + (pix ? 9.0f : 12.5f), pix ? 4.6f : 5.2f, L.text, kit::Align::Center);
+        }
+        {
+            int n = 0;
+            for (Item it : kModes) n += menu_.items[it].enabled ? 1 : 0;
+            const float dotY = capY + (pix ? 19.0f : 24.0f), small = 2.6f, wide = 8.0f, dg = 2.6f;
+            float total = (n - 1) * (small + dg) + wide;
+            float dx = (W - total) / 2;
+            for (Item it : kModes) {
+                if (!menu_.items[it].enabled) continue;
+                const float w = anim::ease(anim::id("title.dot", static_cast<uint32_t>(it)), it == menu_.focus() ? wide : small, anim::kSnappy);
+                kit::roundFill(r, {dx, dotY, w, 2.6f}, 1.3f, it == menu_.focus() ? L.textBright : kit::withAlpha(L.textBright, 0.4f));
+                dx += w + dg;
+            }
+        }
+    }
+
+    // --- footer: build + update notice + workshop hint on the left, credits on the right, the Credits link in the middle
+    {
+        const float fs = pix ? 4.2f : 4.6f;
+        constexpr kit::Argb kFoot = 0xFFE4E4E8;
+        const kit::Argb ink = kit::withAlpha(kFoot, 0.82f);
+        auto line = [&](const std::string& s, float x, float y, kit::Align al, kit::Argb c) {
+            kit::text(r, s, x + 0.3f, y + 0.5f, fs, kit::argb(0x000000, 0x90), al);
+            kit::text(r, s, x, y, fs, c, al);
+        };
+        float y = H - 8.5f;
+        if (!version_.empty()) {
+            std::string v = version_;
+            if (pix) v = v.substr(0, v.find(" (build"));  // the small screens have no room for the build hash
+            line(v, 6, y, kit::Align::Left, ink);
+            y -= 6.0f;
+        }
+        if (!notice_.empty()) {
+            line(notice_, 6, y, kit::Align::Left, L.warn);
+            noticeRect_ = {0, y - 1, kit::textW(notice_, fs) + 12, 7.5f};
+            y -= 6.0f;
+        } else {
+            noticeRect_ = {};
+        }
+        if (!pix) line("F6  Revival workshop", 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
+        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by Anthony (AntonRetro)", W - 6, H - 14.5f, kit::Align::Right, ink);
+        line(pix ? "(c)1985 NINTENDO." : "Original Game by \xC2\xA9" "1985 NINTENDO.", W - 6, H - 8.5f, kit::Align::Right, ink);
+        if (!pressStart_ && leave_ >= kLeaveFrames) {
+            const bool hov = hoverX_ >= 0 && footRect_.contains(hoverX_, hoverY_);
+            const bool foc = zone_ == Zone::Foot;
+            kit::roundFill(r, footRect_, footRect_.h / 2, kit::withAlpha(foc || hov ? L.hover : L.window, foc || hov ? 0.95f : 0.6f));
+            kit::roundFrame(r, footRect_, footRect_.h / 2, 0.5f, L.rim);
+            kit::textMid(r, "Credits", footRect_.cx(), footRect_.y, footRect_.h, pix ? 4.4f : 4.6f, foc || hov ? L.textBright : L.textSoft,
+                         kit::Align::Center, kit::Weight::Bold);
+            if (foc) { focusRc = footRect_; haveFocus = true; }
+        }
+    }
+
+    // --- tooltips for the top bar (focus or hover), the gliding focus rim, toasts
+    if (!pressStart_ && leave_ >= kLeaveFrames) {
+        for (int t = 0; t < kTopCount; ++t) {
+            const bool hov = hoverX_ >= 0 && topRects_[t].contains(hoverX_, hoverY_);
+            const bool show = (zone_ == Zone::Top && top_ == t) || hov;
+            std::string tip;
+            if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
+            else if (topWorks(t)) tip = t == kTopHelp ? "Help and options" : "Exit: close the game";
+            else tip = std::string(topName(t)) + " (online, coming soon)";
+            kit::tooltip(r, anim::id("title.tip", static_cast<uint32_t>(t)), topRects_[t], tip, false, show);
+        }
+    }
+    if (haveFocus && !pressStart_ && leave_ >= kLeaveFrames) {
+        rim_.to(focusRc.inset(-0.5f), !rim_.shown());
+        rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, false);  // pill for the chip, rounded square for the icons
+    } else {
+        rim_.hide();
+    }
+    toasts_.update(anim::lastDt());
+    toasts_.draw(r, W - 8, H - 28);
+
+    // The press flash (ours): a short white flash over the whole canvas.
+    if (!pressStart_ && leave_ < kLeaveFrames) {
+        const float a = 0.44f * static_cast<float>(kLeaveFrames - leave_) / kLeaveFrames;
+        if (a > 0) kit::fill(r, {0, 0, W, H}, kit::argb(0xFFFFFF, static_cast<uint8_t>(a * 255)));
+    }
+    (void)slideT;
+    kit::end(r);
+}
+
+}  // namespace mvr

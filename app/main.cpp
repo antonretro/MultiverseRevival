@@ -580,6 +580,7 @@ int main(int argc, char** argv) {
             viewer.openLevel(i);
             if (viewer.styleName() == attractStyle) { kAttractLevel = i; break; }
         }
+    size_t attractIdx = 0;  // D2: the title cycles through the first stages: each scrolls past, fades out, the next fades in
     mvr::SceneTransition attractFx;
     double attractX = 0;
     size_t lastPlayed = 0;  // stage select opens on the last stage played
@@ -589,7 +590,7 @@ int main(int argc, char** argv) {
     int demoTick = 0, demoStuck = 0, demoJump = 0;
     float demoLastX = 0;
     auto openAttract = [&] {
-        viewer.openLevel(kAttractLevel);
+        viewer.openLevel(!attractStyle.empty() ? kAttractLevel : attractIdx % std::max<size_t>(1, std::min<size_t>(viewer.levelCount(), 8)));
         viewer.newGame();
         viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
         viewer.setDemo(false);
@@ -607,7 +608,7 @@ int main(int argc, char** argv) {
             if (attractFx.finished()) {
                 attractX = 0;
                 if (viewer.demo()) openAttract();  // the demo starts over
-                else viewer.setCamera(0, viewer.cameraY());
+                else { if (attractStyle.empty()) ++attractIdx; openAttract(); }  // next stage (a forced --attract-style stays)
                 attractFx.start(Fx::FadeIn, 40);
             }
             return;
@@ -1389,22 +1390,13 @@ int main(int argc, char** argv) {
                     else if (screen == Screen::Update) updateScreen.pointer(mx, my, click);
                     continue;
                 }
+                if (screen == Screen::Title && e.type == SDL_MOUSEWHEEL) { title->wheel(e.wheel.y > 0 ? -1 : 1); continue; }  // D2: wheel steps the tiles
                 if (screen == Screen::Title && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
                     SDL_Event h = e;  // title picture menu: hover focuses, left click activates
                     window.toUi(h);
-                    // The Player box (top right): a click opens Options > Profile to change the name and icon (ours).
-                    if (e.type == SDL_MOUSEBUTTONDOWN && h.button.button == SDL_BUTTON_LEFT && h.button.x > mvr::screenLayout().uiW - 150 &&
-                        h.button.y < 26 && !title->pressStart()) {
-                        openOptions(Screen::Title);
-                        profileScreen.open();
-                        screen = Screen::Profile;
-                        continue;
-                    }
-                    const bool motion = e.type == SDL_MOUSEMOTION;
+                                        const bool motion = e.type == SDL_MOUSEMOTION;
                     if (!motion && updateAvailable && h.button.button == SDL_BUTTON_LEFT && title->hitNotice(h.button.x, h.button.y)) { openUpdate(); continue; }
-                    title->pointer((motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX,
-                                   (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY,
-                                   !motion && h.button.button == SDL_BUTTON_LEFT);
+                    title->pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y, !motion && h.button.button == SDL_BUTTON_LEFT);
                     continue;
                 }
                 if (screen == Screen::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
@@ -1524,6 +1516,11 @@ int main(int argc, char** argv) {
                             irisThrough([&] { offerTutorial([&] { levelsHub->open(); screen = Screen::Levels; }); });
                             break;
                         case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
+                        case mvr::TitleScreen::Action::Profile:  // the chip: Options > Profile (name, icon, flag)
+                            openOptions(Screen::Title);
+                            profileScreen.open();
+                            screen = Screen::Profile;
+                            break;
                         case mvr::TitleScreen::Action::Credits: credits.open(); screen = Screen::Credits; break;
                         case mvr::TitleScreen::Action::Editor:
                             fadeThrough([&] {
@@ -2191,11 +2188,10 @@ int main(int argc, char** argv) {
                         profileScreen.setFallbackAvatar(avatarFace);
                         slotScreen.setFallbackAvatar(avatarFace);
                     }
-                    title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, avatarFace));
-                    menuArea([&] { title->draw(r, skin); });
-                    title->drawProfile(r, skin, uw);  // top-right corner of the whole screen
-                    title->drawFooter(r, skin, uw, uh);
-                    skin.text(r, "F6: Revival workshop", 8, 8, mvr::UiColor::Text, mvr::BitmapFont::Align::Left, mvr::BitmapFont::Style::Outline);
+                    title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, avatarFace),
+                                      mvr::profile::current().flag, mvr::profile::current().avatarBg);
+                    mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // the accent follows the stage behind
+                    title->draw(r, skin);  // D2: the kit home screen over the whole UI canvas (top bar, tiles, footer)
                     break;
                 case Screen::StageSelect: skin.dim(r, uw, uh); menuArea([&] { stageSelect.draw(r, skin); }); break;
                 case Screen::Levels:

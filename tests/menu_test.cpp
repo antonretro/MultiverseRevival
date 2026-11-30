@@ -2,6 +2,7 @@
 // stage intro and result screens, screen transitions, plus the settings file (no window).
 // Run: build/mvr_menu_tests   (exit code 0 = all passed)
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here
+#include <cmath>
 #include <SDL.h>
 #include <cstdio>
 #include "game/states/GameConfig.h"
@@ -32,49 +33,79 @@ int main(int, char**) {
               "Only an any-key press (or confirm) leaves the press-start page");
         t.update(press(&UiInput::any));
         CHECK(!t.pressStart() && t.sound() == MenuSound::Confirm, "Any key opens the menu with MenuTak");
-        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Menu starts on NEW GAME");
+        CHECK(t.menu().focus() == TitleScreen::kNewGame && t.zone() == TitleScreen::Zone::Row, "Home starts on the ADVENTURE tile");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStageSelect, "Right skips the disabled CONTINUE");
         CHECK(t.sound() == MenuSound::Move, "Moving cues MenuTok");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StageSelect, "LEVELS opens");
         t.update(press(&UiInput::right));
-        CHECK(t.menu().focus() == TitleScreen::kStagePack, "Right reaches the Stage Pack card (enabled)");
+        CHECK(t.menu().focus() == TitleScreen::kStagePack, "Right reaches the Stage Pack tile");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StagePack, "Stage Pack opens");
         t.update(press(&UiInput::right));
-        CHECK(t.menu().focus() == TitleScreen::kChallenge, "Right reaches the Challenge card (enabled)");
+        CHECK(t.menu().focus() == TitleScreen::kChallenge, "Right reaches the Challenge tile");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Challenge, "Challenge opens");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kEditor, "Right reaches Editor");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Editor, "Editor opens");
         t.update(press(&UiInput::right));
-        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Right from the last card wraps to NEW GAME");
-        t.update(press(&UiInput::down));
-        CHECK(t.menu().focus() == TitleScreen::kOptions, "Down hops to the small row (nearest: OPTIONS)");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "OPTIONS opens");
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Right from the last tile wraps to ADVENTURE");
+        t.update(press(&UiInput::left));
+        CHECK(t.menu().focus() == TitleScreen::kEditor, "Left from the first tile wraps to Editor");
         t.update(press(&UiInput::right));
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Credits, "Right: CREDITS opens");
-        t.update(press(&UiInput::right));
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Right: CLOSE GAME quits");
-        t.update(press(&UiInput::right));
-        CHECK(t.menu().focus() == TitleScreen::kOptions, "Right wraps to OPTIONS");
-        {
-            const UiRect o = t.menu().items[TitleScreen::kOptions].rect, c = t.menu().items[TitleScreen::kNewGame].rect;
-            CHECK(o.y > c.y + c.h, "The small row sits under the cards");
-        }
+        // Up goes to the top bar (on the first icon), Down comes back.
         t.update(press(&UiInput::up));
-        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Up returns to the last card");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::NewGame, "NEW GAME starts a game");
-        // Mouse: a resting pointer doesn't steal focus; moving onto a card focuses it (MenuTok), a click activates.
-        t.pointer(400, 150, false);
-        t.update(kIdle);
-        CHECK(t.menu().focus() == TitleScreen::kNewGame, "A mouse resting on a card at start keeps NEW GAME");
-        t.pointer(401, 150, false);
-        t.update(kIdle);
-        CHECK(t.menu().focus() == TitleScreen::kEditor && t.sound() == MenuSound::Move, "Hovering a card focuses it");
-        t.pointer(400, 150, true);
-        CHECK(t.update(kIdle) == TitleScreen::Action::Editor, "Clicking a card opens it");
+        CHECK(t.zone() == TitleScreen::Zone::Top && t.topFocus() == TitleScreen::kTopGallery && t.sound() == MenuSound::Move,
+              "Up from the tiles goes to the top bar's first icon");
+        for (int i = 0; i < 5; ++i) t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopHelp, "Right steps along the 8 icons (Help is the 6th)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "Help opens Options");
+        t.update(press(&UiInput::right));
+        t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopExit, "Exit is the 8th icon");
+        t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopExit, "The icons do not wrap");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Exit closes the game");
+        for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMessages && !TitleScreen::topWorks(t.topFocus()), "Messages is an online icon");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && !t.sound().empty(),
+              "An online icon does nothing but answer with a tone and a toast");
+        for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopProfile, "The profile chip is the first stop");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Profile, "The chip opens the profile");
+        t.update(press(&UiInput::down));
+        CHECK(t.zone() == TitleScreen::Zone::Row, "Down returns to the tiles");
+        t.update(press(&UiInput::down));
+        CHECK(t.zone() == TitleScreen::Zone::Foot, "Down again reaches the Credits link");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Credits, "Credits opens");
         t.update(press(&UiInput::cancel));
-        CHECK(t.pressStart(), "Back returns to the press-start page");
+        CHECK(t.zone() == TitleScreen::Zone::Row && !t.pressStart(), "Back from the link returns to the tiles first");
+        t.update(press(&UiInput::up));
+        t.update(press(&UiInput::left));
+        t.update(press(&UiInput::down));
+        t.update(press(&UiInput::up));
+        CHECK(t.topFocus() == TitleScreen::kTopProfile, "Up returns to the icon you left (focus is remembered)");
+        t.update(press(&UiInput::down));
+        // Mouse: a resting pointer doesn't steal focus; moving onto a tile focuses it (MenuTok), a click activates.
+        t.layout(416, 240);
+        const kit::FRect ed = t.modeRect(TitleScreen::kEditor), ic = t.topRect(TitleScreen::kTopExit);
+        t.pointer(static_cast<int>(ed.cx()), static_cast<int>(ed.cy()), false);
+        t.update(kIdle);
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "A mouse resting on a tile at start keeps ADVENTURE");
+        t.pointer(static_cast<int>(ed.cx()) + 1, static_cast<int>(ed.cy()), false);
+        t.update(kIdle);
+        CHECK(t.menu().focus() == TitleScreen::kEditor && t.sound() == MenuSound::Move, "Hovering a tile focuses it");
+        t.pointer(static_cast<int>(ed.cx()), static_cast<int>(ed.cy()), true);
+        CHECK(t.update(kIdle) == TitleScreen::Action::Editor, "Clicking a tile opens it");
+        t.pointer(static_cast<int>(ic.cx()), static_cast<int>(ic.cy()), false);
+        t.update(kIdle);
+        CHECK(t.zone() == TitleScreen::Zone::Top && t.topFocus() == TitleScreen::kTopExit, "Hovering an icon focuses it");
+        t.pointer(static_cast<int>(ic.cx()), static_cast<int>(ic.cy()), true);
+        CHECK(t.update(kIdle) == TitleScreen::Action::Quit, "Clicking an icon runs it");
+        t.wheel(-1);
+        CHECK(t.zone() == TitleScreen::Zone::Row, "The wheel steps the tiles");
+        t.update(kIdle);
+        t.update(press(&UiInput::cancel));
+        CHECK(t.pressStart(), "Back on the tiles returns to the press-start page");
         t.showMenu();
         CHECK(!t.pressStart(), "showMenu() skips the press-start page");
         t.setEnabled(TitleScreen::kEditor, true);
@@ -443,20 +474,36 @@ int main(int, char**) {
         CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Done, "Confirm skips the banner");
     }
     {
-        // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no row.
+        // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no tile; the five tiles sit in one
+        // centred row on every canvas width.
         TitleScreen t;
         CHECK(t.logoOffsetY() < -TitleScreen::kLogoBottom, "The logo starts above the screen");
         for (int i = 0; i < TitleScreen::kLogoDropFrames + TitleScreen::kLogoBounceFrames; ++i) t.update(kIdle);
         bool rests = true;
         for (int i = 0; i < 300; ++i) { t.update(kIdle); rests = rests && t.logoOffsetY() >= -1 && t.logoOffsetY() <= 1; }
         CHECK(rests, "After the drop and hop the logo only bobs 1 px");
-        const auto& it = t.menu().items;
-        CHECK(it[TitleScreen::kContinue].rect.w == 0 && it[TitleScreen::kStagePack].rect.w > 0 && it[TitleScreen::kChallenge].rect.w > 0,
+        CHECK(t.modeRect(TitleScreen::kContinue).w == 0 && t.modeRect(TitleScreen::kStagePack).w > 0 && t.modeRect(TitleScreen::kChallenge).w > 0,
               "The disabled CONTINUE stub is not shown; Stage Pack and Challenge are");
-        CHECK(it[TitleScreen::kNewGame].rect.x == 12 && it[TitleScreen::kStagePack].rect.x == 172 &&
-                  it[TitleScreen::kEditor].rect.x == 332 && it[TitleScreen::kEditor].rect.w == 72 && it[TitleScreen::kEditor].rect.y == 124 - TitleScreen::kMenuLift,
-              "Five cards fit side by side (72x46, pitch 80), no overlap");
+        for (float w : {400.0f, 416.0f, 426.0f, 480.0f}) {
+            t.layout(w, 240);
+            const TitleScreen::Item order[] = {TitleScreen::kNewGame, TitleScreen::kStageSelect, TitleScreen::kStagePack,
+                                               TitleScreen::kChallenge, TitleScreen::kEditor};
+            bool ok = true;
+            for (int i = 0; i < 5; ++i) {
+                const kit::FRect a = t.modeRect(order[i]);
+                ok = ok && a.w >= 40 && a.x >= 0 && a.r() <= w && a.y == t.modeRect(order[0]).y;
+                if (i > 0) ok = ok && a.x >= t.modeRect(order[i - 1]).r() + 3;
+            }
+            const float mid = (t.modeRect(TitleScreen::kNewGame).x + t.modeRect(TitleScreen::kEditor).r()) / 2;
+            CHECK(ok && std::fabs(mid - w / 2) <= 1.0f, "Five tiles fit side by side, no overlap, centred");
+            // The top bar: chip left, 8 icons right, none overlapping.
+            bool bar = t.topRect(TitleScreen::kTopProfile).r() < t.topRect(TitleScreen::kTopGallery).x && t.topRect(TitleScreen::kTopExit).r() <= w - 5;
+            for (int i = TitleScreen::kTopGallery + 1; i < TitleScreen::kTopCount; ++i)
+                bar = bar && t.topRect(i).x >= t.topRect(i - 1).r() + 2;
+            CHECK(bar, "The profile chip and the 8 icons fit the top bar without overlapping");
+        }
         for (int i = 0; i < TitleScreen::kItemCount; ++i) CHECK(TitleScreen::hint(i)[0] != 0, "Every title item has a hint");
+        for (int i = 0; i < TitleScreen::kTopCount; ++i) CHECK(TitleScreen::topName(i)[0] != 0, "Every top-bar icon has a name");
     }
     {
         // SceneTransition (EffectSceneFade / EffectSceneCircle, confirmed math).

@@ -45,42 +45,41 @@ protected:
     std::string sound_;
 };
 
-// Title screen: "PRESS ANY KEY TO START", then the main menu, over the attract stage (the caller
-// scrolls the level behind it).
+// Title screen (D2, 1.0): "PRESS ANY KEY TO START", then the home screen on the D1 UI kit (engine/ui/Kit.h), over the
+// attract stage (the caller scrolls the level behind it; it stays a peaceful camera pan, CLAUDE.md rule 2).
+// Home layout (docs/ui_design_system.md 11.1, site/mockups/title.html): a top bar with the profile chip (circle avatar,
+// name, country flag) on the left and 8 icon buttons on the right; the logo; the 5 modes in one centred row of picture
+// tiles (the selected one scales up, gets the accent rim + glow, its name and hint appear under the row); a footer.
+// Three focus zones: Top (chip + icons, Up from the row), Row (the modes), Foot (Credits link, Down from the row).
 // Original (2019 build): GameStateTitle draws the logo from the "Etc" sprite at x = W/2
 // (vfunction5 @ 0x004E5040) and the credit line in the fixed font at (16, H-20); its Init loads a
 // stage named "Title" and plays BGM "Title" (inferred from the string args; no "Title" stage
 // ships in Demo 2.1, v5.22 or v7.8). Two logo layouts exist:
 //   Release builds (v0.1.0 .. v7.8): Etc frames 0, 1, 2 = "MARIO" / "Multiverse" / "Super
 //     Fanmade Mario Bros.", anchored top-centre, drawn at y = 24, 66, 99. Confirmed.
-//   Demo 2.1: Etc frame 0 is the whole "Mario Singleverse" logo (205x85, anchor bottom-centre);
-//     its position here is placed by eye.
-// Menu labels are Demo 2.1's title strings: "PRESS ANY KEY TO START", "NEW GAME",
-// "CONTINUE (%s)", "STAGE SELECT", "Stage Pack", "Challenge", "OPTIONS", "See credits",
-// "Close game". "Editor" is ours. CONTINUE (profiles) is a stub (disabled) until saves exist; Stage Pack
-// and Challenge open game/states/PlayModeScreens.h, NEW GAME plays the default stage pack. The STAGE SELECT row is labelled "LEVELS" and
-// opens the LEVELS hub (ours, game/states/LevelsHub.h).
-// Ours (not traced, kept small and in the game's pixel style): the logo drop-in with one bounce,
-// the 1 px idle bob and the shine sweep; the PRESS ANY KEY pulse and its flash; the menu sliding
-// up on a Navy panel; the sliding focus bar with the Mario-head cursor (Hud frame 25); the hint
-// line; the footer layout. Everything moves in whole UI pixels.
+//   Demo 2.1: Etc frame 0 is the whole "Mario Singleverse" logo (205x85, anchor bottom-centre).
+// Picture tiles are the Etc sheet pictures of Title.ui (Stage Pack / Single Stage / Stage World, confirmed) and the
+// Demo's Challenge picture; the Editor tile is EditorCard.png or drawn by code (ours). The top bar, the tile row, the
+// motion, the sounds and every hint line are ours (the 8 icons follow neoarc's later title; the Demo has none).
+// Icons whose feature needs the online service (Gallery, Music, Mail, Messages, Shop, Friends) are shown dimmed and
+// answer with a toast; Help opens Options, Exit closes the game, the chip opens the profile (all ours).
 class TitleScreen : public MenuScreenBase {
 public:
-    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit };
+    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile };
+    // Mode items (the first six + Options / Credits / Quit keep their numbers for the callers and tests).
     enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
+    // The top bar: the profile chip then the 8 icons, left to right.
+    enum Top { kTopProfile, kTopGallery, kTopMusic, kTopMail, kTopMessages, kTopShop, kTopHelp, kTopFriends, kTopExit, kTopCount };
+    enum class Zone { Top, Row, Foot };
 
     static constexpr const char* kBgm = "Title";  // BGM name GameStateTitle plays (inferred)
     static constexpr int kLogoY[3] = {24, 66, 99};  // release layout, confirmed
     static constexpr int kLogoBottom = 104;  // Demo 2.1 single-frame logo / TitleLogo.png; placed by eye
-    // Picture menu (Title.ui of v5.22, confirmed): 100x64 ImageButtons on sheet "Etc" at y = 128, x = 40 / 150 / 260.
-    static constexpr int kCardW = 100, kCardH = 64, kCardY = 128, kCardPitch = 110;
-    static constexpr int kSmallW = 80, kSmallH = 12;  // small text buttons in a row under the cards (ours)
-    static constexpr int kPressStartY = 156; // placed by eye
+    static constexpr int kCardW = 100, kCardH = 64;  // the Etc sheet's picture size (Title.ui, confirmed)
     // Animation lengths in 60 Hz frames (ours).
     static constexpr int kLogoDropFrames = 28, kLogoBounceFrames = 14;
     static constexpr int kLeaveFrames = 14;  // PRESS ANY KEY flicker + flash after a press
     static constexpr int kMenuSlideFrames = 16;
-    static constexpr int kMenuLift = 10;  // the menu block sits this much higher once it is up (ours, 1.0 Beta 4)
     static constexpr int kShinePeriod = 360, kShineFrames = 48;
 
     TitleScreen();
@@ -90,34 +89,35 @@ public:
     // Loads the logo from <logoDir>/Etc.sprite + Etc.png (e.g. a v5.22 / v7.8 Resources/Sprite
     // for the "Mario Multiverse" logo); with an empty logoDir it uses spriteDir. The logo gets its
     // own texture, so a different build's Etc.png never clashes with the game's in TextureCache.
-    // Also loads Hud.sprite from spriteDir for the cursor. Without a logo draw() shows a text title.
+    // Also loads WorldFlag.sprite (the chip's flag) from spriteDir. Without a logo draw() shows a text title.
     void load(const std::string& spriteDir, const std::string& logoDir = "");
-    // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred
-    // with its bottom at kLogoBottom, in place of the Etc sheet. False if the file does not exist.
+    // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred in
+    // place of the Etc sheet. False if the file does not exist.
     bool loadImageLogo(const std::string& pngPath);
-    // The Editor card's picture (EditorCard.png next to the exe, 100x64, the user's own art). Without it the card is
+    // The Editor tile's picture (EditorCard.png next to the exe, 100x64, the user's own art). Without it the tile is
     // drawn by code. False if the file does not exist.
     bool loadEditorCard(const std::string& pngPath);
     // True when the loaded logo is the three-part release logo.
     bool releaseLogo() const;
-    // Mouse: (x, y) in menu-area units (0..415, 0..239). Hover focuses a card / button; a click
-    // activates it (or leaves the press-start page). Applied on the next update().
+    // Mouse / touch: (x, y) in UI pixels of the whole screen (the kit hit-tests rects it measured while drawing, so
+    // call draw() once first; before that nothing is hit). Hover focuses; a click activates; applied on the next update().
     void pointer(int x, int y, bool click);
+    // Wheel / swipe: steps the mode row (+1 right, -1 left) and cues the move sound.
+    void wheel(int dir);
     // Footer text, e.g. "Revival build 214 (1212af9)".
     void setVersion(std::string v) { version_ = std::move(v); }
     // "Update available: <version>" bottom-left above the version line, in yellow ("" = none). hitNotice: a click at this point
     // (UI pixels of the whole screen) is on it. Set by the update check (game/update/UpdateCheck.h).
     void setUpdateNotice(std::string text) { notice_ = std::move(text); }
     bool hasUpdateNotice() const { return !notice_.empty(); }
-    bool hitNotice(int x, int y) const { return !notice_.empty() && x >= noticeRect_.x && x < noticeRect_.x + noticeRect_.w && y >= noticeRect_.y && y < noticeRect_.y + noticeRect_.h; }
-    // The local profile's name and avatar, shown top-left (R6, ours). Called by the caller when it changes.
-    void setProfile(std::string name, pixelart::Bitmap avatar) {
+    bool hitNotice(int x, int y) const;
+    // The local profile's name, flag (WorldFlag frame, -1 = none) and avatar, shown in the chip. Call when it changes.
+    void setProfile(std::string name, pixelart::Bitmap avatar, int flag = -1, int avatarBg = 0) {
         profileName_ = std::move(name);
         profileAvatar_ = std::move(avatar);
+        profileFlag_ = flag;
+        profileBg_ = avatarBg;
     }
-    // Top-left corner of the menu area: the avatar (16 x 16, 1 px per avatar pixel) and the name. Call after draw().
-    // The player's avatar + name in the top-right corner of the whole UI canvas (w wide; drawn outside the menu area).
-    void drawProfile(SDL_Renderer* r, const UiSkin& skin, int w) const;
 
     // Back to the "PRESS ANY KEY" page (game start, after a game over); replays the logo drop.
     void reset();
@@ -126,48 +126,68 @@ public:
     bool pressStart() const { return pressStart_; }
     void setEnabled(Item item, bool on);
     Action update(const UiInput& in);
-    // Logo, press-start / menu: in the 416x240 menu area.
+    // The whole home screen on the whole UI canvas (the kit scales it to the output; the caller does not use the menu area).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
-    // Version and credits along the bottom of the whole UI canvas (w x h UI units), and the
-    // press flash over it.
-    void drawFooter(SDL_Renderer* r, const UiSkin& skin, int w, int h) const;
 
-    // One-line help for a menu item (ours).
+    // One-line help for a menu item / top-bar icon (ours).
     static const char* hint(int item);
+    static const char* topName(int top);
+    // True when the top-bar icon does something today (the rest answer with a toast).
+    static bool topWorks(int top);
     // Logo offset from its resting place this frame (drop, bounce, bob). Public for tests.
     int logoOffsetY() const;
     const UiMenu& menu() const { return menu_; }
     UiMenu& menu() { return menu_; }
+    Zone zone() const { return zone_; }
+    int topFocus() const { return top_; }
+    // Where draw() would put things on a canvas w x h u (also what pointer() tests): fills the hit rects.
+    void layout(float w, float h) const;
+    kit::FRect modeRect(int item) const { return item >= 0 && item < kItemCount ? rects_[item] : kit::FRect{}; }
+    kit::FRect topRect(int top) const { return top >= 0 && top < kTopCount ? topRects_[top] : kit::FRect{}; }
 
 private:
-    void relayout();
-    bool isCard(int item) const;
-    // Demo / v7.8 Etc frame holding the card picture of an item, or -1 (ours: drawn by code).
-    int cardFrame(int item) const;
-    void drawCard(SDL_Renderer* r, const UiSkin& skin, int item, int dx, int dy, double glow) const;
+    bool isMode(int item) const;
+    int sheetFrame(int item) const;  // Etc frame holding a mode's picture, or -1
+    void step(int dir);              // moves the mode focus by dir over the enabled modes (wraps)
+    Action activate();
+    void drawTile(SDL_Renderer* r, int item, kit::FRect rc, float lit) const;
+    void drawChip(SDL_Renderer* r, kit::FRect rc, float lit, float alpha) const;
+    void drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const;
     UiMenu menu_;
+    Zone zone_ = Zone::Row;
+    int top_ = kTopGallery, lastTop_ = kTopGallery;
     bool pressStart_ = true;
     int frame_ = 0;                  // frames since reset()
-    int lastCard_ = kNewGame;        // the card focus returns to from the small buttons
     bool pendingAny_ = false, pendingClick_ = false, pendingMove_ = false;  // from pointer()
-    int ptrX_ = -1, ptrY_ = -1;  // last pointer spot; -1 = none since the menu opened (a resting mouse doesn't steal focus)
-    double glow_[kItemCount] = {};   // 0..1 focus ease per item
-    SpriteSheet cards_;              // the Demo's Etc sheet (spriteDir), for the card pictures
-    std::string cardsPng_;
+    int ptrX_ = -1, ptrY_ = -1;      // last pointer spot (UI px); -1 = none since the menu opened (a resting mouse doesn't steal focus)
+    float hoverX_ = -1, hoverY_ = -1;  // the pointer in kit units (for hit tests), -1 = none
+    SpriteSheet cards_, flags_;      // the Demo's Etc sheet (spriteDir) for the tile pictures; WorldFlag
+    std::string cardsPng_, flagsPng_;
     mutable SDL_Texture* cardsTex_ = nullptr;
-    std::string editorPng_;                       // EditorCard.png, "" = draw the Editor card by code
+    mutable SDL_Texture* flagsTex_ = nullptr;
+    std::string editorPng_;                       // EditorCard.png, "" = draw the Editor tile by code
     mutable SDL_Texture* editorTex_ = nullptr;
     int leave_ = kLeaveFrames;       // frames since the press-start page was left
     int slide_ = kMenuSlideFrames + 8;   // frames since the menu started sliding in
-    SpriteSheet etc_, hud_;
+    SpriteSheet etc_;
     std::string logoPng_, version_;
     std::string notice_;  // the update notice (setUpdateNotice)
-    mutable UiRect noticeRect_{0, 0, 0, 0};
+    mutable kit::FRect noticeRect_{};   // in kit units
     std::string profileName_;
     pixelart::Bitmap profileAvatar_;
+    int profileFlag_ = -1, profileBg_ = 0;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
-    BitmapFont fixed_ = BitmapFont::fixedGrid();
+    // Hit rects measured by layout() / draw() (kit units).
+    mutable kit::FRect rects_[kItemCount]{};
+    mutable kit::FRect topRects_[kTopCount]{};
+    mutable kit::FRect footRect_{};
+    mutable float kitPerUi_ = 1;  // UI px -> kit units
+    mutable kit::FocusRim rim_;
+    mutable kit::Toasts toasts_;
+    mutable anim::SpringValue rowShift_;
+    mutable bool shiftInit_ = false;
+    mutable double lastDraw_ = 0;
 };
 
 // A scrolling list of text rows with one focused row: stage select, credits. Up/down move,
