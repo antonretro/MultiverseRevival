@@ -299,6 +299,15 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Sandboxed:** no file / network / OS access, with a CPU / memory budget so a bad script can't freeze the game.
   - **Code editor panel** in the editor: syntax colours, live errors, API docs.
   - **Later:** a "When… → Do…" event editor that writes the Lua for non-coders.
+- [ ] E16 **MCP / AI integration, off by default (Anthony, 2026-11-29).**
+  - **What it is:** the game / editor runs an optional local MCP server (localhost only) so an AI client can build
+    content: "add a block that…", "add an enemy that…".
+  - **Tools:** create custom blocks / enemies / items (properties + a Lua script, E15), draw their sprites through the
+    pixel-art API, place and edit objects in the open level, read the level / palette / docs, and run a play-test.
+  - **Every AI change** is a normal undoable editor command, shown in the history.
+  - **A toggle in Options > Advanced** ("AI tools (MCP)"): off by default, not hidden. When off, no server runs and
+    no AI UI appears; when on, a small status chip plus connection instructions.
+  - Same sandbox and safety rules as Lua.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
