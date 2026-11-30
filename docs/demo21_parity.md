@@ -96,7 +96,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | InputManager | input manager | engine/platform (GamePad / keyboard handling) | partial | [I] |
 | JoypadConfig | joypad button config | engine/platform/GamePad.h:18 | partial | [C] |
 | PlayTime | play time counter | none (time in save data only) | missing | [I] |
-| UserProfile | save profile | none | missing | [I] |
+| UserProfile | save profile | game/profile/Profile.h | built | [I] |
 | WeaponOwner | holds a throwable weapon (hammer / fireball) | game/objects/Bowser.h:7 (name only) | partial | [I] |
 | RaccoonTail | raccoon tail attack | game/player/PowerUp.h:10 | partial | [I] |
 | HealthPoint | hit points (in Revival: HealthPoint.h) | game/player/HealthPoint.h | same | [C] |
@@ -120,7 +120,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | BulletFactory | bullet maker for blasters | game/objects/BillBlaster.h:6 (name only) | partial | [I] |
 | BulletObjectBase | base of bullet objects | none | missing | [I] |
 | BowserFire | Bowser's fire breath | game/objects/Bowser.cpp:9 | partial | [C] |
-| BowserFireShooter | fire shooter for Bowser | none (as separate class) | missing | [I] |
+| BowserFireShooter | fire shooter for Bowser | game/states/LevelViewerBatch3.cpp (6004), game/objects/EnemyGenerator.h | built | [I] |
 | BowserJunior | Bowser Jr. | game/objects/Bosses.h:27 | partial | [C] docs/parity_beta5.md: 11 levels |
 | Bowser | Bowser boss | game/objects/Bowser.cpp (Bowser.h:7), game/objects/Bosses.h:18 | partial | [C] |
 | BuzzyBeetle | buzzy beetle | game/objects/Enemy.h:13 (Kind::Buzzy) | partial | [C] |
@@ -141,7 +141,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | Grinder | grinder saw | game/objects/Grinder.cpp:1 | partial | [C] |
 | GrinderV1 | grinder (v1) | game/objects/GrinderV1.h:13 | partial | [C] (V1 of Grinder) |
 | HammerBro | hammer bro | game/objects/CustomEnemy.cpp:432 | partial | [C] |
-| HammerBroBase | hammer bro base | none | missing | [I] |
+| HammerBroBase | hammer bro base | game/objects/HammerBro.h (base of Fire / Boomerang / Sledge / Ice Bros) | built | [I] |
 | HeavyBoomerangBro | heavy boomerang bro | game/objects/HeavyBrothers.h:6 | partial | [C] |
 | HeavyFireBro | heavy fire bro | game/objects/HeavyBrothers.h:6 | partial | [C] |
 | HeavyIceBro | heavy ice bro | game/objects/HeavyBrothers.h:6 | partial | [C] |
@@ -202,7 +202,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | FlowerItemBase | base of flower power-ups | game/objects/Item.h:26 | partial | [I] |
 | SuitItemBase | base of suit power-ups | game/player/PowerUp.h:10 | partial | [I] |
 | StaticCoin | coin that does not move | game/objects/Item.h:8 | same | [C] coins are the basic pickup |
-| ThrownCoin | coin thrown by a block / enemy | none | missing | [I] |
+| ThrownCoin | coin thrown by a block / enemy | game/states/LevelViewer.cpp (spawnItem case 2023 = Coin) | built | [I] |
 | BigCoin | big coin (count 10 type) | game/objects/Item.cpp:39 | partial | [C] |
 | Clock | clock pickup (time) | game/objects/Item.cpp:41 | partial | [C] |
 | DoorKey | key for doors | game/objects/Item.cpp:37, Item.h:15 | partial | [C] |
@@ -216,7 +216,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | HeartContainer | heart container (max HP) | game/objects/Item.cpp:33 | partial | [C] |
 | Mushroom | mushroom (grow) | game/objects/Item.cpp (Mushroom type id) | partial | [I] |
 | Mushroom1UP | 1-UP mushroom | game/objects/Item.h:8 | partial | [C] |
-| Moon3UP | moon 3-UP | none | missing | [I] |
+| Moon3UP | moon 3-UP | game/objects/Item.cpp, game/states/LevelViewer.cpp (2051 = 3 lives); sprite 80 / effect 151 polish open (parity_beta5) | partial | [I] |
 | GiantMushroom | giant mushroom | game/player/PowerUp.h:14 | partial | [I] |
 | PoisonMushroom | poison mushroom | game/objects/Item.cpp:35, Item.h:27 | partial | [C] |
 | RottenMushroom | rotten mushroom | game/objects/Item.cpp:36 | partial | [C] |
@@ -230,7 +230,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | HammerSuit | hammer suit | game/states/StyleRules.cpp:42, LevelViewerPowerUps.cpp:181 | partial | [I] |
 | FrogSuit | frog suit | game/states/StyleRules.cpp:41, PaletteData.cpp:63 | partial | [I] |
 | PenguinSuit | penguin suit | game/states/StyleRules.cpp:44, PaletteData.cpp:63 | partial | [I] |
-| FloatingPowBlock | floating POW block | none | missing | [I] |
+| FloatingPowBlock | floating POW block | game/objects/PowBlock.h (6047 / 6048) | built | [I] |
 | HelmetObjectBase | base of helmets | game/objects/Vehicles.h (helmets) | partial | [I] |
 | HelmetBuzzyBeetle | buzzy beetle helmet | game/objects/Vehicles.h (helmets) | partial | [I] |
 | HelmetSpiny | spiny helmet | game/objects/Vehicles.h (helmets) | partial | [I] |
@@ -274,8 +274,8 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | Vine | vine | game/objects/GrowingVine.h:6 | partial | [C] |
 | VineLadder | vine ladder | game/objects/VineLadder.h:6 | partial | [C] |
 | LightBlock | light block | game/objects/LightBlock.h:7 | partial | [C] |
-| LoopCorrectWay | loop correct-way gate | none | missing | [I] |
-| LoopGate | loop gate | none | missing | [I] |
+| LoopCorrectWay | loop correct-way gate | game/objects/LoopFlag.h, LevelViewerBatch3.cpp | built | [I] |
+| LoopGate | loop gate | game/objects/LoopHandler.h, LevelViewerBatch3.cpp | built | [I] |
 | LoopResetter | loop resetter | game/objects/LoopResetter.h:5 | partial | [C] |
 | Magnet | magnet | game/objects/GizmosBatch4.h:202 | partial | [I] |
 | MapObjectBase | base map object | game/objects/Platforms.h:26 | partial | [C] |
@@ -285,14 +285,14 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | MapObjectFactory | map object factory | game/objects/MapObjectTiles.h:11 | partial | [I] |
 | MapObjectFactoryBase | base of factory | none | missing | [I] |
 | MapObjectIsland | island (Mushroom world) | game/objects/Platforms.h:168 | partial | [I] |
-| MapObjectLava | lava | none | missing | [I] |
+| MapObjectLava | lava | game/objects/MapObjectTiles.h, game/states/LevelViewerBatch2.cpp (1025) | built | [I] |
 | MapObjectMessageBlock | message block | game/states/LevelViewer.cpp:943, GizmosBatch4.h:12 | partial | [C] |
 | MapObjectMushroomIsland | mushroom island | game/objects/Platforms.h:124 | partial | [I] |
 | MapObjectPipe | pipe | game/states/LevelViewer.cpp:945 | partial | [C] |
 | MapObjectPipeBody | pipe body | game/states/LevelViewer.cpp:1007 | partial | [C] |
 | MapObjectPipeExit | pipe exit | game/states/LevelViewer.cpp:941 | partial | [C] |
 | MapObjectPipeHorz | horizontal pipe | game/states/LevelViewer.cpp:1010 | partial | [C] |
-| MapObjectPoisonWater | poison water | none | missing | [I] |
+| MapObjectPoisonWater | poison water | game/objects/MapObjectTiles.h (1024) | built | [I] |
 | MapObjectRiver | river | game/objects/MapObjectTiles.h:56 | partial | [I] |
 | MapObjectRiverBridge | river bridge | game/objects/Platforms.h:78 | partial | [I] |
 | MapObjectSemiSolid | semi-solid platform | game/objects/Platforms.h:20 | partial | [C] docs/object_index.md: done |
@@ -317,7 +317,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | PixelArtMetaEnemy | pixel art enemy | game/objects/CustomEnemy.h:13 | partial | [I] |
 | PixelArtWall | pixel art wall | game/objects/GizmosBatch4.h:202 | partial | [I] |
 | PixelArtAttachable | pixel art attachable part | none | missing | [I] |
-| PixelArtNPC | pixel art NPC | none | missing | [I] |
+| PixelArtNPC | pixel art NPC | game/objects/NonPlayerCharacter.h, LevelViewerBatch3.cpp (6052) | built | [I] |
 | PlatformLikeObjectBase | base of platform-like objects | game/objects/Platforms.h | partial | [I] |
 | PipeInfo | pipe data record | none | missing | [I] |
 | PipeExitInfo | pipe exit data record | none | missing | [I] |
@@ -330,7 +330,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | SpeechPoint | speech point | game/objects/SpeechPoint.cpp:1 | partial | [C] |
 | Stage | stage record | game/states/LevelsHub.cpp:601 | partial | [I] |
 | StagePack | stage pack | game/states/LevelViewer.h:91, MenuScreens.cpp:146 | partial | [I] |
-| StagePackRecord | stage pack record | none | missing | [I] |
+| StagePackRecord | stage pack record | game/levels/Adventure.h | built | [I] |
 | SingleStageRecord | single stage record | none | missing | [I] |
 | StageWorldConfig | world config | none | missing | [I] |
 | StageIntroVisualizerBase | stage intro visualizer base | game/states/MenuScreens.h:412 | partial | [I] |
@@ -453,14 +453,14 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | CustomEnemy | custom enemy (PixelArt / template) | game/objects/CustomEnemy.cpp:1 | partial | [C] |
 | Bubble | bubble | game/states/LevelViewerObjects.cpp:674 | partial | [I] |
 | BaseBall | baseball (mini game object) | none | missing | [I] |
-| BowserFireShooter | fire shooter for Bowser | none | missing | [I] |
+| BowserFireShooter | fire shooter for Bowser | game/states/LevelViewerBatch3.cpp (6004), game/objects/EnemyGenerator.h | built | [I] |
 | BulletObjectBase | base of bullet objects | none | missing | [I] |
 | BurnerFlame | flame from burner | none | missing | [I] |
 | CheepCheepFly | flying cheep cheep (v1 name) | game/objects/CheepCheep.h:8 | partial | [I] |
 | ClawShot | claw shot | none | missing | [I] |
 | CloudItem | cloud item | none | missing | [I] |
 | CraftedCloud | crafted cloud | none | missing | [I] |
-| HammerBroBase | hammer bro base | none | missing | [I] |
+| HammerBroBase | hammer bro base | game/objects/HammerBro.h (base of Fire / Boomerang / Sledge / Ice Bros) | built | [I] |
 | NpcSprite | NPC sprite | none | missing | [I] |
 | ShoeSmoke | shoe smoke (Goomba Shoe) | none | missing | [I] |
 | Vortex | vortex | none | missing | [I] |
