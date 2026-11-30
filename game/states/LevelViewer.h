@@ -496,7 +496,8 @@ private:
     // typeIconFrame results for the open style / theme / texture set (rebuilt when any of them changes).
     struct IconFrame { SDL_Texture* tex = nullptr; SDL_Rect src{}; bool ok = false; };
     std::unordered_map<int, IconFrame> iconCache_;
-    std::string iconCacheKey_;
+    std::string iconStyle_, iconTheme_;   // what iconCache_ was made for (compared, never rebuilt per call)
+    const void* iconTextures_ = nullptr;
     bool computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme

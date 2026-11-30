@@ -44,10 +44,11 @@ bool iconItemKind(int type, Item::Kind& kind) {
 
 bool LevelViewer::typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
     // Cached per style, theme and texture set: the palette asks for every variant each frame.
-    const std::string key = level_.gameTheme + "|" + level_.theme + "|" + std::to_string(reinterpret_cast<uintptr_t>(textures_.get()));
-    if (key != iconCacheKey_) {
+    if (level_.gameTheme != iconStyle_ || level_.theme != iconTheme_ || textures_.get() != iconTextures_) {
         iconCache_.clear();
-        iconCacheKey_ = key;
+        iconStyle_ = level_.gameTheme;
+        iconTheme_ = level_.theme;
+        iconTextures_ = textures_.get();
     }
     auto it = iconCache_.find(type);
     if (it == iconCache_.end()) {

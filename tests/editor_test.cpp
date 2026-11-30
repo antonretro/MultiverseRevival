@@ -560,6 +560,14 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const int lx = camL / 16 + 9;  // on the canvas (the panels cover x < 116 here)
         dragWith(KMOD_LCTRL | KMOD_LSHIFT, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 12);
         CHECK(bricks(lx, 8, lx + 5, 8) == 6 && bricks(lx, 7, lx + 5, 7) == 0, "Ctrl+Shift+drag draws a straight line of 6 bricks");
+        {  // the shape tools play one note too (a Ctrl+drag rectangle)
+            const int row = (camT + 150) / 16;
+            for (int k = 0; k <= 3; ++k) { viewer.editTile(lx + k, row, 0); viewer.editTile(lx + k, row - 1, 0); }
+            const int sounds0 = ed.placeSounds();
+            dragWith(KMOD_LCTRL, lx * 16 + 8, (row - 1) * 16 + 8, (lx + 2) * 16 + 8, row * 16 + 8);
+            CHECK(bricks(lx, row - 1, lx + 2, row) == 6 && ed.placeSounds() - sounds0 == 1, "A Ctrl+drag rectangle plays one note");
+            key(ed, SDLK_z, KMOD_LCTRL);
+        }
         {  // painting: one note per stroke, however many tiles it covers (Anthony: a note per tile was annoying)
             const int row = (camT + 150) / 16;
             for (int k = 0; k <= 6; ++k) viewer.editTile(lx + k, row, 0);
@@ -653,10 +661,62 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             const size_t bodies = mo.size();
             click(ed, sx((stx + 1) * 16 + 8), sy((sty + 1) * 16 + 8), SDL_BUTTON_RIGHT);
             CHECK(viewer.level().tileAt(stx + 1, sty + 1) == 0 && mo.size() == bodies, "Right-click a tile inside a platform: the tile goes, the platform stays");
+            // (C4a) The Paint tool grabs a body by its border (inside it paints): drag the left edge 2 tiles right.
             ed.selectNone();
-            mo.erase(mo.size() - 1);
+            key(ed, SDLK_d);
+            const int bx0 = mo.back().value("X", 0), by0 = mo.back().value("Y", 0);
+            const int ey = sy((by0 + 1) * 16);
+            drag(ed, sx(bx0 * 16 + 1), ey, sx((bx0 + 2) * 16 + 1), ey);
+            CHECK(mo.back().value("X", 0) == bx0 + 2 && mo.back().value("Y", 0) == by0, "Paint tool: dragging a platform's edge moves it (no jump)");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            ed.selectNone();
+            {  // undo swaps the level data: fetch the list again
+                auto& mo2 = viewer.levelData()["MapObject"];
+                mo2.erase(mo2.size() - 1);
+            }
             viewer.objectsChanged();
             key(ed, SDLK_d);
+        }
+        {  // (C4a) a lift's path handle sets MoveDistance; Alt+click places an enemy at the exact pixel
+            const int lxp = (lx + 2) * 16, lyp = (camT + 120) / 16 * 16;
+            viewer.addObject("EventObject", 6003, lxp, lyp);
+            auto& ev = viewer.levelData()["EventObject"];
+            ev.back()["BridgeType"] = 6;  // left -> right
+            ev.back()["Length"] = 2;
+            ev.back()["MoveDistance"] = 32;
+            viewer.objectsChanged();
+            const size_t li = ev.size() - 1;
+            key(ed, SDLK_s);
+            click(ed, sx(static_cast<int>(ev[li].value("X", 0.0)) + 4), sy(static_cast<int>(ev[li].value("Y", 0.0)) - 8));
+            int hx = 0, hy = 0;
+            const double cxp = ev[li].value("X", 0.0) - 8 + 16, cyp = ev[li].value("Y", 0.0) - 8;  // box centre (2 tiles wide)
+            hx = sx(static_cast<int>(cxp) + 32);
+            hy = sy(static_cast<int>(cyp));
+            drag(ed, hx, hy, hx + 16, hy);
+            CHECK(ev[li].value("MoveDistance", 0) == 48, "A moving platform's path handle sets how far it travels");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            ed.selectNone();
+            viewer.levelData()["EventObject"].erase(li);
+            viewer.objectsChanged();
+            key(ed, SDLK_d);
+            press("search");
+            typeText(ed, "goomba");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            press("pal:3001");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            const size_t enemies = viewer.levelData()["Enemy"].size();
+            const int px = (lx + 3) * 16 + 5, py = (camT + 120) / 16 * 16 + 3;
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(px), sy(py)));
+            SDL_SetModState(KMOD_LALT);
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(px), sy(py)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(px), sy(py)));
+            SDL_SetModState(KMOD_NONE);
+            CHECK(viewer.levelData()["Enemy"].size() == enemies + 1 &&
+                      std::abs(viewer.levelData()["Enemy"].back().value("X", 0.0) - px) < 0.5,
+                  "Alt+click places an enemy at the exact pixel (free placement)");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            press("pal:1");
         }
         {  // (review 3) a locked layer is never duplicated by a move
             ed.selectNone();

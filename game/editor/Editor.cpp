@@ -328,6 +328,7 @@ void Editor::applyShape() {
         else applyDraw(x * T + T / 2, y * T + T / 2, false);
     }
     markDirty();
+    if (modern() && !shapeErase_) placeSound(current_.type);  // one note for the whole shape
     toast(std::to_string(cells.size()) + (shapeErase_ ? " tiles erased" : " tiles drawn"));
 }
 
@@ -882,6 +883,26 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
 
 namespace {
 constexpr int kL = 1, kR = 2, kT = 4, kB = 8;  // resize edges
+constexpr int kPath = 16;                      // a moving platform's path end (MoveDistance)
+// A moving platform's direction from its BridgeType (docs/data/editor_enums.txt: 3 Down->Up, 4 Right->Left,
+// 5 Up->Down, 6 Left->Right, 11-14 the same "after once"); {0, 0} for the others.
+std::array<int, 2> pathDir(const json& o) {
+    switch (o.value("BridgeType", 0)) {
+        case 3: case 11: return {0, -1};
+        case 4: case 12: return {-1, 0};
+        case 5: case 13: return {0, 1};
+        case 6: case 14: return {1, 0};
+        default: return {0, 0};
+    }
+}
+}
+
+bool Editor::onBodyBorder(const ObjRef& ref, int wx, int wy) {
+    const Extent e = extentOf(ref);
+    if (!e.resizable) return false;
+    const int tol = std::max(2, static_cast<int>(3 / screenLayout().worldPx));  // ~3 screen pixels
+    const Box b = e.box;
+    return wx - b.x < tol || b.x + b.w - 1 - wx < tol || wy - b.y < tol || b.y + b.h - 1 - wy < tol;
 }
 
 // The resize handles of a resizable object: right / bottom (and that corner) for every one; left / top (and the other
@@ -897,6 +918,13 @@ std::vector<std::pair<int, std::array<int, 2>>> Editor::handlePoints(const ObjRe
     if (e.horizontal) out.push_back({kR, {r, my}});
     if (e.vertical) out.push_back({kB, {mx, b}});
     if (e.horizontal && e.vertical) out.push_back({kR | kB, {r, b}});
+    if (o && (o->value("Type", 0) == 6003 || o->value("Type", 0) == 6010)) {  // the end of a moving platform's path
+        const auto d = pathDir(*o);
+        if (d[0] || d[1]) {
+            const int dist = o->value("MoveDistance", 0);
+            out.push_back({kPath, {mx + d[0] * dist, my + d[1] * dist}});
+        }
+    }
     if (box) {
         if (e.horizontal) out.push_back({kL, {l, my}});
         if (e.vertical) out.push_back({kT, {mx, t}});
@@ -934,6 +962,14 @@ bool Editor::resizeTo(int wx, int wy) {
     const int edges = resizeEdge_ ? resizeEdge_ : (kR | kB);
     bool changed = false;
     auto setKey = [&](const char* key, int v) { if (o->value(key, 0) != v) { (*o)[key] = v; changed = true; } };
+    if (edges == kPath) {  // the path handle: MoveDistance along the platform's direction (half-tile steps)
+        const auto d = pathDir(*o);
+        const int mx = e.box.x + e.box.w / 2, my = e.box.y + e.box.h / 2;
+        const int along = d[0] ? (wx - mx) * d[0] : (wy - my) * d[1];
+        setKey("MoveDistance", std::clamp((along + T / 4) / (T / 2) * (T / 2), 0, 999));
+        if (changed) viewer_.objectsChanged();
+        return changed;
+    }
     if (e.horizontal && (edges & kR)) setKey(lengthKey ? "Length" : "Width", std::clamp((wx - e.box.x) / T + 1, 1, 64));
     if (e.vertical && (edges & kB)) setKey(lengthKey ? "Length" : "Height", std::clamp((wy - e.box.y) / T + 1, 1, 64));
     if (usesTiles(selected_.group) && !lengthKey) {  // left / top: the corner tile moves, the far edge stays
@@ -1006,7 +1042,6 @@ void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         }
         viewer_.editTile(tx, ty, static_cast<uint16_t>(current_.type));
         if (modern()) {
-            paintNote_ = 0;
             addFx(0, tx * T, ty * T);
             if (startOfStroke) placeSound(current_.type);  // one note per stroke (Anthony: a note per tile was annoying)
         }
@@ -1016,7 +1051,6 @@ void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     undoWhat_ = std::string("Place ") + current_.name;
     pushUndo();
     if (modern()) {
-        paintNote_ = 0;
         addFx(0, tx * T, ty * T);
         placeSound(current_.type);
     }
@@ -2270,10 +2304,23 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 }
                 return;
             }
-            if (leftDown_ && modern() && drag_ == Drag::Object && tool_ != Tool::Select) {  // a grabbed object follows
+            if (leftDown_ && modern() && drag_ == Drag::Object && (tool_ != Tool::Select || freeDrag_)) {  // a grabbed object follows
+                if (freeDrag_) {  // Alt: pixel objects move freely; map objects still by tiles
+                    if (std::abs(wx - dragStartX_) < 2 && std::abs(wy - dragStartY_) < 2 && dragUndoPending_) return;
+                    pickOnRelease_ = false;
+                    if (dragUndoPending_) { undoWhat_ = "Move"; pushUndo(); dragUndoPending_ = false; }
+                    if (json* o = objectJson(selected_); o && !usesTiles(selected_.group)) {
+                        (*o)["X"] = static_cast<double>(wx + grabOffX_);
+                        (*o)["Y"] = static_cast<double>(wy + grabOffY_);
+                        viewer_.objectsChanged();
+                    } else {
+                        moveSelectedTo(wx + grabOffX_, wy + grabOffY_);
+                    }
+                    return;
+                }
                 if (wx / T == dragStartX_ / T && wy / T == dragStartY_ / T && dragUndoPending_) return;
                 if (dragUndoPending_) { undoWhat_ = "Move"; pushUndo(); dragUndoPending_ = false; }
-                moveSelectedTo(wx, wy);
+                moveSelectedTo(wx / T * T + grabOffX_, wy / T * T + grabOffY_);
                 return;
             }
             if (leftDown_) {
@@ -2330,6 +2377,11 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                         toast("Selected " + std::to_string(region_.x1 - region_.x0 + 1) + " x " + std::to_string(region_.y1 - region_.y0 + 1) +
                               "  (Ctrl+C / D, Del, arrows)");
                 }
+                if (pickOnRelease_ && modern()) {  // Alt+click without a drag: the eyedropper
+                    int pwx, pwy;
+                    if (worldAt(e.button.x, e.button.y, pwx, pwy)) pick(pwx, pwy);
+                }
+                pickOnRelease_ = freeDrag_ = false;
                 dragUndoPending_ = false;
                 pendingSnap_.reset();  // a press that changed nothing leaves no undo step
                 if (shape_) { applyShape(); shape_ = 0; }
@@ -2412,7 +2464,40 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             return;
         }
     }
-    if (modern() && button == SDL_BUTTON_LEFT && (mods & KMOD_ALT)) { pick(wx, wy); return; }  // Alt+click: eyedropper
+    if (modern() && button == SDL_BUTTON_LEFT && (mods & KMOD_ALT)) {
+        // Alt: on an object, a drag moves it freely (no tile snap) and a click without a drag picks it (eyedropper);
+        // on empty space with an object brush, the object goes exactly where you click.
+        if (const ObjRef ref = objectAt(wx, wy); ref.valid()) {
+            extraSel_.clear();
+            selected_ = ref;
+            region_ = {};
+            drag_ = Drag::Object;
+            dragUndoPending_ = true;
+            freeDrag_ = true;
+            pickOnRelease_ = true;
+            if (const json* o = objectJson(ref)) {
+                grabOffX_ = usesTiles(ref.group) ? o->value("X", 0) * T - wx : static_cast<int>(o->value("X", 0.0)) - wx;
+                grabOffY_ = usesTiles(ref.group) ? o->value("Y", 0) * T - wy : static_cast<int>(o->value("Y", 0.0)) - wy;
+            }
+            dragStartX_ = wx;
+            dragStartY_ = wy;
+            leftDown_ = true;
+            return;
+        }
+        const ObjectGroup g = groupOfType(current_.type);
+        if (tool_ == Tool::Draw && g != ObjectGroup::Tile && g != ObjectGroup::Item && g != ObjectGroup::MapObject && placeable(current_.type)) {
+            applyDraw(wx, wy, true);  // places (snapped), then the exact spot
+            if (json* o = objectJson(selected_)) {
+                (*o)["X"] = static_cast<double>(wx);
+                (*o)["Y"] = static_cast<double>(wy + T / 2);  // feet half a tile under the pointer
+                viewer_.objectsChanged();
+                toast("Free placement (Alt)");
+            }
+            return;
+        }
+        pick(wx, wy);  // Alt+click: eyedropper
+        return;
+    }
     if (modern() && button == SDL_BUTTON_LEFT && (mods & KMOD_SHIFT) && !(mods & KMOD_CTRL) && !spaceHeld_ &&
         tool_ != Tool::Select) {  // Shift+drag: box select (the Select tool keeps Shift+click = add, drag = region)
         boxSelecting_ = true;
@@ -2462,7 +2547,14 @@ void Editor::handleEditEvent(const SDL_Event& e) {
     if (modern() && button == SDL_BUTTON_LEFT && tool_ == Tool::Draw && !(mods & KMOD_CTRL) && !spaceHeld_) {
         const ObjRef ref = objectAt(wx, wy);
         const bool sized = ref.valid() && extentOf(ref).resizable;  // platforms, pipes: painting tiles over them stays
-        if (ref.valid() && !sized) {  // a click on a point object grabs it (inside a body the brush places)
+        if (ref.valid() && (!sized || onBodyBorder(ref, wx, wy))) {  // a point object, or a body by its border: grab it
+            freeDrag_ = false;
+            pickOnRelease_ = false;
+            if (const json* o = objectJson(ref)) {  // keep where it was grabbed (no jump to the pointer)
+                grabOffX_ = usesTiles(ref.group) ? o->value("X", 0) * T - wx / T * T : static_cast<int>(o->value("X", 0.0)) / T * T - wx / T * T;
+                grabOffY_ = usesTiles(ref.group) ? o->value("Y", 0) * T - wy / T * T
+                                                 : static_cast<int>(o->value("Y", 0.0) - 1) / T * T - wy / T * T;
+            }
             extraSel_.clear();
             selected_ = ref;
             panelFocus_ = 0;
