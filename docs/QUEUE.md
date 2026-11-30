@@ -7,6 +7,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 
 ## Queue (top = next)
 1. **NOW** **D1b: split app/main.cpp into one class per screen (Anthony 2026-11-30: "main should probably be refactored").** Right after the editor lands. Pure refactor, no behaviour change; brief: side-session-notes/.../brief_d1b_main_refactor.md (Opus design pass in docs/screens_refactor.md, then one screen per commit, all tests + before/after screenshot sweep). Menus B and D are already written: their main.cpp edits are a few lines each, so they rebase onto D1b afterwards. While D1b runs, the play-bug sessions keep reading the decomp (no builds).
+1a. **Layer order: vines behind tiles, pipes over Mario / items / enemies (Anthony: "the vines are still in front of everything").** `claude/layer-order` 2c1864d (goomba session, `E:\mvr_goomba`): rebase, build, layer audit, before / after shots incl. his underwater [DEMO] cave level, review, merge, ship. Runs alongside D1b (no main.cpp), one build at a time.
 1b. **Make the project easier to work on (Anthony 2026-11-30: "do all of that ... with the easier parts"), right after D1b, no behaviour change:**
    - Faster builds: precompiled headers for the big shared headers; split `mvr_game` into smaller libraries (objects / states / ui / editor) so one change rebuilds less; check ccache hit rate; each test target links only what it needs.
    - One short `docs/HOW_WE_WORK.md` that replaces the scattered rules (build lock, worktrees on E:, one item at a time, code review before merge, assets rule, line endings, checklist refresh); point CLAUDE.md and the briefs at it.
@@ -46,7 +47,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 3b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written). Also (Anthony): uploading a level and loading online lists / downloads have no animation. Add a kit progress state for upload, download and list loading (spinner or progress bar plus a short status line, then a success / error toast), never a frozen screen.
 4. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
 5. (camera fall fix moved into 4)
-6. Layering fixes: vines / pipes / Piranha order (`claude/layer-order`, `E:\mvr_goomba`, committed).
+6. (layering fix moved up to 1a)
 7. QA bug-hunt report over all 635 levels (`E:\mvr_qa_out2`), then fix batches.
 8. B2/B9 HUD follow-up (decomp positions, banners).
 9. Avatar creator + shared pixel painter redesign (d3-profile session, plan first).
