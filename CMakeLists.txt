@@ -238,6 +238,7 @@ set(MVR_APP_SOURCES
     game/screens/LaunchArgs.cpp
     game/screens/ScreenFlags.cpp
     game/screens/Screens.cpp
+    game/screens/Challenge.cpp
     game/screens/StagePack.cpp
     game/screens/Ask.cpp
     game/screens/Changelog.cpp

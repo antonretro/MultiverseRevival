@@ -139,30 +139,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Challenge:
-            switch (challengeScreen.update(in)) {
-                case mvr::ChallengeScreen::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
-                case mvr::ChallengeScreen::Action::Start: {
-                    // Planets: the single stages of every data folder (files straight in Map/) and MY LEVELS
-                    // (ours: the original drew rated Stage World uploads).
-                    std::vector<std::string> pool;
-                    for (const mvr::LevelInfo& lv : mvr::scanGameLevels(args.dataDirs))
-                        if (lv.group.size() >= 13 && lv.group.compare(lv.group.size() - 13, 13, "Single stages") == 0) pool.push_back(lv.path);
-                    for (const mvr::LevelInfo& lv : mvr::scanMyLevels(saveDir)) pool.push_back(lv.path);
-                    if (pool.empty()) break;
-                    challenge.start(std::move(pool), challengeScreen.difficulty(), challengeScreen.lifeMode(), SDL_GetTicks() ^ static_cast<uint32_t>(std::time(nullptr)));
-                    const mvr::ChallengeRules rules = challenge.rules();
-                    run = Run::Challenge;
-                    fromHub = false;
-                    viewer.newGame();
-                    viewer.setRunStats(rules.startLives, 0, 0);
-                    viewer.setTimePercent(rules.timePercent);
-                    openPlanet();
-                    break;
-                }
-                default: break;
-            }
-            break;
         case ScreenId::Planet:
             switch (planetScreen.update(in)) {
                 case mvr::ChallengePlanetScreen::Action::Go: {
@@ -519,7 +495,6 @@ void AppContext::tick() {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
-        case ScreenId::Challenge: menu = &challengeScreen; break;
         case ScreenId::Planet: menu = &planetScreen; break;
         case ScreenId::Summary: menu = &summary; break;
         case ScreenId::Adventure: menu = &slotScreen; break;
@@ -537,7 +512,6 @@ void AppContext::tick() {
     else if (screen == ScreenId::Levels || screen == ScreenId::Adventure ||
              screen == ScreenId::Worlds || screen == ScreenId::Map)
         audio.playBGM(mvr::LevelsHub::kBgm);
-    else if (screen == ScreenId::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
     else if (screen == ScreenId::Planet) audio.playBGM(mvr::challengeBgm(challenge.difficulty()));  // confirmed names
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
@@ -640,7 +614,6 @@ void AppContext::render(double alpha) {
             confirm.draw(r, skin);
             break;
         case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-        case ScreenId::Challenge: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); challengeScreen.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Planet: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); planetScreen.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
