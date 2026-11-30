@@ -90,7 +90,8 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
     }
     return -1;
 }
-// The new layout: menu bar, tool strip, dock (search, Recent, Favourites, Layers), collapse, UI scale, classic switch.
+// The D7 layout (Demo 2.1's MapEditor modernized): title bar menus, the ribbon (Home, General, palette tabs with
+// search), the Properties grid and the dock (Palette, Layers, Objects... panels), UI scale, the classic switch.
 static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
     int x = 0, y = 0;
     ed.setClassicLayout(false);
@@ -118,6 +119,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     key(ed, SDLK_z, KMOD_LCTRL);
     press("search");
     ed.handleEvent(keyDown(SDLK_ESCAPE));  // clears the search
+    CHECK(press("menu:5") && press("item:win:Palette") && ed.dockLayout().shown(dock::Panel::Palette), "Window > Palette docks the palette panel");
+    ed.renderUi();
     CHECK(!ed.findButton("pal:1", x, y), "Recent is off by default (nothing in the dock moves)");
     CHECK(press("menu:2") && press("item:recent") && ed.findButton("pal:1", x, y), "View > Recent row shows Brick");
     {  // fixed slots: arming more types never moves Brick
@@ -163,11 +166,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             typeText(ed, name.c_str());
             ed.handleEvent(keyDown(SDLK_RETURN));
             CHECK(press("pal:" + std::to_string(todo)), "Search lists the unfinished object (greyed)");
-            click(ed, 120, 60);
+            click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before, "An unfinished object can't be armed or placed");
             CHECK(press("menu:2") && press("item:unfinished"), "View > Show unfinished objects");
             press("pal:" + std::to_string(todo));
-            click(ed, 120, 60);
+            click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before + 1, "With Show unfinished on it can be placed (testing)");
             key(ed, SDLK_z, KMOD_LCTRL);
             press("menu:2");
@@ -177,25 +180,25 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             press("pal:1");
         }
     }
-    // Tools: eraser from the strip.
+    // Tools: the ribbon's General tab (the original's Tools group).
     click(ed, cx, cy);
-    CHECK(press("tool:erase"), "Tool strip: eraser");
+    CHECK(press("rtab:1") && press("cmd:erase"), "General > Eraser");
     click(ed, cx, cy);
     CHECK(viewer.level().tileAt(wx / 16, wy / 16) != 1, "Eraser from the tool strip erases");
     // The dock covers the right of the canvas until it is collapsed (Tab).
     press("pal:1");  // Brick again (Recent / Favourites)
-    press("tool:draw");
+    press("cmd:draw");
     const int dx = 330, dwx = dx + static_cast<int>(std::floor(viewer.cameraX()));
     click(ed, dx, cy);
-    CHECK(viewer.level().tileAt(dwx / 16, wy / 16) != 1, "A click on the dock doesn't paint");
+    CHECK(viewer.level().tileAt(dwx / 16, wy / 16) != 1, "A click on the Properties pane doesn't paint");
     key(ed, SDLK_TAB);
     click(ed, dx, cy);
-    CHECK(viewer.level().tileAt(dwx / 16, wy / 16) == 1, "Tab collapses the dock: the canvas reaches there");
+    CHECK(viewer.level().tileAt(dwx / 16, wy / 16) == 1, "Tab hides the panels: the canvas reaches there");
     key(ed, SDLK_z, KMOD_LCTRL);
     key(ed, SDLK_TAB);
     // Hand tool: dragging moves the camera.
     const double cam0 = viewer.cameraX();
-    CHECK(press("tool:pan"), "Tool strip: hand");
+    CHECK(press("cmd:pan"), "General > Hand");
     ed.handleEvent(mouse(SDL_MOUSEMOTION, 200, cy));
     ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, 200, cy));
     ed.handleEvent(mouse(SDL_MOUSEMOTION, 120, cy));
@@ -203,9 +206,86 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     ed.tick();
     CHECK(viewer.cameraX() > cam0 + 40, "Hand tool: dragging left scrolls right");
     // Layers tab, Props tab, drawing.
-    CHECK(press("dock:2") && ed.findButton("stage1", x, y), "Layers tab: sub-stage chips");
-    CHECK(press("dock:1"), "Props tab");
+    CHECK(press("ptab:Layers") && ed.findButton("stage1", x, y), "Layers tab: sub-stage chips");
+    CHECK(press("ptab:Objects"), "Objects tab");
     ed.renderUi();
+    // --- the Properties grid: categories, a checkbox, edit-many, the description ---
+    {
+        ed.renderUi();
+        ed.selectNone();  // nothing selected: the grid shows the stage settings
+        const uint32_t lower = ed.dockLayout().groupOf(dock::Panel::Objects)->id;
+        ed.dockLayout().setCollapsed(lower, true);  // Properties gets the whole column (a 240-line window is short)
+        ed.renderUi();
+        CHECK(ed.findButton("prop:cat:MetaInfo", x, y) && ed.findButton("prop:Title", x, y), "Properties: the stage's MetaInfo category");
+        press("prop:cat:MetaInfo");
+        ed.renderUi();
+        CHECK(!ed.findButton("prop:Title", x, y), "Clicking a category folds it");
+        press("prop:cat:MetaInfo");
+        CHECK(ed.findButton("prop:Title", x, y), "...and opens it again");
+        CHECK(press("psearch"), "Properties: search box");
+        typeText(ed, "go back");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.renderUi();
+        CHECK(ed.findButton("prop:CanGoBack", x, y) && !ed.findButton("prop:Title", x, y), "Search 'go back' shows only Can go back");
+        const bool back = viewer.levelData().value("CanGoBack", true);
+        press("prop:CanGoBack");
+        CHECK(viewer.levelData().value("CanGoBack", true) != back, "A click toggles the checkbox");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(viewer.levelData().value("CanGoBack", true) == back, "...one undo");
+        press("psearch");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        // Typing in the ribbon search with the mouse over the grid: the keys stay in the search box.
+        press("psearch");
+        typeText(ed, "time");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.renderUi();
+        press("prop:Time");  // focuses Time (a click on the value types a number: cancel that prompt)
+        key(ed, SDLK_ESCAPE);
+        int gx = 0, gy = 0;
+        ed.findButton("prop:Time", gx, gy);
+        const std::string levelBefore = viewer.levelData().dump();
+        press("search");
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, gx, gy));  // the mouse rests on the grid while typing
+        typeText(ed, "go");
+        ed.handleEvent(keyDown(SDLK_RIGHT));
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        CHECK(viewer.levelData().dump() == levelBefore, "Keys typed into the / search never change a property");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        press("psearch");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.dockLayout().setCollapsed(lower, false);
+        // Tab hides the panels; quitting meanwhile saves the real layout, Tab again brings it back.
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 150, 150));
+        key(ed, SDLK_TAB);
+        CHECK(!ed.dockLayout().shown(dock::Panel::Properties), "Tab: focus mode hides the panels");
+        ed.setUiScale(ed.uiScale());  // writes editor_ui.json
+        {
+            std::ifstream in(saveDir / "editor_ui.json");
+            const auto j = nlohmann::json::parse(in, nullptr, false);
+            CHECK(j.is_object() && j.contains("Dock") && j["Dock"].dump().find("Properties") != std::string::npos,
+                  "In focus mode the saved layout is the real one (Properties kept)");
+        }
+        key(ed, SDLK_TAB);
+        CHECK(ed.dockLayout().shown(dock::Panel::Properties), "Tab again: the panels come back");
+    }
+    // --- the dock: move a panel to the left edge, float it, tab it back ---
+    {
+        dock::Layout& d = ed.dockLayout();
+        CHECK(d.dockEdge(dock::Panel::History, dock::Side::Left, 80) && d.groupOf(dock::Panel::History), "Dock: History to the left edge");
+        ed.renderUi();
+        CHECK(ed.canvasRect().x >= 80, "The canvas moves over for a left panel");
+        CHECK(d.toggleFloat(dock::Panel::History) && d.isFloating(d.groupOf(dock::Panel::History)), "Dock: float it");
+        const auto saved = d.save();
+        dock::Layout copy;
+        CHECK(copy.load(saved) && copy.isFloating(copy.groupOf(dock::Panel::History)), "The layout saves and loads");
+        const uint32_t props = d.groupOf(dock::Panel::Properties)->id;
+        CHECK(d.dockTo(dock::Panel::History, props, dock::Side::Centre) && d.groupOf(dock::Panel::History) == d.groupOf(dock::Panel::Properties),
+              "Dock: drop it on Properties as a tab");
+        CHECK(!d.remove(dock::Panel::Palette) || !d.shown(dock::Panel::Palette), "Close the palette panel");
+        ed.setShellPreset(0);  // Window > Reset layout
+        ed.renderUi();
+    }
     // Editor themes: every text / background pair the editor draws is readable (WCAG: text 4.5:1, dim and focus 3:1).
     for (int id = 0; id < edlook::Count; ++id) {
         const EditorLook& t = edlook::at(id);
@@ -271,13 +351,19 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         int px = 0, py = 0;
         screenLayout().uiToWorld(150, 120, px, py);
         const double before = viewer.cameraX() + px;
-        key(ed, SDLK_MINUS, KMOD_LCTRL);
+        key(ed, SDLK_MINUS);
         screenLayout().uiToWorld(150, 120, px, py);
         const double after = viewer.cameraX() + px;
-        CHECK(ed.zoom() == 75 && std::abs(after - before) <= 2, "Ctrl+- zooms out around the mouse (the point under it stays)");
+        CHECK(ed.zoom() == 75 && std::abs(after - before) <= 2, "- zooms out around the mouse (the point under it stays)");
+        key(ed, SDLK_EQUALS);
+        CHECK(ed.zoom() == 100, "= zooms back in");
+        key(ed, SDLK_EQUALS);
+        CHECK(ed.zoom() == 200, "= zooms past 100% (whole pixels: 2x here)");
         key(ed, SDLK_EQUALS, KMOD_LCTRL);
-        CHECK(ed.zoom() == 100, "Ctrl+= zooms back in");
-        key(ed, SDLK_KP_MINUS, KMOD_LCTRL);
+        CHECK(ed.uiScale() == 3, "Ctrl+= makes the editor UI bigger (Large)");
+        key(ed, SDLK_MINUS, KMOD_LCTRL);
+        CHECK(ed.uiScale() == 2 && ed.zoom() == 200, "Ctrl+- back to Medium; the canvas zoom is untouched");
+        key(ed, SDLK_KP_MINUS);
         key(ed, SDLK_0, KMOD_LCTRL);
         CHECK(ed.zoom() == 100, "Ctrl+0: 100%");
 
@@ -437,16 +523,61 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             return n;
         };
         const int lx = camL / 16 + 9;  // on the canvas (the panels cover x < 116 here)
-        dragWith(KMOD_LSHIFT, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 12);
-        CHECK(bricks(lx, 8, lx + 5, 8) == 6 && bricks(lx, 7, lx + 5, 7) == 0, "Shift+drag draws a straight line of 6 bricks");
-        dragWith(KMOD_LCTRL, lx * 16 + 8, 5 * 16 + 8, (lx + 2) * 16 + 8, 6 * 16 + 8);
-        CHECK(bricks(lx, 5, lx + 2, 6) == 6, "Ctrl+drag fills a 3x2 rectangle");
+        dragWith(KMOD_LCTRL | KMOD_LSHIFT, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 12);
+        CHECK(bricks(lx, 8, lx + 5, 8) == 6 && bricks(lx, 7, lx + 5, 7) == 0, "Ctrl+Shift+drag draws a straight line of 6 bricks");
+        dragWith(KMOD_LCTRL, lx * 16 + 8, 10 * 16 + 8, (lx + 2) * 16 + 8, 11 * 16 + 8);
+        CHECK(bricks(lx, 10, lx + 2, 11) == 6, "Ctrl+drag fills a 3x2 rectangle");
         key(ed, SDLK_z, KMOD_LCTRL);
-        CHECK(bricks(lx, 5, lx + 2, 6) == 0 && bricks(lx, 8, lx + 5, 8) == 6, "One undo removes the whole rectangle");
+        CHECK(bricks(lx, 10, lx + 2, 11) == 0 && bricks(lx, 8, lx + 5, 8) == 6, "One undo removes the whole rectangle");
         key(ed, SDLK_e);
         dragWith(KMOD_LCTRL, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 8);
         CHECK(bricks(lx, 8, lx + 5, 8) == 0, "Eraser + Ctrl+drag erases a rectangle");
         key(ed, SDLK_d);
+
+        // --- modern conveniences: right-click deletes, Shift+drag box select, Ctrl+D, double-click popover, undo ---
+        viewer.editTile(lx, 8, 1);
+        click(ed, sx(lx * 16 + 8), sy(8 * 16 + 8), SDL_BUTTON_RIGHT);
+        CHECK(viewer.level().tileAt(lx, 8) == 0 && !ed.contextOpen(), "Right-click deletes a block at once (no menu)");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(viewer.level().tileAt(lx, 8) == 1, "...one undo brings it back");
+        viewer.editTile(lx, 8, 1);
+        viewer.editTile(lx + 1, 8, 1);
+        dragWith(KMOD_LSHIFT, lx * 16 + 4, 8 * 16 + 4, (lx + 1) * 16 + 8, 8 * 16 + 8);
+        key(ed, SDLK_d, KMOD_LCTRL);
+        CHECK(bricks(lx + 2, 8, lx + 3, 8) == 2, "Shift+drag box-selects, Ctrl+D duplicates it beside");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(bricks(lx + 2, 8, lx + 3, 8) == 0, "...one undo");
+        // Arrow keys nudge a box-selected region: the box moves with its tiles (twice: no drift, nothing scrambled).
+        ed.selectNone();
+        viewer.editTile(lx, 8, 1);
+        viewer.editTile(lx + 1, 8, 1);
+        for (int k = 2; k <= 5; ++k) viewer.editTile(lx + k, 8, 0);
+        dragWith(KMOD_LSHIFT, lx * 16 + 4, 8 * 16 + 4, (lx + 1) * 16 + 8, 8 * 16 + 8);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy(6 * 16 + 8)));  // over the canvas
+        key(ed, SDLK_RIGHT);
+        key(ed, SDLK_RIGHT);
+        CHECK(bricks(lx + 2, 8, lx + 3, 8) == 2 && bricks(lx, 8, lx + 1, 8) == 0 && bricks(lx + 4, 8, lx + 5, 8) == 0,
+              "Right twice nudges the selection 2 tiles (box and tiles together)");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(bricks(lx, 8, lx + 1, 8) == 2 && bricks(lx + 2, 8, lx + 3, 8) == 0, "...two undos put it back");
+        ed.selectNone();
+        key(ed, SDLK_d);
+        const int gx = camL + 200, gy = 12 * 16 + 8;
+        viewer.addObject("Enemy", 3001, gx, gy);
+        viewer.objectsChanged();
+        {
+            SDL_Event d1 = mouse(SDL_MOUSEBUTTONDOWN, sx(gx), sy(gy - 4));
+            d1.button.clicks = 2;
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx), sy(gy - 4)));
+            ed.handleEvent(d1);
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx), sy(gy - 4)));
+        }
+        CHECK(ed.popoverOpen(), "Double-click an enemy: the property popover");
+        ed.renderUi();
+        key(ed, SDLK_ESCAPE);
+        CHECK(!ed.popoverOpen(), "Esc closes it");
+        CHECK(ed.findButton("rtab:5", x, y) || ed.findButton("rtab:4", x, y), "The ribbon lists the palette tabs");
     }
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
@@ -458,7 +589,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         big.update(1920, 1080);
         const int at1080 = big.uiScale;
         big.update(2560, 1440);
-        CHECK(at1080 == 3 && big.uiScale == 4, "Medium follows the window: 3 px per unit at 1080p, 4 at 1440p");
+        CHECK(at1080 == 4 && big.uiScale == 5, "Medium follows the window: 4 px per unit at 1080p, 5 at 1440p (about 270 lines)");
     }
     ed.setUiScale(2);
     ed.tick();
@@ -721,6 +852,7 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
 }
 
 int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash still shows the last check
     if (argc < 2) { std::printf("usage: mvr_editor_tests <game data folder> [more]\n"); return 2; }
     SDL_Init(SDL_INIT_VIDEO);
     IMG_Init(IMG_INIT_PNG);
@@ -892,6 +1024,7 @@ int main(int argc, char** argv) {
         modernChecks(ed, viewer, saveDir);
     }
     fs::remove_all(saveDir);
+    kit::shutdown();  // the kit's font textures go before the renderer (else: a crash at exit)
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     IMG_Quit();

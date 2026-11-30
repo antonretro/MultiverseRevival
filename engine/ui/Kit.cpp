@@ -434,6 +434,25 @@ Canvas begin(SDL_Renderer* r, int outW, int outH) {
     return g.canvas;
 }
 
+Canvas beginScaled(SDL_Renderer* r, float scale) {
+    State& g = st();
+    SDL_RenderGetScale(r, &g.savedSx, &g.savedSy);
+    SDL_RenderGetViewport(r, &g.savedVp);
+    int ow = 0, oh = 0;
+    if (SDL_Texture* t = SDL_GetRenderTarget(r)) SDL_QueryTexture(t, nullptr, nullptr, &ow, &oh);
+    else SDL_GetRendererOutputSize(r, &ow, &oh);
+    const float s = std::max(0.25f, scale);
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetScale(r, s, s);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    g.canvas.scale = s;
+    g.canvas.w = ow / s;
+    g.canvas.h = oh / s;
+    g.canvas.pixel = s < 2 || g.forcePixel;
+    look();
+    return g.canvas;
+}
+
 void end(SDL_Renderer* r) {
     State& g = st();
     SDL_RenderSetScale(r, g.savedSx, g.savedSy);
