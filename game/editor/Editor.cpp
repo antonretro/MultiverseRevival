@@ -2194,7 +2194,7 @@ Editor::Action Editor::tick() {
     if (mode_ == Mode::Edit && tab_ == 2 && (modern() ? dockTab_ == 0 && !dockShut_ : ribbon_) && !previewQueue_.empty()) {  // Themes strip: one picture per frame
         auto [style, theme] = previewQueue_.front();
         previewQueue_.erase(previewQueue_.begin());
-        makePreview(style, theme);
+        makePreview(style, theme, true);
         if (viewer_.previewing()) viewer_.endPreview();
     }
     if (mode_ == Mode::Edit) {
