@@ -158,7 +158,7 @@ AvatarPickScreen::Action AvatarPickScreen::update(const UiInput& in) {
 
 void AvatarPickScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const int rows = (count() + kCols - 1) / kCols;
-    const UiRect win{kW / 2 - kCols * kCell / 2 - 12, 4, kCols * kCell + 22, 24 + rows * kCell + 20 + 30};
+    const UiRect win{kW / 2 - kCols * kCell / 2 - 12, 6, kCols * kCell + 22, 24 + rows * kCell + 20 + 14};
     drawWindow(r, skin, win, "Choose your icon");
     const uint32_t bgc = profile::avatarBgArgb(profile::current().avatarBg);  // the icon colour behind every choice
     const bool full = static_cast<int>(slots_.size()) >= kSlotCells;
@@ -197,7 +197,9 @@ void AvatarPickScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         label = focus_ - 1 < static_cast<int>(slots_.size()) ? "My icon " + std::to_string(focus_) + (focus_ - 1 == activeSlot_ ? " (in use)" : "")
                                                               : "Empty slot: paint a new icon";
     else label = icons_[static_cast<size_t>(focus_ - 1 - kSlotCells)].first;
-    skin.text(r, fitText(skin.font(), label, win.w - 20), kW / 2, win.y + win.h - 26, kGold, BitmapFont::Align::Center);
+    const int barY = barRect(0).y;  // the label shares the row with the Edit / Copy / Delete buttons (centred when they are hidden)
+    if (onSlot() || bar_ >= 0) skin.text(r, fitText(skin.font(), label, win.w - 230), kW / 2 - kCols * kCell / 2 + 214, barY + 4, kGold, BitmapFont::Align::Left);
+    else skin.text(r, fitText(skin.font(), label, win.w - 20), kW / 2, barY + 4, kGold, BitmapFont::Align::Center);
     skin.text(r, fitText(skin.font(), onSlot() ? "Enter: use  E edit  D copy  Del remove  Esc: back" : "Arrows: choose   Enter: pick   Esc: back", win.w - 20),
               kW / 2, win.y + win.h - 14, kHint, BitmapFont::Align::Center);
 }
