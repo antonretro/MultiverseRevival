@@ -204,6 +204,14 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Resource packs:** drop any Java Edition 16× resource pack `.zip` into the style and it re-skins (Mario Mash-Up
     fan ports, Faithful…).
   - Later, an original blocky version we can share.
+  - **Backgrounds (agreed):**
+    - 2D parallax layers made from the real block textures: the real sky with the square sun / moon and blocky
+      clouds;
+    - mid hills / mountains / tree lines built from blocks, faded and blued with distance (fog);
+    - fast near layer (grass, flowers, fences);
+    - per-theme sets (caves, Nether, End, ocean);
+    - the Overworld far layer may use Minecraft's own title panorama;
+    - resource packs re-skin them too. Must look polished, not placeholder.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
