@@ -1,31 +1,11 @@
 {
-  "updated": "2026-11-29 22:15",
+  "updated": "2026-11-29 22:45",
   "sessions": [
     {
       "title": "Theme picker lag fix",
       "status": "waiting",
       "items": [],
       "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
-    },
-    {
-      "title": "SM64 polish",
-      "status": "done",
-      "items": [],
-      "note": "Merged (3f3a708); play copy refresh running."
-    },
-    {
-      "title": "Pixel shimmer fix (A8)",
-      "status": "waiting",
-      "items": [
-        "A8"
-      ],
-      "note": "Approved; redoing the branch without whole-file line-ending changes, then merge."
-    },
-    {
-      "title": "Yumetaro costume fix",
-      "status": "done",
-      "items": [],
-      "note": "Merged (577eae1); play copy refresh running."
     },
     {
       "title": "UI kit + animation engine (D1)",
@@ -68,6 +48,18 @@
     }
   ],
   "landed": [
+    {
+      "title": "Yumetaro costume fix",
+      "note": "In the play copy (2026-11-29)."
+    },
+    {
+      "title": "Pixel shimmer fix (A8)",
+      "note": "Merged 6c9dd35; goes into the next play copy refresh."
+    },
+    {
+      "title": "SM64 polish",
+      "note": "In the play copy (2026-11-29)."
+    },
     "F11 / Alt+Enter full screen (next build)",
     "build_lock no longer waits 45 min for AntonCut builds",
     "SMB1 Reimagined installed (12 theme packs total)",
