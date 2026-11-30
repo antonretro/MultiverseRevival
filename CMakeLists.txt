@@ -200,6 +200,7 @@ add_library(mvr_game STATIC
     game/states/AvatarScreens.cpp
     game/states/GameConfig.cpp
     game/states/MenuScreens.cpp
+    game/states/TitleScreen.cpp
     game/states/OptionsScreen.cpp
     game/states/KitDemo.cpp
     game/profile/Profile.cpp
@@ -309,6 +310,11 @@ add_executable(mvr_kit_preview tests/kit_preview.cpp)
 target_link_libraries(mvr_kit_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_kit_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_executable(mvr_title_preview tests/title_preview.cpp)
+target_link_libraries(mvr_title_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_title_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_preview tests/menu_preview.cpp)
 target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)

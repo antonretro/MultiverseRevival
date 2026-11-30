@@ -103,7 +103,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Result:** `main()` around 100 lines, with headless tests per screen. It is a pure refactor with no behaviour
     change, and every test plus a screenshot sweep must pass.
   - **Timing:** after D2 / D3 merge, before D4-D6.
-- [ ] D2 Title: neoarc's top bar (circle avatar, flag, 8 icons) + the Switch-style centred row of the 5 modes.
+- [x] D2 Title: neoarc's top bar (circle avatar, flag, 8 icons) + the Switch-style centred row of the 5 modes.
+      Done on branch claude/d2-title as `game/states/TitleScreen.cpp` (kit chip + icons with tooltips, 5 picture tiles with springs, rim,
+      sounds, pad / key / mouse / wheel; attract cycles through the first 8 stages with a fade; preview `mvr_title_preview`).
+      Open: 8 icons use temporary kit glyphs until D16 (kit::Icon); the dual-screen 3DS / Wii U GamePad and Android portrait / swipe layouts (D17 / D18) are not done.
 - [ ] D3 Profile / stats screen (10 cards, details, circle avatars, country flag).
 - [ ] D4 Stage intro (2026 look): title, creator + flag, tags, character pick, spinning ability cards, level backdrop.
 - [ ] D5 Pause (2026 look): pixel ability cards (blue / orange kinds) + full toolbar with bubble tooltips.
