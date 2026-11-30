@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "engine/render/TextureCache.h"
 #include "engine/assets/SlopeArt.h"
 #include "engine/platform/Vfs.h"
@@ -389,6 +390,12 @@ bool TextureCache::tileHasArt(const std::string& name, int tileId) {
 
 SDL_Texture* TextureCache::get(const std::string& name) {
     if (auto it = cache_.find(name); it != cache_.end()) return it->second;
+    static const bool timing = std::getenv("MVR_TIMING") != nullptr;  // log what a first use costs (decode + upload)
+    const Uint64 t0 = timing ? SDL_GetPerformanceCounter() : 0;
+    struct Log {
+        bool on; Uint64 t0; const std::string& name;
+        ~Log() { if (on) SDL_Log("  texture %s: %.1f ms", name.c_str(), (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency()); }
+    } log{timing, t0, name};
     SDL_Texture* tex = nullptr;
     for (const auto& dir : dirs_) {
         auto p = std::filesystem::path(dir) / (name + ".png");

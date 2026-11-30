@@ -851,3 +851,10 @@ target_link_libraries(mvr_door_key_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_door_key_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+
+# Style / theme switch timings on real data: MVR_TIMING=1 build/mvr_theme_apply_perf <game data folder> [more]
+add_executable(mvr_theme_apply_perf tests/theme_apply_perf_test.cpp)
+target_link_libraries(mvr_theme_apply_perf PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_theme_apply_perf PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

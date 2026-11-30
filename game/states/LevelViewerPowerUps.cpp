@@ -33,7 +33,12 @@ void LevelViewer::setPowerState(bool big, int form) {
 
 const SpriteSheet* LevelViewer::formSheet() const {
     if (form_ == powerup::Form::None) return nullptr;
-    const SpriteSheet& s = formSheets_[static_cast<size_t>(form_)];
+    const size_t fi = static_cast<size_t>(form_);
+    if (!(formLoaded_ >> fi & 1u)) {  // first time this form is worn since the style / character changed
+        formLoaded_ |= 1u << fi;
+        formSheets_[fi] = const_cast<LevelViewer*>(this)->loadCharacterSheet(powerup::sheetName(form_));
+    }
+    const SpriteSheet& s = formSheets_[fi];
     return s.frames.empty() ? nullptr : &s;
 }
 
