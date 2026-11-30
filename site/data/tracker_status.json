@@ -1,19 +1,19 @@
 {
-  "updated": "2026-11-29 22:45",
+  "updated": "2026-11-29 23:00",
   "sessions": [
     {
       "title": "Theme picker lag fix",
-      "status": "waiting",
+      "status": "done",
       "items": [],
-      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
+      "note": "Done on claude/theme-picker-lag: stepping styles 47 ms avg / 2.2 s spikes -> 0.08 ms / 3 ms; second open instant. Waiting for merge OK."
     },
     {
       "title": "UI kit + animation engine (D1)",
-      "status": "waiting",
+      "status": "done",
       "items": [
         "D1"
       ],
-      "note": "Code written; waiting for its build, then tests + restyled Options."
+      "note": "D1 done: kit + motion engine + restyled Options (6 tabs, search), colours swappable for Classic. Rebasing onto main, then merge OK."
     },
     {
       "title": "Stage endings + gizmos (B8, B4)",
