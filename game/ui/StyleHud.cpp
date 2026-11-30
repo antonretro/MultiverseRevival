@@ -113,7 +113,7 @@ bool StyleHud::standardLayout(const SpriteSheet& sheet) {
         maxW = std::max(maxW, w);
     }
     const SpriteFrame& box = sheet.frames[27];
-    return maxW - minW <= 3 && box.w >= 16 && box.h >= 16;  // ten digits of one size, a box that is a box
+    return maxW - minW <= 8 && box.w >= 16 && box.h >= 8;  // ten digits of about one size (official sheets differ by up to 4 px), a box-sized frame 27
 }
 
 HudLook StyleHud::lookFor(std::string_view style) {
@@ -191,12 +191,6 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
             if (!standardLayout(sheet)) {
                 SDL_Log("StyleHud: %s/Hud.sprite is not the standard HUD layout (%zu frames): using the shared HUD", sheetDir_.c_str(), sheet.frames.size());
                 sheet.frames.clear();
-            }
-            // No HUDTextWidth in its ThemeSettings: the pitch follows the digits (a pack with 13-17 px digits needs more than 8).
-            if (!sheet.frames.empty() && !havePitch) {
-                int w = 0;
-                for (int i = 0; i < 10; ++i) w = std::max(w, static_cast<int>(sheet.frames[static_cast<size_t>(i)].w));
-                pitch_ = std::clamp(w + 1, Hud::kPitch, 16);
             }
             if (!sheet.frames.empty()) {
                 own_ = std::make_unique<Hud>(std::move(sheet), BitmapFont::fixedGrid());
