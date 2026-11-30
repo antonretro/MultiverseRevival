@@ -138,7 +138,7 @@ const char* styleFullName(const std::string& code) {
         {"YoshiIsland", "Yoshi's Island"},     {"NSMB", "New Super Mario Bros."},      {"NSMBWii", "New Super Mario Bros. Wii"},
         {"NSMBU", "New Super Mario Bros. U"},  {"SM64", "Super Mario 64"},             {"SMO", "Super Mario Odyssey"},
         {"SML1", "Super Mario Land"},          {"SML1GB", "Super Mario Land (Game Boy)"}, {"SML2", "Super Mario Land 2"},
-        {"SML2Color", "Super Mario Land 2 DX"}, {"SMEW", "Super Mario Eternal World"}, {"WL2", "Wario Land 2"},
+        {"SML2DX", "Super Mario Land 2 DX"}, {"SMEW", "Super Mario Eternal World"}, {"WL2", "Wario Land 2"},
         {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},  {"MarioArcade", "Mario Bros. Arcade"},
         {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},        {"City", "City"},
         {"ASMB", "All-Stars SMB"}};
