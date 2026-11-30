@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 03:41",
+ "generated": "2026-11-30 04:24",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -13,15 +13,15 @@
  ],
  "counts": {
   "by_status": {
-   "done": 72,
-   "todo": 92,
+   "done": 73,
+   "todo": 93,
    "partial": 408,
    "missing": 162,
    "wrong": 40
   },
   "by_source": {
    "docs/RELEASE_1_0.md": 76,
-   "docs/QUEUE.md": 26,
+   "docs/QUEUE.md": 28,
    "docs/demo21_parity.md": 548,
    "docs/gameflow_parity.md": 30,
    "docs/changelog_gaps.md": 57,
@@ -50,15 +50,15 @@
    },
    "Bugs (QA)": {
     "done": 0,
-    "total": 56
+    "total": 57
    },
    "Game flow": {
     "done": 4,
     "total": 72
    },
    "Editor": {
-    "done": 28,
-    "total": 81
+    "done": 29,
+    "total": 82
    },
    "Styles & themes": {
     "done": 3,
@@ -1264,7 +1264,7 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
-   "line": 27,
+   "line": 28,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1278,7 +1278,7 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
-   "line": 28,
+   "line": 29,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1292,7 +1292,7 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
-   "line": 29,
+   "line": 30,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1306,7 +1306,7 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
-   "line": 30,
+   "line": 31,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1320,7 +1320,7 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
-   "line": 31,
+   "line": 32,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1334,7 +1334,7 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
-   "line": 32,
+   "line": 33,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1348,20 +1348,6 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
-   "line": 33,
-   "queue": "2",
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "Q2.8",
-   "title": "Movement accuracy audit vs the Demo 2.1 decomp: coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or rem…",
-   "status": "todo",
-   "area": "Bugs (QA)",
-   "source": "docs/QUEUE.md",
    "line": 34,
    "queue": "2",
    "now": false,
@@ -1371,8 +1357,8 @@
    "session": ""
   },
   {
-   "id": "Q2.9",
-   "title": "Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).",
+   "id": "Q2.8",
+   "title": "Overlapping decorations draw in the wrong order (Anthony's screenshot of \"1-1 Goomba Plains\" by MisterBeanJeans, v7.8 NSMBWii Overworld, at the start): the smaller hill/…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1385,8 +1371,8 @@
    "session": ""
   },
   {
-   "id": "Q2.10",
-   "title": "Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of ch…",
+   "id": "Q2.9",
+   "title": "Movement accuracy audit vs the Demo 2.1 decomp: coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or rem…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1399,8 +1385,8 @@
    "session": ""
   },
   {
-   "id": "Q2.11",
-   "title": "HUD cut off in some levels (e.g. Indigo Caves, Classic 2019, style SMEW); timer missing in some styles (e.g. All-Stars SMB). HUD session.",
+   "id": "Q2.10",
+   "title": "Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1413,8 +1399,8 @@
    "session": ""
   },
   {
-   "id": "Q2.12",
-   "title": "Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pa…",
+   "id": "Q2.11",
+   "title": "Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of ch…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1427,8 +1413,8 @@
    "session": ""
   },
   {
-   "id": "Q2.13",
-   "title": "Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to…",
+   "id": "Q2.12",
+   "title": "HUD cut off in some levels (e.g. Indigo Caves, Classic 2019, style SMEW); timer missing in some styles (e.g. All-Stars SMB). HUD session.",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1441,8 +1427,8 @@
    "session": ""
   },
   {
-   "id": "Q2.14",
-   "title": "NSMB Wii style shows no HUD / UI at all (HUD session).",
+   "id": "Q2.13",
+   "title": "Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pa…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1455,8 +1441,8 @@
    "session": ""
   },
   {
-   "id": "Q2.15",
-   "title": "NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.",
+   "id": "Q2.14",
+   "title": "Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1469,8 +1455,8 @@
    "session": ""
   },
   {
-   "id": "Q2.16",
-   "title": "Anthony's screenshot (SMB, World 1-3 end, from a Stage Pack, likely Classic SuperMarioBros. StagePack, 2026-11-30; the real SMB 1-3 has green treetops on striped trunks)…",
+   "id": "Q2.15",
+   "title": "NSMB Wii style shows no HUD / UI at all (HUD session).",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1483,8 +1469,8 @@
    "session": ""
   },
   {
-   "id": "Q2.17",
-   "title": "Platforms (Anthony): the toolbar icon is right, but once placed in a level the platform draws the top of a *different* platform. Check every platform type's in-level spr…",
+   "id": "Q2.16",
+   "title": "NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1497,12 +1483,40 @@
    "session": ""
   },
   {
-   "id": "Q2.18",
-   "title": "Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.",
+   "id": "Q2.17",
+   "title": "Anthony's screenshot (SMB, World 1-3 end, from a Stage Pack, likely Classic SuperMarioBros. StagePack, 2026-11-30; the real SMB 1-3 has green treetops on striped trunks)…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
    "line": 44,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.18",
+   "title": "Platforms (Anthony): the toolbar icon is right, but once placed in a level the platform draws the top of a *different* platform. Check every platform type's in-level spr…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 45,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "Q2.19",
+   "title": "Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 46,
    "queue": "2",
    "now": false,
    "note": "",
@@ -1516,7 +1530,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
-   "line": 45,
+   "line": 47,
    "queue": "2b",
    "now": false,
    "note": "",
@@ -1530,7 +1544,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/QUEUE.md",
-   "line": 58,
+   "line": 60,
    "queue": "7",
    "now": false,
    "note": "",
@@ -1544,7 +1558,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/QUEUE.md",
-   "line": 60,
+   "line": 62,
    "queue": "9",
    "now": false,
    "note": "",
@@ -1554,37 +1568,9 @@
   },
   {
    "id": "QD1",
-   "title": "2026-11-30 Layer order merged (claude/layer-order): vines behind tiles, pipes over Mario / items / enemies. Follow-up (layer-order-2, Anthony picked it from before/after…",
+   "title": "2026-11-30 Editor follow-ups C1-C3 merged (d5c4eb5): context menu, click = Properties, test from START / TEST flag, multi-select move, resize / stage-size handles, camer…",
    "status": "done",
-   "area": "Tools / Release",
-   "source": "docs/QUEUE.md",
-   "line": 82,
-   "queue": null,
-   "now": false,
-   "note": "landed",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "QD2",
-   "title": "2026-11-30 01:22 Play-copy update (a86f27f): per-style HUD (B2), fix batch 2 (B5), enemy batch 1 (B3), menus group C (D13), avatar \"+\" icons; ship.ps1 HUD test args fixe…",
-   "status": "done",
-   "area": "Menus & UI",
-   "source": "docs/QUEUE.md",
-   "line": 83,
-   "queue": null,
-   "now": false,
-   "note": "landed",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "QD3",
-   "title": "2026-11-30 D13 menus group A merged (ffe8d0b): Credits, Stage select, Confirm, Controls, Update, Server, What's new on the kit.",
-   "status": "done",
-   "area": "Online",
+   "area": "Editor",
    "source": "docs/QUEUE.md",
    "line": 84,
    "queue": null,
@@ -1595,10 +1581,10 @@
    "session": ""
   },
   {
-   "id": "QD4",
-   "title": "2026-11-30 Stage select list + detail merged: style plates, picture, name / creator / style / theme / size / time, Play.",
+   "id": "QD2",
+   "title": "2026-11-30 Layer order merged (claude/layer-order): vines behind tiles, pipes over Mario / items / enemies. Follow-up (layer-order-2, Anthony picked it from before/after…",
    "status": "done",
-   "area": "Styles & themes",
+   "area": "Tools / Release",
    "source": "docs/QUEUE.md",
    "line": 85,
    "queue": null,
@@ -1609,12 +1595,54 @@
    "session": ""
   },
   {
+   "id": "QD3",
+   "title": "2026-11-30 01:22 Play-copy update (a86f27f): per-style HUD (B2), fix batch 2 (B5), enemy batch 1 (B3), menus group C (D13), avatar \"+\" icons; ship.ps1 HUD test args fixe…",
+   "status": "done",
+   "area": "Menus & UI",
+   "source": "docs/QUEUE.md",
+   "line": 86,
+   "queue": null,
+   "now": false,
+   "note": "landed",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "QD4",
+   "title": "2026-11-30 D13 menus group A merged (ffe8d0b): Credits, Stage select, Confirm, Controls, Update, Server, What's new on the kit.",
+   "status": "done",
+   "area": "Online",
+   "source": "docs/QUEUE.md",
+   "line": 87,
+   "queue": null,
+   "now": false,
+   "note": "landed",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
    "id": "QD5",
+   "title": "2026-11-30 Stage select list + detail merged: style plates, picture, name / creator / style / theme / size / time, Play.",
+   "status": "done",
+   "area": "Styles & themes",
+   "source": "docs/QUEUE.md",
+   "line": 88,
+   "queue": null,
+   "now": false,
+   "note": "landed",
+   "links": [],
+   "kind": "queue",
+   "session": ""
+  },
+  {
+   "id": "QD6",
    "title": "2026-11-30 D7 editor first version merged (c8579b1): Demo 2.1 MapEditor layout in the kit, docking panels, properties grid, whole-pixel zoom, style switch fix; 10 review…",
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 86,
+   "line": 89,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -11244,6 +11272,7 @@
   }
  ],
  "landed": [
+  "Editor follow-ups: right-click menu with Properties, click opens Properties, test play from START (or the TEST flag), box selection moves tiles + objects, resize and stage-size handles, yellow camera line, dotted trail.",
   "Layer order: vines behind tiles and ceilings, pipes drawn over Mario / items / enemies (original priorities); vines also behind cave walls / water bodies.",
   "Editor (D7): merged c8579b1; Demo 2.1 MapEditor layout in the kit, docking panels, properties grid with search, whole-pixel zoom (3x at 1080p), style switch keeps the theme.",
   "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
