@@ -79,7 +79,15 @@ int main() {
     CHECK(m.track() == 1, "down moves in the tracks");
     m.update(confirm);
     CHECK(m.hasNowPlaying() && m.playing() && m.nowPlaying() && m.nowPlaying()->title == "Overworld", "Enter plays the focused track");
-    CHECK(Audio::get().bgmDirs().size() == 1 && Audio::get().bgmDirs()[0] == m.nowPlaying()->dir, "the track is looked up in its own folder");
+    const std::string smbOverworld = Audio::get().bgm();
+    CHECK(smbOverworld == (fs::path(m.nowPlaying()->dir) / "Overworld.ogg").generic_string() && smbOverworld.find("/SMB/") != std::string::npos,
+          "a track plays by its full file path");
+    // The same name in another style is another file: SMB's Overworld then SMW's must not replay SMB's.
+    m.play(2, 0);
+    CHECK(m.nowPlaying()->title == "Overworld" && Audio::get().bgm().find("/SMW/") != std::string::npos && Audio::get().bgm() != smbOverworld,
+          "same-named tracks of two styles play their own files");
+    m.play(1, 1);
+    CHECK(Audio::get().bgm() == smbOverworld, "and back to the first one");
     m.update(confirm);
     CHECK(m.hasNowPlaying() && !m.playing(), "Enter on the playing track pauses it");
     m.update(confirm);
@@ -96,8 +104,7 @@ int main() {
     CHECK(m.playing() == false || m.hasNowPlaying(), "toggle works while something plays");
     m.close();
     CHECK(!m.active() && !m.hasNowPlaying(), "closing stops the jukebox");
-    CHECK(Audio::get().soundDirs() == std::vector<std::string>{"soundA"} && Audio::get().bgmDirs() == std::vector<std::string>{"bgmA"},
-          "the audio folders are put back for the title music");
+    CHECK(Audio::get().bgm().empty(), "the jukebox leaves no track selected, so the title's own music starts again");
 
     // An empty install: no groups, no crash.
     MusicScreen empty;

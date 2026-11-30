@@ -16,13 +16,16 @@ namespace mvr {
 // right column = the group's tracks. Keys / pad: up / down move, left / right switch column, Enter plays (a group: opens its
 // tracks), Enter on the playing track pauses it, Q / E (L / R) previous / next track, Esc back (tracks -> groups -> title).
 // Mouse / touch: click a row, the three round buttons, Back; the wheel scrolls the focused column.
-// Leaving restores the audio folders the screen found (the title's) and stops the jukebox, so the title music comes back.
+// A track plays by its full file path (Audio treats a name with a folder in it as a path), so two tracks with the same name in
+// different styles are never mixed up and the audio search folders are never touched: leaving only stops the jukebox, and the
+// title (or whatever the attract stage loaded) picks its own music up again.
 class MusicScreen {
 public:
     struct Track {
         std::string title;  // the file name without extension ("Overworld")
-        std::string name;   // what Audio::playBGM looks up (the same)
+        std::string name;   // the file name without extension (what the stages call it)
         std::string dir;    // the BGM folder it was found in
+        std::string file;   // the file name with its extension: dir + file is the path the jukebox plays
     };
     struct Group {
         std::string title;
@@ -36,8 +39,8 @@ public:
     const std::vector<Group>& groups() const { return groups_; }
     int trackCount() const;
 
-    void open();   // remembers the audio folders, focus on the first group
-    void close();  // restores them and stops the music (the title picks its own up again)
+    void open();   // focus on the first group
+    void close();  // stops the jukebox (the title picks its own music up again)
     bool active() const { return active_; }
 
     Action update(const UiInput& in);
@@ -63,7 +66,6 @@ private:
     bool active_ = false, paused_ = false;
     int group_ = 0, track_ = 0, column_ = kGroups;
     int playG_ = -1, playT_ = -1;
-    std::vector<std::string> savedSound_, savedBgm_;
     bool pendingBack_ = false;  // the Back button was clicked: update() reports it
     float px_ = -1, py_ = -1;
     bool down_ = false;

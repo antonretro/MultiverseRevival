@@ -45,7 +45,7 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
             if (e.is_directory() || !isMusicFile(e.path())) continue;
             const std::string stem = e.path().stem().string();
             if (!seen.insert(lower(stem)).second) continue;  // a same-named track in an earlier data folder wins
-            found.push_back({stem, stem, dir.generic_string()});
+            found.push_back({stem, stem, dir.generic_string(), e.path().filename().string()});
         }
         std::sort(found.begin(), found.end(), [](const Track& a, const Track& b) { return lower(a.title) < lower(b.title); });
         g.tracks.insert(g.tracks.end(), found.begin(), found.end());
@@ -85,9 +85,6 @@ const MusicScreen::Track* MusicScreen::nowPlaying() const {
 }
 
 void MusicScreen::open() {
-    Audio& au = Audio::get();
-    savedSound_ = au.soundDirs();
-    savedBgm_ = au.bgmDirs();
     active_ = true;
     paused_ = false;
     playG_ = playT_ = -1;
@@ -100,9 +97,7 @@ void MusicScreen::open() {
 
 void MusicScreen::close() {
     if (!active_) return;
-    Audio& au = Audio::get();
-    au.stopBGM();
-    au.setSearchDirs(savedSound_, savedBgm_);
+    Audio::get().stopBGM();  // the audio folders were never touched, so whatever the stage behind loaded is still right
     active_ = false;
     playG_ = playT_ = -1;
 }
@@ -113,8 +108,8 @@ void MusicScreen::play(int g, int t) {
     if (t < 0 || t >= static_cast<int>(grp.tracks.size())) return;
     const Track& tr = grp.tracks[static_cast<size_t>(t)];
     Audio& au = Audio::get();
-    au.setSearchDirs(savedSound_, {tr.dir});  // the file is found in its own folder, whatever else shares its name
-    au.restartBGM(tr.name, true);
+    // By full path: a name with a folder in it is a file for Audio, cached under that path, so SMB's "Overworld" and SMW's never mix.
+    au.restartBGM((fs::path(tr.dir) / tr.file).generic_string(), true);
     au.pauseBGM(false);
     playG_ = g;
     playT_ = t;

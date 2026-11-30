@@ -29,8 +29,6 @@ public:
     void setVolumes(int bgm, int se);
     // Folder lists in lookup order (see SoundLibrary::styleDirs). Set again for each stage's style.
     void setSearchDirs(std::vector<std::string> soundDirs, std::vector<std::string> bgmDirs);
-    const std::vector<std::string>& soundDirs() const { return soundDirs_; }  // what is set now (the jukebox puts them back)
-    const std::vector<std::string>& bgmDirs() const { return bgmDirs_; }
 
     void playSE(const std::string& name);
     // Sound effects muted (the title's demo play behind the menu, ours); the music is not affected.
