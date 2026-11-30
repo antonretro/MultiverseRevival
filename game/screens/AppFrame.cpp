@@ -516,23 +516,6 @@ void AppContext::tick() {
                 } else screen = ScreenId::Title;
             }
             break;
-        case ScreenId::Name:
-            if (const auto a = namePrompt.update(in); a != mvr::NamePromptScreen::Action::None) {
-                if (a == mvr::NamePromptScreen::Action::Done && !namePrompt.name().empty()) {
-                    mvr::profile::Profile p = mvr::profile::current();
-                    p.name = mvr::profile::cleanName(namePrompt.name());
-                    mvr::profile::setCurrent(p);
-                    saveConfig();
-                }
-                if (firstRunSetup) {
-                    avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
-                    screen = ScreenId::PickIcon;
-                } else {
-                    profileScreen.open();
-                    screen = ScreenId::Profile;
-                }
-            }
-            break;
         case ScreenId::Ask:
             if (const auto a = ask.update(in); a != mvr::ConfirmDialog::Action::None) {
                 auto then = std::move(askThen);
@@ -569,7 +552,6 @@ void AppContext::tick() {
         case ScreenId::Changelog: menu = &changelogScreen; break;
         case ScreenId::Ask: menu = &ask; break;
         case ScreenId::Map: menu = &mapScreen; break;
-        case ScreenId::Name: menu = &namePrompt; break;
         default: break;
     }
     if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
@@ -701,7 +683,6 @@ void AppContext::render(double alpha) {
             }
             ask.draw(r, skin);
             break;
-        case ScreenId::Name: skin.dim(r, uw, uh); menuArea([&] { namePrompt.draw(r, skin); }); break;
         case ScreenId::Map:
             mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens
             menuArea([&] { mapScreen.draw(r, skin); });
