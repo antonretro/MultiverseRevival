@@ -198,13 +198,20 @@ void Hud::drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, in
     put(digits(v.score, 6), 22, 24);
     put("$*" + digits(v.coins, 2), 88, 24);
     put("WORLD", w - 112, 14);
-    if (!v.worldName.empty()) put(" " + v.worldName, w - 112, 24);
+    if (!v.worldName.empty()) put(" " + fit(v.worldName, 6), w - 112, 24);  // the slot is 56 px: 7 cells
     put("TIME", w - 56, 14);
     if (v.time >= 0 && v.time <= 999) {
         std::string t = std::to_string(v.time);
         t.insert(0, 3 - t.size(), ' ');  // "%3d"
         put(t, w - 48, 24);
     }
+}
+
+std::string Hud::fit(const std::string& s, int maxChars) {
+    if (maxChars <= 0) return {};
+    if (static_cast<int>(s.size()) <= maxChars) return s;
+    if (maxChars <= 2) return s.substr(0, static_cast<size_t>(maxChars));
+    return s.substr(0, static_cast<size_t>(maxChars - 2)) + "..";
 }
 
 void Hud::drawBanner(SDL_Renderer* r, TextureCache& tex, Banner b, int cx, int cy) const {

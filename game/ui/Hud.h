@@ -92,6 +92,10 @@ public:
     // Draws one Hud.sprite frame at its anchor (falls back to the shared HUD when this sheet lacks it).
     void frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, unsigned argb = 0xFFFFFFFF) const;
 
+    // A HUD text cut to `maxChars` characters with ".." at the end when it is longer (a long level name must never run into
+    // the next slot, e.g. TIME). Ours.
+    static std::string fit(const std::string& s, int maxChars);
+
     // Zero-padded decimal, clamped to `width` digits (999 for width 3); negatives show as 0.
     static std::string digits(int value, int width);
 

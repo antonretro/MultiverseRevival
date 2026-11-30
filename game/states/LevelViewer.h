@@ -89,7 +89,10 @@ public:
     int lives() const { return lives_; }
     // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
     std::string worldTitle() const;
-    std::string worldName() const;  // shown on the stage intro card and in the HUD
+    std::string worldName() const;  // shown on the stage intro card
+    // The HUD's WORLD text (ours [guess], pending the decomp trace of the original HUD member at +0x54): only a real world-level
+    // number such as "1-1" in the file name; never an internal file name like "CommonExit".
+    std::string hudWorldName() const;
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
     const std::string& levelPath(size_t index) const { return levelFiles_[index]; }  // full file path
     size_t levelRoot(size_t index) const { return levelRoots_[index]; }  // which data folder it came from
