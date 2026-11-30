@@ -70,6 +70,12 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
     // white clouds and busy tiles, like the outlined HUD text (BitmapFont::Style::Outline). Keeps the tint's alpha.
     const unsigned a = argb >> 24;
     drawFrameOutline(r, t, sheet_.frames, static_cast<size_t>(index), dst.x, dst.y, ((a ? a : 0xFFu) << 24));
+    if (!BitmapFont::outlineEnabled()) {  // no outline (flat retro styles, Auto): the same soft 1 px shadow the HUD letters have, so white
+        // digits stay readable over a white cloud (Anthony's SMB 1-3 shot: the HUD was on top but white on white). Ours.
+        setTextureTint(t, (0x90u * (a ? a : 0xFFu) / 0xFFu) << 24);  // the shadow fades with its piece (no dark ghost when it blinks)
+        const SDL_Rect sh{dst.x + 1, dst.y + 1, dst.w, dst.h};
+        SDL_RenderCopy(r, t, &src, &sh);
+    }
     setTextureTint(t, argb);
     SDL_RenderCopy(r, t, &src, &dst);
     setTextureTint(t, 0xFFFFFFFF);
@@ -198,13 +204,20 @@ void Hud::drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, in
     put(digits(v.score, 6), 22, 24);
     put("$*" + digits(v.coins, 2), 88, 24);
     put("WORLD", w - 112, 14);
-    if (!v.worldName.empty()) put(" " + v.worldName, w - 112, 24);
+    if (!v.worldName.empty()) put(" " + fit(v.worldName, 6), w - 112, 24);  // the slot is 56 px: 7 cells
     put("TIME", w - 56, 14);
     if (v.time >= 0 && v.time <= 999) {
         std::string t = std::to_string(v.time);
         t.insert(0, 3 - t.size(), ' ');  // "%3d"
         put(t, w - 48, 24);
     }
+}
+
+std::string Hud::fit(const std::string& s, int maxChars) {
+    if (maxChars <= 0) return {};
+    if (static_cast<int>(s.size()) <= maxChars) return s;
+    if (maxChars <= 2) return s.substr(0, static_cast<size_t>(maxChars));
+    return s.substr(0, static_cast<size_t>(maxChars - 2)) + "..";
 }
 
 void Hud::drawBanner(SDL_Renderer* r, TextureCache& tex, Banner b, int cx, int cy) const {

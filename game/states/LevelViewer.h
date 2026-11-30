@@ -89,7 +89,10 @@ public:
     int lives() const { return lives_; }
     // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
     std::string worldTitle() const;
-    std::string worldName() const;  // shown on the stage intro card and in the HUD
+    std::string worldName() const;  // shown on the stage intro card
+    // The HUD's WORLD text (ours [guess], pending the decomp trace of the original HUD member at +0x54): only a real world-level
+    // number such as "1-1" in the file name; never an internal file name like "CommonExit".
+    std::string hudWorldName() const;
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
     const std::string& levelPath(size_t index) const { return levelFiles_[index]; }  // full file path
     size_t levelRoot(size_t index) const { return levelRoots_[index]; }  // which data folder it came from
@@ -205,6 +208,8 @@ public:
     // Options > Display > HUD style (GameConfig "HudStyle", ours): true = each game's own arrangement, false = the original
     // Multiverse one. Both use the style's own HUD art.
     void setPerGameHud(bool on) { perGameHud_ = on; }
+    // The small sample stage in a style / theme (for the --play screenshot arg of styles that have no level of their own).
+    void openStyleSample(const std::string& style) { loadPreviewStage(style, previewThemes(style).front()); }
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     void setWallJumpOption(bool on) { wallJumpOption_ = on; player_.setWallJump(on && styleWallJump_); }  // GameConfig "WallJump" (ours)
     int cameraMode() const { return cameraMode_; }

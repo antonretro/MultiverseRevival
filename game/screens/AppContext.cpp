@@ -253,6 +253,18 @@ void AppContext::start() {
         openOptions(ScreenId::Title);
     }
     if (args.startInKitDemo) kitDemo.open();  // --kit-demo
+    if (!args.forceHudStyle.empty()) viewer.setPerGameHud(args.forceHudStyle != "multiverse");  // --hud-style (screenshots)
+    if (!args.startPlayStyle.empty()) {  // --play <style>: straight into the first level of that style (screenshots)
+        for (size_t li = 0; li < viewer.levelCount(); ++li) {
+            viewer.openLevel(li);
+            if (viewer.level().gameTheme == args.startPlayStyle) { viewer.startPlaytest(); screen = ScreenId::Play; break; }
+        }
+        if (screen != ScreenId::Play) {  // a style with no level of its own (a style pack): the small sample stage in that style
+            viewer.openStyleSample(args.startPlayStyle);
+            viewer.startPlaytest();
+            screen = ScreenId::Play;
+        }
+    }
     if (args.startInProfile) openStats();  // --profile
     syncCreator();
     // What's new (1.0 Beta 4, ours): a welcome screen on the first launch, "What's new in <version>" once after an update
@@ -293,6 +305,8 @@ void AppContext::shutdown() {
     thumbViewer.reset();
     title.reset();  // menu textures go before the renderer
     mvr::kit::shutdown();  // and the UI kit's font / icon textures
+    packUiSkin.reset();  // before the textures it draws from, which go before the renderer
+    packUiTex.reset();
     menuTex.reset();
 }
 
@@ -800,6 +814,31 @@ void AppContext::openPause() {
     mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
     screen = ScreenId::Pause;
     ui = {};
+}
+
+UiSkin& AppContext::playSkin() {
+    const std::string key = viewer.styleName();
+    if (key != packUiKey) {  // the file lookup runs once per style, not every frame
+        packUiKey = key;
+        packUiWant.clear();
+        for (const std::string& d : viewer.styleSpriteDirs())
+            if (vfs::exists(fs::path(d) / "UIElement.sprite")) { packUiWant = d; break; }
+    }
+    const std::string& dir = packUiWant;
+    if (dir.empty()) { packUiSkin.reset(); packUiTex.reset(); packUiDir.clear(); return skin; }
+    if (dir != packUiDir) {
+        packUiDir = dir;
+        packUiSkin.reset();
+        try {
+            packUiTex = std::make_unique<TextureCache>(window.renderer());
+            packUiTex->setSearchPaths({dir, spriteDir});
+            BitmapFont font = vfs::exists(fs::path(dir) / "FontPP.sprite") ? BitmapFont::load(dir) : BitmapFont::load(spriteDir);
+            packUiSkin = std::make_unique<UiSkin>(*packUiTex, loadSprite(dir, "UIElement"), std::move(font));
+        } catch (const std::exception& ex) {
+            SDL_Log("style UI skin %s: %s", dir.c_str(), ex.what());
+        }
+    }
+    return packUiSkin ? *packUiSkin : skin;
 }
 
 }  // namespace mvr

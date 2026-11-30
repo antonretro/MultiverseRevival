@@ -3,7 +3,10 @@
 Every game style draws its own HUD. **Options > Display > HUD style** chooses between two modes:
 
 - **Per game** (default, ours): the HUD is laid out like that style's real game, using the style's own art.
-- **Multiverse**: the original Multiverse layout (`FUN_00480900`), also using the style's own art. This is what the
+  The arrangements are **ours [guess]**: placed by eye from the real games. Demo 2.1 has one HUD layout for every style (its
+  only per-theme HUD data is the Hud sheet, `HudSprite`, `HUDTextWidth`, `HUDHPSectionHeight`, `HideHUD`), so there is
+  no decomp layout to copy. Decision (Anthony, 2026-11-30): Per game stays the default; the faithful layout is the option.
+- **Multiverse** (the option, confirmed): the original Multiverse layout (`FUN_00480900`), also using the style's own art. This is what the
   original game itself draws.
 
 Code: `game/ui/StyleHud.{h,cpp}`. Option: GameConfig `"HudStyle"` (`"PerGame"` / `"Multiverse"`).
@@ -129,6 +132,16 @@ Each layout uses only the pieces listed above.
 - **Multiverse**: fan / arcade styles with no real game to copy keep the original layout in their own art.
 
 Banners (GAME OVER / TIME UP / STAGE CLEAR / HURRY UP) always come from the style's own sheet in both modes.
+
+## The WORLD name (trace of the original, 2026-11-30)
+
+Classic HUD `FUN_00480030` (2019 build) draws the text under WORLD from a player-side string, not from the level's file
+name: it walks the chain from Stage+0xAC through the +0x460 links to the last object and reads a string at +0x408 from it
+(**inferred**: the string's meaning is not decoded). A short string is padded with '&' (length 4) and a long one is split
+over two lines. The HUD object's own slots at +0x54 / +0x74 / +0x94 / +0xB4 / +0xD4 (0x20 bytes each, filled by `FUN_0047ff00`) hold the
+other lines' text. So there is no evidence that the original prints the file name, the stage title or a pack world name.
+Until the +0x408 string is decoded, the remake shows a world text only when the level's file name is a real world-level number
+("1-1"), else nothing (`LevelViewer::hudWorldName`, **ours**). Every HUD text is cut to its slot with ".." (`Hud::fit`).
 
 ## Not done / open
 

@@ -141,6 +141,13 @@ struct AppContext {
     std::string spriteDir;
     std::unique_ptr<TextureCache> menuTex;
     UiSkin skin;
+    // B9 (ours): the pause menu, confirm box and stage-clear screen use the played style's own UIElement.sprite / FontPP.sprite
+    // when it ships them (docs/style_packs.md); otherwise the shared skin above.
+    UiSkin& playSkin();
+    std::unique_ptr<TextureCache> packUiTex;
+    std::unique_ptr<UiSkin> packUiSkin;
+    std::string packUiDir;
+    std::string packUiKey, packUiWant;  // playSkin(): the style looked at last, and its UIElement folder ("" = none)
     RoadmapHub workshop;
     KitDemo kitDemo;  // F7: the UI kit demo (D1)
     StatsScreen statsScreen;  // F8: the profile / stats screen (D3)

@@ -7,6 +7,7 @@
 #include "engine/assets/LevelWriter.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -2072,6 +2073,16 @@ std::string LevelViewer::worldName() const {
     return levelFiles_.empty() ? std::string() : fs::path(levelFiles_[current_]).stem().string();
 }
 
+std::string LevelViewer::hudWorldName() const {
+    const std::string n = worldName();
+    size_t i = 0;
+    while (i < n.size() && std::isdigit(static_cast<unsigned char>(n[i]))) ++i;
+    const bool worldNum = i > 0 && i < n.size() && n[i] == '-';
+    size_t k = i + 1;
+    while (worldNum && k < n.size() && std::isdigit(static_cast<unsigned char>(n[k]))) ++k;
+    return worldNum && k > i + 1 && k == n.size() ? n : std::string();
+}
+
 void LevelViewer::handleEvent(const SDL_Event& e) {
     if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) return;
     const bool down = e.type == SDL_KEYDOWN;
@@ -2814,7 +2825,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     hv.coins = coins_;
     hv.score = score_;
     hv.time = timeLeft_;
-    hv.worldName = worldName();
+    hv.worldName = hudWorldName();
     if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
     if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
     styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, screenW);
@@ -2830,7 +2841,7 @@ void LevelViewer::renderHud() {
         hv.score = score_;
         hv.time = timeLeft_;
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
-        hv.worldName = worldName();
+        hv.worldName = hudWorldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
         if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
         // Keys: the original HUD collectible bar (FUN_00481300) is the stage counter; our key inventory stands in for
