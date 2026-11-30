@@ -63,6 +63,10 @@ launching AntonCut).
 Briefs follow side-session-notes/.../ui_brief_rules.md (kit, no placeholder art, D17, D18, ccache, line endings).
 **A coordinator started by another session can't start sessions while Anthony is on Remote Control**: ask
 local_d7af378e (Anthony's own session) to start them from a brief file.
+Clean ship worktree: E:\mvr_ship (detached, recovery\data is a JUNCTION: remove it with `cmd /c rmdir` before
+removing the worktree). If the main checkout has someone's half-done edit that breaks the build, `git -C E:\mvr_ship
+checkout --detach <tip>` and run tools\ship.ps1 -NoBackup there (it ships when the checkout holds the tip).
+Last play copy: 3458296 (2026-11-30 00:15) = everything merged incl. D3, D16, profile Back fix.
 Lessons: check every branch for whole-file CRLF churn before merging (`git diff --shortstat` vs `--ignore-space-at-eol`);
 helpers must never switch branches in a shared checkout (use a worktree); ship.ps1 prints only "BUILD FAILED", so rerun
 `toolsuild_lock.ps1 cmake --build build -j 6` to see the error; game/editor/ObjectStatus.cpp has a stray uncommitted
