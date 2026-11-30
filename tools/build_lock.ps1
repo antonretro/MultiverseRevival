@@ -13,12 +13,9 @@ function Enter-BuildLock {
         try { if ($m.WaitOne(15000)) { break } } catch [System.Threading.AbandonedMutexException] { break }
         if (-not $said) { Write-Host "build lock: waiting for another build to finish..."; $said = $true }
     }
+    # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
+    # time stalled every Multiverse job. One Multiverse build + one cargo build at a time is fine on this PC.
     $saidRust = $false
-    while (Get-Process cargo, rustc -ErrorAction SilentlyContinue) {
-        if (-not $saidRust) { Write-Host "build lock: waiting for the AntonCut (Rust) build to finish..."; $saidRust = $true }
-        if (((Get-Date) - $t0).TotalMinutes -gt 45) { Write-Host "build lock: AntonCut build still running after 45 min, going ahead"; break }
-        Start-Sleep -Seconds 15
-    }
     if ($said -or $saidRust) { Write-Host "build lock: acquired after $([int]((Get-Date) - $t0).TotalSeconds) s" }
     return $m
 }
