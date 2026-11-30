@@ -55,7 +55,20 @@ void LevelViewer::noteHit(int tx, int ty, int dir) {
                 e.knockAway(tx * T + T / 2.0f);
 }
 
+// Enemies that stand on a note block hop off it [I]: feet on the block's top, over its columns, on the ground.
+void LevelViewer::bounceEnemies() {
+    for (Enemy& e : enemies_) {
+        if (e.state() != Enemy::State::Walk || e.kind() == Enemy::Kind::Piranha || !e.standing()) continue;
+        const int ty = static_cast<int>(std::lround(e.y() / T));
+        if (std::fabs(e.y() - ty * T) >= 1.0f) continue;
+        const int tx = static_cast<int>(std::floor(e.x() / T));
+        if (noteKind(level_.tileAt(tx, ty)) == NoteKind::None) continue;
+        e.bounce(note::kEnemyBounce * (isRedNote(level_.tileAt(tx, ty)) ? note::kMusicBoost : 1.0f));
+    }
+}
+
 void LevelViewer::updateNotes() {
+    bounceEnemies();
     for (NoteState::Anim& a : notes_.anims) ++a.t;
     notes_.anims.erase(std::remove_if(notes_.anims.begin(), notes_.anims.end(), [](const NoteState::Anim& a) { return a.t >= note::kAnimTicks; }),
                        notes_.anims.end());
@@ -74,7 +87,8 @@ void LevelViewer::updateNotes() {
                     best = tx;
             if (best >= 0) {
                 noteHit(best, ty, 1);
-                player_.push(player_.vx(), input_.jump ? note::kBounceHeld : note::kBounce);
+                const float boost = isRedNote(level_.tileAt(best, ty)) ? note::kMusicBoost : 1.0f;  // [I]
+                player_.push(player_.vx(), (input_.jump ? note::kBounceHeld : note::kBounce) * boost);
                 return;
             }
         }
