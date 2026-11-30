@@ -917,11 +917,7 @@ void Editor::drawTitleBar() {
             const bool can = c == "undo" ? !undo_.empty() : !redo_.empty();
             if (hover && can) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
             const kit::Argb col = can ? K().icon : K().iconOff;
-            const float cx = h.rc.x + h.rc.w / 2.0f, cy = h.rc.y + h.rc.h / 2.0f;
-            // a curved arrow: arc + head
-            const float dir = c == "undo" ? 1 : -1;
-            kit::arc(r_, cx, cy + 1, 3.6f, c == "undo" ? 3.6f : -0.46f, c == "undo" ? 6.75f : 2.7f, 1.1f, col);
-            kit::triangle(r_, cx - dir * 4.6f, cy - 1.6f, cx - dir * 1.6f, cy - 3.8f, cx - dir * 1.6f, cy + 0.6f, col);
+            kit::icon(r_, c == "undo" ? kit::Icon::Undo : kit::Icon::Redo, h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 8, col);
             if (hover) hoverName_ = c == "undo" ? "Undo  [Ctrl+Z]" : "Redo  [Ctrl+Y]";
         } else if (c == "play") {
             const kit::FRect r = F(h.rc);
