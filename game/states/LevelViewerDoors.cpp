@@ -8,9 +8,10 @@
 //              (Door::vfunction32 @ 0x004fff60); "DoorLocked" / "DoorOpen" are the other two names (Game.c preload).
 //              Door frames: MapObject.sprite 57 (closed), 60 (locked), 61 (opened with a key), 120/124 (P door frame
 //              when its switch is off, locked/open), 121/125/126 (P door, switch on) — Door::vfunction223 @ 0x004ffbd0.
-//   Key        Item 2025 (DoorKey). Item.sprite frames 22-25 (DoorKey::vfunction223 @ 0x00558260). Collecting one here
-//              adds a key; a locked door spends one and unlocks both doors of the pair. The original's key flies to a
-//              door and unlocks it (DoorKey::vfunction46 @ 0x00558560); the inventory is our stand-in (inferred).
+//   Key        Item 2025 (DoorKey). Item.sprite frames 22-25. Collecting one adds a key to Mario (the original keeps them
+//              on the Player, Player::vf22; the HUD counter is kept). Up at a locked door sends a key flying to that
+//              door (KeyFlight in game/objects/DoorKey.h: 16-tick hop, 60-tick travel [C]); on arrival the pair unlocks and
+//              "DoorUnlock" plays. Which key / which door is picked ("the door touched") is [I].
 //   KeyCoin    Item 2024 (DoorKeyCoin): a coin (vfunction45 @ 0x00500740 plays "Coin", case 0x24). Mapped to Coin.
 //   P-Switch   EventObject 6020. Event 0x38 sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks and plays "Cannon"
 //              (PSwitch::vfunction204 @ 0x0059dd20); the timer counts down once per tick (FUN_0047fd30 @ 0x0047fd30).
@@ -75,6 +76,7 @@ void LevelViewer::releasePBlocks() {
 
 void LevelViewer::resetDoors() {
     keys_ = 0;
+    keyFlights_.clear();
     unlockedDoors_.clear();
     resetBlockTiles();  // Donut and Flip timers start over (B15); the tiles themselves come back from pristineTiles_
     releasePBlocks();  // back to inactive before the timer is cleared (the tiles are still this level's)
@@ -159,6 +161,19 @@ bool LevelViewer::enterDoor() {
             doorCooldown_ = 20;
             return true;
         }
+        if (locked && keys_ > 0) {
+            // The key leaves Mario and flies to THIS door (the one he touched [I]); the pair unlocks when it arrives
+            // (KeyFlight, DoorKey.h). One key per door pair at a time.
+            bool flying = false;
+            for (const KeyFlight& f : keyFlights_) flying = flying || (f.stage() == stage_ && f.pair() == d.pair);
+            if (!flying) {
+                --keys_;
+                keyFlights_.emplace_back(px, py - 16.0f, d.x, d.y - 16.0f, d.pair, stage_, d.stage.empty() ? -1 : findStageIndex(d.stage));
+            }
+            prevUp_ = true;
+            doorCooldown_ = 20;
+            return true;
+        }
         if (locked && keys_ <= 0) {
             playSE("DoorLocked");
             prevUp_ = true;
@@ -195,13 +210,6 @@ bool LevelViewer::enterDoor() {
             }
         }
 
-        if (found && locked) {
-            --keys_;
-            unlockDoorPair(stage_, d.pair);
-            unlockDoorPair(destStage, d.pair);
-            doors_[i].locked = false;
-            playSE("DoorUnlock");  // Door::vfunction32 (confirmed name)
-        }
         playSE("DoorOpen");  // GameStateEnterDoor (confirmed name)
         if (!found) {
             // "Error: Lost doors (Critical)" in the original; the door animates but does not move Mario.
@@ -245,6 +253,34 @@ bool LevelViewer::enterDoor() {
         return true;
     }
     return false;
+}
+
+// Keys in flight (Door::vf38 state 0x5d, DoorKey::vf133): on arrival both doors of the pair unlock and "DoorUnlock" plays.
+void LevelViewer::updateKeyFlights() {
+    for (KeyFlight& f : keyFlights_) {
+        if (!f.tick()) continue;
+        if (f.stage() == stage_) {
+            unlockDoorPair(stage_, f.pair());
+            for (DoorInfo& d : doors_) if (d.pair == f.pair()) d.locked = false;
+        } else {
+            unlockDoorPair(f.stage(), f.pair());
+        }
+        // the far end of the pair (another stage) opens too: Door::vf38 clears +0xfc on the paired door
+        if (f.farStage() >= 0 && f.farStage() != f.stage()) unlockDoorPair(f.farStage(), f.pair());
+        playSE("DoorUnlock");
+    }
+    keyFlights_.erase(std::remove_if(keyFlights_.begin(), keyFlights_.end(), [](const KeyFlight& f) { return f.arrived(); }),
+                      keyFlights_.end());
+}
+
+void LevelViewer::drawKeyFlights(int cx, int cy) {
+    if (keyFlights_.empty()) return;
+    const SpriteSheet* sheet = nullptr;
+    SDL_Texture* tex = nullptr;
+    const int fi = KeyFlight::spriteFrame(static_cast<int>(tick_));
+    if (!sheetWithFrame("Item", fi, sheet, tex)) return;
+    for (const KeyFlight& f : keyFlights_)
+        if (f.stage() == stage_) drawFrame(sheet, tex, fi, f.x(), f.y(), cx, cy);
 }
 
 void LevelViewer::drawDoors(int cx, int cy) {

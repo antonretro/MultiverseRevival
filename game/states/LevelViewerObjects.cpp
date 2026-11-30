@@ -630,6 +630,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     { MVR_PROF(18, "b3"); drawBatch3(cx, cy); }
     { MVR_PROF(19, "final"); drawFinal(cx, cy); }
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
+    drawKeyFlights(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
     drawWarpZoneText(cx, cy, false);
     drawWarpZoneMarkers(cx, cy);

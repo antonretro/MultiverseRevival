@@ -15,6 +15,7 @@
 #include "engine/assets/Theme.h"
 #include "engine/core/Interp.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/DoorKey.h"
 #include "game/objects/Enemy.h"
 #include "game/levels/RoadmapData.h"
 #include "game/objects/Fireball.h"
@@ -448,6 +449,9 @@ private:
     std::vector<PSwitchInfo> pSwitches_;
     std::vector<std::pair<int, int>> unlockedDoors_;  // (stage, PairIndex) opened with a key, kept across stages
     int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
+    std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
+    void updateKeyFlights();
+    void drawKeyFlights(int cx, int cy);
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
     // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.

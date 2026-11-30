@@ -2419,6 +2419,7 @@ void LevelViewer::tick() {
         }
         prevJumpHeld_ = input_.jump;
         if (enterPipe()) return;
+        updateKeyFlights();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
