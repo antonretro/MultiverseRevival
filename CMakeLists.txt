@@ -238,6 +238,7 @@ set(MVR_APP_SOURCES
     game/screens/LaunchArgs.cpp
     game/screens/ScreenFlags.cpp
     game/screens/Screens.cpp
+    game/screens/Credits.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.

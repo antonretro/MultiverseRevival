@@ -449,12 +449,11 @@ bool AppContext::pollEvents() {
             continue;
         }
         if ((screen == ScreenId::Pause || screen == ScreenId::Confirm || screen == ScreenId::Options ||
-             screen == ScreenId::Controls || screen == ScreenId::StageSelect || screen == ScreenId::Credits || screen == ScreenId::Server || screen == ScreenId::Profile || screen == ScreenId::Update) &&
+             screen == ScreenId::Controls || screen == ScreenId::StageSelect || screen == ScreenId::Server || screen == ScreenId::Profile || screen == ScreenId::Update) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
                 if (screen == ScreenId::Options) options.wheel(e.wheel.y); else if (screen == ScreenId::Profile) profileScreen.wheel(e.wheel.y);
                 else if (screen == ScreenId::StageSelect) stageSelect.wheel(e.wheel.y);
-                else if (screen == ScreenId::Credits) credits.wheel(e.wheel.y);
                 else if (screen == ScreenId::Update) updateScreen.wheel(e.wheel.y);
                 continue;
             }
@@ -474,7 +473,6 @@ bool AppContext::pollEvents() {
             else if (screen == ScreenId::Controls) controls.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Profile) profileScreen.pointer(mx, my, click);
             else if (screen == ScreenId::StageSelect) stageSelect.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
-            else if (screen == ScreenId::Credits) credits.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Server) serverScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Update) updateScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             continue;

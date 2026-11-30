@@ -339,12 +339,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Credits:
-            if (credits.update(in) == mvr::CreditsScreen::Action::Back) {
-                title->showMenu();
-                screen = ScreenId::Title;
-            }
-            break;
         case ScreenId::Intro:
             // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
             if (intro.update(in) == mvr::StageIntroCard::Action::Done)
@@ -723,7 +717,6 @@ void AppContext::tick() {
         case ScreenId::Options: menu = &options; break;
         case ScreenId::Controls: menu = &controls; break;
         case ScreenId::Profile: menu = &profileScreen; break;
-        case ScreenId::Credits: menu = &credits; break;
         case ScreenId::Server: menu = &serverScreen; break;
         case ScreenId::Update: menu = &updateScreen; break;
         case ScreenId::Intro: menu = &intro; break;
@@ -757,7 +750,6 @@ void AppContext::tick() {
         audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
     else if (screen == ScreenId::Planet) audio.playBGM(mvr::challengeBgm(challenge.difficulty()));  // confirmed names
-    else if (screen == ScreenId::Credits) audio.playBGM("CreditsMenu");
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
     else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
@@ -820,7 +812,6 @@ void AppContext::render(double alpha) {
             levelsHub->drawBackground(r, skin, uw, uh);
             menuArea([&] { levelsHub->draw(r, skin); });
             break;
-        case ScreenId::Credits: credits.draw(r, skin); break;
         case ScreenId::Server: serverScreen.draw(r, skin); break;
         case ScreenId::Update: updateScreen.draw(r, skin); break;
         case ScreenId::Options:  // the kit window over the live game (D1); it draws its own 35% scrim
