@@ -50,6 +50,9 @@ constexpr int kPaintra = 164;
 // 166 = Yumetaro, the star-horned hero of Sunsoft's Gimmick! (NES). Its sheet is built on the player's PC from their own
 // Gimmick! ROM by tools/build_gimmick_costume.py and is never in git; without it the costume is simply not listed.
 constexpr int kYumetaro = 166;
+// 167 = Hotel Mario, Mario from the Philips CD-i game. Ships in data/ours like Tomataro; the sheet was cut from frames of the
+// game by tools/build_hotelmario_costume.py (kept as the record of how).
+constexpr int kHotelMario = 167;
 std::string oursDir();                      // the folder holding Resources/Sprite/Costumes/Costume164.png, or ""
 std::vector<int> oursAvailable();           // our extra costume numbers that exist on disk
 

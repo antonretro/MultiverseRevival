@@ -192,6 +192,7 @@ int itemTypeFor(int costume) { return costume < 0 ? kMysteryType : std::min(kFir
 
 const char* name(int costume) {
     if (costume == kPaintra) return "Tomataro";  // ours: Tomataro, from Anthony's game Paintra
+    if (costume == kHotelMario) return "Hotel Mario";  // ours: Mario of the CD-i Hotel Mario (sheet ships in data/ours)
     if (costume == kYumetaro) return "Yumetaro";  // ours: Yumetaro, from Gimmick! (sheet made from the player's ROM)
     const auto& t = table();
     if (costume >= 0 && costume < static_cast<int>(t.size())) return t[static_cast<size_t>(costume)].name;
@@ -281,7 +282,7 @@ std::string oursDir() {
 std::vector<int> oursAvailable() {
     const std::string d = oursDir();
     if (d.empty()) return {};
-    std::vector<int> ids{kPaintra};
+    std::vector<int> ids{kPaintra, kHotelMario};  // both ship in data/ours (no disc or ROM needed)
     // Yumetaro only when the player has built its sheet from their own ROM (tools/build_gimmick_costume.py).
     if (vfs::exists(costumeDir(d) / (fileStem(kYumetaro) + ".png")) && vfs::exists(costumeDir(d) / (fileStem(kYumetaro) + ".sprite")))
         ids.push_back(kYumetaro);
