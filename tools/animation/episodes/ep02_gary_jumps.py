@@ -65,19 +65,25 @@ def build(portrait=False):
     # ================= COLD OPEN =================
     ep.set_theme(0, BASE)
     ep.music(0, 'Overworld', theme=BASE, vol=0.5)
-    ep.cam_set(0, 260, None, Z)
+    ep.cam_set(0, 250, None, Z)
     ep.hud(0)
-    t = 0.3
-    w = hop(t); mario.set_form(w, 'Weird'); ep.sfx(w, 'PowerUpWeird', vol=0.5)
+    # Frame one = the most surprising image (Short 1 data: viewers decide in 1-2 s): a GIANT Mario already
+    # towering over the Goomba, stomping. The first hop then turns him into a coin.
+    mario.grow(0, 0.01, 2.6, 2.6)                 # giant at frame 0 (no grow-in)
+    mario.at(0, 180, G, 'Idle', 1)                # a step left of his usual spot: room beside Luigi
+    ep.allow_overlap(0, 0.9)                      # giant Mario looming over the Goomba
+    for k in range(2):                            # stomp... stomp...
+        mario.walk(k * 0.3, 180 + 7 * (k + 1), speed=40)
+        ep.shake(k * 0.3 + 0.15, 0.15, 5); ep.sfx(k * 0.3 + 0.15, 'HitGround', vol=0.8)
+    t = 0.7
+    w = hop(t); mario.grow(w, 0.01, 2.6, 1.0); mario.become(w, 'item', species='coin'); ep.sfx(w, 'Coin')
+    t += 0.6
+    w = hop(t); mario.become(w); mario.set_form(w, 'Weird'); ep.sfx(w, 'PowerUpWeird', vol=0.5)
     t += 0.55
     w = hop(t); mario.set_form(w, 'Big'); mario.grow(w, 0.2, 1.0, 0.4, 'out'); ep.sfx(w, 'PowerDown', vol=0.5)
     t += 0.55
-    w = hop(t); mario.grow(w, 0.3, 0.4, 2.6, 'back'); ep.sfx(w, 'PowerUpMega', vol=0.5); ep.shake(w, 0.4, 4)
-    t += 0.7
-    w = hop(t); mario.grow(w, 0.01, 2.6, 1.0); mario.become(w, 'item', species='coin'); ep.sfx(w, 'Coin')
-    t += 0.6
-    w = hop(t); mario.become(w); mario.lock_theme(w, 'WarioLand'); ep.music_stop(w)
-    ep.zoom_on(w + 0.1, 0, mario, z=2.3)
+    w = hop(t); mario.grow(w, 0.01, 0.4, 1.0); mario.lock_theme(w, 'WarioLand'); ep.music_stop(w)
+    ep.zoom_on(w + 0.25, 0, mario, z=2.3)         # after the hop's sparkles (they'd be off camera)
     ep.emote(mario, w + 0.2, w + 1.3, '?!')
     ep.sfx(w + 0.2, 'NotCorrect')
     t = w + 1.4
@@ -86,6 +92,7 @@ def build(portrait=False):
     t += 2.6
     # reset everyone for the story
     mario.lock_theme(t, 'world'); mario.set_form(t, 'Big'); mario.become(t)
+    mario.at(t, 200, G, 'Idle', 1)                # back to his spot (the giant stomps moved him)
     ep.set_jumps(t, 0)
     ep.cam_set(t, 280, None, Z)
     M['logo_end'] = t

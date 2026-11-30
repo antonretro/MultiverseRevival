@@ -62,6 +62,8 @@ CandyArcade, MarioArcade, SMA4, SMAS, SMBS, SMEW, SMO. See `.claude/skills/multi
 Anthony's rules, collected from his feedback. Follow all of them; the glitch checker enforces the visual ones.
 
 **Story and writing**
+- [ ] **Frame one is the most surprising image** (Short 1's data: viewers decide in the first 1-2 s): e.g. Ep 2 opens
+      on a GIANT Mario already towering over the Goomba, never on the normal cast standing around.
 - [ ] **Open on the hook:** show the gimmick in the first three seconds, then play the brief shared logo before
       the main story. Center the logo text and backing band. Keep intro and end screen reusable through the shared template.
 - [ ] **YouTube end screen:** reserve the final 8 seconds for the shared artwork on regular episodes. Add the actual
@@ -369,3 +371,5 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 88 | NSMBU in Ep 1's intro swapped for SML2 instead of fixed | I replaced it instead of fixing it | Memory rule: fix what's asked, never swap it out |
 | 89 | Bubbles jumped above each other / two voices at once | Stacking rule from #85 | One bubble at a time: `emote` queues lines; `bubble_overlap` flags any two at once |
 | 90 | Red end-screen labels sat on the boxes | Label drawn across the box's top edge | Labels fully above the boxes |
+| 91 | Ep 2 opened on the normal cast standing still; the weird part came half a second later | Cold open built in story order | Rule: frame one = the most surprising image (giant Mario from frame 0) |
+| 92 | Loop seam would jump (Short 2): counter + game-name pill popped in at frame 0, song restarted | HUD keys at t=0 animate a pop; music began at offset 0 | Set the start keys before t=0; opening music starts at the offset the closing music reaches; compare `ep.frame(0)` with the last frame (must be identical) |
