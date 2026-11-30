@@ -1,6 +1,9 @@
 #include "engine/render/TexturePrefetch.h"
 #include <SDL.h>
+#include <algorithm>
 #include <cctype>
+#include <memory>
+#include <set>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -39,6 +42,7 @@ public:
     }
     static std::string keyOf(const std::filesystem::path& p) {
         std::string k = p.lexically_normal().generic_string();
+        std::replace(k.begin(), k.end(), '\\', '/');  // MinGW's generic_string() keeps backslashes (see Vfs keyText)
 #ifdef _WIN32
         for (char& c : k) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));  // case-insensitive file names
 #endif
@@ -49,6 +53,16 @@ public:
         std::lock_guard<std::mutex> lock(m_);
         for (const std::string& k : queue_) map_.erase(k);  // an older request's files that never started
         queue_.clear();
+        std::set<std::string> wanted;
+        for (const auto& f : files) wanted.insert(keyOf(f));
+        for (auto it = map_.begin(); it != map_.end();)  // decoded for an older request and never taken (a card only hovered)
+            if (it->second.state == Entry::Done && !wanted.count(it->first)) {
+                if (it->second.surface) SDL_FreeSurface(it->second.surface);
+                bytes_ -= it->second.bytes;
+                it = map_.erase(it);
+            } else {
+                ++it;
+            }
         for (const auto& f : files) {
             const std::string k = keyOf(f);
             if (map_.count(k)) continue;
@@ -144,9 +158,14 @@ private:
     Stats stats_;
 };
 
-Pool& pool() {
-    static Pool p;
+std::unique_ptr<Pool>& poolRef() {
+    static std::unique_ptr<Pool> p;
     return p;
+}
+Pool& pool() {
+    auto& p = poolRef();
+    if (!p) p = std::make_unique<Pool>();
+    return *p;
 }
 }  // namespace
 
@@ -165,6 +184,7 @@ SDL_Surface* take(const std::filesystem::path& file) {
     return nullptr;
 #endif
 }
+void shutdown() { poolRef().reset(); }
 Stats stats() { return pool().stats(); }
 
 }  // namespace mvr::prefetch

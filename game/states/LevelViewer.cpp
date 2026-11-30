@@ -2821,7 +2821,10 @@ void LevelViewer::render(double alpha) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
-        for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
+        SpriteSheet noForm;
+        SpriteSheet* wornForm = const_cast<SpriteSheet*>(formSheet());  // the form worn now (loads it if needed)
+        if (!wornForm) wornForm = &noForm;
+        for (SpriteSheet* sh : {&mario_, &marioBig_, wornForm, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
             if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);
         if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) {
             MVR_PROF(13, "player");
@@ -2830,7 +2833,7 @@ void LevelViewer::render(double alpha) {
             setStereoDepth(0);
         }
         if (frozenTicks_ > 0)
-            for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
+            for (SpriteSheet* sh : {&mario_, &marioBig_, wornForm, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
     // Original order (docs/layer_order.md): Mario 28, items 29, enemies 41, pipes 45 -- so items and enemies draw over Mario.

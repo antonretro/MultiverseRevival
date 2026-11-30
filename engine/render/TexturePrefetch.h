@@ -15,6 +15,8 @@ void request(const std::vector<std::filesystem::path>& files);
 // A decoded surface for `file` (the caller frees it), waiting for a decode already running; nullptr when it was never
 // requested, is still queued (it is then dropped: the caller loads it itself) or failed.
 SDL_Surface* take(const std::filesystem::path& file);
+// Joins the workers and frees every decoded picture (before IMG_Quit at exit).
+void shutdown();
 // Counters for the timing test.
 struct Stats { int requested = 0, hits = 0, queuedMisses = 0; };
 Stats stats();

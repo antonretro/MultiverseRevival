@@ -13,6 +13,7 @@
 #include "engine/audio/MusicLibrary.h"
 #include "engine/audio/NoteSynth.h"
 #include <atomic>
+#include <mutex>
 
 namespace mvr {
 
@@ -28,6 +29,9 @@ struct Audio::Music {
     int64_t pos = 0;
     bool loop = true, finished = false, paused = false;
     std::string path;
+    bool autoLoopPending = false;  // a loop found by a worker, still to be remembered in the sidecar (main thread)
+    LoopPoints autoLoop;
+    float autoLoopQuality = 0;
     // MIDI rendering
     std::atomic<int64_t> ready{INT64_MAX};
     std::vector<int16_t> seam;
@@ -82,6 +86,12 @@ bool Audio::init() {
     Mix_QuerySpec(&freq_, &fmt, &channels_);
     if (fmt != AUDIO_S16SYS) SDL_Log("Audio: device format 0x%x is not 16-bit; music may be silent", fmt);
     Mix_AllocateChannels(kSeChannels);
+    {  // SDL_mixer sets its decoder tables up on first use: decode a one-sample WAV here, on the main thread, so the
+       // background decodes (prepareFile / playBGMAsync) never race that first-use setup. (Mix_Init above loaded OGG / MP3.)
+        static const uint8_t kWav[] = {'R', 'I', 'F', 'F', 38, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
+                                       0x44, 0xAC, 0, 0, 0x88, 0x58, 1, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a', 2, 0, 0, 0, 0, 0};
+        if (Mix_Chunk* warm = Mix_LoadWAV_RW(SDL_RWFromConstMem(kWav, sizeof kWav), 1)) Mix_FreeChunk(warm);
+    }
     g_lock = SDL_CreateMutex();
     Mix_HookMusic(&Audio::hook, this);
     open_ = true;
@@ -197,7 +207,7 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
             m = loadMidi(path, bytes);
             if (!m) return nullptr;
         } else {
-            m = decodePcm(path, bytes);
+            m = decodePcm(path, bytes, false);
             if (!m) return nullptr;
         }
     }
@@ -208,7 +218,11 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
 
 // An OGG / MP3 / WAV decoded whole, with its loop points. Reads only settings that do not change after init, so a worker
 // thread may run it (prepareFile / playBGMAsync).
-std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const std::vector<uint8_t>& bytes) const {
+namespace {
+std::mutex g_metaMutex;  // the sidecar read / write of a song (a worker's decode and the main thread's write of its loop)
+}
+
+std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const std::vector<uint8_t>& bytes, bool deferMeta) const {
     SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
     Mix_Chunk* pcm = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
     if (!pcm) { SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError()); return nullptr; }
@@ -223,17 +237,24 @@ std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const st
     std::optional<LoopPoints> lp;
     SoundLibrary threadLib;  // its own folder listings: lib_ belongs to the main thread
     if (const std::string loopFile = threadLib.loopFileFor(path); !loopFile.empty()) lp = loadLoopPoints(loopFile);
-    else if (const SongMeta meta = musiclib::readMeta(path); meta.loop) lp = meta.loop;
+    else if (const SongMeta meta = [&] { std::lock_guard<std::mutex> lock(g_metaMutex); return musiclib::readMeta(path); }(); meta.loop) lp = meta.loop;
     if (!lp) lp = musiclib::oggLoopTags(bytes);
     if (!lp && musiclib::isLibraryPath(path)) {
         const auto found = musiclib::findLoop(m->data, m->frames, std::max(1, channels_), freq_);
         if (found.end > found.begin) {
             lp = LoopPoints{static_cast<int>(found.begin * 1000 / freq_), static_cast<int>(found.end * 1000 / freq_)};
-            SongMeta meta = musiclib::readMeta(path);
-            meta.loop = lp;
-            meta.autoLoop = true;
-            musiclib::writeMeta(path, meta);  // fails quietly inside the one-file pack
-            SDL_Log("Audio: loop found for %s: %d..%d ms (quality %.2f)", path.c_str(), lp->beginMs, lp->endMs, found.quality);
+            if (deferMeta) {  // a worker: the main thread remembers it when it takes the song (takePrepared)
+                m->autoLoopPending = true;
+                m->autoLoop = *lp;
+                m->autoLoopQuality = static_cast<float>(found.quality);
+            } else {
+                std::lock_guard<std::mutex> lock(g_metaMutex);
+                SongMeta meta = musiclib::readMeta(path);
+                meta.loop = lp;
+                meta.autoLoop = true;
+                musiclib::writeMeta(path, meta);  // fails quietly inside the one-file pack
+                SDL_Log("Audio: loop found for %s: %d..%d ms (quality %.2f)", path.c_str(), lp->beginMs, lp->endMs, found.quality);
+            }
         }
     }
     if (lp) {
@@ -265,7 +286,7 @@ void Audio::prepareFile(const std::string& path) {
     t.path = path;
     t.thread = std::thread([this, path, done = t.done, result = t.result] {
         std::vector<uint8_t> bytes;
-        if (vfs::read(path, bytes) && !isMidi(bytes)) *result = decodePcm(path, bytes);
+        if (vfs::read(path, bytes) && !isMidi(bytes)) *result = decodePcm(path, bytes, true);
         done->store(true);
     });
 }
@@ -276,6 +297,15 @@ std::shared_ptr<Audio::Music> Audio::takePrepared(const std::string& path) {
             if (it->thread.joinable()) it->thread.join();  // only the rest of a decode already running
             auto m = *it->result;
             tasks_.erase(it);
+            if (m && m->autoLoopPending) {  // the loop a worker found: remembered here, on the main thread
+                m->autoLoopPending = false;
+                std::lock_guard<std::mutex> lock(g_metaMutex);
+                SongMeta meta = musiclib::readMeta(path);
+                meta.loop = m->autoLoop;
+                meta.autoLoop = true;
+                musiclib::writeMeta(path, meta);  // fails quietly inside the one-file pack
+                SDL_Log("Audio: loop found for %s: %d..%d ms (quality %.2f)", path.c_str(), m->autoLoop.beginMs, m->autoLoop.endMs, m->autoLoopQuality);
+            }
             return m;
         }
     return nullptr;
@@ -422,6 +452,14 @@ void Audio::setBgmLoop(LoopPoints p) {
 }
 
 void Audio::forget(const std::string& path) {
+    for (auto it = tasks_.begin(); it != tasks_.end();)  // a decode of the old file must not come back
+        if (it->path == path) {
+            if (it->thread.joinable()) it->thread.join();
+            if (pendingPath_ == path) pendingName_.clear();
+            it = tasks_.erase(it);
+        } else {
+            ++it;
+        }
     musicCache_.erase(std::remove_if(musicCache_.begin(), musicCache_.end(),
                                      [&](const auto& m) { return m.second->path == path && m.second != music_; }),
                       musicCache_.end());
@@ -465,6 +503,7 @@ void Audio::pauseBGM(bool paused) {
 }
 
 bool Audio::bgmFinished() const {
+    if (!pendingName_.empty()) return false;  // a song still decoding is not "finished" (callers would restart it)
     if (!open_) return !bgmName_.empty();  // no device: jingles "end" at once so the game moves on
     SDL_LockMutex(g_lock);
     const bool done = !music_ || music_->finished;

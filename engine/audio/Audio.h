@@ -78,7 +78,8 @@ private:
     static void hook(void* self, uint8_t* stream, int len);
     Mix_Chunk* chunk(const std::string& name);
     std::shared_ptr<Music> loadMusic(const std::string& name);
-    std::shared_ptr<Music> decodePcm(const std::string& path, const std::vector<uint8_t>& bytes) const;  // thread-safe
+    // deferMeta: a loop found in the audio is not written to the song's sidecar here (a worker); takePrepared writes it.
+    std::shared_ptr<Music> decodePcm(const std::string& path, const std::vector<uint8_t>& bytes, bool deferMeta) const;  // thread-safe
     std::shared_ptr<Music> takePrepared(const std::string& path);  // a background decode of `path` (waits for it)
     struct Task {
         std::string path;

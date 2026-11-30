@@ -84,7 +84,7 @@ void LevelViewer::prefetchStyle(const std::string& style, const std::string& the
     struct Pick { uintmax_t size; std::filesystem::path path; };
     std::vector<Pick> picks;
     for (const std::string& st : {real.style, base}) {
-        if (st.empty()) continue;
+        if (st.empty() || hdTextures_) continue;  // HD textures load through their own path (TextureCache::get never takes these)
         for (const fs::path& f : StyleCatalog::styleFolders(dataDirs_, st)) {
             const std::string dir = (f / "Sprite").string();  // spelled as setupLevel's spriteDirs_, so the keys match
             if (!vfs::exists(dir)) continue;

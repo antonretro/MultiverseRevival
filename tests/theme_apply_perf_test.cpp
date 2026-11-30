@@ -68,5 +68,10 @@ int main(int argc, char** argv) {
     const auto ps = prefetch::stats();
     std::printf("prefetch: %d files requested, %d used, %d not started in time\n", ps.requested, ps.hits, ps.queuedMisses);
     Audio::get().shutdown();
+    prefetch::shutdown();
+    if (dwell >= 0 && ps.hits == 0) {
+        std::printf("FAIL: prefetch was requested but no decoded picture was ever taken (the keys do not match)\n");
+        return 1;
+    }
     return 0;
 }
