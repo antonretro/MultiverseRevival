@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30 02:00",
+  "updated": "2026-11-30 02:10",
   "sessions": [
     {
       "title": "Menus redesign, groups A, B, D (D13)",
@@ -70,6 +70,7 @@
     }
   ],
   "landed": [
+    "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
     "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
     "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",
     "Menus group C (D13): merged 84b8847; Stage Pack, Challenge, Planet, Summary and Revival Workshop on the UI kit, Workshop takes mouse + wheel.",

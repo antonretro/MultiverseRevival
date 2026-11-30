@@ -6,9 +6,8 @@ When NOW lands (merged + play copy updated + Anthony told), the coordinator tick
 Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseRevival <its test>`), not every test target.
 
 ## Queue (top = next)
-1. **NOW** Stage select to spec (Anthony: "shouldn't it show the icons and the information?"): list + detail per ui_design_system row 16, style icon per row, preview + style / theme / creator / size / time / best time. Group A follow-up, `claude/d13-menus-a2`.
-1b. **D7 editor first version** (Anthony: "really important to get in here"; `E:\mvr_d7editor`): fix the test-exit crash (cleanup order) + 3 Properties-search checks, commit, pre-check, merge.
-1c. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
+1. **NOW** **D7 editor first version** (Anthony: "really important to get in here"; `E:\mvr_d7editor`): fix the test-exit crash (cleanup order) + 3 Properties-search checks, commit, pre-check, merge.
+1b. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
 2. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
 3. **Anthony's play bugs (2026-11-30):**
    - Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).
@@ -39,3 +38,4 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 (the coordinator adds each landed item here with its date)
 - 2026-11-30 01:22 Play-copy update (a86f27f): per-style HUD (B2), fix batch 2 (B5), enemy batch 1 (B3), menus group C (D13), avatar "+" icons; ship.ps1 HUD test args fixed.
 - 2026-11-30 D13 menus group A merged (ffe8d0b): Credits, Stage select, Confirm, Controls, Update, Server, What's new on the kit.
+- 2026-11-30 Stage select list + detail merged: style plates, picture, name / creator / style / theme / size / time, Play.
