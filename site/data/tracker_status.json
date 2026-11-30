@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29 21:45",
+  "updated": "2026-11-29 22:15",
   "sessions": [
     {
       "title": "Theme picker lag fix",
@@ -15,17 +15,17 @@
     },
     {
       "title": "Pixel shimmer fix (A8)",
-      "status": "done",
+      "status": "waiting",
       "items": [
         "A8"
       ],
-      "note": "Done on claude/pixel-shimmer: Mario no longer wobbles 1 px in pixel mode (wobbles 16 -> 0 at every scale, 3DS too). 42 tests pass. Waiting for merge OK."
+      "note": "Approved; redoing the branch without whole-file line-ending changes, then merge."
     },
     {
       "title": "Yumetaro costume fix",
       "status": "done",
       "items": [],
-      "note": "Done on claude/yumetaro-fix (9bbf3ad): right graphics bank per pose, real walk/jump/blink/victory frames from the ROM code, no cropping. New sheet already in the play copy. Waiting for merge OK."
+      "note": "Merged (577eae1); play copy refresh running."
     },
     {
       "title": "UI kit + animation engine (D1)",
@@ -37,12 +37,12 @@
     },
     {
       "title": "Stage endings + gizmos (B8, B4)",
-      "status": "waiting",
+      "status": "done",
       "items": [
         "B8",
         "B4"
       ],
-      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
+      "note": "B4 done (cannon timing/chance, burner, conveyor design, BackgroundTheme). B8 half: classic SMB flag score, time bonus, fireworks, goal jingle; per-style variants still open. Waiting for merge OK."
     },
     {
       "title": "Message box on top + HUD size",
