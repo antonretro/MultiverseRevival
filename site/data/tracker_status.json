@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29 21:30",
+  "updated": "2026-11-29 21:45",
   "sessions": [
     {
       "title": "Theme picker lag fix",
@@ -15,11 +15,11 @@
     },
     {
       "title": "Pixel shimmer fix (A8)",
-      "status": "waiting",
+      "status": "done",
       "items": [
         "A8"
       ],
-      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
+      "note": "Done on claude/pixel-shimmer: Mario no longer wobbles 1 px in pixel mode (wobbles 16 -> 0 at every scale, 3DS too). 42 tests pass. Waiting for merge OK."
     },
     {
       "title": "Yumetaro costume fix",
