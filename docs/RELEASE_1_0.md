@@ -221,6 +221,14 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
     - a brick castle, signs, a Bill Blaster;
     - grass + wavy dirt ground with subtle shading on each block;
     - a Mario-style HUD.
+- [ ] E13 **Gimmick! style (Anthony, 2026-11-29)** from his own Gimmick! ROM (+ the GimmickRevival decomp and costume #166):
+  - **Look:** tiles, slopes, the real parallax backgrounds and the music; Gimmick enemies mapped to ours (Ohagi →
+    Goomba…); a Gimmick-style HUD.
+  - **Default hero = Yumetaro** (his sprites, jump, star throw instead of fireballs).
+  - Local only.
+- [ ] E14 **Per-style default hero:** each style or pack can set its default playable character (Gimmick! → Yumetaro,
+      Sonic pack → Sonic, our own style → the new hero, Mario styles → Mario); the player can always switch in the
+      character menu.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
