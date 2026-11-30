@@ -180,6 +180,17 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **First featured packs:** Sonic, SMB1 Reimagined, NSMBDS, Construct SMW (with the makers' OK where reachable).
   - No pack ships inside the release.
   - Deploying to the live server needs Anthony's OK.
+- [ ] E11 **Super Mario Bros. Wonder style (Anthony, 2026-11-29),** from his own dump
+      (`E:\08 Archive\Super Mario Bros. Wonder [010015100B514000][v0][Base]….xci`; the file name was copied from a
+      friend's, but it is his dump). Steps:
+  1. Extract the romfs to E: with his own console keys (the emulator's prod.keys); local only.
+  2. Inventory the models, textures, sounds and music.
+  3. Render every character, enemy and object to 2D sprites, turned about 30° toward the camera (the same rule as
+     SM64).
+  4. Build themes from real Wonder places, plus the HUD, SFX and BGM.
+  5. Run the snapshot check.
+  - Reference: his footage in `E:\01 Footage Library\Nintendo Switch\Super Mario Bros. Wonder`.
+  - Never in git; the build scripts are committed.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
