@@ -13,6 +13,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).
    - Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of checks).
    - HUD cut off in some levels (e.g. Indigo Cave); timer missing in some styles (e.g. All-Stars SMB). HUD session.
+   - Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pack texture loads on the UI thread.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
 3b. D7 editor first version (`E:\mvr_d7editor`, chasing a test crash).
 5. (camera fall fix moved into 4)
