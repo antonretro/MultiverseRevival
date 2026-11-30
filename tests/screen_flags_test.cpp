@@ -27,16 +27,16 @@ Old oldLists(Screen screen, Screen optionsReturn, Screen changelogReturn, const 
                                    screen == Screen::Planet || (screen == Screen::Summary && !viewer.playing()) ||
                                    ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title) ||
                                    screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Ask ||
-                                   screen == Screen::PickIcon || screen == Screen::Name || screen == Screen::Music ||  // the demo keeps playing behind them
+                                   screen == Screen::PickIcon || screen == Screen::Name || screen == Screen::Music || screen == Screen::Social ||  // the demo keeps playing behind them
                                    (screen == Screen::Changelog && (changelogReturn == Screen::Title || optionsReturn == Screen::Title));
     // render: the attract fade
     o.attractFade = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
                 screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
                 screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Adventure ||
-                screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask || screen == Screen::Music;
+                screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask || screen == Screen::Music || screen == Screen::Social;
     // render: kit::setStyle before the draw switch
     o.kitAccent = screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Controls || screen == Screen::Confirm || screen == Screen::Ask ||
-                screen == Screen::Server || screen == Screen::Update || screen == Screen::Changelog || screen == Screen::Music;
+                screen == Screen::Server || screen == Screen::Update || screen == Screen::Changelog || screen == Screen::Music || screen == Screen::Social;
     // tick: menu music
     const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
                                    (screen == Screen::Changelog && changelogReturn == Screen::Options);

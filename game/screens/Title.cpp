@@ -21,7 +21,7 @@ bool Title::event(SDL_Event& e) {
 }
 
 void Title::update(const UiInput& in) {
-    switch (a.title->update(in)) {
+    switch (const auto act = a.title->update(in); act) {
         case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
             a.endRun();
             a.fromHub = false;
@@ -45,6 +45,13 @@ void Title::update(const UiInput& in) {
             a.musicScreen.scan(a.args.dataDirs);
             a.musicScreen.open();
             a.screen = ScreenId::Music;
+            break;
+        case mvr::TitleScreen::Action::Messages:
+        case mvr::TitleScreen::Action::Friends:  // need the online service: a real screen that says so
+            a.socialScreen.setFallbackAvatar(a.avatarFace);
+            a.socialScreen.setOnline(false);
+            a.socialScreen.open(act == mvr::TitleScreen::Action::Messages ? mvr::SocialScreen::Kind::Chat : mvr::SocialScreen::Kind::Friends);
+            a.screen = ScreenId::Social;
             break;
         case mvr::TitleScreen::Action::Editor:
             a.fadeThrough([&] {

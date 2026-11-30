@@ -42,6 +42,7 @@
 #include "game/states/LevelsHub.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/MusicScreen.h"
+#include "game/states/SocialScreen.h"
 #include "game/states/NavReturn.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/states/RoadmapHub.h"
@@ -185,6 +186,7 @@ struct AppContext {
     StageSelectScreen stageSelect;
     CreditsScreen credits;
     MusicScreen musicScreen;  // the title's Music icon (the jukebox)
+    SocialScreen socialScreen;  // the title's Messages / Friends icons
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
     UpdateScreen updateScreen;
     ServerScreen serverScreen;  // Options > Server: pick or type the level server

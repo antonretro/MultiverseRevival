@@ -1,0 +1,71 @@
+// Renders the title icon row's new screens to PNG for eyeballing: Messages and Friends (more screens are added as they land).
+// Run: build/mvr_social_preview <out folder> <game data folder> [more folders]   (the first folder's Sprite = the UI skin)
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+#include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
+#include "engine/ui/UiKit.h"
+#include "game/profile/AvatarPresets.h"
+#include "game/profile/Profile.h"
+#include "game/states/SocialScreen.h"
+
+using namespace mvr;
+namespace fs = std::filesystem;
+
+int main(int argc, char** argv) {
+    if (argc < 3) { std::printf("usage: mvr_social_preview <out folder> <game data folder>...\n"); return 2; }
+    const std::string out = argv[1];
+    std::vector<std::string> sprites;
+    for (int i = 2; i < argc; ++i) sprites.push_back((fs::path(argv[i]) / "Resources" / "Sprite").string());
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    fs::create_directories(out);
+    int rc = 0;
+    struct Size { const char* name; int w, h; };
+    for (const Size sz : {Size{"720p", 1280, 720}, Size{"1080p", 1920, 1080}, Size{"small", 400, 240}}) {
+        SDL_Window* win = SDL_CreateWindow("social preview", 0, 0, sz.w, sz.h, SDL_WINDOW_HIDDEN);
+        SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+        SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, sz.w, sz.h);
+        SDL_SetRenderTarget(r, target);
+        {
+            TextureCache tex(r);
+            tex.setSearchPaths({sprites.front()});
+            UiSkin skin = UiSkin::load(tex, sprites.front());
+            kit::setStyle("SMW");
+            // the player card: a real built-in icon as the avatar
+            const auto presets = profile::avatarPresets(sprites);
+            profile::Profile p;
+            p.name = "AntonRetro";
+            if (!presets.empty()) p.avatar = presets[presets.size() > 8 ? 8 : 0].bitmap;
+            p.avatarBg = 4;
+            profile::setCurrent(p);
+            for (SocialScreen::Kind k : {SocialScreen::Kind::Chat, SocialScreen::Kind::Friends}) {
+                SocialScreen s;
+                s.open(k);
+                for (int f = 0; f < 30; ++f) {
+                    SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                    SDL_RenderClear(r);
+                    s.draw(r, skin);
+                    anim::tick(1.0f / 60);
+                }
+                SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+                const std::string path = (fs::path(out) / (std::string(k == SocialScreen::Kind::Chat ? "messages_" : "friends_") + sz.name + ".png")).string();
+                if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
+                SDL_FreeSurface(surf);
+                std::printf("%s\n", path.c_str());
+            }
+        }
+        mvr::kit::shutdown();
+        SDL_DestroyRenderer(r);
+        SDL_DestroyWindow(win);
+    }
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}
