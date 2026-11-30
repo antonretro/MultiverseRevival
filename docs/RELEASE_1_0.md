@@ -263,4 +263,9 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       and works; tests green.
 - [ ] G2 Performance: real New 3DS load times (.pak), Wii U, Android.
 - [ ] G3 Build all 4 packages (Windows, Android, Wii U, New 3DS), README, changelog, version 1.0.
+- [ ] G5 **Crash reports (Anthony, 2026-11-29), same system as AntonCut:** catch crashes on every platform (Windows
+  exception filter + minidump, Android signal handler, Wii U / 3DS error screen), save `crash-<time>.txt` (version,
+  platform, style / level, what and where), and on the next start show "Multiverse Revival closed unexpectedly"
+  with Send / View / Don't send (+ "always send"). Opt-in only; usernames and paths stripped, no level files. Where
+  reports go (his server + crash page, or email / GitHub) is decided once for both apps.
 - [ ] G4 The website and version.json (only with Anthony's OK).
