@@ -14,6 +14,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "game/player/Costume.h"
 #include "game/player/PowerUp.h"
 #include "game/states/LevelViewer.h"
 
@@ -38,6 +39,52 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (specPath == "costumes") {  // every costume standing and ducking on flat ground with the overlay: two contact sheets
+        size_t pick = 0;
+        for (size_t i = 0; i < v.levelCount(); ++i)
+            if (v.levelLabel(i).find("Classic/1-1") != std::string::npos) { pick = i; break; }
+        const std::vector<int> ids = costume::available(dirs);
+        constexpr int kCols = 16, kTileW = 40, kTileH = 56;
+        const int rows = (static_cast<int>(ids.size()) + kCols - 1) / kCols;
+        for (int duck = 0; duck < 2; ++duck) {
+            SDL_Surface* sheet = SDL_CreateRGBSurfaceWithFormat(0, kCols * kTileW, std::max(1, rows) * kTileH, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_FillRect(sheet, nullptr, 0xFF303030);
+            int n = 0;
+            for (int id : ids) {
+                v.openLevel(pick);
+                v.setShowHitboxes(true);
+                v.startPlaytest();
+                for (int t = 0; t < 30; ++t) v.tick();
+                v.wearCostume(id);
+                if (duck) v.setTestInput([] { PlayerInput in; in.down = true; return in; }());
+                for (int t = 0; t < 12; ++t) v.tick();
+                SDL_SetRenderTarget(r, target);
+                v.render(1.0);
+                SDL_Surface* s0 = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s0->pixels, s0->pitch);
+                SDL_SetRenderTarget(r, nullptr);
+                // Mario's box is the magenta outline: crop around its bottom centre.
+                int minX = 416, maxX = -1, maxY = -1;
+                for (int y = 0; y < 240; ++y)
+                    for (int x = 0; x < 416; ++x)
+                        if ((static_cast<Uint32*>(s0->pixels)[y * (s0->pitch / 4) + x] & 0xFFFFFF) == 0xFF00FF) { minX = std::min(minX, x); maxX = std::max(maxX, x); maxY = std::max(maxY, y); }
+                if (maxX >= 0) {
+                    SDL_Rect src{(minX + maxX) / 2 - kTileW / 2, maxY + 4 - kTileH, kTileW, kTileH};
+                    SDL_Rect dst{(n % kCols) * kTileW, (n / kCols) * kTileH, kTileW, kTileH};
+                    SDL_BlitSurface(s0, &src, sheet, &dst);
+                } else std::printf("costume %d: no box drawn%s", id, "\n");
+                SDL_FreeSurface(s0);
+                v.setTestInput(PlayerInput{});
+                v.stopPlaytest();
+                ++n;
+            }
+            const std::string out = (fs::path(outDir) / (duck ? "costumes_ducking.png" : "costumes_standing.png")).string();
+            IMG_SavePNG(sheet, out.c_str());
+            SDL_FreeSurface(sheet);
+            std::printf("%d costumes -> %s%s", n, out.c_str(), "\n");
+        }
+        return 0;
+    }
     if (specPath == "themes") {  // the style (gameTheme) of every level, to pick an SMW / NSMB / SMB one
         for (size_t i = 0; i < v.levelCount(); ++i) {
             v.openLevel(i);
