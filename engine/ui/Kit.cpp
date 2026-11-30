@@ -1,0 +1,1161 @@
+#include "engine/ui/Kit.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include "engine/platform/Vfs.h"
+#include "engine/ui/TrueTypeFont.h"
+#include "engine/ui/UiKit.h"
+
+namespace mvr::kit {
+
+namespace {
+constexpr float kPi = 3.14159265f;
+
+struct Fonts {
+    std::unique_ptr<TrueTypeFont> regular, bold, heavy;
+};
+
+struct State {
+    Look from{}, to{}, cur{};
+    float fadeStart = -10;
+    bool started = false;
+    std::string style;
+    uint32_t tint = 0;
+    int accentChoice = FollowStyle;
+    Canvas canvas;
+    float savedSx = 1, savedSy = 1;
+    SDL_Rect savedVp{};
+    Fonts fonts;
+    bool fontsTried = false;
+    const UiSkin* skin = nullptr;
+    bool forcePixel = false;
+    bool geomOk = true;
+    float alpha = 1;
+    std::vector<SDL_Vertex> v;
+    std::vector<int> idx;
+};
+State& st() {
+    static State s;
+    return s;
+}
+
+uint8_t ch(Argb c, int shift) { return static_cast<uint8_t>((c >> shift) & 0xFF); }
+
+// ---------------------------------------------------------------- colour science
+
+float toLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+float toSrgb(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f; }
+
+struct Lch {
+    float L, C, h;
+};
+Lch toLch(uint32_t rgb) {
+    const float r = toLinear(ch(rgb, 16) / 255.0f), g = toLinear(ch(rgb, 8) / 255.0f), b = toLinear(ch(rgb, 0) / 255.0f);
+    const float l = std::cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b);
+    const float m = std::cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b);
+    const float s = std::cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b);
+    const float L = 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s;
+    const float A = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s;
+    const float B = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s;
+    return {L, std::sqrt(A * A + B * B), std::atan2(B, A)};
+}
+// False when out of the sRGB gamut (out is clamped anyway).
+bool fromLch(Lch c, uint32_t& out) {
+    const float A = c.C * std::cos(c.h), B = c.C * std::sin(c.h);
+    const float l = c.L + 0.3963377774f * A + 0.2158037573f * B;
+    const float m = c.L - 0.1055613458f * A - 0.0638541728f * B;
+    const float s = c.L - 0.0894841775f * A - 1.2914855480f * B;
+    const float l3 = l * l * l, m3 = m * m * m, s3 = s * s * s;
+    const float rgb[3] = {4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3,
+                          -1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3,
+                          -0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3};
+    bool in = true;
+    uint32_t v = 0;
+    for (float x : rgb) {
+        if (x < -1e-4f || x > 1.0001f) in = false;
+        const float sr = toSrgb(std::clamp(x, 0.0f, 1.0f));
+        v = (v << 8) | static_cast<uint32_t>(std::lround(std::clamp(sr, 0.0f, 1.0f) * 255));
+    }
+    out = v;
+    return in;
+}
+uint32_t lchToRgb(Lch c) {
+    uint32_t out = 0;
+    for (int i = 0; i < 60 && !fromLch(c, out); ++i) c.C *= 0.97f;  // gamut map: lower chroma, keep hue and lightness
+    return out;
+}
+
+double luminance(uint32_t rgb) {
+    const double r = toLinear(ch(rgb, 16) / 255.0f), g = toLinear(ch(rgb, 8) / 255.0f), b = toLinear(ch(rgb, 0) / 255.0f);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+uint32_t mixRgb(uint32_t a, uint32_t b, float t) {
+    auto m = [&](int s) { return static_cast<uint32_t>(std::lround(ch(a, s) + (ch(b, s) - ch(a, s)) * t)) << s; };
+    return m(16) | m(8) | m(0);
+}
+
+constexpr uint32_t kBase[] = {0x0B0B0D, 0x151518};  // bg, panel (the contrast references of 1.4)
+
+Look derive(uint32_t accentRgbIn, uint32_t tint) {
+    Look l = baseLook();
+    const uint32_t a = clampAccent(accentRgbIn);
+    l.accent = argb(a);
+    l.accentText = argb(textOn(a));
+    if (tint) {
+        l.bg = argb(mixRgb(l.bg & 0xFFFFFF, tint, 0.08f));
+        l.panel = argb(mixRgb(l.panel & 0xFFFFFF, tint, 0.12f));
+    }
+    return l;
+}
+
+// ---------------------------------------------------------------- geometry
+
+float hp() { return 0.5f / std::max(0.01f, st().canvas.scale); }  // half a device pixel in u
+
+void flush(SDL_Renderer* r) {
+    State& g = st();
+    if (!g.idx.empty() && g.geomOk &&
+        SDL_RenderGeometry(r, nullptr, g.v.data(), static_cast<int>(g.v.size()), g.idx.data(), static_cast<int>(g.idx.size())) != 0)
+        g.geomOk = false;
+    g.v.clear();
+    g.idx.clear();
+}
+int vert(float x, float y, Argb c) {
+    State& g = st();
+    SDL_Vertex v;
+    v.position = {x, y};
+    v.color = {ch(c, 16), ch(c, 8), ch(c, 0), static_cast<uint8_t>(std::lround(ch(c, 24) * g.alpha))};
+    v.tex_coord = {0, 0};
+    g.v.push_back(v);
+    return static_cast<int>(g.v.size()) - 1;
+}
+void tri(int a, int b, int c) {
+    State& g = st();
+    g.idx.push_back(a);
+    g.idx.push_back(b);
+    g.idx.push_back(c);
+}
+
+int cornerSegs(float rad) { return std::clamp(static_cast<int>(std::ceil(rad * st().canvas.scale / 1.6f)), 1, 20); }
+
+// The outline of rc grown by d (rounded corners radius max(0, rad + d)); segs per corner fixed so offsets line up.
+void roundPath(FRect rc, float rad, float d, int segs, std::vector<SDL_FPoint>& out) {
+    out.clear();
+    const FRect o = rc.inset(-d);
+    const float re = std::max(0.0f, rad + d);
+    const float cxs[4] = {o.x + re, o.r() - re, o.r() - re, o.x + re};
+    const float cys[4] = {o.y + re, o.y + re, o.b() - re, o.b() - re};
+    for (int c = 0; c < 4; ++c) {
+        const float a0 = kPi + c * kPi / 2;
+        for (int i = 0; i <= segs; ++i) {
+            const float a = a0 + (kPi / 2) * static_cast<float>(i) / segs;
+            out.push_back({cxs[c] + re * std::cos(a), cys[c] + re * std::sin(a)});
+        }
+    }
+}
+
+using ColorAt = Argb (*)(float y, const void* ctx);
+struct Grad {
+    Argb top, bottom;
+    float y0, h;
+};
+Argb gradAt(float y, const void* ctx) {
+    const Grad& g = *static_cast<const Grad*>(ctx);
+    return mix(g.top, g.bottom, g.h <= 0 ? 0 : std::clamp((y - g.y0) / g.h, 0.0f, 1.0f));
+}
+Argb solidAt(float, const void* ctx) { return *static_cast<const Argb*>(ctx); }
+
+// Filled rounded rect: solid out to `inner`, fading to `edge` alpha 0 at `outer` (offsets from the rect edge).
+void roundMesh(SDL_Renderer* r, FRect rc, float rad, float inner, float outer, ColorAt colorAt, const void* ctx, float outerAlpha = 0) {
+    if (rc.w <= 0 || rc.h <= 0) return;
+    rad = std::clamp(rad, 0.0f, std::min(rc.w, rc.h) / 2);
+    const int segs = cornerSegs(rad + std::max(0.0f, outer));
+    static std::vector<SDL_FPoint> pin, pout;
+    roundPath(rc, rad, inner, segs, pin);
+    roundPath(rc, rad, outer, segs, pout);
+    const int n = static_cast<int>(pin.size());
+    const int c = vert(rc.cx(), rc.cy(), colorAt(rc.cy(), ctx));
+    const int base = static_cast<int>(st().v.size());
+    for (int i = 0; i < n; ++i) vert(pin[i].x, pin[i].y, colorAt(pin[i].y, ctx));
+    for (int i = 0; i < n; ++i) {
+        const Argb cc = colorAt(pout[i].y, ctx);
+        vert(pout[i].x, pout[i].y, withAlpha(cc, outerAlpha));
+    }
+    for (int i = 0; i < n; ++i) {
+        const int j = (i + 1) % n;
+        tri(c, base + i, base + j);
+        tri(base + i, base + n + i, base + n + j);
+        tri(base + i, base + n + j, base + j);
+    }
+    flush(r);
+}
+
+// Ring between offsets d0 < d1 of a rounded rect, AA on both sides.
+void ringMesh(SDL_Renderer* r, FRect rc, float rad, float d0, float d1, Argb c) {
+    if (rc.w <= 0 || rc.h <= 0 || d1 <= d0) return;
+    rad = std::clamp(rad, 0.0f, std::min(rc.w, rc.h) / 2);
+    const float h = hp();
+    float offs[4];
+    Argb cols[4];
+    if (d1 - d0 >= 2 * h) {
+        offs[0] = d0 - h; offs[1] = d0 + h; offs[2] = d1 - h; offs[3] = d1 + h;
+    } else {
+        const float m = (d0 + d1) / 2;
+        offs[0] = m - h; offs[1] = m; offs[2] = m; offs[3] = m + h;
+        c = withAlpha(c, (d1 - d0) / (2 * h));
+    }
+    cols[0] = withAlpha(c, 0); cols[1] = c; cols[2] = c; cols[3] = withAlpha(c, 0);
+    const int segs = cornerSegs(rad + d1);
+    static std::vector<SDL_FPoint> p[4];
+    for (int k = 0; k < 4; ++k) roundPath(rc, rad, offs[k], segs, p[k]);
+    const int n = static_cast<int>(p[0].size());
+    const int base = static_cast<int>(st().v.size());
+    for (int k = 0; k < 4; ++k)
+        for (int i = 0; i < n; ++i) vert(p[k][i].x, p[k][i].y, cols[k]);
+    for (int k = 0; k < 3; ++k)
+        for (int i = 0; i < n; ++i) {
+            const int j = (i + 1) % n, a = base + k * n, b = base + (k + 1) * n;
+            tri(a + i, b + i, b + j);
+            tri(a + i, b + j, a + j);
+        }
+    flush(r);
+}
+
+void fallbackRect(SDL_Renderer* r, FRect rc, Argb c) {
+    c = withAlpha(c, st().alpha);
+    if (ch(c, 24) == 0) return;
+    SDL_SetRenderDrawColor(r, ch(c, 16), ch(c, 8), ch(c, 0), ch(c, 24));
+    const SDL_FRect f{rc.x, rc.y, rc.w, rc.h};
+    SDL_RenderFillRectF(r, &f);
+}
+
+// ---------------------------------------------------------------- text helpers
+
+const TrueTypeFont* face(Weight w) {
+    Fonts& f = st().fonts;
+    const TrueTypeFont* p = w == Weight::Heavy ? (f.heavy ? f.heavy.get() : f.bold.get()) : w == Weight::Bold ? f.bold.get() : nullptr;
+    return p ? p : f.regular.get();
+}
+bool pixelText() {
+    State& g = st();
+    return g.forcePixel || g.canvas.pixel || !face(Weight::Regular);
+}
+float ttfSize(const TrueTypeFont* f, float em) { return em * f->emToHeight(); }
+
+}  // namespace
+
+// ================================================================ colours
+
+Argb withAlpha(Argb c, float a) {
+    const float v = ch(c, 24) * std::clamp(a, 0.0f, 1.0f);
+    return (static_cast<uint32_t>(std::lround(v)) << 24) | (c & 0xFFFFFF);
+}
+
+Argb mix(Argb a, Argb b, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    auto m = [&](int s) { return static_cast<uint32_t>(std::lround(ch(a, s) + (ch(b, s) - ch(a, s)) * t)) << s; };
+    return m(24) | m(16) | m(8) | m(0);
+}
+
+Look baseLook() {
+    Look l;
+    l.bg = argb(0x0B0B0D);
+    l.panel = argb(0x151518);
+    l.panelAlt = argb(0x1E1E22);
+    l.window = argb(0x222227);
+    l.border = argb(0x2C2C32);
+    l.rim = argb(0xFFFFFF, 20);  // white 8%
+    l.button = argb(0x28282E);
+    l.hover = argb(0x35353C);
+    l.press = argb(0x404048);
+    l.text = argb(0xE4E4E9);
+    l.textDim = argb(0x8A8A94);
+    l.textBright = argb(0xFFFFFF);
+    l.icon = argb(0xC4C4CC);
+    l.iconOff = argb(0x505058);
+    l.accent = argb(0xE60012);
+    l.accentText = argb(0xFFFFFF);
+    l.focus = argb(0xF2F2F5);
+    l.ok = argb(0x48C778);
+    l.warn = argb(0xF0B232);
+    l.danger = argb(0xEB6058);
+    l.scrim = argb(0x000000, 153);  // 60%
+    l.bracket = argb(0xE8242C);
+    return l;
+}
+
+double contrast(uint32_t a, uint32_t b) {
+    double la = luminance(a & 0xFFFFFF), lb = luminance(b & 0xFFFFFF);
+    if (la < lb) std::swap(la, lb);
+    return (la + 0.05) / (lb + 0.05);
+}
+
+uint32_t textOn(uint32_t a) { return contrast(a, 0xFFFFFF) >= contrast(a, 0x111114) ? 0xFFFFFF : 0x111114; }
+
+uint32_t clampAccent(uint32_t rgb) {
+    Lch c = toLch(rgb & 0xFFFFFF);
+    c.L = std::clamp(c.L, 0.55f, 0.75f);
+    c.C = std::clamp(c.C, 0.10f, 0.25f);
+    uint32_t out = lchToRgb(c);
+    for (int i = 0; i < 60; ++i) {
+        out = lchToRgb(c);
+        const uint32_t t = textOn(out);
+        const bool rim = contrast(out, kBase[0]) >= 3 && contrast(out, kBase[1]) >= 3;
+        const bool txt = contrast(out, t) >= 4.5;
+        if (rim && txt) return out;
+        if (!rim || t != 0xFFFFFF) c.L += 0.01f;  // dark text or too dark for the panel: lighter
+        else c.L -= 0.01f;                          // white text: darker
+        c.L = std::clamp(c.L, 0.3f, 0.95f);
+    }
+    return out;
+}
+
+uint32_t seedFromSky(uint32_t sky) {
+    Lch c = toLch(sky & 0xFFFFFF);
+    c.C = std::max(c.C, 0.12f);
+    return lchToRgb(c);
+}
+
+uint32_t styleSeed(std::string_view style) {
+    std::string s(style);
+    for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    struct Row {
+        const char* names;
+        uint32_t seed;
+    };
+    // Section 1.3 table (designer-picked). Names are style folders; '|' separates spellings.
+    static const Row rows[] = {
+        {"SMB|SMBLL|SMAS|ASMB|SMB1", 0xE4472C}, {"SMB2|SMBS|SMB2USA", 0x3E7BE8}, {"SMB3|SMA4", 0xF2A81D},
+        {"SMW|SMEW", 0xE8B020}, {"YOSHIISLAND|YOSHISISLAND|SMW2|YI", 0x58B848},
+        {"SML1|SML1GB|SML2|SML2COLOR|SML|SML2C", 0x8BAC0F}, {"NSMB|NSMBDS", 0xE25A1C}, {"NSMBWII|NSMBW|NSMBU", 0x2D9CDB},
+        {"SM64|SMO", 0xF0C419}, {"WARIOLAND|WL|WL2|WARIOLAND2", 0xC88A1A}, {"MARIOARCADE|MARIOINKA", 0xD23CA8},
+        {"MEGASMM", 0xFFCF3D}};
+    for (const Row& row : rows) {
+        std::string_view list = row.names;
+        size_t start = 0;
+        while (start <= list.size()) {
+            size_t end = list.find('|', start);
+            if (end == std::string_view::npos) end = list.size();
+            if (list.substr(start, end - start) == s) return row.seed;
+            start = end + 1;
+        }
+    }
+    return 0;
+}
+
+uint32_t accentRgb(int choice) {
+    static constexpr uint32_t c[] = {0, 0xE60012, 0x4F8CFF, 0xF59E0B, 0xFF7A1A, 0xA855F7};
+    return choice > 0 && choice < kAccentCount ? c[choice] : 0;
+}
+
+const char* accentName(int choice) {
+    static constexpr const char* n[] = {"Follow style", "AntonCut Red", "Anton Blue", "SMW Gold", "Arcade Orange", "Studio Purple"};
+    return n[std::clamp(choice, 0, kAccentCount - 1)];
+}
+
+void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
+    State& g = st();
+    if (g.started && g.style == style && g.tint == tintRgb && g.accentChoice == accentChoice) return;
+    g.style = std::string(style);
+    g.tint = tintRgb;
+    g.accentChoice = accentChoice;
+    uint32_t seed = accentRgb(accentChoice);
+    if (!seed) seed = styleSeed(style);
+    if (!seed) seed = tintRgb ? seedFromSky(tintRgb) : 0xE60012;
+    const Look next = derive(seed, tintRgb);
+    g.from = g.started ? look() : next;
+    g.to = next;
+    g.fadeStart = g.started && !anim::reduceMotion() ? anim::now() : -10;
+    g.started = true;
+}
+
+const Look& look() {
+    State& g = st();
+    if (!g.started) setStyle("", 0, FollowStyle);
+    const float p = std::clamp((anim::now() - g.fadeStart) / anim::tPanel, 0.0f, 1.0f);
+    if (p >= 1) { g.cur = g.to; return g.cur; }
+    const float e = anim::kOut.at(p);
+    const Argb* a = &g.from.bg;
+    const Argb* b = &g.to.bg;
+    Argb* o = &g.cur.bg;
+    for (size_t i = 0; i < sizeof(Look) / sizeof(Argb); ++i) o[i] = mix(a[i], b[i], e);
+    return g.cur;
+}
+
+// ================================================================ canvas
+
+float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / 240.0f); }
+
+Canvas begin(SDL_Renderer* r) {
+    State& g = st();
+    SDL_RenderGetScale(r, &g.savedSx, &g.savedSy);
+    SDL_RenderGetViewport(r, &g.savedVp);
+    int ow = 0, oh = 0;
+    if (SDL_Texture* t = SDL_GetRenderTarget(r)) SDL_QueryTexture(t, nullptr, nullptr, &ow, &oh);
+    else SDL_GetRendererOutputSize(r, &ow, &oh);
+    const float s = scaleFor(oh);
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetScale(r, s, s);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    g.canvas.scale = s;
+    g.canvas.w = ow / s;
+    g.canvas.h = oh / s;
+    g.canvas.pixel = s < 2 || g.forcePixel;
+    look();
+    return g.canvas;
+}
+
+void end(SDL_Renderer* r) {
+    State& g = st();
+    SDL_RenderSetScale(r, g.savedSx, g.savedSy);
+    SDL_RenderSetViewport(r, &g.savedVp);
+}
+
+const Canvas& canvas() { return st().canvas; }
+
+float opacity() { return st().alpha; }
+void setOpacity(float a) { st().alpha = std::clamp(a, 0.0f, 1.0f); }
+
+// ================================================================ text
+
+void loadFonts(SDL_Renderer* r) {
+    State& g = st();
+    if (g.fontsTried) return;
+    g.fontsTried = true;
+    std::string dir;
+    if (const char* win = std::getenv("WINDIR")) dir = std::string(win) + "/Fonts/";
+    const std::string own = vfs::baseDir() + "Resources/Font/";
+    g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", own + "ui.ttf", dir + "arial.ttf"}, 56);
+    g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", own + "ui-semibold.ttf", dir + "segoeuib.ttf", own + "ui.ttf"}, 56);
+    g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
+}
+
+void setPixelFont(const UiSkin* skin) { st().skin = skin; }
+void forcePixelText(bool on) { st().forcePixel = on; }
+
+float textW(std::string_view s, float size, Weight w) {
+    if (pixelText()) return st().skin ? static_cast<float>(st().skin->font().textWidth(s)) : s.size() * 6.0f;
+    const TrueTypeFont* f = face(w);
+    return f->widthF(s, ttfSize(f, size));
+}
+
+float lineH(float size) {
+    if (pixelText()) return static_cast<float>(BitmapFont::kCell);
+    return size * 1.35f;
+}
+
+void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, Align a, Weight w) {
+    c = withAlpha(c, st().alpha);
+    if (s.empty() || ch(c, 24) == 0) return;
+    const float tw = textW(s, size, w);
+    const float left = a == Align::Left ? x : a == Align::Center ? x - tw / 2 : x - tw;
+    if (pixelText()) {
+        if (!st().skin) return;
+        const float top = y + (lineH(size) - BitmapFont::kCell) / 2;
+        st().skin->text(r, s, static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
+                        BitmapFont::Style::Plain);
+        return;
+    }
+    const TrueTypeFont* f = face(w);
+    const float px = ttfSize(f, size);
+    // Line box of 1.35 em with the cap height (~0.7 em) centred in it, like CSS.
+    const float baseline = y + lineH(size) / 2 + 0.35f * size;
+    f->drawF(r, s, left, baseline - f->ascentF(px), px, c);
+}
+
+void textMid(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Argb c, Align a, Weight w) {
+    text(r, s, x, y + (h - lineH(size)) / 2, size, c, a, w);
+}
+
+float textSpacedW(std::string_view s, float size, float trackingEm, Weight w) {
+    if (pixelText()) return textW(s, size, w);
+    float x = 0;
+    for (size_t i = 0; i < s.size(); ++i) x += textW(s.substr(i, 1), size, w) + (i + 1 < s.size() ? trackingEm * size : 0);
+    return x;
+}
+
+void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, float trackingEm, Weight w) {
+    if (pixelText()) { text(r, s, x, y, size, c, Align::Left, w); return; }
+    for (size_t i = 0; i < s.size(); ++i) {
+        text(r, s.substr(i, 1), x, y, size, c, Align::Left, w);
+        x += textW(s.substr(i, 1), size, w) + trackingEm * size;
+    }
+}
+
+std::string fit(std::string_view s, float size, float maxW, Weight w) {
+    if (textW(s, size, w) <= maxW) return std::string(s);
+    std::string t(s);
+    while (!t.empty() && textW(t + "...", size, w) > maxW) t.pop_back();
+    return t + "...";
+}
+
+// ================================================================ shapes
+
+void fill(SDL_Renderer* r, FRect rc, Argb c) { fallbackRect(r, rc, c); }
+
+void roundFill(SDL_Renderer* r, FRect rc, float radius, Argb c) {
+    if (ch(c, 24) == 0) return;
+    if (!st().geomOk) { fallbackRect(r, rc, c); return; }
+    const float h = hp();
+    roundMesh(r, rc, radius, -h, h, solidAt, &c);
+}
+
+void roundGradient(SDL_Renderer* r, FRect rc, float radius, Argb top, Argb bottom) {
+    if (!st().geomOk) { fallbackRect(r, rc, mix(top, bottom, 0.5f)); return; }
+    const Grad g{top, bottom, rc.y, rc.h};
+    const float h = hp();
+    roundMesh(r, rc, radius, -h, h, gradAt, &g);
+}
+
+void roundFrame(SDL_Renderer* r, FRect rc, float radius, float thick, Argb c, float offset) {
+    if (ch(c, 24) == 0) return;
+    if (!st().geomOk) {
+        SDL_SetRenderDrawColor(r, ch(c, 16), ch(c, 8), ch(c, 0), ch(c, 24));
+        const FRect o = rc.inset(-offset);
+        const SDL_FRect f{o.x, o.y, o.w, o.h};
+        SDL_RenderDrawRectF(r, &f);
+        return;
+    }
+    ringMesh(r, rc, radius, offset - thick, offset, c);
+}
+
+void circle(SDL_Renderer* r, float cx, float cy, float rad, Argb c) { roundFill(r, {cx - rad, cy - rad, 2 * rad, 2 * rad}, rad, c); }
+
+void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c) {
+    roundFrame(r, {cx - rad, cy - rad, 2 * rad, 2 * rad}, rad, thick, c);
+}
+
+void arc(SDL_Renderer* r, float cx, float cy, float rad, float a0, float a1, float thick, Argb c) {
+    if (!st().geomOk || ch(c, 24) == 0) return;
+    const float h = hp();
+    const float rr[4] = {rad - thick / 2 - h, rad - thick / 2 + h, rad + thick / 2 - h, rad + thick / 2 + h};
+    const Argb cc[4] = {withAlpha(c, 0), c, c, withAlpha(c, 0)};
+    const int n = std::clamp(static_cast<int>(std::fabs(a1 - a0) * rad * st().canvas.scale / 2), 6, 64);
+    const int base = static_cast<int>(st().v.size());
+    for (int k = 0; k < 4; ++k)
+        for (int i = 0; i <= n; ++i) {
+            const float a = a0 + (a1 - a0) * i / n;
+            vert(cx + std::cos(a) * rr[k], cy + std::sin(a) * rr[k], cc[k]);
+        }
+    for (int k = 0; k < 3; ++k)
+        for (int i = 0; i < n; ++i) {
+            const int a = base + k * (n + 1), b = base + (k + 1) * (n + 1);
+            tri(a + i, b + i, b + i + 1);
+            tri(a + i, b + i + 1, a + i + 1);
+        }
+    flush(r);
+}
+
+void line(SDL_Renderer* r, float x0, float y0, float x1, float y1, float thick, Argb c) {
+    if (ch(c, 24) == 0) return;
+    const float dx = x1 - x0, dy = y1 - y0, len = std::sqrt(dx * dx + dy * dy);
+    if (len < 1e-4f) return;
+    if (!st().geomOk) {
+        SDL_SetRenderDrawColor(r, ch(c, 16), ch(c, 8), ch(c, 0), ch(c, 24));
+        SDL_RenderDrawLineF(r, x0, y0, x1, y1);
+        return;
+    }
+    const float nx = -dy / len, ny = dx / len, h = hp();
+    const float half = thick / 2;
+    const float ds[4] = {-half - h, -half + h, half - h, half + h};
+    const Argb cc[4] = {withAlpha(c, 0), c, c, withAlpha(c, 0)};
+    const int base = static_cast<int>(st().v.size());
+    for (int k = 0; k < 4; ++k) {
+        vert(x0 + nx * ds[k], y0 + ny * ds[k], cc[k]);
+        vert(x1 + nx * ds[k], y1 + ny * ds[k], cc[k]);
+    }
+    for (int k = 0; k < 3; ++k) {
+        const int a = base + 2 * k, b = base + 2 * (k + 1);
+        tri(a, b, b + 1);
+        tri(a, b + 1, a + 1);
+    }
+    flush(r);
+}
+
+void triangle(SDL_Renderer* r, float x0, float y0, float x1, float y1, float x2, float y2, Argb c) {
+    if (!st().geomOk || ch(c, 24) == 0) return;
+    tri(vert(x0, y0, c), vert(x1, y1, c), vert(x2, y2, c));
+    flush(r);
+}
+
+void soft(SDL_Renderer* r, FRect rc, float radius, float blur, Argb c) {
+    if (ch(c, 24) == 0) return;
+    if (!st().geomOk) { fallbackRect(r, rc, c); return; }
+    roundMesh(r, rc, radius, -blur / 2, blur / 2, solidAt, &c);
+}
+
+void shadow(SDL_Renderer* r, FRect rc, float radius, int level, float strength) {
+    if (level <= 0 || strength <= 0) return;
+    const float u = 1.0f / 3;  // 720p px -> u
+    if (st().canvas.pixel || anim::light()) {  // section 17.5: 1-rect shadows
+        const float off = level == 1 ? 1.0f : level == 2 ? 2.0f : 3.0f;
+        roundFill(r, rc.moved(0, off), radius, argb(0, static_cast<uint8_t>(std::lround(90 * strength))));
+        return;
+    }
+    // CSS box-shadow 0 y blur black a: a blurred copy offset by y; e3 also has a tight 0 2 6 30% contact shadow.
+    struct S {
+        float y, blur, a;
+    };
+    const S e1{2, 6, .30f}, e2{4, 12, .45f}, e3{8, 24, .50f};
+    const S& s = level == 1 ? e1 : level == 2 ? e2 : e3;
+    soft(r, rc.moved(0, s.y * u), radius + s.blur * u / 4, s.blur * u, argb(0, static_cast<uint8_t>(std::lround(255 * s.a * strength * 0.75f))));
+    if (level == 3) soft(r, rc.moved(0, 2 * u), radius, 6 * u, argb(0, static_cast<uint8_t>(std::lround(255 * .30f * strength * 0.75f))));
+}
+
+void glow(SDL_Renderer* r, FRect rc, float radius, Argb c, float strength) {
+    if (anim::light() || st().canvas.pixel || strength <= 0) return;
+    soft(r, rc, radius + 2, 6, withAlpha(c, 0.45f * strength));
+}
+
+const char* soundName(UiSfx sfx) {
+    // The game has two menu sounds (MenuTok move, MenuTak confirm, confirmed from UIContainer); the rest borrow
+    // fitting game sounds (ours): toggles DesignToggleProperty, deny NotCorrect, like Coin, fanfare 1UP, count Score.
+    switch (sfx) {
+    case UiSfx::Move: case UiSfx::Tab: case UiSfx::Back: case UiSfx::Tick: case UiSfx::Flip: case UiSfx::Delete: return "MenuTok";
+    case UiSfx::Ok: case UiSfx::Pop: case UiSfx::Dock: case UiSfx::Place: case UiSfx::Note: return "MenuTak";
+    case UiSfx::On: case UiSfx::Off: return "DesignToggleProperty";
+    case UiSfx::Deny: return "NotCorrect";
+    case UiSfx::Like: return "Coin";
+    case UiSfx::Fanfare: return "1UP";
+    case UiSfx::Count: return "Score";
+    default: return "";
+    }
+}
+
+// ================================================================ surfaces
+
+void scrim(SDL_Renderer* r, float alpha) {
+    const Canvas& c = st().canvas;
+    fill(r, {0, 0, c.w, c.h}, argb(0, static_cast<uint8_t>(std::lround(255 * std::clamp(alpha, 0.0f, 1.0f)))));
+}
+
+void panel(SDL_Renderer* r, FRect rc) {
+    const Look& l = look();
+    shadow(r, rc, rCard, 1);
+    roundFill(r, rc, rCard, l.panel);
+    roundFrame(r, rc, rCard, 1.0f / st().canvas.scale * 1.0f, l.rim);
+}
+
+void window(SDL_Renderer* r, FRect rc, float open) {
+    const Look& l = look();
+    shadow(r, rc, rWindow, 3, open);
+    roundFill(r, rc, rWindow, l.window);
+    roundFrame(r, rc, rWindow, 1.0f / st().canvas.scale, l.rim);  // the 1 px glass rim (inset 0 0 0 1px)
+}
+
+void headerStrip(SDL_Renderer* r, FRect rc) {
+    const Look& l = look();
+    fill(r, rc, l.panelAlt);
+    fill(r, {rc.x, rc.b() - 1.0f / st().canvas.scale, rc.w, 1.0f / st().canvas.scale}, l.border);
+}
+
+void divider(SDL_Renderer* r, float x, float y, float w, bool vertical, float len) {
+    const float px = 1.0f / st().canvas.scale;
+    if (vertical) fill(r, {x, y, px, len}, look().border);
+    else fill(r, {x, y, w, px}, look().border);
+}
+
+// ================================================================ glyphs
+
+void glyph(SDL_Renderer* r, Glyph g, float cx, float cy, float s, Argb c) {
+    const float t = std::max(s * 0.12f, 1.0f / st().canvas.scale);  // stroke
+    const float h = s / 2;
+    switch (g) {
+    case Glyph::None: break;
+    case Glyph::Gear: {
+        ring(r, cx, cy, s * 0.30f, t * 1.15f, c);
+        for (int i = 0; i < 8; ++i) {
+            const float a = i * kPi / 4;
+            line(r, cx + std::cos(a) * s * 0.30f, cy + std::sin(a) * s * 0.30f, cx + std::cos(a) * s * 0.46f,
+                 cy + std::sin(a) * s * 0.46f, t * 1.4f, c);
+        }
+        circle(r, cx, cy, s * 0.09f, c);
+        break;
+    }
+    case Glyph::Play: triangle(r, cx - s * 0.22f, cy - s * 0.32f, cx + s * 0.34f, cy, cx - s * 0.22f, cy + s * 0.32f, c); break;
+    case Glyph::View:
+        roundFrame(r, {cx - h * 0.85f, cy - h * 0.7f, s * 0.85f, s * 0.58f}, s * 0.08f, t, c);
+        line(r, cx - s * 0.18f, cy + h * 0.72f, cx + s * 0.18f, cy + h * 0.72f, t, c);
+        line(r, cx, cy + s * 0.22f, cx, cy + h * 0.72f, t, c);
+        break;
+    case Glyph::Sound:
+        roundFill(r, {cx - s * 0.42f, cy - s * 0.12f, s * 0.16f, s * 0.24f}, s * 0.03f, c);
+        triangle(r, cx - s * 0.30f, cy - s * 0.12f, cx - s * 0.06f, cy - s * 0.36f, cx - s * 0.06f, cy + s * 0.36f, c);
+        triangle(r, cx - s * 0.30f, cy - s * 0.12f, cx - s * 0.06f, cy + s * 0.36f, cx - s * 0.30f, cy + s * 0.12f, c);
+        arc(r, cx - s * 0.04f, cy, s * 0.18f, -kPi / 3.2f, kPi / 3.2f, t, c);
+        arc(r, cx - s * 0.04f, cy, s * 0.34f, -kPi / 3.2f, kPi / 3.2f, t, c);
+        break;
+    case Glyph::Char:
+        ring(r, cx, cy - s * 0.18f, s * 0.17f, t, c);
+        arc(r, cx, cy + s * 0.42f, s * 0.30f, kPi, 2 * kPi, t, c);
+        break;
+    case Glyph::Cloud:
+        circle(r, cx - s * 0.16f, cy + s * 0.04f, s * 0.18f, c);
+        circle(r, cx + s * 0.06f, cy - s * 0.06f, s * 0.22f, c);
+        circle(r, cx + s * 0.25f, cy + s * 0.08f, s * 0.15f, c);
+        roundFill(r, {cx - s * 0.34f, cy + s * 0.04f, s * 0.74f, s * 0.19f}, s * 0.09f, c);
+        break;
+    case Glyph::Eye:
+        arc(r, cx, cy + s * 0.42f, s * 0.58f, kPi * 1.25f, kPi * 1.75f, t, c);
+        arc(r, cx, cy - s * 0.42f, s * 0.58f, kPi * 0.25f, kPi * 0.75f, t, c);
+        circle(r, cx, cy, s * 0.12f, c);
+        break;
+    case Glyph::Search:
+        ring(r, cx - s * 0.08f, cy - s * 0.08f, s * 0.26f, t, c);
+        line(r, cx + s * 0.12f, cy + s * 0.12f, cx + s * 0.36f, cy + s * 0.36f, t * 1.2f, c);
+        break;
+    case Glyph::Reset:
+    case Glyph::Undo: {
+        // A counter-clockwise arrow on a 24-unit grid (the shape of the open Lucide "rotate-ccw" icon, redrawn here):
+        // a 3/4+ circle from the top-left round to the left, and a square-cornered head at the top-left.
+        const float k = s / 24, w = std::max(2.0f * k, 1.0f / st().canvas.scale);
+        arc(r, cx, cy, 9 * k, -kPi * 0.75f, kPi, w, c);                              // left, round the bottom, to the top-left
+        line(r, cx - 6.36f * k, cy - 6.36f * k, cx - 9 * k, cy - 4 * k, w, c);         // into the head
+        line(r, cx - 9 * k, cy - 9 * k, cx - 9 * k, cy - 4 * k, w, c);                 // head: down...
+        line(r, cx - 9 * k, cy - 4 * k, cx - 4 * k, cy - 4 * k, w, c);                 // ...and across
+        for (const SDL_FPoint p : {SDL_FPoint{-9, -9}, SDL_FPoint{-9, -4}, SDL_FPoint{-4, -4}})
+            circle(r, cx + p.x * k, cy + p.y * k, w / 2, c);                           // round caps and joins
+        break;
+    }
+    case Glyph::Chev:
+        line(r, cx - s * 0.10f, cy - s * 0.24f, cx + s * 0.14f, cy, t, c);
+        line(r, cx + s * 0.14f, cy, cx - s * 0.10f, cy + s * 0.24f, t, c);
+        break;
+    case Glyph::Check:
+        line(r, cx - s * 0.28f, cy, cx - s * 0.06f, cy + s * 0.22f, t * 1.3f, c);
+        line(r, cx - s * 0.06f, cy + s * 0.22f, cx + s * 0.30f, cy - s * 0.20f, t * 1.3f, c);
+        break;
+    case Glyph::Close:
+        line(r, cx - s * 0.24f, cy - s * 0.24f, cx + s * 0.24f, cy + s * 0.24f, t * 1.2f, c);
+        line(r, cx + s * 0.24f, cy - s * 0.24f, cx - s * 0.24f, cy + s * 0.24f, t * 1.2f, c);
+        break;
+    case Glyph::Lock:
+        roundFill(r, {cx - s * 0.28f, cy - s * 0.04f, s * 0.56f, s * 0.40f}, s * 0.06f, c);
+        arc(r, cx, cy - s * 0.06f, s * 0.18f, kPi, 2 * kPi, t, c);
+        line(r, cx - s * 0.18f, cy - s * 0.08f, cx - s * 0.18f, cy, t, c);
+        line(r, cx + s * 0.18f, cy - s * 0.08f, cx + s * 0.18f, cy, t, c);
+        break;
+    case Glyph::Pad:
+        roundFrame(r, {cx - s * 0.42f, cy - s * 0.22f, s * 0.84f, s * 0.46f}, s * 0.2f, t, c);
+        line(r, cx - s * 0.28f, cy, cx - s * 0.12f, cy, t, c);
+        line(r, cx - s * 0.20f, cy - s * 0.08f, cx - s * 0.20f, cy + s * 0.08f, t, c);
+        circle(r, cx + s * 0.20f, cy - s * 0.03f, s * 0.05f, c);
+        circle(r, cx + s * 0.28f, cy + s * 0.06f, s * 0.05f, c);
+        break;
+    case Glyph::Star: {
+        SDL_FPoint p[10];
+        for (int i = 0; i < 10; ++i) {
+            const float a = -kPi / 2 + i * kPi / 5, rr = (i % 2 ? 0.2f : 0.46f) * s;
+            p[i] = {cx + std::cos(a) * rr, cy + std::sin(a) * rr};
+        }
+        for (int i = 0; i < 10; ++i) triangle(r, cx, cy, p[i].x, p[i].y, p[(i + 1) % 10].x, p[(i + 1) % 10].y, c);
+        break;
+    }
+    }
+}
+
+// ================================================================ components
+
+void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
+    if (alpha <= 0) return;
+    const Look& l = look();
+    const float px = 1.0f / st().canvas.scale;
+    // CSS: box-shadow 0 0 0 2px accent, 0 0 0 3px focus (720p px): accent ring 2 px outside, focus 1 px beyond it.
+    const float accentW = std::max(px, 2.0f / 3), focusW = std::max(px, 1.0f / 3);
+    roundFrame(r, rc, radius, accentW, withAlpha(l.accent, alpha), accentW);
+    roundFrame(r, rc, radius, focusW, withAlpha(l.focus, alpha), accentW + focusW);
+}
+
+void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
+    const float in = breath * 1.0f, arm = 6, t = 2;  // mockup: 18 px arms, 6 px thick at 720p (6 u, 2 u)
+    const FRect o = rc.inset(in);
+    const Argb sh = argb(0, 128);
+    for (int pass = 0; pass < 2; ++pass) {  // a 1 u drop under the brackets, then the brackets
+        const float dy = pass == 0 ? 2.0f / 3 : 0;
+        const Argb col = pass == 0 ? sh : c;
+        auto Lp = [&](float x, float y, float sx, float sy) {
+            fill(r, {sx > 0 ? x : x - arm, (sy > 0 ? y : y - t) + dy, arm, t}, col);
+            fill(r, {sx > 0 ? x : x - t, (sy > 0 ? y : y - arm) + dy, t, arm}, col);
+        };
+        Lp(o.x, o.y, 1, 1);
+        Lp(o.r(), o.y, -1, 1);
+        Lp(o.x, o.b(), 1, -1);
+        Lp(o.r(), o.b(), -1, -1);
+    }
+}
+
+void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool primary, Interact s, Glyph g, float size) {
+    const Look& l = look();
+    const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
+    // Press: squash to 0.96 (smooth buttons), spring back bouncy on release.
+    const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.96f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
+    const FRect b = rc.scaled(sc).moved(0, s.pressed ? 1.0f / 3 : 0);
+    Argb fillC = primary ? mix(l.accent, mix(l.accent, argb(0xFFFFFF), 0.15f), hov) : mix(l.button, l.hover, hov);
+    if (s.pressed && !primary) fillC = l.press;
+    const float alpha = s.disabled ? 0.4f : 1.0f;
+    roundFill(r, b, rSmall, withAlpha(fillC, alpha));
+    if (!primary) roundFrame(r, b, rSmall, 1.0f / st().canvas.scale, l.rim);
+    const Argb tc = withAlpha(primary ? l.accentText : l.text, alpha);
+    const float gw = g == Glyph::None ? 0 : size * 1.15f + 2.67f;
+    const float tw = textW(label, size, Weight::Bold) + gw;
+    float x = b.cx() - tw / 2;
+    if (g != Glyph::None) {
+        glyph(r, g, x + size * 0.55f, b.cy(), size * 1.15f, tc);
+        x += gw;
+    }
+    textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
+    if (s.focused) focusRing(r, b, rSmall, anim::fade(anim::id(id, 3), 1, anim::tHover));
+}
+
+void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Glyph g, Interact s, bool accentFill) {
+    const Look& l = look();
+    const float hov = anim::fade(anim::id(id, 1), s.hover ? 1.0f : 0.0f, anim::tHover);
+    const float lift = anim::reduceMotion() ? 0 : -2 * hov;  // hover lift 2 u, shadow e1 -> e2
+    const float sx = anim::ease(anim::id(id, 2), s.pressed ? 1.06f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
+    const float sy = anim::ease(anim::id(id, 3), s.pressed ? 0.92f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
+    FRect b{rc.cx() - rc.w * sx / 2, rc.b() - rc.h * sy + lift, rc.w * sx, rc.h * sy};
+    shadow(r, b, rCard, hov > 0.5f ? 2 : 1);
+    const Argb top = accentFill ? mix(l.accent, argb(0xFFFFFF), 0.15f) : mix(argb(0x34343C), argb(0x45454E), hov);
+    const Argb bot = accentFill ? l.accent : mix(l.button, l.hover, hov);
+    roundGradient(r, b, rCard, top, bot);
+    roundFill(r, {b.x, b.b() - 1, b.w, 1}, 0, argb(0, 90));  // inset 0 -3px 0 black 35%
+    roundFrame(r, b, rCard, 1.0f / st().canvas.scale, l.rim);
+    glyph(r, g, b.cx(), b.cy(), b.w * 0.58f, accentFill ? l.accentText : mix(l.icon, argb(0xFFFFFF), hov));
+    if (s.focused) focusRing(r, b, rCard);
+}
+
+float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhenOff) {
+    const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
+    const float pad = px ? 3.0f : 14.0f / 3, gap = 8.0f / 3, ic = px ? 8.0f : 16.0f / 3, trackPad = 4.0f / 3;
+    float w = trackPad * 2;
+    for (const TabItem& it : items) w += pad * 2 + (it.icon != Glyph::None ? ic : 0) + (iconsOnlyWhenOff ? 0 : textW(it.label, size, Weight::Bold) + (it.icon != Glyph::None ? gap : 0));
+    return w;
+}
+
+float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>& items, int selected, int hovered,
+           std::vector<FRect>* out, float size, bool iconsOnlyWhenOff, bool focused) {
+    const Look& l = look();
+    const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
+    const float pad = px ? 3.0f : 14.0f / 3, gap = 8.0f / 3, ic = px ? 8.0f : 16.0f / 3, trackPad = 4.0f / 3;
+    std::vector<FRect> rects;
+    float x = track.x + trackPad;
+    const float ih = track.h - 2 * trackPad;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const TabItem& it = items[i];
+        const bool on = static_cast<int>(i) == selected;
+        const bool showLabel = !iconsOnlyWhenOff || on;
+        const float w = pad * 2 + (it.icon != Glyph::None ? ic : 0) +
+                        (showLabel ? textW(it.label, size, Weight::Bold) + (it.icon != Glyph::None ? gap : 0) : 0);
+        rects.push_back({x, track.y + trackPad, w, ih});
+        x += w;
+    }
+    const float used = x + trackPad - track.x;
+    const FRect tr{track.x, track.y, used, track.h};
+    roundFill(r, tr, 8.0f / 3, l.bg);
+    roundFrame(r, tr, 8.0f / 3, 1.0f / st().canvas.scale, l.border);
+    if (selected >= 0 && selected < static_cast<int>(rects.size())) {
+        const FRect& s = rects[static_cast<size_t>(selected)];
+        const float pillX = anim::ease(anim::id(id, 1), s.x), pw = anim::ease(anim::id(id, 2), s.w);
+        const FRect pill{pillX, s.y, pw, s.h};
+        shadow(r, pill, rCard, 1);
+        roundFill(r, pill, rCard, l.accent);
+        if (focused) focusRing(r, pill, rCard);
+    }
+    for (size_t i = 0; i < items.size(); ++i) {
+        const TabItem& it = items[i];
+        const FRect& rc = rects[i];
+        const bool on = static_cast<int>(i) == selected;
+        const float hv = anim::fade(anim::id(id, 100 + static_cast<uint32_t>(i)), static_cast<int>(i) == hovered ? 1.0f : 0.0f);
+        // The label colour follows the pill: accentText once the pill is over it.
+        const Argb off = mix(l.textDim, l.text, hv);
+        const Argb c = on ? l.accentText : off;
+        float cx = rc.x + pad;
+        if (it.icon != Glyph::None) {
+            glyph(r, it.icon, cx + ic / 2, rc.cy(), ic, c);
+            cx += ic + gap;
+        }
+        if (!iconsOnlyWhenOff || on) textMid(r, it.label, cx, rc.y, rc.h, size, c, Align::Left, Weight::Bold);
+    }
+    if (out) *out = std::move(rects);
+    return used;
+}
+
+float segmentedWidth(const std::vector<std::string>& options, float size) {
+    float w = 2;  // 3 px padding each side
+    for (const std::string& o : options) w += textW(o, size, Weight::Bold) + 2 * 14.0f / 3;
+    return w;
+}
+
+void segmented(SDL_Renderer* r, uint32_t id, FRect rc, const std::vector<std::string>& options, int selected,
+               std::vector<FRect>* out, float size) {
+    const Look& l = look();
+    roundFill(r, rc, rCard, l.bg);
+    roundFrame(r, rc, rCard, 1.0f / st().canvas.scale, l.border);
+    std::vector<FRect> rects;
+    float x = rc.x + 1;
+    for (const std::string& o : options) {
+        const float w = textW(o, size, Weight::Bold) + 2 * 14.0f / 3;
+        rects.push_back({x, rc.y + 1, w, rc.h - 2});
+        x += w;
+    }
+    if (selected >= 0 && selected < static_cast<int>(rects.size())) {
+        const FRect& s = rects[static_cast<size_t>(selected)];
+        const FRect pill{anim::ease(anim::id(id, 1), s.x), s.y, anim::ease(anim::id(id, 2), s.w), s.h};
+        shadow(r, pill, rSmall, 1);
+        roundFill(r, pill, rSmall, l.accent);
+    }
+    for (size_t i = 0; i < options.size(); ++i)
+        textMid(r, options[i], rects[i].cx(), rects[i].y, rects[i].h, size,
+                static_cast<int>(i) == selected ? l.accentText : l.textDim, Align::Center, Weight::Bold);
+    if (out) *out = std::move(rects);
+}
+
+void toggle(SDL_Renderer* r, uint32_t id, float x, float y, bool on) {
+    const Look& l = look();
+    const float t = anim::ease(anim::id(id, 1), on ? 1.0f : 0.0f, anim::kSnappy);
+    const float tc = std::clamp(anim::fade(anim::id(id, 2), on ? 1.0f : 0.0f, anim::tMove), 0.0f, 1.0f);
+    const FRect track{x, y, kSwitchW, kSwitchH};
+    roundFill(r, track, kSwitchH / 2, mix(l.press, l.accent, tc));
+    const float k = 7, inset = 1;
+    const float kx = x + inset + (kSwitchW - k - 2 * inset) * t;
+    const FRect knob{kx, y + inset, k, k};
+    shadow(r, knob, k / 2, 1);
+    circle(r, knob.cx(), knob.cy(), k / 2, argb(0xFFFFFF));
+}
+
+void slider(SDL_Renderer* r, uint32_t id, FRect tr, float v, bool showBubble, std::string_view bubble) {
+    const Look& l = look();
+    v = std::clamp(v, 0.0f, 1.0f);
+    const float pos = anim::ease(anim::id(id, 1), v, anim::kSnappy);
+    roundFill(r, tr, tr.h / 2, l.press);
+    roundFill(r, {tr.x, tr.y, tr.w * std::clamp(pos, 0.0f, 1.0f), tr.h}, tr.h / 2, l.accent);
+    const float kx = tr.x + tr.w * pos, kr = 11.0f / 3;
+    const FRect knob{kx - kr, tr.cy() - kr, 2 * kr, 2 * kr};
+    shadow(r, knob, kr, 1);
+    circle(r, kx, tr.cy(), kr, argb(0xFFFFFF));
+    const float a = anim::fade(anim::id(id, 2), showBubble ? 1.0f : 0.0f, anim::tHover);
+    if (a > 0.01f && !bubble.empty()) {
+        const FRect bb{kx - 20.0f / 3, tr.y - 34.0f / 3 + (1 - a) * 2, 40.0f / 3, 22.0f / 3};
+        shadow(r, bb, rSmall, 2, a);
+        roundFill(r, bb, rSmall, withAlpha(l.window, a));
+        roundFrame(r, bb, rSmall, 1.0f / st().canvas.scale, withAlpha(l.rim, a));
+        textMid(r, bubble, bb.cx(), bb.y, bb.h, 11.0f / 3, withAlpha(l.text, a), Align::Center, Weight::Heavy);
+    }
+}
+
+void stepper(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view value, bool focused) {
+    const Look& l = look();
+    (void)id;
+    const Argb c = focused ? l.text : l.textDim;
+    line(r, rc.x + 4, rc.cy() - 2.4f, rc.x + 2, rc.cy(), 1, c);
+    line(r, rc.x + 2, rc.cy(), rc.x + 4, rc.cy() + 2.4f, 1, c);
+    textMid(r, value, rc.cx(), rc.y, rc.h, 13.0f / 3, l.text, Align::Center, Weight::Bold);
+    line(r, rc.r() - 4, rc.cy() - 2.4f, rc.r() - 2, rc.cy(), 1, c);
+    line(r, rc.r() - 2, rc.cy(), rc.r() - 4, rc.cy() + 2.4f, 1, c);
+}
+
+void propRow(SDL_Renderer* r, uint32_t id, FRect rc, Interact s) {
+    const Look& l = look();
+    const float hv = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
+    if (hv > 0.003f) roundFill(r, rc, rCard, withAlpha(l.hover, hv));
+}
+
+float chip(SDL_Renderer* r, float x, float y, std::string_view label, Argb dotC, float size) {
+    const Look& l = look();
+    const float h = 10, padL = dotC ? 8.0f / 3 : 4, padR = 4;
+    const float w = padL + (dotC ? 6 + 2 : 0) + textW(label, size, Weight::Bold) + padR;
+    const FRect rc{x, y, w, h};
+    roundFill(r, rc, h / 2, l.panelAlt);
+    roundFrame(r, rc, h / 2, 1.0f / st().canvas.scale, l.rim);
+    float tx = x + padL;
+    if (dotC) { roundFill(r, {tx, y + 2, 6, 6}, rSmall, dotC); tx += 8; }
+    textMid(r, label, tx, y, h, size, l.text, Align::Left, Weight::Bold);
+    return w;
+}
+
+void badge(SDL_Renderer* r, FRect rc, std::string_view label, Argb fillC, Argb textC) {
+    roundFill(r, rc, rSmall, fillC);
+    textMid(r, label, rc.cx(), rc.y, rc.h, 11.0f / 3, textC, Align::Center, Weight::Heavy);
+}
+
+void dot(SDL_Renderer* r, float cx, float cy, float rad) { circle(r, cx, cy, rad, look().warn); }
+
+void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, bool above, bool shown) {
+    const float a = anim::fade(id, shown ? 1.0f : 0.0f, anim::tHover);
+    if (a < 0.01f || s.empty()) return;
+    const float size = 15.0f / 3 * 0.9f, padX = 14.0f / 3, padY = 10.0f / 3, tail = 4;
+    const float w = textW(s, size) + 2 * padX, h = lineH(size) + 2 * padY;
+    const float rise = (1 - a) * 2;
+    float x = std::clamp(target.cx() - w / 2, 4.0f, st().canvas.w - w - 4);
+    const float y = above ? target.y - tail - 2 - h + rise : target.b() + tail + 2 + rise;
+    const FRect b{x, y, w, h};
+    const Argb ink = withAlpha(argb(0x111114), a);
+    const Argb white = withAlpha(argb(0xFFFFFF), a);
+    const float o = 1;  // 1 u black outline
+    const float tx = std::clamp(target.cx(), b.x + 6, b.r() - 6);
+    // Hard drop (3px 6px black 45%), outline, white body, tail.
+    roundFill(r, b.moved(1, 2).inset(-o), rSmall + o, withAlpha(argb(0, 115), a));
+    roundFill(r, b.inset(-o), rSmall + o, ink);
+    if (above) {
+        triangle(r, tx - tail - o * 1.4f, b.b(), tx + tail + o * 1.4f, b.b(), tx, b.b() + tail + o * 1.6f, ink);
+        roundFill(r, b, rSmall, white);
+        triangle(r, tx - tail, b.b() - 0.5f, tx + tail, b.b() - 0.5f, tx, b.b() + tail, white);
+    } else {
+        triangle(r, tx - tail - o * 1.4f, b.y, tx + tail + o * 1.4f, b.y, tx, b.y - tail - o * 1.6f, ink);
+        roundFill(r, b, rSmall, white);
+        triangle(r, tx - tail, b.y + 0.5f, tx + tail, b.y + 0.5f, tx, b.y - tail, white);
+    }
+    textMid(r, s, b.x + padX, b.y, b.h, size, ink);
+}
+
+void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, std::string_view placeholder, bool active, bool hover) {
+    const Look& l = look();
+    const float a = anim::fade(anim::id(id, 1), active ? 1.0f : hover ? 0.5f : 0.0f, anim::tHover);
+    roundFill(r, rc, rc.h / 2, l.bg);
+    roundFrame(r, rc, rc.h / 2, 1.0f / st().canvas.scale, mix(l.border, l.accent, a));
+    const float ic = 16.0f / 3, padX = 14.0f / 3;
+    glyph(r, Glyph::Search, rc.x + padX + ic / 2, rc.cy(), ic, l.textDim);
+    const float tx = rc.x + padX + ic + 8.0f / 3, size = 14.0f / 3;
+    const float maxW = rc.r() - padX - tx;
+    if (txt.empty()) textMid(r, fit(placeholder, size, maxW), tx, rc.y, rc.h, size, l.textDim);
+    else textMid(r, fit(txt, size, maxW), tx, rc.y, rc.h, size, l.text);
+    if (active && std::fmod(anim::now(), 1.0f) < 0.6f) {
+        const float cx = tx + std::min(textW(txt, size), maxW) + 0.5f;
+        fill(r, {cx, rc.cy() - size * 0.6f, 1.0f / st().canvas.scale * 1.5f, size * 1.2f}, l.accent);
+    }
+}
+
+// ================================================================ Layer
+
+Layer::~Layer() {
+    if (tex_) SDL_DestroyTexture(tex_);
+}
+
+bool Layer::begin(SDL_Renderer* r) {
+    if (!SDL_RenderTargetSupported(r)) return false;
+    prev_ = SDL_GetRenderTarget(r);
+    int ow = 0, oh = 0;
+    if (prev_) SDL_QueryTexture(prev_, nullptr, nullptr, &ow, &oh);
+    else SDL_GetRendererOutputSize(r, &ow, &oh);
+    if (!tex_ || ow != w_ || oh != h_) {
+        if (tex_) SDL_DestroyTexture(tex_);
+        tex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ow, oh);
+        w_ = ow;
+        h_ = oh;
+        if (!tex_) return false;
+        SDL_SetTextureBlendMode(tex_, SDL_BLENDMODE_BLEND);
+    }
+    const Canvas saved = st().canvas;
+    if (SDL_SetRenderTarget(r, tex_) != 0) return false;
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, saved.scale, saved.scale);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    return true;
+}
+
+void Layer::end(SDL_Renderer* r, float alpha, float scale, float dyU) {
+    SDL_SetRenderTarget(r, prev_);
+    const Canvas& c = st().canvas;
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetScale(r, c.scale, c.scale);
+    SDL_SetTextureAlphaMod(tex_, static_cast<uint8_t>(std::lround(255 * std::clamp(alpha, 0.0f, 1.0f))));
+    const SDL_FRect dst{c.w * (1 - scale) / 2, c.h * (1 - scale) / 2 + dyU, c.w * scale, c.h * scale};
+    SDL_RenderCopyF(r, tex_, nullptr, &dst);
+    SDL_SetTextureAlphaMod(tex_, 255);
+}
+
+// ================================================================ FocusRim
+
+void FocusRim::to(FRect rc, bool snap) {
+    for (anim::SpringValue* s : {&x_, &y_, &w_, &h_}) s->s = anim::kSnappy;
+    if (!init_ || snap || !shown_) {
+        x_.snap(rc.x); y_.snap(rc.y); w_.snap(rc.w); h_.snap(rc.h);
+        init_ = true;
+    } else {
+        x_.set(rc.x); y_.set(rc.y); w_.set(rc.w); h_.set(rc.h);
+    }
+    shown_ = true;
+}
+
+void FocusRim::draw(SDL_Renderer* r, float radius, bool asBrackets) {
+    if (!shown_) return;
+    const float dt = anim::lastDt();
+    for (anim::SpringValue* s : {&x_, &y_, &w_, &h_}) s->step(dt);
+    const FRect rc = rect();
+    if (asBrackets) brackets(r, rc.inset(-3), look().bracket, anim::breathe());
+    else focusRing(r, rc, radius);
+}
+
+// ================================================================ Toasts
+
+void Toasts::push(std::string text, bool problem, std::string action) {
+    Item it;
+    it.text = std::move(text);
+    it.action = std::move(action);
+    it.problem = problem;
+    it.life = problem ? 8.0f : 4.0f;
+    it.id = anim::id("toast", next_++);
+    it.y.s = anim::kSnappy;
+    items_.push_back(std::move(it));
+    if (items_.size() > 3) items_.erase(items_.begin());
+    anim::cue(problem ? UiSfx::Deny : UiSfx::Note);
+}
+
+void Toasts::update(float dt) {
+    for (Item& it : items_) it.age += dt;
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& it) { return it.age >= it.life; }), items_.end());
+}
+
+void Toasts::draw(SDL_Renderer* r, float right, float bottom) {
+    const Look& l = look();
+    const float h = 18, gap = 4, size = 13.0f / 3;
+    float y = bottom;
+    for (size_t k = items_.size(); k-- > 0;) {
+        Item& it = items_[k];
+        y -= h;
+        if (!it.placed) { it.y.snap(y + 6); it.placed = true; }
+        it.y.set(y);
+        it.y.step(anim::lastDt());
+        const float in = anim::reduceMotion() ? 1.0f : std::clamp(it.age / anim::tPanel, 0.0f, 1.0f);
+        const float out = std::clamp((it.life - it.age) / 0.6f, 0.0f, 1.0f);
+        const float a = anim::kDecel.at(in) * out;
+        const float slide = anim::reduceMotion() ? 0 : (1 - anim::kDecel.at(in)) * 12;
+        const float aw = it.action.empty() ? 0 : textW(it.action, size, Weight::Bold) + 8;
+        const float w = std::max(90.0f, textW(it.text, size) + aw + 18);
+        const FRect b{right - w + slide, it.y.value, w, h};
+        shadow(r, b, rCard, 2, a);
+        roundFill(r, b, rCard, withAlpha(l.panelAlt, a));
+        roundFrame(r, b, rCard, 1.0f / st().canvas.scale, withAlpha(l.rim, a));
+        roundFill(r, {b.x, b.y, 3, b.h}, 1, withAlpha(it.problem ? l.danger : l.accent, a));
+        textMid(r, it.text, b.x + 9, b.y, b.h, size, withAlpha(l.text, a));
+        if (!it.action.empty()) {
+            it.actionRect = {b.r() - aw - 4, b.y + 3, aw, b.h - 6};
+            roundFill(r, it.actionRect, rSmall, withAlpha(l.button, a));
+            textMid(r, it.action, it.actionRect.cx(), it.actionRect.y, it.actionRect.h, size, withAlpha(l.accent, a), Align::Center, Weight::Bold);
+        } else {
+            it.actionRect = {};
+        }
+        y -= gap;
+    }
+}
+
+int Toasts::actionAt(float x, float y) const {
+    for (size_t i = 0; i < items_.size(); ++i)
+        if (!items_[i].action.empty() && items_[i].actionRect.contains(x, y)) return static_cast<int>(i);
+    return -1;
+}
+
+std::string Toasts::takeAction(int index) {
+    if (index < 0 || index >= static_cast<int>(items_.size())) return {};
+    std::string a = items_[static_cast<size_t>(index)].action;
+    items_.erase(items_.begin() + index);
+    return a;
+}
+
+}  // namespace mvr::kit

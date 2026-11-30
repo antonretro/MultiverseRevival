@@ -21,6 +21,7 @@ struct UiInput {
     bool up = false, down = false, left = false, right = false;
     bool confirm = false, cancel = false;
     bool any = false;  // any key or button at all ("PRESS ANY KEY TO START")
+    bool prevTab = false, nextTab = false;  // L / R shoulder, Q / E, PgUp / PgDn: tabbed screens (ours, D1)
 };
 
 struct UiRect {

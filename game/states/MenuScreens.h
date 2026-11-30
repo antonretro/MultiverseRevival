@@ -1,10 +1,12 @@
 #pragma once
 #include <string>
+#include <SDL_keycode.h>
 #include <array>
 #include <vector>
 #include "engine/assets/Sprite.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
+#include "engine/ui/Kit.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/states/GameConfig.h"
 
@@ -263,54 +265,109 @@ private:
     bool pendingMove_ = false, pendingClick_ = false;
 };
 
-// Options: "BGM: " / "S.E: " volumes (labels and hints "Change volume of BGM", "Change volume of
-// Sound-effect" are Demo 2.1 strings), window size, UI size (ours), full screen, skip stage intro (Demo 2.1
-// config field "SkipStageIntro"), Controls, Back. Left/right change a value. Edits `config`
-// in place; the caller saves it and applies the window settings on Changed / Back.
-// Two pages (ours): the main list, and Display (window size, UI size, View, full screen, HD textures, Pixel grid,
-// Frame rate) opened from its "Display" row; Back / cancel there returns to the main list.
+// Options (D1 restyle, docs/ui_design_system.md section 18.1, mockup site/mockups/options.html): a wide kit window over
+// the live game (35% scrim), six category tabs with a sliding accent pill (Game, Video, Audio, Controls, Online,
+// Accessibility; L / R, Q / E or click), a search box (Ctrl+F or click; filters rows across every tab), rows with animated
+// switches, sliders, segmented choices and sub-page links, a changed-from-default dot + reset arrow, Reset section, a live
+// preview column, and a footer with the focused row's description, Reset tab and Done. Changes apply at once: edits
+// `config` in place and returns Changed; the caller saves it and applies the window settings.
+// The settings are the original's and ours as before: "BGM" / "S.E" volumes ("Change volume of BGM" / "Change volume of
+// Sound-effect" are Demo 2.1 strings, here "Music" / "Sound effects"), "SkipStageIntro" (Demo 2.1), the rest ours (GameConfig).
+// The window layout, wording and motion are ours (the D0 design). On the 3DS (400x240) the same window draws with the
+// pixel font and without the preview column.
 class OptionsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Changed, Controls, Profile, TestOnline, WhatsNew, Tutorial, Back };
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
-    // kPixelPerfect ("Pixel grid") / kFrameRate / kCamera: GameConfig pixelPerfect / frameRate / cameraMode (ours). kCharacter: GameConfig "Character" (ours).
-    // kProfile: the local profile screen (R6, ours). kWhatsNew / kTutorial (ours, 1.0 Beta 4): the changelog and the tutorial
-    // level. The button rows from kProfile on sit in two columns (left / right swaps).
+    // kPixelPerfect ("Pixel grid") / kFrameRate / kCamera: GameConfig pixelPerfect / frameRate / cameraMode (ours).
+    // kCharacter: GameConfig "Character" (ours). kAccent: GameConfig "UiAccent" (ours, D1). kProfile / kOnline /
+    // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kFrameRate, kVSync, kCamera, kCharacter, kUpdates, kTextOutline, kProfile, kOnline, kWhatsNew, kTutorial, kControls, kBack,
-                kDisplay, kDisplayBack, kItemCount };
-    enum class Page { Main, Display };
+                kFrameRate, kVSync, kCamera, kCharacter, kUpdates, kTextOutline, kAccent, kProfile, kOnline, kWhatsNew,
+                kTutorial, kControls, kItemCount };
+    enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
+    enum class Kind { Switch, Slider, Choice, Go, Accent };
+    enum class Zone { Tabs, Rows, Footer, Search };
 
     static constexpr int kStep = 10;
 
     OptionsScreen();
     void open();
     void resume() { sound_.clear(); }
+    // Pointer in UI-canvas units (the whole canvas, not the 416x240 menu area).
     void pointer(int x, int y, bool click);
+    void wheel(int dy);
+    // Search typing: typeText for SDL_TEXTINPUT while searching(); typeKey for key-downs (Ctrl+F, '/', Backspace,
+    // Enter, Esc, Down). Both return true when they used the key.
+    bool searching() const { return zone_ == Zone::Search; }
+    bool typeText(const char* utf8);
+    bool typeKey(SDL_Keycode key, bool ctrl);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     GameConfig config;
-    const UiMenu& menu() const { return menu_; }  // the rows of the page on show
-    Page page() const { return page_; }
-    int focusItem() const { return rows_.empty() ? kBack : rows_[static_cast<size_t>(menu_.focus())]; }
+    int tab() const { return tab_; }
+    void setTab(int t);
+    Zone zone() const { return zone_; }
+    const std::string& query() const { return query_; }
+    // The rows on show (current tab, or the search results), as Items in order.
+    std::vector<int> visibleItems() const;
+    int focusItem() const;  // -1 when the focus is on the tabs, the search box or the footer
+    int footerFocus() const { return footer_; }  // 0 Reset tab, 1 Done
+    static Kind kind(int item);
+    static int tabOf(int item);
+    static const char* sectionOf(int item);
+    static const char* tabName(int tab);
     const std::string& label(int item) const { return labels_[static_cast<size_t>(item)]; }
     std::string valueText(int item) const;
-    // The "Server" row: tapping it asks the caller (Action::TestOnline) to check <server>/api/health; the caller then shows the
-    // outcome here: a short row text ("OK 83 ms", "offline") and a longer line under the list (the URL and the reason).
+    static std::string valueTextOf(const GameConfig& c, int item);
+    std::vector<std::string> choices(int item) const;
+    int choiceIndex(int item) const;
+    bool changed(int item) const;  // differs from GameConfig's default
+    void resetItem(int item);
+    std::string description(int item) const;
+    // The "Server" row: tapping it asks the caller (Action::TestOnline) to check <server>/api/health; the caller then
+    // shows the outcome here: a short row value ("OK 83 ms", "offline") and a longer line in the description footer.
     void setOnlineStatus(const std::string& rowText, const std::string& detail);
-    void wheel(int dy);
-    int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
-    bool pendingMove_ = false, pendingClick_ = false;
+    const std::string& onlineStatus() const { return onlineStatus_; }
 
 private:
-    void showPage(Page p, int focusItem);
-    static bool isValueRow(int item);
-    UiMenu menu_;
-    Page page_ = Page::Main;
-    std::vector<int> rows_;  // Item per menu_ row on the page on show
+    bool adjust(int item, int dir, bool confirm);  // left / right / confirm on a value row; true when config changed
+    void resetTab();
+    void focusRow(int index, bool quiet = false);
+    void setSound(UiSfx s);
+    float kitScale() const;
+    // Hit areas from the last draw (kit units); used by pointer().
+    struct RowHit {
+        int item = -1;
+        kit::FRect rc, control, reset;
+        std::vector<kit::FRect> options;
+    };
+    struct Hits {
+        std::vector<kit::FRect> tabs;
+        std::vector<RowHit> rows;
+        std::vector<std::pair<kit::FRect, std::string>> sectionResets;
+        kit::FRect search, resetTab, done, rowsArea, window;
+        bool valid = false;
+    };
+    mutable Hits hits_;
+    mutable kit::FocusRim rim_;
+    mutable kit::Layer layer_;
+    mutable float scroll_ = 0, contentH_ = 0, viewH_ = 0;
+    mutable bool scrollToFocus_ = true;
+    int tab_ = kTabGame, row_ = 0, footer_ = 1;
+    Zone zone_ = Zone::Rows;
+    std::string query_;
+    float openAt_ = -10, tabAt_ = -10;
+    int hoverRow_ = -1, hoverTab_ = -1, hoverFooter_ = -1;
+    bool hoverSearch_ = false;
+    float ptrX_ = -1, ptrY_ = -1;  // kit units
+    int dragItem_ = -1;
+    bool pendingChanged_ = false;
+    Action pendingAction_ = Action::None;
+    UiSfx pendingSfx_ = UiSfx::None;
     std::array<std::string, kItemCount> labels_;
-    std::string onlineDetail_;
+    std::string onlineStatus_ = "Tap to test", onlineDetail_;
 };
 
 // Profile (R6, ours): name (typed on the keyboard), country flag (WorldFlag frame, left / right) and avatar (opens the

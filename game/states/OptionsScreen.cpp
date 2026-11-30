@@ -1,0 +1,1088 @@
+// Options, restyled with the UI kit (D1). Spec: docs/ui_design_system.md section 18.1; mockup: site/mockups/options.html
+// (the sizes below are its 720p pixels divided by 3, i.e. design units). Everything here is ours except the settings
+// themselves (see MenuScreens.h).
+#include <SDL.h>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include "engine/platform/Screen.h"
+#include "engine/ui/Anim.h"
+#include "engine/ui/Kit.h"
+#include "game/player/Character.h"
+#include "game/states/MenuScreens.h"
+
+namespace mvr {
+
+namespace {
+using kit::FRect;
+using kit::Glyph;
+
+// Mockup geometry (720p px / 3).
+constexpr float kWinW = 1040.0f / 3, kWinH = 600.0f / 3, kTopH = 64.0f / 3, kFootH = 28, kPrevW = 320.0f / 3;
+constexpr float kRowH = 44.0f / 3, kRowPad = 4, kSidePad = 16.0f / 3, kEdge = 6;  // 18 px window padding
+constexpr float kSecTop = 4, kSecText = 11.0f / 3, kSecBottom = 4.0f / 3;
+constexpr float kName = 5, kSmall = 13.0f / 3, kBody = 14.0f / 3;
+
+// Rows per tab, in order, with their section header. Platform rows follow GameConfig.
+struct RowDef {
+    int item;
+    int tab;
+    const char* section;
+};
+const std::vector<RowDef>& rowDefs() {
+    using O = OptionsScreen;
+    static const std::vector<RowDef> rows = {
+        {O::kSkipIntro, O::kTabGame, "GENERAL"},
+        {O::kCamera, O::kTabGame, "PLAY"},
+        {O::kCharacter, O::kTabGame, "PLAY"},
+        {O::kWhatsNew, O::kTabGame, "HELP"},
+        {O::kTutorial, O::kTabGame, "HELP"},
+#ifdef __3DS__
+        {O::kZoom, O::kTabVideo, "3D"},
+        {O::kFullscreen, O::kTabVideo, "3D"},
+#else
+        {O::kZoom, O::kTabVideo, "WINDOW"},
+        {O::kFullscreen, O::kTabVideo, "WINDOW"},
+        {O::kUiSize, O::kTabVideo, "WINDOW"},
+        {O::kView, O::kTabVideo, "WINDOW"},
+#endif
+        {O::kPixelPerfect, O::kTabVideo, "PICTURE"},
+        {O::kHdTextures, O::kTabVideo, "PICTURE"},
+        {O::kFrameRate, O::kTabVideo, "PERFORMANCE"},
+        {O::kVSync, O::kTabVideo, "PERFORMANCE"},
+        {O::kAccent, O::kTabVideo, "LOOK"},
+        {O::kBGM, O::kTabAudio, "VOLUME"},
+        {O::kSE, O::kTabAudio, "VOLUME"},
+        {O::kControls, O::kTabControls, "INPUT"},
+        {O::kProfile, O::kTabOnline, "ACCOUNT"},
+        {O::kOnline, O::kTabOnline, "ACCOUNT"},
+        {O::kUpdates, O::kTabOnline, "ACCOUNT"},
+        {O::kReduceMotion, O::kTabAccess, "COMFORT"},
+        {O::kTextOutline, O::kTabAccess, "COMFORT"},
+    };
+    return rows;
+}
+const RowDef* defOf(int item) {
+    for (const RowDef& d : rowDefs())
+        if (d.item == item) return &d;
+    return nullptr;
+}
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+constexpr Glyph kTabIcons[] = {Glyph::Play, Glyph::View, Glyph::Sound, Glyph::Pad, Glyph::Cloud, Glyph::Eye};
+constexpr uint32_t kAccentSwatch[] = {0, 0xE60012, 0x4F8CFF, 0xF59E0B, 0xFF7A1A, 0xA855F7};
+
+// Word-wraps into at most `lines` lines of maxW (the last one ellipsised).
+std::vector<std::string> wrap(const std::string& s, float size, float maxW, int lines) {
+    std::vector<std::string> out;
+    std::string cur;
+    size_t i = 0;
+    while (i < s.size()) {
+        size_t j = s.find(' ', i);
+        if (j == std::string::npos) j = s.size();
+        const std::string word = s.substr(i, j - i);
+        const std::string next = cur.empty() ? word : cur + " " + word;
+        if (!cur.empty() && kit::textW(next, size) > maxW) {
+            out.push_back(cur);
+            cur = word;
+            if (static_cast<int>(out.size()) == lines - 1) {
+                cur = s.substr(i);
+                break;
+            }
+        } else {
+            cur = next;
+        }
+        i = j + 1;
+    }
+    if (!cur.empty()) out.push_back(kit::fit(cur, size, maxW));
+    return out;
+}
+}  // namespace
+
+// ================================================================ data
+
+OptionsScreen::OptionsScreen() {
+    labels_[kBGM] = "Music";
+    labels_[kSE] = "Sound effects";
+#ifdef __3DS__
+    labels_[kZoom] = "3D depth";  // the 3DS has no window: these two rows are the 3D slider settings there (ours)
+    labels_[kFullscreen] = "3D effect";
+#else
+    labels_[kZoom] = "Window size";
+    labels_[kFullscreen] = "Full screen";
+#endif
+    labels_[kUiSize] = "UI size";
+    labels_[kView] = "View";
+    labels_[kSkipIntro] = "Skip stage intro";
+    labels_[kHdTextures] = "HD textures";
+    labels_[kReduceMotion] = "Reduce motion";
+    labels_[kPixelPerfect] = "Pixel grid";
+    labels_[kFrameRate] = "Frame rate";
+    labels_[kVSync] = "VSync";
+    labels_[kCamera] = "Camera";
+    labels_[kCharacter] = "Character";
+    labels_[kUpdates] = "Check for updates";
+    labels_[kTextOutline] = "Text outline";
+    labels_[kAccent] = "Accent colour";
+    labels_[kProfile] = "Profile";
+    labels_[kOnline] = "Server";
+    labels_[kWhatsNew] = "What's new";
+    labels_[kTutorial] = "Tutorial";
+    labels_[kControls] = "Controls and bindings";
+}
+
+OptionsScreen::Kind OptionsScreen::kind(int item) {
+    switch (item) {
+    case kBGM: case kSE: return Kind::Slider;
+    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: return Kind::Choice;
+    case kAccent: return Kind::Accent;
+    case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
+    default: return Kind::Switch;
+    }
+}
+
+int OptionsScreen::tabOf(int item) {
+    const RowDef* d = defOf(item);
+    return d ? d->tab : -1;
+}
+
+const char* OptionsScreen::sectionOf(int item) {
+    const RowDef* d = defOf(item);
+    return d ? d->section : "";
+}
+
+const char* OptionsScreen::tabName(int tab) {
+    static constexpr const char* n[] = {"Game", "Video", "Audio", "Controls", "Online", "Accessibility"};
+    return n[std::clamp(tab, 0, kTabCount - 1)];
+}
+
+std::string OptionsScreen::valueText(int item) const {
+    if (item == kOnline) return onlineStatus_;
+    return valueTextOf(config, item);
+}
+
+std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
+    switch (item) {
+    case kBGM: return std::to_string(c.volumeBGM);
+    case kSE: return std::to_string(c.volumeSE);
+#ifdef __3DS__
+    case kZoom: return std::to_string(c.stereoDepth) + "/5";
+    case kFullscreen: return c.stereo3d ? "On" : "Off";
+#else
+    case kZoom: return std::to_string(c.zoom) + "x";
+    case kUiSize: return c.uiSize == 1 ? "Large" : c.uiSize == 2 ? "Small" : "Normal";
+    case kView: return c.viewMode == 1 ? "Fill window" : c.viewMode == 2 ? "Large" : "Original";
+    case kFullscreen: return c.fullscreen ? "On" : "Off";
+#endif
+    case kSkipIntro: return c.skipStageIntro ? "On" : "Off";
+    case kHdTextures: return c.hdTextures ? "On" : "Off";
+    case kReduceMotion: return c.reduceMotion ? "On" : "Off";
+    case kPixelPerfect: return c.pixelPerfect ? "Retro" : "Smooth";
+    case kFrameRate: return c.frameRate == GameConfig::Fps60 ? "60" : c.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
+    case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
+    case kCharacter: return c.character;
+    case kUpdates: return c.checkUpdates ? "On" : "Off";
+    case kTextOutline: return c.textOutline ? "On" : "Off";
+    case kVSync: return c.vsync ? "On" : "Off";
+    case kAccent: return kit::accentName(c.uiAccent);
+    case kControls: return "Keyboard and pads";
+    case kProfile: return "Name, flag, avatar";
+    default: return {};
+    }
+}
+
+std::vector<std::string> OptionsScreen::choices(int item) const {
+    switch (item) {
+#ifdef __3DS__
+    case kZoom: return {"1", "2", "3", "4", "5"};
+#else
+    case kZoom: {
+        std::vector<std::string> v;
+        for (int z = 1; z <= GameConfig::kMaxZoom; ++z) v.push_back(std::to_string(z) + "x");
+        return v;
+    }
+    case kUiSize: return {"Small", "Normal", "Large"};
+    case kView: return {"Original", "Fill", "Large"};
+#endif
+    case kFrameRate: return {"60", "Monitor", "Unlimited"};
+    case kCamera: return {"Original", "Revival"};
+    case kCharacter: return {character::kNames.begin(), character::kNames.begin() + 4};
+    default: return {};
+    }
+}
+
+int OptionsScreen::choiceIndex(int item) const {
+    switch (item) {
+#ifdef __3DS__
+    case kZoom: return config.stereoDepth - 1;
+#else
+    case kZoom: return config.zoom - 1;
+    case kUiSize: return config.uiSize == 2 ? 0 : config.uiSize == 0 ? 1 : 2;
+    case kView: return config.viewMode;
+#endif
+    case kFrameRate: return config.frameRate;
+    case kCamera: return config.cameraMode;
+    case kCharacter:
+        for (int i = 0; i < 4; ++i)
+            if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
+        return 0;
+    default: return 0;
+    }
+}
+
+bool OptionsScreen::changed(int item) const {
+    if (kind(item) == Kind::Go) return false;
+    return valueTextOf(config, item) != valueTextOf(GameConfig{}, item);
+}
+
+void OptionsScreen::resetItem(int item) {
+    const GameConfig d;
+    switch (item) {
+    case kBGM: config.volumeBGM = d.volumeBGM; break;
+    case kSE: config.volumeSE = d.volumeSE; break;
+#ifdef __3DS__
+    case kZoom: config.stereoDepth = d.stereoDepth; break;
+    case kFullscreen: config.stereo3d = d.stereo3d; break;
+#else
+    case kZoom: config.zoom = d.zoom; break;
+    case kUiSize: config.uiSize = d.uiSize; break;
+    case kView: config.viewMode = d.viewMode; break;
+    case kFullscreen: config.fullscreen = d.fullscreen; break;
+#endif
+    case kSkipIntro: config.skipStageIntro = d.skipStageIntro; break;
+    case kHdTextures: config.hdTextures = d.hdTextures; break;
+    case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
+    case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
+    case kFrameRate: config.frameRate = d.frameRate; break;
+    case kVSync: config.vsync = d.vsync; break;
+    case kCamera: config.cameraMode = d.cameraMode; break;
+    case kCharacter: config.character = d.character; break;
+    case kUpdates: config.checkUpdates = d.checkUpdates; break;
+    case kTextOutline: config.textOutline = d.textOutline; break;
+    case kAccent: config.uiAccent = d.uiAccent; break;
+    default: break;
+    }
+}
+
+std::string OptionsScreen::description(int item) const {
+    switch (item) {
+    case kBGM: return "How loud the stage music is (Demo 2.1: \"Change volume of BGM\"). The music playing now follows it.";
+    case kSE: return "How loud jumps, coins and menu sounds are (Demo 2.1: \"Change volume of Sound-effect\").";
+#ifdef __3DS__
+    case kZoom: return "How deep the 3D slider goes.";
+    case kFullscreen: return "Use the 3D slider. Off keeps the picture 2D whatever the slider says.";
+#else
+    case kZoom: return "The window is the game's 416x240 screen times this. Press F11 for full screen any time.";
+    case kFullscreen: return "Fills the whole monitor. The game keeps its shape, with bars if the shapes differ.";
+    case kUiSize: return "Makes menus, the HUD and the editor bigger or smaller. Large helps on small screens.";
+    case kView:
+        return config.viewMode == 1   ? "Fill: 240 tall and as wide as the window, so there are no side bars."
+               : config.viewMode == 2 ? "Large: see more of the level at once."
+                                      : "Original: exactly 416x240, like the original game.";
+#endif
+    case kSkipIntro: return "Starts stages straight away, without the title card (Demo 2.1 \"SkipStageIntro\").";
+    case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
+    case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
+    case kPixelPerfect:
+        return config.pixelPerfect ? "Retro: everything sits on the game's own pixels, like an old TV."
+                                   : "Smooth: things move between pixels and fill the window.";
+    case kFrameRate:
+        return config.frameRate == GameConfig::Fps60          ? "60 frames a second, like the original."
+               : config.frameRate == GameConfig::FpsUnlimited ? "As fast as your PC can draw. The game itself still runs at 60."
+                                                               : "Your monitor's rate (144 Hz...). The game itself still runs at 60.";
+    case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
+    case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's camera." : "Revival: looks ahead and stays calm when you jump.";
+    case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
+    case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
+    case kTextOutline: return "A black outline round text over the game, so it reads on clouds and busy tiles.";
+    case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
+    case kProfile: return "Your name, country flag and avatar, kept on this PC.";
+    case kOnline: return onlineDetail_.empty() ? "Checks the online level server. Select it to test the connection." : onlineDetail_;
+    case kWhatsNew: return "Every version's changes, newest first.";
+    case kTutorial: return "Play the tutorial level again.";
+    case kControls: return "Keys and pad buttons for every action, with a live input test.";
+    default: return {};
+    }
+}
+
+void OptionsScreen::setOnlineStatus(const std::string& rowText, const std::string& detail) {
+    onlineStatus_ = rowText;
+    onlineDetail_ = detail;
+}
+
+std::vector<int> OptionsScreen::visibleItems() const {
+    std::vector<int> v;
+    if (!query_.empty()) {
+        const std::string q = lower(query_);
+        for (const RowDef& d : rowDefs())
+            if (lower(labels_[static_cast<size_t>(d.item)]).find(q) != std::string::npos) v.push_back(d.item);
+        return v;
+    }
+    for (const RowDef& d : rowDefs())
+        if (d.tab == tab_) v.push_back(d.item);
+    return v;
+}
+
+int OptionsScreen::focusItem() const {
+    if (zone_ != Zone::Rows) return -1;
+    const std::vector<int> v = visibleItems();
+    return row_ >= 0 && row_ < static_cast<int>(v.size()) ? v[static_cast<size_t>(row_)] : -1;
+}
+
+// ================================================================ input
+
+void OptionsScreen::open() {
+    tab_ = kTabGame;
+    row_ = 0;
+    footer_ = 1;
+    zone_ = Zone::Rows;
+    query_.clear();
+    openAt_ = tabAt_ = anim::now();
+    rim_.hide();
+    scroll_ = 0;
+    scrollToFocus_ = true;
+    dragItem_ = hoverRow_ = hoverTab_ = hoverFooter_ = -1;
+    pendingChanged_ = false;
+    pendingAction_ = Action::None;
+    pendingSfx_ = UiSfx::None;
+    hits_ = {};
+    sound_.clear();
+}
+
+void OptionsScreen::setSound(UiSfx s) { sound_ = kit::soundName(s); }
+
+void OptionsScreen::setTab(int t) {
+    t = std::clamp(t, 0, kTabCount - 1);
+    if (t == tab_ && query_.empty()) return;
+    tab_ = t;
+    query_.clear();
+    row_ = 0;
+    if (zone_ == Zone::Search) zone_ = Zone::Tabs;
+    tabAt_ = anim::now();
+    scroll_ = 0;
+    scrollToFocus_ = true;
+    anim::snapId(anim::id("opt.scroll"), 0);
+    pendingSfx_ = UiSfx::Tab;
+}
+
+void OptionsScreen::focusRow(int index, bool quiet) {
+    const int n = static_cast<int>(visibleItems().size());
+    if (n == 0) return;
+    index = std::clamp(index, 0, n - 1);
+    if (index != row_ || zone_ != Zone::Rows) {
+        if (!quiet) pendingSfx_ = UiSfx::Move;
+        scrollToFocus_ = true;
+    }
+    row_ = index;
+    zone_ = Zone::Rows;
+}
+
+bool OptionsScreen::adjust(int item, int dir, bool confirm) {
+    const GameConfig before = config;
+    const Kind k = kind(item);
+    if (k == Kind::Switch && (dir != 0 || confirm)) {
+        switch (item) {
+#ifdef __3DS__
+        case kFullscreen: config.stereo3d = !config.stereo3d; break;
+#else
+        case kFullscreen: config.fullscreen = !config.fullscreen; break;
+#endif
+        case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
+        case kHdTextures: config.hdTextures = !config.hdTextures; break;
+        case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
+        case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
+        case kVSync: config.vsync = !config.vsync; break;
+        case kUpdates: config.checkUpdates = !config.checkUpdates; break;
+        case kTextOutline: config.textOutline = !config.textOutline; break;
+        default: break;
+        }
+    } else if (k == Kind::Slider && dir != 0) {
+        int& v = item == kBGM ? config.volumeBGM : config.volumeSE;
+        v = std::clamp((v + dir * kStep) / kStep * kStep, 0, 100);
+    } else if (k == Kind::Choice || k == Kind::Accent) {
+        const int n = k == Kind::Accent ? kit::kAccentCount : static_cast<int>(choices(item).size());
+        const int cur = k == Kind::Accent ? config.uiAccent : choiceIndex(item);
+        int next = cur;
+        if (dir != 0) next = std::clamp(cur + dir, 0, n - 1);
+        else if (confirm) next = (cur + 1) % n;  // confirm steps round
+        if (next == cur) return false;
+        switch (item) {
+#ifdef __3DS__
+        case kZoom: config.stereoDepth = next + 1; break;
+#else
+        case kZoom: config.zoom = next + 1; break;
+        case kUiSize: config.uiSize = next == 0 ? 2 : next == 1 ? 0 : 1; break;  // Small < Normal < Large
+        case kView: config.viewMode = next; break;
+#endif
+        case kFrameRate: config.frameRate = next; break;
+        case kCamera: config.cameraMode = next; break;
+        case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
+        case kAccent: config.uiAccent = next; break;
+        default: break;
+        }
+    }
+    if (config.toJson() == before.toJson()) return false;
+    if (k == Kind::Switch) {
+        const bool on = valueTextOf(config, item) == "On" || valueTextOf(config, item) == "Retro";
+        pendingSfx_ = on ? UiSfx::On : UiSfx::Off;
+    } else {
+        pendingSfx_ = UiSfx::Move;
+    }
+    return true;
+}
+
+void OptionsScreen::resetTab() {
+    for (const RowDef& d : rowDefs())
+        if (d.tab == tab_) resetItem(d.item);
+}
+
+float OptionsScreen::kitScale() const { return kit::scaleFor(screenLayout().outH); }
+
+void OptionsScreen::pointer(int x, int y, bool click) {
+    if (!hits_.valid) return;
+    const float k = static_cast<float>(screenLayout().uiScale) / kitScale();
+    const float px = x * k, py = y * k;
+    ptrX_ = px;
+    ptrY_ = py;
+    const bool held = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+    auto sliderSet = [&](int item, const FRect& tr) {
+        const float p = std::clamp((px - tr.x) / std::max(1.0f, tr.w), 0.0f, 1.0f);
+        int& v = item == kBGM ? config.volumeBGM : config.volumeSE;
+        const int nv = static_cast<int>(std::lround(p * 100));
+        if (nv != v) { v = nv; pendingChanged_ = true; pendingSfx_ = UiSfx::Move; }
+    };
+    if (dragItem_ >= 0) {
+        if (!held && !click) { dragItem_ = -1; return; }
+        for (const RowHit& h : hits_.rows)
+            if (h.item == dragItem_) sliderSet(h.item, h.control);
+        if (!click) return;
+    }
+    // Hover.
+    hoverTab_ = hoverRow_ = hoverFooter_ = -1;
+    for (size_t i = 0; i < hits_.tabs.size(); ++i)
+        if (hits_.tabs[i].contains(px, py)) hoverTab_ = static_cast<int>(i);
+    hoverSearch_ = hits_.search.contains(px, py);
+    if (hits_.resetTab.contains(px, py)) hoverFooter_ = 0;
+    if (hits_.done.contains(px, py)) hoverFooter_ = 1;
+    int rowIndex = -1;
+    const std::vector<int> items = visibleItems();
+    if (hits_.rowsArea.contains(px, py))
+        for (const RowHit& h : hits_.rows)
+            if (h.rc.contains(px, py)) {
+                for (size_t i = 0; i < items.size(); ++i)
+                    if (items[i] == h.item) rowIndex = static_cast<int>(i);
+            }
+    hoverRow_ = rowIndex;
+    if (rowIndex >= 0 && zone_ != Zone::Search) focusRow(rowIndex);  // the focus follows the mouse (mockup)
+    if (!click) return;
+
+    if (hoverTab_ >= 0) { setTab(hoverTab_); zone_ = Zone::Tabs; return; }
+    if (hoverSearch_) { zone_ = Zone::Search; pendingSfx_ = UiSfx::Ok; return; }
+    if (zone_ == Zone::Search) zone_ = Zone::Rows;
+    if (hoverFooter_ == 0) { footer_ = 0; resetTab(); pendingChanged_ = true; pendingSfx_ = UiSfx::Back; return; }
+    if (hoverFooter_ == 1) { footer_ = 1; pendingAction_ = Action::Back; return; }
+    for (const auto& [rc, section] : hits_.sectionResets)
+        if (rc.contains(px, py)) {
+            for (const RowDef& d : rowDefs())
+                if (d.tab == tab_ && section == d.section) resetItem(d.item);
+            pendingChanged_ = true;
+            pendingSfx_ = UiSfx::Back;
+            return;
+        }
+    if (rowIndex < 0) return;
+    const RowHit* h = nullptr;
+    for (const RowHit& rh : hits_.rows)
+        if (rh.item == items[static_cast<size_t>(rowIndex)]) h = &rh;
+    if (!h) return;
+    const int item = h->item;
+    if (changed(item) && h->reset.contains(px, py)) {
+        resetItem(item);
+        pendingChanged_ = true;
+        pendingSfx_ = UiSfx::Back;
+        return;
+    }
+    switch (kind(item)) {
+    case Kind::Switch: pendingChanged_ = adjust(item, 0, true) || pendingChanged_; break;
+    case Kind::Slider:
+        if (h->control.inset(0, -4).contains(px, py)) { dragItem_ = item; sliderSet(item, h->control); }
+        break;
+    case Kind::Choice:
+    case Kind::Accent: {
+        int hit = -1;
+        for (size_t i = 0; i < h->options.size(); ++i)
+            if (h->options[i].contains(px, py)) hit = static_cast<int>(i);
+        if (hit >= 0) {
+            const int cur = kind(item) == Kind::Accent ? config.uiAccent : choiceIndex(item);
+            for (int guard = 0; guard < 8 && hit != cur; ++guard) {
+                const int now = kind(item) == Kind::Accent ? config.uiAccent : choiceIndex(item);
+                if (now == hit || !adjust(item, hit > now ? 1 : -1, false)) break;
+                pendingChanged_ = true;
+            }
+            if (kind(item) == Kind::Accent) pendingSfx_ = UiSfx::Ok;
+        } else if (h->control.contains(px, py)) {  // stepper: left half back, right half on
+            pendingChanged_ = adjust(item, px < h->control.cx() ? -1 : 1, false) || pendingChanged_;
+        }
+        break;
+    }
+    case Kind::Go:
+        pendingAction_ = item == kProfile ? Action::Profile : item == kOnline ? Action::TestOnline : item == kWhatsNew ? Action::WhatsNew
+                         : item == kTutorial ? Action::Tutorial : Action::Controls;
+        break;
+    }
+}
+
+void OptionsScreen::wheel(int dy) {
+    if (dy == 0) return;
+    scroll_ = std::clamp(scroll_ - dy * kRowH, 0.0f, std::max(0.0f, contentH_ - viewH_));
+    scrollToFocus_ = false;
+}
+
+bool OptionsScreen::typeText(const char* utf8) {
+    if (zone_ != Zone::Search || !utf8) return false;
+    for (const char* p = utf8; *p; ++p)
+        if (static_cast<unsigned char>(*p) >= 32 && static_cast<unsigned char>(*p) < 127 && query_.size() < 24) query_ += *p;
+    row_ = 0;
+    scroll_ = 0;
+    return true;
+}
+
+bool OptionsScreen::typeKey(SDL_Keycode key, bool ctrl) {
+    if (zone_ != Zone::Search) {
+        if ((ctrl && key == SDLK_f) || key == SDLK_SLASH) {
+            zone_ = Zone::Search;
+            pendingSfx_ = UiSfx::Ok;
+            return true;
+        }
+        return false;
+    }
+    switch (key) {
+    case SDLK_BACKSPACE:
+        if (!query_.empty()) query_.pop_back();
+        row_ = 0;
+        return true;
+    case SDLK_ESCAPE:
+        if (!query_.empty()) query_.clear();
+        else zone_ = Zone::Rows;
+        pendingSfx_ = UiSfx::Back;
+        return true;
+    case SDLK_RETURN:
+    case SDLK_DOWN:
+    case SDLK_TAB:
+        zone_ = visibleItems().empty() ? Zone::Search : Zone::Rows;
+        row_ = 0;
+        scrollToFocus_ = true;
+        pendingSfx_ = UiSfx::Move;
+        return true;
+    case SDLK_UP:
+        zone_ = Zone::Tabs;
+        return true;
+    default: return key >= 32 && key < 127;  // letters arrive as SDL_TEXTINPUT; swallow their key-downs
+    }
+}
+
+OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
+    sound_.clear();
+    bool configChanged = pendingChanged_;
+    pendingChanged_ = false;
+    UiSfx sfx = pendingSfx_;
+    pendingSfx_ = UiSfx::None;
+    auto finish = [&](Action a) {
+        if (pendingSfx_ != UiSfx::None) sfx = pendingSfx_;
+        pendingSfx_ = UiSfx::None;
+        setSound(sfx);
+        return a;
+    };
+    if (pendingAction_ != Action::None) {
+        const Action a = pendingAction_;
+        pendingAction_ = Action::None;
+        sfx = a == Action::Back ? UiSfx::Back : UiSfx::Ok;
+        return finish(a);
+    }
+    if (in.prevTab || in.nextTab) {
+        setTab((tab_ + (in.nextTab ? 1 : kTabCount - 1)) % kTabCount);
+        return finish(configChanged ? Action::Changed : Action::None);
+    }
+    const std::vector<int> items = visibleItems();
+    const int n = static_cast<int>(items.size());
+    switch (zone_) {
+    case Zone::Search:
+        if (in.down || in.confirm) {
+            if (n > 0) { zone_ = Zone::Rows; row_ = 0; scrollToFocus_ = true; pendingSfx_ = UiSfx::Move; }
+        } else if (in.up) {
+            zone_ = Zone::Tabs;
+        } else if (in.cancel) {
+            if (!query_.empty()) query_.clear();
+            else zone_ = Zone::Rows;
+            pendingSfx_ = UiSfx::Back;
+        }
+        break;
+    case Zone::Tabs:
+        if (in.left || in.right) setTab(tab_ + (in.right ? 1 : -1));
+        else if ((in.down || in.confirm) && n > 0) { zone_ = Zone::Rows; row_ = 0; scrollToFocus_ = true; pendingSfx_ = UiSfx::Move; }
+        else if (in.cancel) return finish(Action::Back);
+        break;
+    case Zone::Rows: {
+        if (n == 0) { zone_ = query_.empty() ? Zone::Tabs : Zone::Search; break; }
+        row_ = std::clamp(row_, 0, n - 1);
+        const int item = items[static_cast<size_t>(row_)];
+        if (in.up) {
+            if (row_ == 0) { zone_ = query_.empty() ? Zone::Tabs : Zone::Search; pendingSfx_ = UiSfx::Move; }
+            else focusRow(row_ - 1);
+        } else if (in.down) {
+            if (row_ == n - 1) { zone_ = Zone::Footer; footer_ = 1; pendingSfx_ = UiSfx::Move; }
+            else focusRow(row_ + 1);
+        } else if (in.cancel) {
+            if (!query_.empty()) { query_.clear(); row_ = 0; pendingSfx_ = UiSfx::Back; }
+            else return finish(Action::Back);
+        } else if (in.left || in.right || in.confirm) {
+            if (kind(item) == Kind::Go) {
+                if (in.confirm) {
+                    sfx = UiSfx::Ok;
+                    return finish(item == kProfile ? Action::Profile : item == kOnline ? Action::TestOnline
+                                  : item == kWhatsNew ? Action::WhatsNew : item == kTutorial ? Action::Tutorial : Action::Controls);
+                }
+            } else if (adjust(item, in.left ? -1 : in.right ? 1 : 0, in.confirm && !in.left && !in.right)) {
+                configChanged = true;
+            }
+        }
+        break;
+    }
+    case Zone::Footer:
+        if (in.left || in.right) {
+            const int f = in.left ? 0 : 1;
+            if (f != footer_) { footer_ = f; pendingSfx_ = UiSfx::Move; }
+        } else if (in.up) {
+            if (n > 0) { zone_ = Zone::Rows; row_ = n - 1; scrollToFocus_ = true; pendingSfx_ = UiSfx::Move; }
+        } else if (in.cancel) {
+            return finish(Action::Back);
+        } else if (in.confirm) {
+            if (footer_ == 1) return finish(Action::Back);
+            const std::string before = config.toJson();
+            resetTab();
+            configChanged = configChanged || config.toJson() != before;
+            pendingSfx_ = UiSfx::Back;
+        }
+        break;
+    }
+    return finish(configChanged ? Action::Changed : Action::None);
+}
+
+// ================================================================ draw
+
+void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    const float now = anim::now();
+    const bool rm = anim::reduceMotion();
+    const float pOpen = rm ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    const float px1 = 1.0f / cv.scale;
+    Hits hits;
+
+    // Scrim: 35% over the live game (fades in with the window).
+    kit::scrim(r, 0.35f * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
+
+    const float W = std::min(kWinW, cv.w - 24), H = std::min(kWinH, cv.h - 24);
+    const FRect win{std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    hits.window = win;
+    const bool layered = pOpen < 1 && layer_.begin(r);
+
+    // --- window shell: body, header strip, footer strip (rounded outer corners), rim on top at the end.
+    kit::window(r, win);
+    kit::roundFill(r, {win.x, win.b() - kFootH - kit::rWindow, W, kFootH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    kit::roundFill(r, {win.x, win.y, W, kTopH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    const bool showPreview = !cv.pixel && W >= 300;
+    const FRect mid{win.x, win.y + kTopH, W, H - kTopH - kFootH};
+    const FRect rowsArea{mid.x, mid.y, mid.w - (showPreview ? kPrevW : 0), mid.h};
+    const FRect prev{rowsArea.r(), mid.y, showPreview ? kPrevW : 0, mid.h};
+    kit::fill(r, rowsArea, L.window);
+    if (showPreview) kit::fill(r, prev, L.panel);
+    kit::fill(r, {win.x, mid.y - px1, W, px1}, L.border);
+    kit::fill(r, {win.x, mid.b(), W, px1}, L.border);
+    if (showPreview) kit::fill(r, {prev.x, prev.y, px1, prev.h}, L.border);
+
+    // --- top: title, tabs, search
+    const float cy = win.y + kTopH / 2;
+    float x = win.x + kEdge;
+    const float titleSize = 20.0f / 3;
+    kit::glyph(r, Glyph::Gear, x + 11.0f / 3, cy, 22.0f / 3, L.accent);
+    x += 22.0f / 3 + 10.0f / 3;
+    kit::textMid(r, "Options", x, win.y, kTopH, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
+    x += kit::textW("Options", titleSize, kit::Weight::Heavy) + 16.0f / 3;
+    std::vector<kit::TabItem> tabItems;
+    for (int t = 0; t < kTabCount; ++t) tabItems.push_back({tabName(t), kTabIcons[t]});
+    float searchW = 220.0f / 3;
+    const float tabsH = 44.0f / 3;
+    float avail = win.r() - kEdge - searchW - 16.0f / 3 - x;
+    bool iconsOnly = kit::tabsWidth(tabItems, kBody, false) > avail;
+    if (iconsOnly && kit::tabsWidth(tabItems, kBody, true) > avail) {
+        searchW = std::max(36.0f, searchW - (kit::tabsWidth(tabItems, kBody, true) - avail));
+        avail = win.r() - kEdge - searchW - 4 - x;
+    }
+    const FRect track{x, cy - tabsH / 2, avail, tabsH};
+    const int shownTab = query_.empty() ? tab_ : -1;
+    kit::tabs(r, anim::id("opt.tabs"), track, tabItems, shownTab, hoverTab_, &hits.tabs, kBody, iconsOnly);
+    hits.search = {win.r() - kEdge - searchW, cy - 38.0f / 6, searchW, 38.0f / 3};
+    kit::searchField(r, anim::id("opt.search"), hits.search, query_, cv.pixel ? "Search" : "Search options",
+                     zone_ == Zone::Search, hoverSearch_);
+
+    // --- rows (clipped, scrolling)
+    struct Entry {
+        bool section = false;
+        std::string text;
+        int item = -1;
+        float y = 0, h = 0;
+    };
+    std::vector<Entry> entries;
+    const std::vector<int> items = visibleItems();
+    if (!query_.empty()) {
+        if (!items.empty())
+            entries.push_back({true, std::to_string(items.size()) + (items.size() == 1 ? " RESULT FOR \"" : " RESULTS FOR \"") +
+                                         lower(query_) + "\"", -1});
+        if (!entries.empty())
+            for (char& c : entries.back().text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        for (int it : items) entries.push_back({false, {}, it});
+    } else {
+        const char* lastSec = nullptr;
+        for (int it : items) {
+            const char* sec = sectionOf(it);
+            if (!lastSec || std::string(lastSec) != sec) entries.push_back({true, sec, -1});
+            lastSec = sec;
+            entries.push_back({false, {}, it});
+        }
+    }
+    const float secH = kSecTop + kit::lineH(kSecText) + kSecBottom;
+    float cyRows = 2;  // 6 px top padding
+    for (Entry& e : entries) {
+        e.h = e.section ? secH : kRowH;
+        e.y = cyRows;
+        cyRows += e.h;
+    }
+    contentH_ = cyRows + 10.0f / 3;
+    viewH_ = rowsArea.h;
+    const int focus = focusItem();
+    if (scrollToFocus_ && focus >= 0) {
+        for (const Entry& e : entries)
+            if (e.item == focus) {
+                float top = e.y, bottom = e.y + e.h;
+                if (&e != &entries.front() && (&e - 1)->section) top = (&e - 1)->y;  // keep the header in view
+                if (top - 2 < scroll_) scroll_ = std::max(0.0f, top - 2);
+                if (bottom + 4 > scroll_ + viewH_) scroll_ = bottom + 4 - viewH_;
+            }
+    }
+    scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, contentH_ - viewH_));
+    const float sc = anim::ease(anim::id("opt.scroll"), scroll_, anim::kGentle);
+    hits.rowsArea = rowsArea;
+
+    const SDL_Rect clip{static_cast<int>(std::ceil(rowsArea.x)), static_cast<int>(std::ceil(rowsArea.y)),
+                        static_cast<int>(std::floor(rowsArea.w)), static_cast<int>(std::floor(rowsArea.h))};
+    SDL_RenderSetClipRect(r, &clip);
+    const float rowX = rowsArea.x + kSidePad, rowW = rowsArea.w - 2 * kSidePad;
+    int rowNo = 0;
+    FRect focusRect{};
+    for (const Entry& e : entries) {
+        const float ey = rowsArea.y + e.y - sc;
+        if (ey > rowsArea.b() || ey + e.h < rowsArea.y) { if (!e.section) ++rowNo; continue; }
+        // Pop-in after a tab change (mockup popIn: 25 ms stagger, bouncy).
+        const float t = now - tabAt_ - anim::stagger(rowNo, 0.025f);
+        const float p = rm ? 1.0f : std::clamp(t / 0.38f, 0.0f, 1.0f);
+        const float alpha = rm ? 1.0f : std::clamp(t / 0.12f, 0.0f, 1.0f);
+        const float dy = (1 - anim::kBack.at(p)) * 4;
+        kit::Opacity op(alpha);
+        if (e.section) {
+            const float sy = ey + kSecTop + dy;
+            kit::textSpaced(r, e.text, rowX + 4, sy, kSecText, L.textDim, 0.1f);
+            if (query_.empty()) {
+                const float rs = 12.0f / 3, rw = kit::textW("Reset section", rs, kit::Weight::Bold) + 13.0f / 3 + 4.0f / 3;
+                const FRect link{rowX + rowW - 4 - rw, sy - 1, rw, kit::lineH(kSecText) + 2};
+                const bool hov = link.contains(ptrX_, ptrY_);
+                const kit::Argb lc = hov ? L.accent : L.textDim;
+                kit::glyph(r, Glyph::Reset, link.x + 13.0f / 6, link.cy(), 13.0f / 3, lc);
+                kit::textMid(r, "Reset section", link.x + 13.0f / 3 + 4.0f / 3, link.y, link.h, rs, lc, kit::Align::Left, kit::Weight::Bold);
+                hits.sectionResets.push_back({link, e.text});
+            }
+            continue;
+        }
+        const int item = e.item;
+        const bool focused = item == focus;
+        const bool hov = rowNo == hoverRow_;
+        const FRect rc{rowX, ey + dy, rowW, kRowH};
+        if (focused) focusRect = {rowX, ey, rowW, kRowH};
+        kit::propRow(r, anim::id("opt.row", static_cast<uint32_t>(item) + 1), rc, {hov, false, focused, false});
+        RowHit hit;
+        hit.item = item;
+        hit.rc = rc;
+        // name (+ changed dot, + tab chip in search results)
+        float nx = rc.x + kRowPad;
+        const bool ch = changed(item);
+        if (ch) { kit::dot(r, nx + 4.0f / 3, rc.cy()); nx += 8.0f / 3 + 8.0f / 3; }
+        const kit::Argb nameC = ch ? L.text : kit::argb(0xC9C9D2);
+        // matched letters highlighted in search results
+        const std::string& name = labels_[static_cast<size_t>(item)];
+        if (!query_.empty()) {
+            const size_t at = lower(name).find(lower(query_));
+            if (at != std::string::npos) {
+                const float x0 = nx + kit::textW(name.substr(0, at), kName), mw = kit::textW(name.substr(at, query_.size()), kName);
+                kit::roundFill(r, {x0, rc.cy() - kName * 0.62f, mw, kName * 1.24f}, 2.0f / 3, kit::withAlpha(L.accent, 0.4f));
+            }
+        }
+        kit::textMid(r, name, nx, rc.y, rc.h, kName, nameC);
+        if (!query_.empty()) {
+            const float tx = nx + kit::textW(name, kName) + 8.0f / 3, ts = 10.0f / 3;
+            const float tw = kit::textW(tabName(tabOf(item)), ts, kit::Weight::Bold) + 4;
+            const FRect chip{tx, rc.cy() - 3, tw, 6};
+            kit::roundFill(r, chip, 3, L.panelAlt);
+            kit::textMid(r, tabName(tabOf(item)), chip.cx(), chip.y, chip.h, ts, L.textDim, kit::Align::Center, kit::Weight::Bold);
+        }
+        // reset arrow (on focus / hover, when changed), then the control right-aligned before it
+        const float rsz = 18.0f / 3;
+        hit.reset = {rc.r() - kRowPad - rsz, rc.cy() - rsz / 2, rsz, rsz};
+        const float ra = anim::fade(anim::id("opt.reset", static_cast<uint32_t>(item) + 1), (focused || hov) && ch ? 1.0f : 0.0f);
+        if (ra > 0.01f) kit::glyph(r, Glyph::Reset, hit.reset.cx(), hit.reset.cy(), rsz * 0.8f, kit::withAlpha(L.textDim, ra));
+        float right = hit.reset.x - 10.0f / 3;
+        const uint32_t cid = anim::id("opt.ctl", static_cast<uint32_t>(item) + 1);
+        switch (kind(item)) {
+        case Kind::Switch: {
+            const bool on = valueText(item) == "On" || valueText(item) == "Retro";
+            hit.control = {right - kit::kSwitchW, rc.cy() - kit::kSwitchH / 2, kit::kSwitchW, kit::kSwitchH};
+            kit::toggle(r, cid, hit.control.x, hit.control.y, on);
+            break;
+        }
+        case Kind::Slider: {
+            const int v = item == kBGM ? config.volumeBGM : config.volumeSE;
+            const float valW = 46.0f / 3;
+            kit::textMid(r, std::to_string(v) + "%", right, rc.y, rc.h, kBody, L.text, kit::Align::Right, kit::Weight::Bold);
+            const float tw = std::min(210.0f / 3, rowW * 0.32f);
+            hit.control = {right - valW - 10.0f / 3 - tw, rc.cy() - 1, tw, 2};
+            // the value bubble floats ~11 u above the knob: only where it isn't cut by the top of the list
+            kit::slider(r, cid, hit.control, v / 100.0f, focused && rc.y - 12 >= rowsArea.y, std::to_string(v) + "%");
+            break;
+        }
+        case Kind::Choice: {
+            const std::vector<std::string> opts = choices(item);
+            const float segH = 12, sw = kit::segmentedWidth(opts, kSmall);
+            const float nameEnd = nx + kit::textW(name, kName) + 8;
+            if (sw <= right - nameEnd) {
+                hit.control = {right - sw, rc.cy() - segH / 2, sw, segH};
+                kit::segmented(r, cid, hit.control, opts, choiceIndex(item), &hit.options, kSmall);
+            } else {
+                const float w = std::min(64.0f, right - nameEnd);
+                hit.control = {right - w, rc.cy() - 5, w, 10};
+                kit::stepper(r, cid, hit.control, opts[static_cast<size_t>(choiceIndex(item))], focused);
+            }
+            break;
+        }
+        case Kind::Go: {
+            kit::glyph(r, Glyph::Chev, right - 14.0f / 6, rc.cy(), 14.0f / 3, L.textDim);
+            const std::string v = valueText(item);
+            kit::textMid(r, v, right - 14.0f / 3 - 10.0f / 3, rc.y, rc.h, kSmall, L.textDim, kit::Align::Right);
+            hit.control = {rc.x, rc.y, rc.w, rc.h};
+            break;
+        }
+        case Kind::Accent: {
+            const float d = 22.0f / 3, gap = 8.0f / 3;
+            const float n = static_cast<float>(kit::kAccentCount);
+            float ax = right - (d * n + gap * (n - 1));
+            hit.control = {ax, rc.cy() - d / 2, right - ax, d};
+            for (int i = 0; i < kit::kAccentCount; ++i) {
+                const FRect o{ax, rc.cy() - d / 2, d, d};
+                hit.options.push_back(o);
+                const bool on = config.uiAccent == i;
+                const float s = anim::ease(anim::id("opt.acc", static_cast<uint32_t>(i) + 1), on ? 1.0f : 0.92f, anim::kBouncy);
+                if (i == 0) {  // Follow style: a colour wheel of the style seeds
+                    static constexpr uint32_t wheel[] = {0xE4472C, 0xE8B020, 0x58B848, 0x2D9CDB, 0xD23CA8};
+                    for (int k = 0; k < 5; ++k)
+                        kit::arc(r, o.cx(), o.cy(), d * s * 0.27f, k * 1.2566f - 1.5708f, (k + 1) * 1.2566f - 1.5708f + 0.05f,
+                                 d * s * 0.46f, kit::argb(wheel[k]));
+                } else {
+                    kit::circle(r, o.cx(), o.cy(), d * s / 2, kit::argb(kAccentSwatch[i]));
+                }
+                kit::ring(r, o.cx(), o.cy(), d * s / 2, 2.0f / 3, kit::argb(0xFFFFFF, 51));
+                if (on) kit::ring(r, o.cx(), o.cy(), d / 2 + 4.0f / 3, 2.0f / 3, kit::argb(0xFFFFFF));
+                ax += d + gap;
+            }
+            break;
+        }
+        }
+        hits.rows.push_back(std::move(hit));
+        ++rowNo;
+    }
+    if (entries.empty()) {
+        const std::string msg = query_.empty() ? "Nothing here yet." : "Nothing called \"" + query_ + "\". Try \"volume\" or \"size\".";
+        kit::text(r, msg, rowsArea.cx(), rowsArea.y + 20, kBody, L.textDim, kit::Align::Center);
+    }
+    SDL_RenderSetClipRect(r, nullptr);
+    // scroll bar (thin, like the mockup's scrollbar-width: thin)
+    if (contentH_ > viewH_ + 1) {
+        const float th = std::max(12.0f, viewH_ * viewH_ / contentH_);
+        const float ty = rowsArea.y + (viewH_ - th) * (sc / std::max(1.0f, contentH_ - viewH_));
+        kit::roundFill(r, {rowsArea.r() - 3, ty + 2, 1.67f, th - 4}, 0.8f, L.press);
+    }
+
+    // --- live preview
+    if (showPreview) {
+        const float pad = 16.0f / 3;
+        float py = prev.y + pad;
+        kit::textSpaced(r, "LIVE PREVIEW", prev.x + pad, py, kSecText, L.textDim, 0.1f);
+        py += kit::lineH(kSecText) + 4;
+        const FRect pv{prev.x + pad, py, prev.w - 2 * pad, 200.0f / 3};
+        const int pitem = focus >= 0 ? focus : visibleItems().empty() ? kUiSize : visibleItems().front();
+        // mini stage (placeholder art drawn with the kit: no game sprites)
+        kit::roundGradient(r, pv, kit::rCard, kit::argb(0x5C94FC), kit::argb(0x8FB8FF));
+        const float uiScale = config.uiSize == 1 ? 1.25f : config.uiSize == 2 ? 0.85f : 1.0f;
+        const float zoom = pitem == kZoom ? 0.85f + 0.06f * choiceIndex(kZoom) : pitem == kView ? (config.viewMode == 2 ? 0.8f : 1.0f) : 1.0f;
+        const float z = anim::ease(anim::id("opt.pvzoom"), zoom, anim::kSnappy);
+        const float gy = pv.b() - pv.h * 0.24f * z;
+        kit::roundFill(r, {pv.x, gy, pv.w, pv.b() - gy}, kit::rCard, kit::argb(0xB86F32));
+        kit::fill(r, {pv.x, gy, pv.w, 2 * z}, kit::argb(0x59C25B));
+        for (float gx = pv.x + 8 * z; gx < pv.r() - 1; gx += 8 * z) kit::fill(r, {gx, gy + 2 * z, 0.67f, pv.b() - gy - 2 * z - 1}, kit::argb(0, 46));
+        for (int b = 0; b < 2; ++b) {
+            const FRect blk{pv.x + (30 + 8 * b) * z, pv.y + 26.67f * z + (1 - z) * 20, 8 * z, 8 * z};
+            kit::fill(r, blk, kit::argb(0xF2A81D));
+            kit::roundFrame(r, blk, 0, z, kit::argb(0x8A4B0F));
+        }
+        const FRect pipe{pv.x + 73.33f * z, gy - 16.67f * z, 12 * z, 16.67f * z};
+        kit::roundGradient(r, pipe, 0, kit::argb(0x5ED06F), kit::argb(0x1E8E3E));
+        kit::roundFrame(r, pipe, 0, z, kit::argb(0x0B3D19));
+        // the runner: moves unless Reduce motion is on (it shows what the switch does)
+        const float run = rm || config.reduceMotion ? 0.0f : std::fmod(now * 24, pv.w - 16);
+        const float fx = pv.x + 13.33f * z + (pitem == kReduceMotion ? run : 0), fh = 18 * z;
+        kit::fill(r, {fx + 2 * z, gy - fh, 8 * z, 7 * z}, kit::argb(0xF6C9A0));
+        kit::fill(r, {fx + 2 * z, gy - fh, 8 * z, 2.5f * z}, kit::argb(0xD8352A));
+        kit::fill(r, {fx + 1 * z, gy - fh + 7.5f * z, 10 * z, 5 * z}, kit::argb(0xD8352A));
+        kit::fill(r, {fx + 1 * z, gy - fh + 12.5f * z, 10 * z, 5.5f * z}, kit::argb(0x2B4FB8));
+        // pixel grid over the mini stage (Pixel grid row)
+        if (pitem == kPixelPerfect && config.pixelPerfect) {
+            const kit::Argb g = kit::argb(0, 40);
+            for (float gx = pv.x + 1; gx < pv.r(); gx += 1) kit::fill(r, {gx, pv.y, px1, pv.h}, g);
+            for (float gyy = pv.y + 1; gyy < pv.b(); gyy += 1) kit::fill(r, {pv.x, gyy, pv.w, px1}, g);
+        }
+        // volume: a live wave whose height follows the slider
+        if (kind(pitem) == Kind::Slider) {
+            const float v = (pitem == kBGM ? config.volumeBGM : config.volumeSE) / 100.0f;
+            const float vv = anim::ease(anim::id("opt.pvvol"), v, anim::kSnappy);
+            const int bars = 24;
+            const float bw = (pv.w - 16) / bars;
+            kit::roundFill(r, pv.inset(4, 10), kit::rCard, kit::argb(0x0B0B0D, 150));
+            for (int i = 0; i < bars; ++i) {
+                const float hh = (0.25f + 0.75f * std::fabs(std::sin(i * 0.7f + now * 6))) * vv * (pv.h - 26);
+                kit::roundFill(r, {pv.x + 8 + i * bw + bw * 0.2f, pv.cy() - hh / 2, bw * 0.6f, std::max(0.67f, hh)}, bw * 0.3f, L.accent);
+            }
+        }
+        // HUD (size follows UI size, outline follows Text outline)
+        {
+            const float hs = 10.0f / 3 * anim::ease(anim::id("opt.pvhud"), uiScale, anim::kSnappy);
+            std::string who = config.character;
+            for (char& c : who) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            const std::string hud = who + " x03   x12   000400";
+            if (config.textOutline)
+                for (int k = 0; k < 8; ++k) {
+                    static constexpr float ox[] = {-1, 0, 1, -1, 1, -1, 0, 1}, oy[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+                    kit::text(r, hud, pv.x + 10.0f / 3 + ox[k] * px1, pv.y + 8.0f / 3 + oy[k] * px1, hs, kit::argb(0), kit::Align::Left, kit::Weight::Heavy);
+                }
+            kit::text(r, hud, pv.x + 10.0f / 3, pv.y + 8.0f / 3, hs, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Heavy);
+        }
+        if (pitem == kAccent) kit::roundFill(r, {pv.x + 6, pv.b() - 22, 30, 8}, kit::rSmall, L.accent);
+        kit::roundFrame(r, pv, kit::rCard, px1, L.border);
+        // caption chip bottom-right
+        {
+            const std::string cap = labels_[static_cast<size_t>(pitem)];
+            const float cw = 8.0f / 3 + kit::textW(cap, kSmall, kit::Weight::Bold) + 4;
+            const float chx = pv.r() - 8.0f / 3 - cw;
+            kit::chip(r, chx, pv.b() - 8.0f / 3 - 10, cap, 0, kSmall);
+        }
+        py = pv.b() + 4;
+        const std::string line = tabOf(pitem) == kTabVideo ? "The whole game behind this window changes too, so you can see exactly what you get."
+                                 : tabOf(pitem) == kTabAudio ? "You hear the change at once: the music playing now follows the slider."
+                                                             : description(pitem);
+        for (const std::string& ln : wrap(line, kSmall, pv.w, 3)) {
+            kit::text(r, ln, pv.x, py, kSmall, kit::argb(0xC9C9D2));
+            py += kSmall * 1.5f;
+        }
+        // Before / Now
+        if (kind(pitem) != Kind::Go) {
+            py += 4;
+            const float bw = (pv.w - 8.0f / 3) / 2, bh = 44.0f / 3;
+            const std::string before = valueTextOf(GameConfig{}, pitem), nowV = valueText(pitem);
+            for (int k = 0; k < 2; ++k) {
+                const FRect b{pv.x + k * (bw + 8.0f / 3), py, bw, bh};
+                kit::roundGradient(r, b, kit::rSmall, kit::argb(0x5C94FC), kit::argb(0x8FB8FF));
+                kit::roundFill(r, b.inset(1.5f), kit::rSmall, kit::argb(0x0B0B0D, 120));
+                kit::textMid(r, k == 0 ? (kind(pitem) == Kind::Slider ? before + "%" : before) : (kind(pitem) == Kind::Slider ? nowV + "%" : nowV),
+                             b.cx(), b.y, b.h, kSmall, kit::argb(0xFFFFFF), kit::Align::Center, kit::Weight::Bold);
+                if (k == 1) kit::roundFrame(r, b, kit::rSmall, 2.0f / 3, L.accent);
+                kit::text(r, k == 0 ? "Before" : "Now", b.cx(), b.b() + 4.0f / 3, 11.0f / 3, L.textDim, kit::Align::Center, kit::Weight::Bold);
+            }
+        }
+    }
+
+    // --- footer: description, key hint, Reset tab, Done
+    {
+        const FRect ft{win.x, mid.b(), W, kFootH};
+        const float bh = 40.0f / 3;
+        const float doneW = kit::textW("Done", kBody, kit::Weight::Bold) + 40.0f / 3;
+        const float resetW = kit::textW("Reset tab", kBody, kit::Weight::Bold) + 40.0f / 3 + 16.0f / 3 + 8.0f / 3;
+        hits.done = {ft.r() - kEdge - doneW, ft.cy() - bh / 2, doneW, bh};
+        hits.resetTab = {hits.done.x - 4 - resetW, ft.cy() - bh / 2, resetW, bh};
+        kit::button(r, anim::id("opt.done"), hits.done, "Done", true, {hoverFooter_ == 1, false, false, false});
+        kit::button(r, anim::id("opt.reset"), hits.resetTab, "Reset tab", false, {hoverFooter_ == 0, false, false, false}, Glyph::Reset);
+        float descR = hits.resetTab.x - 4;
+        if (!cv.pixel) {
+            const char* kbd = "Q / E tabs    Ctrl+F search";
+            const float kw = kit::textW(kbd, 11.0f / 3, kit::Weight::Bold);
+            if (descR - kw - 4 > ft.x + kEdge + 120) {
+                kit::textMid(r, kbd, descR, ft.y, ft.h, 11.0f / 3, L.textDim, kit::Align::Right, kit::Weight::Bold);
+                descR -= kw + 4;
+            }
+        }
+        const int ditem = focus >= 0 ? focus : -1;
+        const std::string head = ditem >= 0 ? labels_[static_cast<size_t>(ditem)]
+                                 : zone_ == Zone::Tabs ? tabName(tab_) : zone_ == Zone::Search ? "Search" : footer_ == 0 ? "Reset tab" : "Done";
+        const std::string body = ditem >= 0 ? description(ditem)
+                                 : zone_ == Zone::Tabs ? "Left and right pick a tab; down goes to its settings."
+                                 : zone_ == Zone::Search ? "Type to find any setting in every tab."
+                                 : footer_ == 0 ? std::string("Puts every setting in ") + tabName(tab_) + " back to its default."
+                                                : "Closes Options. Everything is already saved.";
+        const float dx = ft.x + kEdge, dw = descR - dx;
+        const std::vector<std::string> lines = wrap(body, kBody, dw, 2);
+        const float lh = kBody * 1.4f, hh = kit::lineH(kSmall);
+        float dy = ft.cy() - (hh + lh * lines.size()) / 2;
+        kit::text(r, head, dx, dy, kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
+        dy += hh;
+        for (const std::string& ln : lines) {
+            kit::text(r, ln, dx, dy + (lh - kit::lineH(kBody)) / 2, kBody, L.text);
+            dy += lh;
+        }
+    }
+
+    // --- the one focus rim: glides between tabs, rows, search and footer buttons
+    {
+        FRect target{};
+        float rad = kit::rCard;
+        if (zone_ == Zone::Rows && focus >= 0 && focusRect.w > 0) target = focusRect;
+        else if (zone_ == Zone::Tabs && tab_ < static_cast<int>(hits.tabs.size())) target = hits.tabs[static_cast<size_t>(tab_)];
+        else if (zone_ == Zone::Search) { target = hits.search; rad = target.h / 2; }
+        else if (zone_ == Zone::Footer) { target = footer_ == 0 ? hits.resetTab : hits.done; rad = kit::rSmall; }
+        if (target.w > 0) {
+            // keep the rim inside the rows area while it follows a scrolled row
+            rim_.to(target, !rim_.shown());
+            const bool inRows = zone_ == Zone::Rows;
+            if (inRows) SDL_RenderSetClipRect(r, &clip);
+            rim_.draw(r, rad, cv.pixel);
+            if (inRows) SDL_RenderSetClipRect(r, nullptr);
+        } else {
+            rim_.hide();
+        }
+    }
+
+    kit::roundFrame(r, win, kit::rWindow, px1, L.rim);  // the glass rim over the strips
+    if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
+    hits.valid = true;
+    hits_ = std::move(hits);
+    kit::end(r);
+}
+
+}  // namespace mvr

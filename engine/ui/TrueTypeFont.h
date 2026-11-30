@@ -23,17 +23,24 @@ public:
     int lineHeight(int size) const { return static_cast<int>((ascent_ - descent_ + lineGap_) * size / atlasPx_ + 0.5f); }
     // (x, y) is the top-left of the line box (the atlas ascent is added to find the baseline).
     void draw(SDL_Renderer* r, std::string_view text, int x, int y, int size, unsigned argb, bool shadow = false) const;
+    // Fractional versions for the UI kit (engine/ui/Kit.h), which lays out in design units at any scale.
+    float widthF(std::string_view text, float size) const;
+    float lineHeightF(float size) const { return (ascent_ - descent_ + lineGap_) * size / atlasPx_; }
+    // Pixel height for a CSS-style em size: em * this (Segoe UI ~1.33).
+    float emToHeight() const { return emToHeight_; }
+    float ascentF(float size) const { return ascent_ * size / atlasPx_; }
+    void drawF(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const;
 
 private:
     struct Glyph {
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         int xoff = 0, yoff = 0, w = 0, h = 0, advance = 0;
     };
-    void drawOnce(SDL_Renderer* r, std::string_view text, int x, int y, int size, unsigned argb) const;
+    void drawOnce(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const;
 
     SDL_Texture* texture_ = nullptr;
     int atlasW_ = 0, atlasH_ = 0, atlasPx_ = 40;
-    float scale_ = 1, ascent_ = 0, descent_ = 0, lineGap_ = 0;
+    float emToHeight_ = 1.33f, scale_ = 1, ascent_ = 0, descent_ = 0, lineGap_ = 0;
     std::array<Glyph, 128> glyphs_{};
 };
 

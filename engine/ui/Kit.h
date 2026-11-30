@@ -1,0 +1,263 @@
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "engine/ui/Anim.h"
+#include "engine/ui/BitmapFont.h"
+
+struct SDL_Renderer;
+struct SDL_Texture;
+
+namespace mvr {
+
+class TrueTypeFont;
+class UiSkin;
+
+// The shared UI kit (D1, ours): the design system in docs/ui_design_system.md drawn with SDL2's renderer.
+// Mockups: site/mockups/ (mockup.css + juice.js hold the reference values).
+//
+// Units: everything is in design units (u). One u is one pixel of the 416x240 game screen; begin() sets the render
+// scale so that 240 u fill the output height (3 px per u at 720p, 4.5 at 1080p, 1 on the 3DS's 400x240). Shapes are
+// anti-aliased triangle meshes (SDL_RenderGeometry), so rounded corners and soft shadows stay smooth at any scale.
+// Below 2 px per u the kit is in "pixel" mode: text uses the game's BitmapFont and shadows are single hard rects.
+// Colours are 0xAARRGGBB (alpha 0 is transparent here, unlike UiSkin).
+namespace kit {
+
+using Argb = uint32_t;
+constexpr Argb argb(uint32_t rgb, uint8_t a = 0xFF) { return (static_cast<uint32_t>(a) << 24) | (rgb & 0xFFFFFF); }
+Argb withAlpha(Argb c, float a);  // multiplies the colour's alpha
+Argb mix(Argb a, Argb b, float t);
+
+struct FRect {
+    float x = 0, y = 0, w = 0, h = 0;
+    bool contains(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+    FRect inset(float d) const { return {x + d, y + d, w - 2 * d, h - 2 * d}; }
+    FRect inset(float dx, float dy) const { return {x + dx, y + dy, w - 2 * dx, h - 2 * dy}; }
+    FRect moved(float dx, float dy) const { return {x + dx, y + dy, w, h}; }
+    FRect scaled(float s) const { return {x + w * (1 - s) / 2, y + h * (1 - s) / 2, w * s, h * s}; }
+    float r() const { return x + w; }
+    float b() const { return y + h; }
+    float cx() const { return x + w / 2; }
+    float cy() const { return y + h / 2; }
+};
+
+// ---------------------------------------------------------------- tokens (section 1)
+
+struct Look {
+    Argb bg, panel, panelAlt, window, border, rim, button, hover, press;
+    Argb text, textDim, textBright, icon, iconOff;
+    Argb accent, accentText, focus, ok, warn, danger, scrim, bracket;
+};
+// The AntonCut dark theme with the fallback accent (AntonCut Red).
+Look baseLook();
+// The current look (cross-fades over 240 ms after setStyle / setAccent; instant under Reduce motion).
+const Look& look();
+
+// Shape tokens (section 3), in u: 720p px / 3.
+constexpr float rSmall = 4.0f / 3, rCard = 2, rWindow = 8.0f / 3;
+// Spacing scale (section 0).
+constexpr float sp1 = 2, sp2 = 4, sp3 = 8, sp4 = 12, sp5 = 16, sp6 = 24, sp7 = 32;
+
+// Per-style accent (sections 1.3 / 1.4). styleSeed: the designer-picked seed for a style folder name (SMB, SMW,
+// NSMBU, ...), 0 when the style has none. clampAccent: OKLCH lightness 0.55-0.75, chroma 0.10-0.25, then lightness
+// is nudged until the accent reaches 3:1 on panel and bg and its text reaches 4.5:1.
+uint32_t styleSeed(std::string_view style);
+uint32_t clampAccent(uint32_t rgb);
+uint32_t textOn(uint32_t accentRgb);  // 0xFFFFFF or 0x111114, whichever has more contrast
+double contrast(uint32_t rgbA, uint32_t rgbB);  // WCAG 2.2 ratio, 1..21
+// Options > Look > Accent: Follow style (0) or one of the fixed colours.
+enum Accent { FollowStyle, AntonCutRed, AntonBlue, SmwGold, ArcadeOrange, StudioPurple, kAccentCount };
+uint32_t accentRgb(int choice);  // 0 for FollowStyle
+const char* accentName(int choice);
+// Sets the style (and optional theme tint colour, 0 = none) and the accent choice; starts the cross-fade.
+void setStyle(std::string_view style, uint32_t tintRgb = 0, int accentChoice = FollowStyle);
+// For a custom theme with no seed: its Color of Sky with chroma raised to 0.12 (step 1).
+uint32_t seedFromSky(uint32_t skyRgb);
+
+// ---------------------------------------------------------------- canvas and text
+
+struct Canvas {
+    float w = 416, h = 240, scale = 1;  // design units, px per u
+    bool pixel = true;                  // < 2 px per u: bitmap font, hard shadows
+};
+// Draw in design units over the whole output. Call end() to restore the previous scale and viewport.
+Canvas begin(SDL_Renderer* r);
+void end(SDL_Renderer* r);
+const Canvas& canvas();
+// px per u for an output of outH pixels (at least 1).
+float scaleFor(int outH);
+
+// Fonts: the smooth UI face (regular + bold) and the game's pixel font. loadFonts finds Segoe UI on Windows or
+// Resources/Font/ui.ttf; setPixelFont gives the BitmapFont + its textures.
+void loadFonts(SDL_Renderer* r);
+void setPixelFont(const UiSkin* skin);
+void forcePixelText(bool on);  // tests / previews
+enum class Weight { Regular, Bold, Heavy };  // Segoe UI, Semibold, Bold
+using Align = BitmapFont::Align;
+float textW(std::string_view s, float size, Weight w = Weight::Regular);
+float lineH(float size);
+// (x, y) = top-left (Left), top-centre or top-right of the line box.
+void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, Align a = Align::Left,
+          Weight w = Weight::Regular);
+// Vertically centred in [y, y + h].
+void textMid(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Argb c, Align a = Align::Left,
+             Weight w = Weight::Regular);
+// Letter-spaced caps (section headers: tracking 0.1 em).
+void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, float trackingEm,
+                Weight w = Weight::Bold);
+float textSpacedW(std::string_view s, float size, float trackingEm, Weight w = Weight::Bold);
+// Shortens with "..." to fit maxW.
+std::string fit(std::string_view s, float size, float maxW, Weight w = Weight::Regular);
+
+// Group opacity: every kit draw (shapes and text) is multiplied by it, for fading whole rows / panels in and out.
+float opacity();
+void setOpacity(float a);
+struct Opacity {  // scoped: multiplies the current opacity, restores it on exit
+    explicit Opacity(float a) : saved(opacity()) { setOpacity(saved * a); }
+    ~Opacity() { setOpacity(saved); }
+    float saved;
+};
+
+// ---------------------------------------------------------------- shapes
+
+void fill(SDL_Renderer* r, FRect rc, Argb c);
+void roundFill(SDL_Renderer* r, FRect rc, float radius, Argb c);
+void roundGradient(SDL_Renderer* r, FRect rc, float radius, Argb top, Argb bottom);
+// A stroke `thick` u wide, inside the rect's edge (offset > 0 moves it outward).
+void roundFrame(SDL_Renderer* r, FRect rc, float radius, float thick, Argb c, float offset = 0);
+void circle(SDL_Renderer* r, float cx, float cy, float rad, Argb c);
+void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c);
+void arc(SDL_Renderer* r, float cx, float cy, float rad, float a0, float a1, float thick, Argb c);  // radians
+void line(SDL_Renderer* r, float x0, float y0, float x1, float y1, float thick, Argb c);
+void triangle(SDL_Renderer* r, float x0, float y0, float x1, float y1, float x2, float y2, Argb c);
+// Soft shadow under a rounded rect: elevation 1..3 (section 4). Pixel / light mode: one hard rect.
+void shadow(SDL_Renderer* r, FRect rc, float radius, int level, float strength = 1);
+// Accent glow around a selected thing (section 4 "glow"); skipped in light mode.
+void glow(SDL_Renderer* r, FRect rc, float radius, Argb c, float strength = 1);
+// A soft blurred rounded rect: alpha `c` inside, fading to 0 over `blur` u.
+void soft(SDL_Renderer* r, FRect rc, float radius, float blur, Argb c);
+// Section 7 / 17.3 cue names -> the game's sound files (MenuTok, MenuTak, ...); "" = none.
+const char* soundName(UiSfx sfx);
+
+// ---------------------------------------------------------------- surfaces (section 10)
+
+void scrim(SDL_Renderer* r, float alpha);       // full canvas, black
+void panel(SDL_Renderer* r, FRect rc);           // panel fill, rim, e1
+void window(SDL_Renderer* r, FRect rc, float open = 1);  // window fill, rim, e3; open 0..1 scales 0.94 -> 1 + fades
+void headerStrip(SDL_Renderer* r, FRect rc);     // panelAlt with a border line under it
+void divider(SDL_Renderer* r, float x, float y, float w, bool vertical = false, float len = 0);
+
+// ---------------------------------------------------------------- glyphs (section 8.1, our own drawings)
+
+enum class Glyph { None, Gear, Play, View, Sound, Char, Cloud, Eye, Search, Reset, Chev, Check, Close, Undo, Lock, Pad, Star };
+void glyph(SDL_Renderer* r, Glyph g, float cx, float cy, float size, Argb c);
+
+// ---------------------------------------------------------------- components
+
+struct Interact {
+    bool hover = false, pressed = false, focused = false, disabled = false;
+};
+// Text button (16 u tall in the spec; any height): rest / hover / press (squash) / focus ring. Primary = accent.
+void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool primary, Interact st,
+            Glyph g = Glyph::None, float size = 14.0f / 3);
+// Pixel icon button (24 u, section 8.1) with hover lift and press squash.
+void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Glyph g, Interact st, bool accentFill = false);
+
+// Segmented tabs: a bg track with an accent pill that springs between items. Lays out the items left to right
+// from track.x (each label + icon + padding) and returns their rects (in `out`). Returns the used width.
+struct TabItem {
+    std::string label;
+    Glyph icon = Glyph::None;
+};
+float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhenOff);
+float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>& items, int selected, int hovered,
+           std::vector<FRect>* out, float size = 14.0f / 3, bool iconsOnlyWhenOff = false, bool focused = false);
+// Small segmented choice (mockup .seg): returns the option rects.
+float segmentedWidth(const std::vector<std::string>& options, float size);
+void segmented(SDL_Renderer* r, uint32_t id, FRect rc, const std::vector<std::string>& options, int selected,
+               std::vector<FRect>* out, float size = 13.0f / 3);
+// Switch: 16 x 9 u pill, knob slides (snappy), track fades to the accent.
+constexpr float kSwitchW = 16, kSwitchH = 9;
+void toggle(SDL_Renderer* r, uint32_t id, float x, float y, bool on);
+// Slider: a 2 u track with an accent fill, a 7.33 u knob and (when showBubble) a value bubble above the knob.
+void slider(SDL_Renderer* r, uint32_t id, FRect track, float v01, bool showBubble, std::string_view bubble);
+// "< value >" stepper for narrow layouts (3DS).
+void stepper(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view value, bool focused);
+// Settings row background: hover wash + focus ring.
+void propRow(SDL_Renderer* r, uint32_t id, FRect rc, Interact st);
+// The smooth focus ring: 2 u accent + 1 u focus outline outside the rect.
+void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha = 1);
+// neoarc's red corner brackets: 4 L shapes, 3 u arms, 1 u thick; `breath` 0..1 moves them 1 u in.
+void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath);
+// Chip (10 u tall pill) and badge.
+float chip(SDL_Renderer* r, float x, float y, std::string_view label, Argb dot = 0, float size = 13.0f / 3);
+void badge(SDL_Renderer* r, FRect rc, std::string_view label, Argb fillC, Argb textC);
+// The changed-from-default dot (warn).
+void dot(SDL_Renderer* r, float cx, float cy, float rad = 4.0f / 3);
+// Speech-bubble tooltip (white, 1 u outline, tail toward the target, 1 u hard drop), fades + rises 2 u in tHover.
+// `id` keeps its fade; `shown` false fades it out.
+void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, bool above = true, bool shown = true);
+// Search field (pill, magnifier, placeholder / text and a caret when active).
+void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view text, std::string_view placeholder, bool active,
+                 bool hover);
+
+// An offscreen layer for whole-panel motion (modal open: scale 0.94 -> 1 + fade). begin() redirects drawing into a
+// texture the size of the output (and re-runs kit::begin there); end() puts it back with alpha / scale / offset.
+// Without render targets begin() returns false and the caller draws directly.
+class Layer {
+public:
+    ~Layer();
+    bool begin(SDL_Renderer* r);
+    void end(SDL_Renderer* r, float alpha, float scale, float dyU);
+
+private:
+    SDL_Texture* tex_ = nullptr;
+    SDL_Texture* prev_ = nullptr;
+    int w_ = 0, h_ = 0;
+};
+
+// One gliding focus rim per screen (section 5 / 17.2 "the rim never teleports"): springs on position and size.
+class FocusRim {
+public:
+    void to(FRect rc, bool snap = false);
+    void hide() { shown_ = false; }
+    // Smooth: the 2 u accent ring + focus outline; brackets: neoarc's red corners (breathing).
+    void draw(SDL_Renderer* r, float radius, bool asBrackets);
+    FRect rect() const { return {x_.value, y_.value, w_.value, h_.value}; }
+    bool shown() const { return shown_; }
+
+private:
+    anim::SpringValue x_, y_, w_, h_;
+    bool init_ = false, shown_ = false;
+};
+
+// Toasts (section 10): bottom-right stack of 3, panelAlt card, 3 u accent bar (danger for problems), 4 s life (8 s
+// problems), fade over the last 0.6 s, Undo on deletes. update() with the frame dt; draw() each frame.
+class Toasts {
+public:
+    void push(std::string text, bool problem = false, std::string action = {});
+    void update(float dt);
+    void draw(SDL_Renderer* r, float right, float bottom);
+    // Index of the toast whose action button is under (x, y) after the last draw, or -1; takeAction() removes it.
+    int actionAt(float x, float y) const;
+    std::string takeAction(int index);
+    size_t size() const { return items_.size(); }
+
+private:
+    struct Item {
+        std::string text, action;
+        bool problem = false;
+        float age = 0, life = 4;
+        anim::SpringValue y;
+        bool placed = false;
+        FRect actionRect;
+        uint32_t id = 0;
+    };
+    std::vector<Item> items_;
+    uint32_t next_ = 1;
+};
+
+}  // namespace kit
+}  // namespace mvr
