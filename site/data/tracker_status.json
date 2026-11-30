@@ -218,6 +218,17 @@
         "watch the bot play",
         "hint / ghost mode"
       ]
+    },
+    {
+      "version": "1.8",
+      "name": "Custom Costumes",
+      "items": [
+        "frame-grid painter",
+        "import a sheet + map frames",
+        "pick which animations; skipped ones fall back",
+        "small + big, share with levels",
+        "hitbox from the drawing"
+      ]
     }
   ]
 }
