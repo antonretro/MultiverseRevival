@@ -90,6 +90,19 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       every component) and `engine/ui/Anim.*` (springs, beziers, stagger, sequences, per-id ease, Reduce motion, light 3DS
       mode); demo on F7 / `--kit-demo`; Options restyled to `site/mockups/options.html` as the proof; tests
       `mvr_anim_tests`, previews `mvr_kit_preview` (720p / 1080p / 400x240).
+- [ ] D1b **Refactor `app/main.cpp` (Anthony, 2026-11-29).** Today it is 2,337 lines: one `main()` with 47 lambdas, a 27-value
+      `Screen` enum and about 92 scattered `screen == Screen::` checks.
+  - **Screens:** one class per screen in `game/screens/` (enter / exit / update / draw / input), plus a screen stack
+    (push / pop / replace with kit transitions; no more `optionsReturn`).
+  - **Per-screen flags** (`pausesWorld`, `showsAttract`, `allowsWorkshop`, `wantsTouchPad`) instead of hand-kept
+    lists.
+  - **One AppContext** (config, window, audio, data roots, online, profile / save) instead of captured lambdas.
+  - **Split out** boot (data folders, 3DS .pak, loading bar), input (F11, pads, touch, Android back) and services.
+  - **A display layer with primary / secondary targets:** PC = one window, 3DS = top / bottom, Wii U = TV / GamePad
+    (needed for D17).
+  - **Result:** `main()` around 100 lines, with headless tests per screen. It is a pure refactor with no behaviour
+    change, and every test plus a screenshot sweep must pass.
+  - **Timing:** after D2 / D3 merge, before D4-D6.
 - [ ] D2 Title: neoarc's top bar (circle avatar, flag, 8 icons) + the Switch-style centred row of the 5 modes.
 - [ ] D3 Profile / stats screen (10 cards, details, circle avatars, country flag).
 - [ ] D4 Stage intro (2026 look): title, creator + flag, tags, character pick, spinning ability cards, level backdrop.
