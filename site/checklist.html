@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multiverse Revival: master checklist</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg0:#101114; --bg1:#17181c; --bg2:#1f2026; --line:#2c2e36; --text:#e8e9ee; --dim:#9a9dab; --acc:#e8b41f; --ok:#4cc38a; --run:#5aa9ff; --wait:#f08c3c; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg0); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  a { color:var(--run); text-decoration:none; } a:hover { text-decoration:underline; }
+  header { padding:18px 28px 12px; border-bottom:1px solid var(--line); background:var(--bg1); position:sticky; top:0; z-index:3; }
+  h1 { margin:0 0 4px; font-size:22px; font-weight:600; }
+  .sub { color:var(--dim); font-size:12.5px; }
+  .bar { height:10px; background:var(--bg2); border-radius:6px; overflow:hidden; margin-top:10px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),#ffd75a); width:0; transition:width .8s cubic-bezier(.2,.9,.3,1.2); }
+  .tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button, select, input[type=search] { background:var(--bg2); color:var(--text); border:0; font:inherit; padding:5px 12px; cursor:pointer; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button.on { background:var(--acc); color:#201800; font-weight:600; }
+  select, input[type=search] { border:1px solid var(--line); border-radius:8px; }
+  input[type=search] { min-width:220px; cursor:text; }
+  main { display:grid; grid-template-columns: 330px 1fr; gap:20px; padding:20px 28px 40px; align-items:start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--bg1); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  .card h2 { margin:0 0 10px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); font-weight:600; }
+  aside { position:sticky; top:150px; max-height:calc(100vh - 170px); overflow:auto; }
+  .area { display:block; width:100%; text-align:left; background:none; border:0; color:inherit; font:inherit; padding:6px 8px; border-radius:6px; cursor:pointer; }
+  .area:hover { background:var(--bg2); } .area.on { background:var(--bg2); outline:1px solid var(--acc); }
+  .area .row { display:flex; justify-content:space-between; gap:8px; }
+  .area small { color:var(--dim); }
+  .mini { height:6px; background:var(--bg0); border-radius:4px; overflow:hidden; margin-top:4px; }
+  .mini > i { display:block; height:100%; background:var(--ok); }
+  .grp { margin:18px 0 6px; font-size:15px; display:flex; justify-content:space-between; }
+  .grp small { color:var(--dim); font-weight:400; font-size:12px; }
+  .item { display:flex; gap:10px; padding:7px 10px; border-radius:6px; background:var(--bg1); border:1px solid var(--line); margin-bottom:5px; align-items:flex-start; }
+  .item.done { opacity:.55; }
+  .item.now { border-color:var(--acc); box-shadow:0 0 0 2px rgba(232,180,31,.25); background:#241f10; }
+  .box { width:16px; height:16px; border-radius:4px; border:1.5px solid var(--dim); flex:none; margin-top:3px; display:grid; place-items:center; font-size:11px; }
+  .item.done .box { background:var(--ok); border-color:var(--ok); color:#0b2a1b; }
+  .item.partial .box { border-color:var(--wait); } .item.wrong .box { border-color:var(--bad); }
+  .body { flex:1; min-width:0; }
+  .id { color:var(--acc); font-weight:600; margin-right:6px; }
+  .chip { font-size:11px; padding:1px 8px; border-radius:10px; margin-left:6px; white-space:nowrap; }
+  .c-done { background:rgba(76,195,138,.15); color:var(--ok); } .c-partial { background:rgba(240,140,60,.15); color:var(--wait); }
+  .c-wrong { background:rgba(255,107,107,.15); color:var(--bad); } .c-missing { background:rgba(154,157,171,.18); color:var(--text); }
+  .c-todo { background:rgba(90,169,255,.15); color:var(--run); } .c-q { background:var(--acc); color:#201800; font-weight:700; }
+  .c-now { background:var(--acc); color:#201800; font-weight:700; } .c-work { background:rgba(90,169,255,.25); color:var(--run); }
+  .meta { color:var(--dim); font-size:12px; margin-top:2px; }
+  .note { color:var(--dim); font-size:12.5px; margin-top:3px; }
+  .err { color:#ff8a8a; }
+  .more { margin:8px 0; padding:8px 16px; border:1px dashed var(--line); border-radius:8px; color:var(--dim); cursor:pointer; background:none; font:inherit; width:100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Multiverse Revival: master checklist <small class="sub"><a href="tracker.html">&larr; road to 1.0</a></small></h1>
+  <div class="sub" id="summary">Loading&hellip;</div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="tools">
+    <span class="seg" id="fstatus"><button data-v="all" class="on">All</button><button data-v="open">Not done</button><button data-v="done">Done</button></span>
+    <select id="fkind"><option value="">All sources</option></select>
+    <input type="search" id="q" placeholder="Search id, title, note&hellip;">
+    <span class="sub" id="shown"></span>
+  </div>
+</header>
+<main>
+  <aside>
+    <div class="card"><h2>Areas (click to filter)</h2><div id="areas">Loading&hellip;</div></div>
+    <div class="card"><h2>Working right now</h2><div id="sessions" class="sub">Loading&hellip;</div></div>
+    <div class="card sub">Refreshes every 30 s from <code>data/checklist.json</code>. Rebuild it with <code>python tools/make_checklist.py</code>.
+      Read-only: tick things in the source docs, not here.</div>
+  </aside>
+  <section id="list">Loading&hellip;</section>
+</main>
+<script>
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LABEL = {done:'done', partial:'partial', wrong:'wrong', missing:'missing', todo:'to do'};
+const KIND = {release:'1.0 list', queue:'Work queue', parity:'Demo 2.1 parity', devlog:'Devlog F1-F57', qa:'QA findings'};
+let DATA = null, area = '', status = 'all', kind = '', q = '', limit = 300;
+
+function srcLink(it) {
+  if (!it.source.startsWith('docs/')) return esc(it.source);
+  return `<a href="../${esc(it.source)}" target="_blank">${esc(it.source.slice(5))}${it.line ? ':' + it.line : ''}</a>`;
+}
+function matches(it) {
+  if (area && it.area !== area) return false;
+  if (kind && it.kind !== kind) return false;
+  if (status === 'open' && it.status === 'done') return false;
+  if (status === 'done' && it.status !== 'done') return false;
+  if (q) { const t = (it.id + ' ' + it.title + ' ' + it.note + ' ' + (it.links||[]).join(' ')).toLowerCase(); if (!q.split(/\s+/).every(w => t.includes(w))) return false; }
+  return true;
+}
+function render() {
+  if (!DATA) return;
+  const items = DATA.items, total = items.length, done = items.filter(i => i.status === 'done').length;
+  const pct = total ? Math.round(100 * done / total) : 0;
+  const by = {}; items.forEach(i => (by[i.status] = (by[i.status] || 0) + 1));
+  document.getElementById('summary').textContent = `${done} of ${total} done (${pct}%) · ` +
+    ['partial','missing','wrong','todo'].map(k => `${by[k]||0} ${LABEL[k]}`).join(' · ') + ` · updated ${DATA.generated}`;
+  document.getElementById('bar').style.width = pct + '%';
+  document.getElementById('areas').innerHTML =
+    `<button class="area ${area===''?'on':''}" data-a=""><div class="row"><b>Everything</b><small>${done} / ${total}</small></div><div class="mini"><i style="width:${pct}%"></i></div></button>` +
+    DATA.areas.map(a => { const l = items.filter(i => i.area === a), d = l.filter(i => i.status === 'done').length;
+      return `<button class="area ${area===a?'on':''}" data-a="${esc(a)}"><div class="row"><span>${esc(a)}</span><small>${d} / ${l.length}</small></div><div class="mini"><i style="width:${l.length?100*d/l.length:0}%"></i></div></button>`; }).join('');
+  document.querySelectorAll('.area').forEach(b => b.onclick = () => { area = b.dataset.a; limit = 300; render(); });
+  document.getElementById('sessions').innerHTML = (DATA.sessions||[]).filter(s => s.status !== 'done').map(s =>
+    `<div style="margin-bottom:8px"><b style="color:var(--text)">${esc(s.title)}</b> <span class="chip c-work">${esc(s.status)}</span><br>${esc(s.note||'')}</div>`).join('') || 'No sessions listed.';
+
+  const shown = items.filter(matches);
+  document.getElementById('shown').textContent = `${shown.length} shown`;
+  // order: NOW first, then queued by position, then rest in source order, grouped by area
+  const qn = i => { if (!i.queue) return 1e6; const m = String(i.queue).match(/^(\d+)([a-z]?)/); return +m[1] + (m[2] ? 0.5 : 0); };
+  const rank = i => i.now ? -1 : qn(i);
+  let html = '', n = 0, groups = {};
+  shown.forEach(i => (groups[i.area] = groups[i.area] || []).push(i));
+  for (const a of DATA.areas) {
+    const g = groups[a]; if (!g) continue;
+    g.sort((x, y) => (rank(x) - rank(y)) || 0);
+    html += `<div class="grp"><b>${esc(a)}</b><small>${g.length} shown</small></div>`;
+    for (const it of g) {
+      if (n++ >= limit) break;
+      const ids = (it.links||[]).length ? ` · linked: ${it.links.map(esc).join(', ')}` : '';
+      html += `<div class="item ${it.status} ${it.status==='done'?'done':''} ${it.now?'now':''}"><div class="box">${it.status==='done'?'✓':''}</div><div class="body">` +
+        `<span class="id">${esc(it.id)}</span>${esc(it.title)}` +
+        `<span class="chip c-${it.status}">${LABEL[it.status]}</span>` +
+        (it.now ? '<span class="chip c-now">NOW</span>' : '') +
+        (it.queue ? `<span class="chip c-q" title="Work queue position">#${esc(it.queue)}</span>` : '') +
+        (it.session ? `<span class="chip c-work">${esc(it.session)}</span>` : '') +
+        `<div class="meta">${srcLink(it)} · ${esc(KIND[it.kind]||it.kind)}${ids}</div>` +
+        (it.note ? `<div class="note">${esc(it.note)}</div>` : '') + `</div></div>`;
+    }
+  }
+  if (n > limit) html += `<button class="more" id="more">Showing ${limit} of ${shown.length}. Show 300 more</button>`;
+  document.getElementById('list').innerHTML = html || '<p class="sub">Nothing matches.</p>';
+  const more = document.getElementById('more'); if (more) more.onclick = () => { limit += 300; render(); };
+}
+async function load() {
+  try { DATA = await (await fetch('data/checklist.json?' + Date.now())).json(); }
+  catch (e) { document.getElementById('list').innerHTML = '<p class="err">Could not read data/checklist.json. Run <code>python tools/make_checklist.py</code> and open this page through the local server.</p>'; return; }
+  const sel = document.getElementById('fkind'), cur = sel.value;
+  sel.innerHTML = '<option value="">All sources</option>' + [...new Set(DATA.items.map(i => i.kind))].map(k => `<option value="${k}">${esc(KIND[k]||k)}</option>`).join('');
+  sel.value = cur;
+  render();
+}
+document.querySelectorAll('#fstatus button').forEach(b => b.onclick = () => { status = b.dataset.v;
+  document.querySelectorAll('#fstatus button').forEach(x => x.classList.toggle('on', x === b)); limit = 300; render(); });
+document.getElementById('fkind').onchange = e => { kind = e.target.value; limit = 300; render(); };
+document.getElementById('q').oninput = e => { q = e.target.value.trim().toLowerCase(); limit = 300; render(); };
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>
