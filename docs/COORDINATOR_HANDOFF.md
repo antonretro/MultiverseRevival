@@ -22,6 +22,10 @@ Finish **Multiverse Revival 1.0**: everything in `docs/RELEASE_1_0.md`.
 - **Merging and the play copy:** merge a session branch into `feature/multiverse-mayhem-animation` only when Anthony
   says so (he said yes for style packs). Then `tools/ship.ps1 -NoBackup` refreshes the play copy
   (`Downloads\Multiverse Revival`).
+- **GitHub (Anthony, 2026-11-30: "Yes, push it"):** after each merge, check the new commits for assets (no Nintendo /
+  neoarc / community-pack art beyond the approved stat cards and Hotel Mario #167, no big binaries:
+  `git diff --stat origin/feature/multiverse-mayhem-animation..HEAD` plus a size check), then
+  `git push origin feature/multiverse-mayhem-animation`. Last push: 30667b5.
 - **Never** force-close Anthony's running MultiverseRevival.exe.
 - **Visual rule:** every visible change gets a screenshot check in SMB, SMW and NSMB.
 - **Progress:** each landing updates `site/data/tracker_status.json` (the tracker at
