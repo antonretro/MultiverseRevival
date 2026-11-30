@@ -21,9 +21,16 @@ public:
     const std::string& message() const { return message_; }
     bool activePopup() const { return popup_; }
 
+    // The block hops first (8 ticks, the generic block bump) and the message opens when the hop is over, so the bounce is
+    // seen and the game pause of an open message does not freeze it [I; the decomp has no block-specific bump].
+    static constexpr int kPopupDelay = 8;
     void bonkFromBelow() {
-        popup_ = true;
+        if (!popup_ && delay_ == 0) delay_ = kPopupDelay;
     }
+    void tick() {
+        if (delay_ > 0 && --delay_ == 0) popup_ = true;
+    }
+    bool opening() const { return delay_ > 0; }
 
     void closePopup() {
         popup_ = false;
@@ -34,6 +41,7 @@ private:
     int ty_ = 0;
     std::string message_;
     bool popup_ = false;
+    int delay_ = 0;
 };
 
 // 6033 Burner: directional airship flame jet cycling between idle and active fire stream.

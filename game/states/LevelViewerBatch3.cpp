@@ -1107,6 +1107,7 @@ void LevelViewer::updateBatch3() {
             npc.checkTrigger(px, py, Player::kHalfWidth * 2.0f, ph, input_.up);
         }
     }
+    for (MessageBlock& mb : b3_.messageBlocks) mb.tick();  // the popup opens after the block's hop
     if (input_.jump && !prevJumpHeld_) {
         for (MessageBlock& mb : b3_.messageBlocks) {
             if (mb.activePopup()) mb.closePopup();

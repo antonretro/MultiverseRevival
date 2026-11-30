@@ -780,6 +780,7 @@ public:
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
+    int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)
     bool playerInWater() const { return player_.inWater(); }
     // Tests (tests/emerge_clip_test.cpp): a block holding `content` (2xxx item type) at (tx, ty), and hitting it from below.
     void testPlaceBlock(int tx, int ty, uint16_t tile, int content) {
