@@ -48,18 +48,9 @@
     }
   ],
   "landed": [
-    {
-      "title": "Yumetaro costume fix",
-      "note": "In the play copy (2026-11-29)."
-    },
-    {
-      "title": "Pixel shimmer fix (A8)",
-      "note": "Merged 6c9dd35; goes into the next play copy refresh."
-    },
-    {
-      "title": "SM64 polish",
-      "note": "In the play copy (2026-11-29)."
-    },
+    "Yumetaro costume fix: In the play copy (2026-11-29).",
+    "Pixel shimmer fix (A8): Merged 6c9dd35; goes into the next play copy refresh.",
+    "SM64 polish: In the play copy (2026-11-29).",
     "F11 / Alt+Enter full screen (next build)",
     "build_lock no longer waits 45 min for AntonCut builds",
     "SMB1 Reimagined installed (12 theme packs total)",
