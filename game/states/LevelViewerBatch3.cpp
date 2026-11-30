@@ -26,8 +26,17 @@ namespace mvr {
 // Message Blocks, signs / NPCs and the princess's thanks share one box (game/ui/MessageBox.h): style by the level's game
 // style, placed away from Mario, a tail to the source (sx, sy on screen; -1 = none), popping in when `owner` first shows.
 void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt) {
-    if (owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new popup, or the same one shown again
-        msgOwner_ = owner;
+    // Only queued here: the box is drawn by flushLevelMessage() at the very end of render(), above every layer, enemy,
+    // Mario and the darkness mask (it used to be drawn mid-pass and Mario / enemies / foreground art covered it).
+    pendingMsg_ = {true, owner, text, sx, sy, prompt};
+}
+
+void LevelViewer::flushLevelMessage() {
+    if (!pendingMsg_.on) return;
+    const PendingMessage m = pendingMsg_;
+    pendingMsg_.on = false;
+    if (m.owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new popup, or the same one shown again
+        msgOwner_ = m.owner;
         msgOpenTick_ = tick_;
     }
     msgSeenTick_ = tick_;
@@ -35,13 +44,13 @@ void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, i
     p.screenW = screenLayout().worldW;
     p.screenH = screenLayout().worldH;
     p.playerY = playing_ ? static_cast<int>(player_.y() - camY_) - 16 : -1;
-    p.sourceX = sx;
-    p.sourceY = sy;
+    p.sourceX = m.sx;
+    p.sourceY = m.sy;
     p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
     p.reduceMotion = reduceMotion_;
-    p.prompt = prompt;
+    p.prompt = m.prompt;
     p.tick = static_cast<int>(tick_);
-    drawMessageBox(renderer_, *textures_, speechFont_, text, messageBoxStyle(level_.gameTheme), p);
+    drawMessageBox(renderer_, *textures_, speechFont_, m.text, messageBoxStyle(level_.gameTheme), p);
 }
 
 static constexpr int T = Level::kTileSize;

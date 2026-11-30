@@ -26,7 +26,7 @@ struct ScreenLayout {
     static constexpr int kMaxViewW = 960;               // Fill / Large never widen past this (ours)
     static constexpr int kLargeMinH = 270, kLargeMaxH = 360;  // Large view height range (ours: 16:9 tiers 480x270..640x360)
 
-    enum UiSize { Normal = 0, Large = 1, Small = 2 };  // UI scale = world scale - 1 / same / - 2 (at least 1)
+    enum UiSize { Normal = 0, Large = 1, Small = 2 };  // UI scale = world scale / one more / one less (at least 1), see pickUiScale
     enum ViewMode { ViewOriginal = 0, ViewFill = 1, ViewLarge = 2 };
     int uiSize = Normal;
     int viewMode = ViewFill;  // the game sets it from Options (default Fill, GameConfig.h); at 416x240 it is the identity
@@ -111,8 +111,7 @@ struct ScreenLayout {
         worldW = viewW * 100 / zoomPct;
         worldH = viewH * 100 / zoomPct;
         worldPx = static_cast<double>(viewW * worldScale) / worldW;
-        uiScale = uiSize == Large ? worldScale : worldScale - (uiSize == Small ? 2 : 1);
-        if (uiScale < 1) uiScale = 1;
+        uiScale = pickUiScale();
         viewScale = worldScale;
         screenW = viewW * worldScale;
         screenH = viewH * worldScale;
@@ -122,6 +121,15 @@ struct ScreenLayout {
     }
 
 private:
+    // UI scale from the world scale: Normal = the world's own scale (HUD, message boxes and menus are as big as the game
+    // view, so a 1661x990 window is not left with a 2x UI over a 3x world); Small = one less; Large = one more where the
+    // 416x240 menus still fit, else the same as Normal.
+    int pickUiScale() const {
+        int u = worldScale;
+        if (uiSize == Small) u = worldScale - 1;
+        else if (uiSize == Large && outW / (worldScale + 1) >= kWorldW && outH / (worldScale + 1) >= kWorldH) u = worldScale + 1;
+        return u < 1 ? 1 : u;
+    }
     void finishUi() {
         if (editorUi > 0) {
             const int medium = std::max(1, (outH + 180) / 360);
@@ -167,8 +175,7 @@ private:
         worldPx = static_cast<double>(screenW) / worldW;
         // UI and the old integer scale follow the whole part (the UI stays sharp at whole UI pixels).
         worldScale = std::max(1, static_cast<int>(viewMode == ViewLarge ? sc : fit));
-        uiScale = uiSize == Large ? worldScale : worldScale - (uiSize == Small ? 2 : 1);
-        if (uiScale < 1) uiScale = 1;
+        uiScale = pickUiScale();
         worldX = (outW - screenW) / 2;
         worldY = (outH - screenH) / 2;
         finishUi();

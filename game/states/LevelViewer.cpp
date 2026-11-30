@@ -2677,6 +2677,7 @@ void LevelViewer::render(double alpha) {
     }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
+    flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }
 
 void LevelViewer::renderHud() {
