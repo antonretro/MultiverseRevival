@@ -261,6 +261,45 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **First featured packs:** SMB1 Reimagined, NSMBDS, Construct SMW (with the makers' OK where reachable).
   - No pack ships inside the release.
   - Deploying to the live server needs Anthony's OK.
+- [ ] E14 **Per-style default hero:** each style or pack can set its default playable character (Gimmick! → Yumetaro,
+      our own style → the new hero, Mario styles → Mario); the player can always switch in the
+      character menu.
+- [ ] E19 **Better slopes (ours, Anthony, 2026-11-30):** slopes work but are our own addition (Demo 2.1 has none), so
+  they get the SMB3 / SMW / NSMB feel:
+  - **Slide:** press Down on a slope to slide on your bottom, gaining speed, and knock enemies out of the way. A
+    per-style default (on in SMB3, SMW, NSMB and later; off in SMB1 / SML) plus a Stage Settings switch, so it's
+    optional per level.
+  - **Speed:** walking and running speed changes going up / down (slower uphill, faster downhill), and Mario leans.
+  - **Enemies and items:** Goombas, Koopas, shells, mushrooms and stars follow slopes; shells and items roll down.
+  - **More shapes:** gentle (1:2), normal (1:1) and steep slopes, ceiling slopes, and smooth joins between them.
+  - **Art:** every style's own slope tiles where it has them, with clean edges where slopes meet ground.
+- [~] E9 style packs + gallery downloads: **local part done** (`Data\Styles\<PackId>\` + `pack.json`, auto-scan, clash renames, 10 community packs
+      installed and rendering, `docs/style_packs.md`, `docs/style_packs_check.md`, never in releases); **later**: Theme Gallery download (needs server endpoints + Anthony's OK to deploy).
+
+## F. Art and icons (no placeholders left)
+- [x] F0 Placeholder audit: every missing or stand-in icon, card, portrait and sprite listed in `docs/art_needs.md`, each with a
+      size, palette and a written prompt.
+- [ ] F1 Generate the art (Anthony OK'd ChatGPT image generation), clean it to exact pixel sizes, and check it in each style.
+      This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating
+      portraits and the 8 title icons.
+- [ ] F2 Our own art only (no Nintendo or neoarc assets in git).
+
+## G. Release 1.0
+- [ ] G1 Release check: every level from every version plays without a crash; every palette object places, saves, reloads
+      and works; tests green.
+- [ ] G2 Performance: real New 3DS load times (.pak), Wii U, Android.
+- [ ] G3 Build all 4 packages (Windows, Android, Wii U, New 3DS), README, changelog, version 1.0.
+- [ ] G5 **Crash reports (Anthony, 2026-11-29), same system as AntonCut:** catch crashes on every platform (Windows
+  exception filter + minidump, Android signal handler, Wii U / 3DS error screen), save `crash-<time>.txt` (version,
+  platform, style / level, what and where), and on the next start show "Multiverse Revival closed unexpectedly"
+  with Send / View / Don't send (+ "always send"). Opt-in only; usernames and paths stripped, no level files. Where
+  reports go (his server + crash page, or email / GitHub) is decided once for both apps.
+- [ ] G4 The website and version.json (only with Anthony's OK).
+
+## After 1.0 (Anthony, 2026-11-30: "split it")
+
+1.0 is about polish and completeness (Demo 2.1 parity, game flow, every menu, the editor, play bugs, UI themes, help, style support panel, experimental styles, ability cards, slopes, PC / Android / 3DS / Wii U layouts). These big new features are not dropped: they are the first updates after 1.0. Also after 1.0: the online part of E9 (community style-pack gallery uploads / downloads) and SM64's full polish (SM64 ships as an Experimental style in 1.0).
+
 - [ ] E11 **Super Mario Bros. Wonder style (Anthony, 2026-11-29),** from his own dump
       (`E:\08 Archive\Super Mario Bros. Wonder [010015100B514000][v0][Base]….xci`; the file name was copied from a
       friend's, but it is his dump). Steps:
@@ -307,9 +346,6 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
     Goomba…); a Gimmick-style HUD.
   - **Default hero = Yumetaro** (his sprites, jump, star throw instead of fireballs).
   - Local only.
-- [ ] E14 **Per-style default hero:** each style or pack can set its default playable character (Gimmick! → Yumetaro,
-      our own style → the new hero, Mario styles → Mario); the player can always switch in the
-      character menu.
 - [ ] E15 **Lua scripting and mods (Anthony, 2026-11-29).** Embed Lua (all platforms).
   - **Scripts on** custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels
     (events, timers, cutscenes, custom win rules) and mod packs (new objects / power-ups / rules / HUD bits) that
@@ -337,15 +373,6 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from
   any tile under it bumps the whole block. Contents pop out of the centre. Saved in the level file as an extra property
   so old levels load unchanged.
-- [ ] E19 **Better slopes (ours, Anthony, 2026-11-30):** slopes work but are our own addition (Demo 2.1 has none), so
-  they get the SMB3 / SMW / NSMB feel:
-  - **Slide:** press Down on a slope to slide on your bottom, gaining speed, and knock enemies out of the way. A
-    per-style default (on in SMB3, SMW, NSMB and later; off in SMB1 / SML) plus a Stage Settings switch, so it's
-    optional per level.
-  - **Speed:** walking and running speed changes going up / down (slower uphill, faster downhill), and Mario leans.
-  - **Enemies and items:** Goombas, Koopas, shells, mushrooms and stars follow slopes; shells and items roll down.
-  - **More shapes:** gentle (1:2), normal (1:1) and steep slopes, ceiling slopes, and smooth joins between them.
-  - **Art:** every style's own slope tiles where it has them, with clean edges where slopes meet ground.
 - [ ] E20 **Dialogue trees (ours, Anthony, 2026-11-30):** level makers build their own conversations for NPCs, signs and
   message blocks, on top of the D14 dialogue box (pauses the game, pages, button to advance).
   - **Editor:** a node graph (drag nodes, connect them): Say (speaker + portrait + text), Choice (2-4 answers, each to its
@@ -358,31 +385,9 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
       only), credit the authors, and snapshot check.
-- [~] E9 style packs + gallery downloads: **local part done** (`Data\Styles\<PackId>\` + `pack.json`, auto-scan, clash renames, 10 community packs
-      installed and rendering, `docs/style_packs.md`, `docs/style_packs_check.md`, never in releases); **later**: Theme Gallery download (needs server endpoints + Anthony's OK to deploy).
-
-## F. Art and icons (no placeholders left)
-- [x] F0 Placeholder audit: every missing or stand-in icon, card, portrait and sprite listed in `docs/art_needs.md`, each with a
-      size, palette and a written prompt.
-- [ ] F1 Generate the art (Anthony OK'd ChatGPT image generation), clean it to exact pixel sizes, and check it in each style.
-      This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating
-      portraits and the 8 title icons.
-- [ ] F2 Our own art only (no Nintendo or neoarc assets in git).
 - [ ] F3 **Our own default style (Anthony, 2026-11-29):** a complete original pixel-art style that isn't Mario. It has its own
       hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new
       look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so
       a fresh install with no Nintendo data still looks complete. Hero: a brand-new original character (Anthony, 2026-11-29). Steps: design bible (hero + palette + 16 px grid),
       then the object-by-object sprite list from art_needs.md, then generate and clean the art, then wire it in as a
       style and run the snapshot check.
-
-## G. Release 1.0
-- [ ] G1 Release check: every level from every version plays without a crash; every palette object places, saves, reloads
-      and works; tests green.
-- [ ] G2 Performance: real New 3DS load times (.pak), Wii U, Android.
-- [ ] G3 Build all 4 packages (Windows, Android, Wii U, New 3DS), README, changelog, version 1.0.
-- [ ] G5 **Crash reports (Anthony, 2026-11-29), same system as AntonCut:** catch crashes on every platform (Windows
-  exception filter + minidump, Android signal handler, Wii U / 3DS error screen), save `crash-<time>.txt` (version,
-  platform, style / level, what and where), and on the next start show "Multiverse Revival closed unexpectedly"
-  with Send / View / Don't send (+ "always send"). Opt-in only; usernames and paths stripped, no level files. Where
-  reports go (his server + crash page, or email / GitHub) is decided once for both apps.
-- [ ] G4 The website and version.json (only with Anthony's OK).
