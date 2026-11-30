@@ -367,16 +367,6 @@ bool AppContext::pollEvents() {
             editor->handleEvent(e);
             continue;
         }
-        if (screen == ScreenId::Title && e.type == SDL_MOUSEWHEEL) { title->wheel(e.wheel.y > 0 ? -1 : 1); continue; }  // D2: wheel steps the tiles
-        if (screen == ScreenId::Title && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
-            SDL_Event h = e;  // title picture menu: hover focuses, left click activates
-            window.toUi(h);
-                                const bool motion = e.type == SDL_MOUSEMOTION;
-            if (!motion && updateAvailable && h.button.button == SDL_BUTTON_LEFT && title->hitNotice(h.button.x, h.button.y)) { openUpdate(); continue; }
-            title->pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y, !motion && h.button.button == SDL_BUTTON_LEFT);
-            continue;
-        }
-        if (screen == ScreenId::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;
         const int action = config.actionForKey(sym);

@@ -102,43 +102,6 @@ void AppContext::tick() {
     }
     if (AppScreen* s = screens.get(screen)) s->update(in);  // the screen's own update (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Title:
-            switch (title->update(in)) {
-                case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
-                    endRun();
-                    fromHub = false;
-                    irisThrough([&] { offerTutorial([&] { openSlots(); }); });
-                    break;
-                case mvr::TitleScreen::Action::StagePack: endRun(); irisThrough([&] { openPackPicker(); }); break;
-                case mvr::TitleScreen::Action::Challenge: endRun(); irisThrough([&] { openChallenge(); }); break;
-                case mvr::TitleScreen::Action::StageSelect:  // the "LEVELS" row
-                    endRun();
-                    irisThrough([&] { offerTutorial([&] { levelsHub->open(); screen = ScreenId::Levels; }); });
-                    break;
-                case mvr::TitleScreen::Action::Options: openOptions(ScreenId::Title); break;
-                case mvr::TitleScreen::Action::Profile:  // the chip: Options > Profile (name, icon, flag)
-                    openOptions(ScreenId::Title);
-                    profileNav.enter(ScreenId::Title);  // Back returns to the title, not to Options
-                    profileScreen.open();
-                    screen = ScreenId::Profile;
-                    break;
-                case mvr::TitleScreen::Action::Credits: credits.open(); screen = ScreenId::Credits; break;
-                case mvr::TitleScreen::Action::Editor:
-                    fadeThrough([&] {
-                        endRun();
-                        fromHub = false;
-                        editor->open();
-                        screen = ScreenId::Editor;
-                        if (!config.reduceMotion) {
-                            editor->setZoom(kEditorZoomFrom, false);
-                            editorZoomIn = kEditorZoomFrames;
-                        }
-                    });
-                    break;
-                case mvr::TitleScreen::Action::Quit: quit = true; break;
-                default: break;
-            }
-            break;
         case ScreenId::Intro:
             // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
             if (intro.update(in) == mvr::StageIntroCard::Action::Done)
@@ -339,7 +302,6 @@ void AppContext::tick() {
     const mvr::MenuScreenBase* menu = nullptr;
     if (AppScreen* s = screens.get(ticked)) menu = s->menu();
     else switch (ticked) {
-        case ScreenId::Title: menu = title.get(); break;
         case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
@@ -351,8 +313,6 @@ void AppContext::tick() {
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
-    else if (screen == ScreenId::Title)
-        audio.playBGM(mvr::TitleScreen::kBgm);
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
     else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
@@ -398,18 +358,6 @@ void AppContext::render(double alpha) {
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
     if (AppScreen* s = screens.get(screen)) s->drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Title:
-            if (avatarFaceOf != config.character) {  // the default face follows Options > Character
-                avatarFaceOf = config.character;
-                avatarFace = mvr::profile::characterFace(avatarDirs, config.character);
-                profileScreen.setFallbackAvatar(avatarFace);
-                slotScreen.setFallbackAvatar(avatarFace);
-            }
-            title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, avatarFace),
-                              mvr::profile::current().flag, mvr::profile::current().avatarBg);
-            mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // the accent follows the stage behind
-            title->draw(r, skin);  // D2: the kit home screen over the whole UI canvas (top bar, tiles, footer)
-            break;
         case ScreenId::Intro: menuArea([&] { intro.draw(r, skin); }); break;
         case ScreenId::Play:
             if (!mvr::Window::hasBottomScreen()) viewer.renderHud();  // 3DS: on the bottom screen
