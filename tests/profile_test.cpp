@@ -10,6 +10,7 @@
 #include "game/editor/PixelArtEditor.h"
 #include "game/profile/Profile.h"
 #include "game/states/GameConfig.h"
+#include "game/states/NavReturn.h"
 #include "game/states/AvatarScreens.h"
 #include "game/states/MenuScreens.h"
 
@@ -157,6 +158,23 @@ int main() {
     CHECK(screen.update(enter) == ProfileScreen::Action::PaintAvatar, "Enter on Avatar asks for the painter");
     screen.setAvatar(av);
     CHECK(profile::current().avatar.px == av.px, "setAvatar stores the painted picture");
+
+    // ---- the profile screen returns to the screen that opened it (not always Options)
+    {
+        enum class Scr { Title, Options, Profile, PickIcon };
+        NavReturn<Scr> nav(Scr::Options);
+        CHECK(nav.peek() == Scr::Options, "with no origin the profile returns to Options (the old behaviour)");
+        nav.enter(Scr::Title);  // the title's profile chip / F8 path
+        // sub-screens (icon picker, name box, painter) come and go without calling enter()
+        CHECK(nav.peek() == Scr::Title, "sub-screens do not change where Back goes");
+        CHECK(nav.leave() == Scr::Title, "Back returns to the title when the profile was opened from it");
+        CHECK(nav.peek() == Scr::Options, "the origin resets after leaving");
+        nav.enter(Scr::Options);
+        CHECK(nav.leave() == Scr::Options, "Back returns to Options when opened from Options > Profile");
+        nav.enter(Scr::Title);
+        nav.enter(Scr::Options);
+        CHECK(nav.leave() == Scr::Options, "opening it again from elsewhere replaces the origin");
+    }
 
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;

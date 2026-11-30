@@ -40,6 +40,7 @@
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
+#include "game/states/NavReturn.h"
 #include "game/profile/Stats.h"
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
@@ -548,6 +549,7 @@ int main(int argc, char** argv) {
                         StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Update, Map, PickIcon, Name, Server };
     Screen screen = Screen::Title;
     Screen optionsReturn = Screen::Title;  // Options opens from the title or from the pause menu
+    NavReturn<Screen> profileNav(Screen::Options);  // where the profile screen was opened from: Back returns there
     auto openUpdate = [&] {  // the "Update available" screen (title notice: U key or a click / tap on it)
 #ifdef __WIIU__
         constexpr bool canOpenLink = false;  // no browser on the Wii U: the link is shown as text
@@ -1571,6 +1573,7 @@ int main(int argc, char** argv) {
                         case mvr::TitleScreen::Action::Options: openOptions(Screen::Title); break;
                         case mvr::TitleScreen::Action::Profile:  // the chip: Options > Profile (name, icon, flag)
                             openOptions(Screen::Title);
+                            profileNav.enter(Screen::Title);  // Back returns to the title, not to Options
                             profileScreen.open();
                             screen = Screen::Profile;
                             break;
@@ -1697,6 +1700,7 @@ int main(int argc, char** argv) {
                             audio.setVolumes(config.volumeBGM, config.volumeSE);
                             break;
                         case mvr::OptionsScreen::Action::Profile:
+                            profileNav.enter(Screen::Options);
                             profileScreen.open();
                             screen = Screen::Profile;
                             break;
@@ -1733,9 +1737,14 @@ int main(int argc, char** argv) {
                             screen = Screen::Name;
                             break;
                         case mvr::ProfileScreen::Action::Back:
-                            options.config = config;
-                            options.resume();
-                            screen = Screen::Options;
+                            if (profileNav.leave() == Screen::Title) {  // opened from the title's chip: back to the title
+                                screen = Screen::Title;
+                                title->showMenu();
+                            } else {
+                                options.config = config;
+                                options.resume();
+                                screen = Screen::Options;
+                            }
                             break;
                         default: break;
                     }
