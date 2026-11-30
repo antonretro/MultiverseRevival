@@ -247,7 +247,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
-- [ ] E1 Icicle object. E2 Custom Blocks + Import TileSet (F39). E3 Resource Committer (F43).
+- [ ] E1 Icicle object (Anthony: like Mario Maker 2: a falling icicle that shakes then drops and breaks, and a fixed one that doesn't fall; both hurt on touch). E2 Custom Blocks + Import TileSet (F39). E3 Resource Committer (F43).
 - [ ] E4 Score popups and the power-up freeze. E5 Online lobbies, likes and featured levels. E6 Translucent item panels (F52).
 - [ ] E7 Halloween costumes (F53). E8 neoarc tilesets as user-loaded packs (F46-F48, never committed).
 - [ ] E9b **Community style packs online (Anthony, 2026-11-29).**
@@ -391,3 +391,4 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       a fresh install with no Nintendo data still looks complete. Hero: a brand-new original character (Anthony, 2026-11-29). Steps: design bible (hero + palette + 16 px grid),
       then the object-by-object sprite list from art_needs.md, then generate and clean the art, then wire it in as a
       style and run the snapshot check.
+- [ ] E21 **Seesaw (Mario Maker 2 style, Anthony 2026-11-30):** a tilting platform that leans toward the weight on it (Mario, enemies, items), adjustable length and pivot; sized object in the editor; ours, art per style or a style-neutral fallback.
