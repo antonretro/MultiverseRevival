@@ -103,6 +103,19 @@ bool StyleHud::outlineFor(HudLook look) {
     }
 }
 
+bool StyleHud::standardLayout(const SpriteSheet& sheet) {
+    if (sheet.frames.size() < 28) return false;  // digits 0-9 ... reserve box 27
+    int minW = 1 << 20, maxW = 0;
+    for (int i = 0; i < 10; ++i) {
+        const int w = static_cast<int>(sheet.frames[static_cast<size_t>(i)].w), h = static_cast<int>(sheet.frames[static_cast<size_t>(i)].h);
+        if (w < 3 || h < 3 || w > 24 || h > 24) return false;
+        minW = std::min(minW, w);
+        maxW = std::max(maxW, w);
+    }
+    const SpriteFrame& box = sheet.frames[27];
+    return maxW - minW <= 3 && box.w >= 16 && box.h >= 16;  // ten digits of one size, a box that is a box
+}
+
 HudLook StyleHud::lookFor(std::string_view style) {
     for (const LookRule& r : kLooks)
         if (style == r.style) return r.look;
@@ -173,6 +186,18 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
                     break;
                 }
             sheet.image = image_;
+            // A pack's Hud.sprite must have the standard layout (frames 0-9 are the digits, frame 27 the reserve box, 28+ frames);
+            // otherwise its pictures would land on the wrong numbers, so the shared sheet is used (ours).
+            if (!standardLayout(sheet)) {
+                SDL_Log("StyleHud: %s/Hud.sprite is not the standard HUD layout (%zu frames): using the shared HUD", sheetDir_.c_str(), sheet.frames.size());
+                sheet.frames.clear();
+            }
+            // No HUDTextWidth in its ThemeSettings: the pitch follows the digits (a pack with 13-17 px digits needs more than 8).
+            if (!sheet.frames.empty() && !havePitch) {
+                int w = 0;
+                for (int i = 0; i < 10; ++i) w = std::max(w, static_cast<int>(sheet.frames[static_cast<size_t>(i)].w));
+                pitch_ = std::clamp(w + 1, Hud::kPitch, 16);
+            }
             if (!sheet.frames.empty()) {
                 own_ = std::make_unique<Hud>(std::move(sheet), BitmapFont::fixedGrid());
                 own_->setPitch(pitch_);

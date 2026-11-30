@@ -69,6 +69,21 @@ int main(int argc, char** argv) {
     CHECK(Hud::fit("CommonExit", 6) == "Comm..", std::string("A long HUD name is cut with .. to its slot"));
     CHECK(Hud::fit("1-1", 6) == "1-1" && Hud::fit("abcdef", 6) == "abcdef", std::string("A name that fits is left alone"));
     CHECK(Hud::fit("[DEMO] A very long level name", 6).size() == 6 && Hud::fit("abc", 2) == "ab" && Hud::fit("abc", 0).empty(), std::string("fit never exceeds its slot"));
+    {  // standard HUD layout check (packs whose Hud.sprite has other frame numbers fall back to the shared sheet)
+        SpriteSheet s;
+        s.frames.assign(44, SpriteFrame{0, 0, 7, 7, 0, 0});
+        s.frames[27] = SpriteFrame{0, 0, 28, 28, 14, 28};
+        CHECK(StyleHud::standardLayout(s), std::string("a 44-frame sheet with 7x7 digits and a 28x28 box is standard"));
+        SpriteSheet big = s;
+        for (int k = 0; k < 10; ++k) big.frames[static_cast<size_t>(k)] = SpriteFrame{0, 0, 16, 15, 0, 7};
+        CHECK(StyleHud::standardLayout(big), std::string("16x15 digits (NSMBU-sized) are still standard"));
+        SpriteSheet few = s;
+        few.frames.resize(20);
+        CHECK(!StyleHud::standardLayout(few), std::string("a sheet with too few frames is not standard"));
+        SpriteSheet odd = s;
+        odd.frames[3] = SpriteFrame{0, 0, 30, 7, 0, 0};
+        CHECK(!StyleHud::standardLayout(odd), std::string("digits of different sizes are not standard"));
+    }
 
     // Every style in every folder, in first-seen order.
     std::vector<std::string> styles;

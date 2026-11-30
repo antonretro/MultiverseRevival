@@ -60,6 +60,9 @@ public:
     int pitch() const { return pitch_; }
     unsigned tint() const { return tint_; }
     HudLook look() const { return look_; }
+    // Does a HUD sheet have the standard frame layout (digits 0-9 of one size, reserve box at 27, 28+ frames)? Ours; public for the test.
+    static bool standardLayout(const SpriteSheet& sheet);
+
 
 private:
     const Hud& hud() const { return own_ ? *own_ : *shared_; }
