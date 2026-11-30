@@ -751,7 +751,18 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
     const bool stage = !obj;
     json& data = obj ? *obj : viewer_.levelData();
     const auto fields = obj ? objectFields(*obj) : settingsFields();
-    auto changed = [this, stage](const std::string& key) {
+    auto changed = [this, stage, obj](const std::string& key) {
+        if (obj && key == "MVRCharacter" && obj->contains("MVRCharacter")) {  // the START marker's Character row
+            std::string name = (*obj)["MVRCharacter"].is_string() ? (*obj)["MVRCharacter"].get<std::string>() : "Mario";
+            if (const size_t sp = name.find(' '); sp != std::string::npos) name.resize(sp);  // "Luigi (not in this style)"
+            obj->erase("MVRCharacter");
+            for (const ObjRef& ref : extraSel_)
+                if (json* o = objectJson(ref)) o->erase("MVRCharacter");
+            if (setCharacter_) setCharacter_(name);
+            else viewer_.setCharacter(name);
+            toast("Playing as " + name + (viewer_.styleRules().characterAllowed(name) ? "" : " (this style plays as Mario)"));
+            return;
+        }
         if (stage) settingsChanged(key);
         else viewer_.objectsChanged();
     };

@@ -136,6 +136,12 @@ public:
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
+    // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
+    // Character), never stored in the level. The app sets these; without them the open viewer's character is used.
+    void setCharacterHooks(std::function<std::string()> get, std::function<void(const std::string&)> set) {
+        getCharacter_ = std::move(get);
+        setCharacter_ = std::move(set);
+    }
     bool backgroundPreviewsDone() const { return bgDone_; }
     const char* backgroundStep() const { return bgStep_; }  // tests: what the last idle step did  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
@@ -355,6 +361,9 @@ private:
     int bgIdle_ = 0;
     bool bgDone_ = false;
     bool bgPreviews_ = true;
+    std::function<std::string()> getCharacter_;
+    std::function<void(const std::string&)> setCharacter_;
+    std::string currentCharacter() const;
     const char* bgStep_ = "";
     bool previewOnDisk(const std::string& style, const std::string& theme);
     void trimPreviews();
