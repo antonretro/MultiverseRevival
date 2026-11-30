@@ -1,35 +1,30 @@
 {
-  "updated": "2026-11-30 02:30",
+  "updated": "2026-11-30 01:10",
   "sessions": [
     {
-      "title": "Avatar slots (C1b) + avatar creator redesign",
+      "title": "Menus redesign, groups A, B, D (D13)",
       "status": "working",
       "items": [
-        "C1b"
+        "D13"
       ],
-      "note": "D3 merged (482ca1d). Now: 10 saved avatar slots, then the avatar creator rebuilt on the kit."
+      "note": "Group C merged (84b8847). A, B and D still building."
     },
     {
-      "title": "Phosphor icons (D16)",
+      "title": "Per-pack HUD overrides + item tracking (B9)",
       "status": "working",
       "items": [
-        "D16"
+        "B9"
       ],
-      "note": "Live preview fix merged (cfc558e); now Phosphor icons in the game."
+      "note": "Follow-up to B2: per-pack HUD art, reserve / SMB3 cards / dragon coins."
     },
     {
-      "title": "Community style packs online (E9b)",
-      "status": "waiting",
-      "items": [
-        "E9b"
-      ],
-      "note": "Next: pack format + validator, server upload/download, gallery client (local server only)."
-    },
-    {
-      "title": "Disk cleanup",
+      "title": "Avatar slots '+' icon, then shared pixel painter (C1b / C1)",
       "status": "working",
-      "items": [],
-      "note": "Measuring every folder; clearing only pure junk; Claude chats + PicoDS/YSMenu/oddity-rpg protected."
+      "items": [
+        "C1b",
+        "C1"
+      ],
+      "note": "C1b merged (f290b9b). Next: clean '+' for empty slots, then the avatar creator + PixelArt painter."
     },
     {
       "title": "Editor rebuilt from scratch (D7 / D7b)",
@@ -38,10 +33,47 @@
         "D7",
         "D7b"
       ],
-      "note": "Docking shell, MM1 toolbar, Minecraft-style inventory, controller; plans the 3DS / Wii U / Android layouts."
+      "note": ""
+    },
+    {
+      "title": "Camera fall, Big Mario heights, pipe states",
+      "status": "working",
+      "items": [
+        "A8",
+        "B3"
+      ],
+      "note": ""
+    },
+    {
+      "title": "NSMB Goomba, pipes, Piranha, layer order",
+      "status": "working",
+      "items": [
+        "B3"
+      ],
+      "note": ""
+    },
+    {
+      "title": "Community style packs online (E9b)",
+      "status": "waiting",
+      "items": [
+        "E9b"
+      ],
+      "note": "Waiting on Anthony: big or small pumpkin."
+    },
+    {
+      "title": "main.cpp split (D1b)",
+      "status": "queued",
+      "items": [
+        "D1b"
+      ],
+      "note": "Starts after all D13 groups merge."
     }
   ],
   "landed": [
+    "Menus group C (D13): merged 84b8847; Stage Pack, Challenge, Planet, Summary and Revival Workshop on the UI kit, Workshop takes mouse + wheel.",
+    "B3 enemies batch 1 + B5 fixes batch 2: merged 13e0311.",
+    "Per-style HUD (B2): merged cf64a28; each style draws its own HUD and clear banner; Options > HUD style ('Per game' default).",
+    "Avatar slots (C1b): merged f290b9b; 10 saved avatars.",
     "Title icons: no line under the 8 top icons (9426267).",
     "Profile / stats (D3): merged 482ca1d; 10 real lifetime counters on art cards, F8 on the title.",
     "Title screen (D2): merged 45900cc; profile chip, 8 icons, 5 picture tiles, attract cycles stages. 3DS/Wii U/Android layouts are a follow-up.",
