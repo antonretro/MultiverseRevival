@@ -30,13 +30,18 @@ namespace mvr {
 //     Block with the Marimba (program 12) and ignores the Tuner. In Demo 2.1 tile 0x100 is plain solid ground.        (I)
 //   - Side hit: block bump and sound; in the air Mario is also shoved back 1.2 px/tick.                               (O)
 //   - The block dips 2 px when landed on, goes up when hit from below (same 8-tick motion as a brick bump).           (I)
+//   - Tiles 164-167 ("Jump1-4") and 169-171 ("Music Block2-4") are in the original's tile table (docs/data/tile_names.txt) but
+//     not in the Demo 2.1 class table (FUN_00599e90 has only 4 and 0xA8), so they come from a newer build. We treat 164-167
+//     as Note Blocks and 169-171 as Music Blocks, solid like their siblings; the Spring-based landing bounce applies.   (I)
 //   - Enemies and items standing on a block are not moved by a landing (the original code was not traced).           (not done)
 enum class NoteKind { None, Note, Music, Marimba };
 
 inline NoteKind noteKind(uint16_t tile) {
     switch (tile) {
         case 4: return NoteKind::Note;
+        case 164: case 165: case 166: case 167: return NoteKind::Note;   // "Jump1-4" in the tile table (tan bouncy blocks) [I]
         case 168: return NoteKind::Music;
+        case 169: case 170: case 171: return NoteKind::Music;           // "Music Block2-4" (red) [I]
         case 256: return NoteKind::Marimba;
         default: return NoteKind::None;
     }

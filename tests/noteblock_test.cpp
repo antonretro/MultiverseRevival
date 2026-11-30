@@ -23,7 +23,9 @@ static int failures = 0;
 
 static void rules() {
     CHECK(noteKind(4) == NoteKind::Note && noteKind(168) == NoteKind::Music && noteKind(256) == NoteKind::Marimba, "Tiles 4 / 168 / 256 are the note, music and marimba blocks");
-    CHECK(noteKind(2) == NoteKind::None && noteKind(169) == NoteKind::None && noteKind(0) == NoteKind::None, "Other tiles are not");
+    CHECK(noteKind(2) == NoteKind::None && noteKind(172) == NoteKind::None && noteKind(163) == NoteKind::None && noteKind(0) == NoteKind::None, "Other tiles are not");
+    for (int id : {164, 165, 166, 167}) CHECK(noteKind(static_cast<uint16_t>(id)) == NoteKind::Note && tileCollision(static_cast<uint16_t>(id)) == TileCollision::Solid, "Jump1-4 (164-167) are solid Note Blocks [I]");
+    for (int id : {169, 170, 171}) CHECK(noteKind(static_cast<uint16_t>(id)) == NoteKind::Music && tileCollision(static_cast<uint16_t>(id)) == TileCollision::Solid, "Music Block2-4 (169-171) are solid Music Blocks [I]");
     CHECK(tileCollision(4) == TileCollision::Solid && tileCollision(168) == TileCollision::Solid && tileCollision(256) == TileCollision::Solid, "All three are solid");
     // FUN_0058cc60: key = octave * 12 + (levelHeight - ty - 3); small Mario octave 4, big octave 2.
     CHECK(noteKey(15, 12, false) == 48 && noteKey(15, 11, false) == 49 && noteKey(15, 10, false) == 50, "One semitone per row, higher up is higher (small Mario: 48 at row 12 of 15)");
@@ -108,6 +110,17 @@ static void inGame(const std::vector<std::string>& dirs) {
         }
         CHECK(low < 176 - 40, "Landing bounces Mario up (vy -7.4, about 4 tiles)");
         CHECK(high < low - 20, "Holding jump bounces him higher (-10.7)");
+
+        // Newer-build ids (164-167 Jump1-4, 169-171 Music Block2-4) hold Mario up and bounce him like their siblings [I].
+        for (int id : {164, 165, 166, 167, 169, 170, 171}) {
+            v.newLevel("noteland2");
+            v.editTile(10, 11, static_cast<uint16_t>(id));
+            v.startPlaytest(168, 120);
+            const float minY = minYAfter(v, 90, 40);
+            CHECK(!v.notes().log.empty() && v.notes().log[0].dir == 1 && v.notes().log[0].kind == noteKind(static_cast<uint16_t>(id)),
+                  "Landing on tile 164-171 hits it (no fall-through)");
+            CHECK(minY < 176 - 40, "...and bounces Mario up like a Note Block");
+        }
 
         // Head bonk from below: Mario jumps into a Note Block over him.
         v.newLevel("notehead");
