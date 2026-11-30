@@ -1030,6 +1030,7 @@ bool Editor::onTestFlag(int wx, int wy) const {
 // draw from the level's own tile sheet and always count as having art.
 bool Editor::iconMissing(const PaletteEntry& e) const {
     if (groupOfType(e.type) == ObjectGroup::Tile) return false;
+    if (e.type == 1027) return !const_cast<Editor*>(this)->viewer_.solidArtAvailable();  // Solid: its icon is blank everywhere; shown when the style can draw it (own cells, Wall or Semi body)
     if (e.icon < 0) return true;
     const_cast<Editor*>(this)->paletteSheet();  // (re)scans the sheet when the style / theme changed
     return static_cast<size_t>(e.icon) < paletteSlotEmpty_.size() && paletteSlotEmpty_[static_cast<size_t>(e.icon)];

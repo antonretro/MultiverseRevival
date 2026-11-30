@@ -1121,14 +1121,22 @@ void LevelViewer::drawBackStructures(int cx, int cy) {
         if (pt.priority != priority) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
         int art = pt.tileId;
+        if (art < 0) {  // Solid 1027 with no art at all in the sheet: a stand-in square (never invisible)
+            SDL_Rect r{pt.tx * T - cx, pt.ty * T - cy, T, T};
+            SDL_SetRenderDrawColor(renderer_, 96, 84, 70, 255);
+            SDL_RenderFillRect(renderer_, &r);
+            SDL_SetRenderDrawColor(renderer_, 140, 124, 104, 255);
+            SDL_RenderDrawRect(renderer_, &r);
+            continue;
+        }
         const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
         if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(pt.tileId)) < 0) continue;
         SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
-        if (pt.tinted) SDL_SetTextureColorMod(tiles, 255, 215, 150);  // Solid borrowing the Wall's art: warm tint, so it reads as its own block
+        if (pt.darker) SDL_SetTextureColorMod(tiles, 150, 150, 150);  // Solid borrowing other art: darker, reads as heavier
         drawTexture(renderer_, tiles, &src, &dst);
-        if (pt.tinted) SDL_SetTextureColorMod(tiles, 255, 255, 255);
+        if (pt.darker) SDL_SetTextureColorMod(tiles, 255, 255, 255);
     }
 }
 

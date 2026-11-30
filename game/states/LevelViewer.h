@@ -176,6 +176,11 @@ public:
     // same piece of another SubType column (rows 3-6, columns 7-15 hold three 3-wide sets), then that set's top middle
     // piece (ours: never an invisible floor). -1 = nothing to draw.
     int semiArtTile(int id);
+    // Solid 1027 art chain: the style's own cell, else the Wall tile (113 top / 114 body), else the Semi Solid body tile 0x48; the
+    // last two drawn darker. Returns -1 when the sheet has none of them (a stand-in square is drawn). `darker` is set for the borrowed ones.
+    int solidArtTile(int id, bool topRow, bool& darker);
+    // Whether this style's tile sheet can draw a Solid at all (steps 1-3 of the chain): the editor shows the palette entry only then.
+    bool solidArtAvailable();
     // Objects the open level's style has no art for (Super Mario Maker rule, LevelViewerStyleHide.cpp): left out of the
     // level while it is open in that style, kept in every saved / exported copy.
     std::set<int> noArtTypes() const;
@@ -442,7 +447,7 @@ private:
     // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
     struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
-    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool tinted = false; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).

@@ -35,19 +35,32 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
         // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
         int tile = c.tile;
-        bool tinted = false;
-        // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block): the palette
-        // icon (cell 195) is blank too, so borrow the style's Wall 1026 art (113 top row, 114 body, kWallTop / kWallBody) with a tint
-        // (the queued rule), so the solid block is never invisible.
-        if (type == 1027 && textures_ && !theme_.tileImage.empty() && !textures_->tileHasArt(theme_.tileImage, tile)) {
-            const int wall = c.ty == y ? 113 : 114;
-            if (textures_->tileHasArt(theme_.tileImage, wall)) { tile = wall; tinted = true; noteFallback("STANDIN", "Solid 1027: no art in this style's tile sheet, drew the Wall tile with a tint"); }
-        }
-        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, tinted});
+        bool darker = false;
+        // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
+        // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
+        if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
+        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
     }
+}
+
+int LevelViewer::solidArtTile(int id, bool topRow, bool& darker) {
+    darker = false;
+    if (!textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id)) return id;
+    darker = true;
+    const int wall = topRow ? 113 : 114;
+    if (textures_->tileHasArt(theme_.tileImage, wall)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Wall tile darker"); return wall; }
+    if (textures_->tileHasArt(theme_.tileImage, 0x48)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Semi Solid body darker"); return 0x48; }
+    noteFallback("PLACEHOLDER", "Solid 1027: no art in this style's tile sheet at all, drew a stand-in square");
+    return -1;
+}
+
+bool LevelViewer::solidArtAvailable() {
+    if (!textures_ || theme_.tileImage.empty()) return false;
+    for (int id : {242, 8, 113, 114, 0x48}) if (textures_->tileHasArt(theme_.tileImage, id)) return true;
+    return false;
 }
 
 void LevelViewer::spawnPlatforms() {
