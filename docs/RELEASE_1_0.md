@@ -184,6 +184,9 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
     sized for the small screens, 3DS button glyphs, and light animations that hold 60 fps.
   - **Fast:** loads from the .pak.
   - Checked on Azahar and on real hardware.
+  - **Wii U too (Anthony):** use the TV and the GamePad screen the same way. The TV shows the game and big visuals; the
+    GamePad (854×480, touch) shows menus, the editor tools / inventory / properties, the map and stats (off-TV play
+    keeps a full single-screen layout). Use Wii U button glyphs, and check it on Cemu and the real console.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
