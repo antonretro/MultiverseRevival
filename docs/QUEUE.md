@@ -79,7 +79,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 
 ## Done
 (the coordinator adds each landed item here with its date)
-- 2026-11-30 Layer order merged (claude/layer-order): vines behind tiles, pipes over Mario / items / enemies. Not yet seen in his underwater [DEMO] cave level.
+- 2026-11-30 Layer order merged (claude/layer-order): vines behind tiles, pipes over Mario / items / enemies. Follow-up (layer-order-2, Anthony picked it from before/after): vines also behind Semi Solid / Wall / Water bodies, checked in [DEMO] Autumn Mario Bro Sub1.
 - 2026-11-30 01:22 Play-copy update (a86f27f): per-style HUD (B2), fix batch 2 (B5), enemy batch 1 (B3), menus group C (D13), avatar "+" icons; ship.ps1 HUD test args fixed.
 - 2026-11-30 D13 menus group A merged (ffe8d0b): Credits, Stage select, Confirm, Controls, Update, Server, What's new on the kit.
 - 2026-11-30 Stage select list + detail merged: style plates, picture, name / creator / style / theme / size / time, Play.

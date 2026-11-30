@@ -70,7 +70,7 @@
     }
   ],
   "landed": [
-    "Layer order: vines behind tiles and ceilings, pipes drawn over Mario / items / enemies (original priorities).",
+    "Layer order: vines behind tiles and ceilings, pipes drawn over Mario / items / enemies (original priorities); vines also behind cave walls / water bodies.",
     "Editor (D7): merged c8579b1; Demo 2.1 MapEditor layout in the kit, docking panels, properties grid with search, whole-pixel zoom (3x at 1080p), style switch keeps the theme.",
     "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
     "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
