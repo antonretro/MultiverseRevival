@@ -14,6 +14,10 @@ namespace mvr::contact {
 //   star          every hittable enemy dies on touch (flip, vy -3, vx +-2 away) unless starImmune                       (kill rule inferred:
 //                                                                                                                      the enemy handler of Mario's touch msg 0x5a was not found)
 inline constexpr int kComboTable[8] = {100, 200, 400, 500, 1000, 2000, 4000, 8000};
+// Classes a star must not kill (Revival rule [inferred]: the original's enemy classes do not read the star timer, see contact_plan.md):
+// Thwomp, Grinder and every boss (Bowser, Bowser Jr., Boom Boom, Dry Bowser). Their loops either have no star branch (Thwomp, Grinder, bosses
+// other than Bowser) or, for Bowser, only bump. Every other hittable enemy dies.
+inline constexpr const char* kStarImmune[] = {"Thwomp", "Grinder", "Bowser", "BowserJr", "BoomBoom", "DryBowser"};
 inline constexpr int kStarTicks = 768;      // 0x300 set by pickup event 0x7d5, ControllableObject::vfunction158 @ 0x005ff250  (confirmed)
 inline constexpr int kStarMusicEnds = 192;  // 0xc0: the stage BGM is restored with 192 ticks left, FUN_004cad40               (confirmed)
 

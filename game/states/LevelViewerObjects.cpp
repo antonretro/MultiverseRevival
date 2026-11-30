@@ -359,7 +359,8 @@ void LevelViewer::updateV78Objects() {
             areaBgmFile_ = file;
             break;
         }
-    if (!area.empty()) areaBgm_ = area;  // sticky: leaving the zone keeps its song until another zone or a level reload (BgmChoice.h)
+    areaBgm_ = area;
+    if (area.empty()) areaBgmFile_.clear();
 
     // Poison skulls float up and fade (5065 EffectPoisonSkull @ 0x00444160: vy -0.5, x0.9 per tick for 60 ticks,
     // removed at 80; confirmed).

@@ -308,9 +308,9 @@ void LevelViewer::updateBatch2() {
         }
         if (!boxesOverlap(ml, mt, mr, mb, w.x() - w.halfWidth(), w.y() - w.height(), w.x() + w.halfWidth(), w.y()) || !w.harmful()) continue;
         if (starTicks_ > 0) {
-            if (w.flash() == 0) {
-                if (w.hurt()) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
-            }
+            // A star cannot hurt or kill a boss (Revival rule, inferred: no enemy class reads the star timer; fire / the axe beat Bowser).
+            // Mario is safe, Bowser just bumps ("HitBlock"). Contact.h kStarImmune lists the classes.
+            if (w.flash() == 0) playSE("HitBlock");
         } else if (hazard()) return;
     }
     for (BowserFire& f : b.flames) {

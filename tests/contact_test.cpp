@@ -110,7 +110,7 @@ int main() {
         area.update("Zone", "zone.ogg");  // enters a 6050 zone
         CHECK(bgm::loopTrack(0, area.file, stage) == "zone.ogg", "music: a BGM Area zone plays its song");
         area.update("", "");  // walks out of the zone
-        CHECK(bgm::loopTrack(0, area.file, stage) == "zone.ogg", "music: leaving the zone keeps its song (no snap back to the theme)");
+        CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: leaving the zone puts the stage track back (BgmArea, v7.8 confirmed)");
         area.reset();  // level reload / sub-area load
         CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: a reload returns to the level's Theme track, never the 1-1 default");
         CHECK(bgm::loopTrack(0, area.file, stage) != overworld, "music: the style default is never chosen over the level's track");
@@ -118,7 +118,9 @@ int main() {
         CHECK(bgm::loopTrack(kStarMusicEnds, area.file, stage) == "Airship", "music: with 192 ticks left the stage track returns (Airship)");
         CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: after the star ends it is still Airship");
         area.update("Zone", "zone.ogg");
-        CHECK(bgm::loopTrack(0, area.file, stage) == "zone.ogg", "music: a respawn / pipe round trip keeps the zone song until another zone or a reload");
+        CHECK(bgm::loopTrack(0, area.file, stage) == "zone.ogg", "music: back inside the zone its song plays again");
+        area.update("", "");
+        CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: after a pipe round trip / respawn outside every zone it is the stage track");
     }
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
