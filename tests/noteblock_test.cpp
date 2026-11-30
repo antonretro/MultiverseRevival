@@ -175,6 +175,17 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(deepest <= -2 && bumpTick >= 0, "...the block bounces up (bump offset <= -2 px) like a ? block");
         CHECK(popupTick >= bumpTick + 4, "...and the message opens only after the hop has started and run (about 8 ticks)");
 
+        // Costume Mario hit by a Goomba: the costume flies off (ours) and is gone again later.
+        v.newLevel("costhit");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 196.0}, {"Y", 208.0}});
+        v.startPlaytest(168, 208);
+        v.wearCostume(1);
+        int most = 0;
+        for (int i = 0; i < 60; ++i) { v.tick(); most = std::max(most, v.flyingCostumeCount()); }
+        CHECK(most > 0, "A costume Mario hit spawns the flying costume (ours)");
+        for (int i = 0; i < 200; ++i) v.tick();
+        CHECK(v.flyingCostumeCount() == 0, "...and it is gone again after 150 ticks at the latest");
+
         // Side bump: walking into a Marimba Block.
         v.newLevel("noteside");
         v.editTile(11, 12, 256);  // beside Mario, on the ground row

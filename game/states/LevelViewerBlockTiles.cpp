@@ -19,6 +19,7 @@ void LevelViewer::resetBlockTiles() {
     flipBlocks_.clear();
     starDusts_.clear();
     fx_.clear();
+    flyingCostumes_.clear();
 }
 
 // Ice (120): the tile under Mario's feet decides the ground grip for the next walk tick.

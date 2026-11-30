@@ -831,6 +831,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
             case HealthPoint::Hit::DropToBig:
                 player_.setBig(hp_.hp == 2 && power == 2);  // flower form at 2 HP -> Big, else small
                 clearForm();
+                if (costume_ >= 0) flingCostume();  // ours
                 costume_ = -1;
                 player_.setCostumeHeight(0);  // HP mode in costume: like a big Mario (ours)
                 invincibleTicks_ = HealthPoint::kInvincibleTicks;
@@ -839,6 +840,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
                 return;
         }
     } else if (costume_ >= 0 && player_.big()) {  // costume -> small, "PowerDownHelmet" (Demo FUN_005e5d30; confirmed)
+        flingCostume();  // ours: the costume flies off in an arc (Effects.h FlyingCostume)
         player_.setBig(false);
         costume_ = -1;
         player_.setCostumeHeight(0);

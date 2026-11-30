@@ -1548,6 +1548,18 @@ static void b5Batch2() {
     CHECK(!orb.checkCollect(100, 100, 12, 24), "Magic Orb: a collected orb does not trigger again");
 }
 
+// Costume fly-off (ours, Effects.h FlyingCostume): up and away, falls under gravity, spins, gone after at most 150 ticks.
+static void costumeFlyOff() {
+    FlyingCostume c;
+    c.x = 100; c.y = 100; c.vx = -1.4f;
+    float minY = c.y;
+    int n = 0;
+    while (!c.done(240) && n < 400) { c.tick(); minY = std::fmin(minY, c.y); ++n; }
+    CHECK(minY < 100 - 20, "Costume fly-off: it rises well above Mario first (a parabola)");
+    CHECK(c.x < 100 - 40 && std::fabs(c.angle) > 90.0f, "Costume fly-off: it moves away and spins");
+    CHECK(c.done(240) && n <= FlyingCostume::kMaxAge, "Costume fly-off: gone off-screen / after 150 ticks at the latest");
+}
+
 // Effects batch 1 (Dust 5009, Twinkle 5015, Hit 5011, FireBoom 5004): frames, lives, size and fade [C] (Effects.h).
 static void effectsBatch1() {
     Effect d; d.kind = FxKind::Dust;
@@ -1602,6 +1614,7 @@ int main(int argc, char** argv) {
     autoScrollAndLight();
     b5Batch2();
     effectsBatch1();
+    costumeFlyOff();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

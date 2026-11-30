@@ -63,4 +63,26 @@ struct Effect {
     bool flipX() const { return kind == FxKind::Hit && age / 2 == 1; }
 };
 
+// The costume flying off when costume Mario is hit (ours, Anthony: "the costume does a parabola off of the screen, spins a
+// little", like Mario Maker). Not in the decomp; every number is [guess]. The costume stays the original rule (becomes small,
+// PowerDownHelmet sound); this is only the extra picture.
+struct FlyingCostume {
+    float x = 0, y = 0;          // feet, world px
+    float vx = 0, vy = -4.6f;    // px / tick; up and away from where Mario faced
+    float angle = 0;             // degrees
+    int frame = 0, sheet = 0;    // costume sheet [0] / [1] (mirrored copy) and its frame
+    bool flip = false;
+    int age = 0;
+    static constexpr float kGravity = 0.3f, kSpin = 7.0f;
+    static constexpr int kMaxAge = 150;
+    void tick() {
+        ++age;
+        vy += kGravity;
+        x += vx;
+        y += vy;
+        angle += (vx < 0 ? -kSpin : kSpin);
+    }
+    bool done(float levelBottomPx) const { return age >= kMaxAge || y > levelBottomPx + 48.0f; }
+};
+
 }  // namespace mvr

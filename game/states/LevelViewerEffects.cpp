@@ -21,13 +21,38 @@ void LevelViewer::dustPuff(float x, float y, int n) {
     for (int i = 0; i < n && i < 4; ++i) spawnEffect(FxKind::Dust, x + kDx[i], y + kDy[i], i);
 }
 
+// The worn costume's idle picture leaves Mario in an arc and spins off the screen (ours).
+void LevelViewer::flingCostume() {
+    const bool left = player_.facing() < 0;
+    const int k = left && !costumeSheets_[1].sheet.frames.empty() ? 1 : 0;
+    const SpriteSheet& sh = costumeSheets_[k].sheet;
+    if (sh.frames.empty()) return;
+    FlyingCostume c;
+    c.x = player_.x();
+    c.y = player_.y();
+    c.vx = (left ? 1.4f : -1.4f);  // away from where Mario looks
+    c.sheet = k;
+    c.flip = left;
+    int fi = poseFor(sh, "Idle", costume::animationFor("Idle")).frame;
+    c.frame = (fi >= 0 && fi < static_cast<int>(sh.frames.size())) ? fi : 0;
+    flyingCostumes_.push_back(c);
+}
+
 void LevelViewer::updateEffects() {
     if (!playing_) return;
+    const float bottom = static_cast<float>(level_.heightTiles * 16);
+    for (FlyingCostume& c : flyingCostumes_) c.tick();
+    flyingCostumes_.erase(std::remove_if(flyingCostumes_.begin(), flyingCostumes_.end(), [bottom](const FlyingCostume& c) { return c.done(bottom); }), flyingCostumes_.end());
     for (Effect& e : fx_) e.tick();
     fx_.erase(std::remove_if(fx_.begin(), fx_.end(), [](const Effect& e) { return e.done(); }), fx_.end());
 }
 
 void LevelViewer::drawEffects(int cx, int cy) {
+    for (const FlyingCostume& c : flyingCostumes_) {
+        const SpriteSheet& sh = costumeSheets_[c.sheet].sheet;
+        SDL_Texture* tex = textures_->get(sh.image);
+        if (tex) drawFrame(&sh, tex, c.frame, c.x, c.y, cx, cy, c.flip, c.angle);
+    }
     for (const Effect& e : fx_) {
         const int fi = e.frame();
         if (fi < 0) continue;

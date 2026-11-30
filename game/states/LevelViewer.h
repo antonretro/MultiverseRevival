@@ -447,6 +447,8 @@ private:
     std::vector<DonutLiftState> donuts_;
     std::vector<FlipBlockState> flipBlocks_;
     std::vector<StarDust> starDusts_;  // Safe Block kill puffs (effect 5012, game/objects/StarDust.h)
+    std::vector<FlyingCostume> flyingCostumes_;  // costume fly-off on a hit (Effects.h, ours)
+    void flingCostume();
     std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom (game/objects/Effects.h)
     void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
     void dustPuff(float x, float y, int n);
@@ -780,6 +782,7 @@ public:
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
+    int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)
     int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)
     bool playerInWater() const { return player_.inWater(); }
     // Tests (tests/emerge_clip_test.cpp): a block holding `content` (2xxx item type) at (tx, ty), and hitting it from below.
