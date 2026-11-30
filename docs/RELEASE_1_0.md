@@ -186,7 +186,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
     - **a touch layout editor (Android):** drag, resize and fade every on-screen button; presets (Classic / One-hand /
       Big buttons); haptics on or off; and a preview with the game behind it.
   - **Every other menu** gets the same quality bar (D0 spec).
-- [ ] D13 **Every single menu redesigned, one cohesive game (Anthony, 2026-11-29).** Inventory every screen and pop-up
+- [ ] D13 **Every single menu redesigned, one cohesive game (Anthony, 2026-11-29).** Group C landed 84b8847 (Stage Pack, Challenge, Planet, Summary, Workshop); A, B, D in flight. Inventory every screen and pop-up
   The screen inventory has a **3DS column** (D17): for each screen, what sits on the top screen (400x240) and what on
   the bottom touch screen (320x240), checked on Azahar.
       (title, name / avatar pick, save slots, welcome, what's new, tutorial prompts, levels hub, stage packs, adventure
