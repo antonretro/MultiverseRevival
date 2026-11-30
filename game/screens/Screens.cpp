@@ -1,0 +1,25 @@
+// The screen registry and the AppScreen defaults (D1b, docs/screens_refactor.md).
+#include "game/screens/Screens.h"
+#include "engine/platform/Screen.h"
+#include "game/screens/AppContext.h"
+
+namespace mvr {
+
+void AppScreen::drawWorld(double alpha) { a.viewer.render(alpha); }
+
+AppScreen::MenuPointer AppScreen::menuPointer(const SDL_Event& e) const {
+    SDL_Event h = e;
+    a.window.toUi(h);
+    MenuPointer p;
+    p.motion = e.type == SDL_MOUSEMOTION;
+    p.mx = (p.motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
+    p.my = (p.motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
+    p.click = !p.motion && h.button.button == SDL_BUTTON_LEFT;
+    return p;
+}
+
+void makeScreens([[maybe_unused]] AppContext& a, [[maybe_unused]] ScreenStack& stack) {
+    using namespace screens;
+}
+
+}  // namespace mvr

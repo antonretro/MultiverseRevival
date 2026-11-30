@@ -89,13 +89,7 @@ void AppContext::tick() {
     }
     fx.tick();
     if (fx.blocksInput()) return;
-    const bool overTitle = screen == ScreenId::Title || screen == ScreenId::StageSelect || screen == ScreenId::Levels ||
-                           screen == ScreenId::Credits || screen == ScreenId::Update || screen == ScreenId::StagePack || screen == ScreenId::Challenge ||
-                           screen == ScreenId::Planet || (screen == ScreenId::Summary && !viewer.playing()) ||
-                           ((screen == ScreenId::Options || screen == ScreenId::Controls || screen == ScreenId::Profile || screen == ScreenId::Avatar) && optionsReturn == ScreenId::Title) ||
-                           screen == ScreenId::Adventure || screen == ScreenId::Worlds || screen == ScreenId::Ask ||
-                           screen == ScreenId::PickIcon || screen == ScreenId::Name ||  // the demo keeps playing behind them
-                           (screen == ScreenId::Changelog && (changelogReturn == ScreenId::Title || optionsReturn == ScreenId::Title));
+    const bool overTitle = flags().overTitle;  // the demo keeps playing behind these screens (ScreenFlags.h)
     if (!overTitle && viewer.demo()) {  // a real stage / the editor took the viewer over: drop the demo's held keys
         viewer.setDemo(false);
         viewer.releaseInput();
@@ -106,7 +100,8 @@ void AppContext::tick() {
         updateAvailable = true;
         title->setUpdateNotice("Update available: " + found.version + "  (U / tap)");
     }
-    switch (screen) {
+    if (AppScreen* s = screens.get(screen)) s->update(in);  // the screen's own update (game/screens/<Name>.cpp)
+    else switch (screen) {
         case ScreenId::Title:
             switch (title->update(in)) {
                 case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
@@ -720,7 +715,8 @@ void AppContext::tick() {
     }
     // Menu sound cues: the screen updated this frame says which (MenuTok / MenuTak / ...).
     const mvr::MenuScreenBase* menu = nullptr;
-    switch (ticked) {
+    if (AppScreen* s = screens.get(ticked)) menu = s->menu();
+    else switch (ticked) {
         case ScreenId::Title: menu = title.get(); break;
         case ScreenId::StageSelect: menu = &stageSelect; break;
         case ScreenId::Levels: menu = levelsHub.get(); break;
@@ -751,9 +747,9 @@ void AppContext::tick() {
     // Menu music (the play state picks its own in LevelViewer::updateMusic). Names confirmed from the v7.8
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
-    const bool inOptions = screen == ScreenId::Options || screen == ScreenId::Controls || screen == ScreenId::Profile || screen == ScreenId::Avatar ||
-                           (screen == ScreenId::Changelog && changelogReturn == ScreenId::Options);
-    if (screen == ScreenId::Title || screen == ScreenId::Update || (screen == ScreenId::Ask && !askOverMap) || (screen == ScreenId::Changelog && changelogReturn == ScreenId::Title) ||
+    const bool inOptions = flags().inOptions;
+    if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
+    else if (screen == ScreenId::Title || screen == ScreenId::Update || (screen == ScreenId::Ask && !askOverMap) || (screen == ScreenId::Changelog && changelogReturn == ScreenId::Title) ||
         (inOptions && optionsReturn == ScreenId::Title))
         audio.playBGM(mvr::TitleScreen::kBgm);
     else if (screen == ScreenId::StageSelect || screen == ScreenId::Levels || screen == ScreenId::StagePack || screen == ScreenId::Adventure ||
@@ -766,7 +762,7 @@ void AppContext::tick() {
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
     else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
     // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
-    audio.pauseBGM(screen == ScreenId::Pause || screen == ScreenId::Confirm || (inOptions && optionsReturn == ScreenId::Pause));
+    audio.pauseBGM(flags().pausesMusic);
 }
 
 // A frame: the world at 416x240 (scaled up whole-number sharp), then HUD / menus / editor on the UI canvas
@@ -783,20 +779,18 @@ void AppContext::render(double alpha) {
 #ifdef __3DS__
     mvr::n3ds::mark(0);
 #endif
-    if ((screen == ScreenId::Levels || (screen == ScreenId::Editor && editor->picking())) && thumbs->busy()) {  // one level picture per frame, before the world pass
+    if (flags().makesThumbs && thumbs->busy()) {  // one level picture per frame, before the world pass
         if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs);
         thumbs->work(*thumbViewer, 1);
     }
     window.beginWorld();
-    switch (screen) {
+    if (AppScreen* s = screens.get(screen)) s->drawWorld(alpha);
+    else switch (screen) {
         case ScreenId::Intro: case ScreenId::Result: break;  // black
         case ScreenId::Editor: editor->renderWorld(alpha); break;
         default: viewer.render(alpha); break;
     }
-    if (screen == ScreenId::Title || screen == ScreenId::StageSelect || screen == ScreenId::Levels ||
-        screen == ScreenId::Credits || screen == ScreenId::Options || screen == ScreenId::Controls || screen == ScreenId::Profile || screen == ScreenId::Avatar ||
-        screen == ScreenId::StagePack || screen == ScreenId::Challenge || screen == ScreenId::Planet || screen == ScreenId::Adventure ||
-        screen == ScreenId::Worlds || screen == ScreenId::Changelog || screen == ScreenId::Ask)
+    if (flags().attractFade)
         attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
     window.endWorld();
 #ifdef __3DS__
@@ -805,10 +799,10 @@ void AppContext::render(double alpha) {
 
     window.beginUi();
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
-    if (screen == ScreenId::StageSelect || screen == ScreenId::Credits || screen == ScreenId::Controls || screen == ScreenId::Confirm || screen == ScreenId::Ask ||
-        screen == ScreenId::Server || screen == ScreenId::Update || screen == ScreenId::Changelog)
+    if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
-    switch (screen) {
+    if (AppScreen* s = screens.get(screen)) s->drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
+    else switch (screen) {
         case ScreenId::Title:
             if (avatarFaceOf != config.character) {  // the default face follows Options > Character
                 avatarFaceOf = config.character;
@@ -918,65 +912,13 @@ void AppContext::render(double alpha) {
         if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
         else statsScreen.draw(r, skin);
     }
-    if (screen != ScreenId::Play && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
+    if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
     window.endUi();
 #ifdef __3DS__
     mvr::n3ds::mark(2);
 #endif
-    if (screen != ScreenId::Editor && !mvr::Window::hasBottomScreen()) {  // touch overlay, on the window's pixels (endUi reset the scale)
-        int ow = 0, oh = 0;
-        SDL_GetRendererOutputSize(r, &ow, &oh);
-#ifdef __ANDROID__
-        constexpr bool android = true;
-#else
-        constexpr bool android = false;
-#endif
-        if (mvr::touchOverlayVisible(android, config.touchControls, touch.hasTouched(), touch.lastTouchMs(), SDL_GetTicks()))
-            mvr::drawTouchOverlay(r, touch, ow, oh, [&](int cx, int cy, const char* text) {
-                skin.text(r, text, cx - static_cast<int>(std::string_view(text).size()) * 4, cy - 4);
-            });
-    }
-#ifdef __3DS__
-    {  // 3DS bottom screen (ours): the HUD (the console has real buttons); in the editor a touch copy of the top screen at 80%
-        const bool inPlay = screen == ScreenId::Play || screen == ScreenId::Pause || screen == ScreenId::Confirm;
-        mvr::n3ds::frameTick(inPlay ? viewer.currentFile() + " " + viewer.styleName() + "/" + viewer.themeName() : std::string());
-        SDL_N3DS_SetStereo(config.stereo3d, config.stereoDepth / 5.0f);  // Options > 3D effect / 3D depth
-        window.beginBottom();
-        SDL_SetRenderDrawColor(r, 20, 24, 48, 255);
-        SDL_RenderClear(r);
-        mvr::ScreenLayout& lay = mvr::screenLayout();
-        const mvr::ScreenLayout saved = lay;
-        if (screen == ScreenId::Editor) {
-            const float k = mvr::n3ds::kMirrorScale;
-            SDL_RenderSetScale(r, k, k);
-            SDL_Rect top{0, 0, 400, 240};
-            SDL_RenderSetViewport(r, &top);
-            SDL_Rect dst{lay.worldX, lay.worldY, lay.screenW, lay.screenH};
-            SDL_RenderCopy(r, window.worldTarget(), nullptr, &dst);
-            editor->renderUi();
-            SDL_RenderSetViewport(r, nullptr);
-            SDL_RenderSetScale(r, 1, 1);
-            skin.text(r, "STYLUS = MOUSE  (TOUCH THE PICTURE)", 8, mvr::n3ds::kMirrorH + 8);
-        } else if (screen == ScreenId::Options) {  // D17: the Options panel on the touch screen
-            options.setBottomScreen(320, 240);
-            options.draw(r, skin);
-        } else if (statsScreen.active()) {  // D3 / D17: the tappable card grid and Back
-            lay.uiW = 320, lay.uiH = 240, lay.uiScale = 1;
-            statsScreen.drawBottom(r, skin);
-            lay = saved;
-        } else if (inPlay) {
-            lay.uiW = 320, lay.uiH = 220, lay.uiScale = 1;
-            viewer.renderHud();
-            lay = saved;
-        } else {
-            skin.text(r, "MULTIVERSE REVIVAL", 160 - 18 * 4, 108);
-        }
-        skin.text(r, mvr::n3ds::statsLine(), 2, 226);
-        window.endBottom();
-        SDL_RenderFlush(r);
-        mvr::n3ds::mark(3);
-    }
-#endif
+    display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
+    display.drawSecondary(r, flags());     // the 3DS bottom screen
     window.present();
 }
 

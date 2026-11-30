@@ -234,7 +234,10 @@ set(MVR_APP_SOURCES
     game/screens/AppFrame.cpp
     game/screens/AppInput.cpp
     game/screens/Boot.cpp
+    game/screens/Display.cpp
     game/screens/LaunchArgs.cpp
+    game/screens/ScreenFlags.cpp
+    game/screens/Screens.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -488,6 +491,13 @@ add_executable(mvr_touch_tests tests/touch_test.cpp)
 target_link_libraries(mvr_touch_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_touch_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Screen flags (D1b): every flag against the old screen lists of app/main.cpp (no window): build/mvr_screen_tests
+add_executable(mvr_screen_tests tests/screen_flags_test.cpp game/screens/ScreenFlags.cpp)
+target_include_directories(mvr_screen_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(MINGW)
+    target_link_options(mvr_screen_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Single-file build check (pack appended by tools/make_pack.py): build/mvr_vfs_check <single exe>

@@ -201,6 +201,18 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     applyWindow();
     boot.frame(100);
     boot.done();
+    makeScreens(*this, screens);
+}
+
+ScreenFlags AppContext::flags() const {
+    NavState nav;
+    nav.optionsReturn = optionsReturn;
+    nav.changelogReturn = changelogReturn;
+    nav.viewerPlaying = viewer.playing();
+    nav.editorPlaytesting = editor && editor->playtesting();
+    nav.editorPicking = editor && editor->picking();
+    nav.askOverMap = askOverMap;
+    return flagsFor(screen, nav);
 }
 
 // The old steps between boot and the loop: the attract stage, the testing starts, the welcome / What's new screen.

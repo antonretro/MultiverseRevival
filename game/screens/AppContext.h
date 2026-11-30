@@ -29,7 +29,10 @@
 #include "game/levels/PlayModes.h"
 #include "game/levels/Tutorial.h"
 #include "game/levels/WorldMap.h"
+#include "game/screens/AppScreen.h"
+#include "game/screens/Display.h"
 #include "game/screens/LaunchArgs.h"
+#include "game/screens/ScreenFlags.h"
 #include "game/screens/ScreenId.h"
 #include "game/states/AdventureScreens.h"
 #include "game/states/AvatarScreens.h"
@@ -67,6 +70,7 @@ struct AppContext {
     bool pollEvents();
     void tick();
     void render(double alpha);
+    ScreenFlags flags() const;  // the current screen's flags (game/screens/ScreenFlags.h)
 
     // --- shared helpers (the old lambdas of main(); AppContext.cpp) ---
     void openStats();
@@ -269,6 +273,9 @@ struct AppContext {
     // menu rows still arrive as SDL's synthetic mouse clicks (see the hints in main()).
     TouchControls touch;
     std::vector<TouchEdge> touchEdges;
+
+    Display display{*this};  // the window and the 3DS bottom screen (game/screens/Display.h)
+    ScreenStack screens;     // one object per ScreenId (game/screens/Screens.cpp); made last, destroyed first
 };
 
 }  // namespace mvr

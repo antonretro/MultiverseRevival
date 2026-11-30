@@ -152,6 +152,7 @@ void AppContext::onPad(const mvr::PadEvent& p) {
     if (workshop.active()) {
         if(p.down){SDL_Keycode key=padDirKey(p.button);if(p.button==A)key=SDLK_RETURN;if(p.button==B||p.button==Back)key=SDLK_ESCAPE;if(p.button==LeftShoulder)key=SDLK_1;if(p.button==RightShoulder)key=SDLK_3;if(key!=SDLK_UNKNOWN)workshop.key(key);}return;
     }
+    if (AppScreen* s = screens.get(screen); s && s->pad(p)) return;  // the screen's own pad handling
     if (screen == ScreenId::Editor) { onEditorPad(p); return; }
     if (screen == ScreenId::Play) {
         const int action = config.actionForPad(p.button);
@@ -184,7 +185,7 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         case DpadRight: ui.right = true; break;
         case A: ui.confirm = true; break;
         case B: case Back: ui.cancel = true; break;
-        case Start: (screen == ScreenId::Pause ? ui.cancel : ui.confirm) = true; break;  // Start resumes, like Esc
+        case Start: (flags().startCancels ? ui.cancel : ui.confirm) = true; break;  // Start resumes, like Esc
         case LeftShoulder: ui.prevTab = true; break;  // tabbed screens (Options, D1)
         case RightShoulder: ui.nextTab = true; break;
         default: break;
@@ -214,6 +215,7 @@ void AppContext::tickEditorPad() {
 void AppContext::onTouch(const mvr::TouchEdge& t) {
     using mvr::TouchButton;
     using mvr::GameConfig;
+    if (AppScreen* s = screens.get(screen); s && s->touch(t)) return;  // the screen's own touch handling
     if (screen == ScreenId::Play) {
         switch (t.button) {
             case TouchButton::Left: viewer.handleEvent(keyEvent(defaultKeys[GameConfig::kLeft], t.down)); break;
@@ -258,7 +260,7 @@ void AppContext::onTouch(const mvr::TouchEdge& t) {
         case TouchButton::Jump: ui.confirm = true; break;
         case TouchButton::Run:
         case TouchButton::Back: ui.cancel = true; break;
-        case TouchButton::Start: (screen == ScreenId::Pause ? ui.cancel : ui.confirm) = true; break;  // like the pad
+        case TouchButton::Start: (flags().startCancels ? ui.cancel : ui.confirm) = true; break;  // like the pad
         default: break;
     }
 }
@@ -289,13 +291,13 @@ bool AppContext::pollEvents() {
         }
 #endif
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F7 && !fx.blocksInput() && !workshop.active() &&
-            screen != ScreenId::Play && screen != ScreenId::Editor) {  // UI kit demo (D1)
+            flags().allowsDevOverlays) {  // UI kit demo (D1)
             if (kitDemo.active()) kitDemo.key(SDLK_F7);
             else kitDemo.open();
             continue;
         }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F8 && !fx.blocksInput() && !workshop.active() && !kitDemo.active() &&
-            screen != ScreenId::Play && screen != ScreenId::Editor && !statsScreen.active()) {  // profile / stats screen (D3)
+            flags().allowsDevOverlays && !statsScreen.active()) {  // profile / stats screen (D3)
             openStats();
             continue;
         }
@@ -336,13 +338,14 @@ bool AppContext::pollEvents() {
                 kitDemo.key(SDLK_ESCAPE);
             continue;
         }
+        if (AppScreen* s = screens.get(screen); s && s->earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
         if (screen == ScreenId::Options && e.type == SDL_TEXTINPUT && options.typeText(e.text.text)) continue;
         if (screen == ScreenId::Options && e.type == SDL_KEYDOWN && !fx.blocksInput() &&
             options.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_CTRL) != 0))
             continue;
         if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
             if(workshop.active())workshop.key(SDLK_F6);
-            else if(screen==ScreenId::Title||screen==ScreenId::Levels||screen==ScreenId::Play||screen==ScreenId::Pause||(screen==ScreenId::Editor&&!editor->playtesting()))workshop.open();
+            else if(flags().allowsWorkshop)workshop.open();
             continue;
         }
         if(workshop.active()){
@@ -373,7 +376,7 @@ bool AppContext::pollEvents() {
         // Touch: fingers drive the overlay. SDL's synthetic mouse events from a finger that is on a control are
         // dropped, so one press is not also a click (a tap elsewhere still clicks a menu row).
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
-            if (screen != ScreenId::Editor && !mvr::Window::hasBottomScreen()) touchFinger(e);  // 3DS: real buttons
+            if (flags().touchOverlay && !mvr::Window::hasBottomScreen()) touchFinger(e);  // 3DS: real buttons
             continue;
         }
         if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEMOTION) &&
@@ -385,6 +388,7 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
+        if (AppScreen* s = screens.get(screen); s && s->event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (screen == ScreenId::Editor && editorTip >= 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) {
             // First-time editor tips: any key or click shows the next one, Esc skips the rest.
             if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) editorTip = -1;
@@ -541,6 +545,7 @@ bool AppContext::pollEvents() {
                 continue;
             }
         }
+        if (AppScreen* s = screens.get(screen)) { s->key(e, action); continue; }  // keys left after the menu input
         if (screen != ScreenId::Play) continue;
         // Key rebinding: the level code reads its default keys, so a bound key is passed on as the
         // default key of its action, and a default key that no action uses any more is dropped.

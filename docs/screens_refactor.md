@@ -24,12 +24,12 @@ game/screens/AppInput.cpp       the event loop: global keys and overlays, pads, 
 game/screens/AppFrame.cpp       the tick (transitions, attract stage, the screen's update, sound cue, music) and the frame
 game/screens/Display.*          the display layer: primary target (the window) and secondary target (3DS bottom screen)
 game/screens/AppScreen.h        the screen base class and the registry (`ScreenStack`)
-game/screens/Screens.h          the 27 screen classes (declarations)
+game/screens/Screens.h / .cpp   the 27 screen classes (declarations), `makeScreens()`, the AppScreen defaults
 game/screens/<Name>.cpp         one file per screen: Title.cpp, Play.cpp, Options.cpp, ...
 ```
 
 `game/screens/*.cpp` builds into the app target (CMake `MVR_APP_SOURCES`; the 3DS and Wii U scripts glob `game/**`).
-`ScreenFlags.cpp` is pure and also goes in `mvr_game` so `mvr_screen_tests` can link it.
+`ScreenFlags.cpp` is pure (no SDL) and is also compiled straight into `mvr_screen_tests`.
 
 ## A screen class
 
