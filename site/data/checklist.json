@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 15:05",
+ "generated": "2026-11-30 15:15",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -11230,6 +11230,7 @@
   }
  ],
  "landed": [
+  "Show hitboxes: Options switch + F3 draws Mario's, enemies' and items' collision boxes and the block a head hits.",
   "Editor: new Style and theme picker (search, grid / list, previews load without lag) and Mystery shroom costume picker with a Random pool per stage.",
   "Editor move tool: grab platforms by their border while painting, Alt for free pixel placement, a drag handle for a lift's path, hand cursor when panning.",
   "main.cpp split into one class per screen (game/screens/): a pure refactor, no change in how the game behaves.",
