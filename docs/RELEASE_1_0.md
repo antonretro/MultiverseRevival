@@ -167,6 +167,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   the decomp and real screenshots) as a full UI theme: one switch in Options > Display, "Modern" / "Classic". The kit's
   colour tokens must swap at runtime, so every D-screen gets the Classic colours for free. Which one is the default is
   Anthony's call once he has seen both side by side (mockup first).
+- [ ] D16 **One icon set: Phosphor (MIT), smooth, same as AntonCut (Anthony, 2026-11-29).** Replace the hand-drawn
+  `glyph()` icons in the kit with Phosphor (outline at rest, filled for on / selected), one metaphor per action
+  (ui_design_system 8.1). Game-content icons stay drawn from the active style's sprites (8.2). Optional later: a
+  pixel icon set (e.g. Pixelarticons, MIT) used only by the D15 Classic theme. Do right after D1, before D2.
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
