@@ -13,8 +13,9 @@ Design it here, mock it in `site/mockups/`, then code it once in `edlook` (D1) a
 - Mockups: `site/mockups/index.html` (11 screens at 1280x720, including the custom enemy editor). Placeholder art is CSS boxes only: no Nintendo or
   neoarc pictures.
 
-Status: design, nothing coded yet. Token names match `game/editor/EditorLook.h` where a token exists; new ones are
-marked *(new)*.
+Status: D1 coded. The tokens, components and motion below live in `engine/ui/Kit.h` (`mvr::kit`) and
+`engine/ui/Anim.h` (`mvr::anim`); the Options screen is the first screen drawn with them (F7 / `--kit-demo` shows every
+component). Token names match `game/editor/EditorLook.h` where a token exists; new ones are marked *(new)*.
 
 ---
 
