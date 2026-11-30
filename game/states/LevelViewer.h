@@ -292,11 +292,8 @@ public:
     size_t pSwitchCount() const { return pSwitches_.size(); }
     int keyCount() const { return keys_; }
     int keyCoinCount() const { return keyCoinCur_; }
-    int keyCoinMax() const {  // KeyCoins in this stage's blocks
-        int n = 0;
-        for (const auto& c : blockContents_) n += c.second == 2024;
-        return n;
-    }
+    int keyCoinMax() const { return keyCoinMax_; }  // KeyCoins this stage held when it loaded
+    bool pairUnlockedForTest(int stage, int pair) const { return doorUnlocked(stage, pair); }
     int keysFlying() const { return static_cast<int>(keyFlights_.size()); }
 
     // Testing / tools: hand Mario keys (the real pickup is a block item 2025, awkward to stage in a unit test).
@@ -457,7 +454,7 @@ private:
     std::vector<PSwitchInfo> pSwitches_;
     std::vector<std::pair<int, int>> unlockedDoors_;  // (stage, PairIndex) opened with a key, kept across stages
     int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
-    int keyCoinCur_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
+    int keyCoinCur_ = 0, keyCoinMax_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
     std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
     void updateKeyFlights();
     void drawKeyFlights(int cx, int cy);
@@ -801,6 +798,7 @@ public:
     void testPlaceBlock(int tx, int ty, uint16_t tile, int content) {
         setTile(tx, ty, tile);
         blockContents_[ty * level_.widthTiles + tx] = content;
+        if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
 };

@@ -428,6 +428,8 @@ void LevelViewer::respawn() {
         display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     }
     loadBlockContents();
+    keyCoinMax_ = 0;  // counted once: hitBlock erases the contents as they come out
+    for (const auto& c : blockContents_) keyCoinMax_ += c.second == 2024;
     keyCoinCur_ = 0;
     items_.clear();
     bumps_.clear();
@@ -2761,10 +2763,12 @@ void LevelViewer::renderHud() {
         // Keys: the original HUD collectible bar (FUN_00481300) is the stage counter; our key inventory stands in for
         // the flying key, so show keys held against the locked pairs still closed (LevelViewerDoors.cpp).
         const int keyNeeded = lockedDoorPairs();
-        if (keyCoinMax() > 0) {  // KeyCoins make the stage counter (Stage+0x338 in the original; "CurKeyCoin / Max") [C]
+        const bool keyBar = keys_ > 0 || keyNeeded > 0;
+        if (keyCoinMax_ > 0) {  // KeyCoins make the stage counter (Stage+0x338 in the original; "CurKeyCoin / Max") [C]
             hv.collected = keyCoinCur_;
-            hv.collectMax = keyCoinMax();
-        } else if (keys_ > 0 || keyNeeded > 0) {
+            hv.collectMax = keyCoinMax_;
+            if (keyBar) { hv.collected2 = keys_; hv.collectMax2 = std::max(keyNeeded, keys_); }  // door keys on a second row
+        } else if (keyBar) {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }

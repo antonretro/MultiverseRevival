@@ -162,6 +162,23 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.setTestInput({});
         v.tick();
         CHECK(v.keyCoinCount() == 1 && v.keyCoinMax() == 2, "KeyCoin: collecting one reads 1 / 2");
+        v.testHitBlock(8, 8);
+        for (int i = 0; i < 10; ++i) v.tick();
+        CHECK(v.keyCoinCount() == 2 && v.keyCoinMax() == 2, "KeyCoin: the max stays 2 after the blocks are emptied (2 / 2)");
+
+        // A Main door with no StageName, paired with a locked Sub1 door that names Main: the key opens both ends.
+        v.newLevel("doorsub");
+        put(v, "EventObject", {{"Type", 6023}, {"X", 100.0}, {"Y", 208.0}, {"PairIndex", 3}, {"Locked", true}});
+        v.switchStage(1);
+        put(v, "EventObject", {{"Type", 6023}, {"X", 200.0}, {"Y", 208.0}, {"PairIndex", 3}, {"Locked", true}, {"StageName", "Main"}});
+        v.switchStage(0);
+        v.startPlaytest(100, 208);
+        v.giveKeys(1);
+        v.setTestInput(up);
+        v.tick();
+        v.setTestInput({});
+        for (int i = 0; i < 80; ++i) v.tick();
+        CHECK(v.pairUnlockedForTest(0, 3) && v.pairUnlockedForTest(1, 3), "Door: a key opens a StageName-less Main door and its locked Sub1 return door");
 
         // P door + P switch: the switch arms the stage timer (0x2d0 = 720 ticks), then the P door opens.
         v.newLevel("doorp");

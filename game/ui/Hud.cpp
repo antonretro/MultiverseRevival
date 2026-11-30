@@ -165,21 +165,25 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     // Collectible bar — FUN_00481300(-16, 26): "{" + one '+' per collected, '=' per missing + "}"
     // when the max is under 7, else "+*n/max".
     bool barDrawn = false;
-    if (v.collectMax > 0) {
-        const int n = std::clamp(v.collected, 0, v.collectMax);
-        if (v.collectMax < 7) {
-            const std::string bar = "{" + std::string(n, '+') + std::string(v.collectMax - n, '=') + "}";
-            text(r, tex, bar, w - 16 - v.collectMax * P - 12, 26, tick);
+    int barY = 26;
+    auto bar = [&](int collected, int collectMax) {
+        const int n = std::clamp(collected, 0, collectMax);
+        if (collectMax < 7) {
+            const std::string b = "{" + std::string(n, '+') + std::string(collectMax - n, '=') + "}";
+            text(r, tex, b, w - 16 - collectMax * P - 12, barY, tick);
         } else {
             // Status: inferred — x for the numeric form is not traced; right-aligned like the rest.
-            const std::string s = "+*" + std::to_string(n) + "/" + std::to_string(v.collectMax);
-            text(r, tex, s, w - 16 - static_cast<int>(s.size()) * P, 26, tick);
+            const std::string s = "+*" + std::to_string(n) + "/" + std::to_string(collectMax);
+            text(r, tex, s, w - 16 - static_cast<int>(s.size()) * P, barY, tick);
         }
         barDrawn = true;
-    }
+        barY += 14;
+    };
+    if (v.collectMax > 0) bar(v.collected, v.collectMax);
+    if (v.collectMax2 > 0) bar(v.collected2, v.collectMax2);  // KeyCoins and door keys both present: two rows
 
     // "P%03d" — FUN_004811B0(-16, 26 or 40), below the collectible bar when there is one.
-    if (v.pSwitch >= 0) text(r, tex, "P" + digits(v.pSwitch, 3), w - 16 - 4 * P, barDrawn ? 40 : 26, tick, kPCounterArgb);
+    if (v.pSwitch >= 0) text(r, tex, "P" + digits(v.pSwitch, 3), w - 16 - 4 * P, barDrawn ? barY : 26, tick, kPCounterArgb);
 }
 
 // Original: FUN_00480030 (2019 build) — fixed 8 px Font, white, no shadow (ours, Beta 4: outlined, readable over any level). Status: positions

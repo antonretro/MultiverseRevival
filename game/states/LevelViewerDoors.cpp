@@ -267,6 +267,15 @@ void LevelViewer::updateKeyFlights() {
         }
         // the far end of the pair (another stage) opens too: Door::vf38 clears +0xfc on the paired door
         if (f.farStage() >= 0 && f.farStage() != f.stage()) unlockDoorPair(f.farStage(), f.pair());
+        // A door without StageName can be the return end of a door elsewhere that names this stage: that one opens too
+        // (the same search enterDoor does for the far end).
+        for (int s = 0; s < kStageCount; ++s) {
+            if (s == f.stage() || !stageExists(s)) continue;
+            const nlohmann::json* raw = stageObjectsJson(s);
+            if (!raw) continue;
+            for (const DoorInfo& o : parseDoors(*raw))
+                if (o.pair == f.pair() && findStageIndex(o.stage) == f.stage()) unlockDoorPair(s, f.pair());
+        }
         playSE("DoorUnlock");
     }
     keyFlights_.erase(std::remove_if(keyFlights_.begin(), keyFlights_.end(), [](const KeyFlight& f) { return f.arrived(); }),
