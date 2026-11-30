@@ -68,7 +68,9 @@ private:
 //              `iVar7 % (iVar6 * 0x18) != 0x17` returns)                                (confirmed; the old "ticks" reading was wrong)
 //   Chance     0..100: after the timing test it fires only when rand % 100 <= Chance      (confirmed; Chance < rand%100 returns)
 //   FireType   index into the id table at DAT_0090bb38 (v7.8-2023 exe, read with read_consts): {-1, 3037, 2023, 3022, 3047}.
-//              0 (-1) fires nothing; 1 Cannon Ball; 2 item 2023 (a coin item); 3 Bob-omb (3022); 4 = 3047, which the code
+//              0 (-1) fires nothing; 1 Cannon Ball; 2 id 2023 (what the cannon makes of it is not decoded: the id path in
+//              Cannon::vf42 goes through an item / enemy factory test we did not trace, and Item 2023 is a plain coin that can
+//              not be picked up in flight, so a cannon ball is fired [I]); 3 Bob-omb (3022); 4 = 3047, which the code
 //              turns into a Bob-omb and ignites (Cannon::vf42: `if id == 0xbe7 then id = 0xbce`, then the "Ignited" call)
 //              (confirmed). The default of an absent key is [unknown]; we use 1 (a cannon ball), as before.
 //   Ignited    only used when the fired id is 0xbe7 (3047): the shot starts ignited      (confirmed; 3047 not built here)
@@ -114,7 +116,7 @@ public:
         if (chance_ < static_cast<int>((rng_ >> 8) % 100)) return false;
         const int id = shotId();
         if (id == 0) return false;
-        if (id == 3037) fire(); else pending_ = id;
+        if (id == 3022 || id == 3047) pending_ = id; else fire();  // 3037 and 2023 [I] fire a ball
         return true;
     }
 
