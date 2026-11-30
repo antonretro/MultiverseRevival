@@ -1,14 +1,6 @@
 {
-  "updated": "2026-11-30 01:00",
+  "updated": "2026-11-30 01:40",
   "sessions": [
-    {
-      "title": "Title screen (D2)",
-      "status": "working",
-      "items": [
-        "D2"
-      ],
-      "note": "New title on the UI kit: neoarc top bar + Switch-style row of 5 modes."
-    },
     {
       "title": "Profile / stats (D3)",
       "status": "working",
@@ -50,6 +42,7 @@
     }
   ],
   "landed": [
+    "Title screen (D2): merged 45900cc; profile chip, 8 icons, 5 picture tiles, attract cycles stages. 3DS/Wii U/Android layouts are a follow-up.",
     "Message box on top + HUD size: merged 2026-11-29; play copy refresh running.",
     "Stage endings + gizmos (B8, B4): merged 2026-11-29; play copy refresh running.",
     "UI kit + animation engine (D1): merged 2026-11-29; play copy refresh running.",
