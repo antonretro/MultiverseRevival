@@ -672,3 +672,10 @@ target_link_libraries(mvr_layer_order_audit PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_layer_order_audit PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+
+# Theme picker frame times on real data (cold / warm / second open): build/mvr_theme_perf <game data folder> [more]
+add_executable(mvr_theme_perf tests/theme_perf_test.cpp)
+target_link_libraries(mvr_theme_perf PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_theme_perf PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

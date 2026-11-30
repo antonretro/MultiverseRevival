@@ -62,9 +62,10 @@ void LevelViewer::loadPreviewStage(const std::string& style, const std::string& 
 }
 
 std::vector<std::string> LevelViewer::previewThemes(const std::string& style) {
-    if (!preview_) beginPreview();
-    loadPreviewStage(style, "");
-    return themeNames();
+    // The catalog knows a style's themes: no sample stage (setupLevel loads sheets and costs tens of ms) just for a list.
+    std::vector<std::string> names = catalog_.themes(style);
+    if (names.empty()) names = {"Overworld", "Underground", "Castle", "Underwater"};  // as themeNames()
+    return names;
 }
 
 bool LevelViewer::renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target) {

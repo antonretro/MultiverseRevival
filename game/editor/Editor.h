@@ -291,7 +291,9 @@ private:
     void drawThemeMenu();
     void applyTheme(const std::string& style, const std::string& theme);
     SDL_Texture* previewFor(const std::string& style, const std::string& theme);  // nullptr while it is being made
-    void makePreview(const std::string& style, const std::string& theme);
+    bool makePreview(const std::string& style, const std::string& theme, bool keep);
+    bool previewOnDisk(const std::string& style, const std::string& theme);
+    void trimPreviews();
     std::string styleHash(const std::string& style) const;
     std::string commandText(const std::string& id) const;  // the button label ("Theme" shows the stage's style/theme)
     // --- style switch effect (ours): the old frame wipes away left to right ---
@@ -460,7 +462,10 @@ private:
     std::set<std::string> previewFailed_, previewQueued_, previewSeen_;
     mutable std::map<std::string, std::string> styleHashes_;  // styleHash memo
     std::vector<std::pair<std::string, std::string>> previewQueue_;
-    std::map<std::string, bool> cacheValid_;        // style -> its ThemePreviews/<Style> PNGs match the data
+    std::map<std::string, bool> cacheValid_;        // style -> its ThemePreviews/<Style> PNGs match the data (per run)
+    std::map<std::string, uint64_t> previewUsed_;   // "style|theme" -> tick last drawn (LRU for the textures)
+    std::map<std::string, std::set<std::string>> previewOnDisk_;  // style -> theme names with a valid PNG (one dir listing)
+    int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;
     SDL_Texture* previewTarget_ = nullptr;
