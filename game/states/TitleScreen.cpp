@@ -644,8 +644,14 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::Opacity op(barFade);
         for (int t = kTopGallery; t < kTopCount; ++t) {
             const bool hov = !pressStart_ && hoverX_ >= 0 && topRects_[t].contains(hoverX_, hoverY_);
-            kit::iconButton(r, anim::id("title.icon", static_cast<uint32_t>(t)), topRects_[t], topGlyph(t),
-                            {hov, false, false, !topWorks(t)});
+            // A flat key: soft shadow and a gradient face, no lip or outline under it (Anthony); the glyph dims when the
+            // feature is not available. Focus is the brackets + glow below, never a line.
+            const float h = anim::fade(anim::id("title.icon", static_cast<uint32_t>(t)), hov ? 1.0f : 0.0f, anim::tHover);
+            const FRect ib = topRects_[t].moved(0, anim::reduceMotion() ? 0.0f : -1.5f * h);
+            kit::shadow(r, ib, kit::rCard, h > 0.5f ? 2 : 1);
+            kit::roundGradient(r, ib, kit::rCard, kit::mix(L.buttonTop, L.hoverTop, h), kit::mix(L.button, L.hover, h));
+            kit::glyph(r, topGlyph(t), ib.cx(), ib.cy(), ib.w * 0.58f,
+                       topWorks(t) ? kit::mix(L.icon, L.textBright, h) : kit::withAlpha(L.iconOff, 0.7f));
         }
         if (!pressStart_ && zone_ == Zone::Top) { focusRc = topRects_[top_]; haveFocus = true; }
     }
@@ -764,7 +770,9 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     if (haveFocus && !pressStart_ && leave_ >= kLeaveFrames) {
         rim_.to(focusRc.inset(-0.5f), !rim_.shown());
-        rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, false);  // pill for the chip, rounded square for the icons
+        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 8 icons: red corner brackets + glow, no ring line
+        if (onIcon && !anim::light()) kit::glow(r, focusRc, kit::rCard, L.accent, 0.7f);
+        rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, onIcon);
     } else {
         rim_.hide();
     }
