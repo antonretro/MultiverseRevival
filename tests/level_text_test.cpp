@@ -30,6 +30,12 @@ int main(int argc, char** argv) {
     check(unescapeLevelText("C:\\\\path") == "C:\\\\path", "other backslashes stay");
     check(unescapeLevelText("end\\") == "end\\", "a trailing backslash stays");
 
+    // A speech bubble next to the window edge stays inside it.
+    check(clampBubbleLeft(-30, 120, 416) == 2, "a bubble over a speaker at the left edge starts at the margin");
+    check(clampBubbleLeft(380, 120, 416) == 416 - 120 - 2, "...and one at the right edge ends at the margin");
+    check(clampBubbleLeft(100, 120, 416) == 100, "...and one in the middle stays where it is");
+    check(clampBubbleLeft(5, 500, 416) == 2, "...and one wider than the view sits at the left margin");
+
     std::vector<BitmapFont> fonts{BitmapFont::fixedGrid()};
     if (argc > 1) {
         try { fonts.push_back(BitmapFont::load((fs::path(argv[1]) / "Resources" / "Sprite").string(), true)); }
