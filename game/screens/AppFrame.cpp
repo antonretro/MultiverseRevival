@@ -400,39 +400,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Adventure:
-            switch (slotScreen.update(in)) {
-                case mvr::AdventureSlotScreen::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
-                case mvr::AdventureSlotScreen::Action::Continue:
-                    advSlot = slotScreen.slot();
-                    advFrames = 0;
-                    fadeThrough([&] { openMap(); });
-                    break;
-                case mvr::AdventureSlotScreen::Action::NewGame:
-                    advSlot = slotScreen.slot();
-                    saves.slot(advSlot) = mvr::adventure::newSlot(mvr::profile::current(), advPath);
-                    advFrames = 0;
-                    saveAdventure(false);
-                    fadeThrough([&] { openMap(); });
-                    break;
-                case mvr::AdventureSlotScreen::Action::Worlds:
-                    advSlot = slotScreen.slot();
-                    worldScreen.open(saves.slot(advSlot), advPath);
-                    screen = ScreenId::Worlds;
-                    break;
-                case mvr::AdventureSlotScreen::Action::Delete: {
-                    const int i = slotScreen.slot();
-                    askYesNo("Delete save " + std::to_string(i + 1) + " (" + saves.slot(i).name + ")? It can't be undone.",
-                             "No, keep it", "Yes, delete it", [&, i](bool yes) {
-                                 if (yes && !saves.erase(i)) SDL_Log("Could not save %s", saves.file().c_str());
-                                 slotScreen.open(saves, advPath, i);
-                                 screen = ScreenId::Adventure;
-                             });
-                    break;
-                }
-                default: break;
-            }
-            break;
         case ScreenId::Worlds:
             switch (worldScreen.update(in)) {
                 case mvr::WorldSelectScreen::Action::Back: slotScreen.open(saves, advPath, advSlot); screen = ScreenId::Adventure; break;
@@ -474,7 +441,6 @@ void AppContext::tick() {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
-        case ScreenId::Adventure: menu = &slotScreen; break;
         case ScreenId::Worlds: menu = &worldScreen; break;
         case ScreenId::Map: menu = &mapScreen; break;
         default: break;
@@ -486,8 +452,7 @@ void AppContext::tick() {
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
     else if (screen == ScreenId::Title)
         audio.playBGM(mvr::TitleScreen::kBgm);
-    else if (screen == ScreenId::Levels || screen == ScreenId::Adventure ||
-             screen == ScreenId::Worlds || screen == ScreenId::Map)
+    else if (screen == ScreenId::Levels || screen == ScreenId::Worlds || screen == ScreenId::Map)
         audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
@@ -590,7 +555,6 @@ void AppContext::render(double alpha) {
             confirm.draw(r, skin);
             break;
         case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-        case ScreenId::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
         case ScreenId::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
         case ScreenId::Map:
             mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens

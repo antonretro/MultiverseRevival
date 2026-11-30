@@ -388,7 +388,7 @@ bool AppContext::pollEvents() {
             window.toUi(h);
             if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
         }
-        if ((screen == ScreenId::Adventure || screen == ScreenId::Worlds || screen == ScreenId::Map) &&
+        if ((screen == ScreenId::Worlds || screen == ScreenId::Map) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
                 continue;
@@ -399,8 +399,7 @@ bool AppContext::pollEvents() {
             const int mx = (motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
             const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
             const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
-            if (screen == ScreenId::Adventure) slotScreen.pointer(mx, my, click);
-            else if (screen == ScreenId::Worlds) worldScreen.pointer(mx, my, click);
+            if (screen == ScreenId::Worlds) worldScreen.pointer(mx, my, click);
             else if (screen == ScreenId::Map) mapScreen.pointer(mx, my, click);
             continue;
         }
