@@ -6,15 +6,14 @@ When NOW lands (merged + play copy updated + Anthony told), the coordinator tick
 Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseRevival <its test>`), not every test target.
 
 ## Queue (top = next)
-1. **NOW** D13 menus group A: Credits, Stage select, Confirm dialog, Controls, Update, Server, What's New (`E:\mvr_d13menus-a`, built, testing).
-2. D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
-3. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
-4. **Anthony's play bugs (2026-11-30), before the editor:**
+1. **NOW** D13 menus group B: Levels hub (`E:\mvr_d13menus-b`, code written).
+2. D13 menus group D: Adventures, Worlds, world map panels (`E:\mvr_d13menus-d`, code written).
+3. **Anthony's play bugs (2026-11-30), before the editor:**
    - Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).
    - Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of checks).
    - HUD cut off in some levels (e.g. Indigo Cave); timer missing in some styles (e.g. All-Stars SMB). HUD session.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
-4b. D7 editor first version (`E:\mvr_d7editor`, chasing a test crash).
+3b. D7 editor first version (`E:\mvr_d7editor`, chasing a test crash).
 5. (camera fall fix moved into 4)
 6. Layering fixes: vines / pipes / Piranha order (`claude/layer-order`, `E:\mvr_goomba`, committed).
 7. QA bug-hunt report over all 635 levels (`E:\mvr_qa_out2`), then fix batches.
@@ -36,3 +35,4 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 ## Done
 (the coordinator adds each landed item here with its date)
 - 2026-11-30 01:22 Play-copy update (a86f27f): per-style HUD (B2), fix batch 2 (B5), enemy batch 1 (B3), menus group C (D13), avatar "+" icons; ship.ps1 HUD test args fixed.
+- 2026-11-30 D13 menus group A merged (ffe8d0b): Credits, Stage select, Confirm, Controls, Update, Server, What's new on the kit.

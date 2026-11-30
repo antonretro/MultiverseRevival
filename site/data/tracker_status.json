@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30 01:30",
+  "updated": "2026-11-30 02:00",
   "sessions": [
     {
       "title": "Menus redesign, groups A, B, D (D13)",
@@ -7,7 +7,7 @@
       "items": [
         "D13"
       ],
-      "note": "Group C merged (84b8847). A, B and D still building."
+      "note": "Groups C (84b8847) and A (ffe8d0b) merged. B and D next."
     },
     {
       "title": "Per-pack HUD overrides + item tracking (B9)",
@@ -70,6 +70,7 @@
     }
   ],
   "landed": [
+    "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
     "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",
     "Menus group C (D13): merged 84b8847; Stage Pack, Challenge, Planet, Summary and Revival Workshop on the UI kit, Workshop takes mouse + wheel.",
     "B3 enemies batch 1 + B5 fixes batch 2: merged 13e0311.",
