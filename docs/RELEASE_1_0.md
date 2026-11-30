@@ -163,6 +163,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Style:** a frame per style or theme (B9), and it animates in and out (D11).
   - **HUD:** Mario's head, lives, coins, score and time sized for the screen like the real games, not tiny.
   - Mock it in the D0 system first, then build it on the D1 kit.
+- [ ] D15 **Classic UI theme (Anthony, 2026-11-29):** the original menus' colours (neoarc's Demo 2.1 / 7.8 look, taken from
+  the decomp and real screenshots) as a full UI theme: one switch in Options > Display, "Modern" / "Classic". The kit's
+  colour tokens must swap at runtime, so every D-screen gets the Classic colours for free. Which one is the default is
+  Anthony's call once he has seen both side by side (mockup first).
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
