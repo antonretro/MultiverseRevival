@@ -319,6 +319,11 @@ if(ANDROID)
 endif()
 
 # --- Tests (no window needed): build/mvr_tests ---
+add_executable(mvr_contact_tests tests/contact_test.cpp)
+target_link_libraries(mvr_contact_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_contact_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_tests tests/enemy_test.cpp)
 target_link_libraries(mvr_tests PRIVATE mvr_game)
 if(MINGW)

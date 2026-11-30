@@ -183,7 +183,7 @@ void Enemy::knockAway(float fromX) {
     y_ += sink_;
     sink_ = 0;
     vy_ = kKnockUp;
-    vx_ = (x_ >= fromX) ? 1.0f : -1.0f;
+    vx_ = (x_ >= fromX) ? 2.0f : -2.0f;  // kick-away speed 2.0 away from the source (DAT_007899f8 / DAT_00790eb4, confirmed)
     frozenTicks_ = 0;  // a frozen enemy that is kicked breaks free and falls away
 }
 

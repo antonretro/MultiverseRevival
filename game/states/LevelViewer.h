@@ -44,6 +44,8 @@
 #include "game/player/PowerUp.h"
 #include "game/render/Backdrop.h"
 #include "game/objects/GoalSequence.h"
+#include "game/player/Contact.h"
+#include "game/states/BgmChoice.h"
 #include "game/states/StageCamera.h"
 #include "game/states/StyleRules.h"
 #include "game/ui/Hud.h"
@@ -706,6 +708,9 @@ private:
     int frozenTicks_ = 0;      // frozen by an Ice Bro's ball
     std::string areaBgm_;      // BGM of the BGM Area Mario is in ("" = none)
     std::string areaBgmFile_;  // the same, resolved to a file for "Style:Name"
+    contact::ComboCounter combo_;  // stomp / kick / star chain (Contact.h), reset when Mario stands on the ground
+    // One kill worth `base` points: combo score, or a 1UP at the end of the chain. Returns the points shown.
+    void awardKill(int base);
     SDL_Texture* flakeTex_ = nullptr;
     BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
     bool speechFontTried_ = false;
