@@ -1,4 +1,5 @@
 #pragma once
+#include <nlohmann/json.hpp>
 #include <functional>
 #include <string>
 #include <vector>
@@ -73,6 +74,11 @@ int pick(int itemType, const std::function<int()>& rng);
 // the whole play). A Random Mystery shroom (2800) picks from the pool when it has any; a set costume (2801+N) and an
 // empty pool keep the original rule. `once` / `*chosen`: the first pick is kept and reused (-1 = none yet).
 int pickWithPool(int itemType, const std::vector<int>& pool, bool once, int* chosen, const std::function<int()>& rng);
+// A pool entry the game can wear: a table costume that is not a mirrored copy, or one of ours on disk.
+bool poolCostume(int id);
+// The stage's pool read defensively (wrong types -> empty / false; unknown numbers left out): level JSON.
+std::vector<int> readPool(const nlohmann::json& level);
+bool readPoolOnce(const nlohmann::json& level);
 // The sheet to draw: the pre-mirrored copy for the asymmetric costumes when facing left.
 int sheetFor(int costume, bool facingLeft);
 // Mario's animation name -> the costume sheet's (Costume.sprite names: Idle, Walk, Run, Skid, Jump, JumpDown,

@@ -167,6 +167,8 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
 }
 
 Editor::~Editor() {
+    drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
+    bgViewer_.reset();
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
     freeCostumeThumbs();
@@ -3271,7 +3273,7 @@ void Editor::drawUi() {
     SDL_RenderSetViewport(r_, nullptr);
     if (keysOpen_ && mode_ == Mode::Edit) drawKeySheet();
     else if (ctx_.open && mode_ == Mode::Edit) { if (modern()) drawContextKit(); else drawContext(); }
-    else if (mode_ == Mode::Edit) drawHoverBubble();
+    else if (mode_ == Mode::Edit && !modern()) drawHoverBubble();  // the kit look's hover tip is the shell's (one tip only)
     if (toastTicks_ > 0 && !modern())  // over the level: outlined
         skin_.text(r_, toast_, uiW() / 2, canvasTop() + 4, edlook::argb(edlook::kOverlay), BitmapFont::Align::Center, BitmapFont::Style::Outline);
 }

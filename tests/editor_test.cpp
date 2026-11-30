@@ -1000,6 +1000,13 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const int o2 = costume::pickWithPool(costume::kMysteryType, {5, 7}, true, &chosen, rng);
         CHECK(o1 == o2 && chosen == o1, "Once per play: the first pick stays");
         CHECK(costume::pickWithPool(costume::itemTypeFor(3), {5, 7}, false, nullptr, rng) == 3, "A set costume ignores the pool");
+        {  // a hand-edited level: wrong types and unknown numbers never throw and never reach the game
+            nlohmann::json bad = {{"CostumePool", {5, "x", -3, 9999, 2.5}}, {"CostumePoolOnce", "yes"}};
+            const auto pool = costume::readPool(bad);
+            CHECK(pool == std::vector<int>{5} && !costume::readPoolOnce(bad), "A broken pool reads as the valid costumes only (no throw)");
+            nlohmann::json notArray = {{"CostumePool", 7}, {"CostumePoolOnce", true}};
+            CHECK(costume::readPool(notArray).empty() && costume::readPoolOnce(notArray), "...a pool that is not a list is empty");
+        }
         press("pal:1");
     }
     ed.setUiScale(2);

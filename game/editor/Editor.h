@@ -553,7 +553,7 @@ private:
     bool rightErased_ = false;                 // this right press deleted something (no menu on release)
     int eraseCount_ = 0;                       // cells / objects this right press or drag erased (the toast)
     uint64_t lastEraseTick_ = 0;
-    bool dragUndoPending_ = false;
+    bool dragUndoPending_ = false;             // a grabbed object pushes its undo step once it moves
     int grabOffX_ = 0, grabOffY_ = 0;          // a grabbed object: its anchor relative to the press point (no jump)
     bool freeDrag_ = false;                    // Alt held when it was grabbed: pixel objects move freely (no snap)
     bool pickOnRelease_ = false;               // Alt+click without a drag: the eyedropper
@@ -565,11 +565,11 @@ private:
     std::string pendingWhat_;
     void beginPendingUndo(const std::string& what);
     void commitPendingUndo();  // the press changed something: its undo step goes in now
-    int selItemCell_ = -1;
+    int selItemCell_ = -1;                     // an item clicked (cell index): Properties shows it (costume...)
     int resizeEdge_ = 0;                       // the handle being dragged (kL / kR / kT / kB bits)
     int levelDrag_ = 0, levelDragPages_ = 0;   // 1 the level's right edge, 2 its top edge (drag to resize the stage)
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
-    mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)                     // an item clicked (cell index): Properties shows it (costume...)             // a grabbed object pushes its undo step once it moves
+    mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
     std::vector<std::string> undoNames_, redoNames_;
 

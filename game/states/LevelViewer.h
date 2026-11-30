@@ -605,7 +605,7 @@ private:
     bool hasForm() const { return form_ != powerup::Form::None; }
     float costumeHitHeight_ = 0;  // worn costume's hitbox height (costume::visibleHeight), 0 = none
     int costume_ = -1;            // Mystery Mushroom costume (power state 5; implies big), -1 = none
-    int poolPick_ = -1;           // ours: the stage's "CostumePoolOnce" pick for this play (-1 = none yet)
+    int poolPick_ = -1;           // ours: the stage's "CostumePoolOnce" pick for this play (-1 = none yet; kept across deaths)
     costume::Sheet costumeSheets_[2];  // [0] the costume, [1] its pre-mirrored copy for facing left (if any)
     int throwTicks_ = 0;          // > 0 while the throw pose shows
     std::vector<Fireball> fireballs_;
