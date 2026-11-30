@@ -79,6 +79,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 
 ## C. Content the demo lacks (7.8 / 5.22 code)
 - [ ] C1 Profile (name, special codes), avatar painter, player list, shop, inbox / mail, name-change coupon, EXP.
+- [ ] C1b **Saved avatar library (Anthony, 2026-11-29):**
+  - avatars you paint in the avatar painter are saved as up to **10 slots**, next to the built-in icons;
+  - pick any slot as your current avatar (title chip, profile, online), and edit, duplicate or delete slots;
+  - stored in the profile save.
 - [ ] C2 Challenge mode with leaderboard and summary.
 - [ ] C3 Any 7.8 / 5.22 objects or rules the B0 sweep finds missing.
 
