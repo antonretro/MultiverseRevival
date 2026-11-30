@@ -1114,11 +1114,27 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
         key(ed, SDLK_F5);
         for (int i = 0; i < 60; ++i) ed.tick();
         dump("playtest");
+        {  // the play-test frame at 1080p: the game's HUD and the small "back to editor" pill
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            IMG_SavePNG(shot, (dir + "/playtest_hint.png").c_str());
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s/playtest_hint.png\n", dir.c_str());
+        }
         key(ed, SDLK_ESCAPE);
         for (int i = 0; i < 90; ++i) ed.tick();
         dump("back");
         std::printf("  play-test round trip: uiScale %.2f -> %.2f, uiW %d -> %d\n", before.uiScale, screenLayout().uiScale, before.uiW,
                     screenLayout().uiW);
+        CHECK(screenLayout().uiScale == before.uiScale && screenLayout().uiW == before.uiW && screenLayout().editorUi == before.editorUi,
+              "After a play-test the editor's UI scale is the same as before (1080p)");
     }
     {  // UI sizes at 1080p: the new Small / Medium / Large, and today's Medium (4) and Large (5) for comparison
         auto sizeShot = [&](const std::string& name, float scale) {
