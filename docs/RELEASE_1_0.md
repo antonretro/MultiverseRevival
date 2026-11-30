@@ -60,10 +60,10 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] B3 Physics: Luigi / Toad / Peach numbers; Yoshi and the Goomba Shoe rules; the 23 enemies with guessed numbers.
 - [x] B4 Gizmos: lift types 10-14 move (10 [C] from 7.8, 11-14 [guess]); Cannon Interval x24 / Chance / FireType / Ignited, Burner Action / Bullet, Conveyor Design, Generator Range (was already read); the BackgroundTheme key (2019 int-Theme maps). Open: Cannon FireType table unreadable [unknown]. Branch claude/endings-gizmos.
 - [ ] B5 Demo 2.1 features (FEATURES.md):
-  - F1 Safe Block, F3 character flags, F4 generator limits, F5-F7 NPC + text options + voice;
-  - F9 / Crate 6065 with all 5 kinds, F11 light Brightness;
+  - F1 Safe Block (done), F3 character flags, F4 generator limits (done), F5-F7 NPC + text options + voice;
+  - F9 / Crate 6065 with all 5 kinds, F11 light Brightness (done);
   - F12 HideHUD, F13 InitialLifeCount, F14 RestartBGMMethod, F15 Continue BGM;
-  - F17 / F18 Gallery, F19 ThemeSettings, F22 locked stage, F24 Magic Orb, F25 3UP;
+  - F17 / F18 Gallery, F19 ThemeSettings, F22 locked stage, F24 Magic Orb (done), F25 3UP;
   - F27 / F33 / F34 Music Block tools, F28 / F30 Pixel Art tools, F29 AutoScroll custom, F32 retro display;
   - F35 FlagPole jump-over, F36 ability flags dialog, F37 character select, F38 custom enemy transforms;
   - F40 Live Text Editor, F42 Angry Sun, F44 shader effects, F45 property tips, F54 enemy PowerUp / Winged.

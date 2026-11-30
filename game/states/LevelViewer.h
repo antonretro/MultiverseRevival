@@ -18,6 +18,7 @@
 #include "game/levels/RoadmapData.h"
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
+#include "game/objects/StarDust.h"
 #include "game/objects/BallNChain.h"
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
@@ -440,6 +441,7 @@ private:
     // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.
     std::vector<DonutLiftState> donuts_;
     std::vector<FlipBlockState> flipBlocks_;
+    std::vector<StarDust> starDusts_;  // Safe Block kill puffs (effect 5012, game/objects/StarDust.h)
     void resetBlockTiles();
     void updateBlockTiles();  // donut / flip timers, Death Block and Spike Block contact
     void hitFlipBlock(int tx, int ty);  // head hit on tile 152

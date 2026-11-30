@@ -29,6 +29,8 @@
 #include "game/objects/PowBlock.h"
 #include "game/objects/Skewer.h"
 #include "game/objects/StageTiles.h"
+#include "game/objects/StarDust.h"
+#include "game/objects/PixelArt.h"
 #include "game/objects/Vehicles.h"
 #include "game/objects/Wiggler.h"
 #include "game/render/LightMask.h"
@@ -1440,6 +1442,38 @@ static void autoScrollAndLight() {
     CHECK(darkSpans(120, 416, {}).size() == 1, "Dark cave: no lights, the row is dark");
 }
 
+// B5 batch 2: Safe Block star dust (F1), Light Brightness (F11), Generator items (F4), Magic Orb (F24).
+static void b5Batch2() {
+    StarDust d;
+    CHECK(d.frame() == 0x29, "StarDust: starts on Effect frame 0x29 [C]");
+    d.tick();
+    CHECK(d.frame() == 0x2a, "StarDust: alternates to 0x2a on the next tick [C]");
+    for (int i = 0; i < 0x12; ++i) d.tick();
+    CHECK(d.alpha() < 255 && !d.done(), "StarDust: fades after age 0x12 and lives until 0x16 [C]");
+    for (int i = 0; i < 4; ++i) d.tick();
+    CHECK(d.done(), "StarDust: removed at age 0x16 (22 ticks) [C]");
+
+    PixelArt lit(0, 0, "a", true, 100, 2, false, false, 0, 0, 40);
+    PixelArt dim(0, 0, "a", true, 100, 2, false, false, 0, 0, 0);
+    CHECK(lit.brightness() == 40 && dim.brightness() == 0, "Light: Pixel Art Brightness is kept (the glow radius in px)");
+    const std::vector<LightSource> glow{{100, 120, static_cast<float>(lit.brightness())}};
+    CHECK(darkSpans(120, 416, glow).size() == 2 && darkSpans(120, 416, glow)[0].second == 60, "Light: Brightness 40 lights x 60..140 of a dark row");
+
+    EnemyGenerator::Params p;
+    p.generateType = 3;  // table DAT_008773e0: {-1, 2002, 2003, 2004, 2005, 2018, 2019}
+    EnemyGenerator items(0, 0, p);
+    CHECK(items.spawnId() == 2004, "Generator: GenerateType 3 makes item 2004 (Fire Flower) [C]");
+    p.range = 1;
+    EnemyGenerator ride(0, 0, p);
+    ride.place(1000, 0, 1416, 240, 4096, 0, 0);
+    CHECK(nearf(ride.x(), 1128), "Generator: Range 1 rides with the camera at camera left + 128 [C]");
+
+    MagicOrb orb(100, 100);
+    CHECK(!orb.checkCollect(300, 100, 12, 24), "Magic Orb: far away does not collect");
+    CHECK(orb.checkCollect(100, 100, 12, 24) && orb.collected(), "Magic Orb: touching collects it once");
+    CHECK(!orb.checkCollect(100, 100, 12, 24), "Magic Orb: a collected orb does not trigger again");
+}
+
 int main(int argc, char** argv) {
     generator();
     chuckGroup();
@@ -1457,6 +1491,7 @@ int main(int argc, char** argv) {
     pBlocks();
     blockTiles();
     autoScrollAndLight();
+    b5Batch2();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

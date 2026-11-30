@@ -1,9 +1,10 @@
 // LevelViewer: block tiles from B15 / B16. Donut Block 64 falls after Mario stands on it, Flip Block 152 bounces and
 // spins when hit from below, Ice 120 gives low ground grip, Spike 66 hurts on contact (not for a Goomba's Shoe rider),
-// Death Block 136 kills at once. Safe Block 138 and Vertical Line 145 have no play code (solid and passable in
+// Death Block 136 kills at once. Safe Block 138 kills enemies only (star dust puffs); Vertical Line 145 has no play code (solid and passable in
 // TileCollision.cpp). Rules and evidence: game/objects/StageTiles.h and docs/object_index.md "B15 B16 block tiles".
 #include <algorithm>
 #include <cmath>
+#include <SDL.h>
 #include "game/objects/StageTiles.h"
 #include "game/objects/Vehicles.h"
 #include "game/states/LevelViewer.h"
@@ -16,6 +17,7 @@ static constexpr uint16_t kDonut = 64, kFlip = 152, kIce = 120, kSpike = 66, kDe
 void LevelViewer::resetBlockTiles() {
     donuts_.clear();
     flipBlocks_.clear();
+    starDusts_.clear();
 }
 
 // Ice (120): the tile under Mario's feet decides the ground grip for the next walk tick.
@@ -37,6 +39,8 @@ void LevelViewer::hitFlipBlock(int tx, int ty) {
 
 void LevelViewer::updateBlockTiles() {
     if (!playing_ || dyingTicks_ > 0) return;
+    for (StarDust& d : starDusts_) d.tick();
+    starDusts_.erase(std::remove_if(starDusts_.begin(), starDusts_.end(), [](const StarDust& d) { return d.done(); }), starDusts_.end());
     const float left = player_.x() - Player::kHalfWidth, right = player_.x() + Player::kHalfWidth;
     const float bottom = player_.y(), top = bottom - player_.height();
 
@@ -87,12 +91,29 @@ void LevelViewer::updateBlockTiles() {
     // Safe Block (138): enemy-only instant kill (player is safe; no coins spawn, confirmed from devlog).
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
-        if (boxTouchesTile(tileAt, e.x() - e.halfWidth(), e.x() + e.halfWidth(), e.y() - e.height(), e.y(), kSafe, T))
+        if (boxTouchesTile(tileAt, e.x() - e.halfWidth(), e.x() + e.halfWidth(), e.y() - e.height(), e.y(), kSafe, T)) {
             e.knockAway(e.x());
+            // Effect 5012 EffectStarDust, two mirrored puffs at the enemy's middle (FUN_005a91a0, StarDust.h) [C]
+            for (const int dir : {1, -1}) {
+                StarDust d;
+                d.x = e.x();
+                d.y = e.y() - e.height() * 0.5f;
+                d.dir = dir;
+                starDusts_.push_back(d);
+            }
+        }
     }
 }
 
 void LevelViewer::drawBlockTiles(int cx, int cy) {
+    for (const StarDust& d : starDusts_) {
+        const SpriteSheet* fx = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (!sheetWithFrame("Effect", d.frame(), fx, tex)) continue;
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(d.alpha()));
+        drawFrame(fx, tex, d.frame(), d.x, d.y, cx, cy, d.dir < 0);
+        SDL_SetTextureAlphaMod(tex, 255);
+    }
     for (const DonutLiftState& d : donuts_)
         if (d.falling) drawTile(kDonut, d.tx * T - cx, d.ty * T - cy + static_cast<int>(d.fallOffset()));
     for (const FlipBlockState& f : flipBlocks_)
