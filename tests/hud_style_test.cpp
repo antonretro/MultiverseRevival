@@ -166,6 +166,13 @@ int main(int argc, char** argv) {
             hud.draw(r, sv, 0, mode, kW);
             hud.drawBanner(r, Hud::Banner::StageClear, kW / 2, kH / 2 + 30);  // the clear banner, as in play
             SDL_RenderPresent(r);
+            {  // nothing is cut by the screen edge: the HUD never touches the first pixel row of its canvas (safe area)
+                SDL_LockSurface(frame);
+                int edge = 0;
+                for (int x = 0; x < frame->w; ++x) edge += (reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(frame->pixels))[x] | 0xFF000000u) != (static_cast<Uint32>(bg) | 0xFF000000u);
+                SDL_UnlockSurface(frame);
+                CHECK(edge == 0, tag + "HUD does not touch the top edge (" + std::to_string(edge) + " px)");
+            }
             const int changed = changedPixels(frame, static_cast<Uint32>(bg));
             CHECK(changed > 150, tag + (m == 0 ? "Per game" : "Multiverse") + " HUD draws (" + std::to_string(changed) + " px)");
             // Label under the picture, then copy into the contact sheet.
@@ -176,7 +183,7 @@ int main(int argc, char** argv) {
         }
         std::printf("%-12s %-16s pitch %2d  %s%s\n", style.c_str(), StyleHud::lookName(hud.look()), hud.pitch(),
                     hud.hasOwnSheet() ? (hud.sheetDir() + " [" + hud.sheetImage() + "]").c_str() : "shared Multiverse HUD",
-                    hud.tint() != 0xFFFFFFFF ? "  (Game Boy tint)" : "");
+                    hud.tint() != 0xFFFFFFFF ? "  (Game Boy tint)" : (hud.bakedOutline() ? "  (art has its own outline)" : ""));
     }
     CHECK(ownSheets > 0, std::string("at least one style ships its own Hud.sprite"));
 
