@@ -2594,6 +2594,7 @@ void LevelViewer::tick() {
 // The one BGM channel, from the play state (status of each track below). Jingles play once.
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
+    a.pump();
     if (dyingTicks_ > 0 || deathReported_) {
         // Silence (or the kept stage music, RestartBGMMethod 2): the death sound is the SE "Die" played once in loseLife().
     } else if (goal_ == Goal::Slide) {
@@ -2606,9 +2607,9 @@ void LevelViewer::updateMusic() {
     } else if (starTicks_ > 0) {
         a.playBGM("Starman");  // name confirmed (Game::vfunction12 preload list)
     } else if (!areaBgm_.empty()) {
-        a.playBGM(areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_);  // 6050 BGM Area (below Starman; confirmed order)
+        a.playBGMAsync(areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_);  // 6050 BGM Area (below Starman; confirmed order)
     } else {
-        a.playBGM(stageBgm());  // the stage's music library song, else ThemeDefinition "BGM" or the theme name
+        a.playBGMAsync(stageBgm());  // (never blocks a frame) the stage's music library song, else ThemeDefinition "BGM" or the theme name
     }
 }
 

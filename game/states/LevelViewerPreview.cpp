@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <filesystem>
 #include "engine/assets/GroundAutoTile.h"
+#include "engine/audio/Audio.h"
+#include "engine/audio/SoundLibrary.h"
 #include "engine/platform/Vfs.h"
 #include "engine/render/TexturePrefetch.h"
 #include "engine/platform/Screen.h"
@@ -107,6 +109,19 @@ void LevelViewer::prefetchStyle(const std::string& style, const std::string& the
         total += p.size;
     }
     prefetch::request(files);
+
+    // The theme's song decodes in the background too (setupLevel's own steps: the theme's BGM, else the closest track).
+    ThemeSettings settings = catalog_.settings(real.style);
+    if (settings.needsBaseDefinitions())
+        for (const std::string& b : {base, std::string("SMB")}) {
+            if (b.empty() || b == real.style) continue;
+            settings.inheritDefinitions(catalog_.settings(b));
+            if (!settings.needsBaseDefinitions()) break;
+        }
+    const std::vector<std::string> bgmDirs = SoundLibrary::styleDirs(dataDirs_, real.style, base, "BGM");
+    SoundLibrary lib;
+    const std::string bgm = lib.resolveBgm(settings.resolve(real.theme).bgm, bgmDirs);
+    if (!bgm.empty()) Audio::get().prepareFile(Audio::get().findBgmIn(bgm, bgmDirs));
 }
 
 bool LevelViewer::renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target) {
