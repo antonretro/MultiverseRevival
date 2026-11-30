@@ -104,6 +104,8 @@ float scaleFor(int outH);
 // Fonts: the smooth UI face (regular + bold) and the game's pixel font. loadFonts finds Segoe UI on Windows or
 // Resources/Font/ui.ttf; setPixelFont gives the BitmapFont + its textures.
 void loadFonts(SDL_Renderer* r);
+// Frees the fonts' textures (UI text and icons). Call before the renderer is destroyed; loadFonts may run again after.
+void shutdown();
 void setPixelFont(const UiSkin* skin);
 void forcePixelText(bool on);  // tests / previews
 enum class Weight { Regular, Bold, Heavy };  // Segoe UI, Semibold, Bold
@@ -163,8 +165,20 @@ void divider(SDL_Renderer* r, float x, float y, float w, bool vertical = false, 
 
 // ---------------------------------------------------------------- glyphs (section 8.1, our own drawings)
 
-enum class Glyph { None, Gear, Play, View, Sound, Char, Cloud, Eye, Search, Reset, Chev, Check, Close, Undo, Lock, Pad, Star };
-void glyph(SDL_Renderer* r, Glyph g, float cx, float cy, float size, Argb c);
+// One action, one picture: widgets and screens name an Icon, never a raw glyph. Drawn from Phosphor (MIT; the same set
+// and the same action -> icon choices as AntonCut's anton-ui Icon enum): outline at rest, fill when `on` (selected / on).
+// The font files live in data/ours/Resources/Font (Phosphor-LICENSE.txt); without them a simple vector stand-in is drawn.
+enum class Icon {
+    None, Gear, Play, Pause, View, Sound, Char, Cloud, Eye, Search, Reset, Undo, Redo, Left, Right, Check, Close, Lock,
+    Pad, Star, Trash, Plus, Minus, Home, Picture, Info, Warning, Gallery, Music, Mail, Messages, Shop, Help, Friends,
+    Exit, Trophy, Flag, Door, Stomp, Skull, Fire, Coin, Goal, Egg, Heart, Comment, Build, kCount
+};
+uint32_t iconCodepoint(Icon i);  // the Phosphor codepoint (same in the outline and fill fonts)
+// `size` is the icon's em box in u (Phosphor draws inside it with its own margin); snapped to whole device pixels.
+void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool on = false);
+bool iconFontLoaded();
+// Extra folders to look in for Resources/Font/Phosphor*.ttf (the game passes its data folders named "ours").
+void addIconDir(const std::string& dir);
 
 // ---------------------------------------------------------------- components
 
@@ -173,15 +187,15 @@ struct Interact {
 };
 // Text button (16 u tall in the spec; any height): rest / hover / press (squash) / focus ring. Primary = accent.
 void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool primary, Interact st,
-            Glyph g = Glyph::None, float size = 14.0f / 3);
+            Icon g = Icon::None, float size = 14.0f / 3);
 // Pixel icon button (24 u, section 8.1) with hover lift and press squash.
-void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Glyph g, Interact st, bool accentFill = false);
+void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact st, bool accentFill = false);
 
 // Segmented tabs: a bg track with an accent pill that springs between items. Lays out the items left to right
 // from track.x (each label + icon + padding) and returns their rects (in `out`). Returns the used width.
 struct TabItem {
     std::string label;
-    Glyph icon = Glyph::None;
+    Icon icon = Icon::None;
 };
 float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhenOff);
 float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>& items, int selected, int hovered,

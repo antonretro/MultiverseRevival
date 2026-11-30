@@ -15,7 +15,7 @@ namespace mvr {
 
 namespace {
 using kit::FRect;
-using kit::Glyph;
+using kit::Icon;
 
 // Mockup geometry (720p px / 3).
 constexpr float kWinW = 1040.0f / 3, kWinH = 600.0f / 3, kTopH = 64.0f / 3, kFootH = 28, kPrevW = 320.0f / 3;
@@ -71,7 +71,7 @@ std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
-constexpr Glyph kTabIcons[] = {Glyph::Play, Glyph::View, Glyph::Sound, Glyph::Pad, Glyph::Cloud, Glyph::Eye};
+constexpr Icon kTabIcons[] = {Icon::Play, Icon::View, Icon::Sound, Icon::Pad, Icon::Cloud, Icon::Eye};
 constexpr uint32_t kAccentSwatch[] = {0, 0xE60012, 0x4F8CFF, 0xF59E0B, 0xFF7A1A, 0xA855F7};
 
 // Word-wraps into at most `lines` lines of maxW (the last one ellipsised).
@@ -736,7 +736,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     float x = win.x + (touch ? 4 : kEdge);
     const float titleSize = 20.0f / 3;
     if (!touch) {
-    kit::glyph(r, Glyph::Gear, x + 11.0f / 3, cy, 22.0f / 3, L.accent);
+    kit::icon(r, Icon::Gear, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
     x += 22.0f / 3 + 10.0f / 3;
     kit::textMid(r, "Options", x, win.y, topH, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
     x += kit::textW("Options", titleSize, kit::Weight::Heavy) + 16.0f / 3;
@@ -831,7 +831,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const FRect link{rowX + rowW - 4 - rw, sy - 1, rw, kit::lineH(kSecText) + 2};
                 const bool hov = link.contains(ptrX_, ptrY_);
                 const kit::Argb lc = hov ? L.accent : L.textDim;
-                kit::glyph(r, Glyph::Reset, link.x + 13.0f / 6, link.cy(), 13.0f / 3, lc);
+                kit::icon(r, Icon::Reset, link.x + 13.0f / 6, link.cy(), 13.0f / 3, lc);
                 kit::textMid(r, "Reset section", link.x + 13.0f / 3 + 4.0f / 3, link.y, link.h, rs, lc, kit::Align::Left, kit::Weight::Bold);
                 hits.sectionResets.push_back({link, e.text});
             }
@@ -872,7 +872,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const float rsz = 18.0f / 3;
         hit.reset = {rc.r() - kRowPad - rsz, rc.cy() - rsz / 2, rsz, rsz};
         const float ra = anim::fade(anim::id("opt.reset", static_cast<uint32_t>(item) + 1), (focused || hov) && ch ? 1.0f : 0.0f);
-        if (ra > 0.01f) kit::glyph(r, Glyph::Reset, hit.reset.cx(), hit.reset.cy(), rsz * 0.8f, kit::withAlpha(L.textDim, ra));
+        if (ra > 0.01f) kit::icon(r, Icon::Reset, hit.reset.cx(), hit.reset.cy(), rsz * 0.8f, kit::withAlpha(L.textDim, ra));
         float right = hit.reset.x - 10.0f / 3;
         const uint32_t cid = anim::id("opt.ctl", static_cast<uint32_t>(item) + 1);
         switch (kind(item)) {
@@ -907,7 +907,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             break;
         }
         case Kind::Go: {
-            kit::glyph(r, Glyph::Chev, right - 14.0f / 6, rc.cy(), 14.0f / 3, L.textDim);
+            kit::icon(r, Icon::Right, right - 14.0f / 6, rc.cy(), 14.0f / 3, L.textDim);
             const std::string v = valueText(item);
             kit::textMid(r, v, right - 14.0f / 3 - 10.0f / 3, rc.y, rc.h, kSmall, L.textDim, kit::Align::Right);
             hit.control = {rc.x, rc.y, rc.w, rc.h};
@@ -1046,7 +1046,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         hits.done = {ft.r() - kEdge - doneW, ft.cy() - bh / 2, doneW, bh};
         hits.resetTab = {hits.done.x - 4 - resetW, ft.cy() - bh / 2, resetW, bh};
         kit::button(r, anim::id("opt.done"), hits.done, "Done", true, {hoverFooter_ == 1, false, false, false});
-        kit::button(r, anim::id("opt.reset"), hits.resetTab, "Reset tab", false, {hoverFooter_ == 0, false, false, false}, Glyph::Reset);
+        kit::button(r, anim::id("opt.reset"), hits.resetTab, "Reset tab", false, {hoverFooter_ == 0, false, false, false}, Icon::Reset);
         float descR = hits.resetTab.x - 4;
         if (!cv.pixel) {
             const char* kbd = "Q / E tabs    Ctrl+F search";

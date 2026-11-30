@@ -2414,6 +2414,7 @@ int main(int argc, char** argv) {
     thumbs.reset();
     thumbViewer.reset();
     title.reset();  // menu textures go before the renderer
+    mvr::kit::shutdown();  // and the UI kit's font / icon textures
     menuTex.reset();
     viewerPtr.reset();
     audio.shutdown();

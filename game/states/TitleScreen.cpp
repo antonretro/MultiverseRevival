@@ -43,17 +43,17 @@ const char* modeName(int item) {
 // One icon per top-bar button. The kit has no picture / note / envelope / chat / shop / people / power glyphs yet, so these
 // are the nearest ones it does have (ours, temporary): D16 (Phosphor, kit::Icon) swaps this one table for Picture,
 // MusicNote, Envelope, ChatCircle, Storefront, Question, Users and Power.
-kit::Glyph topGlyph(int top) {
+kit::Icon topIcon(int top) {
     switch (top) {
-    case TitleScreen::kTopGallery: return kit::Glyph::View;
-    case TitleScreen::kTopMusic: return kit::Glyph::Sound;
-    case TitleScreen::kTopMail: return kit::Glyph::Cloud;
-    case TitleScreen::kTopMessages: return kit::Glyph::Search;
-    case TitleScreen::kTopShop: return kit::Glyph::Star;
-    case TitleScreen::kTopHelp: return kit::Glyph::Gear;
-    case TitleScreen::kTopFriends: return kit::Glyph::Char;
-    case TitleScreen::kTopExit: return kit::Glyph::Close;
-    default: return kit::Glyph::None;
+    case TitleScreen::kTopGallery: return kit::Icon::Gallery;
+    case TitleScreen::kTopMusic: return kit::Icon::Music;
+    case TitleScreen::kTopMail: return kit::Icon::Mail;
+    case TitleScreen::kTopMessages: return kit::Icon::Messages;
+    case TitleScreen::kTopShop: return kit::Icon::Shop;
+    case TitleScreen::kTopHelp: return kit::Icon::Help;
+    case TitleScreen::kTopFriends: return kit::Icon::Friends;
+    case TitleScreen::kTopExit: return kit::Icon::Exit;
+    default: return kit::Icon::None;
     }
 }
 
@@ -650,7 +650,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const FRect ib = topRects_[t].moved(0, anim::reduceMotion() ? 0.0f : -1.5f * h);
             kit::shadow(r, ib, kit::rCard, h > 0.5f ? 2 : 1);
             kit::roundGradient(r, ib, kit::rCard, kit::mix(L.buttonTop, L.hoverTop, h), kit::mix(L.button, L.hover, h));
-            kit::glyph(r, topGlyph(t), ib.cx(), ib.cy(), ib.w * 0.58f,
+            kit::icon(r, topIcon(t), ib.cx(), ib.cy(), ib.w * 0.66f,
                        topWorks(t) ? kit::mix(L.icon, L.textBright, h) : kit::withAlpha(L.iconOff, 0.7f));
         }
         if (!pressStart_ && zone_ == Zone::Top) { focusRc = topRects_[top_]; haveFocus = true; }

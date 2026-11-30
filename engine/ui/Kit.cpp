@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "engine/platform/Vfs.h"
+#include "engine/ui/IconFont.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/UiKit.h"
 
@@ -15,6 +16,9 @@ constexpr float kPi = 3.14159265f;
 
 struct Fonts {
     std::unique_ptr<TrueTypeFont> regular, bold, heavy;
+    std::unique_ptr<IconFont> iconOutline, iconFill, iconBold;  // Phosphor regular / fill / bold
+    std::vector<std::string> iconDirs;
+    bool iconsTried = false;
 };
 
 struct State {
@@ -455,6 +459,19 @@ void loadFonts(SDL_Renderer* r) {
     g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
 }
 
+void shutdown() {
+    Fonts& f = st().fonts;
+    f.regular.reset();
+    f.bold.reset();
+    f.heavy.reset();
+    f.iconOutline.reset();
+    f.iconFill.reset();
+    f.iconBold.reset();
+    st().fontsTried = false;
+    f.iconsTried = false;
+    st().skin = nullptr;
+}
+
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
 
@@ -683,12 +700,14 @@ void divider(SDL_Renderer* r, float x, float y, float w, bool vertical, float le
 
 // ================================================================ glyphs
 
-void glyph(SDL_Renderer* r, Glyph g, float cx, float cy, float s, Argb c) {
+namespace {
+// The pre-Phosphor vector drawings: only used when the Phosphor font files are missing.
+void vectorIcon(SDL_Renderer* r, Icon g, float cx, float cy, float s, Argb c) {
     const float t = std::max(s * 0.12f, 1.0f / st().canvas.scale);  // stroke
     const float h = s / 2;
     switch (g) {
-    case Glyph::None: break;
-    case Glyph::Gear: {
+    case Icon::None: default: break;
+    case Icon::Gear: {
         ring(r, cx, cy, s * 0.30f, t * 1.15f, c);
         for (int i = 0; i < 8; ++i) {
             const float a = i * kPi / 4;
@@ -698,40 +717,40 @@ void glyph(SDL_Renderer* r, Glyph g, float cx, float cy, float s, Argb c) {
         circle(r, cx, cy, s * 0.09f, c);
         break;
     }
-    case Glyph::Play: triangle(r, cx - s * 0.22f, cy - s * 0.32f, cx + s * 0.34f, cy, cx - s * 0.22f, cy + s * 0.32f, c); break;
-    case Glyph::View:
+    case Icon::Play: triangle(r, cx - s * 0.22f, cy - s * 0.32f, cx + s * 0.34f, cy, cx - s * 0.22f, cy + s * 0.32f, c); break;
+    case Icon::View:
         roundFrame(r, {cx - h * 0.85f, cy - h * 0.7f, s * 0.85f, s * 0.58f}, s * 0.08f, t, c);
         line(r, cx - s * 0.18f, cy + h * 0.72f, cx + s * 0.18f, cy + h * 0.72f, t, c);
         line(r, cx, cy + s * 0.22f, cx, cy + h * 0.72f, t, c);
         break;
-    case Glyph::Sound:
+    case Icon::Sound:
         roundFill(r, {cx - s * 0.42f, cy - s * 0.12f, s * 0.16f, s * 0.24f}, s * 0.03f, c);
         triangle(r, cx - s * 0.30f, cy - s * 0.12f, cx - s * 0.06f, cy - s * 0.36f, cx - s * 0.06f, cy + s * 0.36f, c);
         triangle(r, cx - s * 0.30f, cy - s * 0.12f, cx - s * 0.06f, cy + s * 0.36f, cx - s * 0.30f, cy + s * 0.12f, c);
         arc(r, cx - s * 0.04f, cy, s * 0.18f, -kPi / 3.2f, kPi / 3.2f, t, c);
         arc(r, cx - s * 0.04f, cy, s * 0.34f, -kPi / 3.2f, kPi / 3.2f, t, c);
         break;
-    case Glyph::Char:
+    case Icon::Char:
         ring(r, cx, cy - s * 0.18f, s * 0.17f, t, c);
         arc(r, cx, cy + s * 0.42f, s * 0.30f, kPi, 2 * kPi, t, c);
         break;
-    case Glyph::Cloud:
+    case Icon::Cloud:
         circle(r, cx - s * 0.16f, cy + s * 0.04f, s * 0.18f, c);
         circle(r, cx + s * 0.06f, cy - s * 0.06f, s * 0.22f, c);
         circle(r, cx + s * 0.25f, cy + s * 0.08f, s * 0.15f, c);
         roundFill(r, {cx - s * 0.34f, cy + s * 0.04f, s * 0.74f, s * 0.19f}, s * 0.09f, c);
         break;
-    case Glyph::Eye:
+    case Icon::Eye:
         arc(r, cx, cy + s * 0.42f, s * 0.58f, kPi * 1.25f, kPi * 1.75f, t, c);
         arc(r, cx, cy - s * 0.42f, s * 0.58f, kPi * 0.25f, kPi * 0.75f, t, c);
         circle(r, cx, cy, s * 0.12f, c);
         break;
-    case Glyph::Search:
+    case Icon::Search:
         ring(r, cx - s * 0.08f, cy - s * 0.08f, s * 0.26f, t, c);
         line(r, cx + s * 0.12f, cy + s * 0.12f, cx + s * 0.36f, cy + s * 0.36f, t * 1.2f, c);
         break;
-    case Glyph::Reset:
-    case Glyph::Undo: {
+    case Icon::Reset:
+    case Icon::Undo: {
         // A counter-clockwise arrow on a 24-unit grid (the shape of the open Lucide "rotate-ccw" icon, redrawn here):
         // a 3/4+ circle from the top-left round to the left, and a square-cornered head at the top-left.
         const float k = s / 24, w = std::max(2.0f * k, 1.0f / st().canvas.scale);
@@ -743,32 +762,32 @@ void glyph(SDL_Renderer* r, Glyph g, float cx, float cy, float s, Argb c) {
             circle(r, cx + p.x * k, cy + p.y * k, w / 2, c);                           // round caps and joins
         break;
     }
-    case Glyph::Chev:
+    case Icon::Right:
         line(r, cx - s * 0.10f, cy - s * 0.24f, cx + s * 0.14f, cy, t, c);
         line(r, cx + s * 0.14f, cy, cx - s * 0.10f, cy + s * 0.24f, t, c);
         break;
-    case Glyph::Check:
+    case Icon::Check:
         line(r, cx - s * 0.28f, cy, cx - s * 0.06f, cy + s * 0.22f, t * 1.3f, c);
         line(r, cx - s * 0.06f, cy + s * 0.22f, cx + s * 0.30f, cy - s * 0.20f, t * 1.3f, c);
         break;
-    case Glyph::Close:
+    case Icon::Close:
         line(r, cx - s * 0.24f, cy - s * 0.24f, cx + s * 0.24f, cy + s * 0.24f, t * 1.2f, c);
         line(r, cx + s * 0.24f, cy - s * 0.24f, cx - s * 0.24f, cy + s * 0.24f, t * 1.2f, c);
         break;
-    case Glyph::Lock:
+    case Icon::Lock:
         roundFill(r, {cx - s * 0.28f, cy - s * 0.04f, s * 0.56f, s * 0.40f}, s * 0.06f, c);
         arc(r, cx, cy - s * 0.06f, s * 0.18f, kPi, 2 * kPi, t, c);
         line(r, cx - s * 0.18f, cy - s * 0.08f, cx - s * 0.18f, cy, t, c);
         line(r, cx + s * 0.18f, cy - s * 0.08f, cx + s * 0.18f, cy, t, c);
         break;
-    case Glyph::Pad:
+    case Icon::Pad:
         roundFrame(r, {cx - s * 0.42f, cy - s * 0.22f, s * 0.84f, s * 0.46f}, s * 0.2f, t, c);
         line(r, cx - s * 0.28f, cy, cx - s * 0.12f, cy, t, c);
         line(r, cx - s * 0.20f, cy - s * 0.08f, cx - s * 0.20f, cy + s * 0.08f, t, c);
         circle(r, cx + s * 0.20f, cy - s * 0.03f, s * 0.05f, c);
         circle(r, cx + s * 0.28f, cy + s * 0.06f, s * 0.05f, c);
         break;
-    case Glyph::Star: {
+    case Icon::Star: {
         SDL_FPoint p[10];
         for (int i = 0; i < 10; ++i) {
             const float a = -kPi / 2 + i * kPi / 5, rr = (i % 2 ? 0.2f : 0.46f) * s;
@@ -778,6 +797,109 @@ void glyph(SDL_Renderer* r, Glyph g, float cx, float cy, float s, Argb c) {
         break;
     }
     }
+}
+
+}  // namespace
+
+uint32_t iconCodepoint(Icon i) {
+    switch (i) {  // Phosphor names in comments; the AntonCut choice where anton-ui has the same action
+    case Icon::Gear: return 0xE272;     // GEAR_SIX
+    case Icon::Play: return 0xE3D0;     // PLAY
+    case Icon::Pause: return 0xE39E;    // PAUSE
+    case Icon::View: return 0xE32E;     // MONITOR
+    case Icon::Sound: return 0xE44A;    // SPEAKER_HIGH (AntonCut Sound)
+    case Icon::Char: return 0xE4C2;     // USER
+    case Icon::Cloud: return 0xE1AA;    // CLOUD
+    case Icon::Eye: return 0xE220;      // EYE
+    case Icon::Search: return 0xE30C;   // MAGNIFYING_GLASS (AntonCut Search)
+    case Icon::Reset: return 0xE038;    // ARROW_COUNTER_CLOCKWISE
+    case Icon::Undo: return 0xE08A;     // ARROW_U_UP_LEFT (AntonCut Undo)
+    case Icon::Redo: return 0xE08C;     // ARROW_U_UP_RIGHT (AntonCut Redo)
+    case Icon::Left: return 0xE138;     // CARET_LEFT (AntonCut Left)
+    case Icon::Right: return 0xE13A;    // CARET_RIGHT (AntonCut Right)
+    case Icon::Check: return 0xE606;    // SEAL_CHECK (AntonCut Check)
+    case Icon::Close: return 0xE4F6;    // X (AntonCut Close)
+    case Icon::Lock: return 0xE2FA;     // LOCK
+    case Icon::Pad: return 0xE26E;      // GAME_CONTROLLER
+    case Icon::Star: return 0xE46A;     // STAR
+    case Icon::Trash: return 0xE4A6;    // TRASH (AntonCut Trash)
+    case Icon::Plus: return 0xE3D4;     // PLUS
+    case Icon::Minus: return 0xE32A;    // MINUS
+    case Icon::Home: return 0xE2C2;     // HOUSE (AntonCut Home)
+    case Icon::Picture: return 0xE2CA;  // IMAGE (AntonCut Picture)
+    case Icon::Info: return 0xE2CE;     // INFO
+    case Icon::Warning: return 0xE4E0;  // WARNING
+    case Icon::Gallery: return 0xE836;  // IMAGES
+    case Icon::Music: return 0xE340;    // MUSIC_NOTES
+    case Icon::Mail: return 0xE218;     // ENVELOPE_SIMPLE
+    case Icon::Messages: return 0xE16C; // CHAT_CIRCLE_DOTS
+    case Icon::Shop: return 0xE470;     // STOREFRONT
+    case Icon::Help: return 0xE3E8;     // QUESTION
+    case Icon::Friends: return 0xE4D6;  // USERS
+    case Icon::Exit: return 0xE3DA;     // POWER
+    case Icon::Trophy: return 0xE67E;   // TROPHY
+    case Icon::Flag: return 0xE244;     // FLAG
+    case Icon::Door: return 0xE61C;     // DOOR
+    case Icon::Stomp: return 0xECCA;    // BOOT
+    case Icon::Skull: return 0xE916;    // SKULL
+    case Icon::Fire: return 0xE242;     // FIRE
+    case Icon::Coin: return 0xE60E;     // COIN
+    case Icon::Goal: return 0xEA38;     // FLAG_CHECKERED
+    case Icon::Egg: return 0xE812;      // EGG
+    case Icon::Heart: return 0xE2A8;    // HEART
+    case Icon::Comment: return 0xE17A;  // CHAT_TEXT
+    case Icon::Build: return 0xE80E;    // HAMMER
+    default: return 0;
+    }
+}
+
+void addIconDir(const std::string& dir) {
+    Fonts& f = st().fonts;
+    if (std::find(f.iconDirs.begin(), f.iconDirs.end(), dir) == f.iconDirs.end()) f.iconDirs.push_back(dir);
+    if (!f.iconOutline) f.iconsTried = false;  // try again with the new folder
+}
+
+namespace {
+void loadIcons() {
+    Fonts& f = st().fonts;
+    if (f.iconsTried) return;
+    f.iconsTried = true;
+    std::vector<std::string> dirs = f.iconDirs;
+    const std::string base = vfs::baseDir();
+    for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
+    dirs.push_back("data/ours/");
+    auto tryLoad = [&](const char* file) -> std::unique_ptr<IconFont> {
+        for (std::string d : dirs) {
+            if (!d.empty() && d.back() != '/' && d.back() != '\\') d += '/';
+            std::vector<uint8_t> bytes;
+            if (vfs::read(d + "Resources/Font/" + file, bytes))
+                if (auto font = IconFont::load(std::move(bytes))) return font;
+        }
+        return nullptr;
+    };
+    f.iconOutline = tryLoad("Phosphor.ttf");
+    f.iconFill = tryLoad("Phosphor-Fill.ttf");
+    f.iconBold = tryLoad("Phosphor-Bold.ttf");
+}
+}  // namespace
+
+bool iconFontLoaded() {
+    loadIcons();
+    return st().fonts.iconOutline != nullptr;
+}
+
+void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool on) {
+    c = withAlpha(c, st().alpha);
+    if (i == Icon::None || ch(c, 24) == 0) return;
+    loadIcons();
+    Fonts& f = st().fonts;
+    const float scale = st().canvas.scale;
+    const int px = std::max(1, static_cast<int>(std::lround(size * scale)));
+    // Fill when on; at rest the outline, or the bold outline below 14 px so thin strokes don't break up.
+    IconFont* font = on && f.iconFill ? f.iconFill.get() : px < 14 && f.iconBold ? f.iconBold.get() : f.iconOutline.get();
+    const uint32_t cp = iconCodepoint(i);
+    if (!font || !cp || !font->has(cp)) { vectorIcon(r, i, cx, cy, size, c); return; }
+    font->draw(r, cp, cx, cy, px, scale, c, st().canvas.pixel);
 }
 
 // ================================================================ components
@@ -810,7 +932,7 @@ void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
     }
 }
 
-void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool primary, Interact s, Glyph g, float size) {
+void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool primary, Interact s, Icon g, float size) {
     const Look& l = look();
     const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
     // Press: squash to 0.96 (smooth buttons), spring back bouncy on release.
@@ -822,18 +944,18 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     roundFill(r, b, rSmall, withAlpha(fillC, alpha));
     if (!primary) roundFrame(r, b, rSmall, 1.0f / st().canvas.scale, l.rim);
     const Argb tc = withAlpha(primary ? l.accentText : l.text, alpha);
-    const float gw = g == Glyph::None ? 0 : size * 1.15f + 2.67f;
+    const float gw = g == Icon::None ? 0 : size * 1.15f + 2.67f;
     const float tw = textW(label, size, Weight::Bold) + gw;
     float x = b.cx() - tw / 2;
-    if (g != Glyph::None) {
-        glyph(r, g, x + size * 0.55f, b.cy(), size * 1.15f, tc);
+    if (g != Icon::None) {
+        icon(r, g, x + size * 0.55f, b.cy(), size * 1.15f, tc);
         x += gw;
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
     if (s.focused) focusRing(r, b, rSmall, anim::fade(anim::id(id, 3), 1, anim::tHover));
 }
 
-void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Glyph g, Interact s, bool accentFill) {
+void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
     const Look& l = look();
     const float hov = anim::fade(anim::id(id, 1), s.hover ? 1.0f : 0.0f, anim::tHover);
     const float lift = anim::reduceMotion() ? 0 : -2 * hov;  // hover lift 2 u, shadow e1 -> e2
@@ -844,9 +966,8 @@ void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Glyph g, Interact s, boo
     const Argb top = accentFill ? mix(l.accent, l.inkLight, 0.15f) : mix(l.buttonTop, l.hoverTop, hov);
     const Argb bot = accentFill ? l.accent : mix(l.button, l.hover, hov);
     roundGradient(r, b, rCard, top, bot);
-    roundFill(r, {b.x, b.b() - 1, b.w, 1}, 0, withAlpha(l.shadow, 0.35f));  // inset 0 -3px 0 black 35%
     roundFrame(r, b, rCard, 1.0f / st().canvas.scale, l.rim);
-    glyph(r, g, b.cx(), b.cy(), b.w * 0.58f, accentFill ? l.accentText : mix(l.icon, l.textBright, hov));
+    icon(r, g, b.cx(), b.cy(), b.w * 0.66f, accentFill ? l.accentText : mix(l.icon, l.textBright, hov), accentFill);
     if (s.focused) focusRing(r, b, rCard);
 }
 
@@ -854,7 +975,7 @@ float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhe
     const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
     const float pad = px ? 3.0f : 14.0f / 3, gap = 8.0f / 3, ic = px ? 8.0f : 16.0f / 3, trackPad = 4.0f / 3;
     float w = trackPad * 2;
-    for (const TabItem& it : items) w += pad * 2 + (it.icon != Glyph::None ? ic : 0) + (iconsOnlyWhenOff ? 0 : textW(it.label, size, Weight::Bold) + (it.icon != Glyph::None ? gap : 0));
+    for (const TabItem& it : items) w += pad * 2 + (it.icon != Icon::None ? ic : 0) + (iconsOnlyWhenOff ? 0 : textW(it.label, size, Weight::Bold) + (it.icon != Icon::None ? gap : 0));
     return w;
 }
 
@@ -872,8 +993,8 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const TabItem& it = items[i];
         const bool on = static_cast<int>(i) == selected;
         const bool showLabel = !iconsOnlyWhenOff || on;
-        const float w = pad * 2 + (it.icon != Glyph::None ? ic : 0) +
-                        (showLabel ? textW(it.label, size, Weight::Bold) + (it.icon != Glyph::None ? gap : 0) : 0);
+        const float w = pad * 2 + (it.icon != Icon::None ? ic : 0) +
+                        (showLabel ? textW(it.label, size, Weight::Bold) + (it.icon != Icon::None ? gap : 0) : 0);
         rects.push_back({x, track.y + trackPad, w, ih});
         x += w;
     }
@@ -898,8 +1019,8 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const Argb off = mix(l.textDim, l.text, hv);
         const Argb c = on ? l.accentText : off;
         float cx = rc.x + pad;
-        if (it.icon != Glyph::None) {
-            glyph(r, it.icon, cx + ic / 2, rc.cy(), ic, c);
+        if (it.icon != Icon::None) {
+            icon(r, it.icon, cx + ic / 2, rc.cy(), ic, c, on);
             cx += ic + gap;
         }
         if (!iconsOnlyWhenOff || on) textMid(r, it.label, cx, rc.y, rc.h, size, c, Align::Left, Weight::Bold);
@@ -975,11 +1096,9 @@ void stepper(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view value, boo
     const Look& l = look();
     (void)id;
     const Argb c = focused ? l.text : l.textDim;
-    line(r, rc.x + 4, rc.cy() - 2.4f, rc.x + 2, rc.cy(), 1, c);
-    line(r, rc.x + 2, rc.cy(), rc.x + 4, rc.cy() + 2.4f, 1, c);
+    icon(r, Icon::Left, rc.x + 3, rc.cy(), 7, c);
     textMid(r, value, rc.cx(), rc.y, rc.h, 13.0f / 3, l.text, Align::Center, Weight::Bold);
-    line(r, rc.r() - 4, rc.cy() - 2.4f, rc.r() - 2, rc.cy(), 1, c);
-    line(r, rc.r() - 2, rc.cy(), rc.r() - 4, rc.cy() + 2.4f, 1, c);
+    icon(r, Icon::Right, rc.r() - 3, rc.cy(), 7, c);
 }
 
 void propRow(SDL_Renderer* r, uint32_t id, FRect rc, Interact s) {
@@ -1043,7 +1162,7 @@ void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, s
     roundFill(r, rc, rc.h / 2, l.bg);
     roundFrame(r, rc, rc.h / 2, 1.0f / st().canvas.scale, mix(l.border, l.accent, a));
     const float ic = 16.0f / 3, padX = 14.0f / 3;
-    glyph(r, Glyph::Search, rc.x + padX + ic / 2, rc.cy(), ic, l.textDim);
+    icon(r, Icon::Search, rc.x + padX + ic / 2, rc.cy(), ic, l.textDim);
     const float tx = rc.x + padX + ic + 8.0f / 3, size = 14.0f / 3;
     const float maxW = rc.r() - padX - tx;
     if (txt.empty()) textMid(r, fit(placeholder, size, maxW), tx, rc.y, rc.h, size, l.textDim);

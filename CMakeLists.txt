@@ -101,6 +101,7 @@ add_library(mvr_engine STATIC
     engine/ui/UiKit.cpp
     engine/ui/Anim.cpp
     engine/ui/Kit.cpp
+    engine/ui/IconFont.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
