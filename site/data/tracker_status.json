@@ -103,6 +103,8 @@
     }
   ],
   "landed": [
+    "Batch 1 (16:48): door keys fly to the door + key coins, cannon FireType, style 'Die' death sound, castle soft-lock fixed, note blocks 164-171, SML2Color levels open as SML2DX, editor UI sizes 3.25/3.5/4, Phosphor editor icons, Message Block box fixes.",
+    "Speech bubbles stay inside the window; beat-check static pass (docs/beatable.md).",
     "1.0 scope LOCKED (Anthony): play bugs, game flow, menus + editor in the kit, every shipped level beatable, 4 builds. The rest is 1.1.",
     "Hotel Mario: side-view jump / skid, front view for crouch, pipes and death (f086a7e).",
     "Backups: all work-in-progress branches pushed to the private GitHub repo.",

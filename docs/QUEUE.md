@@ -95,6 +95,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 
 ## Done
 (the coordinator adds each landed item here with its date)
+- 2026-12-01 16:48 Batch 1 shipped (77a0bfe): door keys + KeyCoin, cannon FireType, death sound, castle soft-lock, note blocks, SML2DX, editor UI sizes, Phosphor editor icons, Message Block fixes. Then speech bubble clamp + beat-check slice 1 (57f465f).
 - 2026-11-30 D1b main.cpp split merged: one class per screen in game/screens/ (pure refactor, review found no behaviour change). Sharp palette icons + one paint note merged (9ab76eb).
 - 2026-11-30 Editor follow-ups C1-C3 merged (d5c4eb5): context menu, click = Properties, test from START / TEST flag, multi-select move, resize / stage-size handles, camera line, trail. Still open in 1b: C4 legacy sub-menus redesign (needs Anthony's eyes), icon sweep, real-sprite palette icons (3b7af9c, in review).
 - 2026-11-30 Layer order merged (claude/layer-order): vines behind tiles, pipes over Mario / items / enemies. Follow-up (layer-order-2, Anthony picked it from before/after): vines also behind Semi Solid / Wall / Water bodies, checked in [DEMO] Autumn Mario Bro Sub1.
