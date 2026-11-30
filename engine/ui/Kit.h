@@ -45,14 +45,26 @@ struct FRect {
 
 // ---------------------------------------------------------------- tokens (section 1)
 
+// Every colour the kit draws with comes from this one table (no widget hard-codes a colour), so a whole theme can be
+// swapped at runtime with setTheme(): today "Modern" (the AntonCut kit look); a "Classic" theme with neoarc's Demo 2.1
+// menu colours (1.0 list D15) drops in as another Look. Content art drawn by screens (preview scenes) is not themed.
 struct Look {
     Argb bg, panel, panelAlt, window, border, rim, button, hover, press;
-    Argb text, textDim, textBright, icon, iconOff;
+    Argb text, textDim, textSoft, textBright, icon, iconOff;
     Argb accent, accentText, focus, ok, warn, danger, scrim, bracket;
+    Argb shadow;               // drop shadows (alpha is set by the elevation)
+    Argb buttonTop, hoverTop;  // icon-button gradient tops (rest / hover)
+    Argb knob;                 // switch and slider knobs
+    Argb bubble, bubbleInk;    // tooltip bubble fill and its text / outline
+    Argb inkDark, inkLight;    // the two accentText candidates (section 1.4)
+    Argb shadowAlpha;          // 0..255: 0 = a flat theme (no soft shadows), 255 = full
 };
-// The AntonCut dark theme with the fallback accent (AntonCut Red).
+// The AntonCut dark theme ("Modern") with the fallback accent (AntonCut Red).
 Look baseLook();
-// The current look (cross-fades over 240 ms after setStyle / setAccent; instant under Reduce motion).
+// The theme behind the accent / tint derivation; cross-fades like setStyle. Default baseLook().
+void setTheme(const Look& base);
+const Look& theme();
+// The current look (cross-fades over 240 ms after setStyle / setTheme; instant under Reduce motion).
 const Look& look();
 
 // Shape tokens (section 3), in u: 720p px / 3.

@@ -819,7 +819,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         float nx = rc.x + kRowPad;
         const bool ch = changed(item);
         if (ch) { kit::dot(r, nx + 4.0f / 3, rc.cy()); nx += 8.0f / 3 + 8.0f / 3; }
-        const kit::Argb nameC = ch ? L.text : kit::argb(0xC9C9D2);
+        const kit::Argb nameC = ch ? L.text : L.textSoft;
         // matched letters highlighted in search results
         const std::string& name = labels_[static_cast<size_t>(item)];
         if (!query_.empty()) {
@@ -900,8 +900,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 } else {
                     kit::circle(r, o.cx(), o.cy(), d * s / 2, kit::argb(kAccentSwatch[i]));
                 }
-                kit::ring(r, o.cx(), o.cy(), d * s / 2, 2.0f / 3, kit::argb(0xFFFFFF, 51));
-                if (on) kit::ring(r, o.cx(), o.cy(), d / 2 + 4.0f / 3, 2.0f / 3, kit::argb(0xFFFFFF));
+                kit::ring(r, o.cx(), o.cy(), d * s / 2, 2.0f / 3, kit::withAlpha(L.textBright, 0.2f));
+                if (on) kit::ring(r, o.cx(), o.cy(), d / 2 + 4.0f / 3, 2.0f / 3, L.textBright);
                 ax += d + gap;
             }
             break;
@@ -999,7 +999,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                  : tabOf(pitem) == kTabAudio ? "You hear the change at once: the music playing now follows the slider."
                                                              : description(pitem);
         for (const std::string& ln : wrap(line, kSmall, pv.w, 3)) {
-            kit::text(r, ln, pv.x, py, kSmall, kit::argb(0xC9C9D2));
+            kit::text(r, ln, pv.x, py, kSmall, L.textSoft);
             py += kSmall * 1.5f;
         }
         // Before / Now

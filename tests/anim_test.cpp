@@ -214,6 +214,18 @@ int main() {
         CHECK(kit::contrast(l.textDim, l.panel) >= 4.5, "textDim on panel >= 4.5:1");
         CHECK(kit::styleSeed("smw") == 0xE8B020 && kit::styleSeed("Custom") == 0, "seed lookup ignores case; unknown = 0");
     }
+    // --- the token table swaps at runtime (a future Classic theme, D15)
+    {
+        anim::setReduceMotion(true);
+        kit::Look classic = kit::baseLook();
+        classic.panel = kit::argb(0x10183A);
+        classic.knob = kit::argb(0xFFD800);
+        kit::setTheme(classic);
+        CHECK(kit::look().panel == kit::argb(0x10183A) && kit::look().knob == kit::argb(0xFFD800), "setTheme swaps the whole token table");
+        kit::setTheme(kit::baseLook());
+        CHECK(kit::look().panel == kit::baseLook().panel, "setTheme back to Modern");
+        anim::setReduceMotion(false);
+    }
     // --- colour helpers
     {
         CHECK(kit::mix(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080, "mix halfway");

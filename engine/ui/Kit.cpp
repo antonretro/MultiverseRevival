@@ -19,6 +19,7 @@ struct Fonts {
 
 struct State {
     Look from{}, to{}, cur{};
+    Look base = baseLook();
     float fadeStart = -10;
     bool started = false;
     std::string style;
@@ -100,10 +101,10 @@ uint32_t mixRgb(uint32_t a, uint32_t b, float t) {
 constexpr uint32_t kBase[] = {0x0B0B0D, 0x151518};  // bg, panel (the contrast references of 1.4)
 
 Look derive(uint32_t accentRgbIn, uint32_t tint) {
-    Look l = baseLook();
+    Look l = st().base;
     const uint32_t a = clampAccent(accentRgbIn);
     l.accent = argb(a);
-    l.accentText = argb(textOn(a));
+    l.accentText = contrast(a, l.inkLight) >= contrast(a, l.inkDark) ? l.inkLight : l.inkDark;
     if (tint) {
         l.bg = argb(mixRgb(l.bg & 0xFFFFFF, tint, 0.08f));
         l.panel = argb(mixRgb(l.panel & 0xFFFFFF, tint, 0.12f));
@@ -284,6 +285,16 @@ Look baseLook() {
     l.danger = argb(0xEB6058);
     l.scrim = argb(0x000000, 153);  // 60%
     l.bracket = argb(0xE8242C);
+    l.textSoft = argb(0xC9C9D2);
+    l.shadow = argb(0x000000);
+    l.buttonTop = argb(0x34343C);
+    l.hoverTop = argb(0x45454E);
+    l.knob = argb(0xFFFFFF);
+    l.bubble = argb(0xFFFFFF);
+    l.bubbleInk = argb(0x111114);
+    l.inkDark = argb(0x111114);
+    l.inkLight = argb(0xFFFFFF);
+    l.shadowAlpha = 255;
     return l;
 }
 
@@ -355,6 +366,16 @@ const char* accentName(int choice) {
     static constexpr const char* n[] = {"Follow style", "AntonCut Red", "Anton Blue", "SMW Gold", "Arcade Orange", "Studio Purple"};
     return n[std::clamp(choice, 0, kAccentCount - 1)];
 }
+
+void setTheme(const Look& base) {
+    State& g = st();
+    g.base = base;
+    const std::string style = g.style;
+    g.style = std::string(1, '');  // forces setStyle to derive again with the new base
+    setStyle(style, g.tint, g.accentChoice);
+}
+
+const Look& theme() { return st().base; }
 
 void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
     State& g = st();
@@ -592,7 +613,7 @@ void shadow(SDL_Renderer* r, FRect rc, float radius, int level, float strength) 
     const float u = 1.0f / 3;  // 720p px -> u
     if (st().canvas.pixel || anim::light()) {  // section 17.5: 1-rect shadows
         const float off = level == 1 ? 1.0f : level == 2 ? 2.0f : 3.0f;
-        roundFill(r, rc.moved(0, off), radius, argb(0, static_cast<uint8_t>(std::lround(90 * strength))));
+        roundFill(r, rc.moved(0, off), radius, withAlpha(look().shadow, 90 / 255.0f * strength * look().shadowAlpha / 255.0f));
         return;
     }
     // CSS box-shadow 0 y blur black a: a blurred copy offset by y; e3 also has a tight 0 2 6 30% contact shadow.
@@ -601,8 +622,9 @@ void shadow(SDL_Renderer* r, FRect rc, float radius, int level, float strength) 
     };
     const S e1{2, 6, .30f}, e2{4, 12, .45f}, e3{8, 24, .50f};
     const S& s = level == 1 ? e1 : level == 2 ? e2 : e3;
-    soft(r, rc.moved(0, s.y * u), radius + s.blur * u / 4, s.blur * u, argb(0, static_cast<uint8_t>(std::lround(255 * s.a * strength * 0.75f))));
-    if (level == 3) soft(r, rc.moved(0, 2 * u), radius, 6 * u, argb(0, static_cast<uint8_t>(std::lround(255 * .30f * strength * 0.75f))));
+    const float sa = strength * look().shadowAlpha / 255.0f;
+    soft(r, rc.moved(0, s.y * u), radius + s.blur * u / 4, s.blur * u, withAlpha(look().shadow, s.a * sa * 0.75f));
+    if (level == 3) soft(r, rc.moved(0, 2 * u), radius, 6 * u, withAlpha(look().shadow, .30f * sa * 0.75f));
 }
 
 void glow(SDL_Renderer* r, FRect rc, float radius, Argb c, float strength) {
@@ -629,7 +651,7 @@ const char* soundName(UiSfx sfx) {
 
 void scrim(SDL_Renderer* r, float alpha) {
     const Canvas& c = st().canvas;
-    fill(r, {0, 0, c.w, c.h}, argb(0, static_cast<uint8_t>(std::lround(255 * std::clamp(alpha, 0.0f, 1.0f)))));
+    fill(r, {0, 0, c.w, c.h}, withAlpha(argb(look().scrim & 0xFFFFFF), std::clamp(alpha, 0.0f, 1.0f)));  // the scrim token's colour
 }
 
 void panel(SDL_Renderer* r, FRect rc) {
@@ -772,7 +794,7 @@ void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
     const float in = breath * 1.0f, arm = 6, t = 2;  // mockup: 18 px arms, 6 px thick at 720p (6 u, 2 u)
     const FRect o = rc.inset(in);
-    const Argb sh = argb(0, 128);
+    const Argb sh = withAlpha(look().shadow, 0.5f);
     for (int pass = 0; pass < 2; ++pass) {  // a 1 u drop under the brackets, then the brackets
         const float dy = pass == 0 ? 2.0f / 3 : 0;
         const Argb col = pass == 0 ? sh : c;
@@ -793,7 +815,7 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     // Press: squash to 0.96 (smooth buttons), spring back bouncy on release.
     const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.96f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
     const FRect b = rc.scaled(sc).moved(0, s.pressed ? 1.0f / 3 : 0);
-    Argb fillC = primary ? mix(l.accent, mix(l.accent, argb(0xFFFFFF), 0.15f), hov) : mix(l.button, l.hover, hov);
+    Argb fillC = primary ? mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov) : mix(l.button, l.hover, hov);
     if (s.pressed && !primary) fillC = l.press;
     const float alpha = s.disabled ? 0.4f : 1.0f;
     roundFill(r, b, rSmall, withAlpha(fillC, alpha));
@@ -818,12 +840,12 @@ void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Glyph g, Interact s, boo
     const float sy = anim::ease(anim::id(id, 3), s.pressed ? 0.92f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
     FRect b{rc.cx() - rc.w * sx / 2, rc.b() - rc.h * sy + lift, rc.w * sx, rc.h * sy};
     shadow(r, b, rCard, hov > 0.5f ? 2 : 1);
-    const Argb top = accentFill ? mix(l.accent, argb(0xFFFFFF), 0.15f) : mix(argb(0x34343C), argb(0x45454E), hov);
+    const Argb top = accentFill ? mix(l.accent, l.inkLight, 0.15f) : mix(l.buttonTop, l.hoverTop, hov);
     const Argb bot = accentFill ? l.accent : mix(l.button, l.hover, hov);
     roundGradient(r, b, rCard, top, bot);
-    roundFill(r, {b.x, b.b() - 1, b.w, 1}, 0, argb(0, 90));  // inset 0 -3px 0 black 35%
+    roundFill(r, {b.x, b.b() - 1, b.w, 1}, 0, withAlpha(l.shadow, 0.35f));  // inset 0 -3px 0 black 35%
     roundFrame(r, b, rCard, 1.0f / st().canvas.scale, l.rim);
-    glyph(r, g, b.cx(), b.cy(), b.w * 0.58f, accentFill ? l.accentText : mix(l.icon, argb(0xFFFFFF), hov));
+    glyph(r, g, b.cx(), b.cy(), b.w * 0.58f, accentFill ? l.accentText : mix(l.icon, l.textBright, hov));
     if (s.focused) focusRing(r, b, rCard);
 }
 
@@ -923,7 +945,7 @@ void toggle(SDL_Renderer* r, uint32_t id, float x, float y, bool on) {
     const float kx = x + inset + (kSwitchW - k - 2 * inset) * t;
     const FRect knob{kx, y + inset, k, k};
     shadow(r, knob, k / 2, 1);
-    circle(r, knob.cx(), knob.cy(), k / 2, argb(0xFFFFFF));
+    circle(r, knob.cx(), knob.cy(), k / 2, l.knob);
 }
 
 void slider(SDL_Renderer* r, uint32_t id, FRect tr, float v, bool showBubble, std::string_view bubble) {
@@ -935,7 +957,7 @@ void slider(SDL_Renderer* r, uint32_t id, FRect tr, float v, bool showBubble, st
     const float kx = tr.x + tr.w * pos, kr = 11.0f / 3;
     const FRect knob{kx - kr, tr.cy() - kr, 2 * kr, 2 * kr};
     shadow(r, knob, kr, 1);
-    circle(r, kx, tr.cy(), kr, argb(0xFFFFFF));
+    circle(r, kx, tr.cy(), kr, l.knob);
     const float a = anim::fade(anim::id(id, 2), showBubble ? 1.0f : 0.0f, anim::tHover);
     if (a > 0.01f && !bubble.empty()) {
         const FRect bb{kx - 20.0f / 3, tr.y - 34.0f / 3 + (1 - a) * 2, 40.0f / 3, 22.0f / 3};
@@ -992,12 +1014,13 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
     float x = std::clamp(target.cx() - w / 2, 4.0f, st().canvas.w - w - 4);
     const float y = above ? target.y - tail - 2 - h + rise : target.b() + tail + 2 + rise;
     const FRect b{x, y, w, h};
-    const Argb ink = withAlpha(argb(0x111114), a);
-    const Argb white = withAlpha(argb(0xFFFFFF), a);
+    const Look& l = look();
+    const Argb ink = withAlpha(l.bubbleInk, a);
+    const Argb white = withAlpha(l.bubble, a);
     const float o = 1;  // 1 u black outline
     const float tx = std::clamp(target.cx(), b.x + 6, b.r() - 6);
     // Hard drop (3px 6px black 45%), outline, white body, tail.
-    roundFill(r, b.moved(1, 2).inset(-o), rSmall + o, withAlpha(argb(0, 115), a));
+    roundFill(r, b.moved(1, 2).inset(-o), rSmall + o, withAlpha(l.shadow, 0.45f * a));
     roundFill(r, b.inset(-o), rSmall + o, ink);
     if (above) {
         triangle(r, tx - tail - o * 1.4f, b.b(), tx + tail + o * 1.4f, b.b(), tx, b.b() + tail + o * 1.6f, ink);
