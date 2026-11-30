@@ -214,4 +214,17 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// LEVELS hub (title > Levels): My levels, game levels by pack, online levels.
+class Levels : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
+    bool touch(const TouchEdge& t) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens

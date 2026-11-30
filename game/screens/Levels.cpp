@@ -1,0 +1,91 @@
+// LEVELS hub (title > Levels): My levels, game levels by pack, online levels.
+// D1b: was the `Levels` code of app/main.cpp (tick, frame, event loop).
+#include "game/screens/AppContext.h"
+#include "game/screens/Screens.h"
+#include "engine/platform/GamePad.h"
+#include "engine/platform/TouchControls.h"
+#include <filesystem>
+
+namespace mvr::screens {
+
+namespace fs = std::filesystem;
+
+bool Levels::event(SDL_Event& e) {
+    {  // mouse, typing and hot keys; the rest becomes menu input
+        SDL_Event h = e;
+        a.window.toUi(h);
+        if (a.levelsHub->handleEvent(h) || a.levelsHub->wantsText()) return true;
+    }
+    return false;
+}
+
+bool Levels::pad(const PadEvent& p) {
+    return p.down && a.levelsHub->padButton(p.button);
+}
+
+bool Levels::touch(const TouchEdge& t) {
+    if (!t.down) return false;
+    using namespace mvr::PadButton;
+    int pad = -1;  // the levels hub takes pad buttons
+    switch (t.button) {
+        case TouchButton::Left: pad = DpadLeft; break;
+        case TouchButton::Right: pad = DpadRight; break;
+        case TouchButton::Up: pad = DpadUp; break;
+        case TouchButton::Down: pad = DpadDown; break;
+        case TouchButton::Jump: pad = A; break;
+        case TouchButton::Run:
+        case TouchButton::Back: pad = B; break;
+        case TouchButton::Start: pad = Start; break;
+        default: break;
+    }
+    return pad >= 0 && a.levelsHub->padButton(pad);
+}
+
+void Levels::update(const UiInput& in) {
+    switch (a.levelsHub->update(in)) {
+        case mvr::LevelsHub::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case mvr::LevelsHub::Action::ClearCheck:
+            a.fromHub = true;
+            a.clearCheck = true;
+            a.clearCheckFile = fs::path(a.levelsHub->chosenPath()).string();
+            a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
+            break;
+        case mvr::LevelsHub::Action::Play:
+            a.fromHub = true;
+            a.clearCheck = false;
+            a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
+            break;
+        case mvr::LevelsHub::Action::Edit:
+            a.fadeThrough([&] {
+                a.fromHub = true;
+                a.viewer.openLevel(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
+                a.editor->open();
+                a.screen = ScreenId::Editor;
+            });
+            break;
+        case mvr::LevelsHub::Action::NewLevel:
+            a.fadeThrough([&] {
+                a.fromHub = true;
+                a.viewer.newLevel(a.levelsHub->newLevelName());
+                a.editor->open();
+                a.screen = ScreenId::Editor;
+            });
+            break;
+        default: break;
+    }
+}
+
+void Levels::music() {
+    a.audio.playBGM(mvr::LevelsHub::kBgm);
+}
+
+const MenuScreenBase* Levels::menu() {
+    return a.levelsHub.get();
+}
+
+void Levels::drawUi(SDL_Renderer* r, int uw, int uh) {
+    a.levelsHub->drawBackground(r, a.skin, uw, uh);
+    a.menuArea([&] { a.levelsHub->draw(r, a.skin); });
+}
+
+}  // namespace mvr::screens

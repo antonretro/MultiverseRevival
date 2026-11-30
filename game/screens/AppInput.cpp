@@ -165,7 +165,6 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         return;
     }
     if (!p.down) return;
-    if (screen == ScreenId::Levels && levelsHub->padButton(p.button)) return;
     ui.any = true;
     switch (p.button) {
         case DpadUp: ui.up = true; break;
@@ -221,21 +220,6 @@ void AppContext::onTouch(const mvr::TouchEdge& t) {
     }
     if (screen == ScreenId::Editor || !t.down) return;
     using namespace mvr::PadButton;
-    if (screen == ScreenId::Levels) {  // the levels hub takes pad buttons
-        int pad = -1;
-        switch (t.button) {
-            case TouchButton::Left: pad = DpadLeft; break;
-            case TouchButton::Right: pad = DpadRight; break;
-            case TouchButton::Up: pad = DpadUp; break;
-            case TouchButton::Down: pad = DpadDown; break;
-            case TouchButton::Jump: pad = A; break;
-            case TouchButton::Run:
-            case TouchButton::Back: pad = B; break;
-            case TouchButton::Start: pad = Start; break;
-            default: break;
-        }
-        if (pad >= 0 && levelsHub->padButton(pad)) return;
-    }
     ui.any = true;
     switch (t.button) {
         case TouchButton::Left: ui.left = true; break;
@@ -381,26 +365,6 @@ bool AppContext::pollEvents() {
             window.toUi(e);
             if (e.type == SDL_MOUSEMOTION) { padCursorX = e.motion.x; padCursorY = e.motion.y; }
             editor->handleEvent(e);
-            continue;
-        }
-        if (screen == ScreenId::Levels) {  // mouse, typing and hot keys; the rest becomes menu input below
-            SDL_Event h = e;
-            window.toUi(h);
-            if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
-        }
-        if ((screen == ScreenId::Pause || screen == ScreenId::Confirm) &&
-            (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
-            if (e.type == SDL_MOUSEWHEEL) {
-                continue;
-            }
-            SDL_Event h = e;
-            window.toUi(h);
-            const bool motion = e.type == SDL_MOUSEMOTION;
-            const int mx = (motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
-            const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
-            const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
-            if (screen == ScreenId::Pause) pause.pointer(mx, my, click);
-            else if (screen == ScreenId::Confirm) confirm.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             continue;
         }
         if (screen == ScreenId::Title && e.type == SDL_MOUSEWHEEL) { title->wheel(e.wheel.y > 0 ? -1 : 1); continue; }  // D2: wheel steps the tiles

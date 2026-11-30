@@ -139,39 +139,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Levels:
-            switch (levelsHub->update(in)) {
-                case mvr::LevelsHub::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
-                case mvr::LevelsHub::Action::ClearCheck:
-                    fromHub = true;
-                    clearCheck = true;
-                    clearCheckFile = fs::path(levelsHub->chosenPath()).string();
-                    startFromTitle(viewer.addLevelFile(levelsHub->chosenPath()));
-                    break;
-                case mvr::LevelsHub::Action::Play:
-                    fromHub = true;
-                    clearCheck = false;
-                    startFromTitle(viewer.addLevelFile(levelsHub->chosenPath()));
-                    break;
-                case mvr::LevelsHub::Action::Edit:
-                    fadeThrough([&] {
-                        fromHub = true;
-                        viewer.openLevel(viewer.addLevelFile(levelsHub->chosenPath()));
-                        editor->open();
-                        screen = ScreenId::Editor;
-                    });
-                    break;
-                case mvr::LevelsHub::Action::NewLevel:
-                    fadeThrough([&] {
-                        fromHub = true;
-                        viewer.newLevel(levelsHub->newLevelName());
-                        editor->open();
-                        screen = ScreenId::Editor;
-                    });
-                    break;
-                default: break;
-            }
-            break;
         case ScreenId::Intro:
             // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
             if (intro.update(in) == mvr::StageIntroCard::Action::Done)
@@ -373,7 +340,6 @@ void AppContext::tick() {
     if (AppScreen* s = screens.get(ticked)) menu = s->menu();
     else switch (ticked) {
         case ScreenId::Title: menu = title.get(); break;
-        case ScreenId::Levels: menu = levelsHub.get(); break;
         case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
@@ -387,8 +353,6 @@ void AppContext::tick() {
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
     else if (screen == ScreenId::Title)
         audio.playBGM(mvr::TitleScreen::kBgm);
-    else if (screen == ScreenId::Levels)
-        audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
     else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
@@ -445,10 +409,6 @@ void AppContext::render(double alpha) {
                               mvr::profile::current().flag, mvr::profile::current().avatarBg);
             mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // the accent follows the stage behind
             title->draw(r, skin);  // D2: the kit home screen over the whole UI canvas (top bar, tiles, footer)
-            break;
-        case ScreenId::Levels:
-            levelsHub->drawBackground(r, skin, uw, uh);
-            menuArea([&] { levelsHub->draw(r, skin); });
             break;
         case ScreenId::Intro: menuArea([&] { intro.draw(r, skin); }); break;
         case ScreenId::Play:
