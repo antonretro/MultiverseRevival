@@ -426,6 +426,7 @@ private:
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
     bool showHitboxes_ = false;
+    float costumeStand_ = 0, costumeCrouch_ = 0;  // the worn costume's measured hitbox (costume::boxFor), 0 = none
     int hitFlashTx_ = 0, hitFlashTy_ = 0, hitFlashTicks_ = 0;  // the block a head bump just hit (hitbox overlay)
     void drawHitboxes(int cx, int cy);
     int cameraMode_ = StageCamera::Original;  // the game sets Revival from GameConfig (its default); tests keep Original

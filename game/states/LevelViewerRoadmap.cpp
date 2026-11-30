@@ -35,6 +35,10 @@ bool LevelViewer::setRoadmapCharacter(int character) {
     }
     // Wario / Yoshi use the style's small / big box like Mario (Anthony): the box never follows a drawn sprite.
     fitBoxToSprites();
+    {  // Wario / Yoshi wear costume art: the box is their sheet's (Anthony, final: the box depends on the costume)
+        const costume::Box b=character?costume::boxFor(sheets[0]):costume::Box{};
+        player_.setCostume(b.stand,b.crouch);
+    }
     characterSheets_=std::move(sheets);
     roadmapCharacter_=character;flutterTicks_=0;resetRoadmap();return true;
 }

@@ -66,6 +66,24 @@ int main(int argc, char** argv) {
     CHECK(settled(open, true, 29).height() == 29.0f, "big Mario in SMW is 29 tall");
     CHECK(settled(open, false, 29).height() == 16.0f, "small Mario is 16 whatever the big height");
 
+    // A worn costume (Anthony, final): the box is the costume's measured height, not the style's big height; the duck is its
+    // measured crouch (at most 16); clearing it gives the style's numbers back.
+    {
+        Player p = settled(open, true);
+        p.setCostume(20.0f, 12.0f);
+        p.tick({}, std::cref(open), 0.33f);
+        CHECK(p.height() == 20.0f, "a small-looking costume has a 20 px box, not the style's 32");
+        PlayerInput d; d.down = true;
+        p.tick(d, std::cref(open), 0.33f);
+        CHECK(p.crouching() && p.height() == 12.0f, "its duck box is its measured crouch (12)");
+        p.setCostume(20.0f, 30.0f);
+        p.tick(d, std::cref(open), 0.33f);
+        CHECK(p.height() <= 16.0f, "a costume's duck box never exceeds one tile");
+        p.setCostume(0, 0);
+        p.tick({}, std::cref(open), 0.33f);
+        CHECK(p.height() == 32.0f, "without the costume the style's big height is back");
+    }
+
     // Crouching.
     {
         Player p = settled(open, true);

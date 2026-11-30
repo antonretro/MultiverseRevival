@@ -446,4 +446,21 @@ float visibleHeight(const Sheet& s) {
     return h <= 0 ? 0.0f : std::min(32.0f, std::max(16.0f, h));
 }
 
+namespace {
+struct BoxOverride { int id; float stand, crouch; };
+constexpr BoxOverride kBoxOverrides[] = {
+    {-1, 0, 0},  // (none yet: add {costume id, standing height, crouch height} here when a measurement is wrong)
+};
+}  // namespace
+
+Box boxFor(const Sheet& s) {
+    for (const BoxOverride& o : kBoxOverrides)
+        if (o.id == s.id && o.id >= 0) return {o.stand, o.crouch};
+    Box b;
+    b.stand = visibleHeight(s);
+    const float c = headHeight(s.sheet, animationFor("Crouch"));
+    b.crouch = (b.stand > 0 && c >= 6 && c < b.stand) ? std::min(c, 16.0f) : 0.0f;
+    return b;
+}
+
 }  // namespace mvr::costume
