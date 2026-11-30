@@ -1083,6 +1083,22 @@ json* Editor::objectJson(const ObjRef& ref) {
     return &(*it)[ref.index];
 }
 
+namespace {
+// Pipes (1001 / 1009): the anchor X / Y is the mouth tile (LevelViewer.cpp). Upright (1) and left-facing (2) pipes grow
+// down / right from it; upside-down (4) and right-facing (3 / 5) 1001 pipes grow up / left. 1009 always runs right.
+bool isPipeObject(const json& o) { const int t = o.value("Type", 0); return t == 1001 || t == 1009; }
+int pipeDirection(const json& o) {
+    int dir = o.value("Direction", 0);
+    if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;
+    return dir;
+}
+bool pipeHorizontal(const json& o) { const int d = pipeDirection(o); return o.value("Type", 0) == 1009 || d == 2 || d == 3 || d == 5; }
+int pipeGrowSign(const json& o) {  // +1: the body runs right / down from X / Y; -1: left / up (X / Y is its far end)
+    const int d = pipeDirection(o);
+    return o.value("Type", 0) != 1009 && (d == 3 || d == 4 || d == 5) ? -1 : 1;
+}
+}
+
 // The box an object covers and whether it has a resize handle. Map objects: pipes (Length along their Direction,
 // 2 tiles thick), platforms with Width / Height (from their tile, right and down). Lifts (6003 / 6010): Length tiles
 // from the left of their foot box. Placed by eye: the original draws these with its own Design.sprite corners.
@@ -1096,9 +1112,9 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
         e.box = {x * T, y * T, T, T};
         if (type == 1001 || type == 1009) {
             const int len = std::max(1, o->value("Length", 0) > 0 ? o->value("Length", 0) : 2);
-            const int dir = o->value("Direction", 0);
-            if (type == 1009 || dir == 2 || dir == 5) { e.box = {x * T, y * T, len * T, 2 * T}; e.horizontal = true; }
-            else { e.box = {x * T, y * T, 2 * T, len * T}; e.vertical = true; }
+            const int back = pipeGrowSign(*o) < 0 ? len - 1 : 0;  // tiles the body runs back from the mouth
+            if (pipeHorizontal(*o)) { e.box = {(x - back) * T, y * T, len * T, 2 * T}; e.horizontal = true; }
+            else { e.box = {x * T, (y - back) * T, 2 * T, len * T}; e.vertical = true; }
             e.resizable = true;
         } else if (o->contains("Width") || o->contains("Height")) {
             const int w = std::max(1, o->value("Width", 1)), h = std::max(1, o->value("Height", 1));
@@ -1176,6 +1192,7 @@ std::vector<std::pair<int, std::array<int, 2>>> Editor::handlePoints(const ObjRe
     if (!e.resizable) return out;
     const json* o = objectJson(ref);
     const bool box = o && usesTiles(ref.group) && (o->contains("Width") || o->contains("Height"));
+    const bool pipe = o && usesTiles(ref.group) && isPipeObject(*o);  // pipes: the far end too, but no corners
     const int l = e.box.x, r = e.box.x + e.box.w - 1, t = e.box.y, b = e.box.y + e.box.h - 1;
     const int mx = e.box.x + e.box.w / 2, my = e.box.y + e.box.h / 2;
     if (o) {  // the end of a moving lift's path; first, so it wins a tie with the length handle
@@ -1189,9 +1206,11 @@ std::vector<std::pair<int, std::array<int, 2>>> Editor::handlePoints(const ObjRe
     if (e.horizontal) out.push_back({kR, {r, my}});
     if (e.vertical) out.push_back({kB, {mx, b}});
     if (e.horizontal && e.vertical) out.push_back({kR | kB, {r, b}});
-    if (box) {
+    if (box || pipe) {
         if (e.horizontal) out.push_back({kL, {l, my}});
         if (e.vertical) out.push_back({kT, {mx, t}});
+    }
+    if (box) {
         if (e.horizontal && e.vertical) {
             out.push_back({kL | kT, {l, t}});
             out.push_back({kL | kB, {l, b}});
@@ -1234,6 +1253,24 @@ bool Editor::resizeTo(int wx, int wy) {
         const int mx = e.box.x + e.box.w / 2, my = e.box.y + e.box.h / 2;
         const int along = d[0] ? (wx - mx) * d[0] : (wy - my) * d[1];
         setKey("MoveDistance", std::clamp((along + T / 4) / (T / 2) * (T / 2), 0, 999));
+        if (changed) viewer_.objectsChanged();
+        return changed;
+    }
+    if (usesTiles(selected_.group) && isPipeObject(*o)) {  // pipes: either end drags, the other stays; X / Y is the mouth
+        const bool horiz = e.horizontal;
+        const int lo = horiz ? e.box.x / T : e.box.y / T, hi = lo + std::max(1, (horiz ? e.box.w : e.box.h) / T) - 1;
+        const int w = horiz ? wx / T : wy / T;
+        const char* posKey = horiz ? "X" : "Y";
+        const bool grow = pipeGrowSign(*o) > 0;
+        if (edges & (horiz ? kL : kT)) {  // left / top end
+            const int n = std::clamp(w, std::max(0, hi - 63), hi);
+            if (grow) setKey(posKey, n);
+            setKey("Length", hi - n + 1);
+        } else if (edges & (horiz ? kR : kB)) {  // right / bottom end
+            const int n = std::clamp(w, lo, lo + 63);
+            if (!grow) setKey(posKey, n);
+            setKey("Length", n - lo + 1);
+        }
         if (changed) viewer_.objectsChanged();
         return changed;
     }

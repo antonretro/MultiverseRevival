@@ -107,6 +107,7 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
 }
 static SDL_Renderer* gDragShotR = nullptr;  // set (with the folder) when MVR_EDITOR_SHOTS is: the drag-painted coin row is saved as a picture
 static std::string gDragShotDir;
+static SDL_Renderer* gPipeShotR = nullptr;  // the test's renderer, for the pipe-handle proof shot
 // The D7 layout (Demo 2.1's MapEditor modernized): title bar menus, the ribbon (Home, General, palette tabs with
 // search), the Properties grid and the dock (Palette, Layers, Objects... panels), UI scale, the classic switch.
 static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
@@ -2601,9 +2602,68 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         click(ed, sxOf(viewer, 4 * 16 + 4), syOf(viewer, 6 * 16 + 4));            // select it
         drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 7 * 16 + 15), sxOf(viewer, 5 * 16), syOf(viewer, 10 * 16 + 8));
         CHECK(mo[p].value("Length", 0) == 5, "Dragging a pipe's handle down sets Length 5");
+        // Top handle: Y follows the drag, the far (bottom) edge stays at tile 10
+        drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 6 * 16 + 1), sxOf(viewer, 5 * 16), syOf(viewer, 4 * 16 + 8));
+        CHECK(mo[p].value("Y", 0) == 4 && mo[p].value("Length", 0) == 7, "Dragging a pipe's top handle up: Y 4, Length 7");
+        if (gPipeShotR && std::getenv("MVR_EDITOR_SHOTS")) {  // proof shot: the lengthened pipe, selected (handles showing)
+            constexpr int W = 1280, H = 720;
+            SDL_Renderer* r = gPipeShotR;
+            SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+            if (target) {
+                const ScreenLayout saved = screenLayout();
+                const bool wasClassic = ed.classicLayout();
+                ed.setClassicLayout(false);  // the layout players use: every handle is drawn
+                SDL_SetRenderTarget(r, target);
+                screenLayout().update(W, H);
+                for (int i = 0; i < 3; ++i) ed.tick();
+                const ScreenLayout& l = screenLayout();
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                SDL_RenderClear(r);
+                SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+                ed.renderWorld(1.0);
+                SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+                ed.renderUi();
+                SDL_RenderSetScale(r, 1, 1);
+                SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+                ed.setClassicLayout(wasClassic);
+                IMG_SavePNG(shot, (std::string(std::getenv("MVR_EDITOR_SHOTS")) + "/pipe_top_handle.png").c_str());
+                SDL_FreeSurface(shot);
+                SDL_SetRenderTarget(r, nullptr);
+                SDL_DestroyTexture(target);
+                screenLayout() = saved;
+                ed.tick();
+            }
+        }
+        CHECK(mo[p].value("Y", 0) + mo[p].value("Length", 0) - 1 == 10 && mo[p].value("X", 0) == 4 && mo[p].value("Direction", 0) == 1,
+              "Top-handle resize keeps the far edge, X and Direction");
+        drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 4 * 16 + 1), sxOf(viewer, 5 * 16), syOf(viewer, 12 * 16 + 8));
+        CHECK(mo[p].value("Y", 0) == 10 && mo[p].value("Length", 0) == 1, "Dragging the top handle past the far end clamps to Length 1");
+        drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 10 * 16 + 1), sxOf(viewer, 5 * 16), syOf(viewer, 4 * 16 + 8));
+        CHECK(mo[p].value("Y", 0) == 4 && mo[p].value("Length", 0) == 7, "Top handle re-dragged from Length 1 up to tile 4: Y 4, Length 7");
         key(ed, SDLK_ESCAPE);
     }
-
+    // Left handle of a horizontal pipe (mouth left, runs right); an upside-down pipe (mouth at its Y, body above)
+    viewer.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 12}, {"Y", 7}, {"Length", 3}, {"Direction", 2}});
+    viewer.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 8}, {"Y", 12}, {"Length", 3}, {"Direction", 4}});
+    viewer.objectsChanged();
+    {
+        auto& mo = viewer.levelData()["MapObject"];
+        const size_t h = mo.size() - 2, u = mo.size() - 1;
+        click(ed, sxOf(viewer, 12 * 16 + 8), syOf(viewer, 7 * 16 + 4));
+        drag(ed, sxOf(viewer, 12 * 16 + 1), syOf(viewer, 8 * 16), sxOf(viewer, 9 * 16 + 8), syOf(viewer, 8 * 16));
+        CHECK(mo[h].value("X", 0) == 9 && mo[h].value("Length", 0) == 6 && mo[h].value("Y", 0) == 7, "Left handle of a horizontal pipe: X 9, Length 6, far edge tile 14");
+        drag(ed, sxOf(viewer, 9 * 16 + 1), syOf(viewer, 8 * 16), sxOf(viewer, 14 * 16 + 8), syOf(viewer, 8 * 16));
+        CHECK(mo[h].value("X", 0) == 14 && mo[h].value("Length", 0) == 1, "Left handle dragged past the far end: Length 1");
+        key(ed, SDLK_ESCAPE);
+        // upside-down pipe: tiles y 10..12, mouth (anchor) at y 12
+        click(ed, sxOf(viewer, 9 * 16), syOf(viewer, 11 * 16));
+        drag(ed, sxOf(viewer, 9 * 16), syOf(viewer, 10 * 16 + 1), sxOf(viewer, 9 * 16), syOf(viewer, 8 * 16 + 8));
+        CHECK(mo[u].value("Y", 0) == 12 && mo[u].value("Length", 0) == 5, "Upside-down pipe, top handle: mouth Y stays 12, Length 5");
+        drag(ed, sxOf(viewer, 9 * 16), syOf(viewer, 12 * 16 + 15), sxOf(viewer, 9 * 16), syOf(viewer, 14 * 16 + 8));
+        CHECK(mo[u].value("Y", 0) == 14 && mo[u].value("Length", 0) == 7, "Upside-down pipe, bottom handle: mouth moves to Y 14, top edge stays");
+        key(ed, SDLK_ESCAPE);
+    }
     // --- F2 live text edit on a Text object ---
     viewer.addObject("EventObject", 6009, 6 * 16 + 8, 8 * 16 + 8);
     viewer.objectsChanged();
@@ -3390,6 +3450,7 @@ int main(int argc, char** argv) {
     mvr::levelBotUiOn() = true;  // #85: bot buttons are hidden unless Options > Experimental: Level Bot is on; these checks drive them
     SDL_Window* win = SDL_CreateWindow("editor test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    gPipeShotR = r;
     SDL_RenderSetLogicalSize(r, 416, 240);
     std::vector<std::string> dirs(argv + 1, argv + argc);
     const fs::path saveDir = fs::temp_directory_path() / "mvr_editor_test";
