@@ -287,7 +287,13 @@ std::string sidecarPath(const std::string& songPath) {
     return str(p);
 }
 
+std::recursive_mutex& metaMutex() {
+    static std::recursive_mutex m;
+    return m;
+}
+
 SongMeta readMeta(const std::string& songPath) {
+    std::lock_guard<std::recursive_mutex> lock(metaMutex());
     SongMeta m;
     std::string text;
     if (!vfs::readText(u8(sidecarPath(songPath)), text)) return m;
@@ -302,6 +308,7 @@ SongMeta readMeta(const std::string& songPath) {
 }
 
 bool writeMeta(const std::string& songPath, const SongMeta& meta) {
+    std::lock_guard<std::recursive_mutex> lock(metaMutex());
     json j = json::object();
     std::string old;
     if (vfs::readText(u8(sidecarPath(songPath)), old)) {

@@ -219,7 +219,7 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
 // An OGG / MP3 / WAV decoded whole, with its loop points. Reads only settings that do not change after init, so a worker
 // thread may run it (prepareFile / playBGMAsync).
 namespace {
-std::mutex g_metaMutex;  // the sidecar read / write of a song (a worker's decode and the main thread's write of its loop)
+// (sidecar reads / writes are locked by musiclib::metaMutex(); the pairs below hold it across read-modify-write)
 }
 
 std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const std::vector<uint8_t>& bytes, bool deferMeta) const {
@@ -237,7 +237,7 @@ std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const st
     std::optional<LoopPoints> lp;
     SoundLibrary threadLib;  // its own folder listings: lib_ belongs to the main thread
     if (const std::string loopFile = threadLib.loopFileFor(path); !loopFile.empty()) lp = loadLoopPoints(loopFile);
-    else if (const SongMeta meta = [&] { std::lock_guard<std::mutex> lock(g_metaMutex); return musiclib::readMeta(path); }(); meta.loop) lp = meta.loop;
+    else if (const SongMeta meta = musiclib::readMeta(path); meta.loop) lp = meta.loop;
     if (!lp) lp = musiclib::oggLoopTags(bytes);
     if (!lp && musiclib::isLibraryPath(path)) {
         const auto found = musiclib::findLoop(m->data, m->frames, std::max(1, channels_), freq_);
@@ -248,7 +248,7 @@ std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const st
                 m->autoLoop = *lp;
                 m->autoLoopQuality = static_cast<float>(found.quality);
             } else {
-                std::lock_guard<std::mutex> lock(g_metaMutex);
+                std::lock_guard<std::recursive_mutex> lock(musiclib::metaMutex());
                 SongMeta meta = musiclib::readMeta(path);
                 meta.loop = lp;
                 meta.autoLoop = true;
@@ -299,7 +299,7 @@ std::shared_ptr<Audio::Music> Audio::takePrepared(const std::string& path) {
             tasks_.erase(it);
             if (m && m->autoLoopPending) {  // the loop a worker found: remembered here, on the main thread
                 m->autoLoopPending = false;
-                std::lock_guard<std::mutex> lock(g_metaMutex);
+                std::lock_guard<std::recursive_mutex> lock(musiclib::metaMutex());
                 SongMeta meta = musiclib::readMeta(path);
                 meta.loop = m->autoLoop;
                 meta.autoLoop = true;
@@ -455,7 +455,7 @@ void Audio::forget(const std::string& path) {
     for (auto it = tasks_.begin(); it != tasks_.end();)  // a decode of the old file must not come back
         if (it->path == path) {
             if (it->thread.joinable()) it->thread.join();
-            if (pendingPath_ == path) pendingName_.clear();
+            if (pendingPath_ == path) { pendingName_.clear(); bgmName_.clear(); }  // playBGM(sameName) plays again
             it = tasks_.erase(it);
         } else {
             ++it;
