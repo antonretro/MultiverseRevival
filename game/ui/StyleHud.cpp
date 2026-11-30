@@ -106,8 +106,9 @@ struct TreatmentScope {
 // docs/hud_by_style.md). A style's ThemeSettings "MvrHudText" overrides it.
 HudTreatment StyleHud::treatmentFor(HudLook look) {
     switch (look) {
-    case HudLook::SMB: case HudLook::SMB2: case HudLook::SMB3: case HudLook::SML2: case HudLook::WarioLand:
+    case HudLook::SMB: case HudLook::SMB2: case HudLook::SMB3: case HudLook::WarioLand:
         return HudTreatment::None;           // flat white (SMB1 / SMB2 / SMB3 / Game Boy)
+    case HudLook::SML2: return HudTreatment::Shadow;  // white art over big white clouds (SML2DX): a soft shadow keeps it readable
     case HudLook::SMW: case HudLook::YoshiIsland: case HudLook::SM64:
         return HudTreatment::Outline;        // black outline
     case HudLook::NSMB: return HudTreatment::OutlineShadow;

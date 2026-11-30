@@ -161,7 +161,8 @@ each real game draws its HUD; Anthony checks this table. The rules, in order:
 | SMB (SMB, SMB1E, SMBLL, SMAS, SMASE, SMASv3, SMBS, SML1, SML1GB) | None | flat white on the sky, like SMB1 |
 | SMB2 (SMB2, SMB2E, SMB2v3) | None | flat |
 | SMB3 (SMB3, SMB3E, SMB3v3, SMA4) | None | the status bar has its own black panel |
-| SML2 (SML2, SML2v3, SML2Color), Wario Land (WarioLand, WL2) | None | Game Boy flat |
+| Wario Land (WarioLand, WL2) | None | Game Boy flat |
+| SML2 (SML2, SML2v3, SML2DX, SML2Color) | Shadow | white art over white clouds vanished when flat (SML2DX) |
 | SMW (SMW, SMWE, SMWv3), Yoshi's Island, SM64 | Outline | black border round white numbers |
 | New SMB (NSMB, NSMBR, NSMBWii, NSMBU) | OutlineShadow | border plus drop shadow |
 | Odyssey (SMO) | Shadow | soft shadow, no border |
