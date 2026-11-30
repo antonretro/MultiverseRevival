@@ -17,6 +17,7 @@ static double nowMs() { return SDL_GetPerformanceCounter() * 1000.0 / SDL_GetPer
 
 int main(int argc, char** argv) {
     if (argc < 2) { std::printf("usage: mvr_theme_apply_perf <game data folder> [more]\n"); return 2; }
+    SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);  // silent always: the dummy device still does the decode / render work
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("theme apply perf", 0, 0, 1920, 1080, SDL_WINDOW_HIDDEN);
@@ -24,7 +25,7 @@ int main(int argc, char** argv) {
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_RenderSetLogicalSize(r, 416, 240);
     std::vector<std::string> dirs(argv + 1, argv + argc);
-    // MVR_AUDIO=1: open the real audio device (leave SDL_AUDIODRIVER unset): music / SoundFont cost shows in the play
+    // MVR_AUDIO=1: open the real audio device (a silent dummy device: the music work is timed, nothing plays): music / SoundFont cost shows in the play
     // columns. MVR_PREFETCH=<ms>: ask for the style's pictures that long before applying (the picker's focus dwell).
     const bool audio = std::getenv("MVR_AUDIO") != nullptr && Audio::get().init();
     const char* pf = std::getenv("MVR_PREFETCH");
