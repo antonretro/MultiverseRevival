@@ -111,6 +111,27 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(low < 176 - 40, "Landing bounces Mario up (vy -7.4, about 4 tiles)");
         CHECK(high < low - 20, "Holding jump bounces him higher (-10.7)");
 
+        // Red Music blocks (168-171) launch 1.5x higher than tan ones [I]; enemies standing on a block hop [I].
+        {
+            const float tanLow = low;  // tile 4, jump not held
+            v.newLevel("noteland3");
+            v.editTile(10, 11, 168);
+            v.startPlaytest(168, 120);
+            const float redMin = minYAfter(v, 90, 40);
+            CHECK((176 - redMin) > (176 - tanLow) * 1.25f, "Landing on a red Music Block (168) launches clearly higher than a tan Note Block");
+            CHECK(isRedNote(168) && isRedNote(171) && !isRedNote(4) && !isRedNote(256), "Red = 168-171; tan 4 and the Marimba are not red");
+            v.newLevel("noteenemy");
+            v.editTile(10, 11, 4);
+            put(v, "Enemy", {{"Type", 3001}, {"X", 168.0}, {"Y", 176.0}});
+            v.startPlaytest(40, 208);
+            float goombaMin = 1e9f;
+            for (int i = 0; i < 40; ++i) {
+                v.tick();
+                for (const Enemy& e : v.enemies()) goombaMin = std::fmin(goombaMin, e.y());
+            }
+            CHECK(goombaMin < 176 - 4, "A Goomba standing on a Note Block hops off it");
+        }
+
         // Newer-build ids (164-167 Jump1-4, 169-171 Music Block2-4) hold Mario up and bounce him like their siblings [I].
         for (int id : {164, 165, 166, 167, 169, 170, 171}) {
             v.newLevel("noteland2");

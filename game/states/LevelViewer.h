@@ -765,7 +765,8 @@ private:
     NoteState notes_;
     void spawnNotes();
     void updateNotes();                         // after updateBatch2: landing bounce and side bumps
-    void noteHit(int tx, int ty, int dir);      // dir: -1 from below, 0 side, +1 landed on
+    void noteHit(int tx, int ty, int dir);
+    void bounceEnemies();  // enemies standing on a note block hop (LevelViewerNotes.cpp)      // dir: -1 from below, 0 side, +1 landed on
 public:
     const NoteState& notes() const { return notes_; }
     const Batch2State& batch2() const { return b2_; }
