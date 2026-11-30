@@ -3191,6 +3191,10 @@ void Editor::renderUi() {
 
 void Editor::drawUi() {
     MVR_PROF(19, "ed:ui");
+    struct TextFloor {  // Small UI: the editor's text keeps Medium's size; the game's screens never see it
+        explicit TextFloor(float s) { kit::setMinTextScale(s); }
+        ~TextFloor() { kit::setMinTextScale(0); }
+    } textFloor(modern() ? screenLayout().editorTextScale : 0.0f);
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
         if (showInputs_) drawInputs();

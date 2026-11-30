@@ -112,6 +112,9 @@ void setPixelFont(const UiSkin* skin);
 void forcePixelText(bool on);  // tests / previews
 enum class Weight { Regular, Bold, Heavy };  // Segoe UI, Semibold, Bold
 using Align = BitmapFont::Align;
+// The smallest text: glyphs are never drawn under `pxPerUnit` real pixels per unit of size (0 = off). The editor's
+// Small UI sets Medium's scale so its text stays readable while the boxes shrink; lines keep their box height.
+void setMinTextScale(float pxPerUnit);
 float textW(std::string_view s, float size, Weight w = Weight::Regular);
 float lineH(float size);
 // (x, y) = top-left (Left), top-centre or top-right of the line box.

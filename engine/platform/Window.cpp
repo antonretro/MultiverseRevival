@@ -195,10 +195,10 @@ void Window::toUi(SDL_Event& e) const {
     int ww = 1, wh = 1, ow = 1, oh = 1;
     SDL_GetWindowSize(window_, &ww, &wh);
     SDL_GetRendererOutputSize(renderer_, &ow, &oh);
-    const int u = screenLayout().uiScale;
+    const double u = screenLayout().uiScale;  // may be a half step (the editor's Medium)
     auto conv = [&](Sint32& x, Sint32& y) {
-        x = static_cast<Sint32>(static_cast<long long>(x) * ow / (ww > 0 ? ww : 1) / u);
-        y = static_cast<Sint32>(static_cast<long long>(y) * oh / (wh > 0 ? wh : 1) / u);
+        x = static_cast<Sint32>(static_cast<double>(x) * ow / (ww > 0 ? ww : 1) / u);
+        y = static_cast<Sint32>(static_cast<double>(y) * oh / (wh > 0 ? wh : 1) / u);
     };
     if (e.type == SDL_MOUSEMOTION) conv(e.motion.x, e.motion.y);
     else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) conv(e.button.x, e.button.y);

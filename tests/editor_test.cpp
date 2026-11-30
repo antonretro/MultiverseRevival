@@ -859,14 +859,25 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
     ed.tick();
-    CHECK(screenLayout().uiScale == 2 && screenLayout().uiW == 208, "View > UI scale Large: one step bigger");
-    {
+    {  // the sizes (Anthony: Small 3, Medium 3.5, Large 4 at 1080p; Large = the old Medium)
         ScreenLayout big = screenLayout();
+        float px[3][3];
+        const int heights[3] = {720, 1080, 1440}, widths[3] = {1280, 1920, 2560};
+        for (int h = 0; h < 3; ++h)
+            for (int k = 0; k < 3; ++k) {
+                big.editorUi = k + 1;
+                big.update(widths[h], heights[h]);
+                px[h][k] = big.uiScale;
+            }
+        CHECK(px[1][0] == 3.25f && px[1][1] == 3.5f && px[1][2] == 4.0f, "Editor UI at 1080p: Small 3.25, Medium 3.5, Large 4 px per unit");
+        CHECK(px[2][0] == 4.25f && px[2][1] == 4.5f && px[2][2] == 5.0f && px[0][1] == 1.5f && px[0][2] == 2.0f,
+              "...1440p 4.25 / 4.5 / 5, 720p Medium 1.5, Large 2");
+        big.editorUi = 1;
+        big.update(1920, 1080);
+        CHECK(big.editorTextScale == 3.5f, "Small keeps Medium's text size (3.5 px per unit)");
         big.editorUi = 2;
         big.update(1920, 1080);
-        const int at1080 = big.uiScale;
-        big.update(2560, 1440);
-        CHECK(at1080 == 4 && big.uiScale == 5, "Medium follows the window: 4 px per unit at 1080p, 5 at 1440p (about 270 lines)");
+        CHECK(big.uiW == 548 && big.uiH == 308, "Medium at 1080p: 548 x 308 units (half-step scale)");
     }
     {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
         const auto themes = viewer.themeNames();
@@ -1027,7 +1038,8 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     screenLayout().update(W, H);
     ed.setClassicLayout(false);
     for (const char* style : {"NSMBU", "SMB"})
-        for (int tab : {5, 6}) {
+        for (int tab : {0, 1, 5, 6}) {  // Home, General (the command icons), two palette tabs
+            if (tab < 2 && std::string(style) != "SMB") continue;
             ed.switchStyle(style);
             ed.tick();
             int x = 0, y = 0;
@@ -1048,6 +1060,49 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
             SDL_FreeSurface(shot);
             std::printf("  shot %s\n", file.c_str());
         }
+    {  // UI sizes at 1080p: the new Small / Medium / Large, and today's Medium (4) and Large (5) for comparison
+        auto sizeShot = [&](const std::string& name, float scale) {
+            screenLayout().uiScale = scale;
+            screenLayout().uiW = static_cast<int>(W / scale);
+            screenLayout().uiH = static_cast<int>(H / scale);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
+            for (int i = 0; i < 3; ++i) ed.tick();
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, scale, scale);
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            const std::string file = dir + "/" + name + ".png";
+            IMG_SavePNG(shot, file.c_str());
+            // a close-up of the Properties panel's text (top right, 1:1 pixels)
+            SDL_Surface* crop = SDL_CreateRGBSurfaceWithFormat(0, 640, 420, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Rect src{W - 640, static_cast<int>(70 * scale), 640, 420};
+            SDL_BlitSurface(shot, &src, crop, nullptr);
+            IMG_SavePNG(crop, (dir + "/" + name + "_props.png").c_str());
+            SDL_FreeSurface(crop);
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s\n", file.c_str());
+        };
+        ed.switchStyle("SMB");
+        int x = 0, y = 0;
+        if (ed.findButton("rtab:0", x, y)) click(ed, x, y);
+        for (int k = 1; k <= 3; ++k) {
+            ed.setUiScale(k);
+            screenLayout().update(W, H);
+            ed.tick();
+            sizeShot(std::string("size_new_") + (k == 1 ? "small" : k == 2 ? "medium" : "large"), screenLayout().uiScale);
+        }
+        screenLayout().editorTextScale = 0;  // today's sizes had no text floor
+        sizeShot("size_old_small", 3);
+        sizeShot("size_old_medium", 4);
+        sizeShot("size_old_large", 5);
+        ed.setUiScale(2);
+        screenLayout().update(W, H);
+    }
     {  // (C4b) the theme picker: grid and list, after its pictures had time to load / draw
         auto shoot = [&](const std::string& name) {
             SDL_SetRenderDrawColor(r, 0, 0, 0, 255);

@@ -67,8 +67,8 @@ struct ThemeLayout {
 };
 // Largest picture of `scale`-multiples of the stored preview (kPrevW x kPrevH real pixels, halves allowed) that fits
 // `maxUnits` UI units wide: returned in UI units.
-float wholePixelWidth(int maxUnits, int uiScale) {
-    const int maxPx = maxUnits * uiScale;
+float wholePixelWidth(int maxUnits, float uiScale) {
+    const int maxPx = static_cast<int>(maxUnits * uiScale);
     int px = kPrevW / 2;  // half size is the smallest
     for (int m = 2; kPrevW * m / 2 <= maxPx; ++m)
         if (m % 2 == 0 || m == 1) px = kPrevW * m / 2;  // whole multiples of the preview
@@ -76,7 +76,7 @@ float wholePixelWidth(int maxUnits, int uiScale) {
 }
 ThemeLayout themeLayout(bool modern = false, bool list = false) {
     ThemeLayout l;
-    const int sc = std::max(1, screenLayout().uiScale);
+    const float sc = std::max(1.0f, screenLayout().uiScale);
     l.win = modern ? UiRect{8, 8, uiW() - 16, uiH() - 16} : UiRect{6, 10, uiW() - 12, uiH() - 16};
     const int head = modern ? 24 : 14;  // the kit header holds the search field and the Grid / List switch
     const int top = l.win.y + head, h = l.win.h - head - (modern ? 22 : 26);  // under the title, above the key chips
@@ -637,7 +637,7 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
 void Editor::drawThemeMenu() {
     const ThemeLayout l = themeLayout();
     const EditorLook& L = edlook::cur();
-    const float sc = static_cast<float>(std::max(1, screenLayout().uiScale));
+    const float sc = std::max(1.0f, screenLayout().uiScale);
     edlook::window(r_, skin_, l.win, "Style and theme");
     const int shimmer = static_cast<int>(ticks_ % 40);
     auto loading = [&](SDL_FRect rc) {  // a soft light band moving across a picture that is not made yet
@@ -799,7 +799,7 @@ void Editor::drawThemeKit() {
     const ThemeLayout l = themeLayout(true, themeList_);
     const ThemeHeader hd = themeHeader(l);
     const kit::Look& K = kit::look();
-    const float sc = static_cast<float>(std::max(1, screenLayout().uiScale));
+    const float sc = std::max(1.0f, screenLayout().uiScale);
     constexpr float kTxt = 6.0f, kSmall = 5.5f, kTiny = 5.0f;
     const float mx = static_cast<float>(mouseX_), my = static_cast<float>(mouseY_);
     kit::fill(r_, {0, 0, static_cast<float>(uiW()), static_cast<float>(uiH())}, K.bg);
