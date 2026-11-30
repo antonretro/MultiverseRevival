@@ -1,0 +1,797 @@
+// AppContext: what main() used to own, and the shared helpers that were its lambdas (D1b, docs/screens_refactor.md).
+#include <SDL.h>
+#include <SDL_image.h>
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+#include <sys/stat.h>
+#include "engine/audio/Audio.h"
+#include "engine/core/GameLoop.h"
+#include "engine/platform/GamePad.h"
+#include "engine/platform/TouchControls.h"
+#include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "engine/ui/Anim.h"
+#include "engine/ui/Kit.h"
+#include "game/states/KitDemo.h"
+#include "game/ui/OptionsPreview.h"
+#include "game/states/StatsScreen.h"
+#include "game/states/NavReturn.h"
+#include "game/profile/Stats.h"
+#include "game/editor/Editor.h"
+#include "game/levels/LevelThumbnails.h"
+#include "game/levels/PlayModes.h"
+#include "game/levels/StageService.h"
+#include "game/states/LevelViewer.h"
+#include "game/states/RoadmapHub.h"
+#include "engine/platform/Vfs.h"
+#include "game/states/LevelsHub.h"
+#include "game/editor/PixelArtEditor.h"
+#include "game/profile/Profile.h"
+#include "game/profile/AvatarPresets.h"
+#include "game/states/GameConfig.h"
+#include "game/levels/OnlineStageService.h"
+#include "game/levels/ClearReplay.h"
+#include "game/levels/OnlineLevelStore.h"
+#include "game/levels/OnlineProbe.h"
+#include "game/states/ServerScreen.h"
+#include "game/states/UpdateScreen.h"
+#include "game/levels/ServerList.h"
+#include "game/ui/Changelog.h"
+#include "game/update/UpdateCheck.h"
+#include "game/levels/OnlineUploader.h"
+#include <random>
+#include "game/states/MenuScreens.h"
+#include "game/states/PlayModeScreens.h"
+#include "game/levels/Adventure.h"
+#include "game/levels/Tutorial.h"
+#include "game/states/AdventureScreens.h"
+#include "game/states/WorldMapScreen.h"
+#include "game/states/AvatarScreens.h"
+#include "game/ui/Changelog.h"
+#include "game/ui/Hud.h"
+#include "game/ui/SceneTransition.h"
+#include "app/Version.h"
+#ifdef __3DS__
+#include "platform/3ds/N3dsRender.h"
+#include "platform/3ds/N3dsSystem.h"
+#endif
+#ifdef MVR_HAVE_BUILD_H
+#include "mvr_build.h"  // MVR_BUILD, written by CMake from git
+#endif
+#include "game/screens/AppContext.h"
+#include "game/screens/Boot.h"
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+
+namespace {
+std::unique_ptr<TextureCache> makeMenuTextures(SDL_Renderer* r, const std::string& spriteDir) {
+    auto tex = std::make_unique<TextureCache>(r);
+    tex->setSearchPaths({spriteDir});
+    return tex;
+}
+}  // namespace
+
+// The old boot steps of main(), in order (boot.frame(50 ... 100) at the same points).
+AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen& b)
+    : args(std::move(launch)), window(w), viewer(v), boot(b),
+      // Menus use the primary folder's shared sprites. The title logo comes from the first folder whose Etc sheet is the
+      // three-part release logo (a 2019 package), else the primary one (Demo 2.1's single-frame logo).
+      spriteDir((fs::path(args.dataDirs.front()) / "Resources" / "Sprite").string()),
+      menuTex(makeMenuTextures(window.renderer(), spriteDir)),
+      skin(UiSkin::load(*menuTex, spriteDir)),
+      workshop(viewer, args.dataDirs) {
+    statsScreen.load(spriteDir);
+    if (args.profileLayout == "single") statsScreen.setLayout(mvr::StatsScreen::Layout::Single);
+    else if (args.profileLayout == "portrait") statsScreen.setLayout(mvr::StatsScreen::Layout::Portrait);
+    else if (args.profileLayout == "top") statsScreen.setLayout(mvr::StatsScreen::Layout::Top);
+    else if (args.profileLayout == "bottom") statsScreen.setLayout(mvr::StatsScreen::Layout::Bottom);
+    hud = mvr::Hud::load(spriteDir);
+    boot.frame(50);
+    title = std::make_unique<mvr::TitleScreen>();
+    title->load(spriteDir);
+    for (size_t i = 1; i < args.dataDirs.size() && !title->releaseLogo(); ++i) {
+        const fs::path logoDir = fs::path(args.dataDirs[i]) / "Resources" / "Sprite";
+        if (mvr::vfs::exists(logoDir / "Etc.sprite")) title->load(spriteDir, logoDir.string());
+    }
+    if (!title->releaseLogo()) title->load(spriteDir);
+    // Anthony's title logo (TitleLogo.png) and Editor card (EditorCard.png) replace the sheet logo / drawn card. First
+    // found wins: next to the exe (an override), then Ours next to the exe (packed releases), ../data/ours (build\),
+    // data/ours, then any data folder named "ours" (test folders that list it).
+    {
+        std::vector<fs::path> picDirs;
+        if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
+            picDirs.push_back(fs::path(base));
+            picDirs.push_back(fs::path(base) / "Ours");
+            picDirs.push_back(fs::path(base) / ".." / "data" / "ours");
+        }
+        picDirs.push_back(fs::path("data") / "ours");
+        for (const std::string& d : args.dataDirs) {
+            std::string leaf = fs::path(d).filename().string();
+            for (char& c : leaf) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (leaf == "ours") picDirs.push_back(fs::path(d));
+        }
+        { std::vector<std::string> sd; for (const fs::path& d : picDirs) sd.push_back(d.generic_string()); statsScreen.setArtDirs(sd); }  // D3: Profile/stat_*.png
+        bool logo = false, card = false;
+        for (const fs::path& d : picDirs) {
+            if (!logo) logo = title->loadImageLogo((d / "TitleLogo.png").string());
+            if (!card) card = title->loadEditorCard((d / "EditorCard.png").string());  // the user's Editor card picture
+        }
+    }
+#ifdef MVR_BUILD
+    title->setVersion("Revival " MVR_VERSION " (build " MVR_BUILD ")");
+#else
+    title->setVersion("Revival " MVR_VERSION);
+#endif
+    // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
+    // Writable files go to vfs::userDir(): the exe's folder, or %APPDATA%\MultiverseRevival when that is read-only.
+    saveDir = "MyLevels";
+    if (const std::string user = mvr::vfs::userDir(); !user.empty()) saveDir = (fs::path(user) / "MyLevels").string();
+    { std::error_code ec; fs::create_directories(saveDir, ec); }
+    if (fs::exists(saveDir))
+        for (const auto& f : fs::directory_iterator(saveDir))
+            if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
+    boot.frame(60);
+    editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
+    boot.frame(70);
+    // LEVELS hub (title menu): MyLevels, every game level by pack, and online levels (OnlineStageService).
+    // ONLINE tab: the level server named in config.json ("OnlineServer"). Not live yet, so it shows "server offline".
+    onlineCfgPath = mvr::vfs::userDir().empty() ? std::string("config.json") : mvr::vfs::userDir() + "config.json";
+    // No settings file before this run = the first launch (the welcome screen). Checked here: the device key below saves one.
+    hadConfig = fs::exists(onlineCfgPath);
+    onlineCfg.load(onlineCfgPath);
+    if (onlineCfg.deviceKey.size() < 16) {  // first run: a random id for this install (likes and reports count once per install)
+        std::random_device rd;
+        std::string key;
+        for (int i = 0; i < 32; ++i) key += "0123456789abcdef"[rd() % 16];
+        onlineCfg.deviceKey = key;
+        onlineCfg.save(onlineCfgPath);
+    }
+    onlineService = std::make_shared<mvr::OnlineStageService>(onlineCfg.onlineServer, onlineCfg.deviceKey);
+    levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, args.dataDirs, onlineService);
+    onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
+    levelsHub->setOnlineStore(onlineStore);
+    uploader = std::make_unique<mvr::OnlineUploader>(onlineService, onlineStore);
+    {
+        std::vector<std::string> spriteDirs;
+        for (const std::string& d : args.dataDirs) spriteDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
+        levelsHub->loadArt(window.renderer(), spriteDirs);
+    }
+    // Level pictures for the hub: made lazily by a viewer of their own (created on first use), cached as PNGs in
+    // MyLevels/.thumbs.
+    thumbs = std::make_unique<mvr::LevelThumbnails>(window.renderer(), (fs::path(saveDir) / ".thumbs").string());
+    levelsHub->setThumbnails(thumbs.get());
+    editor->setThumbnails(thumbs.get());  // the Open list's detail pane shows level pictures too
+    // File > Upload level online: the picture is the hub's card picture for the same file, if it has been made.
+    editor->setUploadHook([this, saveDir = saveDir](const std::string& levelKey, const std::string& code) {
+        const std::string path = (fs::path(saveDir) / levelKey).string();
+        uploader->start(levelKey, code, thumbs ? thumbs->cachePath(mvr::levelInfoFor(path, mvr::LevelSource::Mine, "")) : std::string());
+    });
+    profileScreen.load(spriteDir);
+    // Avatars that are never blank (ours): the character's face when none is painted, and ready-made picks on the profile
+    // screen, made from the loaded sprites (game/profile/AvatarPresets.h).
+    for (const std::string& d : args.dataDirs) avatarDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
+    for (auto& p : mvr::profile::avatarPresets(avatarDirs)) avatarIcons.emplace_back(p.name, p.bitmap);
+    profileScreen.setAvatarPresets(avatarIcons);
+    if (onlineCfg.checkUpdates) updateChecker.start(onlineCfg.onlineServer, MVR_VERSION);
+    intro.load(spriteDir);
+    changes = mvr::changelog::load(mvr::changelog::searchDirs());
+    // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
+    if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
+    if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
+    config.load(configPath);
+    records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
+    saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
+    pads.init(padMappings);
+    pads.useAxis = config.padAxis;
+    // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
+    boot.frame(80);
+    audio.init();
+    boot.frame(95);
+    audio.setVolumes(config.volumeBGM, config.volumeSE);
+    applyWindow();
+    boot.frame(100);
+    boot.done();
+    makeScreens(*this, screens);
+}
+
+ScreenFlags AppContext::flags() const {
+    NavState nav;
+    nav.optionsReturn = optionsReturn;
+    nav.changelogReturn = changelogReturn;
+    nav.viewerPlaying = viewer.playing();
+    nav.editorPlaytesting = editor && editor->playtesting();
+    nav.editorPicking = editor && editor->picking();
+    nav.askOverMap = askOverMap;
+    return flagsFor(screen, nav);
+}
+
+// The old steps between boot and the loop: the attract stage, the testing starts, the welcome / What's new screen.
+void AppContext::start() {
+    if (!args.attractStyle.empty())  // --attract-style: the first level of that style
+        for (size_t i = 0; i < viewer.levelCount() && i < 600; ++i) {
+            viewer.openLevel(i);
+            if (viewer.styleName() == args.attractStyle) { kAttractLevel = i; break; }
+        }
+    openAttract();
+    if (args.startInEditor) {
+        editor->open();
+        if (!args.editorStyle.empty()) editor->switchStyle(args.editorStyle);
+        editor->setZoom(editor->comfortZoom(), false);
+        screen = ScreenId::Editor;
+    }
+    else if (args.startInLevels >= 0) {
+        levelsHub->open();
+        levelsHub->setTab(static_cast<mvr::LevelsHub::Tab>(std::min(args.startInLevels, mvr::LevelsHub::kTabCount - 1)));
+        screen = ScreenId::Levels;
+    }
+    else transition(Fx::FadeIn, 40, nullptr);  // ours: the title fades in from black
+    // Options > LIVE PREVIEW: the real game. The attract (or paused) stage the world pass just drew is copied into the box
+    // at a whole number of screen pixels per game pixel (1:1 at 720p, 2:1 at 1080p), so Pixel grid / Smooth, HD textures
+    // and the view all show exactly as they will; Window size / View rows show the whole view to see its shape; Pixel grid
+    // zooms in to show the pixels. The real HUD is drawn on top at the live UI-to-world size ratio (UI size).
+    options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
+        mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
+    });
+    if (args.startInOptions) {  // --options: straight to Options over the title (screenshots, D1)
+        title->showMenu();
+        openOptions(ScreenId::Title);
+    }
+    if (args.startInKitDemo) kitDemo.open();  // --kit-demo
+    if (args.startInProfile) openStats();  // --profile
+    syncCreator();
+    // What's new (1.0 Beta 4, ours): a welcome screen on the first launch, "What's new in <version>" once after an update
+    // (config "LastVersionSeen"; a config from before Beta 4 counts as Beta 3). Options > What's new shows it all.
+    if (screen == ScreenId::Title) {
+        using mvr::changelog::Show;
+        const Show show = mvr::changelog::decide(config.lastVersionSeen, hadConfig, MVR_VERSION);
+        if (show != Show::None) {
+            const std::string seen = config.lastVersionSeen.empty() ? std::string(mvr::changelog::kBeforeTracking) : config.lastVersionSeen;
+            const auto news = mvr::changelog::since(changes, show == Show::Welcome ? std::string() : seen, MVR_VERSION);
+            if (show == Show::Welcome || !news.empty()) {
+                std::vector<mvr::changelog::Entry> first(news.begin(), news.begin() + std::min<size_t>(news.size(), 1));
+                changelogScreen.open(show == Show::Welcome ? mvr::ChangelogScreen::Mode::Welcome : mvr::ChangelogScreen::Mode::WhatsNew,
+                                     MVR_VERSION, show == Show::Welcome ? first : news);
+                changelogReturn = ScreenId::Title;
+                screen = ScreenId::Changelog;
+            }
+            config.lastVersionSeen = MVR_VERSION;
+            saveConfig();
+        }
+    }
+}
+
+void AppContext::runLoop() {
+    loop.run({
+        .pollEvents = [this] { return pollEvents(); },
+        .tick = [this] { tick(); },
+        .render = [this](double alpha) { render(alpha); },
+    });
+}
+
+void AppContext::shutdown() {
+    pads.shutdown();
+    workshop.shutdown();
+    editor.reset();
+    levelsHub.reset();  // saves the level info cache
+    thumbs.reset();
+    thumbViewer.reset();
+    title.reset();  // menu textures go before the renderer
+    mvr::kit::shutdown();  // and the UI kit's font / icon textures
+    menuTex.reset();
+}
+
+void AppContext::openStats() {  // D3: the default face follows Options > Character, like the title's corner
+    if (avatarFaceOf != config.character) {
+        avatarFaceOf = config.character;
+        avatarFace = mvr::profile::characterFace(avatarDirs, config.character);
+        profileScreen.setFallbackAvatar(avatarFace);
+    }
+    statsScreen.setFallbackAvatar(avatarFace);
+    statsScreen.open();
+}
+
+void AppContext::applyWindow() {
+    mvr::screenLayout().uiSize = config.uiSize;
+    mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
+    window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
+    editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
+    mvr::anim::setReduceMotion(config.reduceMotion);  // and the UI kit's springs / tweens snap (D1)
+    kitDemo.setBaseReduceMotion(config.reduceMotion);
+#ifdef __3DS__
+    mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
+#endif
+    viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
+    mvr::BitmapFont::setOutlineEnabled(config.textOutline != 2);  // Options > Text outline (Auto: the HUD decides per style)
+    viewer.setTextOutlineMode(config.textOutline);
+    viewer.setHdTextures(config.hdTextures);
+    mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel grid (off = Smooth: free rendering)
+    // Options > Frame rate: 60 = one frame per tick; Monitor = vsync at the screen's rate with frames between ticks
+    // interpolated; Unlimited = no vsync. The logic stays 60 Hz either way.
+    // Options > Display > VSync: on = the screen paces frames; off = a frame limiter at the Frame rate (applied live,
+    // SDL_RenderSetVSync). 3DS / Wii U keep their VSync.
+    loop.setOneFramePerTick(config.frameRate == mvr::GameConfig::Fps60);
+#if !defined(__3DS__) && !defined(__WIIU__)
+    const bool vsyncOn = config.vsync && window.setVSync(true);
+    if (!config.vsync) window.setVSync(false);
+    loop.setFrameCap(vsyncOn ? 0
+                     : config.frameRate == mvr::GameConfig::Fps60     ? 60
+                     : config.frameRate == mvr::GameConfig::FpsMonitor ? window.refreshRate()
+                                                                       : 0);
+#endif
+    viewer.setWallJumpOption(config.wallJump);
+    viewer.setSpentBlocksVanish(config.spentBlocksVanish);
+    viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
+    viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
+    viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
+    SDL_Window* w = SDL_RenderGetWindow(window.renderer());
+    if (!w) return;
+#ifdef __ANDROID__
+    return;  // always full screen
+#endif
+    SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    if (args.forceW > 0 && args.forceH > 0) {  // --size WxH (screenshots)
+        SDL_SetWindowFullscreen(w, 0);
+        SDL_SetWindowSize(w, args.forceW, args.forceH);
+        SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    } else if (!config.fullscreen) {
+        SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
+        SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    }
+}
+
+void AppContext::openUpdate() {  // the "Update available" screen (title notice: U key or a click / tap on it)
+#ifdef __WIIU__
+    constexpr bool canOpenLink = false;  // no browser on the Wii U: the link is shown as text
+#else
+    constexpr bool canOpenLink = true;
+#endif
+    updateScreen.open(updateInfo, mvr::update::linkFor(updateInfo, mvr::update::platformName()), canOpenLink);
+    screen = ScreenId::Update;
+}
+
+void AppContext::transition(Fx kind, int frames, std::function<void()> then) {
+    fx.start(kind, frames);
+    afterFx = std::move(then);
+}
+// Fade out, switch, fade in (ours: screen changes the original has no traced effect for, e.g. the editor).
+void AppContext::fadeThrough(std::function<void()> then) {
+    transition(Fx::FadeOut, 20, [&, then] {
+        then();
+        if (!fx.active()) fx.start(Fx::FadeIn, 20);  // unless the new screen started its own (stage intro)
+    });
+}
+// Title card -> its screen (ours, 1.0 Beta 4, Mario Maker style): the circle closes on the demo Mario and opens on the
+// next screen; a plain fade with Reduce motion.
+void AppContext::irisThrough(std::function<void()> then) {
+    if (config.reduceMotion) { fadeThrough(then); return; }
+    transition(Fx::CircleClose, 24, [&, then] {
+        then();
+        if (!fx.active()) fx.start(Fx::CircleOpen, 24);
+    });
+    const mvr::ScreenLayout& sl = mvr::screenLayout();
+    const double fx0 = (viewer.playerX() - viewer.cameraX()) / std::max(1, sl.worldW);
+    const double fy0 = (viewer.playerY() - 12 - viewer.cameraY()) / std::max(1, sl.worldH);
+    if (viewer.demo() && fx0 > 0 && fx0 < 1 && fy0 > 0 && fy0 < 1) fx.setCentre(fx0, fy0);
+}
+
+void AppContext::openAttract() {
+    viewer.openLevel(!args.attractStyle.empty() ? kAttractLevel : attractIdx % std::max<size_t>(1, std::min<size_t>(viewer.levelCount(), 8)));
+    viewer.newGame();
+    viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
+    viewer.setDemo(false);
+    demoTick = demoStuck = demoJump = 0;
+    demoLastX = viewer.playerX();
+    viewer.releaseInput();
+    attractX = 0;
+    viewer.setCamera(0, viewer.cameraY());
+    // No outline boxes for objects without art behind the title (the editor sets its own drawer on open).
+    viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
+}
+
+void AppContext::tickAttract() {
+    attractFx.tick();
+    if (attractFx.kind() == Fx::FadeOut) {
+        if (attractFx.finished()) {
+            attractX = 0;
+            if (viewer.demo()) openAttract();  // the demo starts over
+            else { if (args.attractStyle.empty()) ++attractIdx; openAttract(); }  // next stage (a forced --attract-style stays)
+            attractFx.start(Fx::FadeIn, 40);
+        }
+        return;
+    }
+    // The attract stage is always the demo while it is behind a menu: a screen that is not "over the title" may have
+    // turned the demo off, and a non-demo stage here would play its own music and sounds over the title's.
+    if (viewer.playing() && !viewer.demo()) viewer.setDemo(true);
+    if (viewer.playing() && viewer.demo()) {
+        ++demoTick;
+        // Stuck (no progress for 12 ticks) or every 3 s: a jump held for 22 ticks; a short calm walk otherwise.
+        if (viewer.playerX() > demoLastX + 0.5f) { demoStuck = 0; demoLastX = viewer.playerX(); }
+        else ++demoStuck;
+        if (demoJump > 0) --demoJump;
+        else if (demoStuck > 12 || demoTick % 180 == 90) { demoJump = 22; demoStuck = 0; }
+        mvr::PlayerInput in;
+        in.right = true;
+        in.run = (demoTick / 240) % 2 == 1;  // walk, then run a while
+        in.jump = demoJump > 4;
+        viewer.setTestInput(in);
+        mvr::Audio::get().setSeMuted(true);
+        viewer.tick();
+        mvr::Audio::get().setSeMuted(false);
+        const auto ev = viewer.takeEvent();
+        if ((ev != mvr::LevelViewer::Event::None || demoTick > 60 * 90) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
+        return;
+    }
+    viewer.tick();
+    const double maxX = std::max(0, viewer.level().widthTiles * 16 - mvr::screenLayout().worldW);
+    attractX = std::min(attractX + kAttractSpeed, maxX);
+    viewer.setCamera(attractX, viewer.cameraY());
+    if (attractX >= maxX && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
+}
+
+void AppContext::showIntro() {
+    intro.open(viewer.worldTitle(), viewer.lives());
+    screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
+    // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
+    if (screen == ScreenId::Intro) fx.start(Fx::FadeIn, 40);
+    else fx.clear();
+}
+
+void AppContext::startLevel(size_t index) {
+    lastPlayed = index;
+    if (clearCheck) { clearRec.clear(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
+    else viewer.setInputRecorder(nullptr);
+    viewer.setPlaceholderDrawer(nullptr);
+    viewer.openLevel(index);
+    viewer.setPlaying(true);
+    viewer.releaseInput();
+    attractFx.clear();
+    showIntro();
+}
+// Title -> StageIntro: circle closing on the screen centre, 30 frames (FUN_004E46F0, confirmed).
+void AppContext::startFromTitle(size_t index) {
+    transition(Fx::CircleClose, 30, [&, index] { viewer.newGame(); startLevel(index); });
+}
+// During a clear check: restart on a failure, finish on the goal. Returns Event::None once it has handled the event.
+mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) {
+    using E = mvr::LevelViewer::Event;
+    if (ev == E::None) return ev;
+    if (ev == E::Cleared) {
+        const std::vector<uint8_t> rec = clearRec;
+        const std::string file = clearCheckFile;
+        const size_t idx = lastPlayed;
+        clearCheck = false;
+        viewer.setInputRecorder(nullptr);
+        viewer.setStopAtGoal(false);
+        transition(Fx::FadeOut, 30, [&, rec, file, idx] {
+            std::string msg, code, err, why;
+            if (!mvr::levelFileToCode(file, code, err)) {
+                msg = "Clear check passed, but the level could not be read: " + err;
+            } else {
+                mvr::ClearProof proof;
+                proof.frames = static_cast<int>(rec.size());
+                proof.fps = mvr::kClearFps;
+                proof.clearMs = static_cast<int>(rec.size() * 1000 / mvr::kClearFps);
+                // The game re-plays its own recording first: only a replay that really clears goes to the server.
+                const bool replays = mvr::verifyReplay(viewer, idx, rec, why);
+                if (replays) proof.replay = mvr::encodeReplay(rec);
+                onlineStore->saveProof(mvr::levelCodeCrc(code), proof);
+                char t[32];
+                std::snprintf(t, sizeof t, "%.1f", proof.clearMs / 1000.0);
+                msg = std::string("Clear check passed in ") + t + " s. You can upload it now." +
+                      (replays ? "" : " (replay not checked: " + why + ")");
+            }
+            viewer.setPlaying(false);
+            levelsHub->resume();
+            levelsHub->notify(msg);
+            screen = ScreenId::Levels;
+            fromHub = false;
+        });
+        return E::None;
+    }
+    // Died, TimeUp or GameOver: start the check again from the beginning.
+    transition(Fx::FadeOut, 20, [&] { viewer.newGame(); startLevel(lastPlayed); });
+    return E::None;
+}
+// --- Stage Pack / Challenge runs ---
+void AppContext::ensurePacks() {
+    if (packsScanned) return;
+    packs = mvr::scanStagePacks(args.dataDirs, saveDir);
+    packsScanned = true;
+}
+
+void AppContext::endRun() {
+    if (run == Run::Adventure && advSlot >= 0) {  // leaving an adventure: keep the time played
+        mvr::adventure::Slot& s = saves.slot(advSlot);
+        s.playSeconds += advFrames / 60;
+        s.lastPlayed = std::time(nullptr);
+        advFrames = 0;
+        if (!saves.save()) SDL_Log("Could not save %s", saves.file().c_str());
+    }
+    tutTip = -1;
+    workshop.cancelRun();
+    run = Run::None;
+    viewer.setStopAtGoal(false);
+    viewer.setTimePercent(100);
+}
+// Opens a run's stage (stage intro next). keepPower: Mario's power-up carries over (lives / score always do).
+void AppContext::openRunStage(const std::string& path, bool keepPower) {
+    runStage = path;
+    viewer.setStopAtGoal(true);
+    const size_t idx = viewer.addLevelFile(path);
+    lastPlayed = idx;
+    viewer.setPlaceholderDrawer(nullptr);
+    if (keepPower) viewer.openNextStage(idx);
+    else viewer.openLevel(idx);
+    viewer.setPlaying(true);
+    viewer.releaseInput();
+    attractFx.clear();
+    showIntro();
+}
+
+bool AppContext::startPack(size_t i) {
+    ensurePacks();
+    const std::string first = i < packs.size() ? mvr::firstStage(packs[i]) : std::string();
+    if (first.empty()) return false;
+    packIndex = i;
+    run = Run::Pack;
+    fromHub = false;
+    viewer.setTimePercent(100);
+    transition(Fx::CircleClose, 30, [&, first] { viewer.newGame(); openRunStage(first, false); });
+    return true;
+}
+
+void AppContext::openPackPicker() {
+    ensurePacks();
+    packScreen.open(packs, static_cast<int>(packIndex));
+    screen = ScreenId::StagePack;
+}
+
+void AppContext::openChallenge() {
+    challengeScreen.open(&records);
+    screen = ScreenId::Challenge;
+}
+// --- Classic Adventure (1.0 Beta 4, ours) ---
+void AppContext::ensureAdvPath() {
+    if (advPathBuilt) return;
+    ensurePacks();
+    if (!packs.empty()) advPath = mvr::adventure::buildPath(packs[mvr::defaultStagePack(packs)]);
+    advPathBuilt = true;
+}
+
+void AppContext::openSlots() {
+    ensureAdvPath();
+    if (advPath.courses.empty()) { startFromTitle(0); return; }  // no Classic pack in the data: the old NEW GAME
+    saves.load();
+    const int last = saves.lastPlayedSlot();
+    slotScreen.open(saves, advPath, last >= 0 ? last : 0);
+    screen = ScreenId::Adventure;
+}
+// Autosave: the slot takes the viewer's lives, coins, score and power-up (takeStats) and the time played.
+void AppContext::saveAdventure(bool takeStats) {
+    if (advSlot < 0) return;
+    mvr::adventure::Slot& s = saves.slot(advSlot);
+    if (takeStats) {
+        s.lives = std::max(0, viewer.lives());
+        s.coins = viewer.coins();
+        s.score = viewer.score();
+        s.big = viewer.playerBig();
+        s.form = viewer.playerForm();
+    }
+    s.playSeconds += advFrames / 60;
+    advFrames %= 60;
+    s.lastPlayed = std::time(nullptr);
+    if (!saves.save()) SDL_Log("Could not save %s", saves.file().c_str());
+}
+// Starts course `course` of the open slot with the slot's lives, coins, score and power-up.
+void AppContext::playCourse(int course) {
+    if (advSlot < 0 || course < 0 || course >= static_cast<int>(advPath.courses.size())) return;
+    const mvr::adventure::Slot s = saves.slot(advSlot);
+    const std::string path = advPath.courses[static_cast<size_t>(course)].path;
+    run = Run::Adventure;
+    fromHub = false;
+    advCourse = course;
+    advFrames = 0;
+    viewer.setTimePercent(100);
+    transition(Fx::CircleClose, 30, [&, path, s] {
+        viewer.newGame();
+        viewer.setRunStats(s.lives, s.coins, s.score);
+        openRunStage(path, false);
+        viewer.setPowerState(s.big, s.form);
+    });
+}
+// The slot's world map: cleared courses re-sync the revealed paths (older saves), Mario on his saved node.
+void AppContext::openMap() {
+    if (!worldMapTried) {
+        worldMapTried = true;
+        if (!mvr::worldmap::load(mvr::changelog::searchDirs(), "classic.json", worldMap))
+            SDL_Log("World map not found (Ours/WorldMap/classic.json): playing courses in order");
+        mapScreen.loadArt(window.renderer(), mvr::changelog::searchDirs());
+        mapScreen.loadMario(spriteDir);
+        mapScreen.setPreview([&](const std::string& stem) {
+            const int i = advPath.indexOf(stem);
+            if (i < 0) return stem;
+            mvr::LevelInfo li = mvr::levelInfoFor(advPath.courses[static_cast<size_t>(i)].path, mvr::LevelSource::Game, "");
+            mvr::loadMeta(li);
+            std::string t = stem;
+            if (!li.title.empty() && li.title != stem) t += "  " + li.title;
+            if (!li.creator.empty()) t += "  by " + li.creator;
+            return t;
+        });
+    }
+    if (advSlot < 0) return;
+    mvr::adventure::Slot& s = saves.slot(advSlot);
+    if (worldMap.areas.empty()) { playCourse(std::max(0, advPath.indexOf(s.course))); return; }
+    mvr::worldmap::syncFromCleared(worldMap, s.cleared, s.map);
+    run = Run::None;
+    mapScreen.open(worldMap, s.map, {"MARIO", s.lives, s.coins, s.score});
+    screen = ScreenId::Map;
+}
+// A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).
+void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then) {
+    ask.open(q, no, yes);
+    askThen = std::move(then);
+    screen = ScreenId::Ask;
+}
+
+bool AppContext::tutorialReady() {
+    if (!tutTried) {
+        tutTried = true;
+        tutLoaded = mvr::tutorial::load(mvr::changelog::searchDirs(), tutScript, tutPath);
+        if (!tutLoaded) SDL_Log("Tutorial level not found (Ours/Tutorial/tutorial.json)");
+    }
+    return tutLoaded;
+}
+// The tutorial level as a run of its own; `then` runs when it ends (cleared, game over or Go to Title = skipped).
+void AppContext::startTutorial(std::function<void()> then) {
+    if (!tutorialReady()) { if (then) then(); return; }
+    endRun();
+    afterTutorial = std::move(then);
+    run = Run::Tutorial;
+    fromHub = false;
+    tutTracker.reset();
+    tutTip = -1;
+    viewer.setTimePercent(100);
+    transition(Fx::CircleClose, 30, [&] { viewer.newGame(); openRunStage(tutPath, false); });
+}
+// The first time Adventure or LEVELS is picked: offer the tutorial once (config "TutorialOffered").
+void AppContext::offerTutorial(std::function<void()> then) {
+    if (config.tutorialOffered || !tutorialReady()) { then(); return; }
+    config.tutorialOffered = true;
+    if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    askYesNo("First time here? Play the short tutorial?", "No, skip it", "Yes, show me!", [&, then](bool yes) {
+        if (yes) startTutorial(then);
+        else then();
+    });
+}
+
+void AppContext::openPlanet() {
+    mvr::LevelInfo li = mvr::levelInfoFor(challenge.current(), mvr::LevelSource::Game, "");
+    mvr::loadMeta(li);
+    planetScreen.open(challenge, li.title.empty() ? li.name : li.title, li.creator);
+    screen = ScreenId::Planet;
+}
+// ChallengeSummary: the run's score (stages cleared) goes to the local leaderboard.
+void AppContext::finishChallenge(const std::string& head) {
+    const int cleared = challenge.clearedCount();
+    const bool best = records.submit(challenge.difficulty(), challenge.lifeMode(), cleared, mvr::formatDate(std::time(nullptr)));
+    if (best && !records.save()) SDL_Log("Could not save the challenge records");
+    summary.open(head, {std::string(mvr::challengeDifficultyName(challenge.difficulty())) + "  " +
+                            mvr::challengeLifeModeName(challenge.lifeMode()),
+                        "Cleared " + std::to_string(cleared) + (best ? "  New best!" : ""),
+                        "Score " + std::to_string(viewer.score())});
+    challenge.end();
+    screen = ScreenId::Summary;
+}
+// Back from a run to its picker, the attract stage behind it.
+void AppContext::runToPicker() {
+    const Run was = run;
+    endRun();
+    openAttract();
+    fx.start(Fx::FadeIn, 40);
+    if (was == Run::Challenge) openChallenge();
+    else if (was == Run::Adventure) { if (advSlot >= 0) openMap(); else openSlots(); }
+    else if (was == Run::Tutorial) {
+        auto then = std::move(afterTutorial);
+        afterTutorial = nullptr;
+        title->showMenu();
+        screen = ScreenId::Title;
+        if (then) then();
+    } else openPackPicker();
+}
+
+void AppContext::toTitle(bool pressStart) {
+    openAttract();
+    if (pressStart) title->reset();
+    else title->showMenu();
+    screen = ScreenId::Title;
+    fx.start(Fx::FadeIn, 40);  // ours
+}
+
+void AppContext::openOptions(ScreenId from) {
+    options.config = config;
+    options.open();
+    optionsReturn = from;
+    screen = ScreenId::Options;
+}
+// The profile icon every online upload carries (empty icon = a blank, unpainted avatar: none is sent).
+void AppContext::syncCreator() {
+    const mvr::profile::Profile& pr = mvr::profile::current();
+    bool painted = false;
+    for (int i = 0; i < pr.avatar.w * pr.avatar.h && !painted; ++i)
+        painted = mvr::pixelart::channel(pr.avatar.get(i % pr.avatar.w, i / pr.avatar.w), 3) != 0;
+    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg));
+}
+
+void AppContext::saveConfig() {
+    if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    syncCreator();  // the profile (name, icon) may have changed
+}
+// A server was chosen (known list or typed): remember it, point the online code at it, forget the old server's list.
+void AppContext::useServer(const std::string& url) {
+    config.onlineServer = url;
+    options.config.onlineServer = url;
+    onlineCfg.onlineServer = url;
+    saveConfig();
+    onlineService->setBase(url);
+    levelsHub->onlineServerChanged();
+    serverScreen.setCurrent(url);
+    serverScreen.setStatus(mvr::serverIsSecure(url) ? "Saved. Press Test connection." : "Saved. This address is not encrypted (http). Press Test connection.");
+    options.setOnlineStatus("tap to test", "");
+}
+
+void AppContext::openServerScreen() {
+    serverScreen.open(mvr::loadKnownServers(mvr::changelog::searchDirs(), mvr::vfs::userDir()), onlineCfg.onlineServer);
+    screen = ScreenId::Server;
+}
+// Avatar painter (R6, ours): Save keeps the picture as the profile's avatar and returns to the profile screen;
+// Esc / Cancel returns without saving.
+void AppContext::handleAvatar(const SDL_Event& e) {
+    switch (avatarPaint.handleEvent(e)) {
+        case mvr::PixelArtEditor::Result::Save: {  // C1b: into its slot (a new one, or the one being edited); it becomes the avatar
+            mvr::profile::Profile p = mvr::profile::current();
+            int idx = paintSlot;
+            if (idx >= 0) mvr::profile::setSlot(p, idx, avatarPaint.bitmap());
+            else idx = mvr::profile::addSlot(p, avatarPaint.bitmap());
+            if (idx >= 0) mvr::profile::useSlot(p, idx);
+            else { p.avatar = avatarPaint.bitmap(); p.activeSlot = -1; }  // no free slot: still the current avatar
+            mvr::profile::setCurrent(p);
+            saveConfig();
+            avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
+            screen = ScreenId::PickIcon;
+            break;
+        }
+        case mvr::PixelArtEditor::Result::Cancel:
+            avatarPick.open(avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
+            screen = ScreenId::PickIcon;
+            break;
+        case mvr::PixelArtEditor::Result::None: break;
+    }
+}
+
+void AppContext::openPaint(int slot) {  // C1b: open the painter on slot slot (-1 = a new one, starting from the current avatar)
+    paintSlot = slot;
+    nlohmann::json pictures = nlohmann::json::array();
+    const mvr::profile::Profile& cur = mvr::profile::current();
+    pictures.push_back(mvr::pixelart::makeEntry("Avatar", slot >= 0 && slot < static_cast<int>(cur.slots.size()) ? cur.slots[static_cast<size_t>(slot)] : cur.avatar));
+    if (avatarPaint.open(pictures, 0)) screen = ScreenId::Avatar;
+}
+
+void AppContext::openPause() {
+    viewer.releaseInput();
+    pause.open();
+    mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
+    screen = ScreenId::Pause;
+    ui = {};
+}
+
+}  // namespace mvr

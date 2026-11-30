@@ -1,0 +1,39 @@
+// Per-screen flags (D1b, docs/screens_refactor.md).
+#include "game/screens/ScreenFlags.h"
+#include <initializer_list>
+
+namespace mvr {
+
+namespace {
+constexpr bool any(ScreenId s, std::initializer_list<ScreenId> list) {
+    for (ScreenId x : list)
+        if (x == s) return true;
+    return false;
+}
+}  // namespace
+
+ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
+    using S = ScreenId;
+    ScreenFlags f;
+    const bool fromTitle = nav.optionsReturn == S::Title;
+    f.inOptions = any(s, {S::Options, S::Controls, S::Profile, S::Avatar}) || (s == S::Changelog && nav.changelogReturn == S::Options);
+    f.overTitle = any(s, {S::Title, S::StageSelect, S::Levels, S::Credits, S::Update, S::StagePack, S::Challenge, S::Planet,
+                          S::Adventure, S::Worlds, S::Ask, S::PickIcon, S::Name}) ||
+                  (s == S::Summary && !nav.viewerPlaying) ||
+                  (any(s, {S::Options, S::Controls, S::Profile, S::Avatar}) && fromTitle) ||
+                  (s == S::Changelog && (nav.changelogReturn == S::Title || fromTitle));
+    f.attractFade = any(s, {S::Title, S::StageSelect, S::Levels, S::Credits, S::Options, S::Controls, S::Profile, S::Avatar,
+                            S::StagePack, S::Challenge, S::Planet, S::Adventure, S::Worlds, S::Changelog, S::Ask});
+    f.kitAccent = any(s, {S::StageSelect, S::Credits, S::Controls, S::Confirm, S::Ask, S::Server, S::Update, S::Changelog});
+    f.pausesMusic = any(s, {S::Pause, S::Confirm}) || (f.inOptions && nav.optionsReturn == S::Pause);
+    f.allowsWorkshop = any(s, {S::Title, S::Levels, S::Play, S::Pause}) || (s == S::Editor && !nav.editorPlaytesting);
+    f.allowsDevOverlays = s != S::Play && s != S::Editor;
+    f.touchOverlay = s != S::Editor;
+    f.savesStats = s != S::Play;
+    f.makesThumbs = s == S::Levels || (s == S::Editor && nav.editorPicking);
+    f.startCancels = s == S::Pause;
+    f.playBottom = any(s, {S::Play, S::Pause, S::Confirm});
+    return f;
+}
+
+}  // namespace mvr

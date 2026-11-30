@@ -1,0 +1,99 @@
+// Screen flags (game/screens/ScreenFlags.h, D1b): every flag must say exactly what the old hand-kept screen lists of
+// app/main.cpp said, for every screen and every NavState. The OLD expressions are copied here word for word (only
+// `viewer.playing()` / `editor->...()` read the NavState). No window needed.
+// Run: build/mvr_screen_tests   (exit code 0 = all passed)
+#include <cstdio>
+#include "game/screens/ScreenFlags.h"
+
+using namespace mvr;
+using Screen = ScreenId;
+
+static int failures = 0;
+
+namespace {
+struct FakeViewer { bool p; bool playing() const { return p; } };
+struct FakeEditor { bool t, k; bool playtesting() const { return t; } bool picking() const { return k; } };
+
+struct Old {
+    bool overTitle, attractFade, kitAccent, inOptions, pausesMusic, allowsWorkshop, allowsDevOverlays, touchOverlay,
+        savesStats, makesThumbs, startCancels, playBottom;
+};
+
+Old oldLists(Screen screen, Screen optionsReturn, Screen changelogReturn, const FakeViewer& viewer, const FakeEditor* editor) {
+    Old o{};
+    // tick: overTitle
+    o.overTitle = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
+                                   screen == Screen::Credits || screen == Screen::Update || screen == Screen::StagePack || screen == Screen::Challenge ||
+                                   screen == Screen::Planet || (screen == Screen::Summary && !viewer.playing()) ||
+                                   ((screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar) && optionsReturn == Screen::Title) ||
+                                   screen == Screen::Adventure || screen == Screen::Worlds || screen == Screen::Ask ||
+                                   screen == Screen::PickIcon || screen == Screen::Name ||  // the demo keeps playing behind them
+                                   (screen == Screen::Changelog && (changelogReturn == Screen::Title || optionsReturn == Screen::Title));
+    // render: the attract fade
+    o.attractFade = screen == Screen::Title || screen == Screen::StageSelect || screen == Screen::Levels ||
+                screen == Screen::Credits || screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
+                screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Adventure ||
+                screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask;
+    // render: kit::setStyle before the draw switch
+    o.kitAccent = screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Controls || screen == Screen::Confirm || screen == Screen::Ask ||
+                screen == Screen::Server || screen == Screen::Update || screen == Screen::Changelog;
+    // tick: menu music
+    const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
+                                   (screen == Screen::Changelog && changelogReturn == Screen::Options);
+    o.inOptions = inOptions;
+    o.pausesMusic = screen == Screen::Pause || screen == Screen::Confirm || (inOptions && optionsReturn == Screen::Pause);
+    // pollEvents: F6
+    o.allowsWorkshop = screen==Screen::Title||screen==Screen::Levels||screen==Screen::Play||screen==Screen::Pause||(screen==Screen::Editor&&!editor->playtesting());
+    // pollEvents: F7 / F8
+    o.allowsDevOverlays = screen != Screen::Play && screen != Screen::Editor;
+    // pollEvents: touch fingers; render: the touch overlay
+    o.touchOverlay = screen != Screen::Editor;
+    // render: stats saved between stages
+    o.savesStats = screen != Screen::Play;
+    // render: level pictures (and thumbs->busy())
+    o.makesThumbs = (screen == Screen::Levels || (screen == Screen::Editor && editor->picking()));
+    // onPad / onTouch: Start
+    o.startCancels = screen == Screen::Pause;
+    // render (3DS): inPlay
+    o.playBottom = screen == Screen::Play || screen == Screen::Pause || screen == Screen::Confirm;
+    return o;
+}
+}  // namespace
+
+int main() {
+    long checked = 0;
+    for (int s = 0; s < kScreenCount; ++s)
+        for (int o = 0; o < kScreenCount; ++o)
+            for (int c = 0; c < kScreenCount; ++c)
+                for (int bits = 0; bits < 8; ++bits) {
+                    const Screen screen = static_cast<Screen>(s);
+                    NavState nav;
+                    nav.optionsReturn = static_cast<Screen>(o);
+                    nav.changelogReturn = static_cast<Screen>(c);
+                    nav.viewerPlaying = bits & 1;
+                    nav.editorPlaytesting = bits & 2;
+                    nav.editorPicking = bits & 4;
+                    const FakeViewer viewer{nav.viewerPlaying};
+                    const FakeEditor editor{nav.editorPlaytesting, nav.editorPicking};
+                    const Old want = oldLists(screen, nav.optionsReturn, nav.changelogReturn, viewer, &editor);
+                    const ScreenFlags got = flagsFor(screen, nav);
+                    const bool pairs[][2] = {
+                        {want.overTitle, got.overTitle}, {want.attractFade, got.attractFade}, {want.kitAccent, got.kitAccent},
+                        {want.inOptions, got.inOptions}, {want.pausesMusic, got.pausesMusic},
+                        {want.allowsWorkshop, got.allowsWorkshop}, {want.allowsDevOverlays, got.allowsDevOverlays},
+                        {want.touchOverlay, got.touchOverlay}, {want.savesStats, got.savesStats},
+                        {want.makesThumbs, got.makesThumbs}, {want.startCancels, got.startCancels},
+                        {want.playBottom, got.playBottom}};
+                    static const char* names[] = {"overTitle", "attractFade", "kitAccent", "inOptions", "pausesMusic",
+                                                  "allowsWorkshop", "allowsDevOverlays", "touchOverlay", "savesStats",
+                                                  "makesThumbs", "startCancels", "playBottom"};
+                    for (int k = 0; k < 12; ++k) {
+                        ++checked;
+                        if (pairs[k][0] != pairs[k][1] && failures++ < 20)
+                            std::printf("FAIL: %s screen %d optionsReturn %d changelogReturn %d bits %d: old %d new %d\n", names[k], s,
+                                        o, c, bits, pairs[k][0], pairs[k][1]);
+                    }
+                }
+    std::printf("%ld checks, %d failed\n", checked, failures);
+    return failures ? 1 : 0;
+}

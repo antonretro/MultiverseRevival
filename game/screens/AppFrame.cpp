@@ -1,0 +1,165 @@
+// The tick and the frame (D1b: were main()'s loop.run tick / render).
+#include <SDL.h>
+#include <SDL_image.h>
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+#include <sys/stat.h>
+#include "engine/audio/Audio.h"
+#include "engine/core/GameLoop.h"
+#include "engine/platform/GamePad.h"
+#include "engine/platform/TouchControls.h"
+#include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "engine/ui/Anim.h"
+#include "engine/ui/Kit.h"
+#include "game/states/KitDemo.h"
+#include "game/ui/OptionsPreview.h"
+#include "game/states/StatsScreen.h"
+#include "game/states/NavReturn.h"
+#include "game/profile/Stats.h"
+#include "game/editor/Editor.h"
+#include "game/levels/LevelThumbnails.h"
+#include "game/levels/PlayModes.h"
+#include "game/levels/StageService.h"
+#include "game/states/LevelViewer.h"
+#include "game/states/RoadmapHub.h"
+#include "engine/platform/Vfs.h"
+#include "game/states/LevelsHub.h"
+#include "game/editor/PixelArtEditor.h"
+#include "game/profile/Profile.h"
+#include "game/profile/AvatarPresets.h"
+#include "game/states/GameConfig.h"
+#include "game/levels/OnlineStageService.h"
+#include "game/levels/ClearReplay.h"
+#include "game/levels/OnlineLevelStore.h"
+#include "game/levels/OnlineProbe.h"
+#include "game/states/ServerScreen.h"
+#include "game/states/UpdateScreen.h"
+#include "game/levels/ServerList.h"
+#include "game/ui/Changelog.h"
+#include "game/update/UpdateCheck.h"
+#include "game/levels/OnlineUploader.h"
+#include <random>
+#include "game/states/MenuScreens.h"
+#include "game/states/PlayModeScreens.h"
+#include "game/levels/Adventure.h"
+#include "game/levels/Tutorial.h"
+#include "game/states/AdventureScreens.h"
+#include "game/states/WorldMapScreen.h"
+#include "game/states/AvatarScreens.h"
+#include "game/ui/Changelog.h"
+#include "game/ui/Hud.h"
+#include "game/ui/SceneTransition.h"
+#include "app/Version.h"
+#ifdef __3DS__
+#include "platform/3ds/N3dsRender.h"
+#include "platform/3ds/N3dsSystem.h"
+#endif
+#ifdef MVR_HAVE_BUILD_H
+#include "mvr_build.h"  // MVR_BUILD, written by CMake from git
+#endif
+#include "game/screens/AppContext.h"
+
+namespace mvr {
+
+namespace fs = std::filesystem;
+
+void AppContext::tick() {
+    if(int launch=workshop.takeLaunch();launch>=0){
+        endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
+    }
+    if(workshop.active()){ui={};return;}
+
+    const mvr::UiInput in = ui;
+    const ScreenId ticked = screen;  // the screen that gets this frame's update (its sound cue is read below)
+    ui = {};
+    if (fx.blocksInput() && fx.finished()) {  // covered: switch screens (no fade in follows unless asked)
+        auto then = std::move(afterFx);
+        afterFx = nullptr;
+        fx.clear();
+        if (then) then();
+    }
+    fx.tick();
+    if (fx.blocksInput()) return;
+    const bool overTitle = flags().overTitle;  // the demo keeps playing behind these screens (ScreenFlags.h)
+    if (!overTitle && viewer.demo()) {  // a real stage / the editor took the viewer over: drop the demo's held keys
+        viewer.setDemo(false);
+        viewer.releaseInput();
+    }
+    if (overTitle) tickAttract();
+    if (mvr::update::Info found; updateChecker.poll(found)) {  // a newer version exists: say so on the title
+        updateInfo = found;
+        updateAvailable = true;
+        title->setUpdateNotice("Update available: " + found.version + "  (U / tap)");
+    }
+    current().update(in);  // the screen's own update (game/screens/<Name>.cpp)
+    // Menu sound cues: the screen updated this frame says which (MenuTok / MenuTak / ...).
+    const mvr::MenuScreenBase* menu = screens.get(ticked)->menu();
+    if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
+    // Menu music (the play state picks its own in LevelViewer::updateMusic). Names confirmed from the v7.8
+    // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
+    // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
+    current().music();  // the screen's own (most screens: none)
+    // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
+    audio.pauseBGM(flags().pausesMusic);
+}
+
+// A frame: the world at 416x240 (scaled up whole-number sharp), then HUD / menus / editor on the UI canvas
+// (engine/platform/Screen.h). Menus are laid out for 416x240 and drawn in the centred menu area; dims cover
+// the whole canvas.
+void AppContext::render(double alpha) {
+    SDL_Renderer* r = window.renderer();
+    {  // the UI motion clock (engine/ui/Anim.h): once per drawn frame, frame-rate independent
+        static uint64_t lastCount = SDL_GetPerformanceCounter();
+        const uint64_t count = SDL_GetPerformanceCounter();
+        mvr::anim::tick(static_cast<float>(static_cast<double>(count - lastCount) / SDL_GetPerformanceFrequency()));
+        lastCount = count;
+    }
+#ifdef __3DS__
+    mvr::n3ds::mark(0);
+#endif
+    if (flags().makesThumbs && thumbs->busy()) {  // one level picture per frame, before the world pass
+        if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs);
+        thumbs->work(*thumbViewer, 1);
+    }
+    window.beginWorld();
+    current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
+    if (flags().attractFade)
+        attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
+    window.endWorld();
+#ifdef __3DS__
+    mvr::n3ds::mark(1);
+#endif
+
+    window.beginUi();
+    const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
+    if (flags().kitAccent)
+        mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
+    current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
+    fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
+    if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
+    if (kitDemo.active()) kitDemo.draw(r, skin);
+    if (statsScreen.active()) {
+        mvr::kit::setStyle(args.profileStyle.empty() ? viewer.styleName() : args.profileStyle, 0, config.uiAccent);
+        if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
+        else statsScreen.draw(r, skin);
+    }
+    if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
+    window.endUi();
+#ifdef __3DS__
+    mvr::n3ds::mark(2);
+#endif
+    display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
+    display.drawSecondary(r, flags());     // the 3DS bottom screen
+    window.present();
+}
+
+}  // namespace mvr

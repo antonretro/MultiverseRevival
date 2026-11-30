@@ -228,13 +228,52 @@ add_library(mvr_game STATIC
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
+# The app: main() and game/screens/ (D1b, docs/screens_refactor.md; the 3DS / Wii U scripts glob game/**).
+set(MVR_APP_SOURCES
+    app/main.cpp
+    game/screens/AppContext.cpp
+    game/screens/AppFrame.cpp
+    game/screens/AppInput.cpp
+    game/screens/Boot.cpp
+    game/screens/Display.cpp
+    game/screens/LaunchArgs.cpp
+    game/screens/ScreenFlags.cpp
+    game/screens/Screens.cpp
+    game/screens/Editor.cpp
+    game/screens/Play.cpp
+    game/screens/Pause.cpp
+    game/screens/Confirm.cpp
+    game/screens/Result.cpp
+    game/screens/Intro.cpp
+    game/screens/Title.cpp
+    game/screens/Levels.cpp
+    game/screens/Map.cpp
+    game/screens/Worlds.cpp
+    game/screens/Adventure.cpp
+    game/screens/Summary.cpp
+    game/screens/Planet.cpp
+    game/screens/Challenge.cpp
+    game/screens/StagePack.cpp
+    game/screens/Ask.cpp
+    game/screens/Changelog.cpp
+    game/screens/Name.cpp
+    game/screens/PickIcon.cpp
+    game/screens/Avatar.cpp
+    game/screens/Profile.cpp
+    game/screens/Options.cpp
+    game/screens/Controls.cpp
+    game/screens/Server.cpp
+    game/screens/StageSelect.cpp
+    game/screens/Update.cpp
+    game/screens/Credits.cpp
+)
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
-    add_library(MultiverseRevival SHARED app/main.cpp)
+    add_library(MultiverseRevival SHARED ${MVR_APP_SOURCES})
     set_target_properties(MultiverseRevival PROPERTIES OUTPUT_NAME main)
     target_link_libraries(MultiverseRevival PRIVATE mvr_game android log GLESv2 OpenSLES)
 else()
-add_executable(MultiverseRevival app/main.cpp)
+add_executable(MultiverseRevival ${MVR_APP_SOURCES})
 endif()
 # Use the user's locally supplied downloader icon when available.
 if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/recovery/data/branding/multiverse-revival.ico")
@@ -480,6 +519,13 @@ add_executable(mvr_touch_tests tests/touch_test.cpp)
 target_link_libraries(mvr_touch_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_touch_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Screen flags (D1b): every flag against the old screen lists of app/main.cpp (no window): build/mvr_screen_tests
+add_executable(mvr_screen_tests tests/screen_flags_test.cpp game/screens/ScreenFlags.cpp)
+target_include_directories(mvr_screen_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(MINGW)
+    target_link_options(mvr_screen_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Single-file build check (pack appended by tools/make_pack.py): build/mvr_vfs_check <single exe>

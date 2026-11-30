@@ -1,0 +1,307 @@
+#pragma once
+// The app's screens (D1b, docs/screens_refactor.md): one class per ScreenId, each in game/screens/<Name>.cpp.
+// Hooks (AppScreen.h): earlyEvent / event / key / pad / touch (input), update / music / menu (tick), drawWorld / drawUi.
+#include "game/screens/AppScreen.h"
+
+namespace mvr::screens {
+
+// Credits (title > Credits).
+class Credits : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// "Update available" (the title notice: U key or a click / tap on it).
+class Update : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Stage select (the old level list; LEVELS replaced it on the title).
+class StageSelect : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Options > Server: pick or type the level server, test the connection.
+class Server : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Options > Controls: key and pad bindings.
+class Controls : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
+    bool touch(const TouchEdge& t) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Options (from the title or the pause menu): the kit window over the live game (D1).
+class Options : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool earlyEvent(SDL_Event& e) override;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Options > Profile (R6, ours): name, flag, avatar, icon colour.
+class Profile : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The avatar painter (R6, ours), opened from the icon picker: Save keeps the picture, Esc / Cancel goes back.
+class Avatar : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
+    bool touch(const TouchEdge& t) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The avatar icon picker (Options > Profile > Avatar, and once on the first launch): presets, saved slots, Paint.
+class PickIcon : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The name screen (Options > Profile > Name, and once on the first launch): on-screen keyboard and typing.
+class Name : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// What's new / welcome (game/ui/Changelog.h): at start after an update or on the first launch, or from Options.
+class Changelog : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// A yes / no question over the current screen (delete a save, the tutorial offer, the castle save prompt).
+class Ask : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Stage Pack: the pack list (title > Stage Pack); a pack is played as a run.
+class StagePack : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Challenge mode: difficulty and lives, then random planets (title > Challenge).
+class Challenge : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// A challenge run's next planet (stage): Go, Skip or Quit.
+class Planet : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// A run's summary card (stage pack / adventure / tutorial clear, challenge over).
+class Summary : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Classic Adventure (1.0 Beta 4, ours): the three save slots.
+class Adventure : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Classic Adventure: a slot's world select.
+class Worlds : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Classic Adventure: the world map (SMW rules, SMB Deluxe look).
+class Map : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// LEVELS hub (title > Levels): My levels, game levels by pack, online levels.
+class Levels : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
+    bool touch(const TouchEdge& t) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The title screen (D2): PRESS ANY KEY TO START, then the kit home screen over the attract stage.
+class Title : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The stage intro card (world name and lives) before a stage; the world pass is black.
+class Intro : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawWorld(double alpha) override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// TIME UP / GAME OVER banners; the world pass is black.
+class Result : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawWorld(double alpha) override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Pause > Restart Stage: "ARE YOU SURE TO RESTART ?!?".
+class Confirm : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The pause menu (Continue, Restart Stage, Give up 1 life, Sound settings, Go to Title); the stage music is held.
+class Pause : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// A stage being played (the level viewer), with the tutorial tips; pause, death, time up, game over and the goal.
+class Play : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    void key(SDL_Event& e, int action) override;
+    bool pad(const PadEvent& p) override;
+    bool touch(const TouchEdge& t) override;
+    void update(const UiInput& in) override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The level editor (game/editor/Editor.h): first-time tips, the pad cursor, play-test In game, exit to the title / LEVELS.
+class Editor : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
+    bool touch(const TouchEdge& t) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawWorld(double alpha) override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+}  // namespace mvr::screens
