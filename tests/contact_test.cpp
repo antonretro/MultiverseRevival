@@ -102,6 +102,21 @@ int main() {
         f.knockAway(150);
         CHECK(std::fabs(f.vx() + 2.0f) < 0.001f, "kick-away: -2.0 when Mario is on the right");
     }
+    // --- shell vs blocks [C v5.22]: a sliding shell bounces off any solid tile and bumps ("HitBlock"); no brick / ? / note block reaction ---
+    {
+        auto wallAt20 = [](int tx, int ty) { return (tx >= 20 || tx <= 0 || ty >= 10) ? TileCollision::Solid : TileCollision::None; };
+        Enemy k(Enemy::Kind::GreenKoopa, 200, 160);
+        k.activate();
+        for (int i = 0; i < 4; ++i) k.tick(wallAt20, 0.33f);
+        k.stomp(200);
+        k.kick(150);  // kicked to the right
+        int bumps = 0;
+        float vxBefore = k.vx();
+        for (int i = 0; i < 120; ++i) { k.tick(wallAt20, 0.33f); if (k.takeWallBump()) ++bumps; }
+        CHECK(vxBefore > 0 && bumps >= 1 && k.state() == Enemy::State::ShellSliding, "shell: hits the tile side, bumps, keeps sliding");
+        CHECK(k.vx() < 0 || bumps >= 2, "shell: reverses off the block");
+        CHECK(!k.takeWallBump(), "shell: one bump event per hit");
+    }
     // --- music resume: Airship level, area zone, Star, pipe, death ---
     {
         const std::string stage = "Airship", overworld = "Overworld";

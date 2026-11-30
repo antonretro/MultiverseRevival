@@ -262,6 +262,7 @@ void Enemy::moveX(const CollisionFn& c) {
         if (vx_ != 0 && c(tx, ty) == TileCollision::Solid) {
             x_ = vx_ > 0 ? tx * T - halfWidth() : (tx + 1) * T + halfWidth();
             vx_ = -vx_;  // walkers and shells bounce off walls
+            if (state_ == State::ShellSliding) wallBump_ = true;
             break;
         }
 }

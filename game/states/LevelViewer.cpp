@@ -2184,7 +2184,10 @@ void LevelViewer::updateEnemies() {
     // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
     for (Enemy& e : enemies_)
         if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
-    for (Enemy& e : enemies_) e.tick(collide, stageGravity_, player_.x());
+    for (Enemy& e : enemies_) {
+        e.tick(collide, stageGravity_, player_.x());
+        if (e.takeWallBump()) playSE("HitBlock");  // a sliding shell bumps a block / wall: bounce + "HitBlock", nothing breaks (confirmed)
+    }
 
     // Sliding shells knock out every other enemy they touch.
     for (Enemy& s : enemies_) {
