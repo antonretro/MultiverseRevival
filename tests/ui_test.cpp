@@ -60,11 +60,11 @@ int main(int argc, char** argv) {
         CHECK(s.viewMode == ScreenLayout::ViewFill, "Default view is Fill (no side bars)");
         s.viewMode = ScreenLayout::ViewOriginal;  // the letterbox checks below are for Original
         s.update(1248, 720);  // 3x window
-        CHECK(s.worldScale == 3 && s.uiScale == 2 && s.uiW == 624 && s.uiH == 360, "3x window: world 3x, UI 2x");
-        CHECK(s.menuX == 104 && s.menuY == 60, "416x240 menu area is centred on the 624x360 canvas");
+        CHECK(s.worldScale == 3 && s.uiScale == 3 && s.uiW == 416 && s.uiH == 240, "3x window: world 3x, UI 3x (same as the world)");
+        CHECK(s.menuX == 0 && s.menuY == 0, "416x240 menu area fills the 416x240 canvas");
         int wx, wy;
-        CHECK(s.uiToWorld(312, 180, wx, wy) && wx == 208 && wy == 120, "UI centre is the world centre");
-        CHECK(s.worldToUiX(208) == 312 && s.worldToUiY(120) == 180, "World centre back to UI units");
+        CHECK(s.uiToWorld(208, 120, wx, wy) && wx == 208 && wy == 120, "UI centre is the world centre");
+        CHECK(s.worldToUiX(208) == 208 && s.worldToUiY(120) == 120, "World centre back to UI units");
         s.update(1920, 1080);  // letterboxed: 4x world = 1664x960
         CHECK(s.worldScale == 4 && s.worldX == 128 && s.worldY == 60, "1080p: 4x world, letterboxed");
         CHECK(!s.uiToWorld(10, 10, wx, wy), "Letterbox bars are outside the world");
@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
         s.update(1248, 720);
         s.setZoom(50);
         CHECK(s.worldW == 832 && s.worldH == 480 && s.worldPx == 1.5, "Zoom 50%: 832x480 world drawn at 1.5 px per pixel");
-        CHECK(s.uiToWorld(312, 180, wx, wy) && wx == 416 && wy == 240, "Zoom 50%: the UI centre is the world centre");
+        CHECK(s.uiToWorld(208, 120, wx, wy) && wx == 416 && wy == 240, "Zoom 50%: the UI centre is the world centre");
         s.setZoom(25);
         CHECK(s.worldW == 1664 && s.worldH == 960, "Zoom 25%: four times the view");
         s.setZoom(100);
@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
               "Free, Original: 416x240 scaled by a float to fill 1000x613");
         CHECK(s.screenW == 1000 && s.screenH == 577 && s.worldX == 0 && s.worldY == 18,
               "Free, Original: full width, thin bars only for the aspect");
-        CHECK(s.worldScale == 2 && s.uiScale == 1, "Free: the UI keeps a whole-number scale");
+        CHECK(s.worldScale == 2 && s.uiScale == 2, "Free: the UI keeps a whole-number scale (the world's)");
         s.viewMode = ScreenLayout::ViewFill;
         s.update(1000, 613);
         CHECK(s.worldW == 416 && s.worldH == 255 && s.screenW == 1000 && std::abs(s.screenH - 613) <= 2,

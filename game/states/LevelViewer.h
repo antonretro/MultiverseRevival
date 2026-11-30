@@ -498,6 +498,9 @@ private:
     std::string clearedNext_;
     // The shared level message box (game/ui/MessageBox.h): which popup is showing and since when (pop-in).
     void drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt);
+    void flushLevelMessage();  // draws the queued box on top of everything in the world pass
+    struct PendingMessage { bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false; };
+    PendingMessage pendingMsg_;
     const void* msgOwner_ = nullptr;
     uint64_t msgOpenTick_ = 0, msgSeenTick_ = 0;
     bool reduceMotion_ = false;
