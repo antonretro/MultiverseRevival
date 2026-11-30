@@ -29,9 +29,9 @@ versions are really great, and that the game flow is really high quality." Built
    layouts for title / menus / editor), Wii U, Android (touch controls, phone layouts), each tested on hardware or an emulator.
 3. **High-quality game flow:** intro card, death / lives, game over, time up, goal sequences, score tally, result screen, pause,
    warps and transitions, every flow matching the decomp and polished in the kit. Menus + editor finished in the kit.
-**1.0 IDs:** F1 A4 A5 A6 B1 B3 B5 B6 B7 B8 B9 C1 C1b C2 C3 D4 D5 D6 D7 D7b D10 D12 D13 D14 D17 D18 E4 E19 G1 G2 G3 (+ every parity row,
+**1.0 IDs:** F1 D19 C1 A4 A5 A6 B1 B3 B5 B6 B7 B8 B9 C1 C1b C2 C3 D4 D5 D6 D7 D7b D10 D12 D13 D14 D17 D18 E4 E19 G1 G2 G3 (+ every parity row,
 + the QUEUE item 2 play bugs).
-**1.1 IDs (open):** A2 A3 A7 D7c D8 D9 D11 D15 D19 E0 E1 E2 E3 E5 E6 E7 E8 E9 E9b E14 E21 F2 G4 G5 (F1 placeholder art is
+**1.1 IDs (open):** A2 A3 A7 D7c D8 D9 D11 D15 E0 E1 E2 E3 E5 E6 E7 E8 E9 E9b E14 E21 F2 G4 G5 (F1 placeholder art is
 1.0 now, Anthony 2026-12-01: "placeholder ... we can definitely add it"). After-1.0 items stay After 1.0.
 
 ### Platform checklist (1.0)
