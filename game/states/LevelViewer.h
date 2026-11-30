@@ -303,8 +303,17 @@ public:
     bool renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target);
     // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).
     static int cameraPixel(double prev, double cur, double alpha) { return static_cast<int>(std::lround(prev + (cur - prev) * alpha)); }
+    // The whole-pixel destination of a sprite that follows the camera (Mario), pixel mode: rounds the SCREEN position
+    // (world - camera, both exact), then adds the whole-pixel camera back, so lround(result) - camPx == the screen
+    // pixel. A camera that eases after Mario keeps world - camera constant; rounding the two parts separately
+    // (lround(world) - lround(camera)) flips between two pixels as their fractions drift (A8 shimmer).
+    static double followPixel(double world, double camExact, int camPx) { return camPx + std::lround(world - camExact); }
 
 public:
+    // Where Mario was last drawn (tests/pixel_jitter_probe.cpp): the whole-pixel x the picture was placed at, the whole-pixel
+    // camera, and the exact world x of its left edge / exact camera behind them.
+    struct PlayerDraw { int dstX = 0, camPx = 0; double worldX = 0, camExact = 0; bool valid = false; };
+    const PlayerDraw& lastPlayerDraw() const { return playerDraw_; }
     void enableGhost(bool on);
     bool ghostEnabled() const { return ghost_.enabled; }
     bool setRoadmapCharacter(int character); // 0 Mario, 1 Wario, 2 Yoshi (Revival rules).
@@ -567,6 +576,8 @@ private:
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the
     // start of each play tick (saveInterp), read only by the draw code: the logic is the same with it or without.
     Interpolator interp_;
+    PlayerDraw playerDraw_;
+    double camDrawX_ = 0;         // this frame's exact (interpolated) camera X, for Mario's pixel-mode rounding
     double alpha_ = 1.0;          // this frame's alpha (render), 1 when the game is not ticking (pause, menus)
     uint64_t lastTickMs_ = 0;     // SDL_GetTicks64 at the last tick
     void saveInterp();

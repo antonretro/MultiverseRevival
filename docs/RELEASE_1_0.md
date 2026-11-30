@@ -40,7 +40,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] A4 The Android debug APK branch: merge.
 - [ ] A5 The per-style HUD / UI-kit decode worktree (`sad-kepler-866c98`): land what's there.
 - [ ] A6 The NSMB stuck-in-wall starts: 26 left (CandyNights).
-- [ ] A8 **Pixel mode shimmer (Anthony, 2026-11-29):** in pixelized mode Mario (and every sprite and the camera) must
+- [x] A8 **Pixel mode shimmer (Anthony, 2026-11-29):** in pixelized mode Mario (and every sprite and the camera) must
       sit on whole game pixels: round the sprite and camera positions to the pixel grid at draw time (physics keeps
       its sub-pixel values), so Mario never flickers between two pixels while walking or scrolling. Check it at
       every window scale and on 3DS.
