@@ -76,20 +76,32 @@ public:
     //   '$' spinning coin  '*' x  '-' dash  '/' slash  \x01 white arrow  \x02 red arrow
     //   \x0F clock  '{' '+' '=' '}' collectible bar  '[' '~' '`' ']' white bracket set  '\n' new line
     void text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, int y, int tick,
-              unsigned argb = 0xFFFFFFFF, int pitch = kPitch) const;
+              unsigned argb = 0xFFFFFFFF, int pitch = 0) const;  // pitch 0 = this HUD's pitch()
     // Hud frame for a character, or -1 when it comes from the font. Public for tests.
     static int frameFor(char c, int tick);
+
+    // Per-style HUD (game/ui/StyleHud): the style's "HUDTextWidth" pitch, and the shared HUD used for any frame this
+    // sheet lacks (e.g. heads 40-43 in 37-frame style sheets).
+    void setPitch(int px) { pitch_ = px > 0 ? px : kPitch; }
+    int pitch() const { return pitch_; }
+    void setFallback(const Hud* hud, TextureCache* tex) { fallback_ = hud; fallbackTex_ = tex; }
+    const SpriteSheet& sheet() const { return sheet_; }
+    const BitmapFont& font() const { return font_; }
+    // Draws one Hud.sprite frame at its anchor (falls back to the shared HUD when this sheet lacks it).
+    void frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, unsigned argb = 0xFFFFFFFF) const;
 
     // Zero-padded decimal, clamped to `width` digits (999 for width 3); negatives show as 0.
     static std::string digits(int value, int width);
 
 private:
-    void frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, unsigned argb = 0xFFFFFFFF) const;
     void drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w) const;
     void drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int w) const;
 
     SpriteSheet sheet_;
     BitmapFont font_;
+    int pitch_ = kPitch;
+    const Hud* fallback_ = nullptr;
+    TextureCache* fallbackTex_ = nullptr;
 };
 
 }  // namespace mvr

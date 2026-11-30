@@ -55,7 +55,8 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] B1 Game flow and screens from the decomp: stage intro, pause (ability cards + toolbar), stage clear (title band,
       clear / best time / best score, NEW!, Back / Retry, InitRatingUI), game over, time up, page scroll, mini game,
       warp in/out, sky intro.
-- [ ] B2 Per-style HUD exactly like the demo (reserve-item bubble, banners, fonts), plus the per-style clear banner.
+- [x] B2 Per-style HUD exactly like the demo (reserve-item bubble, banners, fonts), plus the per-style clear banner.
+      Done on claude/style-hud: every style draws its own Hud sheet (pack styles too), a layout per real game, per-style banners, Options > HUD style (Per game / Multiverse) and Text outline Auto / On / Off; docs/hud_by_style.md. Open: layouts are placed by eye (ours), reserve bubble / SMB3 cards / dragon coins are not tracked in play.
 - [ ] B3 Physics: Luigi / Toad / Peach numbers; Yoshi and the Goomba Shoe rules; the 23 enemies with guessed numbers.
 - [x] B4 Gizmos: lift types 10-14 move (10 [C] from 7.8, 11-14 [guess]); Cannon Interval x24 / Chance / FireType / Ignited, Burner Action / Bullet, Conveyor Design, Generator Range (was already read); the BackgroundTheme key (2019 int-Theme maps). Open: Cannon FireType table unreadable [unknown]. Branch claude/endings-gizmos.
 - [ ] B5 Demo 2.1 features (FEATURES.md):
@@ -82,6 +83,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       look. Document the override file names in docs/style_packs.md so pack makers can theme every screen.
 
 ## C. Content the demo lacks (7.8 / 5.22 code)
+      Part done (claude/style-hud): a style or theme's own Hud sheet and HudSprite picture is used, falling back to a same-game base, then the shared sheet. Still open: banners / fonts / pause / clear / intro panels, cursor and sounds from a pack, and the docs/style_packs.md file-name list.
 - [ ] C1 Profile (name, special codes), avatar painter, player list, shop, inbox / mail, name-change coupon, EXP.
 - [ ] C1b **Saved avatar library (Anthony, 2026-11-29):**
   - avatars you paint in the avatar painter are saved as up to **10 slots**, next to the built-in icons;

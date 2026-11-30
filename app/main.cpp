@@ -506,7 +506,8 @@ int main(int argc, char** argv) {
         mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
 #endif
         viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
-        mvr::BitmapFont::setOutlineEnabled(config.textOutline);  // Options > Text outline
+        mvr::BitmapFont::setOutlineEnabled(config.textOutline != 2);  // Options > Text outline (Auto: the HUD decides per style)
+        viewer.setTextOutlineMode(config.textOutline);
         viewer.setHdTextures(config.hdTextures);
         mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel grid (off = Smooth: free rendering)
         // Options > Frame rate: 60 = one frame per tick; Monitor = vsync at the screen's rate with frames between ticks
@@ -524,6 +525,7 @@ int main(int argc, char** argv) {
 #endif
         viewer.setWallJumpOption(config.wallJump);
         viewer.setSpentBlocksVanish(config.spentBlocksVanish);
+        viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
         viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
         viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());

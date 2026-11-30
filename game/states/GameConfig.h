@@ -57,6 +57,9 @@ struct GameConfig {
     // "VSync" (ours; Options > Display > VSync): on (default) = frames wait for the screen, no tearing. Off = a frame
     // limiter at the Frame rate (60, the monitor's rate, or none for Unlimited); may tear. Logic stays 60 Hz.
     bool vsync = true;
+    // "HudStyle" (ours; Options > Display > HUD style, Beta 5): "PerGame" (default) = each style's HUD laid out like its
+    // real game; "Multiverse" = the original Multiverse arrangement. Both draw the style's own Hud art (game/ui/StyleHud).
+    bool perGameHud = true;
     // "CameraMode" (ours): 0 Original (Demo 2.1's follow, confirmed), 1 Revival (look-ahead, calm vertical; ours).
     int cameraMode = 1;
     // "OnlineServer" (ours): the level server's base URL (docs/server_api.md). "DeviceKey" (ours): a random id for this
@@ -72,7 +75,9 @@ struct GameConfig {
     bool tutorialOffered = false;
     bool editorTipsShown = false;
     // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
-    bool textOutline = true;
+    // 0 Auto (default: each style's HUD decides, see StyleHud::outlineFor), 1 On, 2 Off. Saved as "Auto" / "On" / "Off";
+    // an old true / false setting loads as Auto / Off.
+    int textOutline = 0;
     // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
     // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
     int uiAccent = 0;

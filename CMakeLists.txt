@@ -212,6 +212,7 @@ add_library(mvr_game STATIC
     game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
     game/ui/OptionsPreview.cpp
+    game/ui/StyleHud.cpp
     game/ui/Changelog.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
@@ -295,6 +296,12 @@ add_executable(mvr_ui_preview tests/ui_preview.cpp)
 target_link_libraries(mvr_ui_preview PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_ui_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Per-style HUD snapshot test (Beta 5): every style's HUD, Per game and Multiverse, + contact sheets.
+add_executable(mvr_hud_style_tests tests/hud_style_test.cpp)
+target_link_libraries(mvr_hud_style_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_hud_style_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_tests tests/menu_test.cpp)
 target_link_libraries(mvr_menu_tests PRIVATE mvr_game)

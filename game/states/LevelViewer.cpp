@@ -201,18 +201,8 @@ void LevelViewer::setupLevel() {
         if (!st.empty())
             for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
                 if (vfs::exists(f / "Sprite")) styleSpriteDirs_.push_back((f / "Sprite").string());
-    // Ours: a style marked "MvrOwnHud" draws the HUD from its own Hud.png (the shared Hud.sprite layout; the SM64
-    // style's 64 head and coin icons). Other styles' Hud.png files have other layouts, so only marked styles use theirs.
-    styleHudTextures_.reset();
     styleBlocksVanish_ = tj.value("MvrBlocksVanish", false);
     styleWalkStride_ = tj.value("MvrWalkStridePx", 0.0f);
-    if (tj.value("MvrOwnHud", false))
-        for (const std::string& dir : styleSpriteDirs_)
-            if (vfs::exists(fs::path(dir) / "Hud.png")) {
-                styleHudTextures_ = std::make_unique<TextureCache>(renderer_);
-                styleHudTextures_->setSearchPaths({dir});
-                break;
-            }
     // Tier of each style folder (0 the style, 1 its BaseTheme, 2 SMB): decided here, because a pack's folder is not
     // named after its style.
     std::map<std::string, int> tierOf;
@@ -256,6 +246,12 @@ void LevelViewer::setupLevel() {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
         tileLookup_ = tile;
         if (!tile.image.empty()) theme_.tileImage = tile.image;
+    }
+    // Per-style HUD (game/ui/StyleHud, Beta 5): the style's own Hud sheet, the theme's HudSprite picture and the
+    // style's HUDTextWidth pitch; Options > Display > HUD style picks the original arrangement or the real game's.
+    if (hudLoaded_) {
+        styleHud_.setShared(&hud_, hudTextures_.get());
+        styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
     Audio::get().setMusicStyle(style, roots);
@@ -2713,8 +2709,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     hv.worldName = worldName();
     if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
     if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
-    TextureCache& hudTex = styleHudTextures_ ? *styleHudTextures_ : *hudTextures_;
-    hud_.draw(renderer_, hudTex, hv, static_cast<int>(tick_), Hud::Layout::Modern, screenW);
+    styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, screenW);
 }
 
 void LevelViewer::renderHud() {
@@ -2737,12 +2732,11 @@ void LevelViewer::renderHud() {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }
-        TextureCache& hudTex = styleHudTextures_ ? *styleHudTextures_ : *hudTextures_;
-        if (!hideHud_) hud_.draw(renderer_, hudTex, hv, static_cast<int>(tick_), Hud::Layout::Modern, s.uiW);
+        if (!hideHud_) styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
-            hud_.drawBanner(renderer_, hudTex, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
+            styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
         else if (dyingTicks_ > 0 && timeLeft_ <= 0)
-            hud_.drawBanner(renderer_, hudTex, Hud::Banner::TimeUp, s.uiW / 2, s.uiH / 2);
+            styleHud_.drawBanner(renderer_, Hud::Banner::TimeUp, s.uiW / 2, s.uiH / 2);
     }
 }
 
