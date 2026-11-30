@@ -266,7 +266,7 @@ private:
     bool onTestFlag(int wx, int wy) const;               // the TEST start flag (Design.PlayBot) is under the point
     bool iconMissing(const PaletteEntry& e) const;       // no art for it in the style's DesignPalette (hidden)
     bool resizeTo(int wx, int wy);  // true when the size changed
-    void applyDraw(int wx, int wy, bool startOfStroke);
+    bool applyDraw(int wx, int wy, bool startOfStroke);  // true when something was placed
     // Erases what is under a point, layer by layer: a point object (enemy, item object...), else the item, else the
     // tile, else a sized body only at its anchor tile (a tile inside a Semi Solid / Wall / Water never takes the body).
     void eraseAt(int wx, int wy);
@@ -527,7 +527,6 @@ private:
     std::string invQuery_;
     Popover pop_;
     std::vector<EdFx> edFx_;
-    int paintNote_ = 0;
     int placeSoundCount_ = 0;                        // paint drag: the marimba climbs a note per tile
     kit::Toasts toasts_;
     bool boxSelecting_ = false, padSelect_ = false;
@@ -536,6 +535,13 @@ private:
     int eraseCount_ = 0;                       // cells / objects this right press or drag erased (the toast)
     uint64_t lastEraseTick_ = 0;
     bool dragUndoPending_ = false;
+    int grabOffX_ = 0, grabOffY_ = 0;          // a grabbed object: its anchor relative to the press point (no jump)
+    bool freeDrag_ = false;                    // Alt held when it was grabbed: pixel objects move freely (no snap)
+    bool pickOnRelease_ = false;               // Alt+click without a drag: the eyedropper
+    bool onBodyBorder(const ObjRef& ref, int wx, int wy);  // the border band of a sized body (Paint tool: grab it)
+    bool pathEnd(const ObjRef& ref, int& ex, int& ey);     // a moving lift's travel end (box centre + MoveDistance)
+    ObjRef altPrevSel_;                        // the selection before an Alt press (a pick puts it back)
+    std::vector<ObjRef> altPrevExtra_;
     std::unique_ptr<LevelViewer::Snapshot> pendingSnap_;  // the state before a press; pushed once something changes
     std::string pendingWhat_;
     void beginPendingUndo(const std::string& what);
