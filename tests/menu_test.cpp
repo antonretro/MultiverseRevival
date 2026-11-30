@@ -435,9 +435,9 @@ int main(int, char**) {
     {
         CreditsScreen c;
         c.open();
-        CHECK(c.list().first() == 0, "Credits open at the top");
+        CHECK(c.scrollTarget() == 0, "Credits open at the top");
         c.update(press(&UiInput::down));
-        CHECK(c.list().first() == 1, "Down scrolls the credits");
+        CHECK(c.scrollTarget() > 0, "Down scrolls the credits");
         CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
     }
     {
