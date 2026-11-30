@@ -849,6 +849,7 @@ uint32_t iconCodepoint(Icon i) {
     case Icon::Heart: return 0xE2A8;    // HEART
     case Icon::Comment: return 0xE17A;  // CHAT_TEXT
     case Icon::Build: return 0xE80E;    // HAMMER
+    case Icon::Pencil: return 0xE3B4;   // PENCIL-SIMPLE (the avatar painter's "Paint")
     default: return 0;
     }
 }

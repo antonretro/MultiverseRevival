@@ -171,7 +171,7 @@ void divider(SDL_Renderer* r, float x, float y, float w, bool vertical = false, 
 enum class Icon {
     None, Gear, Play, Pause, View, Sound, Char, Cloud, Eye, Search, Reset, Undo, Redo, Left, Right, Check, Close, Lock,
     Pad, Star, Trash, Plus, Minus, Home, Picture, Info, Warning, Gallery, Music, Mail, Messages, Shop, Help, Friends,
-    Exit, Trophy, Flag, Door, Stomp, Skull, Fire, Coin, Goal, Egg, Heart, Comment, Build, kCount
+    Exit, Trophy, Flag, Door, Stomp, Skull, Fire, Coin, Goal, Egg, Heart, Comment, Build, Pencil, kCount
 };
 uint32_t iconCodepoint(Icon i);  // the Phosphor codepoint (same in the outline and fill fonts)
 // `size` is the icon's em box in u (Phosphor draws inside it with its own margin); snapped to whole device pixels.

@@ -2,6 +2,8 @@
 #include <algorithm>
 #include "game/profile/Profile.h"
 #include "game/states/AdventureScreens.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/Kit.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/Hud.h"
 
@@ -24,6 +26,16 @@ void plate(SDL_Renderer* r, UiRect c, unsigned fill, unsigned rim) {
     solid(r, rim, c.x + c.w - 1, c.y + 1, 1, c.h - 2);
 }
 bool sameBitmap(const pixelart::Bitmap& a, const pixelart::Bitmap& b) { return a.w == b.w && a.h == b.h && a.px == b.px; }
+
+// A kit (Phosphor) icon inside this 416x240 pixel-skin screen: x, y, size are menu-area pixels. The kit canvas covers the
+// whole output, so the position is moved by the menu area's offset and both are scaled by uiScale / kit scale (1 at 720p).
+void kitIconAt(SDL_Renderer* r, kit::Icon icon, float x, float y, float size, kit::Argb color) {
+    const ScreenLayout& s = screenLayout();
+    const kit::Canvas cv = kit::begin(r);
+    const float k = static_cast<float>(s.uiScale) / cv.scale;
+    kit::icon(r, icon, (static_cast<float>(s.menuX) + x) * k, (static_cast<float>(s.menuY) + y) * k, size * k, color);
+    kit::end(r);
+}
 }  // namespace
 
 // --- AvatarPickScreen ---
@@ -168,13 +180,10 @@ void AvatarPickScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const bool isSlot = i >= 1 && i <= kSlotCells, filled = isSlot && i - 1 < static_cast<int>(slots_.size());
         const bool mine = isSlot ? i - 1 == activeSlot_ && filled : i == current_;
         plate(r, c, on ? 0xFF203A70u : isSlot && !filled ? 0xFF0E1224u : 0xFF141A30u, on ? kGold : mine ? 0xFF58D800u : 0xFF485070u);
-        if (i == 0 || (isSlot && !filled)) {  // Paint my own / an empty slot: a little pencil drawn by code
-            const bool dim = isSlot || full;
-            solid(r, dim ? 0x60FFD800u : 0xFFFFD800u, c.x + 10, c.y + 7, 12, 4);
-            solid(r, dim ? 0x60F0C8A8u : 0xFFF0C8A8u, c.x + 22, c.y + 7, 4, 4);
-            solid(r, dim ? 0x60303030u : 0xFF303030u, c.x + 26, c.y + 8, 2, 2);
-            skin.text(r, i == 0 ? "Paint" : "New", c.x + c.w / 2, c.y + 18, on ? kGold : (dim ? kHint : UiColor::Text),
-                      BitmapFont::Align::Center, false);
+        if (i == 0 || (isSlot && !filled)) {  // Paint = a pencil, an empty slot = a plus: kit icons, centred, no text (the line below names them)
+            const bool paint = i == 0, dim = !paint || full;
+            const kit::Argb col = on ? 0xFFFFD800u : dim ? 0x99B8C0E0u : 0xFFFFFFFFu;
+            kitIconAt(r, paint ? kit::Icon::Pencil : kit::Icon::Plus, c.x + c.w / 2.0f, c.y + c.h / 2.0f, 20, col);
             continue;
         }
         const pixelart::Bitmap& pic = isSlot ? slots_[static_cast<size_t>(i - 1)] : icons_[static_cast<size_t>(i - 1 - kSlotCells)].second;
