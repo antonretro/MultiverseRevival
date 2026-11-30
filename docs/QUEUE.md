@@ -26,11 +26,6 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
    - NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.
    - Platforms (Anthony): the toolbar icon is right, but once placed in a level the platform draws the top of a *different* platform. Check every platform type's in-level sprite frame / width pieces against the decomp, in SMB / SMW / NSMB, with before/after shots.
    - Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.
-2b. **Fix the NSMBDS style pack (Anthony 2026-11-30: "Fix it")**, `Downloads/Multiverse Revival/Data/Styles/NSMBDS` (community pack, never committed):
-   - Backgrounds: it only has FarBackground for caves / tower / sewer / sunken ship / bonus / pipe maze and no BaseTheme, so Overworld, Underground, Castle etc. show none. Engine fix (ours, general): a pack with no BaseTheme falls back per missing file to the closest built-in style (here NSMB), and the editor marks borrowed art.
-   - Physics: its ThemeSettings say PhysicsMode SMW (the pack author's choice). Anthony wants it to play right: NSMB physics via a pack.json `physicsMode` override, leaving the pack's own file untouched.
-   - Mario: MarioSpriteVersion 3 frame layout is only partly supported (LevelViewer.cpp ~1497 borrows animations). Finish v3 from the decomp's sprite-version tables so every v3 pack animates right.
-   - Check every theme with screenshots; jump / run / power-ups in the game.
 3. **Game flow restored from Mario Multiverse (B1; Anthony 2026-11-30: "a major thing").** Everything between levels must work and look like the original (Demo 2.1 decomp first, 7.8 / 2026 for later screens):
    - Stage start: the intro card / transition and Mario's entry animation.
    - Death: the death animation, losing a life, the lives screen, then back into the stage (not dumped to the title screen). Game over and time up as in the original, and where each one returns to.
@@ -56,6 +51,8 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 19. F3 our own default style + new hero.
 20. D17 3DS + Wii U layouts; D18 Android layouts.
 21. G release check, 1.0.
+
+Later (lower priority). **Style-pack engine support (was the NSMBDS fix; Anthony removed that fan pack, moved to Data\Styles.disabled):** per-file background fallback to the closest built-in style for packs with no BaseTheme; finish MarioSpriteVersion 3 from the decomp (LevelViewer.cpp ~1497). Plus a guard test: a pack can never replace or hide a built-in style. Today StyleCatalog already renames a pack whose style id clashes with an official folder (StyleCatalog.cpp:161-166), and the editor's style list takes full names from a fixed table, not from the pack's FullName, so a pack can't show as "New Super Mario Bros.". Still to add: a "(pack)" / pack-name tag on pack rows in the style list and Stage select, and a test for both.
 
 ## Done
 (the coordinator adds each landed item here with its date)
