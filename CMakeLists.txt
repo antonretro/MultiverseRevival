@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.20)
 project(MultiverseRevival VERSION 1.0.0 LANGUAGES C CXX)
 
+# Compile cache (2026-11-29): every worktree reuses files already compiled by another one (E:/mvr_ccache,
+# base_dir = E:/). Off automatically when ccache isn't installed, and for console cross-builds.
+find_program(MVR_CCACHE ccache)
+if(MVR_CCACHE AND NOT CMAKE_CROSSCOMPILING AND NOT MVR_NO_CCACHE)
+  set(CMAKE_C_COMPILER_LAUNCHER "${MVR_CCACHE}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${MVR_CCACHE}")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -294,6 +302,11 @@ add_executable(mvr_kit_preview tests/kit_preview.cpp)
 target_link_libraries(mvr_kit_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_kit_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_executable(mvr_title_preview tests/title_preview.cpp)
+target_link_libraries(mvr_title_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_title_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_preview tests/menu_preview.cpp)
 target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)
