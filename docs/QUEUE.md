@@ -19,7 +19,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 11. D15 UI themes: Classic brown / orange + theme picker + custom colours.
 12. D4 / D5 / D6 stage intro, pause (ability cards), clear screen; D14 dialogue box.
 13. A2 ability cards (triple jump, wall jump, slide, spin jump, ground pound as cards).
-14. B5 changelog batches 3-5; B3 enemy batch 2; Bubble Flower to parity.
+14. B5 changelog batches 3-5; B3 enemy batch 2; Bubble Flower to parity; Kuribo's / Goomba's Shoe riding (8004: get in, hop, stomp, spike-proof; Anthony 2026-11-30: "the shoes don't work yet"); Online-test level crash if not fixed sooner.
 15. E19 better slopes; E18 big blocks; E17 gravity block / zones.
 16. D19 Help / documentation.
 17. E-styles: E12 Minecraft, E13 Gimmick!, E11 Wonder, E10 SMW packs; E9 community gallery.
