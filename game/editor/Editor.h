@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <set>
 #include <memory>
@@ -130,7 +131,10 @@ public:
         const PaletteEntry* e = editorEntry(type);
         return e && !iconMissing(*e);
     }
-    int placeSounds() const { return placeSoundCount_; }  // placement notes played so far (tests: one per stroke)
+    int placeSounds() const { return placeSoundCount_; }
+    bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
+    bool themeListView() const { return themeList_; }
+    bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -627,6 +631,16 @@ private:
     std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
     std::map<int, CostumeThumb> costumeThumbs_;
     int costumeFocus_ = 0, costumeScroll_ = 0, costumeCell_ = -1;
+    std::string costumeQuery_;        // kit picker: search by name or number
+    bool costumeSearch_ = false;      // typing into it
+    bool costumePoolTab_ = false;     // the "Random pool" tab (click ticks) instead of "Pick one"
+    bool costumeUndoPushed_ = false;  // one undo step for the pool changes of one opening
+    std::vector<int> costumeShown() const;  // the cards: Random first (Pick tab), then the costumes matching the search
+    std::vector<int> costumePool() const;   // the stage's "CostumePool"
+    void setCostumePool(const std::vector<int>& pool, int once);  // once: 0 / 1, or -1 to keep it
+    void setCostumeSearch(bool on);
+    void handleCostumeKit(const SDL_Event& e);
+    void drawCostumeKit();
     // theme menu
     std::vector<std::string> themeStyles_;
     std::map<std::string, std::vector<std::string>> styleThemes_;
@@ -640,6 +654,14 @@ private:
     int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;
+    std::string themeQuery_;                        // theme picker search (kit look): filters the theme cards
+    bool themeSearch_ = false;                      // typing into the search field
+    bool themeList_ = false;                        // compact list instead of cards (editor_ui.json "ThemeList")
+    std::map<std::string, std::future<SDL_Surface*>> previewLoads_;  // "style|theme" -> its PNG, decoded off the UI thread
+    std::vector<std::string> themeCards() const;    // the focused style's themes, filtered by the search
+    void setThemeSearch(bool on);
+    void drainPreviewLoads();
+    void drawThemeKit();                            // the picker in the kit look (modern layout)
     SDL_Texture* previewTarget_ = nullptr;
     // switch effect
     SDL_Texture* lastFrame_ = nullptr;  // the world as last drawn (before a style change)

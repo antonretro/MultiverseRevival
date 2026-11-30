@@ -69,6 +69,10 @@ int itemTypeFor(int costume);                // -1 -> 2800, N -> 2801 + N
 const char* name(int costume);               // the table's name, or "Costume NNN" past the table
 // The pick rule. rng: like rand() (0..RAND_MAX). Returns the costume number for this item type.
 int pick(int itemType, const std::function<int()>& rng);
+// Ours (D7 C4b): a stage's "Random pool" (level JSON "CostumePool": costume numbers, "CostumePoolOnce": one pick for
+// the whole play). A Random Mystery shroom (2800) picks from the pool when it has any; a set costume (2801+N) and an
+// empty pool keep the original rule. `once` / `*chosen`: the first pick is kept and reused (-1 = none yet).
+int pickWithPool(int itemType, const std::vector<int>& pool, bool once, int* chosen, const std::function<int()>& rng);
 // The sheet to draw: the pre-mirrored copy for the asymmetric costumes when facing left.
 int sheetFor(int costume, bool facingLeft);
 // Mario's animation name -> the costume sheet's (Costume.sprite names: Idle, Walk, Run, Skid, Jump, JumpDown,

@@ -110,6 +110,7 @@ void Editor::loadUiPrefs() {
     showUnavailable_ = get("ShowUnavailable", false);
     showBoundary_ = get("ShowBoundary", true);
     showTrail_ = get("ShowTrail", true);
+    themeList_ = get("ThemeList", false);
     if (version >= 4) {  // the D7 layout (v3 was a first try with other panels)
         shellPreset_ = std::clamp(get("Preset", 0), 0, 1);
         try { if (j.contains("Dock")) dock_->load(j["Dock"]); } catch (const std::exception&) {}
@@ -128,7 +129,7 @@ void Editor::saveUiPrefs() const {
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
                   {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
-                  {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_},
+                  {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {

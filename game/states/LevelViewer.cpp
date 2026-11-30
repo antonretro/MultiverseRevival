@@ -446,6 +446,7 @@ void LevelViewer::respawn() {
         player_.setCostumeHeight(0);
     }
     keepPower_ = false;
+    poolPick_ = -1;  // a new play: "once per level" picks again
     if (hp_.meter && !player_.big()) player_.setBig(true);  // power-meter style (SM64): Mario is always full size (ours)
     goal_ = Goal::None;
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
@@ -674,7 +675,12 @@ void LevelViewer::updateItems() {
         if (costume::isCostumeItem(it.type())) {
             playSE("PowerUp");
             score_ += costume::kPoints;
-            const int id = costume::pick(it.type(), [] { return std::rand(); });
+            std::vector<int> pool;  // ours: the stage's Random pool (editor), empty in original levels
+            if (auto p = level_.raw.find("CostumePool"); p != level_.raw.end() && p->is_array())
+                for (const auto& v : *p)
+                    if (v.is_number_integer()) pool.push_back(v.get<int>());
+            const int id = costume::pickWithPool(it.type(), pool, level_.raw.value("CostumePoolOnce", false), &poolPick_,
+                                                 [] { return std::rand(); });
             if (costume_ != id) wearCostume(id);
             continue;
         }

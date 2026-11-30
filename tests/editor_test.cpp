@@ -10,12 +10,14 @@
 #include <fstream>
 #include <string>
 #include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/player/Costume.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -866,6 +868,115 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         big.update(2560, 1440);
         CHECK(at1080 == 4 && big.uiScale == 5, "Medium follows the window: 4 px per unit at 1080p, 5 at 1440p (about 270 lines)");
     }
+    {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
+        const auto themes = viewer.themeNames();
+        const std::string styleBefore = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const std::string themeBefore = viewer.themeName();
+        key(ed, SDLK_t, KMOD_LCTRL);
+        CHECK(ed.themeMenuOpen(), "Ctrl+T opens the theme picker (kit look)");
+        for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }
+        std::string want;
+        for (const std::string& t : themes)
+            if (t != themeBefore) { want = t; break; }
+        if (!want.empty()) {
+            key(ed, SDLK_f, KMOD_LCTRL);
+            std::string q = want;
+            for (char& ch : q) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            typeText(ed, q.c_str());
+            ed.renderUi();
+            key(ed, SDLK_RETURN);  // stops typing
+            key(ed, SDLK_RETURN);  // uses the first card that matches
+            std::string got = viewer.levelData().value("Theme", std::string());
+            for (char& ch : got) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            CHECK(!ed.themeMenuOpen() && got.find(q) != std::string::npos, "Theme picker: typing a theme's name and Enter uses it");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(viewer.themeName() == themeBefore, "...and Undo puts the theme back");
+        }
+        key(ed, SDLK_t, KMOD_LCTRL);
+        key(ed, SDLK_f, KMOD_LCTRL);
+        typeText(ed, "zzqq");
+        ed.renderUi();  // "No themes match"
+        key(ed, SDLK_z);  // typed text, never "use it"
+        key(ed, SDLK_ESCAPE);
+        CHECK(ed.themeMenuOpen(), "Theme picker: Esc first clears the search (the picker stays)");
+        key(ed, SDLK_ESCAPE);
+        CHECK(ed.themeMenuOpen(), "...the next Esc stops typing");
+        key(ed, SDLK_ESCAPE);
+        CHECK(!ed.themeMenuOpen() && viewer.levelData().value("GameTheme", std::string("SMB")) == styleBefore &&
+                  viewer.themeName() == themeBefore,
+              "...and the third closes it with nothing changed");
+        // Grid / List: the switch in the header, kept in editor_ui.json
+        key(ed, SDLK_t, KMOD_LCTRL);
+        const int wx = 8, ww = screenLayout().uiW - 16;
+        const int listX = wx + ww - 17 - 8 - 22 + 11, gridX = listX - 22, hy = 8 + 5 + 6;
+        click(ed, listX, hy);
+        for (int i = 0; i < 3; ++i) { ed.renderUi(); ed.tick(); }
+        std::ifstream prefs(saveDir / "editor_ui.json");
+        const auto pj = nlohmann::json::parse(prefs, nullptr, false);
+        CHECK(ed.themeListView() && pj.is_object() && pj.value("ThemeList", false), "Theme picker: List view, saved in editor_ui.json");
+        click(ed, gridX, hy);
+        CHECK(!ed.themeListView(), "...and back to Grid");
+        for (int i = 0; i < 40; ++i) { ed.renderUi(); ed.tick(); }  // saved pictures decode on worker threads
+        key(ed, SDLK_ESCAPE);
+        CHECK(!ed.themeMenuOpen(), "Esc closes the picker (decodes still in flight are dropped)");
+    }
+    {  // (C4b) the costume picker in the kit look: Pick one / Random pool, search, the pool saved in the stage
+        auto poolSize = [&] {
+            const auto& raw = viewer.levelData();
+            return raw.contains("CostumePool") && raw["CostumePool"].is_array() ? raw["CostumePool"].size() : size_t(0);
+        };
+        press("search");
+        typeText(ed, "mystery");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        press("pal:2800");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        key(ed, SDLK_c);
+        CHECK(ed.costumeMenuOpen(), "C with the Mystery shroom armed opens the costume picker (kit look)");
+        for (int i = 0; i < 3; ++i) { ed.renderUi(); ed.tick(); }
+        key(ed, SDLK_TAB);    // Random pool
+        key(ed, SDLK_SPACE);  // ticks the first costume
+        ed.renderUi();
+        CHECK(poolSize() == 1, "Random pool: Space ticks a costume (saved in the stage as CostumePool)");
+        key(ed, SDLK_f, KMOD_LCTRL);
+        typeText(ed, "zzqq");
+        ed.renderUi();         // "No costume matches"
+        key(ed, SDLK_SPACE);   // typed, never a tick
+        key(ed, SDLK_ESCAPE);  // clears the search
+        key(ed, SDLK_ESCAPE);  // stops typing
+        CHECK(ed.costumeMenuOpen() && poolSize() == 1, "Costume search: Esc clears, then stops typing (picker open, pool kept)");
+        key(ed, SDLK_TAB);     // Pick one
+        key(ed, SDLK_HOME);
+        key(ed, SDLK_RETURN);  // Random
+        CHECK(!ed.costumeMenuOpen() && poolSize() == 1, "Pick one: Enter on Random arms it and closes the picker");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(poolSize() == 0, "Undo takes the pool edits back in one step");
+        {  // a stage without a pool saves neither key, also after ticking one and taking it off again
+            const auto saved = levelToJson(viewer.level());
+            bool clean = !saved.contains("CostumePool") && !saved.contains("CostumePoolOnce");
+            key(ed, SDLK_c);
+            key(ed, SDLK_TAB);
+            key(ed, SDLK_SPACE);  // tick
+            const bool had = levelToJson(viewer.level()).contains("CostumePool");
+            key(ed, SDLK_SPACE);  // untick
+            const auto after = levelToJson(viewer.level());
+            clean = clean && had && !after.contains("CostumePool") && !after.contains("CostumePoolOnce");
+            key(ed, SDLK_ESCAPE);
+            CHECK(clean, "Saving a stage with no Random pool writes no CostumePool / CostumePoolOnce keys");
+            key(ed, SDLK_z, KMOD_LCTRL);
+        }
+        // the play rule: a Random shroom picks only from the pool; once per play keeps the first pick
+        int chosen = -1, calls = 0;
+        auto rng = [&] { return calls++; };
+        const int a = costume::pickWithPool(costume::kMysteryType, {5, 7}, false, nullptr, rng);
+        const int b = costume::pickWithPool(costume::kMysteryType, {5, 7}, false, nullptr, rng);
+        CHECK(a == 5 && b == 7, "A Random shroom with a pool picks from the pool");
+        const int o1 = costume::pickWithPool(costume::kMysteryType, {5, 7}, true, &chosen, rng);
+        const int o2 = costume::pickWithPool(costume::kMysteryType, {5, 7}, true, &chosen, rng);
+        CHECK(o1 == o2 && chosen == o1, "Once per play: the first pick stays");
+        CHECK(costume::pickWithPool(costume::itemTypeFor(3), {5, 7}, false, nullptr, rng) == 3, "A set costume ignores the pool");
+        press("pal:1");
+    }
     ed.setUiScale(2);
     ed.tick();
     CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
@@ -905,6 +1016,64 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
             SDL_FreeSurface(shot);
             std::printf("  shot %s\n", file.c_str());
         }
+    {  // (C4b) the theme picker: grid and list, after its pictures had time to load / draw
+        auto shoot = [&](const std::string& name) {
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            const std::string file = dir + "/" + name + ".png";
+            IMG_SavePNG(shot, file.c_str());
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s\n", file.c_str());
+        };
+        auto settle = [&] {
+            for (int i = 0; i < 240; ++i) {
+                ed.tick();
+                if (i % 8 == 0) ed.renderUi();  // queues what is on screen
+            }
+        };
+        key(ed, SDLK_t, KMOD_LCTRL);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        settle();
+        shoot("theme_grid");
+        const int ww = screenLayout().uiW - 16, listX = 8 + ww - 17 - 8 - 22 + 11, gridX = listX - 22, hy = 8 + 5 + 6;
+        click(ed, listX, hy);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        settle();
+        shoot("theme_list");
+        key(ed, SDLK_f, KMOD_LCTRL);
+        typeText(ed, "under");
+        click(ed, gridX, hy);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        settle();
+        shoot("theme_search");
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_ESCAPE);
+        // the costume picker: Pick one, then the Random pool with three ticked
+        int x = 0, y = 0;
+        if (ed.findButton("search", x, y)) click(ed, x, y);
+        typeText(ed, "mystery");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        if (ed.findButton("pal:2800", x, y)) click(ed, x, y);
+        if (ed.findButton("search", x, y)) click(ed, x, y);
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        key(ed, SDLK_c);
+        key(ed, SDLK_RIGHT);
+        key(ed, SDLK_RIGHT);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        for (int i = 0; i < 60; ++i) { ed.tick(); ed.renderUi(); }  // the sprites are cut a few per frame
+        shoot("costume_pick");
+        key(ed, SDLK_TAB);
+        for (int k = 0; k < 3; ++k) { key(ed, SDLK_SPACE); key(ed, SDLK_RIGHT); key(ed, SDLK_RIGHT); }
+        shoot("costume_pool");
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_z, KMOD_LCTRL);
+    }
     SDL_SetRenderTarget(r, nullptr);
     SDL_DestroyTexture(target);
     screenLayout() = saved;
