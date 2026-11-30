@@ -805,6 +805,12 @@ if(MINGW)
     target_link_options(mvr_layer_order_audit PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Official levels beatable, static pass: build/mvr_beat_check <out.md> <data folders> [--root N] [--csv file]
+add_executable(mvr_beat_check tests/beat_check.cpp)
+target_link_libraries(mvr_beat_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_beat_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Theme picker frame times on real data (cold / warm / second open): build/mvr_theme_perf <game data folder> [more]
 add_executable(mvr_theme_perf tests/theme_perf_test.cpp)
 target_link_libraries(mvr_theme_perf PRIVATE mvr_game SDL2::SDL2main)
