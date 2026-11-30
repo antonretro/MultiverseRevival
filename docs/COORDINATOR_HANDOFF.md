@@ -63,6 +63,7 @@ launching AntonCut).
 Briefs follow side-session-notes/.../ui_brief_rules.md (kit, no placeholder art, D17, D18, ccache, line endings).
 **A coordinator started by another session can't start sessions while Anthony is on Remote Control**: ask
 local_d7af378e (Anthony's own session) to start them from a brief file.
+Builds are off C: (Anthony OK, fbda8bb: build_lock sets TEMP/TMP to E:\mvr_tmp); ship only from E:\mvr_ship.
 Clean ship worktree: E:\mvr_ship (detached, recovery\data is a JUNCTION: remove it with `cmd /c rmdir` before
 removing the worktree). If the main checkout has someone's half-done edit that breaks the build, `git -C E:\mvr_ship
 checkout --detach <tip>` and run tools\ship.ps1 -NoBackup there (it ships when the checkout holds the tip).
@@ -72,7 +73,7 @@ helpers must never switch branches in a shared checkout (use a worktree); ship.p
 `toolsuild_lock.ps1 cmake --build build -j 6` to see the error; game/editor/ObjectStatus.cpp has a stray uncommitted
 2-line edit (generated file, harmless) that nobody owns.
 Disk: C: breakdown in E:\c_drive_big.txt / E:\c_drive_deep.txt (Documents 188 GB, AppData 170, Program Files 126 + 77);
-Anthony was offered: clear C:	mp + Recycle Bin (15 GB), old emulators (9 GB), Steam move (48 GB). No answer yet.
+Anthony was offered: clear C:\tmp (12 GB; NOT the Recycle Bin: it holds his Top 10 Switch AntonCut projects, leave it), old emulators (9 GB), Steam move (48 GB). No answer yet.
 
 ## Next, once these land (in order)
 1. Merge each finished branch (ask Anthony), run ship.ps1, tell him what to try.
