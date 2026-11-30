@@ -2,7 +2,7 @@
 // Plain JS (not JSON) so the site works when opened straight from disk (file://).
 // Status values: "done" | "partial" | "todo".
 window.MVR = {
-  updated: "2026-11-24",
+  updated: "2026-11-30",
 
   builds: [
     { version: "1.0.0", date: "2026-11-06", label: "Revival 1.0", compiler: "GCC 15.2 (MinGW-w64)", project: "MultiverseRevival",
@@ -24,8 +24,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "Level share codes shipped (copy a level as one line of text, paste it in the LEVELS hub or editor); next: pick the next item from docs/ROADMAP.md.",
-  next: [],
+  now: "1.0 work: the new UI kit is in (restyled Options with a real-game live preview); title screen, profile, Phosphor icons and the editor rebuild are being built.",
+  next: ["D2 title screen", "D3 profile / stats", "D16 Phosphor icons", "D7 editor rebuilt", "D1b main.cpp split into screens", "D4-D6 intro / pause / clear"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -89,6 +89,7 @@ window.MVR = {
       { name: "Slopes (ours): 45 deg + gentle, art follows each style's own ground tile (editable sheets), smooth walk / jump, editor Slopes tab", status: "done", size: 2 },
       { name: "Paintra character (Tomataro costume)", status: "done", size: 2 },
       { name: "Yumetaro costume (Gimmick!, built from your own ROM)", status: "done", size: 1 },
+      { name: "Hotel Mario costume (real frames from the game's own sprite code)", status: "done", size: 1 },
     ]},
     { phase: "7. neoarc roadmap extensions", blurb: "Revival additions; first playable implementations, not original parity.", items: [
       {"name": "World maps: local node/path editor and progression; three color presets", "status": "partial", "part": 0.4, "size": 3},
@@ -176,6 +177,12 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-11-30", title: "UI kit + restyled Options",
+      text: "A new UI kit with rounded panels, switches, sliders, tabs, toasts and spring animation (with Reduce motion). Options is now 6 tabs with search, and its live preview shows the real game in your style; on 3DS the preview fills the top screen and Options the bottom touch screen." },
+    { date: "2026-11-29", title: "Smoother, faster, prettier",
+      text: "Pixel mode no longer makes Mario wobble a pixel while walking; the theme picker no longer lags (stepping styles went from 2-second spikes to under 4 ms); message boxes draw on top of Mario; the HUD scales with the level." },
+    { date: "2026-11-29", title: "SM64 style polish, endings and gizmos",
+      text: "SM64 style: ! and cork boxes that vanish when hit, proper pipes, a full sky, distinct ground, Toad, about 25 SM64 sounds and a 3/4 camera view. Classic SMB flag score, time bonus and fireworks; cannon, burner and conveyor settings from the original. Yumetaro and Hotel Mario costumes rebuilt from their real games." },
     { date: "2026-11-10", title: "Level share codes (no server)",
       text: "Send a level as one line of text: MVR2-... (MVR1- still opens). Copy level code in the editor File menu or a level's menu in LEVELS; Enter level code in LEVELS (the speech-bubble button, Paste code for pad users) shows name, style and size, then saves to My Levels and plays or edits. Import / Export level file for big levels. Whole level with sub-stages. All 631 levels round-trip to identical bytes; typical code 2.2k characters, largest 24k. Bad, cut or edited codes give a clear message, never a crash." },
     { date: "2026-11-06", title: "Revival 1.0: 100% Palette Object Completion (201/201)",
@@ -194,9 +201,9 @@ window.MVR = {
       text: "Enemy Generators (in 38 levels, none in the palette) now spawn their enemy every Interval x 24 ticks, up to MaxCount alive, at their own spot, along the top edge or past the right edge of the screen; only enemies the game can already make are spawned so far (Bullet Bills, Goombas, Koopas...). Loop Handlers and Loop Flags give the castle maze (SMB 4-4): walk through a handler without the right flag and you are sent back by the pages its NextPage says. Grinder V1 (3027) is the same saw as the V2. All numbers from the 2019 build; the shape of the spawn edges and the loop move are our reading. A new test file covers them." },
     { date: "2026-10-21", title: "Wall slide and wall jump",
       text: "In the NSMB, NSMBR, NSMBU, NSMBWii and Odyssey styles, pressing into a wall while falling slows Mario to a slide, and jump kicks him off the wall with a short lockout on steering back. This is our own addition: the Demo has WallSlide and WallJump state names but no rules or style list we could find, and the classic styles never had it. Numbers are ours (slide 1.25 px/tick, kick 2, 8 tick lockout). Options file key WallJump (default on) turns it off." },
-    { date: "2026-10-21", title: "Mario's hitbox follows his form",
     { date: "2026-11-24", title: "Hitboxes match the drawn sprite",
       text: "The box top is now the visible head top of each style and form (WL2 small Wario was 20 px under a 16 px box, big 29 under 32), so a bonk meets the block flush; suits, crouch and roadmap Wario/Yoshi use their own sprite, walking enemies are as tall as their art. Width stays 12. Audit in docs/hitbox_audit.md, 68 style-by-size boxes tested (ours, inferred from the sprites)." },
+    { date: "2026-10-21", title: "Mario's hitbox follows his form",
       text: "Mario's collision box now matches who he is: small Mario is 16 px tall (the original's setting; we had 14), big Mario uses his style's height (28, 29 or 32), and crouching shrinks him to 10 (7 when small) as in the Demo. A worn costume gets the height of its own picture, so tall costumes bump low ceilings sooner (this part is our own measure: the original has no per-costume size). Growing under a low ceiling keeps him crouched until there is room. Tiles, slopes, enemies, stomps and items all use the new box; a new test covers it." },
     { date: "2026-10-21", title: "Note, Music and Marimba blocks",
       text: "Note Blocks now bounce Mario when he lands (-7.4, -10.7 with jump held: our guess, borrowed from the Spring) and bump from below and the sides. Music Blocks play a note on every hit: one semitone per tile row, an octave lower for big Mario, and the instrument set by the Music Block Tuner from the original's 128 General MIDI names (all from the Demo 2.1 decomp). The sound comes from our own small synth, not the original sound font. Marimba Blocks (256) always play the marimba (our reading). The object list no longer counts a tile as done just because its number appears somewhere in the code; it needs real behaviour." },
