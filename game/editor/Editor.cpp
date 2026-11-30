@@ -121,6 +121,7 @@ json fieldDefault(const std::string& key) {
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return 1;
     if (key == "PlayerCanJumpOver") return true;
+    if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
 }
 
@@ -224,12 +225,19 @@ void Editor::setZoom(int pct, bool announce) {
     viewer_.setCamera(camX_, camY_);
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
-    if (announce) toast("Zoom " + std::to_string(pct) + "%");
+    if (announce) {
+        toast("Zoom " + std::to_string(pct) + "%");
+        savedZoom_ = pct;
+        saveUiPrefs();
+    }
 }
 
 int Editor::comfortZoom() const {
-    const int ws = std::max(1, screenLayout().worldScale);
-    return std::min(200, 100 * (ws + 1) / ws);
+    if (savedZoom_ >= 25 && savedZoom_ <= 200) return savedZoom_;  // the zoom last used (editor_ui.json "Zoom")
+    const ScreenLayout& s = screenLayout();
+    const int ws = std::max(1, s.worldScale);
+    const int target = std::max(1, (s.outH + 180) / 360);  // screen pixels per game pixel: 720p 2, 1080p 3
+    return std::clamp(100 * target / ws, 25, 200);
 }
 
 void Editor::zoomStep(int dir) {
@@ -2001,13 +2009,6 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 const auto buttons = layoutStrip();
                 const int total = buttons.empty() ? 0 : buttons.back().rc.x + buttons.back().rc.w + stripScroll_ + 4;
                 stripScroll_ = std::clamp(stripScroll_ - (e.wheel.y - e.wheel.x) * 24, 0, std::max(0, total - uiW()));
-            } else if (modern() && !(mod & KMOD_SHIFT)) {
-                if (e.wheel.y != 0) {
-                    if (mod & KMOD_CTRL) hotbarCycle(e.wheel.y > 0 ? -1 : 1);
-                    else zoomStep(e.wheel.y > 0 ? 1 : -1);
-                }
-            } else if (modern()) {
-                camX_ -= (e.wheel.y - e.wheel.x) * T * 2 * 100.0 / zoom_;
             } else if (mod & KMOD_CTRL) {
                 if (e.wheel.y != 0) zoomStep(e.wheel.y > 0 ? 1 : -1);
             } else if (mod & KMOD_SHIFT) {

@@ -96,6 +96,7 @@ void Editor::loadUiPrefs() {
             for (size_t i=0;i<9 && i<j["SceneLayers"].size();++i)
                 if (j["SceneLayers"][i].is_boolean()) viewer_.setSceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i),j["SceneLayers"][i].get<bool>());
         recentNext_ = j.value("RecentNext", 0);
+        savedZoom_ = std::clamp(j.value("Zoom", 0), 0, 200);
     } catch (const std::exception&) {
     }
     if (!classic_) tab_ = 3;  // the first palette category
@@ -114,7 +115,7 @@ void Editor::saveUiPrefs() const {
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_},
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {

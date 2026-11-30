@@ -153,6 +153,7 @@ public:
     static constexpr std::array<int, 7> kZoomSteps = {200, 150, 125, 100, 75, 50, 25};
     // The zoom the editor opens at: the first whole-pixel zoom above 100% (one more screen pixel per game pixel).
     int comfortZoom() const;
+    int savedZoom_ = 0;  // the zoom last chosen (editor_ui.json "Zoom"); 0 = none yet
 
 private:
     enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music };

@@ -283,7 +283,7 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
     } else if (id == "inputs") { kit::roundFrame(r_, {cx - h, cy - h * 0.55f, s, h * 1.1f}, h * 0.5f, t, ink); kit::circle(r_, cx + h * 0.45f, cy, h * 0.18f, acc); kit::line(r_, cx - h * 0.65f, cy, cx - h * 0.15f, cy, t, ink); kit::line(r_, cx - h * 0.4f, cy - h * 0.25f, cx - h * 0.4f, cy + h * 0.25f, t, ink); }
     else if (id == "trail") { for (int k = 0; k < 4; ++k) kit::circle(r_, cx - h + k * h * 0.65f, cy + h * 0.5f - std::sin(k * 1.1f) * h * 0.9f, h * 0.16f, k == 3 ? acc : ink); }
     else if (id == "boundary") { for (int k = 0; k < 4; ++k) { kit::line(r_, cx - h + k * h * 0.5f, cy - h * 0.7f, cx - h + k * h * 0.5f + h * 0.3f, cy - h * 0.7f, t, ink); kit::line(r_, cx - h + k * h * 0.5f, cy + h * 0.7f, cx - h + k * h * 0.5f + h * 0.3f, cy + h * 0.7f, t, ink); } kit::line(r_, cx - h, cy - h * 0.7f, cx - h, cy + h * 0.7f, t, acc); kit::line(r_, cx + h, cy - h * 0.7f, cx + h, cy + h * 0.7f, t, acc); }
-    else if (id == "settings") kit::glyph(r_, kit::Glyph::Gear, cx, cy, s, ink);
+    else if (id == "settings") kit::icon(r_, kit::Icon::Gear, cx, cy, s, ink);
     else if (id == "zoomin" || id == "zoomout" || id == "zoom100") { kit::ring(r_, cx - h * 0.2f, cy - h * 0.2f, h * 0.6f, t, ink); kit::line(r_, cx + h * 0.25f, cy + h * 0.25f, cx + h * 0.85f, cy + h * 0.85f, t * 1.3f, ink); if (id != "zoom100") kit::line(r_, cx - h * 0.5f, cy - h * 0.2f, cx + h * 0.1f, cy - h * 0.2f, t, acc); if (id == "zoomin") kit::line(r_, cx - h * 0.2f, cy - h * 0.5f, cx - h * 0.2f, cy + h * 0.1f, t, acc); }
     else if (id == "uismall" || id == "uimed" || id == "uilarge") {
         const float k = id == "uismall" ? 0.55f : id == "uimed" ? 0.75f : 0.95f;
@@ -299,9 +299,9 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
         const int sz = static_cast<int>(std::lround(s + 2));
         drawToolGlyph(kGlyph.at(id), {static_cast<int>(std::lround(cx - sz / 2.0f)), static_cast<int>(std::lround(cy - sz / 2.0f)), sz, sz}, on);
     } else if (id.rfind("lock", 0) == 0) {
-        kit::glyph(r_, kit::Glyph::Lock, cx, cy, s, on ? ink : K().iconOff);
+        kit::icon(r_, kit::Icon::Lock, cx, cy, s, on ? ink : K().iconOff);
     } else if (id.rfind("hide", 0) == 0) {
-        kit::glyph(r_, kit::Glyph::Eye, cx, cy, s, ink);
+        kit::icon(r_, kit::Icon::Eye, cx, cy, s, ink);
         if (on) kit::line(r_, cx - h, cy + h * 0.8f, cx + h, cy - h * 0.8f, t * 1.2f, acc);
     } else if (id.rfind("stage", 0) == 0) {
         page(cx - h * 0.7f, cy - h, h * 1.4f, s);
@@ -339,7 +339,7 @@ void Editor::drawRibbonBar() {
         } else if (c == "search") {
             kit::roundFill(r_, F(h.rc), h.rc.h / 2.0f, K().bg);
             kit::roundFrame(r_, F(h.rc), h.rc.h / 2.0f, searching_ ? 0.9f : 0.5f, searching_ ? K().accent : hover ? K().focus : K().border);
-            kit::glyph(r_, kit::Glyph::Search, h.rc.x + 7.0f, h.rc.y + h.rc.h / 2.0f, 5.5f, K().textDim);
+            kit::icon(r_, kit::Icon::Search, h.rc.x + 7.0f, h.rc.y + h.rc.h / 2.0f, 5.5f, K().textDim);
             const std::string shown = search_.empty() && !searching_ ? std::string("Search objects   /") : search_ + (searching_ && (ticks_ / 30) % 2 ? "|" : "");
             kit::textMid(r_, kit::fit(shown, kSmall, h.rc.w - 16.0f), h.rc.x + 13.0f, h.rc.y, h.rc.h, kSmall, search_.empty() ? K().textDim : K().text);
             if (hover) hoverName_ = "Find any object (type its name)  [/]";
@@ -559,7 +559,7 @@ void Editor::drawPropertyGrid(UiRect rc) {
     const UiRect sr{rc.x + 4, rc.y + 13, rc.w - 8, 11};
     kit::roundFill(r_, F(sr), sr.h / 2.0f, K().bg);
     kit::roundFrame(r_, F(sr), sr.h / 2.0f, propSearching_ ? 0.9f : 0.5f, propSearching_ ? K().accent : K().border);
-    kit::glyph(r_, kit::Glyph::Search, sr.x + 6.0f, sr.y + sr.h / 2.0f, 5, K().textDim);
+    kit::icon(r_, kit::Icon::Search, sr.x + 6.0f, sr.y + sr.h / 2.0f, 5, K().textDim);
     kit::textMid(r_, propSearch_.empty() && !propSearching_ ? std::string("Search properties") : propSearch_ + (propSearching_ && (ticks_ / 30) % 2 ? "|" : ""),
                  sr.x + 11.0f, sr.y, sr.h, kTiny, propSearch_.empty() ? K().textDim : K().text);
     // header row
@@ -604,7 +604,7 @@ void Editor::drawPropertyGrid(UiRect rc) {
             const bool on = v == "Yes";
             kit::roundFill(r_, box, 1, on ? K().accent : K().bg);
             kit::roundFrame(r_, box, 1, 0.5f, on ? K().accent : K().border);
-            if (on) kit::glyph(r_, kit::Glyph::Check, box.cx(), box.cy(), 5, K().accentText);
+            if (on) kit::icon(r_, kit::Icon::Check, box.cx(), box.cy(), 5, K().accentText);
         } else if (f.kind == Field::Int || f.kind == Field::Float) {
             kit::textMid(r_, v, vx, row.rc.y, row.rc.h, kSmall, K().text);
             if (hover && row.rc.contains(mouseX_, mouseY_) && mouseX_ >= split) {  // steppers
@@ -659,7 +659,7 @@ void Editor::drawPropDrop() {
             const bool hover = row.contains(mouseX_, mouseY_);
             if (hover) kit::roundFill(r_, F(row), kit::rSmall, K().hover);
             const bool on = f.options[static_cast<size_t>(i)] == cur;
-            if (on) kit::glyph(r_, kit::Glyph::Check, row.x + 5.0f, row.y + row.h / 2.0f, 5, K().accent);
+            if (on) kit::icon(r_, kit::Icon::Check, row.x + 5.0f, row.y + row.h / 2.0f, 5, K().accent);
             const std::string label = f.kind == Field::Enum ? std::to_string(f.values.empty() ? i : f.values[static_cast<size_t>(i)]) + " (" + f.options[static_cast<size_t>(i)] + ")"
                                                             : f.options[static_cast<size_t>(i)];
             kit::textMid(r_, label, row.x + 11.0f, row.y, row.h, kSmall, on ? K().textBright : K().text);

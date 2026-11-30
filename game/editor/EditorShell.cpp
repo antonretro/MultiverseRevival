@@ -755,7 +755,7 @@ void Editor::drawShell() {
             const bool on = commandOn(items[i].id) || (items[i].id == "simple" && shellPreset_ == 0) ||
                             (items[i].id == "pro" && shellPreset_ == 1) || (items[i].id == "hotbar" && hotbarOn_) ||
                             (items[i].id.rfind("win:", 0) == 0 && [&] { dock::Panel p; return dock::panelFromName(items[i].id.substr(4), p) && dock_->shown(p); }());
-            if (on) kit::glyph(r_, kit::Glyph::Check, row.x + 6, row.y + kRow / 2.0f, 6, K().accent);
+            if (on) kit::icon(r_, kit::Icon::Check, row.x + 6, row.y + kRow / 2.0f, 6, K().accent);
             kit::textMid(r_, items[i].label, row.x + 13, row.y, kRow, kTxt, K().text);
             if (!items[i].key.empty()) kit::textMid(r_, items[i].key, row.x + row.w - 5, row.y, kRow, kSmall, K().textDim, kit::Align::Right);
         }
@@ -826,7 +826,7 @@ void Editor::drawTitleBar() {
             const float press = hover && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) ? 0.5f : 0;
             kit::shadow(r_, r, kit::rSmall, 1);
             kit::roundFill(r_, r.moved(0, press), kit::rSmall, hover ? kit::mix(K().accent, 0xFFFFFFFF, 0.12f) : K().accent);
-            kit::glyph(r_, kit::Glyph::Play, r.x + 8, r.y + r.h / 2 + press, 6, K().accentText);
+            kit::icon(r_, kit::Icon::Play, r.x + 8, r.y + r.h / 2 + press, 6, K().accentText);
             if (r.w > 30) {
                 kit::textMid(r_, "Play from here", r.x + 14, r.y + press, r.h, kTxt, K().accentText, kit::Align::Left, kit::Weight::Bold);
                 kit::textMid(r_, "Ctrl+Enter", r.x + r.w - 4, r.y + press, r.h, kTiny, kit::withAlpha(K().accentText, 0.75f), kit::Align::Right);
@@ -851,7 +851,7 @@ void Editor::drawTitleBar() {
             const kit::FRect r = F(h.rc);
             kit::roundFill(r_, r, 3, K().bg);
             kit::roundFrame(r_, r, 3, 0.5f, hover ? K().focus : K().border);
-            kit::glyph(r_, kit::Glyph::Search, r.x + 7, r.y + r.h / 2, 6, K().textDim);
+            kit::icon(r_, kit::Icon::Search, r.x + 7, r.y + r.h / 2, 6, K().textDim);
             if (r.w > 30) {
                 kit::textMid(r_, "Find anything", r.x + 13, r.y, r.h, kSmall, K().textDim);
                 kit::textMid(r_, "Ctrl K", r.x + r.w - 4, r.y, r.h, kTiny, K().textDim, kit::Align::Right);
@@ -1119,7 +1119,7 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
         if (c == "search") {
             kit::roundFill(r_, F(h.rc), 3, K().bg);
             kit::roundFrame(r_, F(h.rc), 3, searching_ ? 1.0f : 0.5f, searching_ ? K().accent : hover ? K().focus : K().border);
-            kit::glyph(r_, kit::Glyph::Search, h.rc.x + 7.0f, h.rc.y + h.rc.h / 2.0f, 6, K().textDim);
+            kit::icon(r_, kit::Icon::Search, h.rc.x + 7.0f, h.rc.y + h.rc.h / 2.0f, 6, K().textDim);
             const std::string shown = search_.empty() && !searching_ ? std::string("Search objects  /") : search_ + (searching_ && (ticks_ / 30) % 2 ? "|" : "");
             kit::textMid(r_, shown, h.rc.x + 13.0f, h.rc.y, h.rc.h, kSmall, search_.empty() ? K().textDim : K().text);
             continue;
@@ -1162,7 +1162,7 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
                                                       "Objects", "Enemies", "Front decorations", "Foreground"};
             const int i = std::stoi(c.substr(6));
             const bool vis = commandOn(c);
-            kit::glyph(r_, kit::Glyph::Eye, h.rc.x + 5.0f, h.rc.y + h.rc.h / 2.0f, 6, vis ? K().icon : K().iconOff);
+            kit::icon(r_, kit::Icon::Eye, h.rc.x + 5.0f, h.rc.y + h.rc.h / 2.0f, 6, vis ? K().icon : K().iconOff);
             kit::textMid(r_, i >= 0 && i < 9 ? kLayerNames[i] : "Layer", h.rc.x + 12.0f, h.rc.y, h.rc.h, kSmall, vis ? K().text : K().textDim);
             continue;
         }

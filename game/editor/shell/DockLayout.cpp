@@ -49,6 +49,8 @@ void Layout::pro(int windowW) {
     auto right = makeSplit(true, makeGroup({Panel::Properties}),
                            makeGroup({Panel::Objects, Panel::History, Panel::Minimap, Panel::Layers}), 0.66f);
     root_ = makeSplit(false, std::move(root_), std::move(right), static_cast<float>(insp));
+    // The tabs below start folded to their header: the Properties grid gets the whole column (a click opens them).
+    if (Node* lower = groupOf(Panel::Objects)) lower->collapsed = true;
 }
 
 std::unique_ptr<Node> Layout::makeGroup(std::vector<Panel> tabs) {

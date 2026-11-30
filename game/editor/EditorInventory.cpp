@@ -169,7 +169,7 @@ void Editor::drawInventory() {
         if (c == "invsearch") {
             kit::roundFill(r_, F(h.rc), h.rc.h / 2.0f, K().bg);
             kit::roundFrame(r_, F(h.rc), h.rc.h / 2.0f, 1, K().accent);
-            kit::glyph(r_, kit::Glyph::Search, h.rc.x + 8.0f, h.rc.y + h.rc.h / 2.0f, 6, K().textDim);
+            kit::icon(r_, kit::Icon::Search, h.rc.x + 8.0f, h.rc.y + h.rc.h / 2.0f, 6, K().textDim);
             const std::string q = invQuery_.empty() ? std::string("Type to search every object") : invQuery_;
             kit::textMid(r_, q + ((ticks_ / 30) % 2 ? "|" : " "), h.rc.x + 15.0f, h.rc.y, h.rc.h, kTxt, invQuery_.empty() ? K().textDim : K().text);
             if (h.rc.w > 200) kit::textMid(r_, "E / Y close  -  drag onto the hotbar", h.rc.x + h.rc.w - 6.0f, h.rc.y, h.rc.h, kTiny, K().textDim, kit::Align::Right);
@@ -181,7 +181,7 @@ void Editor::drawInventory() {
             if (on) kit::fill(r_, {static_cast<float>(h.rc.x), h.rc.y + 2.0f, 1.5f, h.rc.h - 4.0f}, K().accent);
             if (cats[i].icon)
                 if (const PaletteEntry* e = editorEntry(cats[i].icon)) drawEntryIconAt(*e, h.rc.x + 3.0f, h.rc.y + 1.5f, 10);
-            if (i == 0) kit::glyph(r_, kit::Glyph::Star, h.rc.x + 8.0f, h.rc.y + h.rc.h / 2.0f, 7, K().warn);
+            if (i == 0) kit::icon(r_, kit::Icon::Star, h.rc.x + 8.0f, h.rc.y + h.rc.h / 2.0f, 7, K().warn);
             kit::textMid(r_, cats[i].name, h.rc.x + 16.0f, h.rc.y, h.rc.h, kSmall, on ? K().text : K().textDim, kit::Align::Left, on ? kit::Weight::Bold : kit::Weight::Regular);
             int count = 0;
             for (const InvItem& it : cats[i].items) count += i < 2 || !it.group.empty();
@@ -203,7 +203,7 @@ void Editor::drawInventory() {
             const std::string name = kit::fit(h.entry.name, kTiny, r.w - 2);
             kit::text(r_, name, r.x + r.w / 2, r.y + r.h - 7, kTiny, K().text, kit::Align::Center, invQuery_.empty() ? kit::Weight::Regular : kit::Weight::Bold);
             const bool fav = std::find(favs_.begin(), favs_.end(), type) != favs_.end();
-            if (fav || hover) kit::glyph(r_, kit::Glyph::Star, r.x + r.w - 4, r.y + 4, 5, fav ? K().warn : K().iconOff);
+            if (fav || hover) kit::icon(r_, kit::Icon::Star, r.x + r.w - 4, r.y + 4, 5, fav ? K().warn : K().iconOff);
             if (hover) hoverName_ = std::string(h.entry.name) + statusNote(type) + "  -  click: brush, drag: hotbar, F / middle: favourite";
             ++cell;
         } else if (c.rfind("invslot:", 0) == 0) {

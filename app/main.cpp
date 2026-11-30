@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> dataDirs;
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
+    std::string editorStyle;     // --editor-style <SMW>: the opened level in that style (screenshot checks)
     int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
     bool startInProfile = false;  // --profile [--profile-style SMW]: the stats screen (D3, screenshots)
     std::string profileStyle;
@@ -123,6 +124,7 @@ int main(int argc, char** argv) {
         if (a == "--snapshot" && i + 1 < args.size()) snapshotDir = args[++i];
         else if (a == "--pan" && i + 1 < args.size()) snapshotPan = std::atof(args[++i].c_str());
         else if (a == "--editor") startInEditor = true;
+        else if (a == "--editor-style" && i + 1 < args.size()) { startInEditor = true; editorStyle = args[++i]; }
         else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
         else if (a == "--options") startInOptions = true;
         else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];
@@ -672,7 +674,12 @@ int main(int argc, char** argv) {
         if (attractX >= maxX && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
     };
     openAttract();
-    if (startInEditor) { editor->open(); screen = Screen::Editor; }
+    if (startInEditor) {
+        if (!editorStyle.empty()) { viewer.levelData()["GameTheme"] = editorStyle; viewer.levelData()["Theme"] = ""; viewer.applySettings(); }
+        editor->open();
+        editor->setZoom(editor->comfortZoom(), false);
+        screen = Screen::Editor;
+    }
     else if (startInLevels >= 0) {
         levelsHub->open();
         levelsHub->setTab(static_cast<mvr::LevelsHub::Tab>(std::min(startInLevels, mvr::LevelsHub::kTabCount - 1)));
