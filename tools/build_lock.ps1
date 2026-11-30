@@ -7,7 +7,7 @@
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Cmd)
 
 function Enter-BuildLock {
-    $m = New-Object System.Threading.Mutex($false, 'Global\MultiverseRevivalBuild')
+    $m = New-Object System.Threading.Mutex($false, 'Global\MultiverseRevivalBuild2')
     $t0 = Get-Date; $said = $false
     while ($true) {
         try { if ($m.WaitOne(15000)) { break } } catch [System.Threading.AbandonedMutexException] { break }
