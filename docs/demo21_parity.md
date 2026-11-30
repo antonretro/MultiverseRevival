@@ -112,7 +112,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | BallNChain | ball and chain | game/objects/BallNChain.cpp:1 | partial | [C] |
 | Blooper | squid enemy | game/objects/Blooper.cpp:1 | partial | [C] |
 | Bobomb | bob-omb (v7.8 class name) | game/objects/Bobomb.h:8 | partial | [C] |
-| Boo | Boo ghost | game/objects/CustomEnemy.cpp:15 (name list only) | missing | [I] |
+| Boo | Boo ghost | game/objects/ExtendedEnemies.h BooEnemy | partial | [C] chase / friction / hide numbers + CirclingBuddies ring (B3 batch 1); touch box 8 px and the dead path are still guesses |
 | BoomBoom | Boom Boom boss | game/objects/Bosses.h:123 | partial | [C] docs/parity_beta5.md: 8 levels |
 | Boomerang | boomerang thrown by Boomerang Bro | game/objects/Boomerang.cpp:1 | partial | [C] |
 | BoomerangBro | boomerang bro | game/objects/BoomerangBrothers.h:9 | partial | [C] |
@@ -132,7 +132,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | CheepCheepFly | flying cheep cheep | none (RedCheepCheep fly only: game/objects/CheepCheep.h:8) | partial | [I] |
 | ChainChomp | chain chomp | game/objects/ChainChomp.cpp:1 | partial | [C] |
 | ChainChompStake | chain chomp stake | game/objects/ChainChomp.h:11 | partial | [C] |
-| Eerie | eerie ghost | game/objects/CustomEnemy.h:104 | partial | [I] docs/parity_beta5.md: no original numbers |
+| Eerie | eerie ghost | game/objects/ExtendedEnemies.h EerieEnemy | partial | [C] Demo 2.1 FUN_004ae480/4ae560 speeds 1.0 / 1.17 (1.5 / 1.755 Winged), amplitude 45, Direction + MoveType read (B3 batch 1); wave period and touch box inferred |
 | Galoomba | galoomba | game/objects/Enemy.cpp:60 | partial | [I] |
 | Goomba | goomba | game/objects/Enemy.h:26 (Kind::Goomba), game/objects/CustomEnemy.cpp:424 | partial | [C] |
 | GoombaShoe | goomba shoe (rides) | game/objects/Vehicles.h:179 | partial | [C] docs/parity_beta5.md: riding rules not extracted |
@@ -154,7 +154,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | RedCheepCheepFly | flying red cheep cheep | game/objects/CheepCheep.h:8 | partial | [C] |
 | Lakitu | lakitu | game/objects/Lakitu.cpp:1 | partial | [C] |
 | Cloud | cloud for Lakitu | game/objects/Lakitu.h:14 | partial | [I] |
-| FollowingCloud | following cloud | none | missing | [I] |
+| FollowingCloud | following cloud | game/objects/FollowingCloud.h | partial | [C] v5.22 follow / bob / frame / grow rules built and tested (B3 batch 1); not spawned in play (Player vf22 co-op companion), sheet for frames 50-53 unchecked |
 | MagiKoopa | magikoopa | game/objects/ExtendedEnemies.h:340 | partial | [I] docs/parity_beta5.md: 7 levels |
 | MagicBlast | magikoopa's magic blast | game/objects/ExtendedEnemies.h:346 | partial | [I] |
 | MagicOrb | magic orb | game/objects/GizmosBatch4.h:171 | built | [C] frames 76-79 and HitGoalOrb; SE "Goal" [guess] |
@@ -170,7 +170,7 @@ Version suffixes (`BumperV1`, `GrinderV1`, `MapObjectWallV1`, `StageIntroVisuali
 | RotoDisc | roto disc | game/objects/RotoDisc.cpp:1 | partial | [C] |
 | RugbyBall | rugby ball | game/objects/ExtendedEnemies.h:738 | partial | [I] docs/parity_beta5.md: unrecoverable |
 | Spiny | spiny | game/objects/Enemy.h:26 (Kind::Spiny) | partial | [C] |
-| SpinySpike | spiny spike | none | missing | [I] |
+| SpinySpike | spiny spike | game/objects/SpinySpike.h, Enemy.cpp (Spiny burst), game/states/LevelViewerBatch1.cpp | same | [C] Demo 2.1 + v5.22: burst every 160 ticks, 1.5 cardinal / 1 diagonal, frame 14 rotated (B3 batch 1); the knocked-away state 0x3a is not rebuilt |
 | SpikeTop | spike top | game/objects/SpikeTop.h, Enemy.h:7 | partial | [C] |
 | Stretch | stretch enemy | game/objects/ExtendedEnemies.h:546 | partial | [I] |
 | ThrowingHammer | thrown hammer | game/objects/HammerBro.h:9 | partial | [C] |

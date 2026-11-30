@@ -21,13 +21,24 @@ inline bool ghostTouch(float gx, float gy, float half, float mx, float my, float
 //   friction     0.025 px/tick (DAT_00789dc8) toward 0 on each axis, vfunction115 @ 0x0057e720             [confirmed value, role inferred]
 //   floor        a speed under 0.1 (DAT_0078f89c) snaps to 0, same function                                 [confirmed value]
 //   hide         Mario faces Boo: it stops (friction) and covers its face, state 0x43                      [inferred, facing polarity inferred]
-//   circling     orbit 1 degree a tick (DAT_007a5cd8 = pi/180), 3 buddies at 300 ticks / 30 steps          [confirmed] vf40 @ 0x0057eea0; not built
+//   circling     CirclingBuddies: the Boo orbits its placed point, ring 10 buddies 30 degrees apart (the editor
+//                preview loop 0..300 step 30). Radius = age^2 * 0.01 up to 40 px (80 when Winged); once at the cap the
+//                angle advances 1 degree a tick (0.5 Winged). Position (cx + r(cos a - sin a), cy - 4 + r(sin a + cos a))
+//                vf115 @ 0x0057e720, preview vf40 @ 0x0057eea0                                             [confirmed numbers; ring spawn and
+//                                                                                                           sin/cos order inferred]
 //   touch        hurts, radius 8 px                                                                         [guess]
 class BooEnemy {
 public:
     static constexpr float kAccel = 0.01f, kCap = 0.75f, kFriction = 0.025f, kFloor = 0.1f;  // [confirmed] see above
 
     BooEnemy(float x, float y) : x_(x), y_(y) {}
+    // CirclingBuddies: orbit (x, y); startAngleDeg offsets this buddy in the ring.
+    BooEnemy(float x, float y, bool winged, float startAngleDeg) : x_(x), y_(y), cx_(x), cy_(y), circling_(true), winged_(winged), angle_(startAngleDeg) {}
+    static constexpr float kRingRadius = 40.0f;  // DAT_00793580 [confirmed], x2 when Winged
+    static constexpr float kRadiusGrow = 0.01f;  // DAT_0078f898 [confirmed]
+    bool isCircling() const { return circling_; }
+    float orbitRadius() const { return radius_; }
+    float orbitAngleDeg() const { return angle_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -42,6 +53,18 @@ public:
 
     // marioFacingRight: true if Mario faces +X, false if Mario faces -X
     void tick(float marioX, float marioY, bool marioFacingRight) {
+        if (circling_) {
+            const float a = angle_ * 0.017453292f;
+            const float cap = kRingRadius * (winged_ ? 2.0f : 1.0f);
+            float r = static_cast<float>(age_) * static_cast<float>(age_) * kRadiusGrow;
+            if (cap < r) { r = cap; angle_ += winged_ ? 0.5f : 1.0f; }
+            ++age_;
+            radius_ = r;
+            x_ = cx_ + r * std::cos(a) - r * std::sin(a);
+            y_ = cy_ - 4.0f + r * std::sin(a) + r * std::cos(a);
+            hiding_ = false;
+            return;
+        }
         const bool booIsRightOfMario = (x_ > marioX);
         // If Mario is facing toward Boo, Boo covers its face and stops
         hiding_ = (marioFacingRight && booIsRightOfMario) || (!marioFacingRight && !booIsRightOfMario);
@@ -74,14 +97,35 @@ private:
     float vx_ = 0;
     float vy_ = 0;
     bool hiding_ = false;
+    float cx_ = 0, cy_ = 0, radius_ = 0, angle_ = 0;
+    int age_ = 0;
+    bool circling_ = false, winged_ = false;
 };
 
-// 3085 Eerie: SMW ghost dinosaur gliding in a continuous vertical sine wave.
-// Original: Eerie (v7.8 class name; Enemy case 3085 / 0xc0d).
+// 3085 Eerie: SMW ghost gliding left or right, straight or in a vertical wave.
+// Original: Eerie (Demo 2.1 only; enemy factory FUN_00461130 case 0xc0d, property setter FUN_004ae480 / FUN_004ae560).
+//   MoveType 0 Straight  fly style 1, speed 1.0 px/tick (1.5 when the Winged flag is set)                          (confirmed, Demo 2.1)
+//   MoveType 1 / 2 Wave  fly style 2, speed 1.17 (0x3f95c28f; 1.755 Winged), amplitude 45 px (0x42340000), wave
+//                        constant 20 (0x41a00000); type 1 starts with +45, type 2 with -45 (sign flips for Direction 1)  (confirmed numbers)
+//   Direction 0 / 1      moves left (default, faces left) / right                                                  (confirmed)
+//   wave shape           y = baseY + amplitude * sin(travelled px / 20): the constant 20 is read as the wavelength
+//                        divisor; the base fly routine that consumes it was not found                              (inferred)
+//   touch                hurts, no stomp (ctor hit-box 5 / 8 / 0x6b flags are unnamed)                              (guess)
 class EerieEnemy {
 public:
-    EerieEnemy(float x, float y, bool faceLeft = true)
-        : x_(x), baseY_(y), y_(y), vx_(faceLeft ? -1.0f : 1.0f) {}
+    static constexpr float kStraightSpeed = 1.0f, kStraightWinged = 1.5f, kWaveSpeed = 1.17f, kWaveWinged = 1.755f;
+    static constexpr float kWaveAmplitude = 45.0f, kWaveDivisor = 20.0f;
+
+    // moveType 0 Straight, 1 / 2 Wave; direction 0 left, 1 right.
+    EerieEnemy(float x, float y, int moveType = 0, int direction = 0, bool winged = false)
+        : x_(x), baseY_(y), y_(y), moveType_(moveType), right_(direction == 1) {
+        const bool wave = moveType != 0;
+        speed_ = wave ? (winged ? kWaveWinged : kWaveSpeed) : (winged ? kStraightWinged : kStraightSpeed);
+        vx_ = right_ ? speed_ : -speed_;
+        amp_ = wave ? ((moveType == 1) != right_ ? kWaveAmplitude : -kWaveAmplitude) : 0.0f;
+    }
+    int moveType() const { return moveType_; }
+    bool facingRight() const { return right_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -94,7 +138,8 @@ public:
     void tick() {
         tick_++;
         x_ += vx_;
-        y_ = baseY_ + std::sin(tick_ * 0.08f) * 16.0f;
+        travelled_ += speed_;
+        y_ = baseY_ + std::sin(travelled_ / kWaveDivisor) * amp_;
     }
 
 private:
@@ -103,6 +148,9 @@ private:
     float y_ = 0;
     float vx_ = -1.0f;
     uint64_t tick_ = 0;
+    int moveType_ = 0;
+    bool right_ = false;
+    float speed_ = 1.0f, amp_ = 0.0f, travelled_ = 0.0f;
 };
 
 // Shared Mario-vs-walker test, the same rule as Wiggler and Bobomb: (ex, ey) is the feet, Mario overlaps the box. Falling with

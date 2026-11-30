@@ -2247,6 +2247,7 @@ void LevelViewer::saveInterp() {
     interp_.save(b1_.fireBros);
     interp_.save(b1_.hammerBros);
     interp_.save(b1_.hammers);
+    interp_.save(b1_.spinySpikes);
     interp_.save(b1_.heavyBros);
     interp_.save(b1_.lakitus);
     interp_.save(b1_.podoboos);

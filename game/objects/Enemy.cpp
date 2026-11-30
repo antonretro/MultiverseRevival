@@ -229,6 +229,14 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         return;
     }
 
+    if (kind_ == Kind::Spiny && state_ == State::Walk) {  // v5.22 Spiny: a spike burst every 160 ticks [C], SpinySpike.h
+        if (spikeCountdown_ > 0) {
+            if (--spikeCountdown_ == 30) { pendingBurst_ = spikeDiagonal_ ? 2 : 1; spikeDiagonal_ = !spikeDiagonal_; }
+        } else if (age_ % 160 == 80) {
+            spikeCountdown_ = 80;
+        }
+        ++age_;
+    }
     if (state_ == State::Walk && onGround_ && kind_ == Kind::RedKoopa && !groundAhead(c)) vx_ = -vx_;  // red Koopas turn at ledges
 
     vy_ = std::min(vy_ + stageGravity, kMaxFall);
