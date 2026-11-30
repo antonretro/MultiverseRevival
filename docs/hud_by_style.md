@@ -133,6 +133,16 @@ Each layout uses only the pieces listed above.
 
 Banners (GAME OVER / TIME UP / STAGE CLEAR / HURRY UP) always come from the style's own sheet in both modes.
 
+## The WORLD name (trace of the original, 2026-11-30)
+
+Classic HUD `FUN_00480030` (2019 build) draws the text under WORLD from a player-side string, not from the level's file
+name: it walks the chain from Stage+0xAC through the +0x460 links to the last object and reads a string at +0x408 from it
+(**inferred**: the string's meaning is not decoded). A short string is padded with '&' (length 4) and a long one is split
+over two lines. The HUD object's own slots at +0x54 / +0x74 / +0x94 / +0xB4 / +0xD4 (0x20 bytes each, filled by `FUN_0047ff00`) hold the
+other lines' text. So there is no evidence that the original prints the file name, the stage title or a pack world name.
+Until the +0x408 string is decoded, the remake shows a world text only when the level's file name is a real world-level number
+("1-1"), else nothing (`LevelViewer::hudWorldName`, **ours**). Every HUD text is cut to its slot with ".." (`Hud::fit`).
+
 ## Not done / open
 
 - The Per game layouts show what our game tracks (lives, coins, score, time, P-meter, HP, keys). Things those games
