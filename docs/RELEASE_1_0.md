@@ -346,6 +346,14 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Enemies and items:** Goombas, Koopas, shells, mushrooms and stars follow slopes; shells and items roll down.
   - **More shapes:** gentle (1:2), normal (1:1) and steep slopes, ceiling slopes, and smooth joins between them.
   - **Art:** every style's own slope tiles where it has them, with clean edges where slopes meet ground.
+- [ ] E20 **Dialogue trees (ours, Anthony, 2026-11-30):** level makers build their own conversations for NPCs, signs and
+  message blocks, on top of the D14 dialogue box (pauses the game, pages, button to advance).
+  - **Editor:** a node graph (drag nodes, connect them): Say (speaker + portrait + text), Choice (2-4 answers, each to its
+    own branch), Condition (has power-up / coins >= N / flag set / visited before), Set flag, Give item / coins, Trigger
+    event (open door, switch, spawn), End.
+  - **In game:** choices shown as buttons in the box (mouse, keys, pad, touch); flags saved per level run.
+  - **Saved in the level file**, so old levels load unchanged; shared with E15 Lua (scripts can start a tree).
+  - **Templates:** a simple shop, a quiz, a quest-giver, to start from.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
