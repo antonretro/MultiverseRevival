@@ -1,6 +1,7 @@
 #include "game/states/AdventureScreens.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cmath>
 #include "game/levels/LevelLibrary.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/Hud.h"
@@ -402,11 +403,17 @@ void ChangelogScreen::open(Mode mode, const std::string& version, const std::vec
     heading_.assign(lines.size(), false);
     for (size_t i = intro; i < lines.size(); ++i) heading_[i] = !lines[i].empty() && lines[i][0] != '-' && lines[i][0] != ' ';
     if (mode == Mode::Welcome && !lines.empty()) heading_[0] = true;
-    wrapWidth_ = -1;
-    first_ = 0;
+    intro_ = intro;
+    laidW_ = -1;
+    target_ = 0;
+    pos_.s = anim::kGentle;
+    pos_.snap(0);
+    maxScroll_ = 100000;
     frame_ = 0;
-    clicked_ = false;
     pendingWheel_ = 0;
+    pendingDone_ = dragBar_ = false;
+    hits_.valid = false;
+    chrome_.open();
     sound_.clear();
 }
 
@@ -443,21 +450,21 @@ std::vector<std::string> ChangelogScreen::wrapToWidth(const BitmapFont& font, co
     return out;
 }
 
-void ChangelogScreen::rewrap(const BitmapFont& font, int width) const {
-    if (width == wrapWidth_) return;
-    wrapWidth_ = width;
-    rows_.clear();
-    rowHeading_.clear();
-    for (size_t i = 0; i < raw_.size(); ++i)
-        for (const std::string& l : wrapToWidth(font, raw_[i], width)) {
-            rows_.push_back(l);
-            rowHeading_.push_back(heading_[i]);
-        }
-    first_ = std::clamp(first_, 0, std::max(0, static_cast<int>(rows_.size()) - kVisible));
-}
-
-void ChangelogScreen::pointer(int, int, bool click) {
-    if (click) clicked_ = true;
+void ChangelogScreen::pointer(int x, int y, bool click) {
+    pane::toKit(x, y, px_, py_);
+    if (!hits_.valid) return;
+    auto barTo = [&](float py) {
+        const float frac = std::clamp((py - hits_.track.y) / std::max(1.0f, hits_.track.h), 0.0f, 1.0f);
+        target_ = frac * std::max(0.0f, maxScroll_);
+        pos_.snap(target_);
+    };
+    if (dragBar_) {
+        if (!pane::mouseHeld() && !click) dragBar_ = false;
+        else { barTo(py_); return; }
+    }
+    if (!click) return;
+    if (!hits_.win.contains(px_, py_) || hits_.done.contains(px_, py_)) { pendingDone_ = true; return; }
+    if (maxScroll_ > 0 && hits_.track.inset(-6, 0).contains(px_, py_)) { dragBar_ = true; barTo(py_); }
 }
 
 void ChangelogScreen::wheel(int dy) { pendingWheel_ += dy; }
@@ -465,11 +472,10 @@ void ChangelogScreen::wheel(int dy) { pendingWheel_ += dy; }
 ChangelogScreen::Action ChangelogScreen::update(const UiInput& in) {
     sound_.clear();
     ++frame_;
-    const bool click = clicked_;
-    clicked_ = false;
-    const int maxFirst = std::max(0, static_cast<int>(rows_.size()) - kVisible);
+    const bool click = pendingDone_;
+    pendingDone_ = false;
     if (pendingWheel_ != 0) {
-        first_ = std::clamp(first_ - pendingWheel_ * 3, 0, maxFirst);
+        target_ -= 36.0f * static_cast<float>(pendingWheel_);
         pendingWheel_ = 0;
     }
     if (frame_ < 20) return Action::None;  // a held key from the screen before does not close it
@@ -477,34 +483,164 @@ ChangelogScreen::Action ChangelogScreen::update(const UiInput& in) {
         sound_ = MenuSound::Confirm;
         return Action::Done;
     }
-    if (in.up) first_ = std::max(0, first_ - 1);
-    if (in.down) first_ = std::min(maxFirst, first_ + 1);
-    if (in.left) first_ = std::max(0, first_ - kVisible);
-    if (in.right) first_ = std::min(maxFirst, first_ + kVisible);
+    if (in.up) target_ -= 24;
+    if (in.down) target_ += 24;
+    if (in.left) target_ -= std::max(40.0f, viewH_ - 24);
+    if (in.right) target_ += std::max(40.0f, viewH_ - 24);
+    target_ = std::clamp(target_, 0.0f, std::max(0.0f, maxScroll_));
     return Action::None;
 }
 
 UiRect ChangelogScreen::textArea() const { return {kWinX + 10, kWinY + 22, kW - 2 * kWinX - 20 - 12, kVisible * kPitch}; }
 
-void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win{kWinX, kWinY, kW - 2 * kWinX, 220};
-    drawWindow(r, skin, win, title_);
-    const UiRect a = textArea();
-    rewrap(skin.font(), a.w);
-    // Clip to the text area so nothing can draw outside the window (the clip rect is in the current logical units).
-    SDL_Rect oldClip;
-    SDL_RenderGetClipRect(r, &oldClip);
-    const SDL_Rect clip{a.x, a.y, a.w, a.h};
-    SDL_RenderSetClipRect(r, &clip);
-    for (int i = 0; i < kVisible && first_ + i < static_cast<int>(rows_.size()); ++i) {
-        const size_t k = static_cast<size_t>(first_ + i);
-        const int y = a.y + i * kPitch;
-        if (rowHeading_[k]) skin.text(r, rows_[k], a.x + a.w / 2, y, kGold, BitmapFont::Align::Center);
-        else skin.text(r, rows_[k], a.x, y, UiColor::Text);
+namespace {
+constexpr float kChSize = pane::kBody, kChLine = 1.6f;
+}
+
+// Lays the raw lines out as blocks for a content width: version headings (version, title, date), dotted changes, the
+// welcome's feature lines. y / h are from the top of the scrolling content.
+void ChangelogScreen::layout(float cw) const {
+    blocks_.clear();
+    float y = 4;
+    auto push = [&](Block b) {
+        b.y = y;
+        y += b.h;
+        blocks_.push_back(std::move(b));
+    };
+    const float lh = kit::lineH(kChSize) + kChLine;
+    for (size_t i = 0; i < raw_.size(); ++i) {
+        const std::string& s = raw_[i];
+        Block b;
+        if (s.empty()) {
+            b.kind = Block::Gap;
+            b.h = 6;
+        } else if (i == 0 && mode_ == Mode::Welcome) {
+            b.kind = Block::Intro;
+            b.lines = pane::wrap(s, 6.0f, cw, 3, kit::Weight::Heavy);
+            b.h = static_cast<float>(b.lines.size()) * (kit::lineH(6.0f) + 2) + 4;
+        } else if (i < intro_) {  // "ADVENTURE  1-1 to 8-4, with save files"
+            b.kind = Block::Feature;
+            const size_t two = s.find("  ");
+            b.lines = {two == std::string::npos ? std::string() : s.substr(0, two), two == std::string::npos ? s : s.substr(two + 2)};
+            b.h = lh + 3;
+        } else if (heading_[i]) {  // "1.0 Beta 4 - Classic Adventure (2026-11-24)"
+            b.kind = Block::Version;
+            std::string ver = s, title, date;
+            if (const size_t p = ver.rfind(" ("); p != std::string::npos && ver.back() == ')') {
+                date = ver.substr(p + 2, ver.size() - p - 3);
+                ver = ver.substr(0, p);
+            }
+            if (const size_t p = ver.find(" - "); p != std::string::npos) {
+                title = ver.substr(p + 3);
+                ver = ver.substr(0, p);
+            }
+            b.lines = {ver, title, date};
+            b.h = kit::lineH(7.0f) + (title.empty() ? 5.0f : kit::lineH(kChSize) + 6.0f);
+        } else {  // "- a change"
+            b.kind = Block::Bullet;
+            const std::string txt = s.rfind("- ", 0) == 0 ? s.substr(2) : s;
+            b.lines = pane::wrap(txt, kChSize, cw - 10);
+            b.h = static_cast<float>(b.lines.size()) * lh + 1.5f;
+        }
+        push(std::move(b));
     }
-    SDL_RenderSetClipRect(r, oldClip.w > 0 ? &oldClip : nullptr);
-    if (static_cast<int>(rows_.size()) > kVisible) skin.scrollbar(r, {a.x + a.w + 2, a.y, 10, a.h}, first_, kVisible, static_cast<int>(rows_.size()));
-    skin.text(r, "Up / Down scroll   Enter or click: OK", kW / 2, win.y + win.h - 14, UiColor::Text, BitmapFont::Align::Center);
+    totalH_ = y + 6;
+}
+
+void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    const kit::Canvas cv = chrome_.start(r, skin);
+    const kit::Look& L = kit::look();
+    const bool pixel = cv.pixel;
+    const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
+    const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 320, pixel ? cv.h - 8 : 216.0f, headH, footH);
+    const kit::Icon ic = mode_ == Mode::Welcome ? kit::Icon::Star : kit::Icon::Info;
+    chrome_.title(r, f, ic, title_);
+
+    const kit::FRect view = f.body;
+    const float cw = view.w - 28;
+    if (laidW_ != cw || laidPixel_ != pixel) {
+        layout(cw);
+        laidW_ = cw;
+        laidPixel_ = pixel;
+    }
+    viewH_ = view.h;
+    maxScroll_ = std::max(0.0f, totalH_ - view.h);
+    target_ = std::clamp(target_, 0.0f, maxScroll_);
+    pos_.s = anim::kGentle;
+    if (!dragBar_) pos_.set(target_);
+    pos_.step(anim::lastDt());
+    const float scroll = pos_.value;
+
+    const SDL_Rect clip{static_cast<int>(std::floor(view.x)), static_cast<int>(std::floor(view.y)), static_cast<int>(std::ceil(view.w)),
+                        static_cast<int>(std::ceil(view.h))};
+    SDL_RenderSetClipRect(r, &clip);
+    const float x0 = view.x + 10, oy = view.y + 4 - scroll;
+    const float lh = kit::lineH(kChSize) + kChLine;
+    for (const Block& b : blocks_) {
+        const float by = oy + b.y;
+        if (by > view.b() + 2 || by + b.h < view.y - 2) continue;
+        switch (b.kind) {
+            case Block::Intro: {
+                float y = by;
+                for (const std::string& s : b.lines) {
+                    kit::text(r, s, x0, y, 6.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+                    y += kit::lineH(6.0f) + 2;
+                }
+                break;
+            }
+            case Block::Feature: {
+                const float lw = std::max(kit::textW(b.lines[0], pane::kSmall, kit::Weight::Bold) + 10, 54.0f);
+                kit::textMid(r, b.lines[0], x0, by, lh, pane::kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
+                kit::textMid(r, kit::fit(b.lines[1], kChSize, cw - lw), x0 + lw, by, lh, kChSize, L.text);
+                break;
+            }
+            case Block::Version: {
+                kit::line(r, x0, by - 1.5f, view.r() - 10, by - 1.5f, 0.5f, L.border);
+                kit::text(r, b.lines[0], x0, by + 1, 7.0f, L.accent, kit::Align::Left, kit::Weight::Heavy);
+                if (!b.lines[2].empty()) {
+                    const float dw = kit::textW(b.lines[2], pane::kSmall, kit::Weight::Bold) + 10;
+                    const kit::FRect chip{view.r() - 10 - dw - (maxScroll_ > 0 ? 6.0f : 0.0f), by + 1 + (kit::lineH(7.0f) - 11) / 2, dw, 11};
+                    kit::roundFill(r, chip, 5.5f, L.panelAlt);
+                    kit::roundFrame(r, chip, 5.5f, 0.5f, L.rim);
+                    kit::textMid(r, b.lines[2], chip.cx(), chip.y, chip.h, pane::kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+                }
+                if (!b.lines[1].empty())
+                    kit::text(r, kit::fit(b.lines[1], kChSize, cw), x0, by + kit::lineH(7.0f) + 2, kChSize, L.text, kit::Align::Left, kit::Weight::Bold);
+                break;
+            }
+            case Block::Bullet: {
+                float y = by;
+                kit::circle(r, x0 + 2.5f, y + lh / 2 - 0.4f, 1.1f, L.accent);
+                for (const std::string& s : b.lines) {
+                    kit::text(r, s, x0 + 8, y, kChSize, L.textSoft);
+                    y += lh;
+                }
+                break;
+            }
+            case Block::Gap: break;
+        }
+    }
+    pane::edgeFades(r, view, 10, scroll > 1, scroll < maxScroll_ - 1);
+    SDL_RenderSetClipRect(r, nullptr);
+
+    Hits h;
+    h.win = f.win;
+    h.view = view;
+    h.track = {view.r() - 7, view.y + 6, pixel ? 4.0f : 3.0f, view.h - 12};
+    pane::scrollbar(r, h.track, scroll, view.h, totalH_, dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
+    const pane::Btn db{mode_ == Mode::Welcome ? "Continue" : "Done", kit::Icon::Check, true};
+    const auto rc = pane::layoutButtons({db}, {f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h}, bh, 4, true);
+    h.done = rc[0];
+    const bool hov = hits_.valid && h.done.contains(px_, py_);
+    kit::button(r, anim::id("chg.done"), h.done, db.label, true, {hov, hov && pane::mouseHeld(), false, false}, db.icon);
+    if (!pixel && h.done.x - f.foot.x > 170)
+        kit::textMid(r, "Scroll with the wheel or arrow keys", f.foot.x + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    kit::FocusRim ring;
+    ring.to(h.done, true);
+    ring.draw(r, kit::rSmall, pixel);
+    h.valid = true;
+    hits_ = h;
+    chrome_.finish(r, f);
 }
 
 }  // namespace mvr
