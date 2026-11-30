@@ -3205,7 +3205,23 @@ void Editor::drawUi() {
         if (showInputs_) drawInputs();
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
                                                     : "F5 / Esc: back to editor";
-        skin_.text(r_, back, uiW() - 4, uiH() - 12, edlook::argb(edlook::kOverlay), BitmapFont::Align::Right, BitmapFont::Style::Outline);
+        if (modern()) {  // a small pill in the corner at the editor's text size (Anthony: the old 4x pixel hint was huge)
+            const ScreenLayout& sl = screenLayout();
+            const float scale = std::max(1.0f, std::max(1, (sl.outH + 60) / 270) - 0.5f);  // the editor's Medium
+            const kit::Canvas cv = kit::beginScaled(r_, scale);
+            const kit::Look& K = kit::look();
+            const bool pad = PadPrompts::active;
+            const std::string keys = pad ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) : std::string("F5 / Esc");
+            const float ks = 5.0f, kw = kit::textW(keys, ks, kit::Weight::Bold) + 6, tw = kit::textW("back to editor", ks);
+            const float w = kw + tw + 12, h = 13, x = cv.w - w - 8, y = cv.h - h - 8;  // inside the safe margin
+            kit::roundFill(r_, {x, y, w, h}, h / 2, kit::withAlpha(K.window, 0.78f));
+            kit::roundFill(r_, {x + 3, y + 2.5f, kw, h - 5}, 2, K.button);
+            kit::textMid(r_, keys, x + 3 + kw / 2, y, h, ks, K.text, kit::Align::Center, kit::Weight::Bold);
+            kit::textMid(r_, "back to editor", x + kw + 7, y, h, ks, K.textDim);
+            kit::end(r_);
+        } else {
+            skin_.text(r_, back, uiW() - 4, uiH() - 12, edlook::argb(edlook::kOverlay), BitmapFont::Align::Right, BitmapFont::Style::Outline);
+        }
         if (modern() && toasts_.size()) {  // toasts raised while testing ("Test from here...")
             kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
             toasts_.update(anim::lastDt());
