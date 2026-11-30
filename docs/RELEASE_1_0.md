@@ -200,10 +200,14 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   the decomp and real screenshots) as a full UI theme: one switch in Options > Display, "Modern" / "Classic". The kit's
   colour tokens must swap at runtime, so every D-screen gets the Classic colours for free. Which one is the default is
   Anthony's call once he has seen both side by side (mockup first).
-- [ ] D16 **One icon set: Phosphor (MIT), smooth, same as AntonCut (Anthony, 2026-11-29).** Replace the hand-drawn
+- [x] D16 **One icon set: Phosphor (MIT), smooth, same as AntonCut (Anthony, 2026-11-29).** Replace the hand-drawn
   `glyph()` icons in the kit with Phosphor (outline at rest, filled for on / selected), one metaphor per action
   (ui_design_system 8.1). Game-content icons stay drawn from the active style's sprites (8.2). Optional later: a
   pixel icon set (e.g. Pixelarticons, MIT) used only by the D15 Classic theme. Do right after D1, before D2.
+      Done: `kit::Icon` (one enum; AntonCut's action -> icon choices) drawn from Phosphor regular / fill / bold by
+      `engine/ui/IconFont` (baked per device-pixel size, whole pixels, 1-bit edges in the 3DS pixel mode, bold under 14 px);
+      fonts + MIT notice in `data/ours/Resources/Font`; title top bar uses real icons (gallery, music, mail, messages, shop,
+      help, friends, power); the square strip under icon buttons is gone.
 - [ ] D17 **A native-feeling New 3DS version (Anthony, 2026-11-29):** every menu and screen is designed for the 3DS, not
       squeezed onto one screen.
   - **Top screen (400×240, 3D-capable):** the game, title art, previews, the level, stage intro / clear art.

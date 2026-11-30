@@ -104,6 +104,8 @@ float scaleFor(int outH);
 // Fonts: the smooth UI face (regular + bold) and the game's pixel font. loadFonts finds Segoe UI on Windows or
 // Resources/Font/ui.ttf; setPixelFont gives the BitmapFont + its textures.
 void loadFonts(SDL_Renderer* r);
+// Frees the fonts' textures (UI text and icons). Call before the renderer is destroyed; loadFonts may run again after.
+void shutdown();
 void setPixelFont(const UiSkin* skin);
 void forcePixelText(bool on);  // tests / previews
 enum class Weight { Regular, Bold, Heavy };  // Segoe UI, Semibold, Bold

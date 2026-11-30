@@ -113,6 +113,14 @@ int main(int argc, char** argv) {
             run([&] { o.draw(r, skin); }, 40);
             save("options-footer");
 
+            {  // Title screen (D2) with its top-bar icon buttons (D16: Phosphor; no square strip under them)
+                TitleScreen title;
+                title.load(spriteDir);
+                title.showMenu();
+                for (int i = 0; i < 90; ++i) title.update(UiInput{});
+                run([&] { title.draw(r, skin); }, 30);
+                save("title");
+            }
             // Icon gallery (D16): every kit::Icon, outline and fill, at 8 / 12 / 16 / 24 u.
             run([&] {
                 kit::begin(r);
@@ -145,6 +153,7 @@ int main(int argc, char** argv) {
             SDL_DestroyTexture(target);
         }
     }
+    kit::shutdown();  // font textures go before the renderer
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();

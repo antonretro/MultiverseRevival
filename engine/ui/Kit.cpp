@@ -459,6 +459,19 @@ void loadFonts(SDL_Renderer* r) {
     g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
 }
 
+void shutdown() {
+    Fonts& f = st().fonts;
+    f.regular.reset();
+    f.bold.reset();
+    f.heavy.reset();
+    f.iconOutline.reset();
+    f.iconFill.reset();
+    f.iconBold.reset();
+    st().fontsTried = false;
+    f.iconsTried = false;
+    st().skin = nullptr;
+}
+
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
 
