@@ -96,4 +96,14 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// The avatar icon picker (Options > Profile > Avatar, and once on the first launch): presets, saved slots, Paint.
+class PickIcon : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens

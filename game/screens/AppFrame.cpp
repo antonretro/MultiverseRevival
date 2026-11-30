@@ -533,48 +533,6 @@ void AppContext::tick() {
                 }
             }
             break;
-        case ScreenId::PickIcon:
-            switch (const auto act = avatarPick.update(in); act) {
-                case mvr::AvatarPickScreen::Action::Pick: {
-                    mvr::profile::Profile p = mvr::profile::current();
-                    p.avatar = avatarPick.picked();
-                    p.activeSlot = -1;  // a built-in icon, not one of the slots
-                    mvr::profile::setCurrent(p);
-                    saveConfig();
-                    if (firstRunSetup) { firstRunSetup = false; screen = ScreenId::Title; }
-                    else { profileScreen.open(); screen = ScreenId::Profile; }
-                    break;
-                }
-                case mvr::AvatarPickScreen::Action::PickSlot: {  // C1b: a saved avatar becomes the current one
-                    mvr::profile::Profile p = mvr::profile::current();
-                    mvr::profile::useSlot(p, avatarPick.slot());
-                    mvr::profile::setCurrent(p);
-                    saveConfig();
-                    if (firstRunSetup) { firstRunSetup = false; screen = ScreenId::Title; }
-                    else { profileScreen.open(); screen = ScreenId::Profile; }
-                    break;
-                }
-                case mvr::AvatarPickScreen::Action::Paint: firstRunSetup = false; openPaint(-1); break;
-                case mvr::AvatarPickScreen::Action::EditSlot: openPaint(avatarPick.slot()); break;
-                case mvr::AvatarPickScreen::Action::DuplicateSlot:
-                case mvr::AvatarPickScreen::Action::DeleteSlot: {
-                    mvr::profile::Profile p = mvr::profile::current();
-                    if (avatarPick.slot() >= 0) {
-                        if (act == mvr::AvatarPickScreen::Action::DuplicateSlot) mvr::profile::duplicateSlot(p, avatarPick.slot());
-                        else mvr::profile::deleteSlot(p, avatarPick.slot());
-                    }
-                    mvr::profile::setCurrent(p);
-                    saveConfig();
-                    avatarPick.setSlots(mvr::profile::current().slots, mvr::profile::current().activeSlot);
-                    break;
-                }
-                case mvr::AvatarPickScreen::Action::Back:
-                    if (firstRunSetup) { firstRunSetup = false; screen = ScreenId::Title; }
-                    else { profileScreen.open(); screen = ScreenId::Profile; }
-                    break;
-                default: break;
-            }
-            break;
         case ScreenId::Ask:
             if (const auto a = ask.update(in); a != mvr::ConfirmDialog::Action::None) {
                 auto then = std::move(askThen);
@@ -611,7 +569,6 @@ void AppContext::tick() {
         case ScreenId::Changelog: menu = &changelogScreen; break;
         case ScreenId::Ask: menu = &ask; break;
         case ScreenId::Map: menu = &mapScreen; break;
-        case ScreenId::PickIcon: menu = &avatarPick; break;
         case ScreenId::Name: menu = &namePrompt; break;
         default: break;
     }
@@ -744,7 +701,6 @@ void AppContext::render(double alpha) {
             }
             ask.draw(r, skin);
             break;
-        case ScreenId::PickIcon: skin.dim(r, uw, uh); menuArea([&] { avatarPick.draw(r, skin); }); break;
         case ScreenId::Name: skin.dim(r, uw, uh); menuArea([&] { namePrompt.draw(r, skin); }); break;
         case ScreenId::Map:
             mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens

@@ -390,7 +390,7 @@ bool AppContext::pollEvents() {
         }
         if ((screen == ScreenId::StagePack || screen == ScreenId::Challenge || screen == ScreenId::Planet || screen == ScreenId::Summary ||
              screen == ScreenId::Adventure || screen == ScreenId::Worlds || screen == ScreenId::Changelog || screen == ScreenId::Ask ||
-             screen == ScreenId::Map || screen == ScreenId::PickIcon || screen == ScreenId::Name) &&
+             screen == ScreenId::Map || screen == ScreenId::Name) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
                 if (screen == ScreenId::StagePack) packScreen.wheel(e.wheel.y);
@@ -411,7 +411,6 @@ bool AppContext::pollEvents() {
             else if (screen == ScreenId::Changelog) changelogScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Ask) ask.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Map) mapScreen.pointer(mx, my, click);
-            else if (screen == ScreenId::PickIcon) avatarPick.pointer(mx, my, click);
             else if (screen == ScreenId::Name) namePrompt.pointer(mx, my, click);
             else if (click) summary.click();
             continue;
@@ -441,7 +440,6 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (screen == ScreenId::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
-        if (screen == ScreenId::PickIcon && e.type == SDL_KEYDOWN && !e.key.repeat) avatarPick.key(e.key.keysym.sym);  // E / D / Del on a slot (C1b)
         if (screen == ScreenId::Name && e.type == SDL_KEYDOWN) {  // typing; arrows still move the on-screen keyboard
             const SDL_Keycode k = e.key.keysym.sym;
             if ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) || k == SDLK_SPACE || k == SDLK_BACKSPACE ||
