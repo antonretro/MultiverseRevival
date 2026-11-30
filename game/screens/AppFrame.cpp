@@ -297,21 +297,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Server:
-            if (mvr::ProbeResult probe; onlineProbe.poll(probe)) {
-                const std::string why = probe.ok ? std::string() : mvr::tlsProblemMessage(probe.detail);
-                serverScreen.setStatus(probe.ok ? "OK: the server answered in " + std::to_string(probe.ms) + " ms." : why.empty() ? probe.detail : why);
-                options.setOnlineStatus(probe.ok ? "OK " + std::to_string(probe.ms) + " ms" : probe.status ? "not ready" : "offline", probe.detail);
-            }
-            switch (serverScreen.update(in)) {
-                case mvr::ServerScreen::Action::Use: useServer(serverScreen.chosen()); break;
-                case mvr::ServerScreen::Action::Test:
-                    if (onlineProbe.start(onlineCfg.onlineServer)) serverScreen.setStatus("Asking " + mvr::serverHost(onlineCfg.onlineServer) + " ...");
-                    break;
-                case mvr::ServerScreen::Action::Back: screen = ScreenId::Options; break;
-                default: break;
-            }
-            break;
         case ScreenId::Intro:
             // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
             if (intro.update(in) == mvr::StageIntroCard::Action::Done)
@@ -689,7 +674,6 @@ void AppContext::tick() {
         case ScreenId::Options: menu = &options; break;
         case ScreenId::Controls: menu = &controls; break;
         case ScreenId::Profile: menu = &profileScreen; break;
-        case ScreenId::Server: menu = &serverScreen; break;
         case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
@@ -782,7 +766,6 @@ void AppContext::render(double alpha) {
             levelsHub->drawBackground(r, skin, uw, uh);
             menuArea([&] { levelsHub->draw(r, skin); });
             break;
-        case ScreenId::Server: serverScreen.draw(r, skin); break;
         case ScreenId::Options:  // the kit window over the live game (D1); it draws its own 35% scrim
             mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);
             if (mvr::Window::hasBottomScreen()) {  // New 3DS (D17): the real game + HUD + the row's card up here

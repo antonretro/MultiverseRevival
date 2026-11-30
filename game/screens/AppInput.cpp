@@ -449,7 +449,7 @@ bool AppContext::pollEvents() {
             continue;
         }
         if ((screen == ScreenId::Pause || screen == ScreenId::Confirm || screen == ScreenId::Options ||
-             screen == ScreenId::Controls || screen == ScreenId::Server || screen == ScreenId::Profile) &&
+             screen == ScreenId::Controls || screen == ScreenId::Profile) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
                 if (screen == ScreenId::Options) options.wheel(e.wheel.y); else if (screen == ScreenId::Profile) profileScreen.wheel(e.wheel.y);
@@ -470,7 +470,6 @@ bool AppContext::pollEvents() {
 #endif
             else if (screen == ScreenId::Controls) controls.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Profile) profileScreen.pointer(mx, my, click);
-            else if (screen == ScreenId::Server) serverScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             continue;
         }
         if (screen == ScreenId::Title && e.type == SDL_MOUSEWHEEL) { title->wheel(e.wheel.y > 0 ? -1 : 1); continue; }  // D2: wheel steps the tiles
@@ -483,20 +482,6 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (screen == ScreenId::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
-        if (screen == ScreenId::Server && serverScreen.editing() && (e.type == SDL_TEXTINPUT || e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)) {
-            if (e.type == SDL_TEXTINPUT) serverScreen.typeText(e.text.text);
-            else if (e.type == SDL_KEYDOWN) {
-                const SDL_Keycode k = e.key.keysym.sym;
-                if (k == SDLK_BACKSPACE) serverScreen.backspace();
-                else if (k == SDLK_ESCAPE) serverScreen.cancelEdit();
-                else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { if (serverScreen.submitEdit() == mvr::ServerScreen::Action::Use) useServer(serverScreen.chosen()); }
-                else if (k == SDLK_v && (e.key.keysym.mod & KMOD_CTRL)) {
-                    char* clip = SDL_GetClipboardText();
-                    if (clip) { serverScreen.typeText(clip); SDL_free(clip); }
-                }
-            }
-            continue;
-        }
         if (screen == ScreenId::PickIcon && e.type == SDL_KEYDOWN && !e.key.repeat) avatarPick.key(e.key.keysym.sym);  // E / D / Del on a slot (C1b)
         if (screen == ScreenId::Avatar && e.type == SDL_KEYDOWN) { handleAvatar(e); continue; }
         if (screen == ScreenId::Name && e.type == SDL_KEYDOWN) {  // typing; arrows still move the on-screen keyboard
