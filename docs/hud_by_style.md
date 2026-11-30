@@ -143,6 +143,33 @@ other lines' text. So there is no evidence that the original prints the file nam
 Until the +0x408 string is decoded, the remake shows a world text only when the level's file name is a real world-level number
 ("1-1"), else nothing (`LevelViewer::hudWorldName`, **ours**). Every HUD text is cut to its slot with ".." (`Hud::fit`).
 
+## Text treatment: one per style (ours)
+
+Every style draws ALL its HUD elements (letters, numbers, icons, the coin, the world label, the timer, the banners) with ONE
+treatment, so a HUD never mixes a drop shadow on one element with a border on another. The treatments are None (flat),
+Shadow (soft 1 px drop shadow), Outline (black 1 px border) and OutlineShadow. **Ours [guess]**: chosen by eye from how
+each real game draws its HUD; Anthony checks this table. The rules, in order:
+
+1. **Options > Display > Text outline**: On forces Outline for every style, Off forces None, Auto (default) continues below.
+2. **The style's own setting**: ThemeSettings `"MvrHudText"`: `"None"`, `"Shadow"`, `"Outline"` or `"OutlineShadow"`.
+3. **Art that already has an outline**: when most edge pixels of the style's own digits and head are dark
+   (`StyleHud::sheetHasOutline`), nothing is added (None): never a second border or a shadow on top of baked art.
+4. **The game's treatment**:
+
+| Game (styles) | Treatment | Why (by eye) |
+|---|---|---|
+| SMB (SMB, SMB1E, SMBLL, SMAS, SMASE, SMASv3, SMBS, SML1, SML1GB) | None | flat white on the sky, like SMB1 |
+| SMB2 (SMB2, SMB2E, SMB2v3) | None | flat |
+| SMB3 (SMB3, SMB3E, SMB3v3, SMA4) | None | the status bar has its own black panel |
+| SML2 (SML2, SML2v3, SML2Color), Wario Land (WarioLand, WL2) | None | Game Boy flat |
+| SMW (SMW, SMWE, SMWv3), Yoshi's Island, SM64 | Outline | black border round white numbers |
+| New SMB (NSMB, NSMBR, NSMBWii, NSMBU) | OutlineShadow | border plus drop shadow |
+| Odyssey (SMO) | Shadow | soft shadow, no border |
+| Multiverse look (CandyArcade, City, MarioArcade, MarioInKA, SMEW, MegaSMM, MegaSMMv3, ASMB, packs) | Outline | the original look |
+
+`mvr_hud_style_tests` prints the treatment and whether the art carries its own outline for every style, and writes the
+contact sheets `hud_styles_pergame_<width>.png` / `hud_styles_multiverse_<width>.png` (`--outline 0|1|2`).
+
 ## Not done / open
 
 - The Per game layouts show what our game tracks (lives, coins, score, time, P-meter, HP, keys). Things those games

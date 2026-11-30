@@ -87,19 +87,41 @@ unsigned gameBoyInk(const std::string& dir) {
 }
 
 // Switches the global outline to what this HUD wants for the length of one draw call, then puts it back.
-struct OutlineScope {
-    bool saved;
-    explicit OutlineScope(bool want) : saved(BitmapFont::outlineEnabled()) { BitmapFont::setOutlineEnabled(want); }
-    ~OutlineScope() { BitmapFont::setOutlineEnabled(saved); }
+struct TreatmentScope {
+    bool savedOutline;
+    HudTreatment saved;
+    explicit TreatmentScope(HudTreatment t) : savedOutline(BitmapFont::outlineEnabled()), saved(Hud::treatment()) {
+        BitmapFont::setOutlineEnabled(t == HudTreatment::Outline || t == HudTreatment::OutlineShadow);
+        Hud::setTreatment(t);
+    }
+    ~TreatmentScope() {
+        BitmapFont::setOutlineEnabled(savedOutline);
+        Hud::setTreatment(saved);
+    }
 };
 
 }  // namespace
 
-bool StyleHud::outlineFor(HudLook look) {
+// ONE text treatment per game (ours [guess]: chosen by eye from how each real game draws its HUD; Anthony checks the table in
+// docs/hud_by_style.md). A style's ThemeSettings "MvrHudText" overrides it.
+HudTreatment StyleHud::treatmentFor(HudLook look) {
     switch (look) {
-    case HudLook::SMB: case HudLook::SMB2: case HudLook::SMB3: case HudLook::SMW: case HudLook::SML2:
-    case HudLook::YoshiIsland: case HudLook::WarioLand: return false;
-    default: return true;  // NSMB, SM64, SMO, Multiverse
+    case HudLook::SMB: case HudLook::SMB2: case HudLook::SMB3: case HudLook::SML2: case HudLook::WarioLand:
+        return HudTreatment::None;           // flat white (SMB1 / SMB2 / SMB3 / Game Boy)
+    case HudLook::SMW: case HudLook::YoshiIsland: case HudLook::SM64:
+        return HudTreatment::Outline;        // black outline
+    case HudLook::NSMB: return HudTreatment::OutlineShadow;
+    case HudLook::SMO: return HudTreatment::Shadow;
+    default: return HudTreatment::Outline;   // Multiverse fan styles keep the original look
+    }
+}
+
+const char* StyleHud::treatmentName(HudTreatment t) {
+    switch (t) {
+    case HudTreatment::None: return "None";
+    case HudTreatment::Shadow: return "Shadow";
+    case HudTreatment::OutlineShadow: return "OutlineShadow";
+    default: return "Outline";
     }
 }
 
@@ -145,12 +167,12 @@ bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sh
     return edge >= 20 && dark * 10 >= edge * 6;
 }
 
-bool StyleHud::wantOutline(bool multiverseMode) const {
-    if (outlineMode_ == 1) return true;                    // Options > Text outline: On
-    if (outlineMode_ == 2) return false;                   // Off
-    if (styleOutline_ >= 0) return styleOutline_ == 1;     // the style's own setting (MvrHudOutline)
-    if (baked_) return false;                              // its art already has an outline: not a second one
-    return multiverseMode || outlineFor(look_);
+HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
+    if (outlineMode_ == 1) return HudTreatment::Outline;   // Options > Text outline: On
+    if (outlineMode_ == 2) return HudTreatment::None;      // Off
+    if (styleOutline_ >= 0) return static_cast<HudTreatment>(styleOutline_);  // the style's own setting (MvrHudText)
+    if (baked_) return HudTreatment::None;                 // its art already has an outline: not a second one
+    return multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
 }
 
 HudLook StyleHud::lookFor(std::string_view style) {
@@ -202,9 +224,10 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
             pitch_ = std::clamp(it->get<int>(), 4, 16);
             havePitch = true;
         }
-        if (auto it = j.find("MvrHudOutline"); !haveOutline && it != j.end()) {  // per-style override (ours)
-            if (it->is_boolean()) styleOutline_ = it->get<bool>() ? 1 : 0;
-            else if (it->is_string()) styleOutline_ = it->get<std::string>() == "On" ? 1 : it->get<std::string>() == "Off" ? 0 : -1;
+        if (auto it = j.find("MvrHudText"); !haveOutline && it != j.end() && it->is_string()) {  // per-style override (ours)
+            const std::string n = it->get<std::string>();
+            for (HudTreatment t : {HudTreatment::None, HudTreatment::Shadow, HudTreatment::Outline, HudTreatment::OutlineShadow})
+                if (n == treatmentName(t)) styleOutline_ = static_cast<int>(t);
             haveOutline = styleOutline_ >= 0;
         }
         if (havePitch && haveOutline) break;
@@ -285,7 +308,7 @@ void StyleHud::nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick,
 }
 
 void StyleHud::label(SDL_Renderer* r, std::string_view s, int x, int y) const {
-    hud().font().draw(r, tex(), s, x, y, tint_, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+    Hud::letters(r, hud().font(), tex(), s, x, y, tint_);
 }
 
 void StyleHud::bar(SDL_Renderer* r, int x, int y, int w, int h, unsigned argb) const {
@@ -324,7 +347,7 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     if (!shared_ || !sharedTex_) return;
     // Auto (0): the style decides; Game Boy tinted SML1 styles count as retro. On / Off (1 / 2) are the player's choice.
     // Mode::Multiverse draws the original layout, so Auto keeps its outline there.
-    const OutlineScope outline(wantOutline(mode == Mode::Multiverse));
+    const TreatmentScope outline(treatmentFor(mode == Mode::Multiverse));
     if (mode == Mode::Multiverse || look_ == HudLook::Multiverse) {
         // The original arrangement, in the style's own art (what the original game draws).
         hud().draw(r, tex(), v, tick, Hud::Layout::Modern, screenW);
@@ -358,7 +381,7 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
 
 void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const {
     if (!shared_ || !sharedTex_) return;
-    const OutlineScope outline(wantOutline(false));
+    const TreatmentScope outline(treatmentFor(false));
     hud().drawBanner(r, tex(), b, cx, cy);
 }
 

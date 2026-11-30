@@ -50,6 +50,10 @@ struct HudValues {
 // Original (2019 build): HUD dispatcher FUN_00480E80 picks the classic HUD FUN_00480030 or the
 // modern one FUN_00480900 (by a game flag at +0x60, meaning not traced); HUD strings go
 // through RenderManager::vfunction28 @ 0x0054A610, which maps characters to Hud frames.
+// How a HUD's text and pictures stand off the level behind them (ours, 1.0 Beta 5). A style uses ONE treatment for every
+// element: letters, numbers, icons, coin, world label, timer, banners.
+enum class HudTreatment { None, Shadow, Outline, OutlineShadow };
+
 class Hud {
 public:
     enum class Layout { Modern, Classic };
@@ -93,6 +97,13 @@ public:
     const BitmapFont& font() const { return font_; }
     // Draws one Hud.sprite frame at its anchor (falls back to the shared HUD when this sheet lacks it).
     void frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, unsigned argb = 0xFFFFFFFF) const;
+
+    // The treatment every HUD element is drawn with right now (StyleHud sets it for the length of one draw; the default is
+    // Outline, which BitmapFont::setOutlineEnabled(false) turns into a shadow, like before).
+    static void setTreatment(HudTreatment t);
+    static HudTreatment treatment();
+    // Letters of a HUD string in the current treatment (None: plain, Shadow: soft 1 px shadow, Outline, Outline + shadow).
+    static void letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb);
 
     // A HUD text cut to `maxChars` characters with ".." at the end when it is longer (a long level name must never run into
     // the next slot, e.g. TIME). Ours.
