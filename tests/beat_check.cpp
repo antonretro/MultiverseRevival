@@ -79,9 +79,33 @@ StageInfo scan(LevelViewer& v, bool mainStage) {
             const bool endFlag = o.value("IsEndOfStage", false);
             if (isGoalType(type) || ((type == 6023 || type == 6056) && endFlag)) s.goals.push_back({tx, ty, type});
             const std::string stage = o.value("StageName", std::string());
-            if (type == 1001 || type == 1009 || type == 1010 || type == 6023 || type == 6056 || type == 1006) {
+            if (type == 1001 || type == 1009 || type == 1010) {  // a pipe covers its whole length (the mouth is at an end, not at X / Y)
+                const int len = std::max(1, o.value("Length", 2)), dir = o.value("Direction", 0);
+                const bool horiz = type == 1009 || dir == 2 || dir == 5;
+                for (int k = 0; k < len; ++k)
+                    for (int j = 0; j < 2; ++j) {
+                        const int cx = horiz ? tx + k : tx + j, cy = horiz ? ty + j : ty + k;
+                        s.exits.push_back({cx, cy});
+                        if (!stage.empty()) s.links.push_back({cx, cy, stage});
+                    }
+            } else if (type == 6023 || type == 6056 || type == 1006) {
                 s.exits.push_back({tx, ty});
                 if (!stage.empty()) s.links.push_back({tx, ty, stage});
+            }
+            // Platform objects only become collision in play, so add their tops by hand: Semi Solid / Island / Mushroom Island /
+            // River Bridge / Solid are Width wide, lifts (6003 / 6010) anywhere along their path (generous).
+            if (tileGroup(group) && (type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1027)) {
+                const int w = std::max(1, o.value("Width", 3));
+                for (int x = tx; x < tx + w; ++x)
+                    if (x >= 0 && x < s.w && ty - 1 >= 0 && ty - 1 < s.h) s.standable[static_cast<size_t>(ty - 1) * s.w + x] = 1;
+            }
+            if (!tileGroup(group) && (type == 6003 || type == 6010)) {
+                const int len = std::max(1, o.value("Length", 3)), md = o.value("MoveDistance", 0) / T + 1;
+                for (int dy = -md; dy <= md; ++dy)
+                    for (int dx = -len / 2 - md; dx <= len / 2 + md; ++dx) {
+                        const int x = tx + dx, y = ty + dy;
+                        if (x >= 0 && x < s.w && y >= 0 && y < s.h) { s.standable[static_cast<size_t>(y) * s.w + x] = 1; s.passable[static_cast<size_t>(y) * s.w + x] = 1; }
+                    }
             }
             if (type == 6019 || type == 6020) s.vines.push_back({tx, ty});
         }
@@ -136,11 +160,12 @@ struct Row { std::string folder, level, status, detail; };
 int main(int argc, char** argv) {
     std::vector<std::string> pos, dirs;
     int onlyRoot = -1;
-    std::string csv;
+    std::string csv, debug;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--root" && i + 1 < argc) onlyRoot = std::atoi(argv[++i]);
         else if (a == "--csv" && i + 1 < argc) csv = argv[++i];
+        else if (a == "--debug" && i + 1 < argc) debug = argv[++i];
         else pos.push_back(a);
     }
     if (pos.size() < 2) { std::printf("usage: mvr_beat_check <out.md> <data folder>... [--root N] [--csv file]\n"); return 2; }
@@ -183,7 +208,10 @@ int main(int argc, char** argv) {
                 std::string unb;
                 for (const auto& [t, n] : unbuilt) unb += (unb.empty() ? "" : ", ") + std::to_string(t) + (paletteEntry(t) ? std::string(" ") + paletteEntry(t)->name : std::string()) + " x" + std::to_string(n);
                 const StageInfo& m = stages[0];
-                if (goals == 0) { row.status = "NO_GOAL"; row.detail = "no goal object in any stage"; }
+                size_t exitCount = 0;
+                for (const StageInfo& si : stages) exitCount += si.exits.size();
+                if (goals == 0 && exitCount > 0) { row.status = "EXIT_ONLY"; row.detail = "no goal object; it ends through a pipe / door / warp (a bonus or sub level, judge it with its parent)"; }
+                else if (goals == 0) { row.status = "NO_GOAL"; row.detail = "no goal object and no way out in any stage"; }
                 else if (!anyBuiltGoal) { row.status = "UNBUILT_GOAL"; row.detail = "every goal is an unbuilt object"; }
                 else {
                     // stage graph: the main stage from the start, other stages through pipes / doors / warps
@@ -197,6 +225,18 @@ int main(int argc, char** argv) {
                     reachedStage[0] = true;
                     work.push(0);
                     bool goalHit = false;
+                    if (!debug.empty() && row.level.find(debug) != std::string::npos) {
+                        long cnt = 0;
+                        for (uint8_t b : sets[0]) cnt += b;
+                        std::printf("DEBUG %s: main %dx%d start (%d,%d) reached cells %ld standable ", row.level.c_str(), m.w, m.h, m.startX, m.startY, cnt);
+                        long st = 0;
+                        for (uint8_t b : m.standable) st += b;
+                        std::printf("%ld; goals:", st);
+                        for (size_t k = 0; k < stages.size(); ++k) for (const Goal& g : stages[k].goals) std::printf(" [stage %zu type %d at %d,%d]", k, g.type, g.tx, g.ty);
+                        std::printf("; links:");
+                        for (const Link& l : m.links) std::printf(" (%d,%d)->%s", l.tx, l.ty, l.stage.c_str());
+                        std::printf("\n");
+                    }
                     int goalType = 0;
                     while (!work.empty()) {
                         const int st = work.front();
