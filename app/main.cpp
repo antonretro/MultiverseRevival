@@ -475,6 +475,7 @@ int main(int argc, char** argv) {
                                                                            : 0);
 #endif
         viewer.setWallJumpOption(config.wallJump);
+        viewer.setSpentBlocksVanish(config.spentBlocksVanish);
         viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
         viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
         SDL_Window* w = SDL_RenderGetWindow(window.renderer());

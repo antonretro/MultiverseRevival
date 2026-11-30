@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 import render, actor  # noqa: E402
 
 OUT = os.environ.get('SM64_OUT', os.path.join(HERE, 'cache', 'SM64'))
-YAW, PITCH = 90, 0          # pure side view facing screen right, like 64 Mario (Anthony: "exactly 2D")
+YAW, PITCH = 60, 0          # 3/4 view, 30 deg toward the camera, facing screen right - the same angle as 64 Mario (Anthony, 2026-11-29)
 HDK = 4                     # HD partner (<name>@2x.png) resolution: 4x, like 64 Mario (make_sm64_style.HDK)
 
 
@@ -251,7 +251,7 @@ def thwomp():
 
 def bullet_bill():
     a = actor.Actor('bullet_bill', 'bullet_bill_geo')
-    s = Shooter(a, (20, 16), (10, 15), 14, None, yaw=90, width=18)    # side on, flying right
+    s = Shooter(a, (20, 16), (10, 15), 14, None, yaw=YAW, width=18)    # 3/4 view, flying right
     sh = Sheet(s.cell, s.feet)
     base = s.shot(None, 0)
     sh.add('Idle', [base, shift(base, 1), base, shift(base, -1)])

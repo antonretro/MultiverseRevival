@@ -204,6 +204,8 @@ void LevelViewer::setupLevel() {
     // Ours: a style marked "MvrOwnHud" draws the HUD from its own Hud.png (the shared Hud.sprite layout; the SM64
     // style's 64 head and coin icons). Other styles' Hud.png files have other layouts, so only marked styles use theirs.
     styleHudTextures_.reset();
+    styleBlocksVanish_ = tj.value("MvrBlocksVanish", false);
+    styleWalkStride_ = tj.value("MvrWalkStridePx", 0.0f);
     if (tj.value("MvrOwnHud", false))
         for (const std::string& dir : styleSpriteDirs_)
             if (vfs::exists(fs::path(dir) / "Hud.png")) {
@@ -573,8 +575,9 @@ void LevelViewer::hitBlock(int tx, int ty) {
         bump();
         return;
     }
+    const int spent = styleBlocksVanish_ && vanishOption_ ? 0 : 5;  // 5 = the used block; SM64 style: the box is simply gone (ours)
     if (id == 2 || id == 3) {  // "?" block or hidden block
-        setTile(tx, ty, 5);
+        setTile(tx, ty, spent);
         bump();
         spawnItem(hasItem ? type : 2001);
         if (hasItem) blockContents_.erase(content);
@@ -582,9 +585,9 @@ void LevelViewer::hitBlock(int tx, int ty) {
         if (hasItem && (type == 2001 || type == 2036)) {
             bump();
             spawnItem(type);
-            if (++coinBrickHits_[index] >= 10) { setTile(tx, ty, 5); blockContents_.erase(content); }
+            if (++coinBrickHits_[index] >= 10) { setTile(tx, ty, spent); blockContents_.erase(content); }
         } else if (hasItem) {
-            setTile(tx, ty, 5);
+            setTile(tx, ty, spent);
             bump();
             spawnItem(type);
             blockContents_.erase(content);
@@ -1026,7 +1029,12 @@ void LevelViewer::buildStructures() {
                 while (x + len < level_.widthTiles && std::find(bodyColumns.begin(), bodyColumns.end(), x + len) == bodyColumns.end() &&
                        tileCollision(level_.tileAt(x + len, y)) != TileCollision::Solid) ++len;
             }
-            for (int dx = 0; dx < len; ++dx) { add(x + dx, y, dx == 0 ? 11 : 12); add(x + dx, y + 1, dx == 0 ? 27 : 28); }
+            // Polish (2026-11-29): UpToDown false = facing right, so the mouth (13 / 29) is the right end, not the left (ours).
+            const bool mouthRight = pdir == 5;
+            for (int dx = 0; dx < len; ++dx) {
+                const bool mouth = dx == (mouthRight ? len - 1 : 0);
+                add(x + dx, y, mouth ? (mouthRight ? 13 : 11) : 12); add(x + dx, y + 1, mouth ? (mouthRight ? 29 : 27) : 28);
+            }
             warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
         } else if (type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
             for (const MapCell& mc : batch2Cells(o)) {
@@ -2479,6 +2487,7 @@ void LevelViewer::stepPlayerAnim() {
     if (group != animGroup_) { animGroup_ = group; animAge_ = 0; }
     else ++animAge_;
     if (playeranim::isWalkAnim(name) && animAge_ % playeranim::walkPeriod(player_.vx()) == 0) ++walkStep_;
+    if (styleWalkStride_ > 0.0f && playeranim::isWalkAnim(name)) walkCycles_ += std::fabs(player_.vx()) / styleWalkStride_;
 }
 
 // Which frame of `look` shows: the sheet animation's Delay (else the original's default for that animation), looping or
@@ -2493,6 +2502,7 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     int counter = t.stepCounter ? walkStep_ : animAge_;
     if (marioAnim == "ThrowFire" || marioAnim == "ThrowBoomerang") counter = std::max(0, 8 - throwTicks_);  // elapsed since the throw (ours)
     pose.frames = static_cast<int>(anim->frames.size());
+    if (t.stepCounter && styleWalkStride_ > 0.0f) counter = static_cast<int>(walkCycles_ * pose.frames);  // by distance (ours)
     pose.delay = t.delay;
     pose.slot = playeranim::frameSlot(counter, pose.frames, t.delay, t.once);
     pose.frame = anim->frames[static_cast<size_t>(pose.slot)];
