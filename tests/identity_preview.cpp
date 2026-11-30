@@ -59,6 +59,14 @@ int main(int argc, char** argv) {
         AvatarPickScreen pick;
         pick.open(icons, icons.empty() ? pixelart::Bitmap(16, 16) : icons[5].second);
         shot("icon_grid", [&] { pick.draw(r, skin); });
+        // C1b: three saved avatars (made from real icons), the second one in use and focused: the Edit / Copy / Delete buttons show.
+        if (icons.size() > 14) {
+            pick.open(icons, icons[8].second, {icons[3].second, icons[8].second, icons[14].second}, 1);
+            shot("icon_grid_slots", [&] { pick.draw(r, skin); });
+            pick.key(SDLK_DELETE);
+            pick.update(UiInput{});
+            shot("icon_grid_delete_ask", [&] { pick.draw(r, skin); });
+        }
 
         NamePromptScreen name;
         name.open("Player", true);

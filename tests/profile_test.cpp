@@ -176,6 +176,93 @@ int main() {
         CHECK(nav.leave() == Scr::Options, "opening it again from elsewhere replaces the origin");
     }
 
+    // ---- C1b: avatar slots (up to 10 painted avatars kept in the profile)
+    {
+        auto pic = [](int seed) {
+            pa::Bitmap b(profile::kAvatarSide, profile::kAvatarSide);
+            for (int i = 0; i < 16; ++i) b.set(i, (i + seed) % 16, pa::rgba(0x20 + seed * 9, 0x80, static_cast<unsigned>(i * 15)));
+            return b;
+        };
+        Profile p;
+        CHECK(p.slots.empty() && p.activeSlot == -1 && !profile::slotsFull(p), "a new profile has no slots");
+        CHECK(profile::addSlot(p, pic(1)) == 0 && profile::addSlot(p, pic(2)) == 1 && p.slots.size() == 2, "addSlot appends");
+        CHECK(profile::addSlot(p, pa::Bitmap(8, 8)) == -1, "a wrong-sized picture is refused");
+        CHECK(profile::useSlot(p, 1) && p.activeSlot == 1 && p.avatar.px == pic(2).px, "useSlot copies the slot into the avatar");
+        CHECK(!profile::useSlot(p, 5) && !profile::useSlot(p, -1), "useSlot refuses a bad index");
+        CHECK(profile::setSlot(p, 1, pic(7)) && p.avatar.px == pic(7).px, "editing the active slot updates the avatar");
+        CHECK(profile::setSlot(p, 0, pic(8)) && p.avatar.px == pic(7).px, "editing another slot leaves the avatar alone");
+        CHECK(profile::duplicateSlot(p, 0) == 2 && p.slots[2].px == pic(8).px && p.activeSlot == 1, "duplicateSlot appends a copy");
+        CHECK(profile::deleteSlot(p, 0) && p.slots.size() == 2 && p.activeSlot == 0, "deleting an earlier slot moves the active index down");
+        CHECK(profile::deleteSlot(p, 0) && p.activeSlot == -1 && p.avatar.px == pic(7).px, "deleting the active slot keeps the picture as the avatar");
+        CHECK(!profile::deleteSlot(p, 9), "deleteSlot refuses a bad index");
+        for (int i = 0; i < 20; ++i) profile::addSlot(p, pic(i));
+        CHECK(static_cast<int>(p.slots.size()) == profile::kMaxSlots && profile::slotsFull(p) && profile::addSlot(p, pic(3)) == -1,
+              "at most 10 slots");
+
+        // JSON and the config file: slots and the active index come back.
+        Profile q;
+        profile::addSlot(q, pic(1));
+        profile::addSlot(q, pic(2));
+        profile::addSlot(q, pic(3));
+        profile::useSlot(q, 2);
+        const Profile back = profile::fromJson(profile::toJson(q));
+        CHECK(back.slots.size() == 3 && back.slots[1].px == pic(2).px && back.activeSlot == 2 && back.avatar.px == pic(3).px,
+              "slots and the active slot survive JSON");
+        const nlohmann::json badJson = nlohmann::json::parse(R"({"Slots":[1,"x",null],"ActiveSlot":2})");
+        const Profile bad2 = profile::fromJson(badJson);
+        CHECK(bad2.slots.empty() && bad2.activeSlot == -1, "bad slot entries are dropped and the active index is cleared");
+        nlohmann::json mixed = profile::toJson(q);
+        mixed["Slots"].insert(mixed["Slots"].begin(), 5);  // a broken entry before the real ones
+        mixed["ActiveSlot"] = 3;                           // = the old index 2
+        const Profile m = profile::fromJson(mixed);
+        CHECK(m.slots.size() == 3 && m.activeSlot == 2, "a dropped slot shifts the active index with it");
+        nlohmann::json many = profile::toJson(q);
+        for (int i = 0; i < 20; ++i) many["Slots"].push_back(many["Slots"][0]);
+        CHECK(profile::fromJson(many).slots.size() == static_cast<size_t>(profile::kMaxSlots), "JSON with too many slots is cut to 10");
+
+        GameConfig sc;
+        profile::setCurrent(q);
+        const std::string text = sc.toJson();
+        profile::setCurrent(Profile{});
+        GameConfig sb;
+        CHECK(sb.fromJson(text) && profile::current().slots.size() == 3 && profile::current().activeSlot == 2,
+              "GameConfig round trip keeps the slots");
+
+        // The picker: first row = Paint + 10 slots, then the built-in icons.
+        AvatarPickScreen pick;
+        std::vector<std::pair<std::string, pa::Bitmap>> icons = {{"One", pic(11)}, {"Two", pic(12)}};
+        pick.open(icons, q.avatar, q.slots, q.activeSlot);
+        CHECK(pick.count() == 1 + AvatarPickScreen::kSlotCells + 2 && pick.focus() == 3 && pick.onSlot(), "the picker opens on the active slot");
+        UiInput confirm;
+        confirm.confirm = true;
+        CHECK(pick.update(confirm) == AvatarPickScreen::Action::PickSlot && pick.slot() == 2, "Enter on a slot picks it");
+        pick.key(SDLK_e);
+        CHECK(pick.update(UiInput{}) == AvatarPickScreen::Action::EditSlot && pick.slot() == 2, "E edits the focused slot");
+        pick.key(SDLK_d);
+        CHECK(pick.update(UiInput{}) == AvatarPickScreen::Action::DuplicateSlot, "D copies it");
+        pick.key(SDLK_DELETE);
+        CHECK(pick.update(UiInput{}) == AvatarPickScreen::Action::None && pick.deleteAsked(), "Delete asks first");
+        pick.key(SDLK_DELETE);
+        CHECK(pick.update(UiInput{}) == AvatarPickScreen::Action::DeleteSlot, "a second Delete removes it");
+        UiInput right;
+        right.right = true;
+        pick.open(icons, q.avatar, q.slots, q.activeSlot);
+        for (int i = 0; i < 4; ++i) pick.update(right);  // 3 -> 7: an empty slot
+        CHECK(!pick.onSlot() && pick.update(confirm) == AvatarPickScreen::Action::Paint, "Enter on an empty slot paints a new icon");
+        pick.open(icons, q.avatar, q.slots, q.activeSlot);
+        for (int i = 0; i < 8; ++i) pick.update(right);  // 3 -> 11: the first built-in icon
+        CHECK(pick.focus() == 11 && pick.update(confirm) == AvatarPickScreen::Action::Pick && pick.picked().px == icons[0].second.px,
+              "Enter on a built-in icon picks it");
+        std::vector<pa::Bitmap> ten;
+        for (int i = 0; i < 10; ++i) ten.push_back(pic(i));
+        pick.open(icons, q.avatar, ten, 0);
+        UiInput left;
+        left.left = true;
+        for (int i = 0; i < 1; ++i) pick.update(left);  // slot 1 -> Paint (cell 0)
+        CHECK(pick.focus() == 0 && pick.update(confirm) == AvatarPickScreen::Action::None, "Paint does nothing while all 10 slots are used");
+    }
+
+
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }

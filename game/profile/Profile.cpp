@@ -24,12 +24,25 @@ Profile sanitized(Profile p) {
     p.name = cleanName(p.name);
     p.flag = clampFlag(p.flag);
     if (p.avatar.w != kAvatarSide || p.avatar.h != kAvatarSide) p.avatar = pixelart::Bitmap(kAvatarSide, kAvatarSide);
+    std::vector<pixelart::Bitmap> keep;  // wrong-sized slots are dropped, at most kMaxSlots are kept; the active index follows
+    int newActive = -1;
+    for (size_t i = 0; i < p.slots.size(); ++i) {
+        const bool ok = p.slots[i].w == kAvatarSide && p.slots[i].h == kAvatarSide && static_cast<int>(keep.size()) < kMaxSlots;
+        if (!ok) continue;
+        if (static_cast<int>(i) == p.activeSlot) newActive = static_cast<int>(keep.size());
+        keep.push_back(std::move(p.slots[i]));
+    }
+    p.slots = std::move(keep);
+    p.activeSlot = newActive;
     return p;
 }
 
 nlohmann::json toJson(const Profile& p) {
     const Profile s = sanitized(p);
-    return {{"Name", s.name}, {"Flag", s.flag}, {"AvatarBg", s.avatarBg}, {"Avatar", pixelart::makeEntry("Avatar", s.avatar)}};
+    nlohmann::json slots = nlohmann::json::array();
+    for (size_t i = 0; i < s.slots.size(); ++i) slots.push_back(pixelart::makeEntry("Slot" + std::to_string(i + 1), s.slots[i]));
+    return {{"Name", s.name}, {"Flag", s.flag}, {"AvatarBg", s.avatarBg}, {"Avatar", pixelart::makeEntry("Avatar", s.avatar)},
+            {"Slots", slots}, {"ActiveSlot", s.activeSlot}};
 }
 
 Profile fromJson(const nlohmann::json& j) {
@@ -42,7 +55,48 @@ Profile fromJson(const nlohmann::json& j) {
     if (auto it = j.find("Avatar"); it != j.end()) {
         if (auto b = pixelart::decodeEntry(*it)) p.avatar = std::move(*b);
     }
+    if (auto it = j.find("Slots"); it != j.end() && it->is_array())
+        for (const auto& e : *it) {
+            auto b = pixelart::decodeEntry(e);  // a bad entry becomes an empty (dropped) slot, so indices still line up below
+            p.slots.push_back(b ? std::move(*b) : pixelart::Bitmap(0, 0));
+        }
+    if (auto it = j.find("ActiveSlot"); it != j.end() && it->is_number_integer()) p.activeSlot = it->get<int>();
     return sanitized(std::move(p));
+}
+
+bool slotsFull(const Profile& p) { return static_cast<int>(p.slots.size()) >= kMaxSlots; }
+
+int addSlot(Profile& p, const pixelart::Bitmap& b) {
+    if (slotsFull(p) || b.w != kAvatarSide || b.h != kAvatarSide) return -1;
+    p.slots.push_back(b);
+    return static_cast<int>(p.slots.size()) - 1;
+}
+
+bool setSlot(Profile& p, int i, const pixelart::Bitmap& b) {
+    if (i < 0 || i >= static_cast<int>(p.slots.size()) || b.w != kAvatarSide || b.h != kAvatarSide) return false;
+    p.slots[static_cast<size_t>(i)] = b;
+    if (i == p.activeSlot) p.avatar = b;
+    return true;
+}
+
+int duplicateSlot(Profile& p, int i) {
+    if (i < 0 || i >= static_cast<int>(p.slots.size())) return -1;
+    return addSlot(p, p.slots[static_cast<size_t>(i)]);
+}
+
+bool deleteSlot(Profile& p, int i) {
+    if (i < 0 || i >= static_cast<int>(p.slots.size())) return false;
+    p.slots.erase(p.slots.begin() + i);
+    if (p.activeSlot == i) p.activeSlot = -1;  // the picture stays as the avatar, it is just no longer a slot
+    else if (p.activeSlot > i) --p.activeSlot;
+    return true;
+}
+
+bool useSlot(Profile& p, int i) {
+    if (i < 0 || i >= static_cast<int>(p.slots.size())) return false;
+    p.avatar = p.slots[static_cast<size_t>(i)];
+    p.activeSlot = i;
+    return true;
 }
 
 namespace {
