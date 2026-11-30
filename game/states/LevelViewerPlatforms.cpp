@@ -82,7 +82,7 @@ void LevelViewer::updatePlatforms() {
         claimRiders(v, enemies_, plat_.enemyOwner);
         claimRiders(v, items_, plat_.itemOwner);
         for (Lift& l : v) l.step(v);
-        const float hw = Player::kHalfWidth, px = player_.x(), feet = player_.y();
+        const float hw = player_.halfWidth(), px = player_.x(), feet = player_.y();
         if (plat_.standing >= 0) {
             const Lift& l = v[static_cast<size_t>(plat_.standing)];
             const bool over = px + hw > l.left() && px - hw < l.right();
@@ -113,7 +113,7 @@ void LevelViewer::updatePlatforms() {
     if (dyingTicks_ == 0) {
         float px = player_.x(), py = player_.y(), vx = player_.vx(), vy = player_.vy();
         for (const OneWayWall& w : plat_.oneWayWalls) {
-            if (w.resolveMario(px, py, vx, vy, Player::kHalfWidth, player_.height(), prevPX_, prevPY_)) {
+            if (w.resolveMario(px, py, vx, vy, player_.halfWidth(), player_.height(), prevPX_, prevPY_)) {
                 player_.spawn(px, py);
                 player_.push(vx, vy);
                 if (vy == 0 && w.direction() == 3) player_.standOn(w.y() - 32.0f);

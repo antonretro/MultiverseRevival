@@ -16,7 +16,7 @@ void LevelViewer::updateCustomEnemies() {
     auto& list = b3_.customEnemies;
     if (list.empty()) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float mw = Player::kHalfWidth * 2.0f;
+    const float mw = player_.halfWidth() * 2.0f;
     const float stageH = static_cast<float>(level_.heightTiles * T);
     const float nearL = static_cast<float>(camX_) - 6 * T, nearR = static_cast<float>(camX_) + screenLayout().worldW + 6 * T;
     auto solid = [this](int tx, int ty) {

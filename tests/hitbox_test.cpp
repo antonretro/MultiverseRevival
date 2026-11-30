@@ -79,9 +79,17 @@ int main(int argc, char** argv) {
         p.setCostume(20.0f, 30.0f);
         p.tick(d, std::cref(open), 0.33f);
         CHECK(p.height() <= 16.0f, "a costume's duck box never exceeds one tile");
+        p.setCostume(20.0f, 12.0f, 14.0f);
+        CHECK(p.halfWidth() == 7.0f, "a costume 14 px wide has a 7 px half width");
+        // The wider box is what hits walls: a wall from tile 10 (x = 160) stops him at 160 - 7.
+        auto wall = [](int tx, int ty) { return ty >= 20 || (tx >= 10 && ty >= 15) ? TileCollision::Solid : TileCollision::None; };
+        Player w; w.setBigHeight(32); w.setBig(true); w.setCostume(20.0f, 12.0f, 14.0f); w.spawn(100, 320);
+        PlayerInput r; r.right = true;
+        for (int t = 0; t < 200; ++t) w.tick(r, wall, 0.33f);
+        CHECK(std::fabs(w.x() - (160.0f - 7.0f)) < 0.01f, "the costume's own width stops him at the wall");
         p.setCostume(0, 0);
         p.tick({}, std::cref(open), 0.33f);
-        CHECK(p.height() == 32.0f, "without the costume the style's big height is back");
+        CHECK(p.height() == 32.0f && p.halfWidth() == Player::kHalfWidth, "without the costume the style's big height and the 12 px box are back");
     }
 
     // Crouching.

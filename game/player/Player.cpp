@@ -169,8 +169,8 @@ void Player::applyGravity(float scale, float max, float stageGravity, bool water
 
 // Is any solid tile inside the body box of height h (the feet row excluded: the floor is below y).
 bool Player::headBlocked(const SolidFn& isSolid, float h) const {
-    const int l = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
-    const int r = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+    const int l = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+    const int r = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
     const int top = static_cast<int>(std::floor((y_ - h + 0.01f) / T));
     const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
     for (int ty = top; ty <= bottom; ++ty)
@@ -205,7 +205,7 @@ void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
 int Player::wallSide(const SolidFn& isSolid, const PlayerInput& in) const {
     const int dir = in.right && !in.left ? 1 : in.left && !in.right ? -1 : 0;
     if (!dir) return 0;
-    const int tx = static_cast<int>(std::floor((x_ + dir * (kHalfWidth + 1.0f)) / T));
+    const int tx = static_cast<int>(std::floor((x_ + dir * (halfWidth() + 1.0f)) / T));
     const int ty = static_cast<int>(std::floor((y_ - height() * 0.5f) / T));
     return isSolid(tx, ty) == TileCollision::Solid ? dir : 0;
 }
@@ -363,7 +363,7 @@ bool Player::stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top) {
         return true;
     }
     if (!isSlope(collisionAt(cx, ty)) && !isSlope(collisionAt(cx, ty - 1))) return false;
-    if (y_ - ty * T > kHalfWidth + std::fabs(vx_) + 2.0f) return false;
+    if (y_ - ty * T > halfWidth() + std::fabs(vx_) + 2.0f) return false;
     for (int yy = top; yy < ty; ++yy)
         if (collisionAt(tx, yy) == TileCollision::Solid) return false;
     return true;
@@ -392,18 +392,18 @@ void Player::moveX(const SolidFn& collisionAt) {
     const int top = static_cast<int>(std::floor((y_ - height()) / T));
     const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
     if (vx_ > 0) {
-        const int tx = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+        const int tx = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
         for (int ty = top; ty <= bottom; ++ty)
             if (isSolid(tx, ty)) {
                 if (stepOntoFlat(collisionAt, tx, ty, top)) continue;
-                x_ = tx * T - kHalfWidth; vx_ = 0; break;
+                x_ = tx * T - halfWidth(); vx_ = 0; break;
             }
     } else if (vx_ < 0) {
-        const int tx = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
+        const int tx = static_cast<int>(std::floor((x_ - halfWidth()) / T));
         for (int ty = top; ty <= bottom; ++ty)
             if (isSolid(tx, ty)) {
                 if (stepOntoFlat(collisionAt, tx, ty, top)) continue;
-                x_ = (tx + 1) * T + kHalfWidth; vx_ = 0; break;
+                x_ = (tx + 1) * T + halfWidth(); vx_ = 0; break;
             }
     }
 }
@@ -412,8 +412,8 @@ void Player::moveY(const SolidFn& collisionAt) {
     auto isSolid = [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; };
     const float prevY = y_;
     y_ += vy_;
-    const int left = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
-    const int right = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+    const int left = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+    const int right = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
     bool grounded = false;
     if (vy_ >= 0) {
         // Slopes (ours): standing/walking sticks to the surface (up or down); falling lands when the feet cross it.
@@ -486,8 +486,8 @@ void Player::moveY(const SolidFn& collisionAt) {
                 headTiles_[headCount_++] = contactTx;
             } else {
                 headTiles_[headCount_++] = contactTx;  // the nearest to his centre first
-                const int l = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
-                const int r = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+                const int l = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+                const int r = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
                 for (int tx = l; tx <= r && headCount_ < kMaxHeadTiles; ++tx)
                     if (tx != contactTx && blocksAt(tx) && !isSolid(tx, ty + 1)) headTiles_[headCount_++] = tx;
             }

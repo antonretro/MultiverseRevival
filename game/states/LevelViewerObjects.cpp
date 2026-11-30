@@ -230,7 +230,7 @@ void LevelViewer::updateBoomerangs(bool runPressed) {
         if (b.spinSound()) playSE("BoomerangSpin");
         if (b.x() < camX_ - 2 * T || b.x() > camX_ + screenLayout().worldW + 2 * T || b.y() < camY_ - 4 * T ||
             b.y() > camY_ + screenLayout().worldH + 2 * T) { b.pop(); continue; }
-        if (b.catchable() && boxesOverlap(b.x() - 6, b.y() - 6, b.x() + 6, b.y() + 6, px - Player::kHalfWidth, py - ph, px + Player::kHalfWidth, py)) {
+        if (b.catchable() && boxesOverlap(b.x() - 6, b.y() - 6, b.x() + 6, b.y() + 6, px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py)) {
             b.pop();  // caught
             continue;
         }
@@ -262,7 +262,7 @@ void LevelViewer::updateBoomerangs(bool runPressed) {
 void LevelViewer::updateV78Objects() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
     const bool alive = dyingTicks_ == 0;
 
     // Frozen Mario: 120 ticks, counting twice as fast in the last 60 (FrozenIce @ 0x0045e640, confirmed).
@@ -403,7 +403,7 @@ void LevelViewer::updateWarpZones() {
     if (warpCooldown_ > 0 || dyingTicks_ > 0 || !playing_) return;
 
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
     for (BoundaryWarp& b : boundaryWarps_) {
         if (b.used) continue;
         const float half = b.widthTiles * T * 0.5f;

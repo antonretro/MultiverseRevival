@@ -642,7 +642,7 @@ void LevelViewer::updateItems() {
         it.setTarget(player_.x(), starTicks_ > 0);
         it.tick(collide, stageGravity_);
         if (!it.collectable()) continue;
-        const bool touch = std::fabs(it.x() - player_.x()) < 7 + Player::kHalfWidth &&
+        const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
                            it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
         if (!(touch || (!it.harmful() && yoshiTongueReaches(it.x(), it.y() - 7.0f))) || dyingTicks_ > 0) continue;  // Yoshi's tongue picks items up too
         if (it.harmful()) {
@@ -743,7 +743,8 @@ void LevelViewer::wearCostume(int id) {
         const costume::Box b = costume::boxFor(costumeSheets_[0]);  // the box depends on the costume sheet (Anthony)
         costumeStand_ = b.stand;
         costumeCrouch_ = b.crouch;
-        player_.setCostume(costumeStand_, costumeCrouch_);
+        costumeWidth_ = b.width;
+        player_.setCostume(costumeStand_, costumeCrouch_, costumeWidth_);
     }
 }
 
@@ -1309,10 +1310,10 @@ bool LevelViewer::enterPipe() {
                      player_.x() > w.x * T + 4 && player_.x() < (w.x + 2) * T - 4;
         else if (w.dir == Warp::Right)
             inside = input_.right && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
-                     player_.x() + Player::kHalfWidth >= w.x * T - 0.5f && player_.x() < w.x * T;
+                     player_.x() + player_.halfWidth() >= w.x * T - 0.5f && player_.x() < w.x * T;
         else
             inside = input_.left && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
-                     player_.x() - Player::kHalfWidth <= (w.x + 1) * T + 0.5f && player_.x() > (w.x + 1) * T;
+                     player_.x() - player_.halfWidth() <= (w.x + 1) * T + 0.5f && player_.x() > (w.x + 1) * T;
         if (!inside) continue;
         if (w.stage.empty() && !(w.pipeType == 1 && !returnStage_.empty())) continue;
         pipeWarp_ = w;
@@ -1331,12 +1332,12 @@ bool LevelViewer::enterPipe() {
         } else if (w.dir == Warp::Right) {
             pipeStartX_ = player_.x();
             pipeStartY_ = static_cast<float>((w.y + 2) * T);
-            pipeEndX_ = static_cast<float>(w.x * T) + Player::kHalfWidth + 4.0f;
+            pipeEndX_ = static_cast<float>(w.x * T) + player_.halfWidth() + 4.0f;
             pipeEndY_ = pipeStartY_;
         } else {
             pipeStartX_ = player_.x();
             pipeStartY_ = static_cast<float>((w.y + 2) * T);
-            pipeEndX_ = static_cast<float>((w.x + 1) * T) - Player::kHalfWidth - 4.0f;
+            pipeEndX_ = static_cast<float>((w.x + 1) * T) - player_.halfWidth() - 4.0f;
             pipeEndY_ = pipeStartY_;
         }
         playSE("PipeEnter");  // GameStateEnterPipe::vfunction3 (confirmed)
@@ -1365,12 +1366,12 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
         } else if (dir == 2) {  // Horizontal pipe facing left: emerge leftward from mouth (x, y..y+1)
             endX = static_cast<float>(ex * T) - 8.0f;
             endY = static_cast<float>((ey + 2) * T);
-            startX = static_cast<float>(ex * T) + Player::kHalfWidth + 4.0f;
+            startX = static_cast<float>(ex * T) + player_.halfWidth() + 4.0f;
             startY = endY;
         } else if (dir == 5 || dir == 3) {  // Horizontal pipe facing right: emerge rightward from mouth (x, y..y+1)
             endX = static_cast<float>((ex + 1) * T) + 8.0f;
             endY = static_cast<float>((ey + 2) * T);
-            startX = static_cast<float>((ex + 1) * T) - Player::kHalfWidth - 4.0f;
+            startX = static_cast<float>((ex + 1) * T) - player_.halfWidth() - 4.0f;
             startY = endY;
         } else {  // Upright vertical pipe: emerge upward onto the pipe head (x..x+1, y)
             endX = static_cast<float>((ex + 1) * T);
@@ -1409,7 +1410,7 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
                      player_.x() > w.x * T + 4 && player_.x() < (w.x + 2) * T - 4;
         else
             inside = input_.right && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
-                     player_.x() + Player::kHalfWidth >= w.x * T - 0.5f && player_.x() < w.x * T;
+                     player_.x() + player_.halfWidth() >= w.x * T - 0.5f && player_.x() < w.x * T;
         if (!inside) continue;
         if (!w.stage.empty()) {
             returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
@@ -2144,7 +2145,7 @@ void LevelViewer::followCamera(bool snap) {
 // tile blocks him at that edge he is crushed (a lethal hit, as lava and pits are).
 void LevelViewer::pushByAutoScroll() {
     if (!playing_ || !autoScrollRight_ || dyingTicks_ > 0 || pipeEnterTicks_ > 0 || pipeExitTicks_ > 0 || goal_ != Goal::None) return;
-    const float hw = Player::kHalfWidth, feetY = player_.y(), feetX = player_.x();
+    const float hw = player_.halfWidth(), feetY = player_.y(), feetX = player_.x();
     const float nx = static_cast<float>(StageCamera::pushX(feetX, hw, camX_));
     if (nx == feetX) return;
     const int left = static_cast<int>(std::floor((nx - hw) / T)), right = static_cast<int>(std::floor((nx + hw - 1) / T));
@@ -2186,15 +2187,15 @@ void LevelViewer::updateEnemies() {
     const float px = player_.x(), py = player_.y();
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
-        const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth;
+        const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + player_.halfWidth();
         const bool overlapY = py > e.y() - e.height() && py - player_.height() < e.y();
         if (!overlapX || !overlapY) continue;
         if (e.frozen()) { // Revival: frozen objects support Mario; Run shatters them from the side.
             const float top=e.y()-e.height();
             if(player_.vy()>=0 && prevPY_<=top+1){player_.standOn(top);}
             else if(input_.run){e.knockAway(px);score_+=200;playSE("Kicked");}
-            else if(px<e.x())player_.shift(e.x()-e.halfWidth()-Player::kHalfWidth-px,0);
-            else player_.shift(e.x()+e.halfWidth()+Player::kHalfWidth-px,0);
+            else if(px<e.x())player_.shift(e.x()-e.halfWidth()-player_.halfWidth()-px,0);
+            else player_.shift(e.x()+e.halfWidth()+player_.halfWidth()-px,0);
             continue;
         }
         const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
@@ -2444,7 +2445,7 @@ void LevelViewer::tick() {
             const float poleBottom = flagBaseY_;
             if (goal_ == Goal::Slide) {
                 flagDrop_ = std::min(flagDrop_ + 2.0f, 7.0f * T);
-                player_.spawn(flagX_ - Player::kHalfWidth, std::min(player_.y() + 2.0f, poleBottom));
+                player_.spawn(flagX_ - player_.halfWidth(), std::min(player_.y() + 2.0f, poleBottom));
                 if ((player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) || goalTicks_ > kGoalSlideCapTicks) { goal_ = Goal::Walk; goalTicks_ = 0; }
             } else if (goal_ == Goal::Walk) {
                 PlayerInput walk;
@@ -2474,7 +2475,7 @@ void LevelViewer::tick() {
         if (loseHpTicks_ > 0) { --loseHpTicks_; return; }
         // GameStateSpeech: a Speech Point with PauseGame freezes everything but itself (confirmed).
         if (updateSpeech()) return;
-        if (costume_ >= 0) player_.setCostume(costumeStand_, costumeCrouch_);  // every costume change clears it below
+        if (costume_ >= 0) player_.setCostume(costumeStand_, costumeCrouch_, costumeWidth_);  // every costume change clears it below
         else if (!roadmapCharacter_) player_.setCostume(0, 0);
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
@@ -2506,7 +2507,7 @@ void LevelViewer::tick() {
                 spawnY_ = sy;
             }
         // Touching the flagpole starts the goal sequence (when PlayerCanJumpOver == false, jumping above the top also triggers it).
-        if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < Player::kHalfWidth + 1 &&
+        if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < player_.halfWidth() + 1 &&
             (!flagCanJumpOver_ || player_.y() > flagBaseY_ - 10 * T)) {
             playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
             goal_ = Goal::Slide;
@@ -2680,8 +2681,8 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     if (showHitboxes()) {
         SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
         const float bh = player_.height();
-        SDL_Rect r{static_cast<int>(std::lround(px - Player::kHalfWidth)) - cx, static_cast<int>(std::lround(py - bh)) - cy,
-                   static_cast<int>(Player::kHalfWidth * 2), static_cast<int>(std::lround(bh))};
+        SDL_Rect r{static_cast<int>(std::lround(px - player_.halfWidth())) - cx, static_cast<int>(std::lround(py - bh)) - cy,
+                   static_cast<int>(player_.halfWidth() * 2), static_cast<int>(std::lround(bh))};
         SDL_RenderDrawRect(renderer_, &r);
     }
 }

@@ -581,7 +581,7 @@ bool LevelViewer::wearableAbsorbHit() {
 void LevelViewer::updateBatch3() {
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
     const float camL = static_cast<float>(camX_), camT = static_cast<float>(camY_);
     const float camR = camL + screenLayout().worldW, camB = camT + screenLayout().worldH;
     const float stageW = static_cast<float>(level_.widthTiles * T);
@@ -653,13 +653,13 @@ void LevelViewer::updateBatch3() {
     // Goal Boxes (6028) & Magic Orbs (2050).
     for (GoalBox& gb : b3_.goalBoxes) {
         gb.tick(static_cast<uint64_t>(tick_));
-        if (gb.checkHit(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (gb.checkHit(px, py, player_.halfWidth() * 2.0f, ph)) {
             playSE("Goal");
             beginGoalEnd("HitGoalBox", true);
         }
     }
     for (MagicOrb& orb : b3_.magicOrbs) {
-        if (orb.checkCollect(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (orb.checkCollect(px, py, player_.halfWidth() * 2.0f, ph)) {
             playSE("Goal");
             // BGM\HitGoalOrb.ogg exists in the Demo 2.1 data only [C: Data/*/Resources/BGM]; a style without it plays the Goal Box jingle [guess].
             beginGoalEnd(Audio::get().bgmPath("HitGoalOrb").empty() ? "HitGoalBox" : "HitGoalOrb", true);
@@ -704,7 +704,7 @@ void LevelViewer::updateBatch3() {
         }
         for (CannonBall& ball : const_cast<std::vector<CannonBall>&>(c.balls())) {
             bool stomp = false;
-            if (ball.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp)) {
+            if (ball.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp)) {
                 if (stomp) {
                     player_.bounce(input_.jump);
                     playSE("Stomp");
@@ -718,7 +718,7 @@ void LevelViewer::updateBatch3() {
     // Burners (6033) & Banzai Bills (3069 / 6054).
     for (BurnerHazard& br : b3_.burners) {
         br.tick();
-        if (br.hurtsMario(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (br.hurtsMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();
         }
     }
@@ -733,7 +733,7 @@ void LevelViewer::updateBatch3() {
     }
     for (BanzaiBill& bb : b3_.banzaiBills) {
         bool stomp = false, hurt = false;
-        if (bb.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (bb.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Stomp");
@@ -750,7 +750,7 @@ void LevelViewer::updateBatch3() {
     // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser): stomp or fireball to hurt them, a touch hurts Mario.
     // Rules and evidence labels in game/objects/Bosses.h and Bowser.h. Their deaths do not end the level (the Bowser rule).
     {
-        const float bossW = Player::kHalfWidth * 2.0f;
+        const float bossW = player_.halfWidth() * 2.0f;
         auto fireballHit = [&](float ex, float ey, float halfW, float h) -> bool {
             for (Fireball& f : fireballs_)
                 if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
@@ -856,7 +856,7 @@ void LevelViewer::updateBatch3() {
     // and Boulders (3075) hurt on any touch and are never stomped. Pokey (3080) hurts on a side touch; a stomp removes its top segment.
     for (ChargingChuck& cc : b3_.chucks) {
         bool stomp = false, hurt = false;
-        if (cc.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (cc.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Kicked");
@@ -867,15 +867,15 @@ void LevelViewer::updateBatch3() {
     }
     for (RugbyBallEnemy& rb : b3_.rugbyBalls) {
         bool stomp = false, hurt = false;
-        if (rb.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
+        if (rb.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
     }
     for (BoulderEnemy& bl : b3_.boulders) {
         bool stomp = false, hurt = false;
-        if (bl.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
+        if (bl.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
     }
     for (PokeyEnemy& pk : b3_.pokeys) {
         bool stomp = false, hurt = false;
-        if (pk.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (pk.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Kicked");
@@ -910,7 +910,7 @@ void LevelViewer::updateBatch3() {
         for (const StageGizmo& m : gz) {
             if (!m.active || m.type != 6059) continue;
             const float pull = m.magnetPull(pcx, pcy);
-            if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * Player::kHalfWidth) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
+            if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * player_.halfWidth()) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
                 player_.shift(pull, 0);
             for (StageGizmo& c : gz)
                 if (c.active && c.type == 6065) c.pushX(m.magnetPull(c.x + 8.0f, c.y + 8.0f), crateSolid);
@@ -923,7 +923,7 @@ void LevelViewer::updateBatch3() {
         for (StageGizmo& g : gz) {
             if (!g.active || (g.type != 6063 && g.type != 6065)) continue;
             const float cx0 = player_.x(), cy0 = player_.y();
-            const SolidHit h = resolveAgainstRect(cx0 - Player::kHalfWidth, cy0 - ph, cx0 + Player::kHalfWidth, cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
+            const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
             if (!h.hit) continue;
             if (h.landOn) { player_.standOn(h.landY); continue; }
             float dx = h.dx;
@@ -951,7 +951,7 @@ void LevelViewer::updateBatch3() {
     for (Wiggler& w : b3_.wigglers) {
         w.tick(solidCheck, stageGravity_, stageH);
         bool stomp = false, hurt = false;
-        if (w.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (w.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Kicked");
@@ -967,7 +967,7 @@ void LevelViewer::updateBatch3() {
             playSE("Cannon");
         }
         bool stomp = false, hurt = false;
-        if (b.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (b.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Stomp");
@@ -979,7 +979,7 @@ void LevelViewer::updateBatch3() {
 
     // Monty Mole (3035), Rocky Wrench (3036), Magikoopa (3041), Rex (3083): a stomp kills (Rex needs two), side touches and
     // their shots hurt. Same stomp rule as the Wiggler.
-    const float mw = Player::kHalfWidth * 2.0f;
+    const float mw = player_.halfWidth() * 2.0f;
     for (MontyMole& mm : b3_.montyMoles) {
         mm.tick(solidCheck, stageH, px);
         bool stomp = false, hurt = false;
@@ -1051,7 +1051,7 @@ void LevelViewer::updateBatch3() {
 
     // Ghosts: Boo (3033) and Eerie (3085) hurt on touch and cannot be stomped [C for Boo, guess for Eerie]. Stretch (3044) below.
     // Fish Bone (3034) dies to a stomp, else hurts [inferred].
-    const float gw = Player::kHalfWidth * 2.0f;
+    const float gw = player_.halfWidth() * 2.0f;
     for (const BooEnemy& boo : b3_.boos) {
         if (boo.checkMario(px, py, gw, ph)) hurtPlayer();
     }
@@ -1094,7 +1094,7 @@ void LevelViewer::updateBatch3() {
         if (sk.tick()) {
             playSE("Thwomp");
         }
-        if (sk.checkMario(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (sk.checkMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();
         }
     }
@@ -1109,7 +1109,7 @@ void LevelViewer::updateBatch3() {
                 npc.finishTalk();
             }
         } else {
-            npc.checkTrigger(px, py, Player::kHalfWidth * 2.0f, ph, input_.up);
+            npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, input_.up);
         }
     }
     if (input_.jump && !prevJumpHeld_) {

@@ -447,19 +447,39 @@ float visibleHeight(const Sheet& s) {
 }
 
 namespace {
-struct BoxOverride { int id; float stand, crouch; };
+struct BoxOverride { int id; float stand, crouch, width; };
 constexpr BoxOverride kBoxOverrides[] = {
-    {-1, 0, 0},  // (none yet: add {costume id, standing height, crouch height} here when a measurement is wrong)
+    {-1, 0, 0, 0},  // (none yet: add {costume id, standing height, crouch height, width} here when a measurement is wrong)
 };
 }  // namespace
 
 Box boxFor(const Sheet& s) {
     for (const BoxOverride& o : kBoxOverrides)
-        if (o.id == s.id && o.id >= 0) return {o.stand, o.crouch};
+        if (o.id == s.id && o.id >= 0) return {o.stand, o.crouch, o.width};
     Box b;
     b.stand = visibleHeight(s);
     const float c = headHeight(s.sheet, animationFor("Crouch"));
     b.crouch = (b.stand > 0 && c >= 6 && c < b.stand) ? std::min(c, 16.0f) : 0.0f;
+    // Idle body width: the first Idle frame's opaque columns.
+    if (const SpriteAnimation* a = s.sheet.animation(animationFor("Idle")); a && !a->frames.empty())
+        if (SDL_Surface* raw = vfs::loadSurface(s.sheet.image + ".png")) {
+            if (SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+                const int fi = a->frames[0];
+                if (fi >= 0 && fi < static_cast<int>(s.sheet.frames.size())) {
+                    const SpriteFrame& f = s.sheet.frames[fi];
+                    int lo = f.w, hi = -1;
+                    for (int y = 0; y < f.h; ++y)
+                        for (int x = 0; x < f.w; ++x) {
+                            const int sx = f.x + x, sy = f.y + y;
+                            if (sx >= px->w || sy >= px->h) continue;
+                            if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] > 8) { lo = std::min(lo, x); hi = std::max(hi, x); }
+                        }
+                    if (hi >= lo) b.width = std::clamp(static_cast<float>(hi - lo + 1), 8.0f, 16.0f);
+                }
+                SDL_FreeSurface(px);
+            }
+            SDL_FreeSurface(raw);
+        }
     return b;
 }
 

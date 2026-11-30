@@ -189,7 +189,7 @@ void LevelViewer::updateBatch2() {
     Batch2State& b = b2_;
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
     const bool alive = dyingTicks_ == 0;
     const float stageH = static_cast<float>(level_.heightTiles * T);
     const float levelW = static_cast<float>(level_.widthTiles * T);
@@ -345,8 +345,8 @@ void LevelViewer::updateBatch2() {
         if (alive && !s.squashing()) {
             const float top = s.y() - cellsN * 16.0f;
             if (!s.horizontal()) {
-                rider = player_.onGround() && std::fabs(py - top) < 1.5f && std::fabs(px - s.x()) < Spring::kHalfWidth + Player::kHalfWidth - 1;
-            } else if (std::fabs(px - s.x()) < Spring::kHalfWidth + Player::kHalfWidth + 1 && py > s.y() - 16 && py - ph < s.y()) {
+                rider = player_.onGround() && std::fabs(py - top) < 1.5f && std::fabs(px - s.x()) < Spring::kHalfWidth + player_.halfWidth() - 1;
+            } else if (std::fabs(px - s.x()) < Spring::kHalfWidth + player_.halfWidth() + 1 && py > s.y() - 16 && py - ph < s.y()) {
                 const int dir = px < s.x() ? -1 : 1;
                 rider = (dir < 0 && player_.vx() > 0.2f) || (dir > 0 && player_.vx() < -0.2f);
                 if (rider) s.setPushDir(dir);

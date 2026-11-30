@@ -107,9 +107,10 @@ constexpr float kBoxBelowSprite = 2.0f, kMaxBoxHeight = 32.0f;
 // CostumeCharacter box comes from the stage's small / big heights), so this is ours (inferred). 0 if unreadable.
 float visibleHeight(const Sheet& s);
 // The costume's hitbox (Anthony, final: the box depends on the costume): standing = visibleHeight (16..32), crouch = the Crouch
-// frame's head, 6..16 and below the standing height, else 0 (Player then uses the Demo's 14 px duck). boxOverride is a small
+// frame's head, 6..16 and below the standing height, else 0 (Player then uses the Demo's 14 px duck), width = the Idle
+// frame's opaque width clamped to 8..16 (the box stays centred on the feet). boxOverride is a small
 // table of costume ids whose measured numbers need a hand-set value (empty until one does); it wins over the measurement.
-struct Box { float stand = 0, crouch = 0; };
+struct Box { float stand = 0, crouch = 0, width = 0; };  // width: the Idle body width, 8..16 (0 = unreadable)
 Box boxFor(const Sheet& s);
 // Rows from the first frame's top opaque pixel of one animation down to the anchor at the feet, unclamped. 0 if unreadable.
 float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs = {});

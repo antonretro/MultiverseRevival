@@ -114,7 +114,13 @@ public:
     // A worn costume / roadmap Wario or Yoshi (Anthony, final): the box depends on the costume sheet. `stand` is its measured
     // standing height (costume::boxFor, 16..32, replaces the style's big height while big) and `crouch` its measured duck
     // height (at most 16); 0 clears them. Normal Mario never uses these.
-    void setCostume(float stand, float crouch) { costumeStand_ = stand; costumeCrouch_ = crouch; curH_ = standHeight(); }
+    // `width` is its measured body width (8..16); the box stays centred on his feet. 0 = the standard 12.
+    void setCostume(float stand, float crouch, float width = 0) {
+        costumeStand_ = stand; costumeCrouch_ = crouch;
+        halfW_ = width > 0 ? width * 0.5f : kHalfWidth;
+        curH_ = standHeight();
+    }
+    float halfWidth() const { return halfW_; }  // half the box width: 6 for Mario, the costume's own when worn
     // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's duck box is 12 x 14
     // for every form: FUN_0061c7d0 (0x530) returns obj[0x3d] * 12.0 x obj[0x3e] * 14.0 on the duck frame (FUN_0061bbd0), before
     // the 10 / 7 frame test [C; constants c32814 / c32820 read from the exe]. Never above one tile (16).
@@ -183,7 +189,7 @@ private:
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
-    float costumeStand_ = 0, costumeCrouch_ = 0;
+    float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth;
     bool crouching_ = false;
     float standHeight() const {
         const float s = giant_ ? 2.0f : 1.0f;

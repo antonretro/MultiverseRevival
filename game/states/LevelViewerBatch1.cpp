@@ -138,7 +138,7 @@ bool LevelViewer::climbVine() {
         b.climbMoving = false;
         if (!input_.up || b.regrab > 0) return false;
         for (size_t i = 0; i < b.vines.size(); ++i)
-            if (b.vines[i].touches(px - Player::kHalfWidth, py - ph, px + Player::kHalfWidth, py)) {
+            if (b.vines[i].touches(px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py)) {
                 b.vine = static_cast<int>(i);
                 player_.spawn(b.vines[i].x(), py);
                 prevJumpHeld_ = input_.jump;
@@ -177,7 +177,7 @@ void LevelViewer::updateBatch1() {
     Batch1State& b = b1_;
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
     const bool alive = dyingTicks_ == 0;
     const float stageH = static_cast<float>(level_.heightTiles * T);
     const float nearL = static_cast<float>(camX_) - 4 * T, nearR = static_cast<float>(camX_) + screenLayout().worldW + 4 * T;

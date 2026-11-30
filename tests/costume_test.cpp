@@ -240,15 +240,15 @@ int main(int argc, char** argv) {
             if (!costume::load(dirs, id, sh)) continue;
             const costume::Box b = costume::boxFor(sh);
             ++n;
-            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand)) {
+            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand) || b.width < 8 || b.width > 16) {
                 ++bad;
-                std::printf("      costume %d box %.0f / %.0f out of range\n", id, b.stand, b.crouch);
+                std::printf("      costume %d box %.0f / %.0f wide %.0f out of range\n", id, b.stand, b.crouch, b.width);
             }
             if (b.stand >= 28) ++tall; else ++small;
-            if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f\n", b.stand, b.crouch);
+            if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f, width %.0f\n", b.stand, b.crouch, b.width);
         }
         std::printf("      %d costume boxes: %d standing >= 28, %d shorter, %d out of range\n", n, tall, small, bad);
-        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16");
+        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16, width 8..16");
     }
     {
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
