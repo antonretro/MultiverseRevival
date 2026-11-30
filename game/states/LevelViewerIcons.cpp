@@ -2,7 +2,9 @@
 // The editor asks for the frame a type shows: an enemy's idle frame from the style's E_<Name> sheet (or Enemy.sprite),
 // an item's frame from Item.sprite, else the object's look (ObjectSprites). Drawn through drawTexture, they use the
 // sheets' @2x partners when the caller turns HD on (setWorldHdScale), so HD styles stay sharp at any icon size.
-// Types with no sprite frame here keep the DesignPalette icon (Editor::drawEntryIcon).
+// Types with no sprite frame here keep the DesignPalette icon (Editor::drawEntryIcon). Whether a cell shows at all is
+// decided by the style's DesignPalette art (Editor::iconMissing), never here.
+#include <cstdint>
 #include "engine/render/TextureCache.h"
 #include "game/objects/Enemy.h"
 #include "game/objects/Item.h"
@@ -18,8 +20,9 @@ bool enemyKind(int type, Enemy::Kind& kind);  // LevelViewer.cpp
 namespace {
 // The item kind a palette type shows as (LevelViewer's spawnItem without the player-dependent choices).
 bool iconItemKind(int type, Item::Kind& kind) {
-    if (costume::isCostumeItem(type)) { kind = Item::Kind::Mushroom; return true; }
-    if (powerup::formForItem(type) != powerup::Form::None && !powerup::isProgressive(type)) { kind = Item::Kind::Suit; return true; }
+    if (type == 2800) { kind = Item::Kind::Mushroom; return true; }  // the Mystery shroom (set costumes 2801+: palette icon)
+    if (costume::isCostumeItem(type)) return false;
+    if (powerup::formForItem(type) != powerup::Form::None) return false;  // suits: each has its own palette icon
     switch (type) {
         case 2001: case 2023: case 2024: case 2036: kind = Item::Kind::Coin; return true;
         case 2002: case 2100: kind = Item::Kind::Mushroom; return true;
@@ -40,6 +43,24 @@ bool iconItemKind(int type, Item::Kind& kind) {
 }  // namespace
 
 bool LevelViewer::typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
+    // Cached per style, theme and texture set: the palette asks for every variant each frame.
+    const std::string key = level_.gameTheme + "|" + level_.theme + "|" + std::to_string(reinterpret_cast<uintptr_t>(textures_.get()));
+    if (key != iconCacheKey_) {
+        iconCache_.clear();
+        iconCacheKey_ = key;
+    }
+    auto it = iconCache_.find(type);
+    if (it == iconCache_.end()) {
+        IconFrame f;
+        f.ok = computeIconFrame(type, f.tex, f.src);
+        it = iconCache_.emplace(type, f).first;
+    }
+    tex = it->second.tex;
+    src = it->second.src;
+    return it->second.ok;
+}
+
+bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
     auto frameOf = [&](const SpriteSheet* sheet, SDL_Texture* t, int fi) {
         if (!sheet || !t || fi < 0 || fi >= static_cast<int>(sheet->frames.size())) return false;
         const SpriteFrame& f = sheet->frames[static_cast<size_t>(fi)];
@@ -51,7 +72,8 @@ bool LevelViewer::typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
     if (type >= 3000 && type < 4000) {
         Enemy::Kind kind;
         if (!enemyKind(type, kind)) return false;
-        const Enemy e(kind, 0, 0);
+        Enemy e(kind, 0, 0);
+        e.setType(type);  // the type picks the variant's frames and animation (Galoomba, Muncher, red Koopas...)
         if (const ESheet* es = enemySheet(type)) {  // the style's own E_<Name> sheet: its idle animation's first frame
             bool animated = true;
             if (const SpriteAnimation* a = es->sheet.animation(e.animation(animated)); a && !a->frames.empty())
@@ -65,7 +87,7 @@ bool LevelViewer::typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         if (!iconItemKind(type, kind)) return false;
         Item it(kind, 0, 0);
         it.setType(type);
-        const int fi = costume::isCostumeItem(type) ? costume::kMysteryItemFrame : it.frame(0);
+        const int fi = type == 2800 ? costume::kMysteryItemFrame : it.frame(0);
         const SpriteSheet* sheet = objectSheet("Item");
         return sheet && frameOf(sheet, themedTexture("Item", sheet), fi);
     }

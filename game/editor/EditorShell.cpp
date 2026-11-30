@@ -719,6 +719,7 @@ void Editor::placeSound(int type) {
         case ObjectGroup::Enemy: base = 4; break;
         default: break;
     }
+    ++placeSoundCount_;
     playSE(kNotes[(base + paintNote_) % 7]);
 }
 
