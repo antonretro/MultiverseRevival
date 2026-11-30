@@ -452,6 +452,8 @@ void LevelViewer::respawn() {
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
     goalTicks_ = 0;
+    goalWatch_ = 0;
+    goalSkipHeld_ = false;
     flagDrop_ = 0;
     fireballs_.clear();
     marioIceBalls_.clear();
@@ -1393,9 +1395,26 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
 }
 
 #endif
+// All the time left becomes points now, the fireworks are skipped (the original's skip key: AddScore(Time * 50), Time = 0 [C]).
+void LevelViewer::tallyGoalNow() {
+    score_ += goalCd_.timeLeft * goalseq::kPointsPerTimeUnit;
+    goalCd_.timeLeft = 0;
+    timeLeft_ = 0;
+    goalCd_.fired = goalCd_.fireworks;
+    goalCd_.wait = goalseq::kFireworkTail;
+}
+
+// The one place a finished clear sequence tells the caller (Event::Cleared). `next` = NextStageName ("" when none).
+void LevelViewer::reportCleared(const std::string& next) {
+    if (clearedReported_) return;
+    clearedReported_ = true;
+    clearedNext_ = next;
+    event_ = Event::Cleared;
+}
+
 // Load another stage from the same folder and place Mario at its PipeExit (or its start point). Keeps power-ups.
-void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
-    if (goToSubStage(stage, exitIndex)) return;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
+bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
+    if (goToSubStage(stage, exitIndex)) return true;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
     const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
     for (size_t i = 0; i < levelFiles_.size(); ++i) {
         const fs::path p(levelFiles_[i]);
@@ -1405,7 +1424,7 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
         keepPower_ = true;
         openLevel(i);
         spawnAtPipeExit(exitIndex, big, form);
-        return;
+        return true;
         if (false) {
         if (false) {
             // PipeExit marks the tile above the pipe Mario climbs out of: stand on top of it, centred on the 2-wide pipe.
@@ -1416,13 +1435,14 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
             setForm(form);
             respawn();
         }
-        return;
+        return true;
         }
         player_.setBig(big);
         setForm(form);
-        return;
+        return true;
     }
     SDL_Log("Stage '%s' not found next to %s", stage.c_str(), levelFiles_[current_].c_str());
+    return false;
 }
 
 void LevelViewer::drawObjects(int cx, int cy) {
@@ -2357,22 +2377,34 @@ void LevelViewer::tick() {
             followCamera();
             return;
         }
-        if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) finishGhost();
+        if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) {
+            finishGhost();
+            // Watchdog: a clear sequence can never stall (a missing door, a blocked walk, an axe with nothing to cut ...).
+            if (++goalWatch_ > kGoalWatchTicks && !clearedReported_) {
+                SDL_Log("Clear sequence watchdog: forced the end after %d ticks", goalWatch_);
+                b2_.seq = Batch2State::Seq::None;
+                goal_ = Goal::Done;
+                tallyGoalNow();
+            }
+        }
         if (goal_ == Goal::None && b2_.seq != Batch2State::Seq::None && runBatch2Sequence()) return;  // castle / goal post / princess endings
         if (goal_ != Goal::None) {
             // Flagpole sequence: slide down, walk to the goal point, then the next stage. Status: inferred.
             ++goalTicks_;
+            const bool skipPressed = input_.jump && !goalSkipHeld_;  // a fresh press, not the jump that grabbed the pole
+            goalSkipHeld_ = input_.jump;
             const float poleBottom = flagBaseY_;
             if (goal_ == Goal::Slide) {
                 flagDrop_ = std::min(flagDrop_ + 2.0f, 7.0f * T);
                 player_.spawn(flagX_ - Player::kHalfWidth, std::min(player_.y() + 2.0f, poleBottom));
-                if (player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) { goal_ = Goal::Walk; goalTicks_ = 0; }
+                if ((player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) || goalTicks_ > kGoalSlideCapTicks) { goal_ = Goal::Walk; goalTicks_ = 0; }
             } else if (goal_ == Goal::Walk) {
                 PlayerInput walk;
                 walk.right = goalX_ < 0 || player_.x() < goalX_;
                 player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
                 if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
             } else {
+                if (skipPressed && !clearedReported_) tallyGoalNow();  // skip key: the tally at once (original [C])
                 const int before = goalCd_.score;
                 const bool over = goalCd_.tick();
                 score_ += goalCd_.score - before;
@@ -2380,12 +2412,12 @@ void LevelViewer::tick() {
                 if (goalCd_.fireworkDue()) { playSE("Coin"); bursts_.emplace_back(static_cast<float>((goalCd_.fired % 3 - 1) * 28), 0); }  // SE name [guess]
                 for (auto& b : bursts_) ++b.second;
                 if (!over) { followCamera(); return; }
-                if (goalViaEvent_) { if (!clearedReported_) { clearedReported_ = true; event_ = Event::Cleared; } followCamera(); return; }
+                if (clearedReported_) { followCamera(); return; }
+                if (goalViaEvent_) { reportCleared(std::string()); followCamera(); return; }
                 const std::string next = level_.raw.value("NextStageName", std::string());
-                if (stopAtGoal_ && !isOwnStage(next)) {  // a run: the caller opens the next stage (Event::Cleared)
-                    if (!clearedReported_) { clearedReported_ = true; clearedNext_ = next; event_ = Event::Cleared; }
-                } else if (!next.empty()) goToStage(next, -1);
-                else { goal_ = Goal::None; respawn(); }
+                if (stopAtGoal_ && !isOwnStage(next)) reportCleared(next);  // a run: the caller opens the next stage (Event::Cleared)
+                else if (!next.empty() && goToStage(next, -1)) {}           // the next stage of this level folder
+                else reportCleared(next);  // nothing to load (free play, or the stage is missing): the caller moves on, never a restart
             }
             followCamera();
             return;
@@ -2542,6 +2574,9 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
+    // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
+    // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
+    if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
     // Costume: its own sheet (the pre-mirrored copy when facing left); while dying Mario's own frames (ours: the
     // costume sheets have no death frame).
     const bool facingLeft = player_.facing() < 0;

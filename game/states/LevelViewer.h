@@ -476,6 +476,13 @@ private:
     int goalTicks_ = 0;
     goalseq::Countdown goalCd_;         // the Done phase: time -> points, then fireworks (GoalSequence.h, [I])
     bool goalViaEvent_ = false;         // Goal Box / Orb: report Cleared when the countdown ends
+    // Soft-lock guard (docs/gameflow_parity.md, castle plan): a clear sequence ends by itself, whatever the level holds.
+    static constexpr int kGoalWatchTicks = 60 * 45;   // whole sequence (slide + walk + tally + fireworks / axe / post / princess) [ours]
+    static constexpr int kGoalSlideCapTicks = 300;    // the pole slide [ours]
+    int goalWatch_ = 0;                 // ticks since the first goal tick
+    bool goalSkipHeld_ = false;         // jump held last tick: a fresh press in the tally skips it (original: skip key, AddScore(Time*50) [C])
+    void tallyGoalNow();                // all time left -> points at once, fireworks done
+    void reportCleared(const std::string& next);
     std::vector<std::pair<float, int>> bursts_;  // fireworks: x offset from the castle, age in ticks
     void drawFireworks(int cx, int cy);  // bursts_ above the castle
     void beginGoalEnd(const char* music, bool viaEvent);  // goal box / orb / post start the same Done phase
@@ -483,7 +490,7 @@ private:
     void drawFlagpole(int cx, int cy);
     void drawCastleFront(int cx, int cy);
     bool enterPipe();
-    void goToStage(const std::string& stage, int exitIndex);
+    bool goToStage(const std::string& stage, int exitIndex);  // false: no such stage next to this level
     bool keepPower_ = false;  // carry power-up state into the next stage
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
     void buildStructures();

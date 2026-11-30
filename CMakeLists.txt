@@ -805,6 +805,13 @@ if(MINGW)
     target_link_options(mvr_theme_perf PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Clear sequences never stall: build/mvr_goal_flow_tests <game data folder> [more]
+add_executable(mvr_goal_flow_tests tests/goal_flow_test.cpp)
+target_link_libraries(mvr_goal_flow_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_goal_flow_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Stage-end numbers (flag score, time countdown, fireworks): build/mvr_goal_tests
 add_executable(mvr_goal_tests tests/goal_sequence_test.cpp)
 target_link_libraries(mvr_goal_tests PRIVATE mvr_game)
