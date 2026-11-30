@@ -214,6 +214,7 @@ add_library(mvr_game STATIC
     game/ui/OptionsPreview.cpp
     game/ui/StyleHud.cpp
     game/ui/Changelog.cpp
+    game/ui/MenuPane.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
     game/ui/SceneTransition.cpp
@@ -331,6 +332,12 @@ add_executable(mvr_title_preview tests/title_preview.cpp)
 target_link_libraries(mvr_title_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_title_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# D13 group A screens (credits, stage select, confirm, controls, update, server, what's new): build/mvr_d13a_preview <Resources/Sprite> <out> <data/ours>
+add_executable(mvr_d13a_preview tests/d13a_preview.cpp)
+target_link_libraries(mvr_d13a_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_d13a_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_preview tests/menu_preview.cpp)
 target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)

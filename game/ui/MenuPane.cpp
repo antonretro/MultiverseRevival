@@ -1,0 +1,166 @@
+#include "game/ui/MenuPane.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cmath>
+#include "engine/platform/Screen.h"
+#include "engine/ui/UiKit.h"
+
+namespace mvr::pane {
+
+const kit::Canvas& Chrome::start(SDL_Renderer* r, const UiSkin& skin) {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    kit::begin(r);
+    return kit::canvas();
+}
+
+Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH, float scrimAlpha) {
+    const kit::Canvas& cv = kit::canvas();
+    const kit::Look& L = kit::look();
+    Frame f;
+    f.px = 1.0f / cv.scale;
+    f.compact = cv.pixel;
+    const float now = anim::now();
+    f.pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    kit::scrim(r, scrimAlpha * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
+    const float margin = cv.pixel ? 8.0f : 24.0f;
+    const float W = std::min(w, cv.w - margin), H = std::min(h, cv.h - margin);
+    f.win = {std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    f.layered = f.pOpen < 1 && layer_.begin(r);
+    kit::window(r, f.win);
+    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    if (headH > 0) kit::roundFill(r, {f.win.x, f.win.y, W, headH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    f.head = {f.win.x, f.win.y, W, headH};
+    f.foot = {f.win.x, f.win.b() - footH, W, footH};
+    f.body = {f.win.x, f.win.y + headH, W, H - headH - footH};
+    kit::fill(r, f.body, L.window);
+    if (headH > 0) kit::fill(r, {f.win.x, f.body.y - f.px, W, f.px}, L.border);
+    if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), W, f.px}, L.border);
+    return f;
+}
+
+void Chrome::title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view text, std::string_view note) {
+    const kit::Look& L = kit::look();
+    const float cy = f.head.cy();
+    float x = f.head.x + (f.compact ? 6.0f : 6.0f);
+    if (icon != Icon::None) {
+        kit::icon(r, icon, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
+        x += 22.0f / 3 + 10.0f / 3;
+    }
+    kit::textMid(r, text, x, f.head.y, f.head.h, kTitle, L.text, kit::Align::Left, kit::Weight::Heavy);
+    if (!note.empty()) {
+        const std::string n = kit::fit(note, kSmall, f.head.w * 0.5f, kit::Weight::Bold);
+        kit::textMid(r, n, f.head.r() - 8, f.head.y, f.head.h, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+    }
+}
+
+void Chrome::finish(SDL_Renderer* r, const Frame& f) {
+    kit::roundFrame(r, f.win, kit::rWindow, f.px, kit::look().rim);
+    if (f.layered) layer_.end(r, anim::kOut.at(f.pOpen), 0.94f + 0.06f * anim::kSnap.at(f.pOpen), 0);
+    kit::end(r);
+}
+
+void toKit(int x, int y, float& px, float& py) {
+    const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);
+    px = x * k;
+    py = y * k;
+}
+
+bool mouseHeld() { return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0; }
+
+float buttonH() { return kit::canvas().pixel ? 20.0f : 16.0f; }
+
+float buttonW(const Btn& b, float) {
+    const float iconW = b.icon != Icon::None ? 16.0f / 3 + 8.0f / 3 : 0.0f;
+    return kit::textW(b.label, kBody, kit::Weight::Bold) + 40.0f / 3 + iconW;
+}
+
+float buttonsHeight(const std::vector<Btn>& b, float availW, float h, float gap) {
+    if (b.empty()) return 0;
+    float total = gap * (b.size() - 1);
+    for (const Btn& x : b) total += buttonW(x, h);
+    return total <= availW ? h : h * b.size() + gap * (b.size() - 1);
+}
+
+std::vector<FRect> layoutButtons(const std::vector<Btn>& b, FRect area, float h, float gap, bool rightAlign) {
+    std::vector<FRect> out;
+    float total = gap * (b.size() > 0 ? b.size() - 1 : 0);
+    for (const Btn& x : b) total += buttonW(x, h);
+    if (total <= area.w) {
+        float x = rightAlign ? area.r() - total : area.x;
+        for (const Btn& bt : b) {
+            const float w = buttonW(bt, h);
+            out.push_back({x, area.cy() - h / 2, w, h});
+            x += w + gap;
+        }
+    } else {
+        float y = area.y;
+        for (size_t i = 0; i < b.size(); ++i) {
+            out.push_back({area.x, y, area.w, h});
+            y += h + gap;
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> wrap(std::string_view s, float size, float maxW, int maxLines, kit::Weight w) {
+    std::vector<std::string> words, out;
+    {
+        std::string cur;
+        for (char c : s) {
+            if (c == ' ') { if (!cur.empty()) words.push_back(cur); cur.clear(); }
+            else cur.push_back(c);
+        }
+        if (!cur.empty()) words.push_back(cur);
+    }
+    std::string cur;
+    for (size_t i = 0; i < words.size(); ++i) {
+        const std::string next = cur.empty() ? words[i] : cur + " " + words[i];
+        if (!cur.empty() && kit::textW(next, size, w) > maxW) {
+            out.push_back(cur);
+            cur = words[i];
+            if (maxLines > 0 && static_cast<int>(out.size()) == maxLines - 1) {  // the rest goes on the last line, ellipsised
+                for (size_t k = i + 1; k < words.size(); ++k) cur += " " + words[k];
+                break;
+            }
+        } else {
+            cur = next;
+        }
+    }
+    if (!cur.empty() || out.empty()) out.push_back(cur);
+    for (std::string& l : out)  // a line wider than maxW (one long word, or the last line of a capped wrap) is cut with "..."
+        if (kit::textW(l, size, w) > maxW) l = kit::fit(l, size, maxW, w);
+    return out;
+}
+
+float keycap(SDL_Renderer* r, std::string_view label, float x, float cy, float height, bool accent) {
+    const kit::Look& L = kit::look();
+    const float size = kBody;
+    const float w = std::max(height * 1.15f, kit::textW(label, size, kit::Weight::Bold) + 9.0f);
+    if (r) {
+        const FRect rc{x, cy - height / 2, w, height};
+        kit::roundFill(r, rc, kit::rSmall, accent ? L.accent : L.panelAlt);
+        kit::roundFrame(r, rc, kit::rSmall, 0.5f, accent ? L.accent : L.rim);
+        kit::fill(r, {rc.x + 1.5f, rc.b() - 1.2f, rc.w - 3, 0.7f}, kit::withAlpha(kit::argb(0x000000), 0.35f));
+        kit::textMid(r, label, rc.cx(), rc.y, rc.h - 0.4f, size, accent ? L.accentText : L.text, kit::Align::Center, kit::Weight::Bold);
+    }
+    return w;
+}
+
+void scrollbar(SDL_Renderer* r, FRect track, float top, float view, float total, bool hot) {
+    if (total <= view + 0.5f || track.h <= 0) return;
+    const kit::Look& L = kit::look();
+    kit::roundFill(r, track, track.w / 2, kit::withAlpha(L.bg, 0.55f));
+    const float th = std::max(10.0f, track.h * view / total);
+    const float ty = track.y + (track.h - th) * std::clamp(top / std::max(1.0f, total - view), 0.0f, 1.0f);
+    kit::roundFill(r, {track.x, ty, track.w, th}, track.w / 2, hot ? L.accent : kit::withAlpha(L.textDim, 0.8f));
+}
+
+void edgeFades(SDL_Renderer* r, FRect area, float h, bool top, bool bottom) {
+    const kit::Look& L = kit::look();
+    const kit::Argb solid = L.window, clear = kit::withAlpha(L.window, 0.0f);
+    if (top) kit::roundGradient(r, {area.x, area.y, area.w, h}, 0, solid, clear);
+    if (bottom) kit::roundGradient(r, {area.x, area.b() - h, area.w, h}, 0, clear, solid);
+}
+
+}  // namespace mvr::pane
