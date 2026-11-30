@@ -16,6 +16,11 @@ function Enter-BuildLock {
     # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
     # time stalled every Multiverse job. One Multiverse build + one cargo build at a time is fine on this PC.
     $saidRust = $false
+    # (2026-11-30) C: is nearly full: compiler / linker temp files go to E: (252 GB free) instead of C:\...\Temp.
+    if (Test-Path 'E:\') {
+        $tmp = 'E:\mvr_tmp'; if (-not (Test-Path $tmp)) { New-Item -ItemType Directory -Force $tmp | Out-Null }
+        $env:TEMP = $tmp; $env:TMP = $tmp
+    }
     if ($said -or $saidRust) { Write-Host "build lock: acquired after $([int]((Get-Date) - $t0).TotalSeconds) s" }
     return $m
 }
