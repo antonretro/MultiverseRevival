@@ -66,6 +66,8 @@ public:
     // The world at 416x240 (Window::beginWorld). The HUD is drawn separately, in the UI pass (Window::beginUi).
     void render(double alpha);
     void renderHud();
+    // The HUD with the stage's live values even when not playing (Options' live preview), screenW UI units wide.
+    void renderHudPreview(int screenW);
     // Editor-only inspection; gameplay always restores the full original scene.
     enum class SceneLayer { Background, Decorations, Platforms, Liquids, Tiles, Objects, Items, Enemies, Foreground, Count };
     static constexpr std::array<const char*, 9> sceneLayerNames = {"Background", "Scenery", "Platforms", "Liquids", "Terrain", "Objects / pipes", "Items", "Characters", "Foreground"};
