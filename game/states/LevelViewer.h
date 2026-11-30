@@ -1,4 +1,5 @@
 #pragma once
+#include <SDL_rect.h>
 #include "game/profile/Stats.h"  // D3: lifetime counters bumped from play code
 #include <array>
 #include <set>
@@ -243,6 +244,9 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // The sprite frame a palette type shows in the open style (LevelViewerIcons.cpp): enemies, items, object looks.
+    // False when it has none here (the editor keeps the DesignPalette icon).
+    bool typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* slopeTexture();                    // slope sheet of the open theme (generated, SlopeArt)
     void drawSlopeSpill(int slopeIdx, int x, int y);  // the top layer running on into the cell under a slope
     int tileSheetCount();  // tiles in the open theme's sheet
@@ -489,6 +493,11 @@ private:
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
     std::unordered_map<std::string, SpriteSheet> objectSheets_;
     struct ESheet { SpriteSheet sheet; SDL_Texture* tex = nullptr; };
+    // typeIconFrame results for the open style / theme / texture set (rebuilt when any of them changes).
+    struct IconFrame { SDL_Texture* tex = nullptr; SDL_Rect src{}; bool ok = false; };
+    std::unordered_map<int, IconFrame> iconCache_;
+    std::string iconCacheKey_;
+    bool computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme
     ThemeSettings themeSettings_;        // the open style's settings

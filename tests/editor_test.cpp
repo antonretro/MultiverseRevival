@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -147,6 +148,31 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.levelData()["GameTheme"] = oldStyle;
         viewer.applySettings();
         CHECK(ed.iconSource(3001) == goomba0, "Switching back restores the icons");
+    }
+    // Palette icons from the style's sprites (NSMBU, 2019 data): the variant's own frame; showing a cell stays on the
+    // style's DesignPalette art (a generic sprite never brings a hidden cell back).
+    {
+        const std::string oldStyle = viewer.levelData().value("GameTheme", std::string("SMB"));
+        ed.switchStyle("NSMBU");
+        SDL_Texture *t1 = nullptr, *t2 = nullptr;
+        SDL_Rect s1{}, s2{};
+        const bool g1 = viewer.typeIconFrame(3001, t1, s1), g2 = viewer.typeIconFrame(3043, t2, s2);
+        CHECK(g1, "NSMBU: the Goomba's palette icon comes from its sprite");
+        CHECK(!g2 || t1 != t2 || s1.x != s2.x || s1.y != s2.y || s1.w != s2.w || s1.h != s2.h, "The Galoomba's icon is not the Goomba's");
+        int hiddenWithSprite = 0, checkedTypes = 0;
+        for (const auto& tab : paletteTabs())
+            for (const auto& p : tab.panels)
+                for (const auto& btn : p.buttons)
+                    for (const auto& v : btn.variants) {
+                        if (v.type < 1000 || v.type >= 60000) continue;
+                        ++checkedTypes;
+                        SDL_Texture* t = nullptr;
+                        SDL_Rect r{};
+                        if (!ed.paletteShows(v.type) && viewer.typeIconFrame(v.type, t, r)) ++hiddenWithSprite;
+                    }
+        std::printf("  NSMBU: %d palette types with a sprite but no palette art stay hidden\n", hiddenWithSprite);
+        CHECK(checkedTypes > 0, "Palette types checked");
+        ed.switchStyle(oldStyle);
     }
     // Unfinished objects (objectStatus Todo) are greyed out and can't be placed unless View > Show unfinished objects.
     {
@@ -534,6 +560,17 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const int lx = camL / 16 + 9;  // on the canvas (the panels cover x < 116 here)
         dragWith(KMOD_LCTRL | KMOD_LSHIFT, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 12);
         CHECK(bricks(lx, 8, lx + 5, 8) == 6 && bricks(lx, 7, lx + 5, 7) == 0, "Ctrl+Shift+drag draws a straight line of 6 bricks");
+        {  // painting: one note per stroke, however many tiles it covers (Anthony: a note per tile was annoying)
+            const int row = (camT + 150) / 16;
+            for (int k = 0; k <= 6; ++k) viewer.editTile(lx + k, row, 0);
+            const int sounds0 = ed.placeSounds();
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            for (int k = 1; k <= 5; ++k) ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 8), sy(row * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx((lx + 5) * 16 + 8), sy(row * 16 + 8)));
+            CHECK(bricks(lx, row, lx + 5, row) == 6 && ed.placeSounds() - sounds0 == 1, "A paint stroke over 6 tiles plays one note");
+            key(ed, SDLK_z, KMOD_LCTRL);
+        }
         dragWith(KMOD_LCTRL, lx * 16 + 8, 10 * 16 + 8, (lx + 2) * 16 + 8, 11 * 16 + 8);
         CHECK(bricks(lx, 10, lx + 2, 11) == 6, "Ctrl+drag fills a 3x2 rectangle");
         key(ed, SDLK_z, KMOD_LCTRL);
@@ -729,6 +766,43 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
     ed.tick();
     CHECK(screenLayout().editorUi == 0, "Classic layout uses the game's UI size");
+}
+
+// MVR_EDITOR_SHOTS=<dir>: the editor rendered offscreen at 1920x1080 (no window: the test's renderer draws into a
+// target texture) in NSMBU and SMB, Items and Enemy tabs, saved as PNGs for screenshot checks.
+static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1920, H = 1080;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) { std::printf("  shots: no render target (%s)\n", SDL_GetError()); return; }
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    for (const char* style : {"NSMBU", "SMB"})
+        for (int tab : {5, 6}) {
+            ed.switchStyle(style);
+            ed.tick();
+            int x = 0, y = 0;
+            if (ed.findButton("rtab:" + std::to_string(tab), x, y)) click(ed, x, y);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, W / 4, H / 2));
+            for (int i = 0; i < 3; ++i) ed.tick();
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            const std::string file = dir + "/ic_" + style + "_" + std::to_string(tab) + ".png";
+            IMG_SavePNG(shot, file.c_str());
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s\n", file.c_str());
+        }
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
 }
 
 static size_t findLevel(LevelViewer& v, const char* part) {
@@ -1155,6 +1229,7 @@ int main(int argc, char** argv) {
         }
         newFeatureChecks(ed, viewer, skin, saveDir);
         modernChecks(ed, viewer, saveDir);
+        if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) editorShots(ed, viewer, r, dir);
     }
     fs::remove_all(saveDir);
     kit::shutdown();  // the kit's font textures go before the renderer (else: a crash at exit)

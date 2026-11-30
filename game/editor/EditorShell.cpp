@@ -22,6 +22,7 @@
 #include <fstream>
 #include "engine/audio/Audio.h"
 #include "engine/platform/Screen.h"
+#include "engine/render/TextureCache.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 
@@ -718,6 +719,7 @@ void Editor::placeSound(int type) {
         case ObjectGroup::Enemy: base = 4; break;
         default: break;
     }
+    ++placeSoundCount_;
     playSE(kNotes[(base + paintNote_) % 7]);
 }
 
@@ -784,12 +786,30 @@ void Editor::nudgeSelection(int dx, int dy) {
 
 // ================================================================ drawing
 
+// Palette icons at any size from the style's own art: an enemy / item / object sprite frame when the style has one
+// (Anthony: HD styles' DesignPalette icons looked low-res), tiles from the level's tile sheet, else DesignPalette.
+// HD is on while drawing, so the sheets' @2x pictures are used (NSMBU, NSMBWii...).
 void Editor::drawEntryIconAt(const PaletteEntry& e, float x, float y, float size) {
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r_, &sx, &sy);
-    const float k = size / 16.0f;
-    SDL_RenderSetScale(r_, sx * k, sy * k);
-    drawEntryIcon(e, static_cast<int>(std::lround(x / k)), static_cast<int>(std::lround(y / k)));
+    const int hdWas = worldHdScale();
+    setWorldHdScale(2);
+    SDL_Texture* tex = nullptr;
+    SDL_Rect src{};
+    if (groupOfType(e.type) != ObjectGroup::Tile && placeable(e.type) && viewer_.typeIconFrame(e.type, tex, src)) {
+        // fit the frame in the box (keep its shape), on a 64-step grid so small frames stay crisp
+        const float k = size / 64.0f;
+        SDL_RenderSetScale(r_, sx * k, sy * k);
+        const float fit = std::min(64.0f / src.w, 64.0f / src.h);
+        const int w = std::max(1, static_cast<int>(src.w * fit)), h = std::max(1, static_cast<int>(src.h * fit));
+        const SDL_Rect dst{static_cast<int>(std::lround(x / k)) + (64 - w) / 2, static_cast<int>(std::lround(y / k)) + (64 - h) / 2, w, h};
+        drawTexture(r_, tex, &src, &dst);
+    } else {
+        const float k = size / 16.0f;
+        SDL_RenderSetScale(r_, sx * k, sy * k);
+        drawEntryIcon(e, static_cast<int>(std::lround(x / k)), static_cast<int>(std::lround(y / k)));
+    }
+    setWorldHdScale(hdWas);
     SDL_RenderSetScale(r_, sx, sy);
 }
 

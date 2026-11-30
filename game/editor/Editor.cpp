@@ -1006,9 +1006,9 @@ void Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         }
         viewer_.editTile(tx, ty, static_cast<uint16_t>(current_.type));
         if (modern()) {
-            paintNote_ = startOfStroke ? 0 : (paintNote_ + 1) % 8;  // the pitch climbs per painted tile, then resets
+            paintNote_ = 0;
             addFx(0, tx * T, ty * T);
-            placeSound(current_.type);
+            if (startOfStroke) placeSound(current_.type);  // one note per stroke (Anthony: a note per tile was annoying)
         }
         return;
     }

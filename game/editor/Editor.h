@@ -125,6 +125,12 @@ public:
     void popoverAtMouse();
     // Switch the open level to another game style through the editor's own path (a theme that style has).
     void switchStyle(const std::string& style);
+    // Whether a palette type shows in this style (its DesignPalette art; tiles always). Tests.
+    bool paletteShows(int type) const {
+        const PaletteEntry* e = editorEntry(type);
+        return e && !iconMissing(*e);
+    }
+    int placeSounds() const { return placeSoundCount_; }  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -521,7 +527,8 @@ private:
     std::string invQuery_;
     Popover pop_;
     std::vector<EdFx> edFx_;
-    int paintNote_ = 0;                        // paint drag: the marimba climbs a note per tile
+    int paintNote_ = 0;
+    int placeSoundCount_ = 0;                        // paint drag: the marimba climbs a note per tile
     kit::Toasts toasts_;
     bool boxSelecting_ = false, padSelect_ = false;
     int boxX0_ = 0, boxY0_ = 0;                // box select start (world px)

@@ -125,6 +125,7 @@ add_library(mvr_game STATIC
     game/editor/EditorShell.cpp
     game/editor/EditorInventory.cpp
     game/editor/EditorRibbon.cpp
+    game/states/LevelViewerIcons.cpp
     game/editor/shell/DockLayout.cpp
     game/editor/shell/Hotbar.cpp
     game/editor/EditorLook.cpp
