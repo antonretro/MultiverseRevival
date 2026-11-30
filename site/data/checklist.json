@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 15:15",
+ "generated": "2026-11-30 15:32",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -167,7 +167,7 @@
    "note": "sit on whole game pixels: round the sprite and camera positions to the pixel grid at draw time (physics keeps its sub-pixel values), so Mario never flickers between two pixels while walking or scrolling. Check it at every window scale and on 3DS.",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": ""
   },
   {
    "id": "A7",
@@ -255,7 +255,7 @@
    "queue_all": [
     "14"
    ],
-   "session": "working"
+   "session": ""
   },
   {
    "id": "B4",
@@ -391,7 +391,7 @@
    "queue_all": [
     "8"
    ],
-   "session": "working"
+   "session": ""
   },
   {
    "id": "C1",
@@ -405,7 +405,7 @@
    "note": "",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": ""
   },
   {
    "id": "C1b",
@@ -419,7 +419,7 @@
    "note": "avatars you paint in the avatar painter are saved as up to 10 slots, next to the built-in icons; pick any slot as your current avatar (title chip, profile, online), and edit, duplicate or delete slots; stored in the profile save.",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": ""
   },
   {
    "id": "C2",
@@ -594,7 +594,7 @@
    "queue_all": [
     "1"
    ],
-   "session": "working"
+   "session": ""
   },
   {
    "id": "D7b",
@@ -608,7 +608,7 @@
    "note": "right click deletes (and right-drag erases); left click and drag paints; hover outlines what you'd hit; double-click an object opens its properties right there (a popover), and you edit blocks in place (block contents picked from a radial / quick menu); middle-click or Alt+click picks the hovered object as the brush (…",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": ""
   },
   {
    "id": "D7c",
@@ -704,7 +704,7 @@
     "3b",
     "4"
    ],
-   "session": "working"
+   "session": ""
   },
   {
    "id": "D19",
@@ -957,7 +957,7 @@
    "note": "Packs: packs are one easy, compatible format (pack.json + a GameTheme folder, validated and auto-fixed on import, with a preview made automatically). Uploads: players upload a pack from the game (name, maker credit, description, preview, version) to our self-hosted server. The Theme Gallery (F17) lists them with previ…",
    "links": [],
    "kind": "release",
-   "session": "waiting"
+   "session": ""
   },
   {
    "id": "E14",
@@ -11160,108 +11160,6 @@
    "session": ""
   }
  ],
- "sessions": [
-  {
-   "title": "Menus redesign, groups A, B, D (D13)",
-   "status": "working",
-   "items": [
-    "D13"
-   ],
-   "note": "Groups C (84b8847) and A (ffe8d0b) merged. B and D next."
-  },
-  {
-   "title": "Per-pack HUD overrides + item tracking (B9)",
-   "status": "working",
-   "items": [
-    "B9"
-   ],
-   "note": "Follow-up to B2: per-pack HUD art, reserve / SMB3 cards / dragon coins."
-  },
-  {
-   "title": "Avatar slots '+' icon, then shared pixel painter (C1b / C1)",
-   "status": "working",
-   "items": [
-    "C1b",
-    "C1"
-   ],
-   "note": "'+' icon for empty slots merged (46d76ea). Next: the shared pixel painter (avatar creator, then PixelArt editor)."
-  },
-  {
-   "title": "Editor rebuilt from scratch (D7 / D7b)",
-   "status": "working",
-   "items": [
-    "D7",
-    "D7b"
-   ],
-   "note": "First version merged (c8579b1). Next: yellow camera line, start / test-start markers, dotted trail."
-  },
-  {
-   "title": "Camera fall, Big Mario heights, pipe states",
-   "status": "working",
-   "items": [
-    "A8",
-    "B3"
-   ],
-   "note": ""
-  },
-  {
-   "title": "NSMB Goomba, pipes, Piranha, layer order",
-   "status": "working",
-   "items": [
-    "B3"
-   ],
-   "note": ""
-  },
-  {
-   "title": "Community style packs online (E9b)",
-   "status": "waiting",
-   "items": [
-    "E9b"
-   ],
-   "note": "Waiting on Anthony: big or small pumpkin."
-  },
-  {
-   "title": "main.cpp split (D1b)",
-   "status": "queued",
-   "items": [
-    "D1b"
-   ],
-   "note": "Starts after all D13 groups merge."
-  }
- ],
- "landed": [
-  "Show hitboxes: Options switch + F3 draws Mario's, enemies' and items' collision boxes and the block a head hits.",
-  "Editor: new Style and theme picker (search, grid / list, previews load without lag) and Mystery shroom costume picker with a Random pool per stage.",
-  "Editor move tool: grab platforms by their border while painting, Alt for free pixel placement, a drag handle for a lift's path, hand cursor when panning.",
-  "main.cpp split into one class per screen (game/screens/): a pure refactor, no change in how the game behaves.",
-  "Editor palette icons drawn from each style's own sprites (sharp in NSMBU / HD styles); one note per paint stroke instead of one per tile.",
-  "Editor follow-ups: right-click menu with Properties, click opens Properties, test play from START (or the TEST flag), box selection moves tiles + objects, resize and stage-size handles, yellow camera line, dotted trail.",
-  "Layer order: vines behind tiles and ceilings, pipes drawn over Mario / items / enemies (original priorities); vines also behind cave walls / water bodies.",
-  "Editor (D7): merged c8579b1; Demo 2.1 MapEditor layout in the kit, docking panels, properties grid with search, whole-pixel zoom (3x at 1080p), style switch keeps the theme.",
-  "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
-  "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
-  "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",
-  "Menus group C (D13): merged 84b8847; Stage Pack, Challenge, Planet, Summary and Revival Workshop on the UI kit, Workshop takes mouse + wheel.",
-  "B3 enemies batch 1 + B5 fixes batch 2: merged 13e0311.",
-  "Per-style HUD (B2): merged cf64a28; each style draws its own HUD and clear banner; Options > HUD style ('Per game' default).",
-  "Avatar slots (C1b): merged f290b9b; 10 saved avatars.",
-  "Title icons: no line under the 8 top icons (9426267).",
-  "Profile / stats (D3): merged 482ca1d; 10 real lifetime counters on art cards, F8 on the title.",
-  "Title screen (D2): merged 45900cc; profile chip, 8 icons, 5 picture tiles, attract cycles stages. 3DS/Wii U/Android layouts are a follow-up.",
-  "Message box on top + HUD size: merged 2026-11-29; play copy refresh running.",
-  "Stage endings + gizmos (B8, B4): merged 2026-11-29; play copy refresh running.",
-  "UI kit + animation engine (D1): merged 2026-11-29; play copy refresh running.",
-  "Theme picker lag fix: merged 2026-11-29; play copy refresh running.",
-  "Yumetaro costume fix: In the play copy (2026-11-29).",
-  "Pixel shimmer fix (A8): Merged 6c9dd35; goes into the next play copy refresh.",
-  "SM64 polish: In the play copy (2026-11-29).",
-  "F11 / Alt+Enter full screen (next build)",
-  "build_lock no longer waits 45 min for AntonCut builds",
-  "SMB1 Reimagined installed (12 theme packs total)",
-  "A1: all leftover work committed (lifts carry enemies, Luigi/Toad physics, HideHUD, lives, BGM restart, jump-over flagpole, Pumpkin Head, Safe Block, 3UP Moon, editor fixes, Server screen)",
-  "B0: Demo 2.1 parity sweep (511 rows)",
-  "F0: art audit with image prompts",
-  "D0: UI design system + 14 animated mockups (approved)",
-  "E9: style packs folder + 11 theme packs installed (merged)"
- ]
+ "sessions": [],
+ "landed": []
 }
