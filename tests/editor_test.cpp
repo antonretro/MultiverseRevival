@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -767,6 +768,43 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     CHECK(screenLayout().editorUi == 0, "Classic layout uses the game's UI size");
 }
 
+// MVR_EDITOR_SHOTS=<dir>: the editor rendered offscreen at 1920x1080 (no window: the test's renderer draws into a
+// target texture) in NSMBU and SMB, Items and Enemy tabs, saved as PNGs for screenshot checks.
+static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1920, H = 1080;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) { std::printf("  shots: no render target (%s)\n", SDL_GetError()); return; }
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    for (const char* style : {"NSMBU", "SMB"})
+        for (int tab : {5, 6}) {
+            ed.switchStyle(style);
+            ed.tick();
+            int x = 0, y = 0;
+            if (ed.findButton("rtab:" + std::to_string(tab), x, y)) click(ed, x, y);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, W / 4, H / 2));
+            for (int i = 0; i < 3; ++i) ed.tick();
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            const std::string file = dir + "/ic_" + style + "_" + std::to_string(tab) + ".png";
+            IMG_SavePNG(shot, file.c_str());
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s\n", file.c_str());
+        }
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
 static size_t findLevel(LevelViewer& v, const char* part) {
     for (size_t i = 0; i < v.levelCount(); ++i)
         if (v.levelLabel(i).find(part) != std::string::npos) return i;
@@ -1191,6 +1229,7 @@ int main(int argc, char** argv) {
         }
         newFeatureChecks(ed, viewer, skin, saveDir);
         modernChecks(ed, viewer, saveDir);
+        if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) editorShots(ed, viewer, r, dir);
     }
     fs::remove_all(saveDir);
     kit::shutdown();  // the kit's font textures go before the renderer (else: a crash at exit)
