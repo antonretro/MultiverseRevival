@@ -2625,11 +2625,13 @@ void LevelViewer::render(double alpha) {
     // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
     // cover the ground (tests/layer_order_audit.cpp).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, false); drawGizmoArt(cx, cy, false); }
+    // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
+    // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy); }  // water / one-way platforms sit behind the tile layer
 
     if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy); }
     if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
     if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");

@@ -48,6 +48,11 @@ Full table with function addresses: `side-session-notes/.../layer_priorities_raw
 sky + far bg -> decorations -> back structures (water / wall / semisolid bodies 14, tops 15) -> liquids -> emerging items -> **vines (14)** ->
 tiles (15) -> back Piranha Plants -> structures (PipeBody / PipeHorz / blasters / flagpole) -> objects -> platforms -> **Mario (28) -> items (29)
 -> enemies (41) -> MapObjectPipe pieces (45)** -> foreground.
+Ties at 14: `Stage::vfunction9` @00499de0 submits the event list (6000s: Vine / VineLadder) before the item, enemy and vehicle lists, the tile loop and
+the map objects, and equal priorities keep call order. So Semi Solid / Wall / Water bodies (14) are drawn after, and cover, vines. The vine pass
+therefore runs before `drawBackStructures` and `drawLiquids` ([C] order, checked on [DEMO] Autumn Mario Bro Sub1: its teal cells are 12 Semi Solid
+body parts (1021, IsBodyPartOnly) and 5 type 1026 objects).
+
 Mario's own priority per state ([C] `ControllableObject::vfunction224` @005fcf10): 28 normally, 11 in the pipe states 0x29-0x2c, and **49** in state 0x36
 (above enemies 41 and pipes 45). What state 0x36 is (death? goal? carried?) is **not identified** in the decomp, so dying Mario is not given
 priority 49 here: he draws at 28 like normal Mario, under items and enemies. Change this only once 0x36 is identified.
