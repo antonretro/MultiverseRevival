@@ -518,7 +518,7 @@ void LevelViewer::updateBatch1() {
     b.clouds.erase(std::remove_if(b.clouds.begin(), b.clouds.end(), [](const LakituCloud& c) { return c.expired(); }), b.clouds.end());
 }
 
-void LevelViewer::drawBatch1(int cx, int cy) {
+void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     const Batch1State& b = b1_;
     // Any sheet frame at a feet-anchored point, optionally mirrored.
     auto blit = [&](const SpriteSheet* sh, SDL_Texture* tex, int fi, float x, float y, bool fx, bool fy) {
@@ -537,8 +537,11 @@ void LevelViewer::drawBatch1(int cx, int cy) {
     };
 
     // MapObject.sprite things: vines, checkpoint flags, signs.
-    for (const VineLadder& v : b.vines)
-        for (int i = 0; i < v.length(); ++i) sprite("MapObject", v.frame(i), v.x(), v.rowY(i));
+    if (vinesOnly) {  // Vine: priority 14, below the main tile layer (15), so blocks and ground cover it
+        for (const VineLadder& v : b.vines)
+            for (int i = 0; i < v.length(); ++i) sprite("MapObject", v.frame(i), v.x(), v.rowY(i));
+        return;
+    }
     for (const CheckPointFlag& f : b.flags) {
         if (playing_ && player_.classicPack()) continue;
         int fi = f.frame(tick_);
