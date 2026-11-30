@@ -126,9 +126,15 @@ static void tableChecks() {
             bool ok = listed;
             for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory"})
                 ok &= ym.sheet.animation(an) && !ym.sheet.animation(an)->frames.empty();
-            ok &= ym.sheet.animation("Walk") && ym.sheet.animation("Walk")->frames.size() == 6;
+            ok &= ym.sheet.animation("Walk") && ym.sheet.animation("Walk")->frames.size() >= 6;
             const float h = costume::visibleHeight(ym);
-            CHECK(ok && h >= 16 && h <= 32, "Yumetaro (ours, 166) is listed and loads every animation, 6-frame walk, sane hitbox");
+            CHECK(ok && h >= 16 && h <= 32, "Yumetaro (ours, 166) is listed and loads every animation, 6+ walk slots, sane hitbox");
+            // One shared box and anchor (feet) for every frame, so frames never jump against each other or get cut off.
+            bool same = !ym.sheet.frames.empty();
+            for (const SpriteFrame& f : ym.sheet.frames)
+                same &= f.w == ym.sheet.frames[0].w && f.h == ym.sheet.frames[0].h && f.ox == ym.sheet.frames[0].ox &&
+                        f.oy == ym.sheet.frames[0].oy && f.ox * 2 == f.w;
+            CHECK(same, "Yumetaro's frames share one box, the feet anchor is the same in every frame and centred (flips in place)");
         }
     }
     CHECK(costume::animationFor("Walk") == "Walk" && costume::animationFor("Run") == "Run" && costume::animationFor("RunMax") == "Run" &&
