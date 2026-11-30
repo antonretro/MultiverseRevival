@@ -1,13 +1,13 @@
 {
-  "updated": "2026-11-30 01:40",
+  "updated": "2026-11-30 02:30",
   "sessions": [
     {
-      "title": "Profile / stats (D3)",
+      "title": "Avatar slots (C1b) + avatar creator redesign",
       "status": "working",
       "items": [
-        "D3"
+        "C1b"
       ],
-      "note": "10 stat cards, details, circle avatars, flag."
+      "note": "D3 merged (482ca1d). Now: 10 saved avatar slots, then the avatar creator rebuilt on the kit."
     },
     {
       "title": "Phosphor icons (D16)",
@@ -42,6 +42,8 @@
     }
   ],
   "landed": [
+    "Title icons: no line under the 8 top icons (9426267).",
+    "Profile / stats (D3): merged 482ca1d; 10 real lifetime counters on art cards, F8 on the title.",
     "Title screen (D2): merged 45900cc; profile chip, 8 icons, 5 picture tiles, attract cycles stages. 3DS/Wii U/Android layouts are a follow-up.",
     "Message box on top + HUD size: merged 2026-11-29; play copy refresh running.",
     "Stage endings + gizmos (B8, B4): merged 2026-11-29; play copy refresh running.",
