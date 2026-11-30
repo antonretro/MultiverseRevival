@@ -572,6 +572,43 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(bricks(lx, 8, lx + 1, 8) == 2 && bricks(lx + 2, 8, lx + 3, 8) == 0, "...two undos put it back");
         ed.selectNone();
         key(ed, SDLK_d);
+        // A box selection holds tiles AND objects: dragging it moves both (Anthony: "I can't select a bunch of
+        // objects and move it"); a sized object is clickable anywhere on it, not only its corner.
+        {
+            for (int k = 0; k <= 6; ++k) viewer.editTile(lx + k, 8, 0);
+            viewer.editTile(lx, 8, 1);
+            const int ex2 = (lx + 1) * 16 + 8, ey2 = 8 * 16 + 8;  // an enemy standing in row 8 (feet snapped to its bottom)
+            viewer.addObject("Enemy", 3001, ex2, ey2);
+            viewer.objectsChanged();
+            auto& en2 = viewer.levelData()["Enemy"];
+            const size_t ei = en2.size() - 1;
+            dragWith(KMOD_LSHIFT, lx * 16 + 2, 8 * 16 + 2, (lx + 1) * 16 + 14, 8 * 16 + 14);  // box: tile + enemy
+            ed.renderUi();
+            drag(ed, sx(lx * 16 + 8), sy(8 * 16 + 8), sx((lx + 3) * 16 + 8), sy(8 * 16 + 8));  // drag it 3 right
+            CHECK(viewer.level().tileAt(lx + 3, 8) == 1 && viewer.level().tileAt(lx, 8) == 0, "Dragging a box selection moves its tiles");
+            bool moved = false;
+            for (const auto& o : viewer.levelData()["Enemy"])
+                moved = moved || (o.value("Type", 0) == 3001 && std::abs(o.value("X", 0.0) - (ex2 + 48)) < 1);
+            CHECK(moved, "...and the object inside it, together");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            ed.selectNone();
+            (void)ei;
+            // A Solid 3 x 2: a click on its bottom-right tile selects it (Properties shows its Width).
+            const int stx = lx + 8, sty = 6;
+            viewer.addObject("MapObject", 1027, stx * 16, sty * 16);
+            auto& mo = viewer.levelData()["MapObject"];
+            mo.back()["Width"] = 3;
+            mo.back()["Height"] = 2;
+            viewer.objectsChanged();
+            key(ed, SDLK_s);
+            click(ed, sx((stx + 2) * 16 + 8), sy((sty + 1) * 16 + 8));
+            ed.renderUi();
+            CHECK(ed.findButton("prop:cat:Object", x, y), "A sized object is selected by a click on any of its tiles");
+            ed.selectNone();
+            mo.erase(mo.size() - 1);
+            viewer.objectsChanged();
+            key(ed, SDLK_d);
+        }
         const int gx = camL + 200, gy = 12 * 16 + 8;
         viewer.addObject("Enemy", 3001, gx, gy);
         viewer.objectsChanged();

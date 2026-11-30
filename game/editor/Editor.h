@@ -267,6 +267,7 @@ private:
     void clearSelection() { selected_ = {}; extraSel_.clear(); }
     void toggleSelectedKey(const char* key);
     bool locked(ObjectGroup g) const;
+    void regionContents(int& tiles, std::vector<ObjRef>& objects) const;  // what the tile region selection holds
 
     // --- panels ---
     std::vector<Field> objectFields(const nlohmann::json& o) const;

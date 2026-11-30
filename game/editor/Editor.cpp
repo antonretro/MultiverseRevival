@@ -758,6 +758,29 @@ bool Editor::worldAt(int sx, int sy, int& wx, int& wy) const {
     return wx >= 0 && wy >= 0 && wx < lv.widthTiles * T && wy < lv.heightTiles * T;
 }
 
+// What a tile region holds: non-empty tiles (+ items) and the objects whose anchor cell is inside (as copySelection).
+void Editor::regionContents(int& tiles, std::vector<ObjRef>& objects) const {
+    tiles = 0;
+    objects.clear();
+    if (!region_.valid()) return;
+    const Level& lv = viewer_.level();
+    for (int ty = region_.y0; ty <= region_.y1; ++ty)
+        for (int tx = region_.x0; tx <= region_.x1; ++tx)
+            tiles += lv.tileAt(tx, ty) != 0 || viewer_.itemAt(tx, ty) != 0;
+    const json& raw = const_cast<LevelViewer&>(viewer_).levelData();
+    for (const char* group : kObjectGroups) {
+        auto it = raw.find(group);
+        if (it == raw.end() || !it->is_array()) continue;
+        for (int i = 0; i < static_cast<int>(it->size()); ++i) {
+            const json& o = (*it)[static_cast<size_t>(i)];
+            if (!o.is_object()) continue;
+            const int ox = usesTiles(group) ? o.value("X", 0) : static_cast<int>(o.value("X", 0.0)) / T;
+            const int oy = usesTiles(group) ? o.value("Y", 0) : static_cast<int>(o.value("Y", 0.0) - 1) / T;
+            if (ox >= region_.x0 && ox <= region_.x1 && oy >= region_.y0 && oy <= region_.y1) objects.push_back({group, i});
+        }
+    }
+}
+
 bool Editor::locked(ObjectGroup g) const {
     if (g == ObjectGroup::Tile) return lockTiles_;
     if (g == ObjectGroup::Item) return lockItems_;
@@ -774,10 +797,10 @@ Editor::ObjRef Editor::objectAt(int wx, int wy) const {
         for (int i = static_cast<int>(it->size()) - 1; i >= 0; --i) {
             const json& o = (*it)[i];
             if (!o.is_object()) continue;
-            const double x = o.value("X", 0.0), y = o.value("Y", 0.0);
-            const bool hit = usesTiles(group) ? (static_cast<int>(x) == wx / T && static_cast<int>(y) == wy / T)
-                                              : (wx >= x - T / 2 && wx < x + T / 2 && wy >= y - T && wy < y);
-            if (hit) return {group, i};
+            // The whole box the object covers (sized map objects: every tile of their Width x Height, pipes their
+            // length, lifts their Length), not only its anchor tile (Anthony: "kind of weird").
+            const Box b = const_cast<Editor*>(this)->extentOf({group, i}).box;
+            if (wx >= b.x && wx < b.x + std::max(1, b.w) && wy >= b.y && wy < b.y + std::max(1, b.h)) return {group, i};
         }
     }
     return {};
@@ -2217,7 +2240,8 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         return;
     }
     if (modern() && button == SDL_BUTTON_RIGHT && !(mods & KMOD_SHIFT) && !locked(ObjectGroup::Tile) &&
-        viewer_.level().tileAt(wx / T, wy / T) != 0 && !objectAt(wx, wy).valid() && !viewer_.itemAt(wx / T, wy / T)) {
+        viewer_.level().tileAt(wx / T, wy / T) != 0 && !viewer_.itemAt(wx / T, wy / T) &&
+        (!objectAt(wx, wy).valid() || extentOf(objectAt(wx, wy)).resizable)) {  // (a tile inside a big platform too)
         // A tile: right-click deletes it at once; keep holding and drag to erase more. Objects and items open their
         // menu on release (Properties, Delete...); dragging from them erases too (the classic path below).
         rightDown_ = true;
@@ -2233,7 +2257,9 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         return;
     }
     if (modern() && button == SDL_BUTTON_LEFT && tool_ == Tool::Draw && !(mods & KMOD_CTRL) && !spaceHeld_) {
-        if (const ObjRef ref = objectAt(wx, wy); ref.valid()) {  // a click on an object grabs it (drag moves it)
+        const ObjRef ref = objectAt(wx, wy);
+        const bool sized = ref.valid() && extentOf(ref).resizable;  // platforms, pipes: painting tiles over them stays
+        if (ref.valid() && !(sized && groupOfType(current_.type) == ObjectGroup::Tile)) {  // a click on an object grabs it
             extraSel_.clear();
             selected_ = ref;
             panelFocus_ = 0;

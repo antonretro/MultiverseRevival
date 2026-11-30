@@ -1199,6 +1199,28 @@ void Editor::drawCanvasChrome() {
         kit::fill(r_, {ax, ay, bx - ax, by - ay}, kit::withAlpha(K().accent, 0.12f));
         kit::roundFrame(r_, {ax, ay, bx - ax, by - ay}, 0, 0.5f, K().accent);
     }
+    if (region_.valid() && mode_ == Mode::Edit) {  // the selection: its objects outlined, a count chip
+        int tiles = 0;
+        std::vector<ObjRef> objs;
+        regionContents(tiles, objs);
+        for (const ObjRef& ref : objs) {
+            const Box b = const_cast<Editor*>(this)->extentOf(ref).box;
+            float ax, ay;
+            toUi(b.x, b.y, ax, ay);
+            const kit::FRect ob{ax, ay, std::max(1, b.w) * tile / T, std::max(1, b.h) * tile / T};
+            kit::roundFrame(r_, ob, 0, 1, K().accent, 0.5f);
+        }
+        float ax, ay;
+        toUi(region_.x0 * T, region_.y0 * T, ax, ay);
+        std::string what = std::to_string(tiles) + (tiles == 1 ? " tile" : " tiles");
+        if (!objs.empty()) what += ", " + std::to_string(objs.size()) + (objs.size() == 1 ? " object" : " objects");
+        what += "   drag to move - Del - Ctrl+C / D";
+        const float w = kit::textW(what, kTiny) + 10;
+        const kit::FRect chip{std::max(static_cast<float>(c.x + 2), ax), std::max(static_cast<float>(c.y + 2), ay - 12), w, 10};
+        kit::shadow(r_, chip, kit::rSmall, 2);
+        kit::roundFill(r_, chip, kit::rSmall, K().accent);
+        kit::textMid(r_, what, chip.x + 5, chip.y, chip.h, kTiny, K().accentText, kit::Align::Left, kit::Weight::Bold);
+    }
     if (over && !leftDown_ && !rightDown_ && !panning_ && !spaceHeld_) {
         // Hover outline on what a click would hit: 1 px white + 1 px black, corner ticks.
         const ObjRef ref = objectAt(wx, wy);
