@@ -122,31 +122,34 @@ void LevelViewer::updatePlatforms() {
     }
 }
 
-// The deck: Length x 8 px pieces cut from the style's one-way platform tiles (0x37 left cap, 0x38 middle, 0x39 right cap),
-// 9 px tall (the original's deck pieces are 8 px wide, FUN_00593330; the art is placed by eye: guess). A pulley pair also
-// draws its rope and pulley.
+// The deck art is what the editor's palette icon shows (Anthony's rule): the object sheet "MapObject" of the style,
+// not tile cells. Lift (Bridge::vfunction40 @005932d0 -> FUN_00593330): pieces 8 px apart, frame 8 left cap, 9 middle,
+// 10 right cap (9 when only one piece); Sky Lift (SkyBridge::vfunction40 -> FUN_00598670): frame 11 every 16 px.
+// Placement [C: Bridge::vfunction40 -> FUN_00593330 / SkyBridge FUN_00598670 draw each piece at (object x - width/2 + 4 +
+// i*8 [FUN_00593330: x - cam - w/2 + DAT_00790e90 = 4.0], object y) with the frame's own offset (4,8) / (8,8); the
+// collision box is GameObjectBase::vfunction230 @004cfad0: bottom = y, top = y - height + 1, height 9 (8 for the Sky Lift)].
+// So the 8 px art's top is the box top (Lift) or one pixel above it (Sky Lift), i.e. anchor y = top + 8 / top + 7 for our
+// `top`. NOTE for the coordinator: in the original the object's Y is the deck's BOTTOM row, ours (Lift.h) treats the level
+// Y as the deck TOP; if the level files store the original Y, our deck sits 8 px too low [open, not changed here]. A pulley
+// pair also draws its rope and pulley.
 void LevelViewer::drawPlatforms(int cx, int cy) {
     if (!plat_.lifts.empty()) {
         {
-            SDL_Texture* tiles = textures_->get(theme_.tileImage);
-            auto piece = [&](int tile, bool rightHalf, int dx, int dy, int h) {
-                SDL_Rect src{(tile % 16) * T + (rightHalf ? 8 : 0), (tile / 16) * T, 8, h};
-                SDL_Rect dst{dx - cx, dy - cy, 8, h};
-                if (dst.x + 8 < 0 || dst.x > screenLayout().worldW || dst.y + h < 0 || dst.y > screenLayout().worldH) return;
-                if (tiles && textures_->tileHasArt(theme_.tileImage, tile)) {
-                    drawTexture(renderer_, tiles, &src, &dst);
-                } else if (tiles && textures_->tileHasArt(theme_.tileImage, 0x38)) {
-                    src.x = (0x38 % 16) * T;
-                    src.y = (0x38 / 16) * T;
-                    drawTexture(renderer_, tiles, &src, &dst);
-                } else {
-                    // A visible deck still marks the real collision surface when the style has no lift cells.
-                    if (playing_) noteFallback("PLACEHOLDER", "Lift deck: brown bar (style tile sheet has no lift cells)");
-                    SDL_SetRenderDrawColor(renderer_, 110, 78, 46, 255);
-                    SDL_RenderFillRect(renderer_, &dst);
-                    SDL_SetRenderDrawColor(renderer_, 229, 187, 113, 255);
-                    SDL_RenderDrawLine(renderer_, dst.x, dst.y, dst.x + dst.w - 1, dst.y);
+            const SpriteSheet* mo = objectSheet("MapObject");
+            SDL_Texture* moTex = mo ? sheetTexture("MapObject", mo) : nullptr;
+            const bool haveArt = mo && moTex && mo->frames.size() > 11;
+            auto piece = [&](int frame, int ax, int ay, int dx, int dy, int w, int h) {
+                if (haveArt) {
+                    drawFrame(mo, moTex, frame, static_cast<float>(ax), static_cast<float>(ay), cx, cy);
+                    return;
                 }
+                // A visible deck still marks the real collision surface when the style has no lift frames.
+                if (playing_) noteFallback("PLACEHOLDER", "Lift deck: brown bar (style MapObject sheet has no lift frames)");
+                SDL_Rect dst{dx - cx, dy - cy, w, h};
+                SDL_SetRenderDrawColor(renderer_, 110, 78, 46, 255);
+                SDL_RenderFillRect(renderer_, &dst);
+                SDL_SetRenderDrawColor(renderer_, 229, 187, 113, 255);
+                SDL_RenderDrawLine(renderer_, dst.x, dst.y, dst.x + dst.w - 1, dst.y);
             };
             for (const Lift& l : plat_.lifts) { const auto lerpHere = lerpScope(plat_.lifts, l);
                 if (l.type() == 7 || l.type() == 8) {  // rope over the pulley
@@ -161,13 +164,17 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                     SDL_SetRenderDrawColor(renderer_, 120, 120, 130, 255);
                     SDL_RenderFillRect(renderer_, &wheel);
                 }
-                const int n = static_cast<int>(l.width() / 8);
                 const int left = static_cast<int>(std::lround(l.left())), top = static_cast<int>(std::lround(l.top()));
                 const int h = static_cast<int>(l.height());
+                if (l.kind() == Lift::Kind::SkyLift) {
+                    const int n = static_cast<int>(l.width() / 16);
+                    for (int i = 0; i < n; ++i) piece(11, left + 8 + i * 16, top + 7, left + i * 16, top, 16, h);
+                    continue;
+                }
+                const int n = static_cast<int>(l.width() / 8);
                 for (int i = 0; i < n; ++i) {
-                    if (n == 1 || (i > 0 && i < n - 1)) piece(0x38, false, left + i * 8, top, h);
-                    else if (i == 0) piece(0x37, false, left, top, h);
-                    else piece(0x39, true, left + i * 8, top, h);
+                    const int frame = n == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10;
+                    piece(frame, left + 4 + i * 8, top + 8, left + i * 8, top, 8, h);
                 }
             }
         }
