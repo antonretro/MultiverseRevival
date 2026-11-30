@@ -106,6 +106,15 @@ Anthony's ideas (queued):
   - **Wide battle shots:** zoom 0.5-0.7 over a long level (300+ tiles), sprite-frame caching per costume, and a RAM /
     render-time test (one render at a time, 2-3 GB free on C:).
   - **Sound:** crowds are silent; one voice per beat (one-bubble rule); a crowd-roar from game SFX layered once, not per actor.
+- **Anti-piracy episodes** (Anthony, Nov 30; later): the game "catches" a pirated copy and fights back, like real
+  retro anti-piracy tricks - glitched/garbled art, enemies everywhere, Mario suddenly can't jump, the level loops,
+  a fake error screen. Standalone ("Mario Played a PIRATED Copy..."), spooky-funny, payoff on screen (e.g. Mario
+  buys the real copy, or Luigi was the pirate). Kit: `ep.glitch` / palette-swap / tile-scramble effects, a "no jump"
+  pose (jump fizzles), enemy spam spawner.
+- **Creepypasta episodes** (Anthony, Nov 30; later): a cursed level, a glitchy/corrupted Mario, wrong colours,
+  sudden silence, a creepy costume (pairs with the Mario Apparition idea above). Channel-safe: spooky-funny, NO gore,
+  never "made for kids"; jump-scares soft. Kit: per-actor palette shifts (darkened / inverted / eyeless), music
+  slow-down or drop to silence, static/VHS overlay, flicker that stays within the `flicker` check's allowances.
 - **Roblox world as a real Mario Multiverse style** (Anthony likes it): `art/themes/Roblox` follows the game's tile
   template, so it could ship as a custom style in Multiverse Revival (`data/ours`).
 
