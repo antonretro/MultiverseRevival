@@ -39,6 +39,7 @@
 #include "game/player/Player.h"
 #include "game/player/PowerUp.h"
 #include "game/render/Backdrop.h"
+#include "game/objects/GoalSequence.h"
 #include "game/states/StageCamera.h"
 #include "game/states/StyleRules.h"
 #include "game/ui/Hud.h"
@@ -448,6 +449,11 @@ private:
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
     enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;
     int goalTicks_ = 0;
+    goalseq::Countdown goalCd_;         // the Done phase: time -> points, then fireworks (GoalSequence.h, [I])
+    bool goalViaEvent_ = false;         // Goal Box / Orb: report Cleared when the countdown ends
+    std::vector<std::pair<float, int>> bursts_;  // fireworks: x offset from the castle, age in ticks
+    void drawFireworks(int cx, int cy);  // bursts_ above the castle
+    void beginGoalEnd(const char* music, bool viaEvent);  // goal box / orb / post start the same Done phase
     float flagDrop_ = 0;
     void drawFlagpole(int cx, int cy);
     void drawCastleFront(int cx, int cy);
