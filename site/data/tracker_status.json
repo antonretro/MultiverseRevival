@@ -1,31 +1,31 @@
 {
-  "updated": "2026-11-29 19:45",
+  "updated": "2026-11-29 20:45",
   "sessions": [
     {
       "title": "Theme picker lag fix",
-      "status": "working",
+      "status": "waiting",
       "items": [],
-      "note": "Got the build slot; measuring 'before' timings, then async previews + background cache."
+      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
     },
     {
       "title": "SM64 polish",
-      "status": "working",
+      "status": "waiting",
       "items": [],
-      "note": "Blocks, pipes, backdrop height, ground tiling, Toad, textures, SFX, walk speed, 3/4 camera-facing sprites."
+      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
     },
     {
       "title": "Pixel shimmer fix (A8)",
-      "status": "working",
+      "status": "waiting",
       "items": [
         "A8"
       ],
-      "note": "Fix committed on its branch; running the full tests + real frame-by-frame jitter check."
+      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
     },
     {
       "title": "Yumetaro costume fix",
-      "status": "working",
+      "status": "waiting",
       "items": [],
-      "note": "Checking every frame: alignment, cropping, animation order, facing left."
+      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
     },
     {
       "title": "UI kit + animation engine (D1)",
@@ -42,7 +42,7 @@
         "B8",
         "B4"
       ],
-      "note": "Code written; rebuilding after a wrong target name."
+      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
     },
     {
       "title": "Message box on top + HUD size",
@@ -50,7 +50,7 @@
       "items": [
         "D14"
       ],
-      "note": "Code written; waiting for its build."
+      "note": "Code written; its build is queued behind the shared build lock (one at a time), then tests + commit."
     },
     {
       "title": "Community style packs online (E9b)",
