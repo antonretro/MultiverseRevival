@@ -224,7 +224,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Avatar: break;  // the painter takes its events from the event loop
         case ScreenId::Intro:
             // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
             if (intro.update(in) == mvr::StageIntroCard::Action::Done)
@@ -690,10 +689,6 @@ void AppContext::render(double alpha) {
         case ScreenId::Levels:
             levelsHub->drawBackground(r, skin, uw, uh);
             menuArea([&] { levelsHub->draw(r, skin); });
-            break;
-        case ScreenId::Avatar:
-            skin.dim(r, uw, uh);
-            menuArea([&] { avatarPaint.draw(r, skin); });
             break;
         case ScreenId::Intro: menuArea([&] { intro.draw(r, skin); }); break;
         case ScreenId::Play:

@@ -165,10 +165,6 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         return;
     }
     if (!p.down) return;
-    if (screen == ScreenId::Avatar && (p.button == mvr::PadButton::B || p.button == mvr::PadButton::Back)) {
-        handleAvatar(keyEvent(SDLK_ESCAPE, true));
-        return;
-    }
     if (screen == ScreenId::Levels && levelsHub->padButton(p.button)) return;
     ui.any = true;
     switch (p.button) {
@@ -225,10 +221,6 @@ void AppContext::onTouch(const mvr::TouchEdge& t) {
     }
     if (screen == ScreenId::Editor || !t.down) return;
     using namespace mvr::PadButton;
-    if (screen == ScreenId::Avatar && (t.button == TouchButton::Run || t.button == TouchButton::Back)) {
-        handleAvatar(keyEvent(SDLK_ESCAPE, true));
-        return;
-    }
     if (screen == ScreenId::Levels) {  // the levels hub takes pad buttons
         int pad = -1;
         switch (t.button) {
@@ -424,19 +416,6 @@ bool AppContext::pollEvents() {
             else if (click) summary.click();
             continue;
         }
-        if (screen == ScreenId::Avatar && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN ||
-                                          e.type == SDL_MOUSEBUTTONUP)) {
-            // The painter takes menu-area coordinates: the window offset is taken off here.
-            SDL_Event h = e;
-            window.toUi(h);
-            const bool motion = e.type == SDL_MOUSEMOTION;
-            const int mx = (motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
-            const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
-            if (motion) { h.motion.x = mx; h.motion.y = my; }
-            else { h.button.x = mx; h.button.y = my; }
-            handleAvatar(h);
-            continue;
-        }
         if ((screen == ScreenId::Pause || screen == ScreenId::Confirm) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
@@ -463,7 +442,6 @@ bool AppContext::pollEvents() {
         }
         if (screen == ScreenId::Title && updateAvailable && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_u) { openUpdate(); continue; }
         if (screen == ScreenId::PickIcon && e.type == SDL_KEYDOWN && !e.key.repeat) avatarPick.key(e.key.keysym.sym);  // E / D / Del on a slot (C1b)
-        if (screen == ScreenId::Avatar && e.type == SDL_KEYDOWN) { handleAvatar(e); continue; }
         if (screen == ScreenId::Name && e.type == SDL_KEYDOWN) {  // typing; arrows still move the on-screen keyboard
             const SDL_Keycode k = e.key.keysym.sym;
             if ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) || k == SDLK_SPACE || k == SDLK_BACKSPACE ||
