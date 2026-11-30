@@ -244,6 +244,8 @@ public:
     void setCamera(double x, double y);
     double cameraX() const { return camX_; }
     double cameraY() const { return camY_; }
+    float playerVy() const { return player_.vy(); }  // probes
+    void setLegacyFallCamera(bool on) { legacyFallCamera_ = on; }  // probes: the Revival follow without the steady fall (before / after)
     // Play-test from the start point / back to editing with the level as edited.
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
     // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
@@ -432,6 +434,7 @@ private:
     bool wallJumpOption_ = true, styleWallJump_ = false;
     bool showHitboxes_ = false;
     float costumeStand_ = 0, costumeCrouch_ = 0;  // the worn costume's measured hitbox (costume::boxFor), 0 = none
+    bool legacyFallCamera_ = false;
     int hitFlashTx_ = 0, hitFlashTy_ = 0, hitFlashTicks_ = 0;  // the block a head bump just hit (hitbox overlay)
     void drawHitboxes(int cx, int cy);
     int cameraMode_ = StageCamera::Original;  // the game sets Revival from GameConfig (its default); tests keep Original
