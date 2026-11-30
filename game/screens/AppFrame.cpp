@@ -286,17 +286,6 @@ void AppContext::tick() {
             }
             break;
         case ScreenId::Avatar: break;  // the painter takes its events from the event loop
-        case ScreenId::Controls:
-            switch (controls.update(in)) {
-                case mvr::ControlsScreen::Action::Changed: config = controls.config; saveConfig(); break;
-                case mvr::ControlsScreen::Action::Back:
-                    options.config = config;
-                    options.resume();
-                    screen = ScreenId::Options;
-                    break;
-                default: break;
-            }
-            break;
         case ScreenId::Intro:
             // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
             if (intro.update(in) == mvr::StageIntroCard::Action::Done)
@@ -672,7 +661,6 @@ void AppContext::tick() {
         case ScreenId::Title: menu = title.get(); break;
         case ScreenId::Levels: menu = levelsHub.get(); break;
         case ScreenId::Options: menu = &options; break;
-        case ScreenId::Controls: menu = &controls; break;
         case ScreenId::Profile: menu = &profileScreen; break;
         case ScreenId::Intro: menu = &intro; break;
         case ScreenId::Pause: menu = &pause; break;
@@ -774,9 +762,6 @@ void AppContext::render(double alpha) {
             } else {
                 options.draw(r, skin);
             }
-            break;
-        case ScreenId::Controls:
-            controls.draw(r, skin);
             break;
         case ScreenId::Profile:
             skin.dim(r, uw, uh);

@@ -170,13 +170,6 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         return;
     }
     if (screen == ScreenId::Levels && levelsHub->padButton(p.button)) return;
-    if (screen == ScreenId::Controls && controls.waiting()) {
-        if (controls.capturePad(p.button) == mvr::ControlsScreen::Action::Changed) {
-            config = controls.config;
-            saveConfig();
-        }
-        return;
-    }
     ui.any = true;
     switch (p.button) {
         case DpadUp: ui.up = true; break;
@@ -230,7 +223,7 @@ void AppContext::onTouch(const mvr::TouchEdge& t) {
         }
         return;
     }
-    if (screen == ScreenId::Editor || (screen == ScreenId::Controls && controls.waiting()) || !t.down) return;
+    if (screen == ScreenId::Editor || !t.down) return;
     using namespace mvr::PadButton;
     if (screen == ScreenId::Avatar && (t.button == TouchButton::Run || t.button == TouchButton::Back)) {
         handleAvatar(keyEvent(SDLK_ESCAPE, true));
@@ -449,7 +442,7 @@ bool AppContext::pollEvents() {
             continue;
         }
         if ((screen == ScreenId::Pause || screen == ScreenId::Confirm || screen == ScreenId::Options ||
-             screen == ScreenId::Controls || screen == ScreenId::Profile) &&
+             screen == ScreenId::Profile) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
                 if (screen == ScreenId::Options) options.wheel(e.wheel.y); else if (screen == ScreenId::Profile) profileScreen.wheel(e.wheel.y);
@@ -468,7 +461,6 @@ bool AppContext::pollEvents() {
 #else
             else if (screen == ScreenId::Options) options.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
 #endif
-            else if (screen == ScreenId::Controls) controls.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Profile) profileScreen.pointer(mx, my, click);
             continue;
         }
@@ -502,13 +494,6 @@ bool AppContext::pollEvents() {
         const SDL_Keycode sym = e.key.keysym.sym;
         const int action = config.actionForKey(sym);
         if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-            if (screen == ScreenId::Controls && controls.waiting()) {
-                if (controls.capture(sym) == mvr::ControlsScreen::Action::Changed) {
-                    config = controls.config;
-                    saveConfig();
-                }
-                continue;
-            }
             ui.any = true;
             if (sym == SDLK_UP || action == mvr::GameConfig::kUp) ui.up = true;
             if (sym == SDLK_DOWN || action == mvr::GameConfig::kDown) ui.down = true;
