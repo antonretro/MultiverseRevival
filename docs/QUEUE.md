@@ -50,15 +50,19 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 12. D4 / D5 / D6 stage intro, pause (ability cards), clear screen; D14 dialogue box.
 13. A2 ability cards (triple jump, wall jump, slide, spin jump, ground pound as cards).
 14. B5 changelog batches 3-5; B3 enemy batch 2; Bubble Flower to parity; Kuribo's / Goomba's Shoe riding (8004: get in, hop, stomp, spike-proof; Anthony 2026-11-30: "the shoes don't work yet"); Online-test level crash if not fixed sooner.
-15. E19 better slopes; E18 big blocks; E17 gravity block / zones.
+15. E19 better slopes.
 16. D19 Help / documentation.
-17. E-styles: E12 Minecraft, E13 Gimmick!, E11 Wonder, E10 SMW packs; E9 community gallery.
-18. E15 Lua mods; E16 MCP / AI toggle.
-19. F3 our own default style + new hero.
 20. D17 3DS + Wii U layouts; D18 Android layouts.
 21. G release check, 1.0.
 
 Later (lower priority). **Style-pack engine support (was the NSMBDS fix; Anthony removed that fan pack, moved to Data\Styles.disabled):** per-file background fallback to the closest built-in style for packs with no BaseTheme; finish MarioSpriteVersion 3 from the decomp (LevelViewer.cpp ~1497). Plus a guard test: a pack can never replace or hide a built-in style. Today StyleCatalog already renames a pack whose style id clashes with an official folder (StyleCatalog.cpp:161-166), and the editor's style list takes full names from a fixed table, not from the pack's FullName, so a pack can't show as "New Super Mario Bros.". Still to add: a "(pack)" / pack-name tag on pack rows in the style list and Stage select, and a test for both.
+
+## After 1.0 (Anthony 2026-11-30: split it; see RELEASE_1_0.md "After 1.0")
+- E18 big blocks; E17 gravity block / zones.
+- E-styles: E12 Minecraft, E13 Gimmick!, E11 Wonder, E10 SMW packs; E9 community gallery.
+- E15 Lua mods; E16 MCP / AI toggle.
+- F3 our own default style + new hero.
+- E20 dialogue trees; the online part of E9; SM64 full polish (SM64 ships as Experimental in 1.0).
 
 ## Done
 (the coordinator adds each landed item here with its date)

@@ -983,14 +983,11 @@
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
    "line": 276,
-   "queue": "17",
+   "queue": null,
    "now": false,
    "note": "installed and rendering, docs/style_packs.md, docs/style_packs_check.md, never in releases); later: Theme Gallery download (needs server endpoints + Anthony's OK to deploy).",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "17"
-   ],
    "session": ""
   },
   {
@@ -1112,14 +1109,11 @@
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
    "line": 303,
-   "queue": "17",
+   "queue": null,
    "now": false,
    "note": "(E:\\08 Archive\\Super Mario Bros. Wonder [010015100B514000][v0][Base]….xci; the file name was copied from a friend's, but it is his dump). Steps: 1. Extract the romfs to E: with his own console keys (the emulator's prod.keys); local only. 2. Inventory the models, textures, sounds and music. 3. Render every character, e…",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "17"
-   ],
    "session": ""
   },
   {
@@ -1129,14 +1123,11 @@
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
    "line": 314,
-   "queue": "17",
+   "queue": null,
    "now": false,
    "note": "Base style from his own Minecraft Java install (%APPDATA%\\.minecraft\\versions\\<ver>\\<ver>.jar textures, local only, never in git). Its 16×16 textures map 1:1 onto our tiles. Map every object by Minecraft texture name: ground = grass / dirt / stone; ? = chest; used = bedrock; brick = cracked stone bricks; note block =……",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "17"
-   ],
    "session": ""
   },
   {
@@ -1146,14 +1137,11 @@
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
    "line": 344,
-   "queue": "17",
+   "queue": null,
    "now": false,
    "note": "Look: tiles, slopes, the real parallax backgrounds and the music; Gimmick enemies mapped to ours (Ohagi → Goomba…); a Gimmick-style HUD. Default hero = Yumetaro (his sprites, jump, star throw instead of fireballs). Local only.",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "17"
-   ],
    "session": ""
   },
   {
@@ -1163,14 +1151,11 @@
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
    "line": 349,
-   "queue": "18",
+   "queue": null,
    "now": false,
    "note": "Scripts on custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels (events, timers, cutscenes, custom win rules) and mod packs (new objects / power-ups / rules / HUD bits) that are shareable via the gallery. Sandboxed: no file / network / OS access, with a CPU / memory budget so……",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "18"
-   ],
    "session": ""
   },
   {
@@ -1180,14 +1165,11 @@
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
    "line": 356,
-   "queue": "18",
+   "queue": null,
    "now": false,
    "note": "What it is: the game / editor runs an optional local MCP server (localhost only) so an AI client can build content: \"add a block that…\", \"add an enemy that…\". Tools: create custom blocks / enemies / items (properties + a Lua script, E15), draw their sprites through the pixel-art API, place and edit objects in the open…",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "18"
-   ],
    "session": ""
   },
   {
@@ -1197,14 +1179,11 @@
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
    "line": 365,
-   "queue": "15",
+   "queue": null,
    "now": false,
    "note": "Flip block / switch: hit it and gravity reverses (Mario, enemies and items fall up; the camera and controls adapt; the sprites flip). Zones: areas with low, high or reversed gravity (an editor rectangle object with a strength property). Works with every power-up, vehicle and enemy, in every style. Also scriptable thro…",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "15"
-   ],
    "session": ""
   },
   {
@@ -1214,14 +1193,11 @@
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
    "line": 371,
-   "queue": "15",
+   "queue": null,
    "now": false,
    "note": "used block, note, coin...) gets a Size property in the editor: 1x1 (default), 2x2 or 3x3 tiles. The art scales up pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from any tile under it bumps the whole block. Contents pop out of the centre. Saved in the l…",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "15"
-   ],
    "session": ""
   },
   {
@@ -1245,14 +1221,11 @@
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
    "line": 384,
-   "queue": "17",
+   "queue": null,
    "now": false,
    "note": "(redrawn FG / Mario ExGFX .bin) and SMBD - Overworld.zip (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in Data\\Styles (local only), credit the authors, and snapshot check.",
    "links": [],
    "kind": "release",
-   "queue_all": [
-    "17"
-   ],
    "session": ""
   },
   {
@@ -1262,16 +1235,13 @@
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
    "line": 388,
-   "queue": "19",
+   "queue": null,
    "now": false,
    "note": "hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so a fresh install with no Nintendo data still looks complete. Hero: a brand-new original char…",
    "links": [
     "DL-F3"
    ],
    "kind": "release",
-   "queue_all": [
-    "19"
-   ],
    "session": ""
   },
   {
@@ -1490,7 +1460,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/QUEUE.md",
-   "line": 65,
+   "line": 69,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1504,7 +1474,7 @@
    "status": "done",
    "area": "Online",
    "source": "docs/QUEUE.md",
-   "line": 66,
+   "line": 70,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1518,7 +1488,7 @@
    "status": "done",
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
-   "line": 67,
+   "line": 71,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1532,7 +1502,7 @@
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 68,
+   "line": 72,
    "queue": null,
    "now": false,
    "note": "landed",
