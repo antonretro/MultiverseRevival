@@ -121,7 +121,7 @@ static void wall() {
     };
     CHECK(findMapCell(3, 2) && findMapCell(3, 2)->tile == 0x71 && findMapCell(4, 2)->tile == 0x71, "Wall: row 0 is tile 0x71");
     CHECK(findMapCell(3, 3) && findMapCell(3, 3)->tile == 0x72 && findMapCell(3, 14)->tile == 0x72, "Wall: rows 1..12 are tile 0x72");
-    CHECK(findMapCell(3, 2)->solid, "Wall: solid collision");
+    CHECK(!findMapCell(3, 2)->solid && !findMapCell(3, 14)->solid, "Wall: passable scenery (tiles 0x71 / 0x72 are not in the solid table)");
 }
 
 static void oneWayWall() {

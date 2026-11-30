@@ -292,9 +292,9 @@ static void mapTiles() {
     auto tileAt = [](int, int ty) { return ty >= 13 ? 1 : 0; };
     const auto wall = wallCells(5, -3, 2);
     int top = 0, body = 0;
-    bool solid = true;
-    for (const MapCell& c : wall) { top += c.tile == 113; body += c.tile == 114; solid = solid && c.solid; }
-    CHECK(wall.size() == 26 && top == 2 && body == 24 && solid, "Wall: Width x 13, a castle-head row (113) over castle bricks (114), solid");
+    bool anySolid = false;
+    for (const MapCell& c : wall) { top += c.tile == 113; body += c.tile == 114; anySolid = anySolid || c.solid; }
+    CHECK(wall.size() == 26 && top == 2 && body == 24 && !anySolid, "Wall: Width x 13, a castle-head row (113) over castle bricks (114), passable scenery");
     std::vector<MapCell> cells;
     const WaterRect z = waterCells(4, 5, tileAt, cells);
     int tops = 0, bodies = 0;
@@ -460,12 +460,12 @@ static void inGame(const std::vector<std::string>& dirs) {
         play(v, 60);
         CHECK(std::fabs(v.playerY() - 128) < 0.5f, "Blaster: its top is solid");
 
-        // Wall: 13 rows of castle brick, solid.
+        // Wall: 13 rows of castle brick, PASSABLE scenery (decomp: tiles 0x71 / 0x72 are not solid). Mario falls through it.
         v.newLevel("b2wall");
         put(v, "MapObject", {{"Type", 1020}, {"X", 10}, {"Y", 5}, {"Width", 3}});
         v.startPlaytest(176, 40);
         play(v, 60);
-        CHECK(std::fabs(v.playerY() - 80) < 0.5f, "Wall: Mario lands on its top row");
+        CHECK(v.playerY() > 81.0f, "Wall: Mario falls through it (scenery, not a solid block)");
 
         // Water: a pool you swim in.
         v.newLevel("b2water");

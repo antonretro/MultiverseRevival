@@ -12,8 +12,10 @@ namespace mvr {
 // draw vf9 @ 0x005f6100. Status: confirmed unless marked.
 //   property   Width (tiles, default 1)                                                                      (confirmed)
 //   cells      the top row (tile 113, Castle_head1) at Y, then 12 rows of tile 114 (Castle_brick) below it:
-//              Width x 13, all solid                                                                         (confirmed ids; solid inferred: the tiles are the
-//                                                                                                             stage's own ground-class tiles)
+//              Width x 13, all PASSABLE scenery                                                              (confirmed: placement vf4 only writes tiles 0x71 / 0x72
+//                                                                                                             and neither is in the solid tile table, TileCollision.cpp)
+//              (This was "solid" on a guess until the Spooky Large Mansion check: its first stage is one 45-wide Wall with Mario's
+//              start and the exit pipe inside it, so a solid Wall made the level impossible.)
 //
 // 1023 Water (MapObjectWater): a pool of water.
 // Original: MapObjectWater ctor @ 0x005f6fb0 (top tile 0x55, body tile 0x65), MapObjectWaterBase vf6 @ 0x00637cc0 (size
@@ -45,7 +47,7 @@ inline std::vector<MapCell> wallCells(int x, int y, int width) {
     std::vector<MapCell> v;
     if (width < 1) width = 1;
     for (int dy = 0; dy < kWallRows; ++dy)
-        for (int dx = 0; dx < width; ++dx) v.push_back({x + dx, y + dy, dy == 0 ? kWallTop : kWallBody, true});
+        for (int dx = 0; dx < width; ++dx) v.push_back({x + dx, y + dy, dy == 0 ? kWallTop : kWallBody, false});
     return v;
 }
 
