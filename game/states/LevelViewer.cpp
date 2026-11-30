@@ -26,8 +26,8 @@ namespace mvr {
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
 
-LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
-    : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)) {
+LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
+    : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)), previewOnly_(previewOnly) {
     dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
     {
@@ -39,7 +39,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
             catalog_.setThemeFallbacks(nlohmann::json::parse(text, nullptr, false));
     }
     // Levels from every data folder, in folder order. Each level remembers which folder it came from.
-    for (size_t root = 0; root < dataDirs_.size(); ++root) {
+    for (size_t root = 0; root < dataDirs_.size() && !previewOnly; ++root) {
         fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
         if (!vfs::exists(mapDir)) continue;
         std::vector<std::string> files;
@@ -59,6 +59,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
     } catch (const std::exception& ex) {
         SDL_Log("Hud.sprite not loaded: %s", ex.what());
     }
+    if (previewOnly) return;
     if (levelFiles_.empty()) error_ = "No levels found in the given data folder(s)";
     else openLevel(0);
 }
@@ -67,6 +68,7 @@ LevelViewer::~LevelViewer() = default;
 
 void LevelViewer::openLevel(size_t index) {
     current_ = index;
+    poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     newName_.clear();
     error_.clear();
     resetDoors();
@@ -254,11 +256,13 @@ void LevelViewer::setupLevel() {
         styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
-    Audio::get().setMusicStyle(style, roots);
-    refreshStageMusic();
+    if (!previewOnly_) {  // the editor's hidden picture viewer leaves the game's music alone
+        Audio::get().setMusicStyle(style, roots);
+        refreshStageMusic();
+    }
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     if (!reuseStyle) {
-    Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
+    if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
                                SoundLibrary::styleDirs(roots, style, base, "BGM"));
     objectSheets_.clear();
     themedImages_.clear();
@@ -449,7 +453,6 @@ void LevelViewer::respawn() {
         player_.setCostumeHeight(0);
     }
     keepPower_ = false;
-    poolPick_ = -1;  // a new play: "once per level" picks again
     if (hp_.meter && !player_.big()) player_.setBig(true);  // power-meter style (SM64): Mario is always full size (ours)
     goal_ = Goal::None;
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
@@ -573,7 +576,14 @@ void LevelViewer::hitBlock(int tx, int ty) {
         items_.back().setType(itemType);  // 2800 / 2801+N: a Mushroom that gives a costume (MysteryMushroom; confirmed)
     };
     for (MessageBlock& mb : b3_.messageBlocks)
-        if (mb.tileX() == tx && mb.tileY() == ty) { mb.bonkFromBelow(); bump(); return; }
+        if (mb.tileX() == tx && mb.tileY() == ty) {
+            if (!mb.message().empty()) {  // an empty message shows nothing, so it opens (and pauses) nothing
+                mb.bonkFromBelow();
+                msgJumpHeld_ = true;
+            }
+            bump();
+            return;
+        }
     if (false) {
     };
 
@@ -683,11 +693,9 @@ void LevelViewer::updateItems() {
         if (costume::isCostumeItem(it.type())) {
             playSE("PowerUp");
             score_ += costume::kPoints;
-            std::vector<int> pool;  // ours: the stage's Random pool (editor), empty in original levels
-            if (auto p = level_.raw.find("CostumePool"); p != level_.raw.end() && p->is_array())
-                for (const auto& v : *p)
-                    if (v.is_number_integer()) pool.push_back(v.get<int>());
-            const int id = costume::pickWithPool(it.type(), pool, level_.raw.value("CostumePoolOnce", false), &poolPick_,
+            // ours: the stage's Random pool (editor), empty in original levels; read defensively (Costume.h)
+            const std::vector<int> pool = costume::readPool(level_.raw);
+            const int id = costume::pickWithPool(it.type(), pool, costume::readPoolOnce(level_.raw), &poolPick_,
                                                  [] { return std::rand(); });
             if (costume_ != id) wearCostume(id);
             continue;
@@ -714,6 +722,11 @@ void LevelViewer::updateItems() {
     // A flower form replaces the costume (power 4 etc.; confirmed); a small Mario (time up, give up) has none.
     if (hasForm() || !player_.big()) { costume_ = -1; player_.setCostumeHeight(0); }
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
+}
+
+bool LevelViewer::messagePopupOpen() const {
+    return std::any_of(b3_.messageBlocks.begin(), b3_.messageBlocks.end(),
+                       [](const MessageBlock& mb) { return mb.activePopup() && !mb.message().empty(); });
 }
 
 void LevelViewer::wearCostume(int id) {
@@ -897,6 +910,7 @@ void LevelViewer::continueAfterDeath() {
 }
 
 void LevelViewer::newGame() {
+    poolPick_ = -1;
     lives_ = 3;
     coins_ = 0;
     score_ = 0;
@@ -1879,6 +1893,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
         spawnX_ = feetX;
         spawnY_ = feetY;
     }
+    poolPick_ = -1;  // each test is a new play
     respawn();
 }
 
@@ -2365,6 +2380,20 @@ void LevelViewer::tick() {
         stepPlayerAnim();
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
+        if (swallowJump_ && !input_.jump) swallowJump_ = false;  // the closing press was let go
+        if (dyingTicks_ > 0)  // death goes on (a box opened in the same tick closes)
+            for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+        // Message Block popup: the original shows it in a game state of its own (GameStateMessageBlock @ 0x005ffc10), so
+        // play waits while it is up [I]. A fresh jump press closes it (the old check in updateBatch3 compared against
+        // prevJumpHeld_, already updated this tick, so it never fired and the box stayed: Anthony 2026-11-30).
+        if (dyingTicks_ == 0 && messagePopupOpen()) {
+            if (input_.jump && !msgJumpHeld_) {
+                for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+                swallowJump_ = true;
+            }
+            msgJumpHeld_ = input_.jump;
+            return;
+        }
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
             ++dyingTicks_;
@@ -2451,7 +2480,9 @@ void LevelViewer::tick() {
         if (!climbVine()) { // Hanging on a vine replaces the physics tick.
             player_.setSlippery(onIce());  // Ice 120 under the feet (LevelViewerBlockTiles.cpp)
             player_.setCostumeHeight(costume_ >= 0 ? costumeHitHeight_ : 0.0f);
-            player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+            PlayerInput in = frozenTicks_ > 0 ? PlayerInput{} : input_;
+            if (swallowJump_) in.jump = false;  // the press that closed a message box
+            player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         }
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).

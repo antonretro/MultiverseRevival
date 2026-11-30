@@ -63,7 +63,9 @@ class LevelViewer {
 public:
     // dataDirs: one or more original game folders (each containing Resources/). The first is the primary one
     // (shared sprites, HUD); levels and styles come from all of them, e.g. Demo 2.1 + the 2019 package.
-    LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs);
+    // previewOnly (ours): no level list and no level opened; only for renderPreview (the editor's background theme
+    // pictures use one so the open level is never touched).
+    LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
 
     void handleEvent(const SDL_Event& e);
@@ -239,6 +241,11 @@ public:
     double cameraY() const { return camY_; }
     // Play-test from the start point / back to editing with the level as edited.
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
+    // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
+    void hitBlockForTests(int tx, int ty) { hitBlock(tx, ty); }
+    bool messagePopupOpen() const;
+    void killForTests() { hurtPlayer(true); }
+    int dyingTicksForTests() const { return dyingTicks_; }
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
     void giveBig() { player_.setBig(true); fitBoxToSprites(); }  // plain Super Mario, no form (tests/hitbox_snapshot.cpp)
@@ -620,13 +627,16 @@ private:
     bool hasForm() const { return form_ != powerup::Form::None; }
     float costumeHitHeight_ = 0;  // worn costume's hitbox height (costume::visibleHeight), 0 = none
     int costume_ = -1;            // Mystery Mushroom costume (power state 5; implies big), -1 = none
-    int poolPick_ = -1;           // ours: the stage's "CostumePoolOnce" pick for this play (-1 = none yet)
+    int poolPick_ = -1;           // ours: the stage's "CostumePoolOnce" pick for this play (-1 = none yet; kept across deaths)
     costume::Sheet costumeSheets_[2];  // [0] the costume, [1] its pre-mirrored copy for facing left (if any)
     int throwTicks_ = 0;          // > 0 while the throw pose shows
     std::vector<Fireball> fireballs_;
     void updateFireballs(bool runPressed);
     bool prevRun_ = false;
     bool prevJumpHeld_ = false;
+    bool msgJumpHeld_ = true;    // Message Block popup: jump must be let go, then pressed, to close it
+    bool swallowJump_ = false;   // the press that closed a popup does not also jump: Mario sees no jump until it is let go
+    bool previewOnly_ = false;   // a hidden viewer for theme pictures: never touches the game's audio
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the

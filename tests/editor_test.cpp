@@ -18,6 +18,7 @@
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
+#include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -859,14 +860,25 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
     ed.tick();
-    CHECK(screenLayout().uiScale == 2 && screenLayout().uiW == 208, "View > UI scale Large: one step bigger");
-    {
+    {  // the sizes (Anthony: Small 3, Medium 3.5, Large 4 at 1080p; Large = the old Medium)
         ScreenLayout big = screenLayout();
+        float px[3][3];
+        const int heights[3] = {720, 1080, 1440}, widths[3] = {1280, 1920, 2560};
+        for (int h = 0; h < 3; ++h)
+            for (int k = 0; k < 3; ++k) {
+                big.editorUi = k + 1;
+                big.update(widths[h], heights[h]);
+                px[h][k] = big.uiScale;
+            }
+        CHECK(px[1][0] == 3.25f && px[1][1] == 3.5f && px[1][2] == 4.0f, "Editor UI at 1080p: Small 3.25, Medium 3.5, Large 4 px per unit");
+        CHECK(px[2][0] == 4.25f && px[2][1] == 4.5f && px[2][2] == 5.0f && px[0][1] == 1.5f && px[0][2] == 2.0f,
+              "...1440p 4.25 / 4.5 / 5, 720p Medium 1.5, Large 2");
+        big.editorUi = 1;
+        big.update(1920, 1080);
+        CHECK(big.editorTextScale == 3.5f, "Small keeps Medium's text size (3.5 px per unit)");
         big.editorUi = 2;
         big.update(1920, 1080);
-        const int at1080 = big.uiScale;
-        big.update(2560, 1440);
-        CHECK(at1080 == 4 && big.uiScale == 5, "Medium follows the window: 4 px per unit at 1080p, 5 at 1440p (about 270 lines)");
+        CHECK(big.uiW == 548 && big.uiH == 308, "Medium at 1080p: 548 x 308 units (half-step scale)");
     }
     {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
         const auto themes = viewer.themeNames();
@@ -919,6 +931,33 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         for (int i = 0; i < 40; ++i) { ed.renderUi(); ed.tick(); }  // saved pictures decode on worker threads
         key(ed, SDLK_ESCAPE);
         CHECK(!ed.themeMenuOpen(), "Esc closes the picker (decodes still in flight are dropped)");
+    }
+    {  // background theme pictures: made while the editor is idle, without touching the open level
+        const std::string before = viewer.levelData().dump();
+        const std::string musicBefore = Audio::get().musicStyle();
+        const fs::path previews = saveDir.parent_path() / "ThemePreviews";
+        std::error_code ec;
+        fs::remove_all(previews, ec);
+        ed.setBackgroundPreviews(true);
+        int pngs = 0;
+        std::map<std::string, std::pair<double, int>> steps;  // kind -> slowest ms, count
+        for (int i = 0; i < 4000 && !ed.backgroundPreviewsDone(); ++i) {
+            const Uint64 t0 = SDL_GetPerformanceCounter();
+            ed.tick();
+            const double ms = (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency();
+            auto& st = steps[ed.backgroundStep()];
+            st.first = std::max(st.first, ms);
+            ++st.second;
+        }
+        for (const auto& [kind, v] : steps)
+            if (*kind.c_str()) std::printf("  background step %-8s slowest %.1f ms (%d)\n", kind.c_str(), v.first, v.second);
+        if (fs::exists(previews))
+            for (const auto& f : fs::recursive_directory_iterator(previews)) pngs += f.path().extension() == ".png";
+        CHECK(ed.backgroundPreviewsDone() && pngs > 0, "Idle editor makes the theme pictures in the background (saved as PNG)");
+        CHECK(viewer.levelData().dump() == before && !viewer.previewing(), "...without touching the open level");
+        CHECK(Audio::get().musicStyle() == musicBefore, "...nor the game's music / sounds (still the open level's style)");
+        ed.setBackgroundPreviews(false);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
     }
     {  // (C4b) the costume picker in the kit look: Pick one / Random pool, search, the pool saved in the stage
         auto poolSize = [&] {
@@ -975,7 +1014,51 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const int o2 = costume::pickWithPool(costume::kMysteryType, {5, 7}, true, &chosen, rng);
         CHECK(o1 == o2 && chosen == o1, "Once per play: the first pick stays");
         CHECK(costume::pickWithPool(costume::itemTypeFor(3), {5, 7}, false, nullptr, rng) == 3, "A set costume ignores the pool");
+        {  // a hand-edited level: wrong types and unknown numbers never throw and never reach the game
+            nlohmann::json bad = {{"CostumePool", {5, "x", -3, 9999, 2.5}}, {"CostumePoolOnce", "yes"}};
+            const auto pool = costume::readPool(bad);
+            CHECK(pool == std::vector<int>{5} && !costume::readPoolOnce(bad), "A broken pool reads as the valid costumes only (no throw)");
+            nlohmann::json notArray = {{"CostumePool", 7}, {"CostumePoolOnce", true}};
+            CHECK(costume::readPool(notArray).empty() && costume::readPoolOnce(notArray), "...a pool that is not a list is empty");
+        }
         press("pal:1");
+    }
+    {  // Message Blocks in play: an empty one opens nothing; a box closes on a fresh jump press; death is never frozen
+        auto& mo = viewer.levelData()["MapObject"];
+        const int tx = static_cast<int>(viewer.cameraX()) / 16 + 10, ty = 5;
+        mo.push_back({{"Type", 1022}, {"X", tx}, {"Y", ty}, {"Message", "Hello"}});
+        mo.push_back({{"Type", 1022}, {"X", tx + 2}, {"Y", ty}, {"Message", ""}});
+        viewer.objectsChanged();
+        viewer.startPlaytest();
+        auto keyEv = [&](bool down) {
+            SDL_Event k{};
+            k.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+            k.key.keysym.sym = SDLK_z;
+            viewer.handleEvent(k);
+        };
+        viewer.hitBlockForTests(tx + 2, ty);
+        CHECK(!viewer.messagePopupOpen(), "A Message Block with no text opens nothing (play never pauses on an empty box)");
+        viewer.hitBlockForTests(tx, ty);
+        CHECK(viewer.messagePopupOpen(), "A Message Block hit from below shows its box");
+        keyEv(true);
+        for (int i = 0; i < 5; ++i) viewer.tick();
+        CHECK(viewer.messagePopupOpen(), "...jump still held from the hit does not close it");
+        keyEv(false);
+        viewer.tick();
+        keyEv(true);
+        viewer.tick();
+        CHECK(!viewer.messagePopupOpen(), "...a fresh jump press closes it");
+        keyEv(false);
+        viewer.tick();
+        viewer.hitBlockForTests(tx, ty);
+        viewer.killForTests();
+        for (int i = 0; i < 10; ++i) viewer.tick();
+        CHECK(viewer.dyingTicksForTests() > 5 && !viewer.messagePopupOpen(), "A box opened as Mario dies closes; the death goes on");
+        viewer.stopPlaytest();
+        auto& mo2 = viewer.levelData()["MapObject"];
+        mo2.erase(mo2.size() - 1);
+        mo2.erase(mo2.size() - 1);
+        viewer.objectsChanged();
     }
     ed.setUiScale(2);
     ed.tick();
@@ -995,7 +1078,8 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     screenLayout().update(W, H);
     ed.setClassicLayout(false);
     for (const char* style : {"NSMBU", "SMB"})
-        for (int tab : {5, 6}) {
+        for (int tab : {0, 1, 5, 6}) {  // Home, General (the command icons), two palette tabs
+            if (tab < 2 && std::string(style) != "SMB") continue;
             ed.switchStyle(style);
             ed.tick();
             int x = 0, y = 0;
@@ -1016,6 +1100,49 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
             SDL_FreeSurface(shot);
             std::printf("  shot %s\n", file.c_str());
         }
+    {  // UI sizes at 1080p: the new Small / Medium / Large, and today's Medium (4) and Large (5) for comparison
+        auto sizeShot = [&](const std::string& name, float scale) {
+            screenLayout().uiScale = scale;
+            screenLayout().uiW = static_cast<int>(W / scale);
+            screenLayout().uiH = static_cast<int>(H / scale);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
+            for (int i = 0; i < 3; ++i) ed.tick();
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, scale, scale);
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            const std::string file = dir + "/" + name + ".png";
+            IMG_SavePNG(shot, file.c_str());
+            // a close-up of the Properties panel's text (top right, 1:1 pixels)
+            SDL_Surface* crop = SDL_CreateRGBSurfaceWithFormat(0, 640, 420, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Rect src{W - 640, static_cast<int>(70 * scale), 640, 420};
+            SDL_BlitSurface(shot, &src, crop, nullptr);
+            IMG_SavePNG(crop, (dir + "/" + name + "_props.png").c_str());
+            SDL_FreeSurface(crop);
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s\n", file.c_str());
+        };
+        ed.switchStyle("SMB");
+        int x = 0, y = 0;
+        if (ed.findButton("rtab:0", x, y)) click(ed, x, y);
+        for (int k = 1; k <= 3; ++k) {
+            ed.setUiScale(k);
+            screenLayout().update(W, H);
+            ed.tick();
+            sizeShot(std::string("size_new_") + (k == 1 ? "small" : k == 2 ? "medium" : "large"), screenLayout().uiScale);
+        }
+        screenLayout().editorTextScale = 0;  // today's sizes had no text floor
+        sizeShot("size_old_small", 3);
+        sizeShot("size_old_medium", 4);
+        sizeShot("size_old_large", 5);
+        ed.setUiScale(2);
+        screenLayout().update(W, H);
+    }
     {  // (C4b) the theme picker: grid and list, after its pictures had time to load / draw
         auto shoot = [&](const std::string& name) {
             SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
@@ -1350,6 +1477,7 @@ int main(int argc, char** argv) {
         UiSkin skin = UiSkin::load(tex, spriteDir);
         LevelViewer viewer(r, dirs);
         Editor ed(r, viewer, skin, saveDir.string());
+        ed.setBackgroundPreviews(false);  // only the check below makes them (they take a while for every style)
         CHECK(!ed.classicLayout(), "The new layout (menu bar, tools, dock) is the default");
         ed.setClassicLayout(true);  // the ribbon checks below click the classic layout; modernChecks() the new one
 

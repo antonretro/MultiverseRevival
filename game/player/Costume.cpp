@@ -218,6 +218,29 @@ int pick(int itemType, const std::function<int()>& rng) {
     return 0;  // ours: a broken rng never hangs the game
 }
 
+bool poolCostume(int id) {
+    const auto& t = table();
+    if (id >= 0 && id < static_cast<int>(t.size())) return t[static_cast<size_t>(id)].index >= 0;
+    const auto ours = oursAvailable();
+    return std::find(ours.begin(), ours.end(), id) != ours.end();
+}
+
+std::vector<int> readPool(const nlohmann::json& level) {
+    std::vector<int> out;
+    if (!level.is_object()) return out;
+    const auto p = level.find("CostumePool");
+    if (p == level.end() || !p->is_array()) return out;
+    for (const auto& v : *p)
+        if (v.is_number_integer() && poolCostume(v.get<int>())) out.push_back(v.get<int>());
+    return out;
+}
+
+bool readPoolOnce(const nlohmann::json& level) {
+    if (!level.is_object()) return false;
+    const auto o = level.find("CostumePoolOnce");
+    return o != level.end() && o->is_boolean() && o->get<bool>();
+}
+
 int pickWithPool(int itemType, const std::vector<int>& pool, bool once, int* chosen, const std::function<int()>& rng) {
     if (itemType != kMysteryType || pool.empty()) return pick(itemType, rng);
     if (once && chosen && *chosen >= 0) return *chosen;

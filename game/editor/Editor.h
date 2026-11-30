@@ -134,7 +134,10 @@ public:
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool themeListView() const { return themeList_; }
-    bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker  // placement notes played so far (tests: one per stroke)
+    bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
+    bool backgroundPreviewsDone() const { return bgDone_; }
+    const char* backgroundStep() const { return bgStep_; }  // tests: what the last idle step did  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -340,7 +343,19 @@ private:
     void drawThemeMenu();
     void applyTheme(const std::string& style, const std::string& theme);
     SDL_Texture* previewFor(const std::string& style, const std::string& theme);  // nullptr while it is being made
-    bool makePreview(const std::string& style, const std::string& theme, bool keep);
+    bool makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via = nullptr);
+    // Background theme pictures (ours, Anthony 2026-11-30: "takes such a long time to load"): while the editor sits idle
+    // (1.5 s without input, Edit mode), one missing picture per frame for every style, drawn by a hidden preview-only
+    // viewer (the open level is never touched; it is freed after each style). Saved PNGs are then ready when the picker
+    // opens; a style whose files change (new / imported) gets new ones (styleHash).
+    void tickBackgroundPreviews();
+    std::unique_ptr<LevelViewer> bgViewer_;
+    std::vector<std::string> bgStyles_;
+    size_t bgNext_ = 0;
+    int bgIdle_ = 0;
+    bool bgDone_ = false;
+    bool bgPreviews_ = true;
+    const char* bgStep_ = "";
     bool previewOnDisk(const std::string& style, const std::string& theme);
     void trimPreviews();
     std::string styleHash(const std::string& style) const;
@@ -538,7 +553,7 @@ private:
     bool rightErased_ = false;                 // this right press deleted something (no menu on release)
     int eraseCount_ = 0;                       // cells / objects this right press or drag erased (the toast)
     uint64_t lastEraseTick_ = 0;
-    bool dragUndoPending_ = false;
+    bool dragUndoPending_ = false;             // a grabbed object pushes its undo step once it moves
     int grabOffX_ = 0, grabOffY_ = 0;          // a grabbed object: its anchor relative to the press point (no jump)
     bool freeDrag_ = false;                    // Alt held when it was grabbed: pixel objects move freely (no snap)
     bool pickOnRelease_ = false;               // Alt+click without a drag: the eyedropper
@@ -550,11 +565,11 @@ private:
     std::string pendingWhat_;
     void beginPendingUndo(const std::string& what);
     void commitPendingUndo();  // the press changed something: its undo step goes in now
-    int selItemCell_ = -1;
+    int selItemCell_ = -1;                     // an item clicked (cell index): Properties shows it (costume...)
     int resizeEdge_ = 0;                       // the handle being dragged (kL / kR / kT / kB bits)
     int levelDrag_ = 0, levelDragPages_ = 0;   // 1 the level's right edge, 2 its top edge (drag to resize the stage)
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
-    mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)                     // an item clicked (cell index): Properties shows it (costume...)             // a grabbed object pushes its undo step once it moves
+    mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
     std::vector<std::string> undoNames_, redoNames_;
 

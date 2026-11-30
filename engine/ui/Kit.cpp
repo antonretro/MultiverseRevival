@@ -30,6 +30,7 @@ struct State {
     uint32_t tint = 0;
     int accentChoice = FollowStyle;
     Canvas canvas;
+    float minTextScale = 0;  // setMinTextScale
     float savedSx = 1, savedSy = 1;
     SDL_Rect savedVp{};
     Fonts fonts;
@@ -494,10 +495,19 @@ void shutdown() {
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
 
+void setMinTextScale(float pxPerUnit) { st().minTextScale = pxPerUnit; }
+
+namespace {
+float glyphSize(float size) {  // the size glyphs are drawn at (setMinTextScale)
+    const float m = st().minTextScale, sc = st().canvas.scale;
+    return m > sc && sc > 0 ? size * m / sc : size;
+}
+}  // namespace
+
 float textW(std::string_view s, float size, Weight w) {
     if (pixelText()) return st().skin ? static_cast<float>(st().skin->font().textWidth(s)) : s.size() * 6.0f;
     const TrueTypeFont* f = face(w);
-    return f->widthF(s, ttfSize(f, size));
+    return f->widthF(s, ttfSize(f, glyphSize(size)));
 }
 
 float lineH(float size) {
@@ -518,9 +528,10 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
         return;
     }
     const TrueTypeFont* f = face(w);
-    const float px = ttfSize(f, size);
-    // Line box of 1.35 em with the cap height (~0.7 em) centred in it, like CSS.
-    const float baseline = y + lineH(size) / 2 + 0.35f * size;
+    const float g = glyphSize(size);
+    const float px = ttfSize(f, g);
+    // Line box of 1.35 em with the cap height (~0.7 em) centred in it, like CSS (a raised minimum stays centred).
+    const float baseline = y + lineH(size) / 2 + 0.35f * g;
     f->drawF(r, s, left, baseline - f->ascentF(px), px, c);
 }
 
