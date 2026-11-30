@@ -227,13 +227,22 @@ add_library(mvr_game STATIC
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
+# The app: main() and game/screens/ (D1b, docs/screens_refactor.md; the 3DS / Wii U scripts glob game/**).
+set(MVR_APP_SOURCES
+    app/main.cpp
+    game/screens/AppContext.cpp
+    game/screens/AppFrame.cpp
+    game/screens/AppInput.cpp
+    game/screens/Boot.cpp
+    game/screens/LaunchArgs.cpp
+)
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
-    add_library(MultiverseRevival SHARED app/main.cpp)
+    add_library(MultiverseRevival SHARED ${MVR_APP_SOURCES})
     set_target_properties(MultiverseRevival PROPERTIES OUTPUT_NAME main)
     target_link_libraries(MultiverseRevival PRIVATE mvr_game android log GLESv2 OpenSLES)
 else()
-add_executable(MultiverseRevival app/main.cpp)
+add_executable(MultiverseRevival ${MVR_APP_SOURCES})
 endif()
 # Use the user's locally supplied downloader icon when available.
 if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/recovery/data/branding/multiverse-revival.ico")

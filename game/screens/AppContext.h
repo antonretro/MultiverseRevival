@@ -1,0 +1,274 @@
+#pragma once
+// Everything the app's screens share (D1b: was the ~80 locals and 47 lambdas of main() in app/main.cpp).
+// Members are declared in main()'s old order, so they are built and destroyed in the same order; the constructor runs
+// the old boot steps (with the same boot screen percentages) and start() the old "before the loop" steps.
+// docs/screens_refactor.md has the layout. Helpers keep the old lambda names (openAttract, startLevel, openOptions, ...).
+#include <SDL.h>
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+#include "engine/audio/Audio.h"
+#include "engine/core/GameLoop.h"
+#include "engine/platform/GamePad.h"
+#include "engine/platform/TouchControls.h"
+#include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "game/editor/Editor.h"
+#include "game/editor/PixelArtEditor.h"
+#include "game/levels/Adventure.h"
+#include "game/levels/LevelThumbnails.h"
+#include "game/levels/OnlineLevelStore.h"
+#include "game/levels/OnlineProbe.h"
+#include "game/levels/OnlineStageService.h"
+#include "game/levels/OnlineUploader.h"
+#include "game/levels/PlayModes.h"
+#include "game/levels/Tutorial.h"
+#include "game/levels/WorldMap.h"
+#include "game/screens/LaunchArgs.h"
+#include "game/screens/ScreenId.h"
+#include "game/states/AdventureScreens.h"
+#include "game/states/AvatarScreens.h"
+#include "game/states/GameConfig.h"
+#include "game/states/KitDemo.h"
+#include "game/states/LevelViewer.h"
+#include "game/states/LevelsHub.h"
+#include "game/states/MenuScreens.h"
+#include "game/states/NavReturn.h"
+#include "game/states/PlayModeScreens.h"
+#include "game/states/RoadmapHub.h"
+#include "game/states/ServerScreen.h"
+#include "game/states/StatsScreen.h"
+#include "game/states/UpdateScreen.h"
+#include "game/states/WorldMapScreen.h"
+#include "game/ui/Changelog.h"
+#include "game/ui/Hud.h"
+#include "game/ui/SceneTransition.h"
+#include "game/update/UpdateCheck.h"
+
+namespace mvr {
+
+class BootScreen;
+
+struct AppContext {
+    AppContext(LaunchArgs args, Window& window, LevelViewer& viewer, BootScreen& boot);
+    AppContext(const AppContext&) = delete;
+    AppContext& operator=(const AppContext&) = delete;
+
+    void start();     // the attract stage, the --editor / --levels / --options / ... starts, the welcome / What's new screen
+    void runLoop();   // the 60 Hz loop until the window closes or the title's Close game
+    void shutdown();  // the old end-of-main resets, in the old order (main() then closes audio, SDL_image, the window)
+
+    // --- the loop (AppInput.cpp / AppFrame.cpp) ---
+    bool pollEvents();
+    void tick();
+    void render(double alpha);
+
+    // --- shared helpers (the old lambdas of main(); AppContext.cpp) ---
+    void openStats();
+    void applyWindow();
+    void openUpdate();
+    using Fx = SceneTransition::Kind;
+    void transition(Fx kind, int frames, std::function<void()> then);
+    void fadeThrough(std::function<void()> then);
+    void irisThrough(std::function<void()> then);
+    void openAttract();
+    void tickAttract();
+    void showIntro();
+    void startLevel(size_t index);
+    void startFromTitle(size_t index);
+    LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
+    void ensurePacks();
+    void endRun();
+    void openRunStage(const std::string& path, bool keepPower);
+    bool startPack(size_t i);
+    void openPackPicker();
+    void openChallenge();
+    void ensureAdvPath();
+    void openSlots();
+    void saveAdventure(bool takeStats);
+    void playCourse(int course);
+    void openMap();
+    void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then);
+    bool tutorialReady();
+    void startTutorial(std::function<void()> then);
+    void offerTutorial(std::function<void()> then);
+    void openPlanet();
+    void finishChallenge(const std::string& head);
+    void runToPicker();
+    void toTitle(bool pressStart);
+    void openOptions(ScreenId from);
+    void syncCreator();
+    void saveConfig();
+    void useServer(const std::string& url);
+    void openServerScreen();
+    void handleAvatar(const SDL_Event& e);
+    void openPaint(int slot);
+    void openPause();
+    // A 416x240 menu centred on the UI canvas.
+    template <class F>
+    void menuArea(F&& draw) {
+        window.beginMenuArea();
+        draw();
+        window.endMenuArea();
+    }
+
+    // --- input helpers (AppInput.cpp) ---
+    static SDL_Event keyEvent(SDL_Keycode sym, bool down);  // game pad -> the game's own keys
+    static SDL_Keycode padDirKey(int button);
+    void padMouse(Uint32 type, Uint8 button);
+    void onEditorPad(const PadEvent& p);
+    void onPad(const PadEvent& p);
+    void tickEditorPad();  // once per tick in the editor: the left stick moves the cursor, the right stick scrolls
+    void onTouch(const TouchEdge& t);
+    void touchFinger(const SDL_Event& e);
+
+    // --- state (main()'s old locals, same order) ---
+    LaunchArgs args;
+    Window& window;
+    LevelViewer& viewer;
+    BootScreen& boot;
+    // Menus use the primary folder's shared sprites.
+    std::string spriteDir;
+    std::unique_ptr<TextureCache> menuTex;
+    UiSkin skin;
+    RoadmapHub workshop;
+    KitDemo kitDemo;  // F7: the UI kit demo (D1)
+    StatsScreen statsScreen;  // F8: the profile / stats screen (D3)
+    Hud hud;
+    std::unique_ptr<TitleScreen> title;
+    std::string saveDir;  // MyLevels (vfs::userDir())
+    std::unique_ptr<Editor> editor;
+    GameConfig onlineCfg;  // the same config.json, read once more here because the hub is built before `config` below
+    std::string onlineCfgPath;
+    bool hadConfig = false;  // a settings file existed before this run (else: the first launch, the welcome screen)
+    std::shared_ptr<OnlineStageService> onlineService;
+    std::unique_ptr<LevelsHub> levelsHub;
+    std::shared_ptr<OnlineLevelStore> onlineStore;
+    std::unique_ptr<OnlineUploader> uploader;
+    OnlineProbe onlineProbe;  // Options > Server
+    std::unique_ptr<LevelThumbnails> thumbs;
+    std::unique_ptr<LevelViewer> thumbViewer;
+    bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
+    PauseMenu pause;
+    ConfirmDialog confirm;
+    OptionsScreen options;
+    ControlsScreen controls;
+    ProfileScreen profileScreen;  // Options > Profile (R6, ours)
+    PixelArtEditor avatarPaint;   // the avatar painter, opened from the profile screen (R6, ours)
+    std::vector<std::string> avatarDirs;
+    std::vector<std::pair<std::string, pixelart::Bitmap>> avatarIcons;
+    // The icon picker and the name screen (game/states/AvatarScreens.h): from Options > Profile, and once on the first launch.
+    AvatarPickScreen avatarPick;
+    NamePromptScreen namePrompt;
+    bool firstRunSetup = false;
+    int paintSlot = -1;  // C1b: the avatar slot the painter is editing (-1 = a new slot)
+    pixelart::Bitmap avatarFace = pixelart::Bitmap(16, 16);
+    std::string avatarFaceOf;
+    StageSelectScreen stageSelect;
+    CreditsScreen credits;
+    // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
+    UpdateScreen updateScreen;
+    ServerScreen serverScreen;  // Options > Server: pick or type the level server
+    update::Checker updateChecker;
+    update::Info updateInfo;
+    bool updateAvailable = false;
+    StageIntroCard intro;
+    ResultBanner result;
+    // Stage Pack / Challenge runs (title cards; game/levels/PlayModes.h, game/states/PlayModeScreens.h).
+    enum class Run { None, Pack, Challenge, Adventure, Tutorial };
+    Run run = Run::None;
+    std::vector<StagePackInfo> packs;
+    bool packsScanned = false;
+    size_t packIndex = 0;
+    std::string runStage;  // the run's stage being played
+    StagePackScreen packScreen;
+    ChallengeScreen challengeScreen;
+    ChallengePlanetScreen planetScreen;
+    RunSummaryScreen summary;
+    ChallengeRun challenge;
+    ChallengeRecords records;
+    // Classic Adventure (1.0 Beta 4, ours): three save slots over the default stage pack (game/levels/Adventure.h), saved
+    // next to the config (adventure_saves.json + .bak.json), and the screens for it (game/states/AdventureScreens.h).
+    adventure::SaveStore saves;
+    adventure::Path advPath;
+    bool advPathBuilt = false;
+    int advSlot = -1, advCourse = -1;
+    int64_t advFrames = 0;  // play frames since the slot's time was last saved
+    AdventureSlotScreen slotScreen;
+    WorldSelectScreen worldScreen;
+    // The world map (SMW rules, SMB Deluxe look): game/levels/WorldMap.h, Ours/WorldMap/classic.json.
+    worldmap::Map worldMap;
+    bool worldMapTried = false, askOverMap = false, castlePrompt = false;
+    WorldMapScreen mapScreen;
+    // What's new / welcome (game/ui/Changelog.h) and a yes / no question with a follow-up (delete a save, the tutorial offer).
+    std::vector<changelog::Entry> changes;
+    ChangelogScreen changelogScreen;
+    ConfirmDialog ask;
+    std::function<void(bool)> askThen;
+    // First-time tutorial (game/levels/Tutorial.h): its tips by Mario's column; the editor's first-time tips.
+    tutorial::Script tutScript;
+    std::string tutPath;
+    bool tutTried = false, tutLoaded = false;
+    tutorial::Tracker tutTracker;
+    int tutTip = -1, editorTip = -1;
+    std::function<void()> afterTutorial;
+    // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
+    std::string configPath = "config.json";
+    std::string padMappings = "gamecontrollerdb.txt";
+    GameConfig config;
+    GamePad pads;
+    std::vector<PadEvent> padEvents;
+    Audio& audio = Audio::get();
+    GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
+    std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::defaultKeys();
+
+    ScreenId screen = ScreenId::Title;
+    ScreenId optionsReturn = ScreenId::Title;  // Options opens from the title or from the pause menu
+    NavReturn<ScreenId> profileNav{ScreenId::Options};  // where the profile screen was opened from: Back returns there
+    ScreenId changelogReturn = ScreenId::Title;  // What's new opens at start (title) or from Options
+    UiInput ui;           // menu presses this frame (key-down edges)
+    bool quit = false;
+
+    // Screen transitions (game/ui/SceneTransition.h). A fade out / circle close blocks the screen's update, like
+    // the original; `afterFx` runs once the screen is covered.
+    SceneTransition fx;
+    std::function<void()> afterFx;
+    // Title -> editor: the editor opens on the same level zoomed out and eases in to 100 % (ours; none with Reduce motion).
+    int editorZoomIn = 0;
+    static constexpr int kEditorZoomFrames = 40, kEditorZoomFrom = 55;
+
+    // Attract stage behind the title. The original loads a stage named "Title" (GameStateTitle Init); none ships
+    // in Demo 2.1, v5.22 or v7.8, so the title shows the first level and scrolls the camera slowly to the right,
+    // fading to black and back to the start at the end (ours: speed, loop, fade). The fade covers only the world.
+    static constexpr double kAttractSpeed = 0.5;  // px per frame; ours
+    size_t kAttractLevel = 0;
+    size_t attractIdx = 0;  // D2: the title cycles through the first stages: each scrolls past, fades out, the next fades in
+    SceneTransition attractFx;
+    double attractX = 0;
+    size_t lastPlayed = 0;  // stage select opens on the last stage played
+    // Live title (ours, 1.0 Beta 4, Mario Maker style): the attract stage is really played by a demo Mario who walks right
+    // and jumps when something stops him or now and then; sound effects muted and the stage music left to the menu. A death,
+    // the goal or the time running out fades back to the start. Falls back to the slow pan if the level has no start.
+    int demoTick = 0, demoStuck = 0, demoJump = 0;
+    float demoLastX = 0;
+    // Clear check (docs/server_api.md "Clear proof"): the creator plays their level once, start to goal, while every tick's input is
+    // recorded. Dying or running out of time restarts it from scratch (a replay must start at the very beginning).
+    bool clearCheck = false;
+    std::string clearCheckFile;
+    std::vector<uint8_t> clearRec;
+    // Editor cursor (UI units), moved by the left stick; real mouse motion moves it too.
+    double padCursorX = 0, padCursorY = 0;
+    bool rightScroll[4] = {};  // left, right, up, down held through the right stick
+    // Touch (engine/platform/TouchControls.h): a finger on the overlay presses the keys a keyboard or pad would. Play:
+    // the arrows, Jump and Run go to the level, Start and Back pause. Menus: a press is an arrow, Enter or Esc. Taps on
+    // menu rows still arrive as SDL's synthetic mouse clicks (see the hints in main()).
+    TouchControls touch;
+    std::vector<TouchEdge> touchEdges;
+};
+
+}  // namespace mvr

@@ -1,0 +1,92 @@
+// Command line of MultiverseRevival (D1b: was the top of main() in app/main.cpp).
+#include "game/screens/LaunchArgs.h"
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include "engine/assets/StyleCatalog.h"
+#include "engine/platform/Vfs.h"
+#include "engine/platform/Window.h"
+#include "engine/ui/Anim.h"
+#ifdef __3DS__
+#include "platform/3ds/N3dsSystem.h"
+#endif
+
+namespace mvr {
+
+LaunchArgs parseLaunchArgs(int argc, char** argv) {
+    LaunchArgs la;
+    std::vector<std::string>& dataDirs = la.dataDirs;
+    std::string& snapshotDir = la.snapshotDir;
+    bool& startInEditor = la.startInEditor;
+    std::string& editorStyle = la.editorStyle;
+    int& startInLevels = la.startInLevels;
+    bool& startInProfile = la.startInProfile;
+    std::string& profileStyle = la.profileStyle;
+    std::string& profileLayout = la.profileLayout;
+    bool &startInOptions = la.startInOptions, &startInKitDemo = la.startInKitDemo;
+    std::string& attractStyle = la.attractStyle;
+    int &forceW = la.forceW, &forceH = la.forceH;
+    double& snapshotPan = la.snapshotPan;
+    snapshotPan = mvr::Window::kVirtualWidth;
+    std::vector<std::string> args(argc > 1 ? argv + 1 : argv, argc > 1 ? argv + argc : argv);  // a 3dsx can start with argc 0
+#ifdef __3DS__
+    for (const std::string& a : mvr::n3ds::sdArgs()) args.push_back(a);  // args.txt on the SD card (no command line there)
+#endif
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a == "--snapshot" && i + 1 < args.size()) snapshotDir = args[++i];
+        else if (a == "--pan" && i + 1 < args.size()) snapshotPan = std::atof(args[++i].c_str());
+        else if (a == "--editor") startInEditor = true;
+        else if (a == "--editor-style" && i + 1 < args.size()) { startInEditor = true; editorStyle = args[++i]; }
+        else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
+        else if (a == "--options") startInOptions = true;
+        else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];
+        else if (a == "--kit-demo") startInKitDemo = true;
+        else if (a == "--profile") startInProfile = true;
+        else if (a == "--profile-layout" && i + 1 < args.size()) profileLayout = args[++i];
+        else if (a == "--profile-style" && i + 1 < args.size()) profileStyle = args[++i];
+        else if (a == "--anim-slow") mvr::anim::setTimeScale(0.25f);  // UI animation at 1/4 speed (section 17.4)
+        else if (a == "--size" && i + 1 < args.size()) {
+            const std::string v = args[++i];
+            const size_t xpos = v.find('x');
+            if (xpos != std::string::npos) { forceW = std::atoi(v.c_str()); forceH = std::atoi(v.c_str() + xpos + 1); }
+        }
+        else dataDirs.push_back(a);
+    }
+    if (dataDirs.empty())
+        if (const char* env = std::getenv("MVR_DATA")) {
+            std::string list = env;
+            for (size_t start = 0, end; start <= list.size(); start = end + 1) {
+                end = list.find(';', start);
+                if (end == std::string::npos) end = list.size();
+                if (end > start) dataDirs.push_back(list.substr(start, end - start));
+            }
+        }
+    // Double-click play: without arguments, read data_folders.txt next to the exe (one game folder per line,
+    // '#' starts a comment). The first folder is the primary one, like on the command line.
+    if (dataDirs.empty())
+        if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
+            if (std::string text; mvr::vfs::readText(base + "data_folders.txt", text)) {
+                for (size_t start = 0, end; start < text.size(); start = end + 1) {
+                    end = text.find('\n', start);
+                    if (end == std::string::npos) end = text.size();
+                    std::string line = text.substr(start, end - start);
+                    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                    if (line.empty() || line.front() == '#') continue;
+                    std::filesystem::path dir(line);
+                    if (dir.is_relative()) dir = std::filesystem::path(base) / dir;
+                    dataDirs.push_back(dir.string());
+                }
+            }
+        }
+    // A "Styles" line (a folder of community style packs) is not a game folder: hand it to the style catalog.
+    for (auto it = dataDirs.begin(); it != dataDirs.end();)
+        if (mvr::StyleCatalog::looksLikePackDir(*it)) { mvr::StyleCatalog::addPackDir(*it); it = dataDirs.erase(it); }
+        else ++it;
+    if (snapshotDir.empty())
+        if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
+    return la;
+}
+
+}  // namespace mvr

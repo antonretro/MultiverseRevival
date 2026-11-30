@@ -1,0 +1,27 @@
+#pragma once
+// Command line of MultiverseRevival (D1b: was the top of main()). See the top of app/main.cpp for the usage.
+#include <string>
+#include <vector>
+
+namespace mvr {
+
+struct LaunchArgs {
+    std::vector<std::string> dataDirs;
+    std::string snapshotDir;
+    bool startInEditor = false;  // --editor: skip the title (testing)
+    std::string editorStyle;     // --editor-style <SMW>: the opened level in that style (screenshot checks)
+    int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
+    bool startInProfile = false;  // --profile [--profile-style SMW]: the stats screen (D3, screenshots)
+    std::string profileStyle;
+    std::string profileLayout;  // single | portrait | top | bottom (screenshots of the other devices' layouts)
+    bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
+    std::string attractStyle;  // --attract-style SMW: the title's attract stage is the first level of that style (screenshots)
+    int forceW = 0, forceH = 0;  // --size WxH: window size (screenshots at 720p / 1080p / 400x240)
+    double snapshotPan = 0;  // --pan: where the second snapshot view is (pixels right of the start)
+};
+
+// Reads the command line (and args.txt on the 3DS SD card), then MVR_DATA, then data_folders.txt next to the exe; style
+// pack folders go to the style catalog; MVR_SNAPSHOT.
+LaunchArgs parseLaunchArgs(int argc, char** argv);
+
+}  // namespace mvr
