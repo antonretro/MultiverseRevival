@@ -595,18 +595,35 @@ void LevelViewer::updateBatch3() {
     for (EnemyGenerator& g : b3_.generators) {
         const int id = g.spawnId();
         Enemy::Kind kind;
-        if (!enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
+        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star come out as Items. 2018 (Yoshi
+        // Egg / other) is not built here [I].
+        Item::Kind itemKind = Item::Kind::Mushroom;
+        const bool isItem = id >= 2002 && id <= 2005;
+        if (isItem) itemKind = id == 2002 ? Item::Kind::Mushroom : id == 2003 ? Item::Kind::OneUp : id == 2004 ? Item::Kind::FireFlower : Item::Kind::Star;
+        else if (!enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
         if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
         int alive = 0;
-        for (const Enemy& e : enemies_)
-            if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
+        if (isItem) {
+            for (const Item& it : items_)
+                if (it.type() == id && it.state() != Item::State::Gone) ++alive;
+        } else {
+            for (const Enemy& e : enemies_)
+                if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
+        }
         const int rollA = static_cast<int>(objRand()), rollB = static_cast<int>(objRand());
         if (!g.tick(static_cast<int>(objRand()), alive)) {
             g.place(camL, camT, camR, camB, stageW, rollA, rollB);
             continue;
         }
         g.place(camL, camT, camR, camB, stageW, rollA, rollB);
+        if (isItem) {
+            items_.emplace_back(itemKind, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) + 1);  // [guess] emerges at the spot
+            items_.back().setType(id);
+            playSE("ItemPop");
+            continue;
+        }
+        if (id == 3019) playSE("Cannon");  // spawning enemy 0xbcb (Bullet Bill) plays "Cannon" (vf49 @0x00598e40) [C]
         enemies_.emplace_back(kind, g.spawnX(), g.spawnY());
         enemies_.back().setType(id);
         enemies_.back().setLevelBottom(stageH);
@@ -640,7 +657,8 @@ void LevelViewer::updateBatch3() {
     for (MagicOrb& orb : b3_.magicOrbs) {
         if (orb.checkCollect(px, py, Player::kHalfWidth * 2.0f, ph)) {
             playSE("Goal");
-            beginGoalEnd("HitGoalOrb", true);  // BGM\HitGoalOrb.ogg (neoarc devlog 2023-12-31)
+            // BGM\HitGoalOrb.ogg exists in the Demo 2.1 data only [C: Data/*/Resources/BGM]; a style without it plays the Goal Box jingle [guess].
+            beginGoalEnd(Audio::get().bgmPath("HitGoalOrb").empty() ? "HitGoalBox" : "HitGoalOrb", true);
         }
     }
 
