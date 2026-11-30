@@ -136,6 +136,49 @@ int main(int argc, char** argv) {
         CHECK(big > tall && tall > small, "a taller box's feet stop lower under the same ceiling");
     }
 
+    // Head bump (Demo FUN_00562a80 [C]): every tile column under the box is hit, Classic only the contact tile, and a corner overlap
+    // of 2 px or less slides him past without a bump.
+    {
+        auto jumpUnder = [&](float x, bool classic, int& hits, float& minY, bool& bumped) {
+            World c; c.ceilingRow = 16; c.ceilingFromTx = 8;  // ceiling tiles from column 8 on (x >= 128)
+            Player p = settled(open, true);
+            p.setClassicPack(classic);
+            p.spawn(x, 320);
+            for (int i = 0; i < 3; ++i) p.tick({}, std::cref(c), 0.33f);  // land
+            PlayerInput in; in.jump = true;
+            hits = 0; minY = 1e9f; bumped = false;
+            for (int t = 0; t < 60; ++t) {
+                p.tick(in, std::cref(c), 0.33f);
+                minY = std::min(minY, p.y());
+                for (int tx, ty; p.takeHeadHit(tx, ty);) { ++hits; bumped = true; }
+            }
+        };
+        int hits; float minY; bool bumped;
+        jumpUnder(128.0f, false, hits, minY, bumped);  // centred on the boundary tile 7 | 8: columns 7 (free) and 8 (solid)
+        CHECK(bumped && hits >= 1, "head bump: a ceiling tile centred over Mario is hit");
+        // Two solid columns: ceiling from column 7, Mario straddling 7 and 8 (x = 128): both are hit when not Classic.
+        {
+            World c2; c2.ceilingRow = 16; c2.ceilingFromTx = 7;
+            auto count = [&](bool classic) {
+                Player p = settled(open, true);
+                p.setClassicPack(classic);
+                p.spawn(128.0f, 320);
+                for (int i = 0; i < 3; ++i) p.tick({}, std::cref(c2), 0.33f);  // land
+                PlayerInput in; in.jump = true;
+                int n = 0;
+                for (int t = 0; t < 60 && n == 0; ++t) {
+                    p.tick(in, std::cref(c2), 0.33f);
+                    for (int tx, ty; p.takeHeadHit(tx, ty);) ++n;
+                }
+                return n;
+            };
+            CHECK(count(false) == 2, "head bump: both tiles under a straddling Mario are hit (non-Classic)");
+            CHECK(count(true) == 1, "head bump: Classic hits only the contact tile");
+        }
+        jumpUnder(124.0f, false, hits, minY, bumped);  // box right edge at 130: 2 px into column 8, centre tile 7 is free
+        CHECK(!bumped && minY < 272.0f - 1.0f, "head bump: a 2 px corner overlap slides him past, no bump, he keeps rising");
+    }
+
     // Stomp bounce unchanged.
     {
         Player p = settled(open, true);

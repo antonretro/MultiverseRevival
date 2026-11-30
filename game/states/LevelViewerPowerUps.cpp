@@ -50,7 +50,8 @@ const SpriteSheet& LevelViewer::marioLook() const {
 void LevelViewer::fitBoxToSprites() {
     const auto& tj = themeSettings_.raw();
     player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
-    player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
+    // Toad's big hitbox is 24 px (Toad::vfunction232 @005c1610, confirmed); every other character uses the style's height.
+    player_.setBigHeight(character_ == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
 }
 
 // Applies a form to the player and the form's movement flags. Clearing a form never changes Mario's size (the callers

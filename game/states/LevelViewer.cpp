@@ -1550,8 +1550,7 @@ void LevelViewer::loadPlayerSprites() {
     character_ = styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
     const nlohmann::json& tj = themeSettings_.raw();
     player_.setProperties(PhysicalProperties::forCharacter(character_, tj.value("ToadJumpsSameHeightAsMario", false)));
-    // Toad big hitbox height is 24 px (Toad::vfunction232 @005c1610, confirmed); other characters use the style's height.
-    player_.setBigHeight(character_ == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
+    // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
     auto hasSheet = [&](const std::string& name) {
         for (const auto& root : dataDirs_)
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
@@ -2512,7 +2511,7 @@ void LevelViewer::tick() {
         }
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
-        if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
+        for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }

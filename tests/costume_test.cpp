@@ -248,7 +248,14 @@ int main(int argc, char** argv) {
             viewer.setCharacter("Toad");
             CHECK(viewer.character() == "Toad" && viewer.smallPlayerSheet().image == "ToadSmall",
                   "Toad plays with ToadSmall (v5.22 data has it)");
+            // Toad's big box is 24 px (Toad::vfunction232 @005c1610) and stays 24 after a power-up; Mario's is the style's.
+            viewer.giveBig();
+            CHECK(viewer.playerBoxHeight() == 24.0f, "big Toad's box is 24 px");
+            viewer.giveForm(powerup::Form::Fire);
+            CHECK(viewer.playerBoxHeight() == 24.0f, "Toad's box stays 24 px after a power-up");
             viewer.setCharacter("Mario");
+            viewer.giveBig();
+            CHECK(viewer.playerBoxHeight() != 24.0f, "big Mario's box is not Toad's 24");
             CHECK(viewer.character() == "Mario" && viewer.smallPlayerSheet().image == "MarioSmall", "Mario is back");
         }
         const fs::path saveDir = fs::temp_directory_path() / "mvr_costume_test";

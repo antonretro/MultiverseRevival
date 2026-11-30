@@ -121,9 +121,12 @@ public:
     static constexpr float kStandRoom = 13.0f;
 
     // Block the head hit during the last tick (the one nearest Mario's centre), or false.
+    // Pops the next tile the head bump hit (nearest his centre first; every column under the box in non-Classic styles).
     bool takeHeadHit(int& tx, int& ty) {
-        if (!headHit_) return false;
-        tx = headTx_; ty = headTy_; headHit_ = false;
+        if (!headHit_ || headCount_ <= 0) { headHit_ = false; headCount_ = 0; return false; }
+        tx = headTiles_[0]; ty = headTy_;
+        for (int i = 1; i < headCount_; ++i) headTiles_[i - 1] = headTiles_[i];
+        if (--headCount_ == 0) headHit_ = false;
         return true;
     }
 
@@ -170,12 +173,14 @@ private:
         return (big_ ? bigHeight_ : smallHeight_) * s;
     }
     float crouchHeight() const {
-        return std::min(kCrouchHeight, 16.0f);
+        // The Demo scales the whole box by the object's scale (+0xf8, FUN_005e91f0 / FUN_0061c7d0 [C]): Giant ducks to 28.
+        return std::min(kCrouchHeight, 16.0f) * (giant_ ? 2.0f : 1.0f);
     }
     bool headBlocked(const SolidFn& isSolid, float h) const;
     void fitHeight(const PlayerInput& in, const SolidFn& isSolid);
     PhysicsMode mode_ = PhysicsMode::Classic;
-    int headTx_ = 0, headTy_ = 0;
+    static constexpr int kMaxHeadTiles = 4;
+    int headTiles_[kMaxHeadTiles] = {0, 0, 0, 0}, headCount_ = 0, headTy_ = 0;
     int facing_ = 1;
     bool wallJump_ = false, wallSliding_ = false;
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick
