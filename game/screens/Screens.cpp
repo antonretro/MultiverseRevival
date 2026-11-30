@@ -20,6 +20,7 @@ AppScreen::MenuPointer AppScreen::menuPointer(const SDL_Event& e) const {
 
 void makeScreens([[maybe_unused]] AppContext& a, [[maybe_unused]] ScreenStack& stack) {
     using namespace screens;
+    stack.add(ScreenId::Editor, std::make_unique<screens::Editor>(a));
     stack.add(ScreenId::Play, std::make_unique<Play>(a));
     stack.add(ScreenId::Pause, std::make_unique<Pause>(a));
     stack.add(ScreenId::Confirm, std::make_unique<Confirm>(a));

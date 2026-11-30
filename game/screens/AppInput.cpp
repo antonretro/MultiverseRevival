@@ -153,7 +153,6 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         if(p.down){SDL_Keycode key=padDirKey(p.button);if(p.button==A)key=SDLK_RETURN;if(p.button==B||p.button==Back)key=SDLK_ESCAPE;if(p.button==LeftShoulder)key=SDLK_1;if(p.button==RightShoulder)key=SDLK_3;if(key!=SDLK_UNKNOWN)workshop.key(key);}return;
     }
     if (AppScreen* s = screens.get(screen); s && s->pad(p)) return;  // the screen's own pad handling
-    if (screen == ScreenId::Editor) { onEditorPad(p); return; }
     if (!p.down) return;
     ui.any = true;
     switch (p.button) {
@@ -194,7 +193,7 @@ void AppContext::onTouch(const mvr::TouchEdge& t) {
     using mvr::TouchButton;
     using mvr::GameConfig;
     if (AppScreen* s = screens.get(screen); s && s->touch(t)) return;  // the screen's own touch handling
-    if (screen == ScreenId::Editor || !t.down) return;
+    if (!t.down) return;
     using namespace mvr::PadButton;
     ui.any = true;
     switch (t.button) {
@@ -330,19 +329,6 @@ bool AppContext::pollEvents() {
         }
         if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
         if (AppScreen* s = screens.get(screen); s && s->event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
-        if (screen == ScreenId::Editor && editorTip >= 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) {
-            // First-time editor tips: any key or click shows the next one, Esc skips the rest.
-            if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) editorTip = -1;
-            else if (++editorTip >= static_cast<int>(mvr::tutorial::editorTips().size())) editorTip = -1;
-            mvr::playSE(mvr::MenuSound::Confirm);
-            continue;
-        }
-        if (screen == ScreenId::Editor) {
-            window.toUi(e);
-            if (e.type == SDL_MOUSEMOTION) { padCursorX = e.motion.x; padCursorY = e.motion.y; }
-            editor->handleEvent(e);
-            continue;
-        }
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;
         const int action = config.actionForKey(sym);

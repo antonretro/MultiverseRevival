@@ -102,42 +102,6 @@ void AppContext::tick() {
     }
     if (AppScreen* s = screens.get(screen)) s->update(in);  // the screen's own update (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Editor:
-            if (editorZoomIn > 0) {  // the title -> editor zoom-in (ease-out)
-                --editorZoomIn;
-                const double t = 1.0 - static_cast<double>(editorZoomIn) / kEditorZoomFrames, e = 1.0 - (1.0 - t) * (1.0 - t);
-                editor->setZoom(static_cast<int>(std::lround(kEditorZoomFrom + (editor->comfortZoom() - kEditorZoomFrom) * e)), false);
-            }
-            if (!config.editorTipsShown && editor->editing()) {  // the first time the editor opens: its tips (ours)
-                config.editorTipsShown = true;
-                saveConfig();
-                editorTip = 0;
-            }
-            if (std::string upMsg, upCode; uploader->poll(upMsg, &upCode)) {
-                if (!upCode.empty()) { SDL_SetClipboardText(upCode.c_str()); upMsg += " (code copied)"; }
-                editor->showMessage(upMsg);
-            }  // "Upload level online" finished
-            tickEditorPad();
-            if (const auto act = editor->tick(); act == mvr::Editor::Action::PlayInGame) {
-                // Editor "In game": the saved level in the normal game flow (stage intro, HUD, lives).
-                const size_t idx = editor->playLevelIndex();
-                transition(Fx::CircleClose, 30, [&, idx] { viewer.newGame(); startLevel(idx); });
-            } else if (act == mvr::Editor::Action::Exit && fromHub) {  // back to LEVELS, attract stage behind it
-                fadeThrough([&] {
-                    openAttract();
-                    levelsHub->resume();
-                    screen = ScreenId::Levels;
-                });
-            } else if (act == mvr::Editor::Action::Exit) {
-                fadeThrough([&] {
-                    viewer.setPlaying(false);
-                    attractX = viewer.cameraX();  // the attract scroll carries on from where the editor was
-                    viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
-                    title->showMenu();
-                    screen = ScreenId::Title;
-                });
-            }
-            break;
     }
     // Menu sound cues: the screen updated this frame says which (MenuTok / MenuTak / ...).
     const mvr::MenuScreenBase* menu = nullptr;
@@ -150,7 +114,6 @@ void AppContext::tick() {
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
-    else if (screen == ScreenId::Editor && !viewer.playing()) audio.stopBGM();  // music only while play-testing
     // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
     audio.pauseBGM(flags().pausesMusic);
 }
@@ -176,7 +139,6 @@ void AppContext::render(double alpha) {
     window.beginWorld();
     if (AppScreen* s = screens.get(screen)) s->drawWorld(alpha);
     else switch (screen) {
-        case ScreenId::Editor: editor->renderWorld(alpha); break;
         default: viewer.render(alpha); break;
     }
     if (flags().attractFade)
@@ -192,26 +154,6 @@ void AppContext::render(double alpha) {
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
     if (AppScreen* s = screens.get(screen)) s->drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     else switch (screen) {
-        case ScreenId::Editor:
-            editor->renderUi();
-            if (editorTip >= 0 && editorTip < static_cast<int>(mvr::tutorial::editorTips().size())) {  // first-time tips (ours)
-                const auto& tip = mvr::tutorial::editorTips()[static_cast<size_t>(editorTip)];
-                menuArea([&] {
-                    mvr::drawTipBox(r, skin, tip.title, tip.text, "Tip " + std::to_string(editorTip + 1) + "/" +
-                                    std::to_string(mvr::tutorial::editorTips().size()) + "   any key: next   Esc: skip", 70);
-                });
-            }
-            if (mvr::PadPrompts::active && editor->editing()) {  // pad cursor: a small white cross, dark outline
-                const int cx = static_cast<int>(padCursorX), cy = static_cast<int>(padCursorY);
-                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-                SDL_Rect o1{cx - 4, cy - 1, 9, 3}, o2{cx - 1, cy - 4, 3, 9};
-                SDL_RenderFillRect(r, &o1);
-                SDL_RenderFillRect(r, &o2);
-                SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-                SDL_RenderDrawLine(r, cx - 3, cy, cx + 3, cy);
-                SDL_RenderDrawLine(r, cx, cy - 3, cx, cy + 3);
-            }
-            break;
     }
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
