@@ -506,13 +506,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Ask:
-            if (const auto a = ask.update(in); a != mvr::ConfirmDialog::Action::None) {
-                auto then = std::move(askThen);
-                askThen = nullptr;
-                if (then) then(a == mvr::ConfirmDialog::Action::Yes);
-            }
-            break;
         case ScreenId::Confirm:
             switch (confirm.update(in)) {
                 case mvr::ConfirmDialog::Action::Yes:
@@ -539,7 +532,6 @@ void AppContext::tick() {
         case ScreenId::Summary: menu = &summary; break;
         case ScreenId::Adventure: menu = &slotScreen; break;
         case ScreenId::Worlds: menu = &worldScreen; break;
-        case ScreenId::Ask: menu = &ask; break;
         case ScreenId::Map: menu = &mapScreen; break;
         default: break;
     }
@@ -548,10 +540,10 @@ void AppContext::tick() {
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
-    else if (screen == ScreenId::Title || (screen == ScreenId::Ask && !askOverMap))
+    else if (screen == ScreenId::Title)
         audio.playBGM(mvr::TitleScreen::kBgm);
     else if (screen == ScreenId::Levels || screen == ScreenId::StagePack || screen == ScreenId::Adventure ||
-             screen == ScreenId::Worlds || screen == ScreenId::Map || (screen == ScreenId::Ask && askOverMap))
+             screen == ScreenId::Worlds || screen == ScreenId::Map)
         audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
     else if (screen == ScreenId::Planet) audio.playBGM(mvr::challengeBgm(challenge.difficulty()));  // confirmed names
@@ -662,13 +654,6 @@ void AppContext::render(double alpha) {
         case ScreenId::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Adventure: skin.dim(r, uw, uh); menuArea([&] { slotScreen.draw(r, skin); }); break;
         case ScreenId::Worlds: skin.dim(r, uw, uh); menuArea([&] { worldScreen.draw(r, skin); }); break;
-        case ScreenId::Ask:
-            if (askOverMap) {
-                mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);
-                menuArea([&] { mapScreen.draw(r, skin); });
-            }
-            ask.draw(r, skin);
-            break;
         case ScreenId::Map:
             mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens
             menuArea([&] { mapScreen.draw(r, skin); });

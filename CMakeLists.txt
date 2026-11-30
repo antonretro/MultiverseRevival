@@ -238,6 +238,7 @@ set(MVR_APP_SOURCES
     game/screens/LaunchArgs.cpp
     game/screens/ScreenFlags.cpp
     game/screens/Screens.cpp
+    game/screens/Ask.cpp
     game/screens/Changelog.cpp
     game/screens/Name.cpp
     game/screens/PickIcon.cpp
