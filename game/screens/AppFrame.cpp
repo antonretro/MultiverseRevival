@@ -139,13 +139,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::StagePack:
-            switch (packScreen.update(in)) {
-                case mvr::StagePackScreen::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
-                case mvr::StagePackScreen::Action::Play: startPack(static_cast<size_t>(packScreen.selected())); break;
-                default: break;
-            }
-            break;
         case ScreenId::Challenge:
             switch (challengeScreen.update(in)) {
                 case mvr::ChallengeScreen::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
@@ -526,7 +519,6 @@ void AppContext::tick() {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
-        case ScreenId::StagePack: menu = &packScreen; break;
         case ScreenId::Challenge: menu = &challengeScreen; break;
         case ScreenId::Planet: menu = &planetScreen; break;
         case ScreenId::Summary: menu = &summary; break;
@@ -542,7 +534,7 @@ void AppContext::tick() {
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
     else if (screen == ScreenId::Title)
         audio.playBGM(mvr::TitleScreen::kBgm);
-    else if (screen == ScreenId::Levels || screen == ScreenId::StagePack || screen == ScreenId::Adventure ||
+    else if (screen == ScreenId::Levels || screen == ScreenId::Adventure ||
              screen == ScreenId::Worlds || screen == ScreenId::Map)
         audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
@@ -648,7 +640,6 @@ void AppContext::render(double alpha) {
             confirm.draw(r, skin);
             break;
         case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-        case ScreenId::StagePack: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); packScreen.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Challenge: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); challengeScreen.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Planet: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); planetScreen.draw(r, skin); break;  // D13: kit screen
         case ScreenId::Summary: mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent); summary.draw(r, skin); break;  // D13: kit screen

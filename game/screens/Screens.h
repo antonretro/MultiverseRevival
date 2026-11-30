@@ -138,4 +138,15 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// Stage Pack: the pack list (title > Stage Pack); a pack is played as a run.
+class StagePack : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 }  // namespace mvr::screens
