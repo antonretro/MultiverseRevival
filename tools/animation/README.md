@@ -66,6 +66,11 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
       on a GIANT Mario already towering over the Goomba, never on the normal cast standing around.
 - [ ] **Open on the hook:** show the gimmick in the first three seconds, then play the brief shared logo before
       the main story. Center the logo text and backing band. Keep intro and end screen reusable through the shared template.
+- [ ] **Subscribe bonk** (`cards.subscribe_bonk(ep, t, [cast...])`, ~2.5 s): the whole cast jumps and bonks one wide
+      pixel-art SUBSCRIBE button at the same moment, like a ? block (Anthony's idea); it turns grey SUBSCRIBED and a bell pops out. Anthony: **at the end, after the
+      story, in the calm group shot right before the end screen**, never inside the story and never in the hook; the
+      story is never changed to fit it. Keep the button clear of blocks. Shorts: none (or only as a last beat that
+      keeps the loop). The end-card subscribe circle stays.
 - [ ] **YouTube end screen:** reserve the final 8 seconds for the shared artwork on regular episodes. Add the actual
       video or playlist links and Subscribe in YouTube Studio. Use the placement guide as a starting point and check
       the Studio playback preview. The backplate dimensions are design choices for the 1920 x 1080 frame.

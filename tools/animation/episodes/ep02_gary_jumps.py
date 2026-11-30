@@ -396,10 +396,13 @@ def build(portrait=False):
     ep.hud(t, False)
     ep.set_theme(t, BASE)
     ep.music(t, 'CharacterSelect', vol=0.45)
-    gx = 330
+    gx = 290                                      # clear of the brick row at x 416+ (the subscribe button goes up here)
     for a, dx in ((mario, -30), (luigi, -6), (toad, 18), (gary, 44)):
         a.at(t, gx + dx, G, None, 1)
     ep.cam_set(t, gx, None, Z)
+    # Subscribe bonk (Anthony: at the end, after the story, never inside it): the whole cast bonks it at once
+    M['subscribe'] = t
+    t = cards.subscribe_bonk(ep, t + 0.4, [mario, luigi, toad, gary])
     cards.end_card(ep, t, 8.0, 'EVERY TIME MARIO JUMPS, THE GAME CHANGES', preview=os.path.join(OUT, 'ep01_thumb.png'))
     t += 8.0
     ep.length = t
