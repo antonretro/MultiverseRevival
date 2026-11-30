@@ -421,7 +421,7 @@ Not one big 2.0: small updates that keep players coming back, each a themed bund
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
       only), credit the authors, and snapshot check.
-- [ ] F3 **Our own default style (Anthony, 2026-11-29):** a complete original pixel-art style that isn't Mario. It has its own
+- [ ] F3 **Our own default style (Anthony, 2026-11-29):** First look approved as a direction (Anthony 2026-12-01: "Oh, that's nice. I like that."): site/mockups/own_style_sample.png (tools/mockups/own_style_sample.py): teal-hooded hero, pink blob enemy, blue spark block, stone bricks, gems, dusk sky. a complete original pixel-art style that isn't Mario. It has its own
       hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new
       look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so
       a fresh install with no Nintendo data still looks complete. Hero: a brand-new original character (Anthony, 2026-11-29). Steps: design bible (hero + palette + 16 px grid),
