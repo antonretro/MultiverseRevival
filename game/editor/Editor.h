@@ -669,6 +669,9 @@ private:
     int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;
+    std::string prefetchFocus_;                     // "style|theme" of the card under focus, and for how long (ticks)
+    int prefetchHold_ = 0;
+    bool prefetched_ = false;
     std::string themeQuery_;                        // theme picker search (kit look): filters the theme cards
     bool themeSearch_ = false;                      // typing into the search field
     bool themeList_ = false;                        // compact list instead of cards (editor_ui.json "ThemeList")

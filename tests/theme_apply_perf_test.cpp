@@ -7,6 +7,9 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <cstdlib>
+#include "engine/audio/Audio.h"
+#include "engine/render/TexturePrefetch.h"
 #include "game/states/LevelViewer.h"
 
 using namespace mvr;
@@ -21,10 +24,16 @@ int main(int argc, char** argv) {
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_RenderSetLogicalSize(r, 416, 240);
     std::vector<std::string> dirs(argv + 1, argv + argc);
+    // MVR_AUDIO=1: open the real audio device (leave SDL_AUDIODRIVER unset): music / SoundFont cost shows in the play
+    // columns. MVR_PREFETCH=<ms>: ask for the style's pictures that long before applying (the picker's focus dwell).
+    const bool audio = std::getenv("MVR_AUDIO") != nullptr && Audio::get().init();
+    const char* pf = std::getenv("MVR_PREFETCH");
+    const int dwell = pf ? std::max(0, std::atoi(pf)) : -1;
+    std::printf("audio %s, prefetch %s\n", audio ? "on" : "off", dwell >= 0 ? "on" : "off");
     LevelViewer viewer(r, dirs);
     for (int i = 0; i < 3; ++i) viewer.render(1.0);
     const auto styles = viewer.styleNames();
-    std::printf("%zu styles\n%-16s %-18s %9s %9s %9s\n", styles.size(), "style", "theme", "apply ms", "1st frame", "play 30");
+    std::printf("%zu styles\n%-16s %-18s %9s %9s %9s %9s\n", styles.size(), "style", "theme", "apply ms", "1st frame", "play 30", "worst");
     int shown = 0;
     for (const std::string& st : styles) {
         const auto themes = viewer.previewThemes(st);
@@ -34,6 +43,7 @@ int main(int argc, char** argv) {
             raw["GameTheme"] = st;
             raw["Theme"] = themes[ti];
             std::fprintf(stderr, "--- %s / %s\n", st.c_str(), themes[ti].c_str());
+            if (dwell >= 0) { viewer.prefetchStyle(st, themes[ti]); SDL_Delay(static_cast<Uint32>(dwell)); }
             const double a0 = nowMs();
             viewer.applySettings();
             const double a = nowMs() - a0;
@@ -42,11 +52,19 @@ int main(int argc, char** argv) {
             const double f = nowMs() - f0;
             viewer.setPlaying(true);
             const double p0 = nowMs();
-            for (int i = 0; i < 30; ++i) { viewer.tick(); viewer.render(1.0); }
+            double worst = 0;
+            for (int i = 0; i < 30; ++i) {
+                const double t0 = nowMs();
+                viewer.tick();
+                viewer.render(1.0);
+                worst = std::max(worst, nowMs() - t0);
+            }
             const double p = nowMs() - p0;
-            std::printf("%-16s %-18s %9.1f %9.1f %9.1f\n", st.c_str(), themes[ti].c_str(), a, f, p);
+            std::printf("%-16s %-18s %9.1f %9.1f %9.1f %9.1f\n", st.c_str(), themes[ti].c_str(), a, f, p, worst);
         }
         if (++shown >= 16) break;
     }
+    const auto ps = prefetch::stats();
+    std::printf("prefetch: %d files requested, %d used, %d not started in time\n", ps.requested, ps.hits, ps.queuedMisses);
     return 0;
 }

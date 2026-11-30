@@ -2,6 +2,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/assets/SlopeArt.h"
 #include "engine/platform/Vfs.h"
+#include "engine/render/TexturePrefetch.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -400,7 +401,12 @@ SDL_Texture* TextureCache::get(const std::string& name) {
     for (const auto& dir : dirs_) {
         auto p = std::filesystem::path(dir) / (name + ".png");
         if (!vfs::exists(p)) continue;
-        tex = vfs::loadTexture(renderer_, p);
+        if (!hd_)  // decoded in the background by the theme picker (TexturePrefetch): only the upload is left
+            if (SDL_Surface* pre = prefetch::take(p)) {
+                tex = SDL_CreateTextureFromSurface(renderer_, pre);
+                SDL_FreeSurface(pre);
+            }
+        if (!tex) tex = vfs::loadTexture(renderer_, p);
         if (tex) sources()[tex] = p.string();
         if (!tex) SDL_Log("IMG_LoadTexture failed for %s: %s", p.string().c_str(), IMG_GetError());
         else if (hd_) {

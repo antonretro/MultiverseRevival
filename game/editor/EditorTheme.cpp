@@ -383,6 +383,23 @@ void Editor::tickThemeMenu() {
         styleThemes_[cur] = viewer_.previewThemes(cur);
         return;
     }
+    // A card (or style) that keeps the focus for ~150 ms is probably about to be applied: its big pictures start decoding on
+    // worker threads now (LevelViewer::prefetchStyle), so Apply only uploads them. Moving on replaces the request.
+    {
+        const std::vector<std::string> shown = themeCards();
+        std::string th;
+        if (!shown.empty()) th = themeGrid_ ? shown[static_cast<size_t>(std::clamp(themeCard_, 0, static_cast<int>(shown.size()) - 1))] : shown.front();
+        const std::string k = th.empty() ? std::string() : key(cur, th);
+        if (k != prefetchFocus_) {
+            prefetchFocus_ = k;
+            prefetchHold_ = 0;
+            prefetched_ = false;
+        } else if (!k.empty() && !prefetched_ && ++prefetchHold_ >= 9) {
+            prefetched_ = true;
+            const std::string curStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+            if (!(cur == curStyle && th == viewer_.themeName())) viewer_.prefetchStyle(cur, th);
+        }
+    }
     // Pictures: cards on screen (the focused style's) first, then other seen ones (style icons). A picture from its PNG
     // takes well under a millisecond, so those go on a 3 ms budget. A fresh drawing (sample stage + readback) is tens of
     // milliseconds, so it only starts while the player is not scrolling or typing (the shimmer keeps animating), and

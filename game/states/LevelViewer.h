@@ -332,6 +332,9 @@ public:
     void endPreview();
     bool previewing() const { return preview_ != nullptr; }
     std::vector<std::string> previewThemes(const std::string& style);  // that style's theme names
+    // Starts decoding the big pictures a switch to style / theme will load (layers, backgrounds, tiles, Mario) on worker
+    // threads (engine/render/TexturePrefetch), so applying it finds them decoded. A newer call replaces the older.
+    void prefetchStyle(const std::string& style, const std::string& theme);
     // Draws the sample stage in style/theme into `target` (a 416x240 render target). False on failure.
     bool renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target);
     // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).

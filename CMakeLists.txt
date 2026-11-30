@@ -96,6 +96,7 @@ add_library(mvr_engine STATIC
     engine/assets/StyleCatalog.cpp
     engine/assets/Theme.cpp
     engine/render/TextureCache.cpp
+    engine/render/TexturePrefetch.cpp
     engine/ui/BitmapFont.cpp
     engine/ui/TrueTypeFont.cpp
     engine/ui/UiKit.cpp
