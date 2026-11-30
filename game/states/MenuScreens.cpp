@@ -1251,6 +1251,10 @@ CreditsScreen::CreditsScreen() {
         {"Multiverse Revival", true},
         {"Mario Multiverse by neoarc.", false},
         {"Not affiliated with or endorsed by Nintendo.", false},
+        {"", false},
+        {"Costumes", true},
+        {"Hotel Mario (Philips / Fantasy Factory, 1994)", false},
+        {"A celebration of Mario", false},
     };
     for (const Line& l : lines) {
         list_.rows.push_back(l.text);

@@ -104,7 +104,7 @@ static void tableChecks() {
         if (loads) {
             for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory"})
                 ok &= hm.sheet.animation(an) && !hm.sheet.animation(an)->frames.empty();
-            ok &= hm.sheet.animation("Walk") && hm.sheet.animation("Walk")->frames.size() >= 6;
+            ok &= hm.sheet.animation("Walk") && hm.sheet.animation("Walk")->frames.size() >= 4;
             const float h = costume::visibleHeight(hm);
             ok &= h >= 16 && h <= 32;
             bool same = !hm.sheet.frames.empty();
@@ -112,7 +112,7 @@ static void tableChecks() {
                 same &= f.w == hm.sheet.frames[0].w && f.h == hm.sheet.frames[0].h && f.ox * 2 == f.w;
             ok &= same;
         }
-        CHECK(ok, "Hotel Mario (ours, 167) is listed, loads idle/walk/jump and every other animation, 6+ walk slots, sane hitbox, centred shared frames");
+        CHECK(ok, "Hotel Mario (ours, 167) is listed, loads idle/walk/jump and every other animation, 4+ walk slots (the game's own 4-step walk), sane hitbox, centred shared frames");
     }
     {  // ours: Yumetaro (166), only when built from the player's own Gimmick! ROM (tools/build_gimmick_costume.py)
         CHECK(std::string(costume::name(costume::kYumetaro)) == "Yumetaro", "Costume 166 is named Yumetaro");
