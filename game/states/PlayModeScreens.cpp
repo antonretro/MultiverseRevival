@@ -1,104 +1,459 @@
 #include "game/states/PlayModeScreens.h"
+#include <SDL.h>
 #include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <filesystem>
+#include "engine/platform/Screen.h"
+#include "engine/ui/Anim.h"
 #include "game/ui/Hud.h"
 
 namespace mvr {
 
 namespace {
-constexpr int kW = Hud::kScreenW, kH = Hud::kScreenH;
-constexpr unsigned kHint = 0xFFB0B0B0;  // as MenuScreens.cpp
-constexpr unsigned kGold = 0xFFFFD800;
-constexpr int kPitch = 11;              // ListView row pitch
+using kit::FRect;
+using kit::Icon;
 
-// Hover focuses (only when the pointer really moved), a click activates the button under it.
-int menuPointer(UiMenu& menu, int x, int y, bool click, int& lastX, int& lastY, std::string& sound) {
-    const bool moved = x != lastX || y != lastY;
-    lastX = x;
-    lastY = y;
-    const int hit = menu.hit(x, y);
-    if (hit < 0) return -1;
-    if ((moved || click) && hit != menu.focus()) {
-        menu.setFocus(hit);
-        sound = MenuSound::Move;
+constexpr float kSmall = 13.0f / 3, kBody = 14.0f / 3, kTitle = 20.0f / 3, kEdge = 6;
+
+// "EASY" -> "Easy" (the original's names are upper case; the kit's labels are not).
+std::string nice(const char* s) {
+    std::string out = s;
+    for (size_t i = 1; i < out.size(); ++i) out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
+    return out;
+}
+
+bool mouseHeld() { return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0; }
+
+// Menu-area pixels (what main.cpp hands to pointer()) -> the kit's design units on the current canvas.
+void toKit(int x, int y, float& px, float& py) {
+    const ScreenLayout& sl = screenLayout();
+    const float k = static_cast<float>(sl.uiScale) / kit::scaleFor(sl.outH);
+    px = (static_cast<float>(x) + static_cast<float>(sl.menuX)) * k;
+    py = (static_cast<float>(y) + static_cast<float>(sl.menuY)) * k;
+}
+
+struct Frame {
+    FRect win, head, body, foot;
+    bool compact = false;
+};
+
+// The window: centred, wantW x wantH u at most; the whole canvas on a phone held upright. footH 0 = no footer strip.
+Frame makeFrame(const kit::Canvas& cv, float wantW, float wantH, float footH) {
+    Frame f;
+    f.compact = cv.w < 300;
+    const float W = f.compact ? cv.w : std::min(wantW, cv.w - 16);
+    const float H = f.compact ? cv.h : std::min(wantH, cv.h - 12);
+    f.win = {std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    const float headH = 22;
+    f.head = {f.win.x, f.win.y, W, headH};
+    f.foot = {f.win.x, f.win.b() - footH, W, footH};
+    f.body = {f.win.x, f.win.y + headH, W, H - headH - footH};
+    return f;
+}
+
+float chipW(std::string_view s, bool dot) {
+    return (dot ? 8.0f / 3 : 4.0f) + (dot ? 8.0f : 0.0f) + kit::textW(s, kSmall, kit::Weight::Bold) + 4;
+}
+
+float btnH(const kit::Canvas& cv) { return cv.pixel || cv.w < 300 ? 18.0f : 15.0f; }
+float btnW(std::string_view s, bool icon) { return kit::textW(s, kBody, kit::Weight::Bold) + 40.0f / 3 + (icon ? 16.0f / 3 + 8.0f / 3 : 0); }
+
+kit::Interact bi(bool over, bool kbd, bool disabled = false) { return {over || kbd, over && mouseHeld(), false, disabled}; }
+
+std::vector<std::string> wrapText(const std::string& s, float size, float maxW, kit::Weight w, size_t maxLines) {
+    std::vector<std::string> lines;
+    std::string line, word;
+    auto flush = [&] {
+        if (!line.empty()) lines.push_back(line);
+        line.clear();
+    };
+    for (size_t i = 0; i <= s.size(); ++i) {
+        if (i == s.size() || s[i] == ' ') {
+            if (word.empty()) continue;
+            const std::string trial = line.empty() ? word : line + " " + word;
+            if (!line.empty() && kit::textW(trial, size, w) > maxW) {
+                flush();
+                line = word;
+            } else {
+                line = trial;
+            }
+            word.clear();
+        } else {
+            word.push_back(s[i]);
+        }
     }
-    return click ? hit : -1;
+    flush();
+    if (lines.size() > maxLines) {
+        lines.resize(maxLines);
+        lines.back() += "...";
+    }
+    for (std::string& l : lines) l = kit::fit(l, size, maxW, w);
+    return lines;
+}
+
+// Clips drawing to a kit rectangle (SDL scales the clip by the render scale).
+struct Clip {
+    SDL_Renderer* r;
+    SDL_Rect old{};
+    bool had;
+    Clip(SDL_Renderer* rr, FRect rc) : r(rr), had(SDL_RenderIsClipEnabled(rr) == SDL_TRUE) {
+        if (had) SDL_RenderGetClipRect(r, &old);
+        const int x0 = static_cast<int>(std::floor(rc.x)), y0 = static_cast<int>(std::floor(rc.y));
+        const SDL_Rect c{x0, y0, static_cast<int>(std::ceil(rc.r())) - x0, static_cast<int>(std::ceil(rc.b())) - y0};
+        SDL_RenderSetClipRect(r, &c);
+    }
+    ~Clip() { SDL_RenderSetClipRect(r, had ? &old : nullptr); }
+};
+
+float openP(float openAt) { return anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / 0.26f, 0.0f, 1.0f); }
+
+// The glass window: scrim, shell, header strip with the icon and title (a tag chip on the right), optional footer strip.
+// Returns true when the open animation put the window on a layer (the caller ends it with paneEnd).
+bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f, Icon icon, std::string_view title,
+               std::string_view tag, float footH) {
+    const kit::Look& lk = kit::look();
+    kit::scrim(r, 0.4f * anim::kOut.at(anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / anim::tMove, 0.0f, 1.0f)));
+    const bool layered = openP(openAt) < 1 && layer.begin(r);
+    kit::window(r, f.win);
+    kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::rWindow}, kit::rWindow, lk.panelAlt);
+    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, f.win.w, footH + kit::rWindow}, kit::rWindow, lk.panelAlt);
+    kit::fill(r, f.body, lk.window);
+    const float px1 = 1.0f / kit::canvas().scale;
+    kit::fill(r, {f.win.x, f.body.y - px1, f.win.w, px1}, lk.border);
+    if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), f.win.w, px1}, lk.border);
+    float x = f.win.x + kEdge;
+    kit::icon(r, icon, x + 11.0f / 3, f.head.cy(), 22.0f / 3, lk.accent, true);
+    x += 22.0f / 3 + 10.0f / 3;
+    const float tagW = tag.empty() || f.compact ? 0.0f : chipW(tag, false);
+    kit::textMid(r, kit::fit(title, kTitle, f.win.r() - kEdge - tagW - 8 - x, kit::Weight::Heavy), x, f.head.y, f.head.h, kTitle,
+                 lk.text, kit::Align::Left, kit::Weight::Heavy);
+    if (tagW > 0) kit::chip(r, f.win.r() - kEdge - tagW, f.head.cy() - 5, tag);
+    return layered;
+}
+
+void paneEnd(SDL_Renderer* r, kit::Layer& layer, bool layered, float openAt, const Frame& f) {
+    kit::roundFrame(r, f.win, kit::rWindow, 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
+    if (layered) layer.end(r, anim::kOut.at(openP(openAt)), 0.94f + 0.06f * anim::kSnap.at(openP(openAt)), 0);
+}
+
+void sectionLabel(SDL_Renderer* r, std::string_view s, float x, float y) {
+    kit::textSpaced(r, s, x, y, 3.6f, kit::look().textDim, 0.1f);
+}
+
+// Chips flowing left to right inside [x, x + w], wrapping down; returns the y under the last row.
+float chipFlow(SDL_Renderer* r, const std::vector<std::pair<std::string, kit::Argb>>& chips, float x, float y, float w, bool draw) {
+    float cx = x;
+    for (const auto& c : chips) {
+        const float cw = chipW(c.first, c.second != 0);
+        if (cx > x && cx + cw > x + w) {
+            cx = x;
+            y += 12;
+        }
+        if (draw) kit::chip(r, cx, y, c.first, c.second);
+        cx += cw + 3;
+    }
+    return y + 10;
+}
+
+// ================================================================ Stage Pack layout
+
+struct SPL {
+    Frame f;
+    FRect list, detail, back, play;
+    bool wide = false;
+    float rowH = 20;
+};
+
+SPL spLayout(const kit::Canvas& cv) {
+    SPL s;
+    s.f = makeFrame(cv, 372, 214, 28);
+    s.wide = s.f.win.w >= 320;
+    const FRect b = s.f.body.inset(6);
+    const float lw = s.wide ? std::round(b.w * (cv.pixel ? 0.58f : 0.5f)) : b.w;
+    s.list = {b.x, b.y, lw, b.h};
+    if (s.wide) s.detail = {b.x + lw + 6, b.y, b.w - lw - 6, b.h};
+    s.rowH = kit::lineH(kBody) + kit::lineH(kSmall) + (cv.pixel ? 11 : 8);
+    const float bh = btnH(cv);
+    const float bw = btnW("Back", true), pw = btnW("Play", true);
+    s.back = {s.f.foot.x + kEdge, s.f.foot.cy() - bh / 2, bw, bh};
+    s.play = {s.f.foot.r() - kEdge - pw, s.f.foot.cy() - bh / 2, pw, bh};
+    return s;
 }
 }  // namespace
 
-// --- StagePackScreen ---
+// ================================================================ StagePackScreen
 
 void StagePackScreen::open(const std::vector<StagePackInfo>& packs, int focus) {
-    list_.rows.clear();
-    info_.clear();
-    for (const StagePackInfo& p : packs) {
-        list_.rows.push_back(p.name);
-        std::string line = p.group;
-        if (!p.creator.empty()) line += "  by " + p.creator;
-        line += "  (" + std::to_string(p.stages.size()) + (p.stages.size() == 1 ? " stage)" : " stages)");
-        info_.push_back(line);
-    }
-    list_.visible = 13;
-    list_.setFocus(focus);
-    clicked_ = false;
+    packs_.clear();
+    for (const StagePackInfo& p : packs) packs_.push_back({p.name, p.group, p.creator, p.stages});
+    focus_ = 0;
+    scroll_ = 0;
+    hoverRow_ = -1;
+    hoverBtn_ = -1;
+    setFocus(std::clamp(focus, 0, std::max(0, static_cast<int>(packs_.size()) - 1)));
+    anim::snapId(anim::id("pack.scroll"), scroll_);
+    openAt_ = anim::now();
+    clicked_ = backClicked_ = false;
+    rim_.hide();
+    hoverSound_.clear();
     sound_.clear();
 }
 
-UiRect StagePackScreen::listArea() const { return {50, 38, kW - 100, list_.visible * kPitch}; }
+StagePackScreen::Hits StagePackScreen::hits() const {
+    const SPL s = spLayout(kit::canvas());
+    return {s.list, s.back, s.play, s.rowH};
+}
+
+FRect StagePackScreen::rowRect(int i) const {
+    const Hits h = hits();
+    return {h.list.x, h.list.y + (static_cast<float>(i) - scroll_) * h.rowH, h.list.w, h.rowH - 2};
+}
+
+void StagePackScreen::setFocus(int i) {
+    const int n = static_cast<int>(packs_.size());
+    if (n == 0) return;
+    focus_ = std::clamp(i, 0, n - 1);
+    const Hits h = hits();
+    const float rows = std::max(1.0f, std::floor(h.list.h / h.rowH));
+    if (static_cast<float>(focus_) < scroll_) scroll_ = static_cast<float>(focus_);
+    if (static_cast<float>(focus_) > scroll_ + rows - 1) scroll_ = static_cast<float>(focus_) - rows + 1;
+    scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, static_cast<float>(n) - rows));
+}
 
 void StagePackScreen::pointer(int x, int y, bool click) {
     const bool moved = x != lastX_ || y != lastY_;
     lastX_ = x;
     lastY_ = y;
-    const UiRect a = listArea();
-    if (!a.contains(x, y) || list_.rows.empty()) return;
-    const int row = list_.first() + (y - a.y) / kPitch;
-    if (row >= static_cast<int>(list_.rows.size())) return;
-    if ((moved || click) && row != list_.focus()) {
-        list_.setFocus(row);
+    toKit(x, y, ptrX_, ptrY_);
+    const Hits h = hits();
+    hoverRow_ = -1;
+    hoverBtn_ = h.back.contains(ptrX_, ptrY_) ? 0 : h.play.contains(ptrX_, ptrY_) && !packs_.empty() ? 1 : -1;
+    if (hoverBtn_ >= 0) {
+        if (click) (hoverBtn_ == 0 ? backClicked_ : clicked_) = true;
+        return;
+    }
+    if (!h.list.contains(ptrX_, ptrY_) || packs_.empty()) return;
+    const int row = static_cast<int>(std::floor((ptrY_ - h.list.y) / h.rowH + scroll_));
+    if (row < 0 || row >= static_cast<int>(packs_.size())) return;
+    hoverRow_ = row;
+    if ((moved || click) && row != focus_) {
+        setFocus(row);
         hoverSound_ = MenuSound::Move;
     }
     if (click) clicked_ = true;
 }
 
 void StagePackScreen::wheel(int dy) {
-    if (dy == 0 || list_.rows.empty()) return;
-    list_.setFocus(list_.focus() - dy);
-    hoverSound_ = MenuSound::Move;
+    if (dy == 0 || packs_.empty()) return;
+    const int before = focus_;
+    setFocus(focus_ - dy);
+    if (focus_ != before) hoverSound_ = MenuSound::Move;
 }
 
 StagePackScreen::Action StagePackScreen::update(const UiInput& in) {
-    const bool clicked = clicked_;
-    clicked_ = false;
+    const bool clicked = clicked_, back = backClicked_;
+    clicked_ = backClicked_ = false;
     const std::string hover = hoverSound_;  // a hover / wheel cue from this frame's events, played once
     hoverSound_.clear();
     sound_.clear();
-    if (in.cancel) return Action::Back;
-    if ((in.confirm || clicked) && !list_.rows.empty()) {
+    if (in.cancel || back) {
+        if (back) sound_ = MenuSound::Confirm;
+        return Action::Back;
+    }
+    if ((in.confirm || clicked) && !packs_.empty()) {
         sound_ = MenuSound::Confirm;
         return Action::Play;
     }
-    sound_ = list_.update(in) ? std::string(MenuSound::Move) : hover;
+    const int n = static_cast<int>(packs_.size());
+    int step = in.up ? -1 : in.down ? 1 : in.prevTab ? -5 : in.nextTab ? 5 : 0;
+    if (step != 0 && n > 0) {
+        const int before = focus_;
+        int to = focus_ + step;
+        if (std::abs(step) == 1) to = (to + n) % n;  // a single step wraps; a page step stops at the ends
+        setFocus(to);
+        if (focus_ != before) {
+            sound_ = MenuSound::Move;
+            return Action::None;
+        }
+    }
+    sound_ = hover;
     return Action::None;
 }
 
 void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win{40, 16, kW - 80, 208};
-    drawWindow(r, skin, win, "Select Stage Pack");
-    if (list_.rows.empty()) {
-        skin.text(r, "No stage packs found", kW / 2, 100, kHint, BitmapFont::Align::Center);
-        return;
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& lk = kit::look();
+    const SPL s = spLayout(cv);
+    const int n = static_cast<int>(packs_.size());
+    const bool layered = paneBegin(r, layer_, openAt_, s.f, Icon::Flag, "Select Stage Pack",
+                                   n > 0 ? std::to_string(n) + (n == 1 ? " pack" : " packs") : std::string(), 28);
+
+    if (n == 0) {
+        const float cy = s.f.body.cy();
+        kit::icon(r, Icon::Info, s.f.win.cx(), cy - 16, 20, lk.textDim);
+        kit::text(r, "No stage packs found", s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
+        const auto lines = wrapText("Pack folders go in Resources/Map or in your MyLevels folder.", kBody, s.f.body.w - 40, kit::Weight::Regular, 3);
+        float y = cy + 10;
+        for (const std::string& l : lines) {
+            kit::text(r, l, s.f.win.cx(), y, kBody, lk.textDim, kit::Align::Center);
+            y += kit::lineH(kBody);
+        }
+    } else {
+        // ---- the list
+        const float sc = anim::ease(anim::id("pack.scroll"), scroll_, anim::kSnappy);
+        const float rows = std::max(1.0f, std::floor(s.list.h / s.rowH));
+        const bool bar = static_cast<float>(n) > rows;
+        const float barW = bar ? 4.0f : 0.0f;
+        {
+            Clip clip(r, s.list.inset(-1, 0));
+            for (int i = 0; i < n; ++i) {
+                const FRect rc{s.list.x, s.list.y + (static_cast<float>(i) - sc) * s.rowH, s.list.w - barW, s.rowH - 2};
+                if (rc.b() < s.list.y - 2 || rc.y > s.list.b() + 2) continue;
+                const bool foc = i == focus_, hov = i == hoverRow_;
+                const Pack& p = packs_[static_cast<size_t>(i)];
+                kit::roundFill(r, rc, kit::rCard, foc ? lk.hover : hov ? kit::withAlpha(lk.hover, 0.5f) : kit::withAlpha(lk.panel, 0.55f));
+                if (foc) kit::roundFill(r, {rc.x + 1.5f, rc.y + rc.h * 0.2f, 1.5f, rc.h * 0.6f}, 0.75f, lk.accent);
+                const float sz = rc.h - 8;
+                const FRect tile{rc.x + 5, rc.cy() - sz / 2, sz, sz};
+                kit::roundFill(r, tile, kit::rSmall, foc ? kit::withAlpha(lk.accent, 0.22f) : lk.panelAlt);
+                kit::icon(r, Icon::Flag, tile.cx(), tile.cy(), sz * 0.66f, foc ? lk.accent : lk.icon, foc);
+                const float tx = tile.r() + 5;
+                const std::string cnt = std::to_string(p.stages.size()) + (p.stages.size() == 1 ? " stage" : " stages");
+                const float cw = kit::textW(cnt, kSmall, kit::Weight::Bold);
+                kit::text(r, cnt, rc.r() - 5, rc.y + 4, kSmall, foc ? lk.accent : lk.textDim, kit::Align::Right, kit::Weight::Bold);
+                kit::text(r, kit::fit(p.name, kBody, rc.r() - tx - cw - 12, kit::Weight::Bold), tx, rc.y + 3, kBody, lk.text, kit::Align::Left,
+                          kit::Weight::Bold);
+                std::string sub = p.group;
+                if (!p.creator.empty()) sub += (sub.empty() ? "by " : "  by ") + p.creator;
+                kit::text(r, kit::fit(sub, kSmall, rc.r() - tx - 6), tx, rc.y + 3 + kit::lineH(kBody) + (cv.pixel ? 2 : 0), kSmall, lk.textDim);
+            }
+            if (bar) {
+                const FRect track{s.list.r() - 2.2f, s.list.y + 1, 1.6f, s.list.h - 2};
+                kit::roundFill(r, track, 0.8f, lk.border);
+                const float th = std::max(10.0f, track.h * rows / static_cast<float>(n));
+                const float ty = track.y + (track.h - th) * (sc / std::max(1.0f, static_cast<float>(n) - rows));
+                kit::roundFill(r, {track.x, ty, track.w, th}, 0.8f, lk.textDim);
+            }
+            // The one focus rim glides between rows.
+            if (focus_ >= 0 && focus_ < n) {
+                rim_.to({s.list.x, s.list.y + (static_cast<float>(focus_) - sc) * s.rowH, s.list.w - barW, s.rowH - 2}, !rim_.shown());
+                rim_.draw(r, kit::rCard, cv.pixel);
+            }
+        }
+        // ---- the details of the focused pack
+        if (s.wide && focus_ >= 0 && focus_ < n) {
+            const Pack& p = packs_[static_cast<size_t>(focus_)];
+            kit::panel(r, s.detail);
+            const FRect in = s.detail.inset(8);
+            float y = in.y;
+            kit::icon(r, Icon::Flag, in.x + 5, y + 5.5f, 11, lk.accent, true);
+            sectionLabel(r, "STAGE PACK", in.x + 14, y + 2);
+            y += 12;
+            for (const std::string& l : wrapText(p.name, 8.0f, in.w, kit::Weight::Heavy, 2)) {
+                kit::text(r, l, in.x, y, 8.0f, lk.text, kit::Align::Left, kit::Weight::Heavy);
+                y += kit::lineH(8.0f);
+            }
+            y += 3;
+            std::vector<std::pair<std::string, kit::Argb>> chips;
+            if (!p.group.empty()) chips.push_back({p.group, 0});
+            chips.push_back({std::to_string(p.stages.size()) + (p.stages.size() == 1 ? " stage" : " stages"), lk.ok});
+            y = chipFlow(r, chips, in.x, y, in.w, true) + 3;
+            if (!p.creator.empty()) {
+                kit::text(r, kit::fit("by " + p.creator, kBody, in.w), in.x, y, kBody, lk.textSoft);
+                y += kit::lineH(kBody) + 2;
+            }
+            const float hintH = kit::lineH(kSmall);
+            std::vector<std::string> names;
+            for (const std::string& st : p.stages)
+                if (!st.empty()) names.push_back(std::filesystem::path(st).stem().string());
+            if (!names.empty() && !cv.pixel) {
+                y += 2;
+                sectionLabel(r, "STAGES", in.x, y);
+                y += kit::lineH(kSmall) + 1;
+                const float lh = kit::lineH(kSmall) + 0.5f;
+                const int fit = std::max(0, static_cast<int>(std::floor((in.b() - hintH - 3 - y) / lh)));
+                const int show = static_cast<int>(names.size()) <= fit ? static_cast<int>(names.size()) : std::max(0, fit - 1);
+                for (int i = 0; i < show; ++i) {
+                    kit::text(r, kit::fit(names[static_cast<size_t>(i)], kSmall, in.w - 8), in.x + 8, y, kSmall, lk.textSoft);
+                    kit::circle(r, in.x + 3, y + lh / 2 - 0.3f, 0.9f, lk.textDim);
+                    y += lh;
+                }
+                if (show < static_cast<int>(names.size()) && fit > 0)
+                    kit::text(r, "+ " + std::to_string(names.size() - static_cast<size_t>(show)) + " more", in.x + 8, y, kSmall, lk.textDim);
+            }
+            kit::text(r, kit::fit("Plays from the first stage", kSmall, in.w), in.x, in.b() - hintH, kSmall, lk.textDim);
+        }
     }
-    const UiRect a = listArea();
-    list_.draw(r, skin, {a.x - 2, a.y, a.w, 0}, kPitch);
-    const int f = list_.focus();
-    if (f >= 0 && f < static_cast<int>(info_.size()))
-        skin.text(r, info_[f], kW / 2, win.y + win.h - 26, kGold, BitmapFont::Align::Center);
-    skin.text(r, std::to_string(f + 1) + " / " + std::to_string(list_.rows.size()), win.x + win.w - 12, win.y + win.h - 14, kHint,
-              BitmapFont::Align::Right);
-    skin.text(r, "Play the pack from its first stage", win.x + 12, win.y + win.h - 14, kHint);
+
+    // ---- footer: Back, hint, count, Play
+    {
+        const bool hasPacks = n > 0;
+        kit::button(r, anim::id("pack.back"), s.back, "Back", false, bi(hoverBtn_ == 0, false), Icon::Left);
+        kit::button(r, anim::id("pack.play"), s.play, "Play", true, bi(hoverBtn_ == 1, hasPacks), Icon::Play);
+        float right = s.play.x - 8;
+        if (hasPacks) {
+            const std::string c = std::to_string(focus_ + 1) + " / " + std::to_string(n);
+            kit::textMid(r, c, right, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Right, kit::Weight::Bold);
+            right -= kit::textW(c, kSmall, kit::Weight::Bold) + 10;
+        }
+        const char* hint = cv.pixel ? "Up/Down browse, Enter play" : "Up / Down or wheel to browse, Enter to play";
+        const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
+        const float left = s.back.r() + 10;
+        if (right - left >= hw) kit::textMid(r, hint, left, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);
+    }
+    paneEnd(r, layer_, layered, openAt_, s.f);
+    kit::end(r);
 }
 
-// --- ChallengeScreen ---
+// ================================================================ Challenge layout
+
+namespace {
+struct CHL {
+    Frame f;
+    FRect setup, board, diffRow, modeRow, diffCtl, modeCtl, back, start;
+    bool wide = false, diffStep = false, modeStep = false;
+    float chipsY = 0;
+};
+
+CHL chLayout(const kit::Canvas& cv) {
+    CHL c;
+    c.f = makeFrame(cv, 384, 212, 28);
+    c.wide = c.f.win.w >= 340;
+    const FRect b = c.f.body.inset(6);
+    if (c.wide) {
+        const float sw = std::round(b.w * 0.55f);
+        c.setup = {b.x, b.y, sw, b.h};
+        c.board = {b.x + sw + 6, b.y, b.w - sw - 6, b.h};
+    } else {
+        const float sh = std::round(b.h * 0.62f);
+        c.setup = {b.x, b.y, b.w, sh};
+        c.board = {b.x, b.y + sh + 4, b.w, b.h - sh - 4};
+    }
+    const FRect in = c.setup.inset(8, 6);
+    const float lab = kit::lineH(kSmall), ctl = cv.pixel ? 16.0f : 17.0f;
+    const float rowH = lab + 3 + ctl + (cv.pixel ? 6 : 9);
+    float y = in.y;
+    c.diffRow = {in.x - 3, y, in.w + 6, rowH};
+    c.diffStep = kit::segmentedWidth({"Easy", "Normal", "Hard", "Hell"}, 13.0f / 3) > in.w;
+    c.diffCtl = {in.x, y + lab + 3, c.diffStep ? in.w : kit::segmentedWidth({"Easy", "Normal", "Hard", "Hell"}, 13.0f / 3), ctl};
+    y += rowH + 4;
+    c.modeRow = {in.x - 3, y, in.w + 6, rowH};
+    c.modeStep = kit::segmentedWidth({"Lives", "One life"}, 13.0f / 3) > in.w;
+    c.modeCtl = {in.x, y + lab + 3, c.modeStep ? in.w : kit::segmentedWidth({"Lives", "One life"}, 13.0f / 3), ctl};
+    y += rowH + 5;
+    c.chipsY = y;
+    const float bh = btnH(cv);
+    const float bw = btnW("Back", true), sw = btnW("Start", true);
+    c.back = {c.f.foot.x + kEdge, c.f.foot.cy() - bh / 2, bw, bh};
+    c.start = {c.f.foot.r() - kEdge - sw, c.f.foot.cy() - bh / 2, sw, bh};
+    return c;
+}
+}  // namespace
+
+// ================================================================ ChallengeScreen
 
 void ChallengeScreen::open(const ChallengeRecords* records) {
     records_ = records;
@@ -106,9 +461,12 @@ void ChallengeScreen::open(const ChallengeRecords* records) {
     menu_.wrap = true;
     for (int i = 0; i < 4; ++i) menu_.add("");
     relabel();
-    menu_.layout(kW / 2 - 60, 40, 150, 12, 6);
     menu_.setFocus(kStart);
     clicked_ = -1;
+    hits_.valid = false;
+    openAt_ = anim::now();
+    rim_.hide();
+    hoverSound_.clear();
     sound_.clear();
 }
 
@@ -128,9 +486,57 @@ void ChallengeScreen::change(int row, int dir) {
     sound_ = MenuSound::Move;
 }
 
+void ChallengeScreen::choose(int row, int index) {
+    if (row == kDifficulty) {
+        const ChallengeDifficulty d = static_cast<ChallengeDifficulty>(std::clamp(index, 0, kChallengeDifficulties - 1));
+        if (d == diff_) return;
+        diff_ = d;
+    } else if (row == kLifeMode) {
+        const ChallengeLifeMode m = index == 0 ? ChallengeLifeMode::Lives : ChallengeLifeMode::OneLife;
+        if (m == mode_) return;
+        mode_ = m;
+    } else {
+        return;
+    }
+    relabel();
+    sound_ = MenuSound::Move;
+}
+
 void ChallengeScreen::pointer(int x, int y, bool click) {
-    const int hit = menuPointer(menu_, x, y, click, lastX_, lastY_, hoverSound_);
-    if (hit >= 0) clicked_ = hit;
+    const bool moved = x != lastX_ || y != lastY_;
+    lastX_ = x;
+    lastY_ = y;
+    toKit(x, y, ptrX_, ptrY_);
+    const CHL c = chLayout(kit::canvas());
+    int row = -1, code = 0;
+    if (c.back.contains(ptrX_, ptrY_)) row = kBack;
+    else if (c.start.contains(ptrX_, ptrY_)) row = kStart;
+    else if (c.diffRow.contains(ptrX_, ptrY_)) row = kDifficulty;
+    else if (c.modeRow.contains(ptrX_, ptrY_)) row = kLifeMode;
+    if (row < 0) return;
+    if (row == kDifficulty || row == kLifeMode) {
+        const FRect ctl = row == kDifficulty ? c.diffCtl : c.modeCtl;
+        const bool step = row == kDifficulty ? c.diffStep : c.modeStep;
+        if (ctl.contains(ptrX_, ptrY_)) {
+            if (step) {
+                code = ptrX_ < ctl.cx() ? 100 : 101;
+            } else {
+                const std::vector<std::string> opts = row == kDifficulty ? std::vector<std::string>{"Easy", "Normal", "Hard", "Hell"}
+                                                                           : std::vector<std::string>{"Lives", "One life"};
+                float px = ctl.x + 1;
+                for (size_t i = 0; i < opts.size(); ++i) {
+                    const float w = kit::textW(opts[i], 13.0f / 3, kit::Weight::Bold) + 2 * 14.0f / 3;
+                    if (ptrX_ >= px && ptrX_ < px + w) code = static_cast<int>(i) + 1;
+                    px += w;
+                }
+            }
+        }
+    }
+    if ((moved || click) && row != menu_.focus()) {
+        menu_.setFocus(row);
+        hoverSound_ = MenuSound::Move;
+    }
+    if (click) clicked_ = row | (code << 8);
 }
 
 ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
@@ -140,14 +546,28 @@ ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
     hoverSound_.clear();
     sound_.clear();
     if (clicked >= 0) {
-        if (clicked == kDifficulty || clicked == kLifeMode) { change(clicked, 1); return Action::None; }
+        const int row = clicked & 0xFF, code = clicked >> 8;
+        if (row == kDifficulty || row == kLifeMode) {
+            if (code >= 100) change(row, code == 100 ? -1 : 1);
+            else if (code > 0) choose(row, code - 1);
+            else change(row, 1);
+            return Action::None;
+        }
         sound_ = MenuSound::Confirm;
-        return clicked == kStart ? Action::Start : Action::Back;
+        return row == kStart ? Action::Start : Action::Back;
     }
     sound_ = hover;
     const int f = menu_.focus();
     if ((in.left || in.right) && (f == kDifficulty || f == kLifeMode)) {
         change(f, in.left ? -1 : 1);
+        return Action::None;
+    }
+    if ((in.left || in.right) && (f == kStart || f == kBack)) {  // Back and Start sit side by side in the footer
+        const int to = in.left ? kBack : kStart;
+        if (to != f) {
+            menu_.setFocus(to);
+            sound_ = MenuSound::Move;
+        }
         return Action::None;
     }
     if (in.left || in.right) return Action::None;
@@ -160,29 +580,133 @@ ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
 }
 
 void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win{40, 16, kW - 80, 208};
-    drawWindow(r, skin, win, "Challenge");
-    skin.text(r, "Difficulty", menu_.items[kDifficulty].rect.x - 6, menu_.items[kDifficulty].rect.y + 2, kHint, BitmapFont::Align::Right);
-    skin.text(r, "Mode", menu_.items[kLifeMode].rect.x - 6, menu_.items[kLifeMode].rect.y + 2, kHint, BitmapFont::Align::Right);
-    menu_.draw(r, skin);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& lk = kit::look();
+    const CHL c = chLayout(cv);
+    const int focus = menu_.focus();
+    const bool layered = paneBegin(r, layer_, openAt_, c.f, Icon::Trophy, "Challenge", "Local only", 28);
+
+    // ---- setup panel
+    kit::panel(r, c.setup);
+    auto row = [&](int which, const char* name, FRect rowRc, FRect ctl, bool step, const std::vector<std::string>& opts, int sel,
+                   std::vector<FRect>& out) {
+        const bool foc = focus == which;
+        const bool hov = rowRc.contains(ptrX_, ptrY_);
+        kit::propRow(r, anim::id(name), rowRc, {hov, false, foc, false});
+        sectionLabel(r, name, rowRc.x + 3, rowRc.y + 1.5f);
+        if (step) {
+            kit::roundFill(r, ctl, kit::rCard, lk.bg);
+            kit::roundFrame(r, ctl, kit::rCard, 1.0f / cv.scale, lk.border);
+            kit::stepper(r, 0, ctl, opts[static_cast<size_t>(sel)], foc || hov);
+            out = {ctl};
+        } else {
+            kit::segmented(r, anim::id(name, 7), ctl, opts, sel, &out);
+        }
+    };
+    std::vector<FRect> dRects, mRects;
+    row(kDifficulty, "DIFFICULTY", c.diffRow, c.diffCtl, c.diffStep, {"Easy", "Normal", "Hard", "Hell"}, static_cast<int>(diff_), dRects);
+    row(kLifeMode, "MODE", c.modeRow, c.modeCtl, c.modeStep, {"Lives", "One life"}, mode_ == ChallengeLifeMode::Lives ? 0 : 1, mRects);
+    hits_.diff = dRects;
+    hits_.mode = mRects;
+    hits_.valid = true;
+
     const ChallengeRules rules = challengeRules(diff_, mode_);
-    std::string rl = (rules.startLives == 0 ? std::string("One try") : "Lives " + std::to_string(rules.startLives)) + "   Skips " + std::to_string(rules.skips);
-    if (rules.timePercent != 100) rl += "   Time " + std::to_string(rules.timePercent) + "%";
-    if (!rules.keepPower) rl += "   No power-up carry";
-    skin.text(r, rl, kW / 2, 112, kGold, BitmapFont::Align::Center);
-    skin.text(r, "Clear as many planets as you can", kW / 2, 124, kHint, BitmapFont::Align::Center);
-    skin.text(r, "[LeaderBoard]", kW / 2, 142, UiColor::Text, BitmapFont::Align::Center);
-    for (int d = 0; d < kChallengeDifficulties; ++d) {
-        const auto diff = static_cast<ChallengeDifficulty>(d);
-        const ChallengeRecord rec = records_ ? records_->best(diff, mode_) : ChallengeRecord{};
-        std::string line = std::string(challengeDifficultyName(diff)) + "  ";
-        line += rec.date.empty() ? "-" : std::to_string(rec.cleared) + " cleared  " + rec.date;
-        skin.text(r, line, kW / 2, 156 + d * 11, diff == diff_ ? kGold : kHint, BitmapFont::Align::Center);
+    const FRect in = c.setup.inset(8, 6);
+    std::vector<std::pair<std::string, kit::Argb>> chips;
+    chips.push_back({rules.startLives == 0 ? std::string("One try") : "Lives " + std::to_string(rules.startLives), lk.ok});
+    chips.push_back({"Skips " + std::to_string(rules.skips), lk.accent});
+    if (rules.timePercent != 100) chips.push_back({"Time " + std::to_string(rules.timePercent) + "%", lk.warn});
+    if (!rules.keepPower) chips.push_back({"No power-up carry", lk.danger});
+    const float after = chipFlow(r, chips, in.x, c.chipsY, in.w, true);
+    const float subH = kit::lineH(kBody);
+    if (after + subH + 4 <= c.setup.b() - 4)
+        kit::text(r, kit::fit("Clear as many planets as you can", kBody, in.w), in.x, c.setup.b() - 6 - subH, kBody, lk.textSoft);
+
+    // ---- the leaderboard (this mode's best run per difficulty)
+    kit::panel(r, c.board);
+    {
+        const FRect bi2 = c.board.inset(8, 6);
+        kit::icon(r, Icon::Trophy, bi2.x + 5, bi2.y + 5.5f, 10, lk.accent, true);
+        sectionLabel(r, "LEADERBOARD", bi2.x + 14, bi2.y + 2);
+        const float top = bi2.y + 14;
+        const float rh = std::min(kit::lineH(kBody) + kit::lineH(kSmall) + (cv.pixel ? 7 : 8), (bi2.b() - top) / static_cast<float>(kChallengeDifficulties));
+        for (int d = 0; d < kChallengeDifficulties; ++d) {
+            const auto diff = static_cast<ChallengeDifficulty>(d);
+            const ChallengeRecord rec = records_ ? records_->best(diff, mode_) : ChallengeRecord{};
+            const FRect rc{bi2.x - 2, top + static_cast<float>(d) * rh, bi2.w + 4, rh - 1.5f};
+            const bool cur = diff == diff_;
+            if (cur) {
+                kit::roundFill(r, rc, kit::rCard, kit::withAlpha(lk.accent, 0.16f));
+                kit::roundFill(r, {rc.x + 0.5f, rc.y + rc.h * 0.2f, 1.5f, rc.h * 0.6f}, 0.75f, lk.accent);
+            }
+            const std::string dn = nice(challengeDifficultyName(diff));
+            kit::text(r, dn, rc.x + 6, rc.y + 2, kBody, cur ? lk.text : lk.textSoft, kit::Align::Left, kit::Weight::Bold);
+            if (rec.date.empty()) {
+                kit::text(r, "No run yet", rc.x + 6, rc.y + 2 + kit::lineH(kBody) + (cv.pixel ? 1 : 0), kSmall, lk.textDim);
+                kit::textMid(r, "-", rc.r() - 6, rc.y, rc.h, kBody, lk.textDim, kit::Align::Right, kit::Weight::Bold);
+            } else {
+                kit::text(r, rec.date, rc.x + 6, rc.y + 2 + kit::lineH(kBody) + (cv.pixel ? 1 : 0), kSmall, lk.textDim);
+                const std::string cl = std::to_string(rec.cleared);
+                if (cv.pixel) {
+                    kit::text(r, cl + " cleared", rc.r() - 6, rc.y + 2, kBody, cur ? lk.accent : lk.text, kit::Align::Right, kit::Weight::Bold);
+                    continue;
+                }
+                kit::textMid(r, cl, rc.r() - 6 - kit::textW(" cleared", kSmall), rc.y, rc.h, 7.0f, cur ? lk.accent : lk.text, kit::Align::Right,
+                             kit::Weight::Heavy);
+                kit::textMid(r, " cleared", rc.r() - 6, rc.y + 1.5f, rc.h, kSmall, lk.textDim, kit::Align::Right);
+            }
+        }
     }
-    skin.text(r, "Local only", win.x + win.w - 12, win.y + win.h - 14, kHint, BitmapFont::Align::Right);
+
+    // ---- footer
+    kit::button(r, anim::id("ch.back"), c.back, "Back", false, bi(c.back.contains(ptrX_, ptrY_), focus == kBack), Icon::Left);
+    kit::button(r, anim::id("ch.start"), c.start, "Start", true, bi(c.start.contains(ptrX_, ptrY_), focus == kStart), Icon::Play);
+    {
+        const char* hint = cv.pixel ? "Left/Right change, Enter start" : "Left / Right changes a setting, Enter starts";
+        const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
+        const float left = c.back.r() + 10, right = c.start.x - 8;
+        if (right - left >= hw) kit::textMid(r, hint, left, c.f.foot.y, c.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);
+    }
+
+    // ---- the focus rim
+    {
+        FRect target = focus == kDifficulty ? c.diffCtl : focus == kLifeMode ? c.modeCtl : focus == kStart ? c.start : c.back;
+        const float rad = focus == kStart || focus == kBack ? kit::rSmall : kit::rCard;
+        if (focus == kDifficulty || focus == kLifeMode) target = target.inset(-1.5f);
+        rim_.to(target, !rim_.shown());
+        rim_.draw(r, rad, cv.pixel);
+    }
+    paneEnd(r, layer_, layered, openAt_, c.f);
+    kit::end(r);
 }
 
-// --- ChallengePlanetScreen ---
+// ================================================================ ChallengePlanetScreen
+
+namespace {
+struct PL {
+    Frame f;
+    std::vector<FRect> btn;
+    float infoTop = 0, infoBottom = 0;
+};
+
+PL plLayout(const kit::Canvas& cv, int buttons) {
+    PL p;
+    p.f = makeFrame(cv, 300, cv.pixel ? 196.0f : 168.0f, 0);
+    const float bh = cv.pixel || cv.w < 300 ? 18.0f : 16.0f, gap = 5;
+    const float bw = cv.pixel ? p.f.body.w - 16 : std::min(250.0f, p.f.body.w - 24);
+    const float block = static_cast<float>(buttons) * bh + static_cast<float>(buttons - 1) * gap;
+    float y = p.f.body.b() - 10 - block;
+    for (int i = 0; i < buttons; ++i) {
+        p.btn.push_back({p.f.win.cx() - bw / 2, y, bw, bh});
+        y += bh + gap;
+    }
+    p.infoTop = p.f.body.y + 8;
+    p.infoBottom = p.btn.front().y - 6;
+    return p;
+}
+}  // namespace
 
 void ChallengePlanetScreen::open(const ChallengeRun& run, std::string title, std::string creator) {
     title_ = std::move(title);
@@ -191,6 +715,7 @@ void ChallengePlanetScreen::open(const ChallengeRun& run, std::string title, std
     skips_ = run.skipsLeft();
     planet_ = run.planet();
     warning_ = false;
+    openAt_ = anim::now();
     build();
 }
 
@@ -200,22 +725,35 @@ void ChallengePlanetScreen::build() {
         head_ = "Warning!";
         menu_.add("No, I'll continue challenge.");
         menu_.add("Yes, I'll quit.");
-        menu_.layout(kW / 2 - 100, 128, 200, 12, 6);
     } else {
         head_ = "Planet " + std::to_string(planet_);
         menu_.add("Go!");
         menu_.add("I feel bad. Let's just pass this planet. (" + std::to_string(skips_) + ")", -1, skips_ > 0);
         menu_.add("Quit");
-        menu_.layout(kW / 2 - 160, 128, 320, 12, 6);
     }
     menu_.setFocus(0);
     clicked_ = -1;
+    rim_.hide();
+    hoverSound_.clear();
     sound_.clear();
 }
 
 void ChallengePlanetScreen::pointer(int x, int y, bool click) {
-    const int hit = menuPointer(menu_, x, y, click, lastX_, lastY_, hoverSound_);
-    if (hit >= 0) clicked_ = hit;
+    const bool moved = x != lastX_ || y != lastY_;
+    lastX_ = x;
+    lastY_ = y;
+    toKit(x, y, ptrX_, ptrY_);
+    const PL p = plLayout(kit::canvas(), static_cast<int>(menu_.items.size()));
+    for (size_t i = 0; i < p.btn.size(); ++i) {
+        if (!p.btn[i].contains(ptrX_, ptrY_) || !menu_.items[i].enabled) continue;
+        const int hit = static_cast<int>(i);
+        if ((moved || click) && hit != menu_.focus()) {
+            menu_.setFocus(hit);
+            hoverSound_ = MenuSound::Move;
+        }
+        if (click) clicked_ = hit;
+        return;
+    }
 }
 
 ChallengePlanetScreen::Action ChallengePlanetScreen::update(const UiInput& in) {
@@ -253,26 +791,66 @@ ChallengePlanetScreen::Action ChallengePlanetScreen::update(const UiInput& in) {
 }
 
 void ChallengePlanetScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win{40, 16, kW - 80, 208};
-    drawWindow(r, skin, win, head_);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& lk = kit::look();
+    const int count = static_cast<int>(menu_.items.size());
+    const PL p = plLayout(cv, count);
+    const bool layered = paneBegin(r, layer_, openAt_, p.f, warning_ ? Icon::Warning : Icon::Flag, head_,
+                                   warning_ ? std::string() : std::to_string(cleared_) + " cleared", 0);
+    const float cx = p.f.win.cx();
     if (warning_) {
-        skin.text(r, "Your progress will be lost if you quit, continue?", kW / 2, 92, UiColor::Text, BitmapFont::Align::Center);
+        const float mid = (p.infoTop + p.infoBottom) / 2;
+        kit::circle(r, cx, mid - 12, 11, kit::withAlpha(lk.warn, 0.18f));
+        kit::icon(r, Icon::Warning, cx, mid - 12, 16, lk.warn, true);
+        float y = mid + 5;
+        for (const std::string& l : wrapText("Your progress will be lost if you quit, continue?", kBody, p.f.body.w - 36, kit::Weight::Regular, 3)) {
+            kit::text(r, l, cx, y, kBody, lk.text, kit::Align::Center);
+            y += kit::lineH(kBody);
+        }
     } else {
-        skin.text(r, "Next:", kW / 2, 46, kHint, BitmapFont::Align::Center);
-        skin.text(r, title_, kW / 2, 60, kGold, BitmapFont::Align::Center);
-        if (!creator_.empty()) skin.text(r, "by " + creator_, kW / 2, 74, kHint, BitmapFont::Align::Center);
-        skin.text(r, "Cleared " + std::to_string(cleared_), kW / 2, 98, UiColor::Text, BitmapFont::Align::Center);
+        float y = p.infoTop;
+        kit::textSpaced(r, "NEXT STAGE", cx - kit::textSpacedW("NEXT STAGE", 3.6f, 0.1f) / 2, y, 3.6f, lk.textDim, 0.1f);
+        y += kit::lineH(kSmall) + 2;
+        for (const std::string& l : wrapText(title_.empty() ? std::string("Stage") : title_, 8.0f, p.f.body.w - 36, kit::Weight::Heavy, 2)) {
+            kit::text(r, l, cx, y, 8.0f, lk.text, kit::Align::Center, kit::Weight::Heavy);
+            y += kit::lineH(8.0f);
+        }
+        if (!creator_.empty()) {
+            kit::text(r, kit::fit("by " + creator_, kBody, p.f.body.w - 36), cx, y, kBody, lk.textSoft, kit::Align::Center);
+            y += kit::lineH(kBody);
+        }
+        std::vector<std::pair<std::string, kit::Argb>> chips{{"Cleared " + std::to_string(cleared_), lk.ok}, {"Skips left " + std::to_string(skips_), lk.accent}};
+        float tw = -3;
+        for (const auto& ch : chips) tw += chipW(ch.first, true) + 3;
+        const float cy = std::min(y + 4, p.infoBottom - 10);
+        chipFlow(r, chips, cx - tw / 2, cy, tw + 1, true);
     }
-    menu_.draw(r, skin);
+    for (int i = 0; i < count; ++i) {
+        const UiButton& b = menu_.items[static_cast<size_t>(i)];
+        const bool primary = !warning_ ? i == 0 : i == 0;
+        const Icon g = kit::canvas().pixel ? Icon::None : warning_ ? (i == 0 ? Icon::Play : Icon::Exit) : (i == 0 ? Icon::Play : i == 1 ? Icon::Right : Icon::Exit);
+        const FRect rc = p.btn[static_cast<size_t>(i)];
+        const std::string text = kit::fit(b.label, kBody, rc.w - 40.0f / 3 - 16.0f / 3 - 8.0f / 3 - 4, kit::Weight::Bold);
+        kit::button(r, anim::id("pl.btn", static_cast<uint32_t>(i)), rc, text, primary, bi(rc.contains(ptrX_, ptrY_) && b.enabled, menu_.focus() == i, !b.enabled), g);
+    }
+    if (menu_.focus() >= 0 && menu_.focus() < count) {
+        rim_.to(p.btn[static_cast<size_t>(menu_.focus())], !rim_.shown());
+        rim_.draw(r, kit::rSmall, cv.pixel);
+    }
+    paneEnd(r, layer_, layered, openAt_, p.f);
+    kit::end(r);
 }
 
-// --- RunSummaryScreen ---
+// ================================================================ RunSummaryScreen
 
 void RunSummaryScreen::open(std::string title, std::vector<std::string> lines) {
     title_ = std::move(title);
     lines_ = std::move(lines);
     frame_ = 0;
     clicked_ = false;
+    openAt_ = anim::now();
     sound_.clear();
 }
 
@@ -290,15 +868,37 @@ RunSummaryScreen::Action RunSummaryScreen::update(const UiInput& in) {
 }
 
 void RunSummaryScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    skin.dim(r, kW, kH);
-    const int h = 44 + static_cast<int>(lines_.size()) * 12;
-    const UiRect win{60, kH / 2 - h / 2, kW - 120, h};
-    skin.panel(r, win, PanelStyle::Navy);
-    skin.text(r, title_, kW / 2, win.y + 10, kGold, BitmapFont::Align::Center);
-    for (size_t i = 0; i < lines_.size(); ++i)
-        skin.text(r, lines_[i], kW / 2, win.y + 28 + static_cast<int>(i) * 12, UiColor::Text, BitmapFont::Align::Center);
-    if (frame_ >= 30 && (frame_ / 30) % 2 == 0)
-        skin.text(r, "Press any key", kW / 2, win.y + win.h - 14, kHint, BitmapFont::Align::Center);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& lk = kit::look();
+    const float lh = kit::lineH(kBody) + 3, bh = btnH(cv);
+    const float H = 22 + 16 + static_cast<float>(lines_.size()) * lh + 14 + bh + 12;
+    const Frame f = makeFrame(cv, 270, H, 0);
+    const bool layered = paneBegin(r, layer_, openAt_, f, Icon::Trophy, title_, std::string(), 0);
+    const float t = anim::reduceMotion() ? 9.0f : anim::now() - openAt_;
+    const float cx = f.win.cx();
+    float y = f.body.y + 10;
+    for (size_t i = 0; i < lines_.size(); ++i) {
+        const float a = std::clamp((t - 0.12f - 0.07f * static_cast<float>(i)) / 0.2f, 0.0f, 1.0f);
+        kit::Opacity op(a);
+        const bool first = i == 0;
+        kit::text(r, kit::fit(lines_[i], first ? 7.0f : kBody, f.body.w - 24, first ? kit::Weight::Heavy : kit::Weight::Regular), cx, y + (1 - a) * 3,
+                  first ? 7.0f : kBody, first ? lk.accent : lk.text, kit::Align::Center, first ? kit::Weight::Heavy : kit::Weight::Regular);
+        y += lh;
+    }
+    kit::divider(r, f.win.x + 24, y + 4, f.win.w - 48);
+    const bool ready = frame_ >= 30;
+    const float bw = btnW("Continue", true) + 6;
+    const FRect b{cx - bw / 2, f.body.b() - 12 - bh, bw, bh};
+    const float a = anim::fade(anim::id("sum.btn"), ready ? 1.0f : 0.0f, 0.2f);
+    {
+        kit::Opacity op(a);
+        kit::button(r, anim::id("sum.cont"), b, "Continue", true, {true, false, false, false}, Icon::Right);
+        kit::focusRing(r, b, kit::rSmall, a);
+    }
+    paneEnd(r, layer_, layered, openAt_, f);
+    kit::end(r);
 }
 
 }  // namespace mvr

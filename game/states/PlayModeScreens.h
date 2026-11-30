@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/levels/PlayModes.h"
 #include "game/states/MenuScreens.h"
@@ -9,15 +10,19 @@ struct SDL_Renderer;
 
 namespace mvr {
 
-// Screens for the title's "Stage Pack" and "Challenge" cards (logic in game/levels/PlayModes.h). Keys / pad through
-// UiInput; mouse through pointer() (menu-area units: hover focuses, left click activates) and wheel().
+// Screens for the title's "Stage Pack" and "Challenge" cards (logic in game/levels/PlayModes.h), on the D1 UI kit
+// (engine/ui/Kit.h, D13): a glass window with a header strip and a footer strip like Options, kit buttons, chips, a
+// gliding focus rim and the accent of the stage behind. Keys / pad through UiInput; mouse and touch through pointer()
+// (menu-area units as the game's other run screens: hover focuses, left click / tap activates) and wheel().
 // Strings in quotes are the original's: "Select Stage Pack" (Demo 2.1 / 2019), "Next:", "by %s",
 // "I feel bad.\nLet's just pass this planet.", "Your progress will be lost if you quit, continue?",
 // "No, I'll continue challenge.", "Yes, I'll quit.", "Warning!", "[LeaderBoard]", "To be continued...",
-// "EASY" / "NORMAL" / "HARD" / "HELL" (v7.8 GameStateChallengeMode). The layouts are ours (placed by eye in the
-// game's window style): the original's rocket / planet map is not rebuilt.
+// "EASY" / "NORMAL" / "HARD" / "HELL" (v7.8 GameStateChallengeMode). The layouts are ours: the original's rocket /
+// planet map is not rebuilt. They adapt to the canvas: a wide window with a side panel on PC / tablets, one column on
+// the 3DS's 400x240 and on a phone held upright.
+// The caller draws them over the live stage and calls kit::setStyle first; draw() does not need menuArea().
 
-// "Select Stage Pack": one row per pack.
+// "Select Stage Pack": one row per pack, the focused pack's details on the right.
 class StagePackScreen : public MenuScreenBase {
 public:
     enum class Action { None, Play, Back };
@@ -26,15 +31,32 @@ public:
     void pointer(int x, int y, bool click);
     void wheel(int dy);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
-    int selected() const { return list_.focus(); }
+    int selected() const { return focus_; }
+    // The row's rectangle (kit units) at the canvas the last draw / begin used (tests).
+    kit::FRect rowRect(int i) const;
 
 private:
-    UiRect listArea() const;
-    ListView list_;
-    std::vector<std::string> info_;  // per row: group / creator / stages
-    bool clicked_ = false;
+    struct Pack {
+        std::string name, group, creator;
+        std::vector<std::string> stages;
+    };
+    struct Hits {
+        kit::FRect list, back, play;
+        float rowH = 20;
+    };
+    Hits hits() const;
+    void setFocus(int i);
+    std::vector<Pack> packs_;
+    int focus_ = 0, hoverRow_ = -1;
+    float scroll_ = 0;        // list scroll, in rows
+    bool clicked_ = false, backClicked_ = false;
+    int hoverBtn_ = -1;       // 0 back, 1 play
+    float ptrX_ = -1, ptrY_ = -1;
     int lastX_ = -1, lastY_ = -1;
+    float openAt_ = 0;
     std::string hoverSound_;  // a hover / wheel cue from pointer(), played once by update()
+    mutable kit::Layer layer_;
+    mutable kit::FocusRim rim_;
 };
 
 // Challenge setup: difficulty, life mode, the local leaderboard, Start.
@@ -54,13 +76,24 @@ public:
 private:
     void relabel();
     void change(int row, int dir);
-    UiMenu menu_;
+    void choose(int row, int index);  // a click on one option of a row
+    UiMenu menu_;                     // the focus and key logic (the rows' labels are drawn by draw())
     const ChallengeRecords* records_ = nullptr;
     ChallengeDifficulty diff_ = ChallengeDifficulty::Normal;
     ChallengeLifeMode mode_ = ChallengeLifeMode::Lives;
-    int clicked_ = -1;
+    int clicked_ = -1;        // a Row, or a Row | (option + 1) << 8 for a click on one option
     int lastX_ = -1, lastY_ = -1;
+    float ptrX_ = -1, ptrY_ = -1;
+    float openAt_ = 0;
     std::string hoverSound_;  // a hover / wheel cue from pointer(), played once by update()
+    struct Hits {
+        std::vector<kit::FRect> diff, mode;  // one rect per option
+        kit::FRect diffRow, modeRow, start, back;
+        bool valid = false;
+    };
+    mutable Hits hits_;
+    mutable kit::Layer layer_;
+    mutable kit::FocusRim rim_;
 };
 
 // Between planets: "Next:" stage, Go / pass this planet / quit (with the original's warning).
@@ -81,7 +114,12 @@ private:
     bool warning_ = false;
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;
+    float ptrX_ = -1, ptrY_ = -1;
+    float openAt_ = 0;
     std::string hoverSound_;  // a hover / wheel cue from pointer(), played once by update()
+    mutable std::vector<kit::FRect> btn_;
+    mutable kit::Layer layer_;
+    mutable kit::FocusRim rim_;
 };
 
 // End of a run: "STAGE PACK CLEAR!", the challenge summary, "To be continued...". Confirm / click closes it.
@@ -99,6 +137,8 @@ private:
     std::vector<std::string> lines_;
     int frame_ = 0;
     bool clicked_ = false;
+    float openAt_ = 0;
+    mutable kit::Layer layer_;
 };
 
 }  // namespace mvr

@@ -92,7 +92,8 @@ int main(int argc, char** argv) {
         std::vector<StagePackInfo> packs(3);
         for (int i = 0; i < 3; ++i) packs[i].name = "P" + std::to_string(i);
         s.open(packs, 0);
-        s.pointer(100, 38 + 2 * 11 + 3, true);
+        const kit::FRect row2 = s.rowRect(2);
+        s.pointer(static_cast<int>(row2.cx()), static_cast<int>(row2.cy()), true);
         CHECK(s.update({}) == StagePackScreen::Action::Play && s.selected() == 2, "Clicking a pack row plays it");
     }
     fs::remove_all(tmp);
