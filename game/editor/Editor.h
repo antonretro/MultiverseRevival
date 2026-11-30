@@ -10,11 +10,14 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Palette.h"
 #include "game/editor/EnemyTemplateEditor.h"
 #include "game/editor/MusicPicker.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/editor/shell/DockLayout.h"
+#include "game/editor/shell/Hotbar.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/MenuScreens.h"
 #include "game/ui/SceneTransition.h"
@@ -108,6 +111,27 @@ public:
     void showMessage(std::string text) { toast(std::move(text)); }
     bool switchEffectRunning() const { return fxTicks_ > 0; }
 
+    // --- the D7 shell (EditorShell.cpp): dockable panels, Mario Maker hotbar, Minecraft inventory, popover ---
+    // Layout presets (Window menu / title bar): 0 Simple (hotbar + inventory, no docked panels), 1 Pro (palette left,
+    // Properties + Layers right, Minimap + Objects below). Classic is setClassicLayout(true).
+    void setShellPreset(int preset);
+    int shellPreset() const { return shellPreset_; }
+    bool inventoryOpen() const { return invOpen_; }
+    void toggleInventory();
+    bool popoverOpen() const { return pop_.open; }
+    // Pad (app/main.cpp): L / R cycle the hotbar, X opens the popover under the cursor, Select toggles box select,
+    // Start plays from the cursor.
+    void hotbarCycle(int dir);
+    void popoverAtMouse();
+    void selectNone() { clearSelection(); region_ = {}; pop_.open = false; }  // Esc without opening the menu
+    void padSelectToggle();
+    void playFromCursor();
+    const Hotbar& hotbar() const { return hotbar_; }
+    // The dock layout (tests).
+    dock::Layout& dockLayout() { return *dock_; }
+    // The canvas (the level view between the panels), UI units.
+    UiRect canvasRect() const;
+
     // Modern layout (View > Classic layout off).
     void setClassicLayout(bool on);
     bool classicLayout() const { return classic_; }
@@ -126,7 +150,9 @@ public:
 
     static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
-    static constexpr std::array<int, 4> kZoomSteps = {100, 75, 50, 25};
+    static constexpr std::array<int, 7> kZoomSteps = {200, 150, 125, 100, 75, 50, 25};
+    // The zoom the editor opens at: the first whole-pixel zoom above 100% (one more screen pixel per game pixel).
+    int comfortZoom() const;
 
 private:
     enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music };
@@ -214,8 +240,8 @@ private:
 
     // --- canvas ---
     bool worldAt(int sx, int sy, int& wx, int& wy) const;  // screen -> world pixels, false over the UI
-    int canvasTop() const { return !classic_ ? kMenuH + kToolbarH : ribbon_ ? kTabH + kStripH : 0; }
-    int canvasLeft() const { return classic_ ? 0 : paletteW(); }
+    int canvasTop() const { return !classic_ ? canvasRect().y : ribbon_ ? kTabH + kStripH : 0; }
+    int canvasLeft() const { return classic_ ? 0 : canvasRect().x; }
     int paletteW() const;
     int inspectorW() const;
     int bottomH() const;
@@ -334,6 +360,85 @@ private:
                 BitmapFont::Align a = BitmapFont::Align::Left, bool shadow = false, int size = 9);
     int uiTextW(std::string_view s, int size = 9) const;
     void pasteHere();
+    // --- the D7 shell ---
+    struct PanelDrag {
+        bool down = false, lifted = false;
+        dock::Panel panel = dock::Panel::Palette;
+        uint32_t group = 0;
+        int x0 = 0, y0 = 0, offX = 0, offY = 0, w = 0, h = 0;
+        dock::DropTarget target;
+    };
+    struct Popover {
+        bool open = false;
+        ObjRef ref;
+        int tx = 0, ty = 0;   // the tile it points at
+        int focus = 0;
+    };
+    struct EdFx { int kind = 0; int wx = 0, wy = 0, w = 16, h = 16; float t = 0; };  // 0 pop, 1 puff, 2 flash
+    void shellRelayout() const;                // dock_ laid out for this window (cached by size)
+    dock::Rect shellArea() const;              // the window minus title bar, status bar and the Pro tool rail
+    UiRect titleRect() const;
+    UiRect statusRect() const;
+    UiRect railRect() const;                   // tool rail: fixed column (Pro) or floating pill (Simple)
+    UiRect hotbarRect() const;                 // the floating hotbar plate (empty when hidden)
+    UiRect hotbarSlotRect(int i) const;
+    UiRect hotbarInvRect() const;              // the Inventory button at the hotbar's right end
+    UiRect trashRect() const;                  // bottom-left of the canvas: drop to delete, click = eraser
+    UiRect popoverRect() const;
+    bool shellCovers(int x, int y) const;      // a shell surface (not the level) is under the point
+    UiRect panelContent(const dock::Node* g) const;
+    std::vector<DockHit> titleHits() const;    // menus, doc tab, undo / redo, play, layout, search
+    std::vector<DockHit> statusHits() const;   // stage tabs, style button, zoom
+    std::vector<DockHit> railHits() const;
+    std::vector<DockHit> panelHits(dock::Panel p, UiRect rc) const;  // contents of one docked panel
+    std::vector<DockHit> headerHits() const;   // tabs, collapse and menu buttons of every group
+    void drawShell();
+    void drawTitleBar();
+    void drawStatusBar();
+    void drawRail();
+    void drawHotbar();
+    void drawGroups();
+    void drawPanelBody(dock::Panel p, UiRect rc);
+    void drawPropGrid(const std::string& title, const std::vector<Field>& fields, const nlohmann::json& data, int focus, UiRect rc);
+    void drawDockDrag();
+    void drawPopover();
+    void drawMinimap(UiRect rc);
+    void drawCanvasChrome();                   // hover outline, readout chip, zoom / snap chips, trash, box select
+    void drawEdFx();                           // world pass: pops, puffs, flashes
+    void drawEntryIconAt(const PaletteEntry& e, float x, float y, float size);
+    bool handleShellEvent(const SDL_Event& e); // true when the shell used it
+    bool handlePanelClick(const DockHit& h, int button, int x, int y);
+    void shellCommand(const std::string& id);
+    void openPopover(const ObjRef& ref, int tx, int ty);
+    void addFx(int kind, int wx, int wy, int w = 16, int h = 16);
+    void placeSound(int type);
+    void duplicateSelection();
+    void nudgeSelection(int dx, int dy);
+    void armType(int type);                    // a hotbar / inventory pick: arm it as the brush
+    // ribbon + property grid (EditorRibbon.cpp): the Demo 2.1 MapEditor layout in the kit look
+    struct RibbonItem { std::string id, label; int size = 0; int tab = -1, panel = -1, button = -1; };  // 0 big, 1 small, 2 palette, 3 result
+    struct RibbonGroup { std::string name; std::vector<RibbonItem> items; };
+    std::vector<RibbonGroup> ribbonGroups(int tab) const;
+    std::vector<DockHit> ribbonHits() const;
+    UiRect ribbonDropRect(UiRect from, int n) const;
+    void drawRibbonBar();
+    void drawRibbonIcon(const std::string& id, float cx, float cy, float size, bool on);
+    bool handleRibbonClick(int x, int y, int button);
+    struct PropRow { int field = -1; std::string category; UiRect rc; };
+    static constexpr int kPropTop = 37, kPropFoot = 22;
+    std::vector<PropRow> propRows(const std::vector<Field>& fields, bool stage, UiRect rc) const;
+    void drawPropertyGrid(UiRect rc);
+    void drawPropDrop();  // the open value list, above every panel
+    bool handlePropertyGrid(const SDL_Event& e, UiRect rc);
+    // inventory (EditorInventory.cpp)
+    struct InvItem { int type = 0; std::string group; };
+    struct InvCat { std::string name; int icon = 0; std::vector<InvItem> items; };
+    std::vector<InvCat> invCategories() const;
+    std::vector<InvItem> invShown(int& hidden) const;  // the open category, or search results across all
+    UiRect invRect() const;
+    std::vector<DockHit> invHits() const;
+    void drawInventory();
+    bool handleInventoryEvent(const SDL_Event& e);
     void loadUiPrefs();
     void saveUiPrefs() const;
 
@@ -386,6 +491,43 @@ private:
     int panX_ = 0, panY_ = 0;          // Hand tool drag start (UI units) and camera then
     double panCamX_ = 0, panCamY_ = 0;
     bool panning_ = false;
+
+    // the D7 shell
+    mutable int ribbonContentW_ = 0;
+    int ribbonDrop_ = -1;                      // palette button key whose variant list is open
+    std::set<std::string> propClosed_;         // folded property categories
+    std::string propSearch_;
+    bool propSearching_ = false, propSplitDrag_ = false;
+    int propFocus_ = 0;
+    float propSplit_ = 0.5f;                   // Property | Value column split
+    struct { bool open = false; int field = -1, scroll = 0; UiRect rc; } propDrop_;
+    std::unique_ptr<dock::Layout> dock_;
+    mutable int dockW_ = -1, dockH_ = -1;      // window size dock_ was laid out for
+    mutable bool dockDirty_ = true;
+    int shellPreset_ = 0;
+    Hotbar hotbar_;
+    bool hotbarOn_ = false;                    // Window > Hotbar (Mario Maker toolbar, off by default)
+    std::map<int, int> panelScroll_;           // per dock::Panel
+    PanelDrag pdrag_;
+    dock::Node* splitDrag_ = nullptr;
+    int slotDrag_ = -1;                        // a hotbar slot being dragged (reorder / off the bar)
+    int dragType_ = 0;                         // an inventory item being dragged toward the hotbar
+    int dragX0_ = 0, dragY0_ = 0;
+    bool invOpen_ = false;
+    int invCat_ = 2, invScroll_ = 0, invFocus_ = 0;
+    std::string invQuery_;
+    Popover pop_;
+    std::vector<EdFx> edFx_;
+    int paintNote_ = 0;                        // paint drag: the marimba climbs a note per tile
+    kit::Toasts toasts_;
+    bool boxSelecting_ = false, padSelect_ = false;
+    int boxX0_ = 0, boxY0_ = 0;                // box select start (world px)
+    bool rightErased_ = false;                 // this right press deleted something (no menu on release)
+    int eraseCount_ = 0;                       // cells / objects this right press or drag erased (the toast)
+    uint64_t lastEraseTick_ = 0;
+    bool dragUndoPending_ = false;             // a grabbed object pushes its undo step once it moves
+    std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
+    std::vector<std::string> undoNames_, redoNames_;
 
     // ribbon
     bool ribbon_ = true;

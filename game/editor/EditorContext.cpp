@@ -113,7 +113,7 @@ void Editor::contextAction(const std::string& id) {
         clearSelection();
         selected_ = c.ref;
         tool_ = Tool::Select;
-        if (modern()) { dockShut_ = false; dockTab_ = 1; }
+        if (modern() && dock_->shown(dock::Panel::Properties)) { dock_->activate(dock::Panel::Properties); dockDirty_ = true; }
     } else if (id == "pick") {
         pick(c.wx, c.wy);
     } else if (id == "fill") {

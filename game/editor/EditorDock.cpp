@@ -1,7 +1,6 @@
-// The editor's modern layout (ours, Adobe / Mario Maker style): menu bar, tool strip and a right dock with Objects |
-// Props | Layers tabs, drawn at the editor UI scale (ScreenLayout::editorUi) so it stays small and sharp at the
-// window's resolution in the game's own font. The classic ribbon (Editor.cpp) stays as View > Classic layout.
-// Everything here drives the same editor actions as the ribbon (command(), shownVariants(), handlePanelEvent()).
+// The editor's menus, commands and preferences shared by the D7 shell (EditorShell.cpp: title bar, docking panels,
+// hotbar, inventory) and the classic ribbon (Editor.cpp, View > Classic layout): menu items, commandOn() /
+// modernCommand(), armEntry(), favourites, palette icons, the F1 key sheet and editor_ui.json.
 #include "engine/core/Prof.h"
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
@@ -12,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include "engine/platform/Screen.h"
+#include "engine/ui/Kit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/physics/TileCollision.h"
@@ -41,7 +41,7 @@ std::string lower(std::string s) {
     return s;
 }
 
-const char* const kMenus[] = {"File", "Edit", "View", "Stage", "Play"};
+const char* const kMenus[] = {"File", "Edit", "View", "Stage", "Play", "Window"};
 struct DockItem { const char* id; const char* label; const char* key; };
 const std::vector<DockItem> kMenuItems[] = {
     {{"new", "New", "Ctrl+N"}, {"open", "Open...", "Ctrl+O"}, {"save", "Save", "Ctrl+S"},
@@ -49,27 +49,26 @@ const std::vector<DockItem> kMenuItems[] = {
      {"copycode", "Copy level code", ""}, {"uploadcode", "Upload level online", ""}, {"entercode", "Enter level code (clipboard)", ""},
      {"manage", "Manage...", ""}, {"exit", "Exit editor", "Esc"}},
     {{"undo", "Undo", "Ctrl+Z"}, {"redo", "Redo", "Ctrl+Y"}, {"cut", "Cut", "Ctrl+X"}, {"copy", "Copy", "Ctrl+C"},
-     {"paste", "Paste", "Ctrl+V"}, {"delete", "Delete", "Del"}, {"objects", "Find object...", "Ctrl+F"},
+     {"paste", "Paste", "Ctrl+V"}, {"duplicate", "Duplicate", "Ctrl+D"}, {"delete", "Delete", "Del"}, {"objects", "Find object...", "Ctrl+F"},
      {"textedit", "Edit text", "F2"}},
     {{"grid", "Grid", "G"}, {"zoomin", "Zoom in", "="}, {"zoomout", "Zoom out", "-"}, {"zoom100", "Zoom 100%", "Ctrl+0"},
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
-     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"smoothfont", "Smooth UI font", ""}, {"collapse", "Collapse panel", "Tab"}, {"classic", "Classic layout", ""},
+     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"smoothfont", "Smooth UI font", ""}, {"classic", "Classic layout", ""},
      {"look0", "Theme: Dark", ""}, {"look1", "Theme: Light", ""}, {"look2", "Theme: Classic", ""},
      {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""}, {"keys", "Keyboard shortcuts", "F1"}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"settings", "Stage settings...", ""},
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
      {"lockobj", "Lock objects", ""}},
-    {{"test", "Play-test", "F5"}, {"teststart", "Test from start", "Ctrl+F5"}, {"ingame", "Play in game", ""},
-     {"playbot", "Set test start", "B"}},
+    {{"test", "Play-test", "F5"}, {"fromcursor", "Play from the cursor", "Ctrl+Enter"}, {"teststart", "Test from start", "F6"}, {"ingame", "Play in game", ""},
+     {"playbot", "Set test start", ""}},
+    {{"resetlayout", "Reset layout", ""}, {"classic", "Classic (pixel) layout", ""}, {"hotbar", "Mario Maker toolbar", ""},
+     {"inventory", "Inventory", "Ctrl+K"},
+     {"win:Palette", "Palette", ""}, {"win:Properties", "Properties", ""}, {"win:Layers", "Layers", ""},
+     {"win:Objects", "Objects list", ""}, {"win:Minimap", "Minimap", ""}, {"win:History", "History", ""}},
 };
-// Tool strip, top to bottom.
-const DockItem kTools[] = {{"select", "Select", "S"},   {"draw", "Draw", "D"},          {"erase", "Eraser", "E"},
-                       {"fill", "Fill", "F"},       {"pick", "Pick (eyedropper)", "I / middle click"},
-                       {"pan", "Hand (drag to scroll)", "H"}, {"playbot", "Test start", "B"},
-                       {"zoomin", "Zoom in", "="}, {"zoomout", "Zoom out", "-"}, {"test", "Play-test level", "F5"}};
 }  // namespace
 
 // ---------------------------------------------------------------- settings
@@ -77,9 +76,13 @@ const DockItem kTools[] = {{"select", "Select", "S"},   {"draw", "Draw", "D"},  
 void Editor::loadUiPrefs() {
     try {
         std::ifstream in(fs::path(saveDir_) / "editor_ui.json");
+        if (!dock_) { dock_ = std::make_unique<dock::Layout>(); dock_->pro(screenLayout().uiW > 0 ? screenLayout().uiW : 640); }
         if (!in) { tab_ = 3; return; }
         const json j = json::parse(in);
         classic_ = j.value("Classic", false);
+        if (j.value("Version", 1) >= 4 && j.contains("Dock")) dock_->load(j["Dock"]);  // v3 was the first D7 try
+        hotbarOn_ = j.value("Version", 1) >= 4 && j.value("HotbarOn", false);
+        if (j.contains("Hotbar")) hotbar_.load(j["Hotbar"]);
         if (j.value("Version", 1) >= 2) uiScale_ = std::clamp(j.value("Scale", 2), 1, 3);  // v1 saved the old, too small default
         dockShut_ = j.value("Collapsed", false);
         bottomShut_ = j.value("ThemesCollapsed", false);
@@ -96,6 +99,13 @@ void Editor::loadUiPrefs() {
     } catch (const std::exception&) {
     }
     if (!classic_) tab_ = 3;  // the first palette category
+    try {  // the ribbon tab last used (ours)
+        std::ifstream in(fs::path(saveDir_) / "editor_ui.json");
+        const json j = json::parse(in);
+        if (!classic_ && j.value("Version", 1) >= 4) tab_ = std::clamp(j.value("RibbonTab", 3), 0, static_cast<int>(paletteTabs().size()) + 2);
+        if (tab_ == 2) tab_ = 3;
+    } catch (const std::exception&) {
+    }
 }
 
 void Editor::saveUiPrefs() const {
@@ -103,8 +113,10 @@ void Editor::saveUiPrefs() const {
         fs::create_directories(saveDir_);
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
-            << json{{"Version", 2}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}}.dump(1);
+            << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_},
+                  {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
+                  {"Dock", dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {
     }
 }
@@ -145,7 +157,7 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "hideobj" && hideObjects_) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale_ == 1) || (id == "uimed" && uiScale_ == 2) || (id == "uilarge" && uiScale_ == 3) ||
-           (id == "recent" && showRecent_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "collapse" && dockShut_) || (id == "classic" && classic_) ||
+           (id == "recent" && showRecent_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "classic" && classic_) ||
            (id.size() == 5 && id.rfind("look", 0) == 0 && id[4] - '0' == edlook::index()) ||
            (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
 }
@@ -165,7 +177,9 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "uismall") setUiScale(1);
     else if (id == "uimed") setUiScale(2);
     else if (id == "uilarge") setUiScale(3);
-    else if (id == "collapse") { dockShut_ = !dockShut_; saveUiPrefs(); }
+    else if (id == "duplicate") duplicateSelection();
+    else if (id == "fromcursor") playFromCursor();
+    else if (id == "teststart") togglePlaytest(true);
     else if (id == "recent") { showRecent_ = !showRecent_; saveUiPrefs(); }
     else if (id.size() == 5 && id.rfind("look", 0) == 0) {  // View > Theme: applied at once, saved
         edlook::set(id[4] - '0');
@@ -241,9 +255,9 @@ void Editor::toggleFavourite(int type) {
 // ---------------------------------------------------------------- layout
 
 UiRect Editor::menuTitleRect(int menu) const {
-    int x = 2;
-    for (int m = 0; m < menu; ++m) x += uiTextW(kMenus[m]) + 10;
-    return {x, 0, uiTextW(kMenus[menu]) + 10, kMenuH};
+    int x = 22;  // after the brand
+    for (int m = 0; m < menu; ++m) x += static_cast<int>(std::ceil(kit::textW(kMenus[m], 6.0f))) + 10;
+    return {x, 2, static_cast<int>(std::ceil(kit::textW(kMenus[menu], 6.0f))) + 10, 16};
 }
 
 std::vector<Editor::MenuItem> Editor::menuItems(int menu) const {
@@ -253,37 +267,12 @@ std::vector<Editor::MenuItem> Editor::menuItems(int menu) const {
 }
 
 UiRect Editor::menuDropRect(int menu) const {
-    int w = 60;
+    int w = 70;
     for (const DockItem& i : kMenuItems[menu])
-        w = std::max(w, uiTextW(i.label) + uiTextW(i.key) + 30);
+        w = std::max(w, static_cast<int>(kit::textW(i.label, 6.0f) + kit::textW(i.key, 5.0f)) + 30);
     const UiRect t = menuTitleRect(menu);
-    return {t.x, kMenuH, w, static_cast<int>(kMenuItems[menu].size()) * kRow + 4};
+    return {std::min(t.x, std::max(0, screenLayout().uiW - w - 2)), 20, w, static_cast<int>(kMenuItems[menu].size()) * kRow + 4};
 }
-
-int Editor::paletteW() const { return std::clamp(uiW() * 28 / 100, 48, 176); }
-
-int Editor::inspectorW() const {
-    if (dockShut_) return kShutW;
-    return std::clamp(uiW() * 26 / 100, 48, 168);
-}
-
-int Editor::bottomH() const { return bottomShut_ ? kPanelTabH : std::clamp(uiH() / 8, 30, 54); }
-
-UiRect Editor::paletteRect() const {
-    return {0, kMenuH + kToolbarH, paletteW(), uiH() - kStatusH - kMenuH - kToolbarH};
-}
-
-UiRect Editor::inspectorRect() const {
-    const int w = inspectorW();
-    return {uiW() - w, kMenuH + kToolbarH, w, uiH() - kStatusH - kMenuH - kToolbarH};
-}
-
-UiRect Editor::bottomRect() const {
-    const int h = bottomH();
-    return {paletteW(), uiH() - kStatusH - h, uiW() - paletteW() - inspectorW(), h};
-}
-
-UiRect Editor::dockRect() const { return inspectorRect(); }
 
 // Mario Maker's group names for the palette tabs (ours); the rest keep the original's names.
 std::string Editor::tabLabel(const char* name) {
@@ -296,263 +285,6 @@ std::string Editor::tabLabel(const char* name) {
 std::string Editor::styleThemeText() const {
     const std::string style = viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName();
     return viewer_.themeName().empty() ? style : style + " / " + viewer_.themeName();
-}
-
-// Toolbar, left of the zoom %: the open style / theme, a button that opens the picker panel.
-UiRect Editor::themeLabelRect() const {
-    const int w = uiTextW(styleThemeText()) + 10;
-    return {uiW() - 44 - w, kMenuH + 1, w, kToolbarH - 2};
-}
-
-std::vector<Editor::DockHit> Editor::layoutTools() const {
-    std::vector<DockHit> out;
-    int x = 3;
-    for (const DockItem& t : kTools) {
-        DockHit h;
-        h.rc = {x, kMenuH + 1, 16, kToolbarH - 2};
-        h.cmd = t.id;
-        out.push_back(h);
-        x += 17;
-        if (t.id == std::string("pan")) x += 4;  // gap before test start
-    }
-    return out;
-}
-
-// Every clickable (and every heading, cmd "label:...") of the Studio layout, in UI units, scrolled: the left palette
-// (Objects), the right inspector (Props / Layers) and the bottom Themes strip.
-std::vector<Editor::DockHit> Editor::layoutDock() const {
-    std::vector<DockHit> out;
-    auto add = [&](UiRect rc, std::string cmd) {
-        DockHit h;
-        h.rc = rc;
-        h.cmd = std::move(cmd);
-        out.push_back(h);
-    };
-    const auto& tabs = paletteTabs();
-
-    // ---------------------------------------------------------------- left palette
-    {
-        const UiRect p = paletteRect();
-        const int x0 = p.x + 3, x1 = p.x + p.w - 3;
-        const int top = p.y + kPanelTabH + 2;
-        add({x0, p.y + 1, x1 - x0, kPanelTabH - 2}, "label:Objects");
-        add({x0, top, x1 - x0, 12}, "search");  // fixed above the scrolled part
-        int y = top + 15 - dockScroll_;
-        auto label = [&](const std::string& s) {
-            add({x0, y, x1 - x0, 9}, "label:" + s);
-            y += 11;
-        };
-        auto chips = [&](const std::vector<std::pair<std::string, std::string>>& list) {  // {text, cmd}
-            int x = x0;
-            for (const auto& [text, cmd] : list) {
-                const int w = uiTextW(text) + 6;
-                if (x + w > x1 && x > x0) { x = x0; y += 13; }
-                add({x, y, w, 11}, cmd);
-                x += w + 2;
-            }
-            y += 15;
-        };
-        auto grid = [&](const std::vector<DockHit>& cells) {
-            int x = x0;
-            for (const DockHit& c : cells) {
-                if (x + 16 > x1) { x = x0; y += kCell; }
-                DockHit h = c;
-                h.rc = {x, y, 16, 16};
-                out.push_back(h);
-                x += kCell;
-            }
-            y += cells.empty() ? 0 : kCell + 3;
-        };
-        auto entryCells = [&](const std::vector<int>& types) {
-            std::vector<DockHit> cells;
-            for (int type : types)
-                if (const PaletteEntry* e = editorEntry(type)) {
-                    DockHit h;
-                    h.cmd = "pal";
-                    h.entry = *e;
-                    cells.push_back(h);
-                }
-            return cells;
-        };
-
-        std::vector<std::pair<std::string, std::string>> cats;
-        for (int t = 3; t < static_cast<int>(tabs.size()) + 3; ++t)
-            cats.push_back({tabLabel(tabs[static_cast<size_t>(t - 3)].name), "cat:" + std::to_string(t)});
-        chips(cats);
-        if (!search_.empty()) {
-            label("Results");
-            std::vector<int> found;
-            const std::string q = lower(search_);
-            // Aliases (ours): what people type for an object, mapped to words in the palette names.
-            static const std::pair<const char*, const char*> kAliases[] = {
-                {"?", "item"},          {"question", "item"}, {"qblock", "item"},   {"shroom", "mushroom"},
-                {"1up", "1up"},         {"star", "star"},      {"flower", "flower"}, {"plant", "piranha"},
-                {"turtle", "koopa"},    {"shell", "koopa"},    {"cannon", "bill"},   {"fireball", "fire"},
-                {"spring", "spring"},   {"lift", "lift"},      {"platform", "lift"}, {"ground", "ground"},
-                {"block", "brick"},     {"flag", "goal"},      {"door", "door"},     {"warp", "pipe"},
-                {"tube", "pipe"},       {"vine", "vine"},      {"key", "key"},       {"bowser", "bowser"}};
-            std::vector<std::string> words{q};
-            for (const auto& [a, w] : kAliases)
-                if (std::string(a).rfind(q, 0) == 0 && q.size() >= std::min<size_t>(2, std::string(a).size())) words.push_back(w);
-            auto matches = [&](const char* name) {
-                const std::string n = lower(name);
-                for (const std::string& w : words)
-                    if (n.find(w) != std::string::npos) return true;
-                return false;
-            };
-            const StyleRules& rules = viewer_.styleRules();
-            for (const auto& tab : tabs)
-                for (const auto& p : tab.panels)
-                    for (const auto& b : p.buttons)
-                        for (const auto& v : b.variants)
-                            if (v.type < 60000 && rules.allows(v.type) && matches(v.name) &&
-                                std::find(found.begin(), found.end(), v.type) == found.end())
-                                found.push_back(v.type);
-            if (found.empty()) label("(nothing)");
-            grid(entryCells(found));
-        }
-        if (showRecent_) {  // one fixed row, reserved even while empty, so the grid below never shifts
-            label("Recent");
-            const int y0 = y;
-            grid(entryCells(recent_));
-            y = y0 + kCell + 3;
-        }
-        label("Favourites");
-        if (favs_.empty()) { label("(middle-click to pin)"); y += 2; }
-        grid(entryCells(favs_));
-        const int cat = tab_ < 2 ? 3 : tab_;
-        if (cat == 2) {  // Themes live in the bottom strip now
-            label("Themes are in the bottom strip");
-        } else {
-            const PaletteTab& t = tabs[static_cast<size_t>(cat - 3)];
-            label(t.longName);
-            std::vector<DockHit> cells;
-            for (size_t p = 0; p < t.panels.size(); ++p)
-                for (size_t b = 0; b < t.panels[p].buttons.size(); ++b) {
-                    if (shownVariants(cat, static_cast<int>(p), static_cast<int>(b)).empty()) continue;
-                    DockHit h;
-                    h.tab = cat;
-                    h.panel = static_cast<int>(p);
-                    h.button = static_cast<int>(b);
-                    cells.push_back(h);
-                }
-            grid(cells);
-        }
-        // Only what is inside the scrolled area can be hit (the tab row and search box stay).
-        const int clipTop = top + 15;
-        out.erase(std::remove_if(out.begin(), out.end(),
-                                 [&](const DockHit& h) {
-                                     const bool fixed = h.cmd == "search" || h.cmd.rfind("label:Objects", 0) == 0;
-                                     return !fixed && p.contains(h.rc.x, h.rc.y) &&
-                                            (h.rc.y < clipTop || h.rc.y + h.rc.h > p.y + p.h);
-                                 }),
-                  out.end());
-    }
-
-    // ---------------------------------------------------------------- bottom themes strip
-    {
-        const UiRect b = bottomRect();
-        add({b.x, b.y, b.w, kPanelTabH}, "btoggle");
-        add({b.x + b.w - 12, b.y, 12, kPanelTabH}, "btoggle");
-        if (!bottomShut_) {
-            const int x0 = b.x + 4, x1 = b.x + b.w - 4;
-            int y = b.y + kPanelTabH + 3 - themeScroll_;
-            // One button: the theme picker panel (styles left, preview cards right). The old row of theme buttons
-            // made people click through themes one by one (Anthony, Beta 4).
-            const std::string sel = "Change style / theme...  [T]";
-            add({x0, y, std::min(x1 - x0, uiTextW(sel) + 10), 13}, "style");
-            const int clipTop = b.y + kPanelTabH;
-            out.erase(std::remove_if(out.begin(), out.end(),
-                                     [&](const DockHit& h) {
-                                         return h.cmd != "btoggle" && b.contains(h.rc.x, h.rc.y) &&
-                                                (h.rc.y < clipTop || h.rc.y + h.rc.h > b.y + b.h);
-                                     }),
-                      out.end());
-        }
-    }
-
-    // ---------------------------------------------------------------- right inspector
-    const UiRect d = inspectorRect();
-    if (dockShut_) {
-        add({d.x, d.y, d.w, kPanelTabH}, "shut");
-        return out;
-    }
-    const int tab = dockTab_ == 2 ? 2 : 1;
-    const int tw = (d.w - kShutW) / 2;
-    add({d.x, d.y, tw, kPanelTabH}, "dock:1");
-    add({d.x + tw, d.y, tw, kPanelTabH}, "dock:2");
-    add({d.x + d.w - kShutW, d.y, kShutW, kPanelTabH}, "shut");
-    if (tab == 1) return out;  // Props: rows (handlePanelEvent)
-
-    const int top = d.y + kPanelTabH + 3, x0 = d.x + 4, x1 = d.x + d.w - 4;
-    int y = top - layerScroll_;
-    auto label = [&](const std::string& s) {
-        add({x0, y, x1 - x0, 9}, "label:" + s);
-        y += 11;
-    };
-    auto chips = [&](const std::vector<std::pair<std::string, std::string>>& list) {  // {text, cmd}
-        int x = x0;
-        for (const auto& [text, cmd] : list) {
-            const int w = uiTextW(text) + 6;
-            if (x + w > x1 && x > x0) { x = x0; y += 13; }
-            add({x, y, w, 11}, cmd);
-            x += w + 2;
-        }
-        y += 15;
-    };
-    label("Stages");
-    std::vector<std::pair<std::string, std::string>> st{{"Main", "stage0"}};
-    for (int i = 1; i <= 4; ++i) st.push_back({"Sub" + std::to_string(i), "stage" + std::to_string(i)});
-    chips(st);
-    label("Scene layers - front to back");
-    for (int i = 8; i >= 0; --i) { add({x0,y,x1-x0,11},"layer:"+std::to_string(i)); y += 12; }
-    add({x0,y,x1-x0,11},"layersreset"); y += 15;
-    label("Selection locks");
-    chips({{"Tiles", "locktiles"}, {"Items", "lockitems"}, {"Objects", "lockobj"}});
-    label("Hide");
-    chips({{"Tiles", "hidetiles"}, {"Items", "hideitems"}, {"Objects", "hideobj"}});
-    chips({{"Grid", "grid"}, {"Boundary", "boundary"}});
-    const auto list = listEntries();
-    label("Objects (" + std::to_string(list.size()) + ")");
-    for (size_t i = 0; i < list.size(); ++i) {
-        add({x0, y, x1 - x0, kListRow}, "obj:" + std::to_string(i));
-        y += kListRow;
-    }
-    out.erase(std::remove_if(out.begin(), out.end(),
-                             [&](const DockHit& h) {
-                                 const bool fixed = h.cmd.rfind("dock:", 0) == 0 || h.cmd == "shut";
-                                 return !fixed && d.contains(h.rc.x, h.rc.y) && (h.rc.y < top || h.rc.y + h.rc.h > d.y + d.h);
-                             }),
-              out.end());
-    return out;
-}
-
-bool Editor::findButton(const std::string& id, int& x, int& y) const {
-    auto at = [&](UiRect rc) { x = rc.x + rc.w / 2; y = rc.y + rc.h / 2; return true; };
-    if (ctx_.open) {  // right-click menu actions: "ctx:<id>" (rows below the settings and a 3-unit gap)
-        const UiRect rc = contextRect();
-        const int nf = static_cast<int>(contextFields().size());
-        const auto acts = contextActions();
-        for (size_t i = 0; i < acts.size(); ++i)
-            if (id == "ctx:" + acts[i].first)
-                return at({rc.x, rc.y + 16 + nf * kRow + (nf ? 3 : 0) + static_cast<int>(i) * kRow, rc.w, kRow - 2});
-    }
-    for (int m = 0; m < 5; ++m)
-        if (id == "menu:" + std::to_string(m)) return at(menuTitleRect(m));
-    if (menuOpen_ >= 0) {
-        const UiRect drop = menuDropRect(menuOpen_);
-        const auto& items = kMenuItems[menuOpen_];
-        for (size_t i = 0; i < items.size(); ++i)
-            if (id == std::string("item:") + items[i].id) return at({drop.x, drop.y + 2 + static_cast<int>(i) * kRow, drop.w, kRow});
-    }
-    for (const DockHit& t : layoutTools())
-        if (id == "tool:" + t.cmd) return at(t.rc);
-    int cell = 0;
-    for (const DockHit& h : layoutDock()) {
-        const std::string key = h.cmd == "pal" ? "pal:" + std::to_string(h.entry.type) : h.tab >= 3 ? "cell:" + std::to_string(cell++) : h.cmd;
-        if (key == id) return at(h.rc);
-    }
-    return false;
 }
 
 // Icons follow the level's style and theme: tiles are drawn from the level's own tile sheet (what gets placed), other
@@ -587,143 +319,6 @@ std::string Editor::iconSource(int type) const {
         for (const auto& d : dirs)
             if (vfs::exists(fs::path(d) / (name + ".png"))) return (fs::path(d) / (name + ".png")).string();
     return "";
-}
-
-// ---------------------------------------------------------------- input
-
-bool Editor::handleModernEvent(const SDL_Event& e) {
-    if (searching_) {
-        if (e.type == SDL_TEXTINPUT) {
-            if (skipSlash_ && std::string(e.text.text) == "/") { skipSlash_ = false; return true; }
-            skipSlash_ = false;
-            if (search_.size() < 40) search_ += e.text.text;
-            dockScroll_ = 0;
-            return true;
-        }
-        if (e.type == SDL_KEYDOWN) {
-            const SDL_Keycode k = e.key.keysym.sym;
-            if (k == SDLK_BACKSPACE && !search_.empty()) search_.pop_back();
-            else if (k == SDLK_ESCAPE || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-                if (k == SDLK_ESCAPE) search_.clear();
-                searching_ = false;
-                SDL_StopTextInput();
-            }
-            return true;  // typing never reaches the tool keys
-        }
-        if (e.type == SDL_KEYUP) return true;
-        if (e.type == SDL_MOUSEBUTTONDOWN) { searching_ = false; SDL_StopTextInput(); }
-    }
-    switch (e.type) {
-        case SDL_MOUSEMOTION:
-            mouseX_ = e.motion.x;
-            mouseY_ = e.motion.y;
-            if (menuOpen_ >= 0 && mouseY_ < kMenuH)
-                for (int m = 0; m < 5; ++m)
-                    if (menuTitleRect(m).contains(mouseX_, mouseY_)) menuOpen_ = m;
-            return menuOpen_ >= 0;
-        case SDL_MOUSEWHEEL: {
-            if (menuOpen_ >= 0) return true;
-            if (mouseY_ < kMenuH) return true;
-            if (paletteRect().contains(mouseX_, mouseY_)) {
-                dockScroll_ = std::max(0, dockScroll_ - e.wheel.y * kCell);
-                return true;
-            }
-            if (bottomRect().contains(mouseX_, mouseY_)) {
-                themeScroll_ = std::max(0, themeScroll_ - e.wheel.y * 20);
-                return true;
-            }
-            if (!inspectorRect().contains(mouseX_, mouseY_)) return false;
-            if (dockTab_ == 2) layerScroll_ = std::max(0, layerScroll_ - e.wheel.y * kListRow * 3);
-            return true;
-        }
-        case SDL_MOUSEBUTTONDOWN: break;
-        case SDL_KEYDOWN:
-            // Arrow keys work the stage settings in Props while the mouse is over them (objects: Editor::handleEvent).
-            if (dockTab_ != 2 && !dockShut_ && !selected_.valid() && propertyRect().contains(mouseX_, mouseY_))
-                return handlePanelEvent(e, settingsFields(), viewer_.levelData(), settingsFocus_, propertyRect(),
-                                        [this](const std::string& k) { settingsChanged(k); });
-            if (menuOpen_ >= 0 && e.key.keysym.sym == SDLK_ESCAPE) { menuOpen_ = -1; return true; }
-            return false;
-        default: return false;
-    }
-
-    const int x = e.button.x, y = e.button.y, button = e.button.button;
-    mouseX_ = x;
-    mouseY_ = y;
-    if (menuOpen_ >= 0) {
-        const UiRect drop = menuDropRect(menuOpen_);
-        if (drop.contains(x, y)) {
-            const auto& items = kMenuItems[menuOpen_];
-            const int row = (y - drop.y - 2) / kRow;
-            if (row >= 0 && row < static_cast<int>(items.size())) {
-                const std::string id = items[static_cast<size_t>(row)].id;
-                menuOpen_ = -1;
-                modernCommand(id);
-            }
-            return true;
-        }
-        const int was = menuOpen_;
-        menuOpen_ = -1;
-        if (y < kMenuH)
-            for (int m = 0; m < 5; ++m)
-                if (menuTitleRect(m).contains(x, y) && m != was) menuOpen_ = m;
-        return true;  // a click outside only closes the menu
-    }
-    if (y < kMenuH) {
-        for (int m = 0; m < 5; ++m)
-            if (menuTitleRect(m).contains(x, y)) menuOpen_ = m;
-        return true;
-    }
-    if (y < kMenuH + kToolbarH) {
-        for (const DockHit& t : layoutTools())
-            if (t.rc.contains(x, y)) modernCommand(t.cmd);
-        if (themeLabelRect().contains(x, y)) openThemeMenu();
-        return true;
-    }
-    if (!paletteRect().contains(x, y) && !inspectorRect().contains(x, y) && !bottomRect().contains(x, y)) return false;
-    const bool pin = button == SDL_BUTTON_MIDDLE || (SDL_GetModState() & KMOD_CTRL) != 0;
-    for (const DockHit& h : layoutDock()) {
-        if (!h.rc.contains(x, y)) continue;
-        const std::string& c = h.cmd;
-        if (c.rfind("dock:", 0) == 0) dockTab_ = c[5] - '0';
-        else if (c == "shut") { dockShut_ = !dockShut_; saveUiPrefs(); }
-        else if (c == "btoggle") { bottomShut_ = !bottomShut_; saveUiPrefs(); }
-        else if (c == "search") { searching_ = true; SDL_StartTextInput(); }
-        else if (c.rfind("cat:", 0) == 0) { tab_ = std::stoi(c.substr(4)); dockScroll_ = 0; }
-        else if (c == "pal") {
-            if (pin) toggleFavourite(h.entry.type);
-            else { armEntry(h.entry, true); paletteDrag_ = button == SDL_BUTTON_LEFT; dragFromX_ = x; dragFromY_ = y; }
-        } else if (h.tab >= 3) {
-            if (pin) {
-                const auto vs = shownVariants(h.tab, h.panel, h.button);
-                auto it = variant_.find(h.tab * 10000 + h.panel * 100 + h.button);
-                const int vi = it == variant_.end() ? 0 : std::clamp(it->second, 0, static_cast<int>(vs.size()) - 1);
-                toggleFavourite(vs[static_cast<size_t>(vi)].type);
-            } else {
-                pickVariant(h, button);
-                paletteDrag_ = button == SDL_BUTTON_LEFT;  // drag it onto the level, a block or an enemy
-                dragFromX_ = x;
-                dragFromY_ = y;
-            }
-        } else if (c == "style") openThemeMenu();
-        else if (c.rfind("theme:", 0) == 0) applyTheme(viewer_.styleName().empty() ? "SMB" : viewer_.styleName(), c.substr(6));
-        else if (c.rfind("obj:", 0) == 0) {
-            const auto list = listEntries();
-            const size_t i = std::stoul(c.substr(4));
-            if (i < list.size()) jumpTo(list[i]);
-        } else if (c.rfind("label:", 0) != 0) {
-            modernCommand(c);
-        }
-        return true;
-    }
-    if (dockTab_ != 2 && !dockShut_) {
-        if (json* o = objectJson(selected_))
-            handlePanelEvent(e, objectFields(*o), *o, panelFocus_, propertyRect(), [this](const std::string&) { viewer_.objectsChanged(); });
-        else
-            handlePanelEvent(e, settingsFields(), viewer_.levelData(), settingsFocus_, propertyRect(),
-                             [this](const std::string& k) { settingsChanged(k); });
-    }
-    return true;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -924,241 +519,6 @@ void Editor::uiText(std::string_view s, int x, int y, unsigned argb, BitmapFont:
 int Editor::uiTextW(std::string_view s, int size) const {
     if (smoothFont_ && uiFont_ && uiFont_->valid()) return uiFont_->width(s, size);
     return skin_.font().textWidth(std::string(s));
-}
-
-void Editor::drawModern() {
-    hoverName_.clear();
-
-    // ---------------------------------------------------------------- menu bar
-    MVR_PROF_BEGIN(16, "ed:bars");
-    fill(r_, {0, 0, uiW(), kMenuH}, L().panel);
-    fill(r_, {0, kMenuH - 1, uiW(), 1}, L().border);
-    for (int m = 0; m < 5; ++m) {
-        const UiRect t = menuTitleRect(m);
-        if (m == menuOpen_) fill(r_, t, L().accent);
-        else if (t.contains(mouseX_, mouseY_)) fill(r_, t, L().hover);
-        uiText(kMenus[m], t.x + 5, 2, m == menuOpen_ ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
-    }
-    {
-        std::string info = viewer_.worldTitle() + "  " + LevelViewer::stageName(viewer_.stage()) + "  " +
-                           (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName());
-        if (!viewer_.themeName().empty()) info += " " + viewer_.themeName();
-        if (dirty_) info += " *";
-        uiText(info, uiW() - 42, 2, edlook::textDim(), BitmapFont::Align::Right, false);
-    }
-
-    // ---------------------------------------------------------------- toolbar
-    fill(r_, {0, kMenuH, uiW(), kToolbarH}, L().bg);
-    fill(r_, {0, kMenuH + kToolbarH - 1, uiW(), 1}, L().border);
-    {
-        int i = 0;
-        for (const DockHit& t : layoutTools()) {
-            const bool on = commandOn(t.cmd), hover = t.rc.contains(mouseX_, mouseY_);
-            if (on) fill(r_, t.rc, L().accent);
-            else if (hover) fill(r_, t.rc, L().hover);
-            drawToolGlyph(i, t.rc, on);  // tinted: accent text on the chosen tool, else the theme's text
-            if (hover) hoverName_ = std::string(kTools[i].label) + "  [" + kTools[i].key + "]";
-            ++i;
-        }
-        uiText(std::to_string(zoom_) + "%", uiW() - 4, kMenuH + 3, edlook::focus(), BitmapFont::Align::Right, false);
-        const UiRect tl = themeLabelRect();
-        const bool hover = tl.contains(mouseX_, mouseY_);
-        edlook::rowBack(r_, tl, false, hover);
-        uiText(styleThemeText(), tl.x + 5, kMenuH + 3, edlook::text(), BitmapFont::Align::Left, false);
-        if (hover) hoverName_ = "Change style / theme  [T]";
-    }
-
-    MVR_PROF_END(16);
-    // ---------------------------------------------------------------- panel backgrounds
-    const UiRect p = paletteRect();      // left: Objects
-    const UiRect d = inspectorRect();    // right: Props / Layers
-    const UiRect b = bottomRect();       // bottom: Themes
-    fill(r_, p, L().panel);
-    fill(r_, {p.x + p.w - 1, p.y, 1, p.h}, L().border);
-    fill(r_, d, L().panel);
-    fill(r_, {d.x, d.y, 1, d.h}, L().border);
-    fill(r_, b, L().bg);
-    fill(r_, {b.x, b.y, b.w, 1}, L().border);
-    uiText("Objects", p.x + 4, p.y + 2, edlook::text(), BitmapFont::Align::Left, false);
-    uiText("Themes", b.x + 4, b.y + 2, edlook::text(), BitmapFont::Align::Left, false);
-    uiText(bottomShut_ ? "+" : "-", b.x + b.w - 8, b.y + 2, edlook::textDim(), BitmapFont::Align::Right, false);
-
-    // ---------------------------------------------------------------- panel contents
-    MVR_PROF_BEGIN(17, "ed:dock");
-    const auto hits = layoutDock();
-    const std::vector<ListEntry> list = (dockTab_ == 2 && !dockShut_) ? listEntries() : std::vector<ListEntry>{};
-    for (const DockHit& h : hits) {
-        const bool hover = h.rc.contains(mouseX_, mouseY_);
-        const std::string& c = h.cmd;
-        if (c == "shut") {
-            if (hover) { fill(r_, h.rc, L().hover); hoverName_ = dockShut_ ? "Open inspector  [Tab]" : "Collapse inspector  [Tab]"; }
-            uiText(dockShut_ ? "<" : ">", h.rc.x + h.rc.w / 2, h.rc.y + 2, edlook::text(), BitmapFont::Align::Center, false);
-            continue;
-        }
-        if (c == "btoggle") {
-            if (hover) { fill(r_, h.rc, L().hover); hoverName_ = bottomShut_ ? "Open themes" : "Collapse themes"; }
-            continue;
-        }
-        if (c.rfind("dock:", 0) == 0) {
-            const int t = c[5] - '0';
-            const int cur = dockTab_ == 2 ? 2 : 1;
-            if (hover) fill(r_, h.rc, L().hover);
-            if (t == cur) fill(r_, {h.rc.x, h.rc.y + h.rc.h - 2, h.rc.w, 2}, L().accent);
-            uiText(t == 2 ? "Layers" : "Props", h.rc.x + h.rc.w / 2, h.rc.y + 2,
-                       t == cur ? edlook::text() : edlook::textDim(), BitmapFont::Align::Center, false);
-            continue;
-        }
-        if (c == "search") {
-            fill(r_, h.rc, L().bg);
-            frame(r_, h.rc, searching_ ? L().accent : L().border);
-            std::string s = search_.empty() && !searching_ ? std::string("Search objects...") : search_;
-            if (searching_ && (ticks_ / 20) % 2) s += "_";
-            const int maxC = (h.rc.w - 6) / 8;
-            if (static_cast<int>(s.size()) > maxC) s = s.substr(s.size() - static_cast<size_t>(maxC));
-            uiText(s, h.rc.x + 3, h.rc.y + 2, search_.empty() && !searching_ ? edlook::textDim() : edlook::text(),
-                       BitmapFont::Align::Left, false);
-            continue;
-        }
-        if (c == "label:Objects") continue;  // the panel header already drew it
-
-        // Clip content to its own panel (below the tab row).
-        SDL_Rect clip{0, 0, uiW(), uiH()};
-        if (p.contains(h.rc.x, h.rc.y)) clip = {p.x, p.y + kPanelTabH, p.w, p.h - kPanelTabH};
-        else if (b.contains(h.rc.x, h.rc.y)) clip = {b.x, b.y + kPanelTabH, b.w, b.h - kPanelTabH};
-        else if (d.contains(h.rc.x, h.rc.y)) clip = {d.x, d.y + kPanelTabH, d.w, d.h - kPanelTabH};
-        SDL_RenderSetClipRect(r_, &clip);
-
-        if (c.rfind("label:", 0) == 0) {
-            uiText(c.substr(6), h.rc.x, h.rc.y + 1, edlook::textDim(), BitmapFont::Align::Left, false);
-        } else if (c == "pal" || h.tab >= 3) {
-            PaletteEntry entry = h.entry;
-            size_t nVariants = 1;
-            if (h.tab >= 3) {
-                const auto vs = shownVariants(h.tab, h.panel, h.button);
-                auto it = variant_.find(h.tab * 10000 + h.panel * 100 + h.button);
-                entry = vs[static_cast<size_t>(it == variant_.end() ? 0 : std::clamp(it->second, 0, static_cast<int>(vs.size()) - 1))];
-                nVariants = vs.size();
-            }
-            const bool chosen = tool_ == Tool::Draw && entry.type == current_.type;
-            fill(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, chosen ? L().accent : L().bg);
-            if (!drawEntryIcon(entry, h.rc.x, h.rc.y)) frame(r_, h.rc, L().border);
-            if (nVariants > 1) fill(r_, {h.rc.x + 13, h.rc.y + 13, 3, 3}, L().marker);
-            if (std::find(favs_.begin(), favs_.end(), entry.type) != favs_.end()) fill(r_, {h.rc.x, h.rc.y, 3, 3}, L().marker);
-            if (hover) {
-                frame(r_, {h.rc.x - 1, h.rc.y - 1, 18, 18}, L().text);
-                hoverName_ = std::string(entry.name) + statusNote(entry.type) + (nVariants > 1 ? "  (right-click: next type)" : "");
-            }
-        } else if (c.rfind("theme:", 0) == 0) {
-            const std::string style = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
-            const std::string name = c.substr(6);
-            const SDL_Rect rc{h.rc.x, h.rc.y, h.rc.w, h.rc.h};
-            if (SDL_Texture* tex = previewFor(style, name)) SDL_RenderCopy(r_, tex, nullptr, &rc);
-            else fill(r_, h.rc, L().bg);
-            if (name == viewer_.themeName()) frame(r_, h.rc, L().accent);
-            if (hover) { frame(r_, h.rc, L().text); hoverName_ = "Theme: " + name; }
-        } else if (c.rfind("layer:",0) == 0) {
-            const int i = std::stoi(c.substr(6)); const bool visible = commandOn(c);
-            if (hover) fill(r_,h.rc,L().hover);
-            frame(r_,{h.rc.x+2,h.rc.y+2,6,6},visible ? L().accent : L().border);
-            if (visible) fill(r_,{h.rc.x+4,h.rc.y+4,2,2},L().text);
-            uiText(LevelViewer::sceneLayerNames[static_cast<size_t>(i)],h.rc.x+12,h.rc.y+1,visible?edlook::text():edlook::textDim(),BitmapFont::Align::Left,false);
-            if (hover) hoverName_ = "Show / hide this editor layer (play-test shows all layers)";
-        } else if (c == "layersreset") {
-            if (hover) fill(r_,h.rc,L().hover);
-            uiText("Show all layers",h.rc.x+3,h.rc.y+1,edlook::focus(),BitmapFont::Align::Left,false);
-        } else if (c.rfind("obj:", 0) == 0) {
-            const size_t i = std::stoul(c.substr(4));
-            if (i < list.size()) {
-                const bool sel = list[i].ref.valid() && list[i].ref == selected_;
-                if (sel) fill(r_, h.rc, L().accent);
-                else if (hover) fill(r_, h.rc, L().hover);
-                uiText(list[i].name, h.rc.x + 2, h.rc.y + 1, sel ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
-                uiText(std::to_string(list[i].tx) + "," + std::to_string(list[i].ty), h.rc.x + h.rc.w - 2, h.rc.y + 1,
-                           sel ? edlook::accentText() : edlook::focus(), BitmapFont::Align::Right, false);
-            }
-        } else {  // a chip: category, stage, toggle, style
-            bool on = commandOn(c);
-            if (c.rfind("cat:", 0) == 0) on = std::stoi(c.substr(4)) == (tab_ < 2 ? 3 : tab_);
-            const bool absent = c.rfind("stage", 0) == 0 && c.size() == 6 && !viewer_.stageExists(c[5] - '0');
-            fill(r_, h.rc, on ? L().accent : hover ? L().hover : L().bg);
-            std::string text = c == "style" ? "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()) : "";
-            if (text.empty()) {  // chips keep their text in the layout order: recompute from the command
-                static const std::pair<const char*, const char*> names[] = {
-                    {"stage0", "Main"}, {"stage1", "Sub1"}, {"stage2", "Sub2"}, {"stage3", "Sub3"}, {"stage4", "Sub4"},
-                    {"locktiles", "Tiles"}, {"lockitems", "Items"}, {"lockobj", "Objects"}, {"hidetiles", "Tiles"},
-                    {"hideitems", "Items"}, {"hideobj", "Objects"}, {"grid", "Grid"}, {"boundary", "Boundary"}};
-                for (const auto& [id, n] : names) if (c == id) text = n;
-                if (c.rfind("cat:", 0) == 0) text = tabLabel(paletteTabs()[static_cast<size_t>(std::stoi(c.substr(4)) - 3)].name);
-            }
-            uiText(text, h.rc.x + 3, h.rc.y + 2, on ? edlook::accentText() : absent ? edlook::textDim() : edlook::text(), BitmapFont::Align::Left, false);
-            if (hover) {
-                if (c == "style") hoverName_ = "Pick a style and theme  [Ctrl+T]";
-                else if (absent) hoverName_ = "Empty: click to make it";
-                else if (c.rfind("cat:", 0) == 0) hoverName_ = text;
-            }
-        }
-        SDL_RenderSetClipRect(r_, nullptr);
-    }
-
-    // ---------------------------------------------------------------- inspector: Props rows
-    MVR_PROF_END(17);
-    MVR_PROF(18, "ed:props");
-    if (!dockShut_ && dockTab_ != 2) {  // the selected object's settings, else the stage's
-        const UiRect rc = propertyRect();
-        const json* o = objectJson(selected_);
-        std::string title;
-        std::vector<Field> fields;
-        int focus = 0;
-        if (o) {
-            const PaletteEntry* e = paletteEntry(o->value("Type", 0));
-            title = e ? e->name : std::to_string(o->value("Type", 0));
-            if (!extraSel_.empty()) title += " +" + std::to_string(extraSel_.size());
-            fields = objectFields(*o);
-            focus = panelFocus_;
-        } else {
-            title = "Stage: " + LevelViewer::stageName(viewer_.stage());
-            fields = settingsFields();
-            focus = settingsFocus_;
-        }
-        const json& data = o ? *o : viewer_.levelData();
-        uiText(title, rc.x + 4, rc.y + 4, edlook::focus(), BitmapFont::Align::Left, false);
-        const int top = rc.y + 16;
-        for (size_t i = 0; i < fields.size(); ++i) {
-            const int y = top + static_cast<int>(i) * kRow;
-            if (y + kRow > rc.y + rc.h) break;
-            const UiRect row{rc.x + 2, y - 1, rc.w - 4, kRow};
-            if (static_cast<int>(i) == focus) fill(r_, row, L().hover);
-            if (row.contains(mouseX_, mouseY_)) frame(r_, row, L().border);
-            std::string v = fieldValue(fields[i], data);
-            const bool arrows = (fields[i].kind != Field::Text && fields[i].kind != Field::Music) || !fields[i].options.empty();
-            const int room = rc.w - 16 - uiTextW(fields[i].label) - (arrows ? uiTextW("<>") : 0);
-            if (uiTextW(v) > room) {
-                while (!v.empty() && uiTextW(v + "~") > room) v.pop_back();
-                v += "~";
-            }
-            if (arrows) v = "<" + v + ">";
-            uiText(fields[i].label, rc.x + 5, y, edlook::textDim(), BitmapFont::Align::Left, false);
-            uiText(v, rc.x + rc.w - 5, y, edlook::text(), BitmapFont::Align::Right, false);
-        }
-        if (fields.empty()) uiText("No settings", rc.x + 5, top, edlook::textDim(), BitmapFont::Align::Left, false);
-    }
-
-    // ---------------------------------------------------------------- open drop-down (on top)
-    if (menuOpen_ >= 0) {
-        const UiRect drop = menuDropRect(menuOpen_);
-        fill(r_, drop, L().panel);
-        frame(r_, drop, L().border);
-        const auto& items = kMenuItems[menuOpen_];
-        for (size_t i = 0; i < items.size(); ++i) {
-            const int y = drop.y + 2 + static_cast<int>(i) * kRow;
-            const UiRect row{drop.x + 1, y, drop.w - 2, kRow};
-            const bool rowOn = row.contains(mouseX_, mouseY_);
-            if (rowOn) fill(r_, row, L().accent);
-            if (commandOn(items[i].id)) uiText("*", drop.x + 4, y + 2, rowOn ? edlook::accentText() : edlook::focus(), BitmapFont::Align::Left, false);
-            uiText(items[i].label, drop.x + 12, y + 2, rowOn ? edlook::accentText() : edlook::text(), BitmapFont::Align::Left, false);
-            uiText(items[i].key, drop.x + drop.w - 5, y + 2, rowOn ? edlook::accentText() : edlook::textDim(), BitmapFont::Align::Right, false);
-        }
-    }
 }
 
 }  // namespace mvr

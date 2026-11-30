@@ -1961,7 +1961,7 @@ int main(int argc, char** argv) {
                     if (editorZoomIn > 0) {  // the title -> editor zoom-in (ease-out)
                         --editorZoomIn;
                         const double t = 1.0 - static_cast<double>(editorZoomIn) / kEditorZoomFrames, e = 1.0 - (1.0 - t) * (1.0 - t);
-                        editor->setZoom(static_cast<int>(std::lround(kEditorZoomFrom + (100 - kEditorZoomFrom) * e)), false);
+                        editor->setZoom(static_cast<int>(std::lround(kEditorZoomFrom + (editor->comfortZoom() - kEditorZoomFrom) * e)), false);
                     }
                     if (!config.editorTipsShown && editor->editing()) {  // the first time the editor opens: its tips (ours)
                         config.editorTipsShown = true;

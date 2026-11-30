@@ -96,6 +96,8 @@ struct Canvas {
 };
 // Draw in design units over the whole output. Call end() to restore the previous scale and viewport.
 Canvas begin(SDL_Renderer* r, int outW = 0, int outH = 0);  // size 0 = the target / output size
+// The same at a given scale (px per u): the editor shell draws in its own UI units (ScreenLayout::uiScale).
+Canvas beginScaled(SDL_Renderer* r, float scale);
 void end(SDL_Renderer* r);
 const Canvas& canvas();
 // px per u for an output of outH pixels (at least 1).

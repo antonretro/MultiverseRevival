@@ -61,7 +61,7 @@ struct ScreenLayout {
 
     // Editor zoom: re-lays out for the same window.
     void setZoom(int pct) {
-        zoomPct = pct < 10 ? 10 : pct > 100 ? 100 : pct;
+        zoomPct = pct < 10 ? 10 : pct > 200 ? 200 : pct;  // the editor zooms in up to 200%
         update(outW, outH);
     }
 
@@ -132,7 +132,7 @@ private:
     }
     void finishUi() {
         if (editorUi > 0) {
-            const int medium = std::max(1, (outH + 180) / 360);
+            const int medium = std::max(1, (outH + 60) / 270);  // about 270 lines (Anthony: 360 felt small)
             uiScale = editorUi == 1 ? std::max(1, medium - 1) : editorUi == 2 ? medium : medium + 1;
         }
         uiW = outW / uiScale;
