@@ -212,6 +212,15 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
     - per-theme sets (caves, Nether, End, ocean);
     - the Overworld far layer may use Minecraft's own title panorama;
     - resource packs re-skin them too. Must look polished, not placeholder.
+  - **Target look (Anthony's concept image):**
+    `Documents\Mario Multiverse Archive\Devlog\FromChat_2026-11-27\minecraft_mashup_concept.webp` shows Mario
+    Mash-Up-style 16 px textures in 2D:
+    - blocky cube clouds in the sky;
+    - square leaf-block trees as the mid layer;
+    - mushroom platforms (red / yellow / green) on log stems;
+    - a brick castle, signs, a Bill Blaster;
+    - grass + wavy dirt ground with subtle shading on each block;
+    - a Mario-style HUD.
 - [ ] E10 **SMW ROM-hack graphics packs → styles (Anthony, 2026-11-29):** `Downloads\Redrawn Overworld Pack.zip`
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
