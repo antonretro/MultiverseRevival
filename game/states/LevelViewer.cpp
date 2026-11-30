@@ -2548,8 +2548,13 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     const float ox = flip ? f.w - f.ox : f.ox;
     SDL_Rect src{f.x, f.y, f.w, f.h};
     // Mega Mushroom: the big sheet drawn at 2x, feet kept in place (ours; the MarioGiant sheet is laid out at 4x).
-    WorldDst dst = player_.giant() ? worldDst(px - ox * 2.0f, py - f.oy * 2.0f, f.w * 2, f.h * 2, cx, cy)
-                                   : worldDst(px - ox, py - f.oy, f.w, f.h, cx, cy);
+    // Pixel mode: Mario's screen X is rounded once (followPixel), so he never flickers between two pixels while the
+    // camera eases after him. Free (smooth) rendering keeps its float positions.
+    const double dx = player_.giant() ? px - ox * 2.0f : px - ox;
+    const double dxDraw = (playing_ && !worldFree()) ? followPixel(dx, camDrawX_, cx) : dx;
+    WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f, f.w * 2, f.h * 2, cx, cy)
+                                   : worldDst(dxDraw, py - f.oy, f.w, f.h, cx, cy);
+    playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
     static const bool showBox = std::getenv("MVR_SHOW_HITBOX") != nullptr;
@@ -2582,6 +2587,7 @@ void LevelViewer::render(double alpha) {
     int cx = cameraPixel(prevCamX_, camX_, alpha);
     int cy = cameraPixel(prevCamY_, camY_, alpha);
     const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha;
+    camDrawX_ = camFX;
     const bool freeCam = worldFree() && playing_;
     if (freeCam) {
         cx = static_cast<int>(std::floor(camFX));

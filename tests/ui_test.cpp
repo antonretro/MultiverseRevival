@@ -248,6 +248,22 @@ int main(int argc, char** argv) {
         CHECK(steady && std::fabs(c.x + 208 + 26 - 1500) < 0.01, "Standing still: it eases in from one side and stops at the zone edge");
         const int p0 = LevelViewer::cameraPixel(c.x, c.x, 0.5), p1 = LevelViewer::cameraPixel(c.x, c.x, 1.0);
         CHECK(p0 == p1, "A settled camera draws at the same whole pixel every frame");
+        {   // A8: Mario locked to an easing camera (constant fractional offset) must keep one screen pixel
+            const double off = 207.5;  // world - camera, exact
+            bool constant = true, oldFlickers = false;
+            int first = -1000, oldFirst = -1000;
+            for (int i = 0; i < 400; ++i) {
+                const double wx = 100 + i * 1.3, cam = wx - off;
+                const int camPx = LevelViewer::cameraPixel(cam, cam, 1.0);
+                const int sp = static_cast<int>(std::lround(LevelViewer::followPixel(wx, cam, camPx))) - camPx;
+                const int oldSp = static_cast<int>(std::lround(wx)) - camPx;
+                if (first == -1000) { first = sp; oldFirst = oldSp; }
+                if (sp != first) constant = false;
+                if (oldSp != oldFirst) oldFlickers = true;
+            }
+            CHECK(constant, "Pixel mode: Mario locked to the camera keeps the same screen pixel every frame");
+            CHECK(oldFlickers, "(the old separate rounding did flicker between two pixels)");
+        }
         c.canGoBack = false;
         const double before = c.x;
         c.follow(before + 10, 208);
