@@ -85,6 +85,7 @@ std::string GameConfig::toJson() const {
     j["AspectRatio"] = viewMode;
     j["SkipStageIntro"] = skipStageIntro;
     j["loadHDTexture"] = hdTextures;
+    j["ShowHitboxes"] = showHitboxes;
     j["ReduceMotion"] = reduceMotion;
     j["TouchControls"] = touchControls;
     j["Stereo3D"] = stereo3d;
@@ -142,6 +143,7 @@ bool GameConfig::fromJson(std::string_view text) {
     if (version < 2 && viewMode == 0) viewMode = 1;  // Beta 1 / 2 default Original -> Fill, once
     flag("SkipStageIntro", skipStageIntro);
     flag("loadHDTexture", hdTextures);
+    flag("ShowHitboxes", showHitboxes);
     flag("ReduceMotion", reduceMotion);
     flag("TouchControls", touchControls);
     flag("Stereo3D", stereo3d);

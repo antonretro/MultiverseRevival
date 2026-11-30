@@ -501,6 +501,7 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
 void LevelViewer::hitBlock(int tx, int ty) {
+    hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     const uint16_t id = level_.tileAt(tx, ty);
     if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
     const int index = ty * level_.widthTiles + tx;
@@ -2031,6 +2032,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
         case SDLK_x: case SDLK_LSHIFT: case SDLK_RSHIFT: input_.run = down; break;
         case SDLK_TAB: if (down) playing_ = !playing_; break;
         case SDLK_r: if (down) respawn(); break;
+        case SDLK_F3: if (down) showHitboxes_ = !showHitboxes_; break;  // Show hitboxes (Options > Show hitboxes is the saved setting)
         case SDLK_PAGEDOWN: if (down && !levelFiles_.empty()) openLevel((current_ + 1) % levelFiles_.size()); break;
         case SDLK_PAGEUP: if (down && !levelFiles_.empty()) openLevel((current_ + levelFiles_.size() - 1) % levelFiles_.size()); break;
         default: break;
@@ -2434,6 +2436,7 @@ void LevelViewer::tick() {
             return;
         }
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
+        if (hitFlashTicks_ > 0) --hitFlashTicks_;
         if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
@@ -2583,8 +2586,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
-    static const bool showBox = std::getenv("MVR_SHOW_HITBOX") != nullptr;
-    if (showBox) {
+    if (showHitboxes()) {
         SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
         const float bh = player_.height();
         SDL_Rect r{static_cast<int>(std::lround(px - Player::kHalfWidth)) - cx, static_cast<int>(std::lround(py - bh)) - cy,
@@ -2709,6 +2711,7 @@ void LevelViewer::render(double alpha) {
     }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
+    if (showHitboxes()) drawHitboxes(cx, cy);
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }
 
