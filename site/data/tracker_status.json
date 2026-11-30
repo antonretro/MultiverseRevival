@@ -1,6 +1,30 @@
 {
-  "updated": "2026-11-29 23:20",
+  "updated": "2026-11-29 23:50",
   "sessions": [
+    {
+      "title": "Title screen (D2)",
+      "status": "working",
+      "items": [
+        "D2"
+      ],
+      "note": "New title on the UI kit: neoarc top bar + Switch-style row of 5 modes."
+    },
+    {
+      "title": "Profile / stats (D3)",
+      "status": "working",
+      "items": [
+        "D3"
+      ],
+      "note": "10 stat cards, details, circle avatars, flag."
+    },
+    {
+      "title": "Options live preview fix + Phosphor icons (D16)",
+      "status": "working",
+      "items": [
+        "D16"
+      ],
+      "note": "Preview shows the real game instead of placeholder art; then Phosphor icons."
+    },
     {
       "title": "Community style packs online (E9b)",
       "status": "waiting",
