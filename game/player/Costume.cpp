@@ -218,6 +218,15 @@ int pick(int itemType, const std::function<int()>& rng) {
     return 0;  // ours: a broken rng never hangs the game
 }
 
+int pickWithPool(int itemType, const std::vector<int>& pool, bool once, int* chosen, const std::function<int()>& rng) {
+    if (itemType != kMysteryType || pool.empty()) return pick(itemType, rng);
+    if (once && chosen && *chosen >= 0) return *chosen;
+    const int n = static_cast<int>(pool.size());
+    const int id = pool[static_cast<size_t>(((rng() % n) + n) % n)];
+    if (once && chosen) *chosen = id;
+    return id;
+}
+
 int sheetFor(int costume, bool facingLeft) {
     if (!facingLeft) return costume;
     static constexpr int kMirrored[] = {5, 145, 149, 151};  // Demo FUN_005e95f0 (confirmed list)

@@ -133,7 +133,8 @@ public:
     }
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
-    bool themeListView() const { return themeList_; }  // placement notes played so far (tests: one per stroke)
+    bool themeListView() const { return themeList_; }
+    bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -630,6 +631,16 @@ private:
     std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
     std::map<int, CostumeThumb> costumeThumbs_;
     int costumeFocus_ = 0, costumeScroll_ = 0, costumeCell_ = -1;
+    std::string costumeQuery_;        // kit picker: search by name or number
+    bool costumeSearch_ = false;      // typing into it
+    bool costumePoolTab_ = false;     // the "Random pool" tab (click ticks) instead of "Pick one"
+    bool costumeUndoPushed_ = false;  // one undo step for the pool changes of one opening
+    std::vector<int> costumeShown() const;  // the cards: Random first (Pick tab), then the costumes matching the search
+    std::vector<int> costumePool() const;   // the stage's "CostumePool"
+    void setCostumePool(const std::vector<int>& pool, int once);  // once: 0 / 1, or -1 to keep it
+    void setCostumeSearch(bool on);
+    void handleCostumeKit(const SDL_Event& e);
+    void drawCostumeKit();
     // theme menu
     std::vector<std::string> themeStyles_;
     std::map<std::string, std::vector<std::string>> styleThemes_;

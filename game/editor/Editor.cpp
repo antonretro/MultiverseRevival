@@ -1945,7 +1945,8 @@ void Editor::handleEvent(const SDL_Event& event) {
     SDL_Event e = event;  // mouse in UI units; pop-ups get it relative to the menu area
     if (fxTicks_ > 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) fxTicks_ = 0;  // any input skips the sweep
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) hoverSince_ = ticks_;  // the hover bubble waits for a rest
-    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme) {  // the Theme menu uses the whole canvas
+    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme &&
+        !(mode_ == Mode::Costume && modern())) {  // the Theme menu and the kit costume picker use the whole canvas
         const ScreenLayout& s = screenLayout();
         if (e.type == SDL_MOUSEMOTION) { e.motion.x -= s.menuX; e.motion.y -= s.menuY; }
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
@@ -1983,7 +1984,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             return;
 
         case Mode::ObjectList: handleListEvent(e); return;
-        case Mode::Costume: handleCostumeEvent(e); return;
+        case Mode::Costume: if (modern()) handleCostumeKit(e); else handleCostumeEvent(e); return;
         case Mode::Manage: handleManageEvent(e); return;
         case Mode::PixelArt: handlePixelArtEvent(e); return;
         case Mode::EnemyTemplate: handleEnemyTemplateEvent(e); return;
@@ -3244,7 +3245,7 @@ void Editor::drawUi() {
             openList_.draw(r_, skin_);
             break;
         case Mode::ObjectList: drawObjectList(); break;
-        case Mode::Costume: drawCostumePicker(); break;
+        case Mode::Costume: if (modern()) drawCostumeKit(); else drawCostumePicker(); break;
         case Mode::Manage: drawManage(); break;
         case Mode::PixelArt: drawPixelArt(); break;
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
