@@ -388,20 +388,6 @@ bool AppContext::pollEvents() {
             window.toUi(h);
             if (levelsHub->handleEvent(h) || levelsHub->wantsText()) continue;
         }
-        if ((screen == ScreenId::Map) &&
-            (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
-            if (e.type == SDL_MOUSEWHEEL) {
-                continue;
-            }
-            SDL_Event h = e;  // run screens: hover focuses, left click activates
-            window.toUi(h);
-            const bool motion = e.type == SDL_MOUSEMOTION;
-            const int mx = (motion ? h.motion.x : h.button.x) - mvr::screenLayout().menuX;
-            const int my = (motion ? h.motion.y : h.button.y) - mvr::screenLayout().menuY;
-            const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
-            if (screen == ScreenId::Map) mapScreen.pointer(mx, my, click);
-            continue;
-        }
         if ((screen == ScreenId::Pause || screen == ScreenId::Confirm) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {

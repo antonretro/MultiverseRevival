@@ -358,48 +358,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::Map:
-            ++advFrames;
-            if (castlePrompt && !mapScreen.revealing()) {  // SMW: a save prompt after a castle
-                castlePrompt = false;
-                askOverMap = true;
-                askYesNo("Castle cleared! Save your game?", "Not now", "Yes, save", [&](bool yes) {
-                    askOverMap = false;
-                    if (yes) { saveAdventure(false); mvr::playSE(mvr::MenuSound::Confirm); }
-                    screen = ScreenId::Map;
-                });
-                break;
-            }
-            switch (mapScreen.update(in)) {
-                case mvr::WorldMapScreen::Action::Play: {
-                    const int i = advPath.indexOf(mapScreen.course());
-                    if (i >= 0) playCourse(i);
-                    break;
-                }
-                case mvr::WorldMapScreen::Action::Warp:
-                    saveAdventure(false);
-                    fadeThrough([&] { openMap(); });
-                    break;
-                case mvr::WorldMapScreen::Action::ToadHouse: {  // ours: a free 1UP, once
-                    mvr::adventure::Slot& s = saves.slot(advSlot);
-                    s.lives = std::min(99, s.lives + 1);
-                    mvr::worldmap::clearNode(worldMap, s.map.area, s.map.node, "Normal", s.map);
-                    saveAdventure(false);
-                    mapScreen.setHud({"MARIO", s.lives, s.coins, s.score});
-                    mvr::playSE("1UP");
-                    break;
-                }
-                case mvr::WorldMapScreen::Action::Save:
-                    saveAdventure(false);
-                    mvr::playSE(mvr::MenuSound::Confirm);
-                    break;
-                case mvr::WorldMapScreen::Action::Quit:
-                    saveAdventure(false);
-                    openSlots();
-                    break;
-                default: break;
-            }
-            break;
         case ScreenId::Confirm:
             switch (confirm.update(in)) {
                 case mvr::ConfirmDialog::Action::Yes:
@@ -420,7 +378,6 @@ void AppContext::tick() {
         case ScreenId::Pause: menu = &pause; break;
         case ScreenId::Confirm: menu = &confirm; break;
         case ScreenId::Result: menu = &result; break;
-        case ScreenId::Map: menu = &mapScreen; break;
         default: break;
     }
     if (menu && !menu->sound().empty()) mvr::playSE(menu->sound());
@@ -430,7 +387,7 @@ void AppContext::tick() {
     if (AppScreen* s = screens.get(screen)) s->music();  // the screen's own branch
     else if (screen == ScreenId::Title)
         audio.playBGM(mvr::TitleScreen::kBgm);
-    else if (screen == ScreenId::Levels || screen == ScreenId::Map)
+    else if (screen == ScreenId::Levels)
         audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Intro) audio.stopBGM();
     else if (screen == ScreenId::Result && result.kind() == mvr::ResultBanner::Kind::GameOver) audio.playBGM("GameOver", false);
@@ -533,10 +490,6 @@ void AppContext::render(double alpha) {
             confirm.draw(r, skin);
             break;
         case ScreenId::Result: menuArea([&] { result.draw(r, skin, hud); }); break;
-        case ScreenId::Map:
-            mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens
-            menuArea([&] { mapScreen.draw(r, skin); });
-            break;
     }
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen

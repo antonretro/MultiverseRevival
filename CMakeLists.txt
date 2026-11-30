@@ -238,6 +238,7 @@ set(MVR_APP_SOURCES
     game/screens/LaunchArgs.cpp
     game/screens/ScreenFlags.cpp
     game/screens/Screens.cpp
+    game/screens/Map.cpp
     game/screens/Worlds.cpp
     game/screens/Adventure.cpp
     game/screens/Summary.cpp
