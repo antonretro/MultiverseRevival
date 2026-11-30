@@ -106,7 +106,7 @@ All in `Downloads\Multiverse Revival\Data\Styles\`, from `Documents\Mario Multiv
 | SMBPlus | SMBPlus | wiktortheepicguy, Hype4 (the newer SMB+; the older `SMB+` zip is not installed) |
 | SML2 Up-To-Date | Super Mario Land 2 | Mordschlag + HBTV, Mataistrm, A.J. Nitro, DyllByl |
 | SML2DX | SML2DX | not stated |
-| Sonic ig idk | Sonic ig idk | SEGA, Dolphman, Rattyboy |
+| Sonic ig idk (DISABLED 2026-11-30, Anthony: "rough shape"; moved to Data\Styles.disabled, never shipped or listed) | Sonic ig idk | SEGA, Dolphman, Rattyboy |
 | Super Mario Land v1.2 | Gameboy sml | Tolgahan |
 
 Which of them render fully, and what is missing: see "Pack check" in `docs/style_packs_check.md`.

@@ -258,7 +258,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **The Theme Gallery** (F17) lists them with preview, credit, size and downloads, and Download installs into
     `Data\Styles`.
   - **Moderation:** report and remove.
-  - **First featured packs:** Sonic, SMB1 Reimagined, NSMBDS, Construct SMW (with the makers' OK where reachable).
+  - **First featured packs:** SMB1 Reimagined, NSMBDS, Construct SMW (with the makers' OK where reachable).
   - No pack ships inside the release.
   - Deploying to the live server needs Anthony's OK.
 - [ ] E11 **Super Mario Bros. Wonder style (Anthony, 2026-11-29),** from his own dump
@@ -308,7 +308,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   - **Default hero = Yumetaro** (his sprites, jump, star throw instead of fireballs).
   - Local only.
 - [ ] E14 **Per-style default hero:** each style or pack can set its default playable character (Gimmick! → Yumetaro,
-      Sonic pack → Sonic, our own style → the new hero, Mario styles → Mario); the player can always switch in the
+      our own style → the new hero, Mario styles → Mario); the player can always switch in the
       character menu.
 - [ ] E15 **Lua scripting and mods (Anthony, 2026-11-29).** Embed Lua (all platforms).
   - **Scripts on** custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels
