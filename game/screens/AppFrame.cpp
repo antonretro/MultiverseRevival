@@ -224,15 +224,6 @@ void AppContext::tick() {
                 default: break;
             }
             break;
-        case ScreenId::StageSelect:
-            switch (stageSelect.update(in)) {
-                case mvr::StageSelectScreen::Action::Play:
-                    startFromTitle(static_cast<size_t>(stageSelect.selected()));
-                    break;
-                case mvr::StageSelectScreen::Action::Back: title->showMenu(); screen = ScreenId::Title; break;
-                default: break;
-            }
-            break;
         case ScreenId::Options:
             if (mvr::ProbeResult probe; onlineProbe.poll(probe))
                 options.setOnlineStatus(probe.ok ? "OK " + std::to_string(probe.ms) + " ms" : probe.status ? "not ready" : "offline", probe.detail);
@@ -694,7 +685,6 @@ void AppContext::tick() {
     if (AppScreen* s = screens.get(ticked)) menu = s->menu();
     else switch (ticked) {
         case ScreenId::Title: menu = title.get(); break;
-        case ScreenId::StageSelect: menu = &stageSelect; break;
         case ScreenId::Levels: menu = levelsHub.get(); break;
         case ScreenId::Options: menu = &options; break;
         case ScreenId::Controls: menu = &controls; break;
@@ -726,7 +716,7 @@ void AppContext::tick() {
     else if (screen == ScreenId::Title || (screen == ScreenId::Ask && !askOverMap) || (screen == ScreenId::Changelog && changelogReturn == ScreenId::Title) ||
         (inOptions && optionsReturn == ScreenId::Title))
         audio.playBGM(mvr::TitleScreen::kBgm);
-    else if (screen == ScreenId::StageSelect || screen == ScreenId::Levels || screen == ScreenId::StagePack || screen == ScreenId::Adventure ||
+    else if (screen == ScreenId::Levels || screen == ScreenId::StagePack || screen == ScreenId::Adventure ||
              screen == ScreenId::Worlds || screen == ScreenId::Map || (screen == ScreenId::Ask && askOverMap))
         audio.playBGM(mvr::LevelsHub::kBgm);
     else if (screen == ScreenId::Challenge) audio.playBGM("Challenge");  // GameStateChallengeMode menu BGM (confirmed)
@@ -788,7 +778,6 @@ void AppContext::render(double alpha) {
             mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // the accent follows the stage behind
             title->draw(r, skin);  // D2: the kit home screen over the whole UI canvas (top bar, tiles, footer)
             break;
-        case ScreenId::StageSelect: stageSelect.draw(r, skin); break;  // D13: the kit windows draw their own scrim
         case ScreenId::Levels:
             levelsHub->drawBackground(r, skin, uw, uh);
             menuArea([&] { levelsHub->draw(r, skin); });

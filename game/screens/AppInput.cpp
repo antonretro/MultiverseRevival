@@ -449,11 +449,10 @@ bool AppContext::pollEvents() {
             continue;
         }
         if ((screen == ScreenId::Pause || screen == ScreenId::Confirm || screen == ScreenId::Options ||
-             screen == ScreenId::Controls || screen == ScreenId::StageSelect || screen == ScreenId::Server || screen == ScreenId::Profile) &&
+             screen == ScreenId::Controls || screen == ScreenId::Server || screen == ScreenId::Profile) &&
             (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL)) {
             if (e.type == SDL_MOUSEWHEEL) {
                 if (screen == ScreenId::Options) options.wheel(e.wheel.y); else if (screen == ScreenId::Profile) profileScreen.wheel(e.wheel.y);
-                else if (screen == ScreenId::StageSelect) stageSelect.wheel(e.wheel.y);
                 continue;
             }
             SDL_Event h = e;
@@ -471,7 +470,6 @@ bool AppContext::pollEvents() {
 #endif
             else if (screen == ScreenId::Controls) controls.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Profile) profileScreen.pointer(mx, my, click);
-            else if (screen == ScreenId::StageSelect) stageSelect.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             else if (screen == ScreenId::Server) serverScreen.pointer(mx + mvr::screenLayout().menuX, my + mvr::screenLayout().menuY, click);
             continue;
         }
