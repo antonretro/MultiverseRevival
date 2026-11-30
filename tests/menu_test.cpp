@@ -353,7 +353,18 @@ int main(int, char**) {
             bad.fromJson("{\"CameraMode\": 7, \"PixelGrid\": 3}");
             CHECK(bad.cameraMode == 1 && bad.pixelPerfect, "Bad camera / pixel grid values clamp or keep defaults");
         }
-        o.update(press(&UiInput::down));
+        o.update(press(&UiInput::down));  // Character
+        o.update(press(&UiInput::down));  // Show hitboxes
+        CHECK(!o.config.showHitboxes && o.valueText(OptionsScreen::kShowHitboxes) == "Off", "Show hitboxes starts off");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.showHitboxes && o.valueText(OptionsScreen::kShowHitboxes) == "On",
+              "Right turns Show hitboxes on");
+        {
+            GameConfig saved;
+            saved.showHitboxes = true;
+            GameConfig loaded;
+            loaded.fromJson(saved.toJson());
+            CHECK(loaded.showHitboxes, "Show hitboxes is saved and loaded");
+        }
         o.update(press(&UiInput::down));  // What's new
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::WhatsNew, "What's new opens the changelog (Beta 4)");
         o.update(press(&UiInput::down));

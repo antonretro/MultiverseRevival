@@ -195,6 +195,10 @@ public:
     const std::string& character() const { return character_; }
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
+    // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
+    // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
+    void setShowHitboxes(bool on) { showHitboxes_ = on; }
+    bool showHitboxes() const;
     // Options > Display > HUD style (GameConfig "HudStyle", ours): true = each game's own arrangement, false = the original
     // Multiverse one. Both use the style's own HUD art.
     void setPerGameHud(bool on) { perGameHud_ = on; }
@@ -236,6 +240,7 @@ public:
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
+    void giveBig() { player_.setBig(true); fitBoxToSprites(); }  // plain Super Mario, no form (tests/hitbox_snapshot.cpp)
     void editTiles(const std::vector<std::array<int, 3>>& edits);  // many tiles at once {tx, ty, id}, one re-shape
     void stopPlaytest();
     // Saves the open level as .sfmb_map. Throws std::runtime_error.
@@ -406,6 +411,9 @@ private:
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
+    bool showHitboxes_ = false;
+    int hitFlashTx_ = 0, hitFlashTy_ = 0, hitFlashTicks_ = 0;  // the block a head bump just hit (hitbox overlay)
+    void drawHitboxes(int cx, int cy);
     int cameraMode_ = StageCamera::Original;  // the game sets Revival from GameConfig (its default); tests keep Original
     StageCamera revival_;  // the Revival camera's lead / anchor between frames
     int scrollX_ = 0, scrollY_ = 0;

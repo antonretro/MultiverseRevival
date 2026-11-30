@@ -198,6 +198,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerOnOff.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerPowerUps.cpp
+    game/states/LevelViewerHitboxes.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
     game/states/LevelsHub.cpp
@@ -589,6 +590,12 @@ if(MINGW)
     target_link_options(mvr_v78_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Every power-up form drawn in game: build/mvr_powerup_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_hitbox_snapshot tests/hitbox_snapshot.cpp)
+target_link_libraries(mvr_hitbox_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_hitbox_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 add_executable(mvr_powerup_snapshot tests/powerup_snapshot.cpp)
 target_link_libraries(mvr_powerup_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)

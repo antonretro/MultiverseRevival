@@ -330,6 +330,7 @@ void AppContext::applyWindow() {
 #endif
     viewer.setWallJumpOption(config.wallJump);
     viewer.setSpentBlocksVanish(config.spentBlocksVanish);
+    viewer.setShowHitboxes(config.showHitboxes);
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
     viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
     viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
