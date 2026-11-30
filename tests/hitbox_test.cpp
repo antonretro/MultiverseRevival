@@ -179,6 +179,24 @@ int main(int argc, char** argv) {
         CHECK(!bumped && minY < 272.0f - 1.0f, "head bump: a 2 px corner overlap slides him past, no bump, he keeps rising");
     }
 
+    // The corner rule counts the velocity once (ours runs after the move; the Demo adds vx to the pre-move x): d = centre - x.
+    {
+        float slide = 0;
+        CHECK(Player::headCorner(136.0f, 124.0f, slide) && slide == -1.0f, "corner: 12 px from the tile centre slides him away (left)");
+        CHECK(Player::headCorner(136.0f, 148.0f, slide) && slide == 1.0f, "corner: the same on the other side slides him right (away from the tile)");
+        CHECK(!Player::headCorner(136.0f, 125.0f, slide), "corner: 11 px from the centre is a real bump");
+        CHECK(Player::headCorner(136.0f, 121.0f, slide) && slide == -1.0f, "corner: 15 px still slides");
+        CHECK(Player::headCorner(136.0f, 120.0f, slide) && slide == 0.0f, "corner: 16 px or more is ignored");
+        // A bump on the tick of a respawn must not leave tiles behind for the next stage.
+        World c; c.ceilingRow = 16;
+        Player p = settled(open, true);
+        PlayerInput in; in.jump = true;
+        for (int t = 0; t < 60; ++t) { p.tick(in, std::cref(c), 0.33f); if (p.vy() == 0 && p.y() < 330) break; }
+        p.spawn(100, 320);
+        int tx, ty;
+        CHECK(!p.takeHeadHit(tx, ty), "spawn clears pending head-hit tiles");
+    }
+
     // Stomp bounce unchanged.
     {
         Player p = settled(open, true);

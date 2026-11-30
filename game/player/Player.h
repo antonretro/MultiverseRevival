@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include "game/physics/Physics.h"
 #include "game/physics/TileCollision.h"
@@ -121,6 +122,17 @@ public:
     static constexpr float kStandRoom = 13.0f;
 
     // Block the head hit during the last tick (the one nearest Mario's centre), or false.
+    // Head-bump corner rule (Demo FUN_00562a80 [C]): d = tile centre - x. The Demo's handler runs before the tick's move and
+    // uses x + vx, i.e. the position after the move; ours runs after x_ already moved, so d uses x_ alone (vx counted once).
+    // |d| < 12: a real bump (returns false); 12..16: slide 1 px away from the tile, no bump (true, slide = -1 / +1);
+    // 16 or more: the contact was not under him, nothing happens (true, slide = 0).
+    static bool headCorner(float tileCentre, float x, float& slide) {
+        const float d = tileCentre - x;
+        slide = 0;
+        if (std::fabs(d) < 12.0f) return false;
+        if (std::fabs(d) < 16.0f) slide = d <= 0.0f ? 1.0f : -1.0f;
+        return true;
+    }
     // Pops the next tile the head bump hit (nearest his centre first; every column under the box in non-Classic styles).
     bool takeHeadHit(int& tx, int& ty) {
         if (!headHit_ || headCount_ <= 0) { headHit_ = false; headCount_ = 0; return false; }

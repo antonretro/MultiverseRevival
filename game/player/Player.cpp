@@ -18,6 +18,8 @@ void Player::spawn(float feetX, float feetY) {
     onGround_ = false;
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
+    headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
+    headCount_ = 0;
 }
 
 void Player::bounce(bool jumpHeld) {
@@ -466,10 +468,10 @@ void Player::moveY(const SolidFn& collisionAt) {
         bool nudged = false;
         if (contactTx >= 0) {
             const int centreTx = static_cast<int>(std::floor(x_ / T));
-            const float d = (contactTx * T + T / 2.0f) - x_ - vx_;  // tile centre minus Mario's x (Demo: (cx + 8) - x - vx)
-            if (!blocksAt(centreTx) && std::fabs(d) >= 12.0f) {
+            float slide = 0;
+            if (!blocksAt(centreTx) && headCorner(contactTx * T + T / 2.0f, x_, slide)) {
                 nudged = true;  // 16 or more: the contact was not really under him; 12..16: slide past the corner
-                if (std::fabs(d) < 16.0f) x_ += d <= 0.0f ? 1.0f : -1.0f;
+                x_ += slide;
             }
         }
         if (contactTx >= 0 && !nudged) {
@@ -485,7 +487,7 @@ void Player::moveY(const SolidFn& collisionAt) {
             } else {
                 headTiles_[headCount_++] = contactTx;  // the nearest to his centre first
                 const int l = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
-                const int r = static_cast<int>(std::floor((x_ + kHalfWidth) / T));
+                const int r = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
                 for (int tx = l; tx <= r && headCount_ < kMaxHeadTiles; ++tx)
                     if (tx != contactTx && blocksAt(tx) && !isSolid(tx, ty + 1)) headTiles_[headCount_++] = tx;
             }
