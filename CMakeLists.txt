@@ -968,6 +968,12 @@ target_link_libraries(mvr_beat_check PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_beat_check PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Community level check (tools/check_levels.ps1): build/mvr_level_check <result.json> <shots dir> <data folders> --file <level>
+add_executable(mvr_level_check tests/level_check.cpp)
+target_link_libraries(mvr_level_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_level_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Official levels beatable, slice 2 (the bot): build/mvr_beat_bot <out dir> <data folders> [--root N] [--only "a;b"]
 add_executable(mvr_beat_bot tests/beat_bot.cpp)
 target_link_libraries(mvr_beat_bot PRIVATE mvr_game SDL2::SDL2main)

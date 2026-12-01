@@ -1,0 +1,172 @@
+// Community level check, part 1: load + census + a short auto-play + snapshots for ONE level file. tools/check_levels.ps1 runs this
+// once per file (so a crash or hang only costs that level), then the bot for clearability, then writes the report.
+//   mvr_level_check <result.json> <shots dir> <data folder>... --file <level file> [--ticks N]
+// Reads the level file only. Writes <result.json> and PNGs into <shots dir>:
+//   start.png (editor view, camera at the start), pan1..pan3.png (a third, two thirds and the end of the main stage),
+//   play.png (a frame after the auto-play).
+// JSON: file, title, creator, version, style, theme, size, stages, loadOk, error, objects {type: count}, unknown {type: count}
+// (not in the editor palette: nothing in the game knows them), unbuilt {type: count} (in the palette, behaviour not built),
+// partial {type: count}, missingArt [what], fallbacks [{kind, what}], logs [error lines], shots [names], ticks, deaths.
+#include <SDL.h>
+#include <SDL_image.h>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
+#include "game/editor/Palette.h"
+#include "game/states/LevelViewer.h"
+
+namespace fs = std::filesystem;
+using namespace mvr;
+using json = nlohmann::json;
+
+namespace {
+std::vector<std::string> gLogs;
+void sdlLog(void*, int, SDL_LogPriority, const char* m) { gLogs.emplace_back(m ? m : ""); }
+
+constexpr int W = 416, H = 240;
+SDL_Renderer* gR = nullptr;
+SDL_Texture* gTarget = nullptr;
+
+void shot(LevelViewer& v, const fs::path& file) {
+    std::vector<uint32_t> px(static_cast<size_t>(W) * H);
+    SDL_SetRenderTarget(gR, gTarget);
+    v.render(1.0);
+    SDL_RenderReadPixels(gR, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), W * 4);
+    SDL_SetRenderTarget(gR, nullptr);
+    SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormatFrom(px.data(), W, H, 32, W * 4, SDL_PIXELFORMAT_ARGB8888);
+    IMG_SavePNG(sf, file.string().c_str());
+    SDL_FreeSurface(sf);
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::vector<std::string> pos, dirs;
+    std::string file;
+    int ticks = 900;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--file" && i + 1 < argc) file = argv[++i];
+        else if (a == "--ticks" && i + 1 < argc) ticks = std::atoi(argv[++i]);
+        else pos.push_back(a);
+    }
+    if (pos.size() < 3 || file.empty()) { std::printf("usage: mvr_level_check <result.json> <shots dir> <data folder>... --file <level> [--ticks N]\n"); return 2; }
+    const fs::path outJson = pos[0], shots = pos[1];
+    dirs.assign(pos.begin() + 2, pos.end());
+    fs::create_directories(shots);
+    SDL_LogSetOutputFunction(sdlLog, nullptr);
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("level check", 0, 0, W, H, SDL_WINDOW_HIDDEN);
+    gR = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    gTarget = SDL_CreateTexture(gR, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+
+    json res = {{"file", fs::path(file).filename().string()}, {"loadOk", false}, {"error", ""}, {"objects", json::object()}, {"unknown", json::object()},
+                {"unbuilt", json::object()}, {"partial", json::object()}, {"missingArt", json::array()}, {"fallbacks", json::array()},
+                {"logs", json::array()}, {"shots", json::array()}, {"ticks", 0}, {"deaths", 0}, {"stages", 1}};
+    auto save = [&] {
+        std::ofstream o(outJson);
+        o << res.dump(2);
+    };
+    save();  // a crash later still leaves the file with what we knew
+    try {
+        LevelViewer v(gR, dirs);
+        const size_t idx = v.addLevelFile(file);
+        v.setPlaying(false);
+        v.openLevel(idx);
+        const std::string st = v.status();
+        if (const size_t p = st.find("ERROR: "); p != std::string::npos) { res["error"] = st.substr(p + 7); save(); return 0; }
+        res["loadOk"] = true;
+        const Level& lv = v.level();
+        res["title"] = lv.title;
+        res["creator"] = lv.creator;
+        res["version"] = lv.version;
+        res["size"] = std::to_string(lv.widthTiles) + "x" + std::to_string(lv.heightTiles) + " tiles";
+        const LevelViewer::ThemeReport tr = v.themeReport();
+        res["style"] = tr.style;
+        res["theme"] = tr.theme;
+        if (tr.tile.image.empty()) res["missingArt"].push_back("tile sheet of " + tr.style + "/" + tr.theme);
+        for (const auto& s : tr.sheets) if (!s.sheetLoaded) res["missingArt"].push_back("sheet " + s.prefix + " (" + tr.style + "/" + tr.theme + ")");
+        for (const auto& l : tr.layersMissing) if (v.catalog().hasPicture(tr.style, l)) res["missingArt"].push_back("backdrop layer " + l);
+
+        // Object census over every stage
+        int stages = 1;
+        for (int s = 0; s < LevelViewer::kStageCount; ++s) {
+            if (s > 0 && !v.stageExists(s)) continue;
+            if (s > 0) { v.switchStage(s); ++stages; }
+            for (const auto& [key, val] : v.level().raw.items()) {
+                if (!val.is_array()) continue;
+                for (const json& o : val)
+                    if (o.is_object() && o.contains("Type") && o["Type"].is_number_integer()) {
+                        const int t = o["Type"].get<int>();
+                        const std::string k = std::to_string(t) + (paletteEntry(t) ? std::string(" ") + paletteEntry(t)->name : std::string());
+                        res["objects"][k] = res["objects"].value(k, 0) + 1;
+                        if (!paletteEntry(t)) res["unknown"][k] = res["unknown"].value(k, 0) + 1;
+                        else if (objectStatus(t) == ObjectStatus::Todo) res["unbuilt"][k] = res["unbuilt"].value(k, 0) + 1;
+                        else if (objectStatus(t) == ObjectStatus::Partial) res["partial"][k] = res["partial"].value(k, 0) + 1;
+                    }
+            }
+            if (s > 0) v.switchStage(0);
+        }
+        res["stages"] = stages;
+
+        // Snapshots: the start and three pans over the main stage (editor view)
+        const int lw = lv.widthTiles * Level::kTileSize, lh = lv.heightTiles * Level::kTileSize;
+        const int maxX = std::max(0, lw - W);
+        const int camY = std::max(0, lh - H);
+        v.setCamera(0, camY);
+        shot(v, shots / "start.png");
+        res["shots"].push_back("start.png");
+        for (int p = 1; p <= 3; ++p) {
+            v.setCamera(maxX * p / 3, camY);
+            const std::string name = "pan" + std::to_string(p) + ".png";
+            shot(v, shots / name);
+            res["shots"].push_back(name);
+        }
+
+        // Auto-play: run right with jumps; collect what the game itself says is missing
+        gLogs.clear();
+        v.startPlaytest();
+        auto key = [&](SDL_Keycode k, bool down) {
+            SDL_Event e{};
+            e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+            e.key.keysym.sym = k;
+            e.key.keysym.scancode = SDL_GetScancodeFromKey(k);
+            v.handleEvent(e);
+        };
+        key(SDLK_RIGHT, true);
+        key(SDLK_x, true);
+        int deaths = 0, t = 0;
+        for (; t < ticks; ++t) {
+            if (t % 50 == 0) key(SDLK_z, true);
+            if (t % 50 == 25) key(SDLK_z, false);
+            v.tick();
+            if (t % 30 == 0) { SDL_SetRenderTarget(gR, gTarget); v.render(0.5); v.renderHud(); SDL_SetRenderTarget(gR, nullptr); }  // draw too: missing textures show up
+            if (v.takeEvent() != LevelViewer::Event::None) { ++deaths; v.continueAfterDeath(); key(SDLK_RIGHT, true); key(SDLK_x, true); }
+            if (t == ticks / 2) { shot(v, shots / "play.png"); res["shots"].push_back("play.png"); }
+        }
+        res["ticks"] = t;
+        res["deaths"] = deaths;
+        std::set<std::string> seen;
+        for (const auto& f : v.fallbacks())
+            if (seen.insert(f.kind + f.what).second) res["fallbacks"].push_back({{"kind", f.kind}, {"what", f.what}});
+        for (const std::string& m : gLogs) {
+            if (m.rfind("PLACEHOLDER: ", 0) == 0 || m.rfind("MISSING_ART: ", 0) == 0 || m.rfind("STANDIN: ", 0) == 0) continue;  // already in fallbacks
+            if (m.find("Texture not found") != std::string::npos || m.find(".sprite") != std::string::npos || m.find("not loaded") != std::string::npos ||
+                m.find("rror") != std::string::npos || m.find("no BGM") != std::string::npos || m.rfind("Stage '", 0) == 0)
+                if (std::find(res["logs"].begin(), res["logs"].end(), m) == res["logs"].end() && res["logs"].size() < 40) res["logs"].push_back(m);
+        }
+        for (const auto& f : res["fallbacks"])
+            if (f["kind"] == "MISSING_ART" || f["kind"] == "PLACEHOLDER") res["missingArt"].push_back(f["kind"].get<std::string>() + ": " + f["what"].get<std::string>());
+    } catch (const std::exception& ex) {
+        res["error"] = std::string("exception: ") + ex.what();
+    }
+    save();
+    std::_Exit(0);
+}
