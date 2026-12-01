@@ -259,7 +259,17 @@ class ApiCase(unittest.TestCase):
 
 
 class UploadTests(ApiCase):
+    def test_default_upload_is_public_at_once(self):
+        # Beta 5 (Anthony): no waiting step by default; the clear proof, filters, reports and admin.py protect the list.
+        s, j, code = self.upload("Straight in")
+        self.assertEqual(s, 201, j)
+        self.assertEqual(j["status"], "approved")
+        self.assertEqual([x["title"] for x in self.req("GET", "/api/levels")[1]["levels"]], ["Straight in"])
+
     def test_flow_quiet_list_then_approve(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.start(auto_approve=False)  # run.py --moderate
         s, j, code = self.upload("Flow", desc="my first level")
         self.assertEqual(s, 201, j)
         self.assertRegex(j["code"], r"^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$")

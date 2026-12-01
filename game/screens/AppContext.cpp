@@ -20,6 +20,8 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/platform/FileDialog.h"
+#include "game/levels/ImportOld.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -38,6 +40,8 @@
 #include "game/profile/AvatarPresets.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/OnlineStageService.h"
+#include "game/levels/NeoarcStageService.h"
+#include "game/levels/ServerList.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
@@ -166,6 +170,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, args.dataDirs, onlineService);
     onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
     levelsHub->setOnlineStore(onlineStore);
+    // neoarc's server (docs/neoarc_server.md): ONLINE's second source, read-only; address from servers.json "NeoarcServer".
+    neoarcService = std::make_shared<mvr::NeoarcStageService>(mvr::loadNeoarcServer(mvr::changelog::searchDirs(), mvr::vfs::userDir()),
+                                                              (fs::path(saveDir) / ".neoarc").string());
+    levelsHub->setNeoarcService(neoarcService);
     uploader = std::make_unique<mvr::OnlineUploader>(onlineService, onlineStore);
     {
         std::vector<std::string> spriteDirs;
@@ -196,6 +204,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    if (neoarcService) neoarcService->setPicturesEnabled(config.neoarcPictures);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
@@ -647,10 +656,15 @@ void AppContext::leavePlay() {
         else if (from == PlayFrom::MyLevels) openMyLevels(file);                   // on the level just played
     });
 }
+
+// The title's Create tile and the editor's way back (Beta 5, Anthony: the separate MY LEVELS screen had no Back and "felt
+// weird"): the LEVELS hub's MY LEVELS tab, one screen and one code path with LEVELS > My levels. Its Back pill goes to the
+// title, where both ways in start.
 void AppContext::openMyLevels(const std::string& focusPath) {
-    myLevels.setThumbnails(thumbs.get());
-    myLevels.open(saveDir, focusPath);
-    screen = ScreenId::MyLevels;
+    if (!levelsHub) return;
+    levelsHub->openMine(focusPath);
+    fromHub = true;
+    screen = ScreenId::Levels;
 }
 
 bool AppContext::openInEditor(const std::string& path, bool backToHub) {
@@ -795,6 +809,23 @@ void AppContext::openMap() {
     screen = ScreenId::Map;
 }
 // A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).
+void AppContext::importOldLevels() {
+    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.sfmb_map;*.map\0All files\0*.*\0";
+    const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
+                                                   std::string(kFilter, sizeof kFilter), "");
+    if (picked.empty()) {
+#ifdef _WIN32
+        levelsHub->notify("Import: nothing picked");
+#else
+        levelsHub->notify("Import: copy the old game's Resources/Map levels into MyLevels (no file picker here)");
+#endif
+        return;
+    }
+    const mvr::importold::Result res = mvr::importold::importLevels(mvr::importold::findRoot(picked), saveDir, args.dataDirs);
+    if (res.levels + res.downloaded > 0) levelsHub->resume();
+    levelsHub->notify(res.summary());
+}
+
 void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then) {
     ask.open(q, no, yes);
     askThen = std::move(then);

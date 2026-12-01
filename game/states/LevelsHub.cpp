@@ -3,6 +3,8 @@
 #include "game/profile/Stats.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
+#include <SDL_image.h>
+#include <ctime>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -13,6 +15,8 @@
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/levels/LevelThumbnails.h"
+#include "game/levels/NeoarcImport.h"
+#include "game/profile/Profile.h"
 
 namespace mvr {
 
@@ -120,7 +124,11 @@ LevelsHub::LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::
     meta_.load((fs::path(myDir_) / ".thumbs" / "meta.json").string());
 }
 
-LevelsHub::~LevelsHub() { meta_.save(); }
+LevelsHub::~LevelsHub() {
+    meta_.save();
+    for (auto& [file, tex] : pictureTex_)
+        if (tex) SDL_DestroyTexture(tex);
+}
 
 void LevelsHub::loadArt(SDL_Renderer* r, const std::vector<std::string>& spriteDirs) {
     for (const std::string& dir : spriteDirs) {
@@ -159,13 +167,31 @@ void LevelsHub::ensureOnline(bool force) {
     online_.clear();
     onlinePreview_.clear();
     onlineError_.clear();
-    if (!service_) { onlineError_ = "No online service"; return; }
-    if (remote()) {  // network: fetch on a worker thread, update() delivers the list
+    const std::shared_ptr<IStageService> svc = listService();
+    if (!svc) { onlineError_ = "No online service"; return; }
+    if (listRemote()) {  // network: fetch on a worker thread, update() delivers the list
         onlineFetched_ = false;
-        if (!job_) startJob(JobKind::List, [](Job& j, IStageService& svc) { j.ok = svc.fetchList(j.list, j.error); });
+        std::vector<UploadRecord> own = store_ && !onNeoarc() ? store_->uploads() : std::vector<UploadRecord>{};
+        if (!job_) startJob(JobKind::List, [own](Job& j, IStageService& sv) {
+            j.ok = sv.fetchList(j.list, j.error);
+            if (!j.ok) return;
+            for (const UploadRecord& u : own) {  // the player's uploads: marked "Yours"; ones still waiting for a moderator fetched by code
+                bool found = false;
+                for (StageMeta& s : j.list)
+                    if (s.shareCode == u.shareCode) { s.mine = true; found = true; }
+                if (found) continue;
+                StageMeta s;
+                std::string err;
+                if (sv.findByCode(u.shareCode, s, err)) {
+                    s.mine = true;
+                    s.pending = true;
+                    j.list.push_back(std::move(s));
+                }
+            }
+        }, svc);
         return;
     }
-    if (!service_->fetchList(online_, onlineError_)) return;
+    if (!svc->fetchList(online_, onlineError_)) return;
     for (const StageMeta& s : online_)
         onlinePreview_.push_back(s.previewFile.empty() ? LevelInfo{} : levelInfoFor(s.previewFile, LevelSource::Game, ""));
 }
@@ -180,7 +206,51 @@ void LevelsHub::onlineServerChanged() {
     if (tab_ == Tab::Online) onlineWait_ = 2;
 }
 
+// The ONLINE tab's two sources, as the footer's switch names them (Anthony, 2026-12-01).
+const char* const LevelsHub::kSourceLabels[2] = {"Server", "Discord server"};
+
 bool LevelsHub::remote() const { return service_ && service_->isRemote(); }
+bool LevelsHub::listRemote() const { const auto s = listService(); return s && s->isRemote(); }
+bool LevelsHub::listReadOnly() const { const auto s = listService(); return s && s->readOnly(); }
+
+void LevelsHub::setOnlineSource(bool neoarc) {
+    neoarc = neoarc && neoarc_;
+    if (neoarc == onNeoarc_ || job_) return;  // a running request finishes on its own server first
+    onNeoarc_ = neoarc;
+    filter_[static_cast<int>(Tab::Online)] = {};
+    onlineSort_ = {};
+    focusOf_[static_cast<int>(Tab::Online)] = firstOf_[static_cast<int>(Tab::Online)] = 0;
+    if (tab_ == Tab::Online) { focus_ = 0; first_ = 0; scroll_ = 0; }
+    onlineServerChanged();  // each service keeps its own list, so switching back is instant
+    showToast(onNeoarc_ ? "Discord server: neoarc's Mario Multiverse community levels" : "Server: Revival levels");
+}
+
+void LevelsHub::showMyNeoarcLevels() {
+    if (!onNeoarc()) return;
+    LevelFilter& f = filter_[static_cast<int>(Tab::Online)];
+    if (playerName_.empty()) { showToast("Set your name in Options > Profile first"); return; }
+    f = {};
+    f.creator = playerName_;
+    applyFilter();
+    showToast(shown_.empty() ? "No levels by '" + playerName_ + "' on the Discord server" : "Levels by '" + playerName_ + "': open one for \"These are mine\"");
+}
+
+void LevelsHub::importMine(const StageMeta& s) {
+    if (job_) { showToast("Please wait, still working..."); return; }
+    const std::string dlDir = (fs::path(myDir_) / "Downloaded").string(), myDir = myDir_, name = playerName_;
+    closePopup();
+    showToast("Importing your level...");
+    startJob(JobKind::Import, [s, dlDir, myDir, name](Job& j, IStageService& svc) {
+        std::string path = downloadedPath(dlDir, s);
+        if (!fs::exists(path) && !svc.download(s, dlDir, path, j.error)) return;
+        const NeoarcImportResult r = importAsMine(path, myDir, s.id, name);
+        j.ok = r.ok;
+        j.error = r.error;
+        j.playPath = r.levelPath;
+        j.message = "Imported to My levels" + std::string(r.enemies || r.pictures ? " (+" + std::to_string(r.enemies) + " custom enemies, " +
+                                                                                   std::to_string(r.pictures) + " pixel art to your library)" : "");
+    }, listService());
+}
 
 // ONLINE tab showing "can't connect": confirm asks the server again (on the worker thread, like the first try).
 bool LevelsHub::retryOnline() {
@@ -192,11 +262,12 @@ bool LevelsHub::retryOnline() {
     return true;
 }
 
-void LevelsHub::startJob(JobKind kind, std::function<void(Job&, IStageService&)> work) {
+void LevelsHub::startJob(JobKind kind, std::function<void(Job&, IStageService&)> work, std::shared_ptr<IStageService> svc) {
+    if (!svc) svc = service_;
+    if (!svc) return;
     auto job = std::make_shared<Job>();
     job_ = job;
     jobKind_ = kind;
-    std::shared_ptr<IStageService> svc = service_;
     std::thread([job, svc, work = std::move(work)] {
         try {
             work(*job, *svc);
@@ -221,7 +292,13 @@ LevelsHub::Action LevelsHub::finishJob() {
             onlineError_.clear();
             if (job->ok) {
                 online_ = std::move(job->list);
+                if (store_)  // own levels in the public list are approved: the Pending pill goes
+                    for (const StageMeta& s : online_)
+                        if (s.mine && !s.pending) store_->markApproved(s.shareCode);
                 onlinePreview_.assign(online_.size(), LevelInfo{});
+                if (const auto svc = listService()) {
+                    if (std::string n = svc->takeListNotice(); !n.empty()) showToast(n);
+                }
             } else {
                 onlineError_ = job->error.empty() ? "Could not load the stage list" : job->error;
             }
@@ -242,15 +319,23 @@ LevelsHub::Action LevelsHub::finishJob() {
                 }
             showToast("Liked! (" + std::to_string(job->likes) + ")");
             return Action::None;
+        case JobKind::Import:
+            if (!job->ok) { showToast(job->error.empty() ? "Import failed" : job->error); return Action::None; }
+            rescanMine();
+            showToast(job->message);
+            return Action::None;
         case JobKind::Report:
             showToast(job->ok ? "Reported. Thank you, a moderator will look at it." : (job->error.empty() ? "Report failed" : job->error));
             return Action::None;
         case JobKind::Upload:
-            if (job->ok && !job->shareCode.empty()) {
-                SDL_SetClipboardText(job->shareCode.c_str());
-                showToast(job->message + " (code copied)");
+            if (job->ok) {
+                if (!job->shareCode.empty()) SDL_SetClipboardText(job->shareCode.c_str());
+                openUploadPopup("Uploaded!", job->message + (job->shareCode.empty() ? "" : " The code is copied."), {"OK", "See it online"});
+                onlineFetched_ = false;  // ONLINE shows it ("Yours") next time it is opened
+                if (tab_ == Tab::Online) onlineWait_ = 2;
             } else {
-                showToast(job->message);
+                openUploadPopup("Upload failed", job->message.empty() ? "The server did not answer. Check the connection and try again." : job->message,
+                                {"Close", "Retry"});
             }
             return Action::None;
         case JobKind::Lookup: {
@@ -282,6 +367,7 @@ LevelsHub::Action LevelsHub::finishJob() {
 }
 
 void LevelsHub::open() {
+    if (const std::string& n = profile::current().name; n != profile::kDefaultName) playerName_ = n;  // "My levels" on neoarc's server
     rescanMine();
     if (tab_ == Tab::Game) ensureGame();
     if (tab_ == Tab::Online && !onlineFetched_) onlineWait_ = 2;
@@ -305,6 +391,19 @@ void LevelsHub::resume() {
     applyFilter();
     if (!keep.empty()) reselect(keep);
     sound_.clear();
+}
+
+// The upload pop-up (Beta 5: the 4 s toast was easy to miss and a pending level never showed in ONLINE, so "nothing
+// happened"): Uploading..., then Uploaded! + the code (and the moderator wait), or the reason it failed + Retry.
+void LevelsHub::openUploadPopup(const std::string& title, const std::string& msg, std::vector<std::string> buttons) {
+    popTitle_ = title;
+    uploadMsg_ = msg;
+    popMenu_ = UiMenu{};
+    popMenu_.columns = static_cast<int>(std::max<size_t>(1, buttons.size()));
+    for (std::string& b : buttons) popMenu_.add(std::move(b));
+    popMenu_.setFocus(static_cast<int>(popMenu_.items.size()) - 1);
+    popup_ = Popup::Confirm;
+    sound_ = MenuSound::Confirm;
 }
 
 void LevelsHub::setTab(Tab t) {
@@ -335,6 +434,7 @@ void LevelsHub::applyFilter() {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     if (tab_ == Tab::Online) {
         shown_ = queryStages(online_, f.title, f.creator, f.style, onlineSort_);
+        if (onlineMineOnly_) std::erase_if(shown_, [&](size_t i) { return !online_[i].mine; });
     } else {
         shown_ = filterLevels(list(), f);
         sortLevels(list(), shown_, localSort_[tab_ == Tab::Game ? 1 : 0]);
@@ -478,8 +578,15 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
     }
     if (popup_ != Popup::None) return updatePopup(in);
     if (zone_ == Zone::Bar) {
-        if (in.left) { barFocus_ = (barFocus_ + kBarCount - 1) % kBarCount; sound_ = MenuSound::Move; }
-        if (in.right) { barFocus_ = (barFocus_ + 1) % kBarCount; sound_ = MenuSound::Move; }
+        auto step = [&](int d) {  // skip buttons not shown right now (the Server switch outside ONLINE)
+            for (int n = 0; n < kBarCount; ++n) {
+                barFocus_ = (barFocus_ + d + kBarCount) % kBarCount;
+                if (barRects_[barFocus_].w > 0) break;
+            }
+            sound_ = MenuSound::Move;
+        };
+        if (in.left) step(-1);
+        if (in.right) step(1);
         if (in.up) { zone_ = Zone::List; sound_ = MenuSound::Move; }
         if (in.confirm) { sound_ = MenuSound::Confirm; return activateBar(barFocus_); }
         if (in.cancel) return Action::Back;
@@ -522,7 +629,16 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
             return Action::None;
         case kBarFilter: openFilter(); return Action::None;
         case kBarSearch: openSearch(); return Action::None;
-        case kBarShare: openShare(); return Action::None;
+        case kBarShare:
+            if (tab_ == Tab::Online && onNeoarc()) showMyNeoarcLevels();  // neoarc's server has no codes: "My levels" instead
+            else openShare();
+            return Action::None;
+        case kBarSource: {  // a click picks the half under the pointer; a key or pad press switches to the other one
+            const FRect b = barRects_[kBarSource];
+            if (b.contains(hoverX_, hoverY_)) setOnlineSource(hoverX_ >= b.x + segSplit_);
+            else setOnlineSource(!onNeoarc_);
+            return Action::None;
+        }
         default: return Action::None;
     }
 }
@@ -560,16 +676,17 @@ LevelsHub::Action LevelsHub::pickRandom() {
 LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
     const std::string dlDir = (fs::path(myDir_) / "Downloaded").string();
     const std::string path = downloadedPath(dlDir, s);
-    if (!fs::exists(path) && remote()) {
+    if (!fs::exists(path) && listRemote()) {
         if (job_) { showToast("Please wait, still working..."); return Action::None; }
         showToast("Downloading...");
         const StageMeta stage = s;
-        startJob(JobKind::Download, [stage, dlDir](Job& j, IStageService& svc) { j.ok = svc.download(stage, dlDir, j.playPath, j.error); });
+        startJob(JobKind::Download, [stage, dlDir](Job& j, IStageService& svc) { j.ok = svc.download(stage, dlDir, j.playPath, j.error); }, listService());
         return Action::None;
     }
     if (!fs::exists(path)) {  // download once, play forever
         std::string out, error;
-        if (!service_ || !service_->download(s, dlDir, out, error)) {
+        const auto svc = listService();
+        if (!svc || !svc->download(s, dlDir, out, error)) {
             showToast(error.empty() ? "Download failed" : error);
             return Action::None;
         }
@@ -653,11 +770,19 @@ void LevelsHub::openDetail() {
     const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *s));
     popMenu_ = UiMenu{};
     popMenu_.add(have ? "Play stage" : "Download & Play stage");
+    if (listReadOnly()) {  // neoarc's server: browse and download only (likes are its forum reactions)
+        if (!s->creator.empty()) popMenu_.add("Search stages made by '" + s->creator + "'");
+        if (sameCreator(playerName_, s->creator)) popMenu_.add("These are mine: import");
+        popMenu_.add("Back to stage list");
+        setColumns(4);
+        popup_ = Popup::Detail;
+        return;
+    }
     popMenu_.add("Like this stage");
-    if (!remote()) popMenu_.add("Rate this stage");  // the online server has likes, not ratings
-    if (remote() && !s->shareCode.empty()) popMenu_.add("Copy level code");
+    if (!listRemote()) popMenu_.add("Rate this stage");  // the online server has likes, not ratings
+    if (listRemote() && !s->shareCode.empty()) popMenu_.add("Copy level code");
     popMenu_.add("Search stages made by '" + s->creator + "'");
-    if (remote()) popMenu_.add("Report this stage...");
+    if (listRemote()) popMenu_.add("Report this stage...");
     popMenu_.add("Back to stage list");
     setColumns(4);
     popup_ = Popup::Detail;
@@ -689,6 +814,7 @@ std::vector<std::string> LevelsHub::filterRows() const {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     std::vector<std::string> rows;
     if (tab_ != Tab::Online) rows.push_back("Pack: " + (f.group.empty() ? std::string("All") : f.group));
+    else rows.push_back(std::string("Show: ") + (onlineMineOnly_ ? "My uploads" : "All levels"));
     rows.push_back("Theme: " + (f.style.empty() ? std::string("All") : f.style));
     rows.push_back("Sort by " + (tab_ == Tab::Online ? stageSortLabel(onlineSort_)
                                                      : levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0])));
@@ -707,8 +833,12 @@ void LevelsHub::openFilter() {
 // Left / right (or confirm = right) on a filter row. Returns None; Back / Reset close or reset.
 LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
     LevelFilter& f = filter_[static_cast<int>(tab_)];
-    const int first = tab_ != Tab::Online ? 0 : 1;  // row index of "Pack" (absent online)
-    const int r = row + first;
+    if (tab_ == Tab::Online && row == 0) {  // Show: All levels / My uploads
+        onlineMineOnly_ = !onlineMineOnly_;
+        applyFilter();
+        return Action::None;
+    }
+    const int r = row;
     auto cycle = [&](std::string& value, const std::vector<std::string>& options) {
         // "" (All) then each option.
         int i = 0;
@@ -771,6 +901,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         return Action::None;
     }
     if (label == "Delete") {
+        uploadMsg_.clear();  // the yes / no pop-up shows Delete's own line
         popTitle_ = "Delete " + name + "?";
         popMenu_ = UiMenu{};
         popMenu_.columns = 2;
@@ -794,6 +925,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     if (!s) { closePopup(); return Action::None; }
     if (label == "Play stage" || label == "Download & Play stage") return playStage(*s);
     if (label == "Report this stage...") { openReport(); return Action::None; }
+    if (label == "These are mine: import") { importMine(*s); return Action::None; }
     if (label == "Copy level code") {
         SDL_SetClipboardText(s->shareCode.c_str());
         showToast("Level code " + s->shareCode + " copied");
@@ -805,22 +937,22 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         showToast("Sending report...");
         const StageMeta stage = *s;
         const std::string kind = label == "Report: it cannot be beaten" ? "impossible" : label == "Report: not appropriate" ? "inappropriate" : "other";
-        startJob(JobKind::Report, [stage, kind](Job& j, IStageService& svc) { j.ok = svc.report(stage, kind, "Reported from the game", j.error); });
+        startJob(JobKind::Report, [stage, kind](Job& j, IStageService& svc) { j.ok = svc.report(stage, kind, "Reported from the game", j.error); }, listService());
         return Action::None;
     }
-    if (label == "Like this stage" && remote()) {
+    if (label == "Like this stage" && listRemote()) {
         if (job_) { showToast("Please wait, still working..."); return Action::None; }
         const StageMeta stage = *s;
         startJob(JobKind::Like, [stage](Job& j, IStageService& svc) {
             j.stageId = stage.id;
             j.ok = svc.like(stage, j.likes, j.error);
-        });
+        }, listService());
         return Action::None;
     }
     if (label == "Like this stage") {
         int count = 0;
         std::string error;
-        if (service_ && service_->like(*s, count, error)) {
+        if (const auto svc = listService(); svc && svc->like(*s, count, error)) {
             if (count > online_[shown_[indexOfRow(focus_)]].likes) stats::bump(stats::StagesLiked);
             online_[shown_[indexOfRow(focus_)]].likes = count;
             showToast("Liked! (" + std::to_string(count) + ")");
@@ -844,12 +976,20 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
 
 // --- level codes and files ---
 
+void LevelsHub::openMine(const std::string& path) {
+    open();
+    if (tab_ != Tab::Mine) setTab(Tab::Mine);
+    if (!path.empty()) reselect(path);
+    else setFocusRow(0);  // the big "New level" card
+}
+
 void LevelsHub::openShare() {
-    popTitle_ = "Level codes and files";
+    popTitle_ = tab_ == Tab::Mine ? "Import levels" : "Level codes and files";
     popMenu_ = UiMenu{};
-    if (remote() && tab_ == Tab::Online) popMenu_.add("Enter online level code");
+    if (listRemote() && !listReadOnly() && tab_ == Tab::Online) popMenu_.add("Enter online level code");
     popMenu_.add("Enter level code");
     popMenu_.add("Import level file");
+    if (tab_ == Tab::Mine) popMenu_.add("Import from an older version");  // was MY LEVELS screen's Import button (B3d)
     popMenu_.add("Back");
     popup_ = Popup::Actions;
     sound_ = MenuSound::Confirm;
@@ -897,6 +1037,11 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     if (label == "Enter level code") { openCodeEntry(); return true; }
     if (label == "Paste code") { pasteCode(); return true; }
     if (label == "Type code") { typeCodeRequested_ = true; return true; }
+    if (label == "Import from an older version") {
+        closePopup();
+        result = Action::ImportOld;  // the caller picks the old game and copies its levels (game/levels/ImportOld.h)
+        return true;
+    }
     if (label == "Import level file") {
         closePopup();
         const std::string src = openFileDialog("Import a Multiverse level",
@@ -944,6 +1089,17 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         showToast("Beat your level first: choose Clear check. Any edit locks this again.");
         return true;
     }
+    if (label == "Hide" || label == "OK") { closePopup(); return true; }
+    if (label == "Close" && popTitle_ == "Upload failed") { closePopup(); return true; }
+    if (label == "Retry" && !uploadLabel_.empty()) return runShareAction(uploadLabel_, result);
+    if (label == "See it online") {
+        closePopup();
+        onlineMineOnly_ = true;
+        setTab(Tab::Online);
+        onlineFetched_ = false;
+        onlineWait_ = 2;
+        return true;
+    }
     if (label == "Copy online code") {
         closePopup();
         const auto rec = store_ ? store_->upload(fs::path(actionPath_).filename().string()) : std::nullopt;
@@ -958,7 +1114,8 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         if (job_) { showToast("Please wait, still working..."); return true; }
         std::string code, error;
         if (!store_ || !levelFileToCode(actionPath_, code, error)) { showToast(store_ ? error : "Online upload is not available here"); return true; }
-        showToast(label == "Update online" ? "Updating..." : "Uploading...");
+        uploadLabel_ = label;
+        openUploadPopup(label == "Update online" ? "Updating" : "Uploading", "Sending your level to the server...", {"Hide"});
         const std::shared_ptr<OnlineLevelStore> store = store_;
         const std::string key = fs::path(actionPath_).filename().string();
         std::string thumbFile;
@@ -1025,7 +1182,7 @@ LevelsHub::Action LevelsHub::submitText() {
         if (job_) { showToast("Please wait, still working..."); return Action::None; }
         closePopup();
         showToast("Looking for the level...");
-        startJob(JobKind::Lookup, [code](Job& j, IStageService& svc) { j.ok = svc.findByCode(code, j.found, j.error); });
+        startJob(JobKind::Lookup, [code](Job& j, IStageService& svc) { j.ok = svc.findByCode(code, j.found, j.error); }, listService());
         return Action::None;
     }
     const std::string oldFile = fs::path(actionPath_).filename().string();
@@ -1122,7 +1279,7 @@ LevelsHub::Action LevelsHub::updatePopup(const UiInput& in) {
                 double rating = 0;
                 std::string error;
                 const StageMeta* s = focusedStage();
-                if (s && service_ && service_->rate(*s, rateStars_, rating, error)) {
+                if (const auto svc = listService(); s && svc && svc->rate(*s, rateStars_, rating, error)) {
                     online_[shown_[indexOfRow(focus_)]].rating = rating;
                     showToast("Rated " + std::to_string(rateStars_) + " (now " + ratingText(rating) + ")");
                 } else {
@@ -1411,7 +1568,13 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
     if (k == SDLK_PAGEDOWN) { moveFocus(visRows_); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
     if (k == SDLK_END) { moveFocus(rowCount()); return true; }
-    if (k == SDLK_F5 && tab_ == Tab::Online) { ensureOnline(true); applyFilter(); showToast(remote() ? "Reloading the online list..." : "Stage list reloaded"); return true; }
+    if (k == SDLK_F5 && tab_ == Tab::Online) {
+        if (const auto svc = listService()) svc->forgetList();
+        ensureOnline(true);
+        applyFilter();
+        showToast(listRemote() ? "Reloading the online list..." : "Stage list reloaded");
+        return true;
+    }
     const LevelInfo* lv = focusedLevel();
     if (lv && lv->source != LevelSource::Game && (k == SDLK_F2 || k == SDLK_DELETE)) {
         actionPath_ = lv->path;
@@ -1480,10 +1643,14 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     // Footer buttons (right to left): Reset, Codes, Random. Icon buttons when narrow.
     const float bh = pixel ? 14.0f : 15.0f, fcy = footerR_.y + (fh - safe_.b) / 2;
     float x = right;
-    const int order[3] = {kBarReset, kBarShare, kBarRandom};
-    const char* labels[3] = {"Reset", "Codes", "Random"};
-    for (int i = 0; i < 3; ++i) {
-        const float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
+    const bool source = tab_ == Tab::Online && neoarc_;
+    const int order[4] = {kBarReset, kBarShare, kBarRandom, kBarSource};
+    const char* labels[4] = {"Reset", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Random", ""};
+    barRects_[kBarSource] = {};
+    for (int i = 0; i < (source ? 4 : 3); ++i) {
+        float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
+        if (order[i] == kBarSource)  // two segments side by side: "Server" (ours) | "Discord server" (neoarc's)
+            w = compact_ ? ib * 2 + 2 : kit::textW(kSourceLabels[0], kBody, kit::Weight::Bold) + kit::textW(kSourceLabels[1], kBody, kit::Weight::Bold) + 26;
         x -= w;
         barRects_[order[i]] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
@@ -1541,6 +1708,62 @@ void LevelsHub::drawThumb(SDL_Renderer* r, const LevelInfo* lv, FRect rc, float 
     kit::roundFrame(r, rc, round, 0.5f, kit::argb(0x000000, 160));
 }
 
+// A picture from the list's server (neoarc's server: the forum post's image), cropped to fill `rc`. False when there is none
+// (yet: the service fetches it in the background and the next frames pick it up).
+bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float round) {
+    const std::shared_ptr<IStageService> svc = listService();
+    if (!svc) return false;
+    const std::string file = svc->picturePath(s);
+    if (file.empty()) return false;
+    SDL_Texture* t = nullptr;
+    if (auto it = pictureTex_.find(file); it != pictureTex_.end()) {
+        t = it->second;
+    } else {
+        if (pictureTex_.size() >= 96) {  // a long scroll: start over rather than keep every picture in memory
+            for (auto& [f, tex] : pictureTex_)
+                if (tex) SDL_DestroyTexture(tex);
+            pictureTex_.clear();
+        }
+        if (SDL_Surface* sf = IMG_Load(file.c_str())) {
+            t = SDL_CreateTextureFromSurface(r, sf);
+            SDL_FreeSurface(sf);
+        }
+        pictureTex_[file] = t;  // a broken file stays null: not loaded again every frame
+    }
+    if (!t) return false;
+    int tw = 0, th = 0;
+    SDL_QueryTexture(t, nullptr, nullptr, &tw, &th);
+    if (tw <= 0 || th <= 0) return false;
+    const FRect in = rc.inset(0.5f);
+    const float want = in.w / in.h, have = static_cast<float>(tw) / static_cast<float>(th);
+    SDL_Rect src{0, 0, tw, th};
+    if (have > want) { src.w = static_cast<int>(static_cast<float>(th) * want); src.x = (tw - src.w) / 2; }
+    else { src.h = static_cast<int>(static_cast<float>(tw) / want); src.y = (th - src.h) / 2; }
+    kit::roundFill(r, rc, round, kit::argb(0x05060A));
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    const SDL_FRect dst{in.x, in.y, in.w, in.h};
+    SDL_RenderCopyF(r, t, &src, &dst);
+    kit::roundFrame(r, rc, round, 0.5f, kit::argb(0x000000, 160));
+    return true;
+}
+
+namespace {
+// "2026-11-30" for a unix time (the post date of a level on neoarc's server), "-" when unknown.
+std::string dateText(int64_t t) {
+    if (t <= 0) return "-";
+    const std::time_t tt = static_cast<std::time_t>(t);
+    std::tm tm{};
+#ifdef _WIN32
+    gmtime_s(&tm, &tt);
+#else
+    gmtime_r(&tt, &tm);
+#endif
+    char buf[16];
+    std::strftime(buf, sizeof buf, "%Y-%m-%d", &tm);
+    return buf;
+}
+}  // namespace
+
 // One level card. Local levels: title, creator, then style / size / date. Online: title, creator + avatar, then the
 // stats with icons. `press` > 0 squashes the card a little.
 void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool hover, float press) {
@@ -1570,12 +1793,26 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
     if (tab_ == Tab::Online) {
         const size_t si = shown_[static_cast<size_t>(i)];
         const StageMeta& s = online_[si];
-        drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, thumb, 2.0f, s.style);
+        const bool neo = onNeoarc();
+        if (!(neo && drawPicture(r, s, thumb, 2.0f))) {
+            if (neo) {  // no picture (yet, or pictures off): a calm placeholder, not the loading shimmer
+                kit::roundFill(r, thumb, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
+                kit::icon(r, Icon::Picture, thumb.cx(), thumb.cy(), thumb.h * 0.45f, L.textDim);
+            } else {
+                drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, thumb, 2.0f, s.style);
+            }
+        }
         const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s));
         float tr = right;
         if (have) {
             const float w = chipW("Saved", true, kSmall - 0.3f);
             kit::chip(r, tr - w, band(0) + (bh - 10) / 2, "Saved", L.ok, kSmall - 0.3f);
+            tr -= w + 4;
+        }
+        if (s.mine) {  // the player's own upload (Beta 5); "Waiting for approval" until a moderator lets it into the public list
+            const char* tag = s.pending ? "Yours - waiting for approval" : "Yours";
+            const float w = chipW(tag, true, kSmall - 0.3f);
+            kit::chip(r, tr - w, band(0) + (bh - 10) / 2, tag, kit::argb(0x2F7FE0), kSmall - 0.3f);
             tr -= w + 4;
         }
         kit::textMid(r, kit::fit(s.title, sT, tr - tx, kit::Weight::Bold), tx, band(0), bh, sT, L.text, kit::Align::Left, kit::Weight::Bold);
@@ -1590,16 +1827,17 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
         struct Stat { Icon ic; std::string v; };
         const Stat stats[4] = {{Icon::Heart, std::to_string(s.likes)}, {Icon::Cloud, std::to_string(s.downloads)}, {Icon::Flag, clr},
                                {Icon::Star, ratingText(s.rating)}};
+        const Stat neoStats[2] = {{Icon::Heart, std::to_string(s.likes)}, {Icon::Info, dateText(s.uploaded)}};  // likes = "jump" reactions
         float x = tx;
         const float is = pixel_ ? 6.0f : 5.0f;
-        for (const Stat& st : stats) {
+        for (const Stat& st : neo ? std::vector<Stat>(neoStats, neoStats + 2) : std::vector<Stat>(stats, stats + 4)) {
             kit::icon(r, st.ic, x + is / 2, band(2) + bh / 2, is, st.ic == Icon::Heart ? L.danger : L.textDim, st.ic == Icon::Heart);
             kit::textMid(r, st.v, x + is + 1.5f, band(2), bh, kSmall, L.textSoft, kit::Align::Left, kit::Weight::Bold);
             x += is + 1.5f + kit::textW(st.v, kSmall, kit::Weight::Bold) + 6;
         }
-        const std::string sl = styleLabel(s.style, s.theme);
+        const std::string sl = neo && s.style.empty() ? std::string() : styleLabel(s.style, s.theme);
         const float w = kit::textW(sl, kSmall) + 8;
-        if (x + w < right) {
+        if (!sl.empty() && x + w < right) {
             if (const kit::Argb d = styleDot(s.style)) kit::circle(r, right - w + 1.5f, band(2) + bh / 2, 1.8f, d);
             kit::textMid(r, sl, right, band(2), bh, kSmall, L.textDim, kit::Align::Right);
         }
@@ -1795,7 +2033,14 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         drawThumb(r, lv, pic, 3.0f);
     } else {
         const size_t si = shown_[static_cast<size_t>(indexOfRow(focus_))];
-        drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, pic, 3.0f, st->style);
+        if (!(onNeoarc() && drawPicture(r, *st, pic, 3.0f))) {
+            if (onNeoarc()) {
+                kit::roundFill(r, pic, 3, kit::withAlpha(L.panelAlt, 0.6f));
+                kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
+            } else {
+                drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, pic, 3.0f, st->style);
+            }
+        }
     }
     const std::string title = lv ? displayName(*lv) : st->title;
     kit::textMid(r, kit::fit(title, 8.0f, in.w, kit::Weight::Heavy), in.x, y, 12, 8.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -1808,6 +2053,13 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
     } else if (!lv->creator.empty()) {
         kit::textMid(r, kit::fit("by " + lv->creator, kBody, in.w), in.x, y, 9, kBody, L.textSoft);
         y += 11;
+    }
+    if (lv && lv->source == LevelSource::Mine && store_) {  // uploaded: "Online" + its code (Beta 5)
+        if (const auto rec = store_->upload(fs::path(lv->path).filename().string()); rec && !rec->shareCode.empty() && y + 10 <= bottom) {
+            const std::string t = (rec->pending ? "Pending  " : "Online  ") + rec->shareCode;  // yellow until a moderator approves it
+            kit::chip(r, in.x, y, t, rec->pending ? kit::argb(0xE0B020) : kit::argb(0x2F7FE0));
+            y += 13;
+        }
     }
     auto chips = [&](const std::vector<std::pair<std::string, kit::Argb>>& cs) {
         float x = in.x;
@@ -1822,7 +2074,9 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         y += 13;
     };
     if (st) {
-        std::vector<std::pair<std::string, kit::Argb>> cs = {{styleLabel(st->style, st->theme), styleDot(st->style)}};
+        std::vector<std::pair<std::string, kit::Argb>> cs;
+        if (onNeoarc()) cs = {{"Discord server", kit::look().accent}, {"Posted " + dateText(st->uploaded), 0}};
+        else cs = {{styleLabel(st->style, st->theme), styleDot(st->style)}};
         if (!st->shareCode.empty()) cs.push_back({"Code " + st->shareCode, 0});
         chips(cs);
         const double cr = clearRate(*st);
@@ -1831,8 +2085,9 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         const Stat stats[4] = {{Icon::Heart, std::to_string(st->likes), "likes"}, {Icon::Cloud, std::to_string(st->downloads), "downloads"},
                                {Icon::Flag, clr, "cleared"}, {Icon::Star, ratingText(st->rating), "rating"}};
         if (y + 19 <= bottom) {
-            const float cw = in.w / 4;
-            for (int k = 0; k < 4; ++k) {
+            const int nStats = onNeoarc() ? 1 : 4;  // neoarc's server: likes only (no downloads, clears or ratings there)
+            const float cw = in.w / static_cast<float>(nStats);
+            for (int k = 0; k < nStats; ++k) {
                 const float cx = in.x + cw * (static_cast<float>(k) + 0.5f);
                 const float vw = kit::textW(stats[k].v, kBody, kit::Weight::Bold);
                 kit::icon(r, stats[k].ic, cx - vw / 2 - 3.5f, y + 4, 5.5f, stats[k].ic == Icon::Heart ? L.danger : L.textDim, stats[k].ic == Icon::Heart);
@@ -1919,7 +2174,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
         if (active) kit::dot(r, b.r() - 1, b.y + 1, 2);
     }
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
-                                                     "Configure stage filters", "Search stage", "Level codes and files"};
+                                                     "Configure stage filters", "Search stage", "Level codes and files", "Server"};
     const int tipItems[3] = {kBarBack, kBarFilter, kBarSearch};
     for (int it : tipItems) {
         if (it == kBarSearch && !compact_) continue;
@@ -1932,22 +2187,42 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     const kit::Look& L = kit::look();
     kit::fill(r, footerR_, kit::withAlpha(L.panel, 0.95f));
     kit::fill(r, {0, footerR_.y, canvasW_, 0.4f}, L.border);
-    static const char* const kLabels[3] = {"Random", "Codes", "Reset"};
-    static const int kItems[3] = {kBarRandom, kBarShare, kBarReset};
-    static const Icon kIcons[3] = {Icon::Egg, Icon::Mail, Icon::Reset};
-    static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
-                                                     "Configure stage filters", "Search stage", "Level codes and files"};
-    for (int k = 0; k < 3; ++k) {
+    const bool neo = tab_ == Tab::Online && onNeoarc();
+    const char* const kLabels[4] = {"Random", neo ? "My levels" : tab_ == Tab::Mine ? "Import" : "Codes", "Reset", ""};
+    static const int kItems[4] = {kBarRandom, kBarShare, kBarReset, kBarSource};
+    const Icon kIcons[4] = {Icon::Egg, neo ? Icon::Search : tab_ == Tab::Mine ? Icon::Import : Icon::Mail, Icon::Reset, Icon::Cloud};
+    const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
+                                              "Configure stage filters", "Search stage",
+                                              neo ? "Find my levels (by your profile name)" : "Level codes and files",
+                                              "Server: Revival levels.  Discord server: neoarc's Mario Multiverse community levels"};
+    for (int k = 0; k < 4; ++k) {
         const FRect b = barRects_[kItems[k]];
+        if (b.w <= 0) continue;
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
         const bool pr = pressDown_ && pressBar_ == kItems[k] && h;
+        if (kItems[k] == kBarSource) {  // the two-part switch: the active source is the primary (filled) half
+            const float split = compact_ ? b.w / 2 : kit::textW(kSourceLabels[0], kBody, kit::Weight::Bold) + 12;
+            segSplit_ = split;
+            const FRect a{b.x, b.y, split - 1, b.h}, d{b.x + split + 1, b.y, b.w - split - 1, b.h};
+            for (int seg = 0; seg < 2; ++seg) {
+                const FRect sr = seg ? d : a;
+                const bool sh = popup_ == Popup::None && sr.contains(hoverX_, hoverY_);
+                const uint32_t id = anim::id("lv.src", static_cast<uint32_t>(seg) + 1);
+                if (compact_) kit::iconButton(r, id, sr, seg ? Icon::Friends : Icon::Cloud, {sh, pr && sh, false, false}, onNeoarc() == (seg == 1));
+                else kit::button(r, id, sr, kSourceLabels[seg], onNeoarc() == (seg == 1), {sh, pr && sh, false, false}, Icon::None, kBody);
+            }
+            const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarSource) || h);
+            kit::tooltip(r, anim::id("lv.tipf", 4), b, kBarNames[kBarSource], true, show);
+            continue;
+        }
         if (compact_) kit::iconButton(r, anim::id("lv.foot", static_cast<uint32_t>(k) + 1), b, kIcons[k], {h, pr, false, false});
         else kit::button(r, anim::id("lv.foot", static_cast<uint32_t>(k) + 1), b, kLabels[k], false, {h, pr, false, false}, kIcons[k], kBody);
         const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kItems[k]) || (h && compact_));
         kit::tooltip(r, anim::id("lv.tipf", static_cast<uint32_t>(k) + 1), b, kBarNames[kItems[k]], true, show);
     }
     const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
-    const float maxW = barRects_[kBarRandom].x - 6 - left;
+    const float leftBtn = barRects_[kBarSource].w > 0 ? std::min(barRects_[kBarSource].x, barRects_[kBarRandom].x) : barRects_[kBarRandom].x;
+    const float maxW = leftBtn - 6 - left;
     const int shown = static_cast<int>(shown_.size()), at = indexOfRow(focus_);
     // "12 / 384" only on a stage row (not on "New level" or an empty list: was "- / 0"; pad-parity-2).
     std::string pos;
@@ -1955,7 +2230,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         pos = std::to_string(at + 1) + " / " + std::to_string(shown);
         if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
     }
-    if (tab_ == Tab::Online) pos += remote() ? "  Online" : "  Local test list";
+    if (tab_ == Tab::Online) pos += onNeoarc() ? "  Discord server" : listRemote() ? "  Online" : "  Local test list";
     const float fcy = footerR_.y + (footerR_.h - safe_.b) / 2;
     const float lh = pixel_ ? 9.0f : 9.5f;
     if (maxW > 40) {
@@ -2130,15 +2405,20 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
             const int cols = std::max(1, popMenu_.columns);
             const int rows = (n + cols - 1) / cols;
             const float w = std::min(W - 2 * margin, popup_ == Popup::Confirm ? 190.0f : cols == 2 ? 224.0f : 150.0f);
-            const float msgH = popup_ == Popup::Confirm ? 26.0f : 0.0f;
+            const float msgH = popup_ != Popup::Confirm ? 0.0f : uploadMsg_.empty() ? 26.0f : 36.0f;
             const float bh = std::clamp((H - 2 * margin - topH - 2 * pad - msgH) / static_cast<float>(rows) - 3, 11.0f, btnH);
             const float bodyH = static_cast<float>(rows) * (bh + 3) - 3;
             const FRect win = center(w, topH + pad * 2 + bodyH + msgH);
-            frame(win, popTitle_, popup_ == Popup::Confirm ? Icon::Trash : Icon::Gallery);
+            frame(win, popTitle_, popup_ != Popup::Confirm ? Icon::Gallery
+                                  : popTitle_ == "Upload failed"   ? Icon::Warning
+                                  : uploadMsg_.empty()             ? Icon::Trash
+                                                                   : Icon::Cloud);
             kit::Opacity op(open);
             float y = win.y + topH + pad;
             if (popup_ == Popup::Confirm) {
-                for (const std::string& ln : wrapText("The file moves to MyLevels/.trash, so it can still be got back.", kBody, win.w - 2 * pad, 2)) {
+                std::string line = uploadMsg_.empty() ? "The file moves to MyLevels/.trash, so it can still be got back." : uploadMsg_;
+                if (job_ && jobKind_ == JobKind::Upload) line += std::string(static_cast<size_t>(frame_ / 20 % 4), '.');  // still sending
+                for (const std::string& ln : wrapText(line, kBody, win.w - 2 * pad, 3)) {
                     kit::text(r, ln, win.x + pad, y, kBody, L.textSoft);
                     y += kit::lineH(kBody) + 0.5f;
                 }

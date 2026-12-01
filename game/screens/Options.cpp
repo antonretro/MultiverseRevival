@@ -49,6 +49,7 @@ void Options::update(const UiInput& in) {
         case mvr::OptionsScreen::Action::Changed:
             a.config = a.options.config;
             a.saveConfig();
+            if (a.neoarcService) a.neoarcService->setPicturesEnabled(a.config.neoarcPictures);
             a.applyWindow();
             a.audio.setVolumes(a.config.volumeBGM, a.config.volumeSE);
             break;

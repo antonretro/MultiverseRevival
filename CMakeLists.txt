@@ -114,6 +114,8 @@ endif()
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/levels/OnlineStageService.cpp
+    game/levels/NeoarcStageService.cpp
+    game/levels/NeoarcImport.cpp
     game/levels/OnlineLevelStore.cpp
     game/levels/ClearReplay.cpp
     game/levels/ServerList.cpp
@@ -855,6 +857,14 @@ add_executable(mvr_levels_tests tests/levels_test.cpp)
 target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# neoarc's server (docs/neoarc_server.md): list parser, session cache, expired links, credits, "These are mine", hub switch:
+# build/mvr_neoarc_tests (no network)
+add_executable(mvr_neoarc_tests tests/neoarc_test.cpp)
+target_link_libraries(mvr_neoarc_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_neoarc_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Level text: backslash-n escapes and banner wrapping (Message Block / NPC / Speech Point): build/mvr_level_text_tests [Demo 2.1 data]

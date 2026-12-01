@@ -24,6 +24,7 @@
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
+#include "game/levels/NeoarcStageService.h"
 #include "game/levels/OnlineStageService.h"
 #include "game/levels/OnlineUploader.h"
 #include "game/levels/PlayModes.h"
@@ -126,6 +127,8 @@ struct AppContext {
     void playCourse(int course);
     void openMap();
     void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then);
+    // Import from an older version (B3d): pick the old game's Mario.exe, copy its levels into MyLevels, say what happened.
+    void importOldLevels();
     bool tutorialReady();
     void startTutorial(std::function<void()> then);
     void offerTutorial(std::function<void()> then);
@@ -204,6 +207,7 @@ struct AppContext {
     std::string onlineCfgPath;
     bool hadConfig = false;  // a settings file existed before this run (else: the first launch, the welcome screen)
     std::shared_ptr<OnlineStageService> onlineService;
+    std::shared_ptr<mvr::NeoarcStageService> neoarcService;  // LEVELS > ONLINE > Server: neoarc (docs/neoarc_server.md)
     std::unique_ptr<LevelsHub> levelsHub;
     std::shared_ptr<OnlineLevelStore> onlineStore;
     std::unique_ptr<OnlineUploader> uploader;
