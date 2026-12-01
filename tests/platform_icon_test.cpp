@@ -129,7 +129,8 @@ const Kind kKinds[] = {
 
 // The stage with only this object (camera at the left: the object stands at x 160..): `edit` = the editor canvas
 // (not playing), the return value = in play after 3 ticks.
-int gEditCamY = 0;  // the editor camera of the last shot (world px)
+constexpr double kLiftX = 10 * 16 + 24.0;  // event objects (lifts) are placed centred here, Length 3 (default)
+int gEditCamX = 0, gEditCamY = 0;  // the editor camera of the last shot (world px)
 // `shift` = the play camera minus the editor camera (world px), to cut the same spot from both frames.
 Img shot(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme, const Kind* k, Img* edit = nullptr,
          int* shiftX = nullptr, int* shiftY = nullptr) {
@@ -146,7 +147,7 @@ Img shot(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string
             if (k->type == 1016) { o["Y"] = ground - 2; o["Width"] = 4; }
             if (k->type == 1021) o["SubType"] = v.semiSolidIconSubType();  // as the editor places it (Editor.cpp)
         } else {
-            o["X"] = 10 * 16 + 24.0;
+            o["X"] = kLiftX;
             o["Y"] = (ground - 3) * 16.0;
         }
         v.levelData()[k->group].push_back(o);
@@ -161,6 +162,7 @@ Img shot(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string
         v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
     }
     const double ex = v.cameraX(), ey = v.cameraY();
+    gEditCamX = static_cast<int>(std::lround(ex));
     gEditCamY = static_cast<int>(std::lround(ey));
     v.startPlaytest();
     for (int t = 0; t < 3; ++t) v.tick();
@@ -212,6 +214,8 @@ int main(int argc, char** argv) {
     SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kW, kH);
     if (!outDir.empty()) fs::create_directories(outDir);
 
+    int exitCode = 0;
+    {  // the viewer (and its textures) goes before the renderer: destroying them after SDL_Quit crashed on exit
     LevelViewer v(r, dirs);
     v.setHideNoArt(false);
     std::vector<std::string> styles;
@@ -225,13 +229,15 @@ int main(int argc, char** argv) {
         const std::vector<std::string> themes = v.catalog().themes(style);
         if (themes.empty()) { std::printf("%-10s (not in this data)\n", style.c_str()); continue; }
         const std::string theme = std::find(themes.begin(), themes.end(), "Overworld") != themes.end() ? "Overworld" : themes.front();
-        Img baseEdit;
-        const Img base = shot(r, target, v, style, theme, nullptr, &baseEdit);
+        shot(r, target, v, style, theme, nullptr);  // warm-up: the first frames after a style switch are not settled
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;
             bool haveIcon = paletteIcon(v, k.icon, icon) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
             if (hidden.count(k.type)) { std::printf("%-10s %-16s hidden in this style (no art)\n", style.c_str(), k.name); ++skipped; continue; }
+            // A fresh empty stage right before each object: the frames to compare are made the same way, back to back.
+            Img baseEdit;
+            shot(r, target, v, style, theme, nullptr, &baseEdit);
             Img imgEdit;
             int sx = 0, sy = 0;
             const Img img = shot(r, target, v, style, theme, &k, &imgEdit, &sx, &sy);
@@ -260,17 +266,46 @@ int main(int argc, char** argv) {
                     const int px2 = x0 + x - sx, py2 = y0 + y - sy;
                     play.px[static_cast<size_t>(y) * game.w + x] = px2 >= 0 && py2 >= 0 && px2 < kW && py2 < kH ? img.at(px2, py2) : 0;
                 }
+            // The art sits on the object's own rect (Anthony: "why offset"): a Lift / Sky Lift's pixels span exactly its box
+            // (centred on X, Length 3 x 16 px), the deck top at Y - height + 1 (within a pixel: some decks' frames hang below).
+            if (k.type == 6003 || k.type == 6010) {
+                const int ground = v.level().heightTiles - 3;
+                const int left = static_cast<int>(kLiftX) - 24 - gEditCamX, right = left + 47;
+                const int top = (ground - 3) * 16 - (k.type == 6010 ? 7 : 8) - gEditCamY;
+                const bool rectOk = x0 == left && x1 == right && std::abs(y0 - top) <= 1;
+                std::printf("%-10s %-16s %s  art x %d..%d y %d, object x %d..%d top %d\n", style.c_str(), k.name, rectOk ? "rect ok " : "RECT FAIL",
+                            x0, x1, y0, left, right, top);
+                if (!rectOk) ++failed;
+            }
+            // In play the same pixels as on the editor canvas (one drawing for both), for everything that stands still.
+            if (k.type != 6010) {
+                int same = 0, all = 0;
+                for (int y = 0; y < game.h; ++y)
+                    for (int x = 0; x < game.w; ++x) {
+                        const uint32_t c = game.px[static_cast<size_t>(y) * game.w + x];
+                        if (A(c) == 0) continue;
+                        ++all;
+                        same += dist(c, play.px[static_cast<size_t>(y) * game.w + x]) <= 6;
+                    }
+                const bool playOk = all > 0 && same * 100 >= all * 95;
+                if (!playOk) {
+                    std::printf("%-10s %-16s PLAY FAIL: only %d of %d pixels as in the editor\n", style.c_str(), k.name, same, all);
+                    ++failed;
+                }
+            }
             // Solid's palette cell is blank in most styles: the editor then shows the tile the game draws (EditorDock.cpp).
             if (k.type == 1027 && !haveIcon) {
                 bool darker = false;
-                const int art = v.solidArtTile(242, true, darker);
+                const int art = v.solidArtTile(242, true, darker), body = v.solidArtTile(246, false, darker);
                 SDL_Surface* raw = art >= 0 ? vfs::loadSurface(v.textures()->pathOf(v.tileImageName())) : nullptr;
                 if (SDL_Surface* t = raw ? SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0) : nullptr) {
-                    icon.w = icon.h = 32;  // the 16x16 tile at 2x, like the 32x32 palette cells
+                    icon.w = icon.h = 32;  // a 2x2 block: the top-row tile over the body tile, as the Solid draws them
                     icon.px.assign(32 * 32, 0);
                     for (int y = 0; y < 32; ++y)
-                        for (int x = 0; x < 32; ++x)
-                            icon.px[static_cast<size_t>(y) * 32 + x] = static_cast<uint32_t*>(t->pixels)[((art / 16) * 16 + y / 2) * (t->pitch / 4) + (art % 16) * 16 + x / 2];
+                        for (int x = 0; x < 32; ++x) {
+                            const int id = y < 16 || body < 0 ? art : body;
+                            icon.px[static_cast<size_t>(y) * 32 + x] = static_cast<uint32_t*>(t->pixels)[((id / 16) * 16 + y % 16) * (t->pitch / 4) + (id % 16) * 16 + x % 16];
+                        }
                     SDL_FreeSurface(t);
                     haveIcon = std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
                 }
@@ -373,9 +408,11 @@ int main(int argc, char** argv) {
     }
 
     std::printf("\n%d checked, %d failed, %d skipped\n", checked, failed, skipped);
+    exitCode = failed ? 1 : 0;
+    }
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();
-    return failed ? 1 : 0;
+    return exitCode;
 }
