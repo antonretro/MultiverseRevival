@@ -25,6 +25,16 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// The Shop (title Shop icon): coins buy a name change coupon and costumes; Inventory lists what you own.
+class Shop : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 // The Gallery (title Gallery icon): styles, stage packs, screenshots.
 class Gallery : public AppScreen {
 public:

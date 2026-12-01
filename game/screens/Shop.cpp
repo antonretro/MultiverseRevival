@@ -1,0 +1,35 @@
+// The Shop (title Shop icon): coins buy a name change coupon and costumes.
+#include "game/screens/AppContext.h"
+#include "game/screens/Screens.h"
+
+namespace mvr::screens {
+
+bool Shop::event(SDL_Event& e) {
+    if (e.type == SDL_MOUSEWHEEL) {
+        a.shopScreen.wheel(e.wheel.y);
+        return true;
+    }
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+        const MenuPointer p = menuPointer(e);
+        a.shopScreen.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);
+        return true;
+    }
+    return false;
+}
+
+void Shop::update(const UiInput& in) {
+    if (a.shopScreen.update(in) == mvr::ShopScreen::Action::Back) {
+        a.shopScreen.close();
+        a.title->showMenu();
+        a.screen = ScreenId::Title;
+    }
+}
+
+// The title music keeps playing under it.
+void Shop::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+
+void Shop::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    a.shopScreen.draw(r, a.skin);
+}
+
+}  // namespace mvr::screens

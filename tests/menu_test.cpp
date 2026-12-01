@@ -70,9 +70,8 @@ int main(int, char**) {
         CHECK(t.topFocus() == TitleScreen::kTopExit, "The icons do not wrap");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Exit closes the game");
         for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
-        CHECK(t.topFocus() == TitleScreen::kTopShop && !TitleScreen::topWorks(t.topFocus()), "Shop is not built yet");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && !t.sound().empty(),
-              "An icon that is not built yet does nothing but answer with a tone and a toast");
+        CHECK(t.topFocus() == TitleScreen::kTopShop && TitleScreen::topWorks(t.topFocus()), "Shop works");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Shop, "Shop opens its screen");
         t.update(press(&UiInput::left));
         CHECK(t.topFocus() == TitleScreen::kTopMessages && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Messages, "Messages opens its screen");
         t.update(press(&UiInput::left));

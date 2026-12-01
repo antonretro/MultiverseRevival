@@ -216,6 +216,8 @@ add_library(mvr_game STATIC
     game/profile/Mailbox.cpp
     game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
+    game/profile/Shop.cpp
+    game/states/ShopScreen.cpp
     game/states/GalleryData.cpp
     game/states/GalleryScreen.cpp
     game/states/HelpContent.cpp
@@ -278,6 +280,7 @@ set(MVR_APP_SOURCES
     game/screens/Music.cpp
     game/screens/Social.cpp
     game/screens/Gallery.cpp
+    game/screens/Shop.cpp
     game/screens/Screenshot.cpp
     game/screens/Help.cpp
     game/screens/Mail.cpp
@@ -547,6 +550,12 @@ add_executable(mvr_music_preview tests/music_preview.cpp)
 target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Shop (title Shop icon): the catalogue, buying with coins, coupons, saving, the screen's tabs / keys / scrolling: build/mvr_shop_tests
+add_executable(mvr_shop_tests tests/shop_test.cpp)
+target_link_libraries(mvr_shop_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_shop_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Gallery (title Gallery icon): style / pack / screenshot scans, natural order, tabs, list scrolling, F12 file names: build/mvr_gallery_tests
 add_executable(mvr_gallery_tests tests/gallery_test.cpp)

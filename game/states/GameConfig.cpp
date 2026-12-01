@@ -8,6 +8,7 @@
 #include "game/player/Character.h"
 #include "game/profile/Profile.h"
 #include "game/profile/Mailbox.h"
+#include "game/profile/Shop.h"
 #include "game/profile/Stats.h"
 
 namespace mvr {
@@ -107,6 +108,7 @@ std::string GameConfig::toJson() const {
     j["UiAccent"] = uiAccent;
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     j["Stats"] = stats::toJson(stats::current());  // D3 (ours): the profile screen's counters
+    j["Shop"] = shop::toJson(shop::state());  // coins spent, coupons, bought costumes (the title Shop icon)
     j["Mail"] = mail::toJson(mail::state());  // which mails are read / deleted (the title Mail icon)
     nlohmann::ordered_json k;
     for (int a = 0; a < kActionCount; ++a) k[actionName(a)] = SDL_GetKeyName(keys[a]);
@@ -174,6 +176,7 @@ bool GameConfig::fromJson(std::string_view text) {
     if (auto it = j.find("Profile"); it != j.end() && it->is_object()) profile::setCurrent(profile::fromJson(*it));
     if (auto it = j.find("Stats"); it != j.end()) stats::setCurrent(stats::fromJson(*it));
     if (auto it = j.find("Mail"); it != j.end()) mail::setState(mail::fromJson(*it));
+    if (auto it = j.find("Shop"); it != j.end()) shop::setState(shop::fromJson(*it));
     if (auto it = j.find("InputKeyCode"); it != j.end() && it->is_object())
         for (int a = 0; a < kActionCount; ++a)
             if (auto k = it->find(actionName(a)); k != it->end() && k->is_string()) {

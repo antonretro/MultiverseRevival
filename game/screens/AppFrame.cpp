@@ -21,6 +21,7 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "game/screens/Screenshot.h"
+#include "game/profile/Shop.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -155,6 +156,7 @@ void AppContext::render(double alpha) {
     }
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
     if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
+    if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items
     window.endUi();
 #ifdef __3DS__
     mvr::n3ds::mark(2);

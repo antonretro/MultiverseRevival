@@ -46,6 +46,10 @@ void Title::update(const UiInput& in) {
             a.musicScreen.open();
             a.screen = ScreenId::Music;
             break;
+        case mvr::TitleScreen::Action::Shop:  // coins buy a name change coupon and costumes
+            a.shopScreen.open(a.args.dataDirs);
+            a.screen = ScreenId::Shop;
+            break;
         case mvr::TitleScreen::Action::Gallery:  // installed styles, stage packs and the screenshots F12 took
             a.galleryScreen.open(a.args.dataDirs, a.saveDir, mvr::gallery::shotsDir());
             a.screen = ScreenId::Gallery;

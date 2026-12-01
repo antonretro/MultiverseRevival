@@ -44,6 +44,7 @@
 #include "game/states/HelpScreen.h"
 #include "game/states/MailScreen.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/ShopScreen.h"
 #include "game/states/MusicScreen.h"
 #include "game/states/SocialScreen.h"
 #include "game/states/NavReturn.h"
@@ -193,6 +194,7 @@ struct AppContext {
     MailScreen mailScreen;      // the title's Mail icon (the local inbox)
     HelpScreen helpScreen;      // the title's ? icon
     GalleryScreen galleryScreen;  // the title's Gallery icon
+    ShopScreen shopScreen;        // the title's Shop icon
     bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
     std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
     bool mailBuilt = false;

@@ -116,7 +116,7 @@ const char* TitleScreen::topName(int top) {
     }
 }
 
-bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopGallery || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopGallery || top == kTopShop || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
@@ -335,6 +335,7 @@ TitleScreen::Action TitleScreen::activate() {
         case kTopProfile: return Action::Profile;
         case kTopMusic: return Action::Music;
         case kTopGallery: return Action::Gallery;
+        case kTopShop: return Action::Shop;
         case kTopMail: return Action::Mail;
         case kTopMessages: return Action::Messages;
         case kTopFriends: return Action::Friends;
@@ -786,6 +787,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
             else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
             else if (t == kTopGallery) tip = "Gallery: styles, stage packs, screenshots (F12)";
+            else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
             else if (t == kTopMusic) tip = "Music: listen to every track";
             else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";
             else if (t == kTopMessages || t == kTopFriends) tip = std::string(topName(t)) + " (needs the online service)";
