@@ -67,6 +67,9 @@ foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
 }
 $env:TEMP = $oldTemp; $env:TMP = $oldTmp; $env:SDL_AUDIODRIVER = $oldAudio
 Remove-Item -Recurse -Force $testTemp -ErrorAction SilentlyContinue
+# A build_lock -Priority set for this ship ends with it (a forgotten one blocked every other build for 20 min, 2026-11-30).
+$prio = Get-BuildPriority
+if ($prio -and (Test-IsPriorityCheckout $prio)) { Remove-Item $script:PriorityFile -Force -ErrorAction SilentlyContinue; "build lock: priority for $prio cleared" }
 if ($fail) { "$fail test exe(s) failed"; exit 1 }
 "tests ok"
 Exit-BuildLock $buildLock; $buildLock = $null
