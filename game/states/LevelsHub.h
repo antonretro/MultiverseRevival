@@ -47,9 +47,11 @@ class TextureCache;
 class LevelsHub : public MenuScreenBase {
 public:
     void rescanMine();  // re-reads MyLevels (public: Open in Editor adds a copy there)
+    // MY LEVELS with `path`'s row focused ("" = the New level card): the title's Create tile and the editor's way back.
+    void openMine(const std::string& path);
     enum class Tab { Mine, Game, Online };
     static constexpr int kTabCount = 3;
-    enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck };
+    enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck, ImportOld };
 
     static constexpr const char* kBgm = "StageList";       // confirmed
     static constexpr int kThumbW = 52, kThumbH = 30;       // ours: the row picture (LevelThumbnails is 104x60)

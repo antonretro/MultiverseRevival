@@ -887,12 +887,20 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
 
 // --- level codes and files ---
 
+void LevelsHub::openMine(const std::string& path) {
+    open();
+    if (tab_ != Tab::Mine) setTab(Tab::Mine);
+    if (!path.empty()) reselect(path);
+    else setFocusRow(0);  // the big "New level" card
+}
+
 void LevelsHub::openShare() {
-    popTitle_ = "Level codes and files";
+    popTitle_ = tab_ == Tab::Mine ? "Import levels" : "Level codes and files";
     popMenu_ = UiMenu{};
     if (remote() && tab_ == Tab::Online) popMenu_.add("Enter online level code");
     popMenu_.add("Enter level code");
     popMenu_.add("Import level file");
+    if (tab_ == Tab::Mine) popMenu_.add("Import from an older version");  // was MY LEVELS screen's Import button (B3d)
     popMenu_.add("Back");
     popup_ = Popup::Actions;
     sound_ = MenuSound::Confirm;
@@ -940,6 +948,11 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     if (label == "Enter level code") { openCodeEntry(); return true; }
     if (label == "Paste code") { pasteCode(); return true; }
     if (label == "Type code") { typeCodeRequested_ = true; return true; }
+    if (label == "Import from an older version") {
+        closePopup();
+        result = Action::ImportOld;  // the caller picks the old game and copies its levels (game/levels/ImportOld.h)
+        return true;
+    }
     if (label == "Import level file") {
         closePopup();
         const std::string src = openFileDialog("Import a Multiverse level",
@@ -2000,9 +2013,9 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     const kit::Look& L = kit::look();
     kit::fill(r, footerR_, kit::withAlpha(L.panel, 0.95f));
     kit::fill(r, {0, footerR_.y, canvasW_, 0.4f}, L.border);
-    static const char* const kLabels[3] = {"Random", "Codes", "Reset"};
+    const char* const kLabels[3] = {"Random", tab_ == Tab::Mine ? "Import" : "Codes", "Reset"};
     static const int kItems[3] = {kBarRandom, kBarShare, kBarReset};
-    static const Icon kIcons[3] = {Icon::Egg, Icon::Mail, Icon::Reset};
+    const Icon kIcons[3] = {Icon::Egg, tab_ == Tab::Mine ? Icon::Import : Icon::Mail, Icon::Reset};
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
                                                      "Configure stage filters", "Search stage", "Level codes and files"};
     for (int k = 0; k < 3; ++k) {

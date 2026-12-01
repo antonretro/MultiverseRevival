@@ -20,6 +20,8 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/platform/FileDialog.h"
+#include "game/levels/ImportOld.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -571,10 +573,14 @@ std::string AppContext::levelSourceId(const std::string& path) const {
     return "official:" + p.filename().generic_string();
 }
 
+// The title's Create tile and the editor's way back (Beta 5, Anthony: the separate MY LEVELS screen had no Back and "felt
+// weird"): the LEVELS hub's MY LEVELS tab, one screen and one code path with LEVELS > My levels. Its Back pill goes to the
+// title, where both ways in start.
 void AppContext::openMyLevels(const std::string& focusPath) {
-    myLevels.setThumbnails(thumbs.get());
-    myLevels.open(saveDir, focusPath);
-    screen = ScreenId::MyLevels;
+    if (!levelsHub) return;
+    levelsHub->openMine(focusPath);
+    fromHub = true;
+    screen = ScreenId::Levels;
 }
 
 bool AppContext::openInEditor(const std::string& path, bool backToHub) {
@@ -719,6 +725,23 @@ void AppContext::openMap() {
     screen = ScreenId::Map;
 }
 // A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).
+void AppContext::importOldLevels() {
+    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.sfmb_map;*.map\0All files\0*.*\0";
+    const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
+                                                   std::string(kFilter, sizeof kFilter), "");
+    if (picked.empty()) {
+#ifdef _WIN32
+        levelsHub->notify("Import: nothing picked");
+#else
+        levelsHub->notify("Import: copy the old game's Resources/Map levels into MyLevels (no file picker here)");
+#endif
+        return;
+    }
+    const mvr::importold::Result res = mvr::importold::importLevels(mvr::importold::findRoot(picked), saveDir, args.dataDirs);
+    if (res.levels + res.downloaded > 0) levelsHub->resume();
+    levelsHub->notify(res.summary());
+}
+
 void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then) {
     ask.open(q, no, yes);
     askThen = std::move(then);

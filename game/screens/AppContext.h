@@ -119,6 +119,8 @@ struct AppContext {
     void playCourse(int course);
     void openMap();
     void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then);
+    // Import from an older version (B3d): pick the old game's Mario.exe, copy its levels into MyLevels, say what happened.
+    void importOldLevels();
     bool tutorialReady();
     void startTutorial(std::function<void()> then);
     void offerTutorial(std::function<void()> then);
