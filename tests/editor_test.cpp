@@ -1316,6 +1316,66 @@ static void menuIconSheet(const UiSkin& skin, SDL_Renderer* r, const std::string
     std::printf("  shot %s/menu_icons_before_after.png\n", dir.c_str());
 }
 
+// MVR_EDITOR_SHOTS: the START marker selected with its Character list open (SMB, 1280x720).
+static void characterListShot(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1280, H = 720;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    const ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.switchStyle("SMB");
+    for (int i = 0; i < 3; ++i) ed.tick();
+    auto& mo = viewer.levelData()["MapObject"];
+    int si = -1;
+    for (size_t i = 0; i < mo.size(); ++i)
+        if (mo[i].value("Type", 0) == 1003) si = static_cast<int>(i);
+    if (si >= 0) {
+        const ScreenLayout& l = screenLayout();
+        const nlohmann::json oldX = mo[static_cast<size_t>(si)]["X"], oldY = mo[static_cast<size_t>(si)]["Y"];
+        const double camL = std::floor(viewer.cameraX()), camT = std::floor(viewer.cameraY());
+        const int stx = static_cast<int>(camL) / 16 + 10, sty = static_cast<int>(camT) / 16 + 9;
+        mo[static_cast<size_t>(si)]["X"] = stx;
+        mo[static_cast<size_t>(si)]["Y"] = sty;
+        viewer.objectsChanged();
+        auto toUi = [&](double wx, double wy, int& ux, int& uy) {
+            ux = static_cast<int>((l.worldX + (wx - camL) * l.worldPx) / l.uiScale);
+            uy = static_cast<int>((l.worldY + (wy - camT) * l.worldPx) / l.uiScale);
+        };
+        int ux = 0, uy = 0;
+        toUi(stx * 16 + 8, sty * 16 + 8, ux, uy);
+        key(ed, SDLK_s);
+        click(ed, ux, uy);
+        int px = 0, py = 0;
+        if (ed.findButton("prop:MVRCharacter", px, py)) {
+            click(ed, px + 4, py);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, px + 10, py + 24));
+        }
+        for (int i = 0; i < 3; ++i) ed.tick();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+        ed.renderWorld(1.0);
+        SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+        IMG_SavePNG(shot, (dir + "/start_character_list.png").c_str());
+        SDL_FreeSurface(shot);
+        std::printf("  shot %s/start_character_list.png\n", dir.c_str());
+        key(ed, SDLK_ESCAPE);
+        ed.selectNone();
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["X"] = oldX;
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["Y"] = oldY;
+        viewer.objectsChanged();
+        key(ed, SDLK_d);
+    }
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
 static size_t findLevel(LevelViewer& v, const char* part) {
     for (size_t i = 0; i < v.levelCount(); ++i)
         if (v.levelLabel(i).find(part) != std::string::npos) return i;
@@ -1744,6 +1804,7 @@ int main(int argc, char** argv) {
         if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
             editorShots(ed, viewer, r, dir);
             menuIconSheet(skin, r, dir);
+            characterListShot(ed, viewer, r, dir);
         }
     }
     fs::remove_all(saveDir);

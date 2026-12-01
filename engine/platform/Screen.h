@@ -141,7 +141,9 @@ private:
             const int large = std::max(1, (outH + 60) / 270);
             const float medium = std::max(1.0f, large - 0.5f);
             uiScale = editorUi == 1 ? std::max(1.0f, large - 0.75f) : editorUi == 2 ? medium : static_cast<float>(large);
-            editorTextScale = editorUi == 1 ? medium : 0;
+            // Text never under Medium's size in Small, and never under 2 px per unit (12 px text: smaller, thin
+            // letters drop out, e.g. 720p's 1.5).
+            editorTextScale = std::max(editorUi == 1 ? medium : 0.0f, uiScale < 2 ? 2.0f : 0.0f);
         } else {
             editorTextScale = 0;
         }

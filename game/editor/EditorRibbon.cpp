@@ -729,7 +729,16 @@ void Editor::drawPropDrop() {
             if (on) kit::icon(r_, kit::Icon::Check, row.x + 5.0f, row.y + row.h / 2.0f, 5, K().accent);
             const std::string label = f.kind == Field::Enum ? std::to_string(f.values.empty() ? i : f.values[static_cast<size_t>(i)]) + " (" + f.options[static_cast<size_t>(i)] + ")"
                                                             : f.options[static_cast<size_t>(i)];
-            kit::textMid(r_, label, row.x + 11.0f, row.y, row.h, kSmall, on ? K().textBright : K().text);
+            float tx = row.x + 11.0f;
+            if (f.key == "MVRCharacter") {  // each character's head beside its name
+                const std::string name = label.substr(0, label.find(' '));
+                if (SDL_Texture* head = characterHead(name)) {
+                    const SDL_FRect dst{tx, row.y + 0.5f, row.h - 1.0f, row.h - 1.0f};
+                    SDL_RenderCopyF(r_, head, nullptr, &dst);
+                }
+                tx += row.h + 2.0f;
+            }
+            kit::textMid(r_, label, tx, row.y, row.h, kSmall, on ? K().textBright : K().text);
         }
     }
 }
