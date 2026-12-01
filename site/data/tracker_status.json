@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 14:45",
+ "updated": "2026-12-01 15:48",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -445,7 +445,7 @@
        "state": "done"
       },
       {
-       "text": "Preset messages: data and filter (composer screen still to come)",
+       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (name filter fixed, Messages composer shipped)",
        "state": "done"
       },
       {
@@ -459,11 +459,61 @@
      ]
     },
     {
+     "title": "Batch 5: ships 45-47 shipped",
+     "items": [
+      {
+       "text": "Ship 45: design pass (shared Back, area colours, ?-block hop, UI theme option, coin-only title sounds)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 46: Stats list (groups + big preview)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 47: name filter fixed, Messages composer (preset phrases / stamps), smaller APK",
+       "state": "done"
+      },
+      {
+       "text": "Ship 47: Wonder as its own add-on pak, Wonder Luigi / Toad / Peach + goal + sounds + layered background",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "In progress",
+     "items": [
+      {
+       "text": "D4 stage intro (title fits, level image, character pick, cartridge cards)",
+       "state": "progress"
+      },
+      {
+       "text": "F56 Stage Clear",
+       "state": "progress"
+      },
+      {
+       "text": "Demo 2.1 cartridge ability cards everywhere",
+       "state": "progress"
+      },
+      {
+       "text": "Open a level file (drag / double-click / Add)",
+       "state": "progress"
+      },
+      {
+       "text": "Community level check",
+       "state": "progress"
+      },
+      {
+       "text": "Profile rebuild (tabs)",
+       "state": "progress"
+      }
+     ]
+    },
+    {
      "title": "Platform quality",
      "items": [
       {
        "text": "3DS really good: two-screen layout, buttons + touch, real-hardware speed, .pak + .cia + .3dsx",
-       "state": "todo"
+       "state": "progress"
       },
       {
        "text": "Wii U really good: TV + GamePad, touch, Pro Controller",
@@ -479,7 +529,7 @@
       },
       {
        "text": "New port: Nintendo Wii: IR pointer for menus and the editor, sideways Wii Remote for play, Nunchuk / Classic Controller, a single .pak like the 3DS (the largest item)",
-       "state": "todo"
+       "state": "progress"
       }
      ]
     },
@@ -504,7 +554,7 @@
       },
       {
        "text": "Design pass (D13 menus)",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Spin jump / airspin (S)",
@@ -519,8 +569,8 @@
        "state": "todo"
       },
       {
-       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (filter + report + admin list) (data + filter shipped; composer screen still to come)",
-       "state": "progress"
+       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (name filter fixed, Messages composer shipped)",
+       "state": "done"
       },
       {
        "text": "Shop: menu themes (Red / Green / Purple...)",
@@ -547,7 +597,7 @@
        "state": "todo"
       },
       {
-       "text": "Super Mario Bros. Wonder style (more objects, goal pole, test levels shipped); Beta 5 Wonder uses baked shading, which works on all platforms",
+       "text": "Super Mario Bros. Wonder style (own add-on pak; Luigi / Toad / Peach, goal, sounds, layered background shipped; baked shading works on all platforms)",
        "state": "progress"
       },
       {
