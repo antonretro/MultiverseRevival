@@ -78,6 +78,23 @@ def render(force: bool) -> None:
         subprocess.run([sys.executable, "-I", str(HERE / "wonder" / "make_wonder_actors.py")], check=True)
 
 
+def _settings() -> dict:
+    """SETTINGS, plus the depth layers when the art has them: the theme becomes a layered one (Layers + one
+    BgLayerDefinition per band, its ScrollRatio from its depth, anchored to the level bottom)."""
+    st = json.loads(json.dumps(SETTINGS))
+    lj = ART / "layers.json"
+    if lj.exists():
+        ratios = json.loads(lj.read_text())
+        order = ["WonderSky", "WonderFar", "WonderMid", "WonderNear"]
+        names = [n for n in order if n in ratios]
+        theme = st["GameThemeDefinitions"]["ThemeDefinition"][0]
+        theme.pop("MvrLegacy", None)
+        theme.update({"Layers": ",".join(names), "Background": "Overworld"})
+        st["GameThemeDefinitions"]["BgLayerDefinition"] = [
+            {"Name": n, "ScrollRatio": ratios[n], "ScrollRatioY": ratios[n], "FixedTo": 1} for n in names]
+    return st
+
+
 def build(out: Path) -> None:
     style = out / "Resources" / "GameThemes" / STYLE
     for sub in ("Sprite", "BGM", "Sound"):
@@ -85,7 +102,7 @@ def build(out: Path) -> None:
         if dst.exists():
             shutil.rmtree(dst)
         shutil.copytree(ART / sub, dst)
-    (style / "ThemeSettings.json").write_text(json.dumps(SETTINGS, indent=2) + "\n", encoding="utf-8")
+    (style / "ThemeSettings.json").write_text(json.dumps(_settings(), indent=2) + "\n", encoding="utf-8")
     print(f"  {STYLE}: {len(list((style / 'Sprite').glob('*.png')))} pictures, "
           f"{len(list((style / 'Sound').glob('*.wav')))} sounds, {len(list((style / 'BGM').glob('*.ogg')))} songs -> {style}")
 
