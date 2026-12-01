@@ -1,0 +1,381 @@
+// Platform art = palette icon (Anthony's rule, final: every platform type must look in game exactly like its icon in the
+// editor palette; the icon is the correct art). For each style and each platform type of the palette's Platforms group
+// (1027 Solid, 1021 Semi Solid, 1013 Island, 1019 Mushroom Island, 6003 Lift, 6010 Sky Lift, 1016 River Bridge, 6005 Boss
+// Bridge) the object is placed alone in a blank stage, played for a few ticks and rendered; the pixels it adds to the
+// frame are the art the game draws. They are checked against the DesignPalette icon the editor shows for that type:
+//   - colours: most of the drawn pixels have a colour the icon has, and most of the icon's pixels a colour that was drawn
+//     (a wrong texture, e.g. brick for a tree top, fails this)
+//   - shape: each 8x8 piece of the icon that is fully opaque is found, pixel for pixel, in the drawn art (the icons are
+//     cut from the same tiles / frames), when the icon is made of game art at all
+// A type the style hides (no art, Super Mario Maker rule) or whose icon cell is empty is skipped, like the palette does.
+//
+// Run: build/mvr_platicon_tests [game data folders...] [--styles SMB,SMB3,...|all] [--out <folder>] [--level <name part>]
+//   with no folders: the play copy's (Downloads/Multiverse Revival/data_folders.txt: what Anthony plays), else
+//   %USERPROFILE%/Downloads/SFMB-DEMO2.1 and recovery/data/v5.22.
+//   --out writes icon_<style>_<type>.png and game_<style>_<type>.png (tools/platform_icon_sheet.py makes the contact
+//   sheets); --level also shoots every Island / Lift / Sky Lift of the levels whose label contains <name part>.
+// The PNGs show the original art: keep them local.
+#include <SDL.h>
+#include <SDL_image.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+#include "engine/platform/Vfs.h"
+#include "game/states/LevelViewer.h"
+
+namespace fs = std::filesystem;
+using namespace mvr;
+
+namespace {
+
+struct Img {
+    int w = 0, h = 0;
+    std::vector<uint32_t> px;  // ARGB8888
+    uint32_t at(int x, int y) const { return px[static_cast<size_t>(y) * w + x]; }
+};
+inline int A(uint32_t c) { return static_cast<int>(c >> 24); }
+inline int R(uint32_t c) { return static_cast<int>((c >> 16) & 255); }
+inline int G(uint32_t c) { return static_cast<int>((c >> 8) & 255); }
+inline int B(uint32_t c) { return static_cast<int>(c & 255); }
+inline int dist(uint32_t a, uint32_t b) { return std::abs(R(a) - R(b)) + std::abs(G(a) - G(b)) + std::abs(B(a) - B(b)); }
+
+constexpr int kW = 416, kH = 240;
+
+Img grab(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v) {
+    SDL_SetRenderTarget(r, target);
+    v.render(1.0);
+    Img img;
+    img.w = kW;
+    img.h = kH;
+    img.px.resize(static_cast<size_t>(kW) * kH);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, img.px.data(), kW * 4);
+    SDL_SetRenderTarget(r, nullptr);
+    return img;
+}
+
+bool savePng(const Img& img, const fs::path& p) {
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, img.w, img.h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!s) return false;
+    for (int y = 0; y < img.h; ++y) std::memcpy(static_cast<uint8_t*>(s->pixels) + y * s->pitch, &img.px[static_cast<size_t>(y) * img.w], static_cast<size_t>(img.w) * 4);
+    const bool ok = IMG_SavePNG(s, p.string().c_str()) == 0;
+    SDL_FreeSurface(s);
+    return ok;
+}
+
+// The editor's palette sheet (Editor::paletteSheet): DesignPalette<Theme>.png, else DesignPalette.png, from the style's
+// own Sprite folders first, then the shared ones. Cells painted on an opaque square have that colour made transparent.
+bool paletteIcon(LevelViewer& v, int icon, Img& out) {
+    std::vector<std::string> dirs = v.styleSpriteDirs();
+    for (const auto& d : v.spriteDirs())
+        if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+    for (const std::string name : {"DesignPalette" + v.themeName(), std::string("DesignPalette")}) {
+        if (name == "DesignPalette" + v.themeName() && v.themeName().empty()) continue;
+        for (const auto& d : dirs) {
+            const fs::path p = fs::path(d) / (name + ".png");
+            if (!vfs::isFile(p)) continue;
+            SDL_Surface* raw = vfs::loadSurface(p);
+            if (!raw) return false;
+            SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
+            SDL_FreeSurface(raw);
+            if (!s) return false;
+            const int cols = s->w / 32;
+            const int cx = (icon % 16) * 32, cy = (icon / 16) * 32;
+            const bool ok = cols == 16 && cy + 32 <= s->h;
+            const auto* all = static_cast<uint32_t*>(s->pixels);
+            const int pitch = s->pitch / 4;
+            int drawn = 0, boxed = 0;  // Editor::paletteSheet: only a sheet with most icons on squares is cleaned
+            for (int y0 = 0; y0 + 32 <= s->h; y0 += 32)
+                for (int x0 = 0; x0 + 32 <= s->w; x0 += 32) {
+                    bool any = false;
+                    for (int y = y0; y < y0 + 32 && !any; y += 2)
+                        for (int x = x0; x < x0 + 32 && !any; x += 2) any = A(all[y * pitch + x]) > 8;
+                    const uint32_t c = all[y0 * pitch + x0];
+                    drawn += any;
+                    boxed += any && A(c) == 255 && all[y0 * pitch + x0 + 31] == c && all[(y0 + 31) * pitch + x0] == c && all[(y0 + 31) * pitch + x0 + 31] == c;
+                }
+            const bool boxedSheet = drawn > 0 && boxed * 2 >= drawn;
+            if (ok) {
+                out.w = out.h = 32;
+                out.px.assign(32 * 32, 0);
+                for (int y = 0; y < 32; ++y)
+                    for (int x = 0; x < 32; ++x)
+                        out.px[static_cast<size_t>(y) * 32 + x] = static_cast<uint32_t*>(s->pixels)[(cy + y) * (s->pitch / 4) + cx + x];
+                const uint32_t c = out.at(0, 0);
+                if (boxedSheet && A(c) == 255 && out.at(31, 0) == c && out.at(0, 31) == c && out.at(31, 31) == c)
+                    for (uint32_t& p2 : out.px)
+                        if (p2 == c) p2 = 0;
+            }
+            SDL_FreeSurface(s);
+            return ok;
+        }
+        if (name != "DesignPalette") continue;
+    }
+    return false;
+}
+
+struct Kind { int type; const char* name; int icon; const char* group; };
+const Kind kKinds[] = {
+    {1027, "Solid", 195, "MapObject"},      {1021, "Semi Solid", 27, "MapObject"},  {1013, "Island", 19, "MapObject"},
+    {1019, "Mushroom Island", 25, "MapObject"}, {6003, "Lift", 89, "EventObject"},  {6010, "Sky Lift", 90, "EventObject"},
+    {1016, "River Bridge", 22, "MapObject"}, {6005, "Boss Bridge", 92, "EventObject"},
+};
+
+// The stage with only this object (camera at the left: the object stands at x 160..): `edit` = the editor canvas
+// (not playing), the return value = in play after 3 ticks.
+int gEditCamY = 0;  // the editor camera of the last shot (world px)
+// `shift` = the play camera minus the editor camera (world px), to cut the same spot from both frames.
+Img shot(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme, const Kind* k, Img* edit = nullptr,
+         int* shiftX = nullptr, int* shiftY = nullptr) {
+    v.newLevel("Platform icon test");
+    v.levelData()["GameTheme"] = style;
+    v.levelData()["Theme"] = theme;
+    v.applySettings();
+    if (k) {
+        const int ground = v.level().heightTiles - 3;  // top ground row
+        nlohmann::json o = {{"Type", k->type}};
+        if (std::string(k->group) == "MapObject") {
+            o["X"] = 10;
+            o["Y"] = ground - 4;
+            if (k->type == 1016) { o["Y"] = ground - 2; o["Width"] = 4; }
+            if (k->type == 1021) o["SubType"] = v.semiSolidIconSubType();  // as the editor places it (Editor.cpp)
+        } else {
+            o["X"] = 10 * 16 + 24.0;
+            o["Y"] = (ground - 3) * 16.0;
+        }
+        v.levelData()[k->group].push_back(o);
+        v.objectsChanged();
+    }
+    v.setCamera(0, 1e9);
+    if (edit) {  // the backdrop animates by a global tick: hidden here so the frames compare
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
+        *edit = grab(r, target, v);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, true);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
+    }
+    const double ex = v.cameraX(), ey = v.cameraY();
+    gEditCamY = static_cast<int>(std::lround(ey));
+    v.startPlaytest();
+    for (int t = 0; t < 3; ++t) v.tick();
+    Img img = grab(r, target, v);
+    if (shiftX) *shiftX = static_cast<int>(std::lround(v.cameraX() - ex));
+    if (shiftY) *shiftY = static_cast<int>(std::lround(v.cameraY() - ey));
+    v.stopPlaytest();
+    return img;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::vector<std::string> dirs;
+    std::string outDir, stylesArg = "SMB,SMB3,SMW,NSMB", levelPart;
+    std::vector<std::string> files;  // --file: level files shot like --level (Anthony's challenge level)
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--out" && i + 1 < argc) outDir = argv[++i];
+        else if (a == "--styles" && i + 1 < argc) stylesArg = argv[++i];
+        else if (a == "--level" && i + 1 < argc) levelPart = argv[++i];
+        else if (a == "--file" && i + 1 < argc) files.push_back(argv[++i]);
+        else dirs.push_back(a);
+    }
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    if (dirs.empty()) {  // the data the play copy uses (its data_folders.txt), else the test data of the other tests
+        const char* home = std::getenv("USERPROFILE");
+        const fs::path play = home ? fs::path(home) / "Downloads" / "Multiverse Revival" : fs::path();
+        if (FILE* f = home ? std::fopen((play / "data_folders.txt").string().c_str(), "r") : nullptr) {
+            char line[1024];
+            while (std::fgets(line, sizeof line, f)) {
+                std::string l = line;
+                while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
+                if (l.empty() || l[0] == '#') continue;
+                if (fs::is_directory(play / l)) dirs.push_back((play / l).string());
+            }
+            std::fclose(f);
+        }
+        if (dirs.empty()) {
+            if (home) dirs.push_back((fs::path(home) / "Downloads" / "SFMB-DEMO2.1").string());
+            dirs.push_back("recovery/data/v5.22");
+        }
+    }
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("platform icon test", 0, 0, kW, kH, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kW, kH);
+    if (!outDir.empty()) fs::create_directories(outDir);
+
+    LevelViewer v(r, dirs);
+    v.setHideNoArt(false);
+    std::vector<std::string> styles;
+    if (stylesArg == "all") styles = v.catalog().styles();
+    else {
+        std::stringstream ss(stylesArg);
+        for (std::string s; std::getline(ss, s, ',');) styles.push_back(s);
+    }
+    int checked = 0, failed = 0, skipped = 0;
+    for (const std::string& style : styles) {
+        const std::vector<std::string> themes = v.catalog().themes(style);
+        if (themes.empty()) { std::printf("%-10s (not in this data)\n", style.c_str()); continue; }
+        const std::string theme = std::find(themes.begin(), themes.end(), "Overworld") != themes.end() ? "Overworld" : themes.front();
+        Img baseEdit;
+        const Img base = shot(r, target, v, style, theme, nullptr, &baseEdit);
+        const std::set<int> hidden = v.noArtTypes();
+        for (const Kind& k : kKinds) {
+            Img icon;
+            bool haveIcon = paletteIcon(v, k.icon, icon) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
+            if (hidden.count(k.type)) { std::printf("%-10s %-16s hidden in this style (no art)\n", style.c_str(), k.name); ++skipped; continue; }
+            Img imgEdit;
+            int sx = 0, sy = 0;
+            const Img img = shot(r, target, v, style, theme, &k, &imgEdit, &sx, &sy);
+            // Above the ground only: the ground row's auto-shaping differs between two blank stages.
+            const int groundY = (v.level().heightTiles - 3) * 16 - gEditCamY;
+            // The pixels the object adds on the editor canvas (backdrop hidden; the canvas and play use the same drawing).
+            int x0 = kW, y0 = kH, x1 = -1, y1 = -1;
+            for (int y = 0; y < std::min(kH, groundY); ++y)
+                for (int x = 120; x < kW; ++x)
+                    if (dist(imgEdit.at(x, y), baseEdit.at(x, y)) > 6) { x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y); }
+            if (x1 < 0) {
+                std::printf("%-10s %-16s FAIL: draws nothing\n", style.c_str(), k.name);
+                ++failed;
+                ++checked;
+                continue;
+            }
+            Img game, play;  // game: the object's own pixels (masked); play: the same box cut from the in-play frame
+            game.w = play.w = x1 - x0 + 1;
+            game.h = play.h = y1 - y0 + 1;
+            game.px.resize(static_cast<size_t>(game.w) * game.h);
+            play.px.resize(game.px.size());
+            for (int y = 0; y < game.h; ++y)
+                for (int x = 0; x < game.w; ++x) {
+                    const uint32_t c = imgEdit.at(x0 + x, y0 + y);
+                    game.px[static_cast<size_t>(y) * game.w + x] = dist(c, baseEdit.at(x0 + x, y0 + y)) > 6 ? c : 0;
+                    const int px2 = x0 + x - sx, py2 = y0 + y - sy;
+                    play.px[static_cast<size_t>(y) * game.w + x] = px2 >= 0 && py2 >= 0 && px2 < kW && py2 < kH ? img.at(px2, py2) : 0;
+                }
+            // Solid's palette cell is blank in most styles: the editor then shows the tile the game draws (EditorDock.cpp).
+            if (k.type == 1027 && !haveIcon) {
+                bool darker = false;
+                const int art = v.solidArtTile(242, true, darker);
+                SDL_Surface* raw = art >= 0 ? vfs::loadSurface(v.textures()->pathOf(v.tileImageName())) : nullptr;
+                if (SDL_Surface* t = raw ? SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0) : nullptr) {
+                    icon.w = icon.h = 32;  // the 16x16 tile at 2x, like the 32x32 palette cells
+                    icon.px.assign(32 * 32, 0);
+                    for (int y = 0; y < 32; ++y)
+                        for (int x = 0; x < 32; ++x)
+                            icon.px[static_cast<size_t>(y) * 32 + x] = static_cast<uint32_t*>(t->pixels)[((art / 16) * 16 + y / 2) * (t->pitch / 4) + (art % 16) * 16 + x / 2];
+                    SDL_FreeSurface(t);
+                    haveIcon = std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
+                }
+                if (raw) SDL_FreeSurface(raw);
+            }
+            if (!outDir.empty()) {
+                Img ed = play;
+                for (int y = 0; y < ed.h; ++y)
+                    for (int x = 0; x < ed.w; ++x) ed.px[static_cast<size_t>(y) * ed.w + x] = imgEdit.at(x0 + x, y0 + y);
+                savePng(ed, fs::path(outDir) / ("edit_" + style + "_" + std::to_string(k.type) + ".png"));
+                if (haveIcon) savePng(icon, fs::path(outDir) / ("icon_" + style + "_" + std::to_string(k.type) + ".png"));
+                savePng(play, fs::path(outDir) / ("game_" + style + "_" + std::to_string(k.type) + ".png"));
+            }
+            if (!haveIcon) { std::printf("%-10s %-16s icon cell empty: palette hides it\n", style.c_str(), k.name); ++skipped; continue; }
+            ++checked;
+            // Colours both ways (within a small distance: HD / filtered copies differ by a few levels).
+            std::vector<uint32_t> ic, gc;
+            for (uint32_t c : icon.px) if (A(c) > 200) ic.push_back(c);
+            for (uint32_t c : game.px) if (A(c) > 0) gc.push_back(c);
+            std::sort(ic.begin(), ic.end()); ic.erase(std::unique(ic.begin(), ic.end()), ic.end());
+            std::vector<uint32_t> gu = gc;
+            std::sort(gu.begin(), gu.end()); gu.erase(std::unique(gu.begin(), gu.end()), gu.end());
+            auto near = [](const std::vector<uint32_t>& set, uint32_t c) {
+                for (uint32_t s : set) if (dist(s, c) <= 24) return true;
+                return false;
+            };
+            int gIn = 0, iIn = 0, iAll = 0;
+            for (uint32_t c : gc) gIn += near(ic, c);
+            for (uint32_t c : icon.px) if (A(c) > 200) { ++iAll; iIn += near(gu, c); }
+            const double gFrac = gc.empty() ? 0 : static_cast<double>(gIn) / gc.size();
+            const double iFrac = iAll ? static_cast<double>(iIn) / iAll : 0;
+            // Shape: opaque blocks of the icon found pixel for pixel in the drawn art; the icons are the game art at 1x
+            // (8x8 blocks) or drawn at 2x (every 2nd pixel, 4x4 blocks).
+            int blocks = 0, found = 0;
+            for (int scale = 1; scale <= 2; ++scale) {
+                const int n = 8 / scale, size = 32 / scale;
+                int bl = 0, fo = 0;
+                for (int by = 0; by + n <= size; by += 2)
+                    for (int bx = 0; bx + n <= size; bx += 2) {
+                        bool opaque = true;
+                        for (int y = 0; y < n && opaque; ++y)
+                            for (int x = 0; x < n && opaque; ++x) opaque = A(icon.at((bx + x) * scale, (by + y) * scale)) == 255;
+                        if (!opaque) continue;
+                        ++bl;
+                        bool hit = false;
+                        for (int gy = 0; gy + n <= game.h && !hit; ++gy)
+                            for (int gx = 0; gx + n <= game.w && !hit; ++gx) {
+                                bool same = true;
+                                for (int y = 0; y < n && same; ++y)
+                                    for (int x = 0; x < n && same; ++x)
+                                        same = A(game.at(gx + x, gy + y)) > 0 && dist(icon.at((bx + x) * scale, (by + y) * scale), game.at(gx + x, gy + y)) <= 24;
+                                hit = same;
+                            }
+                        fo += hit;
+                    }
+                if (bl && (blocks == 0 || static_cast<double>(fo) / bl > static_cast<double>(found) / blocks)) { blocks = bl; found = fo; }
+            }
+            const double sFrac = blocks ? static_cast<double>(found) / blocks : 1.0;
+            const bool ok = gFrac >= 0.85 && iFrac >= 0.85 && sFrac >= 0.5;
+            std::printf("%-10s %-16s %s  colours game->icon %3.0f%%  icon->game %3.0f%%  icon pieces found %d/%d\n", style.c_str(), k.name,
+                        ok ? "ok  " : "FAIL", gFrac * 100, iFrac * 100, found, blocks);
+            failed += !ok;
+        }
+    }
+
+    // Real levels (SMB 1-3, Anthony's report): every Island / Lift / Sky Lift seen with Mario next to it.
+    std::set<size_t> fileLevels;
+    for (const std::string& f : files) fileLevels.insert(v.addLevelFile(f));
+    if ((!levelPart.empty() || !fileLevels.empty()) && !outDir.empty()) {
+        for (size_t i = 0; i < v.levelCount(); ++i) {
+            const std::string label = v.levelLabel(i);
+            if (!fileLevels.count(i) && (levelPart.empty() || label.find(levelPart) == std::string::npos)) continue;
+            v.openLevel(i);
+            int n = 0;
+            for (const char* g : {"MapObject", "EventObject"}) {
+                auto it = v.level().raw.find(g);
+                if (it == v.level().raw.end() || !it->is_array()) continue;
+                std::vector<nlohmann::json> list(it->begin(), it->end());
+                for (const auto& o : list) {
+                    const int t = o.value("Type", 0);
+                    if (t != 1013 && t != 6003 && t != 6010 && t != 1021 && t != 1019) continue;
+                    double x = o.value("X", 0.0), y = o.value("Y", 0.0);
+                    if (std::string(g) == "MapObject") { x = x * 16 + 8; y = y * 16; }
+                    v.startPlaytest(static_cast<float>(x - 40), static_cast<float>(y - 1));
+                    for (int k = 0; k < 20; ++k) v.tick();
+                    std::string name = label;
+                    for (char& c : name) if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-') c = '_';
+                    v.stopPlaytest();
+                    v.setCamera(x - 200, y - 120);  // the editor canvas at the same spot
+                    savePng(grab(r, target, v), fs::path(outDir) / ("leveledit_" + name + "_" + std::to_string(n) + "_" + std::to_string(t) + ".png"));
+                    v.startPlaytest(static_cast<float>(x - 40), static_cast<float>(y - 1));
+                    for (int k = 0; k < 20; ++k) v.tick();
+                    savePng(grab(r, target, v), fs::path(outDir) / ("level_" + name + "_" + std::to_string(n++) + "_" + std::to_string(t) + ".png"));
+                    v.stopPlaytest();
+                    if (n >= 12) break;
+                }
+            }
+            std::printf("%s: %d shots\n", label.c_str(), n);
+        }
+    }
+
+    std::printf("\n%d checked, %d failed, %d skipped\n", checked, failed, skipped);
+    SDL_DestroyTexture(target);
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return failed ? 1 : 0;
+}

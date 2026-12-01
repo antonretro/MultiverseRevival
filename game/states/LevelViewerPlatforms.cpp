@@ -5,6 +5,9 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
+#include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "game/objects/Platforms.h"
 
@@ -51,8 +54,8 @@ int LevelViewer::solidArtTile(int id, bool topRow, bool& darker) {
     if (!textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id)) return id;
     darker = true;
     const int wall = topRow ? 113 : 114;
-    if (textures_->tileHasArt(theme_.tileImage, wall)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Wall tile darker"); return wall; }
-    if (textures_->tileHasArt(theme_.tileImage, 0x48)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Semi Solid body darker"); return 0x48; }
+    if (textures_->tileHasArt(theme_.tileImage, wall)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Wall tile"); return wall; }
+    if (textures_->tileHasArt(theme_.tileImage, 0x48)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Semi Solid body"); return 0x48; }
     noteFallback("PLACEHOLDER", "Solid 1027: no art in this style's tile sheet at all, drew a stand-in square");
     return -1;
 }
@@ -61,6 +64,70 @@ bool LevelViewer::solidArtAvailable() {
     if (!textures_ || theme_.tileImage.empty()) return false;
     for (int id : {242, 8, 113, 114, 0x48}) if (textures_->tileHasArt(theme_.tileImage, id)) return true;
     return false;
+}
+
+namespace {
+SDL_Surface* rgbaSurface(const std::string& path) {
+    if (path.empty()) return nullptr;
+    SDL_Surface* raw = vfs::loadSurface(path);
+    if (!raw) return nullptr;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(raw);
+    return s;
+}
+inline const uint8_t* px(const SDL_Surface* s, int x, int y) { return static_cast<const uint8_t*>(s->pixels) + y * s->pitch + x * 4; }
+}  // namespace
+
+int LevelViewer::semiSolidIconSubType() {
+    if (!textures_ || theme_.tileImage.empty()) return 0;
+    const std::string key = level_.gameTheme + "|" + level_.theme + "|" + theme_.tileImage;
+    if (key == semiIconKey_) return semiIconSubType_;
+    semiIconKey_ = key;
+    semiIconSubType_ = 0;
+    // The palette sheet the editor shows (Editor::paletteSheet): DesignPalette<Theme>, then DesignPalette, style folders first.
+    std::vector<std::string> dirs = styleSpriteDirs_;
+    for (const auto& d : spriteDirs_)
+        if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+    std::string palette;
+    for (const std::string& name : {"DesignPalette" + level_.theme, std::string("DesignPalette")}) {
+        for (const auto& d : dirs)
+            if (vfs::isFile(std::filesystem::path(d) / (name + ".png"))) { palette = (std::filesystem::path(d) / (name + ".png")).string(); break; }
+        if (!palette.empty()) break;
+    }
+    SDL_Surface* pal = rgbaSurface(palette);
+    SDL_Surface* tiles = rgbaSurface(textures_->pathOf(theme_.tileImage));
+    if (pal && tiles && pal->w >= 512 && pal->h >= 64 && tiles->w >= 256 && tiles->h >= 112) {
+        const int ix = (27 % 16) * 32, iy = (27 / 16) * 32;
+        const uint8_t* bg = px(pal, ix, iy);  // a cell painted on an opaque square: that colour is background
+        const bool boxed = bg[3] == 255 && !std::memcmp(bg, px(pal, ix + 31, iy + 31), 4);
+        int best = -1, bestScore = -1;
+        for (int st = 0; st < 3; ++st) {
+            std::vector<uint32_t> colours;
+            for (int piece = 0; piece < 12; ++piece) {
+                const int id = semiSolidTile(piece, st);
+                for (int y = 0; y < 16; ++y)
+                    for (int x = 0; x < 16; ++x) {
+                        const uint8_t* p = px(tiles, (id % 16) * 16 + x, (id / 16) * 16 + y);
+                        if (p[3] > 200) colours.push_back((uint32_t(p[0]) << 16) | (uint32_t(p[1]) << 8) | p[2]);
+                    }
+            }
+            std::sort(colours.begin(), colours.end());
+            colours.erase(std::unique(colours.begin(), colours.end()), colours.end());
+            int score = 0;
+            for (int y = 0; y < 32; ++y)
+                for (int x = 0; x < 32; ++x) {
+                    const uint8_t* p = px(pal, ix + x, iy + y);
+                    if (p[3] <= 200 || (boxed && !std::memcmp(p, bg, 4))) continue;
+                    for (uint32_t c : colours)
+                        if (std::abs(int(c >> 16) - p[0]) + std::abs(int((c >> 8) & 255) - p[1]) + std::abs(int(c & 255) - p[2]) <= 24) { ++score; break; }
+                }
+            if (score > bestScore) { bestScore = score; best = st; }
+        }
+        if (best > 0) semiIconSubType_ = best;
+    }
+    if (pal) SDL_FreeSurface(pal);
+    if (tiles) SDL_FreeSurface(tiles);
+    return semiIconSubType_;
 }
 
 void LevelViewer::spawnPlatforms() {
@@ -195,7 +262,7 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                 }
                 const int n = static_cast<int>(l.width() / 8);
                 for (int i = 0; i < n; ++i) {
-                    const int frame = n == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10;
+                    const int frame = l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10;  // FUN_00593330: Length 1 = all frame 9
                     piece(frame, left + 4 + i * 8, top + 8, left + i * 8, top, 8, h);
                 }
             }

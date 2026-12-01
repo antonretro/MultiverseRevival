@@ -31,6 +31,7 @@ public:
     // hand-made <key>.png in a search folder wins over the generated one. nullptr when the tile image is missing.
     SDL_Texture* slopeSheet(const std::string& key, const std::string& tileImage);
     bool exists(const std::string& name) const;  // a <name>.png in any search folder (no loading)
+    std::string pathOf(const std::string& name) const;  // the <name>.png get() would load ("" if none)
 
     // A themed sheet image, the original's way (Demo FUN_00613950 -> FUN_00613c90 / FUN_00613210, confirmed):
     // for each folder group: <base><suffix> for every suffix in order, then <base>Overworld, then <plain> (the sheet's

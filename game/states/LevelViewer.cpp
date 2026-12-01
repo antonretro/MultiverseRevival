@@ -1134,9 +1134,7 @@ void LevelViewer::drawBackStructures(int cx, int cy) {
         SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
-        if (pt.darker) SDL_SetTextureColorMod(tiles, 150, 150, 150);  // Solid borrowing other art: darker, reads as heavier
         drawTexture(renderer_, tiles, &src, &dst);
-        if (pt.darker) SDL_SetTextureColorMod(tiles, 255, 255, 255);
     }
 }
 

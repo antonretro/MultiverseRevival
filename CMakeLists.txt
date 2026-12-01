@@ -654,6 +654,12 @@ target_link_libraries(mvr_jitter_probe PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_jitter_probe PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Platform art = palette icon (Anthony's rule): build/mvr_platicon_tests [data folders] [--styles a,b|all] [--out dir] [--level name]
+add_executable(mvr_platicon_tests tests/platform_icon_test.cpp)
+target_link_libraries(mvr_platicon_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_platicon_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Platforms in real levels: build/mvr_platforms_snapshot <out folder> <game data folder> [more folders]
 add_executable(mvr_platforms_snapshot tests/platforms_snapshot.cpp)
 target_link_libraries(mvr_platforms_snapshot PRIVATE mvr_game SDL2::SDL2main)

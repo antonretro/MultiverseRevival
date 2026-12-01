@@ -177,10 +177,13 @@ public:
     // piece (ours: never an invisible floor). -1 = nothing to draw.
     int semiArtTile(int id);
     // Solid 1027 art chain: the style's own cell, else the Wall tile (113 top / 114 body), else the Semi Solid body tile 0x48; the
-    // last two drawn darker. Returns -1 when the sheet has none of them (a stand-in square is drawn). `darker` is set for the borrowed ones.
+    // last two borrowed (`darker` set; drawn untinted so the palette icon, which shows the same tile, matches). -1 = none (a stand-in square).
     int solidArtTile(int id, bool topRow, bool& darker);
     // Whether this style's tile sheet can draw a Solid at all (steps 1-3 of the chain): the editor shows the palette entry only then.
     bool solidArtAvailable();
+    // Platform art = palette icon (Anthony's rule): the Semi Solid SubType (0..2) whose tile set looks like the style's
+    // palette icon (DesignPalette cell 27), for new placements; saved levels keep their own SubType. 0 when unsure.
+    int semiSolidIconSubType();
     // Objects the open level's style has no art for (Super Mario Maker rule, LevelViewerStyleHide.cpp): left out of the
     // level while it is open in that style, kept in every saved / exported copy.
     std::set<int> noArtTypes() const;
@@ -319,6 +322,7 @@ public:
     int lockedDoorPairs() const;  // locked door pairs still closed in this stage (HUD key bar max)
     int pSwitchTicks() const { return pSwitchTicks_; }
     // Editor show-trail / show-inputs: the player's feet and the keys held now.
+    const std::string& tileImageName() const { return theme_.tileImage; }  // the open theme's tile sheet image (tests)
     const std::string& themeBgm() const { return theme_.bgm; }  // the stage's music name (release check)
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
@@ -561,6 +565,8 @@ private:
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
+    std::string semiIconKey_;
+    int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
     uint64_t tick_ = 0;
 
