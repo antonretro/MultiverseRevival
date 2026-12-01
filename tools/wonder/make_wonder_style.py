@@ -595,6 +595,8 @@ def main() -> int:
         old.unlink()          # an earlier render's theme name (e.g. "Grassland") would show up as a second theme
     tile_sheet(1, base_png).save(sprite / f"Tile{THEME}.png", optimize=True)
     tile_sheet(2, base_png).save(sprite / f"Tile{THEME}@2x.png", optimize=True)
+    import make_wonder_hud                                # HUD: Wonder digits / icons / banners / face
+    make_wonder_hud.build()
     # Depth layers (scene3d: W1-1's 3D room cut into bands, one parallax layer each; Anthony 2026-12-01). The scroll
     # ratios go to cache/Wonder/layers.json for build_wonder_style.py's BgLayerDefinitions.
     course = RAW / COURSE
