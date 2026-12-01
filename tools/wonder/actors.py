@@ -13,6 +13,7 @@ from PIL import Image
 
 import bfres_mesh
 import bntx
+import material_params
 import render3d
 import skeletal
 
@@ -28,6 +29,7 @@ class Actor:
         d = bntx.load(RAW / "Model" / f"{model}.bfres.zs")
         self.prefix = model.replace("Player", "").replace("Enemy", "").replace("Item", "").replace("Object", "")
         self.tex = {n: np.asarray(im.convert("RGBA")).astype(float) / 255.0 for n, im, _ in bntx.textures(d)}
+        self.params = material_params.params(d)          # the materials' own colours (const_color0...)
         f = d.find(b"FSKL")
         self.sk = skeletal.Skeleton(d, f)
         self.shapes = [m for m in bfres_mesh.meshes(d)
@@ -81,10 +83,15 @@ class Actor:
             if alb is not None and tint != (1, 1, 1):           # grey mask coloured by the shader (the coin)
                 alb = alb.mean(-1, keepdims=True).repeat(3, -1) * 0.6 + 0.55
             if alb is None and tint == (1, 1, 1):
-                tint = (0.08, 0.06, 0.06)                   # untextured eye / pupil parts: near black
+                c0 = self.params.get(m["material"], {}).get("const_color0")
+                if c0 is not None and len(c0) >= 3 and max(c0[:3]) > 0.02:
+                    tint = tuple(material_params.srgb(c0))   # the material's own colour (confirmed)
+                else:
+                    tint = (0.08, 0.06, 0.06)               # untextured eye / pupil parts: near black
             if self.body_tint and "Body" in m["material"] and alb is not None:
                 alb = alb * np.array(self.body_tint)
-            mats[mid] = dict(alb=alb, tint=tint)
+            emi = next((self.tex[n] for n in sorted(self.tex) if n.startswith(m["material"] + "_Emi")), None)
+            mats[mid] = dict(alb=alb, tint=tint, emi=emi, emi_k=0.3)
         return parts, mats
 
     def shot(self, anim, frame, units_box, ppu, yaw=None, squash=1.0):
