@@ -91,7 +91,8 @@ def piece(model: str):
         cloud = "Cloud" in mat
         nmap = next((a.tex[t] for t in refs if "_Nrm" in t and "02" not in t), None) if cloud else None
         out.append((p, n, m["attrs"]["_u0"][:, :2], m["tris"],
-                    dict(alb=alb, tint=(1, 1, 1) if cloud else tint, warm=warm, cloud=cloud, nmap=nmap), alpha))
+                    dict(alb=alb, tint=(1, 1, 1) if cloud else tint, warm=warm, cloud=cloud, nmap=nmap,
+                         clump="Hana" in mat), alpha))
     return out
 
 
@@ -170,8 +171,8 @@ DV_ENV = dict(
     # directions with their colours normalised (hue shift on lit faces only), a soft hemisphere, the models' AO.
     # Used raw, the palette's Hemi (magenta / teal) and intensities turned the scene purple or washed it out.
     relative=True,
-    hemi=((1.0, 1.0, 1.0), (0.70, 0.74, 0.82), 0.46),
-    lights=[(_dir(56.25, 78.75), (1.0, 0.746, 0.418), 0.56, True),      # Main (the sun)
+    hemi=((1.0, 1.0, 1.0), (0.62, 0.68, 0.80), 0.36),      # stronger pass (Anthony: "yes, stronger")
+    lights=[(_dir(56.25, 78.75), (1.0, 0.746, 0.418), 0.74, True),      # Main (the sun)
             (_dir(20.0, 63.28), (1.0, 0.578, 0.341), 0.08, False),       # SubDiff0
             (_dir(12.6, -109.69), (0.469, 0.719, 1.0), 0.05, False),     # SubDiff1 (cool, from behind)
             (_dir(28.13, 135.0), (1.0, 0.937, 0.55), 0.14, False)],      # SubDiff2
@@ -196,6 +197,7 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
     cx, cy, cz = cam
     depth = np.full((Hs, Ws), -np.inf)
     nrm = np.zeros((Hs, Ws, 3)); uvb = np.zeros((Hs, Ws, 2)); matb = np.full((Hs, Ws), -1, int)
+    hgt = np.ones((Hs, Ws))                                # height in its own piece, 0 = bottom .. 1 = top
     mats, mid_of = {}, {}
     zmin, zmax = zband if zband else (-1e9, -20.0)
     inst = sorted(list(instances(course_main, zmax, zmin)) + [e for e in extra if zmin < e[1][2] <= zmax],
@@ -210,6 +212,7 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
             mid = mid_of[key]
             wp = (p * S) @ R.T + T
             wn = n @ R.T
+            hv = (wp[:, 1] - wp[:, 1].min()) / max(float(np.ptp(wp[:, 1])), 1e-6)
             dz = cz - wp[:, 2]
             if (dz <= 1).any():
                 continue
@@ -267,6 +270,7 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
                 nrm[yy, xx] = W3 @ wn[[a_, b_, c_]]
                 uvb[yy, xx] = u
                 matb[yy, xx] = mid
+                hgt[yy, xx] = W3 @ hv[[a_, b_, c_]]
     g = dict(depth=depth, nrm=nrm, uv=uvb, col=np.ones((Hs, Ws, 4)), mat=matb, ss=ss)
     lit = env is not None
     img = render3d.shade(g, mats, ambient=0.75, diffuse=0.4, rim=0.15, spec=0.05, outline_px=0, env=env)
@@ -285,6 +289,12 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
         m = np.isin(matb, [k for k, mm in mats.items() if mm.get(flag)]).astype(np.uint8) * 255
         return np.asarray(Image.fromarray(m).resize((W, H), Image.BOX)).astype(float)[..., None] / 255
     wm, cm = mask("warm"), mask("cloud")
+    if lit:                                                # flower clumps: shaded base, sunlit top (cards face us,
+        cl = np.isin(matb, [k for k, mm in mats.items() if mm.get("clump")])   # so the sun alone can't shape them)
+        f = np.where(cl, 0.66 + 0.34 * np.clip(hgt, 0, 1) ** 0.7, 1.0)
+        f = np.asarray(Image.fromarray((f * 200).astype(np.uint8)).resize((W, H), Image.BOX)).astype(float) / 200
+        a = a.copy()
+        a[..., :3] = a[..., :3] * f[..., None]
     warm = 1 + wm * (0.9 * (np.array(light) - 1))         # warm distant-view light on the land only
     rgb = a[..., :3] * warm * exposure
     grey = rgb.mean(-1, keepdims=True)                     # vivid, like the game's tone mapping (W1-1 screenshots)
