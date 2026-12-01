@@ -17,6 +17,8 @@ struct LaunchArgs {
     std::string profileLayout;  // single | portrait | top | bottom (screenshots of the other devices' layouts)
     bool startInMyLevels = false;  // --my-levels: straight to MY LEVELS (screenshots)
     std::string startStageClear;   // --stage-clear <level file>: that level's STAGE CLEAR card (screenshots)
+    std::string startDialogueShot;  // --dialogue-shot <level file>: play beside its first text and open it (screenshots)
+    bool classicMenus = false;      // --classic-menus: Menu look Classic for this run (before / after shots)
     bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
     std::string startPlayStyle, forceHudStyle;  // --play <style>: start the first level of that style; --hud-style pergame|multiverse (screenshots)
     std::string padScript;     // --pad-script <file>: a pad-only walk on a virtual controller (game/screens/PadScript.h)

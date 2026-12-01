@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL_rect.h>
 #include "game/profile/Stats.h"  // D3: lifetime counters bumped from play code
+#include <algorithm>
 #include <array>
 #include <set>
 #include <cmath>
@@ -51,6 +52,7 @@
 #include "game/states/StyleRules.h"
 #include "game/ui/Hud.h"
 #include "game/ui/StyleHud.h"
+#include "game/ui/DialogueBox.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -285,6 +287,16 @@ public:
     // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
     void hitBlockForTests(int tx, int ty) { hitBlock(tx, ty); }
     bool messagePopupOpen() const;
+    // The in-level dialogue box (game/ui/DialogueBox.h): what shows this frame; the UI pass draws it and reports back how many
+    // pages it needs and how long the shown page is. advanceDialogue(): a click / tap (Jump / A press the same).
+    const DialogueView& dialogue() const { return dlg_; }
+    void setDialogueLayout(const DialogueLayout& l) { dlgPages_ = std::max(1, l.pages); dlgPageChars_ = l.pageChars; dlgPageText_ = l.pageText; }
+    void advanceDialogue() { dlgClick_ = true; }
+    bool dialogueBlocking() const;  // play waits for a press (a Message Block's or an NPC's text)
+    // Screenshots (--dialogue-shot): play from beside the first NPC / sign / Message Block that has text, and open it.
+    bool showFirstDialogueForShots();
+    // Options > Menu look: Classic draws the Beta 4 pixel box in the world pass (game/ui/MessageBox.h), closed by one press.
+    void setClassicDialogue(bool on) { classicDialogue_ = on; }
     void killForTests() { hurtPlayer(true); }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
@@ -639,9 +651,24 @@ private:
     int timePercent_ = 100;
     std::string clearedNext_;
     // The shared level message box (game/ui/MessageBox.h): which popup is showing and since when (pop-in).
-    void drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt);
+    void drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt,
+                          DialogueView::Kind kind = DialogueView::Kind::Message, std::string speaker = {}, bool blocking = true);
     void flushLevelMessage();  // draws the queued box on top of everything in the world pass
-    struct PendingMessage { bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false; };
+    struct PendingMessage {
+        bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false;
+        DialogueView::Kind kind = DialogueView::Kind::Message; std::string speaker; bool blocking = true;
+    };
+    DialogueView dlg_;                 // the box this frame (dialogue())
+    int dlgPage_ = 0;                  // the page shown
+    float dlgReveal_ = 0;              // characters typed on that page
+    int dlgPages_ = 1, dlgPageChars_ = 0;  // from the UI's layout (setDialogueLayout)
+    bool dlgClick_ = false;            // a click / tap since the last tick
+    std::string dlgPageText_;          // the shown page's characters (punctuation pauses)
+    int dlgWait_ = 0;                  // ticks until the next character
+    bool dlgReleased_ = false;         // Jump let go since the box opened (holding then types fast)
+    bool classicDialogue_ = false;
+    void tickDialogue();               // typewriter + the press: whole page, next page, close
+    void closeDialogue();
     PendingMessage pendingMsg_;
     const void* msgOwner_ = nullptr;
     uint64_t msgOpenTick_ = 0, msgSeenTick_ = 0;

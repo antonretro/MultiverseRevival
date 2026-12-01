@@ -379,6 +379,7 @@ public:
 class Play : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // a click / tap presses a waiting dialogue box
     void key(SDL_Event& e, int action) override;
     bool pad(const PadEvent& p) override;
     bool touch(const TouchEdge& t) override;

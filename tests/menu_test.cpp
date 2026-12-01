@@ -11,6 +11,7 @@
 #include "game/states/StageClearScreen.h"
 #include "game/levels/StageRecords.h"
 #include "game/ui/SceneTransition.h"
+#include "game/ui/DialogueBox.h"
 
 using namespace mvr;
 
@@ -566,6 +567,13 @@ int main(int, char**) {
                     CHECK(ok, ("kit::fitTitle: every line within maxW " + std::to_string(static_cast<int>(maxW))).c_str());
                 }
                 CHECK(kit::fitTitle("Short", 300, 12.0f).lines == std::vector<std::string>{"Short"}, "kit::fitTitle: a short title stays one line");
+                // D14 dialogue box: long text is split into pages; "\n" starts a new line; each page reports its text
+                const std::string longText = "Hello Mario! The princess is in another castle.\nPress Up at the door to go in. Watch out for the Goombas on the bridge, they come in threes.";
+                const DialogueLayout p0 = layoutDialogue(longText, 120, 2, 0, 6);
+                const DialogueLayout pLast = layoutDialogue(longText, 120, 2, p0.pages - 1, 6);
+                CHECK(p0.pages >= 2 && p0.pageChars == static_cast<int>(p0.pageText.size()) && p0.pageText.rfind("Hello Mario!", 0) == 0 &&
+                          pLast.pageChars > 0 && layoutDialogue("Hi", 120, 2, 0, 6).pages == 1,
+                      "dialogue: long text pages (2 lines a page here), short text one page");
                 kit::forcePixelText(false);
             }
             {  // STAGE CLEAR: records (first clear is new; slower / lower is not; faster is) and the card's flow

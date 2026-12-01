@@ -250,6 +250,7 @@ add_library(mvr_game STATIC
     game/ui/MenuPane.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
+    game/ui/DialogueBox.cpp
     game/ui/OnScreenKeyboard.cpp
     game/ui/SceneTransition.cpp
 )

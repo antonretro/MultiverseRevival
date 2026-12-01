@@ -267,6 +267,11 @@ void AppContext::start() {
     options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
         mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
     });
+    if (args.classicMenus) config.classicMenus = true;  // --classic-menus (screenshots)
+    if (!args.startDialogueShot.empty()) {  // --dialogue-shot <level>: beside its first NPC / sign / Message Block, the box open
+        viewer.openLevel(viewer.addLevelFile(args.startDialogueShot));
+        if (viewer.showFirstDialogueForShots()) screen = ScreenId::Play;
+    }
     if (!args.startStageClear.empty()) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
         viewer.openLevel(viewer.addLevelFile(args.startStageClear));
         viewer.setPlaying(false);

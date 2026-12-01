@@ -556,7 +556,7 @@ void LevelViewer::drawBatch2Front(int cx, int cy) {
             std::string text;  // "\n" in the file is a literal backslash-n (game/ui/LevelText.h); wrapped to the screen
             for (const std::string& l : wrapLevelText(speechFont_, unescapeLevelText(b2_.thanks), screenLayout().worldW - 32))
                 text += (text.empty() ? "" : "\n") + l;
-            drawLevelMessage(&b2_.thanks, unescapeLevelText(b2_.thanks), -1, -1, false);  // the shared message box (no tail)
+            drawLevelMessage(&b2_.thanks, unescapeLevelText(b2_.thanks), -1, -1, false, DialogueView::Kind::Princess, "Princess", false);  // the shared message box (no tail)
             (void)text;
         }
     }

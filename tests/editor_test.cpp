@@ -1053,7 +1053,12 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.tick();
         keyEv(true);
         viewer.tick();
-        CHECK(!viewer.messagePopupOpen(), "...a fresh jump press closes it");
+        CHECK(viewer.messagePopupOpen() && viewer.dialogueBlocking(), "...a fresh press while it types shows the whole text (play still waits)");
+        keyEv(false);
+        viewer.tick();
+        keyEv(true);
+        viewer.tick();
+        CHECK(!viewer.messagePopupOpen(), "...the next fresh press closes it (D14 dialogue)");
         keyEv(false);
         viewer.tick();
         viewer.hitBlockForTests(tx, ty);

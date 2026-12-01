@@ -3475,6 +3475,8 @@ void Editor::drawUi() {
     } textFloor(modern() ? screenLayout().editorTextScale : 0.0f);
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
+        if (viewer_.dialogue().on)  // the dialogue box (D14, kit), as in the game
+            viewer_.setDialogueLayout(drawDialogue(r_, skin_, viewer_.dialogue(), anim::reduceMotion()));
         if (showInputs_) drawInputs();
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
                                                     : "F5 / Esc: back to editor";

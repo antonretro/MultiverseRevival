@@ -75,12 +75,17 @@ public:
         const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
         const float my1 = my - mh, my2 = my;
 
-        if (mx2 > nx1 && mx1 < nx2 && my2 > ny1 && my1 < ny2) {
-            if (trigger_ == Trigger::Touch || (trigger_ == Trigger::UpButton && pressUp)) {
-                startTalk();
-                return true;
-            }
+        const bool near = mx2 > nx1 && mx1 < nx2 && my2 > ny1 && my1 < ny2;
+        // Touch talks when Mario walks up (not again and again while he still stands there after closing it) [ours: the
+        // box used to reopen at once, Anthony: "it never wants to leave"]; Up talks on each press.
+        const bool enter = near && !wasNear_;
+        wasNear_ = near;
+        if (near && ((trigger_ == Trigger::Touch && enter) || (trigger_ == Trigger::UpButton && pressUp && !upHeld_))) {
+            upHeld_ = pressUp;
+            startTalk();
+            return true;
         }
+        upHeld_ = pressUp;
         return false;
     }
 
@@ -94,6 +99,8 @@ private:
     bool pixelArt_ = false;
 
     bool talking_ = false;
+    bool wasNear_ = false;  // Mario was in the talk area last check (Touch talks on entering it)
+    bool upHeld_ = false;   // Up was held last check (Up talks on a fresh press)
     bool talkedOnce_ = false;
     int revealedChars_ = 0;
     int charTimer_ = 0;

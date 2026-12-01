@@ -2257,6 +2257,10 @@ std::string LevelViewer::hudWorldName() const {
 }
 
 void LevelViewer::handleEvent(const SDL_Event& e) {
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && dialogueBlocking()) {  // a click / tap (editor test)
+        dlgClick_ = true;
+        return;
+    }
     if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) return;
     const bool down = e.type == SDL_KEYDOWN;
     switch (e.key.keysym.sym) {
@@ -2647,17 +2651,12 @@ void LevelViewer::tick() {
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
         if (swallowJump_ && !input_.jump) swallowJump_ = false;  // the closing press was let go
-        if (dyingTicks_ > 0)  // death goes on (a box opened in the same tick closes)
-            for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+        if (dyingTicks_ > 0 && dialogueBlocking()) closeDialogue();  // death goes on (a box opened in the same tick closes)
         // Message Block popup: the original shows it in a game state of its own (GameStateMessageBlock @ 0x005ffc10), so
         // play waits while it is up [I]. A fresh jump press closes it (the old check in updateBatch3 compared against
         // prevJumpHeld_, already updated this tick, so it never fired and the box stayed: Anthony 2026-11-30).
-        if (dyingTicks_ == 0 && messagePopupOpen()) {
-            if (input_.jump && !msgJumpHeld_) {
-                for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
-                swallowJump_ = true;
-            }
-            msgJumpHeld_ = input_.jump;
+        if (dyingTicks_ == 0 && dialogueBlocking()) {  // a Message Block's or an NPC's box: play waits (tickDialogue)
+            tickDialogue();
             return;
         }
         if (dyingTicks_ > 0) {
