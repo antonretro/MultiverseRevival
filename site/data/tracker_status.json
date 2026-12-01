@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 20:30",
+ "updated": "2026-11-30 20:39",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -273,7 +273,7 @@
      "title": "Shipped (merged)",
      "items": [
       {
-       "text": "Platform art: Lift / Sky Lift / Semi Solid / Solid drawn like their palette icon",
+       "text": "Platform art: lifts draw like their editor icon (shipped to the play copy 20:34)",
        "state": "done"
       },
       {
