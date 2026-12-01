@@ -304,6 +304,8 @@ struct AppContext {
     // Editor cursor (UI units), moved by the left stick; real mouse motion moves it too.
     double padCursorX = 0, padCursorY = 0;
     bool rightScroll[4] = {};  // left, right, up, down held through the right stick
+    mvr::PadRepeat padRepeat;  // hold-repeat of a d-pad / stick direction in menus
+    void pollPadRepeat();      // once per poll: feeds due repeats to onPad (menus and editor pop-ups only)
     // Touch (engine/platform/TouchControls.h): a finger on the overlay presses the keys a keyboard or pad would. Play:
     // the arrows, Jump and Run go to the level, Start and Back pause. Menus: a press is an arrow, Enter or Esc. Taps on
     // menu rows still arrive as SDL's synthetic mouse clicks (see the hints in main()).

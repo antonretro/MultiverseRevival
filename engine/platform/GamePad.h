@@ -37,6 +37,23 @@ enum class PadStyle { Xbox, PlayStation, Nintendo, Generic };
 struct PadEvent {
     int button = -1;
     bool down = false;
+    bool repeat = false;  // a hold-repeat press from PadRepeat (no release follows it)
+};
+
+// Hold-repeat for menus (ours): the d-pad / stick direction pressed last presses again after kDelayMs, then every
+// kIntervalMs, until it is released or another direction is pressed. Feed it every edge, poll it once per frame.
+class PadRepeat {
+public:
+    static constexpr uint32_t kDelayMs = 320, kIntervalMs = 80;
+    void onEvent(const PadEvent& e, uint32_t nowMs);
+    // Appends the repeat presses due by nowMs (down = true, repeat = true).
+    void poll(uint32_t nowMs, std::vector<PadEvent>& out);
+    void clear() { button_ = -1; }
+    static bool isDirection(int button);
+
+private:
+    int button_ = -1;
+    uint32_t next_ = 0;
 };
 
 // The left stick as a d-pad: bit per direction past the dead zone. Dead zone 0.24 of full scale (the 0.24f

@@ -42,6 +42,71 @@ static bool has(const std::vector<PadEvent>& v, int button, bool down) {
 
 int main(int, char**) {
     using namespace PadButton;
+    // --- Hold-repeat ---
+    {
+        PadRepeat r;
+        std::vector<PadEvent> out;
+        r.onEvent({DpadDown, true}, 1000);
+        r.poll(1000 + PadRepeat::kDelayMs - 1, out);
+        CHECK(out.empty(), "No repeat before the delay");
+        r.poll(1000 + PadRepeat::kDelayMs, out);
+        CHECK(out.size() == 1 && out[0].button == DpadDown && out[0].down && out[0].repeat, "Held direction repeats");
+        r.poll(1000 + PadRepeat::kDelayMs + PadRepeat::kIntervalMs, out);
+        CHECK(out.size() == 2, "Then every interval");
+        r.onEvent({DpadDown, false}, 1500);
+        out.clear();
+        r.poll(5000, out);
+        CHECK(out.empty(), "Release stops it");
+        r.onEvent({A, true}, 6000);
+        r.poll(9000, out);
+        CHECK(out.empty(), "Face buttons never repeat");
+    }
+    // --- Shared on-screen keyboard ---
+    {
+        OnScreenKeyboard k;
+        std::string got = "-";
+        bool cancelled = false;
+        k.open("Name", "ab", 5, OnScreenKeyboard::Kind::Name, [&](const std::string& t) { got = t; }, [&] { cancelled = true; });
+        CHECK(k.active() && k.text() == "ab" && k.focusRow() == 1 && k.focusCol() == 0, "Opens on the first letter row with the text");
+        k.pad(A);
+        CHECK(k.text() == "abq", "A types the focused key (q)");
+        k.pad(LeftShoulder);
+        k.pad(A);
+        CHECK(k.text() == "abqQ" && k.shift(), "LB shift: capitals");
+        k.pad(Y);
+        k.pad(A);
+        CHECK(k.text() == "abqQ ", "Y types a space; the length limit holds");
+        k.pad(X);
+        CHECK(k.text() == "abqQ", "X deletes");
+        k.pad(DpadUp);
+        CHECK(k.focusRow() == 0, "Up reaches the digits");
+        k.pad(DpadUp);
+        CHECK(k.focusRow() == 4, "Up wraps to the bottom row");
+        k.pad(DpadLeft);
+        CHECK(k.focusCol() == static_cast<int>(k.rows()[4].size()) - 1, "Left wraps in a row");
+        k.typeText("zz!");
+        CHECK(k.text() == "abqQz", "Typing stops at the limit");
+        CHECK(k.pad(Start) == OnScreenKeyboard::Result::Done && !k.active() && got == "abqQz", "Start = OK, the callback gets the text");
+        k.open("Code", "", 50, OnScreenKeyboard::Kind::Code, [&](const std::string& t) { got = t; }, [&] { cancelled = true; });
+        k.typeText("MVR2-a_b c!");
+        CHECK(k.text() == "MVR2-a_bc", "Code: base64url only, case kept");
+        k.pad(B); k.pad(B); k.pad(B); k.pad(B); k.pad(B); k.pad(B); k.pad(B); k.pad(B); k.pad(B);
+        CHECK(k.active() && k.text().empty(), "B deletes");
+        CHECK(k.pad(B) == OnScreenKeyboard::Result::Cancel && cancelled && !k.active(), "B on an empty text cancels");
+        k.open("Url", "", 50, OnScreenKeyboard::Kind::Url, [&](const std::string& t) { got = t; });
+        k.typeText("http://a b");
+        CHECK(k.text() == "http://ab", "Url: no spaces");
+        CHECK(k.key(SDLK_RETURN, false) == OnScreenKeyboard::Result::Done && got == "http://ab", "Enter = OK");
+        k.open("T", "x", 9, OnScreenKeyboard::Kind::Text, [&](const std::string&) {});
+        k.pad(RightShoulder);
+        CHECK(k.symbols() && k.rows()[1][0].text == "!", "RB: the symbols page");
+        for (const auto& row : k.rows()) {
+            float w = 0;
+            for (const auto& c : row) w += c.w;
+            CHECK(w > 9.99f && w < 10.01f, "Every row is 10 keys wide");
+        }
+        CHECK(k.pad(Back) == OnScreenKeyboard::Result::Cancel, "Back cancels");
+    }
     // --- Stick dead zone ---
     CHECK(StickDir::fromAxes(0, 0) == 0, "Centred stick: no direction");
     CHECK(StickDir::fromAxes(StickDir::kDeadZone - 1, -StickDir::kDeadZone + 1) == 0, "Inside the dead zone: nothing");

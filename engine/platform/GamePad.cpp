@@ -19,6 +19,26 @@ unsigned StickDir::fromAxes(int x, int y, int deadZone) {
     return bits;
 }
 
+bool PadRepeat::isDirection(int b) {
+    return b == PadButton::DpadUp || b == PadButton::DpadDown || b == PadButton::DpadLeft || b == PadButton::DpadRight;
+}
+
+void PadRepeat::onEvent(const PadEvent& e, uint32_t nowMs) {
+    if (e.repeat || !isDirection(e.button)) return;
+    if (e.down) {
+        button_ = e.button;
+        next_ = nowMs + kDelayMs;
+    } else if (e.button == button_) {
+        button_ = -1;
+    }
+}
+
+void PadRepeat::poll(uint32_t nowMs, std::vector<PadEvent>& out) {
+    if (button_ < 0 || static_cast<int32_t>(nowMs - next_) < 0) return;
+    out.push_back({button_, true, true});
+    next_ = nowMs + kIntervalMs;
+}
+
 namespace {
 // Labels per button id, in PadButton order.
 const char* const kXbox[PadButton::Count] = {

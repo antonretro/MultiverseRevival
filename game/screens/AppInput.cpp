@@ -327,7 +327,10 @@ bool AppContext::pollEvents() {
             e.button.which == SDL_TOUCH_MOUSEID && touch.controlFingers() > 0)
             continue;
         if (pads.handleEvent(e, padEvents)) {
-            for (const mvr::PadEvent& p : padEvents) onPad(p);
+            for (const mvr::PadEvent& p : padEvents) {
+                padRepeat.onEvent(p, SDL_GetTicks());
+                onPad(p);
+            }
             padEvents.clear();
             continue;
         }
@@ -350,6 +353,7 @@ bool AppContext::pollEvents() {
         }
         current().key(e, action);  // keys left after the menu input (Play: pause, keys to the level)
     }
+    pollPadRepeat();
     return !quit;
 }
 
