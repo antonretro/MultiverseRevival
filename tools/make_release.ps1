@@ -2,7 +2,9 @@
 # It never writes into "Multiverse Revival Release" (the published files) and never overwrites or deletes an existing
 # output: copy finished files to the release folder by hand once Anthony OKs them (2026-12-01: a test run replaced the
 # shipped Beta 4 APK and README there).
-#   MultiverseRevival-<ver>-Windows.zip  one-file exe (tools/make_pack.py) + README.txt
+#   MultiverseRevival-<ver>-Windows.zip  one-file exe (tools/make_pack.py) + add-on paks + README.txt
+# Add-on paks (Beta 5): every -AddonFolders folder (default Data/Wonder) stays out of the main data and ships as its own
+# MultiverseRevival.<Name>.pak next to it on every platform (Android: mvr.<Name>.pack asset). -NoAddonPaks drops them.
 #   MultiverseRevival-<ver>-Android.apk  signed release APK (tools/build_android.ps1 -Release; key outside the repo)
 #   MultiverseRevival-<ver>-WiiU.zip     SD card layout: wiiu/apps/MultiverseRevival.wuhb + wiiu/apps/multiverse/MultiverseRevival.pak
 #                                        (all data in one pak, like the 3DS; kept under 2 GB)
@@ -18,7 +20,13 @@ param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS,
       [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
       [string]$OutDir = "C:\mvr_tmp\release_staging\$(Get-Date -Format yyyyMMdd-HHmmss)",
       [string]$StageDir = '',
-      [string]$SpareOutDir = "E:\mvr_release_staging\$(Get-Date -Format yyyyMMdd-HHmmss)")
+      [string]$SpareOutDir = "E:\mvr_release_staging\$(Get-Date -Format yyyyMMdd-HHmmss)",
+      # Add-on packs (Beta 5, engine/platform/Vfs.h): these data folders never go into the main data; each becomes its own
+      # MultiverseRevival.<Name>.pak next to it (Android: an mvr.<Name>.pack asset). Beta 5 ships them in every package.
+      [string[]]$AddonFolders = @('Data/Wonder'),
+      # The one switch for 1.0+ "bring your own copy": leave the add-on paks out of every package (the main data still
+      # leaves those folders out, so a user's own MultiverseRevival.Wonder.pak dropped in later is picked up).
+      [switch]$NoAddonPaks)
 $ErrorActionPreference = 'Stop'
 if (-not ($Windows -or $Android -or $WiiU -or $N3DS)) {
     $Windows = $Android = $WiiU = $true
@@ -57,6 +65,30 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $folders = Get-Content "$PlayFolder\data_folders.txt" | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') } |
     ForEach-Object { $_.Trim() -replace '\\', '/' }
 
+# Add-on folders that the play folder really lists (a folder that is not listed is ignored).
+$addons = @($AddonFolders | ForEach-Object { $_ -replace '\\', '/' } | Where-Object { $folders -contains $_ })
+$excludeArgs = @($addons | ForEach-Object { '--exclude-folder'; $_ })
+
+# Builds one add-on pak per add-on folder into $dir: MultiverseRevival.<Name>.pak (Name = the folder's last part).
+# Returns their paths (none with -NoAddonPaks). $src / $list: the play folder (or a platform stage) and its folder list.
+function New-AddonPaks($dir, $src, $list) {
+    if ($NoAddonPaks) { return @() }
+    $out = @()
+    foreach ($f in $addons) {
+        $name = Split-Path $f -Leaf
+        $empty = "$dir\empty-addon.bin"
+        [IO.File]::WriteAllBytes($empty, [byte[]]@())
+        $pak = "$dir\MultiverseRevival.$name.pak"
+        $packArgs = @('--exe', $empty, '--src', $src, '--out', $pak, '--only-folder', $f)
+        if ($list) { $packArgs += @('--list', $list) }
+        python -I "$repo\tools\make_pack.py" @packArgs
+        if ($LASTEXITCODE) { throw "make_pack (add-on $name) failed" }
+        Remove-Item $empty
+        $out += $pak
+    }
+    return $out
+}
+
 function Add-ZipFile($zip, $path, $name) {
     $level = if ($path -match '\.(png|ogg|mp3|jpg|exe|wuhb|zip|pak)$') { 'NoCompression' } else { 'Optimal' }
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $path, $name, $level) | Out-Null
@@ -76,16 +108,21 @@ function Publish($file) {
 
 if ($Windows) {
     $tmp = if ($StageDir) { "$StageDir\MultiverseRevival_release.exe" } else { "$repo\build\MultiverseRevival_release.exe" }
-    python -I "$repo\tools\make_pack.py" --exe "$repo\build\MultiverseRevival.exe" --src $PlayFolder --ours "$repo\data\ours" --out $tmp
+    python -I "$repo\tools\make_pack.py" --exe "$repo\build\MultiverseRevival.exe" --src $PlayFolder --ours "$repo\data\ours" --out $tmp @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
     & "$repo\build\mvr_vfs_check.exe" $tmp | Select-Object -Last 1
     if ($LASTEXITCODE) { throw 'vfs check failed' }
+    $addonPaks = New-AddonPaks (Split-Path $tmp -Parent) $PlayFolder $null
     $zipPath = "$work\MultiverseRevival-$tag-Windows.zip"
     if (Test-Path $zipPath) { Remove-Item $zipPath }
     $zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
-    try { Add-ZipFile $zip $tmp 'MultiverseRevival.exe'; if (Test-Path $readme) { Add-ZipFile $zip $readme 'README.txt' } }
-    finally { $zip.Dispose() }
+    try {
+        Add-ZipFile $zip $tmp 'MultiverseRevival.exe'
+        foreach ($p in $addonPaks) { Add-ZipFile $zip $p (Split-Path $p -Leaf) }  # next to the exe
+        if (Test-Path $readme) { Add-ZipFile $zip $readme 'README.txt' }
+    } finally { $zip.Dispose() }
     Remove-Item $tmp
+    foreach ($p in $addonPaks) { Remove-Item $p }
     $zipPath = Publish $zipPath
     "Windows: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
 }
@@ -93,7 +130,8 @@ if ($Windows) {
 if ($Android) {
     $apk = "$work\MultiverseRevival-$tag-Android.apk"
     $st = if ($StageDir) { "$StageDir\android" } else { '' }
-    & "$PSScriptRoot\build_android.ps1" -Release -PlayFolder $PlayFolder -DataFolders $folders -Out $apk -StageDir $st
+    & "$PSScriptRoot\build_android.ps1" -Release -PlayFolder $PlayFolder -DataFolders $folders -Out $apk -StageDir $st `
+        -AddonFolders $addons -NoAddonPaks:$NoAddonPaks
     if (-not (Test-Path $apk)) { throw 'APK not built' }
     # Intermediates: the 1+ GB pack, CMake folders and gradle's output.
     if ($st) { Remove-Item $st -Recurse -Force -ErrorAction SilentlyContinue }
@@ -122,13 +160,17 @@ if ($WiiU) {
         $empty = "$wdir\empty.bin"
         [IO.File]::WriteAllBytes($empty, [byte[]]@())
         $pak = "$wdir\MultiverseRevival.pak"
-        python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out $pak
+        python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out $pak @excludeArgs
         if ($LASTEXITCODE) { throw 'make_pack (Wii U) failed' }
+        $addonPaks = New-AddonPaks $wdir $PlayFolder $list
         # newlib on the Wii U's 32-bit CPU seeks with a 32-bit offset: a pak of 2 GB or more would not read past that point.
-        if ((Get-Item $pak).Length -ge 2GB) { throw "Wii U pak is $([int]((Get-Item $pak).Length / 1MB)) MB: it must stay under 2048 MB" }
+        foreach ($p in @($pak) + $addonPaks) {
+            if ((Get-Item $p).Length -ge 2GB) { throw "Wii U pak $p is $([int]((Get-Item $p).Length / 1MB)) MB: it must stay under 2048 MB" }
+        }
         Add-ZipFile $zip $pak 'wiiu/apps/multiverse/MultiverseRevival.pak'
+        foreach ($p in $addonPaks) { Add-ZipFile $zip $p "wiiu/apps/multiverse/$(Split-Path $p -Leaf)" }
     } finally { $zip.Dispose() }
-    Remove-Item $pak, $empty -ErrorAction SilentlyContinue
+    Remove-Item (@($pak, $empty) + $addonPaks) -ErrorAction SilentlyContinue
     $zipPath = Publish $zipPath
     "Wii U: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
 }
@@ -145,8 +187,10 @@ if ($N3DS) {
     $empty = "$N3dsBuild\empty.bin"
     New-Item -ItemType File -Force $empty | Out-Null
     $pak = "$N3dsBuild\MultiverseRevival.pak"
-    python -I "$repo\tools\make_pack.py" --exe $empty --src "$stage\3ds\MultiverseRevival" --ours "$stage\3ds\MultiverseRevival\Ours" --out $pak
+    python -I "$repo\tools\make_pack.py" --exe $empty --src "$stage\3ds\MultiverseRevival" --ours "$stage\3ds\MultiverseRevival\Ours" --out $pak @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack (3DS) failed' }
+    # Add-ons: one more file each next to the main pak (CLAUDE.md rule 1: the main data stays one file, still no loose files).
+    $addonPaks = New-AddonPaks $N3dsBuild "$stage\3ds\MultiverseRevival" $null
     $zipPath = "$work\MultiverseRevival-$tag-3DS.zip"
     if (Test-Path $zipPath) { Remove-Item $zipPath }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -154,6 +198,9 @@ if ($N3DS) {
     try {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $tdsx, '3ds/MultiverseRevival/MultiverseRevival.3dsx', 'Optimal') | Out-Null
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $pak,  '3ds/MultiverseRevival/MultiverseRevival.pak',  'NoCompression') | Out-Null
+        foreach ($p in $addonPaks) {
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $p, "3ds/MultiverseRevival/$(Split-Path $p -Leaf)", 'NoCompression') | Out-Null
+        }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $cia,  'cias/MultiverseRevival.cia',                   'Optimal') | Out-Null
         if (Test-Path $readme) { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $readme, 'README.txt', 'Optimal') | Out-Null }
     } finally { $zip.Dispose() }

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -30,17 +31,28 @@ namespace {
 constexpr char kMagic[8] = {'M', 'V', 'R', 'P', 'A', 'C', 'K', '1'};
 constexpr int kFooter = 32;  // u64 pack start, u64 index offset, u64 index size (all from the file start), magic
 
-struct File { uint64_t off = 0, stored = 0, raw = 0; uint8_t method = 0; };  // method 0 = stored, 1 = zlib
+// method 0 = stored, 1 = zlib; src = the mounted pack it lives in (Pack::sources)
+struct File { uint64_t off = 0, stored = 0, raw = 0; uint8_t method = 0; uint16_t src = 0; };
 struct Child { std::string name; bool dir = false; int64_t size = 0; };
 
+// One mounted pack file: the main data (sources[0]) or an add-on (Beta 5: e.g. MultiverseRevival.Wonder.pak), read
+// through a file stream, or (Android) an SDL_RWops on an uncompressed APK asset read in place.
+struct Source {
+    std::string name;
+    std::ifstream f;
+    SDL_RWops* rw = nullptr;
+};
+
+// The mounted packs, as one merged index. Later mounts (add-ons) lay over earlier ones: a path in an add-on replaces the
+// same path from the main pak, new paths are added. Every pack's paths are relative to the same base folder.
 struct Pack {
     bool tried = false, on = false;
     std::string baseKey;  // lower-case generic base folder with a trailing '/'
-    std::ifstream f;
-    SDL_RWops* rw = nullptr;  // Android: the pack is an uncompressed APK asset, read in place
+    std::vector<std::unique_ptr<Source>> sources;
     std::mutex m;
     std::unordered_map<std::string, File> files;  // lower-case relative path -> blob
     std::unordered_map<std::string, std::vector<Child>> dirs;  // lower-case relative folder ("" = base) -> children
+    std::unordered_set<std::string> knownDirs{""};  // folders already listed in their parent (across all packs)
 };
 Pack& pack() { static Pack p; return p; }
 
@@ -94,16 +106,18 @@ bool packDir(const fs::path& p) {
 
 bool readPack(const File& fl, std::vector<uint8_t>& out) {
     Pack& pk = pack();
+    if (fl.src >= pk.sources.size()) return false;
+    Source& s = *pk.sources[fl.src];
     std::vector<uint8_t> blob(fl.stored);
     {
         std::lock_guard<std::mutex> lock(pk.m);
-        if (pk.rw) {
-            if (SDL_RWseek(pk.rw, static_cast<Sint64>(fl.off), RW_SEEK_SET) < 0) return false;
-            if (!blob.empty() && SDL_RWread(pk.rw, blob.data(), 1, blob.size()) != blob.size()) return false;
+        if (s.rw) {
+            if (SDL_RWseek(s.rw, static_cast<Sint64>(fl.off), RW_SEEK_SET) < 0) return false;
+            if (!blob.empty() && SDL_RWread(s.rw, blob.data(), 1, blob.size()) != blob.size()) return false;
         } else {
-            pk.f.clear();
-            pk.f.seekg(static_cast<std::streamoff>(fl.off));
-            if (!pk.f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
+            s.f.clear();
+            s.f.seekg(static_cast<std::streamoff>(fl.off));
+            if (!s.f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
         }
     }
     if (fl.method == 0) { out = std::move(blob); return true; }
@@ -131,7 +145,7 @@ template <class T> T rd(const uint8_t*& p) { return readLEAdvance<T>(p); }
 
 namespace {
 // Reads the footer + index through `readAt` (offset, buffer, bytes) and fills the pack's tables.
-template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name) {
+template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name, uint16_t src) {
     Pack& pk = pack();
     if (size < kFooter) return false;
     uint8_t foot[kFooter];
@@ -144,8 +158,7 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
     const uint8_t* p = index.data();
     const uint8_t* end = p + index.size();
     const uint32_t count = rd<uint32_t>(p);
-    pk.files.reserve(count);
-    std::unordered_set<std::string> seenDirs{""};
+    pk.files.reserve(pk.files.size() + count);
     pk.dirs[""];
     for (uint32_t i = 0; i < count && p < end; ++i) {
         const uint16_t len = rd<uint16_t>(p);
@@ -156,13 +169,21 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         fl.stored = rd<uint64_t>(p);
         fl.raw = rd<uint64_t>(p);
         fl.method = rd<uint8_t>(p);
+        fl.src = src;
         const std::string key = lower(rel);
-        pk.files[key] = fl;
-        // Register the file in its folder and every folder up to the base.
         size_t slash = rel.rfind('/');
         std::string parent = slash == std::string::npos ? "" : key.substr(0, slash);
-        pk.dirs[parent].push_back({slash == std::string::npos ? rel : rel.substr(slash + 1), false, static_cast<int64_t>(fl.raw)});
-        while (!parent.empty() && seenDirs.insert(parent).second) {
+        const std::string leaf = slash == std::string::npos ? rel : rel.substr(slash + 1);
+        if (auto old = pk.files.find(key); old != pk.files.end()) {  // an add-on replacing a file: same folder entry, new size
+            old->second = fl;
+            for (Child& c : pk.dirs[parent])
+                if (!c.dir && lower(c.name) == lower(leaf)) c.size = static_cast<int64_t>(fl.raw);
+            continue;
+        }
+        pk.files[key] = fl;
+        // Register the file in its folder and every folder up to the base (once each, across all packs).
+        pk.dirs[parent].push_back({leaf, false, static_cast<int64_t>(fl.raw)});
+        while (!parent.empty() && pk.knownDirs.insert(parent).second) {
             slash = parent.rfind('/');
             const std::string up = slash == std::string::npos ? "" : parent.substr(0, slash);
             const size_t from = slash == std::string::npos ? 0 : slash + 1;
@@ -178,8 +199,16 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
 bool mount(const fs::path& file, const fs::path& base) {
     Pack& pk = pack();
     pk.tried = true;
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return false;
+    const std::string b = genericBase(base);
+    if (pk.on && b != pk.baseKey) {  // every pack's paths are relative to the same folder
+        SDL_Log("vfs: %s not mounted: its base %s differs from %s", file.string().c_str(), b.c_str(), pk.baseKey.c_str());
+        return false;
+    }
+    auto src = std::make_unique<Source>();
+    src->name = file.string();
+    src->f.open(file, std::ios::binary);
+    if (!src->f) return false;
+    std::ifstream& f = src->f;
     f.seekg(0, std::ios::end);
     const int64_t size = f.tellg();
     auto readAt = [&f](uint64_t off, void* dst, size_t n) {
@@ -187,12 +216,31 @@ bool mount(const fs::path& file, const fs::path& base) {
         f.seekg(static_cast<std::streamoff>(off));
         return static_cast<bool>(f.read(static_cast<char*>(dst), static_cast<std::streamsize>(n)));
     };
-    if (!mountWith(readAt, size, file.string())) return false;
-    pk.f = std::move(f);
-    pk.baseKey = genericBase(base);
+    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()))) return false;
+    pk.sources.push_back(std::move(src));
+    pk.baseKey = b;
     pk.on = true;
     return true;
 }
+
+// Add-on packs next to the main data (Beta 5): every "MultiverseRevival.<Name>.pak" in `dir`, in name order, laid over
+// what is mounted (an add-on path wins over the main pak's). A missing or unreadable add-on is skipped silently.
+int mountAddons(const fs::path& dir, const fs::path& base) {
+    std::vector<fs::path> found;
+    std::error_code ec;
+    for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
+        const std::string n = lower(d->path().filename().string());
+        if (n.size() > 22 && n.rfind("multiverserevival.", 0) == 0 && n.compare(n.size() - 4, 4, ".pak") == 0)
+            found.push_back(d->path());
+    }
+    std::sort(found.begin(), found.end());
+    int mounted = 0;
+    for (const fs::path& p : found)
+        if (mount(p, base)) ++mounted;
+    return mounted;
+}
+
+int addonCount() { return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
 
 bool mountSelf() {
     if (pack().tried) return pack().on;
@@ -202,7 +250,10 @@ bool mountSelf() {
     const fs::path base = baseDir();
     const fs::path pak = base / "MultiverseRevival.pak";
     std::error_code ec;
-    return fs::exists(pak, ec) && mount(pak, base);
+    if (fs::exists(pak, ec)) mount(pak, base);
+    mountAddons(base, base);  // e.g. MultiverseRevival.Wonder.pak: one more file, still no loose data (CLAUDE.md rule 1)
+    pack().tried = true;
+    return pack().on;
 #elif defined(__WIIU__)
     // Wii U (Beta 5): like the 3DS, all data in one MultiverseRevival.pak in the SD folder (wiiu/apps/multiverse/), so the
     // ~20k loose files are not stat'ed / opened one by one over the SD bus. The index stays in RAM. Loose files still work
@@ -210,33 +261,64 @@ bool mountSelf() {
     const fs::path base = baseDir();
     const fs::path pak = base / "MultiverseRevival.pak";
     std::error_code ec;
-    if (fs::exists(pak, ec) && mount(pak, base)) return true;
+    if (fs::exists(pak, ec)) mount(pak, base);
+    mountAddons(base, base);
     pack().tried = true;
-    return false;
+    return pack().on;
 #elif defined(__ANDROID__)
     // The pack ships as assets/mvr.pack (stored, not deflated, so seeks are cheap); SDL opens relative paths from
     // the APK's assets. Its paths are relative to baseDir() (internal storage), where loose files would sit.
+    // Add-ons (Beta 5) are more assets, named one per line in the asset mvr_addons.txt (an APK's assets can't be listed).
     Pack& pk = pack();
     pk.tried = true;
-    SDL_RWops* rw = SDL_RWFromFile("mvr.pack", "rb");
-    if (!rw) { SDL_Log("vfs: no mvr.pack asset: %s", SDL_GetError()); return false; }
-    auto readAt = [rw](uint64_t off, void* dst, size_t n) {
-        return SDL_RWseek(rw, static_cast<Sint64>(off), RW_SEEK_SET) >= 0 && SDL_RWread(rw, dst, 1, n) == n;
+    auto mountAsset = [&pk](const std::string& asset) {
+        SDL_RWops* rw = SDL_RWFromFile(asset.c_str(), "rb");
+        if (!rw) return false;
+        auto readAt = [rw](uint64_t off, void* dst, size_t n) {
+            return SDL_RWseek(rw, static_cast<Sint64>(off), RW_SEEK_SET) >= 0 && SDL_RWread(rw, dst, 1, n) == n;
+        };
+        if (!mountWith(readAt, SDL_RWsize(rw), "assets/" + asset, static_cast<uint16_t>(pk.sources.size()))) {
+            SDL_RWclose(rw);
+            return false;
+        }
+        auto src = std::make_unique<Source>();
+        src->name = "assets/" + asset;
+        src->rw = rw;
+        pk.sources.push_back(std::move(src));
+        pk.baseKey = genericBase(baseDir());
+        pk.on = true;
+        return true;
     };
-    if (!mountWith(readAt, SDL_RWsize(rw), "assets/mvr.pack")) { SDL_RWclose(rw); return false; }
-    pk.rw = rw;
-    pk.baseKey = genericBase(baseDir());
-    pk.on = true;
-    return true;
+    if (!mountAsset("mvr.pack")) SDL_Log("vfs: no mvr.pack asset: %s", SDL_GetError());
+    if (SDL_RWops* list = SDL_RWFromFile("mvr_addons.txt", "rb")) {
+        std::string text(static_cast<size_t>(std::max<Sint64>(0, SDL_RWsize(list))), '\0');
+        if (!text.empty()) SDL_RWread(list, text.data(), 1, text.size());
+        SDL_RWclose(list);
+        for (size_t start = 0, end; start < text.size(); start = end + 1) {
+            end = text.find('\n', start);
+            if (end == std::string::npos) end = text.size();
+            std::string line = text.substr(start, end - start);
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            if (!line.empty() && line.front() != '#') mountAsset(line);
+        }
+    }
+    return pk.on;
 #else
     const fs::path exe = exePath();
     if (exe.empty()) return false;
-    if (mount(exe, exe.parent_path())) return true;  // the one-file build: the pack is appended to this exe
-    // The split build (docs/updates.md): a small exe plus its data in MultiverseRevival.pak next to it, so an update that only
-    // changes the exe is a ~10 MB download. The pak is a pack file like the appended one (tools/make_pack.py with an empty exe).
-    const fs::path pak = exe.parent_path() / "MultiverseRevival.pak";
-    std::error_code ec;
-    return fs::exists(pak, ec) && mount(pak, exe.parent_path());
+    const fs::path dir = exe.parent_path();
+    // The one-file build: the pack is appended to this exe. Else the split build (docs/updates.md): a small exe plus its
+    // data in MultiverseRevival.pak next to it, so an update that only changes the exe is a ~10 MB download.
+    if (!mount(exe, dir)) {
+        const fs::path pak = dir / "MultiverseRevival.pak";
+        std::error_code ec;
+        if (fs::exists(pak, ec)) mount(pak, dir);
+    }
+    // Add-ons next to the exe (Beta 5: MultiverseRevival.Wonder.pak). In a dev build with loose Data\ folders and no
+    // pak they mount too; loose files still win only where no pack has the path.
+    mountAddons(dir, dir);
+    pack().tried = true;
+    return pack().on;
 #endif
 }
 
