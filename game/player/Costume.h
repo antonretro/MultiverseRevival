@@ -107,10 +107,23 @@ constexpr float kBoxBelowSprite = 2.0f, kMaxBoxHeight = 32.0f;
 // CostumeCharacter box comes from the stage's small / big heights), so this is ours (inferred). 0 if unreadable.
 float visibleHeight(const Sheet& s);
 // The costume's hitbox (Anthony, final: the box depends on the costume): standing = visibleHeight (16..32), crouch = the Crouch
-// frame's head, 6..16 and below the standing height, else 0 (Player then uses the Demo's 14 px duck). boxOverride is a small
+// frame's head, 6..16 and below the standing height, else 0 (Player then uses the Demo's 14 px duck), width = the Idle
+// frame's opaque width clamped to 8..14 (the box stays centred on the feet). boxOverride is a small
 // table of costume ids whose measured numbers need a hand-set value (empty until one does); it wins over the measurement.
-struct Box { float stand = 0, crouch = 0; };
+// The widest costume box: 14, so every costume still drops into a one-tile hole / shaft (a 16 wide box only fits when it is exactly
+// tile-aligned; 14 leaves 2 px of slack).
+constexpr float kMaxBoxWidth = 14.0f;
+struct Box { float stand = 0, crouch = 0, width = 0; };  // width: the Idle body width, 8..kMaxBoxWidth (0 = unreadable)
 Box boxFor(const Sheet& s);
+// Sweep check of a costume's first Idle frame (tests): feetErr = rows the lowest opaque pixel sits below (+) / above (-) the
+// anchor (the ground line), centreErr = columns the opaque body's centre is right (+) / left (-) of the anchor, runs = separate
+// opaque column groups (gaps of 4+ empty columns): a frame that draws exactly one character has 1. ok = false if unreadable.
+struct IdleCheck { bool ok = false; float feetErr = 0, centreErr = 0; int runs = 0; int frameW = 0, frameH = 0; };
+IdleCheck checkIdle(const Sheet& s);
+// Draw offsets for the few costumes whose art is off its anchor (found by the alignment sweep): shift the sprite by (dx, dy)
+// pixels as seen on screen when facing right (mirrored when facing left). The hitbox is never moved, only the drawing. 0 = none.
+struct DrawOffset { float dx = 0, dy = 0; };
+DrawOffset drawOffset(int id);
 // Rows from the first frame's top opaque pixel of one animation down to the anchor at the feet, unclamped. 0 if unreadable.
 float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs = {});
 // The sprite's top: the tallest frame of Idle / Walk / Jump (animation names mapped for costume sheets), unclamped.

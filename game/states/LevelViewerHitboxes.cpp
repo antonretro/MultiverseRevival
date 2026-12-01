@@ -38,8 +38,8 @@ void LevelViewer::drawHitboxes(int cx, int cy) {
     for (const Item& it : items_) box(it.x() - it.halfWidth(), it.y() - T, it.halfWidth() * 2, T, 255, 220, 40, 255);
     // Head-bump columns: the tile columns under the box width, in the row just above the head, while he rises.
     if (player_.vy() < 0) {
-        const int l = static_cast<int>(std::floor((player_.x() - Player::kHalfWidth) / T));
-        const int r = static_cast<int>(std::floor((player_.x() + Player::kHalfWidth) / T));
+        const int l = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
+        const int r = static_cast<int>(std::floor((player_.x() + player_.halfWidth()) / T));
         const int row = static_cast<int>(std::floor((player_.y() - player_.height() - 1.0f) / T));
         for (int tx = l; tx <= r; ++tx) box(tx * T, row * T, T, T, 255, 255, 255, 150);
     }

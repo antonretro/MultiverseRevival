@@ -240,15 +240,31 @@ int main(int argc, char** argv) {
             if (!costume::load(dirs, id, sh)) continue;
             const costume::Box b = costume::boxFor(sh);
             ++n;
-            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand)) {
+            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand) || b.width < 8 || b.width > costume::kMaxBoxWidth) {
                 ++bad;
-                std::printf("      costume %d box %.0f / %.0f out of range\n", id, b.stand, b.crouch);
+                std::printf("      costume %d box %.0f / %.0f wide %.0f out of range\n", id, b.stand, b.crouch, b.width);
             }
             if (b.stand >= 28) ++tall; else ++small;
-            if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f\n", b.stand, b.crouch);
+            if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f, width %.0f\n", b.stand, b.crouch, b.width);
         }
         std::printf("      %d costume boxes: %d standing >= 28, %d shorter, %d out of range\n", n, tall, small, bad);
-        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16");
+        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16, width 8..14");
+        // Alignment sweep (Anthony): in every costume's Idle frame the feet sit on the ground line (within 1 px), the body is
+        // centred on the anchor (within 2 px) and exactly one character is drawn (one group of opaque columns).
+        int feetBad = 0, centreBad = 0, multi = 0, unreadable = 0;
+        for (int id : costume::available(dirs)) {
+            costume::Sheet sh;
+            if (!costume::load(dirs, id, sh)) continue;
+            costume::IdleCheck c = costume::checkIdle(sh);
+            if (c.ok) { const costume::DrawOffset o = costume::drawOffset(id); c.feetErr += o.dy; c.centreErr += o.dx; }  // after its draw offset
+            if (!c.ok) { ++unreadable; std::printf("      costume %d Idle unreadable%s", id, "\n"); continue; }
+            if (std::fabs(c.feetErr) > 1.0f) { ++feetBad; std::printf("      costume %d feet %+.0f rows from the ground line (frame %dx%d)%s", id, c.feetErr, c.frameW, c.frameH, "\n"); }
+            if (std::fabs(c.centreErr) > 2.0f) { ++centreBad; std::printf("      costume %d body %+.1f columns off centre%s", id, c.centreErr, "\n"); }
+            if (c.runs != 1) { ++multi; std::printf("      costume %d Idle draws %d separate bodies (frame %dx%d)%s", id, c.runs, c.frameW, c.frameH, "\n"); }
+        }
+        std::printf("      alignment: %d feet off, %d off centre, %d not one character, %d unreadable%s", feetBad, centreBad, multi, unreadable, "\n");
+        CHECK(multi == 0 && unreadable == 0, "every costume's Idle frame draws exactly one character");
+        CHECK(feetBad == 0 && centreBad == 0, "every costume stands on the ground line, centred on the box");
     }
     {
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();

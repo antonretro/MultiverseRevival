@@ -56,7 +56,7 @@ void LevelViewer::updateFinal() {
     fin_.eggs.erase(std::remove_if(fin_.eggs.begin(), fin_.eggs.end(), [](const YoshiEgg& e) { return e.hatched(); }), fin_.eggs.end());
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
 
     for (FrozenIce& ice : fin_.ices) {
         if (ice.gone()) continue;

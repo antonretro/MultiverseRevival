@@ -127,7 +127,7 @@ void LevelViewer::updateDoors() {
 
     bool onSwitch = false;
     if (dyingTicks_ == 0) {
-        const float ml = player_.x() - Player::kHalfWidth, mr = player_.x() + Player::kHalfWidth;
+        const float ml = player_.x() - player_.halfWidth(), mr = player_.x() + player_.halfWidth();
         const float mt = player_.y() - player_.height(), mb = player_.y();
         for (const PSwitchInfo& s : pSwitches_)
             if (ml <= s.x + 8.0f && s.x - 8.0f <= mr && mt <= s.y && s.y - 16.0f <= mb) {
@@ -151,7 +151,7 @@ bool LevelViewer::enterDoor() {
     const float px = player_.x(), py = player_.y();
     for (size_t i = 0; i < doors_.size(); ++i) {
         const DoorInfo& d = doors_[i];
-        if (std::fabs(px - d.x) > kDoorHalfWidth + Player::kHalfWidth) continue;
+        if (std::fabs(px - d.x) > kDoorHalfWidth + player_.halfWidth()) continue;
         if (py < d.y - kDoorHeight || py > d.y + 2.0f) continue;
 
         const bool locked = d.locked && !doorUnlocked(stage_, d.pair);

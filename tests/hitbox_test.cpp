@@ -79,9 +79,39 @@ int main(int argc, char** argv) {
         p.setCostume(20.0f, 30.0f);
         p.tick(d, std::cref(open), 0.33f);
         CHECK(p.height() <= 16.0f, "a costume's duck box never exceeds one tile");
+        p.setCostume(20.0f, 12.0f, 14.0f);
+        CHECK(p.halfWidth() == 7.0f, "a costume 14 px wide has a 7 px half width");
+        // The wider box is what hits walls: a wall from tile 10 (x = 160) stops him at 160 - 7.
+        auto wall = [](int tx, int ty) { return ty >= 20 || (tx >= 10 && ty >= 15) ? TileCollision::Solid : TileCollision::None; };
+        Player w; w.setBigHeight(32); w.setBig(true); w.setCostume(20.0f, 12.0f, 14.0f); w.spawn(100, 320);
+        PlayerInput r; r.right = true;
+        for (int t = 0; t < 200; ++t) w.tick(r, wall, 0.33f);
+        CHECK(std::fabs(w.x() - (160.0f - 7.0f)) < 0.01f, "the costume's own width stops him at the wall");
         p.setCostume(0, 0);
         p.tick({}, std::cref(open), 0.33f);
-        CHECK(p.height() == 32.0f, "without the costume the style's big height is back");
+        CHECK(p.height() == 32.0f && p.halfWidth() == Player::kHalfWidth, "without the costume the style's big height and the 12 px box are back");
+    }
+
+    // A 14 px wide costume (the widest allowed) still drops into a one-tile hole and a one-tile shaft, and a costume that
+    // widens against a wall is pushed out of it at once.
+    {
+        // A hole in the floor at tile column 10 (x 160..175): the floor is solid everywhere else from row 20.
+        auto hole = [](int tx, int ty) { return ty >= 20 && tx != 10 ? TileCollision::Solid : TileCollision::None; };
+        Player p; p.setBigHeight(32); p.setBig(true); p.setCostume(20.0f, 12.0f, 14.0f); p.spawn(168.0f, 300.0f);
+        for (int t = 0; t < 60; ++t) p.tick({}, hole, 0.33f);
+        CHECK(p.y() > 400.0f, "a 14 px wide costume falls through a one-tile hole");
+        // A one-tile shaft: walls at columns 9 and 11 from row 5 down, floor at row 20.
+        auto shaft = [](int tx, int ty) { return ty >= 20 || (ty >= 5 && (tx == 9 || tx == 11)) ? TileCollision::Solid : TileCollision::None; };
+        Player q; q.setBigHeight(32); q.setBig(true); q.setCostume(20.0f, 12.0f, 14.0f); q.spawn(168.0f, 60.0f);
+        for (int t = 0; t < 200; ++t) q.tick({}, shaft, 0.33f);
+        CHECK(q.y() == 320.0f && std::fabs(q.x() - 168.0f) < 0.01f, "...and drops down a one-tile shaft to the floor");
+        // Widening against a wall: standing at x = 154 (box edge 160), a wall from tile 10; widen to 14 -> pushed out at once.
+        auto wallAt10 = [](int tx, int ty) { return ty >= 20 || (tx >= 10 && ty >= 10) ? TileCollision::Solid : TileCollision::None; };
+        Player w; w.setBigHeight(32); w.setBig(true); w.spawn(154.0f, 320.0f);
+        for (int t = 0; t < 3; ++t) w.tick({}, wallAt10, 0.33f);
+        w.setCostume(20.0f, 12.0f, 14.0f);
+        w.tick({}, wallAt10, 0.33f);
+        CHECK(w.x() <= 160.0f - 7.0f + 0.01f, "a costume that widens against a wall is pushed out of it at once");
     }
 
     // Crouching.

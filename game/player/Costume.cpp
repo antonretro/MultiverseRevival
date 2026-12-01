@@ -447,20 +447,89 @@ float visibleHeight(const Sheet& s) {
 }
 
 namespace {
-struct BoxOverride { int id; float stand, crouch; };
+struct BoxOverride { int id; float stand, crouch, width; };
 constexpr BoxOverride kBoxOverrides[] = {
-    {-1, 0, 0},  // (none yet: add {costume id, standing height, crouch height} here when a measurement is wrong)
+    {-1, 0, 0, 0},  // (none yet: add {costume id, standing height, crouch height, width} here when a measurement is wrong)
 };
 }  // namespace
 
 Box boxFor(const Sheet& s) {
     for (const BoxOverride& o : kBoxOverrides)
-        if (o.id == s.id && o.id >= 0) return {o.stand, o.crouch};
+        if (o.id == s.id && o.id >= 0) return {o.stand, o.crouch, o.width};
     Box b;
     b.stand = visibleHeight(s);
     const float c = headHeight(s.sheet, animationFor("Crouch"));
     b.crouch = (b.stand > 0 && c >= 6 && c < b.stand) ? std::min(c, 16.0f) : 0.0f;
+    // Idle body width: the first Idle frame's opaque columns.
+    if (const SpriteAnimation* a = s.sheet.animation(animationFor("Idle")); a && !a->frames.empty())
+        if (SDL_Surface* raw = vfs::loadSurface(s.sheet.image + ".png")) {
+            if (SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+                const int fi = a->frames[0];
+                if (fi >= 0 && fi < static_cast<int>(s.sheet.frames.size())) {
+                    const SpriteFrame& f = s.sheet.frames[fi];
+                    int lo = f.w, hi = -1;
+                    for (int y = 0; y < f.h; ++y)
+                        for (int x = 0; x < f.w; ++x) {
+                            const int sx = f.x + x, sy = f.y + y;
+                            if (sx >= px->w || sy >= px->h) continue;
+                            if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] > 8) { lo = std::min(lo, x); hi = std::max(hi, x); }
+                        }
+                    if (hi >= lo) b.width = std::clamp(static_cast<float>(hi - lo + 1), 8.0f, kMaxBoxWidth);
+                }
+                SDL_FreeSurface(px);
+            }
+            SDL_FreeSurface(raw);
+        }
     return b;
+}
+
+DrawOffset drawOffset(int id) {
+    struct Fix { int id; float dx, dy; };
+    static constexpr Fix kFixes[] = {
+        {107, 2, 0},  // body 2.5 columns left of the anchor
+        {108, 2, 0},  // body 2.5 columns left of the anchor
+        {135, 2, 0},  // body 2.5 columns left of the anchor
+        {142, 0, 2},  // floats 2 rows above the ground line
+    };
+    for (const Fix& f : kFixes)
+        if (f.id == id) return {f.dx, f.dy};
+    return {};
+}
+
+IdleCheck checkIdle(const Sheet& s) {
+    IdleCheck r;
+    const SpriteAnimation* a = s.sheet.animation(animationFor("Idle"));
+    if (!a || a->frames.empty()) return r;
+    SDL_Surface* raw = vfs::loadSurface(s.sheet.image + ".png");
+    if (!raw) return r;
+    if (SDL_Surface* px = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+        const int fi = a->frames[0];
+        if (fi >= 0 && fi < static_cast<int>(s.sheet.frames.size())) {
+            const SpriteFrame& f = s.sheet.frames[fi];
+            int lo = f.w, hi = -1, bottom = -1, gap = 99, runs = 0;
+            for (int x = 0; x < f.w; ++x) {
+                bool col = false;
+                for (int y = 0; y < f.h; ++y) {
+                    const int sx = f.x + x, sy = f.y + y;
+                    if (sx >= px->w || sy >= px->h) continue;
+                    if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] > 8) { col = true; bottom = std::max(bottom, y); }
+                }
+                if (col) { lo = std::min(lo, x); hi = std::max(hi, x); if (gap >= 4) ++runs; gap = 0; }
+                else ++gap;
+            }
+            if (hi >= lo) {
+                r.ok = true;
+                r.feetErr = static_cast<float>(bottom + 1) - f.oy;
+                r.centreErr = (lo + hi + 1) * 0.5f - f.ox;
+                r.runs = runs;
+                r.frameW = f.w;
+                r.frameH = f.h;
+            }
+        }
+        SDL_FreeSurface(px);
+    }
+    SDL_FreeSurface(raw);
+    return r;
 }
 
 }  // namespace mvr::costume

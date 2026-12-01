@@ -27,7 +27,7 @@ void LevelViewer::updateOnOff() {
     if (!playing_ || dyingTicks_ > 0) return;
     // 6062 On/Off Button [guess]: landing on it presses the switch once per landing.
     constexpr float kButtonW = 16.0f;  // footprint of the placeholder frame [guess]
-    const float ml = player_.x() - Player::kHalfWidth, mr = player_.x() + Player::kHalfWidth;
+    const float ml = player_.x() - player_.halfWidth(), mr = player_.x() + player_.halfWidth();
     for (StageGizmo& g : b3_.gizmos) {
         if (g.type != 6062 || !g.active) continue;
         const bool onButton = player_.onGround() && ml < g.x + kButtonW && g.x < mr && std::fabs(player_.y() - g.y) < 2.0f;
