@@ -179,8 +179,116 @@ def main() -> int:
     mario("PlayerMarioChibi", "MarioSmall", SMALL_PX, small=True)
     goomba()
     items()
+    return main_more()
+
+
+# ---------------------------------------------------------------------------------------------- more 1-1 objects
+# 2026-12-01 (coordinator relay): Koopa, Piranha Plant, Wonder Flower, Wonder Seed, goal pole. Our mapping (logged):
+#   Koopa / Red Koopa -> E_Koopa / E_RedKoopa (EnemyNokonoko, shell EnemyNokonokoShell; red = texture variant .1)
+#   Piranha Plant     -> E_PiranhaPlant (EnemyPackun "Wait")
+#   Wonder Flower     -> the Super Star's item frames 8-10 (both are the "special effect" pick-up of their games)
+#   Wonder Seed       -> the 3UP Moon frame 80 (the rare collectible)
+#   goal pole / flag  -> MapObject frames 0 (pole), 1 (top), 2 (flag; Mario's flag = GoalFlagMat variant 2)
+KOOPA_YAW = 20            # faces right like Mario (Goomba keeps the front view Anthony picked)
+
+
+def koopa(stem: str, variant: int = 0):
+    a = actors.Actor("EnemyNokonoko", yaw=KOOPA_YAW, pitch=PITCH, variant=variant)
+    shell = actors.Actor("EnemyNokonokoShell", yaw=0, pitch=PITCH, variant=variant)
+    h, _ = a.height("Walk")
+    ppu = 26 / h
+    s = Sheet(32, 36, (16, 34))
+    c, fs = clip_frames(a, "Walk", 8)
+    s.add("Walk", [shot(a, c, f, ppu, s) for f in fs], 3)
+    s.names["Idle"], s.delays["Idle"] = list(s.names["Walk"]), 3
+    spin = [shot(shell, "Roll", 0, ppu, s, yaw=y) for y in (0, 90, 180, 270)]
+    s.add("ShellSpin", spin, 2)
+    s.names["EmptyShellSpin"], s.delays["EmptyShellSpin"] = list(s.names["ShellSpin"]), 2
+    s.add("ShellAwake", [shot(shell, "Wait", 0, ppu, s)])
+    s.names["Die"] = [s.names["ShellAwake"][0]]
+    s.save(stem)
+    print(f"  {stem}: {len(s.frames)} frames")
+
+
+def piranha():
+    a = actors.Actor("EnemyPackun", yaw=-20, pitch=PITCH)
+    h, _ = a.height("Wait")
+    ppu = 26 / h
+    s = Sheet(32, 36, (16, 34))
+    c, fs = clip_frames(a, "Wait", 8)
+    s.add("Idle", [shot(a, c, f, ppu, s) for f in fs], 3)
+    s.names["Die"] = [s.names["Idle"][0]]
+    s.save("E_PiranhaPlant")
+    print(f"  E_PiranhaPlant: {len(s.frames)} frames")
+
+
+def _paint_frames(sheet_png, hd, meta_rects, jobs):
+    """jobs: frame -> (actor, clip, frame, yaw); each picture fitted to its rect (feet on the rect's bottom)."""
+    for f, (a, clip, fr, yaw) in jobs.items():
+        x0, y0, x1, y1 = meta_rects[f]
+        w, h = x1 - x0, y1 - y0
+        hh, _ = a.height(clip if (a.anim and clip in a.anim.by_name) else "Wait")
+        ppu = (h - 1) / max(hh, 1e-3)
+        pic = a.shot(clip, fr, (-(w / 2) / ppu, -1 / ppu, (w / 2) / ppu, (h - 1) / ppu), ppu * HDK, yaw=yaw)
+        hd.paste((0, 0, 0, 0), (x0 * HDK, y0 * HDK, x1 * HDK, y1 * HDK))
+        hd.alpha_composite(pic, (x0 * HDK, y0 * HDK))
+        sheet_png.paste((0, 0, 0, 0), (x0, y0, x1, y1))
+        sheet_png.alpha_composite(pic.resize((w, h), Image.BOX), (x0, y0))
+
+
+def more_items():
+    meta = json.loads((OUT / "Item.sprite").read_text(encoding="utf-8"))
+    rects = [tuple(map(int, f["Rect"].split())) for f in meta["Frames"]]
+    px = Image.open(OUT / "ItemOverworld.png").convert("RGBA")
+    hd = Image.open(OUT / "ItemOverworld@2x.png").convert("RGBA")
+    wf = actors.item("ItemWonderFlower", yaw=0, pitch=PITCH)
+    ws = actors.item("ItemWonderSeed", "WaitWonder", yaw=0, pitch=PITCH)
+    jobs = {8: (wf, "Wait", 0, 0), 9: (wf, "Wait", 0, 20), 10: (wf, "Wait", 0, -20)}
+    if len(rects) > 80:
+        jobs[80] = (ws, "WaitWonder", 0, 0)
+    _paint_frames(px, hd, rects, jobs)
+    px.save(OUT / "ItemOverworld.png", optimize=True)
+    hd.save(OUT / "ItemOverworld@2x.png", optimize=True)
+    print(f"  items (Wonder Flower / Seed): {sorted(jobs)}")
+
+
+def goal():
+    meta = json.loads((NSMBU / "MapObject.sprite").read_text(encoding="utf-8-sig"))
+    rects = [tuple(map(int, f["Rect"].split())) for f in meta["Frames"]]
+    px = Image.open(NSMBU / "MapObject.png").convert("RGBA")
+    hd_src = NSMBU / "MapObject@2x.png"
+    hd = Image.open(hd_src).convert("RGBA").resize((px.width * HDK, px.height * HDK), Image.LANCZOS)
+    pole = actors.Actor("ObjectGoalPole", yaw=0)
+    seg = actors.Actor("ObjectGoalPole", yaw=0, hide=("GoalPoleT", "GolePoleB"))
+    top = actors.Actor("ObjectGoalPole", yaw=0, hide=("GoalPoleM", "GolePoleB"))
+    flag = actors.Actor("ObjectGoalFlag", yaw=0, variant=2)
+    flag.shapes = [m for m in flag.shapes if m["model"] == "GoalFlagPlayer"]
+    for f, a in ((0, seg), (1, top), (2, flag)):
+        x0, y0, x1, y1 = rects[f]
+        w, h = x1 - x0, y1 - y0
+        p = np.concatenate([q[0] for q in a.parts(a.pose("Wait", 0))[0]])
+        lo, hi = p.min(0), p.max(0)
+        box = (lo[0], lo[1], hi[0], hi[1])             # the pole segment: the whole shaft, stretched to the tile
+        pic = a.shot("Wait", 0, box, max(w, h) * HDK / max(box[2] - box[0], box[3] - box[1]))
+        pic = pic.resize((w * HDK, h * HDK), Image.LANCZOS)
+        hd.paste((0, 0, 0, 0), (x0 * HDK, y0 * HDK, x1 * HDK, y1 * HDK))
+        hd.alpha_composite(pic, (x0 * HDK, y0 * HDK))
+        px.paste((0, 0, 0, 0), (x0, y0, x1, y1))
+        px.alpha_composite(pic.resize((w, h), Image.BOX), (x0, y0))
+    px.save(OUT / "MapObject.png", optimize=True)
+    hd.save(OUT / "MapObject@2x.png", optimize=True)
+    (OUT / "MapObject.sprite").write_text(json.dumps(meta, indent="\t"), encoding="utf-8")
+    print("  goal pole / flag: MapObject 0-2")
+
+
+def main_more() -> int:
+    koopa("E_Koopa")
+    koopa("E_RedKoopa", variant=1)
+    piranha()
+    more_items()
+    goal()
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main_more() if "--more" in sys.argv else main())

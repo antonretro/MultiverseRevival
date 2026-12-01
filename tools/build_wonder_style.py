@@ -90,23 +90,29 @@ def build(out: Path) -> None:
           f"{len(list((style / 'Sound').glob('*.wav')))} sounds, {len(list((style / 'BGM').glob('*.ogg')))} songs -> {style}")
 
 
+# Test levels: Classic 1-1, 2-1 (Piranha Plants, Koopas) and the long 8-1 (62 enemies) in the Wonder style.
+TEST_LEVELS = ("1-1", "2-1", "8-1")
+
+
 def make_test_level(demo: Path, out: Path) -> None:
     try:
         import msgpack
     except ImportError:
-        print("  ! msgpack not installed; skipping test level")
+        print("  ! msgpack not installed; skipping test levels")
         return
-    src = demo / "Resources" / "Map" / "Classic" / "1-1.sfmb_map"
-    if not src.exists():
-        print(f"  ! no test level source at {src}")
-        return
-    data = src.read_bytes()
-    level = msgpack.unpackb(data[data.index(b"|") + 1:], raw=False)
-    level.update({"GameTheme": STYLE, "Theme": THEME, "Title": f"{STYLE} Test - 1-1", "UniqueId": "wonder-test-1-1"})
-    dst = out / "Resources" / "Map" / f"{STYLE} Test - 1-1.map"
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(json.dumps(level, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(f"  test level: {dst}")
+    for name in TEST_LEVELS:
+        src = demo / "Resources" / "Map" / "Classic" / f"{name}.sfmb_map"
+        if not src.exists():
+            print(f"  ! no test level source at {src}")
+            continue
+        data = src.read_bytes()
+        level = msgpack.unpackb(data[data.index(b"|") + 1:], raw=False)
+        level.update({"GameTheme": STYLE, "Theme": THEME, "Title": f"{STYLE} Test - {name}",
+                      "UniqueId": f"wonder-test-{name}"})
+        dst = out / "Resources" / "Map" / f"{STYLE} Test - {name}.map"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(json.dumps(level, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"  test level: {dst.name}")
 
 
 def add_data_folder(live: Path) -> None:
