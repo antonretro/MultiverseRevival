@@ -312,7 +312,10 @@ void LevelViewer::spawnBatch3() {
                 case 6062:
                 case 6053: {
                     StageGizmo g{type, x, y, true};
-                    g.front = true;
+                    // Animated Pixel Art 6044 reads IsFront into the same PixelArt field as Pixel Art 6040 (PixelArtAnimation /
+                    // PixelArt loaders, Mario78 decomp [C]): without it, behind the tiles like 6040 (Anthony: waterfalls drew
+                    // over the cliffs). The others keep their old default.
+                    g.front = type != 6044;
                     if (auto f = o.find("IsFront"); f != o.end() && f->is_boolean()) g.front = f->get<bool>();
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));

@@ -27,6 +27,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "engine/assets/Codec.h"
 #include "engine/platform/Vfs.h"
 #include "game/states/LevelViewer.h"
 
@@ -217,6 +218,64 @@ int overlapCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std
     return diff == 0 ? 0 : 1;
 }
 
+// Things that go behind the ground (Anthony): a pipe sunk 3 tiles into the ground (placed after the ground, and with the
+// ground painted again after it), and an Animated Pixel Art 6044 waterfall (no IsFront) crossing the ground. Inside the
+// ground rows the frame must equal the ground alone. Writes behind_<style>_<case>.png with --out. Returns failures.
+int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme, const std::string& outDir) {
+    // a 16 x 16 bright magenta picture, ZippedBase64 RGBA like the level files
+    std::vector<uint8_t> rgba(16 * 16 * 4);
+    for (size_t i = 0; i < rgba.size(); i += 4) { rgba[i] = 255; rgba[i + 1] = 0; rgba[i + 2] = 255; rgba[i + 3] = 255; }
+    const std::string pic = mvr::codec::base64Encode(mvr::codec::zlibDeflate(rgba));
+    int failed = 0;
+    for (int which = 0; which < 3; ++which) {  // 0 pipe, then ground; 1 ground painted again after the pipe; 2 waterfall
+        auto stage = [&](bool withThing) {
+            v.newLevel("Behind test");
+            v.levelData()["GameTheme"] = style;
+            v.levelData()["Theme"] = theme;
+            v.applySettings();
+            const int ground = v.level().heightTiles - 3;
+            if (withThing && which < 2) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}});
+            if (withThing && which == 2) {
+                v.levelData()["Texture"] = nlohmann::json::array({{{"ID", "Fall"}, {"Width", 16}, {"Height", 16}, {"DataType", "ZippedBase64"}, {"Data", pic}}});
+                for (int k = 0; k < 6; ++k)
+                    v.levelData()["EventObject"].push_back({{"Type", 6044}, {"X", 10 * 16}, {"Y", (ground - 3 + k) * 16}, {"PixelArtID", "Fall"}, {"Behavior", 4}, {"Scale", 1}});
+            }
+            v.objectsChanged();
+            if (withThing && which == 1)  // the ground painted again over the pipe's cells (the editor's other order)
+                for (int ty = ground; ty < v.level().heightTiles; ++ty)
+                    for (int tx = 9; tx <= 12; ++tx) v.setTile(tx, ty, v.level().tileAt(8, ty));
+            v.setCamera(0, 1e9);
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
+            Img edit = grab(r, target, v);
+            gEditCamX = static_cast<int>(std::lround(v.cameraX()));
+            gEditCamY = static_cast<int>(std::lround(v.cameraY()));
+            v.startPlaytest();
+            for (int t = 0; t < 3; ++t) v.tick();
+            v.setCamera(0, 1e9);
+            Img play = grab(r, target, v);
+            v.stopPlaytest();
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, true);
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
+            return std::make_pair(edit, play);
+        };
+        stage(false);  // warm-up
+        const auto alone = stage(false);
+        const auto both = stage(true);
+        const int ground = v.level().heightTiles - 3;
+        const int x0 = 9 * 16 - gEditCamX, x1 = 13 * 16 - gEditCamX, y0 = ground * 16 - gEditCamY, y1 = (ground + 2) * 16 - gEditCamY;
+        int diffEdit = 0;
+        for (int y = std::max(0, y0); y < std::min(kH, y1); ++y)
+            for (int x = std::max(0, x0); x < std::min(kW, x1); ++x)
+                if (dist(alone.first.at(x, y), both.first.at(x, y)) > 6) ++diffEdit;
+        const char* names[] = {"pipe in ground", "pipe, then ground", "waterfall"};
+        if (!outDir.empty()) savePng(both.first, fs::path(outDir) / ("behind_" + style + "_" + std::to_string(which) + ".png"));
+        std::printf("%-10s %-18s %s  %d px of the ground covered (editor)\n", style.c_str(), names[which], diffEdit == 0 ? "ok  " : "FAIL", diffEdit);
+        failed += diffEdit == 0 ? 0 : 1;
+    }
+    return failed;
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string outDir, stylesArg = "SMB,SMB3,SMW,NSMB", levelPart;
@@ -274,6 +333,8 @@ int main(int argc, char** argv) {
         shot(r, target, v, style, theme, nullptr);  // warm-up: the first frames after a style switch are not settled
         failed += overlapCheck(r, target, v, style, theme, outDir);
         ++checked;
+        failed += behindGroundCheck(r, target, v, style, theme, outDir);
+        checked += 3;
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;

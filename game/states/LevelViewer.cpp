@@ -1326,6 +1326,23 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
         drawTexture(renderer_, sheet, &src, &dst);
     }
+    // Ground in front of pipes (Anthony: a pipe going into the ground is hidden by it, in every style, play and editor).
+    // The original draws MapObjectPipe at priority 45, over the ground tiles (15) as well as Mario (28) and enemies (41)
+    // (docs/layer_order.md [C]); the pipe keeps its place over Mario / Piranha Plants, and only the ground tiles that
+    // share a cell with a pipe piece are drawn again on top of it. Ours by request; terrain only (ground shapes and
+    // slopes), not blocks.
+    if (tiles && !hideTiles_ && showSceneLayer(SceneLayer::Tiles)) {
+        for (const PipeTile& pt : pipeTiles_) {
+            if (pt.front != front || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
+            const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
+            if (cell >= display_.size()) continue;
+            const uint16_t id = static_cast<uint16_t>(display_[cell]);
+            if (id == 0 || !(GroundAutoTile::isGround(id) || isSlopeTile(id))) continue;
+            const int x = pt.tx * T - cx, y = pt.ty * T - cy;
+            if (x + T < 0 || x > screenLayout().worldW || y + T < 0 || y > screenLayout().worldH) continue;
+            drawTile(id, x, y);
+        }
+    }
     if (front) return;
     for (const Pipe& p : pipes_) {  // pipes facing other directions: outline until MapObjectPipe is rebuilt
         noteFallback("PLACEHOLDER", "MapObject 1001 pipe outline");
