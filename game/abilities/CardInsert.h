@@ -12,10 +12,12 @@
 //   at the end of the slide   `snap` is true for that one tick; it dips kDip px and settles back over kSettle ticks
 namespace mvr::abilities {
 
-inline constexpr int kFade = 8, kSpin = 32, kHold = 6, kSlide = 10, kSettle = 4;
+// Anthony: "the cartridges can spin, they just need to spin fast and give you enough time to look at them": a quick 2-turn spin,
+// then half a second standing face-on before it slides in.
+inline constexpr int kFade = 6, kSpin = 20, kHold = 30, kSlide = 10, kSettle = 4;
 inline constexpr int kSnapTick = kSpin + kHold + kSlide;  // the tick the click happens on
 inline constexpr int kInsertTicks = kSnapTick + kSettle;  // after this the card is at rest
-inline constexpr float kTurns = 3.0f, kDrop = 14.0f, kDip = 2.0f;
+inline constexpr float kTurns = 2.0f, kDrop = 14.0f, kDip = 2.0f;
 
 struct InsertPose {
     float turn = 0;    // 0..1: fraction of a full turn the card has made (0 = face-on); use turn * frameCount for a frame sprite
