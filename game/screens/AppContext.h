@@ -273,7 +273,7 @@ struct AppContext {
     std::vector<PadEvent> padEvents;
     Audio& audio = Audio::get();
     GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
-    std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::defaultKeys();
+    std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::viewerKeys();  // the level code's own keys; the player's bindings are config.keys
 
     ScreenId screen = ScreenId::Title;
     ScreenId optionsReturn = ScreenId::Title;  // Options opens from the title or from the pause menu

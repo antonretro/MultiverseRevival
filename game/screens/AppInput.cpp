@@ -402,7 +402,7 @@ bool AppContext::pollEvents() {
             if (sym == SDLK_DOWN || action == mvr::GameConfig::kDown) ui.down = true;
             if (sym == SDLK_LEFT || action == mvr::GameConfig::kLeft) ui.left = true;
             if (sym == SDLK_RIGHT || action == mvr::GameConfig::kRight) ui.right = true;
-            if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE || action == mvr::GameConfig::kJump)
+            if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE || (action == mvr::GameConfig::kJump && sym != SDLK_x))  // X is Back in menus (and Jump by default)
                 ui.confirm = true;
             if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
             if (sym == SDLK_q || sym == SDLK_PAGEUP) ui.prevTab = true;  // tabbed screens (Options, D1)
