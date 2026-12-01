@@ -140,6 +140,7 @@ add_library(mvr_game STATIC
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
     game/levels/DesignFingerprint.cpp
+    game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
     game/levels/Adventure.cpp
     game/levels/Tutorial.cpp

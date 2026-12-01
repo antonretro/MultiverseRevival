@@ -15,6 +15,7 @@
 #include "game/levels/DesignFingerprint.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/states/MyLevelsScreen.h"
+#include "game/levels/ImportOld.h"
 
 using namespace mvr;
 namespace fs = std::filesystem;
@@ -178,6 +179,44 @@ int main(int, char**) {
         s.update(confirm);
         CHECK(s.levelCount() == n, "Yes deletes it (to MyLevels/.trash)");
         CHECK(s.update(cancel) == MyLevelsScreen::Action::Back, "Back leaves MY LEVELS");
+    }
+
+    // --- Import from an older version (B3d): own levels + downloads copied, shipped / packs / backups / repeats skipped,
+    //     the old install untouched ---
+    {
+        const fs::path old = root / "Old Demo 2.1";
+        const fs::path oldMap = old / "Resources" / "Map";
+        fs::create_directories(oldMap / "Download");
+        fs::create_directories(oldMap / "Classic");
+        fs::create_directories(oldMap / ".AutoSave");
+        fs::create_directories(old / "UserData");
+        const fs::path ours = root / "Data" / "Demo 2.1";  // our data folder: it ships "1-1.sfmb_map"
+        fs::create_directories(ours / "Resources" / "Map");
+        saveLevel(levelFromJson(sample(), ""), (ours / "Resources" / "Map" / "1-1.sfmb_map").string());
+        saveLevel(levelFromJson(sample(3), ""), (oldMap / "My castle.sfmb_map").string());
+        saveLevel(levelFromJson(sample(4), ""), (oldMap / "1-1.sfmb_map").string());  // shipped name: skipped
+        saveLevel(levelFromJson(sample(7), ""), (oldMap / "Download" / "Cool Level [xyz789].sfmb_map").string());
+        saveLevel(levelFromJson(sample(8), ""), (oldMap / "Classic" / "Pack 1.sfmb_map").string());   // a pack: skipped
+        saveLevel(levelFromJson(sample(9), ""), (oldMap / ".AutoSave" / "auto.sfmb_map").string());   // backup: skipped
+        { std::ofstream(old / "UserData" / "Config.json") << "{\"DiscordToken\":\"secret\"}"; }       // never imported
+        auto snapshot = [&] {
+            std::string s;
+            for (const auto& e : fs::recursive_directory_iterator(old))
+                if (e.is_regular_file()) s += e.path().string() + "=" + bytes(e.path()) + "\n";
+            return s;
+        };
+        const std::string before = snapshot();
+        const fs::path myImp = root / "MyLevelsImport";
+        CHECK(importold::findRoot((old / "Mario.exe").string()) == old.string() && importold::findRoot((oldMap / "Download").string()) == old.string(),
+              "the old install is found from its Mario.exe or a folder inside it");
+        const importold::Result r1 = importold::importLevels(old.string(), myImp.string(), {ours.string()});
+        CHECK(r1.levels == 1 && r1.downloaded == 1 && r1.builtIn == 1 && fs::exists(myImp / "My castle.sfmb_map") &&
+                  fs::exists(myImp / "Downloaded" / "Cool Level [xyz789].sfmb_map") && !fs::exists(myImp / "1-1.sfmb_map") &&
+                  !fs::exists(myImp / "Pack 1.sfmb_map") && !fs::exists(myImp / "auto.sfmb_map") && !fs::exists(myImp / "Config.json"),
+              "import copies own levels and downloads; skips shipped levels, packs, backups and UserData");
+        const importold::Result r2 = importold::importLevels(old.string(), myImp.string(), {ours.string()});
+        CHECK(r2.levels == 0 && r2.downloaded == 0 && r2.already == 2, "importing again copies nothing (already here)");
+        CHECK(snapshot() == before, "the old install is never changed");
     }
 
     fs::remove_all(root, ec);

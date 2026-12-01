@@ -1,6 +1,8 @@
 // MY LEVELS (title > Create): the Coursebot-like grid of the player's own levels (game/states/MyLevelsScreen.h).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "engine/platform/FileDialog.h"
+#include "game/levels/ImportOld.h"
 
 namespace mvr::screens {
 
@@ -16,7 +18,41 @@ bool MyLevels::event(SDL_Event& e) {
     }
     if (e.type == SDL_TEXTINPUT) return a.myLevels.text(e.text.text);
     if (e.type == SDL_KEYDOWN && a.myLevels.typing()) return a.myLevels.key(e.key.keysym.sym);  // Rename
+    if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_i && !e.key.repeat) {  // Import from an older version
+        a.myLevels.requestImport();
+        return true;
+    }
     return false;
+}
+
+bool MyLevels::pad(const PadEvent& p) {
+    if (p.down && p.button == mvr::PadButton::Y && !a.myLevels.typing()) {  // Import from an older version
+        a.myLevels.requestImport();
+        return true;
+    }
+    return false;
+}
+
+// Import from an older version (1.0 B3d): pick the old game's Mario.exe (or a level in its Resources\Map); its own levels
+// and downloads are copied into MyLevels (game/levels/ImportOld.h). The old folder is only read.
+void MyLevels::importOld() {
+    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.sfmb_map;*.map\0All files\0*.*\0";
+    const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
+                                                   std::string(kFilter, sizeof kFilter), "");
+    if (picked.empty()) {
+#ifdef _WIN32
+        a.myLevels.setStatus("Import: nothing picked");
+#else
+        a.myLevels.setStatus("Import: copy the old game's Resources/Map levels into MyLevels (no file picker here)");
+#endif
+        return;
+    }
+    const mvr::importold::Result res = mvr::importold::importLevels(mvr::importold::findRoot(picked), a.saveDir, a.args.dataDirs);
+    if (res.levels + res.downloaded > 0) {
+        a.myLevels.open(a.saveDir);
+        if (a.levelsHub) a.levelsHub->rescanMine();
+    }
+    a.myLevels.setStatus(res.summary());
 }
 
 void MyLevels::update(const UiInput& in) {
@@ -49,6 +85,7 @@ void MyLevels::update(const UiInput& in) {
             a.clearCheck = false;
             a.startFromTitle(a.viewer.addLevelFile(a.myLevels.chosenPath()));
             break;
+        case mvr::MyLevelsScreen::Action::Import: importOld(); break;
         default: break;
     }
 }

@@ -70,11 +70,15 @@ public:
 class MyLevels : public AppScreen {
 public:
     using AppScreen::AppScreen;
-    bool event(SDL_Event& e) override;
+    bool event(SDL_Event& e) override;  // also I = Import
+    bool pad(const PadEvent& p) override;  // Y = Import
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
+
+private:
+    void importOld();  // Import from an older version (pick the old Mario.exe, copy its levels)
 };
 
 // Credits (title > Credits).

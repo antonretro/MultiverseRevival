@@ -14,6 +14,7 @@ struct LaunchArgs {
     bool startInProfile = false;  // --profile [--profile-style SMW]: the stats screen (D3, screenshots)
     std::string profileStyle;
     std::string profileLayout;  // single | portrait | top | bottom (screenshots of the other devices' layouts)
+    bool startInMyLevels = false;  // --my-levels: straight to MY LEVELS (screenshots)
     bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
     std::string startPlayStyle, forceHudStyle;  // --play <style>: start the first level of that style; --hud-style pergame|multiverse (screenshots)
     std::string padScript;     // --pad-script <file>: a pad-only walk on a virtual controller (game/screens/PadScript.h)
