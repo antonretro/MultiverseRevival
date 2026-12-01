@@ -156,6 +156,27 @@ def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
 # (DvLight Main colour (1.0, 0.746, 0.418), intensity 3.5) - it turns the blue far ground mint green, as in the game;
 # the main fog starts at 180 and ends at 550 units, at most 0.85, in the sky colour (Fog Main / SkyColorRatio 1).
 DV_LIGHT = (1.0, 0.746, 0.418)
+
+
+def _dir(lat, lon):
+    la, lo = np.radians(lat), np.radians(lon)
+    return (np.cos(la) * np.cos(lo), np.sin(la), np.cos(la) * np.sin(lo))   # lon 90 = toward the camera (fitted)
+
+
+# W1's distant-view lights, from AA_Hajimari_Sougen_Hare (DvLight / Rim / Shadow), as baked lighting (Anthony
+# 2026-12-01: "very lifeless ... not shaded how it's supposed to"). Exposure ours (fitted by eye).
+DV_ENV = dict(
+    # Shape light on top of the tuned colour pipeline (ramps, warm land tint, saturation): the palette's sun and fill
+    # directions with their colours normalised (hue shift on lit faces only), a soft hemisphere, the models' AO.
+    # Used raw, the palette's Hemi (magenta / teal) and intensities turned the scene purple or washed it out.
+    relative=True,
+    hemi=((1.0, 1.0, 1.0), (0.70, 0.74, 0.82), 0.46),
+    lights=[(_dir(56.25, 78.75), (1.0, 0.746, 0.418), 0.56, True),      # Main (the sun)
+            (_dir(20.0, 63.28), (1.0, 0.578, 0.341), 0.08, False),       # SubDiff0
+            (_dir(12.6, -109.69), (0.469, 0.719, 1.0), 0.05, False),     # SubDiff1 (cool, from behind)
+            (_dir(28.13, 135.0), (1.0, 0.937, 0.55), 0.14, False)],      # SubDiff2
+    rim=((1.0, 0.844, 0.594), 0.5, 5.0),                                 # Rim Color / IntensityDV / Power
+    exposure=1.0, ao_col=(0.0, 0.048, 0.133))                            # Shadow AOColor
 FOG = (180.0, 550.0, 0.85)
 
 
@@ -165,7 +186,7 @@ FOG = (250.0, 420.0, 0.55)                      # palette: 180..550 / 0.85; the 
 
 def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_dist=None,
            sky=SKY, ss=2, light=DV_LIGHT, exposure=1.15, yc=0.5, extra=(), saturation=1.4, zband=None, focal=None,
-           transparent=False, zref=None):
+           transparent=False, zref=None, env=None):
     """zband = (zmin, zmax): only that depth slice (one parallax layer); focal: px per unit at distance 1 (overrides
     the FOV); transparent: no sky behind, alpha = coverage (for layers drawn over each other)."""
     """cam = (x, y, z) looking down -Z. Returns an RGBA picture of size (W, H)."""
@@ -247,7 +268,8 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
                 uvb[yy, xx] = u
                 matb[yy, xx] = mid
     g = dict(depth=depth, nrm=nrm, uv=uvb, col=np.ones((Hs, Ws, 4)), mat=matb, ss=ss)
-    img = render3d.shade(g, mats, ambient=0.75, diffuse=0.4, rim=0.15, spec=0.05, outline_px=0)
+    lit = env is not None
+    img = render3d.shade(g, mats, ambient=0.75, diffuse=0.4, rim=0.15, spec=0.05, outline_px=0, env=env)
     # sky behind, haze by distance
     t = np.linspace(0, 1, H)[:, None, None] ** 1.2
     skyimg = np.array(sky[0], float) * (1 - t) + np.array(sky[1], float) * t
@@ -365,7 +387,7 @@ def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.
     cx = (x0 + x1) / 2                                   # the camera in the middle: a planar picture, so x is linear
     extra = CLOUDS if name == "WonderFar" else ()
     im = render(course_main, (cx, CAM_Y, CAM_D), (W, H * k), 0, yc=yc, focal=16 * CAM_D * k, zband=zb,
-                extra=extra, transparent=True, zref=zr)
+                extra=extra, transparent=True, zref=zr, env=DV_ENV)
     return post(im, name, k), r
 
 
