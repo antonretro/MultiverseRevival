@@ -68,7 +68,7 @@ protected:
 // answer with a toast; Help opens Options, Exit closes the game, the chip opens the profile (all ours).
 class TitleScreen : public MenuScreenBase {
 public:
-    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music, Messages, Friends };
+    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music, Messages, Friends, Mail };
     // Mode items (the first six + Options / Credits / Quit keep their numbers for the callers and tests).
     enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
     // The top bar: the profile chip then the 8 icons, left to right.
@@ -115,6 +115,7 @@ public:
     bool hasUpdateNotice() const { return !notice_.empty(); }
     bool hitNotice(int x, int y) const;
     // The local profile's name, flag (WorldFlag frame, -1 = none) and avatar, shown in the chip. Call when it changes.
+    void setUnreadMail(int n) { unreadMail_ = n; }  // the dot on the Mail icon
     void setProfile(std::string name, pixelart::Bitmap avatar, int flag = -1, int avatarBg = 0) {
         profileName_ = std::move(name);
         profileAvatar_ = std::move(avatar);
@@ -184,6 +185,7 @@ private:
     // Hit rects measured by layout() / draw() (kit units).
     mutable kit::FRect rects_[kItemCount]{};
     mutable kit::FRect topRects_[kTopCount]{};
+    int unreadMail_ = 0;
     mutable kit::FRect footRect_{};
     mutable float kitPerUi_ = 1;  // UI px -> kit units
     mutable kit::FocusRim rim_;

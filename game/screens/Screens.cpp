@@ -50,6 +50,7 @@ void makeScreens(AppContext& a, ScreenStack& stack) {
     stack.add(ScreenId::Server, std::make_unique<Server>(a));
     stack.add(ScreenId::Music, std::make_unique<Music>(a));
     stack.add(ScreenId::Social, std::make_unique<Social>(a));
+    stack.add(ScreenId::Mail, std::make_unique<Mail>(a));
 }
 
 }  // namespace mvr

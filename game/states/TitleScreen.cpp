@@ -113,7 +113,7 @@ const char* TitleScreen::topName(int top) {
     }
 }
 
-bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopMusic || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopExit; }
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
@@ -325,6 +325,7 @@ TitleScreen::Action TitleScreen::activate() {
         switch (top_) {
         case kTopProfile: return Action::Profile;
         case kTopMusic: return Action::Music;
+        case kTopMail: return Action::Mail;
         case kTopMessages: return Action::Messages;
         case kTopFriends: return Action::Friends;
         case kTopHelp: return Action::Options;
@@ -655,6 +656,10 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::roundGradient(r, ib, kit::rCard, kit::mix(L.buttonTop, L.hoverTop, h), kit::mix(L.button, L.hover, h));
             kit::icon(r, topIcon(t), ib.cx(), ib.cy(), ib.w * 0.66f,
                        topWorks(t) ? kit::mix(L.icon, L.textBright, h) : kit::withAlpha(L.iconOff, 0.7f));
+            if (t == kTopMail && unreadMail_ > 0) {  // unread mail: a dot on the corner
+                kit::circle(r, ib.r() - 2.2f, ib.y + 2.2f, 2.9f, kit::withAlpha(L.panel, 0.9f));
+                kit::circle(r, ib.r() - 2.2f, ib.y + 2.2f, 2.1f, L.danger);
+            }
         }
         if (!pressStart_ && zone_ == Zone::Top) { focusRc = topRects_[top_]; haveFocus = true; }
     }

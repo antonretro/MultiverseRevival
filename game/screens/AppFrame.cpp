@@ -153,6 +153,7 @@ void AppContext::render(double alpha) {
         else statsScreen.draw(r, skin);
     }
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
+    if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
     window.endUi();
 #ifdef __3DS__
     mvr::n3ds::mark(2);

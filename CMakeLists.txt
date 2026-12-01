@@ -213,6 +213,8 @@ add_library(mvr_game STATIC
     game/states/KitDemo.cpp
     game/profile/Profile.cpp
     game/profile/Stats.cpp
+    game/profile/Mailbox.cpp
+    game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
     game/states/MusicScreen.cpp
     game/states/SocialScreen.cpp
@@ -271,6 +273,7 @@ set(MVR_APP_SOURCES
     game/screens/Credits.cpp
     game/screens/Music.cpp
     game/screens/Social.cpp
+    game/screens/Mail.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -543,6 +546,12 @@ add_executable(mvr_social_tests tests/social_test.cpp)
 target_link_libraries(mvr_social_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_social_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The local inbox (title Mail icon): mails from the changelog, read / deleted state + save, the screen's keys: build/mvr_mail_tests
+add_executable(mvr_mail_tests tests/mail_test.cpp)
+target_link_libraries(mvr_mail_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_mail_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # The title icon row's new screens to PNG: build/mvr_social_preview <out folder> <game data>...
 add_executable(mvr_social_preview tests/social_preview.cpp)

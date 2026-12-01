@@ -12,7 +12,9 @@
 #include "engine/ui/UiKit.h"
 #include "game/profile/AvatarPresets.h"
 #include "game/profile/Profile.h"
+#include "game/states/MailScreen.h"
 #include "game/states/SocialScreen.h"
+#include "game/ui/Changelog.h"
 
 using namespace mvr;
 namespace fs = std::filesystem;
@@ -59,6 +61,27 @@ int main(int argc, char** argv) {
                 if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
                 SDL_FreeSurface(surf);
                 std::printf("%s\n", path.c_str());
+            }
+            // Mail over the game's real changelog: the newest mail open, one other read, one unread
+            {
+                const auto entries = changelog::load(changelog::searchDirs());
+                mail::setState({});
+                MailScreen ms;
+                const auto all = mail::build(entries, p.name);
+                if (all.size() > 2) mail::markRead(all[2].id);
+                ms.open(all);
+                for (int f = 0; f < 30; ++f) {
+                    SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                    SDL_RenderClear(r);
+                    ms.draw(r, skin);
+                    anim::tick(1.0f / 60);
+                }
+                SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+                const std::string path = (fs::path(out) / (std::string("mail_") + sz.name + ".png")).string();
+                if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
+                SDL_FreeSurface(surf);
+                std::printf("%s (%zu mails)\n", path.c_str(), all.size());
             }
         }
         mvr::kit::shutdown();

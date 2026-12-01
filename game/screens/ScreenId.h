@@ -3,8 +3,8 @@
 namespace mvr {
 
 enum class ScreenId { Title, StageSelect, Levels, Options, Controls, Credits, Intro, Play, Pause, Confirm, Result, Editor,
-                      StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Update, Map, PickIcon, Name, Server, Music, Social };
+                      StagePack, Challenge, Planet, Summary, Profile, Avatar, Adventure, Worlds, Changelog, Ask, Update, Map, PickIcon, Name, Server, Music, Social, Mail };
 
-constexpr int kScreenCount = static_cast<int>(ScreenId::Social) + 1;
+constexpr int kScreenCount = static_cast<int>(ScreenId::Mail) + 1;
 
 }  // namespace mvr

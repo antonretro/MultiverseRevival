@@ -46,6 +46,12 @@ void Title::update(const UiInput& in) {
             a.musicScreen.open();
             a.screen = ScreenId::Music;
             break;
+        case mvr::TitleScreen::Action::Mail:  // the local inbox (welcome + what's new per version)
+            a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
+            a.mailBuilt = true;
+            a.mailScreen.open(a.mailAll);
+            a.screen = ScreenId::Mail;
+            break;
         case mvr::TitleScreen::Action::Messages:
         case mvr::TitleScreen::Action::Friends:  // need the online service: a real screen that says so
             a.socialScreen.setFallbackAvatar(a.avatarFace);
@@ -90,6 +96,11 @@ void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] in
         a.profileScreen.setFallbackAvatar(a.avatarFace);
         a.slotScreen.setFallbackAvatar(a.avatarFace);
     }
+    if (!a.mailBuilt) {  // the inbox is built once for the unread dot, and again each time it is opened
+        a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
+        a.mailBuilt = true;
+    }
+    a.title->setUnreadMail(mvr::mail::unread(a.mailAll));
     a.title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, a.avatarFace),
                       mvr::profile::current().flag, mvr::profile::current().avatarBg);
     mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);  // the accent follows the stage behind
