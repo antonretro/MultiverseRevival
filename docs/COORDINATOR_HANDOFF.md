@@ -2,6 +2,17 @@
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
+## RESTART RESUME LIST 2 (2026-12-01 ~17:00; supersedes the 15:45 list below)
+Play copy = ship 48 (batch 14, 16:13). Feature = 23c320e+ (batch 14 + ship.ps1 compares with origin's tip).
+**Ship next, in order** (C:\mvr\ship, reset ObjectStatus.cpp / objects.js, checkout --detach, tools\ship.ps1 -NoBackup):
+1. claude/beta5-batch15 bac8ac4 = Profile hub (tabs) + level-check tool; ship 49 failed to LINK, fixed in bac8ac4 (stale Profile::menu()), not yet built.
+2. claude/beta5-batch16 7280111 = batch 15 + the Wii port (review OK; Vfs __WII__ branch + mountAddons merged by hand).
+**Queued after (pushed):** level-check 2b26bfc (real Crate / Rugby Ball / wings / NSMBU Solid + mvr_standin_test), platform-overlap da0e221 (semi-solid draw order),
+addon-pak-2 ee0a7b9 (release-builds rebases on batch16 + Wii case), lives-title cc8d4c5, ability-art 70edaa8, stage-clear 7903394 (WIP),
+open-level-file 2c192f3 (WIP), upload-feedback 2c700c3 (WIP), d7-still 6f4e8c7 (WIP), design-pass-3 d262d99 (WIP), profile-hub2 follow-ups, pumpkin-helmet 6f3f314 (WIP).
+**Disk / RAM:** the pagefile grew to 27 GB twice (RAM ~2 GB free of 16) and filled C:; build_lock refuses under 5 GB. After the restart: keep -j 2,
+no emulators / bakes during the ship. Every worker was told to push WIP and resume by itself after the restart.
+
 ## RESTART RESUME LIST (2026-12-01 ~15:45; PC restart to reclaim a 27 GB pagefile; coordinator #3 = local_87a6414c)
 Shipped to the play copy: up to ship 46 (batch 12, Stats list). Feature = batch12 + docs + build-lock fixes (9800e89).
 **Re-run first:** ship 47 = origin/claude/beta5-batch13 (e76970e): presets-fixes + composer, negro-fix, addon-pak (Wonder own pak),
