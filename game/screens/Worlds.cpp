@@ -7,6 +7,10 @@ namespace mvr::screens {
 
 bool Worlds::event(SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) return true;
+    if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_e && !e.key.repeat) {  // Edit (Open in Editor)
+        a.worldScreen.requestEdit();
+        return true;
+    }
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
         const MenuPointer p = menuPointer(e);
         a.worldScreen.pointer(p.mx, p.my, p.click);
@@ -33,8 +37,22 @@ void Worlds::update(const UiInput& in) {
             }
             break;
         }
+        case mvr::WorldSelectScreen::Action::Edit: {  // Open in Editor: the course Play would start, as a MyLevels copy
+            const int c = a.worldScreen.course();
+            if (c >= 0 && c < static_cast<int>(a.advPath.courses.size()))
+                a.openInEditor(a.advPath.courses[static_cast<size_t>(c)].path, false);
+            break;
+        }
         default: break;
     }
+}
+
+bool Worlds::pad(const PadEvent& p) {
+    if (p.down && p.button == mvr::PadButton::X) {
+        a.worldScreen.requestEdit();
+        return true;
+    }
+    return false;
 }
 
 void Worlds::music() {

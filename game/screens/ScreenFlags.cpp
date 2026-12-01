@@ -24,7 +24,8 @@ ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
                   (s == S::Changelog && (nav.changelogReturn == S::Title || fromTitle));
     f.attractFade = any(s, {S::Title, S::StageSelect, S::Levels, S::Credits, S::Options, S::Controls, S::Profile, S::Avatar,
                             S::StagePack, S::Challenge, S::Planet, S::Adventure, S::Worlds, S::Changelog, S::Ask, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop});
-    f.kitAccent = any(s, {S::StageSelect, S::Credits, S::Controls, S::Confirm, S::Ask, S::Server, S::Update, S::Changelog, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop});
+    f.kitAccent = any(s, {S::StageSelect, S::Credits, S::Controls, S::Pause, S::Confirm, S::Result, S::Ask, S::Server, S::Update,
+                          S::Changelog, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop});
     f.pausesMusic = any(s, {S::Pause, S::Confirm}) || (f.inOptions && nav.optionsReturn == S::Pause);
     f.allowsWorkshop = any(s, {S::Title, S::Levels, S::Play, S::Pause}) || (s == S::Editor && !nav.editorPlaytesting);
     f.allowsDevOverlays = s != S::Play && s != S::Editor;

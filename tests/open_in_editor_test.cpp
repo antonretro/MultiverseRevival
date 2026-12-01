@@ -1,0 +1,149 @@
+// Open in Editor (1.0, ours): a level that is not the player's own opens as a new MyLevels copy "<name> (copy)" carrying the
+// hidden MvrCopiedFrom mark; the source file is never written; the design fingerprint ignores name / author / theme / music /
+// placement order but sees a moved block (docs/server_protocol.md section 6). No window, temp folders only.
+// Run: build/mvr_open_in_editor_tests   (exit code 0 = all passed)
+#define SDL_MAIN_HANDLED
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
+#include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
+#include "game/levels/DesignFingerprint.h"
+#include "game/levels/LevelLibrary.h"
+
+using namespace mvr;
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+static std::string bytes(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+// A one-page stage: a floor, one ? block, two enemies, a coin.
+static json sample(int blockX = 5) {
+    std::vector<uint16_t> tiles(16 * 16, 0);
+    for (int x = 0; x < 16; ++x) tiles[static_cast<size_t>(15 * 16 + x)] = 1;
+    tiles[static_cast<size_t>(10 * 16 + blockX)] = 7;
+    json j;
+    j["Version"] = "Neoarc's Mario Map v2.4";
+    j["Title"] = "World 1-1";
+    j["Creator"] = "neoarc";
+    j["GameTheme"] = "SMB";
+    j["Theme"] = "Overworld";
+    j["BGM"] = "Overworld";
+    j["MaxPage"] = 1;
+    j["MaxVerticalPage"] = 1;
+    j["TileData"] = encodeTileData16(tiles);
+    j["Enemy"] = json::array({{{"Type", 3001}, {"X", 160.0}, {"Y", 224.0}}, {{"Type", 3002}, {"X", 200.0}, {"Y", 224.0}}});
+    j["Item"] = json::array({{{"Type", 1}, {"X", 96.0}, {"Y", 128.0}}});
+    return j;
+}
+
+int main(int, char**) {
+    const fs::path root = fs::temp_directory_path() / "mvr_open_in_editor_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    const fs::path official = root / "Data" / "Demo 2.1" / "Levels";
+    const fs::path my = root / "MyLevels";
+    fs::create_directories(official);
+    fs::create_directories(my);
+
+    // --- fingerprint ---
+    {
+        const json a = sample();
+        const std::string fa = design::fingerprint(a);
+        CHECK(fa.size() == 16, "fingerprint is 16 hex digits");
+        json renamed = a;
+        renamed["Title"] = "My great level";
+        renamed["Creator"] = "Anthony";
+        renamed["Comment"] = "hi";
+        CHECK(design::fingerprint(renamed) == fa, "renaming / another author keeps the fingerprint");
+        json themed = a;
+        themed["GameTheme"] = "SMW";
+        themed["Theme"] = "Underground";
+        themed["BGM"] = "Castle";
+        CHECK(design::fingerprint(themed) == fa, "another style / theme / music keeps the fingerprint");
+        json reordered = a;
+        std::swap(reordered["Enemy"][0], reordered["Enemy"][1]);
+        CHECK(design::fingerprint(reordered) == fa, "placement order does not count");
+        CHECK(design::fingerprint(sample(6)) != fa, "moving one block changes the fingerprint");
+        json moved = a;
+        moved["Enemy"][0]["X"] = 176.0;
+        CHECK(design::fingerprint(moved) != fa, "moving one enemy changes the fingerprint");
+        json marked = a;
+        design::markCopy(marked, "official:x", a);
+        CHECK(design::fingerprint(marked) == fa, "the MvrCopiedFrom mark itself is not part of the design");
+    }
+
+    // --- an official level opens as a marked MyLevels copy; the source file is unchanged ---
+    const fs::path src = official / "1-1.sfmb_map";
+    saveLevel(levelFromJson(sample(), src.string()), src.string());
+    const std::string before = bytes(src);
+    const json srcJson = loadLevel(src.string()).raw;
+    CHECK(!isInFolder(src.string(), my.string()), "an official level is not in MyLevels");
+
+    const FileResult c1 = copyForEditing(src.string(), my.string(), "official:Demo 2.1/Levels/1-1.sfmb_map");
+    CHECK(c1.ok && fs::path(c1.path).filename() == "1-1 (copy).sfmb_map", "the copy is named \"<name> (copy)\"");
+    CHECK(isInFolder(c1.path, my.string()), "the copy is in MyLevels (it opens itself next time)");
+    CHECK(bytes(src) == before, "the official file is unchanged");
+    const FileResult c2 = copyForEditing(src.string(), my.string(), "official:Demo 2.1/Levels/1-1.sfmb_map");
+    CHECK(c2.ok && fs::path(c2.path).filename() == "1-1 (copy 2).sfmb_map", "a second copy is \"(copy 2)\"");
+
+    {
+        const Level copy = loadLevel(c1.path);
+        CHECK(design::isCopy(copy.raw), "the copy carries MvrCopiedFrom");
+        const json& m = copy.raw[design::kCopiedFromKey];
+        CHECK(m.value("source", std::string()) == "official:Demo 2.1/Levels/1-1.sfmb_map", "source = the official path");
+        CHECK(m.value("title", std::string()) == "World 1-1" && m.value("creator", std::string()) == "neoarc",
+              "title and creator of the source are stored");
+        CHECK(m.value("fingerprint", std::string()) == design::fingerprint(srcJson), "the source's fingerprint is stored");
+        CHECK(design::fingerprint(copy.raw) == design::fingerprint(srcJson), "the unchanged copy has the same design");
+
+        // Save + load (as the editor does): the mark survives, also after a rename and a theme change.
+        Level edited = copy;
+        edited.raw["Title"] = "Renamed";
+        edited.raw["GameTheme"] = "SMW";
+        const fs::path again = my / "Renamed.sfmb_map";
+        saveLevel(edited, again.string());
+        const Level back = loadLevel(again.string());
+        CHECK(design::isCopy(back.raw) && back.raw[design::kCopiedFromKey] == m, "MvrCopiedFrom survives save + load unchanged");
+        CHECK(design::fingerprint(back.raw) == design::fingerprint(srcJson), "renamed + re-themed copy keeps the fingerprint");
+
+        // A copy of the copy still points at the official level.
+        const FileResult c3 = copyForEditing(again.string(), my.string(), "official:somewhere-else");
+        const Level cc = loadLevel(c3.path);
+        CHECK(c3.ok && cc.raw[design::kCopiedFromKey].value("source", std::string()) == "official:Demo 2.1/Levels/1-1.sfmb_map",
+              "a copy of a copy keeps the first source");
+    }
+
+    // --- a downloaded level: online source id and a title fallback ---
+    {
+        fs::create_directories(my / "Downloaded");
+        json noTitle = sample();
+        noTitle.erase("Title");
+        const fs::path dl = my / "Downloaded" / "Cool Level [abc123].sfmb_map";
+        saveLevel(levelFromJson(noTitle, dl.string()), dl.string());
+        CHECK(!isInFolder(dl.string(), my.string()), "MyLevels/Downloaded is not the player's own folder");
+        const FileResult d = copyForEditing(dl.string(), my.string(), "online:abc123");
+        const Level dc = loadLevel(d.path);
+        CHECK(d.ok && dc.raw[design::kCopiedFromKey].value("source", std::string()) == "online:abc123", "online source id kept");
+        CHECK(!dc.raw[design::kCopiedFromKey].value("title", std::string()).empty(), "a level with no Title is credited by its file name");
+    }
+
+    fs::remove_all(root, ec);
+    if (failures) std::printf("%d FAILED\n", failures);
+    else std::printf("all passed\n");
+    return failures ? 1 : 0;
+}

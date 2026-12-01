@@ -692,13 +692,9 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         chosen_ = actionPath_;
         return label == "Play" ? Action::Play : Action::Edit;
     }
-    if (label == "Edit a copy") {
-        const FileResult r = copyToMyLevels(actionPath_, myDir_);
+    if (label == "Edit a copy") {  // the caller (AppContext::openInEditor) writes the marked "<name> (copy)" into MyLevels
         closePopup();
-        if (!r.ok) { showToast(r.error); return Action::None; }
-        rescanMine();
-        chosen_ = r.path;
-        showToast("Copied to My Levels: " + fs::path(r.path).filename().string());
+        chosen_ = actionPath_;
         return Action::Edit;
     }
     if (label == "Rename") { openRename(); return Action::None; }

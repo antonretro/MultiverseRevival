@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "game/levels/DesignFingerprint.h"
 
 namespace mvr {
 
@@ -444,6 +445,44 @@ FileResult copyToMyLevels(const std::string& src, const std::string& myDir) {
         r.path.clear();
     }
     return r;
+}
+
+std::string copyLevelPath(const std::string& dir, const std::string& stem, const std::string& ext) {
+    std::error_code ec;
+    const std::string base = stem.empty() ? std::string("Level") : stem;
+    for (int n = 1;; ++n) {
+        const std::string name = base + (n == 1 ? std::string(" (copy)") : " (copy " + std::to_string(n) + ")");
+        const fs::path p = fs::path(dir) / (name + ext);
+        if (!fs::exists(p, ec)) return p.string();
+    }
+}
+
+FileResult copyForEditing(const std::string& src, const std::string& myDir, const std::string& sourceId) {
+    FileResult r;
+    try {
+        Level lv = loadLevel(src);  // the source is only read
+        const nlohmann::json source = lv.raw;
+        design::markCopy(lv.raw, sourceId, source);
+        if (auto& m = lv.raw[design::kCopiedFromKey]; m.is_object() && m.value("title", std::string()).empty())
+            m["title"] = fs::path(src).stem().string();  // a level without a Title: credit it by its file name
+        std::error_code ec;
+        fs::create_directories(myDir, ec);
+        r.path = copyLevelPath(myDir, sanitizeLevelName(fs::path(src).stem().string()), ".sfmb_map");
+        saveLevel(lv, r.path);
+        r.ok = true;
+    } catch (const std::exception& ex) {
+        r.error = std::string("Copy failed: ") + ex.what();
+        r.path.clear();
+    }
+    return r;
+}
+
+bool isInFolder(const std::string& file, const std::string& dir) {
+    std::error_code ea, eb;
+    const fs::path a = fs::weakly_canonical(fs::path(file).parent_path(), ea);
+    const fs::path b = fs::weakly_canonical(fs::path(dir), eb);
+    if (ea || eb) return fs::path(file).parent_path().lexically_normal() == fs::path(dir).lexically_normal();
+    return a == b;
 }
 
 std::string formatDate(int64_t t) {

@@ -170,6 +170,8 @@ int main(int, char**) {
         CHECK(p.sound() == MenuSound::Pause, "Opening the pause cues the Pause sound");
         CHECK(p.update(press(&UiInput::cancel)) == PauseMenu::Action::Continue, "Back resumes (Esc in the original)");
         p.open();
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Continue, "Default focus is the safe Continue");
+        p.open();
         p.update(press(&UiInput::down));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Restart, "Second item is Restart Stage");
         p.update(press(&UiInput::down));
@@ -181,6 +183,15 @@ int main(int, char**) {
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
+        p.setEditable(true, true);
+        p.open();
+        for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::EditLevel, "Fifth item is Edit level (Open in Editor)");
+        p.setEditable(false, false);
+        p.open();
+        for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Edit level is skipped when it cannot apply");
+        p.setEditable(true, false);
         p.open();
         int prev = p.dimLevel(), frames = 0;
         bool monotonic = true;
@@ -530,6 +541,11 @@ int main(int, char**) {
         b.open(ResultBanner::Kind::GameOver);
         b.update(kIdle);
         CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Done, "Confirm skips the banner");
+        b.open(ResultBanner::Kind::TimeUp);
+        b.click();
+        CHECK(b.update(kIdle) == ResultBanner::Action::Done, "A click / tap skips the banner too");
+        b.open(ResultBanner::Kind::TimeUp);
+        CHECK(b.update(kIdle) == ResultBanner::Action::None, "open() forgets a click from before");
     }
     {
         // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no tile; the five tiles sit in one

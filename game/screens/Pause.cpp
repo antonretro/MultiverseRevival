@@ -12,7 +12,7 @@ bool Pause::event(SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) return true;
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
         const MenuPointer p = menuPointer(e);
-        a.pause.pointer(p.mx, p.my, p.click);
+        a.pause.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);  // window-UI coordinates (kit)
         return true;
     }
     return false;
@@ -27,6 +27,9 @@ void Pause::update(const UiInput& in) {
             break;
         case mvr::PauseMenu::Action::GiveUp: a.viewer.giveUpLife(); a.screen = ScreenId::Play; break;
         case mvr::PauseMenu::Action::SoundSettings: a.openOptions(ScreenId::Pause); break;
+        case mvr::PauseMenu::Action::EditLevel:  // Open in Editor: the player's own file, or a MyLevels copy (run progress ends)
+            if (!a.openInEditor(a.viewer.currentFile(), a.fromHub)) a.screen = ScreenId::Play;
+            break;
         case mvr::PauseMenu::Action::GoToTitle:
             a.transition(Fx::FadeOut, 30, [&] {  // ours
                 a.toTitle(false);
@@ -43,7 +46,9 @@ const MenuScreenBase* Pause::menu() {
 }
 
 void Pause::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
-    if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud(); a.menuArea([&] { a.pause.draw(r, a.playSkin()); });
+    if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();
+    const UiSkin& s = a.playSkin();
+    a.pause.draw(r, s, &s != &a.skin);  // a kit window over the whole canvas; the style's own UIElement art when it ships one
 }
 
 }  // namespace mvr::screens

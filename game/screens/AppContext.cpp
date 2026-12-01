@@ -546,6 +546,52 @@ void AppContext::endRun() {
     viewer.setStopAtGoal(false);
     viewer.setTimePercent(100);
 }
+std::string AppContext::levelSourceId(const std::string& path) const {
+    const fs::path p(path);
+    if (mvr::isInFolder(path, (fs::path(saveDir) / "Downloaded").string())) {
+        const std::string stem = p.stem().string();  // "<Title> [<ID>]" (LevelsHub keeps that name for ONLINE)
+        const size_t a = stem.rfind('['), b = stem.rfind(']');
+        if (a != std::string::npos && b != std::string::npos && b > a + 1) return "online:" + stem.substr(a + 1, b - a - 1);
+        return "online:" + stem;
+    }
+    std::error_code ec;
+    const fs::path full = fs::weakly_canonical(p, ec);
+    for (const std::string& d : args.dataDirs) {
+        const fs::path root = fs::weakly_canonical(fs::path(d), ec);
+        const fs::path rel = full.lexically_relative(root);
+        if (!rel.empty() && *rel.begin() != "..")
+            return "official:" + (root.filename() / rel).generic_string();
+    }
+    return "official:" + p.filename().generic_string();
+}
+
+bool AppContext::openInEditor(const std::string& path, bool backToHub) {
+    if (path.empty()) return false;
+    std::string target = path;
+    bool copied = false;
+    if (!mvr::isInFolder(path, saveDir)) {  // not the player's own: edit a marked copy, never the shipped file
+        const mvr::FileResult r = mvr::copyForEditing(path, saveDir, levelSourceId(path));
+        if (!r.ok) {
+            SDL_Log("Open in Editor: %s", r.error.c_str());
+            return false;
+        }
+        target = r.path;
+        copied = true;
+        if (levelsHub) levelsHub->rescanMine();
+    }
+    fadeThrough([this, target, copied, backToHub] {
+        endRun();
+        clearCheck = false;
+        fromHub = backToHub;
+        viewer.setPlaying(false);
+        viewer.openLevel(viewer.addLevelFile(target));
+        editor->open();
+        if (copied) editor->notice("Editing a copy: " + fs::path(target).stem().string());
+        screen = ScreenId::Editor;
+    });
+    return true;
+}
+
 // Opens a run's stage (stage intro next). keepPower: Mario's power-up carries over (lives / score always do).
 void AppContext::openRunStage(const std::string& path, bool keepPower) {
     runStage = path;
@@ -811,6 +857,10 @@ void AppContext::openPaint(int slot) {  // C1b: open the painter on slot slot (-
 
 void AppContext::openPause() {
     viewer.releaseInput();
+    {  // Edit level (Open in Editor): not in a Challenge (a scored run), not for a stage that has no file
+        const std::string file = viewer.currentFile();
+        pause.setEditable(!file.empty() && run != Run::Challenge, !file.empty() && !mvr::isInFolder(file, saveDir));
+    }
     pause.open();
     mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
     screen = ScreenId::Pause;

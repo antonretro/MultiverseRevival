@@ -256,7 +256,8 @@ public:
 class Worlds : public AppScreen {
 public:
     using AppScreen::AppScreen;
-    bool event(SDL_Event& e) override;
+    bool event(SDL_Event& e) override;  // also E = Edit (Open in Editor)
+    bool pad(const PadEvent& p) override;  // X = Edit
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
@@ -313,6 +314,7 @@ public:
 class Result : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // a click / tap skips, like confirm
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;

@@ -74,6 +74,8 @@ public:
     ~Editor();
 
     void open();
+    // A toast from outside the editor (Open in Editor: "Editing a copy: ..."), shown after open().
+    void notice(std::string text) { toast(std::move(text)); }
     void handleEvent(const SDL_Event& e);
     Action tick();
     // World pass (Window::beginWorld, screenLayout().worldW x worldH): the level and the grid / markers over it.

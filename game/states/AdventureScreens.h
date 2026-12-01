@@ -43,7 +43,10 @@ private:
 
 class WorldSelectScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Play, Back };
+    enum class Action { None, Play, Back, Edit };
+    // Open in Editor (ours, 1.0): the Edit button, key E or pad X; the next update returns Edit for an unlocked world.
+    void requestEdit() { editRequested_ = true; }
+    UiRect editRect() const;
     void open(const adventure::Slot& slot, const adventure::Path& path);
     Action update(const UiInput& in);
     void pointer(int x, int y, bool click);
@@ -58,6 +61,7 @@ private:
     ListView list_;
     int unlocked_ = 1;
     bool clicked_ = false;
+    bool editRequested_ = false;
     int lastX_ = -1, lastY_ = -1;
     std::string hoverSound_;  // set by pointer(), played once by update()
 };

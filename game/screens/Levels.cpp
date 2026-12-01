@@ -55,13 +55,8 @@ void Levels::update(const UiInput& in) {
             a.clearCheck = false;
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;
-        case mvr::LevelsHub::Action::Edit:
-            a.fadeThrough([&] {
-                a.fromHub = true;
-                a.viewer.openLevel(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
-                a.editor->open();
-                a.screen = ScreenId::Editor;
-            });
+        case mvr::LevelsHub::Action::Edit:  // Edit (own level) or Edit a copy (any other): one place decides (Open in Editor)
+            a.openInEditor(a.levelsHub->chosenPath(), true);
             break;
         case mvr::LevelsHub::Action::NewLevel:
             a.fadeThrough([&] {

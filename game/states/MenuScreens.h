@@ -305,10 +305,18 @@ private:
 // The dim fades in: v += max(1, (target - v) / 3) each frame, drawn as black with alpha 3*v
 // (vfunction5 @ 0x004DB730). The target is not traced; 0x30 here is placed by eye. The
 // original also slides two panels in from opposite edges; the remake does not.
+// 1.0 (ours, docs/modals.md): drawn with the menu kit (pane::Chrome window, Phosphor icons, gliding focus rim, the
+// style's accent); the original's labels, order, hints and dim stay. A style that ships its own UIElement.sprite
+// (AppContext::playSkin) paints the window with its own panel and title plate; the layout stays the kit's.
+// Hover focuses, a click / tap activates; default focus is Continue (the safe choice).
+// "Edit level" (ours, 1.0 Open in Editor): opens the stage in the editor (a MyLevels copy when it is not the player's
+// own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kGoToTitle };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kGoToTitle, kItemCount };
+    // Before open(): can the stage be edited, and would that make a copy (changes the hint).
+    void setEditable(bool canEdit, bool makesCopy);
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
@@ -317,18 +325,26 @@ public:
     void open();
     // Back from a sub-screen (sound settings, the restart question): keeps focus and dim.
     void resume() { sound_.clear(); }
-    void pointer(int x, int y, bool click);
+    void pointer(int x, int y, bool click);  // window-UI coordinates (menu-area units + the menu offset)
     Action update(const UiInput& in);
-    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    // `styleSkin`: the skin is the played style's own UIElement art (paints the window panel and title plate).
+    void draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin = false) const;
 
     int dimLevel() const { return dim_; }
     const UiMenu& menu() const { return menu_; }
+    // The buttons' rects after the last draw, in kit units (tests).
+    const kit::FRect& buttonRect(int i) const { return hit_[i]; }
 
 private:
     UiMenu menu_;
     int dim_ = 0;
     int ptrX_ = -1, ptrY_ = -1;
     bool pendingMove_ = false, pendingClick_ = false;
+    mutable pane::Chrome chrome_;
+    mutable kit::FocusRim rim_;
+    mutable kit::FRect hit_[kItemCount];
+    mutable float px_ = -1, py_ = -1;
+    bool editCopy_ = false;
 };
 
 // Options (D1 restyle, docs/ui_design_system.md section 18.1, mockup site/mockups/options.html): a wide kit window over
@@ -638,6 +654,8 @@ private:
 //   (W/2 - 40, 128), plays BGM "GameOver" and holds 360 frames (skippable), then goes to the
 //   Title. Confirmed. The remake draws both with Hud::drawBanner (frames 29 / 30), without the
 //   shadow; the black background is inferred (no backdrop draw in either state).
+// 1.0 (ours, docs/modals.md): a click / tap skips like confirm, and after kHintAfter frames a small kit pill under the
+// banner says how to go on (Phosphor icon, the style's accent); the banner art stays the style's own HUD sheet.
 class ResultBanner : public MenuScreenBase {
 public:
     enum class Kind { GameOver, TimeUp };
@@ -646,8 +664,10 @@ public:
     static constexpr int kTimeUpFrames = 180;   // confirmed (0xB4)
     static constexpr int kGameOverFrames = 360;  // confirmed (0x168)
     static constexpr int kBottomY = 120;         // banner bottom edge (anchor), confirmed
+    static constexpr int kHintAfter = 45;        // ours: the "Continue" pill fades in after 0.75 s
 
     void open(Kind k);
+    void click() { pendingClick_ = true; }  // mouse / tap: the next update skips, as confirm does
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const;
 
@@ -658,6 +678,7 @@ private:
     Kind kind_ = Kind::GameOver;
     int frame_ = 0;
     bool done_ = false;
+    bool pendingClick_ = false;
 };
 
 }  // namespace mvr
