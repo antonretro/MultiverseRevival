@@ -144,6 +144,11 @@ int TitleScreen::sheetFrame(int item) const {
     return -1;
 }
 
+void TitleScreen::preload(SDL_Renderer* r) const {
+    if (!cardsTex_ && !cards_.frames.empty()) cardsTex_ = vfs::loadTexture(r, cardsPng_);
+    if (!editorTex_ && !editorPng_.empty()) editorTex_ = vfs::loadTexture(r, editorPng_);
+}
+
 void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir) {
     const std::string& dir = logoDir.empty() ? spriteDir : logoDir;
     etc_ = tryLoadSheet(dir, "Etc");
@@ -489,7 +494,11 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     const float stripH = std::round(rc.h * 0.30f);
     kit::roundGradient(r, {art.x, art.b() - stripH, art.w, stripH}, 0, kit::withAlpha(L.shadow, 0.0f), kit::withAlpha(L.shadow, 0.78f));
     const bool pix = kit::canvas().pixel;
-    kit::textMid(r, modeName(item), rc.cx(), art.b() - stripH * 0.62f, stripH * 0.62f, pix ? 4.4f : 4.8f, L.textBright, kit::Align::Center,
+    // The name fits its tile: smaller tiles (the 3DS touch screen, 320 px) shrink the text instead of running into the next one.
+    float size = pix ? 4.4f : 4.8f;
+    const float w = kit::textW(modeName(item), size, kit::Weight::Heavy), room = art.w - 2.0f;
+    if (w > room && w > 0) size *= room / w;
+    kit::textMid(r, modeName(item), rc.cx(), art.b() - stripH * 0.62f, stripH * 0.62f, size, L.textBright, kit::Align::Center,
                  kit::Weight::Heavy);
 }
 

@@ -357,6 +357,11 @@ bool AppContext::pollEvents() {
 #ifdef __3DS__
         // 3DS: the stylus on the bottom screen is the mouse for every screen (Beta 5): SDL's 3DS port sends touch with no
         // window, so there are no synthetic mouse events. The editor keeps its 80% mirror (below).
+        if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_JOYDEVICEADDED)  // test runs: which pads arrived (log.txt)
+            mvr::n3ds::logLine(std::string(e.type == SDL_JOYDEVICEADDED ? "joy added " : "pad added ") + std::to_string(e.cdevice.which) +
+                               (SDL_IsGameController(e.cdevice.which) ? " (controller)" : ""));
+        if (e.type == SDL_CONTROLLERBUTTONDOWN && mvr::n3ds::showStats())
+            mvr::n3ds::logLine("pad " + std::to_string(e.cbutton.which) + " button " + std::to_string(e.cbutton.button));
         const bool fromTouch = e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION;
         if (screen != ScreenId::Editor && mvr::n3ds::touchToMouse(e, display.touchMap()) && e.type == SDL_FIRSTEVENT) continue;
         struct LayoutSwap {  // a tap on a bottom-screen menu is handled in that menu's own layout (as it was drawn)

@@ -94,6 +94,9 @@ public:
     // own texture, so a different build's Etc.png never clashes with the game's in TextureCache.
     // Also loads WorldFlag.sprite (the chip's flag) from spriteDir. Without a logo draw() shows a text title.
     void load(const std::string& spriteDir, const std::string& logoDir = "");
+    // Loads the mode tiles' pictures now (behind the boot bar) instead of on the first frame that shows them: on the 3DS
+    // the Etc sheet took ~5 s the first time the mode row opened.
+    void preload(SDL_Renderer* r) const;
     // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred in
     // place of the Etc sheet. False if the file does not exist.
     bool loadImageLogo(const std::string& pngPath);
