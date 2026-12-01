@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 20:57",
+ "updated": "2026-11-30 21:08",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -303,11 +303,11 @@
      "items": [
       {
        "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Platform offset fix",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Stomp-ceiling fix",
