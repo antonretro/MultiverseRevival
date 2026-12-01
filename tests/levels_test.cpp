@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
         hub.update(press(&UiInput::confirm));
         const std::string orig = hub.focusedLevel()->path;
         CHECK(hub.runAction("Edit a copy") == LevelsHub::Action::Edit, "Edit a copy returns Edit");
-        CHECK(fs::path(hub.chosenPath()).parent_path() == my && hub.chosenPath() != orig, "The editor gets the copy in MyLevels");
+        CHECK(hub.chosenPath() == orig, "Edit a copy hands the game level to AppContext::openInEditor (it writes the copy; mvr_open_in_editor_tests)");
         CHECK(fs::exists(orig), "The game level stays");
 
         // ONLINE

@@ -41,7 +41,7 @@ Old oldLists(Screen screen, Screen optionsReturn, Screen changelogReturn, const 
     const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
                                    (screen == Screen::Changelog && changelogReturn == Screen::Options);
     o.inOptions = inOptions;
-    o.pausesMusic = screen == Screen::Pause || screen == Screen::Confirm || screen == Screen::Result || (inOptions && optionsReturn == Screen::Pause);
+    o.pausesMusic = screen == Screen::Pause || screen == Screen::Confirm || (inOptions && optionsReturn == Screen::Pause);
     // pollEvents: F6
     o.allowsWorkshop = screen==Screen::Title||screen==Screen::Levels||screen==Screen::Play||screen==Screen::Pause||(screen==Screen::Editor&&!editor->playtesting());
     // pollEvents: F7 / F8

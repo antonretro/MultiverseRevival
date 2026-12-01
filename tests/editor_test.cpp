@@ -1039,8 +1039,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.hitBlockForTests(tx + 2, ty);
         CHECK(!viewer.messagePopupOpen(), "A Message Block with no text opens nothing (play never pauses on an empty box)");
         viewer.hitBlockForTests(tx, ty);
+        keyEv(true);  // jump still held from the hit
+        for (int i = 0; i < 20 && !viewer.messagePopupOpen(); ++i) viewer.tick();  // the box opens after the block's hop (~8 ticks)
         CHECK(viewer.messagePopupOpen(), "A Message Block hit from below shows its box");
-        keyEv(true);
         for (int i = 0; i < 5; ++i) viewer.tick();
         CHECK(viewer.messagePopupOpen(), "...jump still held from the hit does not close it");
         keyEv(false);
