@@ -209,6 +209,7 @@ add_library(mvr_game STATIC
     game/states/LevelsHub.cpp
     game/states/PlayModeScreens.cpp
     game/states/AdventureScreens.cpp
+    game/states/AdventureScreensClassic.cpp
     game/states/WorldMapScreen.cpp
     game/states/AvatarScreens.cpp
     game/states/GameConfig.cpp

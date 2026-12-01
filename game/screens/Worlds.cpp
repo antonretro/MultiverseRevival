@@ -68,8 +68,14 @@ const MenuScreenBase* Worlds::menu() {
 }
 
 void Worlds::drawUi(SDL_Renderer* r, int uw, int uh) {
-    (void)uw; (void)uh;  // D13: a kit window with its own scrim over the whole canvas
-    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+    a.worldScreen.setClassic(a.config.classicMenus);
+    if (a.config.classicMenus) {  // Options > Menu look: Classic (the Beta 4 orange boxes, in the menu area)
+        a.skin.dim(r, uw, uh);
+        a.menuArea([&] { a.worldScreen.drawClassic(r, a.skin); });
+        return;
+    }
+    // D13: a kit window with its own scrim over the whole canvas
+    mvr::kit::setStyle(a.viewer.styleName(), 0, mvr::kit::AntonCutRed);  // Adventure area red (design pass; kit::setArea later)
     a.worldScreen.draw(r, a.skin);
 }
 

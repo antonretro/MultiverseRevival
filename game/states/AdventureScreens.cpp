@@ -14,7 +14,7 @@ namespace mvr {
 namespace {
 using kit::FRect;
 using kit::Icon;
-constexpr float kSmall = 13.0f / 3, kBody = 14.0f / 3, kName = 7.5f;
+constexpr float kSmall = 13.0f / 3, kBody = 16.0f / 3, kName = 7.5f;  // body 16 px at 720p (design pass: readable)
 
 // Clips drawing to a box (kit units: SDL scales the clip by the render scale) for as long as it lives.
 struct ClipTo {
@@ -122,12 +122,41 @@ std::string withCommas(long long v) {
     return neg ? "-" + out : out;
 }
 
+// The shared Back (design pass, sheet c): a pill top-left, a white circle with a chevron, "Back" and the device's key.
+// Stand-in until kit::backButton lands (ui-design-system, claude/design-pass): same place and size; then these two go.
+FRect backPillRect(const kit::Canvas& cv) {
+    const float h = cv.pixel ? 18.0f : 44.0f / 3, x = cv.pixel ? 6.0f : 32.0f / 3, y = cv.pixel ? 6.0f : 28.0f / 3;
+    const std::string key = PadPrompts::active ? Prompt::label(Prompt::Back) : std::string("Esc");
+    const float tw = kit::textW("Back", 6.0f, kit::Weight::Bold), kw = kit::textW(key, 4.0f, kit::Weight::Bold) + 5;
+    return {x, y, h + 4 + tw + 5 + kw + 5, h};
+}
+
+void backPill(SDL_Renderer* r, const kit::Canvas& cv, bool hover) {
+    const kit::Look& L = kit::look();
+    const FRect b = backPillRect(cv);
+    const float h = b.h, cy = b.cy();
+    kit::roundFill(r, b, h / 2, kit::withAlpha(kit::argb(0x14141C), 0.92f));
+    kit::roundFrame(r, b, h / 2, cv.pixel ? 1.0f : 2.0f / 3, hover ? L.accent : kit::withAlpha(kit::argb(0xFFFFFF), 0.22f));
+    const float cr = h / 2 - (cv.pixel ? 2.0f : 4.0f / 3);
+    kit::circle(r, b.x + h / 2, cy, cr, kit::argb(0xFFFFFF));
+    kit::icon(r, Icon::Left, b.x + h / 2, cy, cr * 1.3f, kit::argb(0x1A1A22), true);
+    float x = b.x + h + 4;
+    kit::textMid(r, "Back", x, b.y, h, 6.0f, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Bold);
+    x += kit::textW("Back", 6.0f, kit::Weight::Bold) + 5;
+    const std::string key = PadPrompts::active ? Prompt::label(Prompt::Back) : std::string("Esc");
+    const float kw = kit::textW(key, 4.0f, kit::Weight::Bold) + 5;
+    const FRect chip{x, cy - 3.5f, kw, 7};
+    kit::roundFill(r, chip, 3.5f, kit::withAlpha(kit::argb(0xFFFFFF), 0.16f));
+    kit::textMid(r, key, chip.cx(), chip.y, chip.h, 4.0f, kit::argb(0xD8D8E0), kit::Align::Center, kit::Weight::Bold);
+}
+
 struct Shell::Impl {
     float openAt = 0;
     kit::Layer layer;
     bool layered = false;
     FRect win;
     float pOpen = 1;
+    bool backHover = false;
 };
 
 Shell::Shell() : d_(std::make_unique<Impl>()) {}
@@ -145,10 +174,13 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     const float now = anim::now();
     d_->pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - d_->openAt) / 0.26f, 0.0f, 1.0f);
     kit::scrim(r, 0.45f * anim::kOut.at(std::clamp((now - d_->openAt) / anim::tMove, 0.0f, 1.0f)));
-    const float W = std::min(maxW, cv.w - 24), H = std::min(maxH, cv.h - 24);
+    // The shared Back pill sits top-left (design pass, sheet c); the window stays below it.
+    const FRect backR = backPillRect(cv);
+    const float topMin = backR.b() + 3;
+    const float W = std::min(maxW, cv.w - 24), H = std::min(maxH, cv.h - topMin - 6);
     const float topH = 22, footH = 22;
     Frame f;
-    f.win = {std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    f.win = {std::round((cv.w - W) / 2), std::round(std::max(topMin, (cv.h - H) / 2)), W, H};
     d_->win = f.win;
     d_->layered = d_->pOpen < 1 && d_->layer.begin(r);
     kit::window(r, f.win);
@@ -160,11 +192,11 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     kit::fill(r, {f.win.x, f.body.y - px1, W, px1}, L.border);
     kit::fill(r, {f.win.x, f.body.b(), W, px1}, L.border);
     kit::fill(r, f.body, L.window);
-    // header: back arrow, icon, title, label
+    // header: icon, title, label (Back is the shared pill top-left, drawn by end())
     const float cy = f.head.cy();
-    f.back = {f.win.x + 5, cy - 7.5f, 15, 15};
-    kit::iconButton(r, anim::id("adv.back"), f.back, Icon::Left, {backHover, false, false, false});
-    float x = f.back.r() + 8;
+    f.back = backR;
+    d_->backHover = backHover;
+    float x = f.win.x + 9;
     kit::icon(r, icon, x + 4.5f, cy, 9, L.accent, true);
     x += 9 + 4;
     kit::textMid(r, title, x, f.head.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -180,6 +212,7 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
 void Shell::end(SDL_Renderer* r) {
     kit::roundFrame(r, d_->win, kit::rWindow, 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
     if (d_->layered) d_->layer.end(r, anim::kOut.at(d_->pOpen), 0.94f + 0.06f * anim::kSnap.at(d_->pOpen), 0);
+    backPill(r, kit::canvas(), d_->backHover);  // outside the window's open motion: Back never moves
 }
 
 }  // namespace advui
@@ -296,6 +329,7 @@ AdventureSlotScreen::Action AdventureSlotScreen::actionOf(int item) const {
 }
 
 void AdventureSlotScreen::pointer(int x, int y, bool click) {
+    if (classic_) { pointerClassic(x, y, click); return; }  // Options > Menu look: Classic
     const bool moved = x != lastX_ || y != lastY_;
     lastX_ = x;
     lastY_ = y;
@@ -407,9 +441,15 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 kit::circle(r, avx, avy, rad, L.panelAlt);
                 kit::icon(r, Icon::Plus, avx, avy, rad * 1.1f, focused ? L.accent : L.textDim);
             }
-            kit::circle(r, avx - rad * 0.72f, avy - rad * 0.78f, 5.2f, L.window);
-            kit::circle(r, avx - rad * 0.72f, avy - rad * 0.78f, 4.4f, focused ? L.accent : L.button);
-            kit::textMid(r, std::to_string(s + 1), avx - rad * 0.72f, avy - rad * 0.78f - 5, 10, 5.2f, focused ? L.accentText : L.text, kit::Align::Center, kit::Weight::Heavy);
+            {  // the file number on a ?-block (design pass Mario touch): gold square, dark rim, white number; a little hop on focus
+                const float bs = 10.5f, hop = focused ? 1.0f : 0.0f;
+                const FRect qb{avx - rad * 0.72f - bs / 2, avy - rad * 0.78f - bs / 2 - hop, bs, bs};
+                kit::roundFill(r, qb.inset(-0.8f), 2.2f, kit::argb(0x8A4B00));
+                kit::roundFill(r, qb, 1.6f, kit::argb(0xF8B818));
+                for (float dx : {1.6f, bs - 1.6f})
+                    for (float dy : {1.6f, bs - 1.6f}) kit::circle(r, qb.x + dx, qb.y + dy, 0.55f, kit::argb(0x8A4B00));  // rivets
+                kit::textMid(r, std::to_string(s + 1), qb.cx(), qb.y, qb.h, 6.0f, kit::argb(0xFFFFFF), kit::Align::Center, kit::Weight::Heavy);
+            }
 
             const float actW = 58;
             const float tx = avx + rad + 10, textR = cr.r() - 8 - (focused ? actW + 8 : 0);
@@ -491,7 +531,7 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const FRect target = f >= back ? h.back : h.act[f / kColumns][f % kColumns];
         if (target.w > 0) {
             rim_.to(target, !rim_.shown());
-            rim_.draw(r, f >= back ? kit::rCard : kit::rSmall, cv.pixel);
+            rim_.draw(r, f >= back ? h.back.h / 2 : kit::rSmall, cv.pixel);  // Back is a pill
         } else {
             rim_.hide();
         }
@@ -549,6 +589,7 @@ int WorldSelectScreen::course() const {
 }
 
 void WorldSelectScreen::pointer(int x, int y, bool click) {
+    if (classic_) { pointerClassic(x, y, click); return; }  // Options > Menu look: Classic
     const bool moved = x != lastX_ || y != lastY_;
     lastX_ = x;
     lastY_ = y;

@@ -54,6 +54,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kVSync, O::kTabVideo, "PERFORMANCE"},
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
+        {O::kMenuLook, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
         {O::kControls, O::kTabControls, "INPUT"},
@@ -131,6 +132,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kUpdates] = "Check for updates";
     labels_[kTextOutline] = "Text outline";
     labels_[kAccent] = "Accent colour";
+    labels_[kMenuLook] = "Menu look";
     labels_[kProfile] = "Profile";
     labels_[kOnline] = "Server";
     labels_[kWhatsNew] = "What's new";
@@ -141,7 +143,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: return Kind::Slider;
-    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: return Kind::Choice;
+    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -191,6 +193,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kCharacter: return c.character;
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
+    case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
     case kVSync: return c.vsync ? "On" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
@@ -215,6 +218,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
 #endif
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
     case kTextOutline: return {"Auto", "On", "Off"};
+    case kMenuLook: return {"Modern", "Classic"};
     case kCamera: return {"Original", "Revival"};
     case kCharacter: return {character::kNames.begin(), character::kNames.begin() + 4};
     default: return {};
@@ -233,6 +237,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kFrameRate: return config.frameRate;
     case kCamera: return config.cameraMode;
     case kTextOutline: return config.textOutline;
+    case kMenuLook: return config.classicMenus ? 1 : 0;
     case kCharacter:
         for (int i = 0; i < 4; ++i)
             if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
@@ -273,6 +278,7 @@ void OptionsScreen::resetItem(int item) {
     case kUpdates: config.checkUpdates = d.checkUpdates; break;
     case kTextOutline: config.textOutline = d.textOutline; break;
     case kAccent: config.uiAccent = d.uiAccent; break;
+    case kMenuLook: config.classicMenus = d.classicMenus; break;
     default: break;
     }
 }
@@ -312,6 +318,7 @@ std::string OptionsScreen::description(int item) const {
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
+    case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
     case kProfile: return "Your name, country flag and avatar, kept on this PC.";
     case kOnline: return onlineDetail_.empty() ? "Checks the online level server. Select it to test the connection." : onlineDetail_;
     case kWhatsNew: return "Every version's changes, newest first.";
@@ -434,6 +441,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kFrameRate: config.frameRate = next; break;
         case kCamera: config.cameraMode = next; break;
         case kTextOutline: config.textOutline = next; break;
+        case kMenuLook: config.classicMenus = next == 1; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
         case kAccent: config.uiAccent = next; break;
         default: break;

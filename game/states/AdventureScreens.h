@@ -61,6 +61,9 @@ public:
     Action update(const UiInput& in);
     void pointer(int x, int y, bool click);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    // Options > Menu look: Classic draws the Beta 4 orange-box pixel version (AdventureScreensClassic.cpp) inside the menu area.
+    void setClassic(bool on) { classic_ = on; }
+    void drawClassic(SDL_Renderer* r, const UiSkin& skin) const;
     int slot() const;  // the slot of the focused button (-1 = Back)
     // Shown for a file whose avatar was never painted: the player's character face (game/profile/AvatarPresets.h).
     void setFallbackAvatar(pixelart::Bitmap face) { fallback_ = std::move(face); }
@@ -80,6 +83,8 @@ private:
     int lastX_ = -1, lastY_ = -1;
     float ptrX_ = -1, ptrY_ = -1;  // the pointer in kit units (hover washes)
     std::string hoverSound_;  // set by pointer(), played once by update()
+    void pointerClassic(int x, int y, bool click);  // the Classic hit boxes (menu-area units)
+    bool classic_ = false;
     mutable advui::Shell shell_;
     mutable kit::FocusRim rim_;
     mutable Hits hits_;
@@ -95,6 +100,9 @@ public:
     void pointer(int x, int y, bool click);
     void wheel(int dy);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    // Options > Menu look: Classic draws the Beta 4 orange-box pixel version (AdventureScreensClassic.cpp) inside the menu area.
+    void setClassic(bool on) { classic_ = on; }
+    void drawClassic(SDL_Renderer* r, const UiSkin& skin) const;
     // The course to start: the slot's course when it is in the chosen world, else the world's first course.
     int course() const;
 
@@ -114,6 +122,8 @@ private:
     float ptrX_ = -1, ptrY_ = -1;
     mutable float scroll_ = 0;  // rows scrolled off the top, in u
     std::string hoverSound_;  // set by pointer(), played once by update()
+    void pointerClassic(int x, int y, bool click);  // the Classic hit boxes (menu-area units)
+    bool classic_ = false;
     mutable advui::Shell shell_;
     mutable kit::FocusRim rim_;
     mutable Hits hits_;
