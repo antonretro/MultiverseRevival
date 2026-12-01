@@ -1186,6 +1186,12 @@ bool LevelsHub::padButton(int button) {
 }
 
 bool LevelsHub::handleEvent(const SDL_Event& e) {
+    // A lost mouse-up (the window lost focus, or the button was let go outside it) must not leave the press stuck: hover
+    // would stay dead (review fix).
+    if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST || e.window.event == SDL_WINDOWEVENT_LEAVE))
+        pressDown_ = dragging_ = false;
+    if (e.type == SDL_MOUSEMOTION && pressDown_ && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) == 0)
+        pressDown_ = dragging_ = false;
     if (popup_ == Popup::Code && e.type == SDL_KEYDOWN && (e.key.keysym.mod & KMOD_CTRL) && e.key.keysym.sym == SDLK_v) {
         pasteCode();
         return true;

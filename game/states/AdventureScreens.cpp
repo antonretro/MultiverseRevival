@@ -71,7 +71,7 @@ Pop popIn(float since, int n) {
 }
 
 // Shortens a hint to what fits: the long form, else the short one.
-std::string hintFor(const char* longForm, const char* shortForm, float size, float maxW) {
+std::string hintFor(const std::string& longForm, const std::string& shortForm, float size, float maxW) {
     return kit::textW(longForm, size, kit::Weight::Bold) <= maxW ? longForm : kit::fit(shortForm, size, maxW, kit::Weight::Bold);
 }
 }  // namespace
@@ -182,7 +182,13 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     Frame f;
     f.win = {std::round((cv.w - W) / 2), std::round(std::max(topMin, (cv.h - H) / 2)), W, H};
     d_->win = f.win;
-    d_->layered = d_->pOpen < 1 && d_->layer.begin(r);
+    // The open motion draws through an offscreen layer; not on the 3DS (a full-size target costs too much there) or under
+    // Reduce motion: then the window is drawn directly (review fix).
+#ifdef __3DS__
+    d_->layered = false;
+#else
+    d_->layered = d_->pOpen < 1 && !anim::reduceMotion() && d_->layer.begin(r);
+#endif
     kit::window(r, f.win);
     kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
     kit::roundFill(r, {f.win.x, f.win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
@@ -538,7 +544,7 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     {  // footer: key hints
         const float avail = fr.foot.w - 16;
-        kit::textMid(r, hintFor("Up / Down  file      Left / Right  action      Enter  choose      Esc  back", "Up/Down file  L/R action  Esc back", kSmall, avail),
+        kit::textMid(r, hintFor(Prompt::fmt("{MOVE}  file / action      {OK}  choose      {BACK}  back"), Prompt::fmt("{MOVE} file  {OK} choose  {BACK} back"), kSmall, avail),
                      fr.foot.x + 8, fr.foot.y, fr.foot.h, kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     }
     shell_.end(r);
@@ -573,6 +579,7 @@ void WorldSelectScreen::open(const adventure::Slot& slot, const adventure::Path&
     list_.setFocus(focus);
     clicked_ = backClicked_ = false;
     scroll_ = 0;
+    scrolledFor_ = -1;
     sound_.clear();
     shell_.open();
     rim_.hide();
@@ -671,10 +678,13 @@ void WorldSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         h.list = list;
         const float rowH = n <= 8 ? std::min(21.0f, (list.h - (n - 1) * gap) / static_cast<float>(n)) : 19.0f;
         const float contentH = static_cast<float>(n) * (rowH + gap) - gap, maxScroll = std::max(0.0f, contentH - list.h);
-        // keep the focused world in view
-        const float top = static_cast<float>(focus) * (rowH + gap), bottom = top + rowH;
-        if (top < scroll_) scroll_ = top;
-        if (bottom > scroll_ + list.h) scroll_ = bottom - list.h;
+        // keep the focused world in view, only when the focus moved (the wheel scrolls freely past it, review fix)
+        if (focus != scrolledFor_) {
+            scrolledFor_ = focus;
+            const float top = static_cast<float>(focus) * (rowH + gap), bottom = top + rowH;
+            if (top < scroll_) scroll_ = top;
+            if (bottom > scroll_ + list.h) scroll_ = bottom - list.h;
+        }
         scroll_ = std::clamp(scroll_, 0.0f, maxScroll);
         const float sc = anim::ease(anim::id("adv.wscroll"), scroll_, anim::kGentle);
         h.rows.assign(static_cast<size_t>(n), FRect{});
@@ -787,7 +797,7 @@ void WorldSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             rim_.draw(r, kit::rCard, cv.pixel);
         }
     }
-    kit::textMid(r, hintFor("Up / Down  world      Enter  play      E / X  edit      Esc  back", "Up/Down world  Enter play  E edit  Esc back", kSmall, fr.foot.w - 16),
+    kit::textMid(r, hintFor(Prompt::fmt("{MOVE}  world      {OK}  play      {X:E}  edit      {BACK}  back"), Prompt::fmt("{MOVE} world  {OK} play  {X:E} edit  {BACK} back"), kSmall, fr.foot.w - 16),
                  fr.foot.x + 8, fr.foot.y, fr.foot.h, kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     shell_.end(r);
     h.valid = true;

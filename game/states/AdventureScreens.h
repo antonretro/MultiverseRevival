@@ -121,6 +121,7 @@ private:
     int lastX_ = -1, lastY_ = -1;
     float ptrX_ = -1, ptrY_ = -1;
     mutable float scroll_ = 0;  // rows scrolled off the top, in u
+    mutable int scrolledFor_ = -1;  // the focus the list was last scrolled to (the wheel scrolls freely until it changes)
     std::string hoverSound_;  // set by pointer(), played once by update()
     void pointerClassic(int x, int y, bool click);  // the Classic hit boxes (menu-area units)
     bool classic_ = false;
