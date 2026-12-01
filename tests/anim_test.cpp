@@ -10,6 +10,9 @@
 #include "engine/ui/IconFont.h"
 #include "engine/ui/Kit.h"
 #include <set>
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include "engine/platform/GamePad.h"
 
 using namespace mvr;
 
@@ -254,6 +257,39 @@ int main() {
     {
         CHECK(kit::mix(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080, "mix halfway");
         CHECK(kit::withAlpha(0xFF123456, 0.5f) == 0x80123456, "withAlpha halves alpha");
+    }
+
+    // --- the shared Back (design pass sheet c): drawn in the corner, clickable only while a screen draws it
+    {
+        SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Renderer* r = surf ? SDL_CreateSoftwareRenderer(surf) : nullptr;
+        CHECK(r != nullptr, "software renderer for the Back test");
+        if (r) {
+            PadPrompts::active = false;
+            kit::begin(r, 1280, 720);
+            const kit::FRect rc = kit::backRect();
+            CHECK(std::fabs(rc.x * 3 - 32) < 0.5f && std::fabs(rc.y * 3 - 28) < 0.5f && std::fabs(rc.h * 3 - 44) < 0.5f,
+                  "Back sits 32 / 28 px in from the top-left corner, 44 px tall at 720p");
+            kit::backFrameReset();
+            CHECK(!kit::backHit(40, 50), "no Back drawn: a click in the corner is not Back");
+            kit::backButton(r, {});
+            kit::end(r);
+            kit::backFrameReset();  // next frame: the Back drawn last frame is live
+            CHECK(kit::backHit(40, 50), "a click on the drawn Back hits it");
+            CHECK(!kit::backHit(640, 360), "a click in the middle of the screen is not Back");
+            kit::backFrameReset();  // a frame where the screen drew no Back
+            CHECK(!kit::backHit(40, 50), "a screen without the Back gets its corner clicks back");
+            // Accented Latin in the smooth font (coordinator, 2026-12-01): "Cafe" with an e-acute is wider than "Caf".
+            kit::loadFonts(r);
+            kit::begin(r, 1280, 720);
+            const float caf = kit::textW("Caf", 6), cafe = kit::textW("Caf\xC3\xA9", 6);
+            const float ns = kit::textW("Se\xC3\xB1or \xC3\x9C" "ber \xC2\xA9 \xE2\x84\xA2", 6);
+            kit::end(r);
+            CHECK(cafe > caf + 0.5f, "the smooth font draws e-acute (Cafe wider than Caf)");
+            CHECK(ns > kit::textW("Seor ber  ", 6) + 4, "n-tilde, U-umlaut, (c) and (tm) have width in the smooth font");
+            SDL_DestroyRenderer(r);
+        }
+        if (surf) SDL_FreeSurface(surf);
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

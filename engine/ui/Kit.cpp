@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
 #include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/IconFont.h"
@@ -1028,16 +1029,29 @@ void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool 
     font->draw(r, cp, cx, cy, px, scale, c, st().canvas.pixel);
 }
 
+// ================================================================ shapes (the skin's other half)
+
+namespace {
+Shapes& shapesRef() {
+    static Shapes s;
+    return s;
+}
+}  // namespace
+const Shapes& shapes() { return shapesRef(); }
+void setShapes(const Shapes& s) { shapesRef() = s; }
+float pressR(const FRect& rc) { return shapes().pills ? std::min(rc.w, rc.h) / 2 : rSmall; }
+
 // ================================================================ components
 
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
     if (alpha <= 0) return;
     const Look& l = look();
     const float px = 1.0f / st().canvas.scale;
-    // CSS: box-shadow 0 0 0 2px accent, 0 0 0 3px focus (720p px): accent ring 2 px outside, focus 1 px beyond it.
-    const float accentW = std::max(px, 2.0f / 3), focusW = std::max(px, 1.0f / 3);
-    roundFrame(r, rc, radius, accentW, withAlpha(l.accent, alpha), accentW);
-    roundFrame(r, rc, radius, focusW, withAlpha(l.focus, alpha), accentW + focusW);
+    // Design pass (2026-12-01, sheet d): one thin 2 px ring in the area's accent, 1 px gap outside the rect (no white
+    // outline, no wash). Pixel mode keeps a hard 1 px focus line outside it so the 3DS still reads it on busy art.
+    const float ringW = std::max(px, 2.0f / 3), gap = std::max(px, 1.0f / 3);
+    roundFrame(r, rc, radius + gap, ringW, withAlpha(l.accent, alpha), gap + ringW);
+    if (st().canvas.pixel) roundFrame(r, rc, radius, px, withAlpha(l.focus, alpha), gap + ringW + px);
 }
 
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
@@ -1059,16 +1073,27 @@ void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
 }
 
 void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool primary, Interact s, Icon g, float size) {
+    // The button-shape rule (design pass sheet a): everything you press is a pill. Primary = filled with the area accent
+    // on a 1 u darker lip (one per screen); secondary = an outline pill. Focus lifts it to 1.03 with the thin ring.
     const Look& l = look();
     const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
+    const float lift = anim::ease(anim::id(id, 4), s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f, anim::kSnappy);
     // Press: squash to 0.96 (smooth buttons), spring back bouncy on release.
-    const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.96f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
-    const FRect b = rc.scaled(sc).moved(0, s.pressed ? 1.0f / 3 : 0);
-    Argb fillC = primary ? mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov) : mix(l.button, l.hover, hov);
-    if (s.pressed && !primary) fillC = l.press;
+    const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.96f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy) * lift;
+    const float lip = primary && !s.pressed ? 1.0f : 0.0f;
+    const FRect b = rc.scaled(sc).moved(0, (s.pressed ? 1.0f / 3 : 0) - lip / 2);
+    const float rad = pressR(b);
     const float alpha = s.disabled ? 0.4f : 1.0f;
-    roundFill(r, b, rSmall, withAlpha(fillC, alpha));
-    if (!primary) roundFrame(r, b, rSmall, 1.0f / st().canvas.scale, l.rim);
+    const float hair = 1.0f / st().canvas.scale;
+    if (primary) {
+        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov);
+        if (lip > 0) roundFill(r, b.moved(0, lip), rad, withAlpha(mix(l.accent, 0xFF000000u, 0.35f), alpha));
+        roundFill(r, b, rad, withAlpha(fillC, alpha));
+    } else {
+        const Argb fillC = s.pressed ? l.press : withAlpha(mix(l.button, l.hover, hov), 0.55f + 0.45f * hov);
+        roundFill(r, b, rad, withAlpha(fillC, alpha));
+        roundFrame(r, b, rad, std::max(hair, 2.0f / 3), withAlpha(l.textBright, (0.22f + 0.2f * hov) * alpha));
+    }
     const Argb tc = withAlpha(primary ? l.accentText : l.text, alpha);
     const float gw = g == Icon::None ? 0 : size * 1.15f + 2.67f;
     const float tw = textW(label, size, Weight::Bold) + gw;
@@ -1078,7 +1103,7 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
         x += gw;
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
-    if (s.focused) focusRing(r, b, rSmall, anim::fade(anim::id(id, 3), 1, anim::tHover));
+    if (s.focused) focusRing(r, b, rad, anim::fade(anim::id(id, 3), 1, anim::tHover));
 }
 
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
@@ -1087,15 +1112,90 @@ void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool
     const float lift = anim::reduceMotion() ? 0 : -2 * hov;  // hover lift 2 u, shadow e1 -> e2
     const float sx = anim::ease(anim::id(id, 2), s.pressed ? 1.06f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
     const float sy = anim::ease(anim::id(id, 3), s.pressed ? 0.92f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
-    FRect b{rc.cx() - rc.w * sx / 2, rc.b() - rc.h * sy + lift, rc.w * sx, rc.h * sy};
-    shadow(r, b, rCard, hov > 0.5f ? 2 : 1);
+    const float fl = anim::ease(anim::id(id, 4), s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f, anim::kSnappy);
+    FRect b{rc.cx() - rc.w * sx * fl / 2, rc.b() - rc.h * sy * fl + lift, rc.w * sx * fl, rc.h * sy * fl};
+    const float rad = shapes().roundIcons ? std::min(b.w, b.h) / 2 : rCard;  // icon buttons are circles (design pass sheet a)
+    shadow(r, b, rad, hov > 0.5f ? 2 : 1);
     const Argb top = accentFill ? mix(l.accent, l.inkLight, 0.15f) : mix(l.buttonTop, l.hoverTop, hov);
     const Argb bot = accentFill ? l.accent : mix(l.button, l.hover, hov);
-    roundGradient(r, b, rCard, top, bot);
-    roundFrame(r, b, rCard, 1.0f / st().canvas.scale, l.rim);
+    roundGradient(r, b, rad, top, bot);
+    roundFrame(r, b, rad, 1.0f / st().canvas.scale, l.rim);
     icon(r, g, b.cx(), b.cy(), b.w * 0.66f, accentFill ? l.accentText : mix(l.icon, l.textBright, hov), accentFill);
-    if (s.focused) focusRing(r, b, rCard);
+    if (s.focused) focusRing(r, b, rad);
 }
+
+// ---------------------------------------------------------------- the shared Back (sheet c)
+
+namespace {
+struct BackState {
+    FRect rc;
+    float scale = 0;
+    bool shown = false, drawn = false;
+};
+BackState& back() {
+    static BackState b;
+    return b;
+}
+constexpr float kBackText = 6, kBackKeyText = 4;  // 18 px and 12 px at 720p
+}  // namespace
+
+FRect backRect(bool compact) {
+    if (compact) return {kBackX, kBackY, kBackH, kBackH};
+    const std::string key = Prompt::label(Prompt::Back);
+    // 6 px pad, 32 px circle, 10 px gap, "Back", 10 px gap, key chip (7 px pads), 20 px pad (the mockup's px / 3).
+    const float w = 2 + 32.0f / 3 + 10.0f / 3 + textW("Back", kBackText, Weight::Bold) + 10.0f / 3 +
+                    textW(key, kBackKeyText, Weight::Bold) + 14.0f / 3 + 20.0f / 3;
+    return {kBackX, kBackY, w, kBackH};
+}
+
+void backButton(SDL_Renderer* r, Interact s, bool compact) {
+    const Look& l = look();
+    const uint32_t id = anim::id("kit.back");
+    const FRect rc = backRect(compact);
+    const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
+    const float rest = s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f;
+    const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.94f : rest, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
+    const FRect b = rc.scaled(sc);
+    const float rad = pressR(b), hair = 1.0f / st().canvas.scale;
+    const float a = s.disabled ? 0.4f : 1.0f;
+    shadow(r, b, rad, 1, 0.6f);
+    roundFill(r, b, rad, withAlpha(0xFF000000u, (0.55f + 0.15f * hov) * a));
+    roundFrame(r, b, rad, std::max(hair, 2.0f / 3), withAlpha(0xFFFFFFFFu, (0.22f + 0.25f * hov) * a));
+    const float cr = 16.0f / 3, ccx = compact ? b.cx() : b.x + 2 + cr, ccy = b.cy();
+    circle(r, ccx, ccy, cr, withAlpha(0xFFFFFFFFu, a));
+    icon(r, Icon::Left, ccx, ccy, 6, withAlpha(0xFF111114u, a), true);
+    if (!compact) {
+        float x = ccx + cr + 10.0f / 3;
+        textMid(r, "Back", x, b.y, b.h, kBackText, withAlpha(0xFFFFFFFFu, a), Align::Left, Weight::Bold);
+        x += textW("Back", kBackText, Weight::Bold) + 10.0f / 3;
+        const std::string key = Prompt::label(Prompt::Back);
+        const float kw = textW(key, kBackKeyText, Weight::Bold) + 14.0f / 3, kh = 6;
+        const FRect chipR{x, b.cy() - kh / 2, kw, kh};
+        roundFill(r, chipR, kh / 2, withAlpha(0xFFFFFFFFu, 0.18f * a));
+        textMid(r, key, chipR.cx(), chipR.y, chipR.h, kBackKeyText, withAlpha(0xFFDDDDDDu, a), Align::Center, Weight::Bold);
+    }
+    if (s.focused) focusRing(r, b, rad);
+    (void)l;
+    BackState& g = back();
+    g.rc = rc;
+    g.scale = st().canvas.scale;
+    g.drawn = true;
+}
+
+void backFrameReset() {
+    BackState& g = back();
+    g.shown = g.drawn;  // what the last frame drew is what the player can click now
+    g.drawn = false;
+}
+
+bool backHit(float outX, float outY) {
+    const BackState& g = back();
+    if (!(g.shown || g.drawn) || g.scale <= 0) return false;
+    const FRect hit = g.rc.inset(-2);  // a little slack around the pill (touch)
+    return hit.contains(outX / g.scale, outY / g.scale);
+}
+
+bool backShown() { return back().shown || back().drawn; }
 
 float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhenOff) {
     const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
@@ -1126,15 +1226,15 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
     }
     const float used = x + trackPad - track.x;
     const FRect tr{track.x, track.y, used, track.h};
-    roundFill(r, tr, 8.0f / 3, l.bg);
-    roundFrame(r, tr, 8.0f / 3, 1.0f / st().canvas.scale, l.border);
+    roundFill(r, tr, pressR(tr), l.bg);
+    roundFrame(r, tr, pressR(tr), 1.0f / st().canvas.scale, l.border);
     if (selected >= 0 && selected < static_cast<int>(rects.size())) {
         const FRect& s = rects[static_cast<size_t>(selected)];
         const float pillX = anim::ease(anim::id(id, 1), s.x), pw = anim::ease(anim::id(id, 2), s.w);
         const FRect pill{pillX, s.y, pw, s.h};
-        shadow(r, pill, rCard, 1);
-        roundFill(r, pill, rCard, l.accent);
-        if (focused) focusRing(r, pill, rCard);
+        shadow(r, pill, pressR(pill), 1);
+        roundFill(r, pill, pressR(pill), l.accent);
+        if (focused) focusRing(r, pill, pressR(pill));
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];
@@ -1164,8 +1264,8 @@ float segmentedWidth(const std::vector<std::string>& options, float size) {
 void segmented(SDL_Renderer* r, uint32_t id, FRect rc, const std::vector<std::string>& options, int selected,
                std::vector<FRect>* out, float size) {
     const Look& l = look();
-    roundFill(r, rc, rCard, l.bg);
-    roundFrame(r, rc, rCard, 1.0f / st().canvas.scale, l.border);
+    roundFill(r, rc, pressR(rc), l.bg);
+    roundFrame(r, rc, pressR(rc), 1.0f / st().canvas.scale, l.border);
     std::vector<FRect> rects;
     float x = rc.x + 1;
     for (const std::string& o : options) {
@@ -1176,8 +1276,8 @@ void segmented(SDL_Renderer* r, uint32_t id, FRect rc, const std::vector<std::st
     if (selected >= 0 && selected < static_cast<int>(rects.size())) {
         const FRect& s = rects[static_cast<size_t>(selected)];
         const FRect pill{anim::ease(anim::id(id, 1), s.x), s.y, anim::ease(anim::id(id, 2), s.w), s.h};
-        shadow(r, pill, rSmall, 1);
-        roundFill(r, pill, rSmall, l.accent);
+        shadow(r, pill, pressR(pill), 1);
+        roundFill(r, pill, pressR(pill), l.accent);
     }
     for (size_t i = 0; i < options.size(); ++i)
         textMid(r, options[i], rects[i].cx(), rects[i].y, rects[i].h, size,
@@ -1285,8 +1385,8 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
 void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, std::string_view placeholder, bool active, bool hover) {
     const Look& l = look();
     const float a = anim::fade(anim::id(id, 1), active ? 1.0f : hover ? 0.5f : 0.0f, anim::tHover);
-    roundFill(r, rc, rc.h / 2, l.bg);
-    roundFrame(r, rc, rc.h / 2, 1.0f / st().canvas.scale, mix(l.border, l.accent, a));
+    roundFill(r, rc, pressR(rc), l.bg);
+    roundFrame(r, rc, pressR(rc), 1.0f / st().canvas.scale, mix(l.border, l.accent, a));
     const float ic = 16.0f / 3, padX = 14.0f / 3;
     icon(r, Icon::Search, rc.x + padX + ic / 2, rc.cy(), ic, l.textDim);
     const float tx = rc.x + padX + ic + 8.0f / 3, size = 14.0f / 3;

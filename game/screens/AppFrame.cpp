@@ -147,6 +147,7 @@ void AppContext::render(double alpha) {
 #endif
 
     window.beginUi();
+    mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind

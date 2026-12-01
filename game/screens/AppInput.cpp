@@ -17,9 +17,9 @@
 #include "engine/platform/TouchControls.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
-#include "engine/ui/Kit.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -339,6 +339,31 @@ void AppContext::enterBackground() {
     saveConfig();  // settings, profile and the stats counters
 }
 
+// The shared Back's hit test: the click in UI units -> output pixels -> the rect kit::backButton drew last frame.
+bool AppContext::backClicked(const SDL_Event& e) const {
+    if (!mvr::kit::backShown()) return false;
+    SDL_Event h = e;
+    window.toUi(h);
+    const float s = static_cast<float>(mvr::screenLayout().uiScale);
+    return mvr::kit::backHit(h.button.x * s, h.button.y * s);
+}
+
+// Turns the click into an Esc press (down now, up queued), the one way every screen and overlay already goes back.
+void AppContext::backEsc(SDL_Event& e) {
+    backPressArmed = true;
+    SDL_Event k{};
+    k.type = SDL_KEYDOWN;
+    k.key.state = SDL_PRESSED;
+    k.key.keysym.sym = SDLK_ESCAPE;
+    k.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+    e = k;
+    SDL_Event up = k;
+    up.type = SDL_KEYUP;
+    up.key.state = SDL_RELEASED;
+    SDL_PushEvent(&up);
+    mvr::PadPrompts::active = false;
+}
+
 bool AppContext::pollEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -355,6 +380,15 @@ bool AppContext::pollEvents() {
         constexpr bool padKey = false;
 #endif
         if (padKey || e.type == SDL_CONTROLLERBUTTONDOWN) lastPadMs = SDL_GetTicks();
+        // The shared Back (kit::backButton, design pass sheet c): a left click / tap on it, or the mouse's back button,
+        // is the Esc key on every screen, so overlays and screens all take it through their one cancel path.
+        if (e.type == SDL_MOUSEBUTTONDOWN &&
+            (e.button.button == SDL_BUTTON_X1 || (e.button.button == SDL_BUTTON_LEFT && backClicked(e)))) {
+            backEsc(e);
+        } else if (e.type == SDL_MOUSEBUTTONUP && (e.button.button == SDL_BUTTON_X1 || backPressArmed)) {
+            backPressArmed = false;
+            continue;  // the click became Esc on the way down: its release belongs to nobody
+        }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12) {  // a screenshot of the next frame, anywhere (the Gallery lists them)
             screenshotQueued = true;
             continue;
