@@ -226,6 +226,7 @@ add_library(mvr_game STATIC
     game/profile/Shop.cpp
     game/profile/NameFilter.cpp
     game/profile/Presets.cpp
+    game/profile/MessageComposer.cpp
     game/states/ShopScreen.cpp
     game/states/GalleryData.cpp
     game/states/GalleryScreen.cpp

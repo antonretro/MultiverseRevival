@@ -2,6 +2,7 @@
 // Run: build/mvr_presets_tests
 #include <cstdio>
 #include <string>
+#include "game/profile/MessageComposer.h"
 #include "game/profile/NameFilter.h"
 #include "game/profile/Presets.h"
 
@@ -44,6 +45,26 @@ int main() {
         allRender = allRender && presets::valid(x) && !presets::render(x).empty() && presets::render(x).find('[') == std::string::npos;
     }
     CHECK(allRender, "every phrase in the table renders");
+
+    // the composer builds only valid messages
+    presets::Composer c;
+    CHECK(c.preview() == "Thanks!" && !c.stampMode() && c.slotCount() == 0, "the composer starts on the first phrase");
+    c.selectPhrase(1);
+    c.cycleWord(0, 1);
+    c.cycleWord(1, 3);
+    CHECK(c.slotCount() == 2 && c.preview() == "Awesome secret!" && presets::valid(c.message()), "a phrase with two words: pick-lists fill the slots");
+    c.cycleWord(0, -1);
+    c.cycleWord(0, -1);
+    CHECK(c.preview() == "Fantastic secret!", "words wrap around their list");
+    c.selectStamp(2);
+    CHECK(c.stampMode() && c.preview() == "[Mushroom]" && presets::valid(c.message()), "a stamp");
+    bool everyOk = true;
+    for (int i = 0; i < static_cast<int>(presets::phrases().size()); ++i) {
+        c.selectPhrase(i);
+        for (int s = 0; s < c.slotCount(); ++s) c.cycleWord(s, 3);
+        everyOk = everyOk && presets::valid(c.message()) && presets::fromJson(presets::toJson(c.message())) && *presets::fromJson(presets::toJson(c.message())) == c.message();
+    }
+    CHECK(everyOk, "every composed message is valid and round-trips through the wire format");
 
     // names
     using namefilter::check;
