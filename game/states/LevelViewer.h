@@ -119,6 +119,7 @@ public:
     // The cleared stage's "NextStageName" (after Event::Cleared).
     const std::string& clearedNext() const { return clearedNext_; }
     int score() const { return score_; }
+    bool shapeChanging() const { return shapeActive_; }  // GameStateShapeChange running (tests)
     int starTicks() const { return starTicks_; }  // star power left (tests)
     int coins() const { return coins_; }
     void setRunStats(int lives, int coins, int score) { lives_ = lives; coins_ = coins; score_ = score; }
@@ -491,7 +492,9 @@ private:
     // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
     struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
-    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+    // order: platforms' top row (tiles): within a priority a higher platform draws first, so a lower one overlapping it is
+    // in front (Anthony: a narrow semi solid stacked on a wide one showed its side edges through the wide one's body).
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
@@ -612,6 +615,9 @@ private:
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
+    // A sheet by file name (E_Wing, E_CharginChuck...): the style's folders, then every shared folder, then ours (data/ours).
+    const ESheet* sharedSheet(const std::string& key);
+    std::unordered_map<std::string, ESheet> sharedSheets_;
     std::string semiIconKey_;
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
@@ -765,6 +771,16 @@ private:
     std::vector<PoisonSkull> skulls_;
     HealthPoint hp_;
     int loseHpTicks_ = 0;      // GameStateLoseHP: world frozen, Mario blinks
+    // GameStateShapeChange (state 0x17, v5.22 @004dca60; LevelViewerPowerUps.cpp): grow / shrink / suit change. The world is
+    // frozen, Mario flickers between his old and new shape, the new one is applied at tick 60.
+    struct Shape { bool big = false; powerup::Form form = powerup::Form::None; };
+    bool shapeActive_ = false;
+    int shapeTick_ = 0;
+    Shape shapeFrom_, shapeTo_;
+    void beginShapeChange(bool toBig, powerup::Form toForm);
+    void showShape(const Shape& s);
+    bool stepShapeChange();  // true while it runs (the caller skips the rest of the tick)
+    int frozenStand_ = -1;     // enemies_ index of the frozen enemy Mario stands on (held like a lift deck), -1 = none
     bool loseHpBlink_ = true;  // false for an HP gain ("+")
     int frozenTicks_ = 0;      // frozen by an Ice Bro's ball
     std::string areaBgm_;      // BGM of the BGM Area Mario is in ("" = none)

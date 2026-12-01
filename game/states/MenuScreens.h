@@ -94,6 +94,9 @@ public:
     // own texture, so a different build's Etc.png never clashes with the game's in TextureCache.
     // Also loads WorldFlag.sprite (the chip's flag) from spriteDir. Without a logo draw() shows a text title.
     void load(const std::string& spriteDir, const std::string& logoDir = "");
+    // Loads the mode tiles' pictures now (behind the boot bar) instead of on the first frame that shows them: on the 3DS
+    // the Etc sheet took ~5 s the first time the mode row opened.
+    void preload(SDL_Renderer* r) const;
     // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred in
     // place of the Etc sheet. False if the file does not exist.
     bool loadImageLogo(const std::string& pngPath);
@@ -315,10 +318,12 @@ private:
 // own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kGoToTitle, kItemCount };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, Screenshot, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kScreenshot, kGoToTitle, kItemCount };
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
+    // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
+    void setBackLabel(const std::string& label) { menu_.items[kGoToTitle].label = label; }
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
@@ -368,7 +373,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
+                kTutorial, kControls, kUiTheme, kNeoarcPictures, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -465,48 +470,6 @@ private:
     std::string onlineStatus_ = "Tap to test", onlineDetail_;
     PreviewDrawer previewDrawer_;
     int canvasW_ = 0, canvasH_ = 0;
-};
-
-// Profile (R6, ours): name (typed on the keyboard), country flag (WorldFlag frame, left / right) and avatar (opens the
-// pixel art editor, PaintAvatar). Edits go straight to profile::current(); the caller saves the config on Changed.
-// Labels are ours. The 2019 build keeps the profile in a local slot (Name) and the country / avatar on the server:
-// see game/profile/Profile.h. Layout placed by eye.
-class ProfileScreen : public MenuScreenBase {
-public:
-    enum class Action { None, Changed, PaintAvatar, EditName, Stats, Back };  // EditName: the name screen; Stats: the stats screen (ours)
-    enum Item { kName, kFlag, kAvatar, kAvatarBg, kStats, kBack, kItemCount };  // kAvatarBg: the icon colour (ours)
-
-    ProfileScreen();
-    // WorldFlag.sprite + WorldFlag.png from spriteDir for the flag picture. Without them the flag row shows its number.
-    void load(const std::string& spriteDir);
-    // Starts the screen (focus on Name, not editing).
-    void open();
-    void pointer(int x, int y, bool click);
-    void wheel(int dy);
-    Action update(const UiInput& in);
-    // True while the name is being typed: pass every key-down to typeKey() first.
-    bool editingName() const { return editing_; }
-    // Name typing: letters, digits and space; Backspace deletes; Enter or Escape ends editing. Changed when the name did.
-    Action typeKey(SDL_Keycode key, bool shift);
-    // Ready-made avatars (game/profile/AvatarPresets.h) for left / right on the Avatar row, and the face shown while the
-    // profile has none painted (ours, 1.0 Beta 4).
-    void setAvatarPresets(std::vector<std::pair<std::string, pixelart::Bitmap>> presets) { presets_ = std::move(presets); }
-    void setFallbackAvatar(pixelart::Bitmap face) { fallback_ = std::move(face); }
-    // The painter saved a new avatar (16 x 16): stores it in profile::current().
-    void setAvatar(const pixelart::Bitmap& avatar);
-    void draw(SDL_Renderer* r, const UiSkin& skin) const;
-    const UiMenu& menu() const { return menu_; }
-
-private:
-    UiMenu menu_;
-    bool editing_ = false;
-    std::string nameDraft_;  // the name while it is typed (raw; the stored name is cleaned)
-    std::vector<std::pair<std::string, pixelart::Bitmap>> presets_;
-    pixelart::Bitmap fallback_;
-    int preset_ = -1;  // the preset picked last (-1 = painted / none)
-    SpriteSheet flags_;
-    int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
-    bool pendingMove_ = false, pendingClick_ = false;
 };
 
 // Controls (D13, kit look): a kit window with two tabs, KEYBOARD and GAMEPAD (Left / Right, L / R, Q / E or a click switch).

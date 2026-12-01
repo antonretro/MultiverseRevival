@@ -245,6 +245,9 @@ bool CustomEnemy::rolling() const {
 
 // --- picture ---------------------------------------------------------------------------------------------------------------
 std::string CustomEnemy::currentPictureId() const {
+    // Frozen: the sprite holds the picture it froze on, no walk / jump cycle until it thaws (Anthony).
+    if (frozen_ > 0 && !heldPicture_.empty()) return heldPicture_;
+    if (frozen_ <= 0) heldPicture_.clear();
     const std::vector<std::string>* list = nullptr;
     const bool moving = std::fabs(x_ - prevX_) > 0.01f || std::fabs(y_ - prevY_) > 0.01f;
     if (throwTimer_ > 0 && !spec_.throwIds.empty()) list = &spec_.throwIds;
@@ -256,6 +259,7 @@ std::string CustomEnemy::currentPictureId() const {
     else if (!spec_.throwIds.empty()) list = &spec_.throwIds;
     if (!list || list->empty()) return {};
     const size_t idx = static_cast<size_t>(animTick_ / std::max(1, spec_.pixelArtDelay)) % list->size();
+    if (frozen_ > 0) heldPicture_ = (*list)[idx];
     return (*list)[idx];
 }
 

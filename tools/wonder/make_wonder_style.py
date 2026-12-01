@@ -595,8 +595,27 @@ def main() -> int:
         old.unlink()          # an earlier render's theme name (e.g. "Grassland") would show up as a second theme
     tile_sheet(1, base_png).save(sprite / f"Tile{THEME}.png", optimize=True)
     tile_sheet(2, base_png).save(sprite / f"Tile{THEME}@2x.png", optimize=True)
-    far_background(1).save(sprite / f"FarBackground{THEME}.png", optimize=True)
-    far_background(2).save(sprite / f"FarBackground{THEME}@2x.png", optimize=True)
+    import make_wonder_hud                                # HUD: Wonder digits / icons / banners / face
+    make_wonder_hud.build()
+    # Depth layers (scene3d: W1-1's 3D room cut into bands, one parallax layer each; Anthony 2026-12-01). The scroll
+    # ratios go to cache/Wonder/layers.json for build_wonder_style.py's BgLayerDefinitions.
+    course = RAW / COURSE
+    if course.exists():
+        import json
+        import actors
+        import scene3d
+        actors.RAW = RAW
+        ratios = {"WonderSky": 0.02}
+        for k, sfx in ((1, ""), (2, "@2x")):
+            scene3d.sky(k).save(sprite / f"FarBackgroundWonderSky{sfx}.png", optimize=True)
+            for name, _, _ in scene3d.BANDS:
+                im, r = scene3d.layer(course, name, k)
+                im.save(sprite / f"FarBackground{name}{sfx}.png", optimize=True)
+                ratios[name] = round(r, 4)
+        (OUT / "layers.json").write_text(json.dumps(ratios, indent=1))
+    else:
+        far_background(1).save(sprite / f"FarBackground{THEME}.png", optimize=True)
+        far_background(2).save(sprite / f"FarBackground{THEME}@2x.png", optimize=True)
     nsmbu = Path(os.environ.get("WONDER_NSMBU", demo.parent / "v7.8" / "Resources" / "GameThemes" / "NSMBU" / "Sprite"))
     if (nsmbu / "Background.sprite").exists():
         wonder_art.decorations(nsmbu, sprite)       # ground bushes / flowers in Wonder art

@@ -15,11 +15,11 @@ Only two strings use it:
 
 `NaEncryptedString` is referenced in only one place (`0x00437200`). It doesn't hide the server address.
 
-## Stage server (unresolved)
+## Stage server (resolved 2026-12-01: see docs/neoarc_server.md)
 
 - `GetDemoStageList` (`0x00648600`) asks for `stages.json`. It builds the request from two global strings (`0x00cb5d30`, `0x00cb5f40`) and sends it via `0x00649ab0`. Those globals are JSON key names, `command` and `count`, two of 24 keys set by static initializers. They are not the server address (see `docs/v78_findings.md`, Online layer).
 - The decompile has **no code that writes those globals**, so the base address is set at runtime. It doesn't appear in the exe as plain text or in the XOR form.
-  Possible sources: a config value, the Discord application data, or a code path Ghidra didn't recover. **Not determined yet.**
+  Possible sources: a config value, the Discord application data, or a code path Ghidra didn't recover. **Resolved:** a static initializer at `0x00437200` (not a Ghidra function) decodes `http://146.56.38.22:20000` into the global `0x00cb62e8`, and the list is a plain GET of `<base>/stages.json` (docs/neoarc_server.md).
 - UI strings: "Demo Stage World", "Search stage", "Pick random stage", "Please wait until stage data loaded", "Download & Play stage"
   (downloads go to `Resources\Map\Download`), and "Open a Discord thread" for a stage.
 

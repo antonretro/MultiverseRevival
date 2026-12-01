@@ -63,7 +63,7 @@ def piece(model: str):
         sk = a.skel_of(m)
         p, n = sk.skin(m["attrs"], sk.world({}), m["palette"], m["skin"])
         mat = m["material"]
-        if "hadow" in mat or "AlphaBlend" in mat:     # translucent shadow / blend overlays: not drawn
+        if "hadow" in mat or "AlphaBlend" in mat or "Suji" in mat:   # translucent overlays / cloud wind streaks
             continue
         alb = a._albedo(mat)
         alpha = None
@@ -88,7 +88,11 @@ def piece(model: str):
             from material_params import srgb
             tint = tuple(srgb(c0)) if c0 is not None and max(c0[:3]) > 0.02 else (1, 1, 1)
         warm = any(k in mat for k in ("Ground", "Yama", "Iwa", "Ki"))   # the warm DV light: land, not flowers / clouds
-        out.append((p, n, m["attrs"]["_u0"][:, :2], m["tris"], dict(alb=alb, tint=tint, warm=warm), alpha))
+        cloud = "Cloud" in mat
+        nmap = next((a.tex[t] for t in refs if "_Nrm" in t and "02" not in t), None) if cloud else None
+        out.append((p, n, m["attrs"]["_u0"][:, :2], m["tris"],
+                    dict(alb=alb, tint=(1, 1, 1) if cloud else tint, warm=warm, cloud=cloud, nmap=nmap,
+                         clump="Hana" in mat), alpha))
     return out
 
 
@@ -114,36 +118,90 @@ def _ramp(alb, params):
     return C[i] * (1 - t) + C[i + 1] * t
 
 
-def instances(course_main: Path, zmax=-20.0):
+def _bleed(rgb: np.ndarray, alpha: np.ndarray, steps: int = 3) -> np.ndarray:
+    """Colour of each not-fully-covered pixel <- mean of its fully covered neighbours (grown a few px)."""
+    rgb = rgb.copy()
+    solid = alpha >= 0.98
+    for _ in range(steps):
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros(alpha.shape)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy == dx == 0:
+                    continue
+                s_ = np.roll(np.roll(solid, dy, 0), dx, 1)
+                acc += np.roll(np.roll(rgb, dy, 0), dx, 1) * s_[..., None]
+                cnt += s_
+        grow = (~solid) & (cnt > 0)
+        rgb[grow] = acc[grow] / cnt[grow][:, None]
+        solid = solid | grow
+    return rgb
+
+
+def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
     root = byml.load(course_main)
     idx = _index()
     for a in root["Actors"]:
         g = a.get("Gyaml", "")
         g = g[4:] if g.startswith("Rich") else g
         t = a.get("Translate", [0, 0, 0])
-        if t[2] > zmax or g not in idx or any(s in g for s in SKIP):
+        if t[2] > zmax or t[2] <= zmin or g not in idx or any(s in g for s in SKIP):
             continue
-        yield g, np.array(t, float), np.array(a.get("Rotate", [0, 0, 0]), float), np.array(a.get("Scale", [1, 1, 1]), float)
+        sc = np.array(a.get("Scale", [1, 1, 1]), float)
+        if g.startswith("DVCommonEnkei"):                  # the far kingdom / mountains: x2 so they read at our camera
+            sc = sc * 2.0                                  # (ours: the game's DV camera shows them bigger)
+        yield g, np.array(t, float), np.array(a.get("Rotate", [0, 0, 0]), float), sc
 
 
 # W1 grassland environment palette (Gyml/Gfx/EnvPaletteParam/AA_Hajimari_Sougen_Hare): the distant-view light is warm
 # (DvLight Main colour (1.0, 0.746, 0.418), intensity 3.5) - it turns the blue far ground mint green, as in the game;
 # the main fog starts at 180 and ends at 550 units, at most 0.85, in the sky colour (Fog Main / SkyColorRatio 1).
 DV_LIGHT = (1.0, 0.746, 0.418)
+
+
+def _dir(lat, lon):
+    la, lo = np.radians(lat), np.radians(lon)
+    return (np.cos(la) * np.cos(lo), np.sin(la), np.cos(la) * np.sin(lo))   # lon 90 = toward the camera (fitted)
+
+
+# W1's distant-view lights, from AA_Hajimari_Sougen_Hare (DvLight / Rim / Shadow), as baked lighting (Anthony
+# 2026-12-01: "very lifeless ... not shaded how it's supposed to"). Exposure ours (fitted by eye).
+DV_ENV = dict(
+    # Shape light on top of the tuned colour pipeline (ramps, warm land tint, saturation): the palette's sun and fill
+    # directions with their colours normalised (hue shift on lit faces only), a soft hemisphere, the models' AO.
+    # Used raw, the palette's Hemi (magenta / teal) and intensities turned the scene purple or washed it out.
+    relative=True,
+    hemi=((1.0, 1.0, 1.0), (0.62, 0.68, 0.80), 0.36),      # stronger pass (Anthony: "yes, stronger")
+    lights=[(_dir(56.25, 78.75), (1.0, 0.746, 0.418), 0.74, True),      # Main (the sun)
+            (_dir(20.0, 63.28), (1.0, 0.578, 0.341), 0.08, False),       # SubDiff0
+            (_dir(12.6, -109.69), (0.469, 0.719, 1.0), 0.05, False),     # SubDiff1 (cool, from behind)
+            (_dir(28.13, 135.0), (1.0, 0.937, 0.55), 0.14, False)],      # SubDiff2
+    rim=((1.0, 0.844, 0.594), 0.5, 5.0),                                 # Rim Color / IntensityDV / Power
+    exposure=1.0, ao_col=(0.0, 0.048, 0.133))                            # Shadow AOColor
 FOG = (180.0, 550.0, 0.85)
 
 
-def render(course_main: Path, cam, size, fov_v_deg, haze=(205, 234, 244), haze_dist=None,
-           sky=((110, 186, 246), (205, 234, 244)), ss=2, light=DV_LIGHT, exposure=1.2, yc=0.5):
+SKY = ((48, 136, 236), (170, 218, 248))       # W1-1 screenshot: deep blue top, pale horizon (measured, deepened)
+FOG = (250.0, 420.0, 0.55)                      # palette: 180..550 / 0.85; the relay asked for haze on the far layer only
+
+
+def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_dist=None,
+           sky=SKY, ss=2, light=DV_LIGHT, exposure=1.15, yc=0.5, extra=(), saturation=1.4, zband=None, focal=None,
+           transparent=False, zref=None, env=None):
+    """zband = (zmin, zmax): only that depth slice (one parallax layer); focal: px per unit at distance 1 (overrides
+    the FOV); transparent: no sky behind, alpha = coverage (for layers drawn over each other)."""
     """cam = (x, y, z) looking down -Z. Returns an RGBA picture of size (W, H)."""
     W, H = size
     Ws, Hs = W * ss, H * ss
-    f = (Hs / 2) / np.tan(np.radians(fov_v_deg) / 2)
+    f = focal * ss if focal else (Hs / 2) / np.tan(np.radians(fov_v_deg) / 2)
     cx, cy, cz = cam
     depth = np.full((Hs, Ws), -np.inf)
     nrm = np.zeros((Hs, Ws, 3)); uvb = np.zeros((Hs, Ws, 2)); matb = np.full((Hs, Ws), -1, int)
+    hgt = np.ones((Hs, Ws))                                # height in its own piece, 0 = bottom .. 1 = top
     mats, mid_of = {}, {}
-    inst = sorted(instances(course_main), key=lambda i: i[1][2])
+    zmin, zmax = zband if zband else (-1e9, -20.0)
+    inst = sorted(list(instances(course_main, zmax, zmin)) + [e for e in extra if zmin < e[1][2] <= zmax],
+                  key=lambda i: i[1][2])
     for model, T, Rr, S in inst:
         R = skeletal.euler(*Rr)
         for si, (p, n, uv, tris, mat, alpha) in enumerate(piece(model)):
@@ -154,10 +212,20 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(205, 234, 244), haze_d
             mid = mid_of[key]
             wp = (p * S) @ R.T + T
             wn = n @ R.T
+            hv = (wp[:, 1] - wp[:, 1].min()) / max(float(np.ptp(wp[:, 1])), 1e-6)
             dz = cz - wp[:, 2]
             if (dz <= 1).any():
                 continue
-            sx = Ws / 2 + (wp[:, 0] - cx) * f / dz
+            # zref (depth layers): every piece seen from straight in front (camera over its anchor), then put where
+            # the band's scroll puts it. One camera for the whole course saw far-off pieces from the side: skewed
+            # shapes, the flowers slid off the topiary (Anthony 2026-12-01).
+            shift = 0.0
+            if zref is not None:
+                dxw = T[0] - cx
+                wp = wp.copy()
+                wp[:, 0] -= dxw
+                shift = dxw * f / (cz - zref)
+            sx = Ws / 2 + (wp[:, 0] - cx) * f / dz + shift
             sy = Hs * yc - (wp[:, 1] - cy) * f / dz          # yc: where the camera's centre lands (off-centre lens)
             if sx.max() < 0 or sx.min() > Ws or sy.max() < 0 or sy.min() > Hs:
                 continue
@@ -202,47 +270,161 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(205, 234, 244), haze_d
                 nrm[yy, xx] = W3 @ wn[[a_, b_, c_]]
                 uvb[yy, xx] = u
                 matb[yy, xx] = mid
+                hgt[yy, xx] = W3 @ hv[[a_, b_, c_]]
     g = dict(depth=depth, nrm=nrm, uv=uvb, col=np.ones((Hs, Ws, 4)), mat=matb, ss=ss)
-    img = render3d.shade(g, mats, ambient=0.75, diffuse=0.4, rim=0.15, spec=0.05, outline_px=0)
+    lit = env is not None
+    img = render3d.shade(g, mats, ambient=0.75, diffuse=0.4, rim=0.15, spec=0.05, outline_px=0, env=env)
     # sky behind, haze by distance
     t = np.linspace(0, 1, H)[:, None, None] ** 1.2
     skyimg = np.array(sky[0], float) * (1 - t) + np.array(sky[1], float) * t
     out = np.repeat(skyimg, W, 1)
     a = np.asarray(img).astype(float)
     dist = cz - depth
-    f0, f1, fmax = FOG if haze_dist is None else (*haze_dist, 0.85)
-    fog = np.clip((dist - f0) / (f1 - f0), 0, 1) ** 0.8 * fmax
+    f0, f1, fmax = FOG if haze_dist is None else (*haze_dist, 0.4)
+    fog = np.clip((dist - f0) / (f1 - f0), 0, 1) ** 1.2 * fmax
     fog = np.where(np.isfinite(fog), fog, 0)
     fog = np.asarray(Image.fromarray((fog * 255).astype(np.uint8)).resize((W, H), Image.BOX)).astype(float)[..., None] / 255
-    wm = np.isin(matb, [k for k, m in mats.items() if m.get("warm")]).astype(np.uint8) * 255
-    wm = np.asarray(Image.fromarray(wm).resize((W, H), Image.BOX)).astype(float)[..., None] / 255
-    warm = 1 + wm * (0.7 * (np.array(light) - 1))         # warm distant-view light on the land only
+
+    def mask(flag):
+        m = np.isin(matb, [k for k, mm in mats.items() if mm.get(flag)]).astype(np.uint8) * 255
+        return np.asarray(Image.fromarray(m).resize((W, H), Image.BOX)).astype(float)[..., None] / 255
+    wm, cm = mask("warm"), mask("cloud")
+    if lit:                                                # flower clumps: shaded base, sunlit top (cards face us,
+        cl = np.isin(matb, [k for k, mm in mats.items() if mm.get("clump")])   # so the sun alone can't shape them)
+        f = np.where(cl, 0.66 + 0.34 * np.clip(hgt, 0, 1) ** 0.7, 1.0)
+        f = np.asarray(Image.fromarray((f * 200).astype(np.uint8)).resize((W, H), Image.BOX)).astype(float) / 200
+        a = a.copy()
+        a[..., :3] = a[..., :3] * f[..., None]
+    warm = 1 + wm * (0.9 * (np.array(light) - 1))         # warm distant-view light on the land only
     rgb = a[..., :3] * warm * exposure
+    grey = rgb.mean(-1, keepdims=True)                     # vivid, like the game's tone mapping (W1-1 screenshots)
+    rgb = grey + (rgb - grey) * (1 + (saturation - 1) * (1 - cm))
+    # clouds: soft white tops, blue-grey undersides, from each cloud's own normal map (CloudLight: lit from above)
+    lit = np.zeros((Hs, Ws))
+    for k, mm in mats.items():
+        if not mm.get("cloud") or mm.get("nmap") is None:
+            continue
+        sel = matb == k
+        if not sel.any():
+            continue
+        nt = mm["nmap"]
+        h_, w_ = nt.shape[:2]
+        u = uvb[sel]
+        tx = np.mod((u[:, 0] * w_).astype(int), w_)
+        ty = np.mod((u[:, 1] * h_).astype(int), h_)
+        lit[sel] = nt[ty, tx, 1]                          # the normal map's green: facing up
+    lit = np.asarray(Image.fromarray((lit * 255).astype(np.uint8)).resize((W, H), Image.BOX).filter(
+        __import__("PIL.ImageFilter", fromlist=["x"]).GaussianBlur(2 * ss))).astype(float)[..., None] / 255
+    top, under = np.array((255, 255, 255), float), np.array((176, 196, 228), float)
+    cloud_rgb = under + (top - under) * np.clip(lit * 1.3 - 0.1, 0, 1)
+    rgb = rgb * (1 - cm) + cloud_rgb * cm
     rgb = rgb * (1 - fog) + np.array(haze, float) * fog
     al = a[..., 3:] / 255.0
+    if transparent:
+        # Edge pixels (part covered) carry colour averaged with the empty samples, a pale 1-px outline that showed as
+        # rings around the hills / castle in game: give them the colour of their solid neighbours.
+        rgb = _bleed(rgb, al[..., 0])
+        return Image.fromarray(np.dstack([rgb, al[..., 0] * 255]).clip(0, 255).astype(np.uint8), "RGBA")
     out = out * (1 - al) + rgb * al
     return Image.fromarray(np.dstack([out, np.full((H, W), 255.0)]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
-def panorama(course_main: Path, k: int = 1, cam=(100.0, 13.0, 140.0), fov_v=18.0, size=(1024, 432), fade=96, yc=0.68):
-    """The far layer: one wide telephoto view of the course's distant scene (the game's DV pieces, palette light and
-    fog), its two ends cross-faded so it tiles. Camera picked to match a W1-1 screenshot (guess, not read)."""
+def panorama(course_main: Path, k: int = 1, cam=(100.0, 8.0, 30.0), fov_v=26.0, size=(1024, 432), fade=96, yc=0.58):
+    """The far layer: one wide view of the course's distant scene (the game's DV pieces placed by the course map, its
+    palette light, the clouds' own shading), its two ends cross-faded so it tiles. Camera fitted by eye so the hills,
+    flower field and castle come out about as big as in W1-1 screenshots (guess, not read from the course camera).
+    Big near clouds: Wonder's cloud model, placed by us high in the sky."""
     W, H = size[0] * k, size[1] * k
-    im = np.asarray(render(course_main, cam, (W, H), fov_v, yc=yc)).astype(float)
-    # big soft clouds in the upper sky (W1-1 has them close to the camera; ours: placed by eye, Wonder's cloud mask)
-    cloud_png = HERE / "cache" / "tex" / "CloudHajimariSougenA" / "CloudHajimariSougenAMat_OP.png"
-    if cloud_png.exists():
-        m = Image.open(cloud_png).getchannel("R")
-        m = m.crop(m.getbbox())
-        pic = Image.fromarray(im.clip(0, 255).astype(np.uint8), "RGBA")
-        for cx, cy, sc in ((40, 30, 0.42), (330, 70, 0.3), (560, 20, 0.36), (800, 60, 0.3)):
-            mm = m.resize((int(m.width * sc * k), int(m.height * sc * k)), Image.LANCZOS)
-            g = np.linspace(1.0, 0.9, mm.height)[:, None]
-            a = np.asarray(mm, float) * 0.95
-            rgb = np.dstack([np.full(a.shape, 255.0) * g, np.full(a.shape, 255.0) * g, np.full(a.shape, 255.0) * (0.04 + 0.96 * g)])
-            pic.alpha_composite(Image.fromarray(np.dstack([rgb, a]).clip(0, 255).astype(np.uint8), "RGBA"), (cx * k, cy * k))
-        im = np.asarray(pic).astype(float)
+    extra = [("CloudHajimariSougenA", np.array([x, y, z], float), np.zeros(3), np.array([s_, s_, s_], float))
+             for x, y, z, s_ in ((60.0, 34.0, -170.0, 1.6), (150.0, 40.0, -200.0, 1.9), (105.0, 52.0, -300.0, 2.4))]
+    im = np.asarray(render(course_main, cam, (W, H), fov_v, yc=yc, extra=extra)).astype(float)
+    # Pits show the layer's bottom: below the lowest drawn land in each column, carry the land on down (darkening a
+    # little), so a gap shows meadow, not a pale sky strip (2026-12-01 relay: "pits show stripes").
+    t_sky = np.linspace(0, 1, H)[:, None] ** 1.2
+    skyimg = np.array(SKY[0], float) * (1 - t_sky) + np.array(SKY[1], float) * t_sky
+    diff = np.abs(im[..., :3] - skyimg[:, None, :] if skyimg.ndim == 2 else im[..., :3] - skyimg).sum(-1) > 24
+    rows = np.arange(H)[:, None]
+    lowest = np.where(diff.any(0), (rows * diff).max(0), H)
+    band = 6 * k
+    refs = np.array([im[max(0, int(lowest[x]) - band):int(lowest[x]) + 1, x, :3].mean(0) if lowest[x] < H - 1
+                     else im[-1, x, :3] for x in range(W)])
+    kern = np.ones(15 * k) / (15 * k)                      # smooth along x: no vertical streaks in the fill
+    refs = np.stack([np.convolve(np.pad(refs[:, c], (7 * k, 7 * k), mode="edge"), kern, "valid")[:W] for c in range(3)], 1)
+    for x in range(W):
+        y0 = int(lowest[x])
+        if y0 >= H - 1:
+            continue
+        ref = refs[x]
+        im[y0 + 1:, x, :3] = ref * np.linspace(1.0, 0.82, H - (y0 + 1))[:, None]
     f = fade * k
     t = np.linspace(0, 1, f)[None, :, None]
     im[:, :f] = im[:, :f] * t + im[:, W - f:] * (1 - t)
     return Image.fromarray(im[:, : W - f].clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# ---------------------------------------------------------------------------------------------- depth layers
+# Anthony (2026-12-01): one flat picture skews the 3D room ("the skewing scale of each part needs to be correct").
+# The room is cut into depth bands, one parallax layer each, all through ONE camera: the play plane is 16 px per
+# Wonder unit (one tile), so the camera's focal length is 16 * D px (D = its distance to the play plane) and a band at
+# depth z shows at 16 * D / (D - z) px per unit and must scroll at D / (D - z) of the level: its ScrollRatio. The
+# picture is a plain pinhole projection (planar, so no distortion along x), wide enough to cover the course.
+CAM_D = 110.0                    # camera distance to the play plane (units; telephoto like Wonder, fitted by eye, guess)
+CAM_Y = 7.0                      # camera height (units)
+X_RANGE = (-24.0, 460.0)         # W1-1's x span
+BANDS = (  # name, z range (back, front], reference depth for the scroll ratio
+    ("WonderFar", (-1e9, -230.0), -300.0),
+    ("WonderMid", (-230.0, -110.0), -160.0),
+    ("WonderNear", (-110.0, -20.0), -60.0),
+)
+CLOUDS = [("CloudHajimariSougenA", np.array([x, y, z], float), np.zeros(3), np.array([s_, s_, s_], float))
+          for x, y, z, s_ in ((40.0, 40.0, -260.0, 2.0), (190.0, 46.0, -280.0, 2.4), (330.0, 42.0, -270.0, 2.2))]
+
+
+def ratio(z_ref: float) -> float:
+    return CAM_D / (CAM_D - z_ref)
+
+
+def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.667):
+    """One depth band as a transparent picture: (image, scroll ratio)."""
+    for n, zb, zr in BANDS:
+        if n == name:
+            break
+    else:
+        raise KeyError(name)
+    r = ratio(zr)
+    x0, x1 = X_RANGE
+    W = int((x1 - x0) * 16 * r * k)
+    cx = (x0 + x1) / 2                                   # the camera in the middle: a planar picture, so x is linear
+    extra = CLOUDS if name == "WonderFar" else ()
+    im = render(course_main, (cx, CAM_Y, CAM_D), (W, H * k), 0, yc=yc, focal=16 * CAM_D * k, zband=zb,
+                extra=extra, transparent=True, zref=zr, env=DV_ENV)
+    return post(im, name, k), r
+
+
+# Baked "shader" touches (Anthony 2026-12-01: "if we can do all of that"); live shaders are a post-1.0 PC option.
+DEPTH_BLUR = {"WonderFar": 0.8, "WonderMid": 0.4, "WonderNear": 0.0}   # px at 1x: Wonder softens its far view
+BLOOM = (0.80, 5.0, 0.25)        # threshold (luma 0..1), radius (px at 1x), strength: soft glow from bright parts
+
+
+def post(im: Image.Image, name: str, k: int) -> Image.Image:
+    """Depth blur (premultiplied, so no dark fringes) and bloom for one background band."""
+    from PIL import ImageFilter
+    r = DEPTH_BLUR.get(name, 0.0) * k
+    if r > 0:
+        im = im.convert("RGBa").filter(ImageFilter.GaussianBlur(r)).convert("RGBA")
+    thr, rad, amount = BLOOM
+    a = np.asarray(im).astype(float) / 255.0
+    lum = a[..., :3].mean(-1) * a[..., 3]
+    bright = np.clip((lum - thr) / (1 - thr), 0, 1)[..., None] * a[..., :3]
+    glow = Image.fromarray((np.dstack([bright, np.clip(bright.max(-1, keepdims=True) * 1.5, 0, 1)]) * 255).astype(np.uint8), "RGBA")
+    glow = np.asarray(glow.convert("RGBa").filter(ImageFilter.GaussianBlur(rad * k)).convert("RGBA")).astype(float) / 255.0
+    rgb = 1 - (1 - a[..., :3]) * (1 - glow[..., :3] * amount)          # screen blend
+    alpha = a[..., 3]                                                  # glow stays inside the shapes: no halo arcs
+    return Image.fromarray((np.dstack([rgb, alpha]) * 255).clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def sky(k: int = 1, H: int = 432, W: int = 256):
+    """The sky layer behind everything: the measured W1-1 gradient (tiles across)."""
+    t = np.linspace(0, 1, H * k)[:, None, None] ** 1.2
+    g = np.array(SKY[0], float) * (1 - t) + np.array(SKY[1], float) * t
+    return Image.fromarray(np.dstack([np.repeat(g, W * k, 1), np.full((H * k, W * k), 255.0)]).clip(0, 255).astype(np.uint8), "RGBA")

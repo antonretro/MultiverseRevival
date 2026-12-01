@@ -181,6 +181,30 @@ void StatsScreen::close() {
     details_ = false;
 }
 
+void StatsScreen::openEmbedded() {
+    details_ = false;
+    down_ = dragging_ = false;
+    sel_ = 0;
+    hover_ = -1;
+    scroll_ = 0;
+    openedAt_ = anim::now();
+}
+
+void StatsScreen::drawEmbedded(SDL_Renderer* r, const UiSkin& skin, FRect area) {
+    loadArt(r);
+    rowMode_ = false;
+    const float t = anim::now() - openedAt_;
+    if (area.w >= 250) {  // list and preview side by side
+        const float lw = std::floor(area.w * 0.6f) - 3;
+        drawList(r, {area.x, area.y, lw, area.h}, t);
+        drawPreview(r, skin, {area.x + lw + 6, area.y, area.w - lw - 6, area.h}, false);
+    } else {  // stacked: the list above, the preview below
+        const float lh = std::floor(area.h * 0.55f) - 3;
+        drawList(r, {area.x, area.y, area.w, lh}, t);
+        drawPreview(r, skin, {area.x, area.y + lh + 6, area.w, area.h - lh - 6}, false);
+    }
+}
+
 void StatsScreen::select(int index) {
     index = std::clamp(index, 0, kStatCount - 1);
     if (index != sel_) anim::cue(UiSfx::Move);

@@ -1,0 +1,356 @@
+#include "game/states/ProfileHub.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include "engine/platform/Screen.h"
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "game/player/Costume.h"
+#include "game/profile/Profile.h"
+#include "game/profile/Shop.h"
+#include "game/profile/Stats.h"
+#include "game/states/StatsScreen.h"
+
+namespace mvr {
+
+namespace {
+using kit::FRect;
+using kit::Icon;
+constexpr float kM = 12, kGap = 6, kSmall = 13.0f / 3, kBody = 14.0f / 3, kRowH = 24;
+
+SpriteSheet tryLoad(const std::string& dir, const std::string& name) {
+    try {
+        return loadSprite(dir, name);
+    } catch (...) {
+        return {};
+    }
+}
+
+bool blank(const pixelart::Bitmap& b) {
+    for (int y = 0; y < b.h; ++y)
+        for (int x = 0; x < b.w; ++x)
+            if (pixelart::channel(b.get(x, y), 3) != 0) return false;
+    return true;
+}
+
+// The painted 16 x 16 icon inside a circle (like the title chip): a disc, the pixels whose centre is inside it, a ring.
+void circleAvatar(SDL_Renderer* r, const pixelart::Bitmap& b, uint32_t bg, float cx, float cy, float rad, kit::Argb ring) {
+    const kit::Look& L = kit::look();
+    kit::circle(r, cx, cy, rad + 1.6f, ring);
+    kit::circle(r, cx, cy, rad + 0.6f, kit::argb(0xFFFFFF));
+    kit::circle(r, cx, cy, rad, bg ? bg : L.panelAlt);
+    if (b.w == 0) return;
+    const float cell = rad * 2 / std::max(b.w, b.h) * 0.94f;
+    const float ox = cx - cell * b.w / 2, oy = cy - cell * b.h / 2;
+    for (int py = 0; py < b.h; ++py)
+        for (int px = 0; px < b.w; ++px) {
+            const pixelart::Colour c = b.get(px, py);
+            if (pixelart::channel(c, 3) == 0) continue;
+            const float mx = ox + (px + 0.5f) * cell - cx, my = oy + (py + 0.5f) * cell - cy;
+            if (mx * mx + my * my > rad * rad) continue;
+            const uint32_t rgb = (pixelart::channel(c, 0) << 16) | (pixelart::channel(c, 1) << 8) | pixelart::channel(c, 2);
+            kit::fill(r, {ox + px * cell, oy + py * cell, cell + 0.02f, cell + 0.02f}, kit::argb(rgb));
+        }
+}
+
+std::string withCommas(uint64_t v) {
+    std::string s = std::to_string(v), out;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (i && (s.size() - i) % 3 == 0) out.push_back(',');
+        out.push_back(s[i]);
+    }
+    return out;
+}
+}  // namespace
+
+void ProfileHub::load(const std::string& spriteDir) { flags_ = tryLoad(spriteDir, "WorldFlag"); }
+
+void ProfileHub::setAvatar(const pixelart::Bitmap& avatar) {
+    profile::Profile p = profile::current();
+    p.avatar = avatar;
+    profile::setCurrent(p);
+}
+
+void ProfileHub::open(int tab) {
+    tab_ = std::clamp(tab, 0, static_cast<int>(kTabCount) - 1);
+    group_ = tab_ == kStats ? kGroupContent : kGroupContent;
+    row_ = 0;
+    pendingBack_ = pendingShop_ = false;
+    pendingTab_ = pendingRow_ = -1;
+    if (tab_ == kStats && stats_) stats_->openEmbedded();
+    anim::cue(UiSfx::Pop);
+}
+
+void ProfileHub::setTab(int t) {
+    t = std::clamp(t, 0, static_cast<int>(kTabCount) - 1);
+    if (t == tab_) return;
+    tab_ = t;
+    row_ = 0;
+    if (tab_ == kStats && stats_) stats_->openEmbedded();
+    anim::cue(UiSfx::Tab);
+}
+
+void ProfileHub::changeTab(int dir) { setTab(tab_ + dir); }
+
+// Left / Right on a row: the country flag (None, then every frame), the ready-made avatars, the icon colour.
+ProfileHub::Action ProfileHub::adjust(int dir) {
+    profile::Profile p = profile::current();
+    if (row_ == kRowFlag) {
+        const int next = profile::clampFlag(p.flag + dir);  // None < 0 < 1 < ... < 44
+        if (next == p.flag) return Action::None;
+        p.flag = next;
+        profile::setCurrent(p);
+        anim::cue(UiSfx::Move);
+        return Action::Changed;
+    }
+    if (row_ == kRowBg) {
+        const int n = static_cast<int>(profile::kAvatarBgs.size());
+        p.avatarBg = (p.avatarBg + dir + n) % n;
+        profile::setCurrent(p);
+        anim::cue(UiSfx::Move);
+        return Action::Changed;
+    }
+    if (row_ == kRowAvatar && !presets_.empty()) {
+        const int n = static_cast<int>(presets_.size());
+        preset_ = preset_ < 0 ? (dir < 0 ? n - 1 : 0) : (preset_ + dir + n) % n;
+        p.avatar = presets_[static_cast<size_t>(preset_)].second;
+        profile::setCurrent(p);
+        anim::cue(UiSfx::Move);
+        return Action::Changed;
+    }
+    return Action::None;
+}
+
+ProfileHub::Action ProfileHub::activate() {
+    if (group_ == kGroupBack) { anim::cue(UiSfx::Back); return Action::Back; }
+    if (tab_ == kItems) { anim::cue(UiSfx::Ok); return Action::OpenShop; }
+    if (tab_ != kProfile) return Action::None;
+    anim::cue(UiSfx::Ok);
+    if (row_ == kRowName) return Action::EditName;
+    if (row_ == kRowAvatar) return Action::PaintAvatar;
+    if (row_ == kRowBg) return adjust(1);
+    return Action::None;
+}
+
+ProfileHub::Action ProfileHub::update(const UiInput& in) {
+    if (pendingBack_) { pendingBack_ = false; anim::cue(UiSfx::Back); return Action::Back; }
+    if (pendingTab_ >= 0) { setTab(pendingTab_); pendingTab_ = -1; group_ = kGroupTabs; }
+    if (pendingShop_) { pendingShop_ = false; anim::cue(UiSfx::Ok); return Action::OpenShop; }
+    if (pendingRow_ >= 0) {
+        row_ = pendingRow_;
+        pendingRow_ = -1;
+        group_ = kGroupContent;
+        if (row_ == kRowName || row_ == kRowAvatar || row_ == kRowBg) return activate();
+        return Action::None;
+    }
+    if (in.cancel) { anim::cue(UiSfx::Back); return Action::Back; }
+    if (in.prevTab) changeTab(-1);
+    if (in.nextTab) changeTab(1);
+    const int lastRow = tab_ == kProfile ? kRowCount - 1 : 0;
+    if (group_ == kGroupTabs) {
+        if (in.left) changeTab(-1);
+        if (in.right) changeTab(1);
+        if (in.up) { group_ = kGroupBack; anim::cue(UiSfx::Move); }
+        if (in.down) { group_ = kGroupContent; row_ = 0; anim::cue(UiSfx::Move); }
+        if (in.confirm) { group_ = kGroupContent; row_ = 0; }
+        return Action::None;
+    }
+    if (group_ == kGroupBack) {  // the shared Back, top-left
+        if (in.down) { group_ = kGroupTabs; anim::cue(UiSfx::Move); }
+        if (in.confirm) return activate();
+        return Action::None;
+    }
+    // the content
+    if (tab_ == kStats && stats_) {
+        if (in.up) {
+            if (stats_->atTop()) { group_ = kGroupTabs; anim::cue(UiSfx::Move); }
+            else stats_->key(SDLK_UP);
+        }
+        if (in.down) stats_->key(SDLK_DOWN);
+        return Action::None;
+    }
+    if (in.up) {
+        if (row_ > 0) { --row_; anim::cue(UiSfx::Move); }
+        else { group_ = kGroupTabs; anim::cue(UiSfx::Move); }
+    }
+    if (in.down && row_ < lastRow) { ++row_; anim::cue(UiSfx::Move); }
+    if (tab_ == kProfile && (in.left || in.right)) return adjust(in.left ? -1 : 1);
+    if (in.confirm) return activate();
+    return Action::None;
+}
+
+void ProfileHub::wheel(int dy) {
+    if (tab_ == kStats && stats_) stats_->wheel(dy);
+}
+
+void ProfileHub::pointer(int uiX, int uiY, bool down, bool up) {
+    const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);
+    px_ = uiX * k;
+    py_ = uiY * k;
+    if (tab_ == kStats && stats_ && content_.contains(px_, py_)) stats_->pointer(uiX, uiY, down, up);
+    else if (tab_ == kStats && stats_ && up) stats_->pointer(uiX, uiY, false, true);
+    if (!down) return;
+    if (back_.contains(px_, py_)) { pendingBack_ = true; return; }
+    for (size_t i = 0; i < tabRects_.size(); ++i)
+        if (tabRects_[i].contains(px_, py_)) { pendingTab_ = static_cast<int>(i); return; }
+    if (tab_ == kItems && shop_.contains(px_, py_)) { pendingShop_ = true; return; }
+    if (tab_ == kProfile)
+        for (size_t i = 0; i < rowRects_.size(); ++i)
+            if (rowRects_[i].contains(px_, py_)) {
+                if (static_cast<int>(i) == kRowFlag || static_cast<int>(i) == kRowBg || static_cast<int>(i) == kRowAvatar) {
+                    // left half steps back, right half forward (like the old value rows); the name row opens the name screen
+                    row_ = static_cast<int>(i);
+                    group_ = kGroupContent;
+                    if (i == kRowFlag) { adjust(px_ < rowRects_[i].cx() ? -1 : 1); return; }
+                    if (i == kRowBg) { adjust(px_ < rowRects_[i].cx() ? -1 : 1); return; }
+                }
+                pendingRow_ = static_cast<int>(i);
+                return;
+            }
+}
+
+void ProfileHub::drawHeader(SDL_Renderer* r, const UiSkin& skin, FRect head) {
+    const kit::Look& L = kit::look();
+    const profile::Profile& pr = profile::current();
+    kit::panel(r, head);
+    const pixelart::Bitmap& face = blank(pr.avatar) && fallback_.w > 0 ? fallback_ : pr.avatar;
+    const float rad = std::min(14.0f, head.h / 2 - 3);
+    const float cx = head.x + rad + 8;
+    circleAvatar(r, face, profile::avatarBgArgb(pr.avatarBg), cx, head.cy(), rad, L.accent);
+    const float tx = cx + rad + 8;
+    const std::string coins = withCommas(stats::get(stats::Coins));
+    const float bw = std::max(46.0f, kit::textW(coins, 8, kit::Weight::Heavy) + 30.0f);
+    const std::string nm = kit::fit(pr.name, 8.0f, head.r() - tx - bw - 18, kit::Weight::Heavy);
+    kit::textMid(r, nm, tx, head.cy() - 11, 12, 8.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+    const float fx = tx + kit::textW(nm, 8.0f, kit::Weight::Heavy) + 5;
+    if (pr.flag >= 0 && pr.flag < static_cast<int>(flags_.frames.size())) {
+        if (SDL_Texture* tex = skin.textures().get(flags_.image)) {
+            const SpriteFrame& f = flags_.frames[static_cast<size_t>(pr.flag)];
+            const SDL_Rect src{f.x, f.y, f.w, f.h};
+            const SDL_FRect dst{fx, head.cy() - 11 + 0.5f, static_cast<float>(f.w), static_cast<float>(f.h)};
+            SDL_RenderCopyF(r, tex, &src, &dst);
+            kit::roundFrame(r, {dst.x, dst.y, dst.w, dst.h}, 0.5f, 0.5f, kit::argb(0x000000, 90));
+        }
+    }
+    kit::textMid(r, "Local profile", tx, head.cy() + 1, 9, kSmall, L.textDim);
+    const FRect box{head.r() - bw - 6, head.y + 4, bw, head.h - 8};
+    kit::roundFill(r, box, kit::rCard, kit::withAlpha(L.bg, 0.6f));
+    kit::roundFrame(r, box, kit::rCard, 0.4f, L.rim);
+    kit::icon(r, Icon::Coin, box.x + 8, box.cy(), 7, L.accent);
+    if (!kit::canvas().pixel) kit::text(r, "COINS", box.x + 15, box.y + 1.5f, 3.4f, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    kit::textMid(r, coins, box.x + 15, kit::canvas().pixel ? box.y : box.y + 5.0f, kit::canvas().pixel ? box.h : 11.0f, 8, L.text, kit::Align::Left, kit::Weight::Heavy);
+}
+
+void ProfileHub::drawProfileTab(SDL_Renderer* r, const UiSkin& skin, FRect area) {
+    const kit::Look& L = kit::look();
+    const profile::Profile& p = profile::current();
+    kit::panel(r, area);
+    rowRects_.assign(kRowCount, {});
+    const char* labels[kRowCount] = {"Name", "Country flag", "Avatar", "Icon colour"};
+    const Icon icons[kRowCount] = {Icon::Pencil, Icon::Flag, Icon::Char, Icon::Palette};
+    float y = area.y + 8;
+    for (int i = 0; i < kRowCount; ++i) {
+        const FRect rc{area.x + 8, y, area.w - 16, kRowH};
+        rowRects_[static_cast<size_t>(i)] = rc;
+        const bool on = group_ == kGroupContent && row_ == i;
+        kit::roundFill(r, rc, kit::rCard, on ? kit::withAlpha(L.accent, 0.92f) : rc.contains(px_, py_) ? L.hover : kit::withAlpha(L.bg, 0.5f));
+        const kit::Argb ink = on ? L.accentText : L.text;
+        kit::icon(r, icons[i], rc.x + 11, rc.cy(), 10, on ? L.accentText : L.accent);
+        kit::textMid(r, labels[i], rc.x + 24, rc.y, rc.h, 6.0f, ink, kit::Align::Left, kit::Weight::Bold);
+        const float right = rc.r() - 8;
+        if (i == kRowName) {
+            kit::textMid(r, kit::fit(p.name, 6.5f, rc.w * 0.45f, kit::Weight::Heavy), right - 52, rc.y, rc.h, 6.5f, ink, kit::Align::Right, kit::Weight::Heavy);
+            kit::chip(r, right - 48, rc.cy() - 5, shop::state().coupons > 0 ? "Rename" : "Rename: coupon", on ? L.accentText : L.accent);
+        } else if (i == kRowFlag) {
+            if (p.flag == profile::kNoFlag) {
+                kit::textMid(r, "None", right, rc.y, rc.h, 6.0f, ink, kit::Align::Right, kit::Weight::Bold);
+            } else if (p.flag < static_cast<int>(flags_.frames.size())) {
+                if (SDL_Texture* tex = skin.textures().get(flags_.image)) {
+                    const SpriteFrame& f = flags_.frames[static_cast<size_t>(p.flag)];
+                    const SDL_Rect src{f.x, f.y, f.w, f.h};
+                    const SDL_FRect dst{right - f.w, rc.cy() - f.h / 2.0f, static_cast<float>(f.w), static_cast<float>(f.h)};
+                    SDL_RenderCopyF(r, tex, &src, &dst);
+                }
+            } else {
+                kit::textMid(r, "#" + std::to_string(p.flag + 1), right, rc.y, rc.h, 6.0f, ink, kit::Align::Right, kit::Weight::Bold);
+            }
+            if (on) { kit::icon(r, Icon::Left, rc.r() - 44, rc.cy(), 5, ink); kit::icon(r, Icon::Right, rc.r() - 5, rc.cy(), 5, ink); }
+        } else if (i == kRowAvatar) {
+            const pixelart::Bitmap& face = blank(p.avatar) && fallback_.w > 0 ? fallback_ : p.avatar;
+            circleAvatar(r, face, profile::avatarBgArgb(p.avatarBg), right - 48, rc.cy(), 8, on ? L.accentText : L.accent);
+            kit::chip(r, right - 34, rc.cy() - 5, "Pick or paint", on ? L.accentText : L.accent);
+        } else {
+            const uint32_t c = profile::avatarBgArgb(p.avatarBg);
+            if (!c) kit::textMid(r, "None", right - 12, rc.y, rc.h, 6.0f, ink, kit::Align::Right, kit::Weight::Bold);
+            else {
+                kit::circle(r, right - 16, rc.cy(), 8, kit::argb(0x000000));
+                kit::circle(r, right - 16, rc.cy(), 7, kit::argb(c & 0xFFFFFF));
+            }
+            if (on) { kit::icon(r, Icon::Left, right - 34, rc.cy(), 5, ink); kit::icon(r, Icon::Right, right - 2, rc.cy(), 5, ink); }
+        }
+        y += kRowH + 4;
+    }
+    kit::textMid(r, "Renaming costs one Name change coupon (the first name is free). You have " + std::to_string(shop::state().coupons) + ".",
+                 area.x + 10, area.b() - 18, 12, kSmall, L.textDim);
+}
+
+void ProfileHub::drawItemsTab(SDL_Renderer* r, FRect area) {
+    const kit::Look& L = kit::look();
+    kit::panel(r, area);
+    float y = area.y + 8;
+    const uint64_t coins = stats::get(stats::Coins);
+    auto stat = [&](Icon ic, const std::string& label, const std::string& value) {
+        const FRect rc{area.x + 8, y, area.w - 16, 20};
+        kit::roundFill(r, rc, kit::rCard, kit::withAlpha(L.bg, 0.5f));
+        kit::icon(r, ic, rc.x + 11, rc.cy(), 9, L.accent);
+        kit::textMid(r, label, rc.x + 24, rc.y, rc.h, 6.0f, L.text, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, value, rc.r() - 8, rc.y, rc.h, 6.5f, L.text, kit::Align::Right, kit::Weight::Heavy);
+        y += 24;
+    };
+    stat(Icon::Coin, "Coins to spend", withCommas(static_cast<uint64_t>(shop::balance(coins))));
+    stat(Icon::Pencil, "Name change coupons", std::to_string(shop::state().coupons));
+    kit::text(r, "Costumes you bought", area.x + 10, y + 2, kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    y += 11;
+    const std::set<int>& owned = shop::state().costumes;
+    if (owned.empty()) {
+        kit::textMid(r, kit::fit("None yet. The original game's costumes are free; ours are sold in the Shop.", kBody, area.w - 20), area.x + 10, y, 12, kBody, L.textDim);
+    } else {
+        float x = area.x + 10;
+        for (int n : owned) {
+            const std::string nm = costume::name(n);
+            const float w = kit::textW(nm, kSmall, kit::Weight::Bold) + 12;
+            if (x + w > area.r() - 8) { x = area.x + 10; y += 15; }
+            kit::chip(r, x, y, nm, L.accent);
+            x += w + 4;
+        }
+    }
+    shop_ = {area.r() - 86, area.b() - 24, 78, 18};
+    kit::button(r, anim::id("profile.shop"), shop_, "Open Shop", true, {shop_.contains(px_, py_), false, group_ == kGroupContent, false}, Icon::Shop);
+}
+
+void ProfileHub::draw(SDL_Renderer* r, const UiSkin& skin) {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    kit::fill(r, {0, 0, cv.w, cv.h}, kit::withAlpha(L.bg, 0.96f));
+    const float hx = std::max(kM, kit::backRect().r() + 6);  // right of the shared Back (design pass)
+    drawHeader(r, skin, {hx, 8, cv.w - hx - kM, 30});
+    const std::vector<kit::TabItem> items = {{"Profile", Icon::Char}, {"Stats", Icon::Trophy}, {"Items", Icon::Shop}};
+    const bool iconsOnly = kit::tabsWidth(items, kBody, false) > cv.w - 2 * kM - 8;
+    const FRect track{kM, 38 + kGap, std::min(cv.w - 2 * kM, kit::tabsWidth(items, kBody, iconsOnly) + 6), 17};
+    tabRects_.clear();
+    kit::tabs(r, anim::id("profile.tabs"), track, items, tab_, -1, &tabRects_, kBody, iconsOnly, group_ == kGroupTabs);
+    content_ = {kM, track.b() + kGap, cv.w - 2 * kM, cv.h - kM - track.b() - kGap};
+    rowRects_.clear();
+    shop_ = {};
+    if (tab_ == kProfile) drawProfileTab(r, skin, content_);
+    else if (tab_ == kItems) drawItemsTab(r, content_);
+    else if (stats_) stats_->drawEmbedded(r, skin, content_);
+    back_ = kit::backRect();  // the shared Back, top-left
+    kit::backButton(r, {back_.contains(px_, py_), false, group_ == kGroupBack, false});
+    kit::end(r);
+}
+
+}  // namespace mvr

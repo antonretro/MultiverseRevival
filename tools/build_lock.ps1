@@ -42,6 +42,10 @@ function Get-FreeRamGB {
     try { return [double](Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreePhysicalMemory / 1MB } catch { return 99.0 }
 }
 
+function Get-FreeCGB {
+    try { return [double](Get-PSDrive C -ErrorAction Stop).Free / 1GB } catch { return 99.0 }
+}
+
 function Enter-Slot($m, [int]$ms) {
     try { return $m.WaitOne($ms) } catch [System.Threading.AbandonedMutexException] { return $true }
 }
@@ -62,9 +66,10 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
                 $held += $slots[1]
             }
         } else {
+            # ONE build at a time (Anthony, 2026-12-01: "make sure things happen one at a time"; RAM pushed the pagefile to
+            # 37 GB and filled C:). Slot B is off: every build waits for slot A. Set MVR_LOCK_SLOT_B=1 to allow a second one.
             if (Enter-Slot $slots[0] 0) { $held += $slots[0] }
-            elseif ((Get-FreeRamGB) -ge 3 -and (Enter-Slot $slots[1] 0)) { $held += $slots[1] }
-            elseif (-not $saidRam -and (Get-FreeRamGB) -lt 3) { Write-Host "build lock: under 3 GB RAM free, waiting for slot A only"; $saidRam = $true }
+            elseif ($env:MVR_LOCK_SLOT_B -eq '1' -and (Get-FreeRamGB) -ge 6 -and (Get-FreeCGB) -ge 8 -and (Enter-Slot $slots[1] 0)) { $held += $slots[1] }
         }
         $need = if ($Exclusive) { 2 } else { 1 }
         if ($held.Count -ge $need) {
@@ -105,6 +110,10 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
     # (2026-12-01) Anything run through the lock (tests, sweeps, shots, timings) is SILENT: a test run once blasted Anthony with
     # repeated Mario sounds. SDL's dummy audio driver plays nothing; children inherit it.
     $env:SDL_AUDIODRIVER = 'dummy'
+    # (2026-12-01) Fewer compiler jobs: every g++ takes ~0.5-1 GB, and ninja's default (all cores) pushed the PC into the
+    # pagefile. `cmake --build` without -j (build.bat / ship.ps1) now uses 3 jobs for the exclusive ship, 2 otherwise.
+    # An explicit -j N on the command line still wins: workers use -j 2.
+    if (-not $env:MVR_KEEP_PARALLEL) { $env:CMAKE_BUILD_PARALLEL_LEVEL = if ($Exclusive) { '3' } else { '2' } }
     if ($said -or $saidRust) { Write-Host "build lock: acquired after $([int]((Get-Date) - $t0).TotalSeconds) s" }
     return , $m  # the held slot(s), as an array
 }

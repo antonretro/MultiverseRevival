@@ -56,6 +56,12 @@ public:
     void drawTop(SDL_Renderer* r, const UiSkin& skin);     // 3DS top screen / TV
     void drawBottom(SDL_Renderer* r, const UiSkin& skin);  // 3DS bottom screen / GamePad
 
+    // Embedded in the Profile screen's Stats tab: no header, no Back, no overlay. open the tab, draw into `area`, forward the keys
+    // (Up / Down / PageUp / PageDown / Home / End) and the pointer / wheel; the list and the preview stack when the area is narrow.
+    void openEmbedded();
+    void drawEmbedded(SDL_Renderer* r, const UiSkin& skin, kit::FRect area);
+    bool atTop() const { return sel_ == 0; }
+
     int selected() const { return sel_; }  // an index into the stat table (list order)
     bool detailsOpen() const { return details_; }
     bool rowMode() const { return rowMode_; }  // the last draw was the list-only layout (tests, screenshots)

@@ -52,8 +52,8 @@ struct Audio::Music {
 namespace {
 SDL_mutex* g_lock = nullptr;
 constexpr int kSeChannels = 16;    // inferred: the original's FMOD system is created for 32 channels in all
-#ifdef __3DS__
-constexpr size_t kMusicCache = 1;  // 3DS: a decoded track is ~10 MB even at 22 kHz; keep only the one playing
+#if defined(__3DS__) || defined(__WII__)
+constexpr size_t kMusicCache = 1;  // 3DS / Wii (~88 MB): a decoded track is ~10 MB even at 22 kHz; keep only the one playing
 constexpr int kRate = 22050;       // 3DS: half the PCM (tracks are decoded whole) and half the mixing work
 #else
 constexpr size_t kMusicCache = 4;  // star / hurry-up / jingles come back to the stage track without decoding again
