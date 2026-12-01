@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include "engine/assets/Sprite.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
@@ -619,6 +620,8 @@ private:
     std::map<int, int> variant_;  // chosen variant per palette button (key tab*10000 + panel*100 + button)
     // DesignPalette.png of the open style (style folder, BaseTheme, then Resources/Sprite; docs/editor.md)
     std::unique_ptr<TextureCache> paletteTex_;
+    SpriteSheet abilitySheet_;      // the improved ability-card sheet (abilities::loadImprovedSheet), loaded on first use
+    bool abilitySheetTried_ = false;
     std::string paletteKey_;
 
     // canvas state
