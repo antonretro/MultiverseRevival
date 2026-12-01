@@ -552,9 +552,8 @@ void Editor::copyLevelCode() {
 // Upload the open level to the online server. The hook starts the upload on a worker thread and returns at once.
 void Editor::uploadLevelCode() {
     if (!uploadHook_) { toast("Online upload is not available here"); return; }
-    // A level without a creator goes up under the player's profile name (ours, 1.0 Beta 4); a name typed in the level stays.
-    if (nlohmann::json& d = viewer_.levelData(); d.value("Creator", std::string()).empty() && profile::current().name != profile::kDefaultName)
-        d["Creator"] = profile::current().name;
+    // A level always goes up under the player's profile name (a level online showed "Nintendo" from the file).
+    viewer_.levelData()["Creator"] = profile::current().name;
     const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_up.sfmb_map";
     std::string code, error;
     bool ok = false;

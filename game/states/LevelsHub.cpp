@@ -1,5 +1,6 @@
 #include <thread>
 #include "game/states/LevelsHub.h"
+#include "game/profile/Profile.h"
 #include "game/profile/Stats.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
@@ -612,7 +613,7 @@ void LevelsHub::openActions() {
     popMenu_.add("Copy level code");
     if (remote() && lv->source == LevelSource::Mine) {
         std::string code, err;
-        const bool cleared = store_ && levelFileToCode(lv->path, code, err) && store_->proof(levelCodeCrc(code)).has_value();
+        const bool cleared = store_ && levelFileToCode(lv->path, code, err, kLatestLevelCodeVersion, profile::current().name) && store_->proof(levelCodeCrc(code)).has_value();
         const auto rec = store_ ? store_->upload(fs::path(lv->path).filename().string()) : std::nullopt;
         popMenu_.add(cleared ? "Clear check (done, play again)" : "Clear check (unlocks upload)");
         popMenu_.add(!cleared ? "Upload online (clear it first)" : rec ? "Update online" : "Upload online");
@@ -957,7 +958,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         closePopup();
         if (job_) { showToast("Please wait, still working..."); return true; }
         std::string code, error;
-        if (!store_ || !levelFileToCode(actionPath_, code, error)) { showToast(store_ ? error : "Online upload is not available here"); return true; }
+        if (!store_ || !levelFileToCode(actionPath_, code, error, kLatestLevelCodeVersion, profile::current().name)) { showToast(store_ ? error : "Online upload is not available here"); return true; }
         showToast(label == "Update online" ? "Updating..." : "Uploading...");
         const std::shared_ptr<OnlineLevelStore> store = store_;
         const std::string key = fs::path(actionPath_).filename().string();

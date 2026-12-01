@@ -503,7 +503,7 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
         viewer.setStopAtGoal(false);
         transition(Fx::FadeOut, 30, [&, rec, file, idx] {
             std::string msg, code, err, why;
-            if (!mvr::levelFileToCode(file, code, err)) {
+            if (!mvr::levelFileToCode(file, code, err, mvr::kLatestLevelCodeVersion, mvr::profile::current().name)) {
                 msg = "Clear check passed, but the level could not be read: " + err;
             } else {
                 mvr::ClearProof proof;
