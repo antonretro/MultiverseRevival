@@ -106,6 +106,10 @@ int main(int argc, char** argv) {
             if (e.is_directory() && std::find(allFolders.begin(), allFolders.end(), e.path().filename().string()) == allFolders.end())
                 allFolders.push_back(e.path().filename().string());
     }
+    // Retired style names that levels may still carry and that now load as another style (SML2Color -> the SML2DX pack):
+    // listed so their "old level" pictures are drawn under the style that shows them.
+    for (const char* retired : {"SML2Color"})
+        if (std::find(allFolders.begin(), allFolders.end(), retired) == allFolders.end()) allFolders.push_back(retired);
     std::sort(allFolders.begin(), allFolders.end());
     for (const std::string& style : cat.styles()) {
         if (!only.empty() && style != only) continue;

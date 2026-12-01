@@ -25,6 +25,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
     std::string& profileStyle = la.profileStyle;
     std::string& profileLayout = la.profileLayout;
     bool &startInOptions = la.startInOptions, &startInKitDemo = la.startInKitDemo;
+    std::string &startPlayStyle = la.startPlayStyle, &forceHudStyle = la.forceHudStyle;
     std::string& attractStyle = la.attractStyle;
     int &forceW = la.forceW, &forceH = la.forceH;
     double& snapshotPan = la.snapshotPan;
@@ -41,6 +42,8 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         else if (a == "--editor-style" && i + 1 < args.size()) { startInEditor = true; editorStyle = args[++i]; }
         else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
         else if (a == "--options") startInOptions = true;
+        else if (a == "--play" && i + 1 < args.size()) startPlayStyle = args[++i];
+        else if (a == "--hud-style" && i + 1 < args.size()) forceHudStyle = args[++i];
         else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];
         else if (a == "--kit-demo") startInKitDemo = true;
         else if (a == "--profile") startInProfile = true;

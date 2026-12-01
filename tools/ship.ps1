@@ -39,11 +39,12 @@ $testTemp = Join-Path ([IO.Path]::GetTempPath()) "ship_tests_$PID"
 New-Item -ItemType Directory -Force $testTemp | Out-Null
 $oldTemp = $env:TEMP; $oldTmp = $env:TMP
 $env:TEMP = $testTemp; $env:TMP = $testTemp
+$oldAudio = $env:SDL_AUDIODRIVER; $env:SDL_AUDIODRIVER = 'dummy'   # tests are silent (Anthony, 2026-12-01)
 
 $fail = 0
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow') { $args2 = @($demo, $v522) }
     if ($exe.Name -match 'tutorial') { $args2 = @("$root\data\ours", $demo, $v522) }
     if ($exe.Name -match 'adventure') { $args2 = @("$root\data\ours", "$demo\Resources\Sprite") }
     # HUD sheets per style live in the 2019 GameThemes (the play copy's Data\Classic 2019); output stays in build\.
@@ -56,7 +57,7 @@ foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
         $lines | ForEach-Object { "  $_" }
     }
 }
-$env:TEMP = $oldTemp; $env:TMP = $oldTmp
+$env:TEMP = $oldTemp; $env:TMP = $oldTmp; $env:SDL_AUDIODRIVER = $oldAudio
 Remove-Item -Recurse -Force $testTemp -ErrorAction SilentlyContinue
 if ($fail) { "$fail test exe(s) failed"; exit 1 }
 "tests ok"
@@ -65,7 +66,21 @@ Exit-BuildLock $buildLock; $buildLock = $null
 if (-not $NoCopy) {
     foreach ($d in "$root\dist\Multiverse Revival", "$env:USERPROFILE\Downloads\Multiverse Revival") {
         if (Test-Path $d) {
-            Copy-Item "$root\build\MultiverseRevival.exe" $d -Force
+            # Anthony (2026-11-30): always overwrite MultiverseRevival.exe itself, no -New.exe copy. If his game is open the
+            # exe is locked for writing, but Windows still lets a running exe be renamed: move it aside (the open game keeps
+            # running from it) and put the new build in its place, so his next launch is the new version. Never close his game.
+            Get-ChildItem $d -Filter "MultiverseRevival.running-*.exe" -ErrorAction SilentlyContinue |
+                ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }  # old ones whose game has closed
+            Remove-Item "$d\MultiverseRevival-New.exe" -Force -ErrorAction SilentlyContinue      # from the old -New.exe way
+            try { Copy-Item "$root\build\MultiverseRevival.exe" $d -Force -ErrorAction Stop }
+            catch {
+                try {
+                    $aside = "MultiverseRevival.running-$(Get-Date -Format yyyyMMddHHmmss).exe"
+                    Rename-Item "$d\MultiverseRevival.exe" $aside -ErrorAction Stop
+                    Copy-Item "$root\build\MultiverseRevival.exe" $d -Force -ErrorAction Stop
+                    "game is open: MultiverseRevival.exe replaced (the open game keeps running; restart it for the new version)"
+                } catch { "game is open and the exe could not be moved aside: NOT copied to $d; ship again after closing the game" }
+            }
             New-Item -ItemType Directory -Force "$d\Ours" | Out-Null
             Copy-Item "$root\data\ours\*" "$d\Ours" -Recurse -Force  # our own costumes (Paintra)
         }

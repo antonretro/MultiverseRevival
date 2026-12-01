@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 05:08",
+ "generated": "2026-11-30 18:05",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -13,28 +13,28 @@
  ],
  "counts": {
   "by_status": {
-   "done": 74,
-   "todo": 93,
-   "partial": 408,
-   "missing": 162,
+   "done": 76,
+   "todo": 102,
+   "partial": 409,
+   "missing": 148,
    "wrong": 40
   },
   "by_source": {
-   "docs/RELEASE_1_0.md": 76,
-   "docs/QUEUE.md": 29,
-   "docs/demo21_parity.md": 548,
+   "docs/RELEASE_1_0.md": 77,
+   "docs/QUEUE.md": 39,
+   "docs/demo21_parity.md": 535,
    "docs/gameflow_parity.md": 30,
    "docs/changelog_gaps.md": 57,
    "mvr_qa_out2/findings_*.tsv": 37
   },
   "by_area": {
    "Tools / Release": {
-    "done": 3,
+    "done": 4,
     "total": 11
    },
    "Gameplay & objects": {
     "done": 22,
-    "total": 463
+    "total": 450
    },
    "Online": {
     "done": 1,
@@ -50,20 +50,25 @@
    },
    "Bugs (QA)": {
     "done": 0,
-    "total": 57
+    "total": 65
    },
    "Game flow": {
     "done": 4,
     "total": 72
    },
    "Editor": {
-    "done": 29,
-    "total": 82
+    "done": 30,
+    "total": 84
    },
    "Styles & themes": {
     "done": 3,
-    "total": 18
+    "total": 19
    }
+  },
+  "by_release": {
+   "1.0": 685,
+   "1.1": 79,
+   "after": 11
   }
  },
  "qa_source": "tsv:9026 rows",
@@ -74,13 +79,14 @@
    "status": "done",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 21,
+   "line": 46,
    "queue": null,
    "now": false,
    "note": "sort them by feature, build and test, commit per feature, and list anything half-done. Landed (ship.ps1: build ok, tests ok): 8a1e37a lifts carry enemies and items standing on them (Lift.h claimRiders/carryRiders, Enemy/Item carry), object_index notes. 23e6093 viewer: Luigi/Toad physics, HideHUD, InitialLifeCount (-1……",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "A2",
@@ -88,7 +94,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 38,
+   "line": 63,
    "queue": "13",
    "now": false,
    "note": "Anthony, 2026-11-30: every extra move is an ability card the stage can switch on or off (the F36 ability flags picker, with presets): triple jump, wall jump, slope slide (E19), spin jump, ground pound, plus the original flags. Each style has defaults (e.g. triple jump on in SM64 / NSMB, off in SMB1); a stage can overr…",
@@ -97,7 +103,8 @@
    "queue_all": [
     "13"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "A3",
@@ -105,13 +112,14 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 43,
+   "line": 68,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "A4",
@@ -119,13 +127,14 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 44,
+   "line": 69,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "A5",
@@ -133,13 +142,14 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 45,
+   "line": 70,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "A6",
@@ -147,13 +157,14 @@
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/RELEASE_1_0.md",
-   "line": 46,
+   "line": 71,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "A8",
@@ -161,13 +172,14 @@
    "status": "done",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 47,
+   "line": 72,
    "queue": null,
    "now": false,
    "note": "sit on whole game pixels: round the sprite and camera positions to the pixel grid at draw time (physics keeps its sub-pixel values), so Mario never flickers between two pixels while walking or scrolling. Check it at every window scale and on 3DS.",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": "working",
+   "release": "1.0"
   },
   {
    "id": "A7",
@@ -175,13 +187,14 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 51,
+   "line": 76,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "B0",
@@ -189,13 +202,14 @@
    "status": "done",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 54,
+   "line": 79,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "B1",
@@ -203,7 +217,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 55,
+   "line": 80,
    "queue": "3",
    "now": false,
    "note": "clear / best time / best score, NEW!, Back / Retry, InitRatingUI), game over, time up, page scroll, mini game, warp in/out, sky intro.",
@@ -217,7 +231,8 @@
    "queue_all": [
     "3"
    ],
-   "session": ""
+   "session": "waiting",
+   "release": "1.0"
   },
   {
    "id": "B2",
@@ -225,7 +240,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 58,
+   "line": 83,
    "queue": "8",
    "now": false,
    "note": "Done on claude/style-hud: every style draws its own Hud sheet (pack styles too), a layout per real game, per-style banners, Options > HUD style (Per game / Multiverse) and Text outline Auto / On / Off; docs/hud_by_style.md. Open: layouts are placed by eye (ours), reserve bubble / SMB3 cards / dragon coins are not trac…",
@@ -236,7 +251,8 @@
    "queue_all": [
     "8"
    ],
-   "session": ""
+   "session": "waiting",
+   "release": "1.0"
   },
   {
    "id": "B3",
@@ -244,7 +260,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 60,
+   "line": 85,
    "queue": "14",
    "now": false,
    "note": "",
@@ -255,7 +271,8 @@
    "queue_all": [
     "14"
    ],
-   "session": "working"
+   "session": "waiting",
+   "release": "1.0"
   },
   {
    "id": "B4",
@@ -263,13 +280,14 @@
    "status": "done",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 61,
+   "line": 86,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "B5",
@@ -277,8 +295,8 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 62,
-   "queue": "14",
+   "line": 87,
+   "queue": "2c",
    "now": false,
    "note": "F1 Safe Block (done), F3 character flags, F4 generator limits (done), F5-F7 NPC + text options + voice; F9 / Crate 6065 with all 5 kinds, F11 light Brightness (done); F12 HideHUD, F13 InitialLifeCount, F14 RestartBGMMethod, F15 Continue BGM; F17 / F18 Gallery, F19 ThemeSettings, F22 locked stage, F24 Magic Orb (done),…",
    "links": [
@@ -316,9 +334,11 @@
    ],
    "kind": "release",
    "queue_all": [
+    "2c",
     "14"
    ],
-   "session": ""
+   "session": "waiting",
+   "release": "1.0"
   },
   {
    "id": "B6",
@@ -326,7 +346,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 70,
+   "line": 95,
    "queue": null,
    "now": false,
    "note": "stage tabs and status bar (recovery/export/editor_ui/demo2.1).",
@@ -335,7 +355,8 @@
     "DL-F41"
    ],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "B7",
@@ -343,7 +364,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 72,
+   "line": 97,
    "queue": null,
    "now": false,
    "note": "",
@@ -352,7 +373,8 @@
     "DL-F32"
    ],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "B8",
@@ -360,7 +382,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 74,
+   "line": 99,
    "queue": null,
    "now": false,
    "note": "Goals: flagpole + FlagDown (score by height) and walking into the castle; Goal Box / roulette card (HitGoalBox); Goal Post / tape (HitGoalPost); Magic Orb (HitGoalOrb); the axe + bridge cut + rescue the princess (CutBridge, RescuePrincess); stars, keys and so on as the style uses them. Per style: each style shows its……",
@@ -369,7 +391,8 @@
     "DL-F56"
    ],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "B9",
@@ -377,7 +400,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 81,
+   "line": 106,
    "queue": "8",
    "now": false,
    "note": "pause / clear / intro panels, cursor, sounds), the game uses it; otherwise it falls back to the shared kit look. Document the override file names in docs/style_packs.md so pack makers can theme every screen.",
@@ -390,7 +413,8 @@
    "queue_all": [
     "8"
    ],
-   "session": "working"
+   "session": "waiting",
+   "release": "1.0"
   },
   {
    "id": "C1",
@@ -398,13 +422,14 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 87,
+   "line": 112,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "C1b",
@@ -412,13 +437,14 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 88,
+   "line": 113,
    "queue": null,
    "now": false,
    "note": "avatars you paint in the avatar painter are saved as up to 10 slots, next to the built-in icons; pick any slot as your current avatar (title chip, profile, online), and edit, duplicate or delete slots; stored in the profile save.",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "C2",
@@ -426,13 +452,14 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 92,
+   "line": 117,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "C3",
@@ -440,13 +467,14 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 93,
+   "line": 118,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D0",
@@ -454,13 +482,14 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 96,
+   "line": 121,
    "queue": null,
    "now": false,
    "note": "of every screen before code (docs/ui_design_system.md + HTML mockups).",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D1",
@@ -468,21 +497,22 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 98,
+   "line": 123,
    "queue": null,
    "now": false,
    "note": "Done as engine/ui/Kit.* (tokens in one runtime-swappable table, per-style accent clamp, AA shapes and soft shadows, every component) and engine/ui/Anim.* (springs, beziers, stagger, sequences, per-id ease, Reduce motion, light 3DS mode); demo on F7 / --kit-demo; Options restyled to site/mockups/options.html as the pro…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D1b",
    "title": "Refactor app/main.cpp (Anthony, 2026-11-29). Today it is 2,337 lines: one main() with 47 lambdas, a 27-value",
-   "status": "todo",
+   "status": "done",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 103,
+   "line": 128,
    "queue": "1c",
    "now": false,
    "note": "Screen enum and about 92 scattered screen == Screen:: checks. Screens: one class per screen in game/screens/ (enter / exit / update / draw / input), plus a screen stack (push / pop / replace with kit transitions; no more optionsReturn). Per-screen flags (pausesWorld, showsAttract, allowsWorkshop, wantsTouchPad) instea…",
@@ -492,7 +522,8 @@
     "1c",
     "10"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D2",
@@ -500,7 +531,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 116,
+   "line": 141,
    "queue": null,
    "now": false,
    "note": "Done on branch claude/d2-title as game/states/TitleScreen.cpp (kit chip + icons with tooltips, 5 picture tiles with springs, rim, sounds, pad / key / mouse / wheel; attract cycles through the first 8 stages with a fade; preview mvr_title_preview). Open: 8 icons use temporary kit glyphs until D16 (kit::Icon); the dual-…",
@@ -509,7 +540,8 @@
     "DL-F50"
    ],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D3",
@@ -517,7 +549,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 120,
+   "line": 145,
    "queue": null,
    "now": false,
    "note": "ten equal portrait cards (two rows of five, or one swipeable row when they do not fit), real counters in game/profile/Stats.* saved in the config, card art in data/ours/Profile; F8 / --profile; test mvr_stats_tests. Not yet checked on hardware: Azahar (top / bottom screens), Cemu (GamePad), Android phone + tablet emul…",
@@ -525,7 +557,8 @@
     "DL-F49"
    ],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D4",
@@ -533,7 +566,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 124,
+   "line": 149,
    "queue": "12",
    "now": false,
    "note": "",
@@ -542,7 +575,8 @@
    "queue_all": [
     "12"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D5",
@@ -550,7 +584,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 125,
+   "line": 150,
    "queue": "12",
    "now": false,
    "note": "",
@@ -559,7 +593,8 @@
    "queue_all": [
     "12"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D6",
@@ -567,7 +602,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 126,
+   "line": 151,
    "queue": "12",
    "now": false,
    "note": "The two characters (the commenter on the left who talks while their comment types out, and the rater on the right holding up the score sign) are our own original pixel art, with talk, idle and sign-raise animations (F1).",
@@ -576,7 +611,8 @@
    "queue_all": [
     "12"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D7",
@@ -584,7 +620,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 129,
+   "line": 154,
    "queue": "1",
    "now": true,
    "note": "",
@@ -593,7 +629,8 @@
    "queue_all": [
     "1"
    ],
-   "session": "working"
+   "session": "working",
+   "release": "1.0"
   },
   {
    "id": "D7b",
@@ -601,13 +638,14 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 130,
+   "line": 155,
    "queue": null,
    "now": false,
    "note": "right click deletes (and right-drag erases); left click and drag paints; hover outlines what you'd hit; double-click an object opens its properties right there (a popover), and you edit blocks in place (block contents picked from a radial / quick menu); middle-click or Alt+click picks the hovered object as the brush (…",
    "links": [],
    "kind": "release",
-   "session": "working"
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D7c",
@@ -615,13 +653,14 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 157,
+   "line": 182,
    "queue": null,
    "now": false,
    "note": "+ Character Definition), custom enemies (templates, transformations, weapons, gallery), custom items, custom blocks (+ Import TileSet) and pixel art. Easy: start from a template, live preview of the thing moving, plain-word property names with tips, and good defaults. Complex: every original property is exposed (Demo……",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "D8",
@@ -629,7 +668,7 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 165,
+   "line": 190,
    "queue": null,
    "now": false,
    "note": "",
@@ -643,7 +682,8 @@
     "DL-F34"
    ],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "D9",
@@ -651,13 +691,14 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 166,
+   "line": 191,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "D11",
@@ -665,13 +706,14 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 167,
+   "line": 192,
    "queue": null,
    "now": false,
    "note": "Screen transitions: screens slide, scale and fade into each other; no hard cuts. Buttons: they squash on press and spring back, with a hover lift and a selection rim that glides between items. Cards and tiles: they flip, pop in staggered, and the Switch-style row eases with overshoot. Numbers and rewards: numbers coun…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "D12",
@@ -679,13 +721,14 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 177,
+   "line": 202,
    "queue": null,
    "now": false,
    "note": "Options: category tabs (Game / Video / Audio / Controls / Online / Accessibility), a live preview of each setting (the window size or pixel mode changes behind the menu), descriptions, a search box, Reset per section, and animated switches and sliders. Controls: a picture of the actual controller (Xbox / PlayStation /…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D13",
@@ -693,7 +736,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 189,
+   "line": 214,
    "queue": "3b",
    "now": false,
    "note": "The screen inventory has a 3DS column (D17): for each screen, what sits on the top screen (400x240) and what on the bottom touch screen (320x240), checked on Azahar. (title, name / avatar pick, save slots, welcome, what's new, tutorial prompts, levels hub, stage packs, adventure map, online browser and details, server…",
@@ -703,7 +746,8 @@
     "3b",
     "4"
    ],
-   "session": "working"
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D19",
@@ -711,16 +755,18 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 197,
-   "queue": "16",
+   "line": 222,
+   "queue": "2e",
    "now": false,
    "note": "and the editor (F1), in the kit look, searchable: getting started, controls (keyboard / controller / touch), playing (power-ups, ability cards), the editor (every tool, panel and shortcut), every object and enemy with its properties, styles and themes, stage packs and adventures, style packs and mods (Lua), online and…",
    "links": [],
    "kind": "release",
    "queue_all": [
+    "2e",
     "16"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D14",
@@ -728,7 +774,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 202,
+   "line": 227,
    "queue": "12",
    "now": false,
    "note": "Message blocks, NPC talk, speech bubbles and signs all go through one dialogue system, and it draws on top of everything. The box: big readable text at every window size, a typewriter reveal with a sound blip, a speaker name plate + portrait (NPC voice F7), a page arrow, choices, and a skip / fast-forward. Style: a fr…",
@@ -737,7 +783,8 @@
    "queue_all": [
     "12"
    ],
-   "session": ""
+   "session": "working",
+   "release": "1.0"
   },
   {
    "id": "D15",
@@ -745,7 +792,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 210,
+   "line": 235,
    "queue": "11",
    "now": false,
    "note": "the decomp and real screenshots) as a full UI theme: one switch in Options > Display, \"Modern\" / \"Classic\". The kit's colour tokens must swap at runtime, so every D-screen gets the Classic colours for free. Which one is the default is Anthony's call once he has seen both side by side (mockup first). Anthony, 2026-11-3…",
@@ -754,7 +801,8 @@
    "queue_all": [
     "11"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "D16",
@@ -762,13 +810,14 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 217,
+   "line": 242,
    "queue": null,
    "now": false,
    "note": "glyph() icons in the kit with Phosphor (outline at rest, filled for on / selected), one metaphor per action (ui_design_system 8.1). Game-content icons stay drawn from the active style's sprites (8.2). Optional later: a pixel icon set (e.g. Pixelarticons, MIT) used only by the D15 Classic theme. Do right after D1, befo…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "working",
+   "release": "1.0"
   },
   {
    "id": "D17",
@@ -776,7 +825,7 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 225,
+   "line": 250,
    "queue": "20",
    "now": false,
    "note": "squeezed onto one screen. Top screen (400×240, 3D-capable): the game, title art, previews, the level, stage intro / clear art. Bottom screen (320×240, touch): menus, buttons, the editor palette / toolbar / inventory / properties, the map, stats, options, keyboard; big touch targets. Each screen gets a deliberate 3DS l…",
@@ -785,7 +834,8 @@
    "queue_all": [
     "20"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D18",
@@ -793,7 +843,7 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 237,
+   "line": 262,
    "queue": "20",
    "now": false,
    "note": "Polished on-screen controls: semi-transparent and styled per the kit; press feedback and haptics; a slide d-pad or a floating joystick (option); auto-hide; the D12 layout editor with phone and tablet presets. Menus built touch-first: big tap targets, swipe through the title row and lists, pull / scroll with momentum,……",
@@ -802,7 +852,8 @@
    "queue_all": [
     "20"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "D10",
@@ -810,13 +861,29 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 247,
+   "line": 272,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "E0",
+   "title": "(1.1 since the 1.0 lock, 2026-12-01) Every open changelog feature (was 1.0 earlier the same day): all 43 partial / missing / todo items in docs/changelog_gaps.md, run as…",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 275,
+   "queue": null,
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "release",
+   "session": "working",
+   "release": "1.1"
   },
   {
    "id": "E1",
@@ -824,13 +891,14 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 250,
+   "line": 276,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E2",
@@ -838,13 +906,14 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 250,
+   "line": 276,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E3",
@@ -852,13 +921,14 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 250,
+   "line": 276,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E4",
@@ -866,13 +936,14 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 251,
+   "line": 277,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "E5",
@@ -880,13 +951,14 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 251,
+   "line": 277,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E6",
@@ -894,13 +966,14 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 251,
+   "line": 277,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E7",
@@ -908,13 +981,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 252,
+   "line": 278,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E8",
@@ -922,13 +996,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 252,
+   "line": 278,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E9b",
@@ -936,13 +1011,14 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 253,
+   "line": 279,
    "queue": null,
    "now": false,
    "note": "Packs: packs are one easy, compatible format (pack.json + a GameTheme folder, validated and auto-fixed on import, with a preview made automatically). Uploads: players upload a pack from the game (name, maker credit, description, preview, version) to our self-hosted server. The Theme Gallery (F17) lists them with previ…",
    "links": [],
    "kind": "release",
-   "session": "waiting"
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E14",
@@ -950,13 +1026,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 264,
+   "line": 290,
    "queue": null,
    "now": false,
    "note": "our own style → the new hero, Mario styles → Mario); the player can always switch in the character menu.",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E19",
@@ -964,7 +1041,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 267,
+   "line": 293,
    "queue": "15",
    "now": false,
    "note": "they get the SMB3 / SMW / NSMB feel: Slide: press Down on a slope to slide on your bottom, gaining speed, and knock enemies out of the way. A per-style default (on in SMB3, SMW, NSMB and later; off in SMB1 / SML) plus a Stage Settings switch, so it's optional per level. Speed: walking and running speed changes going u…",
@@ -973,7 +1050,8 @@
    "queue_all": [
     "15"
    ],
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "E9",
@@ -981,13 +1059,14 @@
    "status": "partial",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 276,
+   "line": 302,
    "queue": null,
    "now": false,
    "note": "installed and rendering, docs/style_packs.md, docs/style_packs_check.md, never in releases); later: Theme Gallery download (needs server endpoints + Anthony's OK to deploy).",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "waiting",
+   "release": "1.1"
   },
   {
    "id": "F0",
@@ -995,13 +1074,14 @@
    "status": "done",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 280,
+   "line": 306,
    "queue": null,
    "now": false,
    "note": "size, palette and a written prompt.",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "F1",
@@ -1009,13 +1089,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 282,
+   "line": 308,
    "queue": null,
    "now": false,
    "note": "This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating portraits and the 8 title icons.",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "F2",
@@ -1023,13 +1104,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 285,
+   "line": 311,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "G1",
@@ -1037,13 +1119,14 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 288,
+   "line": 314,
    "queue": null,
    "now": false,
    "note": "and works; tests green.",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "G2",
@@ -1051,13 +1134,14 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 290,
+   "line": 316,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "G3",
@@ -1065,13 +1149,14 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 291,
+   "line": 317,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "G5",
@@ -1079,13 +1164,14 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 292,
+   "line": 318,
    "queue": null,
    "now": false,
    "note": "exception filter + minidump, Android signal handler, Wii U / 3DS error screen), save crash-<time>.txt (version, platform, style / level, what and where), and on the next start show \"Multiverse Revival closed unexpectedly\" with Send / View / Don't send (+ \"always send\"). Opt-in only; usernames and paths stripped, no le…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "G4",
@@ -1093,13 +1179,14 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 297,
+   "line": 323,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "E11",
@@ -1107,13 +1194,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 303,
+   "line": 342,
    "queue": null,
    "now": false,
    "note": "(E:\\08 Archive\\Super Mario Bros. Wonder [010015100B514000][v0][Base]….xci; the file name was copied from a friend's, but it is his dump). Steps: 1. Extract the romfs to E: with his own console keys (the emulator's prod.keys); local only. 2. Inventory the models, textures, sounds and music. 3. Render every character, e…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E12",
@@ -1121,13 +1209,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 314,
+   "line": 353,
    "queue": null,
    "now": false,
    "note": "Base style from his own Minecraft Java install (%APPDATA%\\.minecraft\\versions\\<ver>\\<ver>.jar textures, local only, never in git). Its 16×16 textures map 1:1 onto our tiles. Map every object by Minecraft texture name: ground = grass / dirt / stone; ? = chest; used = bedrock; brick = cracked stone bricks; note block =……",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E13",
@@ -1135,13 +1224,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 344,
+   "line": 383,
    "queue": null,
    "now": false,
    "note": "Look: tiles, slopes, the real parallax backgrounds and the music; Gimmick enemies mapped to ours (Ohagi → Goomba…); a Gimmick-style HUD. Default hero = Yumetaro (his sprites, jump, star throw instead of fireballs). Local only.",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E15",
@@ -1149,13 +1239,14 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 349,
+   "line": 388,
    "queue": null,
    "now": false,
    "note": "Scripts on custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels (events, timers, cutscenes, custom win rules) and mod packs (new objects / power-ups / rules / HUD bits) that are shareable via the gallery. Sandboxed: no file / network / OS access, with a CPU / memory budget so……",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E16",
@@ -1163,13 +1254,14 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 356,
+   "line": 395,
    "queue": null,
    "now": false,
    "note": "What it is: the game / editor runs an optional local MCP server (localhost only) so an AI client can build content: \"add a block that…\", \"add an enemy that…\". Tools: create custom blocks / enemies / items (properties + a Lua script, E15), draw their sprites through the pixel-art API, place and edit objects in the open…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E17",
@@ -1177,13 +1269,14 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 365,
+   "line": 404,
    "queue": null,
    "now": false,
    "note": "Flip block / switch: hit it and gravity reverses (Mario, enemies and items fall up; the camera and controls adapt; the sprites flip). Zones: areas with low, high or reversed gravity (an editor rectangle object with a strength property). Works with every power-up, vehicle and enemy, in every style. Also scriptable thro…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E18",
@@ -1191,13 +1284,14 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 371,
+   "line": 410,
    "queue": null,
    "now": false,
    "note": "used block, note, coin...) gets a Size property in the editor: 1x1 (default), 2x2 or 3x3 tiles. The art scales up pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from any tile under it bumps the whole block. Contents pop out of the centre. Saved in the l…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E20",
@@ -1205,13 +1299,14 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 376,
+   "line": 415,
    "queue": null,
    "now": false,
    "note": "message blocks, on top of the D14 dialogue box (pauses the game, pages, button to advance). Editor: a node graph (drag nodes, connect them): Say (speaker + portrait + text), Choice (2-4 answers, each to its own branch), Condition (has power-up / coins >= N / flag set / visited before), Set flag, Give item / coins, Tri…",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E10",
@@ -1219,21 +1314,22 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 384,
+   "line": 423,
    "queue": null,
    "now": false,
    "note": "(redrawn FG / Mario ExGFX .bin) and SMBD - Overworld.zip (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in Data\\Styles (local only), credit the authors, and snapshot check.",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "F3",
-   "title": "Our own default style (Anthony, 2026-11-29): a complete original pixel-art style that isn't Mario. It has its own",
+   "title": "Our own default style (Anthony, 2026-11-29): First look approved as a direction (Anthony 2026-12-01: \"Oh, that's nice. I like that.\"): site/mockups/own_style_sample.png…",
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 388,
+   "line": 427,
    "queue": null,
    "now": false,
    "note": "hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so a fresh install with no Nintendo data still looks complete. Hero: a brand-new original char…",
@@ -1241,7 +1337,8 @@
     "DL-F3"
    ],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "E21",
@@ -1249,59 +1346,18 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 394,
+   "line": 433,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": ""
+   "session": "",
+   "release": "after"
   },
   {
    "id": "Q2.1",
    "title": "Hitbox / block-hit accuracy (Anthony: \"I'm hitting blocks and it doesn't seem right\"; his main concern). Today big Mario's box height is measured from the drawn sprite (…",
-   "status": "todo",
-   "area": "Bugs (QA)",
-   "source": "docs/QUEUE.md",
-   "line": 28,
-   "queue": "2",
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "Q2.2",
-   "title": "Bumping a block from below affects what's on top (Anthony asked): today only enemies standing on the bumped block get knocked away (LevelViewer.cpp ~514, area inferred:…",
-   "status": "todo",
-   "area": "Bugs (QA)",
-   "source": "docs/QUEUE.md",
-   "line": 29,
-   "queue": "2",
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "Q2.3",
-   "title": "Title screen (Anthony's screenshot 2026-11-30): (1) the attract background level ends in a hard vertical cut about 2/3 across at 1080p: the camera pans past the level's…",
-   "status": "todo",
-   "area": "Bugs (QA)",
-   "source": "docs/QUEUE.md",
-   "line": 30,
-   "queue": "2",
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "Q2.4",
-   "title": "Pipe warp loop (Anthony's screenshot, a [DEMO] underwater cave stage, 2026-11-30): going UP a ceiling pipe to leave the sub-area puts Mario right back out of the same pi…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1311,11 +1367,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.5",
-   "title": "HUD text overflow: a long world name (\"[DEMO] ...\") spills into the TIME field and garbles it; the water surface draws over the HUD. Clamp / ellipsize the world label to…",
+   "id": "Q2.2",
+   "title": "Crouch box (Anthony: \"CROUCHING SHOULD BE 16\"; SMB 1-2 underground, stage pack, big/Fire Mario half inside a brick column over a one-tile gap): today the big crouch heig…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1325,11 +1382,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.6",
-   "title": "SML1 (Game Boy) style: Mario, enemies, coins and items are drawn too small next to the tiles (Anthony's screenshot 2026-11-30). The sprites look about half size against…",
+   "id": "Q2.3",
+   "title": "Moving platforms / lifts draw the wrong art (moved up, Anthony confirmed with SMB 1-3 stage-pack shot: green treetop caps instead of the thin SMB lift bar). Find the obj…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1339,11 +1397,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.7",
-   "title": "\"Spooky Large Mansion\" (Demo 2.1 official level by JDFRG, GhostYard) is impossible to finish (Anthony 2026-11-30). It's a Demo 2.1 shipped level, so it must be beatable.…",
+   "id": "Q2.4",
+   "title": "Soft-lock at the castle (Anthony: \"is he supposed to just be stuck there\"; end of the neoarc [DEMO] note-block level). After the goal Mario walks to the castle door and…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1353,11 +1412,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.8",
-   "title": "Overlapping decorations draw in the wrong order (Anthony's screenshot of \"1-1 Goomba Plains\" by MisterBeanJeans, v7.8 NSMBWii Overworld, at the start): the smaller hill/…",
+   "id": "Q2.5",
+   "title": "Note blocks don't work (Anthony: \"it's not working, the music things\"; a [DEMO] level by neoarc (@06arc), SMB3-style night, tan + red note blocks). Per the decomp: landi…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1367,11 +1427,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.9",
-   "title": "Movement accuracy audit vs the Demo 2.1 decomp: coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or rem…",
+   "id": "Q2.6",
+   "title": "Bumping a block from below affects what's on top (Anthony asked): today only enemies standing on the bumped block get knocked away (LevelViewer.cpp ~514, area inferred:…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1381,11 +1442,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.10",
-   "title": "Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).",
+   "id": "Q2.7",
+   "title": "Title screen (Anthony's screenshot 2026-11-30): (1) the attract background level ends in a hard vertical cut about 2/3 across at 1080p: the camera pans past the level's…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1395,11 +1457,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.11",
-   "title": "Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of ch…",
+   "id": "Q2.8",
+   "title": "Pipe warp loop (Anthony's screenshot, a [DEMO] underwater cave stage, 2026-11-30): going UP a ceiling pipe to leave the sub-area puts Mario right back out of the same pi…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1409,11 +1472,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.12",
-   "title": "HUD cut off in some levels (e.g. Indigo Caves, Classic 2019, style SMEW); timer missing in some styles (e.g. All-Stars SMB). HUD session.",
+   "id": "Q2.9",
+   "title": "HUD text overflow: a long world name (\"[DEMO] ...\") spills into the TIME field and garbles it; the water surface draws over the HUD. Clamp / ellipsize the world label to…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1423,25 +1487,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.13",
-   "title": "Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pa…",
-   "status": "todo",
-   "area": "Bugs (QA)",
-   "source": "docs/QUEUE.md",
-   "line": 40,
-   "queue": "2",
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "queue",
-   "session": ""
-  },
-  {
-   "id": "Q2.14",
-   "title": "Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to…",
+   "id": "Q2.10",
+   "title": "SML1 (Game Boy) style: Mario, enemies, coins and items are drawn too small next to the tiles (Anthony's screenshot 2026-11-30). The sprites look about half size against…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1451,11 +1502,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.15",
-   "title": "NSMB Wii style shows no HUD / UI at all (HUD session).",
+   "id": "Q2.11",
+   "title": "\"Spooky Large Mansion\" (Demo 2.1 official level by JDFRG, GhostYard) is impossible to finish (Anthony 2026-11-30). It's a Demo 2.1 shipped level, so it must be beatable.…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1465,11 +1517,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.16",
-   "title": "NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.",
+   "id": "Q2.12",
+   "title": "Overlapping decorations draw in the wrong order (Anthony's screenshot of \"1-1 Goomba Plains\" by MisterBeanJeans, v7.8 NSMBWii Overworld, at the start): the smaller hill/…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1479,11 +1532,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.17",
-   "title": "Anthony's screenshot (SMB, World 1-3 end, from a Stage Pack, likely Classic SuperMarioBros. StagePack, 2026-11-30; the real SMB 1-3 has green treetops on striped trunks)…",
+   "id": "Q2.13",
+   "title": "Movement accuracy audit vs the Demo 2.1 decomp: coyote time / late jump, jump buffer, ledge and corner rules, stomp window. Each rule labelled [C] from the decomp or rem…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1493,11 +1547,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.18",
-   "title": "Platforms (Anthony): the toolbar icon is right, but once placed in a level the platform draws the top of a *different* platform. Check every platform type's in-level spr…",
+   "id": "Q2.14",
+   "title": "Camera steps down in ~32 px jumps while falling (pixel-shimmer session; was #5).",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1507,11 +1562,12 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "Q2.19",
-   "title": "Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.",
+   "id": "Q2.15",
+   "title": "Stomp chains: stomping one enemy then landing on another (or two at once) sometimes kills Mario. Match the decomp's stomp rules (bounce, invulnerable frames, order of ch…",
    "status": "todo",
    "area": "Bugs (QA)",
    "source": "docs/QUEUE.md",
@@ -1521,7 +1577,188 @@
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.16",
+   "title": "Starman doesn't kill enemies (Anthony: \"it just makes you invincible, it's weird\"). With a Star, touching an enemy kills it as the original does: flip + fall off screen,…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 47,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.17",
+   "title": "Music switches to the wrong track (Anthony): a level starts with Airship music, then switches to the 1-1 overworld theme. Suspects: after the Star music ends, a pipe / s…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 48,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.18",
+   "title": "HUD cut off in some levels (e.g. Indigo Caves, Classic 2019, style SMEW); timer missing in some styles (e.g. All-Stars SMB). HUD session.",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 49,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.19",
+   "title": "Changing style / theme in the editor is still very laggy (Anthony, trying the style packs; the earlier theme-picker-lag fix wasn't enough). Profile it: probably whole-pa…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 50,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.20",
+   "title": "Dialogue / message boxes (Anthony): they pop up with no way to close them and move around with Mario. Fix: always at the top of the screen, never moves and never goes to…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 51,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.21",
+   "title": "Message Block 1022 should bump when hit (Anthony: \"shouldn't the hint box bounce a little bit when you hit it\"). Check the decomp's MessageBlock hit (bump like a ? block…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 52,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.22",
+   "title": "Costume fly-off when hit (ours, Anthony approved; like Mario Maker): when costume Mario takes damage, the costume's sprite (Head / frame 0) arcs off-screen in a parabola…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 53,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.23",
+   "title": "NSMB Wii style shows no HUD / UI at all (HUD session).",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 54,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.24",
+   "title": "NSMB Wii music: maybe only one song (Anthony). Check which BGM tracks the NSMBWii style maps per theme vs the original data.",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 55,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.25",
+   "title": "Anthony's screenshot (SMB, World 1-3 end, from a Stage Pack, likely Classic SuperMarioBros. StagePack, 2026-11-30; the real SMB 1-3 has green treetops on striped trunks)…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 56,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.26",
+   "title": "Crash opening a level from Levels > My levels (std::string::_M_assign), if not already fixed.",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 57,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2.27",
+   "title": "Keys as the original (parity, 1.0): DoorKey 2025 flies to the nearest locked Door 6023 and unlocks it (DoorKey::vfunction46 @0x00558560: unlock event 0x5c on both paired…",
+   "status": "todo",
+   "area": "Bugs (QA)",
+   "source": "docs/QUEUE.md",
+   "line": 58,
+   "queue": "2",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "Q2b",
@@ -1529,13 +1766,29 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
-   "line": 47,
+   "line": 59,
    "queue": "2b",
    "now": false,
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "Q2d",
+   "title": "[1.1] Changelog-features track (Anthony; docs/changelog_gaps.md: 43 open). ALL 43 open items are 1.0 (Anthony). FIRST: Custom Blocks 900-907 + TileSet import / tile spri…",
+   "status": "todo",
+   "area": "Editor",
+   "source": "docs/QUEUE.md",
+   "line": 63,
+   "queue": "2d",
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "Q7",
@@ -1543,13 +1796,14 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/QUEUE.md",
-   "line": 60,
+   "line": 75,
    "queue": "7",
    "now": false,
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "Q9",
@@ -1557,111 +1811,134 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/QUEUE.md",
-   "line": 62,
+   "line": 77,
    "queue": "9",
    "now": false,
    "note": "",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QD1",
+   "title": "2026-12-01 16:48 Batch 1 shipped (77a0bfe): door keys + KeyCoin, cannon FireType, death sound, castle soft-lock, note blocks, SML2DX, editor UI sizes, Phosphor editor ic…",
+   "status": "done",
+   "area": "Editor",
+   "source": "docs/QUEUE.md",
+   "line": 99,
+   "queue": null,
+   "now": false,
+   "note": "landed",
+   "links": [],
+   "kind": "queue",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "QD2",
    "title": "2026-11-30 D1b main.cpp split merged: one class per screen in game/screens/ (pure refactor, review found no behaviour change). Sharp palette icons + one paint note merge…",
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/QUEUE.md",
-   "line": 84,
+   "line": 100,
    "queue": null,
    "now": false,
    "note": "landed",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "QD2",
+   "id": "QD3",
    "title": "2026-11-30 Editor follow-ups C1-C3 merged (d5c4eb5): context menu, click = Properties, test from START / TEST flag, multi-select move, resize / stage-size handles, camer…",
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 85,
+   "line": 101,
    "queue": null,
    "now": false,
    "note": "landed",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "QD3",
+   "id": "QD4",
    "title": "2026-11-30 Layer order merged (claude/layer-order): vines behind tiles, pipes over Mario / items / enemies. Follow-up (layer-order-2, Anthony picked it from before/after…",
    "status": "done",
    "area": "Tools / Release",
    "source": "docs/QUEUE.md",
-   "line": 86,
+   "line": 102,
    "queue": null,
    "now": false,
    "note": "landed",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "QD4",
+   "id": "QD5",
    "title": "2026-11-30 01:22 Play-copy update (a86f27f): per-style HUD (B2), fix batch 2 (B5), enemy batch 1 (B3), menus group C (D13), avatar \"+\" icons; ship.ps1 HUD test args fixe…",
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/QUEUE.md",
-   "line": 87,
+   "line": 103,
    "queue": null,
    "now": false,
    "note": "landed",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "QD5",
+   "id": "QD6",
    "title": "2026-11-30 D13 menus group A merged (ffe8d0b): Credits, Stage select, Confirm, Controls, Update, Server, What's new on the kit.",
    "status": "done",
    "area": "Online",
    "source": "docs/QUEUE.md",
-   "line": 88,
+   "line": 104,
    "queue": null,
    "now": false,
    "note": "landed",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "QD6",
+   "id": "QD7",
    "title": "2026-11-30 Stage select list + detail merged: style plates, picture, name / creator / style / theme / size / time, Play.",
    "status": "done",
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
-   "line": 89,
+   "line": 105,
    "queue": null,
    "now": false,
    "note": "landed",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
-   "id": "QD7",
+   "id": "QD8",
    "title": "2026-11-30 D7 editor first version merged (c8579b1): Demo 2.1 MapEditor layout in the kit, docking panels, properties grid, whole-pixel zoom, style switch fix; 10 review…",
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 90,
+   "line": 106,
    "queue": null,
    "now": false,
    "note": "landed",
    "links": [],
    "kind": "queue",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateBase",
@@ -1675,7 +1952,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateCredits",
@@ -1689,7 +1967,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateCutBridge",
@@ -1703,7 +1982,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateDesignPlay",
@@ -1717,7 +1997,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateDie",
@@ -1731,7 +2012,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateEnterDoor",
@@ -1745,7 +2027,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateEnterPipe",
@@ -1759,7 +2042,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateEnterSky",
@@ -1773,7 +2057,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateEnterStage",
@@ -1787,7 +2072,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateEnterWarp",
@@ -1801,7 +2087,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateErrorMessage",
@@ -1815,7 +2102,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateExitDoor",
@@ -1829,7 +2117,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateExitPipe",
@@ -1843,7 +2132,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateExitSky",
@@ -1857,7 +2147,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateExitWarp",
@@ -1871,7 +2162,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateFlagDown",
@@ -1885,7 +2177,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateGameOver",
@@ -1899,7 +2192,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateGoal",
@@ -1913,7 +2207,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateHitGoalBox",
@@ -1927,7 +2222,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateHitGoalOrb",
@@ -1941,7 +2237,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateHitGoalPost",
@@ -1955,7 +2252,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateLogo",
@@ -1969,7 +2267,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateLoseHP",
@@ -1983,7 +2282,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateMessageBlock",
@@ -1997,7 +2297,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateMiniGame",
@@ -2011,7 +2312,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateNpcTalk",
@@ -2025,7 +2327,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStatePageScroll",
@@ -2039,7 +2342,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStatePause",
@@ -2053,7 +2357,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStatePlay",
@@ -2067,7 +2372,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateRescuePrincess",
@@ -2081,7 +2387,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateSelfSpeech",
@@ -2095,7 +2402,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateShapeChange",
@@ -2109,7 +2417,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateSingleStageClear",
@@ -2123,7 +2432,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateSingleStageGameOver",
@@ -2137,7 +2447,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateSkyIntro",
@@ -2151,7 +2462,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateSpeech",
@@ -2165,7 +2477,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateStageIntro",
@@ -2179,7 +2492,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateSystemAlert",
@@ -2193,7 +2507,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateTest",
@@ -2207,7 +2522,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateTimeUp",
@@ -2221,7 +2537,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateTitle",
@@ -2235,7 +2552,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateUIDesign",
@@ -2249,7 +2567,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameStateWorldStageDemo",
@@ -2263,7 +2582,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Mario",
@@ -2277,7 +2597,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MarioBase",
@@ -2291,7 +2612,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Luigi",
@@ -2305,7 +2627,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-LuigiCharacterDefine",
@@ -2319,7 +2642,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Peach",
@@ -2333,7 +2657,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PeachCharacterDefine",
@@ -2347,7 +2672,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Toad",
@@ -2361,7 +2687,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ToadCharacterDefine",
@@ -2375,7 +2702,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Player",
@@ -2389,7 +2717,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PlayableCharacterDefine",
@@ -2403,7 +2732,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CostumeCharacter",
@@ -2417,7 +2747,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NyleLuigi",
@@ -2431,7 +2762,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PhysicalProperties",
@@ -2445,7 +2777,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Physics",
@@ -2459,7 +2792,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Collider",
@@ -2473,7 +2807,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ControllableObject",
@@ -2487,7 +2822,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ControllableObjectSprite",
@@ -2501,7 +2837,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ControllerBase",
@@ -2515,7 +2852,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-InputConfig",
@@ -2529,7 +2867,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-InputManager",
@@ -2543,7 +2882,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-JoypadConfig",
@@ -2557,7 +2897,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PlayTime",
@@ -2571,21 +2912,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-UserProfile",
-   "title": "UserProfile: save profile",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 99,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-WeaponOwner",
@@ -2599,7 +2927,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RaccoonTail",
@@ -2613,7 +2942,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HealthPoint",
@@ -2627,7 +2957,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EnemyObjectBase",
@@ -2641,7 +2972,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EnemyFactory",
@@ -2655,7 +2987,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EnemyGenerator",
@@ -2669,7 +3002,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MetaEnemy",
@@ -2683,7 +3017,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BallNChain",
@@ -2697,7 +3032,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Blooper",
@@ -2711,7 +3047,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Bobomb",
@@ -2725,7 +3062,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Boo",
@@ -2739,7 +3077,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BoomBoom",
@@ -2753,7 +3092,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Boomerang",
@@ -2767,7 +3107,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BoomerangBro",
@@ -2781,7 +3122,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BulletBill",
@@ -2795,7 +3137,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BulletFactory",
@@ -2809,7 +3152,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BulletObjectBase",
@@ -2823,7 +3167,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BowserFire",
@@ -2837,21 +3182,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-BowserFireShooter",
-   "title": "BowserFireShooter: fire shooter for Bowser",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 123,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BowserJunior",
@@ -2865,7 +3197,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Bowser",
@@ -2879,7 +3212,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BuzzyBeetle",
@@ -2893,7 +3227,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BanzaiBill",
@@ -2907,7 +3242,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BanzaiBillBlaster",
@@ -2921,7 +3257,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CannonBall",
@@ -2935,7 +3272,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CharginChuck",
@@ -2949,7 +3287,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CheepCheep",
@@ -2963,7 +3302,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CheepCheepFly",
@@ -2977,7 +3317,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ChainChomp",
@@ -2991,7 +3332,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ChainChompStake",
@@ -3005,7 +3347,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Eerie",
@@ -3019,7 +3362,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Galoomba",
@@ -3033,7 +3377,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Goomba",
@@ -3047,7 +3392,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GoombaShoe",
@@ -3061,7 +3407,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Goombrat",
@@ -3075,7 +3422,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Goombud",
@@ -3089,7 +3437,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Grinder",
@@ -3103,7 +3452,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GrinderV1",
@@ -3117,7 +3467,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HammerBro",
@@ -3131,21 +3482,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-HammerBroBase",
-   "title": "HammerBroBase: hammer bro base",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 144,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HeavyBoomerangBro",
@@ -3159,7 +3497,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HeavyFireBro",
@@ -3173,7 +3512,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HeavyIceBro",
@@ -3187,7 +3527,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FireBro",
@@ -3201,7 +3542,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-IceBro",
@@ -3215,7 +3557,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SledgeBro",
@@ -3229,7 +3572,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Koopa",
@@ -3243,7 +3587,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RedKoopa",
@@ -3257,7 +3602,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RedCheepCheep",
@@ -3271,7 +3617,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RedCheepCheepFly",
@@ -3285,7 +3632,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Lakitu",
@@ -3299,7 +3647,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Cloud",
@@ -3313,7 +3662,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FollowingCloud",
@@ -3327,7 +3677,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MagiKoopa",
@@ -3341,7 +3692,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MagicBlast",
@@ -3355,7 +3707,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MontyMole",
@@ -3369,7 +3722,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PiranhaPlant",
@@ -3383,7 +3737,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-JumpingPiranhaPlant",
@@ -3397,7 +3752,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Podoboo",
@@ -3411,7 +3767,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Pokey",
@@ -3425,7 +3782,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PokeyBody",
@@ -3439,7 +3797,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Rex",
@@ -3453,7 +3812,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RockyWrench",
@@ -3467,7 +3827,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Wrench",
@@ -3481,7 +3842,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RotoDisc",
@@ -3495,7 +3857,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RugbyBall",
@@ -3509,7 +3872,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Spiny",
@@ -3523,7 +3887,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpinySpike",
@@ -3537,7 +3902,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpikeTop",
@@ -3551,7 +3917,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Stretch",
@@ -3565,7 +3932,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ThrowingHammer",
@@ -3579,7 +3947,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Thwomp",
@@ -3593,7 +3962,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Trampolin",
@@ -3607,7 +3977,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Wiggler",
@@ -3621,7 +3992,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Boulder",
@@ -3635,7 +4007,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FishBone",
@@ -3649,7 +4022,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FireBar",
@@ -3663,7 +4037,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FireBall",
@@ -3677,7 +4052,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-IceBall",
@@ -3691,7 +4067,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Skewer",
@@ -3705,7 +4082,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SkewerBody",
@@ -3719,7 +4097,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Yoshi",
@@ -3733,7 +4112,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-YoshiBlue",
@@ -3747,7 +4127,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-YoshiRed",
@@ -3761,7 +4142,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-YoshiYellow",
@@ -3775,7 +4157,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-YoshiEgg",
@@ -3789,7 +4172,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-YoshiFire",
@@ -3803,7 +4187,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-YoshiTongue",
@@ -3817,7 +4202,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Bumper",
@@ -3831,7 +4217,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BumperV1",
@@ -3845,7 +4232,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ItemObjectBase",
@@ -3859,7 +4247,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ItemFactory",
@@ -3873,7 +4262,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FlowerItemBase",
@@ -3887,7 +4277,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SuitItemBase",
@@ -3901,7 +4292,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-StaticCoin",
@@ -3915,21 +4307,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-ThrownCoin",
-   "title": "ThrownCoin: coin thrown by a block / enemy",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 205,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BigCoin",
@@ -3943,7 +4322,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Clock",
@@ -3957,7 +4337,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DoorKey",
@@ -3971,7 +4352,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DoorKeyCoin",
@@ -3985,7 +4367,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FireFlower",
@@ -3999,7 +4382,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-IceFlower",
@@ -4013,7 +4397,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BubbleFlower",
@@ -4027,7 +4412,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CloudFlower",
@@ -4041,7 +4427,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BoomerangFlower",
@@ -4055,7 +4442,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Heart",
@@ -4069,7 +4457,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HeartContainer",
@@ -4083,7 +4472,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Mushroom",
@@ -4097,7 +4487,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Mushroom1UP",
@@ -4111,12 +4502,13 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Moon3UP",
    "title": "Moon3UP: moon 3-UP",
-   "status": "missing",
+   "status": "partial",
    "area": "Gameplay & objects",
    "source": "docs/demo21_parity.md",
    "line": 219,
@@ -4125,7 +4517,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GiantMushroom",
@@ -4139,7 +4532,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PoisonMushroom",
@@ -4153,7 +4547,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RottenMushroom",
@@ -4167,7 +4562,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-WeirdMushroom",
@@ -4181,7 +4577,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MysteryMushroom",
@@ -4195,7 +4592,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SuperStar",
@@ -4209,7 +4607,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SuperLeaf",
@@ -4223,7 +4622,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PropellerMushroom",
@@ -4237,7 +4637,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-TurtleShell",
@@ -4251,7 +4652,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-TanookiSuit",
@@ -4265,7 +4667,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HammerSuit",
@@ -4279,7 +4682,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FrogSuit",
@@ -4293,7 +4697,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PenguinSuit",
@@ -4307,21 +4712,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-FloatingPowBlock",
-   "title": "FloatingPowBlock: floating POW block",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 233,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HelmetObjectBase",
@@ -4335,7 +4727,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HelmetBuzzyBeetle",
@@ -4349,7 +4742,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HelmetSpiny",
@@ -4363,7 +4757,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HelmetPumpkin",
@@ -4377,7 +4772,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HelmetSanta",
@@ -4391,7 +4787,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-HelmetSprite",
@@ -4405,7 +4802,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgmArea",
@@ -4419,7 +4817,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BillBlaster",
@@ -4433,7 +4832,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectBillBlaster",
@@ -4447,7 +4847,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Bridge",
@@ -4461,7 +4862,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SkyBridge",
@@ -4475,7 +4877,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BossBridge",
@@ -4489,7 +4892,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BossBridgeAxe",
@@ -4503,7 +4907,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BoundaryWarp",
@@ -4517,7 +4922,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Burner",
@@ -4531,7 +4937,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BurnerFlame",
@@ -4545,7 +4952,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Camera",
@@ -4559,7 +4967,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CameraBoundary",
@@ -4573,7 +4982,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Cannon",
@@ -4587,7 +4997,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CheckPointFlag",
@@ -4601,7 +5012,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ConveyorBelt",
@@ -4615,7 +5027,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Crate",
@@ -4629,7 +5042,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DonutBlock",
@@ -4643,7 +5057,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Door",
@@ -4657,7 +5072,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PSwitch",
@@ -4671,7 +5087,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EventObjectBase",
@@ -4685,7 +5102,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EventObjectFactory",
@@ -4699,7 +5117,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EventManager",
@@ -4713,7 +5132,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FlagPole",
@@ -4727,7 +5147,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FlipBlock",
@@ -4741,7 +5162,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FrozenIce",
@@ -4755,7 +5177,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GoalBox",
@@ -4769,7 +5192,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GoalPoint",
@@ -4783,7 +5207,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GoalPost",
@@ -4797,7 +5222,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GrowingVine",
@@ -4811,7 +5237,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Vine",
@@ -4825,7 +5252,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-VineLadder",
@@ -4839,7 +5267,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-LightBlock",
@@ -4853,35 +5282,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-LoopCorrectWay",
-   "title": "LoopCorrectWay: loop correct-way gate",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 277,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-LoopGate",
-   "title": "LoopGate: loop gate",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 278,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-LoopResetter",
@@ -4895,7 +5297,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Magnet",
@@ -4909,7 +5312,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectBase",
@@ -4923,7 +5327,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectCheckPoint",
@@ -4937,7 +5342,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectCameraStop",
@@ -4951,7 +5357,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectEnemyStop",
@@ -4965,7 +5372,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectFactory",
@@ -4979,7 +5387,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectFactoryBase",
@@ -4993,7 +5402,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectIsland",
@@ -5007,21 +5417,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-MapObjectLava",
-   "title": "MapObjectLava: lava",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 288,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectMessageBlock",
@@ -5035,7 +5432,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectMushroomIsland",
@@ -5049,7 +5447,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectPipe",
@@ -5063,7 +5462,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectPipeBody",
@@ -5077,7 +5477,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectPipeExit",
@@ -5091,7 +5492,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectPipeHorz",
@@ -5105,21 +5507,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-MapObjectPoisonWater",
-   "title": "MapObjectPoisonWater: poison water",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 295,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectRiver",
@@ -5133,7 +5522,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectRiverBridge",
@@ -5147,7 +5537,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectSemiSolid",
@@ -5161,7 +5552,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectSkyExit",
@@ -5175,7 +5567,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectSolid",
@@ -5189,7 +5582,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectStartPoint",
@@ -5203,7 +5597,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectWall",
@@ -5217,7 +5612,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectWallV1",
@@ -5231,7 +5627,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectWater",
@@ -5245,7 +5642,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapObjectWaterBase",
@@ -5259,7 +5657,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MusicBlockTuner",
@@ -5273,7 +5672,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NoteBlock",
@@ -5287,7 +5687,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ObjectGeneratorV2",
@@ -5301,7 +5702,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-OneWayWall",
@@ -5315,7 +5717,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-OnOffButton",
@@ -5329,7 +5732,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PowBlock",
@@ -5343,7 +5747,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RedPowBlock",
@@ -5357,7 +5762,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-YellowPowBlock",
@@ -5371,7 +5777,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PixelArt",
@@ -5385,7 +5792,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PixelArtAnimation",
@@ -5399,7 +5807,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PixelArtMetaEnemy",
@@ -5413,7 +5822,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PixelArtWall",
@@ -5427,7 +5837,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PixelArtAttachable",
@@ -5441,21 +5852,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-PixelArtNPC",
-   "title": "PixelArtNPC: pixel art NPC",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 320,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PlatformLikeObjectBase",
@@ -5469,7 +5867,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PipeInfo",
@@ -5483,7 +5882,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-PipeExitInfo",
@@ -5497,7 +5897,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Rain",
@@ -5511,7 +5912,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Wind",
@@ -5525,7 +5927,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Snow",
@@ -5539,7 +5942,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Spring",
@@ -5553,7 +5957,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SignArrow",
@@ -5567,7 +5972,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-StartPointSignArrow",
@@ -5581,7 +5987,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpeechPoint",
@@ -5595,7 +6002,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Stage",
@@ -5609,7 +6017,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-StagePack",
@@ -5623,21 +6032,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-StagePackRecord",
-   "title": "StagePackRecord: stage pack record",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 333,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SingleStageRecord",
@@ -5651,7 +6047,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-StageWorldConfig",
@@ -5665,7 +6062,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-StageIntroVisualizerBase",
@@ -5679,7 +6077,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-StageIntroVisualizerV3",
@@ -5693,7 +6092,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-StageIntroVisualizerV4",
@@ -5707,7 +6107,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ThemeSetting",
@@ -5721,7 +6122,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ThemeSettingForTestMode",
@@ -5735,7 +6137,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Theme",
@@ -5749,7 +6152,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ThemeManager",
@@ -5763,7 +6167,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgObject",
@@ -5777,7 +6182,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgLayer",
@@ -5791,7 +6197,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgLiquidBase",
@@ -5805,7 +6212,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgLava",
@@ -5819,7 +6227,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgPoison",
@@ -5833,7 +6242,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgUnderWater",
@@ -5847,7 +6257,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgWater",
@@ -5861,7 +6272,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgColorDefine",
@@ -5875,7 +6287,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgLayerDefine",
@@ -5889,7 +6302,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgObjectDefine",
@@ -5903,7 +6317,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BgObjectSetDefine",
@@ -5917,7 +6332,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-VehicleObjectBase",
@@ -5931,7 +6347,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-VehicleFactory",
@@ -5945,7 +6362,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ClownCar",
@@ -5959,7 +6377,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectObjectBase",
@@ -5973,7 +6392,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectFactory",
@@ -5987,7 +6407,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectDebrisBase",
@@ -6001,7 +6422,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectAbilityFlagCard",
@@ -6015,7 +6437,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectAirBubble",
@@ -6029,7 +6452,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectAirSpinSplash",
@@ -6043,7 +6467,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectBrickDebris",
@@ -6057,7 +6482,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectChainDebris",
@@ -6071,7 +6497,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectCoin",
@@ -6085,7 +6512,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectCrateDebris",
@@ -6099,7 +6527,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectDeathPosition",
@@ -6113,7 +6542,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectDryBoneDebris",
@@ -6127,7 +6557,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectDryBowserBones",
@@ -6141,7 +6572,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectDust",
@@ -6155,7 +6587,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectEggDebris",
@@ -6169,7 +6602,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectFireBoom",
@@ -6183,7 +6617,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectFireDust",
@@ -6197,7 +6632,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectFireSplash",
@@ -6211,7 +6647,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectHit",
@@ -6225,7 +6662,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectHurryUp",
@@ -6239,7 +6677,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectIceDebris",
@@ -6253,7 +6692,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectLeaf",
@@ -6267,7 +6707,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectMagicBubble",
@@ -6281,7 +6722,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectMagicTeleport",
@@ -6295,7 +6737,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectMegaTransformRing",
@@ -6309,7 +6752,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectMegaTransformStar",
@@ -6323,7 +6767,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectParalyze",
@@ -6337,7 +6782,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectPipeDebris",
@@ -6351,7 +6797,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectPoisonSkull",
@@ -6365,7 +6812,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectPop",
@@ -6379,7 +6827,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectRainDrop",
@@ -6393,7 +6842,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectScore",
@@ -6407,7 +6857,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectSnow",
@@ -6421,7 +6872,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectSpin",
@@ -6435,7 +6887,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectSplash",
@@ -6449,7 +6902,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectTwinkle",
@@ -6463,7 +6917,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectWingDebris",
@@ -6477,7 +6932,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectSceneCircle",
@@ -6491,7 +6947,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectSceneCurtain",
@@ -6505,7 +6962,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-EffectSceneFade",
@@ -6519,7 +6977,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BGMInfo",
@@ -6533,7 +6992,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BassManager",
@@ -6547,7 +7007,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-FModManager",
@@ -6561,7 +7022,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SoundManager",
@@ -6575,7 +7037,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SoundEffectObjectBase",
@@ -6589,7 +7052,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SoundEffectSpookyBoos",
@@ -6603,7 +7067,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DirectInputManager",
@@ -6617,7 +7082,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DirectXManager",
@@ -6631,7 +7097,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DirectXHDManager",
@@ -6645,7 +7112,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-OpenGLManager",
@@ -6659,7 +7127,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DiscordManager",
@@ -6673,7 +7142,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaCurl",
@@ -6687,7 +7157,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaDiscordBuddy",
@@ -6701,7 +7172,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaCustomTexture",
@@ -6715,7 +7187,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaEncryptedString",
@@ -6729,7 +7202,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaException",
@@ -6743,7 +7217,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaFrameSkipper",
@@ -6757,7 +7232,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaInputCommand",
@@ -6771,7 +7247,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaLogger",
@@ -6785,7 +7262,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaProgramProtector",
@@ -6799,7 +7277,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaPropertyObjectBase",
@@ -6813,7 +7292,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaString",
@@ -6827,7 +7307,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NaStringNoCase",
@@ -6841,7 +7322,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Logger",
@@ -6855,7 +7337,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CacheManager",
@@ -6869,7 +7352,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ResourceHolder",
@@ -6883,7 +7367,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpriteManager",
@@ -6897,7 +7382,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpriteFrame",
@@ -6911,7 +7397,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpriteAnimation",
@@ -6925,7 +7412,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpriteRenderInfo",
@@ -6939,7 +7427,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Sprite",
@@ -6953,7 +7442,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpriteEditorConfig",
@@ -6967,7 +7457,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpriteEditorMainViewConfig",
@@ -6981,7 +7472,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SpriteEditorPreviewConfig",
@@ -6995,7 +7487,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameConfig",
@@ -7009,7 +7502,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-MapEditorConfig",
@@ -7023,7 +7517,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-WindowPlacementConfig",
@@ -7037,7 +7532,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-SubConfigBase",
@@ -7051,7 +7547,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameObjectBase",
@@ -7065,7 +7562,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameObjectFactoryBase",
@@ -7079,7 +7577,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-GameObjectSharedIF",
@@ -7093,7 +7592,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-RenderManager",
@@ -7107,7 +7607,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ReplayController",
@@ -7121,7 +7622,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DemoStageMetaInfo",
@@ -7135,7 +7637,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Game",
@@ -7149,7 +7652,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CustomEnemy",
@@ -7163,7 +7667,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Bubble",
@@ -7177,7 +7682,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BaseBall",
@@ -7191,21 +7697,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-BowserFireShooter~2",
-   "title": "BowserFireShooter: fire shooter for Bowser",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 456,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BulletObjectBase~2",
@@ -7219,7 +7712,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-BurnerFlame~2",
@@ -7233,7 +7727,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CheepCheepFly~2",
@@ -7247,7 +7742,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ClawShot",
@@ -7261,7 +7757,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CloudItem",
@@ -7275,7 +7772,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-CraftedCloud",
@@ -7289,21 +7787,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
-  },
-  {
-   "id": "P-HammerBroBase~2",
-   "title": "HammerBroBase: hammer bro base",
-   "status": "missing",
-   "area": "Gameplay & objects",
-   "source": "docs/demo21_parity.md",
-   "line": 463,
-   "queue": null,
-   "now": false,
-   "note": "",
-   "links": [],
-   "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NpcSprite",
@@ -7317,7 +7802,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-ShoeSmoke",
@@ -7331,7 +7817,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Vortex",
@@ -7345,7 +7832,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIBase",
@@ -7359,7 +7847,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIManager",
@@ -7373,7 +7862,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIButton",
@@ -7387,7 +7877,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIImageButton",
@@ -7401,7 +7892,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UICustomGameButton",
@@ -7415,7 +7907,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UISingleStageButton",
@@ -7429,7 +7922,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIDemoWorldStageButton",
@@ -7443,7 +7937,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UICheckBox",
@@ -7457,7 +7952,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIEdit",
@@ -7471,7 +7967,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UISpin",
@@ -7485,7 +7982,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIList",
@@ -7499,7 +7997,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIVirtualList",
@@ -7513,7 +8012,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIContainer",
@@ -7527,7 +8027,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIScrollForm",
@@ -7541,7 +8042,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIPanel",
@@ -7555,7 +8057,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIRectangle",
@@ -7569,7 +8072,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIPopup",
@@ -7583,7 +8087,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UITooltip",
@@ -7597,7 +8102,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIText",
@@ -7611,7 +8117,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIAreaText",
@@ -7625,7 +8132,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIString",
@@ -7639,7 +8147,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIAbilityFlagImage",
@@ -7653,7 +8162,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-UIDefine",
@@ -7667,7 +8177,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-100 About this program",
@@ -7681,7 +8192,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-325 Select Costume",
@@ -7695,7 +8207,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-327 Pick a stage to move through this pipe",
@@ -7709,7 +8222,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-331 Select ability flags",
@@ -7723,7 +8237,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-338 Welcome!",
@@ -7737,7 +8252,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-340 Question",
@@ -7751,7 +8267,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-342 Creator's comment",
@@ -7765,7 +8282,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-350 Manage ThemeSettings",
@@ -7779,7 +8297,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-352 Select characters to join this stage",
@@ -7793,7 +8312,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-360 Dialog",
@@ -7807,7 +8327,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-363 Select a theme for this stage",
@@ -7821,7 +8342,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-365 Config for MapEditor v0.2",
@@ -7835,7 +8357,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-367 Manage PixelArt v0.8",
@@ -7849,7 +8372,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-369 Create new PixelArt",
@@ -7863,7 +8387,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-373 PixelArt Favorites",
@@ -7877,7 +8402,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-375 Import PixelArt from file",
@@ -7891,7 +8417,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-378 Select Tags",
@@ -7905,7 +8432,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-386 Select a theme for this stage (2)",
@@ -7919,7 +8447,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-388 Theme Definition Editor",
@@ -7933,7 +8462,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-398 Choose Frames for PixelArt Animation",
@@ -7947,7 +8477,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-400 Edit Text",
@@ -7961,7 +8492,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-402 Objects - double click to jump",
@@ -7975,7 +8507,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-404 Select BGM",
@@ -7989,7 +8522,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-406 Supported type management",
@@ -8003,7 +8537,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-410 Live Text Editor",
@@ -8017,7 +8552,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-412 Character Definition",
@@ -8031,7 +8567,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-415 Cloning GameTheme",
@@ -8045,7 +8582,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-417 Manage CustomEnemy Template",
@@ -8059,7 +8597,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-420 Music Block Helper",
@@ -8073,7 +8612,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-423 Select Voice Type",
@@ -8087,7 +8627,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-426 Music Block Tuner",
@@ -8101,7 +8642,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-428 Custom Enemy Favorites",
@@ -8115,7 +8657,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-432 Custom Enemy Gallery",
@@ -8129,7 +8672,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-File",
@@ -8143,7 +8687,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-File~2",
@@ -8157,7 +8702,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-File~3",
@@ -8171,7 +8717,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-File~4",
@@ -8185,7 +8732,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Edit",
@@ -8199,7 +8747,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Edit~2",
@@ -8213,7 +8762,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Edit~3",
@@ -8227,7 +8777,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Edit~4",
@@ -8241,7 +8792,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Edit~5",
@@ -8255,7 +8807,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Play",
@@ -8269,7 +8822,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Play~2",
@@ -8283,7 +8837,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Play~3",
@@ -8297,7 +8852,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Play~4",
@@ -8311,7 +8867,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Options",
@@ -8325,7 +8882,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Options~2",
@@ -8339,7 +8897,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Options~3",
@@ -8353,7 +8912,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Options~4",
@@ -8367,7 +8927,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Etc",
@@ -8381,7 +8942,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Tools",
@@ -8395,7 +8957,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Tools~2",
@@ -8409,7 +8972,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Lock",
@@ -8423,7 +8987,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Lock~2",
@@ -8437,7 +9002,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Lock~3",
@@ -8451,7 +9017,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Lock~4",
@@ -8465,7 +9032,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Lock~5",
@@ -8479,7 +9047,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Lock~6",
@@ -8493,7 +9062,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Hide",
@@ -8507,7 +9077,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Hide~2",
@@ -8521,7 +9092,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Hide~3",
@@ -8535,7 +9107,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Hide~4",
@@ -8549,7 +9122,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Hide~5",
@@ -8563,7 +9137,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Hide~6",
@@ -8577,7 +9152,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Stage~2",
@@ -8591,7 +9167,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Stage~3",
@@ -8605,7 +9182,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Stage~4",
@@ -8619,7 +9197,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Stage~5",
@@ -8633,7 +9212,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Stage~6",
@@ -8647,7 +9227,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DryBone",
@@ -8661,7 +9242,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DryBowser",
@@ -8675,7 +9257,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DryBowserBone",
@@ -8689,7 +9272,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-DryBowserFire",
@@ -8703,7 +9287,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-NonPlayerCharacter",
@@ -8717,7 +9302,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Princess",
@@ -8731,7 +9317,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-WarpZoneFlag",
@@ -8745,7 +9332,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-WarpZoneText",
@@ -8759,7 +9347,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-InvisibleOneWayWall",
@@ -8773,7 +9362,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-Section",
@@ -8787,7 +9377,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-1",
@@ -8801,7 +9392,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-2",
@@ -8815,7 +9407,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-3",
@@ -8829,7 +9422,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-4",
@@ -8843,7 +9437,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-5",
@@ -8857,7 +9452,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-6",
@@ -8871,7 +9467,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-7",
@@ -8885,7 +9482,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-8",
@@ -8899,7 +9497,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-9",
@@ -8913,7 +9512,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-10",
@@ -8927,7 +9527,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-11",
@@ -8941,7 +9542,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-12",
@@ -8955,7 +9557,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-13",
@@ -8969,7 +9572,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-14",
@@ -8983,7 +9587,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-15",
@@ -8997,7 +9602,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-16",
@@ -9011,7 +9617,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-17",
@@ -9025,7 +9632,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-18",
@@ -9039,7 +9647,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-19",
@@ -9053,7 +9662,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-20",
@@ -9067,7 +9677,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-21",
@@ -9081,7 +9692,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-22",
@@ -9095,7 +9707,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-23",
@@ -9109,7 +9722,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-24",
@@ -9123,7 +9737,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-25",
@@ -9137,7 +9752,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-26",
@@ -9151,7 +9767,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-27",
@@ -9165,7 +9782,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-28",
@@ -9179,7 +9797,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-29",
@@ -9193,7 +9812,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-30",
@@ -9207,7 +9827,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-31",
@@ -9221,7 +9842,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-32",
@@ -9235,7 +9857,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-33",
@@ -9249,7 +9872,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-34",
@@ -9263,7 +9887,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-35",
@@ -9277,7 +9902,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-36",
@@ -9291,7 +9917,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-37",
@@ -9305,7 +9932,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-39",
@@ -9319,7 +9947,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "P-40",
@@ -9333,7 +9962,8 @@
    "note": "",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Death trigger: enemy / lava / pit / time",
@@ -9347,7 +9977,8 @@
    "note": "3",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Die: motion",
@@ -9361,7 +9992,8 @@
    "note": "2",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Die: wait",
@@ -9375,7 +10007,8 @@
    "note": "2",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-After Die fade",
@@ -9389,7 +10022,8 @@
    "note": "-",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-SingleStageGameOver",
@@ -9403,7 +10037,8 @@
    "note": "1",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-\"Give up 1 life - Continue from CheckPoint\"",
@@ -9417,7 +10052,8 @@
    "note": "-",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Title -> intro transition",
@@ -9431,7 +10067,8 @@
    "note": "-",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-StageIntro: stage state reset",
@@ -9445,7 +10082,8 @@
    "note": "-",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Start type (EnterStage)",
@@ -9459,7 +10097,8 @@
    "note": "3",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-ExitPipe at start / warp in",
@@ -9473,7 +10112,8 @@
    "note": "3",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Stage-intro 2026 look (F55)",
@@ -9487,7 +10127,8 @@
    "note": "6",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Loading screen on stage load",
@@ -9501,7 +10142,8 @@
    "note": "5",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Sky stage (EnterSky / SkyIntro)",
@@ -9515,7 +10157,8 @@
    "note": "7",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-FlagDown state",
@@ -9529,7 +10172,8 @@
    "note": "3",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Castle Goal state",
@@ -9543,7 +10187,8 @@
    "note": "1",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Time bonus tally",
@@ -9557,7 +10202,8 @@
    "note": "1",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Goal Post (SMW gate)",
@@ -9571,7 +10217,8 @@
    "note": "3",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Princess rescue",
@@ -9585,7 +10232,8 @@
    "note": "4",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Clear screen",
@@ -9599,7 +10247,8 @@
    "note": "1",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Clear screen timeline",
@@ -9613,7 +10262,8 @@
    "note": "1",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Clear buttons",
@@ -9627,7 +10277,8 @@
    "note": "1 (Retry/Back), 5 (rating, needs server)",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-2026 clear look (F56)",
@@ -9641,7 +10292,8 @@
    "note": "6 (D6)",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Pause 2026 (F57)",
@@ -9655,7 +10307,8 @@
    "note": "6 (D5; A2 cards)",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-EnterPipe",
@@ -9669,7 +10322,8 @@
    "note": "3",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-ExitPipe",
@@ -9683,7 +10337,8 @@
    "note": "3",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-NPC / Speech",
@@ -9697,7 +10352,8 @@
    "note": "queue #2",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-LoseHP (7.8)",
@@ -9711,7 +10367,8 @@
    "note": "-",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Warp zone",
@@ -9725,7 +10382,8 @@
    "note": "5",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-Title entry",
@@ -9739,7 +10397,8 @@
    "note": "6",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "GF-SystemAlert / ErrorMessage",
@@ -9753,7 +10412,8 @@
    "note": "6",
    "links": [],
    "kind": "parity",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "DL-F1",
@@ -9769,7 +10429,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F2",
@@ -9783,7 +10444,8 @@
    "note": "have (from FEATURES.md) PaletteData.cpp:84, ExtendedEnemies.h:886-930",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F3",
@@ -9801,7 +10463,8 @@
     "B3"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F4",
@@ -9817,7 +10480,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F5",
@@ -9833,7 +10497,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F6",
@@ -9849,7 +10514,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F7",
@@ -9865,7 +10531,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F8",
@@ -9879,7 +10546,8 @@
    "note": "have (GizmosBatch4.h:14, MessageBox.h)",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F9",
@@ -9895,7 +10563,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F10",
@@ -9909,7 +10578,8 @@
    "note": "have (LevelViewerBatch3.cpp:1458-1475, LightMask.h:9, from FEATURES.md)",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F11",
@@ -9925,7 +10595,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F12",
@@ -9941,7 +10612,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F13",
@@ -9957,7 +10629,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F14",
@@ -9973,7 +10646,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F15",
@@ -9989,7 +10663,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F16",
@@ -10005,7 +10680,8 @@
     "B7"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F17",
@@ -10021,7 +10697,8 @@
     "D8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F18",
@@ -10038,7 +10715,8 @@
     "B1"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F19",
@@ -10054,7 +10732,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F20",
@@ -10070,7 +10749,8 @@
     "D8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F21",
@@ -10086,7 +10766,8 @@
     "D8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F22",
@@ -10103,7 +10784,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F23",
@@ -10119,7 +10801,8 @@
     "D8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F24",
@@ -10136,7 +10819,8 @@
     "B8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F25",
@@ -10152,7 +10836,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F26",
@@ -10166,7 +10851,8 @@
    "note": "have (StageTiles.h:127-154)",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F27",
@@ -10182,7 +10868,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F28",
@@ -10198,7 +10885,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F29",
@@ -10214,7 +10902,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F30",
@@ -10230,7 +10919,8 @@
     "B6"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F31",
@@ -10244,7 +10934,8 @@
    "note": "have (CustomEnemy.h:41,100-103)",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F32",
@@ -10261,7 +10952,8 @@
     "D8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F33",
@@ -10277,7 +10969,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F34",
@@ -10294,7 +10987,8 @@
     "D8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F35",
@@ -10310,7 +11004,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F36",
@@ -10326,7 +11021,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F37",
@@ -10342,7 +11038,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F38",
@@ -10358,7 +11055,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F39",
@@ -10374,7 +11072,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F40",
@@ -10390,7 +11089,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F41",
@@ -10406,7 +11106,8 @@
     "B6"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F42",
@@ -10422,7 +11123,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F43",
@@ -10436,7 +11138,8 @@
    "note": "missing; out of scope for 1.0",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F44",
@@ -10452,7 +11155,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F45",
@@ -10468,7 +11172,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F46",
@@ -10484,7 +11189,8 @@
     "B9"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F47",
@@ -10500,7 +11206,8 @@
     "B9"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F48",
@@ -10516,7 +11223,8 @@
     "B9"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F49",
@@ -10532,7 +11240,8 @@
     "D3"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F50",
@@ -10548,7 +11257,8 @@
     "D2"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F51",
@@ -10564,7 +11274,8 @@
     "B2"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F52",
@@ -10578,7 +11289,8 @@
    "note": "check: purpose unclear",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F53",
@@ -10592,7 +11304,8 @@
    "note": "missing [check costumes list]",
    "links": [],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F54",
@@ -10608,7 +11321,8 @@
     "B5"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F55",
@@ -10624,7 +11338,8 @@
     "B1"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F56",
@@ -10641,7 +11356,8 @@
     "B8"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "DL-F57",
@@ -10657,7 +11373,8 @@
     "B1"
    ],
    "kind": "devlog",
-   "session": ""
+   "session": "",
+   "release": "1.1"
   },
   {
    "id": "QA-PIRANHA_NO_PIPE-3026",
@@ -10672,7 +11389,8 @@
    "links": [],
    "kind": "qa",
    "severity": "high",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-CAM_JUMP-camera",
@@ -10687,7 +11405,8 @@
    "links": [],
    "kind": "qa",
    "severity": "high",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-PIRANHA_NO_PIPE-3003",
@@ -10702,7 +11421,8 @@
    "links": [],
    "kind": "qa",
    "severity": "high",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-PIRANHA_NO_PIPE-3051",
@@ -10717,7 +11437,8 @@
    "links": [],
    "kind": "qa",
    "severity": "high",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_OBJ-6019",
@@ -10732,7 +11453,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-FLOATING-6022",
@@ -10747,7 +11469,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-FLOATING-6021",
@@ -10762,7 +11485,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_OBJ-1010",
@@ -10777,7 +11501,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_OBJ-1001",
@@ -10792,7 +11517,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-IN_SOLID-3001",
@@ -10807,7 +11533,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-IN_SOLID-3015",
@@ -10822,7 +11549,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-IN_SOLID-3018",
@@ -10837,7 +11565,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-IN_SOLID-3022",
@@ -10852,7 +11581,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-IN_SOLID-3017",
@@ -10867,7 +11597,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-TILE_FALLBACK-tile",
@@ -10882,7 +11613,8 @@
    "links": [],
    "kind": "qa",
    "severity": "medium",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_OBJ-structure",
@@ -10897,7 +11629,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_PLAT-6003",
@@ -10912,7 +11645,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_PLAT-6025",
@@ -10927,7 +11661,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-DUP_PLATFORM-1021",
@@ -10942,7 +11677,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-DUP_PLATFORM-1019",
@@ -10957,7 +11693,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-DUP_PLATFORM-1016",
@@ -10972,7 +11709,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_PLAT-structure",
@@ -10987,7 +11725,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-DUP_PLATFORM-1027",
@@ -11002,7 +11741,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-DUP_PLATFORM-1013",
@@ -11017,7 +11757,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_PLAT-6040",
@@ -11032,7 +11773,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-LAYER_PLAT-6041",
@@ -11047,7 +11789,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-One-way",
@@ -11062,7 +11805,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-One-way",
@@ -11077,7 +11821,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-DUP_PLATFORM-6025",
@@ -11092,7 +11837,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-EventObject",
@@ -11107,7 +11853,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-DUP_PLATFORM-6003",
@@ -11122,7 +11869,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-Enemy",
@@ -11137,7 +11885,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-FrozenIce",
@@ -11152,7 +11901,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-frozen",
@@ -11167,7 +11917,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-Enemy",
@@ -11182,7 +11933,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-One-way",
@@ -11197,7 +11949,8 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   },
   {
    "id": "QA-STANDIN-Custom",
@@ -11212,79 +11965,122 @@
    "links": [],
    "kind": "qa",
    "severity": "low",
-   "session": ""
+   "session": "",
+   "release": "1.0"
   }
  ],
  "sessions": [
   {
-   "title": "Menus redesign, groups A, B, D (D13)",
+   "title": "Coordinator #3: queue, reviews, merges, installs",
    "status": "working",
    "items": [
-    "D13"
+    "QUEUE"
    ],
-   "note": "Groups C (84b8847) and A (ffe8d0b) merged. B and D next."
+   "note": "One build at a time; every fix reviewed, tested and screenshotted before it reaches the play copy."
   },
   {
-   "title": "Per-pack HUD overrides + item tracking (B9)",
-   "status": "working",
-   "items": [
-    "B9"
-   ],
-   "note": "Follow-up to B2: per-pack HUD art, reserve / SMB3 cards / dragon coins."
-  },
-  {
-   "title": "Avatar slots '+' icon, then shared pixel painter (C1b / C1)",
-   "status": "working",
-   "items": [
-    "C1b",
-    "C1"
-   ],
-   "note": "'+' icon for empty slots merged (46d76ea). Next: the shared pixel painter (avatar creator, then PixelArt editor)."
-  },
-  {
-   "title": "Editor rebuilt from scratch (D7 / D7b)",
+   "title": "Editor: icons to Phosphor, bigger UI sizes, block contents, slopes, F5 hint",
    "status": "working",
    "items": [
     "D7",
-    "D7b"
+    "D16"
    ],
-   "note": "First version merged (c8579b1). Next: yellow camera line, start / test-start markers, dotted trail."
+   "note": "Icon swap written; then UI scale step-up (Medium = old Large), click a block to edit its contents, Object properties follows selection, slope fixes, painting ignores semisolids."
   },
   {
-   "title": "Camera fall, Big Mario heights, pipe states",
+   "title": "Hitbox + crouch (12x14 duck box, stand-up rule), head bump, falling camera",
    "status": "working",
    "items": [
     "A8",
     "B3"
    ],
-   "note": ""
+   "note": "Step 1 (Show hitboxes) merged; step 2 building."
   },
   {
-   "title": "NSMB Goomba, pipes, Piranha, layer order",
-   "status": "working",
+   "title": "Platform art = editor icon (lifts, Sky Lift, Solid fallback)",
+   "status": "waiting",
    "items": [
     "B3"
    ],
-   "note": ""
+   "note": "4 commits ready; builds after the hitbox fix."
   },
   {
-   "title": "Community style packs online (E9b)",
+   "title": "HUD: no file name in WORLD, text clamped, readable over clouds, no double outline, nothing cut off",
    "status": "waiting",
    "items": [
-    "E9b"
+    "B2",
+    "B9"
    ],
-   "note": "Waiting on Anthony: big or small pumpkin."
+   "note": "Coded; waiting for its build slot."
   },
   {
-   "title": "main.cpp split (D1b)",
-   "status": "queued",
+   "title": "Castle soft-lock + STAGE CLEAR text",
+   "status": "waiting",
    "items": [
-    "D1b"
+    "B1"
    ],
-   "note": "Starts after all D13 groups merge."
+   "note": "Fix + 7 goal-type tests coded."
+  },
+  {
+   "title": "Note blocks (tiles 164-171), effects (dust, twinkle, hit, fire burst)",
+   "status": "waiting",
+   "items": [
+    "B5"
+   ],
+   "note": "Coded; waiting for build."
+  },
+  {
+   "title": "Enemy contact: Star kills, stomp chains, music track, shells bounce (as in v5.22)",
+   "status": "waiting",
+   "items": [
+    "B3"
+   ],
+   "note": "Coded; waiting for build."
+  },
+  {
+   "title": "Changelog features: 3UP Moon, Angry Sun, locked stage, crates, signs never flip; then custom blocks 900-907",
+   "status": "working",
+   "items": [
+    "E0",
+    "F42"
+   ],
+   "note": "Batch 2 coded; custom blocks next (our own design matched to the devlog)."
+  },
+  {
+   "title": "Message box redesign: compact, top, pages, pauses the game",
+   "status": "working",
+   "items": [
+    "D14"
+   ],
+   "note": "Plan sent to coordinator."
+  },
+  {
+   "title": "SML2 DX: old SML2Color levels open in the full-art SML2DX pack",
+   "status": "waiting",
+   "items": [
+    "E9"
+   ],
+   "note": "Builds after the hitbox fix."
+  },
+  {
+   "title": "Builds move to the fast C: drive (worktrees, ccache, temp)",
+   "status": "working",
+   "items": [
+    "TOOLS"
+   ],
+   "note": "Active work copies move one at a time; E: keeps the old ones."
   }
  ],
  "landed": [
+  "Batch 1 (16:48): door keys fly to the door + key coins, cannon FireType, style 'Die' death sound, castle soft-lock fixed, note blocks 164-171, SML2Color levels open as SML2DX, editor UI sizes 3.25/3.5/4, Phosphor editor icons, Message Block box fixes.",
+  "Speech bubbles stay inside the window; beat-check static pass (docs/beatable.md).",
+  "1.0 scope LOCKED (Anthony): play bugs, game flow, menus + editor in the kit, every shipped level beatable, 4 builds. The rest is 1.1.",
+  "Hotel Mario: side-view jump / skid, front view for crouch, pipes and death (f086a7e).",
+  "Backups: all work-in-progress branches pushed to the private GitHub repo.",
+  "C: drive cleanup: 10.6 GB freed (temp, Chrome cache, old build output, Hugging Face models).",
+  "Show hitboxes: Options switch + F3 draws Mario's, enemies' and items' collision boxes and the block a head hits.",
+  "Editor: new Style and theme picker (search, grid / list, previews load without lag) and Mystery shroom costume picker with a Random pool per stage.",
+  "Editor move tool: grab platforms by their border while painting, Alt for free pixel placement, a drag handle for a lift's path, hand cursor when panning.",
   "main.cpp split into one class per screen (game/screens/): a pure refactor, no change in how the game behaves.",
   "Editor palette icons drawn from each style's own sprites (sharp in NSMBU / HD styles); one note per paint stroke instead of one per tile.",
   "Editor follow-ups: right-click menu with Properties, click opens Properties, test play from START (or the TEST flag), box selection moves tiles + objects, resize and stage-size handles, yellow camera line, dotted trail.",

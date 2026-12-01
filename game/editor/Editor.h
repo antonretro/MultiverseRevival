@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <set>
 #include <memory>
@@ -130,7 +131,19 @@ public:
         const PaletteEntry* e = editorEntry(type);
         return e && !iconMissing(*e);
     }
-    int placeSounds() const { return placeSoundCount_; }  // placement notes played so far (tests: one per stroke)
+    int placeSounds() const { return placeSoundCount_; }
+    bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
+    bool themeListView() const { return themeList_; }
+    bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
+    // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
+    // Character), never stored in the level. The app sets these; without them the open viewer's character is used.
+    void setCharacterHooks(std::function<std::string()> get, std::function<void(const std::string&)> set) {
+        getCharacter_ = std::move(get);
+        setCharacter_ = std::move(set);
+    }
+    bool backgroundPreviewsDone() const { return bgDone_; }
+    const char* backgroundStep() const { return bgStep_; }  // tests: what the last idle step did  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
     void playFromCursor();
@@ -266,7 +279,7 @@ private:
     bool onTestFlag(int wx, int wy) const;               // the TEST start flag (Design.PlayBot) is under the point
     bool iconMissing(const PaletteEntry& e) const;       // no art for it in the style's DesignPalette (hidden)
     bool resizeTo(int wx, int wy);  // true when the size changed
-    void applyDraw(int wx, int wy, bool startOfStroke);
+    bool applyDraw(int wx, int wy, bool startOfStroke);  // true when something was placed
     // Erases what is under a point, layer by layer: a point object (enemy, item object...), else the item, else the
     // tile, else a sized body only at its anchor tile (a tile inside a Semi Solid / Wall / Water never takes the body).
     void eraseAt(int wx, int wy);
@@ -336,7 +349,22 @@ private:
     void drawThemeMenu();
     void applyTheme(const std::string& style, const std::string& theme);
     SDL_Texture* previewFor(const std::string& style, const std::string& theme);  // nullptr while it is being made
-    bool makePreview(const std::string& style, const std::string& theme, bool keep);
+    bool makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via = nullptr);
+    // Background theme pictures (ours, Anthony 2026-11-30: "takes such a long time to load"): while the editor sits idle
+    // (1.5 s without input, Edit mode), one missing picture per frame for every style, drawn by a hidden preview-only
+    // viewer (the open level is never touched; it is freed after each style). Saved PNGs are then ready when the picker
+    // opens; a style whose files change (new / imported) gets new ones (styleHash).
+    void tickBackgroundPreviews();
+    std::unique_ptr<LevelViewer> bgViewer_;
+    std::vector<std::string> bgStyles_;
+    size_t bgNext_ = 0;
+    int bgIdle_ = 0;
+    bool bgDone_ = false;
+    bool bgPreviews_ = true;
+    std::function<std::string()> getCharacter_;
+    std::function<void(const std::string&)> setCharacter_;
+    std::string currentCharacter() const;
+    const char* bgStep_ = "";
     bool previewOnDisk(const std::string& style, const std::string& theme);
     void trimPreviews();
     std::string styleHash(const std::string& style) const;
@@ -527,7 +555,6 @@ private:
     std::string invQuery_;
     Popover pop_;
     std::vector<EdFx> edFx_;
-    int paintNote_ = 0;
     int placeSoundCount_ = 0;                        // paint drag: the marimba climbs a note per tile
     kit::Toasts toasts_;
     bool boxSelecting_ = false, padSelect_ = false;
@@ -535,16 +562,23 @@ private:
     bool rightErased_ = false;                 // this right press deleted something (no menu on release)
     int eraseCount_ = 0;                       // cells / objects this right press or drag erased (the toast)
     uint64_t lastEraseTick_ = 0;
-    bool dragUndoPending_ = false;
+    bool dragUndoPending_ = false;             // a grabbed object pushes its undo step once it moves
+    int grabOffX_ = 0, grabOffY_ = 0;          // a grabbed object: its anchor relative to the press point (no jump)
+    bool freeDrag_ = false;                    // Alt held when it was grabbed: pixel objects move freely (no snap)
+    bool pickOnRelease_ = false;               // Alt+click without a drag: the eyedropper
+    bool onBodyBorder(const ObjRef& ref, int wx, int wy);  // the border band of a sized body (Paint tool: grab it)
+    bool pathEnd(const ObjRef& ref, int& ex, int& ey);     // a moving lift's travel end (box centre + MoveDistance)
+    ObjRef altPrevSel_;                        // the selection before an Alt press (a pick puts it back)
+    std::vector<ObjRef> altPrevExtra_;
     std::unique_ptr<LevelViewer::Snapshot> pendingSnap_;  // the state before a press; pushed once something changes
     std::string pendingWhat_;
     void beginPendingUndo(const std::string& what);
     void commitPendingUndo();  // the press changed something: its undo step goes in now
-    int selItemCell_ = -1;
+    int selItemCell_ = -1;                     // an item clicked (cell index): Properties shows it (costume...)
     int resizeEdge_ = 0;                       // the handle being dragged (kL / kR / kT / kB bits)
     int levelDrag_ = 0, levelDragPages_ = 0;   // 1 the level's right edge, 2 its top edge (drag to resize the stage)
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
-    mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)                     // an item clicked (cell index): Properties shows it (costume...)             // a grabbed object pushes its undo step once it moves
+    mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
     std::vector<std::string> undoNames_, redoNames_;
 
@@ -621,6 +655,16 @@ private:
     std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
     std::map<int, CostumeThumb> costumeThumbs_;
     int costumeFocus_ = 0, costumeScroll_ = 0, costumeCell_ = -1;
+    std::string costumeQuery_;        // kit picker: search by name or number
+    bool costumeSearch_ = false;      // typing into it
+    bool costumePoolTab_ = false;     // the "Random pool" tab (click ticks) instead of "Pick one"
+    bool costumeUndoPushed_ = false;  // one undo step for the pool changes of one opening
+    std::vector<int> costumeShown() const;  // the cards: Random first (Pick tab), then the costumes matching the search
+    std::vector<int> costumePool() const;   // the stage's "CostumePool"
+    void setCostumePool(const std::vector<int>& pool, int once);  // once: 0 / 1, or -1 to keep it
+    void setCostumeSearch(bool on);
+    void handleCostumeKit(const SDL_Event& e);
+    void drawCostumeKit();
     // theme menu
     std::vector<std::string> themeStyles_;
     std::map<std::string, std::vector<std::string>> styleThemes_;
@@ -634,6 +678,14 @@ private:
     int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;
+    std::string themeQuery_;                        // theme picker search (kit look): filters the theme cards
+    bool themeSearch_ = false;                      // typing into the search field
+    bool themeList_ = false;                        // compact list instead of cards (editor_ui.json "ThemeList")
+    std::map<std::string, std::future<SDL_Surface*>> previewLoads_;  // "style|theme" -> its PNG, decoded off the UI thread
+    std::vector<std::string> themeCards() const;    // the focused style's themes, filtered by the search
+    void setThemeSearch(bool on);
+    void drainPreviewLoads();
+    void drawThemeKit();                            // the picker in the kit look (modern layout)
     SDL_Texture* previewTarget_ = nullptr;
     // switch effect
     SDL_Texture* lastFrame_ = nullptr;  // the world as last drawn (before a style change)

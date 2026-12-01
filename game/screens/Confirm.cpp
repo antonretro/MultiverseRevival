@@ -33,8 +33,8 @@ const MenuScreenBase* Confirm::menu() {
 
 void Confirm::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();
-    a.menuArea([&] { a.pause.draw(r, a.skin); });
-    a.confirm.draw(r, a.skin);
+    a.menuArea([&] { a.pause.draw(r, a.playSkin()); });
+    a.confirm.draw(r, a.playSkin());
 }
 
 }  // namespace mvr::screens

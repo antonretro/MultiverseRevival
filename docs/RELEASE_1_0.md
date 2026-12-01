@@ -17,6 +17,31 @@ design and review.
 Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, `docs/ui_kit_from_antoncut.md`,
 `docs/editor.md`, `Documents/Mario Multiverse Archive/FEATURES.md` (F1-F57) and `UI_LOOKS.md`.
 
+## 1.0 scope is LOCKED: three pillars (Anthony, 2026-12-01)
+Anthony: "Yes, lock it", then "get everything from the original games in here, and that the 3DS, Wii U, PC and Android
+versions are really great, and that the game flow is really high quality." Built + reviewed 1.1 work may still land; no NEW
+1.1 work starts before these are done. Items stay in their sections below with their notes; tools/make_checklist.py tags them.
+1. **Full parity with the ORIGINAL games:** Demo 2.1 (the base) + the v5.22 / v7.8 content. Every row of docs/demo21_parity.md
+   and docs/gameflow_parity.md built and checked against the decomp. Plus the play bugs (docs/QUEUE.md item 2) and every
+   shipped level beatable (release check, 0 crashes, official-levels-beatable test). Only 2026 devlog / changelog features
+   (no decomp) and our own extras go to the 1.1+ updates.
+2. **All four platforms genuinely good, not just compiling** (platform checklist below): PC, New 3DS (.pak, fast boot, 3DS
+   layouts for title / menus / editor), Wii U, Android (touch controls, phone layouts), each tested on hardware or an emulator.
+3. **High-quality game flow:** intro card, death / lives, game over, time up, goal sequences, score tally, result screen, pause,
+   warps and transitions, every flow matching the decomp and polished in the kit. Menus + editor finished in the kit.
+**1.0 IDs:** F1 D19 C1 A4 A5 A6 B1 B3 B5 B6 B7 B8 B9 C1 C1b C2 C3 D4 D5 D6 D7 D7b D10 D12 D13 D14 D17 D18 E4 E19 G1 G2 G3 (+ every parity row,
++ the QUEUE item 2 play bugs).
+**1.1 IDs (open):** A2 A3 A7 D7c D8 D9 D11 D15 E0 E1 E2 E3 E5 E6 E7 E8 E9 E9b E14 E21 F2 G4 G5 (F1 placeholder art is
+1.0 now, Anthony 2026-12-01: "placeholder ... we can definitely add it"). After-1.0 items stay After 1.0.
+
+### Platform checklist (1.0)
+- [ ] **PC (Windows):** single-file exe, every screen at 720p / 1080p / 1440p / fill, keyboard + mouse + controller on every screen.
+- [ ] **New 3DS:** .pak single file (CLAUDE.md rule 1), boot to title in seconds on real hardware, loading bar, 3DS layouts
+      (top 400x240 + bottom 320x240 touch) for title, menus, pause, editor; tested on hardware and Azahar.
+- [ ] **Wii U:** .wuhb runs on hardware / Cemu, TV + GamePad layouts, GamePad touch, controller on every screen.
+- [ ] **Android:** APK installs and runs on a phone and a tablet, touch controls tuned, phone + tablet layouts, back button.
+- [ ] **All:** the official-levels-beatable test passes on each build; no crash in a full release check per platform.
+
 ## A. Land the work already done (nothing lost)
 - [x] A1 The main checkout's uncommitted changes (~70 files: lifts, HUD, editor, characters, online, BitmapFont, tests…):
       sort them by feature, build and test, commit per feature, and list anything half-done.
@@ -100,7 +125,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       every component) and `engine/ui/Anim.*` (springs, beziers, stagger, sequences, per-id ease, Reduce motion, light 3DS
       mode); demo on F7 / `--kit-demo`; Options restyled to `site/mockups/options.html` as the proof; tests
       `mvr_anim_tests`, previews `mvr_kit_preview` (720p / 1080p / 400x240).
-- [ ] D1b **Refactor `app/main.cpp` (Anthony, 2026-11-29).** Today it is 2,337 lines: one `main()` with 47 lambdas, a 27-value
+- [x] D1b **Refactor `app/main.cpp` (Anthony, 2026-11-29).** Today it is 2,337 lines: one `main()` with 47 lambdas, a 27-value
       `Screen` enum and about 92 scattered `screen == Screen::` checks.
   - **Screens:** one class per screen in `game/screens/` (enter / exit / update / draw / input), plus a screen stack
     (push / pop / replace with kit transitions; no more `optionsReturn`).
@@ -247,6 +272,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
 - [ ] D10 Controller, keyboard, mouse and touch parity on every screen; every platform layout (Wii U, New 3DS bottom screen, Android).
 
 ## E. Ours (after parity)
+- [ ] E0 **(1.1 since the 1.0 lock, 2026-12-01) Every open changelog feature (was 1.0 earlier the same day):** all 43 partial / missing / todo items in `docs/changelog_gaps.md`, run as the changelog-features track (docs/QUEUE.md 2d), gameplay-visible first, tooling last. **Custom Blocks 900-907 + TileSet import / tile sprite overrides first** ("we need custom blocks as well for release"): properties, art import and level-file format as the v7.8 decomp, editor UI to create / pick them in the kit look, and a save / load test. (Custom-block Lua scripts stay with E15, After 1.0.)
 - [ ] E1 Icicle object (Anthony: like Mario Maker 2: a falling icicle that shakes then drops and breaks, and a fixed one that doesn't fall; both hurt on touch). E2 Custom Blocks + Import TileSet (F39). E3 Resource Committer (F43).
 - [ ] E4 Score popups and the power-up freeze. E5 Online lobbies, likes and featured levels. E6 Translucent item panels (F52).
 - [ ] E7 Halloween costumes (F53). E8 neoarc tilesets as user-loaded packs (F46-F48, never committed).
@@ -296,7 +322,20 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
   reports go (his server + crash page, or email / GitHub) is decided once for both apps.
 - [ ] G4 The website and version.json (only with Anthony's OK).
 
+## Updates after 1.0: small, regular, themed (Anthony, 2026-12-01)
+Not one big 2.0: small updates that keep players coming back, each a themed bundle of 3-6 items that ships on its own.
+- **1.1 Custom Blocks:** Custom Blocks 900-907, Import TileSet, tile sprite overrides, Manage Custom Blocks dialog (E0/F39).
+- **1.2 NPCs that talk:** NPC voice + octave, text options (font, ProportionalPitch, WordWrap), ActionAfterEvent, LookAt, dialogue trees (E20).
+- **1.3 Seasonal pack:** Halloween costumes (E7), boot logo variants, Santa helmet, Angry Sun, crates.
+- **1.4 Experimental styles polished:** SM64, SML1, SML2DX and the other experimental styles to full support (E14 per-style hero).
+- **1.5 Gimmick!:** the Gimmick! style with Yumetaro (E13).
+- **1.6 Creator tools:** PixelArt manager, Resource Committer, pixel shaders, theme gallery, config v2, Live Text Editor, Help (D19), UI themes (D15).
+- **1.7 Level Bot (Anthony approved):** from the release-check beatable-levels bot: goals (beat it, collect all / N coins then finish, find the secret exit, no damage, speedrun); editor "Can the bot beat it?" clear check, optionally required before upload (may move earlier if cheap once the bot is solid); "Watch the bot play" demo mode (title attract or any level); hint / ghost mode when a player is stuck.
+- **1.8 Custom Costumes (own update, order can change):** players make their own costume: a frame-grid painter (shared pixel painter) plus "import a sheet and map frames", small + big, shared with levels. Not original (v7.8 / 2019 only load numbered Costume%03d sheets; no maker in any decomp). Design (Anthony): every animation is an option in the maker (idle, walk, run, jump, fall, crouch, swim, climb, skid, death, victory, small + big...); the creator picks which to draw and any skipped animation falls back to the closest drawn one (run uses walk, fall uses jump, big uses small scaled, or the costume is small-only), so a 2-frame costume works and a full sheet works too. The hitbox is measured from what they drew (same as today's per-costume boxes). Clone / copy (Anthony): copy a frame or a whole animation to another slot (e.g. make Fall a copy of Jump, then tweak it), and start a new costume by cloning an existing one (any built-in costume or one of your own) as a base to edit.
+- Later: online community packs (E9b), Lua mods (E15), MCP / AI (E16), Wonder / Minecraft / SMW packs (E10-E12), gravity (E17), big blocks (E18), our own style (F3).
+
 ## After 1.0 (Anthony, 2026-11-30: "split it")
+- [ ] **PRIVATE (Anthony 2026-12-01: "Yes, private first") Multiverse Animate ("Animate"; renamed from Mayhem Studio):** an Animate mode / timeline editor for Multiverse Mayhem episodes (characters, moves, camera, speech bubbles, sound) with a live preview in the engine and render to video; episodes exported from the Python kit (tools/animation) as timeline JSON. His own tool: must NOT ship in public builds (compile-time off in release / open-source builds), never on any public page, tracker update list or changelog. A simpler public version is his later call.
 
 1.0 is about polish and completeness (Demo 2.1 parity, game flow, every menu, the editor, play bugs, UI themes, help, style support panel, experimental styles, ability cards, slopes, PC / Android / 3DS / Wii U layouts). These big new features are not dropped: they are the first updates after 1.0. Also after 1.0: the online part of E9 (community style-pack gallery uploads / downloads) and SM64's full polish (SM64 ships as an Experimental style in 1.0).
 
@@ -385,7 +424,7 @@ Sources: `docs/ROADMAP.md`, `docs/ui_redesign_plan.md`, `docs/parity_beta5.md`, 
       (redrawn FG / Mario ExGFX .bin) and `SMBD - Overworld.zip` (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp
       tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in `Data\Styles` (local
       only), credit the authors, and snapshot check.
-- [ ] F3 **Our own default style (Anthony, 2026-11-29):** a complete original pixel-art style that isn't Mario. It has its own
+- [ ] F3 **Our own default style (Anthony, 2026-11-29):** First look approved as a direction (Anthony 2026-12-01: "Oh, that's nice. I like that."): site/mockups/own_style_sample.png (tools/mockups/own_style_sample.py): teal-hooded hero, pink blob enemy, blue spark block, stone bricks, gems, dusk sky. a complete original pixel-art style that isn't Mario. It has its own
       hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new
       look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so
       a fresh install with no Nintendo data still looks complete. Hero: a brand-new original character (Anthony, 2026-11-29). Steps: design bible (hero + palette + 16 px grid),

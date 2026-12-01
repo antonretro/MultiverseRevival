@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include "game/physics/Physics.h"
 #include "game/physics/TileCollision.h"
@@ -104,33 +106,51 @@ public:
     // The hitbox height right now: standing small / big / costume, or crouching. Every collision uses this.
     float height() const { return curH_; }
     // Per game style ("ControllableObjectBigHeight": SMB 32, SMB3 28, SMW 29; "ControllableObjectSmallHeight": 16 in
-    // all 34 styles of the 2019 data - confirmed). The Demo's ControllableObject::vfunction232 uses them (width 12).
+    // all 34 styles of the 2019 data - confirmed). The 2019 build's ControllableObject::vfunction232 @005fcd30 reads them
+    // (width 12); the Demo has one 16 / 32 pair for every style (PlayableCharacterDefine). Every character and worn costume
+    // uses the same box as Mario (Anthony): the box never follows a drawn sprite.
     void setBigHeight(float h) { bigHeight_ = h > 0 ? h : kBigHeight; curH_ = standHeight(); }
     void setSmallHeight(float h) { smallHeight_ = h > 0 ? h : kSmallHeight; curH_ = standHeight(); }
-    // Worn costume: its own standing height while big (costume::visibleHeight; inferred). <= 0 clears it.
-    void setCostumeHeight(float h) { costumeHeight_ = h; curH_ = standHeight(); }
-    // Box from the drawn sprite (ours, inferred): the visible head top of the Idle / Crouch frames, so the box top is
-    // the head and a bonk lands flush. <= 0 keeps the default (kCrouchBig / kCrouchSmall).
-    void setCrouchHeights(float small, float big) { crouchSmallH_ = small; crouchBigH_ = big; curH_ = standHeight(); }
-    // A character that wears its own art in both sizes (roadmap Wario / Yoshi): one standing height. <= 0 clears it.
-    void setCharacterHeight(float h) { characterH_ = h; curH_ = standHeight(); }
-    // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's box while
-    // crouched is 10 tall big, 7 small (MarioBase / Toad vfunction232; the width there is a decompiler artefact: 12).
+    // A worn costume / roadmap Wario or Yoshi (Anthony, final): the box depends on the costume sheet. `stand` is its measured
+    // standing height (costume::boxFor, 16..32, replaces the style's big height while big) and `crouch` its measured duck
+    // height (at most 16); 0 clears them. Normal Mario never uses these.
+    void setCostume(float stand, float crouch) { costumeStand_ = stand; costumeCrouch_ = crouch; curH_ = standHeight(); }
+    // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's duck box is 12 x 14
+    // for every form: FUN_0061c7d0 (0x530) returns obj[0x3d] * 12.0 x obj[0x3e] * 14.0 on the duck frame (FUN_0061bbd0), before
+    // the 10 / 7 frame test [C; constants c32814 / c32820 read from the exe]. Never above one tile (16).
     bool crouching() const { return crouching_; }
-    static constexpr float kCrouchBig = 10.0f, kCrouchSmall = 7.0f;
+    static constexpr float kCrouchHeight = 14.0f;
+    // Stand-up rule (Demo FUN_005e7940 -> FUN_00561b80, [C]): he leaves the duck once 13 px are free above the duck box.
+    // The original then stands with the full box and may overlap the ceiling by up to 5 px; ours clamps the box to the
+    // free room instead (collision-safe, "walks out, never stuck"; ours, [I]).
+    static constexpr float kStandRoom = 13.0f;
 
     // Block the head hit during the last tick (the one nearest Mario's centre), or false.
+    // Head-bump corner rule (Demo FUN_00562a80 [C]): d = tile centre - x. The Demo's handler runs before the tick's move and
+    // uses x + vx, i.e. the position after the move; ours runs after x_ already moved, so d uses x_ alone (vx counted once).
+    // |d| < 12: a real bump (returns false); 12..16: slide 1 px away from the tile, no bump (true, slide = -1 / +1);
+    // 16 or more: the contact was not under him, nothing happens (true, slide = 0).
+    static bool headCorner(float tileCentre, float x, float& slide) {
+        const float d = tileCentre - x;
+        slide = 0;
+        if (std::fabs(d) < 12.0f) return false;
+        if (std::fabs(d) < 16.0f) slide = d <= 0.0f ? 1.0f : -1.0f;
+        return true;
+    }
+    // Pops the next tile the head bump hit (nearest his centre first; every column under the box in non-Classic styles).
     bool takeHeadHit(int& tx, int& ty) {
-        if (!headHit_) return false;
-        tx = headTx_; ty = headTy_; headHit_ = false;
+        if (!headHit_ || headCount_ <= 0) { headHit_ = false; headCount_ = 0; return false; }
+        tx = headTiles_[0]; ty = headTy_;
+        for (int i = 1; i < headCount_; ++i) headTiles_[i - 1] = headTiles_[i];
+        if (--headCount_ == 0) headHit_ = false;
         return true;
     }
 
-    // Hitbox. Status: inferred — 12 px wide matches the idle frame; heights 14 / 28 (SMB3 theme's
-    // "ControllableObjectBigHeight" = 28; small taken as half).
+    // Hitbox: 12 px wide; heights from the style (ControllableObjectSmallHeight / BigHeight), fallback 16 / 32 (Demo
+    // PlayableCharacterDefine defaults, FUN_005b8470 [C]).
     static constexpr float kHalfWidth = 6.0f;
     static constexpr float kSmallHeight = 16.0f;  // confirmed: ControllableObjectSmallHeight
-    static constexpr float kBigHeight = 28.0f;
+    static constexpr float kBigHeight = 32.0f;
 
 private:
     void walk(const PlayerInput& in, bool water);
@@ -162,23 +182,23 @@ private:
     bool classicPack_ = false, invincible_ = false;
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
-    float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, costumeHeight_ = 0, curH_ = kSmallHeight;
-    float crouchSmallH_ = 0, crouchBigH_ = 0, characterH_ = 0;
+    float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
+    float costumeStand_ = 0, costumeCrouch_ = 0;
     bool crouching_ = false;
     float standHeight() const {
         const float s = giant_ ? 2.0f : 1.0f;
-        if (!big_) return smallHeight_ * s;  // small is always the style's small height (16): fits a one-tile gap
-        if (characterH_ > 0) return characterH_ * s;
-        return (big_ ?(costumeHeight_ > 0 ? costumeHeight_ : bigHeight_) : smallHeight_) * s;
+        return (big_ ? (costumeStand_ > 0 ? costumeStand_ : bigHeight_) : smallHeight_) * s;
     }
     float crouchHeight() const {
-        const float c = big_ ? crouchBigH_ : crouchSmallH_;
-        return c > 0 ? c : (big_ ? kCrouchBig : kCrouchSmall);
+        // The Demo scales the whole box by the object's scale (+0xf8, FUN_005e91f0 / FUN_0061c7d0 [C]): Giant ducks to 28.
+        const float base = costumeCrouch_ > 0 ? costumeCrouch_ : kCrouchHeight;
+        return std::min(base, 16.0f) * (giant_ ? 2.0f : 1.0f);
     }
     bool headBlocked(const SolidFn& isSolid, float h) const;
     void fitHeight(const PlayerInput& in, const SolidFn& isSolid);
     PhysicsMode mode_ = PhysicsMode::Classic;
-    int headTx_ = 0, headTy_ = 0;
+    static constexpr int kMaxHeadTiles = 4;
+    int headTiles_[kMaxHeadTiles] = {0, 0, 0, 0}, headCount_ = 0, headTy_ = 0;
     int facing_ = 1;
     bool wallJump_ = false, wallSliding_ = false;
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick

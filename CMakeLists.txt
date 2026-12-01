@@ -199,6 +199,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerOnOff.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerPowerUps.cpp
+    game/states/LevelViewerHitboxes.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
     game/states/LevelsHub.cpp
@@ -214,6 +215,7 @@ add_library(mvr_game STATIC
     game/profile/Profile.cpp
     game/profile/Stats.cpp
     game/states/StatsScreen.cpp
+    game/states/MusicScreen.cpp
     game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
@@ -267,6 +269,7 @@ set(MVR_APP_SOURCES
     game/screens/StageSelect.cpp
     game/screens/Update.cpp
     game/screens/Credits.cpp
+    game/screens/Music.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -522,6 +525,18 @@ if(MINGW)
     target_link_options(mvr_touch_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# The jukebox (title Music icon): track scan, navigation, play / pause / step, audio folders restored: build/mvr_jukebox_tests
+add_executable(mvr_jukebox_tests tests/jukebox_test.cpp)
+target_link_libraries(mvr_jukebox_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_jukebox_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The jukebox to PNG over the real tracks: build/mvr_music_preview <out folder> <game data>...
+add_executable(mvr_music_preview tests/music_preview.cpp)
+target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Screen flags (D1b): every flag against the old screen lists of app/main.cpp (no window): build/mvr_screen_tests
 add_executable(mvr_screen_tests tests/screen_flags_test.cpp game/screens/ScreenFlags.cpp)
 target_include_directories(mvr_screen_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -590,6 +605,12 @@ if(MINGW)
     target_link_options(mvr_v78_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Every power-up form drawn in game: build/mvr_powerup_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_hitbox_snapshot tests/hitbox_snapshot.cpp)
+target_link_libraries(mvr_hitbox_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_hitbox_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 add_executable(mvr_powerup_snapshot tests/powerup_snapshot.cpp)
 target_link_libraries(mvr_powerup_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
@@ -799,6 +820,18 @@ if(MINGW)
     target_link_options(mvr_layer_order_audit PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Official levels beatable, static pass: build/mvr_beat_check <out.md> <data folders> [--root N] [--csv file]
+add_executable(mvr_beat_check tests/beat_check.cpp)
+target_link_libraries(mvr_beat_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_beat_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Official levels beatable, slice 2 (the bot): build/mvr_beat_bot <out dir> <data folders> [--root N] [--only "a;b"]
+add_executable(mvr_beat_bot tests/beat_bot.cpp)
+target_link_libraries(mvr_beat_bot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_beat_bot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Theme picker frame times on real data (cold / warm / second open): build/mvr_theme_perf <game data folder> [more]
 add_executable(mvr_theme_perf tests/theme_perf_test.cpp)
 target_link_libraries(mvr_theme_perf PRIVATE mvr_game SDL2::SDL2main)
@@ -806,9 +839,30 @@ if(MINGW)
     target_link_options(mvr_theme_perf PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Clear sequences never stall: build/mvr_goal_flow_tests <game data folder> [more]
+add_executable(mvr_goal_flow_tests tests/goal_flow_test.cpp)
+target_link_libraries(mvr_goal_flow_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_goal_flow_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Stage-end numbers (flag score, time countdown, fireworks): build/mvr_goal_tests
 add_executable(mvr_goal_tests tests/goal_sequence_test.cpp)
 target_link_libraries(mvr_goal_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_goal_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# SML2Color retired, SML2DX pack is the style: build/mvr_sml2dx_alias_tests (no game data needed)
+add_executable(mvr_sml2dx_alias_tests tests/sml2dx_alias_test.cpp)
+target_link_libraries(mvr_sml2dx_alias_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_sml2dx_alias_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Door key flight: build/mvr_door_key_tests
+add_executable(mvr_door_key_tests tests/door_key_test.cpp)
+target_link_libraries(mvr_door_key_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_door_key_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

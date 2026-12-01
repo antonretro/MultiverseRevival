@@ -1,4 +1,5 @@
 #pragma once
+#include <nlohmann/json.hpp>
 #include <functional>
 #include <string>
 #include <vector>
@@ -69,6 +70,15 @@ int itemTypeFor(int costume);                // -1 -> 2800, N -> 2801 + N
 const char* name(int costume);               // the table's name, or "Costume NNN" past the table
 // The pick rule. rng: like rand() (0..RAND_MAX). Returns the costume number for this item type.
 int pick(int itemType, const std::function<int()>& rng);
+// Ours (D7 C4b): a stage's "Random pool" (level JSON "CostumePool": costume numbers, "CostumePoolOnce": one pick for
+// the whole play). A Random Mystery shroom (2800) picks from the pool when it has any; a set costume (2801+N) and an
+// empty pool keep the original rule. `once` / `*chosen`: the first pick is kept and reused (-1 = none yet).
+int pickWithPool(int itemType, const std::vector<int>& pool, bool once, int* chosen, const std::function<int()>& rng);
+// A pool entry the game can wear: a table costume that is not a mirrored copy, or one of ours on disk.
+bool poolCostume(int id);
+// The stage's pool read defensively (wrong types -> empty / false; unknown numbers left out): level JSON.
+std::vector<int> readPool(const nlohmann::json& level);
+bool readPoolOnce(const nlohmann::json& level);
 // The sheet to draw: the pre-mirrored copy for the asymmetric costumes when facing left.
 int sheetFor(int costume, bool facingLeft);
 // Mario's animation name -> the costume sheet's (Costume.sprite names: Idle, Walk, Run, Skid, Jump, JumpDown,
@@ -96,6 +106,11 @@ constexpr float kBoxBelowSprite = 2.0f, kMaxBoxHeight = 32.0f;
 // Hitbox height for a worn costume: bigBoxHeight of its sheet, 16..32. The original has no per-costume size (its
 // CostumeCharacter box comes from the stage's small / big heights), so this is ours (inferred). 0 if unreadable.
 float visibleHeight(const Sheet& s);
+// The costume's hitbox (Anthony, final: the box depends on the costume): standing = visibleHeight (16..32), crouch = the Crouch
+// frame's head, 6..16 and below the standing height, else 0 (Player then uses the Demo's 14 px duck). boxOverride is a small
+// table of costume ids whose measured numbers need a hand-set value (empty until one does); it wins over the measurement.
+struct Box { float stand = 0, crouch = 0; };
+Box boxFor(const Sheet& s);
 // Rows from the first frame's top opaque pixel of one animation down to the anchor at the feet, unclamped. 0 if unreadable.
 float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs = {});
 // The sprite's top: the tallest frame of Idle / Walk / Jump (animation names mapped for costume sheets), unclamped.

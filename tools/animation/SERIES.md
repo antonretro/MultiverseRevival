@@ -89,6 +89,33 @@ Anthony's ideas (queued):
 - **The Mario Apparition / Wario Apparition** (Mario 64 creepypasta, feature episode): eyeless, darkened-palette Mario
   from our sprites; creepy-funny, close to the Blubby tone.
 
+- **The big ARMY / WAR episode** (Anthony, Nov 30; later, not next): EVERY character from the game, the costumes
+  included, as two huge armies facing off across a wide battlefield. Anthony's tone reference: "like the LEGO pizza
+  deliveries" = **Michael Hickox Films' LEGO "Pizza Delivery" stop-motion series** (format + energy reference:
+  a numbered run where each part escalates the chaos; watch one before writing beats). So: a **numbered run: Part 1, 2, 3, 4, 5, 6...** (each part still stands alone, per the standalone rule;
+  confirm the details with him before writing beats; make our own take, not a copy). Ideas: a roll-call
+  pan along the lines (the costume variety IS the joke), a charge, the classic cartoon dust-cloud brawl, a tiny
+  standoff payoff (two leaders, one Goomba in the middle). Kit work it needs first:
+  - **Costumes as actors:** the game has 165 costume sheets (`recovery/data/v7.8/Resources/Sprite/Costumes/Costume000-164.png`,
+    plus our `Costume165` in `data/ours`). Add `ep.char(name, 'Mario', x, costume=N)` that draws Mario's frame layout from
+    that sheet (check every costume uses Mario's layout; skip/flag any that don't), and a `costumes()` list for picking.
+  - **Crowds:** an `ep.army(side, n, x0, spacing, rows)` helper that spawns dozens of actors in staggered rows (depth = z
+    order + small y offsets), with staggered walk/run starts so they don't move in lockstep.
+  - **Glitch checker at crowd scale:** crowd members need a crowd tag so crowd-vs-crowd `overlap` / `too_close` /
+    `looks_away` / `edge_lurk` are skipped while the LEAD characters stay fully checked; and the pairwise checks
+    must not be O(n^2) per frame (spatial buckets or a lower sample rate for crowds), or a 60-actor shot takes forever.
+  - **Wide battle shots:** zoom 0.5-0.7 over a long level (300+ tiles), sprite-frame caching per costume, and a RAM /
+    render-time test (one render at a time, 2-3 GB free on C:).
+  - **Sound:** crowds are silent; one voice per beat (one-bubble rule); a crowd-roar from game SFX layered once, not per actor.
+- **Anti-piracy episodes** (Anthony, Nov 30; later): the game "catches" a pirated copy and fights back, like real
+  retro anti-piracy tricks - glitched/garbled art, enemies everywhere, Mario suddenly can't jump, the level loops,
+  a fake error screen. Standalone ("Mario Played a PIRATED Copy..."), spooky-funny, payoff on screen (e.g. Mario
+  buys the real copy, or Luigi was the pirate). Kit: `ep.glitch` / palette-swap / tile-scramble effects, a "no jump"
+  pose (jump fizzles), enemy spam spawner.
+- **Creepypasta episodes** (Anthony, Nov 30; later): a cursed level, a glitchy/corrupted Mario, wrong colours,
+  sudden silence, a creepy costume (pairs with the Mario Apparition idea above). Channel-safe: spooky-funny, NO gore,
+  never "made for kids"; jump-scares soft. Kit: per-actor palette shifts (darkened / inverted / eyeless), music
+  slow-down or drop to silence, static/VHS overlay, flicker that stays within the `flicker` check's allowances.
 - **Roblox world as a real Mario Multiverse style** (Anthony likes it): `art/themes/Roblox` follows the game's tile
   template, so it could ship as a custom style in Multiverse Revival (`data/ours`).
 

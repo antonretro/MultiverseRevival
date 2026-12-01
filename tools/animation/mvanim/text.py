@@ -208,8 +208,9 @@ def pixel_text(text, color=(16, 16, 24, 255)):
 
 
 @lru_cache(maxsize=512)
-def pixel_bubble(text, fill=(255, 255, 255, 255), ink=(16, 16, 24, 255), outline=(16, 16, 24, 255)):
-    """A speech bubble drawn as game-resolution pixel art: rounded box, 1 px outline, tail pointing down."""
+def pixel_bubble(text, fill=(255, 255, 255, 255), ink=(16, 16, 24, 255), outline=(16, 16, 24, 255), tail_dx=0):
+    """A speech bubble drawn as game-resolution pixel art: rounded box, 1 px outline, tail pointing down.
+    tail_dx moves the tail sideways from the middle (a bubble pushed back on screen still points at its speaker)."""
     t = pixel_text(text.upper() if len(text) > 3 else text, ink)
     pw, ph = t.size[0] + 6, t.size[1] + 5
     pw = max(pw, 11)
@@ -217,7 +218,7 @@ def pixel_bubble(text, fill=(255, 255, 255, 255), ink=(16, 16, 24, 255), outline
     img = Image.new('RGBA', (pw, ph + tail), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle((0, 0, pw - 1, ph - 1), radius=3, fill=fill, outline=outline)
-    cx = pw // 2
+    cx = min(max(pw // 2 + int(tail_dx), 5), pw - 6)     # stays clear of the rounded corners
     d.polygon([(cx - 2, ph - 2), (cx + 2, ph - 2), (cx, ph + tail - 1)], fill=fill)
     d.line([(cx - 2, ph - 1), (cx, ph + tail - 1), (cx + 2, ph - 1)], fill=outline)
     img.alpha_composite(t, ((pw - t.size[0]) // 2, 3))

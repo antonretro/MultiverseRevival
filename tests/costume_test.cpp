@@ -102,7 +102,7 @@ static void tableChecks() {
         const bool loads = costume::load({}, costume::kHotelMario, hm);
         bool ok = listed && loads;
         if (loads) {
-            for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory"})
+            for (const char* an : {"Idle", "Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Climb", "Swim", "Victory", "PipeIn", "PipeOut", "DieFreeze"})
                 ok &= hm.sheet.animation(an) && !hm.sheet.animation(an)->frames.empty();
             ok &= hm.sheet.animation("Walk") && hm.sheet.animation("Walk")->frames.size() >= 4;
             const float h = costume::visibleHeight(hm);
@@ -232,6 +232,25 @@ int main(int argc, char** argv) {
     tableChecks();
     loaderChecks(dirs);
     {
+        // The hitbox depends on the costume (Anthony, final): every costume has a standing box of 16..32 and a duck box of
+        // 6..16 (or none, then the Demo's 14); Yumetaro (Costume166) is the first test case.
+        int n = 0, bad = 0, tall = 0, small = 0;
+        for (int id : costume::available(dirs)) {
+            costume::Sheet sh;
+            if (!costume::load(dirs, id, sh)) continue;
+            const costume::Box b = costume::boxFor(sh);
+            ++n;
+            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand)) {
+                ++bad;
+                std::printf("      costume %d box %.0f / %.0f out of range\n", id, b.stand, b.crouch);
+            }
+            if (b.stand >= 28) ++tall; else ++small;
+            if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f\n", b.stand, b.crouch);
+        }
+        std::printf("      %d costume boxes: %d standing >= 28, %d shorter, %d out of range\n", n, tall, small, bad);
+        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16");
+    }
+    {
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
         TextureCache tex(r);
         tex.setSearchPaths({spriteDir});
@@ -248,7 +267,14 @@ int main(int argc, char** argv) {
             viewer.setCharacter("Toad");
             CHECK(viewer.character() == "Toad" && viewer.smallPlayerSheet().image == "ToadSmall",
                   "Toad plays with ToadSmall (v5.22 data has it)");
+            // Toad's big box is 24 px (Toad::vfunction232 @005c1610) and stays 24 after a power-up; Mario's is the style's.
+            viewer.giveBig();
+            CHECK(viewer.playerBoxHeight() == 24.0f, "big Toad's box is 24 px");
+            viewer.giveForm(powerup::Form::Fire);
+            CHECK(viewer.playerBoxHeight() == 24.0f, "Toad's box stays 24 px after a power-up");
             viewer.setCharacter("Mario");
+            viewer.giveBig();
+            CHECK(viewer.playerBoxHeight() != 24.0f, "big Mario's box is not Toad's 24");
             CHECK(viewer.character() == "Mario" && viewer.smallPlayerSheet().image == "MarioSmall", "Mario is back");
         }
         const fs::path saveDir = fs::temp_directory_path() / "mvr_costume_test";

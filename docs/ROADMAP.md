@@ -18,17 +18,18 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       Grinder, Bumper, Snow, BGM Area, Speech Point
 - [x] NEW GAME → pick a stage pack, play it in order with lives and score carried over (Stage Pack card too)
 - [x] Beta 4: Classic Adventure (3 save slots with backup, SMW-style world map in the SMB Deluxe look, 8 islands), first-time tutorial level + editor tips, What's new / welcome screens from data/ours/changelog.json
-- [ ] Beta 4 also ships (Anthony, 2026-11-24): live title (done) + no grey box (done); hitboxes from each sprite with Big Mario's offset;
+- [~] Beta 4 also ships (Anthony, 2026-11-24): live title (done) + no grey box (done); hitboxes from each sprite with Big Mario's offset;
       Mario Maker rule (no art in a style = hidden, never another style's art); theme switching (standard names carry over, custom/missing
       -> the style's first classic theme, original remembered); NSMBWii/U layer-order check; SM64 batch 2 enemies + real 64 course themes;
       smooth mode (pixel grid on/off, 144 Hz+, VSync toggle); music library + Snowfall / Twelve Magic Orbs songs; Yumetaro costume
       + editor: Ctrl+/- zoom, builder shortcuts + cheat sheet, theme picker panel; player icon picker + name; final QA pass.
+      Partly landed (2026-11-30 check): SM64 batch + real 64 course themes (3f3a708), smooth render test (tests/smooth_render_test.cpp), music library (tests/music_library_test.cpp), Yumetaro (577eae1), editor zoom + theme picker (c8579b1, 3e66d8e), player icon picker + 10 avatar slots (f290b9b); final QA pass not confirmed.
       FROZEN 2026-11-25 (Anthony). Beta 4.1: play-test from camera, searchable palette (favourites / recent), right-click
       object settings + drag-onto, drag lines / rectangles. Multiplayer and the 3DS rebuild wait until Beta 4 ships.
 - [ ] Beta 4 (fixed) replaces today's Beta 4 files, same version "1.0 Beta 4" (Anthony, 2026-11-25): music-channel noise
       spam fix (BGM off stops it), world map / tiny map Mario, the 4 editor upgrades, 3DS speed-ups if verified;
       regression pass; all 4 packages rebuilt into Beta4\UPLOAD THESE.
-- [ ] Beta 5 = the online update: multiplayer (local co-op, online lobbies, cross-play), likes / featured levels,
+- [~] Beta 5 = the online update: multiplayer (local co-op, online lobbies, cross-play), likes / featured levels,
       AntonCut-style editor UI.
       + player feedback (2026-11-25, Anthony: "all for Beta 5"): per-style SFX (no SMB sounds in other styles),
       no silent SFX, score popups (100-8000 / 1UP) on kills, power-up freeze / resume, fill missing tile art (solids),
@@ -39,6 +40,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       vehicles (Shoe, Clown Car, Cloud, helmets), remaining enemies / gizmos per docs/parity_beta5.md.
       + self-hostable servers: Server address option + server list, one-command run / Docker, SELF_HOSTING.md, level
       export / import between servers, lobbies on any server.
+      Landed so far (2026-11-30 check): per-style HUD (cf64a28), UI redesign in the kit (6b11b6e, c8579b1, 45900cc, ffe8d0b, 84b8847), Luigi / Toad physics + HideHUD + lives + BGM restart + flagpole jump-over + Safe Block + 3UP Moon (23e6093, 862d358), server address screen (2db8d96), self-hosting + level export / import (cabe181), profile / stats (482ca1d), stage endings + gizmo keys (ef69fcc). Ability cards (A2), multiplayer (A3), per-style SFX and the rest are still open.
       SCOPE (Anthony, 2026-11-25): Beta 5 = the features already built / in progress (ability cards, characters + Yoshi +
       Shoe, lifts, tile art, per-style HUD, per-style SFX, NSMB spawn fix, server address screen, editor / options polish,
       SML1 sprites, self-hosting, local co-op if ready).
@@ -91,14 +93,14 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [~] HP mode (done; audit found no missing decomp rule, boss HP display has no evidence), challenge mode (done: title Challenge card), mini game (not in any build we have: demo `GameStateMiniGame` is an unreachable shell with no rules; not built)
 
 ## 3. Content (largest part)
-- [~] Enemies: 27 of 50 palette enemies fully working, 23 spawn + draw only (see docs/AUDIT.md) (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
-  - [~] Batch A: done Hammer Bro, Ice Bro, Podoboo, Thwomp; left Boomerang / Fire / Sledge / Heavy Bros, Lakitu
-  - [~] Batch B: done Chain Chomp; left Cheep Cheeps, Blooper, Fish Bone, Bob-omb, Boo, Stretch, Eerie
-  - [~] Batch C: done Dry Bones, Muncher, Piranha / Fire Piranha; left Rocky Wrench, Monty Mole, Wiggler, Magikoopa, Chargin' Chuck, Rugby Ball, Boulder, Pokey, Rex, Aggressive / Jumping Piranha
-  - [~] Batch D: bosses: done Bowser; left Boom Boom, Bowser Jr., Dry Bowser
-  - [ ] Custom Enemy (3068) from templates
-- [~] Power-ups: every suit item id, frame and Mario sheet in game (2018-2034, 2042, 2052, progressive 2101-2112); a
-      signature ability per form, some rules ours (marked in code); objects page: 45 of 53 item types done, 2 partial (Weird shroom), 6 to do (POW / P / Light blocks)
+- [x] Enemies: all 50 palette enemies work (Finish loop B3-B6, B9-B10 on 2026-11-10: a7a56c5, 3d9806d, 4593540, d61ffdd, ee46348, 4515b68; numbers from the decomp E1-E6 2026-11-24: f97e1ad .. 49a3b90; a few numbers still guessed, docs/AUDIT.md) (batches below; batch 3: Enemy Generator, Grinder V1, castle Loop Handler / Flag; batch 1 of the most-used objects: Fire Bar, Podoboo, Thwomp, Dry Bone, Hammer Bro, Checkpoint, Vine, signs, 10/30/50 Coin; batch 2: Bowser, Chain Chomp, Bill Blaster, Boss Bridge + Axe, Princess, Goal Post, Spring, Trampoline, Wall, Water, Pixel Art)
+  - [x] Batch A: Hammer Bro, Ice Bro, Podoboo, Thwomp, Boomerang / Fire / Sledge Bros, Lakitu; Heavy Bros 4515b68 / 6e6d9ea
+  - [x] Batch B: Chain Chomp, Cheep Cheeps, Blooper, Bob-omb; Fish Bone, Boo, Stretch, Eerie a7a56c5
+  - [x] Batch C: Dry Bones, Muncher, Piranha / Fire Piranha, Wiggler; Rocky Wrench, Monty Mole, Magikoopa, Rex 3d9806d; Chargin' Chuck, Rugby Ball, Boulder, Pokey ee46348; Aggressive / Jumping Piranha d61ffdd
+  - [x] Batch D: bosses: Bowser, Boom Boom, Bowser Jr., Dry Bowser (4593540, numbers f97e1ad / 6e6d9ea)
+  - [x] Custom Enemy (3068) from templates (runs every template field: 1516ab4; first walker 1a5ade8)
+- [x] Power-ups: every suit item id, frame and Mario sheet in game (2018-2034, 2042, 2052, progressive 2101-2112); a
+      signature ability per form, some rules ours (marked in code); Weird shroom form c3803ae, POW / P / Light blocks 9d4dd4f; objects page 201 of 201 palette objects done
   - [x] Super Leaf (raccoon), Tanooki Suit (float + tail attack), Frog Suit (1.75 swim), Hammer Suit (thrown hammers),
         Penguin Suit (slide + ice balls)
   - [x] Blue Shell (dash), Propeller (spin jump), Ice Flower (ice balls freeze enemies), Cloud (extra jump),
@@ -107,11 +109,11 @@ Legend: [x] done · [~] started, not finished · [ ] to do
   - [x] Star power (existing), 3-UP Moon (2051), 10 / 30 / 50 Coin (2037-2039), Clock (2028: freezes every enemy)
   - [x] Costumes: all of them (Resources/Sprite/Costumes, ~160 sheets) via the Mystery Mushroom (2800) and the
         "Costume" character; costume picker in the editor / character select
-- [ ] Gizmos: lifts (15 types), sky lift, bridges, vines, springs, trampolines, bumpers, conveyors, one-way walls,
+- [x] Gizmos (done 2026-11-10 Finish loop B2, B11, B13-B16: 474daa4, e021fc5, 9d4dd4f, 92df0b2; gizmo keys ef69fcc; site objects page 201 / 201): lifts (15 types), sky lift, bridges, vines, springs, trampolines, bumpers, conveyors, one-way walls,
       on/off switches and blocks, P-switch / P blocks, POW blocks, note / music / marimba blocks, donut, flip, ice,
       death / safe blocks, fire bars, Roto Discs, Ball 'n' Chain, blasters, cannons, grinders, skewers, burners,
       magnets, crates, message blocks, signs, text, pixel art (+ animated), NPCs, speech points, generators
-- [ ] Vehicles: Yoshi (4 colours), Shoe, Clown Car, Cloud; helmets (Buzzy / Spiny shell)
+- [x] Vehicles: Yoshi (4 colours), Shoe, Clown Car, Cloud; helmets (Buzzy / Spiny shell) (e3559f1, a8d227c; game/objects/Vehicles.h)
 - [x] Goals: castle, Goal Box, Goal Post, Magic Orb, axe + bridge, princess
 
 ## 4. Level editor
@@ -119,13 +121,13 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Original layout, full palette, tools, properties, stage settings, undo, save, play-test
 - [x] Zoom, theme menu, sub-stages, object list, region move, multi-select, resize handles, live text edit, In game test
 - [~] Custom enemy template manager, pixel art editor, game theme manager (pixel art: draw / edit / new in Manage, keys and mouse, saved to the level; templates: view / remove only; theme: pick the style)
-- [ ] Lock / hide polish, copy between levels, auto-save recovery screen
+- [~] Lock / hide polish, copy between levels, auto-save recovery screen (lock / erase-by-layer fixes 211c702; timed auto-save to .AutoSave in game/editor/Editor.cpp; copy between levels and a recovery screen not confirmed)
 
 ## 5. 2019 / 7.8 features
 - [~] Profiles + avatar painter (2019), extended avatars (7.4), country flags: local profile built (name, flag, 16 x 16 avatar painted in the pixel art editor; Options > Profile); extended avatars and flag names not built (see object_index R6)
-- [ ] Revival server (from docs/server_protocol.md): accounts (no tracking), stage upload / download / list / search,
+- [~] Revival server (real server code in server/: run_server.py, Docker, self-hosting cabe181; anti-spam + clear proof cb377ad; not deployed live yet) (from docs/server_protocol.md): accounts (no tracking), stage upload / download / list / search,
       likes, ratings, reports, comments; levels kept locally after download
-- [ ] Online tab in the Levels hub talks to the revival server
+- [~] Online tab in the Levels hub talks to the revival server (HTTP backend + tests/online_service_test.cpp, tests/http_backend_test.cpp; cb377ad; live server not confirmed)
 - [ ] Shop / inventory (7.3) — optional
 - [x] Challenge mode leaderboard (7.7) — local only (never a server)
 
@@ -133,7 +135,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [x] Windows build + one-folder play package
 - [~] Wii U build (Aroma .wuhb, SD data folders, fullscreen; render-target colour fixed, on-console run to do)
 - [ ] macOS build
-- [ ] New 3DS build (main 3DS target, after Beta 4): top screen 400x240 play, bottom touch screen HUD / editor palette, stream data per style/theme from SD (~128 MB RAM), 804 MHz mode, CIA + banner
+- [~] New 3DS build (port 89eec07, 3D slider 16985da, single-file .pak 26e0169, CIA build; real-hardware run not confirmed) (main 3DS target, after Beta 4): top screen 400x240 play, bottom touch screen HUD / editor palette, stream data per style/theme from SD (~128 MB RAM), 804 MHz mode, CIA + banner
 - [ ] Wii build (after the New 3DS, reusing its per-style SD streaming; ~88 MB RAM): 854x480 widescreen (2x the original), Wiimote sideways / Classic / GameCube pad, Wiimote pointer in the editor, online needs its own TLS lib or a Wii-only fallback
 - [~] Android build: TV box APK done (remote + pad, pack in assets, armv7 + arm64); touch controls written, not run on a device yet
 - [ ] Browser build (WebAssembly; player picks their own game folder) — optional
@@ -155,7 +157,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       snow, bevel caps) has its top layer follow the diagonal over the unshifted dirt and spill into the cell below;
       plain brick ground is shaved. Checked on a contact sheet of 28 themes (Inferred look).
 - [ ] Slopes next: SMW speeds and sliding, enemies / items on slopes, auto-slope editor tool
-- [ ] Accessibility: reduce motion, colour-blind-friendly UI hints
+- [~] Accessibility: reduce motion (Reduce motion switch in the kit, engine/ui/Anim, 6b11b6e), colour-blind-friendly UI hints still to do
 - [ ] Multiplayer (after Beta 4, Anthony 2026-11-25): 1) local co-op 2-4 players on one screen (shared game logic, camera);
       2) online lobbies on the level server (room code / friends / open rooms, server only matches) + peer-to-peer play with
       NAT punch-through and relay fallback, rollback netcode on the fixed 60 Hz tick (needs fully deterministic logic + RNG);
@@ -164,7 +166,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
       protocol; PC<->Android, then Wii U, then New 3DS (maybe 2 players or co-op without rollback).
 
 ## Release check (1.0)
-- [ ] Every level from every version plays start to finish without a crash (automated run)
-- [ ] Every palette object places, saves, reloads and behaves
+- [~] Every level from every version plays start to finish without a crash (automated run: tests/release_check.cpp, 631 levels 0 crashes on 2026-11-10, docs/AUDIT.md; not re-run since the UI rebuild)
+- [~] Every palette object places, saves, reloads and behaves (201 of 201 built per site objects page; place / save / reload sweep not confirmed)
 - [x] Every style × theme renders (23 styles, 491 themes + 680 old-level names, theme sweep)
 - [ ] Tests green, play copies refreshed, backup made

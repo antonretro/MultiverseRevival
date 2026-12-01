@@ -33,7 +33,7 @@ constexpr LookRule kLooks[] = {
     {"SMA4", HudLook::SMB3},        {"SMW", HudLook::SMW},          {"SMWE", HudLook::SMW},
     {"SMWv3", HudLook::SMW},        {"NSMB", HudLook::NSMB},        {"NSMBR", HudLook::NSMB},
     {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"SML2", HudLook::SML2},
-    {"SML2v3", HudLook::SML2},      {"SML2Color", HudLook::SML2},   {"YoshiIsland", HudLook::YoshiIsland},
+    {"SML2v3", HudLook::SML2},      {"SML2Color", HudLook::SML2}, {"SML2DX", HudLook::SML2},   {"YoshiIsland", HudLook::YoshiIsland},
     {"WarioLand", HudLook::WarioLand}, {"WL2", HudLook::WarioLand}, {"SM64", HudLook::SM64},
     {"SMO", HudLook::SMO},
 };
@@ -297,7 +297,7 @@ void StyleHud::drawSMB(SDL_Renderer* r, const HudValues& v, int tick, int w) con
     nums(r, Hud::digits(v.score, 6), 22, 24, tick);
     coins(r, v, 88, 24, tick, 2);
     label(r, "WORLD", w - 112, 14);
-    if (!v.worldName.empty()) label(r, " " + v.worldName, w - 112, 24);
+    if (!v.worldName.empty()) label(r, " " + Hud::fit(v.worldName, 6), w - 112, 24);  // slot ends at TIME
     label(r, "TIME", w - 56, 14);
     if (v.time >= 0 && v.time <= 999) time(r, v, w - 56 + 4 * pitch_, 24, tick, false);
     if (v.hpSlots > 0) drawHearts(r, v, 22, 44);
@@ -325,7 +325,7 @@ void StyleHud::drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, in
     bar(r, px - 1, top + 4, pw + 2, kBarH - 8, 0xFF000000);
     const int row1 = top + 8, row2 = top + 18;
     label(r, "WORLD", px + 2, row1);
-    if (!v.worldName.empty()) label(r, v.worldName.substr(0, v.worldName.find('-')), px + 46, row1);
+    if (!v.worldName.empty()) label(r, Hud::fit(v.worldName.substr(0, v.worldName.find('-')), 2), px + 46, row1);
     const int lit = v.pMeter < 0 ? 0 : std::min(6, v.pMeter / 10);
     for (int i = 0; i < 6; ++i) piece(r, i < lit ? kArrowLit : kArrow, px + 62 + i * 9, row1, i < lit ? 0xFFFFFFFF : 0x80FFFFFF);
     label(r, "P", px + 62 + 6 * 9 + 2, row1);

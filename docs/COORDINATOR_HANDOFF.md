@@ -119,3 +119,50 @@ goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe
   6. Note blocks (local_2b82a97b, noteblock_plan.md): tiles 164-167 / 169-171 passable today; landing bounce is newer-build [I].
   7. Star kills + stomp chains + music resume (local_f2159ccc, contact_plan.md): star 768 ticks [C].
 - Landed list for Anthony: side-session-notes/.../landed_while_away.md.
+
+## Rules added 2026-12-01 (coordinator #3)
+- **Push every branch after each commit** (Anthony OK): `git push -u origin <branch>` with Git for Windows (`C:\Program Files\Git\cmd\git.exe`, never devkitPro's msys git), so no work lives only on this PC. All 23 local-only claude/* branches were pushed as a backup.
+- **Work on C:** (Anthony: "Yes, move to C:"; E: is a slow USB drive). Build temp = C:\mvr_tmp and ccache = C:\mvr_ccache (max 3 GB), both falling back to E: when C: has under 10 GB free. New worktrees: `tools\new_worktree.ps1 <name> <branch>` → C:\mvr\<name> (recovery\data junction + offline configure from C:\mvr\deps). Remove ONLY with `tools\remove_worktree.ps1 <path>` (unlinks junctions, checks recovery\data, no --force).
+- Hide SML2Color (Anthony): levels in SML2Color open as the SML2DX pack; then the Data\SML2Color line comes out of his data_folders.txt (folder kept).
+
+## Open pieces that must not be dropped (coordinator #3, 2026-11-30 evening)
+Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, and every coordinator checks it at start and after each ship. (Platform art sat unbuilt since the shutdown and was lost from the queue; Anthony was rightly angry.)
+- **Platform art (TOP PRIORITY):** origin/claude/platform-art, 4 WIP commits (Lift / Sky Lift deck frames 8-11, deck box y-8..y, Solid 1027 fallback chain); being finished by session local_df6b35c6 ("platform-art"); build priority, ship as soon as it reports.
+- Messages + Friends + Mail: claude/title-icons-2 (local_4c81117b), reviewed OK, waiting for the rebase onto Music + tests. Then: the icon row reachable by keyboard / pad, Help (own screen, Options separate), Gallery, Shop: shots to Anthony first.
+- Theme speed-up: claude/theme-apply-v3 (local_0f11bf29), waiting for the 3DS fix (song worker off on 3DS).
+- Costume width: claude/costume-width (local_e351d417), waiting for the 14 px cap + 1-tile gap test.
+- Determinism + castle time bonus: claude/determinism (local_a9a7a544), with beat-bot-v2.
+- HUD step 2 + pack-sheet check: claude/style-hud-packfix (local_95d744e5).
+- Modals in the kit look: local_91399a3b (brief: side-session notes brief_modals_kit.md).
+- D7 block contents in Properties (local_5ef64680); head icons in the Character list.
+- Pumpkin helmet draws as a Buzzy shell (palette / placed / worn): queued to platform-art (local_df6b35c6) after platform art, branch claude/pumpkin-helmet, next small batch.
+- **claude/batch-2** (next small batch, after platform art + contact fixes): bf492d7 signs never flip (unbuilt); add the pumpkin helmet fix when it comes.
+- Challenge level by AntonRetro for online tests (coordinator subagent).
+
+### Every unmerged origin/claude/* branch (audit 2026-11-30 ~19:40; re-run: git branch -r --no-merged feature/multiverse-mayhem-animation)
+| Branch | Owner | What | Built | Wanted |
+|---|---|---|---|---|
+| platform-art | platform-art local_df6b35c6 | lift deck art = icon, deck box, Solid never invisible | no (WIP) | YES, top priority |
+| contact-fixes | contact-fixes local_27355388 | Star kills + combo, stomp chain, music resume, shell wall bump | no | YES, right after platform art |
+| title-icons-2 | d3-profile local_4c81117b | Messages / Friends (+ Mail) screens | yes | YES (reviewed OK, rebase pending) |
+| theme-apply-v3 | theme-picker-lag local_0f11bf29 | theme switch speed-up | yes | YES (3DS fix pending) |
+| costume-width | pixel-shimmer local_e351d417 | costume box width + alignment | yes | YES (14 px cap pending) |
+| style-hud-packfix | per-style HUD local_95d744e5 | pack Hud.sprite layout check | yes | YES, with HUD step 2 |
+| style-hud-decomp | per-style HUD local_95d744e5 | step 2 draft: one text treatment, no double outline, edge clamp | no | YES, as HUD step 2 (to be rebuilt on packfix) |
+| beat-bot-v2 | qa-bughunt local_a9a7a544 | bot v2 (vines, pipes, pit jumps) | yes | YES, with the determinism fix |
+| beat-check | qa-bughunt local_a9a7a544 | bot v1 + death-cause log | yes | check: likely folded into bot v2 |
+| qa-bughunt | qa-bughunt local_a9a7a544 | mvr_qa_hunt detectors + qa.html | ? | YES (QA tool), owner to confirm |
+| effects-batch1 | B5 local_2b82a97b | Dust / Twinkle / Hit / FireBoom, Message Block hop + delay, costume fly-off | no? | YES (1.0 B5) |
+| msgbox-pager | msgbox-hud-fix local_851aee5c | smaller message box, top, pages, typewriter | no | YES, shots to Anthony first |
+| fall-camera-rebased | pixel-shimmer local_e351d417 | steady fall camera + probe | no | YES after costume width (fall-camera, pixel-shimmer-cam = older copies) |
+| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC LookAt options... | no | 1.1 (the 1.0 sign fix is split out on claude/batch-2 bf492d7) |
+| peaceful-tesla-ea12b6 | B5 local_2b82a97b (after effects-batch1) | ability cards WIP (Beta 5) | no | YES (1.0 list 340a809) |
+| d13-menus-b / d13-menus-d | modals-kit local_91399a3b (after pause + confirm) | Levels hub / Adventure saves / world map in the kit | no | CHECK: Levels hub was redone since; Adventure saves + world map in the kit may still be missing |
+| multiplayer-7e7f93 | multiplayer local_35de26ed | local co-op + online lobbies / rollback | ? | after 1.0 (not in the 1.0 IDs) |
+| android-debug-apk | release-builds local_7998163e | debug APK build options | ? | check with release builds (Android is a 1.0 platform) |
+| style-packs-ec250e | style-packs local_efde7f1b | server pack validator (paused, E9b after 1.0) + theme sweep sample fix | no | after 1.0; 510f94b sample fix could go in a batch |
+| avatar-creator | (none) | painter preview test exe only | ? | low: test tool only |
+| pixel-shimmer-crlf-old | - | old CRLF copy of A8 | - | no: merged as a520bcb |
+| hitbox-toggle, style-hud-step1, d7-editor-2 | - | merged under other names | - | no: done (delete only on Anthony's OK) |
+| theme-apply-final / -rebased / -speed | - | older copies of theme-apply-v3 | - | no: superseded |
+| pensive-payne / silly-cerf / upbeat-lamport | - | Oct research notes (UI art catalogue, patcher, 2019 boot trace) | - | no merge; reference only |

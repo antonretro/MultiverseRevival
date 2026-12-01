@@ -111,6 +111,31 @@ All in `Downloads\Multiverse Revival\Data\Styles\`, from `Documents\Mario Multiv
 
 Which of them render fully, and what is missing: see "Pack check" in `docs/style_packs_check.md`.
 
+## Theming the screens (UI overrides)
+
+A style or pack can ship its own UI art. Put these files in the style's `Sprite\` folder (an official style folder or a
+pack folder). Anything missing falls back: the style, then its BaseTheme (only for HUD sheets, and only when it is the
+same game), then the shared Multiverse art. Status words: **confirmed** = the original game does it, **ours** = added
+for 1.0.
+
+| File in `Sprite\` | What it themes | Status |
+|---|---|---|
+| `Hud.png` + `Hud.sprite` | The in-level HUD: digits, clock, coin, heads, reserve box, arrows, banners (GAME OVER, TIME UP, STAGE CLEAR, HURRY UP), HP pieces. Same frame numbers as the shared sheet (`docs/ui_assets.md`); a sheet with fewer frames borrows the missing ones from the shared sheet. | confirmed (the original loads a per-style Hud sheet) |
+| `Hud<Suffix>.png` | A per-theme HUD picture. Name the suffix in the theme's `"HudSprite"` (for example `HudUnderground.png`); the sheet's `Hud.sprite` is shared. | confirmed (`HudSprite` is a Demo 2.1 theme key) |
+| ThemeSettings `"HUDTextWidth"` | Pitch of HUD digits and letters in pixels (default 8; NSMB-style 9-10 px digits use 9-10). | confirmed key; the effect is inferred |
+| ThemeSettings `"HUDHPSectionHeight"` | Height of one heart-row section in HP mode. | confirmed |
+| ThemeSettings `"HideHUD"` | Hides the HUD (stage setting). | confirmed |
+| `UIElement.png` + `UIElement.sprite` | The panels of the pause menu, its confirm box and the stage-clear screen (same 184 frames as the shared `UIElement.sprite`). Menus outside a level keep the shared look. | ours |
+| `FontPP.sprite` (+ `Font.png`) | The font used on those same screens. Without it the shared font is used. | ours |
+
+Not themed yet (listed so pack makers know): the stage intro card, the cursor, per-style sounds for the menus, and the
+HUD arrangement itself. The original draws **one** HUD layout for every style, only its art differs. Our "Per game"
+arrangement (Options > Display > HUD style) is chosen by the style's name in `game/ui/StyleHud.cpp`, not by a pack setting
+(`docs/hud_by_style.md`).
+
+A pack that only ships a `Hud.sprite` gets the real-game arrangement of the game it is named after if the style name
+matches one of ours, otherwise the original Multiverse arrangement.
+
 ## Theme Gallery downloads (later — stub / plan)
 
 Not built yet; it needs server endpoints and Anthony's OK before anything is deployed. Plan:

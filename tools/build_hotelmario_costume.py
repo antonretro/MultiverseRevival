@@ -30,13 +30,14 @@ PICKS = {
     "stand": [0x04],
     "walk": [0x04, 0x08, 0x04, 0x10],
     "run": [0x24, 0x2C, 0x30, 0x34, 0x38],
-    "skid": [0x68],
-    "air": [0x70],
-    "fall": [0x78],
-    "duck": [0xE0],
+    "skid": [0xC8],                    # running with dust at the feet (side view)
+    "air": [0x34],                     # leaping stride, side view (the game has no jump art; its walk/run frames are the side poses)
+    "fall": [0x38],                    # legs reaching down, side view
+    "front": [0x64],                   # facing the camera: pipes (PipeIn/PipeOut) and crouching
+    "die": [0x70],                     # arms out, facing the camera
     "climb": [0xA8, "0xA8m"],
     "climbidle": [0xA8],
-    "swim": [0xD8, 0xC8],
+    "swim": [0xD8, 0x08],
     "swimidle": [0xD8],
     "victory": [0x94, 0x98],
     "head": [0x64],
@@ -79,7 +80,7 @@ def main():
         return ",".join(str(slot[key(p)]) for p in PICKS[k])
 
     na = []
-    for name, k in [("Idle", "stand"), ("Crouch", "duck"), ("Walk", "walk"), ("Run", "run"), ("Skid", "skid"),
+    for name, k in [("Idle", "stand"), ("Crouch", "front"), ("Walk", "walk"), ("Run", "run"), ("Skid", "skid"), ("PipeIn", "front"), ("PipeOut", "front"), ("DieFreeze", "die"), ("Die", "die"),
                     ("Jump", "air"), ("JumpDown", "fall"), ("Climb", "climb"), ("ClimbIdle", "climbidle"), ("Swim", "swim"),
                     ("SwimIdle", "swimidle"), ("Victory", "victory"), ("Head", "head")]:
         na.append({"Frames": seq(k), "Name": name})

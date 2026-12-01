@@ -218,6 +218,38 @@ int pick(int itemType, const std::function<int()>& rng) {
     return 0;  // ours: a broken rng never hangs the game
 }
 
+bool poolCostume(int id) {
+    const auto& t = table();
+    if (id >= 0 && id < static_cast<int>(t.size())) return t[static_cast<size_t>(id)].index >= 0;
+    const auto ours = oursAvailable();
+    return std::find(ours.begin(), ours.end(), id) != ours.end();
+}
+
+std::vector<int> readPool(const nlohmann::json& level) {
+    std::vector<int> out;
+    if (!level.is_object()) return out;
+    const auto p = level.find("CostumePool");
+    if (p == level.end() || !p->is_array()) return out;
+    for (const auto& v : *p)
+        if (v.is_number_integer() && poolCostume(v.get<int>())) out.push_back(v.get<int>());
+    return out;
+}
+
+bool readPoolOnce(const nlohmann::json& level) {
+    if (!level.is_object()) return false;
+    const auto o = level.find("CostumePoolOnce");
+    return o != level.end() && o->is_boolean() && o->get<bool>();
+}
+
+int pickWithPool(int itemType, const std::vector<int>& pool, bool once, int* chosen, const std::function<int()>& rng) {
+    if (itemType != kMysteryType || pool.empty()) return pick(itemType, rng);
+    if (once && chosen && *chosen >= 0) return *chosen;
+    const int n = static_cast<int>(pool.size());
+    const int id = pool[static_cast<size_t>(((rng() % n) + n) % n)];
+    if (once && chosen) *chosen = id;
+    return id;
+}
+
 int sheetFor(int costume, bool facingLeft) {
     if (!facingLeft) return costume;
     static constexpr int kMirrored[] = {5, 145, 149, 151};  // Demo FUN_005e95f0 (confirmed list)
@@ -412,6 +444,23 @@ float bigBoxHeight(const SpriteSheet& sheet, const std::vector<std::string>& dir
 float visibleHeight(const Sheet& s) {
     const float h = bigBoxHeight(s.sheet, {});
     return h <= 0 ? 0.0f : std::min(32.0f, std::max(16.0f, h));
+}
+
+namespace {
+struct BoxOverride { int id; float stand, crouch; };
+constexpr BoxOverride kBoxOverrides[] = {
+    {-1, 0, 0},  // (none yet: add {costume id, standing height, crouch height} here when a measurement is wrong)
+};
+}  // namespace
+
+Box boxFor(const Sheet& s) {
+    for (const BoxOverride& o : kBoxOverrides)
+        if (o.id == s.id && o.id >= 0) return {o.stand, o.crouch};
+    Box b;
+    b.stand = visibleHeight(s);
+    const float c = headHeight(s.sheet, animationFor("Crouch"));
+    b.crouch = (b.stand > 0 && c >= 6 && c < b.stand) ? std::min(c, 16.0f) : 0.0f;
+    return b;
 }
 
 }  // namespace mvr::costume

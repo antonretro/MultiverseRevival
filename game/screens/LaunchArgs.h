@@ -15,6 +15,7 @@ struct LaunchArgs {
     std::string profileStyle;
     std::string profileLayout;  // single | portrait | top | bottom (screenshots of the other devices' layouts)
     bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
+    std::string startPlayStyle, forceHudStyle;  // --play <style>: start the first level of that style; --hud-style pergame|multiverse (screenshots)
     std::string attractStyle;  // --attract-style SMW: the title's attract stage is the first level of that style (screenshots)
     int forceW = 0, forceH = 0;  // --size WxH: window size (screenshots at 720p / 1080p / 400x240)
     double snapshotPan = 0;  // --pan: where the second snapshot view is (pixels right of the start)

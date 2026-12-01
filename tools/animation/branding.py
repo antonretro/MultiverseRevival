@@ -104,6 +104,57 @@ def banner():
     full.crop((sx, top, sx + SAFE_W, bottom)).resize((SAFE_W // 2, STRIP_H // 2)).save(os.path.join(OUT, 'banner_preview_phone.png'))
 
 
+def banner_subscribe(theme='SMB3', scale=4):
+    """Banner v2 (Anthony liked the Ep 2 end frame): the cast all bonking the pixel SUBSCRIBE button (cards.subscribe_bonk)
+    at the moment their heads hit it, in a real game world, with the wordmark above. Same YouTube template rules as
+    banner(): everything important inside the 1546 x 423 phone-safe middle of the strip."""
+    from mvanim import core, world as Wd
+    W, H = BANNER_W, BANNER_H
+    top = (H - STRIP_H) // 2
+    bottom = top + STRIP_H
+    ground_at = bottom - 24                          # ground line just above the strip's bottom edge
+    # the camera keeps the ground at 82% of the frame or lower, so render a tall frame and cut the banner out of it
+    vw, vh = W // scale, 768
+    ep = core.Episode('banner', view=(vw, vh), out=(W, vh * scale), level=Wd.Level(vw // 16 + 8).ground(0, 999))
+    ep.set_theme(0, theme)
+    cx = vw / 2 + 64
+    cy = ep.gy + vh / 2 - 0.82 * vh                  # ground exactly at 82% of the tall frame
+    ep.cam_set(0, cx, cy, 1.0)
+    cast = [ep.enemy('goomba', 'goomba', cx - 36), ep.char('luigi', 'Luigi', cx - 12),
+            ep.char('toad', 'Toad', cx + 12), ep.char('mario', 'Mario', cx + 36)]
+    ep.auto_fx = False
+    cards.subscribe_bonk(ep, 0.5, cast)
+    hit = [k for k, w, a in ep.event_log if w == 'block hit'][0]
+    frame = ep.frame(hit - 0.004, clean=True).convert('RGBA')  # heads ON the button, still red SUBSCRIBE
+    g_screen = round(0.82 * vh * scale)
+    img = frame.crop((0, g_screen - ground_at, W, g_screen - ground_at + H))
+    btn = [a for a in ep.actors if a.name.startswith('subscribe')][0]
+    button_top = ground_at - (ep.gy - btn.bounds(hit - 0.004)[1]) * scale   # in banner pixels
+    # wordmark band at the top of the strip, inside the phone-safe width
+    band_h, size, gap = 96, 84, 20
+    band_y = top + 6
+    band = Image.new('RGBA', (W, band_h), (0, 0, 0, 110))
+    img.alpha_composite(band, (0, band_y))
+    while True:
+        multi = X.title('MULTIVERSE', size, X.SKY)
+        may = X.title('MAYHEM', size, X.GOLD)
+        total = multi.size[0] + gap + may.size[0]
+        if (total <= SAFE_W * 0.9 and multi.size[1] <= band_h + 10) or size <= 40:
+            break
+        size -= 4
+    x0 = (W - total) // 2
+    cyb = band_y + band_h // 2
+    assert button_top > band_y + band_h + 4, 'wordmark band would cover the SUBSCRIBE button'
+    X.paste_center(img, multi, x0 + multi.size[0] / 2, cyb)
+    X.paste_center(img, may, x0 + multi.size[0] + gap + may.size[0] / 2, cyb)
+    img.convert('RGB').save(os.path.join(OUT, 'channel_banner_subscribe.png'))
+    full = img.convert('RGB')
+    full.crop((0, top, W, bottom)).resize((W // 2, STRIP_H // 2)).save(os.path.join(OUT, 'banner_subscribe_preview_desktop.png'))
+    sx = (W - SAFE_W) // 2
+    full.crop((sx, top, sx + SAFE_W, bottom)).resize((SAFE_W // 2, STRIP_H // 2)).save(os.path.join(OUT, 'banner_subscribe_preview_phone.png'))
+    full.resize((W // 4, H // 4)).save(os.path.join(OUT, 'banner_subscribe_preview_tv.png'))
+
+
 def icon():
     S = 800
     img = Image.new('RGBA', (S, S), (92, 148, 252, 255))

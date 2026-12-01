@@ -10,12 +10,15 @@
 #include <fstream>
 #include <string>
 #include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/player/Costume.h"
+#include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -560,6 +563,14 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const int lx = camL / 16 + 9;  // on the canvas (the panels cover x < 116 here)
         dragWith(KMOD_LCTRL | KMOD_LSHIFT, lx * 16 + 8, 8 * 16 + 8, (lx + 5) * 16 + 8, 8 * 16 + 12);
         CHECK(bricks(lx, 8, lx + 5, 8) == 6 && bricks(lx, 7, lx + 5, 7) == 0, "Ctrl+Shift+drag draws a straight line of 6 bricks");
+        {  // the shape tools play one note too (a Ctrl+drag rectangle)
+            const int row = (camT + 150) / 16;
+            for (int k = 0; k <= 3; ++k) { viewer.editTile(lx + k, row, 0); viewer.editTile(lx + k, row - 1, 0); }
+            const int sounds0 = ed.placeSounds();
+            dragWith(KMOD_LCTRL, lx * 16 + 8, (row - 1) * 16 + 8, (lx + 2) * 16 + 8, row * 16 + 8);
+            CHECK(bricks(lx, row - 1, lx + 2, row) == 6 && ed.placeSounds() - sounds0 == 1, "A Ctrl+drag rectangle plays one note");
+            key(ed, SDLK_z, KMOD_LCTRL);
+        }
         {  // painting: one note per stroke, however many tiles it covers (Anthony: a note per tile was annoying)
             const int row = (camT + 150) / 16;
             for (int k = 0; k <= 6; ++k) viewer.editTile(lx + k, row, 0);
@@ -653,10 +664,107 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             const size_t bodies = mo.size();
             click(ed, sx((stx + 1) * 16 + 8), sy((sty + 1) * 16 + 8), SDL_BUTTON_RIGHT);
             CHECK(viewer.level().tileAt(stx + 1, sty + 1) == 0 && mo.size() == bodies, "Right-click a tile inside a platform: the tile goes, the platform stays");
+            // (C4a) The Paint tool grabs a body by its border (inside it paints): drag the left edge 2 tiles right.
             ed.selectNone();
-            mo.erase(mo.size() - 1);
+            key(ed, SDLK_d);
+            const int bx0 = mo.back().value("X", 0), by0 = mo.back().value("Y", 0);
+            const int ey = sy((by0 + 1) * 16);
+            drag(ed, sx(bx0 * 16 + 1), ey, sx((bx0 + 2) * 16 + 1), ey);
+            CHECK(mo.back().value("X", 0) == bx0 + 2 && mo.back().value("Y", 0) == by0, "Paint tool: dragging a platform's edge moves it (no jump)");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            ed.selectNone();
+            {  // undo swaps the level data: fetch the list again
+                auto& mo2 = viewer.levelData()["MapObject"];
+                mo2.erase(mo2.size() - 1);
+            }
             viewer.objectsChanged();
             key(ed, SDLK_d);
+        }
+        {  // (C4a) a lift's path handle sets MoveDistance; Alt+click places an enemy at the exact pixel
+            // A Lift at world x (its X), selected; dragging its path handle from hx0 to hx1 (screen = world here).
+            // The box centre is X - 8 + 8 * Length (the box starts half a tile left of X), Y - 8 for the handle row.
+            auto liftDrag = [&](int x, int bridgeType, int length, int dist, int fromOff, int toOff, int& lengthAfter) {
+                viewer.addObject("EventObject", 6003, x, (camT + 120) / 16 * 16);
+                {
+                    auto& ev = viewer.levelData()["EventObject"];
+                    ev.back()["BridgeType"] = bridgeType;
+                    ev.back()["Length"] = length;
+                    if (dist >= 0) ev.back()["MoveDistance"] = dist;
+                }
+                viewer.objectsChanged();
+                auto& ev = viewer.levelData()["EventObject"];
+                const size_t li = ev.size() - 1;
+                const int X = static_cast<int>(ev[li].value("X", 0.0)), Y = static_cast<int>(ev[li].value("Y", 0.0));
+                key(ed, SDLK_s);
+                click(ed, sx(X + 4), sy(Y - 8));
+                const int cx = X - 8 + 8 * length, hy = sy(Y - 8);
+                drag(ed, sx(cx + fromOff), hy, sx(cx + toOff), hy);
+                const int got = ev[li].value("MoveDistance", -1);
+                lengthAfter = ev[li].value("Length", 0);
+                key(ed, SDLK_z, KMOD_LCTRL);
+                ed.selectNone();
+                viewer.levelData()["EventObject"].erase(li);
+                viewer.objectsChanged();
+                return got;
+            };
+            int len = 0;
+            const int lxp = (lx + 2) * 16;
+            // (review 2) directions as the game moves them: 4 goes right, 6 goes left
+            CHECK(liftDrag(lxp, 4, 2, 32, 32, 48, len) == 48, "A moving platform's path handle sets how far it travels (4: right)");
+            CHECK(liftDrag(camL + 230, 6, 2, 32, -32, -48, len) == 48, "BridgeType 6's path handle is on the left (the way it moves)");
+            // (review 4) no MoveDistance in the file: the handle sits at the game's default, 104
+            CHECK(liftDrag(camL + 230, 6, 2, -1, -104, -96, len) == 96, "A lift without MoveDistance: the path handle starts at 104 (the game's default)");
+            // (review 5) Length 1, distance 8: the path handle sits past the right-edge handle and wins over it
+            CHECK(liftDrag(lxp, 4, 1, 8, 16, 32, len) == 32 && len == 1, "A short path's handle never turns into the length handle");
+            key(ed, SDLK_d);
+            press("search");
+            typeText(ed, "goomba");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            press("pal:3001");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            const size_t enemies = viewer.levelData()["Enemy"].size();
+            const int px = (lx + 3) * 16 + 5, py = (camT + 120) / 16 * 16 + 3;
+            auto altClick = [&](int x0, int y0, int x1, int y1) {
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(x0), sy(y0)));
+                SDL_SetModState(KMOD_LALT);
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(x0), sy(y0)));
+                if (x1 != x0 || y1 != y0) ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(x1), sy(y1)));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(x1), sy(y1)));
+                SDL_SetModState(KMOD_NONE);
+            };
+            altClick(px, py, px, py);
+            CHECK(viewer.levelData()["Enemy"].size() == enemies + 1 &&
+                      std::abs(viewer.levelData()["Enemy"].back().value("X", 0.0) - px) < 0.5,
+                  "Alt+click places an enemy at the exact pixel (free placement)");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            {  // (review 1) a locked layer: Alt+click places nothing and never moves the selected enemy
+                viewer.addObject("Enemy", 3001, (lx + 5) * 16 + 8, py);
+                viewer.objectsChanged();
+                const size_t n = viewer.levelData()["Enemy"].size();
+                const double ax = viewer.levelData()["Enemy"].back().value("X", 0.0), ay = viewer.levelData()["Enemy"].back().value("Y", 0.0);
+                click(ed, sx(static_cast<int>(ax)), sy(static_cast<int>(ay) - 8));  // the Paint tool grabs (selects) it
+                CHECK(press("menu:3") && press("item:lockobj"), "Stage > Lock objects (Alt placement)");
+                altClick(px, py, px, py);
+                const auto& en = viewer.levelData()["Enemy"];
+                CHECK(en.size() == n && en.back().value("X", 0.0) == ax && en.back().value("Y", 0.0) == ay,
+                      "Alt+click with objects locked places nothing and leaves the selected enemy where it was");
+                press("menu:3");
+                press("item:lockobj");
+                // (review 7) Alt+click with a 1 px wobble is still the eyedropper: the enemy stays put
+                press("pal:1");
+                altClick(static_cast<int>(ax), static_cast<int>(ay) - 8, static_cast<int>(ax) + 1, static_cast<int>(ay) - 7);
+                CHECK(viewer.levelData()["Enemy"].back().value("X", 0.0) == ax, "Alt+click with a 1 px wobble does not move the enemy");
+                const size_t before = viewer.levelData()["Enemy"].size();
+                click(ed, sx(px), sy(py));  // the brush is now the picked Goomba
+                CHECK(viewer.levelData()["Enemy"].size() == before + 1, "... it picks the enemy as the brush (eyedropper)");
+                key(ed, SDLK_z, KMOD_LCTRL);
+                ed.selectNone();
+                auto& en2 = viewer.levelData()["Enemy"];
+                en2.erase(en2.size() - 1);
+                viewer.objectsChanged();
+            }
+            press("pal:1");
         }
         {  // (review 3) a locked layer is never duplicated by a move
             ed.selectNone();
@@ -752,14 +860,246 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
     ed.tick();
-    CHECK(screenLayout().uiScale == 2 && screenLayout().uiW == 208, "View > UI scale Large: one step bigger");
-    {
+    {  // the sizes (Anthony: Small 3, Medium 3.5, Large 4 at 1080p; Large = the old Medium)
         ScreenLayout big = screenLayout();
+        float px[3][3];
+        const int heights[3] = {720, 1080, 1440}, widths[3] = {1280, 1920, 2560};
+        for (int h = 0; h < 3; ++h)
+            for (int k = 0; k < 3; ++k) {
+                big.editorUi = k + 1;
+                big.update(widths[h], heights[h]);
+                px[h][k] = big.uiScale;
+            }
+        CHECK(px[1][0] == 3.25f && px[1][1] == 3.5f && px[1][2] == 4.0f, "Editor UI at 1080p: Small 3.25, Medium 3.5, Large 4 px per unit");
+        CHECK(px[2][0] == 4.25f && px[2][1] == 4.5f && px[2][2] == 5.0f && px[0][1] == 1.5f && px[0][2] == 2.0f,
+              "...1440p 4.25 / 4.5 / 5, 720p Medium 1.5, Large 2");
+        big.editorUi = 1;
+        big.update(1920, 1080);
+        CHECK(big.editorTextScale == 3.5f, "Small keeps Medium's text size (3.5 px per unit)");
         big.editorUi = 2;
         big.update(1920, 1080);
-        const int at1080 = big.uiScale;
-        big.update(2560, 1440);
-        CHECK(at1080 == 4 && big.uiScale == 5, "Medium follows the window: 4 px per unit at 1080p, 5 at 1440p (about 270 lines)");
+        CHECK(big.uiW == 548 && big.uiH == 308, "Medium at 1080p: 548 x 308 units (half-step scale)");
+    }
+    {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
+        const auto themes = viewer.themeNames();
+        const std::string styleBefore = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const std::string themeBefore = viewer.themeName();
+        key(ed, SDLK_t, KMOD_LCTRL);
+        CHECK(ed.themeMenuOpen(), "Ctrl+T opens the theme picker (kit look)");
+        for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }
+        std::string want;
+        for (const std::string& t : themes)
+            if (t != themeBefore) { want = t; break; }
+        if (!want.empty()) {
+            key(ed, SDLK_f, KMOD_LCTRL);
+            std::string q = want;
+            for (char& ch : q) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            typeText(ed, q.c_str());
+            ed.renderUi();
+            key(ed, SDLK_RETURN);  // stops typing
+            key(ed, SDLK_RETURN);  // uses the first card that matches
+            std::string got = viewer.levelData().value("Theme", std::string());
+            for (char& ch : got) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            CHECK(!ed.themeMenuOpen() && got.find(q) != std::string::npos, "Theme picker: typing a theme's name and Enter uses it");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(viewer.themeName() == themeBefore, "...and Undo puts the theme back");
+        }
+        key(ed, SDLK_t, KMOD_LCTRL);
+        key(ed, SDLK_f, KMOD_LCTRL);
+        typeText(ed, "zzqq");
+        ed.renderUi();  // "No themes match"
+        key(ed, SDLK_z);  // typed text, never "use it"
+        key(ed, SDLK_ESCAPE);
+        CHECK(ed.themeMenuOpen(), "Theme picker: Esc first clears the search (the picker stays)");
+        key(ed, SDLK_ESCAPE);
+        CHECK(ed.themeMenuOpen(), "...the next Esc stops typing");
+        key(ed, SDLK_ESCAPE);
+        CHECK(!ed.themeMenuOpen() && viewer.levelData().value("GameTheme", std::string("SMB")) == styleBefore &&
+                  viewer.themeName() == themeBefore,
+              "...and the third closes it with nothing changed");
+        // Grid / List: the switch in the header, kept in editor_ui.json
+        key(ed, SDLK_t, KMOD_LCTRL);
+        const int wx = 8, ww = screenLayout().uiW - 16;
+        const int listX = wx + ww - 17 - 8 - 22 + 11, gridX = listX - 22, hy = 8 + 5 + 6;
+        click(ed, listX, hy);
+        for (int i = 0; i < 3; ++i) { ed.renderUi(); ed.tick(); }
+        std::ifstream prefs(saveDir / "editor_ui.json");
+        const auto pj = nlohmann::json::parse(prefs, nullptr, false);
+        CHECK(ed.themeListView() && pj.is_object() && pj.value("ThemeList", false), "Theme picker: List view, saved in editor_ui.json");
+        click(ed, gridX, hy);
+        CHECK(!ed.themeListView(), "...and back to Grid");
+        for (int i = 0; i < 40; ++i) { ed.renderUi(); ed.tick(); }  // saved pictures decode on worker threads
+        key(ed, SDLK_ESCAPE);
+        CHECK(!ed.themeMenuOpen(), "Esc closes the picker (decodes still in flight are dropped)");
+    }
+    {  // background theme pictures: made while the editor is idle, without touching the open level
+        const std::string before = viewer.levelData().dump();
+        const std::string musicBefore = Audio::get().musicStyle();
+        const fs::path previews = saveDir.parent_path() / "ThemePreviews";
+        std::error_code ec;
+        fs::remove_all(previews, ec);
+        ed.setBackgroundPreviews(true);
+        int pngs = 0;
+        std::map<std::string, std::pair<double, int>> steps;  // kind -> slowest ms, count
+        for (int i = 0; i < 4000 && !ed.backgroundPreviewsDone(); ++i) {
+            const Uint64 t0 = SDL_GetPerformanceCounter();
+            ed.tick();
+            const double ms = (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency();
+            auto& st = steps[ed.backgroundStep()];
+            st.first = std::max(st.first, ms);
+            ++st.second;
+        }
+        for (const auto& [kind, v] : steps)
+            if (*kind.c_str()) std::printf("  background step %-8s slowest %.1f ms (%d)\n", kind.c_str(), v.first, v.second);
+        if (fs::exists(previews))
+            for (const auto& f : fs::recursive_directory_iterator(previews)) pngs += f.path().extension() == ".png";
+        CHECK(ed.backgroundPreviewsDone() && pngs > 0, "Idle editor makes the theme pictures in the background (saved as PNG)");
+        CHECK(viewer.levelData().dump() == before && !viewer.previewing(), "...without touching the open level");
+        CHECK(Audio::get().musicStyle() == musicBefore, "...nor the game's music / sounds (still the open level's style)");
+        ed.setBackgroundPreviews(false);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
+    }
+    {  // (C4b) the costume picker in the kit look: Pick one / Random pool, search, the pool saved in the stage
+        auto poolSize = [&] {
+            const auto& raw = viewer.levelData();
+            return raw.contains("CostumePool") && raw["CostumePool"].is_array() ? raw["CostumePool"].size() : size_t(0);
+        };
+        press("search");
+        typeText(ed, "mystery");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        press("pal:2800");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        key(ed, SDLK_c);
+        CHECK(ed.costumeMenuOpen(), "C with the Mystery shroom armed opens the costume picker (kit look)");
+        for (int i = 0; i < 3; ++i) { ed.renderUi(); ed.tick(); }
+        key(ed, SDLK_TAB);    // Random pool
+        key(ed, SDLK_SPACE);  // ticks the first costume
+        ed.renderUi();
+        CHECK(poolSize() == 1, "Random pool: Space ticks a costume (saved in the stage as CostumePool)");
+        key(ed, SDLK_f, KMOD_LCTRL);
+        typeText(ed, "zzqq");
+        ed.renderUi();         // "No costume matches"
+        key(ed, SDLK_SPACE);   // typed, never a tick
+        key(ed, SDLK_ESCAPE);  // clears the search
+        key(ed, SDLK_ESCAPE);  // stops typing
+        CHECK(ed.costumeMenuOpen() && poolSize() == 1, "Costume search: Esc clears, then stops typing (picker open, pool kept)");
+        key(ed, SDLK_TAB);     // Pick one
+        key(ed, SDLK_HOME);
+        key(ed, SDLK_RETURN);  // Random
+        CHECK(!ed.costumeMenuOpen() && poolSize() == 1, "Pick one: Enter on Random arms it and closes the picker");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(poolSize() == 0, "Undo takes the pool edits back in one step");
+        {  // a stage without a pool saves neither key, also after ticking one and taking it off again
+            const auto saved = levelToJson(viewer.level());
+            bool clean = !saved.contains("CostumePool") && !saved.contains("CostumePoolOnce");
+            key(ed, SDLK_c);
+            key(ed, SDLK_TAB);
+            key(ed, SDLK_SPACE);  // tick
+            const bool had = levelToJson(viewer.level()).contains("CostumePool");
+            key(ed, SDLK_SPACE);  // untick
+            const auto after = levelToJson(viewer.level());
+            clean = clean && had && !after.contains("CostumePool") && !after.contains("CostumePoolOnce");
+            key(ed, SDLK_ESCAPE);
+            CHECK(clean, "Saving a stage with no Random pool writes no CostumePool / CostumePoolOnce keys");
+            key(ed, SDLK_z, KMOD_LCTRL);
+        }
+        // the play rule: a Random shroom picks only from the pool; once per play keeps the first pick
+        int chosen = -1, calls = 0;
+        auto rng = [&] { return calls++; };
+        const int a = costume::pickWithPool(costume::kMysteryType, {5, 7}, false, nullptr, rng);
+        const int b = costume::pickWithPool(costume::kMysteryType, {5, 7}, false, nullptr, rng);
+        CHECK(a == 5 && b == 7, "A Random shroom with a pool picks from the pool");
+        const int o1 = costume::pickWithPool(costume::kMysteryType, {5, 7}, true, &chosen, rng);
+        const int o2 = costume::pickWithPool(costume::kMysteryType, {5, 7}, true, &chosen, rng);
+        CHECK(o1 == o2 && chosen == o1, "Once per play: the first pick stays");
+        CHECK(costume::pickWithPool(costume::itemTypeFor(3), {5, 7}, false, nullptr, rng) == 3, "A set costume ignores the pool");
+        {  // a hand-edited level: wrong types and unknown numbers never throw and never reach the game
+            nlohmann::json bad = {{"CostumePool", {5, "x", -3, 9999, 2.5}}, {"CostumePoolOnce", "yes"}};
+            const auto pool = costume::readPool(bad);
+            CHECK(pool == std::vector<int>{5} && !costume::readPoolOnce(bad), "A broken pool reads as the valid costumes only (no throw)");
+            nlohmann::json notArray = {{"CostumePool", 7}, {"CostumePoolOnce", true}};
+            CHECK(costume::readPool(notArray).empty() && costume::readPoolOnce(notArray), "...a pool that is not a list is empty");
+        }
+        press("pal:1");
+    }
+    {  // Message Blocks in play: an empty one opens nothing; a box closes on a fresh jump press; death is never frozen
+        auto& mo = viewer.levelData()["MapObject"];
+        const int tx = static_cast<int>(viewer.cameraX()) / 16 + 10, ty = 5;
+        mo.push_back({{"Type", 1022}, {"X", tx}, {"Y", ty}, {"Message", "Hello"}});
+        mo.push_back({{"Type", 1022}, {"X", tx + 2}, {"Y", ty}, {"Message", ""}});
+        viewer.objectsChanged();
+        viewer.startPlaytest();
+        auto keyEv = [&](bool down) {
+            SDL_Event k{};
+            k.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+            k.key.keysym.sym = SDLK_z;
+            viewer.handleEvent(k);
+        };
+        viewer.hitBlockForTests(tx + 2, ty);
+        CHECK(!viewer.messagePopupOpen(), "A Message Block with no text opens nothing (play never pauses on an empty box)");
+        viewer.hitBlockForTests(tx, ty);
+        CHECK(viewer.messagePopupOpen(), "A Message Block hit from below shows its box");
+        keyEv(true);
+        for (int i = 0; i < 5; ++i) viewer.tick();
+        CHECK(viewer.messagePopupOpen(), "...jump still held from the hit does not close it");
+        keyEv(false);
+        viewer.tick();
+        keyEv(true);
+        viewer.tick();
+        CHECK(!viewer.messagePopupOpen(), "...a fresh jump press closes it");
+        keyEv(false);
+        viewer.tick();
+        viewer.hitBlockForTests(tx, ty);
+        viewer.killForTests();
+        for (int i = 0; i < 10; ++i) viewer.tick();
+        CHECK(viewer.dyingTicksForTests() > 5 && !viewer.messagePopupOpen(), "A box opened as Mario dies closes; the death goes on");
+        viewer.stopPlaytest();
+        auto& mo2 = viewer.levelData()["MapObject"];
+        mo2.erase(mo2.size() - 1);
+        mo2.erase(mo2.size() - 1);
+        viewer.objectsChanged();
+    }
+    {  // the START marker's Character row: the player's choice, never a level key
+        std::string chosen = "Mario";
+        ed.setCharacterHooks([&] { return chosen; }, [&](const std::string& n) { chosen = n; });
+        auto& mo = viewer.levelData()["MapObject"];
+        int si = -1;
+        for (size_t i = 0; i < mo.size(); ++i)
+            if (mo[i].value("Type", 0) == 1003) si = static_cast<int>(i);
+        if (si < 0) {
+            mo.push_back({{"Type", 1003}, {"X", static_cast<int>(viewer.cameraX()) / 16 + 8}, {"Y", 10}});
+            viewer.objectsChanged();
+            si = static_cast<int>(mo.size()) - 1;
+        }
+        // The editor keeps its own camera: put the START marker where the view is (and back afterwards).
+        ed.tick();
+        const int camL2 = static_cast<int>(std::floor(viewer.cameraX())), camT2 = static_cast<int>(std::floor(viewer.cameraY()));
+        const nlohmann::json oldX = mo[static_cast<size_t>(si)]["X"], oldY = mo[static_cast<size_t>(si)]["Y"];
+        const int stx = camL2 / 16 + 9, sty = (camT2 + 130) / 16;
+        mo[static_cast<size_t>(si)]["X"] = stx;
+        mo[static_cast<size_t>(si)]["Y"] = sty;
+        viewer.objectsChanged();
+        key(ed, SDLK_s);
+        click(ed, stx * 16 + 8 - camL2, sty * 16 + 8 - camT2);
+        int px = 0, py = 0;
+        const bool row = ed.findButton("prop:MVRCharacter", px, py);
+        CHECK(row, "Clicking the START marker shows a Character row in Properties");
+        if (row) {
+            click(ed, px + 4, py);    // the value: its list opens under the row
+            ed.renderUi();
+            click(ed, px + 10, py + 24);  // the second entry: Luigi
+            std::printf("  character row at %d,%d -> chosen %s, level key %d\n", px, py, chosen.c_str(),
+                        viewer.levelData()["MapObject"][static_cast<size_t>(si)].contains("MVRCharacter") ? 1 : 0);
+        }
+        CHECK(chosen == "Luigi" && !viewer.levelData()["MapObject"][static_cast<size_t>(si)].contains("MVRCharacter"),
+              "...stepping it picks Luigi as the player's character (saved as the setting, not in the level)");
+        ed.setCharacterHooks(nullptr, nullptr);
+        ed.selectNone();
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["X"] = oldX;
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["Y"] = oldY;
+        viewer.objectsChanged();
+        key(ed, SDLK_d);
     }
     ed.setUiScale(2);
     ed.tick();
@@ -779,7 +1119,8 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     screenLayout().update(W, H);
     ed.setClassicLayout(false);
     for (const char* style : {"NSMBU", "SMB"})
-        for (int tab : {5, 6}) {
+        for (int tab : {0, 1, 5, 6}) {  // Home, General (the command icons), two palette tabs
+            if (tab < 2 && std::string(style) != "SMB") continue;
             ed.switchStyle(style);
             ed.tick();
             int x = 0, y = 0;
@@ -800,9 +1141,179 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
             SDL_FreeSurface(shot);
             std::printf("  shot %s\n", file.c_str());
         }
+    {  // play-test at 1080p: the game's own scale while playing, the editor's again after (Anthony: "after playing the
+       // level the UI went all weird, and really huge")
+        auto dump = [&](const char* when) {
+            const ScreenLayout& l = screenLayout();
+            std::printf("  layout %-14s editorUi %d uiScale %.2f ui %dx%d world %d x%d (%dx%d) zoom %d menu %d,%d text %.2f\n", when,
+                        l.editorUi, l.uiScale, l.uiW, l.uiH, l.worldScale, l.worldW, l.worldH, l.viewW, l.zoomPct, l.menuX, l.menuY,
+                        l.editorTextScale);
+        };
+        ed.tick();
+        dump("edit");
+        const ScreenLayout before = screenLayout();
+        key(ed, SDLK_F5);
+        for (int i = 0; i < 60; ++i) ed.tick();
+        dump("playtest");
+        {  // the play-test frame at 1080p: the game's HUD and the small "back to editor" pill
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            IMG_SavePNG(shot, (dir + "/playtest_hint.png").c_str());
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s/playtest_hint.png\n", dir.c_str());
+        }
+        key(ed, SDLK_ESCAPE);
+        for (int i = 0; i < 90; ++i) ed.tick();
+        dump("back");
+        std::printf("  play-test round trip: uiScale %.2f -> %.2f, uiW %d -> %d\n", before.uiScale, screenLayout().uiScale, before.uiW,
+                    screenLayout().uiW);
+        CHECK(screenLayout().uiScale == before.uiScale && screenLayout().uiW == before.uiW && screenLayout().editorUi == before.editorUi,
+              "After a play-test the editor's UI scale is the same as before (1080p)");
+    }
+    {  // UI sizes at 1080p: the new Small / Medium / Large, and today's Medium (4) and Large (5) for comparison
+        auto sizeShot = [&](const std::string& name, float scale) {
+            screenLayout().uiScale = scale;
+            screenLayout().uiW = static_cast<int>(W / scale);
+            screenLayout().uiH = static_cast<int>(H / scale);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
+            for (int i = 0; i < 3; ++i) ed.tick();
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, scale, scale);
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            const std::string file = dir + "/" + name + ".png";
+            IMG_SavePNG(shot, file.c_str());
+            // a close-up of the Properties panel's text (top right, 1:1 pixels)
+            SDL_Surface* crop = SDL_CreateRGBSurfaceWithFormat(0, 640, 420, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Rect src{W - 640, static_cast<int>(70 * scale), 640, 420};
+            SDL_BlitSurface(shot, &src, crop, nullptr);
+            IMG_SavePNG(crop, (dir + "/" + name + "_props.png").c_str());
+            SDL_FreeSurface(crop);
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s\n", file.c_str());
+        };
+        ed.switchStyle("SMB");
+        int x = 0, y = 0;
+        if (ed.findButton("rtab:0", x, y)) click(ed, x, y);
+        for (int k = 1; k <= 3; ++k) {
+            ed.setUiScale(k);
+            screenLayout().update(W, H);
+            ed.tick();
+            sizeShot(std::string("size_new_") + (k == 1 ? "small" : k == 2 ? "medium" : "large"), screenLayout().uiScale);
+        }
+        screenLayout().editorTextScale = 0;  // today's sizes had no text floor
+        sizeShot("size_old_small", 3);
+        sizeShot("size_old_medium", 4);
+        sizeShot("size_old_large", 5);
+        ed.setUiScale(2);
+        screenLayout().update(W, H);
+    }
+    {  // (C4b) the theme picker: grid and list, after its pictures had time to load / draw
+        auto shoot = [&](const std::string& name) {
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            const std::string file = dir + "/" + name + ".png";
+            IMG_SavePNG(shot, file.c_str());
+            SDL_FreeSurface(shot);
+            std::printf("  shot %s\n", file.c_str());
+        };
+        auto settle = [&] {
+            for (int i = 0; i < 240; ++i) {
+                ed.tick();
+                if (i % 8 == 0) ed.renderUi();  // queues what is on screen
+            }
+        };
+        key(ed, SDLK_t, KMOD_LCTRL);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        settle();
+        shoot("theme_grid");
+        const int ww = screenLayout().uiW - 16, listX = 8 + ww - 17 - 8 - 22 + 11, gridX = listX - 22, hy = 8 + 5 + 6;
+        click(ed, listX, hy);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        settle();
+        shoot("theme_list");
+        key(ed, SDLK_f, KMOD_LCTRL);
+        typeText(ed, "under");
+        click(ed, gridX, hy);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        settle();
+        shoot("theme_search");
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_ESCAPE);
+        // the costume picker: Pick one, then the Random pool with three ticked
+        int x = 0, y = 0;
+        if (ed.findButton("search", x, y)) click(ed, x, y);
+        typeText(ed, "mystery");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        if (ed.findButton("pal:2800", x, y)) click(ed, x, y);
+        if (ed.findButton("search", x, y)) click(ed, x, y);
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        key(ed, SDLK_c);
+        key(ed, SDLK_RIGHT);
+        key(ed, SDLK_RIGHT);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 0, 0));
+        for (int i = 0; i < 60; ++i) { ed.tick(); ed.renderUi(); }  // the sprites are cut a few per frame
+        shoot("costume_pick");
+        key(ed, SDLK_TAB);
+        for (int k = 0; k < 3; ++k) { key(ed, SDLK_SPACE); key(ed, SDLK_RIGHT); key(ed, SDLK_RIGHT); }
+        shoot("costume_pool");
+        key(ed, SDLK_ESCAPE);
+        key(ed, SDLK_z, KMOD_LCTRL);
+    }
     SDL_SetRenderTarget(r, nullptr);
     SDL_DestroyTexture(target);
     screenLayout() = saved;
+}
+
+// MVR_EDITOR_SHOTS: the game menus' icons, old UIElement frames (top) and the Phosphor glyphs now drawn (bottom),
+// normal / focused / disabled, at 3 px per unit.
+static void menuIconSheet(const UiSkin& skin, SDL_Renderer* r, const std::string& dir) {
+    static const int kIcons[] = {UiIcon::Back, UiIcon::Play, UiIcon::Delete, UiIcon::Retry, UiIcon::Like, UiIcon::Comment, UiIcon::More,
+                                 UiIcon::Trophy, UiIcon::Help, UiIcon::Skip, UiIcon::Search, 99, UiIcon::Filter, UiIcon::Music,
+                                 UiIcon::Info, UiIcon::Lock};
+    constexpr int n = static_cast<int>(sizeof(kIcons) / sizeof(kIcons[0]));
+    const int W = (n * 28 + 8) * 3, H = (3 * 28 * 2 + 24) * 3;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    const ScreenLayout saved = screenLayout();
+    screenLayout().uiScale = 3;
+    SDL_SetRenderTarget(r, target);
+    SDL_SetRenderDrawColor(r, 30, 30, 36, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, 3, 3);
+    for (int row = 0; row < 3; ++row)
+        for (int k = 0; k < n; ++k) {
+            const bool focused = row == 1, enabled = row != 2;
+            skin.frame(r, kIcons[k] + (!enabled ? 2 : focused ? 1 : 0), 4 + k * 28, 4 + row * 28);    // before
+            skin.icon(r, kIcons[k], 4 + k * 28, 4 + (row + 3) * 28 + 16, focused, enabled);           // after
+        }
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    IMG_SavePNG(shot, (dir + "/menu_icons_before_after.png").c_str());
+    SDL_FreeSurface(shot);
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+    std::printf("  shot %s/menu_icons_before_after.png\n", dir.c_str());
 }
 
 static size_t findLevel(LevelViewer& v, const char* part) {
@@ -1076,6 +1587,7 @@ int main(int argc, char** argv) {
         UiSkin skin = UiSkin::load(tex, spriteDir);
         LevelViewer viewer(r, dirs);
         Editor ed(r, viewer, skin, saveDir.string());
+        ed.setBackgroundPreviews(false);  // only the check below makes them (they take a while for every style)
         CHECK(!ed.classicLayout(), "The new layout (menu bar, tools, dock) is the default");
         ed.setClassicLayout(true);  // the ribbon checks below click the classic layout; modernChecks() the new one
 
@@ -1229,7 +1741,10 @@ int main(int argc, char** argv) {
         }
         newFeatureChecks(ed, viewer, skin, saveDir);
         modernChecks(ed, viewer, saveDir);
-        if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) editorShots(ed, viewer, r, dir);
+        if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
+            editorShots(ed, viewer, r, dir);
+            menuIconSheet(skin, r, dir);
+        }
     }
     fs::remove_all(saveDir);
     kit::shutdown();  // the kit's font textures go before the renderer (else: a crash at exit)

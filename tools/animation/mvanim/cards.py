@@ -289,3 +289,86 @@ def end_screen_guide(path, W=1920, H=1080):
     d.text((cx, cy + r + 62), f'{2 * r} px across at {W} x {H}', anchor='mt', font=f, fill=(255, 255, 255))
     d.text((40, 30), 'YouTube Studio > Content > (video) > Editor > End screen: last 8 seconds', font=f, fill=(255, 255, 255))
     img.save(path)
+
+
+# ---- Subscribe bonk ---------------------------------------------------------------------------------------------------
+# Anthony: a pixel-art YouTube SUBSCRIBE button that a character bonks like a ? block: it turns grey "SUBSCRIBED" and a
+# bell pops out. 2-3 s. Placement rule (README): main episodes only, right after the first big payoff (20-40 s in,
+# never in the hook); the end-card subscribe circle stays. Shorts: none (or only as a last beat that keeps the loop).
+_BELL = ['....##....',
+         '...#ww#...',
+         '..#wyyy#..',
+         '.#yyyyyy#.',
+         '.#yyyyyy#.',
+         '.#yyyyyy#.',
+         '#yyyyyyyy#',
+         '##########',
+         '....##....']
+
+
+def _subscribe_art(done=False, w=None):
+    """The button at game resolution: red SUBSCRIBE, or grey SUBSCRIBED once hit (same size, so it never jumps).
+    w: a wider button (a whole group bonks it at once)."""
+    label = 'SUBSCRIBED' if done else 'SUBSCRIBE'
+    body, dark, light, ink = (((112, 112, 112, 255), (48, 48, 48, 255), (168, 168, 168, 255), (232, 232, 232, 255)) if done
+                              else ((228, 30, 24, 255), (110, 8, 8, 255), (255, 120, 104, 255), (255, 255, 255, 255)))
+    w = max(int(w or 0), X.pixel_text('SUBSCRIBED').size[0] + 10)
+    txt = X.pixel_text(label, ink)
+    h = txt.size[1] + 7
+    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=3, fill=body, outline=dark)
+    d.line([(3, 1), (w - 4, 1)], fill=light)              # top shine, like a block's lit edge
+    d.line([(3, h - 2), (w - 4, h - 2)], fill=dark)       # bottom shade
+    img.alpha_composite(txt, ((w - txt.size[0]) // 2, 3))
+    return img
+
+
+def _bell_art():
+    cols = {'#': (90, 56, 0, 255), 'y': (255, 204, 40, 255), 'w': (255, 255, 220, 255)}
+    img = Image.new('RGBA', (len(_BELL[0]), len(_BELL)), (0, 0, 0, 0))
+    for y, row in enumerate(_BELL):
+        for x, c in enumerate(row):
+            if c in cols:
+                img.putpixel((x, y), cols[c])
+    return img
+
+
+def subscribe_bonk(ep, t, actors, gap=14, hold=1.0):
+    """A SUBSCRIBE button pops in above `actors` (one actor or a list), who all jump and bonk it from below at the same
+    moment, like a ? block: it turns grey SUBSCRIBED, a bell pops out (block bump + coin + 1-UP sounds), then it puffs
+    away. Returns the end time (~2.5 s). Each jump is aimed at that actor's real head and the hit is logged, so the
+    glitch checker verifies the contact."""
+    from .core import Actor
+    group = list(actors) if isinstance(actors, (list, tuple)) else [actors]
+    talk = [b for b in ep.actors if b.above in group]      # wait for the jumpers' own speech bubbles to close
+    while any(b.visible(t + k * 0.1) for b in talk for k in range(10)):
+        t += 0.05
+    boxes = [a.bounds(t, tight=True) for a in group]
+    x0, x1 = min(b[0] for b in boxes), max(b[2] for b in boxes)
+    x = (x0 + x1) / 2
+    under = min(b[1] for b in boxes) - gap                 # the button's underside, above the tallest head
+    art = _subscribe_art(False, x1 - x0 + 8)
+    btn = Actor(ep, f'subscribe{t:.2f}', 'image', x=x, y=under, image=art, z=5, visible=False)
+    btn.show(t); btn.grow(t, 0.25, 0.3, 1.0, 'back')
+    ep.sfx(t, 'ItemPop')
+    j = t + 0.45
+    dur = 0.4
+    hit = j + dur / 2                                      # at the top of every jump: all heads on the button
+    for a, b in zip(group, boxes):
+        a.jump(j, h=b[1] - under, dur=dur, sfx=None)
+    ep.sfx(j, 'JumpBig')                                   # one jump sound for the group (not four stacked)
+    ep.event_log.append((hit, 'block hit', btn))
+    btn.move(hit, 0.06, y=under - 5, kind='out'); btn.move(hit + 0.06, 0.08, y=under, kind='in')
+    btn.set_anim(hit, _subscribe_art(True, art.size[0]))
+    ep.sfx(hit, 'HitBlock'); ep.sfx(hit + 0.03, 'Coin')
+    top = under - art.size[1]
+    bell = Actor(ep, f'bell{t:.2f}', 'image', x=x, y=top, image=_bell_art(), z=4, visible=False)
+    bell.show(hit + 0.05); bell.move(hit + 0.05, 0.4, y=top - 14, kind='out')
+    ep.sfx(hit + 0.25, '1UP', vol=0.8)
+    ep.effect(hit + 0.45, 'sparkle', x, top - 18, dur=0.35)
+    bell.hide(hit + 0.9)
+    end = hit + 0.3 + hold
+    ep.effect(end, 'puff', x, under - 4, dur=0.25)
+    btn.hide(end + 0.05)
+    return end + 0.3

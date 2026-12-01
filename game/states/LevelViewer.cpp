@@ -7,6 +7,7 @@
 #include "engine/assets/LevelWriter.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -26,8 +27,8 @@ namespace mvr {
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
 
-LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
-    : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)) {
+LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
+    : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)), previewOnly_(previewOnly) {
     dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
     {
@@ -39,7 +40,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
             catalog_.setThemeFallbacks(nlohmann::json::parse(text, nullptr, false));
     }
     // Levels from every data folder, in folder order. Each level remembers which folder it came from.
-    for (size_t root = 0; root < dataDirs_.size(); ++root) {
+    for (size_t root = 0; root < dataDirs_.size() && !previewOnly; ++root) {
         fs::path mapDir = fs::path(dataDirs_[root]) / "Resources" / "Map";
         if (!vfs::exists(mapDir)) continue;
         std::vector<std::string> files;
@@ -59,6 +60,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs)
     } catch (const std::exception& ex) {
         SDL_Log("Hud.sprite not loaded: %s", ex.what());
     }
+    if (previewOnly) return;
     if (levelFiles_.empty()) error_ = "No levels found in the given data folder(s)";
     else openLevel(0);
 }
@@ -67,6 +69,7 @@ LevelViewer::~LevelViewer() = default;
 
 void LevelViewer::openLevel(size_t index) {
     current_ = index;
+    poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     newName_.clear();
     error_.clear();
     resetDoors();
@@ -185,7 +188,7 @@ void LevelViewer::setupLevel() {
     styleWallJump_ = tj.contains("WallJump") ? tj.value("WallJump", false)
                                              : (style == "NSMB" || style == "NSMBR" || style == "NSMBU" || style == "NSMBWii" || style == "SMO");
     player_.setWallJump(wallJumpOption_ && styleWallJump_);
-    player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 28)) - 0.0f);
+    player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
     player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
 
     // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
@@ -254,11 +257,13 @@ void LevelViewer::setupLevel() {
         styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
-    Audio::get().setMusicStyle(style, roots);
-    refreshStageMusic();
+    if (!previewOnly_) {  // the editor's hidden picture viewer leaves the game's music alone
+        Audio::get().setMusicStyle(style, roots);
+        refreshStageMusic();
+    }
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     if (!reuseStyle) {
-    Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
+    if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
                                SoundLibrary::styleDirs(roots, style, base, "BGM"));
     objectSheets_.clear();
     themedImages_.clear();
@@ -428,6 +433,9 @@ void LevelViewer::respawn() {
         display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     }
     loadBlockContents();
+    keyCoinMax_ = 0;  // counted once: hitBlock erases the contents as they come out
+    for (const auto& c : blockContents_) keyCoinMax_ += c.second == 2024;
+    keyCoinCur_ = 0;
     items_.clear();
     bumps_.clear();
     debris_.clear();
@@ -443,7 +451,6 @@ void LevelViewer::respawn() {
         player_.setBig(false);
         clearForm();
         costume_ = -1;
-        player_.setCostumeHeight(0);
     }
     keepPower_ = false;
     if (hp_.meter && !player_.big()) player_.setBig(true);  // power-meter style (SM64): Mario is always full size (ours)
@@ -452,6 +459,8 @@ void LevelViewer::respawn() {
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
     goalTicks_ = 0;
+    goalWatch_ = 0;
+    goalSkipHeld_ = false;
     flagDrop_ = 0;
     fireballs_.clear();
     marioIceBalls_.clear();
@@ -501,6 +510,7 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
 void LevelViewer::hitBlock(int tx, int ty) {
+    hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     const uint16_t id = level_.tileAt(tx, ty);
     if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
     const int index = ty * level_.widthTiles + tx;
@@ -551,6 +561,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
         }
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
+        if (itemType == 2024) ++keyCoinCur_;  // a KeyCoin out of a block counts toward the stage counter
         if (kind == Item::Kind::Coin) {
             ++coins_;
             stats::bump(stats::Coins);
@@ -566,7 +577,14 @@ void LevelViewer::hitBlock(int tx, int ty) {
         items_.back().setType(itemType);  // 2800 / 2801+N: a Mushroom that gives a costume (MysteryMushroom; confirmed)
     };
     for (MessageBlock& mb : b3_.messageBlocks)
-        if (mb.tileX() == tx && mb.tileY() == ty) { mb.bonkFromBelow(); bump(); return; }
+        if (mb.tileX() == tx && mb.tileY() == ty) {
+            if (!mb.message().empty()) {  // an empty message shows nothing, so it opens (and pauses) nothing
+                mb.bonkFromBelow();
+                msgJumpHeld_ = true;
+            }
+            bump();
+            return;
+        }
     if (false) {
     };
 
@@ -649,6 +667,7 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
+        if (it.type() == 2024) ++keyCoinCur_;
         if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
             score_ += 1000;
@@ -676,7 +695,10 @@ void LevelViewer::updateItems() {
         if (costume::isCostumeItem(it.type())) {
             playSE("PowerUp");
             score_ += costume::kPoints;
-            const int id = costume::pick(it.type(), [] { return std::rand(); });
+            // ours: the stage's Random pool (editor), empty in original levels; read defensively (Costume.h)
+            const std::vector<int> pool = costume::readPool(level_.raw);
+            const int id = costume::pickWithPool(it.type(), pool, costume::readPoolOnce(level_.raw), &poolPick_,
+                                                 [] { return std::rand(); });
             if (costume_ != id) wearCostume(id);
             continue;
         }
@@ -700,13 +722,18 @@ void LevelViewer::updateItems() {
         }
     }
     // A flower form replaces the costume (power 4 etc.; confirmed); a small Mario (time up, give up) has none.
-    if (hasForm() || !player_.big()) { costume_ = -1; player_.setCostumeHeight(0); }
+    if (hasForm() || !player_.big()) costume_ = -1;
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.state() == Item::State::Gone; }), items_.end());
+}
+
+bool LevelViewer::messagePopupOpen() const {
+    return std::any_of(b3_.messageBlocks.begin(), b3_.messageBlocks.end(),
+                       [](const MessageBlock& mb) { return mb.activePopup() && !mb.message().empty(); });
 }
 
 void LevelViewer::wearCostume(int id) {
     costume_ = id;
-    if (id < 0) { player_.setCostumeHeight(0); return; }
+    if (id < 0) return;
     player_.setBig(true);
     clearForm();
     for (int k = 0; k < 2; ++k) {
@@ -715,8 +742,12 @@ void LevelViewer::wearCostume(int id) {
         if (k == 1 && sheet == id) continue;
         if (!costume::load(dataDirs_, sheet, costumeSheets_[k])) costumeSheets_[k] = {};
     }
-    costumeHitHeight_ = costume::visibleHeight(costumeSheets_[0]);  // hitbox from the sprite's visible pixels (inferred)
-    player_.setCostumeHeight(costumeHitHeight_);
+    {
+        const costume::Box b = costume::boxFor(costumeSheets_[0]);  // the box depends on the costume sheet (Anthony)
+        costumeStand_ = b.stand;
+        costumeCrouch_ = b.crouch;
+        player_.setCostume(costumeStand_, costumeCrouch_);
+    }
 }
 
 // emergingOnly: items still rising out of their block, drawn before the tiles so the block covers them (as in the
@@ -833,7 +864,6 @@ void LevelViewer::hurtPlayer(bool lethal) {
                 clearForm();
                 if (costume_ >= 0) flingCostume();  // ours
                 costume_ = -1;
-                player_.setCostumeHeight(0);  // HP mode in costume: like a big Mario (ours)
                 invincibleTicks_ = HealthPoint::kInvincibleTicks;
                 playSE("PowerDown");
                 dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 4);  // FUN_00607a10 PowerDown: 4 Dust [C count, placement I]
@@ -843,7 +873,6 @@ void LevelViewer::hurtPlayer(bool lethal) {
         flingCostume();  // ours: the costume flies off in an arc (Effects.h FlyingCostume)
         player_.setBig(false);
         costume_ = -1;
-        player_.setCostumeHeight(0);
         invincibleTicks_ = 120;
         playSE("PowerDownHelmet");
         dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 4);  // [I]
@@ -865,6 +894,12 @@ void LevelViewer::hurtPlayer(bool lethal) {
 // Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
 void LevelViewer::loseLife() {
     stats::bump(stats::Deaths);
+    // GameStateDie::Enter: stop the BGM, then SE "Die" (the style's own Sound/Die.wav) [C v5.22 @004dd240; v7.8 same]. The old code played
+    // BGM "Death", which only the v7.8 shared BGM folder has: any other style or data set died in silence.
+    if (!demo_) {
+        if (restartBgmMethod_ != 2) Audio::get().stopBGM();  // 2 = Force continue: the stage music keeps playing across the death
+        playSE("Die");
+    }
     if (!infiniteLives_) --lives_;
 }
 
@@ -885,6 +920,7 @@ void LevelViewer::continueAfterDeath() {
 }
 
 void LevelViewer::newGame() {
+    poolPick_ = -1;
     lives_ = 3;
     coins_ = 0;
     score_ = 0;
@@ -1401,9 +1437,26 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
 }
 
 #endif
+// All the time left becomes points now, the fireworks are skipped (the original's skip key: AddScore(Time * 50), Time = 0 [C]).
+void LevelViewer::tallyGoalNow() {
+    score_ += goalCd_.timeLeft * goalseq::kPointsPerTimeUnit;
+    goalCd_.timeLeft = 0;
+    timeLeft_ = 0;
+    goalCd_.fired = goalCd_.fireworks;
+    goalCd_.wait = goalseq::kFireworkTail;
+}
+
+// The one place a finished clear sequence tells the caller (Event::Cleared). `next` = NextStageName ("" when none).
+void LevelViewer::reportCleared(const std::string& next) {
+    if (clearedReported_) return;
+    clearedReported_ = true;
+    clearedNext_ = next;
+    event_ = Event::Cleared;
+}
+
 // Load another stage from the same folder and place Mario at its PipeExit (or its start point). Keeps power-ups.
-void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
-    if (goToSubStage(stage, exitIndex)) return;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
+bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
+    if (goToSubStage(stage, exitIndex)) return true;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
     const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
     for (size_t i = 0; i < levelFiles_.size(); ++i) {
         const fs::path p(levelFiles_[i]);
@@ -1413,7 +1466,7 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
         keepPower_ = true;
         openLevel(i);
         spawnAtPipeExit(exitIndex, big, form);
-        return;
+        return true;
         if (false) {
         if (false) {
             // PipeExit marks the tile above the pipe Mario climbs out of: stand on top of it, centred on the 2-wide pipe.
@@ -1424,13 +1477,14 @@ void LevelViewer::goToStage(const std::string& stage, int exitIndex) {
             setForm(form);
             respawn();
         }
-        return;
+        return true;
         }
         player_.setBig(big);
         setForm(form);
-        return;
+        return true;
     }
     SDL_Log("Stage '%s' not found next to %s", stage.c_str(), levelFiles_[current_].c_str());
+    return false;
 }
 
 void LevelViewer::drawObjects(int cx, int cy) {
@@ -1511,8 +1565,7 @@ void LevelViewer::loadPlayerSprites() {
     character_ = styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
     const nlohmann::json& tj = themeSettings_.raw();
     player_.setProperties(PhysicalProperties::forCharacter(character_, tj.value("ToadJumpsSameHeightAsMario", false)));
-    // Toad big hitbox height is 24 px (Toad::vfunction232 @005c1610, confirmed); other characters use the style's height.
-    player_.setBigHeight(character_ == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 28)));
+    // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
     auto hasSheet = [&](const std::string& name) {
         for (const auto& root : dataDirs_)
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
@@ -1849,6 +1902,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
         spawnX_ = feetX;
         spawnY_ = feetY;
     }
+    poolPick_ = -1;  // each test is a new play
     respawn();
 }
 
@@ -2027,6 +2081,16 @@ std::string LevelViewer::worldName() const {
     return levelFiles_.empty() ? std::string() : fs::path(levelFiles_[current_]).stem().string();
 }
 
+std::string LevelViewer::hudWorldName() const {
+    const std::string n = worldName();
+    size_t i = 0;
+    while (i < n.size() && std::isdigit(static_cast<unsigned char>(n[i]))) ++i;
+    const bool worldNum = i > 0 && i < n.size() && n[i] == '-';
+    size_t k = i + 1;
+    while (worldNum && k < n.size() && std::isdigit(static_cast<unsigned char>(n[k]))) ++k;
+    return worldNum && k > i + 1 && k == n.size() ? n : std::string();
+}
+
 void LevelViewer::handleEvent(const SDL_Event& e) {
     if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) return;
     const bool down = e.type == SDL_KEYDOWN;
@@ -2039,6 +2103,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
         case SDLK_x: case SDLK_LSHIFT: case SDLK_RSHIFT: input_.run = down; break;
         case SDLK_TAB: if (down) playing_ = !playing_; break;
         case SDLK_r: if (down) respawn(); break;
+        case SDLK_F3: if (down) showHitboxes_ = !showHitboxes_; break;  // Show hitboxes (Options > Show hitboxes is the saved setting)
         case SDLK_PAGEDOWN: if (down && !levelFiles_.empty()) openLevel((current_ + 1) % levelFiles_.size()); break;
         case SDLK_PAGEUP: if (down && !levelFiles_.empty()) openLevel((current_ + levelFiles_.size() - 1) % levelFiles_.size()); break;
         default: break;
@@ -2334,6 +2399,20 @@ void LevelViewer::tick() {
         stepPlayerAnim();
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
+        if (swallowJump_ && !input_.jump) swallowJump_ = false;  // the closing press was let go
+        if (dyingTicks_ > 0)  // death goes on (a box opened in the same tick closes)
+            for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+        // Message Block popup: the original shows it in a game state of its own (GameStateMessageBlock @ 0x005ffc10), so
+        // play waits while it is up [I]. A fresh jump press closes it (the old check in updateBatch3 compared against
+        // prevJumpHeld_, already updated this tick, so it never fired and the box stayed: Anthony 2026-11-30).
+        if (dyingTicks_ == 0 && messagePopupOpen()) {
+            if (input_.jump && !msgJumpHeld_) {
+                for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+                swallowJump_ = true;
+            }
+            msgJumpHeld_ = input_.jump;
+            return;
+        }
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
             ++dyingTicks_;
@@ -2365,22 +2444,34 @@ void LevelViewer::tick() {
             followCamera();
             return;
         }
-        if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) finishGhost();
+        if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) {
+            finishGhost();
+            // Watchdog: a clear sequence can never stall (a missing door, a blocked walk, an axe with nothing to cut ...).
+            if (++goalWatch_ > kGoalWatchTicks && !clearedReported_) {
+                SDL_Log("Clear sequence watchdog: forced the end after %d ticks", goalWatch_);
+                b2_.seq = Batch2State::Seq::None;
+                goal_ = Goal::Done;
+                tallyGoalNow();
+            }
+        }
         if (goal_ == Goal::None && b2_.seq != Batch2State::Seq::None && runBatch2Sequence()) return;  // castle / goal post / princess endings
         if (goal_ != Goal::None) {
             // Flagpole sequence: slide down, walk to the goal point, then the next stage. Status: inferred.
             ++goalTicks_;
+            const bool skipPressed = input_.jump && !goalSkipHeld_;  // a fresh press, not the jump that grabbed the pole
+            goalSkipHeld_ = input_.jump;
             const float poleBottom = flagBaseY_;
             if (goal_ == Goal::Slide) {
                 flagDrop_ = std::min(flagDrop_ + 2.0f, 7.0f * T);
                 player_.spawn(flagX_ - Player::kHalfWidth, std::min(player_.y() + 2.0f, poleBottom));
-                if (player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) { goal_ = Goal::Walk; goalTicks_ = 0; }
+                if ((player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) || goalTicks_ > kGoalSlideCapTicks) { goal_ = Goal::Walk; goalTicks_ = 0; }
             } else if (goal_ == Goal::Walk) {
                 PlayerInput walk;
                 walk.right = goalX_ < 0 || player_.x() < goalX_;
                 player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
                 if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
             } else {
+                if (skipPressed && !clearedReported_) tallyGoalNow();  // skip key: the tally at once (original [C])
                 const int before = goalCd_.score;
                 const bool over = goalCd_.tick();
                 score_ += goalCd_.score - before;
@@ -2388,12 +2479,12 @@ void LevelViewer::tick() {
                 if (goalCd_.fireworkDue()) { playSE("Coin"); bursts_.emplace_back(static_cast<float>((goalCd_.fired % 3 - 1) * 28), 0); }  // SE name [guess]
                 for (auto& b : bursts_) ++b.second;
                 if (!over) { followCamera(); return; }
-                if (goalViaEvent_) { if (!clearedReported_) { clearedReported_ = true; event_ = Event::Cleared; } followCamera(); return; }
+                if (clearedReported_) { followCamera(); return; }
+                if (goalViaEvent_) { reportCleared(std::string()); followCamera(); return; }
                 const std::string next = level_.raw.value("NextStageName", std::string());
-                if (stopAtGoal_ && !isOwnStage(next)) {  // a run: the caller opens the next stage (Event::Cleared)
-                    if (!clearedReported_) { clearedReported_ = true; clearedNext_ = next; event_ = Event::Cleared; }
-                } else if (!next.empty()) goToStage(next, -1);
-                else { goal_ = Goal::None; respawn(); }
+                if (stopAtGoal_ && !isOwnStage(next)) reportCleared(next);  // a run: the caller opens the next stage (Event::Cleared)
+                else if (!next.empty() && goToStage(next, -1)) {}           // the next stage of this level folder
+                else reportCleared(next);  // nothing to load (free play, or the stage is missing): the caller moves on, never a restart
             }
             followCamera();
             return;
@@ -2402,13 +2493,16 @@ void LevelViewer::tick() {
         if (loseHpTicks_ > 0) { --loseHpTicks_; return; }
         // GameStateSpeech: a Speech Point with PauseGame freezes everything but itself (confirmed).
         if (updateSpeech()) return;
+        if (costume_ >= 0) player_.setCostume(costumeStand_, costumeCrouch_);  // every costume change clears it below
+        else if (!roadmapCharacter_) player_.setCostume(0, 0);
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
         if (!climbVine()) { // Hanging on a vine replaces the physics tick.
             player_.setSlippery(onIce());  // Ice 120 under the feet (LevelViewerBlockTiles.cpp)
-            player_.setCostumeHeight(costume_ >= 0 ? costumeHitHeight_ : 0.0f);
-            player_.tick(frozenTicks_ > 0 ? PlayerInput{} : input_, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+            PlayerInput in = frozenTicks_ > 0 ? PlayerInput{} : input_;
+            if (swallowJump_) in.jump = false;  // the press that closed a message box
+            player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
             if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
         }
@@ -2421,6 +2515,7 @@ void LevelViewer::tick() {
         }
         prevJumpHeld_ = input_.jump;
         if (enterPipe()) return;
+        updateKeyFlights();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
@@ -2444,7 +2539,8 @@ void LevelViewer::tick() {
             return;
         }
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
-        if (int hx, hy; player_.takeHeadHit(hx, hy)) hitBlock(hx, hy);
+        if (hitFlashTicks_ > 0) --hitFlashTicks_;
+        for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
@@ -2477,7 +2573,7 @@ void LevelViewer::tick() {
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
     if (dyingTicks_ > 0 || deathReported_) {
-        if (restartBgmMethod_ != 2) a.playBGM("Death", false);  // 2 = Force continue: keep stage BGM playing across death
+        // Silence (or the kept stage music, RestartBGMMethod 2): the death sound is the SE "Die" played once in loseLife().
     } else if (goal_ == Goal::Slide) {
         a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
     } else if (goal_ != Goal::None) {
@@ -2498,7 +2594,13 @@ void LevelViewer::updateMusic() {
 // while run is held, "Walk" below speed 2.0, "Run" above (confirmed; the run-held reading of the +0x470 check is ours).
 std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dyingTicks_ > 0) return "DieFreeze";
-    if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) return pipeAnimHorz_ ? "Walk" : (pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle");
+    if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) {
+        if (pipeAnimHorz_) return "Walk";
+        // A costume may have its own "PipeIn" / "PipeOut" (Hotel Mario faces the camera in pipes); others keep Crouch / Idle (ours).
+        const char* own = pipeEnterTicks_ > 0 ? "PipeIn" : "PipeOut";
+        if (look.animation(own)) return own;
+        return pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle";
+    }
     if (throwTicks_ > 0 && form_ == powerup::Form::Fire) return "ThrowFire";
     if (throwTicks_ > 0 && form_ == powerup::Form::Boomerang) return "ThrowBoomerang";
     if (throwTicks_ > 0 && form_ == powerup::Form::Ice) return "ThrowIce";
@@ -2552,6 +2654,9 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
+    // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
+    // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
+    if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
     // Costume: its own sheet (the pre-mirrored copy when facing left); while dying Mario's own frames (ours: the
     // costume sheets have no death frame).
     const bool facingLeft = player_.facing() < 0;
@@ -2593,8 +2698,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
-    static const bool showBox = std::getenv("MVR_SHOW_HITBOX") != nullptr;
-    if (showBox) {
+    if (showHitboxes()) {
         SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
         const float bh = player_.height();
         SDL_Rect r{static_cast<int>(std::lround(px - Player::kHalfWidth)) - cx, static_cast<int>(std::lround(py - bh)) - cy,
@@ -2719,6 +2823,7 @@ void LevelViewer::render(double alpha) {
     }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
+    if (showHitboxes()) drawHitboxes(cx, cy);
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }
 
@@ -2730,7 +2835,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     hv.coins = coins_;
     hv.score = score_;
     hv.time = timeLeft_;
-    hv.worldName = worldName();
+    hv.worldName = hudWorldName();
     if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
     if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
     styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, screenW);
@@ -2746,13 +2851,18 @@ void LevelViewer::renderHud() {
         hv.score = score_;
         hv.time = timeLeft_;
         hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
-        hv.worldName = worldName();
+        hv.worldName = hudWorldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
         if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
         // Keys: the original HUD collectible bar (FUN_00481300) is the stage counter; our key inventory stands in for
         // the flying key, so show keys held against the locked pairs still closed (LevelViewerDoors.cpp).
         const int keyNeeded = lockedDoorPairs();
-        if (keys_ > 0 || keyNeeded > 0) {
+        const bool keyBar = keys_ > 0 || keyNeeded > 0;
+        if (keyCoinMax_ > 0) {  // KeyCoins make the stage counter (Stage+0x338 in the original; "CurKeyCoin / Max") [C]
+            hv.collected = keyCoinCur_;
+            hv.collectMax = keyCoinMax_;
+            if (keyBar) { hv.collected2 = keys_; hv.collectMax2 = std::max(keyNeeded, keys_); }  // door keys on a second row
+        } else if (keyBar) {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }

@@ -43,7 +43,7 @@ const MenuScreenBase* Pause::menu() {
 }
 
 void Pause::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
-    if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud(); a.menuArea([&] { a.pause.draw(r, a.skin); });
+    if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud(); a.menuArea([&] { a.pause.draw(r, a.playSkin()); });
 }
 
 }  // namespace mvr::screens

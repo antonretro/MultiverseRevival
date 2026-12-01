@@ -30,6 +30,7 @@ struct State {
     uint32_t tint = 0;
     int accentChoice = FollowStyle;
     Canvas canvas;
+    float minTextScale = 0;  // setMinTextScale
     float savedSx = 1, savedSy = 1;
     SDL_Rect savedVp{};
     Fonts fonts;
@@ -494,10 +495,19 @@ void shutdown() {
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
 
+void setMinTextScale(float pxPerUnit) { st().minTextScale = pxPerUnit; }
+
+namespace {
+float glyphSize(float size) {  // the size glyphs are drawn at (setMinTextScale)
+    const float m = st().minTextScale, sc = st().canvas.scale;
+    return m > sc && sc > 0 ? size * m / sc : size;
+}
+}  // namespace
+
 float textW(std::string_view s, float size, Weight w) {
     if (pixelText()) return st().skin ? static_cast<float>(st().skin->font().textWidth(s)) : s.size() * 6.0f;
     const TrueTypeFont* f = face(w);
-    return f->widthF(s, ttfSize(f, size));
+    return f->widthF(s, ttfSize(f, glyphSize(size)));
 }
 
 float lineH(float size) {
@@ -518,9 +528,10 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
         return;
     }
     const TrueTypeFont* f = face(w);
-    const float px = ttfSize(f, size);
-    // Line box of 1.35 em with the cap height (~0.7 em) centred in it, like CSS.
-    const float baseline = y + lineH(size) / 2 + 0.35f * size;
+    const float g = glyphSize(size);
+    const float px = ttfSize(f, g);
+    // Line box of 1.35 em with the cap height (~0.7 em) centred in it, like CSS (a raised minimum stays centred).
+    const float baseline = y + lineH(size) / 2 + 0.35f * g;
     f->drawF(r, s, left, baseline - f->ascentF(px), px, c);
 }
 
@@ -869,6 +880,38 @@ uint32_t iconCodepoint(Icon i) {
     case Icon::Comment: return 0xE17A;  // CHAT_TEXT
     case Icon::Build: return 0xE80E;    // HAMMER
     case Icon::Pencil: return 0xE3B4;   // PENCIL-SIMPLE (the avatar painter's "Paint")
+    case Icon::Hand: return 0xE298;          // HAND
+    case Icon::Cursor: return 0xE1DC;        // CURSOR
+    case Icon::Bucket: return 0xE392;        // PAINT_BUCKET
+    case Icon::Eyedropper: return 0xE568;    // EYEDROPPER
+    case Icon::Save: return 0xE248;          // FLOPPY_DISK
+    case Icon::SaveAs: return 0xEAF4;        // FLOPPY_DISK_BACK
+    case Icon::Folder: return 0xE256;        // FOLDER_OPEN
+    case Icon::FileNew: return 0xE236;       // FILE_PLUS
+    case Icon::Grid: return 0xE296;          // GRID_FOUR
+    case Icon::ZoomIn: return 0xE310;        // MAGNIFYING_GLASS_PLUS
+    case Icon::ZoomOut: return 0xE30E;       // MAGNIFYING_GLASS_MINUS
+    case Icon::Keyboard: return 0xE2D8;      // KEYBOARD
+    case Icon::List: return 0xE2F2;          // LIST_BULLETS
+    case Icon::Import: return 0xE20C;        // DOWNLOAD_SIMPLE
+    case Icon::Export: return 0xE4C0;        // UPLOAD_SIMPLE
+    case Icon::Eraser: return 0xE21E;        // ERASER
+    case Icon::Palette: return 0xE6C8;       // PALETTE
+    case Icon::Squares: return 0xE464;       // SQUARES_FOUR
+    case Icon::PathLine: return 0xE39C;      // PATH
+    case Icon::Bounds: return 0xE6CE;        // BOUNDING_BOX
+    case Icon::Runner: return 0xE730;        // PERSON_SIMPLE_RUN
+    case Icon::EyeOff: return 0xE224;        // EYE_SLASH
+    case Icon::Crosshair: return 0xE1D6;     // CROSSHAIR
+    case Icon::ArrowsH: return 0xEB06;       // ARROWS_HORIZONTAL
+    case Icon::ArrowsV: return 0xEB04;       // ARROWS_VERTICAL
+    case Icon::TextSize: return 0xE6EE;
+    case Icon::Funnel: return 0xE266;        // FUNNEL
+    case Icon::More: return 0xE1FE;          // DOTS_THREE
+    case Icon::SkipForward: return 0xE5A6;   // SKIP_FORWARD
+    case Icon::Back: return 0xE058;          // ARROW_LEFT
+    case Icon::Shuffle: return 0xE422;       // SHUFFLE
+    case Icon::ThumbsUp: return 0xE48E;      // THUMBS_UP      // TEXT_AA
     default: return 0;
     }
 }
@@ -906,6 +949,19 @@ void loadIcons() {
 bool iconFontLoaded() {
     loadIcons();
     return st().fonts.iconOutline != nullptr;
+}
+
+bool iconAt(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, float pxPerUnit, bool on) {
+    if (i == Icon::None || ch(c, 24) == 0) return true;
+    loadIcons();
+    Fonts& f = st().fonts;
+    const float scale = std::max(0.25f, pxPerUnit);
+    const int px = std::max(1, static_cast<int>(std::lround(size * scale)));
+    IconFont* font = on && f.iconFill ? f.iconFill.get() : px < 14 && f.iconBold ? f.iconBold.get() : f.iconOutline.get();
+    const uint32_t cp = iconCodepoint(i);
+    if (!font || !cp || !font->has(cp)) return false;
+    font->draw(r, cp, cx, cy, px, scale, c, false);
+    return true;
 }
 
 void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool on) {

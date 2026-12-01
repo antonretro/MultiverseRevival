@@ -720,7 +720,7 @@ void Editor::placeSound(int type) {
         default: break;
     }
     ++placeSoundCount_;
-    playSE(kNotes[(base + paintNote_) % 7]);
+    playSE(kNotes[base % 7]);
 }
 
 void Editor::duplicateSelection() {
@@ -822,6 +822,13 @@ void Editor::drawShell() {
     }
     shellRelayout();
     hoverName_.clear();
+    {  // the hand while Space is held or the view is being dragged (pan)
+        static SDL_Cursor* hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
+        static SDL_Cursor* arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
+        const bool panHint = spaceHeld_ || panning_ || tool_ == Tool::Pan;
+        static bool was = false;
+        if (panHint != was && hand && arrow) { SDL_SetCursor(panHint ? hand : arrow); was = panHint; }
+    }
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
     {
         const int fit = (canvasRect().w - 6 - 6 - kSlot - 4 - 6 - 12) / (kSlot + kSlotGap);
@@ -910,11 +917,7 @@ void Editor::drawTitleBar() {
             const bool can = c == "undo" ? !undo_.empty() : !redo_.empty();
             if (hover && can) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
             const kit::Argb col = can ? K().icon : K().iconOff;
-            const float cx = h.rc.x + h.rc.w / 2.0f, cy = h.rc.y + h.rc.h / 2.0f;
-            // a curved arrow: arc + head
-            const float dir = c == "undo" ? 1 : -1;
-            kit::arc(r_, cx, cy + 1, 3.6f, c == "undo" ? 3.6f : -0.46f, c == "undo" ? 6.75f : 2.7f, 1.1f, col);
-            kit::triangle(r_, cx - dir * 4.6f, cy - 1.6f, cx - dir * 1.6f, cy - 3.8f, cx - dir * 1.6f, cy + 0.6f, col);
+            kit::icon(r_, c == "undo" ? kit::Icon::Undo : kit::Icon::Redo, h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 8, col);
             if (hover) hoverName_ = c == "undo" ? "Undo  [Ctrl+Z]" : "Redo  [Ctrl+Y]";
         } else if (c == "play") {
             const kit::FRect r = F(h.rc);
@@ -1303,6 +1306,17 @@ void Editor::drawCanvasChrome() {
         kit::fill(r_, {ax, ay, bx - ax, by - ay}, kit::withAlpha(K().accent, 0.12f));
         kit::roundFrame(r_, {ax, ay, bx - ax, by - ay}, 0, 0.5f, K().accent);
     }
+    // A moving platform's path: a dotted line to where it travels, the end handle sets the distance.
+    if (int ex, ey; selected_.valid() && mode_ == Mode::Edit && const_cast<Editor*>(this)->pathEnd(selected_, ex, ey)) {
+        const Box b = const_cast<Editor*>(this)->extentOf(selected_).box;
+        float ax, ay, bx, by;
+        toUi(b.x + b.w / 2.0, b.y + b.h / 2.0, ax, ay);
+        toUi(ex, ey, bx, by);
+        const float len = std::hypot(bx - ax, by - ay);
+        for (float t = 0; t < len; t += 4) kit::circle(r_, ax + (bx - ax) * t / len, ay + (by - ay) * t / len, 0.7f, K().accent);
+        const float bw = b.w * tile / T, bh = b.h * tile / T;
+        if (len > 0.5f) kit::roundFrame(r_, {bx - bw / 2, by - bh / 2, bw, bh}, 0, 0.5f, kit::withAlpha(K().accent, 0.7f));
+    }
     // The selected object's resize handles (every side it can grow from).
     if (selected_.valid() && mode_ == Mode::Edit)
         for (const auto& [edges, p] : const_cast<Editor*>(this)->handlePoints(selected_)) {
@@ -1311,7 +1325,7 @@ void Editor::drawCanvasChrome() {
             const bool hot = std::abs(mouseX_ - hx) < 5 && std::abs(mouseY_ - hy) < 5;
             kit::circle(r_, hx, hy, hot ? 3.4f : 2.6f, 0xFFFFFFFF);
             kit::ring(r_, hx, hy, hot ? 3.4f : 2.6f, 0.8f, K().accent);
-            if (hot) hoverName_ = "Drag to resize";
+            if (hot) hoverName_ = edges == 16 ? "Drag: how far it travels" : "Drag to resize";
         }
     // Stage size handles on the level's right and top edges (drag: more / fewer pages).
     {
@@ -1363,6 +1377,8 @@ void Editor::drawCanvasChrome() {
         // Hover outline on what a click would hit: 1 px white + 1 px black, corner ticks.
         const ObjRef ref = objectAt(wx, wy);
         kit::FRect box;
+        if (ref.valid() && tool_ == Tool::Draw && const_cast<Editor*>(this)->onBodyBorder(ref, wx, wy))
+            hoverName_ = "Drag its edge to move it (inside, the brush paints)";
         if (ref.valid()) {
             const Extent ex = const_cast<Editor*>(this)->extentOf(ref);
             float ax, ay;

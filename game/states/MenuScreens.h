@@ -68,7 +68,7 @@ protected:
 // answer with a toast; Help opens Options, Exit closes the game, the chip opens the profile (all ours).
 class TitleScreen : public MenuScreenBase {
 public:
-    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile };
+    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music };
     // Mode items (the first six + Options / Credits / Quit keep their numbers for the callers and tests).
     enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
     // The top bar: the profile chip then the 8 icons, left to right.
@@ -346,7 +346,7 @@ public:
     // kCharacter: GameConfig "Character" (ours). kAccent: GameConfig "UiAccent" (ours, D1). kProfile / kOnline /
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kAccent, kProfile, kOnline, kWhatsNew,
+                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kProfile, kOnline, kWhatsNew,
                 kTutorial, kControls, kItemCount };
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };

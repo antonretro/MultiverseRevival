@@ -940,6 +940,7 @@ class Episode:
             img = X.pixel_bubble(text, fill=tuple(fill), ink=tuple(color))
             b = Actor(self, f'bubble:{text}', 'image', image=img, z=60, visible=False)
             b.above, b.clamp, b.offscreen = actor, True, offscreen
+            b.bubble_args = (text, tuple(fill), tuple(color))   # to redraw the tail over the speaker when clamped
             b._said = (t0, said)
             self.last_bubble = (t0, said, t1)          # when the line REALLY starts (the queue may move it)
             b.show(t0); b.hide(t1)
@@ -1141,8 +1142,13 @@ class Episode:
             if a.clamp:                 # stay inside the visible view
                 vl, vt = math.ceil(x0 - ix0) + 1, math.ceil(y0 - iy0) + 1
                 vr = math.floor(x0 - ix0 + vw) - 1
+                px0 = px
                 px = min(max(px, vl), vr - sw)
                 py = max(py, vt)
+                args = getattr(a, 'bubble_args', None)
+                if args and abs(px - px0) >= 0.5:   # pushed sideways: the tail still points down at the speaker
+                    dx = (px0 - px) / (s if hi else 1)
+                    img = X.pixel_bubble(*args, tail_dx=round(dx))
             if px > cw or py > ch or px + sw < 0 or py + sh < 0:
                 continue
             if hi:

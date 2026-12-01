@@ -41,6 +41,7 @@
 #include "game/states/LevelViewer.h"
 #include "game/states/LevelsHub.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/MusicScreen.h"
 #include "game/states/NavReturn.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/states/RoadmapHub.h"
@@ -141,6 +142,13 @@ struct AppContext {
     std::string spriteDir;
     std::unique_ptr<TextureCache> menuTex;
     UiSkin skin;
+    // B9 (ours): the pause menu, confirm box and stage-clear screen use the played style's own UIElement.sprite / FontPP.sprite
+    // when it ships them (docs/style_packs.md); otherwise the shared skin above.
+    UiSkin& playSkin();
+    std::unique_ptr<TextureCache> packUiTex;
+    std::unique_ptr<UiSkin> packUiSkin;
+    std::string packUiDir;
+    std::string packUiKey, packUiWant;  // playSkin(): the style looked at last, and its UIElement folder ("" = none)
     RoadmapHub workshop;
     KitDemo kitDemo;  // F7: the UI kit demo (D1)
     StatsScreen statsScreen;  // F8: the profile / stats screen (D3)
@@ -176,6 +184,7 @@ struct AppContext {
     std::string avatarFaceOf;
     StageSelectScreen stageSelect;
     CreditsScreen credits;
+    MusicScreen musicScreen;  // the title's Music icon (the jukebox)
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
     UpdateScreen updateScreen;
     ServerScreen serverScreen;  // Options > Server: pick or type the level server

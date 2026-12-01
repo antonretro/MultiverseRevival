@@ -35,6 +35,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kSkipIntro, O::kTabGame, "GENERAL"},
         {O::kCamera, O::kTabGame, "PLAY"},
         {O::kCharacter, O::kTabGame, "PLAY"},
+        {O::kShowHitboxes, O::kTabGame, "PLAY"},
         {O::kWhatsNew, O::kTabGame, "HELP"},
         {O::kTutorial, O::kTabGame, "HELP"},
 #ifdef __3DS__
@@ -119,6 +120,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kSkipIntro] = "Skip stage intro";
     labels_[kHdTextures] = "HD textures";
     labels_[kReduceMotion] = "Reduce motion";
+    labels_[kShowHitboxes] = "Show hitboxes";
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
     labels_[kVSync] = "VSync";
@@ -181,6 +183,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kSkipIntro: return c.skipStageIntro ? "On" : "Off";
     case kHdTextures: return c.hdTextures ? "On" : "Off";
     case kReduceMotion: return c.reduceMotion ? "On" : "Off";
+    case kShowHitboxes: return c.showHitboxes ? "On" : "Off";
     case kPixelPerfect: return c.pixelPerfect ? "Retro" : "Smooth";
     case kFrameRate: return c.frameRate == GameConfig::Fps60 ? "60" : c.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
     case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
@@ -259,6 +262,7 @@ void OptionsScreen::resetItem(int item) {
     case kSkipIntro: config.skipStageIntro = d.skipStageIntro; break;
     case kHdTextures: config.hdTextures = d.hdTextures; break;
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
+    case kShowHitboxes: config.showHitboxes = d.showHitboxes; break;
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
     case kFrameRate: config.frameRate = d.frameRate; break;
     case kVSync: config.vsync = d.vsync; break;
@@ -290,6 +294,7 @@ std::string OptionsScreen::description(int item) const {
 #endif
     case kSkipIntro: return "Starts stages straight away, without the title card (Demo 2.1 \"SkipStageIntro\").";
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
+    case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit. F3 toggles it in a stage.";
     case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
     case kPixelPerfect:
         return config.pixelPerfect ? "Retro: everything sits on the game's own pixels, like an old TV."
@@ -399,6 +404,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
+        case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
         case kHudStyle: config.perGameHud = !config.perGameHud; break;

@@ -62,8 +62,15 @@ CandyArcade, MarioArcade, SMA4, SMAS, SMBS, SMEW, SMO. See `.claude/skills/multi
 Anthony's rules, collected from his feedback. Follow all of them; the glitch checker enforces the visual ones.
 
 **Story and writing**
+- [ ] **Frame one is the most surprising image** (Short 1's data: viewers decide in the first 1-2 s): e.g. Ep 2 opens
+      on a GIANT Mario already towering over the Goomba, never on the normal cast standing around.
 - [ ] **Open on the hook:** show the gimmick in the first three seconds, then play the brief shared logo before
       the main story. Center the logo text and backing band. Keep intro and end screen reusable through the shared template.
+- [ ] **Subscribe bonk** (`cards.subscribe_bonk(ep, t, [cast...])`, ~2.5 s): the whole cast jumps and bonks one wide
+      pixel-art SUBSCRIBE button at the same moment, like a ? block (Anthony's idea); it turns grey SUBSCRIBED and a bell pops out. Anthony: **at the end, after the
+      story, in the calm group shot right before the end screen**, never inside the story and never in the hook; the
+      story is never changed to fit it. Keep the button clear of blocks. Shorts: none (or only as a last beat that
+      keeps the loop). The end-card subscribe circle stays.
 - [ ] **YouTube end screen:** reserve the final 8 seconds for the shared artwork on regular episodes. Add the actual
       video or playlist links and Subscribe in YouTube Studio. Use the placement guide as a starting point and check
       the Studio playback preview. The backplate dimensions are design choices for the 1920 x 1080 frame.
@@ -369,3 +376,7 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 88 | NSMBU in Ep 1's intro swapped for SML2 instead of fixed | I replaced it instead of fixing it | Memory rule: fix what's asked, never swap it out |
 | 89 | Bubbles jumped above each other / two voices at once | Stacking rule from #85 | One bubble at a time: `emote` queues lines; `bubble_overlap` flags any two at once |
 | 90 | Red end-screen labels sat on the boxes | Label drawn across the box's top edge | Labels fully above the boxes |
+| 91 | Ep 2 opened on the normal cast standing still; the weird part came half a second later | Cold open built in story order | Rule: frame one = the most surprising image (giant Mario from frame 0) |
+| 92 | Loop seam would jump (Short 2): counter + game-name pill popped in at frame 0, song restarted | HUD keys at t=0 animate a pop; music began at offset 0 | Set the start keys before t=0; opening music starts at the offset the closing music reaches; compare `ep.frame(0)` with the last frame (must be identical) |
+| 93 | Bubble pointer in the middle of the bubble, not over the speaker, near the screen edge | Clamping slid the bubble on screen; the tail was always drawn centred | Framework: a clamped bubble is redrawn with its tail over the speaker (`pixel_bubble(tail_dx=)`) |
+| 94 | Kirby sucked in / spat the Goomba without facing it (Ep 2) | No facing set for the swallow | Face the target before the swallow and the spit, then turn to the others |

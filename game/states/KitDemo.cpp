@@ -12,7 +12,7 @@ namespace mvr {
 namespace {
 using kit::FRect;
 using kit::Icon;
-const char* kStyles[] = {"SMB", "SMB3", "SMW", "YoshiIsland", "SML2Color", "NSMB", "NSMBU", "SM64", "WarioLand", "MarioArcade"};
+const char* kStyles[] = {"SMB", "SMB3", "SMW", "YoshiIsland", "SML2DX", "NSMB", "NSMBU", "SM64", "WarioLand", "MarioArcade"};
 constexpr int kStyleCount = static_cast<int>(sizeof(kStyles) / sizeof(kStyles[0]));
 constexpr float kS = 13.0f / 3;  // small text
 

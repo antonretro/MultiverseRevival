@@ -84,6 +84,9 @@ Cast: Mario, Luigi (always loses, gets the "EZ" wins), Toad (dies first, has a 1
 - Own sound effects go in `tools/animation/art/sfx/<Name>.wav|ogg|mp3` and override game sounds of that name
   (e.g. `Oof`). Never download sounds for Anthony from random sites: he supplies them.
 - Before the end screen, place the cast in a calm group shot (base style, zoom Z) so the blur behind it looks good.
+- **Subscribe bonk** (Anthony): in that group shot, right before `cards.end_card`, `t = cards.subscribe_bonk(ep, t + 0.4, [mario, luigi, toad, ...])`:
+  the whole cast jumps together and bonks one wide pixel SUBSCRIBE button like a ? block (turns grey SUBSCRIBED, bell pops, ~2.5 s). Only at the end, never inside the
+  story or the hook, and don't change the story for it. Keep the button clear of blocks. Shorts: none.
 
 ## Our own characters (`tools/animation/art/`, loaded before any game art, same in every style)
 - **Noob**: `ep.char('noob', 'Noob', x)`. A real 3D model (R6 boxes + cylinder head) rendered to pixel art by `art/noob3d.py`:

@@ -110,6 +110,7 @@ void Editor::loadUiPrefs() {
     showUnavailable_ = get("ShowUnavailable", false);
     showBoundary_ = get("ShowBoundary", true);
     showTrail_ = get("ShowTrail", true);
+    themeList_ = get("ThemeList", false);
     if (version >= 4) {  // the D7 layout (v3 was a first try with other panels)
         shellPreset_ = std::clamp(get("Preset", 0), 0, 1);
         try { if (j.contains("Dock")) dock_->load(j["Dock"]); } catch (const std::exception&) {}
@@ -128,7 +129,7 @@ void Editor::saveUiPrefs() const {
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
                   {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
-                  {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_},
+                  {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {
@@ -339,6 +340,14 @@ std::string Editor::iconSource(int type) const {
 
 void Editor::drawToolGlyph(int i, UiRect rc, bool on) {
     if (i < 0 || i >= static_cast<int>(toolIcons_.size())) return;
+    if (modern()) {  // the kit look: the same Phosphor set as everything else (D7 C4c)
+        static const kit::Icon kTool[] = {kit::Icon::Cursor, kit::Icon::Pencil, kit::Icon::Eraser,  kit::Icon::Bucket, kit::Icon::Eyedropper,
+                                          kit::Icon::Hand,   kit::Icon::Runner, kit::Icon::ZoomIn, kit::Icon::ZoomOut, kit::Icon::Play};
+        if (i < static_cast<int>(sizeof(kTool) / sizeof(kTool[0])))
+            kit::icon(r_, kTool[i], rc.x + rc.w / 2.0f, rc.y + rc.h / 2.0f, std::min(rc.w, rc.h) * 0.9f,
+                      on ? kit::look().accentText : kit::look().icon, on);
+        return;
+    }
     if (!toolIcons_[static_cast<size_t>(i)]) {
         // Original vector artwork, rasterized once at high resolution with coverage AA.
         // Tool art is independent of the nearest-neighbour game sprite renderer.

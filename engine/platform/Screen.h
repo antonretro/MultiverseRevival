@@ -37,7 +37,9 @@ struct ScreenLayout {
     // font stays sharp (720 lines: 2, 1080: 3, 1440: 4); Small is one less (at least 1), Large one more.
     int editorUi = 0;
 
-    int worldScale = 1, uiScale = 1;
+    int worldScale = 1;
+    float uiScale = 1;  // real pixels per UI unit: whole numbers for the game's menus, steps of 1/4 for the editor
+    float editorTextScale = 0;  // the editor's Small: text keeps Medium's size (px per unit), 0 = no floor
     int viewW = kWorldW, viewH = kWorldH;    // world view at zoom 100 (game pixels); on screen it is view * worldScale
     int worldW = kWorldW, worldH = kWorldH;  // the world target = what the camera shows (view / zoom)
     double worldPx = 1.0;                    // real pixels per world pixel (worldScale * zoom)
@@ -50,7 +52,7 @@ struct ScreenLayout {
 
     // UI point -> world-target pixel (0..worldW-1, 0..worldH-1). False when outside the world view.
     bool uiToWorld(int ux, int uy, int& wx, int& wy) const {
-        const int px = ux * uiScale - worldX, py = uy * uiScale - worldY;
+        const int px = static_cast<int>(ux * uiScale) - worldX, py = static_cast<int>(uy * uiScale) - worldY;
         wx = px >= 0 ? static_cast<int>(px / worldPx) : -1;
         wy = py >= 0 ? static_cast<int>(py / worldPx) : -1;
         return wx >= 0 && wy >= 0 && wx < worldW && wy < worldH;
@@ -132,11 +134,19 @@ private:
     }
     void finishUi() {
         if (editorUi > 0) {
-            const int medium = std::max(1, (outH + 60) / 270);  // about 270 lines (Anthony: 360 felt small)
-            uiScale = editorUi == 1 ? std::max(1, medium - 1) : editorUi == 2 ? medium : medium + 1;
+            // The editor's sizes (Anthony 2026-11-30: "Small is really small, medium's really big, and then large is
+            // really big"; then of Small: "you can barely read text on it"): Large = the old Medium (about 270 lines),
+            // Medium half a step smaller, Small a quarter step under that, and Small's text stays at Medium's size.
+            // 1080p: 3.25 / 3.5 / 4 px per unit; 1440p: 4.25 / 4.5 / 5; 720p: 1.25 / 1.5 / 2.
+            const int large = std::max(1, (outH + 60) / 270);
+            const float medium = std::max(1.0f, large - 0.5f);
+            uiScale = editorUi == 1 ? std::max(1.0f, large - 0.75f) : editorUi == 2 ? medium : static_cast<float>(large);
+            editorTextScale = editorUi == 1 ? medium : 0;
+        } else {
+            editorTextScale = 0;
         }
-        uiW = outW / uiScale;
-        uiH = outH / uiScale;
+        uiW = static_cast<int>(outW / uiScale);
+        uiH = static_cast<int>(outH / uiScale);
         menuX = uiW > kWorldW ? (uiW - kWorldW) / 2 : 0;
 #ifdef __3DS__
         menuX = (uiW - kWorldW) / 2;  // 3DS top screen (400 wide): the 416-wide menus lose 8 px each side, like the world
