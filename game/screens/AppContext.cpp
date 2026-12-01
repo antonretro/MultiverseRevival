@@ -204,6 +204,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     boot.frame(80);
     audio.init();
     boot.frame(95);
+    title->preload(window.renderer());  // the mode tiles' pictures, behind the boot bar (not on the first menu frame)
     audio.setVolumes(config.volumeBGM, config.volumeSE);
     applyWindow();
     boot.frame(100);
