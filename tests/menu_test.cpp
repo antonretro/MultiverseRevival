@@ -57,19 +57,28 @@ int main(int, char**) {
         CHECK(t.zone() == TitleScreen::Zone::Top && t.topFocus() == TitleScreen::kTopGallery && t.sound() == MenuSound::Move,
               "Up from the tiles goes to the top bar's first icon");
         for (int i = 0; i < 5; ++i) t.update(press(&UiInput::right));
-        CHECK(t.topFocus() == TitleScreen::kTopHelp, "Right steps along the 8 icons (Help is the 6th)");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "Help opens Options");
+        CHECK(t.topFocus() == TitleScreen::kTopHelp, "Right steps along the 9 icons (Help is the 6th)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Help, "Help opens its own Help screen (not Options)");
         t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopOptions && TitleScreen::topWorks(t.topFocus()), "Options is its own icon, right after Help");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "the gear opens Options");
         t.update(press(&UiInput::right));
-        CHECK(t.topFocus() == TitleScreen::kTopExit, "Exit is the 8th icon");
+        CHECK(t.topFocus() == TitleScreen::kTopFriends && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Friends, "Friends opens its screen");
+        t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopExit, "Exit is the 9th icon");
         t.update(press(&UiInput::right));
         CHECK(t.topFocus() == TitleScreen::kTopExit, "The icons do not wrap");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Exit closes the game");
         for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
-        CHECK(t.topFocus() == TitleScreen::kTopMessages && !TitleScreen::topWorks(t.topFocus()), "Messages is an online icon");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && !t.sound().empty(),
-              "An online icon does nothing but answer with a tone and a toast");
-        for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopShop && TitleScreen::topWorks(t.topFocus()), "Shop works");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Shop, "Shop opens its screen");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMessages && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Messages, "Messages opens its screen");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMail && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Mail, "Mail opens the inbox");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMusic && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Music, "Music opens the jukebox");
+        for (int i = 0; i < 2; ++i) t.update(press(&UiInput::left));
         CHECK(t.topFocus() == TitleScreen::kTopProfile, "The profile chip is the first stop");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Profile, "The chip opens the profile");
         t.update(press(&UiInput::down));
@@ -103,6 +112,33 @@ int main(int, char**) {
         CHECK(t.update(kIdle) == TitleScreen::Action::Quit, "Clicking an icon runs it");
         t.wheel(-1);
         CHECK(t.zone() == TitleScreen::Zone::Row, "The wheel steps the tiles");
+        // Keys beat a jittering mouse: Up to the icon row stays put while the mouse rests (1 px), a real move takes the focus back.
+        {
+            TitleScreen k;
+            k.layout(416, 240);
+            k.update(press(&UiInput::any));
+            const kit::FRect e2 = k.modeRect(TitleScreen::kEditor);
+            const int cx = static_cast<int>(e2.cx()), cy = static_cast<int>(e2.cy());
+            k.pointer(cx, cy, false);
+            k.update(kIdle);
+            k.update(press(&UiInput::up));
+            CHECK(k.zone() == TitleScreen::Zone::Top, "Up goes to the icon row while the mouse rests on a tile");
+            k.pointer(cx + 1, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Top, "a 1 px mouse jitter does not undo it");
+            k.update(press(&UiInput::right));
+            CHECK(k.zone() == TitleScreen::Zone::Top && k.topFocus() == TitleScreen::kTopMusic, "Right moves along the icons (Gallery -> Music)");
+            k.pointer(cx + 2, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Top && k.topFocus() == TitleScreen::kTopMusic, "still on Music after more jitter");
+            k.pointer(cx + 10, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Row && k.menu().focus() == TitleScreen::kEditor, "a real mouse move takes the focus back to the hovered tile");
+            k.update(press(&UiInput::up));
+            CHECK(k.zone() == TitleScreen::Zone::Top, "and Up still reaches the icons again");
+            k.update(press(&UiInput::down));
+            CHECK(k.zone() == TitleScreen::Zone::Row, "Down returns to the tiles");
+        }
         t.update(kIdle);
         t.update(press(&UiInput::cancel));
         CHECK(t.pressStart(), "Back on the tiles returns to the press-start page");

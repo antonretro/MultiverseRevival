@@ -2,6 +2,7 @@
 // D1b: was the `Profile` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "game/profile/Shop.h"
 
 namespace mvr::screens {
 
@@ -32,6 +33,12 @@ void Profile::update(const UiInput& in) {
             a.screen = ScreenId::PickIcon;
             break;
         case mvr::ProfileScreen::Action::EditName:
+            if (mvr::shop::state().coupons <= 0) {  // renaming costs a Name change coupon: send the player to the Shop for one
+                a.shopScreen.open(a.args.dataDirs, "Renaming costs one Name change coupon (" + std::to_string(mvr::shop::kCouponPrice) + " coins).");
+                a.screen = ScreenId::Shop;
+                break;
+            }
+            a.nameNeedsCoupon = true;
             a.namePrompt.open(mvr::profile::current().name, false);
             a.screen = ScreenId::Name;
             break;

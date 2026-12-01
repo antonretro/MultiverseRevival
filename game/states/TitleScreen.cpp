@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 #include "game/profile/Profile.h"
@@ -51,6 +52,7 @@ kit::Icon topIcon(int top) {
     case TitleScreen::kTopMessages: return kit::Icon::Messages;
     case TitleScreen::kTopShop: return kit::Icon::Shop;
     case TitleScreen::kTopHelp: return kit::Icon::Help;
+    case TitleScreen::kTopOptions: return kit::Icon::Gear;
     case TitleScreen::kTopFriends: return kit::Icon::Friends;
     case TitleScreen::kTopExit: return kit::Icon::Exit;
     default: return kit::Icon::None;
@@ -107,13 +109,14 @@ const char* TitleScreen::topName(int top) {
     case kTopMessages: return "Messages";
     case kTopShop: return "Shop";
     case kTopHelp: return "Help";
+    case kTopOptions: return "Options";
     case kTopFriends: return "Friends";
     case kTopExit: return "Exit";
     default: return "";
     }
 }
 
-bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopMusic || top == kTopHelp || top == kTopExit; }
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopGallery || top == kTopShop || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
@@ -279,6 +282,12 @@ void TitleScreen::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
+    // After a key / pad move the focus stays where the keys put it until the mouse really moves (a few pixels): a resting
+    // mouse that jitters over a tile must not undo Up to the icon row. A click always counts.
+    if (kbX_ >= 0) {
+        if (std::abs(x - kbX_) >= 4 || std::abs(y - kbY_) >= 4) kbX_ = kbY_ = -1;
+        else if (!click) { hoverX_ = static_cast<float>(x) * kitPerUi_; hoverY_ = static_cast<float>(y) * kitPerUi_; return; }
+    }
     hoverX_ = static_cast<float>(x) * kitPerUi_;
     hoverY_ = static_cast<float>(y) * kitPerUi_;
     if (!moved && !click) return;
@@ -325,7 +334,13 @@ TitleScreen::Action TitleScreen::activate() {
         switch (top_) {
         case kTopProfile: return Action::Profile;
         case kTopMusic: return Action::Music;
-        case kTopHelp: return Action::Options;
+        case kTopGallery: return Action::Gallery;
+        case kTopShop: return Action::Shop;
+        case kTopMail: return Action::Mail;
+        case kTopMessages: return Action::Messages;
+        case kTopFriends: return Action::Friends;
+        case kTopHelp: return Action::Help;      // the ? opens Help (its own screen)
+        case kTopOptions: return Action::Options;  // the gear opens Options
         case kTopExit: return Action::Quit;
         default: {  // the online icons: a toast, a "no" tone
             toasts_.push(std::string(topName(top_)) + " comes with the online service, which is not available yet");
@@ -397,6 +412,7 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
         if (in.up) zone_ = Zone::Row;
     }
     const bool shifted = zone_ != z0 || menu_.focus() != f0 || top_ != t0 || moved;
+    if ((zone_ != z0 || menu_.focus() != f0 || top_ != t0) && !moved) { kbX_ = ptrX_; kbY_ = ptrY_; }  // a key moved the focus: see pointer()
     if (in.confirm && !shifted) {
         const Action a = activate();
         if (a != Action::None) sound_ = MenuSound::Confirm;
@@ -653,6 +669,10 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::roundGradient(r, ib, kit::rCard, kit::mix(L.buttonTop, L.hoverTop, h), kit::mix(L.button, L.hover, h));
             kit::icon(r, topIcon(t), ib.cx(), ib.cy(), ib.w * 0.66f,
                        topWorks(t) ? kit::mix(L.icon, L.textBright, h) : kit::withAlpha(L.iconOff, 0.7f));
+            if (t == kTopMail && unreadMail_ > 0) {  // unread mail: a dot on the corner
+                kit::circle(r, ib.r() - 2.2f, ib.y + 2.2f, 2.9f, kit::withAlpha(L.panel, 0.9f));
+                kit::circle(r, ib.r() - 2.2f, ib.y + 2.2f, 2.1f, L.danger);
+            }
         }
         if (!pressStart_ && zone_ == Zone::Top) { focusRc = topRects_[top_]; haveFocus = true; }
     }
@@ -764,14 +784,21 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const bool show = (zone_ == Zone::Top && top_ == t) || hov;
             std::string tip;
             if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
-            else if (topWorks(t)) tip = t == kTopHelp ? "Help and options" : "Exit: close the game";
-            else tip = std::string(topName(t)) + " (online, coming soon)";
+            else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
+            else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
+            else if (t == kTopGallery) tip = "Gallery: styles, stage packs, screenshots (F12)";
+            else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
+            else if (t == kTopMusic) tip = "Music: listen to every track";
+            else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";
+            else if (t == kTopMessages || t == kTopFriends) tip = std::string(topName(t)) + " (needs the online service)";
+            else if (topWorks(t)) tip = "Exit: close the game";
+            else tip = std::string(topName(t)) + " (coming soon)";
             kit::tooltip(r, anim::id("title.tip", static_cast<uint32_t>(t)), topRects_[t], tip, false, show);
         }
     }
     if (haveFocus && !pressStart_ && leave_ >= kLeaveFrames) {
         rim_.to(focusRc.inset(-0.5f), !rim_.shown());
-        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 8 icons: red corner brackets + glow, no ring line
+        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 9 icons: red corner brackets + glow, no ring line
         if (onIcon && !anim::light()) kit::glow(r, focusRc, kit::rCard, L.accent, 0.7f);
         rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, onIcon);
     } else {

@@ -15,6 +15,56 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// Chat / Friends (title icon row): the "online coming soon" screens.
+class Social : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The Shop (title Shop icon): coins buy a name change coupon and costumes; Inventory lists what you own.
+class Shop : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The Gallery (title Gallery icon): styles, stage packs, screenshots.
+class Gallery : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Help (the title's ? icon): pages for controls, how to play, the editor and tips. Options is a separate screen.
+class Help : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Mail (title icon row): the local inbox.
+class Mail : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 // Credits (title > Credits).
 class Credits : public AppScreen {
 public:

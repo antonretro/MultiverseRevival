@@ -20,6 +20,8 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "game/screens/Screenshot.h"
+#include "game/profile/Shop.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -153,12 +155,20 @@ void AppContext::render(double alpha) {
         else statsScreen.draw(r, skin);
     }
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
+    if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
+    if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items
     window.endUi();
 #ifdef __3DS__
     mvr::n3ds::mark(2);
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+    if (screenshotQueued) {  // F12: this finished frame, before it is presented
+        screenshotQueued = false;
+        const std::string shot = mvr::saveScreenshot(r);
+        SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
+        if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
+    }
     window.present();
 }
 

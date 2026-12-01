@@ -213,8 +213,17 @@ add_library(mvr_game STATIC
     game/states/KitDemo.cpp
     game/profile/Profile.cpp
     game/profile/Stats.cpp
+    game/profile/Mailbox.cpp
+    game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
+    game/profile/Shop.cpp
+    game/states/ShopScreen.cpp
+    game/states/GalleryData.cpp
+    game/states/GalleryScreen.cpp
+    game/states/HelpContent.cpp
+    game/states/HelpScreen.cpp
     game/states/MusicScreen.cpp
+    game/states/SocialScreen.cpp
     game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
@@ -269,6 +278,12 @@ set(MVR_APP_SOURCES
     game/screens/Update.cpp
     game/screens/Credits.cpp
     game/screens/Music.cpp
+    game/screens/Social.cpp
+    game/screens/Gallery.cpp
+    game/screens/Shop.cpp
+    game/screens/Screenshot.cpp
+    game/screens/Help.cpp
+    game/screens/Mail.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -540,6 +555,42 @@ add_executable(mvr_music_preview tests/music_preview.cpp)
 target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Shop (title Shop icon): the catalogue, buying with coins, coupons, saving, the screen's tabs / keys / scrolling: build/mvr_shop_tests
+add_executable(mvr_shop_tests tests/shop_test.cpp)
+target_link_libraries(mvr_shop_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_shop_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Gallery (title Gallery icon): style / pack / screenshot scans, natural order, tabs, list scrolling, F12 file names: build/mvr_gallery_tests
+add_executable(mvr_gallery_tests tests/gallery_test.cpp)
+target_link_libraries(mvr_gallery_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_gallery_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Help (title ? icon): pages from the real bindings, page keys, scrolling, the Options button: build/mvr_help_tests
+add_executable(mvr_help_tests tests/help_test.cpp)
+target_link_libraries(mvr_help_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_help_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Chat / Friends screens (title icon row): text + keys: build/mvr_social_tests
+add_executable(mvr_social_tests tests/social_test.cpp)
+target_link_libraries(mvr_social_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_social_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The local inbox (title Mail icon): mails from the changelog, read / deleted state + save, the screen's keys: build/mvr_mail_tests
+add_executable(mvr_mail_tests tests/mail_test.cpp)
+target_link_libraries(mvr_mail_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_mail_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The title icon row's new screens to PNG: build/mvr_social_preview <out folder> <game data>...
+add_executable(mvr_social_preview tests/social_preview.cpp)
+target_link_libraries(mvr_social_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_social_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Screen flags (D1b): every flag against the old screen lists of app/main.cpp (no window): build/mvr_screen_tests
 add_executable(mvr_screen_tests tests/screen_flags_test.cpp game/screens/ScreenFlags.cpp)

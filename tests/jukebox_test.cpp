@@ -106,6 +106,75 @@ int main() {
     CHECK(!m.active() && !m.hasNowPlaying(), "closing stops the jukebox");
     CHECK(Audio::get().bgm().empty(), "the jukebox leaves no track selected, so the title's own music starts again");
 
+    // Scrolling (Anthony: "it won't let me scroll up further"): a long list, 4 rows visible. The first and the last row are fully
+    // reachable by wheel / drag-style scrolling, the selected row is scrolled into view by keys, and scrolling away from the
+    // selection is NOT undone (the old code pulled the selection back into view every frame).
+    {
+        const fs::path big = root / "Big";
+        for (int i = 0; i < 30; ++i) touch(big / "Resources/GameThemes/Big/BGM" / (std::string("T") + (i < 10 ? "0" : "") + std::to_string(i) + ".ogg"));
+        MusicScreen s;
+        s.scan({big.string()});
+        s.open();
+        s.setViewHeights(4 * MusicScreen::kRowH, 4 * MusicScreen::kRowH);
+        CHECK(s.rowCount(MusicScreen::kTracks) == 30 && s.maxScroll(MusicScreen::kTracks) == 26 * MusicScreen::kRowH, "30 rows, 4 visible: max scroll is 26 rows");
+        UiInput dn, upk, rt, lf;
+        dn.down = true;
+        upk.up = true;
+        rt.right = true;
+        lf.left = true;
+        s.update(rt);
+        const int T = MusicScreen::kTracks;
+        s.scrollBy(T, 100000);
+        CHECK(s.scrollOffset(T) == s.maxScroll(T) && s.rowFullyVisible(T, 29) && !s.rowFullyVisible(T, 0), "scrolled to the bottom: the last row is fully visible");
+        s.scrollBy(T, -100000);
+        CHECK(s.scrollOffset(T) == 0 && s.rowFullyVisible(T, 0) && s.rowFullyVisible(T, 3) && !s.rowFullyVisible(T, 4), "and back to the top: the first row is fully visible");
+        s.scrollBy(T, 7);  // half a row
+        CHECK(!s.rowFullyVisible(T, 0), "a half-scrolled list shows the first row cut");
+        s.scrollBy(T, -7);
+        bool allVisible = true;
+        for (int i = 0; i < 25; ++i) {
+            s.update(dn);
+            allVisible = allVisible && s.rowFullyVisible(T, s.track());
+        }
+        CHECK(s.track() == 25 && allVisible, "Down 25 times: the selected row is fully visible after every step");
+        s.scrollBy(T, -100000);
+        s.update(UiInput{});
+        CHECK(s.scrollOffset(T) == 0 && s.rowFullyVisible(T, 0) && !s.rowFullyVisible(T, s.track()), "scrolling up to the top stays there: the selection is not pulled back");
+        s.wheel(-1);
+        CHECK(s.scrollOffset(T) == 2 * MusicScreen::kRowH, "the wheel scrolls two rows (down)");
+        s.wheel(5);
+        CHECK(s.scrollOffset(T) == 0, "and up to the top, never past it");
+        s.update(dn);
+        CHECK(s.track() == 26 && s.rowFullyVisible(T, 26), "the next key press scrolls the selection back into view");
+        for (int i = 0; i < 40; ++i) s.update(upk);
+        CHECK(s.track() == 0 && s.rowFullyVisible(T, 0) && s.scrollOffset(T) == 0, "Up to the first track: the first row is fully visible");
+        s.scrollBy(T, 7);
+        s.update(dn);
+        s.update(upk);
+        CHECK(s.track() == 0 && s.rowFullyVisible(T, 0), "a cut first row is fixed by moving the selection onto it");
+        // the left list (styles) follows the same rules
+        s.update(lf);
+        s.setViewHeights(2 * MusicScreen::kRowH, 4 * MusicScreen::kRowH);
+        CHECK(s.rowCount(MusicScreen::kGroups) == 1 && s.maxScroll(MusicScreen::kGroups) == 0, "one style: the left list never scrolls");
+        // lists shorter than the view never scroll
+        s.setViewHeights(100 * MusicScreen::kRowH, 100 * MusicScreen::kRowH);
+        s.scrollBy(T, 50);
+        CHECK(s.scrollOffset(T) == 0 && s.rowFullyVisible(T, 29), "a list that fits shows every row and does not scroll");
+        // the styles list: many styles, same guarantees
+        const fs::path many = root / "Many";
+        for (int i = 0; i < 12; ++i) touch(many / "Resources/GameThemes" / (std::string("S") + (i < 10 ? "0" : "") + std::to_string(i)) / "BGM/A.ogg");
+        MusicScreen g;
+        g.scan({many.string()});
+        g.open();
+        g.setViewHeights(3 * MusicScreen::kRowH, 3 * MusicScreen::kRowH);
+        for (int i = 0; i < 11; ++i) g.update(dn);
+        CHECK(g.group() == 11 && g.rowFullyVisible(MusicScreen::kGroups, 11), "the styles list scrolls the selected style into view");
+        g.scrollBy(MusicScreen::kGroups, -100000);
+        CHECK(g.rowFullyVisible(MusicScreen::kGroups, 0) && g.scrollOffset(MusicScreen::kGroups) == 0, "and back to the first style, fully visible");
+        for (int i = 0; i < 11; ++i) g.update(upk);
+        CHECK(g.group() == 0 && g.rowFullyVisible(MusicScreen::kGroups, 0), "Up through the styles ends on the first, fully visible");
+    }
+
     // An empty install: no groups, no crash.
     MusicScreen empty;
     empty.scan({(root / "nothing").string()});

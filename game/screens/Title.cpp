@@ -21,7 +21,7 @@ bool Title::event(SDL_Event& e) {
 }
 
 void Title::update(const UiInput& in) {
-    switch (a.title->update(in)) {
+    switch (const auto act = a.title->update(in); act) {
         case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
             a.endRun();
             a.fromHub = false;
@@ -45,6 +45,31 @@ void Title::update(const UiInput& in) {
             a.musicScreen.scan(a.args.dataDirs);
             a.musicScreen.open();
             a.screen = ScreenId::Music;
+            break;
+        case mvr::TitleScreen::Action::Shop:  // coins buy a name change coupon and costumes
+            a.shopScreen.open(a.args.dataDirs);
+            a.screen = ScreenId::Shop;
+            break;
+        case mvr::TitleScreen::Action::Gallery:  // installed styles, stage packs and the screenshots F12 took
+            a.galleryScreen.open(a.args.dataDirs, a.saveDir, mvr::gallery::shotsDir());
+            a.screen = ScreenId::Gallery;
+            break;
+        case mvr::TitleScreen::Action::Help:  // its own screen now; Options is the gear icon (and a button inside Help)
+            a.helpScreen.open(a.config);
+            a.screen = ScreenId::Help;
+            break;
+        case mvr::TitleScreen::Action::Mail:  // the local inbox (welcome + what's new per version)
+            a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
+            a.mailBuilt = true;
+            a.mailScreen.open(a.mailAll);
+            a.screen = ScreenId::Mail;
+            break;
+        case mvr::TitleScreen::Action::Messages:
+        case mvr::TitleScreen::Action::Friends:  // need the online service: a real screen that says so
+            a.socialScreen.setFallbackAvatar(a.avatarFace);
+            a.socialScreen.setOnline(false);
+            a.socialScreen.open(act == mvr::TitleScreen::Action::Messages ? mvr::SocialScreen::Kind::Chat : mvr::SocialScreen::Kind::Friends);
+            a.screen = ScreenId::Social;
             break;
         case mvr::TitleScreen::Action::Editor:
             a.fadeThrough([&] {
@@ -83,6 +108,11 @@ void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] in
         a.profileScreen.setFallbackAvatar(a.avatarFace);
         a.slotScreen.setFallbackAvatar(a.avatarFace);
     }
+    if (!a.mailBuilt) {  // the inbox is built once for the unread dot, and again each time it is opened
+        a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
+        a.mailBuilt = true;
+    }
+    a.title->setUnreadMail(mvr::mail::unread(a.mailAll));
     a.title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, a.avatarFace),
                       mvr::profile::current().flag, mvr::profile::current().avatarBg);
     mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);  // the accent follows the stage behind

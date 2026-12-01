@@ -23,6 +23,7 @@
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
+#include "game/profile/Shop.h"
 
 namespace mvr {
 
@@ -81,6 +82,10 @@ void Editor::openCostumePicker(int cellIndex) {
 }
 
 void Editor::applyCostume(int id) {
+    if (id >= 0 && !shop::costumeUnlocked(id)) {  // ours must be bought first (Shop icon on the title)
+        toast(std::string(costume::name(id)) + " is locked: get it in the Shop (" + std::to_string(shop::costumePrice(id)) + " coins)");
+        return;
+    }
     const int type = costume::itemTypeFor(id);
     if (costumeCell_ >= 0) {
         const int w = std::max(1, viewer_.level().widthTiles);
@@ -486,6 +491,12 @@ void Editor::drawCostumeKit() {
                           kit::Align::Center, kit::Weight::Bold);
             } else {
                 sprite(id, card.x + card.w / 2, card.y + card.h - 12, card.w - 6, card.h - 16, true);
+                if (!shop::costumeUnlocked(id)) {  // ours, not bought yet: dimmed with a lock and the price
+                    kit::roundFill(r_, card, kit::rCard, kit::withAlpha(K.bg, 0.6f));
+                    kit::icon(r_, kit::Icon::Lock, card.x + card.w / 2, card.y + (card.h - 11) / 2, 14, K.textBright, true);
+                    kit::text(r_, std::to_string(shop::costumePrice(id)), card.x + card.w / 2, card.y + card.h - 9.5f, kTiny, K.textBright,
+                              kit::Align::Center, kit::Weight::Bold);
+                } else
                 kit::text(r_, kit::fit(costume::name(id), kTiny, card.w - 4), card.x + card.w / 2, card.y + card.h - 9.5f, kTiny,
                           f ? K.textBright : K.text, kit::Align::Center);
             }
