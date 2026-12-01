@@ -6,7 +6,7 @@ The old coordinator session reached about 700k tokens of context, so this file h
 **Tonight**
 - [x] 1. platform-art (the lift as in the icon): shipped 20:34 (311d87d, ship 34, first from C:\mvr\ship)
 - [x] 2. contact-fixes (Star kills, stomp / Goomba death, Bowser immune, music resume): shipped 21:01 (9c84771 + offset fix 5002cb4, ship 35)
-- [ ] 3. Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
+- [x] 3. (shipped 22:41, ship 36 = 67777ba, plus My Levels, online-hang fix, stomp-ceiling; feature fast-forwarded) Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
 **Beta 5 next**
 - [ ] crouch-walk - [ ] jump feel - [ ] editor sizes (NOTE: Anthony told D7 directly "Keep 3.25 / 3.5 / 4"; confirm before changing) - [ ] palette regroup - [ ] 30 sub-stages - [ ] per-style lives screen with cartridges
 - [ ] Anthony plays it - [ ] release builds (PC, Android, 3DS .pak)
