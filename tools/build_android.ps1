@@ -1,6 +1,6 @@
 # Builds the Android TV APK of Multiverse Revival: libmain.so for armeabi-v7a + arm64-v8a (NDK + CMake + Ninja),
 # the data pack (tools/make_pack.py, stored uncompressed in the APK's assets), the TV banner/icons, then gradle.
-# Output: %USERPROFILE%\Downloads\MultiverseRevival.apk. Optional: -Install (adb install -r + launch on the box).
+# Output: a new C:\mvr_tmp\release_staging\android-<time>\MultiverseRevival.apk (or -Out; never overwritten). Optional: -Install (adb install -r + launch on the box).
 #
 #   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release]
 # -Release: sign with the release key from -KeyProps (outside the repo, never committed) and name the build after
@@ -9,7 +9,8 @@ param(
     [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
     [string[]]$DataFolders = @('Data/Demo 2.1', 'Data/v7.8', 'Data/Classic 2019'),
     [string[]]$Abis = @('armeabi-v7a', 'arm64-v8a'),
-    [string]$Out = "$env:USERPROFILE\Downloads\MultiverseRevival.apk",
+    # A new staging folder each run; never the published "Multiverse Revival Release" folder, never an existing file.
+    [string]$Out = "C:\mvr_tmp\release_staging\android-$(Get-Date -Format yyyyMMdd-HHmmss)\MultiverseRevival.apk",
     [switch]$SkipPack,
     [switch]$Install,
     [switch]$Release,
@@ -18,6 +19,12 @@ param(
     [string]$StageDir = ''
 )
 $ErrorActionPreference = 'Stop'
+# Safety (2026-12-01): stop before building if the APK would land in the published release folder or replace a file.
+if ((Split-Path $Out -Parent).TrimEnd('\', '/') -match '[\\/]Multiverse Revival Release$') {
+    throw "Refusing to write into the published release folder ($Out). Use a staging -Out and copy by hand."
+}
+if (Test-Path $Out) { throw "$Out already exists: pick another -Out (nothing is ever overwritten)." }
+New-Item -ItemType Directory -Force (Split-Path $Out -Parent) | Out-Null
 $repo = Split-Path $PSScriptRoot -Parent
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 $ndk = Get-ChildItem "$sdk\ndk" -Directory | Sort-Object Name -Descending | Select-Object -First 1
@@ -82,7 +89,7 @@ try {
     & $gradle.FullName --no-daemon -q assembleRelease @gargs
     if ($LASTEXITCODE) { throw 'gradle failed' }
 } finally { Pop-Location }
-Copy-Item "$gradleOut\outputs\apk\release\app-release.apk" $Out -Force
+Copy-Item "$gradleOut\outputs\apk\release\app-release.apk" $Out
 Write-Host ("APK -> $Out ({0:N0} MB)" -f ((Get-Item $Out).Length / 1MB))
 
 # 5. Optional: install on the TV box and start it.

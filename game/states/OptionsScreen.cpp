@@ -285,7 +285,8 @@ std::string OptionsScreen::description(int item) const {
     case kZoom: return "How deep the 3D slider goes.";
     case kFullscreen: return "Use the 3D slider. Off keeps the picture 2D whatever the slider says.";
 #else
-    case kZoom: return "The window is the game's 416x240 screen times this. Press F11 for full screen any time.";
+    case kZoom: return PadPrompts::active ? "The window is the game's 416x240 screen times this."
+                                          : "The window is the game's 416x240 screen times this. Press F11 for full screen any time.";
     case kFullscreen: return "Fills the whole monitor. The game keeps its shape, with bars if the shapes differ.";
     case kUiSize: return "Makes menus, the HUD and the editor bigger or smaller. Large helps on small screens.";
     case kView:
@@ -295,7 +296,7 @@ std::string OptionsScreen::description(int item) const {
 #endif
     case kSkipIntro: return "Starts stages straight away, without the title card (Demo 2.1 \"SkipStageIntro\").";
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
-    case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit. F3 toggles it in a stage.";
+    case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit." + std::string(PadPrompts::active ? "" : " F3 toggles it in a stage.");
     case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
     case kPixelPerfect:
         return config.pixelPerfect ? "Retro: everything sits on the game's own pixels, like an old TV."
@@ -643,7 +644,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
         break;
     case Zone::Tabs:
         if (in.left || in.right) setTab(tab_ + (in.right ? 1 : -1));
-        else if (in.up) { zone_ = Zone::Search; pendingSfx_ = UiSfx::Move; }  // pad / keys reach the search box too
+        else if (in.up && PadPrompts::active) { zone_ = Zone::Search; pendingSfx_ = UiSfx::Move; }  // a pad reaches the search box (keys: Ctrl+F, /)
         else if ((in.down || in.confirm) && n > 0) { zone_ = Zone::Rows; row_ = 0; scrollToFocus_ = true; pendingSfx_ = UiSfx::Move; }
         else if (in.cancel) return finish(Action::Back);
         break;

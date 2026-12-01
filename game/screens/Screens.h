@@ -36,7 +36,7 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
-// The Gallery (title Gallery icon): styles, stage packs, screenshots.
+// Screenshots (title Screenshots icon, was the Gallery): the pictures F12 took.
 class Gallery : public AppScreen {
 public:
     using AppScreen::AppScreen;
@@ -294,6 +294,7 @@ public:
 
 // LEVELS hub (title > Levels): My levels, game levels by pack, online levels.
 class Levels : public AppScreen {
+    void textField(int i);  // the text window's field i on the shared on-screen keyboard
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;

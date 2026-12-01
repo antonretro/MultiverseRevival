@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 22:47",
+ "updated": "2026-12-01 13:08",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -368,6 +368,39 @@
      ]
     },
     {
+     "title": "Batch 2: shipped to the play copy (ship 37, 12:00)",
+     "items": [
+      {
+       "text": "Controller parity on every screen + shared on-screen keyboard",
+       "state": "done"
+      },
+      {
+       "text": "Sharp thumbnails",
+       "state": "done"
+      },
+      {
+       "text": "Ability-card click-in animation",
+       "state": "done"
+      },
+      {
+       "text": "Palette regroup (distinct objects get their own tiles)",
+       "state": "done"
+      },
+      {
+       "text": "Tuner icon",
+       "state": "done"
+      },
+      {
+       "text": "Readme default keys for new configs",
+       "state": "done"
+      },
+      {
+       "text": "Beta 5 preview footer + AntonRetro credits, controller follow-ups, play-test keys (ship 38, 12:21)",
+       "state": "done"
+      }
+     ]
+    },
+    {
      "title": "Platform quality",
      "items": [
       {
@@ -383,8 +416,8 @@
        "state": "todo"
       },
       {
-       "text": "Controller parity on every screen, with matching button prompts",
-       "state": "todo"
+       "text": "Controller parity on every screen, with matching button prompts (mostly done; follow-ups next batch)",
+       "state": "progress"
       },
       {
        "text": "New port: Nintendo Wii: IR pointer for menus and the editor, sideways Wii Remote for play, Nunchuk / Classic Controller, a single .pak like the 3DS (the largest item)",
@@ -421,10 +454,6 @@
        "state": "todo"
       },
       {
-       "text": "Palette regroup (distinct objects get their own tiles)",
-       "state": "todo"
-      },
-      {
        "text": "30 sub-stages",
        "state": "todo"
       },
@@ -446,6 +475,14 @@
       },
       {
        "text": "Options / Controls redesign",
+       "state": "todo"
+      },
+      {
+       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (filter + report + admin list)",
+       "state": "todo"
+      },
+      {
+       "text": "Shop: menu themes (Red / Green / Purple...)",
        "state": "todo"
       }
      ]
@@ -520,6 +557,10 @@
       },
       {
        "text": "Shop extras (UI and editor themes)",
+       "state": "todo"
+      },
+      {
+       "text": "Adventure Maker: make your own adventures and play other people's: pick a style's world map, place your levels on its nodes (worlds 1-8, castles, bonus), 3 save slots, share and download via the level server (same upload / remix / moderation rules)",
        "state": "todo"
       }
      ]

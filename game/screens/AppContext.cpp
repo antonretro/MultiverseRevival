@@ -128,9 +128,9 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         }
     }
 #ifdef MVR_BUILD
-    title->setVersion("Revival " MVR_VERSION " (build " MVR_BUILD ")");
+    title->setVersion("Revival " MVR_VERSION MVR_PRERELEASE " (build " MVR_BUILD ")");
 #else
-    title->setVersion("Revival " MVR_VERSION);
+    title->setVersion("Revival " MVR_VERSION MVR_PRERELEASE);
 #endif
     // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
     // Writable files go to vfs::userDir(): the exe's folder, or %APPDATA%\MultiverseRevival when that is read-only.
@@ -197,6 +197,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     config.load(configPath);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
+    if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
     pads.init(padMappings);
     pads.useAxis = config.padAxis;
     // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
@@ -229,7 +230,8 @@ void AppContext::start() {
             if (viewer.styleName() == args.attractStyle) { kAttractLevel = i; break; }
         }
     openAttract();
-    if (args.startInEditor) {
+    if (args.startInEditor) {  // --editor: a fresh level of the player's, never the attract level (someone else's)
+        viewer.newLevel(levelsHub->newLevelName());
         editor->open();
         if (!args.editorStyle.empty()) editor->switchStyle(args.editorStyle);
         editor->setZoom(editor->comfortZoom(), false);
@@ -831,8 +833,10 @@ void AppContext::openServerScreen() {
 }
 // Avatar painter (R6, ours): Save keeps the picture as the profile's avatar and returns to the profile screen;
 // Esc / Cancel returns without saving.
-void AppContext::handleAvatar(const SDL_Event& e) {
-    switch (avatarPaint.handleEvent(e)) {
+void AppContext::handleAvatar(const SDL_Event& e) { avatarResult(avatarPaint.handleEvent(e)); }
+
+void AppContext::avatarResult(mvr::PixelArtEditor::Result r) {
+    switch (r) {
         case mvr::PixelArtEditor::Result::Save: {  // C1b: into its slot (a new one, or the one being edited); it becomes the avatar
             mvr::profile::Profile p = mvr::profile::current();
             int idx = paintSlot;

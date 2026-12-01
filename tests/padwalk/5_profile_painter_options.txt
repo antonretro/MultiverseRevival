@@ -1,0 +1,83 @@
+# Walk 5: profile -> icon picker -> painter (paint by pad, save); options -> controls (bind a pad button).
+until Title 600
+wait 60
+press A
+wait 120
+press Up
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press A
+until Profile 120
+wait 30
+press Down
+press Down
+wait 10
+shot profile_avatar_row
+press A
+until PickIcon 120
+wait 30
+shot pickicon
+press Up
+wait 20
+shot pickicon_paint
+press A
+until Avatar 120
+wait 30
+shot painter
+hold A 6
+press Right
+press Right
+hold A 30
+wait 10
+shot painted
+press Start
+wait 60
+expect PickIcon
+shot after_paint
+press B
+wait 60
+until Profile 120
+press B
+until Title 300
+wait 90
+log --- OPTIONS -> CONTROLS
+press Up
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Right
+press Right
+press Right
+press Right
+press Right
+press Right
+press Right
+press A
+until Options 200
+wait 30
+shot options
+press RB
+wait 10
+press RB
+wait 10
+press RB
+wait 10
+shot options_tab3
+press LB
+wait 10
+shot options_tab2
+press B
+until Title 300

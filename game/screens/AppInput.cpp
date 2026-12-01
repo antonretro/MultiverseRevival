@@ -130,7 +130,13 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         }
         return;
     }
-    if (!editor->editing()) {  // pop-ups: menu keys
+    auto stopScroll = [this] {  // a pop-up / the inventory / the popover takes the d-pad: the view stops (its release may go there)
+        padScrollDir[0] = padScrollDir[1] = 0;
+        editor->padScroll(0, 0);
+    };
+    if (!editor->editing() || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
+    if (!editor->editing()) {  // pop-ups: their own pad mapping (pixel art, enemy template, music), else menu keys
+        if (editor->padPopup(p.button, p.down)) return;
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
         if (p.button == B || p.button == Back || p.button == Start) k = SDLK_ESCAPE;
@@ -170,8 +176,8 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         case LeftStick: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_MIDDLE); break;  // pick
         case LeftShoulder: if (p.down) editor->hotbarCycle(-1); break;   // hotbar slots (ribbon tabs in the classic layout)
         case RightShoulder: if (p.down) editor->hotbarCycle(1); break;
-        case X: if (p.down) editor->popoverAtMouse(); break;
-        case RightStick: if (p.down) editor->toggleInventory(); break;
+        case X: if (p.down) { editor->popoverAtMouse(); stopScroll(); } break;
+        case RightStick: if (p.down) { editor->toggleInventory(); stopScroll(); } break;
         case Y: if (p.down) editor->handleEvent(keyEvent(SDLK_F5, true)); break;
         case LeftTrigger: case RightTrigger:  // LT zoom out, RT zoom in (ours; wheel scrolls, Ctrl+wheel zooms)
             if (p.down) editor->stepZoom(mvr::editorPadZoom(p.button));
@@ -217,8 +223,42 @@ void AppContext::onPad(const mvr::PadEvent& p) {
     }
 }
 // Once per tick in the editor: the left stick moves the cursor, the right stick scrolls.
+void AppContext::tickDpadCursor() {
+    const bool left = dpadCursor[0], right = dpadCursor[1], up = dpadCursor[2], down = dpadCursor[3];
+    const double maxX = mvr::screenLayout().uiW - 1.0, maxY = mvr::screenLayout().uiH - 1.0;
+    if (left || right || up || down) {
+        ++dpadTicks;
+        // Starts at 1 UI px per tick for aiming, reaches 6 after about half a second held (ours).
+        const double speed = std::min(6.0, 1.0 + dpadTicks / 6.0);
+        const double nx = std::clamp(padCursorX + ((right ? 1 : 0) - (left ? 1 : 0)) * speed, 0.0, maxX);
+        const double ny = std::clamp(padCursorY + ((down ? 1 : 0) - (up ? 1 : 0)) * speed, 0.0, maxY);
+        if (nx != padCursorX || ny != padCursorY) {
+            padCursorX = nx;
+            padCursorY = ny;
+            padMouse(SDL_MOUSEMOTION, 0);
+        }
+        mvr::PadPrompts::active = true;
+    } else {
+        dpadTicks = 0;
+    }
+    // Held against an edge: scroll that way (the editor's arrow-key scroll).
+    const bool want[4] = {left && padCursorX <= 0.0, right && padCursorX >= maxX, up && padCursorY <= 0.0, down && padCursorY >= maxY};
+    const SDL_Keycode keys[4] = {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN};
+    for (int i = 0; i < 4; ++i)
+        if (want[i] != edgeScroll[i]) {
+            edgeScroll[i] = want[i];
+            editor->handleEvent(keyEvent(keys[i], want[i]));
+        }
+}
+
 void AppContext::tickEditorPad() {
-    if (!config.usePad || pads.count() == 0 || !editor->editing()) return;
+    if (!editor->editing()) {  // a pop-up or the play-test: let go of the d-pad cursor
+        for (bool& d : dpadCursor) d = false;
+        dpadTicks = 0;
+        return;
+    }
+    tickDpadCursor();
+    if (!config.usePad || pads.count() == 0) return;
     const double sx = pads.stickX(0), sy = pads.stickY(0);
     if (sx != 0 || sy != 0) {
         constexpr double kCursorSpeed = 4.0;  // UI px per tick at full tilt; ours
@@ -269,6 +309,34 @@ void AppContext::touchFinger(const SDL_Event& e) {
     touchEdges.clear();
 }
 
+void AppContext::releaseTouch() {
+    using mvr::TouchButton;
+    using mvr::GameConfig;
+    touchEdges.clear();
+    touch.releaseAll(touchEdges);
+    for (const mvr::TouchEdge& t : touchEdges) {
+        int k = -1;
+        switch (t.button) {
+            case TouchButton::Left: k = GameConfig::kLeft; break;
+            case TouchButton::Right: k = GameConfig::kRight; break;
+            case TouchButton::Up: k = GameConfig::kUp; break;
+            case TouchButton::Down: k = GameConfig::kDown; break;
+            case TouchButton::Jump: k = GameConfig::kJump; break;
+            case TouchButton::Run: k = GameConfig::kRun; break;
+            default: break;
+        }
+        if (k >= 0) viewer.handleEvent(keyEvent(defaultKeys[k], false));
+    }
+    touchEdges.clear();
+}
+
+void AppContext::enterBackground() {
+    releaseTouch();
+    if (screen == ScreenId::Play) openPause();  // back from HOME on the pause menu, not mid-jump
+    if (editor && editor->autoSaveNow()) SDL_Log("background: editor auto-save written");
+    saveConfig();  // settings, profile and the stats counters
+}
+
 bool AppContext::pollEvents() {
     SDL_Event e;
 #ifdef __3DS__
@@ -279,6 +347,13 @@ bool AppContext::pollEvents() {
 #endif
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) return false;
+        if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
+            enterBackground();
+            continue;
+        }
+        // A pad, TV remote or key hides the touch overlay until the next touch (the phone's own Back key does not).
+        if ((e.type == SDL_KEYDOWN && e.key.keysym.sym != SDLK_AC_BACK) || e.type == SDL_CONTROLLERBUTTONDOWN)
+            lastPadMs = SDL_GetTicks();
 #ifdef __3DS__
         // 3DS: the stylus on the bottom screen is the mouse for every screen (Beta 5): SDL's 3DS port sends touch with no
         // window, so there are no synthetic mouse events. The editor keeps its 80% mirror (below).
@@ -379,6 +454,18 @@ bool AppContext::pollEvents() {
             if(e.type!=SDL_CONTROLLERBUTTONDOWN&&e.type!=SDL_CONTROLLERBUTTONUP&&e.type!=SDL_CONTROLLERAXISMOTION&&e.type!=SDL_CONTROLLERDEVICEADDED&&e.type!=SDL_CONTROLLERDEVICEREMOVED)continue;
         }
 #ifdef __ANDROID__
+        // TV remote in the editor (Beta 5): arrows move the cursor (tickDpadCursor), OK = click, Menu = right-click.
+        if (screen == ScreenId::Editor && editor && editor->editing() && !editor->inventoryOpen() && !editor->popoverOpen() &&
+            (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)) {
+            const bool down = e.type == SDL_KEYDOWN;
+            const SDL_Keycode s = e.key.keysym.sym;
+            const int dir = s == SDLK_LEFT ? 0 : s == SDLK_RIGHT ? 1 : s == SDLK_UP ? 2 : s == SDLK_DOWN ? 3 : -1;
+            if (dir >= 0) { dpadCursor[dir] = down; continue; }
+            if (s == SDLK_SELECT || s == SDLK_KP_ENTER || s == SDLK_MENU) {
+                if (!e.key.repeat) padMouse(down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, s == SDLK_MENU ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
+                continue;
+            }
+        }
         // TV remote: Back = Esc; OK (d-pad centre) = Enter in menus, Jump while playing; Menu / Play = Enter.
         if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && e.key.keysym.sym == SDLK_AC_BACK)
             e.key.keysym.sym = SDLK_ESCAPE, e.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
@@ -400,6 +487,7 @@ bool AppContext::pollEvents() {
         // dropped, so one press is not also a click (a tap elsewhere still clicks a menu row).
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
             if (flags().touchOverlay && !mvr::Window::hasBottomScreen()) touchFinger(e);  // 3DS: real buttons
+            else if (touch.controlFingers() > 0) releaseTouch();  // the overlay went away under a finger
             continue;
         }
         if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEMOTION) &&
@@ -413,7 +501,7 @@ bool AppContext::pollEvents() {
             padEvents.clear();
             continue;
         }
-        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
+        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::keyboardUsed();
         if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;
@@ -447,7 +535,7 @@ bool AppContext::wantsOsk() {
 void AppContext::oskEvent(const SDL_Event& e) {
     if (e.type == SDL_TEXTINPUT) { osk.typeText(e.text.text); return; }
     if (e.type == SDL_KEYDOWN) {
-        mvr::PadPrompts::active = false;
+        mvr::PadPrompts::keyboardUsed();
         osk.key(e.key.keysym.sym, (e.key.keysym.mod & KMOD_CTRL) != 0);
         return;
     }
@@ -481,9 +569,14 @@ void AppContext::pollPadRepeat() {
     const bool inGame = screen == ScreenId::Play ||
                         (screen == ScreenId::Editor && (editor->playtesting() ||
                                                         (editor->editing() && !editor->inventoryOpen() && !editor->popoverOpen())));
-    if (inGame || !config.usePad) { padRepeat.clear(); return; }
+    if (inGame || !config.usePad || kitDemo.active()) { padRepeat.clear(); return; }
     std::vector<mvr::PadEvent> due;
     padRepeat.poll(SDL_GetTicks(), due);
+    if (statsScreen.active()) {  // the stats overlay: its own arrows, never the screen behind it
+        for (const mvr::PadEvent& p : due)
+            if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) statsScreen.key(k);
+        return;
+    }
     for (const mvr::PadEvent& p : due) onPad(p);
 }
 

@@ -23,11 +23,8 @@ bool Avatar::event(SDL_Event& e) {
 }
 
 bool Avatar::pad(const PadEvent& p) {
-    if (p.down && (p.button == mvr::PadButton::B || p.button == mvr::PadButton::Back)) {
-        a.handleAvatar(a.keyEvent(SDLK_ESCAPE, true));
-        return true;
-    }
-    return false;
+    a.avatarResult(a.avatarPaint.pad(p.button, p.down));  // the painter's pad mapping (paint, tools, colours, save)
+    return true;
 }
 
 bool Avatar::touch(const TouchEdge& t) {

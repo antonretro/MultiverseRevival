@@ -94,14 +94,21 @@ public:
     bool transitioning() const { return fx_.active(); }
 
     bool playtesting() const { return mode_ == Mode::Playtest; }
+    // Writes the open level to MyLevels/.AutoSave now if it has unsaved edits (the one-minute auto-save does the same).
+    // Called when the app goes to the background (Android HOME / app switch), where the system may kill it. True if written.
+    bool autoSaveNow();
     // Game pad (app/main.cpp drives it with synthetic keys and mouse events): true on the canvas with no pop-up,
     // and next / previous ribbon tab for the shoulder buttons.
     bool editing() const { return mode_ == Mode::Edit; }
     // A text prompt is open (save name, a value, a search): the app types it on its on-screen keyboard with a pad.
-    bool prompting() const { return mode_ == Mode::Prompt; }
-    const std::string& promptLabel() const { return promptLabel_; }
-    const std::string& promptValue() const { return promptText_; }
+    bool prompting() const { return mode_ == Mode::Prompt || (mode_ == Mode::EnemyTemplate && tplEd_.editingText()); }
+    std::string promptLabel() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editLabel() : promptLabel_; }
+    std::string promptValue() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editBuffer() : promptText_; }
     void answerPrompt(const std::string& text, bool ok);  // ends the prompt like Enter (ok) or Esc
+    // Pad in the pixel art editor, the enemy template editor and the music picker (their own mappings). False: the app's
+    // default pop-up keys apply (d-pad arrows, A Enter, B / Back / Start Esc).
+    bool padPopup(int button, bool down);
+    void pixelArtResult(PixelArtEditor::Result r);  // Save / Cancel from the pixel art editor
     void cycleTab(int dir);
     int zoom() const { return zoom_; }           // canvas zoom in percent (100, 75, 50, 25)
     void setZoom(int pct, bool announce = true);  // announce: the "Zoom n%" toast
@@ -144,6 +151,7 @@ public:
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
     // Character), never stored in the level. The app sets these; without them the open viewer's character is used.
@@ -375,6 +383,13 @@ private:
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
+    // View > Theme in the kit look (the docked editor draws through kit::look()): the chosen EditorLook becomes the
+    // kit's base while the editor draws; the game's own look comes back when the editor closes.
+    int kitLook_ = -1;
+    std::string kitStyle_ = "?";
+    kit::Look savedKitBase_{};
+    void syncKitLook();
+    void restoreKitLook();
     std::map<std::string, SDL_Texture*> charHeads_;  // the Character list's heads (the avatar crop of each small sheet)
     SDL_Texture* characterHead(const std::string& name);
     const char* bgStep_ = "";

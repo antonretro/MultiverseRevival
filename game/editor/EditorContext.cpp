@@ -134,7 +134,7 @@ void Editor::contextAction(const std::string& id) {
         if (c.kind == 0) selected_ = c.ref;
         else region_ = {c.tx, c.ty, c.tx, c.ty};
         copySelection(false);
-        toast("Copied (Ctrl+V pastes)");
+        toast(Prompt::pick("Copied (Ctrl+V pastes)", "Copied (Paste is in the menu)"));
     } else if (id == "select") {
         clearSelection();
         selected_ = c.ref;
@@ -328,7 +328,7 @@ void Editor::drawContextKit() {
         std::string label = actions[i].second, key;
         if (const size_t k = label.find("  ["); k != std::string::npos) { key = label.substr(k + 3, label.size() - k - 4); label = label.substr(0, k); }
         kit::textMid(r_, label, rr.x + 13, rr.y, rr.h, 5.5f, K.text);
-        if (!key.empty()) kit::textMid(r_, key, rr.r() - 4, rr.y, rr.h, 4.8f, K.textDim, kit::Align::Right);
+        if (!key.empty() && !PadPrompts::active) kit::textMid(r_, key, rr.r() - 4, rr.y, rr.h, 4.8f, K.textDim, kit::Align::Right);
     }
     kit::end(r_);
 }

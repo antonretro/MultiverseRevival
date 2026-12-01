@@ -94,6 +94,10 @@ public:
     int index() const { return index_; }
     const std::string& originalId() const { return originalId_; }
     bool editingText() const { return editing_; }
+    // A typed value from the app's on-screen keyboard (pad): the row's label, its text, and the answer.
+    std::string editLabel() const;
+    const std::string& editBuffer() const { return editBuf_; }
+    void finishTyped(const std::string& text, bool ok, const nlohmann::json& level) { editBuf_ = text; finishEdit(ok, level); }
 
     // "Draw picture": which picture the pixel art editor should open (its index in the Texture list, -1 = a new one) for the
     // focused picture row. After the pixel art editor saved it comes back here: a new picture is appended to that row's list.

@@ -16,6 +16,11 @@ bool Editor::event(SDL_Event& e) {
         mvr::playSE(mvr::MenuSound::Confirm);
         return true;
     }
+    if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && a.editor->playtesting()) {  // the play-test uses the player's key bindings, like Play
+        const int k = a.config.levelKey(e.key.keysym.sym);
+        if (k < 0) return true;
+        e.key.keysym.sym = k;
+    }
     a.window.toUi(e);
     if (e.type == SDL_MOUSEMOTION) { a.padCursorX = e.motion.x; a.padCursorY = e.motion.y; }
     a.editor->handleEvent(e);
@@ -35,7 +40,25 @@ bool Editor::pad(const PadEvent& p) {
 }
 
 bool Editor::touch(const TouchEdge& t) {
-    return true;  // the editor takes the mouse (and on the 3DS the stylus), not the touch controls
+    // Editing: the editor takes the mouse (and on the 3DS the stylus), not the touch controls. Play-testing (Beta 5): the
+    // touch controls drive Mario like in Play, and Start / Back leave the play-test (Esc).
+    if (!a.editor->playtesting()) return true;
+    using mvr::TouchButton;
+    using mvr::GameConfig;
+    SDL_Keycode k = SDLK_UNKNOWN;
+    switch (t.button) {
+        case TouchButton::Left: k = a.defaultKeys[GameConfig::kLeft]; break;
+        case TouchButton::Right: k = a.defaultKeys[GameConfig::kRight]; break;
+        case TouchButton::Up: k = a.defaultKeys[GameConfig::kUp]; break;
+        case TouchButton::Down: k = a.defaultKeys[GameConfig::kDown]; break;
+        case TouchButton::Jump: k = a.defaultKeys[GameConfig::kJump]; break;
+        case TouchButton::Run: k = a.defaultKeys[GameConfig::kRun]; break;
+        case TouchButton::Start:
+        case TouchButton::Back: k = SDLK_ESCAPE; break;
+        default: break;
+    }
+    if (k != SDLK_UNKNOWN) a.editor->handleEvent(a.keyEvent(k, t.down));
+    return true;
 }
 
 void Editor::update(const UiInput& in) {

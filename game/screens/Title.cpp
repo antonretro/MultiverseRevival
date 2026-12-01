@@ -59,8 +59,8 @@ void Title::update(const UiInput& in) {
             a.shopScreen.open(a.args.dataDirs);
             a.screen = ScreenId::Shop;
             break;
-        case mvr::TitleScreen::Action::Gallery:  // installed styles, stage packs and the screenshots F12 took
-            a.galleryScreen.open(a.args.dataDirs, a.saveDir, mvr::gallery::shotsDir());
+        case mvr::TitleScreen::Action::Gallery:  // Screenshots: the pictures F12 took
+            a.galleryScreen.open(mvr::gallery::shotsDir());
             a.screen = ScreenId::Gallery;
             break;
         case mvr::TitleScreen::Action::Help:  // its own screen now; Options is the gear icon (and a button inside Help)

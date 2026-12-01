@@ -32,7 +32,7 @@ constexpr LookRule kLooks[] = {
     {"SMB3", HudLook::SMB3},        {"SMB3E", HudLook::SMB3},       {"SMB3v3", HudLook::SMB3},
     {"SMA4", HudLook::SMB3},        {"SMW", HudLook::SMW},          {"SMWE", HudLook::SMW},
     {"SMWv3", HudLook::SMW},        {"NSMB", HudLook::NSMB},        {"NSMBR", HudLook::NSMB},
-    {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"SML2", HudLook::SML2},
+    {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"Wonder", HudLook::NSMB},       {"SML2", HudLook::SML2},
     {"SML2v3", HudLook::SML2},      {"SML2Color", HudLook::SML2}, {"SML2DX", HudLook::SML2},   {"YoshiIsland", HudLook::YoshiIsland},
     {"WarioLand", HudLook::WarioLand}, {"WL2", HudLook::WarioLand}, {"SM64", HudLook::SM64},
     {"SMO", HudLook::SMO},

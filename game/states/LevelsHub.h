@@ -155,6 +155,14 @@ public:
     // "Type code": the app opens its on-screen keyboard and hands the text back to useCode().
     bool takeTypeCodeRequest() { const bool r = typeCodeRequested_; typeCodeRequested_ = false; return r; }
     void useCode(const std::string& text);
+    // The text window (search, rename, online code) for the app's shared on-screen keyboard: its fields one by one.
+    int textFieldCount() const { return static_cast<int>(fields_.size()); }
+    std::string textFieldLabel(int i) const;
+    std::string textFieldValue(int i) const { return i >= 0 && i < textFieldCount() ? fields_[static_cast<size_t>(i)].second : std::string(); }
+    bool textIsCode() const { return textPurpose_ == TextPurpose::OnlineCode; }
+    void setTextField(int i, const std::string& v) { if (i >= 0 && i < textFieldCount()) fields_[static_cast<size_t>(i)].second = v.substr(0, 64); }
+    void submitTextNow() { pending_ = submitText(); }
+    void cancelText();
 private:
     bool typeCodeRequested_ = false;
     bool runShareAction(const std::string& label, Action& result);

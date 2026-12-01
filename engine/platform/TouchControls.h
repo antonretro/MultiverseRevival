@@ -78,7 +78,10 @@ private:
 
 // Whether to draw the overlay: always on Android, when the config asks ("TouchControls": true), or for kOverlayMs after
 // any touch. Pure, so tests can call it with any clock.
-bool touchOverlayVisible(bool android, bool configOn, bool touched, uint32_t lastTouchMs, uint32_t nowMs);
+// `lastPadMs`: when a pad, TV remote or key was last used (0 = never). Input after the last touch hides the overlay
+// (handhelds, TV boxes) until the next touch brings it back (Beta 5).
+bool touchOverlayVisible(bool android, bool configOn, bool touched, uint32_t lastTouchMs, uint32_t nowMs,
+                         uint32_t lastPadMs = 0);
 
 // Draws the translucent overlay over a window of winW x winH pixels (call after the frame, before present). `label`
 // draws a short text centred on (cx, cy) with the game's font (the caller owns the font).

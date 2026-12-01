@@ -1174,7 +1174,7 @@ CreditsScreen::CreditsScreen() {
     add(K::Gap);
     add(K::Heading, "Multiverse Revival");
     add(K::Label, "Revival by");
-    add(K::Name, "Anthony (AntonRetro)");
+    add(K::Name, "AntonRetro");
     add(K::Note, "Mario Multiverse by neoarc.");
     add(K::Note, "Not affiliated with or endorsed by Nintendo.");
     add(K::Gap);

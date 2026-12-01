@@ -104,7 +104,7 @@ const char* TitleScreen::hint(int item) {
 const char* TitleScreen::topName(int top) {
     switch (top) {  // ours; the 8 icons are the ones of docs/ui_design_system.md 11.1
     case kTopProfile: return "Profile";
-    case kTopGallery: return "Gallery";
+    case kTopGallery: return "Screenshots";
     case kTopMusic: return "Music";
     case kTopMail: return "Mail";
     case kTopMessages: return "Messages";
@@ -771,8 +771,8 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                           Prompt::label(Prompt::Alt) + "  Stats"
                                     : std::string("F6  Revival workshop    F8  Stats"),
                  6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
-        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by Anthony (AntonRetro)", W - 6, H - 14.5f, kit::Align::Right, ink);
-        line(pix ? "(c)1985 NINTENDO." : "Original Game by \xC2\xA9" "1985 NINTENDO.", W - 6, H - 8.5f, kit::Align::Right, ink);
+        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 14.5f, kit::Align::Right, ink);
+        line(pix ? "Original game (c) 1985 Nintendo" : "Original game \xC2\xA9 1985 Nintendo", W - 6, H - 8.5f, kit::Align::Right, ink);
         if (!pressStart_ && leave_ >= kLeaveFrames) {
             const bool hov = hoverX_ >= 0 && footRect_.contains(hoverX_, hoverY_);
             const bool foc = zone_ == Zone::Foot;
@@ -793,7 +793,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
             else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
             else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
-            else if (t == kTopGallery) tip = "Gallery: styles, stage packs, screenshots (F12)";
+            else if (t == kTopGallery) tip = PadPrompts::active ? "Screenshots: the pictures you took" : "Screenshots: the pictures F12 took";
             else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
             else if (t == kTopMusic) tip = "Music: listen to every track";
             else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";

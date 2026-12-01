@@ -1,0 +1,53 @@
+# Walk 3: My Levels -> New level -> editor (tips, place, test, menu, exit); adventure map; stage pack.
+until Title 600
+wait 60
+press A
+wait 120
+log --- MY LEVELS: New level -> editor
+press Right
+wait 10
+press A
+until Levels 200
+wait 30
+press A
+until Editor 400
+wait 120
+shot editor_tips
+press A
+press A
+press A
+press A
+press A
+press A
+press A
+wait 30
+shot editor
+stick 0.6 0.4 25
+wait 10
+press A
+wait 20
+shot placed
+press Y
+wait 120
+shot playtest
+press Y
+wait 60
+shot back_from_test
+press Start
+wait 30
+shot editor_menu
+press B
+wait 20
+press Start
+wait 30
+press Up
+wait 10
+shot menu_last
+press A
+wait 60
+shot after_exit
+until Levels 300
+wait 60
+press B
+until Title 200
+wait 90

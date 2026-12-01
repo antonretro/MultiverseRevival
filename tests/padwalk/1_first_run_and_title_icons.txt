@@ -1,0 +1,140 @@
+# Beta 5 pad-only walk (game/screens/PadScript.h). Fresh config: the first-run flow first.
+log first run: welcome, name (on-screen keyboard), icon
+until Changelog 300
+press A
+until Name 120
+press A
+press Start
+until PickIcon 120
+press A
+until Title 600
+press A
+wait 90
+
+log title icon row: each icon, then back
+press Up
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press A
+until Profile 120
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Gallery 120
+press Right
+press Down
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Music 120
+press Down
+press Right
+press B
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Mail 120
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Social 120
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Shop 120
+press RB
+press Down
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Help 120
+press Right
+press Down
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Options 120
+press RB
+press RB
+press Down
+press Down
+press LB
+press Y
+wait 30
+press B
+press B
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
+until Social 120
+press B
+until Title 120
+wait 30
+
+log credits (footer)
+press Down
+press A
+until Credits 120
+press Down
+press B
+until Title 120
+wait 30
+
+log row tiles
+press Right
+press A
+wait 120
+log after tile 2
+press B
+wait 60
+press B
+until Title 200
+wait 30
+press Right
+press Right
+press A
+wait 120
+log after tile 3
+press B
+wait 60
+press B
+until Title 200

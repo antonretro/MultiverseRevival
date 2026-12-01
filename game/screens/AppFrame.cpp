@@ -75,6 +75,7 @@ namespace mvr {
 namespace fs = std::filesystem;
 
 void AppContext::tick() {
+    if (padScript.active() && padScript.step(screen)) quit = true;  // --pad-script: the walk is over
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
     if(int launch=workshop.takeLaunch();launch>=0){
         endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
@@ -176,6 +177,15 @@ void AppContext::render(double alpha) {
         const std::string shot = mvr::saveScreenshot(r);
         SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
+    }
+    if (const std::string shot = padScript.takeShot(); !shot.empty()) {  // --pad-script "shot": this frame to a BMP
+        int w = 0, h = 0;
+        SDL_GetRendererOutputSize(r, &w, &h);
+        if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888)) {
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            SDL_SaveBMP(s, shot.c_str());
+            SDL_FreeSurface(s);
+        }
     }
     window.present();
 }

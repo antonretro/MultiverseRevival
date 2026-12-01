@@ -5,6 +5,7 @@
 #include <vector>
 #include <SDL.h>
 #include "engine/render/TextureCache.h"
+#include "engine/ui/ButtonGlyph.h"
 
 namespace mvr {
 
@@ -39,7 +40,39 @@ const SpriteFrame* BitmapFont::glyph(unsigned code) const {
     return code < sheet_.frames.size() ? &sheet_.frames[code] : nullptr;
 }
 
+namespace {
+// A button glyph (engine/ui/ButtonGlyph.h) in a 7x7 box at (x, y), in PlayStation's colour (the shadow pass keeps its own).
+void drawButtonGlyph(SDL_Renderer* r, unsigned cp, int x, int y, unsigned argb) {
+    const unsigned c = argb == BitmapFont::kShadowArgb ? argb : glyph::colour(cp);
+    const unsigned a = c >> 24;
+    SDL_SetRenderDrawColor(r, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, a ? a : 255);
+    switch (cp) {
+        case glyph::kCross:
+            SDL_RenderDrawLine(r, x, y, x + 6, y + 6);
+            SDL_RenderDrawLine(r, x + 6, y, x, y + 6);
+            break;
+        case glyph::kCircle: {
+            static const SDL_Point ring[] = {{2, 0}, {3, 0}, {4, 0}, {1, 1}, {5, 1}, {0, 2}, {6, 2}, {0, 3}, {6, 3}, {0, 4}, {6, 4},
+                                             {1, 5}, {5, 5}, {2, 6}, {3, 6}, {4, 6}};
+            for (const SDL_Point& p : ring) SDL_RenderDrawPoint(r, x + p.x, y + p.y);
+            break;
+        }
+        case glyph::kSquare: {
+            const SDL_Rect box{x, y + 1, 6, 6};
+            SDL_RenderDrawRect(r, &box);
+            break;
+        }
+        default:  // triangle
+            SDL_RenderDrawLine(r, x + 3, y, x, y + 6);
+            SDL_RenderDrawLine(r, x + 3, y, x + 6, y + 6);
+            SDL_RenderDrawLine(r, x, y + 6, x + 6, y + 6);
+            break;
+    }
+}
+}  // namespace
+
 int BitmapFont::advance(unsigned code) const {
+    if (glyph::isGlyph(code)) return 9;  // a 7 px shape and a gap
     if (!proportional_) return kCell;
     const SpriteFrame* g = glyph(code);
     if (!g) g = glyph('?');
@@ -53,6 +86,11 @@ unsigned BitmapFont::nextCode(std::string_view s, size_t& i) {
     if ((c & 0xE0) == 0xC0 && i < s.size()) {
         const unsigned cp = ((c & 0x1Fu) << 6) | (static_cast<unsigned char>(s[i++]) & 0x3Fu);
         return cp <= 0xFF ? cp : '?';
+    }
+    // Button glyphs (U+E100..: engine/ui/ButtonGlyph.h) come through whole.
+    if ((c & 0xF0) == 0xE0 && i + 1 < s.size()) {
+        const unsigned cp = ((c & 0x0Fu) << 12) | ((static_cast<unsigned char>(s[i]) & 0x3Fu) << 6) | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu);
+        if (glyph::isGlyph(cp)) { i += 2; return cp; }
     }
     // Longer sequences: skip continuation bytes.
     while (i < s.size() && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) ++i;
@@ -95,6 +133,7 @@ void BitmapFont::drawRun(SDL_Renderer* r, TextureCache& tex, std::string_view te
         else if (align == Align::Right) pen -= lineWidth(line);
         for (size_t i = 0; i < line.size();) {
             const unsigned code = nextCode(line, i);
+            if (glyph::isGlyph(code)) { drawButtonGlyph(r, code, pen, y, argb); pen += advance(code); continue; }
             const SpriteFrame* g = glyph(code);
             if (!g) g = glyph('?');
             if (g && code != ' ' && g->w > 0) {
@@ -252,6 +291,7 @@ bool BitmapFont::drawOutlineRun(SDL_Renderer* r, TextureCache& tex, std::string_
         else if (align == Align::Right) pen -= lineWidth(line);
         for (size_t i = 0; i < line.size();) {
             const unsigned code = nextCode(line, i);
+            if (glyph::isGlyph(code)) { pen += advance(code); continue; }  // shapes have no outline
             const SpriteFrame* g = glyph(code);
             if (!g) g = glyph('?');
             if (g && code != ' ' && g->w > 0) {

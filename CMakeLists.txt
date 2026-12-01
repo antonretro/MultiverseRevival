@@ -264,6 +264,7 @@ set(MVR_APP_SOURCES
     game/screens/Result.cpp
     game/screens/Intro.cpp
     game/screens/Title.cpp
+    game/screens/PadScript.cpp
     game/screens/Levels.cpp
     game/screens/Map.cpp
     game/screens/Worlds.cpp
@@ -420,6 +421,12 @@ add_executable(mvr_d13a_preview tests/d13a_preview.cpp)
 target_link_libraries(mvr_d13a_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_d13a_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The shared on-screen keyboard with three prompt sets side by side (keyboard, Xbox, PlayStation): build/mvr_prompt_preview
+add_executable(mvr_prompt_preview tests/prompt_preview.cpp)
+target_link_libraries(mvr_prompt_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_prompt_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_preview tests/menu_preview.cpp)
 target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)
@@ -619,6 +626,12 @@ if(MINGW)
     target_link_options(mvr_screen_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Little-endian pack reads (engine/platform/LittleEndian.h; static_asserts also run in a devkitPPC compile): build/mvr_endian_tests
+add_executable(mvr_endian_tests tests/endian_test.cpp)
+target_include_directories(mvr_endian_tests PRIVATE ${CMAKE_SOURCE_DIR})
+if(MINGW)
+    target_link_options(mvr_endian_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Single-file build check (pack appended by tools/make_pack.py): build/mvr_vfs_check <single exe>
 add_executable(mvr_vfs_check tests/vfs_check.cpp)
 target_link_libraries(mvr_vfs_check PRIVATE mvr_game)
