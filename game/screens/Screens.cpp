@@ -54,6 +54,7 @@ void makeScreens(AppContext& a, ScreenStack& stack) {
     stack.add(ScreenId::Help, std::make_unique<Help>(a));
     stack.add(ScreenId::Gallery, std::make_unique<Gallery>(a));
     stack.add(ScreenId::Shop, std::make_unique<Shop>(a));
+    stack.add(ScreenId::MyLevels, std::make_unique<MyLevels>(a));
 }
 
 }  // namespace mvr

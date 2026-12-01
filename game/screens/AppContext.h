@@ -47,6 +47,7 @@
 #include "game/states/ShopScreen.h"
 #include "game/states/MusicScreen.h"
 #include "game/states/SocialScreen.h"
+#include "game/states/MyLevelsScreen.h"
 #include "game/states/NavReturn.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/states/RoadmapHub.h"
@@ -207,6 +208,9 @@ struct AppContext {
     bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
     std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
     bool mailBuilt = false;
+    MyLevelsScreen myLevels;  // MY LEVELS (title > Create): the player's levels as cards
+    bool editorToMyLevels = false;  // leaving the editor goes back to MY LEVELS (set when it was opened from there)
+    void openMyLevels(const std::string& focusPath = {});
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
     UpdateScreen updateScreen;
     ServerScreen serverScreen;  // Options > Server: pick or type the level server

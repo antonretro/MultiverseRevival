@@ -57,11 +57,14 @@ public:
 
 // Mail (title icon row): the local inbox.
 class Mail : public AppScreen {
+// MY LEVELS (title > Create): the player's levels as cards; Edit / Play / Duplicate / Rename / Delete.
+class MyLevels : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
     void update(const UiInput& in) override;
     void music() override;
+    const MenuScreenBase* menu() override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 

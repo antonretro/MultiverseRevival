@@ -18,20 +18,20 @@ ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
     const bool fromTitle = nav.optionsReturn == S::Title;
     f.inOptions = any(s, {S::Options, S::Controls, S::Profile, S::Avatar}) || (s == S::Changelog && nav.changelogReturn == S::Options);
     f.overTitle = any(s, {S::Title, S::StageSelect, S::Levels, S::Credits, S::Update, S::StagePack, S::Challenge, S::Planet,
-                          S::Adventure, S::Worlds, S::Ask, S::PickIcon, S::Name, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop}) ||
+                          S::Adventure, S::Worlds, S::Ask, S::PickIcon, S::Name, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop, S::MyLevels}) ||
                   (s == S::Summary && !nav.viewerPlaying) ||
                   (any(s, {S::Options, S::Controls, S::Profile, S::Avatar}) && fromTitle) ||
                   (s == S::Changelog && (nav.changelogReturn == S::Title || fromTitle));
     f.attractFade = any(s, {S::Title, S::StageSelect, S::Levels, S::Credits, S::Options, S::Controls, S::Profile, S::Avatar,
-                            S::StagePack, S::Challenge, S::Planet, S::Adventure, S::Worlds, S::Changelog, S::Ask, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop});
+                            S::StagePack, S::Challenge, S::Planet, S::Adventure, S::Worlds, S::Changelog, S::Ask, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop, S::MyLevels});
     f.kitAccent = any(s, {S::StageSelect, S::Credits, S::Controls, S::Pause, S::Confirm, S::Result, S::Ask, S::Server, S::Update,
-                          S::Changelog, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop});
+                          S::Changelog, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop, S::MyLevels});
     f.pausesMusic = any(s, {S::Pause, S::Confirm}) || (f.inOptions && nav.optionsReturn == S::Pause);
     f.allowsWorkshop = any(s, {S::Title, S::Levels, S::Play, S::Pause}) || (s == S::Editor && !nav.editorPlaytesting);
     f.allowsDevOverlays = s != S::Play && s != S::Editor;
     f.touchOverlay = s != S::Editor;
     f.savesStats = s != S::Play;
-    f.makesThumbs = s == S::Levels || (s == S::Editor && nav.editorPicking);
+    f.makesThumbs = s == S::Levels || s == S::MyLevels || (s == S::Editor && nav.editorPicking);
     f.startCancels = s == S::Pause;
     f.playBottom = any(s, {S::Play, S::Pause, S::Confirm});
     return f;

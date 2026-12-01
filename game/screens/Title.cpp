@@ -82,6 +82,9 @@ void Title::update(const UiInput& in) {
                     a.editorZoomIn = a.kEditorZoomFrames;
                 }
             });
+        case mvr::TitleScreen::Action::Editor:  // Create: MY LEVELS first (Anthony: "like Mario Maker's Coursebot");
+            a.endRun();                         // its "+ New level" card or a level's Edit opens the editor
+            a.openMyLevels();
             break;
         case mvr::TitleScreen::Action::Quit:  // the Exit icon: ask first, so a stray click never closes the game
             a.askYesNo("Quit Multiverse Revival?", "No, stay", "Yes, quit", [&](bool yes) {
