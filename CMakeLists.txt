@@ -223,6 +223,7 @@ add_library(mvr_game STATIC
     game/profile/Mailbox.cpp
     game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
+    game/states/ProfileHub.cpp
     game/profile/Shop.cpp
     game/profile/NameFilter.cpp
     game/profile/Presets.cpp
