@@ -418,11 +418,11 @@ int main(int, char**) {
         c.update(press(&UiInput::confirm));
         CHECK(c.waiting(), "Confirm on an action waits for a key");
         CHECK(c.capture(SDLK_ESCAPE) == ControlsScreen::Action::None && !c.waiting() &&
-                  c.config.keys[GameConfig::kJump] == SDLK_z,
+                  c.config.keys[GameConfig::kJump] == SDLK_x,
               "Esc cancels the wait and keeps the old key");
         c.update(press(&UiInput::confirm));
-        CHECK(c.capture(SDLK_x) == ControlsScreen::Action::Changed && c.config.keys[GameConfig::kJump] == SDLK_x &&
-                  c.config.keys[GameConfig::kRun] == SDLK_z,
+        CHECK(c.capture(SDLK_z) == ControlsScreen::Action::Changed && c.config.keys[GameConfig::kJump] == SDLK_z &&
+                  c.config.keys[GameConfig::kRun] == SDLK_x,
               "Binding Run's key to Jump swaps the two");
         for (int i = 0; i < 3; ++i) c.update(press(&UiInput::down));  // Reset to defaults
         CHECK(c.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed &&
@@ -439,9 +439,15 @@ int main(int, char**) {
         CHECK(b.keys[GameConfig::kJump] == SDLK_c, "Key bindings are saved by name");
         GameConfig c;
         CHECK(c.fromJson(R"({"VolumeBGM": 400, "ZoomFactor": 0, "InputKeyCode": {"Jump": "NoSuchKey"}})") &&
-                  c.volumeBGM == 100 && c.zoom == 1 && c.keys[GameConfig::kJump] == SDLK_z,
+                  c.volumeBGM == 100 && c.zoom == 1 && c.keys[GameConfig::kJump] == SDLK_x,
               "Out-of-range and unknown values are clamped or ignored");
         CHECK(!c.fromJson("not json"), "Bad JSON is rejected");
+        const GameConfig fresh;
+        CHECK(fresh.keys[GameConfig::kJump] == SDLK_x && fresh.keys[GameConfig::kRun] == SDLK_z && fresh.keys[GameConfig::kPause] == SDLK_ESCAPE,
+              "a fresh config: X jumps, Z runs, Esc pauses (neoarc's readme)");
+        GameConfig old;
+        CHECK(old.fromJson(R"({"InputKeyCode": {"Jump": "Z", "Run": "X", "Pause": "Return"}})") && old.keys[GameConfig::kJump] == SDLK_z && old.keys[GameConfig::kPause] == SDLK_RETURN,
+              "a saved config keeps its own keys");
     }
     {
         CreditsScreen c;

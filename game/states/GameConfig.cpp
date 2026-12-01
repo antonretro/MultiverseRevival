@@ -12,7 +12,14 @@
 namespace mvr {
 
 std::array<int, GameConfig::kActionCount> GameConfig::defaultKeys() {
-    // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses.
+    // neoarc's original readme (Anthony, 2026-12-01): arrows move, X jumps, Z runs / attacks, Esc pauses. Later: A releases the held item
+    // and S spins (they come with the item stack / spin jump). Only NEW configs get these: a saved config.json keeps its keys.
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE};
+}
+
+std::array<int, GameConfig::kActionCount> GameConfig::viewerKeys() {
+    // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses. Play passes a bound key on as the viewer
+    // key of its action, so these stay as they are whatever the defaults above are.
     return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN};
 }
 
