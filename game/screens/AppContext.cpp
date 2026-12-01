@@ -183,6 +183,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         uploader->start(levelKey, code, thumbs ? thumbs->cachePath(mvr::levelInfoFor(path, mvr::LevelSource::Mine, "")) : std::string());
     });
     profileScreen.load(spriteDir);
+    profileScreen.setStats(&statsScreen);
     // Avatars that are never blank (ours): the character's face when none is painted, and ready-made picks on the profile
     // screen, made from the loaded sprites (game/profile/AvatarPresets.h).
     for (const std::string& d : args.dataDirs) avatarDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
@@ -317,15 +318,21 @@ void AppContext::shutdown() {
     menuTex.reset();
 }
 
-void AppContext::openStats() {  // D3: the default face follows Options > Character, like the title's corner
+void AppContext::openProfile(int tab) {  // the default face follows Options > Character, like the title's corner
     if (avatarFaceOf != config.character) {
         avatarFaceOf = config.character;
         avatarFace = mvr::profile::characterFace(avatarDirs, config.character);
         profileScreen.setFallbackAvatar(avatarFace);
     }
     statsScreen.setFallbackAvatar(avatarFace);
-    statsScreen.open();
+    profileScreen.setStats(&statsScreen);
+    openOptions(ScreenId::Title);
+    profileNav.enter(ScreenId::Title);  // Back returns to the title, not to Options
+    profileScreen.open(tab);
+    screen = ScreenId::Profile;
 }
+
+void AppContext::openStats() { openProfile(ProfileHub::kStats); }
 
 void AppContext::applyWindow() {
     mvr::screenLayout().uiSize = config.uiSize;
