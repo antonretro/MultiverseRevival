@@ -25,7 +25,7 @@ if (-not $isCurrent) { "behind $mainBranch - play copies NOT updated; test copy 
 # Only close a copy running from this checkout's build folder (it locks the exe); never Anthony's play copies.
 Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Where-Object { $_.Path -like (Join-Path $root 'build\*') } | Stop-Process -ErrorAction SilentlyContinue
 . (Join-Path $PSScriptRoot 'build_lock.ps1')
-$buildLock = Enter-BuildLock  # one build at a time across every checkout / worktree (and after AntonCut's)
+$buildLock = Enter-BuildLock -Exclusive  # both slots: one build at a time across every checkout / worktree (and after AntonCut's)
 & python -I "$root/site/tools/gen_objects.py" --status-only | Out-Null  # editor: objects light up as they get built
 $out = & "$env:SystemRoot\System32\cmd.exe" /c "$root\build.bat" 2>&1
 $errs = $out | Select-String -CaseSensitive -Pattern 'error:|undefined reference|FAILED' | Select-Object -First 8
