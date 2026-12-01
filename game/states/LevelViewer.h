@@ -265,7 +265,7 @@ public:
     void setCurrentFile(size_t index);   // the open level now is this list entry (after "Save as")
     TextureCache* textures() { return textures_.get(); }
     // Whether the open theme's tile sheet draws something for tile `id` (the editor's palette hides the rest).
-    bool tileHasArt(int id) { return textures_ && textures_->tileHasArt(theme_.tileImage, id); }
+    bool tileHasArt(int id) { return !textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id); }  // unknown (no style loaded yet) = show it
     // Objects. Positions are world pixels; map objects snap to tiles, the rest to the tile centre with feet on its bottom.
     void addObject(const std::string& group, int type, double wx, double wy);
     bool removeObjectAt(double wx, double wy);  // topmost object at that point (last placed first)
