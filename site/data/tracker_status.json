@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 12:03",
+ "updated": "2026-12-01 12:46",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -393,6 +393,10 @@
       {
        "text": "Readme default keys for new configs",
        "state": "done"
+      },
+      {
+       "text": "Beta 5 preview footer + AntonRetro credits, controller follow-ups, play-test keys (ship 38, 12:21)",
+       "state": "done"
       }
      ]
     },
@@ -471,6 +475,14 @@
       },
       {
        "text": "Options / Controls redesign",
+       "state": "todo"
+      },
+      {
+       "text": "Preset messages (no free text between players): phrases + stamps for Messages / Mail / comments, word-list nicknames and online level titles",
+       "state": "todo"
+      },
+      {
+       "text": "Shop: menu themes (Red / Green / Purple...)",
        "state": "todo"
       }
      ]
