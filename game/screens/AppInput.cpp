@@ -372,6 +372,20 @@ bool AppContext::pollEvents() {
         mvr::n3ds::pumpTestInput(++polls);  // args.txt --tap / --key (emulator tests)
     }
 #endif
+#ifdef __WII__
+    {  // Wii controllers: pad buttons go the pad's way; the pointer arrives below as SDL mouse events (menus, editor)
+        const bool playing = screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting());
+        bool quit = false;
+        wiiInput.poll(window.sdlWindow(), window.renderer(), !playing, padEvents, quit);
+        if (quit) return false;
+        if (!padEvents.empty()) pads.setStyle(wiiInput.style());
+        for (const mvr::PadEvent& p : padEvents) {
+            padRepeat.onEvent(p, SDL_GetTicks());  // hold-repeat in menus, like the other pads
+            onPad(p);
+        }
+        padEvents.clear();
+    }
+#endif
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) return false;
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks

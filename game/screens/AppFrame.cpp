@@ -208,6 +208,9 @@ void AppContext::render(double alpha) {
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+#ifdef __WII__
+    if (wiiInput.takeShot()) screenshotQueued = true;  // wii_script.txt (platform/wii/WiiScript.h)
+#endif
     if (screenshotQueued) {  // F12: this finished frame, before it is presented
         screenshotQueued = false;
         const std::string shot = mvr::saveScreenshot(r);

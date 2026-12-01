@@ -200,6 +200,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
     pads.init(padMappings);
+#ifdef __WII__
+    wiiInput.init();
+    pads.setStyle(mvr::PadStyle::WiiRemote);
+#endif
     pads.useAxis = config.padAxis;
     // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
     boot.frame(80);
@@ -341,7 +345,7 @@ void AppContext::applyWindow() {
     editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
     mvr::anim::setReduceMotion(config.reduceMotion);  // and the UI kit's springs / tweens snap (D1)
     kitDemo.setBaseReduceMotion(config.reduceMotion);
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__WII__)
     mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
 #endif
     viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
@@ -354,7 +358,7 @@ void AppContext::applyWindow() {
     // Options > Display > VSync: on = the screen paces frames; off = a frame limiter at the Frame rate (applied live,
     // SDL_RenderSetVSync). 3DS / Wii U keep their VSync.
     loop.setOneFramePerTick(config.frameRate == mvr::GameConfig::Fps60);
-#if !defined(__3DS__) && !defined(__WIIU__)
+#if !defined(__3DS__) && !defined(__WIIU__) && !defined(__WII__)
     const bool vsyncOn = config.vsync && window.setVSync(true);
     if (!config.vsync) window.setVSync(false);
     loop.setFrameCap(vsyncOn ? 0
@@ -370,8 +374,8 @@ void AppContext::applyWindow() {
     viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
     SDL_Window* w = SDL_RenderGetWindow(window.renderer());
     if (!w) return;
-#ifdef __ANDROID__
-    return;  // always full screen
+#if defined(__ANDROID__) || defined(__WII__)
+    return;  // always full screen (Wii: the TV mode libogc picked, 640x480 / 640x528)
 #endif
     SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     if (args.forceW > 0 && args.forceH > 0) {  // --size WxH (screenshots)

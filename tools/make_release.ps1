@@ -10,13 +10,16 @@
 #                                        (all data in one pak, like the 3DS; kept under 2 GB)
 #   MultiverseRevival-<ver>-3DS.zip      SD card layout: 3ds/MultiverseRevival/<3dsx + data> + cias/MultiverseRevival.cia
 #                                        (tools/build_3ds.py --cia first; tools/make_3ds_data.py drops @2x and shrinks huge layers)
+#   MultiverseRevival-<ver>-Wii.zip      SD/USB layout: apps/MultiverseRevival/{boot.dol, meta.xml, icon.png, MultiverseRevival.pak}
+#                                        (tools/build_wii.py first; pictures over 1024x1024, the Wii GPU's limit, are shrunk)
 # Needs a desktop build first (build.bat); the Wii U part needs tools/build_wiiu.py's output. Intermediate files are
 # deleted as it goes (disk space). README.txt is generated in the release folder (tools/make_readme.py) and copied into each zip.
-#   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU] [-N3DS] [-StageDir E:\mvr_build]
+#   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU] [-N3DS] [-Wii] [-StageDir E:\mvr_build]
 # -StageDir: build the big intermediates (packed exe, Android pack / CMake / gradle output / temp, zips) on another
 # drive; finished files are then moved to -OutDir, or to -SpareOutDir when that would leave under 2.5 GB free there.
-param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS,
+param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]$Wii,
       [string]$N3dsBuild = 'E:\mvr_3ds',
+      [string]$WiiBuild = '',
       [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
       [string]$OutDir = "C:\mvr_tmp\release_staging\$(Get-Date -Format yyyyMMdd-HHmmss)",
       [string]$StageDir = '',
@@ -28,11 +31,13 @@ param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS,
       # leaves those folders out, so a user's own MultiverseRevival.Wonder.pak dropped in later is picked up).
       [switch]$NoAddonPaks)
 $ErrorActionPreference = 'Stop'
-if (-not ($Windows -or $Android -or $WiiU -or $N3DS)) {
+$repo = Split-Path $PSScriptRoot -Parent
+if (-not $WiiBuild) { $WiiBuild = "$repo\build\wii" }
+if (-not ($Windows -or $Android -or $WiiU -or $N3DS -or $Wii)) {
     $Windows = $Android = $WiiU = $true
     $N3DS = Test-Path "$N3dsBuild\MultiverseRevival.cia"  # only when a 3DS build is there
+    $Wii = Test-Path "$WiiBuild\apps\MultiverseRevival\boot.dol"  # only when a Wii build is there
 }
-$repo = Split-Path $PSScriptRoot -Parent
 $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
 $tag = ($ver -replace 'Beta (\d+)', 'Beta$1') -replace ' ', '-'  # "1.0 Beta 2" -> 1.0-Beta2
 # Safety: stop before building anything if the output would go into the published release folder or replace a file.
@@ -206,4 +211,37 @@ if ($N3DS) {
     } finally { $zip.Dispose() }
     $zipPath = Publish $zipPath
     "3DS: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
+}
+
+if ($Wii) {
+    # Wii (Homebrew Channel): boot.dol + meta.xml + icon.png from tools/build_wii.py, and ALL the data in one
+    # MultiverseRevival.pak (CLAUDE.md rule 1: never loose files; libfat on SD / USB is as slow per file as the 3DS).
+    $app = "$WiiBuild\apps\MultiverseRevival"
+    foreach ($f in 'boot.dol', 'meta.xml', 'icon.png') {
+        if (-not (Test-Path "$app\$f")) { throw "No $app\$f (run tools\build_lock.ps1 python -I tools\build_wii.py)" }
+    }
+    $stage = "$WiiBuild\stage"
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    # Same layout tool as the 3DS (no @2x partners), with the Wii's 1024x1024 texture limit and its own shrink cache.
+    python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours "$repo\data\ours" `
+        --cache "$WiiBuild\shrunk" --max 1024x1024 --app apps/MultiverseRevival
+    if ($LASTEXITCODE) { throw 'make_3ds_data (Wii) failed' }
+    $empty = "$WiiBuild\empty.bin"
+    New-Item -ItemType File -Force $empty | Out-Null
+    $pak = "$WiiBuild\MultiverseRevival.pak"
+    python -I "$repo\tools\make_pack.py" --exe $empty --src "$stage\apps\MultiverseRevival" --ours "$stage\apps\MultiverseRevival\Ours" --out $pak
+    if ($LASTEXITCODE) { throw 'make_pack (Wii) failed' }
+    Remove-Item $stage -Recurse -Force
+    $zipPath = "$work\MultiverseRevival-$tag-Wii.zip"
+    if (Test-Path $zipPath) { Remove-Item $zipPath }
+    $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
+    try {
+        foreach ($f in 'boot.dol', 'meta.xml', 'icon.png') {
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$app\$f", "apps/MultiverseRevival/$f", 'Optimal') | Out-Null
+        }
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $pak, 'apps/MultiverseRevival/MultiverseRevival.pak', 'NoCompression') | Out-Null
+        if (Test-Path $readme) { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $readme, 'README.txt', 'Optimal') | Out-Null }
+    } finally { $zip.Dispose() }
+    $zipPath = Publish $zipPath
+    "Wii: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
 }

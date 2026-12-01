@@ -25,6 +25,7 @@ public:
     bool open(const std::string& title, int scale, bool vsync);
     void close();
     SDL_Renderer* renderer() const { return renderer_; }
+    SDL_Window* sdlWindow() const { return window_; }
 
     void beginWorld();   // updates screenLayout() (and resizes the world target to match)
     void endWorld();     // puts the world on the window
