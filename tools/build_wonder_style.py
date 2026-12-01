@@ -95,6 +95,24 @@ def _settings() -> dict:
     return st
 
 
+def grade(path: Path) -> None:
+    """Wonder's colour grade, once per install (the cache stays ungraded, so rebuilding never stacks it): a gentle
+    contrast lift, a touch more saturation and warmth. Ours, matched by eye to W1-1 screenshots."""
+    from PIL import Image
+    import numpy as np
+    im = Image.open(path)
+    if im.mode not in ("RGBA", "RGB"):
+        im = im.convert("RGBA")
+    a = np.asarray(im).astype(float) / 255.0
+    rgb = a[..., :3]
+    rgb = 0.5 + (rgb - 0.5) * 1.06                                       # contrast
+    g = rgb.mean(-1, keepdims=True)
+    rgb = g + (rgb - g) * 1.06                                           # saturation
+    rgb = rgb * np.array([1.02, 1.0, 0.975])                             # warm
+    a[..., :3] = rgb
+    Image.fromarray((a.clip(0, 1) * 255).astype(np.uint8), im.mode).save(path, optimize=True)
+
+
 def build(out: Path) -> None:
     style = out / "Resources" / "GameThemes" / STYLE
     for sub in ("Sprite", "BGM", "Sound"):
@@ -102,6 +120,8 @@ def build(out: Path) -> None:
         if dst.exists():
             shutil.rmtree(dst)
         shutil.copytree(ART / sub, dst)
+    for png in (style / "Sprite").glob("*.png"):
+        grade(png)
     (style / "ThemeSettings.json").write_text(json.dumps(_settings(), indent=2) + "\n", encoding="utf-8")
     print(f"  {STYLE}: {len(list((style / 'Sprite').glob('*.png')))} pictures, "
           f"{len(list((style / 'Sound').glob('*.wav')))} sounds, {len(list((style / 'BGM').glob('*.ogg')))} songs -> {style}")
