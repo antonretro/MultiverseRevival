@@ -6,10 +6,15 @@ The old coordinator session reached about 700k tokens of context, so this file h
 **Tonight**
 - [x] 1. platform-art (the lift as in the icon): shipped 20:34 (311d87d, ship 34, first from C:\mvr\ship)
 - [x] 2. contact-fixes (Star kills, stomp / Goomba death, Bowser immune, music resume): shipped 21:01 (9c84771 + offset fix 5002cb4, ship 35)
-- [ ] 3. Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
+- [x] 3. (shipped 22:41, ship 36 = 67777ba, plus My Levels, online-hang fix, stomp-ceiling; feature fast-forwarded) Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
 **Beta 5 next**
 - [ ] crouch-walk - [ ] jump feel - [ ] editor sizes (NOTE: Anthony told D7 directly "Keep 3.25 / 3.5 / 4"; confirm before changing) - [ ] palette regroup - [ ] 30 sub-stages - [ ] per-style lives screen with cartridges
 - [ ] Anthony plays it - [ ] release builds (PC, Android, 3DS .pak)
+**Beta 6 (queued)**
+- APPROVED 2026-11-30 ("that's way better, I like that mock-up, we'll do that tomorrow"; mock-ups in side-session notes shots\design_pass; "Bloq" helper optional, ask him). Menu design pass (Anthony: "world class" but "all look the same"): one button-shape rule per role; personality per area (accent colours, Mario motifs, playful motion / sounds, style art behind); ONE shared Back component (same corner, size, font, icon; B / Esc / pad back). ui-design-system session makes 3 mock-ups first, nobody codes before his OK.
+- World maps per style from his own ROMs (local only, never in git): Downloads\Anton Retro PicoDS\SD_ROOT: SMB Deluxe GBC (SMB1), SMB3 NES / SMA4 GBA (SMB3), SMW SNES / SMA2 (SMW), SML2 DX GBC (SML2); SMB2 gets our own.
+- Also Beta 6: crouch-walk (7f65b0f, breaks the 2 ramp checks), jump feel, spin jump, item stack, palette regroup (d3a25ec), sub-stages, lives screen + cartridges, d13 kit menus (158b7ea), default keys (readme), theme clone, import from older versions.
+
 **1.0 after**: Wii U / 3DS / Android layouts and controls, every level beatable (bot), the parity "partial" items.
 
 ## Goal
