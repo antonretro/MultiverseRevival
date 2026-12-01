@@ -1131,10 +1131,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 ed.setUiScale(k);
                 screenLayout().update(w, h);
                 ed.tick();
-                for (int t : {0, 1}) {
+                for (int t : {0, 1, 2}) {
                     int x = 0, y = 0;
                     if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
                     ed.tick();
+                    ed.renderUi();  // the ribbon measures its text with the last frame's font scale
                     if (ed.findButton("rscroll:1", x, y)) {
                         fits = false;
                         where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/tab" + std::to_string(t);
@@ -1142,7 +1143,23 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 }
             }
         if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
-        CHECK(fits, "Home and General show every group (no scroll arrow) at 1280x720 and 1920x1080, every UI size");
+        {  // measure: each group's left / right edge on Home / General at 1920x1080 Medium (units)
+            ed.setUiScale(2);
+            screenLayout().update(1920, 1080);
+            ed.tick();
+            for (int t : {0, 1, 2}) {
+                int x = 0, y = 0;
+                if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
+                ed.tick();
+                ed.renderUi();
+                std::printf("  ribbon tab %d (uiW %d):", t, screenLayout().uiW);
+                for (const char* g : {"File", "Edit", "Play test", "Options", "Stage size", "Tools", "Lock from selection",
+                                      "Hide from screen", "Stage", "View", "UI size", "Etc"})
+                    if (ed.findButton(std::string("rgroup:") + g, x, y)) std::printf(" %s@%d", g, x);
+                std::printf("\n");
+            }
+        }
+        CHECK(fits, "Home, General and View show every group (no scroll arrow) at 1280x720 and 1920x1080, every UI size");
         ed.setUiScale(2);
         screenLayout() = savedLayout;
         ed.tick();

@@ -117,7 +117,6 @@ void Editor::loadUiPrefs() {
         hotbarOn_ = get("HotbarOn", false);
         try { if (j.contains("Hotbar")) hotbar_.load(j["Hotbar"]); } catch (const std::exception&) {}
         if (!classic_) tab_ = std::clamp(get("RibbonTab", 3), 0, static_cast<int>(paletteTabs().size()) + 2);
-        if (tab_ == 2) tab_ = 3;
     }
     if (classic_) tab_ = 2;
 }

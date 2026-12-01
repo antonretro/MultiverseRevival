@@ -2233,11 +2233,8 @@ void Editor::handleEvent(const SDL_Event& event) {
 
 void Editor::cycleTab(int dir) {
     const int n = static_cast<int>(paletteTabs().size()) + 3;  // Home, General, Themes, then the palette tabs
-    if (modern()) {  // the ribbon's tabs: Home, General, then the palette tabs (Themes lives in the picker)
-        const int m = n - 1;
-        int i = tab_ < 2 ? tab_ : tab_ - 1;
-        i = ((i + dir) % m + m) % m;
-        tab_ = i < 2 ? i : i + 1;
+    if (modern()) {  // the ribbon's tabs: Home, General, View, then the palette tabs (Themes lives in the picker)
+        tab_ = ((tab_ + dir) % n + n) % n;
         stripScroll_ = 0;
         ribbonDrop_ = -1;
         return;
