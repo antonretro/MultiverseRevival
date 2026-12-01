@@ -26,22 +26,30 @@ def odd(r):
 lines = ['# Community level check', '',
          f'{len(rows)} level files. Tool: `tools/check_levels.ps1` (load + census + auto-play, snapshots, bot). '
          'The bot is a plain runner: STUCK means the bot did not get through, not that the level is unbeatable.', '',
-         '| level | load | style / theme | unknown objects | unbuilt objects | missing art | crash | bot | secs |', '|---|---|---|---|---|---|---|---|---|']
+         '| level | load | style / theme | unknown objects | unbuilt objects | missing art | stand-ins | crash | bot | secs |', '|---|---|---|---|---|---|---|---|---|---|']
 for r in rows:
     bot = r.get('bot') or {}
     load = 'OK' if r.get('loadOk') else 'FAIL: ' + str(r.get('error', ''))[:60]
     crash = 'CRASH %s' % r.get('crashCode') if r.get('crash') else ('TIMEOUT' if r.get('timedOut') else '')
     botcell = bot.get('status', '') + (' (%s)' % bot.get('detail', '')[:50] if bot.get('detail') else '')
-    lines.append('| %s | %s | %s / %s | %s | %s | %s | %s | %s | %s |' % (
+    standins = len([f for f in (r.get('fallbacks') or []) if f.get('kind') == 'STANDIN'])
+    lines.append('| %s | %s | %s / %s | %s | %s | %s | %s | %s | %s | %s |' % (
         r.get('file', ''), load, r.get('style', ''), r.get('theme', ''), fmt(r.get('unknown')), fmt(r.get('unbuilt')),
-        '; '.join(r.get('missingArt') or [])[:80], crash, botcell, r.get('seconds', '')))
+        '; '.join(r.get('missingArt') or [])[:80], standins or '', crash, botcell, r.get('seconds', '')))
+agg = {}
+for r in rows:
+    for f in (r.get('fallbacks') or []):
+        agg.setdefault((f.get('kind'), f.get('what')), []).append(r.get('file', ''))
+lines += ['', '## Stand-ins and fallbacks seen while playing (art we drew or borrowed, by design)', '', '| kind | what | levels |', '|---|---|---|']
+for (k, w), fs in sorted(agg.items(), key=lambda x: -len(x[1])):
+    lines.append('| %s | %s | %d (%s) |' % (k, w[:110], len(fs), ', '.join(sorted(set(fs))[:4])))
 lines += ['', '## Details of anything odd', '']
 for r in rows:
     if not odd(r):
         continue
     lines.append(f"### {r.get('file')}")
     lines.append(f"- {r.get('title', '')} by {r.get('creator', '')}, {r.get('version', '')}, {r.get('size', '')}, {r.get('stages', 1)} stage(s)")
-    for key, label in (('unknown', 'Unknown objects (not in the editor palette)'), ('unbuilt', 'Unbuilt objects'), ('partial', 'Partly built objects')):
+    for key, label in (('unknown', 'UNKNOWN objects (not in the editor palette and nothing in the code mentions them)'), ('notInPalette', 'Not in the editor palette but handled by the game (info)'), ('unbuilt', 'Unbuilt objects'), ('partial', 'Partly built objects')):
         if r.get(key):
             lines.append(f'- {label}: {fmt(r[key])}')
     if r.get('missingArt'):

@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include <sstream>
+#include "engine/audio/Audio.h"
 #include "game/editor/Palette.h"
 #include "game/states/LevelViewer.h"
 
@@ -29,6 +31,38 @@ using json = nlohmann::json;
 namespace {
 std::vector<std::string> gLogs;
 void sdlLog(void*, int, SDL_LogPriority, const char* m) { gLogs.emplace_back(m ? m : ""); }
+
+// Integer literals that appear in game/ and engine/ sources under `srcRoot`: an object type that is not in the editor palette and
+// whose number appears nowhere in the code is certainly not handled (same idea as tests/release_check.cpp).
+const std::set<int>& codeNumbers(const std::string& srcRoot) {
+    static std::set<int> nums;
+    static bool loaded = false;
+    if (loaded) return nums;
+    loaded = true;
+    for (const char* dir : {"game", "engine"}) {
+        std::error_code ec;
+        const fs::path d = fs::path(srcRoot) / dir;
+        if (!fs::is_directory(d, ec)) continue;
+        for (const auto& e : fs::recursive_directory_iterator(d, ec)) {
+            const std::string ext = e.path().extension().string();
+            if (ext != ".cpp" && ext != ".h") continue;
+            std::ifstream in(e.path(), std::ios::binary);
+            std::stringstream ss;
+            ss << in.rdbuf();
+            const std::string s = ss.str();
+            for (size_t i = 0; i < s.size();) {
+                if (std::isdigit(static_cast<unsigned char>(s[i])) && (i == 0 || !std::isalnum(static_cast<unsigned char>(s[i - 1])))) {
+                    size_t j = i;
+                    int v = 0;
+                    while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j])) && j - i < 6) v = v * 10 + (s[j++] - '0');
+                    nums.insert(v);
+                    i = j;
+                } else ++i;
+            }
+        }
+    }
+    return nums;
+}
 
 constexpr int W = 416, H = 240;
 SDL_Renderer* gR = nullptr;
@@ -48,12 +82,13 @@ void shot(LevelViewer& v, const fs::path& file) {
 
 int main(int argc, char** argv) {
     std::vector<std::string> pos, dirs;
-    std::string file;
+    std::string file, srcRoot;
     int ticks = 900;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--file" && i + 1 < argc) file = argv[++i];
         else if (a == "--ticks" && i + 1 < argc) ticks = std::atoi(argv[++i]);
+        else if (a == "--src" && i + 1 < argc) srcRoot = argv[++i];  // the repo root: object numbers the code knows
         else pos.push_back(a);
     }
     if (pos.size() < 3 || file.empty()) { std::printf("usage: mvr_level_check <result.json> <shots dir> <data folder>... --file <level> [--ticks N]\n"); return 2; }
@@ -68,7 +103,7 @@ int main(int argc, char** argv) {
     gTarget = SDL_CreateTexture(gR, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
 
     json res = {{"file", fs::path(file).filename().string()}, {"loadOk", false}, {"error", ""}, {"objects", json::object()}, {"unknown", json::object()},
-                {"unbuilt", json::object()}, {"partial", json::object()}, {"missingArt", json::array()}, {"fallbacks", json::array()},
+                {"unbuilt", json::object()}, {"partial", json::object()}, {"notInPalette", json::object()}, {"missingArt", json::array()}, {"fallbacks", json::array()},
                 {"logs", json::array()}, {"shots", json::array()}, {"ticks", 0}, {"deaths", 0}, {"stages", 1}};
     auto save = [&] {
         std::ofstream o(outJson);
@@ -107,7 +142,12 @@ int main(int argc, char** argv) {
                         const int t = o["Type"].get<int>();
                         const std::string k = std::to_string(t) + (paletteEntry(t) ? std::string(" ") + paletteEntry(t)->name : std::string());
                         res["objects"][k] = res["objects"].value(k, 0) + 1;
-                        if (!paletteEntry(t)) res["unknown"][k] = res["unknown"].value(k, 0) + 1;
+                        if (!paletteEntry(t)) {
+                            // not in the editor palette: handled by the game (info) or mentioned nowhere in the code (unknown)
+                            const bool handled = !srcRoot.empty() && !codeNumbers(srcRoot).empty() && codeNumbers(srcRoot).count(t);
+                            if (handled) res["notInPalette"][k] = res["notInPalette"].value(k, 0) + 1;
+                            else res["unknown"][k] = res["unknown"].value(k, 0) + 1;
+                        }
                         else if (objectStatus(t) == ObjectStatus::Todo) res["unbuilt"][k] = res["unbuilt"].value(k, 0) + 1;
                         else if (objectStatus(t) == ObjectStatus::Partial) res["partial"][k] = res["partial"].value(k, 0) + 1;
                     }
@@ -115,6 +155,8 @@ int main(int argc, char** argv) {
             if (s > 0) v.switchStage(0);
         }
         res["stages"] = stages;
+        if (v.themeBgm().empty()) res["missingArt"].push_back("music: no BGM name for " + tr.style + "/" + tr.theme);
+        else if (Audio::get().bgmPath(v.themeBgm()).empty()) res["missingArt"].push_back("music: \"" + v.themeBgm() + "\" (" + tr.style + "/" + tr.theme + ")");
 
         // Snapshots: the start and three pans over the main stage (editor view)
         const int lw = lv.widthTiles * Level::kTileSize, lh = lv.heightTiles * Level::kTileSize;

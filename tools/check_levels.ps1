@@ -70,7 +70,7 @@ foreach ($f in $files) {
     $row = [ordered]@{ file = $f.Name; source = $f.FullName; crash = $false; crashCode = $null; timedOut = $false; bot = $null }
     $json = Join-Path $dir 'result.json'
     Remove-Item $json -ErrorAction SilentlyContinue
-    $r = Run-Timed $checker (@("`"$json`"", "`"$dir`"") + ($dirs | ForEach-Object { "`"$_`"" }) + @('--file', "`"$copy`"")) $Timeout
+    $r = Run-Timed $checker (@("`"$json`"", "`"$dir`"") + ($dirs | ForEach-Object { "`"$_`"" }) + @('--file', "`"$copy`"", '--src', "`"$root`"")) $Timeout
     $row.timedOut = $r.timedOut
     if (-not $r.timedOut -and $r.code -ne 0) { $row.crash = $true; $row.crashCode = $r.code }
     if (Test-Path $json) { $res = Get-Content $json -Raw | ConvertFrom-Json; foreach ($k in $res.PSObject.Properties.Name) { $row[$k] = $res.$k } }
