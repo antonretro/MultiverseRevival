@@ -2251,7 +2251,23 @@ void LevelViewer::updateEnemies() {
                 // Mario's feet go onto the enemy's top, as the original's downward collision puts them (GameObjectBase::vfunction24
                 // runs the stomp on the objects his fall landed on; inferred). Without it his feet stayed up to half an enemy deep,
                 // and on the next tick, bouncing up, a walker standing right next to the stomped one hit him from the side.
-                if (player_.y() > top) player_.shift(0.0f, top - player_.y());
+                // Never into a ceiling: lift him only as far as his head stays out of solid tiles (big Mario on a tall Koopa
+                // under a low ceiling or in a one-tile gap would otherwise end up inside the tile above).
+                if (player_.y() > top) {
+                    auto headClear = [&](float feet) {
+                        const float head = feet - player_.height();
+                        const int ty = static_cast<int>(std::floor(head / T));
+                        const int l = static_cast<int>(std::floor((px - Player::kHalfWidth) / T));
+                        const int r = static_cast<int>(std::floor((px + Player::kHalfWidth - 0.01f) / T));
+                        for (int tx = l; tx <= r; ++tx)
+                            if (collisionAt(tx, ty) == TileCollision::Solid) return false;
+                        return true;
+                    };
+                    float feet = player_.y();
+                    while (feet - 1.0f >= top && headClear(feet - 1.0f)) feet -= 1.0f;
+                    if (feet > top && headClear(top)) feet = top;
+                    player_.shift(0.0f, feet - player_.y());
+                }
                 player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps);
             }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]

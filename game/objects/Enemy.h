@@ -117,6 +117,7 @@ private:
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
     bool wallBump_ = false;
+    int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
     bool spikeDiagonal_ = false;
     int type_ = 0;
