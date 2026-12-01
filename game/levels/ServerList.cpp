@@ -95,6 +95,25 @@ std::vector<KnownServer> loadKnownServers(const std::vector<std::string>& dataDi
     return all;
 }
 
+std::string parseNeoarcServer(const std::string& text) {
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("NeoarcServer") || !j["NeoarcServer"].is_string()) return {};
+    std::string err;
+    return normalizeServerUrl(j["NeoarcServer"].get<std::string>(), err);
+}
+
+std::string loadNeoarcServer(const std::vector<std::string>& dataDirs, const std::string& userDir) {
+    std::string url = kNeoarcServer;
+    std::error_code ec;
+    std::vector<fs::path> files;
+    for (const std::string& d : dataDirs) files.push_back(fs::path(d) / "servers.json");
+    if (!userDir.empty()) files.push_back(fs::path(userDir) / "servers.json");
+    for (const fs::path& p : files)  // later files win: a player's own servers.json over the game's
+        if (fs::exists(p, ec))
+            if (std::string u = parseNeoarcServer(readFile(p)); !u.empty()) url = u;
+    return url;
+}
+
 std::string tlsProblemMessage(const std::string& reason) {
     std::string r = reason;
     std::transform(r.begin(), r.end(), r.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });

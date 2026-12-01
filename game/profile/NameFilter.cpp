@@ -139,6 +139,25 @@ Result check(const std::string& raw) {
     return {};
 }
 
+bool looksOffensive(const std::string& raw) {
+    const std::string flat = leetLower(raw);
+    if (contains(flat, "http") || contains(flat, "www") || contains(flat, "dotcom") || contains(flat, "dotnet") || contains(flat, "dotorg")) return true;
+    const std::string n = collapse(flat);
+    for (const char* w : kBadSubstrings)
+        if (contains(n, collapse(w))) return true;
+    std::string spaced = raw;  // punctuation splits words too ("Level!" -> "Level")
+    for (char& c : spaced)
+        if (!isAlnumAscii(static_cast<unsigned char>(c)) && c != '@' && c != '$') c = ' ';
+    for (const std::string& w : wordsOf(spaced)) {
+        const std::string form = wordForm(w);
+        for (const char* bad : kBadWords)
+            if (isWord(form, bad)) return true;
+        for (const char* bad : kBadPrefixes)
+            if (form.compare(0, std::string(bad).size(), bad) == 0) return true;
+    }
+    return false;
+}
+
 namespace {
 uint32_t mix(uint32_t x) {  // a small integer hash, so seeds 1, 2, 3 ... give unrelated picks
     x += 0x9E3779B9u;

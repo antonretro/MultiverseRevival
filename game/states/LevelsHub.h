@@ -17,6 +17,7 @@
 
 union SDL_Event;
 struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace mvr {
 
@@ -118,6 +119,13 @@ public:
     // The server address changed (Options > Server): forget the old server's list and icons; the tab fetches again when opened.
     void onlineServerChanged();
     void setOnlineStore(std::shared_ptr<OnlineLevelStore> store) { store_ = std::move(store); }
+    // neoarc's server (NeoarcStageService, docs/neoarc_server.md): a second source for the ONLINE tab, switched with the
+    // footer's "Server" button. Uploads, codes and the clear check always use the Revival service given to the constructor.
+    void setNeoarcService(std::shared_ptr<IStageService> s) { neoarc_ = std::move(s); }
+    bool onNeoarc() const { return onNeoarc_ && neoarc_; }
+    void setOnlineSource(bool neoarc);  // switches the ONLINE list (keeps each server's list in its service)
+    // The profile name, for "My levels" (neoarc's server: the levels by this creator) and "These are mine".
+    void setPlayerName(std::string n) { playerName_ = std::move(n); }
     // Runs one row action by label as if picked from its menu ("Rename" opens the name pop-up; tests type into it
     // with typeText and confirm with submitText).
     Action runAction(const std::string& label);
@@ -128,7 +136,7 @@ private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
     enum class TextPurpose { Search, Rename, OnlineCode };
-    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarCount };
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarCount };  // kBarSource: ONLINE's server switch
 
     std::vector<LevelInfo>& list();
     const std::vector<LevelInfo>& list() const;
@@ -204,12 +212,18 @@ private:
     std::string myDir_;
     std::vector<std::string> dataDirs_;
     std::shared_ptr<IStageService> service_;
+    std::shared_ptr<IStageService> neoarc_;
+    bool onNeoarc_ = false;
+    float segSplit_ = 0;  // the source switch: x of the split between its two halves (kit units, from the last draw)
+    static const char* const kSourceLabels[2];
+    std::string playerName_;
+    std::unordered_map<std::string, SDL_Texture*> pictureTex_;  // server pictures by file (drawing only)
     mutable std::unordered_map<std::string, pixelart::Bitmap> iconCache_;  // decoded creator icons by stage id (drawing only)
     std::shared_ptr<OnlineLevelStore> store_;  // clear proofs, online ids and edit keys of the player's own levels
 
     // The one network task that may run (list, download, like, report, upload). It runs on a worker thread with the
     // service's own timeouts, so the hub never waits on the network; update() picks the result up.
-    enum class JobKind { None, List, Download, Like, Report, Upload, Lookup };
+    enum class JobKind { None, List, Download, Like, Report, Upload, Lookup, Import };
     struct Job {
         std::atomic<bool> done{false};
         bool ok = false;
@@ -222,9 +236,15 @@ private:
     };
     std::shared_ptr<Job> job_;
     JobKind jobKind_ = JobKind::None;
-    void startJob(JobKind kind, std::function<void(Job&, IStageService&)> work);
+    void startJob(JobKind kind, std::function<void(Job&, IStageService&)> work, std::shared_ptr<IStageService> svc = nullptr);
     Action finishJob();  // a finished job's effect; Action::Play when a download is ready
-    bool remote() const;
+    bool remote() const;            // the Revival service is a network one (uploads, codes)
+    std::shared_ptr<IStageService> listService() const { return onNeoarc() ? neoarc_ : service_; }
+    bool listRemote() const;        // the ONLINE list's service is a network one
+    bool listReadOnly() const;      // ... and browse-and-download only (neoarc's server)
+    void showMyNeoarcLevels();      // neoarc's server: search for levels by the profile name
+    void importMine(const StageMeta& s);  // "These are mine" (NeoarcImport.h), downloading first when needed
+    bool drawPicture(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);  // a server picture; false = none yet
     LevelThumbnails* thumbs_ = nullptr;
     LevelMetaCache meta_;
 
