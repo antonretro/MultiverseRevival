@@ -2707,7 +2707,7 @@ void LevelViewer::updateMusic() {
         // (music library song, else ThemeDefinition "BGM" or the theme name). See BgmChoice.h. Stage / area songs decode on a worker
         // (playBGMAsync never blocks a frame); the short Starman loop plays at once.
         const std::string track = bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm());
-        if (starTicks_ > 0) a.playBGM(track);
+        if (track == "Starman") a.playBGM(track);
         else a.playBGMAsync(track);
     }
 }
