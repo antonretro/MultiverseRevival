@@ -14,12 +14,12 @@ $v78 = "$root\recovery\data\v7.8"
 $v522 = "$root\recovery\data\v5.22"
 
 # ONE play copy (Anthony, 2026-11-25): only a checkout that contains the tip of the main branch may update his play
-# copies and Downloads\MultiverseRevival.exe. A worktree that is behind builds a test copy on E: instead, so an older
+# copies and Downloads\MultiverseRevival.exe. A worktree that is behind builds a test copy in C:\mvr_test instead, so an older
 # build never replaces a newer one.
 $mainBranch = 'feature/multiverse-mayhem-animation'
 & $git merge-base --is-ancestor $mainBranch HEAD 2>$null
 $isCurrent = ($LASTEXITCODE -eq 0)
-$testDir = "E:\mvr_test\$(Split-Path $root -Leaf)"
+$testDir = "C:\mvr_test\$(Split-Path $root -Leaf)"  # everything on C: (Anthony)
 if (-not $isCurrent) { "behind $mainBranch - play copies NOT updated; test copy goes to $testDir"; $NoCopy = $true }
 
 # Only close a copy running from this checkout's build folder (it locks the exe); never Anthony's play copies.
