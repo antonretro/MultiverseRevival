@@ -117,6 +117,26 @@ def _ramp(alb, params):
     return C[i] * (1 - t) + C[i + 1] * t
 
 
+def _bleed(rgb: np.ndarray, alpha: np.ndarray, steps: int = 3) -> np.ndarray:
+    """Colour of each not-fully-covered pixel <- mean of its fully covered neighbours (grown a few px)."""
+    rgb = rgb.copy()
+    solid = alpha >= 0.98
+    for _ in range(steps):
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros(alpha.shape)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy == dx == 0:
+                    continue
+                s_ = np.roll(np.roll(solid, dy, 0), dx, 1)
+                acc += np.roll(np.roll(rgb, dy, 0), dx, 1) * s_[..., None]
+                cnt += s_
+        grow = (~solid) & (cnt > 0)
+        rgb[grow] = acc[grow] / cnt[grow][:, None]
+        solid = solid | grow
+    return rgb
+
+
 def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
     root = byml.load(course_main)
     idx = _index()
@@ -260,6 +280,9 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
     rgb = rgb * (1 - fog) + np.array(haze, float) * fog
     al = a[..., 3:] / 255.0
     if transparent:
+        # Edge pixels (part covered) carry colour averaged with the empty samples, a pale 1-px outline that showed as
+        # rings around the hills / castle in game: give them the colour of their solid neighbours.
+        rgb = _bleed(rgb, al[..., 0])
         return Image.fromarray(np.dstack([rgb, al[..., 0] * 255]).clip(0, 255).astype(np.uint8), "RGBA")
     out = out * (1 - al) + rgb * al
     return Image.fromarray(np.dstack([out, np.full((H, W), 255.0)]).clip(0, 255).astype(np.uint8), "RGBA")

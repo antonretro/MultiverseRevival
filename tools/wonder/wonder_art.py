@@ -327,8 +327,8 @@ def platform_body(k):
 # hid small Mario at the 1-1 start; Wonder's bushes are darker, a bit smaller and sit behind him.
 _DECO_TEX = "MapObjHajimariSougenKazariJimen"
 DECO = {  # animation -> (texture suffix, texel box, height fraction of the rect, brightness)
-    "Bush1": ("SigemiMat_Alb", (0, 0, 512, 512), 0.72, 0.85),
-    "Bush3": ("SigemiBMat_Alb", (232, 280, 488, 480), 0.5, 0.95),
+    "Bush1": ("SigemiMat_Alb", (0, 0, 512, 512), 0.72, 1.55),   # the raw leaf albedo is unlit: lit here (Anthony:
+    "Bush3": ("SigemiBMat_Alb", (232, 280, 488, 480), 0.5, 1.4),  # the 0.85 bush read almost black in game)
     "Bush2": ("HanaCMat_Alb", (248, 338, 498, 448), 0.95, 0.9),
     "Flower1": ("HanaAMat_Alb", (16, 20, 126, 130), 0.8, 1.0),
     "Flower2": ("HanaAMat_Alb", (166, 260, 276, 390), 0.8, 1.0),
@@ -346,6 +346,9 @@ def _deco_piece(name, w, h, frame_i, k):
     im = src.resize((max(1, tw), max(1, th)), Image.LANCZOS)
     a = np.asarray(im).astype(float)
     a[..., :3] *= bright
+    if name.startswith("Bush"):                               # lit from above, like the game's light: bright top
+        g = np.linspace(1.18, 0.8, a.shape[0])[:, None, None]
+        a[..., :3] *= g
     im = Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
     sway = np.sin(frame_i / 6.0 * 2 * np.pi) * 0.06           # a gentle sway across the animation frames
     im = im.transform(im.size, Image.AFFINE, (1, sway, -sway * im.height, 0, 1, 0), Image.BICUBIC)
