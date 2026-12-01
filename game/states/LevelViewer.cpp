@@ -750,7 +750,8 @@ void LevelViewer::updateItems() {
             powerup::Form f = powerup::formForItem(it.type());
             if (f == powerup::Form::None) f = powerup::progressiveFormForItem(it.type(), true);
             if (f != powerup::Form::None) {
-                setForm(f);
+                if (f == powerup::Form::Giant) setForm(f);  // Mega Mushroom: its own grow (ours), no shape-change freeze
+                else beginShapeChange(true, f);             // GameStateShapeChange (vfunction38 6..0x11 + state 0x17) [C]
                 dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 2);  // PowerUpSmoke (FUN_005d2330 etc.) [I] placement
                 score_ += 1000;
                 // The original's own pick-up sounds (Resources/Sound): Mega and Weird have their own, the rest PowerUp.
@@ -779,14 +780,13 @@ void LevelViewer::updateItems() {
         if (it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower) playSE("PowerUp");
         else if (it.kind() == Item::Kind::OneUp) playSE("1UP");
         switch (it.kind()) {
-            case Item::Kind::Mushroom:
+            case Item::Kind::Mushroom:  // 0x7d2: only a small Mario changes shape (FUN_0047e300 check) [C]
                 score_ += 1000;
-                player_.setBig(true);
+                if (!player_.big()) beginShapeChange(true, form_);
                 break;
-            case Item::Kind::FireFlower:
+            case Item::Kind::FireFlower:  // 0x7d4: shape 4 unless already Fire [C]
                 score_ += 1000;
-                player_.setBig(true);
-                setForm(powerup::Form::Fire);
+                if (form_ != powerup::Form::Fire) beginShapeChange(true, powerup::Form::Fire);
                 break;
             case Item::Kind::OneUp: lives_ += it.type() == 2051 ? 3 : 1; break;  // 3-UP Moon gives three
             case Item::Kind::Star: score_ += 1000; invincibleTicks_ = starTicks_ = contact::kStarTicks; break;  // 768 ticks, +1000 (ControllableObject::vfunction158 @ 0x005ff250, confirmed)
@@ -956,10 +956,9 @@ void LevelViewer::hurtPlayer(bool lethal) {
         playSE("PowerDownHelmet");
         dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 4);  // [I]
         return;
-    } else if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
-        player_.setBig(false);  // fire or big -> small (classic SMB rule; inferred)
-        clearForm();
-        invincibleTicks_ = 120;
+    } else if (player_.big()) {  // shrink: GameStateShapeChange to shape 1, then 0xf0 = 240 ticks safe (vfunction38: offset_0x48 = 0xf0) [C]
+        beginShapeChange(false, powerup::Form::None);  // fire or big -> small (classic SMB rule; inferred)
+        invincibleTicks_ = 240;
         playSE("PowerDown");  // ControllableObject::vfunction269 (confirmed)
         dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 4);  // FUN_00607a10: 4 Dust [C count, placement I]
         return;
@@ -2663,6 +2662,8 @@ void LevelViewer::tick() {
         }
         // GameStateLoseHP: the world stands still for 40 ticks while Mario blinks (confirmed).
         if (loseHpTicks_ > 0) { --loseHpTicks_; return; }
+        // GameStateShapeChange: only Mario's shape changes, everything else stands still (confirmed).
+        if (stepShapeChange()) return;
         // GameStateSpeech: a Speech Point with PauseGame freezes everything but itself (confirmed).
         if (updateSpeech()) return;
         if (costume_ >= 0) player_.setCostume(costumeStand_, costumeCrouch_, costumeWidth_);  // every costume change clears it below
@@ -2846,7 +2847,8 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     if (look.frames.empty()) return;
     SDL_Texture* sheet = textures_->get(look.image);
     if (!sheet) return;
-    if (invincibleTicks_ > 0 && dyingTicks_ == 0 && loseHpTicks_ == 0 && (invincibleTicks_ / 2) % 2) return;  // blink
+    if (shapeActive_ && !shapeTo_.big && shapeTick_ % 2) return;  // shrinking: drawn on even ticks only (MarioBase draw, shape 1) [C]
+    if (invincibleTicks_ > 0 && dyingTicks_ == 0 && loseHpTicks_ == 0 && !shapeActive_ && (invincibleTicks_ / 2) % 2) return;  // blink
     if (loseHpTicks_ > 0 && loseHpBlink_ && tick_ % 4 >= 2) return;  // GameStateLoseHP: drawn when t % 4 < 2 (confirmed)
 
     const std::string marioAnim = playerAnimName(look);
