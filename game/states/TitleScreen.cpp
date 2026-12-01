@@ -425,7 +425,10 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
         if (sound_.empty()) sound_ = MenuSound::Move;
         return a;
     }
-    if (shifted) sound_ = MenuSound::Move;
+    // Moving between the mode tiles plays only the coin the focused tile pops (draw(), design pass); the tick stays for
+    // the top bar, the Credits link and moving between zones (coordinator, 2026-12-01).
+    const bool tileToTile = zone_ == Zone::Row && z0 == Zone::Row && menu_.focus() != f0;
+    if (shifted && !tileToTile) sound_ = MenuSound::Move;
     return Action::None;
 }
 
