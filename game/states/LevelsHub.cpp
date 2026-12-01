@@ -1949,13 +1949,17 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
     const float maxW = barRects_[kBarRandom].x - 6 - left;
     const int shown = static_cast<int>(shown_.size()), at = indexOfRow(focus_);
-    std::string pos = (at >= 0 ? std::to_string(at + 1) : std::string("-")) + " / " + std::to_string(shown);
-    if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
+    // "12 / 384" only on a stage row (not on "New level" or an empty list: was "- / 0"; pad-parity-2).
+    std::string pos;
+    if (at >= 0 && shown > 0) {
+        pos = std::to_string(at + 1) + " / " + std::to_string(shown);
+        if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
+    }
     if (tab_ == Tab::Online) pos += remote() ? "  Online" : "  Local test list";
     const float fcy = footerR_.y + (footerR_.h - safe_.b) / 2;
     const float lh = pixel_ ? 9.0f : 9.5f;
     if (maxW > 40) {
-        kit::textMid(r, kit::fit(pos + "   " + summary(), kSmall, maxW, kit::Weight::Bold), left, fcy - lh, lh, kSmall, L.textSoft, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, kit::fit((pos.empty() ? std::string() : pos + "   ") + summary(), kSmall, maxW, kit::Weight::Bold), left, fcy - lh, lh, kSmall, L.textSoft, kit::Align::Left, kit::Weight::Bold);
         std::string hint = PadPrompts::active  // device-aware glyphs (pad parity 3/6)
                                ? Prompt::label(Prompt::Confirm) + " open   " + Prompt::label(Prompt::Alt) + " search   " + Prompt::label(Prompt::Alt2) +
                                      " filter   " + Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"

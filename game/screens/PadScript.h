@@ -17,6 +17,7 @@ namespace mvr {
 //   stick <x> <y> <frames>    left stick (-1..1) for that long, then centred (the editor cursor)
 //   wait <frames>
 //   expect <Screen>           FAIL unless the current screen is <Screen> (Title, Levels, Options, MyLevels, Editor ...)
+//                             or the overlay over it (Keyboard, Stats, Workshop, KitDemo)
 //   until <Screen> <frames>   wait up to that long for <Screen> (fades, irises); FAIL when it never comes
 //   log <text>
 //   shot <name>               saves the screen to <file>.<name>.bmp
@@ -27,7 +28,8 @@ public:
     bool load(const std::string& path);
     bool active() const { return !lines_.empty(); }
     // Once per tick, before the screen's update. Returns true when the script has finished (the app should quit).
-    bool step(ScreenId current);
+    // `overlay`: what covers the screen ("Keyboard", "Stats", "Workshop", "KitDemo") or ""; expect / until match it first.
+    bool step(ScreenId current, const char* overlay = "");
     int failures() const { return failed_; }
     // "shot <name>": the app saves the next frame to <script>.<name>.bmp (takeShot gives the path once, else empty).
     std::string takeShot() { std::string s; s.swap(shot_); return s; }

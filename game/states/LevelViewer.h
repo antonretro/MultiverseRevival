@@ -139,6 +139,7 @@ public:
     bool playing() const { return playing_; }
     // Tests (tests/sm64_style_test.cpp): HP / power meter state, Mario's size, and one ordinary hit.
     const HealthPoint& health() const { return hp_; }
+    const std::vector<WarpZoneText>& warpTexts() const { return warpTexts_; }  // Text objects (6009), escapes decoded (tests)
     bool playerBig() const { return player_.big(); }
     void testHit() { hurtPlayer(); }
     size_t liveEnemyCount() const { return enemies_.size(); }  // tests: Enemy-class objects spawned

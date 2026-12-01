@@ -1018,7 +1018,7 @@ void LevelViewer::giveUpLife() {
     invincibleTicks_ = 0;
     player_.setBig(false);
     clearForm();
-    hurtPlayer();
+    hurtPlayer(true);  // lethal: in an HP (hearts) style a plain hit only took one heart and Mario played on
 }
 
 std::string LevelViewer::levelLabel(size_t index) const {
