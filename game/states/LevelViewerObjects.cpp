@@ -377,6 +377,7 @@ void LevelViewer::updateV78Objects() {
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
     updateDoors();   // doors / P-switch timer (LevelViewerDoors.cpp)
+    updateEffects();
     updateBlockTiles();  // Donut 64, Flip 152, Death 136, Spike 66 (LevelViewerBlockTiles.cpp)
     updateOnOff();   // On/Off switch busy timer and 6062 button (LevelViewerOnOff.cpp)
     updateWarpZones();  // 6009 text show/blink/fall, 6016 flag spawn, 6056 boundary warp
@@ -629,6 +630,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     { MVR_PROF(17, "b2"); drawBatch2(cx, cy); }
     { MVR_PROF(18, "b3"); drawBatch3(cx, cy); }
     { MVR_PROF(19, "final"); drawFinal(cx, cy); }
+    drawEffects(cx, cy);
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
     drawKeyFlights(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)

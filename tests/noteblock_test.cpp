@@ -157,6 +157,35 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(below, "Jumping into a Note Block from below bonks it");
         CHECK(v.level().tileAt(10, 10) == 4, "...and the block stays a Note Block");
 
+        // Message Block (1022): a head hit bumps it like any block and opens its popup [I: tile 0x14 uses the generic block hit].
+        v.newLevel("msgbump");
+        put(v, "MapObject", {{"Type", 1022}, {"X", 10}, {"Y", 10}, {"Message", "Hi"}});
+        v.startPlaytest(168, 208);
+        for (int i = 0; i < 5; ++i) v.tick();
+        key(v, SDLK_z, true);
+        int deepest = 0, bumpTick = -1, popupTick = -1;
+        for (int i = 0; i < 40; ++i) {
+            v.tick();
+            deepest = std::min(deepest, v.blockBump(10, 10));
+            if (bumpTick < 0 && v.blockBump(10, 10) < 0) bumpTick = i;
+            if (popupTick < 0 && !v.batch3().messageBlocks.empty() && v.batch3().messageBlocks[0].activePopup()) popupTick = i;
+        }
+        key(v, SDLK_z, false);
+        CHECK(popupTick >= 0, "Hitting a Message Block from below opens its message");
+        CHECK(deepest <= -2 && bumpTick >= 0, "...the block bounces up (bump offset <= -2 px) like a ? block");
+        CHECK(popupTick >= bumpTick + 4, "...and the message opens only after the hop has started and run (about 8 ticks)");
+
+        // Costume Mario hit by a Goomba: the costume flies off (ours) and is gone again later.
+        v.newLevel("costhit");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 196.0}, {"Y", 208.0}});
+        v.startPlaytest(168, 208);
+        v.wearCostume(1);
+        int most = 0;
+        for (int i = 0; i < 60; ++i) { v.tick(); most = std::max(most, v.flyingCostumeCount()); }
+        CHECK(most > 0, "A costume Mario hit spawns the flying costume (ours)");
+        for (int i = 0; i < 200; ++i) v.tick();
+        CHECK(v.flyingCostumeCount() == 0, "...and it is gone again after 150 ticks at the latest");
+
         // Side bump: walking into a Marimba Block.
         v.newLevel("noteside");
         v.editTile(11, 12, 256);  // beside Mario, on the ground row

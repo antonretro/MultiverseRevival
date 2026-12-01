@@ -632,6 +632,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
             if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
         } else {
             playSE("ItemPop");
+            spawnEffect(FxKind::Twinkle, tx * T + T / 2.0f, ty * T - 4.0f);  // item popping out sparkles (FUN_004be8e0 / 004c06f0 ItemPop sites) [I] placement
         }
         items_.emplace_back(kind, tx, ty);
         items_.back().setWinged(itemType == 2049);  // 2049 = RottenMushroom with the Winged flag (+0x65; confirmed)
@@ -748,6 +749,7 @@ void LevelViewer::updateItems() {
             if (f == powerup::Form::None) f = powerup::progressiveFormForItem(it.type(), true);
             if (f != powerup::Form::None) {
                 setForm(f);
+                dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 2);  // PowerUpSmoke (FUN_005d2330 etc.) [I] placement
                 score_ += 1000;
                 // The original's own pick-up sounds (Resources/Sound): Mega and Weird have their own, the rest PowerUp.
                 playSE(f == powerup::Form::Giant ? "PowerUpMega" : f == powerup::Form::Weird ? "PowerUpWeird" : "PowerUp");
@@ -897,6 +899,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
                 if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // knocked out: Goomba::vfunction54 "Kicked" (confirmed)
                 else playSE("HitBlock");  // FireBall::vfunction62 "HitBlock" (confirmed name; this use inferred)
+                spawnEffect(FxKind::FireBoom, f.x(), f.y());  // [I] spawn point; frames / life [C] (Effects.h)
                 f.pop();
                 break;
             }
@@ -936,22 +939,27 @@ void LevelViewer::hurtPlayer(bool lethal) {
             case HealthPoint::Hit::DropToBig:
                 player_.setBig(hp_.hp == 2 && power == 2);  // flower form at 2 HP -> Big, else small
                 clearForm();
+                if (costume_ >= 0) flingCostume();  // ours
                 costume_ = -1;
                 invincibleTicks_ = HealthPoint::kInvincibleTicks;
                 playSE("PowerDown");
+                dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 4);  // FUN_00607a10 PowerDown: 4 Dust [C count, placement I]
                 return;
         }
     } else if (costume_ >= 0 && player_.big()) {  // costume -> small, "PowerDownHelmet" (Demo FUN_005e5d30; confirmed)
+        flingCostume();  // ours: the costume flies off in an arc (Effects.h FlyingCostume)
         player_.setBig(false);
         costume_ = -1;
         invincibleTicks_ = 120;
         playSE("PowerDownHelmet");
+        dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 4);  // [I]
         return;
     } else if (player_.big()) {  // shrink and blink for 2 seconds (inferred duration)
         player_.setBig(false);  // fire or big -> small (classic SMB rule; inferred)
         clearForm();
         invincibleTicks_ = 120;
         playSE("PowerDown");  // ControllableObject::vfunction269 (confirmed)
+        dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 4);  // FUN_00607a10: 4 Dust [C count, placement I]
         return;
     }
     starTicks_ = 0;
@@ -2344,6 +2352,7 @@ void LevelViewer::updateEnemies() {
                 // and on the next tick, bouncing up, a walker standing right next to the stomped one hit him from the side.
                 if (player_.y() > top) player_.shift(0.0f, top - player_.y());
                 player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps);
+                spawnEffect(FxKind::Hit, e.x(), e.y() - e.height() * 0.5f);  // Hit sparkle: spawn point [I]
             }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
                 e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
@@ -2628,6 +2637,8 @@ void LevelViewer::tick() {
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
             player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+            if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
+                spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
         }
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).

@@ -21,6 +21,7 @@
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
 #include "game/objects/StarDust.h"
+#include "game/objects/Effects.h"
 #include "game/objects/BallNChain.h"
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
@@ -513,6 +514,13 @@ private:
     std::vector<DonutLiftState> donuts_;
     std::vector<FlipBlockState> flipBlocks_;
     std::vector<StarDust> starDusts_;  // Safe Block kill puffs (effect 5012, game/objects/StarDust.h)
+    std::vector<FlyingCostume> flyingCostumes_;  // costume fly-off on a hit (Effects.h, ours)
+    void flingCostume();
+    std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom (game/objects/Effects.h)
+    void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
+    void dustPuff(float x, float y, int n);
+    void updateEffects();
+    void drawEffects(int cx, int cy);
     void resetBlockTiles();
     void updateBlockTiles();  // donut / flip timers, Death Block and Spike Block contact
     void hitFlipBlock(int tx, int ty);  // head hit on tile 152
@@ -865,6 +873,8 @@ public:
     const PlatformState& platforms() const { return plat_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
+    int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)
+    int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)
     TileCollision beatCollision(int tx, int ty) const { return collisionAt(tx, ty); }  // read-only, for tests/beat_check.cpp
     bool playerOnGround() const { return player_.onGround(); }                          // read-only, for tests/beat_bot.cpp
     bool playerInWater() const { return player_.inWater(); }
