@@ -141,7 +141,7 @@ const char* styleFullName(const std::string& code) {
         {"SML2DX", "Super Mario Land 2 DX"}, {"SMEW", "Super Mario Eternal World"}, {"WL2", "Wario Land 2"},
         {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},  {"MarioArcade", "Mario Bros. Arcade"},
         {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},        {"City", "City"},
-        {"ASMB", "All-Stars SMB"}};
+        {"ASMB", "All-Stars SMB"},             {"Wonder", "Super Mario Bros. Wonder"}};
     for (const auto& [c, n] : kNames)
         if (code == c) return n;
     return "";
