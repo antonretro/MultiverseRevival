@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 14:13",
+ "updated": "2026-12-01 14:23",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -434,6 +434,31 @@
      ]
     },
     {
+     "title": "Batch 4: ship 43 shipped, ship 44 building",
+     "items": [
+      {
+       "text": "Stats polish",
+       "state": "done"
+      },
+      {
+       "text": "Name filter, random names / titles, dice re-roll",
+       "state": "done"
+      },
+      {
+       "text": "Preset messages: data and filter (composer screen still to come)",
+       "state": "done"
+      },
+      {
+       "text": "Wonder style: more objects, goal pole, test levels",
+       "state": "done"
+      },
+      {
+       "text": "Ship 44: controller parity walks 6-7, Give up 1 life kills in hearts styles, Text object \"\n\" fix",
+       "state": "progress"
+      }
+     ]
+    },
+    {
      "title": "Platform quality",
      "items": [
       {
@@ -494,8 +519,8 @@
        "state": "todo"
       },
       {
-       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (filter + report + admin list)",
-       "state": "todo"
+       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (filter + report + admin list) (data + filter shipped; composer screen still to come)",
+       "state": "progress"
       },
       {
        "text": "Shop: menu themes (Red / Green / Purple...)",
@@ -503,7 +528,7 @@
       },
       {
        "text": "Stats list",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Theme clone",
@@ -522,8 +547,8 @@
        "state": "todo"
       },
       {
-       "text": "Super Mario Bros. Wonder style",
-       "state": "todo"
+       "text": "Super Mario Bros. Wonder style (more objects, goal pole, test levels shipped)",
+       "state": "progress"
       },
       {
        "text": "Palette regroup leftovers",
