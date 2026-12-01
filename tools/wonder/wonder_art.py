@@ -259,6 +259,18 @@ def _hills(W, H, k, y0, amp, col_top, col_low, seed, step):
 
 
 def far_background(k):
+    """W1-1's real background (scene3d.panorama: the course map's distant-view pieces, palette light and fog);
+    the hand-made layer below if the course map is not there."""
+    course = RAW.parent / "raw" / "BancMapUnit" / "Course001_Main.bcett.byml.zs"
+    if course.exists():
+        import actors
+        import scene3d
+        actors.RAW = RAW
+        return scene3d.panorama(course, k)
+    return far_background_simple(k)
+
+
+def far_background_simple(k):
     W, H = 512 * k, 432 * k
     t = np.linspace(0, 1, H)[:, None, None] ** 1.2
     sky = np.array(SKY_TOP, float) * (1 - t) + np.array(SKY_LOW, float) * t

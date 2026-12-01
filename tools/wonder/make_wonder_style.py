@@ -41,7 +41,11 @@ THEME = "Overworld"   # W1 Pipe-Rock Plateau grassland = the game's Ground theme
 # RomFS files this style reads (Model/<name>.bfres.zs, Sound/...).
 MODELS = ["UnitHajimariSougen", "MapObjHajimariSougen", "DVHajimariSougen", "CloudHajimariSougenA",
           "JimenDecoKusaHajimariSougen", "ObjectBlockHatena", "ObjectBlockRenga", "ObjectBlockHard", "ObjectDokan",
-          "ObjectCoin"]
+          "ObjectCoin",
+          # the W1-1 background scene (scene3d.py): distant-view pieces the course map places
+          "DVCommonEnkeiKinoko", "DVCommonEnkeiSavanna", "DVCommonEnkeiCastleFlower", "CloudCommonHosoNagaA",
+          "DVHajimariSougenWonderDokan"]
+COURSE = "BancMapUnit/Course001_Main.bcett.byml.zs"    # W1-1's map: where every background piece stands
 STREAMS = {"Overworld": "BGM_Course_Sougen_Normal", "LevelComplete": "BGM_Jingle_CourseClear",
            "Die": "BGM_Jingle_PlayerDown", "GameOver": "BGM_Jingle_GameOver", "Starman": "BGM_Star"}
 # Game sound name -> Wonder sound (Course_Static bank). Names read from the bank's AMTA records.
@@ -68,6 +72,7 @@ def extract() -> None:
     """Copy the files this style needs out of the dump into cache/raw (skipped when they are there)."""
     want = [f"Model/{m}.bfres.zs" for m in MODELS] + [f"Sound/Resource/Stream/{s}.bwav" for s in STREAMS.values()]
     want.append("Sound/Resource/Course_Static.Product.100.bars.zs")
+    want.append(COURSE)
     if all((RAW / w).exists() for w in want):
         return
     if not XCI.exists():
