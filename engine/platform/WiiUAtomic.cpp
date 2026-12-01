@@ -3,7 +3,7 @@
 // devkitPPC does not ship. These do the same under one small spinlock (a 4-byte exchange, native on PowerPC). Only
 // plain loads and stores are needed today; add more __atomic_*_8 helpers here if the linker asks for them.
 // tools/build_wiiu.py compiles every engine/**/*.cpp; the desktop, Android and 3DS builds don't use this file.
-#ifdef __WIIU__
+#if defined(__WIIU__) || defined(__WII__)  // the Wii's Broadway is the same 32-bit PowerPC family
 #include <cstdint>
 
 namespace {

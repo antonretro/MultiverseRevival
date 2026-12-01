@@ -339,6 +339,17 @@ void AppContext::enterBackground() {
 
 bool AppContext::pollEvents() {
     SDL_Event e;
+#ifdef __WII__
+    {  // Wii controllers: pad buttons go the pad's way; the pointer arrives below as SDL mouse events (menus, editor)
+        const bool playing = screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting());
+        bool quit = false;
+        wiiInput.poll(window.sdlWindow(), window.renderer(), !playing, padEvents, quit);
+        if (quit) return false;
+        if (!padEvents.empty()) pads.setStyle(wiiInput.style());
+        for (const mvr::PadEvent& p : padEvents) onPad(p);
+        padEvents.clear();
+    }
+#endif
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) return false;
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
@@ -479,7 +490,9 @@ bool AppContext::pollEvents() {
             padEvents.clear();
             continue;
         }
+#ifndef __WII__  // the Wii has no keyboard: a pointer click keeps the Wii Remote's prompts
         if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::keyboardUsed();
+#endif
         if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;

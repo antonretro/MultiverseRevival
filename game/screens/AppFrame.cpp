@@ -174,6 +174,9 @@ void AppContext::render(double alpha) {
         SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
     }
+#ifdef __WII__
+    wiiInput.drawCursor(r);                // the Wii Remote's pointer arrow, over everything
+#endif
     window.present();
 }
 

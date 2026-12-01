@@ -10,13 +10,18 @@
 namespace mvr {
 
 bool Window::open(const std::string& title, int scale, bool vsync) {
+#ifdef __WII__
+    // Wii: no SDL joystick driver; platform/wii/WiiInput.cpp reads the Wii Remotes and GameCube pads itself (one reader).
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+#else
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) {
+#endif
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");  // sharp pixels
-#if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__)
-    SDL_DisplayMode dm;
+#if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__) || defined(__WII__)
+    SDL_DisplayMode dm;  // Wii: the TV mode libogc picked (640x480 NTSC / 480p, 640x528 PAL)
     int ww = 1280, wh = 720;
     if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0) { ww = dm.w; wh = dm.h; }
     window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,

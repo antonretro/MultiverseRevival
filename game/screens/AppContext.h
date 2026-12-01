@@ -60,6 +60,9 @@
 #include "game/ui/OnScreenKeyboard.h"
 #include "game/ui/SceneTransition.h"
 #include "game/update/UpdateCheck.h"
+#ifdef __WII__
+#include "platform/wii/WiiInput.h"
+#endif
 
 namespace mvr {
 
@@ -281,6 +284,9 @@ struct AppContext {
     GameConfig config;
     GamePad pads;
     std::vector<PadEvent> padEvents;
+#ifdef __WII__
+    wii::WiiInput wiiInput;  // Wii Remote / Nunchuk / Classic / GameCube pads and the IR pointer (platform/wii/WiiInput.h)
+#endif
     Audio& audio = Audio::get();
     GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
     std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::viewerKeys();  // the level code's own keys; the player's bindings are config.keys

@@ -34,6 +34,9 @@
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
 #endif
+#ifdef __WII__
+#include <fat.h>
+#endif
 
 // The app itself lives in game/screens/ (D1b, docs/screens_refactor.md): LaunchArgs (command line), Boot (the loading
 // screen, snapshot mode), AppContext (everything the screens share), AppInput / AppFrame (the loop).
@@ -43,6 +46,13 @@ int main(int argc, char** argv) {
     mkdir("fs:/vol/external01/wiiu/apps", 0777);
     mkdir("fs:/vol/external01/wiiu/apps/multiverse", 0777);
     freopen("fs:/vol/external01/wiiu/apps/multiverse/log.txt", "w", stderr);
+    setvbuf(stderr, nullptr, _IOLBF, 0);
+#endif
+#ifdef __WII__
+    // Wii (Homebrew Channel): SD / USB through libfat, the app's folder from argv[0], a log next to boot.dol.
+    fatInitDefault();
+    mvr::vfs::setWiiAppDir(argc > 0 ? argv[0] : nullptr);
+    freopen((mvr::vfs::baseDir() + "log.txt").c_str(), "w", stderr);
     setvbuf(stderr, nullptr, _IOLBF, 0);
 #endif
 #ifdef __ANDROID__
@@ -64,7 +74,7 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
 
     if (dataDirs.empty()) {
-#ifndef __WIIU__
+#if !defined(__WIIU__) && !defined(__WII__)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Multiverse Revival",
                                  "Point me at your copy of the game:\n\nMultiverseRevival.exe \"C:\\path\\to\\game folder\"\n\n"
                                  "(the folder that contains Resources). Or list the folders in data_folders.txt next to the exe, or set MVR_DATA.", nullptr);

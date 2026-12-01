@@ -210,6 +210,16 @@ bool mountSelf() {
     if (fs::exists(pak, ec) && mount(pak, base)) return true;
     pack().tried = true;
     return false;
+#elif defined(__WII__)
+    // Wii: the same single pack, next to boot.dol on the SD card or a USB drive (apps/MultiverseRevival/, from the Homebrew
+    // Channel). Loose files on FAT through libfat are as slow as on the 3DS, and the Wii has ~88 MB: never loose files.
+    const fs::path base = baseDir();
+    const fs::path pak = base / "MultiverseRevival.pak";
+    std::error_code ec;
+    if (fs::exists(pak, ec) && mount(pak, base)) return true;
+    SDL_Log("vfs: no %s", pak.string().c_str());
+    pack().tried = true;
+    return false;
 #elif defined(__ANDROID__)
     // The pack ships as assets/mvr.pack (stored, not deflated, so seeks are cheap); SDL opens relative paths from
     // the APK's assets. Its paths are relative to baseDir() (internal storage), where loose files would sit.
@@ -238,6 +248,19 @@ bool mountSelf() {
 }
 
 bool mounted() { return pack().on; }
+
+#ifdef __WII__
+static std::string& wiiAppDirRef() { static std::string d; return d; }
+const std::string& wiiAppDir() { return wiiAppDirRef(); }
+void setWiiAppDir(const char* argv0) {
+    if (!argv0) return;
+    std::string s = argv0;
+    const size_t colon = s.find(":/");
+    const size_t slash = s.find_last_of('/');
+    if (colon == std::string::npos || slash == std::string::npos || slash < colon) return;  // Dolphin's -e gives no device path
+    wiiAppDirRef() = s.substr(0, slash + 1);
+}
+#endif
 size_t packFileCount() { return pack().files.size(); }
 
 std::string baseDir() {
@@ -258,6 +281,16 @@ std::string baseDir() {
         }
 #endif
         std::string d;
+#ifdef __WII__
+        // The Homebrew Channel starts boot.dol with argv[0] = "sd:/apps/<folder>/boot.dol" (or "usb:/..."): app/main.cpp
+        // passes that folder in through setWiiAppDir() before anything reads files. Without it: sd:, then usb:.
+        if (!wiiAppDir().empty()) return wiiAppDir();
+        for (const char* c : {"sd:/apps/MultiverseRevival/", "usb:/apps/MultiverseRevival/"}) {
+            std::error_code ec;
+            if (fs::exists(std::string(c) + "MultiverseRevival.pak", ec)) return std::string(c);
+        }
+        return std::string("sd:/apps/MultiverseRevival/");
+#endif
 #ifdef __3DS__
         return std::string("sdmc:/3ds/MultiverseRevival/");  // data_folders.txt, Data/, config and MyLevels (README: 3DS)
 #endif

@@ -198,6 +198,12 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
     pads.init(padMappings);
+#ifdef __WII__
+    wiiInput.init();
+    pads.setStyle(mvr::PadStyle::WiiRemote);
+    mvr::PadPrompts::active = true;  // no keyboard: prompts show the Wii Remote's buttons from the start
+    mvr::PadPrompts::style = mvr::PadStyle::WiiRemote;
+#endif
     pads.useAxis = config.padAxis;
     // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
     boot.frame(80);
@@ -327,7 +333,7 @@ void AppContext::applyWindow() {
     editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
     mvr::anim::setReduceMotion(config.reduceMotion);  // and the UI kit's springs / tweens snap (D1)
     kitDemo.setBaseReduceMotion(config.reduceMotion);
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__WII__)
     mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
 #endif
     viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
@@ -340,7 +346,7 @@ void AppContext::applyWindow() {
     // Options > Display > VSync: on = the screen paces frames; off = a frame limiter at the Frame rate (applied live,
     // SDL_RenderSetVSync). 3DS / Wii U keep their VSync.
     loop.setOneFramePerTick(config.frameRate == mvr::GameConfig::Fps60);
-#if !defined(__3DS__) && !defined(__WIIU__)
+#if !defined(__3DS__) && !defined(__WIIU__) && !defined(__WII__)
     const bool vsyncOn = config.vsync && window.setVSync(true);
     if (!config.vsync) window.setVSync(false);
     loop.setFrameCap(vsyncOn ? 0

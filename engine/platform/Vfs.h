@@ -25,6 +25,11 @@ size_t packFileCount();
 
 // The exe's folder (SDL_GetBasePath), with a trailing separator.
 std::string baseDir();
+#ifdef __WII__
+// Wii: the folder boot.dol was started from ("sd:/apps/MultiverseRevival/"), from argv[0]. Set it before the first baseDir().
+void setWiiAppDir(const char* argv0);
+const std::string& wiiAppDir();
+#endif
 // Where writable files go: the exe's folder when it can be written, else %APPDATA%\MultiverseRevival (made on demand).
 std::string userDir();
 
