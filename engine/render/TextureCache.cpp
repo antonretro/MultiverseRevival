@@ -87,14 +87,25 @@ bool worldFree() { return gFree; }
 void setWorldSubpixel(double ox, double oy) { gSubX = ox; gSubY = oy; }
 void worldSubpixel(double& ox, double& oy) { ox = gSubX; oy = gSubY; }
 
+static bool gCamOn = false;
+static double gCamX = 0, gCamY = 0;
+void setWorldCamera(bool on, double fx, double fy) { gCamOn = on; gCamX = fx; gCamY = fy; }
+// Round half down: a whole world pixel under a whole-pixel camera (round half away from zero, positive) lands on the tile grid.
+int snapScreen(double v) { return gCamOn ? static_cast<int>(std::ceil(v - 0.5)) : static_cast<int>(std::lround(v)); }
+
 WorldDst worldDst(double x, double y, double w, double h, int cx, int cy) {
     WorldDst d;
-    d.ix = static_cast<int>(std::lround(x)) - cx;
-    d.iy = static_cast<int>(std::lround(y)) - cy;
+    if (gCamOn) {
+        d.ix = snapScreen(x - gCamX);
+        d.iy = snapScreen(y - gCamY);
+    } else {
+        d.ix = static_cast<int>(std::lround(x)) - cx;
+        d.iy = static_cast<int>(std::lround(y)) - cy;
+    }
     d.iw = static_cast<int>(std::lround(w));
     d.ih = static_cast<int>(std::lround(h));
-    d.fx = static_cast<float>(x - cx);
-    d.fy = static_cast<float>(y - cy);
+    d.fx = static_cast<float>(gCamOn ? x - gCamX : x - cx);
+    d.fy = static_cast<float>(gCamOn ? y - gCamY : y - cy);
     d.fw = static_cast<float>(w);
     d.fh = static_cast<float>(h);
     return d;
@@ -157,7 +168,7 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& d) {
     if (!freeNow(r)) {
         if (lerpNow(r)) {  // round the drawn position (position + offset), not each part
-            const SDL_Rect i{static_cast<int>(std::lround(d.fx + gLerpX)), static_cast<int>(std::lround(d.fy + gLerpY)), d.iw, d.ih};
+            const SDL_Rect i{snapScreen(d.fx + gLerpX), snapScreen(d.fy + gLerpY), d.iw, d.ih};
             const double keepX = gLerpX, keepY = gLerpY;
             gLerpX = gLerpY = 0;
             const int rc = drawTexture(r, tex, src, &i);
@@ -179,7 +190,7 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const Wo
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& d, double angle, int flip) {
     if (!freeNow(r)) {
         if (lerpNow(r)) {  // round the drawn position (position + offset), not each part
-            const SDL_Rect i{static_cast<int>(std::lround(d.fx + gLerpX)), static_cast<int>(std::lround(d.fy + gLerpY)), d.iw, d.ih};
+            const SDL_Rect i{snapScreen(d.fx + gLerpX), snapScreen(d.fy + gLerpY), d.iw, d.ih};
             const double keepX = gLerpX, keepY = gLerpY;
             gLerpX = gLerpY = 0;
             const int rc = drawTextureEx(r, tex, src, &i, angle, flip);
