@@ -1,4 +1,5 @@
 #include "engine/platform/Vfs.h"
+#include "engine/platform/LittleEndian.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <miniz.h>
@@ -120,7 +121,8 @@ fs::path exePath() {
 #endif
 }
 
-template <class T> T rd(const uint8_t*& p) { T v; std::memcpy(&v, p, sizeof v); p += sizeof v; return v; }
+// The pack is little-endian (tools/make_pack.py '<'): read byte by byte so big-endian PowerPC (Wii, Wii U) mounts it.
+template <class T> T rd(const uint8_t*& p) { return readLEAdvance<T>(p); }
 
 }  // namespace
 
