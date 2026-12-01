@@ -36,9 +36,12 @@ int main() {
     confirm.confirm = true;
     right.right = true;
     CHECK(s.update(cancel) == SocialScreen::Action::Back, "Esc goes back");
+    // Messages opens on the composer (phrase chips), so its Esc still goes back; the footer buttons are checked on Friends.
     s.open(K::Chat);
-    CHECK(s.kind() == K::Chat && s.update(confirm) == SocialScreen::Action::Back, "Enter on Back goes back");
-    s.open(K::Chat);
+    CHECK(s.kind() == K::Chat && s.update(cancel) == SocialScreen::Action::Back, "Messages: Esc goes back");
+    s.open(K::Friends);
+    CHECK(s.kind() == K::Friends && s.update(confirm) == SocialScreen::Action::Back, "Enter on Back goes back");
+    s.open(K::Friends);
     s.update(right);
     CHECK(s.update(confirm) == SocialScreen::Action::OnlineSettings, "right then Enter opens the Online settings");
     s.update(right);  // the focus is on Online settings: right wraps to Back
