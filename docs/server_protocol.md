@@ -409,6 +409,12 @@ from these. [C keys; I storage]
   similar to any existing stage or official level ("This level is a copy of '<title>'..."). The uploader always gets a clear reason.
 - Making and playing copies offline is always fine; the rules only apply to uploading.
 
+**"Demo Stage World" (in-game browse and download of shared levels, neoarc DEMO2) [after Beta 6; needs the level server]**
+- Browse and download players' levels in the game. Planned after Beta 6, once the level server is live.
+- Privacy requirement (from neoarc's readme, keep it): what is stored per post is the creator id, name and avatar, the post text,
+  the image and the .sfmb_map. Players remove their data by deleting the post, and the server deletes all of it then. Say this
+  plainly in the game before the first upload.
+
 **Cheap hosting** [I]
 - Levels average about 8 KB. 10,000 stages ≈ 80 MB of data and ~3 MB of meta.
 - Serve stage data as **static files** (`stages/<uid>/<revision>.json`). The RPC reply for `getSingleStageData` is that file's content,
