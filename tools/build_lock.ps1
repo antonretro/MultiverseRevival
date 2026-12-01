@@ -52,11 +52,14 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
     while ($true) {
         $held = @()
         if ($Exclusive) {
-            # A first, then B (every exclusive waiter goes in the same order, so two of them can't deadlock)
+            # A first, then B (every exclusive waiter goes in the same order, so two of them can't deadlock). A is KEPT while
+            # waiting for B: releasing it let small builds keep slipping in, and a ship once waited 24 min (2026-12-01).
             if (Enter-Slot $slots[0] 15000) {
                 $held += $slots[0]
-                if (Enter-Slot $slots[1] 15000) { $held += $slots[1] }
-                else { $slots[0].ReleaseMutex(); $held = @() }
+                while (-not (Enter-Slot $slots[1] 15000)) {
+                    if (-not $said) { Write-Host "build lock: holding slot A, waiting for slot B..."; $said = $true }
+                }
+                $held += $slots[1]
             }
         } else {
             if (Enter-Slot $slots[0] 0) { $held += $slots[0] }
