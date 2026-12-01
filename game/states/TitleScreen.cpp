@@ -113,7 +113,7 @@ const char* TitleScreen::topName(int top) {
     }
 }
 
-bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopHelp || top == kTopExit; }
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopMusic || top == kTopHelp || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
@@ -324,6 +324,7 @@ TitleScreen::Action TitleScreen::activate() {
     if (zone_ == Zone::Top) {
         switch (top_) {
         case kTopProfile: return Action::Profile;
+        case kTopMusic: return Action::Music;
         case kTopHelp: return Action::Options;
         case kTopExit: return Action::Quit;
         default: {  // the online icons: a toast, a "no" tone

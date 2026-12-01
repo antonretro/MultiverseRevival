@@ -41,6 +41,11 @@ void Title::update(const UiInput& in) {
             a.screen = ScreenId::Profile;
             break;
         case mvr::TitleScreen::Action::Credits: a.credits.open(); a.screen = ScreenId::Credits; break;
+        case mvr::TitleScreen::Action::Music:  // the jukebox: every BGM track, by style
+            a.musicScreen.scan(a.args.dataDirs);
+            a.musicScreen.open();
+            a.screen = ScreenId::Music;
+            break;
         case mvr::TitleScreen::Action::Editor:
             a.fadeThrough([&] {
                 a.endRun();
@@ -53,7 +58,12 @@ void Title::update(const UiInput& in) {
                 }
             });
             break;
-        case mvr::TitleScreen::Action::Quit: a.quit = true; break;
+        case mvr::TitleScreen::Action::Quit:  // the Exit icon: ask first, so a stray click never closes the game
+            a.askYesNo("Quit Multiverse Revival?", "No, stay", "Yes, quit", [&](bool yes) {
+                if (yes) a.quit = true;
+                else { a.title->showMenu(); a.screen = ScreenId::Title; }
+            });
+            break;
         default: break;
     }
 }
