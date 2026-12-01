@@ -285,3 +285,59 @@ def platform_body(k):
     a = np.asarray(_wall_cell(k, 1)).astype(float)
     a[..., :3] *= 1.12
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# ------------------------------------------------------------------------------------------------ ground decorations
+# The ground decorations (bushes / flowers the theme scatters on the ground, Backdrop "Background" set) in Wonder art:
+# NSMBU's Background.sprite rects (the BaseTheme's, so every decoration name still resolves) repainted with the
+# Grassland's own decoration textures (MapObjHajimariSougenKazariJimen*). 2026-12-01: NSMBU's big bright leafy plant
+# hid small Mario at the 1-1 start; Wonder's bushes are darker, a bit smaller and sit behind him.
+_DECO_TEX = "MapObjHajimariSougenKazariJimen"
+DECO = {  # animation -> (texture suffix, texel box, height fraction of the rect, brightness)
+    "Bush1": ("SigemiMat_Alb", (0, 0, 512, 512), 0.72, 0.85),
+    "Bush3": ("SigemiBMat_Alb", (232, 280, 488, 480), 0.5, 0.95),
+    "Bush2": ("HanaCMat_Alb", (248, 338, 498, 448), 0.95, 0.9),
+    "Flower1": ("HanaAMat_Alb", (16, 20, 126, 130), 0.8, 1.0),
+    "Flower2": ("HanaAMat_Alb", (166, 260, 276, 390), 0.8, 1.0),
+    "Flower3": ("HanaCMat_Alb", (36, 120, 124, 192), 0.8, 1.0),
+}
+
+
+def _deco_piece(name, w, h, frame_i, k):
+    suf, box, hf, bright = DECO[name]
+    src = TEX("MapObjHajimariSougen", _DECO_TEX + suf).crop(box)
+    src = src.crop(src.getbbox())
+    th = max(2, round(h * hf))
+    tw = min(w - 4, round(src.width * th / src.height))      # room for the sway
+    th = round(src.height * tw / src.width)
+    im = src.resize((max(1, tw), max(1, th)), Image.LANCZOS)
+    a = np.asarray(im).astype(float)
+    a[..., :3] *= bright
+    im = Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+    sway = np.sin(frame_i / 6.0 * 2 * np.pi) * 0.06           # a gentle sway across the animation frames
+    im = im.transform(im.size, Image.AFFINE, (1, sway, -sway * im.height, 0, 1, 0), Image.BICUBIC)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.alpha_composite(im, ((w - im.width) // 2, h - im.height))
+    return out
+
+
+def decorations(nsmbu_sprite_dir, out_dir):
+    import json
+    from pathlib import Path
+    nd, od = Path(nsmbu_sprite_dir), Path(out_dir)
+    meta = json.loads((nd / "Background.sprite").read_text(encoding="utf-8-sig"))
+    rects = [tuple(map(int, f["Rect"].split())) for f in meta["Frames"]]
+    anims = {a["Name"]: [int(x) for x in a["Frames"].split(",")] for a in meta.get("NamedAnimations", [])}
+    for k, suffix in ((1, ""), (2, "@2x")):
+        src = nd / f"Background{suffix}.png"
+        if not src.exists():
+            continue
+        sheet = Image.open(src).convert("RGBA")
+        s = sheet.width / Image.open(nd / "Background.png").width
+        for name in DECO:
+            for i, f in enumerate(anims.get(name, [])):
+                x0, y0, x1, y1 = (round(v * s) for v in rects[f])
+                sheet.paste((0, 0, 0, 0), (x0, y0, x1, y1))
+                sheet.alpha_composite(_deco_piece(name, x1 - x0, y1 - y0, i, k), (x0, y0))
+        sheet.save(od / f"Background{suffix}.png", optimize=True)
+    (od / "Background.sprite").write_text(json.dumps(meta, indent="\t"), encoding="utf-8")

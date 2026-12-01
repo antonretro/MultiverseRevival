@@ -530,6 +530,9 @@ def main() -> int:
     tile_sheet(2, base_png).save(sprite / f"Tile{THEME}@2x.png", optimize=True)
     far_background(1).save(sprite / f"FarBackground{THEME}.png", optimize=True)
     far_background(2).save(sprite / f"FarBackground{THEME}@2x.png", optimize=True)
+    nsmbu = Path(os.environ.get("WONDER_NSMBU", demo.parent / "v7.8" / "Resources" / "GameThemes" / "NSMBU" / "Sprite"))
+    if (nsmbu / "Background.sprite").exists():
+        wonder_art.decorations(nsmbu, sprite)       # ground bushes / flowers in Wonder art
     audio(OUT)
     print(f"  art -> {OUT}")
     return 0
