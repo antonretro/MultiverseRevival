@@ -138,6 +138,7 @@ add_library(mvr_game STATIC
     game/editor/PaletteData.cpp
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
+    game/levels/DesignFingerprint.cpp
     game/levels/PlayModes.cpp
     game/levels/Adventure.cpp
     game/levels/Tutorial.cpp
@@ -351,6 +352,12 @@ add_executable(mvr_hud_style_tests tests/hud_style_test.cpp)
 target_link_libraries(mvr_hud_style_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_hud_style_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Open in Editor: marked MyLevels copies, the design fingerprint (docs/server_protocol.md section 6): build/mvr_open_in_editor_tests
+add_executable(mvr_open_in_editor_tests tests/open_in_editor_test.cpp)
+target_link_libraries(mvr_open_in_editor_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_open_in_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_tests tests/menu_test.cpp)
 target_link_libraries(mvr_menu_tests PRIVATE mvr_game)

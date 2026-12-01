@@ -27,6 +27,9 @@ void Pause::update(const UiInput& in) {
             break;
         case mvr::PauseMenu::Action::GiveUp: a.viewer.giveUpLife(); a.screen = ScreenId::Play; break;
         case mvr::PauseMenu::Action::SoundSettings: a.openOptions(ScreenId::Pause); break;
+        case mvr::PauseMenu::Action::EditLevel:  // Open in Editor: the player's own file, or a MyLevels copy (run progress ends)
+            if (!a.openInEditor(a.viewer.currentFile(), a.fromHub)) a.screen = ScreenId::Play;
+            break;
         case mvr::PauseMenu::Action::GoToTitle:
             a.transition(Fx::FadeOut, 30, [&] {  // ours
                 a.toTitle(false);

@@ -613,8 +613,14 @@ PauseMenu::PauseMenu() {
     menu_.add("Restart Stage");
     menu_.add("Give up 1 life");
     menu_.add("Sound settings");
+    menu_.add("Edit level");  // ours (Open in Editor)
     menu_.add("Go to Title");
     menu_.layout(kW / 2 - kMenuW / 2, 64, kMenuW, 12, 8);
+}
+
+void PauseMenu::setEditable(bool canEdit, bool makesCopy) {
+    menu_.items[kEditLevel].enabled = canEdit;
+    editCopy_ = makesCopy;
 }
 
 void PauseMenu::open() {
@@ -635,8 +641,8 @@ void PauseMenu::pointer(int x, int y, bool click) {
     ptrY_ = y;
     pane::toKit(x, y, px_, py_);
     if (!moved && !click) return;
-    for (int i = 0; i < 5; ++i) {
-        if (!hit_[i].contains(px_, py_)) continue;
+    for (int i = 0; i < kItemCount; ++i) {
+        if (!menu_.items[i].enabled || !hit_[i].contains(px_, py_)) continue;
         if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
         if (click) pendingClick_ = true;
     }
@@ -659,6 +665,7 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     case kRestart: return Action::Restart;
     case kGiveUp: return Action::GiveUp;
     case kSoundSettings: return Action::SoundSettings;
+    case kEditLevel: return Action::EditLevel;
     case kGoToTitle: return Action::GoToTitle;
     default: return Action::None;
     }
@@ -668,21 +675,24 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     const kit::Canvas cv = chrome_.start(r, skin);
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
-    static const pane::Btn kBtns[5] = {{"Continue", kit::Icon::Play, false},
-                                       {"Restart Stage", kit::Icon::Reset, false},
-                                       {"Give up 1 life", kit::Icon::Skull, false},
-                                       {"Sound settings", kit::Icon::Sound, false},
-                                       {"Go to Title", kit::Icon::Home, false}};
-    // Demo 2.1 hint strings under two of the items (the leading "- " dropped: the kit line has its own icon).
+    static const pane::Btn kBtns[kItemCount] = {{"Continue", kit::Icon::Play, false},
+                                                {"Restart Stage", kit::Icon::Reset, false},
+                                                {"Give up 1 life", kit::Icon::Skull, false},
+                                                {"Sound settings", kit::Icon::Sound, false},
+                                                {"Edit level", kit::Icon::Pencil, false},
+                                                {"Go to Title", kit::Icon::Home, false}};
+    constexpr int n = kItemCount;
+    // Demo 2.1 hint strings under two of the items (the leading "- " dropped: the kit line has its own icon); Edit's is ours.
     const char* hint = menu_.focus() == kRestart ? "You'll lose all progress"
                        : menu_.focus() == kGiveUp ? "Continue from CheckPoint"
-                                                  : "";
+                       : menu_.focus() == kEditLevel ? (editCopy_ ? "Opens a copy in My Levels" : "Opens this level in the editor")
+                                                     : "";
     const float pad = pixel ? 6.0f : 10.0f, bh = pane::buttonH(), gap = pixel ? 3.0f : 4.0f;
     const float headH = pixel ? 18.0f : 20.0f, hintH = kit::lineH(pane::kSmall) + (pixel ? 4.0f : 6.0f);
     float bw = 0;
     for (const pane::Btn& b : kBtns) bw = std::max(bw, pane::buttonW(b, bh));
     const float W = std::max(bw + 24, pixel ? 150.0f : 140.0f) + 2 * pad;
-    const float H = headH + pad + 5 * bh + 4 * gap + hintH + pad;
+    const float H = headH + pad + n * bh + (n - 1) * gap + hintH + pad;
     // The original's dim (alpha 3 * v, v easing to kDimTarget) is the scrim; the kit fades the window in over it.
     const pane::Frame f = chrome_.shell(r, W, H, headH, 0, std::min(255, dim_ * 3) / 255.0f);
     if (styleSkin) {  // the style's own panel art behind the kit layout (B9, docs/style_packs.md)
@@ -697,14 +707,14 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
         chrome_.title(r, f, kit::Icon::Pause, "Paused");
     }
     const float x0 = f.win.x + pad, y0 = f.body.y + pad, w0 = W - 2 * pad;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < n; ++i) {
         hit_[i] = {x0, y0 + i * (bh + gap), w0, bh};
-        const bool hov = hit_[i].contains(px_, py_);
+        const bool off = !menu_.items[i].enabled, hov = !off && hit_[i].contains(px_, py_);
         kit::button(r, anim::id("pause.b", static_cast<uint32_t>(i) + 1), hit_[i], kBtns[i].label, i == menu_.focus(),
-                    {hov, hov && pane::mouseHeld(), false, false}, kBtns[i].icon);  // focused = accent fill (as ConfirmDialog)
+                    {hov, hov && pane::mouseHeld(), false, off}, kBtns[i].icon);  // focused = accent fill (as ConfirmDialog)
     }
     if (*hint) {
-        const float hy = y0 + 5 * bh + 4 * gap;
+        const float hy = y0 + n * bh + (n - 1) * gap;
         const kit::Argb hc = styleSkin ? kit::argb(0xFFFFFF) : L.textDim;
         const float iw = pixel ? 8.0f : 6.0f, tw = kit::textW(hint, pane::kSmall, kit::Weight::Bold);
         const float hx = f.win.cx() - (iw + 3 + tw) / 2;

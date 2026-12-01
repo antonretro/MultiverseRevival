@@ -121,6 +121,14 @@ FileResult deleteLevel(const std::string& path, const std::string& trashDir);
 // "Edit a copy": loads any level (.map or .sfmb_map, from any folder) and writes it as a new .sfmb_map into myDir,
 // named after the source. The source file is only read.
 FileResult copyToMyLevels(const std::string& src, const std::string& myDir);
+// Open in Editor (1.0, ours): "<dir>/<stem> (copy)<ext>", then "(copy 2)", "(copy 3)"... when taken.
+std::string copyLevelPath(const std::string& dir, const std::string& stem, const std::string& ext);
+// Open in Editor for a level that is not the player's own (built-in, stage pack, adventure, downloaded): writes a copy
+// into myDir as "<name> (copy)" carrying the hidden MvrCopiedFrom mark (game/levels/DesignFingerprint.h; sourceId
+// "official:<path>" or "online:<uid>@<revision>"). The source file is only read, never written.
+FileResult copyForEditing(const std::string& src, const std::string& myDir, const std::string& sourceId);
+// True when `file` sits directly in `dir` (paths compared after normalising: "MyLevels/x" vs "MyLevels\\.\\x").
+bool isInFolder(const std::string& file, const std::string& dir);
 
 // Unix seconds -> "2026-10-20" (UTC).
 std::string formatDate(int64_t unixSeconds);

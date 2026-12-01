@@ -306,10 +306,14 @@ private:
 // style's accent); the original's labels, order, hints and dim stay. A style that ships its own UIElement.sprite
 // (AppContext::playSkin) paints the window with its own panel and title plate; the layout stays the kit's.
 // Hover focuses, a click / tap activates; default focus is Continue (the safe choice).
+// "Edit level" (ours, 1.0 Open in Editor): opens the stage in the editor (a MyLevels copy when it is not the player's
+// own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kGoToTitle };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kGoToTitle, kItemCount };
+    // Before open(): can the stage be edited, and would that make a copy (changes the hint).
+    void setEditable(bool canEdit, bool makesCopy);
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
@@ -335,8 +339,9 @@ private:
     bool pendingMove_ = false, pendingClick_ = false;
     mutable pane::Chrome chrome_;
     mutable kit::FocusRim rim_;
-    mutable kit::FRect hit_[5];
+    mutable kit::FRect hit_[kItemCount];
     mutable float px_ = -1, py_ = -1;
+    bool editCopy_ = false;
 };
 
 // Options (D1 restyle, docs/ui_design_system.md section 18.1, mockup site/mockups/options.html): a wide kit window over

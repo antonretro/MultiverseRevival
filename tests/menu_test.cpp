@@ -147,6 +147,15 @@ int main(int, char**) {
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
+        p.setEditable(true, true);
+        p.open();
+        for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::EditLevel, "Fifth item is Edit level (Open in Editor)");
+        p.setEditable(false, false);
+        p.open();
+        for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Edit level is skipped when it cannot apply");
+        p.setEditable(true, false);
         p.open();
         int prev = p.dimLevel(), frames = 0;
         bool monotonic = true;

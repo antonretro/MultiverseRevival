@@ -5,6 +5,8 @@
 #include "game/levels/LevelLibrary.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/Hud.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr {
 
@@ -316,10 +318,16 @@ int WorldSelectScreen::course() const {
     return w.courses.empty() ? 0 : w.courses.front();
 }
 
+UiRect WorldSelectScreen::editRect() const { return {kW - 40 - 12 - 64, 16 + 208 - 19, 64, 15}; }
+
 void WorldSelectScreen::pointer(int x, int y, bool click) {
     const bool moved = x != lastX_ || y != lastY_;
     lastX_ = x;
     lastY_ = y;
+    if (click && editRect().contains(x, y)) {  // the Edit button (mouse, or a tap)
+        editRequested_ = true;
+        return;
+    }
     const UiRect a = listArea();
     if (!a.contains(x, y) || list_.rows.empty()) return;
     const int row = list_.first() + (y - a.y) / kPitch;
@@ -339,6 +347,15 @@ WorldSelectScreen::Action WorldSelectScreen::update(const UiInput& in) {
     hoverSound_.clear();
     sound_.clear();
     if (in.cancel) return Action::Back;
+    if (editRequested_) {
+        editRequested_ = false;
+        if (list_.rows.empty() || list_.focus() >= unlocked_) {
+            sound_ = "Bump";  // a locked world stays a surprise
+            return Action::None;
+        }
+        sound_ = MenuSound::Confirm;
+        return Action::Edit;
+    }
     if ((in.confirm || clicked) && !list_.rows.empty()) {
         if (list_.focus() >= unlocked_) {
             sound_ = "Bump";  // a locked world (ours: the block bump sound)
@@ -374,6 +391,15 @@ void WorldSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (y > 180) break;
     }
     skin.text(r, f < unlocked_ ? "Play this world" : "Clear the world before it first", win.x + 12, win.y + win.h - 14, kHint);
+    // Edit (Open in Editor, ours): a pencil button, also key E / pad X; dimmed for a locked world.
+    const UiRect e = editRect();
+    const bool can = f < unlocked_;
+    const bool hot = can && e.contains(lastX_, lastY_);
+    skin.panel(r, e, PanelStyle::Rounded, hot ? 0xE0505070u : 0xC0303040u);
+    const unsigned col = can ? UiColor::Text : kDim;
+    if (!kit::iconAt(r, kit::Icon::Pencil, e.x + 9.0f, e.y + e.h / 2.0f, 10, col, static_cast<float>(screenLayout().uiScale)))
+        skin.text(r, "*", e.x + 5, e.y + 4, col);
+    skin.text(r, "Edit  X", e.x + 18, e.y + 4, col);
 }
 
 // --- ChangelogScreen ---

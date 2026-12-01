@@ -90,6 +90,14 @@ struct AppContext {
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
     void ensurePacks();
     void endRun();
+    // Open in Editor (1.0, ours; Anthony): the player's own level (MyLevels) opens itself; any other level (built-in, stage
+    // pack, adventure, downloaded) opens a new MyLevels copy "<name> (copy)" with the hidden MvrCopiedFrom mark
+    // (game/levels/DesignFingerprint.h). Shipped files are never written. Ends a run, fades into the editor; leaving the
+    // editor goes back to LEVELS when backToHub, else to the title. False (nothing happens) when there is no file.
+    bool openInEditor(const std::string& path, bool backToHub);
+    // The id stored in a copy's MvrCopiedFrom "source": "online:<id>" for MyLevels/Downloaded "<Title> [<id>]" files,
+    // else "official:<data folder name>/<path inside it>".
+    std::string levelSourceId(const std::string& path) const;
     void openRunStage(const std::string& path, bool keepPower);
     bool startPack(size_t i);
     void openPackPicker();
