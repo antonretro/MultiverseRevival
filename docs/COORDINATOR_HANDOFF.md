@@ -11,7 +11,7 @@ The old coordinator session reached about 700k tokens of context, so this file h
 - [ ] crouch-walk - [ ] jump feel - [ ] editor sizes (NOTE: Anthony told D7 directly "Keep 3.25 / 3.5 / 4"; confirm before changing) - [ ] palette regroup - [ ] 30 sub-stages - [ ] per-style lives screen with cartridges
 - [ ] Anthony plays it - [ ] release builds (PC, Android, 3DS .pak)
 **Beta 6 (queued)**
-- Menu design pass (Anthony: "world class" but "all look the same"): one button-shape rule per role; personality per area (accent colours, Mario motifs, playful motion / sounds, style art behind); ONE shared Back component (same corner, size, font, icon; B / Esc / pad back). ui-design-system session makes 3 mock-ups first, nobody codes before his OK.
+- APPROVED 2026-11-30 ("that's way better, I like that mock-up, we'll do that tomorrow"; mock-ups in side-session notes shots\design_pass; "Bloq" helper optional, ask him). Menu design pass (Anthony: "world class" but "all look the same"): one button-shape rule per role; personality per area (accent colours, Mario motifs, playful motion / sounds, style art behind); ONE shared Back component (same corner, size, font, icon; B / Esc / pad back). ui-design-system session makes 3 mock-ups first, nobody codes before his OK.
 - World maps per style from his own ROMs (local only, never in git): Downloads\Anton Retro PicoDS\SD_ROOT: SMB Deluxe GBC (SMB1), SMB3 NES / SMA4 GBA (SMB3), SMW SNES / SMA2 (SMW), SML2 DX GBC (SML2); SMB2 gets our own.
 - Also Beta 6: crouch-walk (7f65b0f, breaks the 2 ramp checks), jump feel, spin jump, item stack, palette regroup (d3a25ec), sub-stages, lives screen + cartridges, d13 kit menus (158b7ea), default keys (readme), theme clone, import from older versions.
 
