@@ -215,6 +215,9 @@ void AppContext::render(double alpha) {
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
     }
     if (const std::string shot = padScript.takeShot(); !shot.empty()) {  // --pad-script "shot": this frame to a BMP
+#ifdef __3DS__
+        mvr::n3ds::saveScreens(shot);  // both screens, as last shown (the 3DS framebuffers)
+#else
         int w = 0, h = 0;
         SDL_GetRendererOutputSize(r, &w, &h);
         if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888)) {
@@ -222,6 +225,7 @@ void AppContext::render(double alpha) {
             SDL_SaveBMP(s, shot.c_str());
             SDL_FreeSurface(s);
         }
+#endif
     }
     window.present();
 }
