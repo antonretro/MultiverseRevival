@@ -16,7 +16,11 @@ param(
     [switch]$Release,
     [string]$KeyProps = "$env:USERPROFILE\.multiverse-release\keystore.properties",
     # Big intermediates (pack, CMake, gradle output, temp) go here; default build\android in the repo.
-    [string]$StageDir = ''
+    [string]$StageDir = '',
+    # Add-on packs (Beta 5, engine/platform/Vfs.h): these data folders stay out of mvr.pack; each becomes an
+    # mvr.<Name>.pack asset named in assets/mvr_addons.txt. -NoAddonPaks leaves them out (1.0+ "bring your own copy").
+    [string[]]$AddonFolders = @(),
+    [switch]$NoAddonPaks
 )
 $ErrorActionPreference = 'Stop'
 # Safety (2026-12-01): stop before building if the APK would land in the published release folder or replace a file.
@@ -62,8 +66,23 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
     (@('# Android pack: data folders, newest first') + $DataFolders) -join "`n" | Set-Content -Encoding ascii $list
     $empty = "$stage\empty.bin"
     [IO.File]::WriteAllBytes($empty, [byte[]]@())
-    python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out "$stage\assets\mvr.pack"
+    $addons = @($AddonFolders | ForEach-Object { $_ -replace '\\', '/' } | Where-Object { $DataFolders -contains $_ })
+    $excludeArgs = @($addons | ForEach-Object { '--exclude-folder'; $_ })
+    python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out "$stage\assets\mvr.pack" @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
+    # Add-on packs: old ones from an earlier run go first, then one asset per add-on folder and the list that names them.
+    Remove-Item "$stage\assets\mvr.*.pack", "$stage\assets\mvr_addons.txt" -ErrorAction SilentlyContinue
+    if (-not $NoAddonPaks -and $addons.Count) {
+        $names = @()
+        foreach ($f in $addons) {
+            $name = "mvr.$(Split-Path $f -Leaf).pack"
+            python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --out "$stage\assets\$name" --only-folder $f
+            if ($LASTEXITCODE) { throw "make_pack (add-on $f) failed" }
+            $names += $name
+        }
+        (@('# Add-on packs mounted over mvr.pack (engine/platform/Vfs.cpp)') + $names) -join "`n" |
+            Set-Content -Encoding ascii -NoNewline "$stage\assets\mvr_addons.txt"
+    }
 }
 
 # 3. TV banner + launcher icons from the title logo (game art: build folder only).

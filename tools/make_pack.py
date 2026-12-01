@@ -73,9 +73,26 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--ours')
     ap.add_argument('--list', help='data_folders.txt to use (and pack) instead of the one in --src')
+    # Add-on packs (Beta 5, engine/platform/Vfs.h): the main pak leaves a folder out (--exclude-folder Data/Wonder) and
+    # an add-on pak holds only that folder (--only-folder Data/Wonder -> MultiverseRevival.Wonder.pak). Both repeatable.
+    ap.add_argument('--exclude-folder', action='append', default=[], metavar='REL',
+                    help='leave out every file under this folder (relative, e.g. Data/Wonder)')
+    ap.add_argument('--only-folder', action='append', default=[], metavar='REL',
+                    help='pack only the files under this folder (an add-on pak; no data_folders.txt, Ours or logos)')
     a = ap.parse_args()
 
     entries = collect(a.src, a.ours, a.list)
+
+    def under(rel, folders):
+        r = rel.replace('\\', '/').lower()
+        return any(r.startswith(f.replace('\\', '/').strip('/').lower() + '/') for f in folders)
+
+    if a.exclude_folder:
+        entries = [(rel, path) for rel, path in entries if not under(rel, a.exclude_folder)]
+    if a.only_folder:
+        entries = [(rel, path) for rel, path in entries if under(rel, a.only_folder)]
+        if not entries:
+            sys.exit(f'--only-folder {a.only_folder}: no files (is the folder listed in data_folders.txt?)')
     tmp = a.out + '.tmp'
     shutil.copyfile(a.exe, tmp)
     start = os.path.getsize(tmp)

@@ -19,7 +19,8 @@ Credits
 
 Files
 -----
-MultiverseRevival-{TAG}-Windows.zip   Windows 10/11, 64-bit (one exe, all data inside)
+MultiverseRevival-{TAG}-Windows.zip   Windows 10/11, 64-bit (the exe with the game data inside, plus
+                                      MultiverseRevival.Wonder.pak: the Wonder style, keep it next to the exe)
 MultiverseRevival-{TAG}-Android.apk   Android 5.0+ phones, tablets and TV boxes
 MultiverseRevival-{TAG}-WiiU.zip      Wii U with the Aroma homebrew environment
 
@@ -45,7 +46,8 @@ Wii U (Aroma)
   1. Unzip MultiverseRevival-{TAG}-WiiU.zip to the ROOT of your SD card,
      so you end up with:
         SD:\wiiu\apps\MultiverseRevival.wuhb
-        SD:\wiiu\apps\multiverse\MultiverseRevival.pak   (all the game data, one file)
+        SD:\wiiu\apps\multiverse\MultiverseRevival.pak         (the game data, one file)
+        SD:\wiiu\apps\multiverse\MultiverseRevival.Wonder.pak  (the Wonder style)
      If an older version left a Data folder and data_folders.txt in
      SD:\wiiu\apps\multiverse\, you can delete them: the pak replaces them.
   2. Put the SD card back in, boot Aroma, and start "Mario Multiverse" from

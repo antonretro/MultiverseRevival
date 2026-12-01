@@ -1,5 +1,6 @@
 // Command line of MultiverseRevival (D1b: was the top of main() in app/main.cpp).
 #include "game/screens/LaunchArgs.h"
+#include <SDL.h>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -81,6 +82,9 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
                     if (line.empty() || line.front() == '#') continue;
                     std::filesystem::path dir(line);
                     if (dir.is_relative()) dir = std::filesystem::path(base) / dir;
+                    // A listed folder that is neither on disk nor in a mounted pack is skipped quietly (Beta 5: e.g. the
+                    // Wonder add-on pak left out of a build); dropping the add-on in later brings it back.
+                    if (!mvr::vfs::exists(dir)) { SDL_Log("data folder not found, skipped: %s", dir.string().c_str()); continue; }
                     dataDirs.push_back(dir.string());
                 }
             }
