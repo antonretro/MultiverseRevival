@@ -169,9 +169,11 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
     kit::loadFonts(r_);  // the D7 shell draws with the kit (engine/ui/Kit.h)
     kit::setPixelFont(&skin_);
     loadUiPrefs();
+    viewer_.setPaletteSheetSource([this] { return paletteSheet(); });
 }
 
 Editor::~Editor() {
+    viewer_.setPaletteSheetSource({});
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
     bgViewer_.reset();

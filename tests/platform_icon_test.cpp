@@ -125,7 +125,10 @@ const Kind kKinds[] = {
     {1027, "Solid", 195, "MapObject"},      {1021, "Semi Solid", 27, "MapObject"},  {1013, "Island", 19, "MapObject"},
     {1019, "Mushroom Island", 25, "MapObject"}, {6003, "Lift", 89, "EventObject"},  {6010, "Sky Lift", 90, "EventObject"},
     {1016, "River Bridge", 22, "MapObject"}, {6005, "Boss Bridge", 92, "EventObject"},
+    // Gizmos with no original art: drawn as their palette icon on their own cell (Anthony's stray white squares).
+    {6059, "Magnet", 194, "EventObject"},   {6061, "Music Tuner", 196, "EventObject"}, {6062, "On/Off Button", 199, "EventObject"},
 };
+bool isGizmo(int type) { return type == 6059 || type == 6061 || type == 6062; }
 
 // The stage with only this object (camera at the left: the object stands at x 160..): `edit` = the editor canvas
 // (not playing), the return value = in play after 3 ticks.
@@ -235,6 +238,8 @@ int main(int argc, char** argv) {
             Img icon;
             bool haveIcon = paletteIcon(v, k.icon, icon) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
             if (hidden.count(k.type)) { std::printf("%-10s %-16s hidden in this style (no art)\n", style.c_str(), k.name); ++skipped; continue; }
+            // A gizmo with a blank palette cell in this style is hidden from the palette (Mario Maker rule) and draws nothing.
+            if (isGizmo(k.type) && !haveIcon) { std::printf("%-10s %-16s no palette icon in this style (hidden)\n", style.c_str(), k.name); ++skipped; continue; }
             // A fresh empty stage right before each object: the frames to compare are made the same way, back to back.
             Img baseEdit;
             shot(r, target, v, style, theme, nullptr, &baseEdit);
@@ -277,8 +282,18 @@ int main(int argc, char** argv) {
                             x0, x1, y0, left, right, top);
                 if (!rectOk) ++failed;
             }
+            // A gizmo's art is exactly its cell: X - 8 .. X + 7, Y - 16 .. Y - 1 (the editor's selection box).
+            if (isGizmo(k.type)) {
+                const int ground = v.level().heightTiles - 3;
+                const int left = static_cast<int>(kLiftX) - 8 - gEditCamX, top = (ground - 3) * 16 - 16 - gEditCamY;
+                const bool rectOk = x0 == left && x1 == left + 15 && y0 == top && y1 == top + 15;
+                std::printf("%-10s %-16s %s  art x %d..%d y %d..%d, cell x %d..%d y %d..%d\n", style.c_str(), k.name, rectOk ? "cell ok " : "CELL FAIL",
+                            x0, x1, y0, y1, left, left + 15, top, top + 15);
+                if (!rectOk) ++failed;
+            }
             // In play the same pixels as on the editor canvas (one drawing for both), for everything that stands still.
-            if (k.type != 6010) {
+            // The Music Block Tuner is an editor-only marker (invisible in play).
+            if (k.type != 6010 && k.type != 6061) {
                 int same = 0, all = 0;
                 for (int y = 0; y < game.h; ++y)
                     for (int x = 0; x < game.w; ++x) {
