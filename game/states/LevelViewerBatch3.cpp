@@ -1425,7 +1425,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
-        if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, player_.x() < npc.x());
+        if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, npc.facesPlayer() && player_.x() < npc.x());  // signs never flip
         else if (sheetWithFrame("MapObject", 3, s, t)) drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy);
         if (npc.isTalking() && !npc.message().empty()) {
             if (!speechFontTried_) {

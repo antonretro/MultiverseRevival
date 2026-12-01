@@ -30,6 +30,13 @@ public:
     int itemAfterEvent() const { return itemAfter_; }
     bool isPixelArt() const { return pixelArt_; }
 
+    // NpcType values, the editor's list in Demo 2.1 (Mario.exe, the option array after the ActionAfterEvent one) [C]:
+    // 0 neoarc, 1 Toad, 2 Sign Board. Only the Sign Board is not a character.
+    static constexpr int kNpcSignBoard = 2;
+    // Characters turn to face Mario; a Sign Board and the picture NPC (6052) keep their drawn facing (Anthony: "NPCs
+    // face you, but signs shouldn't") [I]. Split out of the 1.1 LookAt work (changelog-features b84e04e).
+    bool facesPlayer() const { return npcType_ != kNpcSignBoard && !pixelArt_; }
+
     bool isTalking() const { return talking_; }
     int revealedChars() const { return revealedChars_; }
     bool isTextComplete() const { return revealedChars_ >= static_cast<int>(message_.size()); }
