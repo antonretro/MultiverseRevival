@@ -158,6 +158,16 @@ void LevelsHub::onlineServerChanged() {
 
 bool LevelsHub::remote() const { return service_ && service_->isRemote(); }
 
+// ONLINE tab showing "can't connect": confirm asks the server again (on the worker thread, like the first try).
+bool LevelsHub::retryOnline() {
+    if (tab_ != Tab::Online || onlineError_.empty() || job_) return false;
+    onlineError_.clear();
+    onlineFetched_ = false;
+    onlineWait_ = 2;
+    sound_ = MenuSound::Confirm;
+    return true;
+}
+
 void LevelsHub::startJob(JobKind kind, std::function<void(Job&, IStageService&)> work) {
     auto job = std::make_shared<Job>();
     job_ = job;
@@ -282,6 +292,9 @@ void LevelsHub::setTab(Tab t) {
     focus_ = focusOf_[static_cast<int>(t)];
     first_ = firstOf_[static_cast<int>(t)];
     zone_ = Zone::List;
+    // shown_ still holds the old tab's rows: applyFilter() must not look them up in the new tab's list (GAME -> ONLINE
+    // read past the end of an empty online_ and crashed).
+    shown_.clear();
     applyFilter();
 }
 
@@ -449,6 +462,7 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
     }
     if (in.left) moveFocus(-kRows);
     if (in.right) moveFocus(kRows);
+    if (in.confirm && retryOnline()) return Action::None;
     if (in.confirm) return openRow(focus_);
     if (in.cancel) return Action::Back;
     return Action::None;
@@ -1210,6 +1224,7 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
                 if (click) pending_ = activateBar(b);
                 return true;
             }
+        if (click && UiRect{kListX, kListY, kListW, kListH}.contains(mx, my) && retryOnline()) return true;
         for (int v = 0; v < kRows; ++v)
             if (rowRect(v).contains(mx, my) && first_ + v < rowCount()) {
                 zone_ = Zone::List;
@@ -1393,7 +1408,9 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (tab_ == Tab::Online && !onlineFetched_) {
         skin.text(r, "Loading stage list, Please wait.", kW / 2, kListY + kListH / 2 - 4, UiColor::Text, BitmapFont::Align::Center);
     } else if (tab_ == Tab::Online && !onlineError_.empty()) {
-        skin.text(r, onlineError_, kW / 2, kListY + kListH / 2 - 4, kRed, BitmapFont::Align::Center);
+        skin.text(r, fit(font, onlineError_, kListW - 16), kW / 2, kListY + kListH / 2 - 8, kRed, BitmapFont::Align::Center);
+        skin.text(r, PadPrompts::active ? "Press A to try again" : "Press Enter (or click) to try again", kW / 2,
+                  kListY + kListH / 2 + 4, kGrey, BitmapFont::Align::Center);
     } else if (shown_.empty() && tab_ != Tab::Mine) {
         skin.text(r, "No results", kW / 2, kListY + kListH / 2 - 8, UiColor::Text, BitmapFont::Align::Center);
         skin.text(r, "Sadly!", kW / 2, kListY + kListH / 2 + 2, kGrey, BitmapFont::Align::Center);

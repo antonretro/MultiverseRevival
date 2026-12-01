@@ -12,7 +12,7 @@ namespace mvr {
 class OnlineStageService : public IStageService {
 public:
     // `baseUrl` e.g. "https://levels.antonretro.com" (GameConfig::onlineServer); `deviceKey` = this install's random id.
-    OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs = 5000);
+    OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs = 4000);
     std::string name() const override { return "Online levels"; }
     bool isRemote() const override { return true; }
     bool fetchList(std::vector<StageMeta>& out, std::string& error) override;

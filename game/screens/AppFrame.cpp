@@ -127,7 +127,9 @@ void AppContext::render(double alpha) {
     mvr::n3ds::mark(0);
 #endif
     if (flags().makesThumbs && thumbs->busy()) {  // one level picture per frame, before the world pass
-        if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs);
+        // previewOnly: no level list, and opening a level never touches the game's music / sounds. A full viewer loaded each
+        // style's SoundFont and sound folders on this (UI) thread for every picture: GAME LEVELS froze the game for seconds.
+        if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs, /*previewOnly=*/true);
         thumbs->work(*thumbViewer, 1);
     }
     window.beginWorld();

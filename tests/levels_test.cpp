@@ -10,6 +10,7 @@
 #include "engine/assets/Level.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
+#include "game/levels/OnlineStageService.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelsHub.h"
 
@@ -291,6 +292,29 @@ int main(int argc, char** argv) {
                     all.size(), distinctGroups(all).size(), ms(t0, t1), ms(t1, t2), broken, ms(t2, t3), hits);
         CHECK(ms(t0, t1) < 2000, "Scanning every data folder takes under 2 s");
         CHECK(ms(t2, t3) < 5, "Searching every level takes under 5 ms");
+    }
+
+    // --- ONLINE with a server that never answers (Beta 5: the hub froze): every request runs off the UI thread ---
+    {
+        LevelsHub hub(my.string(), {data.string()}, std::make_shared<OnlineStageService>("http://10.255.255.1:9", ""));
+        hub.open();
+        for (int round = 0; round < 3; ++round)  // MY -> GAME -> ONLINE: the old tab's rows once indexed the empty online list
+            for (LevelsHub::Tab t : {LevelsHub::Tab::Mine, LevelsHub::Tab::Game, LevelsHub::Tab::Online}) hub.setTab(t);
+        CHECK(hub.tab() == LevelsHub::Tab::Online, "Switching tabs with an empty ONLINE list does not crash");
+        double worst = 0;
+        for (int i = 0; i < 300; ++i) {
+            const auto t0 = std::chrono::steady_clock::now();
+            hub.update(i % 60 == 30 ? press(&UiInput::confirm) : UiInput{});
+            worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            SDL_Delay(16);
+        }
+        std::printf("info: unreachable server, 300 frames: slowest tick %.1f ms\n", worst);
+        CHECK(worst < 50, "ONLINE tab with an unreachable server: no tick over 50 ms");
+        // The request gives up on its own (WinHttp timeouts) and the tab says so; confirm retries.
+        for (int i = 0; i < 1500 && hub.onlineError().empty(); ++i) { hub.update(UiInput{}); SDL_Delay(10); }
+        CHECK(!hub.onlineError().empty(), "The tab shows why it could not load");
+        CHECK(hub.retryOnline() && hub.onlineError().empty() && hub.onlineBusy(), "Retry asks the server again");
+        for (int i = 0; i < 30; ++i) hub.update(UiInput{});  // leave a request running: the hub must close without waiting
     }
 
     fs::remove_all(root);
