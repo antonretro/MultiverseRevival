@@ -145,6 +145,41 @@ is ever written to his server.
 - We store only what is needed to play and credit: the level file plus the sidecar above. Nothing about the player is sent: no token and
   no id, only a generic User-Agent.
 
+### "Import my levels and content"
+
+**What the server offers.** The Demo 2.1 client knows exactly one server path, `stages.json`. A scan of the exe for hidden strings
+finds only `stages.json` and `system`. [C] So the only *known* public data is the level list plus the Discord-hosted files. We did not
+guess other URLs on his server. Whether it has more (per-author lists, costumes, themes, packs) is a question for neoarc.
+
+**What a level already carries.** The checked `.sfmb_map` holds its own `CustomEnemyTemplate` list (custom enemies: walk/jump styles,
+speeds, pixel-art ids) and a `Texture` list (pixel art, `DataType: "ZippedBase64"`, with sizes and ids). [C] So a player's custom enemies
+and pixel art come along with their levels. Revival's editor already reads both (`EditorEnemyTemplate.cpp`, `LevelWriter.cpp`). [C]
+
+**Flow (proposal)**
+1. ONLINE → neoarc's server → **"Import my levels"**.
+2. The player finds their levels in one of two ways:
+   - by **creator name**: a filter on `author_name` over the cached list, case-insensitive, showing every match with its title;
+   - by **level link or id**: paste a Discord thread link (`discord.com/channels/927874561171677194/<thread_id>`) or a bare `thread_id`.
+     This is the closest thing to a share code. Thread ids are unique, unlike names.
+3. Tick levels → **Import**. Each one is downloaded as in "Downloaded copy" above, but goes to `MyLevels/Imported from neoarc/`.
+4. **Also import my custom enemies and pixel art** (checkbox: on for levels confirmed as yours, see below; off for others). Each level's `CustomEnemyTemplate` and `Texture` entries are copied into the
+   player's reusable editor library, deduplicated by content hash, with a note of the source level. [I]
+5. Summary: "Imported 12 levels, 7 custom enemies, 31 pixel art pieces."
+
+**Ownership without a password.** Importing public levels needs no login, because the data is public and the action is read-only. **Revival
+never asks for a password for neoarc's server or Discord.** It only matters *who* imports when the player later uploads the level to the
+Revival server as their own rather than as a remix. Options, best first:
+- **Discord sign-in (OAuth2 "identify" only)**, as Demo 2.1 itself does (`/oauth2/authorize ... scope=identify`). The game learns the player's
+  Discord user id and compares it with `author_id`. On a match, imports are marked "yours", and uploading them is not a remix. This needs a
+  Discord application id for Revival (ours, or neoarc's if he agrees). [I]
+- **Link code from neoarc's bot:** the game shows a code, the player DMs it to neoarc's bot, and the server confirms. This needs a new
+  endpoint on his side. [I]
+- **Neither:** imports stay "by <author_name>" copies with remix credit. The player can still play and edit them.
+
+**Other content types (costumes, themes, stage packs).** The Demo client has no download path for any of them. [C] If neoarc's server or
+Discord forum stores them, we would need from him: where they live (URL or forum channel), their file format, and whether they are public.
+Costumes and themes in the Demo are local files (`UserData`, `Resources`) and are not shared through the server. [I]
+
 ### Open questions for Anthony and neoarc
 
 1. Is plain `http://146.56.38.22:20000` the address to keep, or will there be a hostname? An IP in the game is hard to change later. Our
@@ -153,3 +188,7 @@ is ever written to his server.
 3. Should Revival show the "jump" reaction count as likes, or nothing?
 4. Would neoarc add gzip, or a stable `/map/<thread_id>` link (§4)?
 5. Uploading **to** neoarc's server or forum stays out of scope unless he gives a separate OK.
+6. Does the server have more public endpoints (per-author list, single thread, costumes, themes, packs)? We only know `stages.json`.
+7. For "these are my levels": may Revival use Discord sign-in ("identify" only, through whose Discord app?), or would neoarc add a bot
+   link-code? There is no password option, and we won't add one.
+8. Are custom enemies and pixel art inside a level OK to copy into the importing player's own library (only when they are the author)?
