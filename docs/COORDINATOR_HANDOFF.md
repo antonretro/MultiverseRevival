@@ -135,4 +135,5 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 - HUD step 2 + pack-sheet check: claude/style-hud-packfix (local_95d744e5).
 - Modals in the kit look: local_91399a3b (brief: side-session notes brief_modals_kit.md).
 - D7 block contents in Properties (local_5ef64680); head icons in the Character list.
+- Pumpkin helmet draws as a Buzzy shell (palette / placed / worn): queued to platform-art (local_df6b35c6) after platform art, branch claude/pumpkin-helmet, next small batch.
 - Challenge level by AntonRetro for online tests (coordinator subagent).
