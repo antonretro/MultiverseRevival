@@ -54,8 +54,10 @@ static void table() {
 }
 
 static void loaderWriter() {
+    // A valid empty page of tiles (an empty TileData string cannot be inflated).
+    const std::string tiny = encodeTileData16(std::vector<uint16_t>(static_cast<size_t>(Level::kPageTiles) * Level::kPageTiles, 0));
     nlohmann::json data = {{"Version", "Neoarc's Mario Map v2.4"}, {"MaxPage", 1}, {"MaxVerticalPage", 1},
-                           {"AbilityFlag", "4241"}, {"TileData", ""}};
+                           {"AbilityFlag", "4241"}, {"TileData", tiny}};
     Level lv = levelFromJson(data, "test");
     CHECK(lv.abilityFlag == 4241 && lv.raw["AbilityFlag"].is_number_integer() && lv.raw["AbilityFlag"] == 4241,
           "loader: AbilityFlag read and stored as an int");
@@ -66,12 +68,12 @@ static void loaderWriter() {
     CHECK(back.abilityFlag == 0x26f3 && back.raw["AbilityFlag"] == 0x26f3, "writer -> loader round trip keeps AbilityFlag 0x26f3");
     CHECK(levelToJson(back)["AbilityFlag"].is_number_integer(), "writer: AbilityFlag is written as an int");
 
-    Level none = levelFromJson({{"MaxPage", 1}, {"TileData", ""}}, "none");
+    Level none = levelFromJson({{"MaxPage", 1}, {"TileData", tiny}}, "none");
     CHECK(none.abilityFlag == -1 && !levelToJson(none).contains("AbilityFlag"), "a stage without the key keeps none");
     none.raw.erase("AbilityFlag");
     none.abilityFlag = 0x11;
     CHECK(levelToJson(none)["AbilityFlag"] == 0x11, "writer: a Level's abilityFlag is written when raw has none");
-    Level bad = levelFromJson({{"MaxPage", 1}, {"TileData", ""}, {"AbilityFlag", "abc"}}, "bad");
+    Level bad = levelFromJson({{"MaxPage", 1}, {"TileData", tiny}, {"AbilityFlag", "abc"}}, "bad");
     CHECK(bad.abilityFlag == -1 && !bad.raw.contains("AbilityFlag"), "loader: an unreadable value is dropped");
     fs::remove(f);
 }
