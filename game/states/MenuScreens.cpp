@@ -353,6 +353,7 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (thumbs_) thumbs_->beginFrame();
     const int n = static_cast<int>(list_.rows.size());
     const bool split = cv.w >= 260;  // phone-upright widths get the list alone (the Play button moves to the footer)
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 8 : 400.0f, pixel ? cv.h - 8 : 224.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Play, "Stage select", n ? std::to_string(list_.focus() + 1) + " / " + std::to_string(n) : std::string());
 
@@ -501,15 +502,14 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // footer: Back (left), the keys (middle); Play too when there is no detail pane
     const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
-    const pane::Btn backB{"Back", kit::Icon::Left, false};
-    h.back = {fa.x, fa.cy() - bh / 2, pane::buttonW(backB, bh), bh};
-    kit::button(r, anim::id("ss.back"), h.back, backB.label, false, {hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false}, backB.icon);
+    h.back = kit::backRect(f.compact);
+    chrome_.backState({hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false});
     if (!split) {
         const auto rects = pane::layoutButtons({playB}, fa, bh, 4, true);
         h.play = rects[0];
         kit::button(r, anim::id("ss.play"), h.play, playB.label, true, {hits_.valid && h.play.contains(px_, py_), pane::mouseHeld() && h.play.contains(px_, py_), false, n == 0}, playB.icon);
     }
-    if (!pixel && f.foot.w > 230 && n > visible_) kit::textMid(r, "Up / Down level    Left / Right page", h.back.r() + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    if (!pixel && f.foot.w > 230 && n > visible_) kit::textMid(r, "Up / Down level    Left / Right page", fa.x, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);
@@ -1041,6 +1041,7 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
     const float rowH = pixel ? 18.0f : 17.0f, capH = pixel ? 12.0f : 11.0f, hintH = 14;
     const float W = pixel ? cv.w - 16 : 320, H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
+    chrome_.setBack(true);  // the shared Back, top-left, replaces "Done" (design pass)
     const pane::Frame f = chrome_.shell(r, W, H, headH, footH);
     chrome_.title(r, f, kit::Icon::Pad, "Controls");
 
@@ -1113,12 +1114,13 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     // footer: Reset to defaults, Done
     {
-        const std::vector<pane::Btn> bt{{"Reset to defaults", kit::Icon::Reset, false}, {"Done", kit::Icon::None, true}};
+        const std::vector<pane::Btn> bt{{"Reset to defaults", kit::Icon::Reset, false}};  // the shared Back closes Controls
         const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
         const auto rc = pane::layoutButtons(bt, fa, bh, 4, true);
         h.reset = rc[0];
-        h.back = rc[1];
-        for (int i = 0; i < 2; ++i) {
+        h.back = kit::backRect(f.compact);
+        chrome_.backState({hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false});
+        for (int i = 0; i < 1; ++i) {
             const bool hov = hits_.valid && rc[static_cast<size_t>(i)].contains(px_, py_);
             kit::button(r, anim::id("ctl.btn", static_cast<uint32_t>(i) + 1), rc[static_cast<size_t>(i)], bt[static_cast<size_t>(i)].label,
                         bt[static_cast<size_t>(i)].primary, {hov, hov && pane::mouseHeld(), false, false}, bt[static_cast<size_t>(i)].icon);
@@ -1129,7 +1131,7 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         float rad = kit::rCard;
         const int fo = menu_.focus();
         if (fo < nA) target = h.row[static_cast<size_t>(fo)].inset(0.3f);
-        else { target = fo == nA ? h.reset : h.back; rad = kit::rSmall; }
+        else { target = fo == nA ? h.reset : h.back; rad = kit::pressR(target); }  // pills (Modern) / boxes (Classic)
         rim_.to(target, !rim_.shown());
         rim_.draw(r, rad, pixel);
     }
@@ -1262,6 +1264,7 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 280, pixel ? cv.h - 8 : 216.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Star, "Credits");
 
@@ -1363,15 +1366,11 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     h.track = {view.r() - 7, view.y + 6, pixel ? 4.0f : 3.0f, view.h - 12};
     pane::scrollbar(r, h.track, scroll, view.h, totalH_, dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
 
-    const pane::Btn backB{"Back", kit::Icon::Left, false};
-    h.back = {f.foot.x + 8, f.foot.cy() - bh / 2, pane::buttonW(backB, bh), bh};
+    h.back = kit::backRect(f.compact);
     const bool bhov = hits_.valid && h.back.contains(px_, py_);
-    kit::button(r, anim::id("cr.back"), h.back, backB.label, true, {bhov, bhov && pane::mouseHeld(), false, false}, backB.icon);
-    kit::FocusRim ring;
-    ring.to(h.back, true);
-    ring.draw(r, kit::rSmall, pixel);
-    if (!pixel && f.foot.w - h.back.w > 150)
-        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    chrome_.backState({bhov, bhov && pane::mouseHeld(), false, false});
+    if (!pixel)
+        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), f.foot.x + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);

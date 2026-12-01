@@ -77,6 +77,9 @@ struct AppContext {
 
     // --- the loop (AppInput.cpp / AppFrame.cpp) ---
     bool pollEvents();
+    bool backClicked(const SDL_Event& e) const;  // the shared Back (kit::backButton) under a click
+    void backEsc(SDL_Event& e);                   // ... becomes an Esc press
+    bool backPressArmed = false;                  // its mouse-up is swallowed
     void tick();
     void render(double alpha);
     ScreenFlags flags() const;  // the current screen's flags (game/screens/ScreenFlags.h)

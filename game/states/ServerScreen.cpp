@@ -146,12 +146,13 @@ void ServerScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // footer buttons: Custom address / Test connection / Back, or Cancel / Use while typing
     std::vector<pane::Btn> btns;
     if (editing_) btns = {{"Cancel", kit::Icon::Close, false}, {"Use this address", kit::Icon::Check, true}};
-    else btns = {{"Custom address...", kit::Icon::Plus, false}, {"Test connection", kit::Icon::Cloud, false}, {"Back", kit::Icon::Left, true}};
+    else btns = {{"Custom address...", kit::Icon::Plus, false}, {"Test connection", kit::Icon::Cloud, true}};  // Back: the shared one
     const float W = pixel ? cv.w - 16 : 320;
     const float footInner = pane::buttonsHeight(btns, W - 16, bh, gap);
     const float cardH = pixel ? 44.0f : 50.0f;
     const float descH = 12;
     const float H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 6 + descH + shownRows * rowH + 6 + cardH + 8 + footInner + 12);
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, W, H, headH, footInner + 12);
     chrome_.title(r, f, kit::Icon::Cloud, "Server");
 
@@ -232,9 +233,14 @@ void ServerScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     // footer
     const kit::FRect fa{f.foot.x + 8, f.foot.y + 6, f.foot.w - 16, footInner};
-    const auto rects = pane::layoutButtons(btns, fa, bh, gap, true);
+    auto rects = pane::layoutButtons(btns, fa, bh, gap, true);
+    if (!editing_) rects.push_back(kit::backRect(f.compact));  // menu item n - 1 (Back) = the shared Back
     h.btn = rects;
-    for (size_t i = 0; i < rects.size(); ++i) {
+    {
+        const bool bhov = !editing_ && hits_.valid && rects.back().contains(px_, py_);
+        chrome_.backState({bhov, bhov && pane::mouseHeld(), false, false});
+    }
+    for (size_t i = 0; i < btns.size(); ++i) {
         const bool hov = hits_.valid && rects[i].contains(px_, py_);
         kit::button(r, anim::id(editing_ ? "srv.e" : "srv.b", static_cast<uint32_t>(i) + 1), rects[i], btns[i].label, btns[i].primary, {hov, hov && pane::mouseHeld(), false, false},
                     btns[i].icon);
@@ -249,7 +255,7 @@ void ServerScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             if (k >= 0 && k < static_cast<int>(h.row.size())) target = h.row[static_cast<size_t>(k)].inset(0.3f);
         } else if (fo - (n - 3) < static_cast<int>(rects.size())) {
             target = rects[static_cast<size_t>(fo - (n - 3))];
-            rad = kit::rSmall;
+            rad = kit::pressR(target);  // pills (Modern) / boxes (Classic)
         }
         if (target.w > 0) { rim_.to(target, !rim_.shown()); rim_.draw(r, rad, pixel); }
         else rim_.hide();

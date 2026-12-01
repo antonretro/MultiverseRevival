@@ -349,7 +349,8 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     hit_ = {};
 
     // ---- header
-    const FRect head{kM, 8, cv.w - 2 * kM, 26};
+    const float hx = std::max(kM, kit::backRect().r() + 6);  // right of the shared Back (design pass)
+    const FRect head{hx, 8, cv.w - hx - kM, 26};
     kit::panel(r, head);
     kit::icon(r, Icon::Music, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, "Music", head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -473,11 +474,11 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect foot{0, cv.h - footH, cv.w, footH};
     kit::fill(r, foot, kit::withAlpha(L.panel, 0.92f));
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
-    hit_.back = {kM, foot.y + 3, 44, footH - 6};
-    kit::button(r, anim::id("music.back"), hit_.back, "Back", false, {hit_.back.contains(px_, py_), false, false, false}, Icon::Left);
+    hit_.back = kit::backRect();
+    kit::backButton(r, {hit_.back.contains(px_, py_), false, false, false});
     if (cv.w >= 200)  // the hint shortens (and is fitted) on the 400x240 pixel screen, so it never runs into Back
         kit::textMid(r, kit::fit(cv.pixel ? Prompt::label(Prompt::Confirm) + " play  " + Prompt::tabs() + " skip  " + Prompt::label(Prompt::Back) + " back" : "Up / down choose   " + Prompt::label(Prompt::Confirm) + " play   " + Prompt::tabs() + " previous / next   " + Prompt::label(Prompt::Back) + " back", kSmall,
-                                  cv.w - 2 * kM - hit_.back.w - 8, kit::Weight::Bold),
+                                  cv.w - 2 * kM, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     kit::end(r);
 }

@@ -64,6 +64,19 @@ Look baseLook();
 // The theme behind the accent / tint derivation; cross-fades like setStyle. Default baseLook().
 void setTheme(const Look& base);
 const Look& theme();
+// Shapes (design pass): the other half of the skin. Modern (default) = everything you press is a pill, icon buttons
+// are circles, focus is a thin accent ring. A "Classic" menu look (neoarc's boxes) sets square corners here and its
+// colours through setTheme(), so widgets never hard-code a shape.
+struct Shapes {
+    bool pills = true;         // buttons, tabs, choices, the Back: round ends (false: rSmall corners)
+    bool roundIcons = true;    // icon buttons are circles (false: rCard squares)
+    float focusLift = 1.03f;   // the focused button's scale
+};
+const Shapes& shapes();
+void setShapes(const Shapes& s);
+// The corner radius of a pressable rect under the current shapes.
+float pressR(const FRect& rc);
+
 // The current look (cross-fades over 240 ms after setStyle / setTheme; instant under Reduce motion).
 const Look& look();
 
@@ -85,6 +98,13 @@ uint32_t accentRgb(int choice);  // 0 for FollowStyle
 const char* accentName(int choice);
 // Sets the style (and optional theme tint colour, 0 = none) and the accent choice; starts the cross-fade.
 void setStyle(std::string_view style, uint32_t tintRgb = 0, int accentChoice = FollowStyle);
+// Area colours (design pass 2026-12-01): each part of the game has its own accent, so its screens feel like one place.
+// Adventure red, Levels pipe green, Stage pack sky blue, Challenge star purple, Editor ?-block gold, Options / Help
+// blue. The area's colour replaces the style's accent; a colour the player picked in Options still wins. None = style.
+enum class Area { None, Adventure, Levels, StagePack, Challenge, Editor, Options };
+uint32_t areaRgb(Area a);
+void setArea(Area a);
+Area area();
 // For a custom theme with no seed: its Color of Sky with chroma raised to 0.12 (step 1).
 uint32_t seedFromSky(uint32_t skyRgb);
 
@@ -202,6 +222,21 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
             Icon g = Icon::None, float size = 14.0f / 3);
 // Pixel icon button (24 u, section 8.1) with hover lift and press squash.
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact st, bool accentFill = false);
+
+// The shared Back (design pass 2026-12-01, sheet c). Every sub-screen leaves through this one component: a 44 px
+// (14.67 u) pill in the top-left corner, 32 / 28 px in from the edges, a white circle with a dark chevron, "Back" in
+// 18 px semibold and a chip with this device's back key (Esc / B / Circle ...). Screens never draw their own Back.
+// The app turns a click on it (and the mouse's back button) into ui.cancel, the same as Esc / Backspace / X / pad B /
+// pad Back / Android Back, so each screen's one cancel handler decides: close the top pop-up first, else go up a level.
+// compact: the circle alone (3DS bottom screen, narrow pop-ups).
+constexpr float kBackX = 32.0f / 3, kBackY = 28.0f / 3, kBackH = 44.0f / 3;
+FRect backRect(bool compact = false);
+void backButton(SDL_Renderer* r, Interact st, bool compact = false);
+// Input side: backFrameReset() once per frame before the UI pass; backHit() tests a point in output pixels against
+// the Back drawn in the last frame (false when no screen drew one).
+void backFrameReset();
+bool backHit(float outX, float outY);
+bool backShown();
 
 // Segmented tabs: a bg track with an accent pill that springs between items. Lays out the items left to right
 // from track.x (each label + icon + padding) and returns their rects (in `out`). Returns the used width.

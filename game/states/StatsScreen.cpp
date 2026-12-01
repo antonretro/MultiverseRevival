@@ -593,27 +593,28 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
         return;
     }
 
-    const float backH = 22;
     if (lay == Layout::Bottom) {
         // The 3DS bottom screen / GamePad: only the cards and Back.
         const float gm = 8;
-        drawCards(r, skin, {gm, gm, cv.w - 2 * gm, cv.h - 2 * gm - backH - 4}, t, false);
-        back_ = {gm, cv.h - gm - backH, 64, backH};
-        kit::button(r, anim::id("stats.back"), back_, "Back", false,
-                    {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Icon::Left);
-        kit::textMid(r, "Tap a card", cv.w - gm, cv.h - gm - backH, backH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+        // The shared Back sits in the top-left corner (design pass); the cards fill the rest.
+        const float top = kit::kBackY + kit::kBackH + 4;
+        drawCards(r, skin, {gm, top, cv.w - 2 * gm, cv.h - top - gm}, t, false);
+        back_ = kit::backRect();
+        kit::backButton(r, {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false});
+        kit::textMid(r, "Tap a card", cv.w - gm, kit::kBackY, kit::kBackH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     } else {
         // PC / TV / Wii U off-TV / tablets / phones: header, the cards (grid or one row by fit), footer.
-        const FRect head{m + sl, 6 + st, cv.w - 2 * m - sl - sr, 30};
+        // The header starts right of the shared Back (top-left corner, design pass).
+        const float hx = std::max(m + sl, kit::backRect().r() + 6);
+        const FRect head{hx, 6 + st, cv.w - hx - m - sr, 30};
         drawHeader(r, skin, head, false);
         const float footH = 22 + sb;
         drawCards(r, skin, {m + sl, head.b() + 6, cv.w - 2 * m - sl - sr, cv.h - footH - head.b() - 10}, t, lay == Layout::Portrait || cv.w < cv.h * 1.1f);
         const FRect bar{0, cv.h - footH, cv.w, footH};
         kit::fill(r, bar, kit::withAlpha(L.panel, 0.92f));
         kit::fill(r, {0, bar.y, cv.w, 0.4f}, L.border);
-        back_ = {m + sl, bar.y + 3, 44, 22 - 6};
-        kit::button(r, anim::id("stats.back"), back_, "Back", false,
-                    {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Icon::Left);
+        back_ = kit::backRect();
+        kit::backButton(r, {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false});
         const std::string hint = rowMode_ ? std::string("Swipe or arrows, hold for details") : (cv.pixel ? Prompt::move() + " move, " + Prompt::label(Prompt::Confirm) + " details, " + Prompt::label(Prompt::Back) + " back" : std::string("Counted from your play: saved in your save file"));
         if (cv.w >= 200) kit::textMid(r, hint, cv.w - m - sr, bar.y, 22, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     }

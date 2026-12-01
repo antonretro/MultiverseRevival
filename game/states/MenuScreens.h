@@ -193,6 +193,8 @@ private:
     mutable kit::Toasts toasts_;
     mutable anim::SpringValue rowShift_;
     mutable bool shiftInit_ = false;
+    mutable int coinItem_ = -1;  // the tile the focus coin last popped from (design pass)
+    mutable float coinAt_ = -10;
     mutable double lastDraw_ = 0;
 };
 
@@ -366,7 +368,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kItemCount };
+                kTutorial, kControls, kUiTheme, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
