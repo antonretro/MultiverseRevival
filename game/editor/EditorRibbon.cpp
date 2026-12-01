@@ -107,26 +107,28 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
     if (tab == 0) {  // Home (original groups and buttons; View is ours)
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
                                 small("import", "Import..."), small("export", "Export...")}});
-        out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Manage PixelArt"),
-                                small("manage#2", "Manage CustomEnemy Template"), small("theme", "Manage GameThemes")}});
+        out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Pixel art"),
+                                small("manage#2", "Enemy templates"), small("theme", "Game themes")}});
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
                                    big("settings", "Stage settings")}});
+    } else if (tab == 1) {  // General (Stage size moved here and View / UI size / About to the View tab so Home fits:
+                            // Anthony, "I can't see past stage size")
+        out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
+                                 small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand"),
+                                 small("playbot", "Test start")}});
+        out.push_back({"Lock from selection", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects")}});
+        out.push_back({"Hide from screen", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
+        out.push_back({"Stage", {big("stage0", "Main"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
+                                 small("stage4", "Sub4")}});
         out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
                                       small("pageh-", "Shorter")}});
+    } else if (tab == 2) {  // View (ours, modern layout; the classic layout's tab 2 is its Themes strip)
         out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
                                 small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts")}});
         out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
         out.push_back({"Etc", {big("about", "About")}});
-    } else if (tab == 1) {  // General
-        out.push_back({"Tools", {big("select", "Selection Tool"), big("erase", "Eraser"), small("draw", "Draw"),
-                                 small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand"),
-                                 small("playbot", "Test start point")}});
-        out.push_back({"Lock from selection", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects")}});
-        out.push_back({"Hide from screen", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
-        out.push_back({"Stage", {big("stage0", "Main Stage"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
-                                 small("stage4", "Sub4")}});
     } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
         const auto& tabs = paletteTabs();
         const PaletteTab& t = tabs[static_cast<size_t>(std::min<int>(tab - 3, static_cast<int>(tabs.size()) - 1))];
@@ -182,8 +184,7 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     std::vector<std::pair<int, std::string>> names;
     int textTotal = 0;
     for (int t = 0; t < static_cast<int>(tabs.size()) + 3; ++t) {
-        if (t == 2) continue;  // Themes: the style / theme picker (status bar, Home > Manage GameThemes)
-        names.push_back({t, t == 0 ? "Home" : t == 1 ? "General" : tabs[static_cast<size_t>(t - 3)].name});
+        names.push_back({t, t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "View" : tabs[static_cast<size_t>(t - 3)].name});
         textTotal += static_cast<int>(std::ceil(kit::textW(names.back().second, kTxt)));
     }
     const int room = uiW() - sw - 16;
@@ -198,7 +199,7 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     const int top = kTitleH + kTabsH, y0 = top + 2;
     x = 4 - stripScroll_;
     int cell = 0;
-    for (const RibbonGroup& g : ribbonGroups(std::max(0, tab_ == 2 ? 3 : tab_))) {
+    for (const RibbonGroup& g : ribbonGroups(std::max(0, tab_))) {
         const int gx = x;
         int col = 0, row = 0, colW = 0;
         auto flushCol = [&] { if (row > 0) { x += colW + 3; row = 0; colW = 0; } };
@@ -355,7 +356,7 @@ void Editor::drawRibbonBar() {
     kit::fill(r_, {0, static_cast<float>(top), static_cast<float>(uiW()), static_cast<float>(kBodyH)}, K().panelAlt);
     kit::fill(r_, {0, static_cast<float>(top + kBodyH) - 0.5f, static_cast<float>(uiW()), 0.5f}, K().border);
     const auto hits = ribbonHits();
-    const int curTab = tab_ == 2 ? 3 : tab_;
+    const int curTab = tab_;
     // the accent underline glides under the open tab
     for (const DockHit& h : hits)
         if (h.cmd == "rtab:" + std::to_string(curTab)) {
@@ -371,7 +372,7 @@ void Editor::drawRibbonBar() {
         const std::string& c = h.cmd;
         if (c.rfind("rtab:", 0) == 0) {
             const int t = std::stoi(c.substr(5));
-            const std::string name = t == 0 ? "Home" : t == 1 ? "General" : paletteTabs()[static_cast<size_t>(t - 3)].name;
+            const std::string name = t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "View" : paletteTabs()[static_cast<size_t>(t - 3)].name;
             const bool on = t == curTab;
             if (hover && !on) kit::roundFill(r_, F(h.rc).inset(1, 1), kit::rSmall, K().hover);
             kit::textMid(r_, name, h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h - 1.0f, kTxt, on ? K().textBright : K().textDim, kit::Align::Center,
@@ -394,7 +395,7 @@ void Editor::drawRibbonBar() {
             if (on) kit::roundFrame(r_, r, kit::rSmall, 0.5f, kit::withAlpha(K().accent, 0.8f));
             if (pressed) r = r.moved(0, 0.5f);
             std::string label;
-            for (int t = 0; t < 2 && label.empty(); ++t)
+            for (int t = 0; t < 3 && label.empty(); ++t)  // Home, General, View
                 for (const RibbonGroup& g : ribbonGroups(t))
                     for (const RibbonItem& it : g.items)
                         if (it.id == id) label = it.label;
@@ -729,7 +730,16 @@ void Editor::drawPropDrop() {
             if (on) kit::icon(r_, kit::Icon::Check, row.x + 5.0f, row.y + row.h / 2.0f, 5, K().accent);
             const std::string label = f.kind == Field::Enum ? std::to_string(f.values.empty() ? i : f.values[static_cast<size_t>(i)]) + " (" + f.options[static_cast<size_t>(i)] + ")"
                                                             : f.options[static_cast<size_t>(i)];
-            kit::textMid(r_, label, row.x + 11.0f, row.y, row.h, kSmall, on ? K().textBright : K().text);
+            float tx = row.x + 11.0f;
+            if (f.key == "MVRCharacter") {  // each character's head beside its name
+                const std::string name = label.substr(0, label.find(' '));
+                if (SDL_Texture* head = characterHead(name)) {
+                    const SDL_FRect dst{tx, row.y + 0.5f, row.h - 1.0f, row.h - 1.0f};
+                    SDL_RenderCopyF(r_, head, nullptr, &dst);
+                }
+                tx += row.h + 2.0f;
+            }
+            kit::textMid(r_, label, tx, row.y, row.h, kSmall, on ? K().textBright : K().text);
         }
     }
 }

@@ -1,6 +1,7 @@
 #include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
 #include "game/player/Character.h"
+#include "game/profile/AvatarPresets.h"
 #include "game/profile/Stats.h"
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
@@ -169,6 +170,7 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
 
 Editor::~Editor() {
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
+    for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
     bgViewer_.reset();
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
@@ -1533,6 +1535,22 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     return f;
 }
 
+// The character's head (profile::characterFace: the top 16 px of frame 0 of <Name>Small, as the avatar picker), made once.
+SDL_Texture* Editor::characterHead(const std::string& name) {
+    if (auto it = charHeads_.find(name); it != charHeads_.end()) return it->second;
+    SDL_Texture* t = nullptr;
+    const pixelart::Bitmap b = profile::characterFace(viewer_.spriteDirs(), name);
+    if (b.w > 0 && !profile::blankAvatar(b)) {
+        t = SDL_CreateTexture(r_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, b.w, b.h);
+        if (t) {
+            SDL_UpdateTexture(t, nullptr, b.px.data(), b.w * 4);
+            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+        }
+    }
+    return charHeads_[name] = t;
+}
+
 std::string Editor::currentCharacter() const {
     return character::normalize(getCharacter_ ? getCharacter_() : viewer_.character());
 }
@@ -2228,11 +2246,8 @@ void Editor::handleEvent(const SDL_Event& event) {
 
 void Editor::cycleTab(int dir) {
     const int n = static_cast<int>(paletteTabs().size()) + 3;  // Home, General, Themes, then the palette tabs
-    if (modern()) {  // the ribbon's tabs: Home, General, then the palette tabs (Themes lives in the picker)
-        const int m = n - 1;
-        int i = tab_ < 2 ? tab_ : tab_ - 1;
-        i = ((i + dir) % m + m) % m;
-        tab_ = i < 2 ? i : i + 1;
+    if (modern()) {  // the ribbon's tabs: Home, General, View, then the palette tabs (Themes lives in the picker)
+        tab_ = ((tab_ + dir) % n + n) % n;
         stripScroll_ = 0;
         ribbonDrop_ = -1;
         return;

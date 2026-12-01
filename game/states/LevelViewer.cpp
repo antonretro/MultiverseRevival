@@ -419,10 +419,63 @@ void LevelViewer::spawnAllObjects() {
 void LevelViewer::loadBlockContents() {
     blockContents_.clear();
     coinBrickHits_.clear();
+    looseItems_.clear();
     auto it = level_.raw.find("Item");
     if (it == level_.raw.end() || !it->is_array()) return;
-    for (const auto& o : *it)
-        if (o.is_object() && o.contains("Index")) blockContents_[o.value("Index", -1)] = o.value("Type", 0);
+    const int w = std::max(1, level_.widthTiles);
+    for (const auto& o : *it) {
+        if (!o.is_object() || !o.contains("Index")) continue;
+        const int index = o.value("Index", -1), type = o.value("Type", 0);
+        if (index < 0) continue;
+        // In a block: its contents (comes out when hit). In an empty cell: a free item standing there (Anthony: "Why
+        // can't power-ups just be placed?"; loose coins were not drawn either).
+        if (level_.tileAt(index % w, index / w) != 0) blockContents_[index] = type;
+        else looseItems_.push_back({index, type});
+    }
+}
+
+Item::Kind LevelViewer::itemKindFor(int itemType) const {
+    // Power-up suits (PowerUp.h): a Suit item when the style supports it, else the Fire Flower the original swaps
+    // in (v7.8 item factory + FUN_0058a300(0x12), Demo FUN_005bd2c0(0x12); confirmed). "X or Mushroom" (2101+)
+    // gives the Mushroom while Mario is small, exactly like 2100.
+    if (itemType == 2028) return Item::Kind::Clock;
+    if (powerup::isProgressive(itemType))
+        return !player_.big() ? Item::Kind::Mushroom : styleRules_.allows(itemType, character_) ? Item::Kind::Suit : Item::Kind::FireFlower;
+    if (powerup::formForItem(itemType) != powerup::Form::None)
+        return styleRules_.allows(itemType, character_) ? Item::Kind::Suit : Item::Kind::FireFlower;
+    switch (itemType) {
+        case 2001: case 2023: case 2024: case 2036: return Item::Kind::Coin;
+        case 2002: return Item::Kind::Mushroom;
+        case 2003: return Item::Kind::OneUp;
+        case 2051: return Item::Kind::OneUp;  // 3-UP Moon: three lives (coin/3-UP item ids confirmed)
+        case 2004: return Item::Kind::FireFlower;
+        case 2005: return Item::Kind::Star;
+        case 2025: return Item::Kind::Key;  // DoorKey: collected into the key inventory (see LevelViewerDoors.cpp)
+        case 2100: return player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom;  // progressive
+        // v7.8 items.
+        case 2040: return Item::Kind::Heart;
+        case 2041: return Item::Kind::HeartContainer;
+        case 2042: return styleRules_.supportsPowerUp("Boomerang", character_) ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower;
+        case 2037: case 2038: case 2039: return Item::Kind::BigCoin;  // 10 / 30 / 50 Coin (BigCoin)
+        case 2047: return Item::Kind::PoisonMushroom;
+        case 2048: case 2049: return Item::Kind::RottenMushroom;
+        default: return Item::Kind::Mushroom;
+    }
+}
+
+void LevelViewer::spawnLooseItems() {
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.isPlaced(); }), items_.end());
+    const int w = std::max(1, level_.widthTiles);
+    for (const auto& [index, type] : looseItems_) {
+        if (type == 2019 || type == 2017) continue;  // a Yoshi Egg / Vine needs a block to come out of
+        items_.push_back(Item::placed(itemKindFor(type), index % w, index / w, type));
+        items_.back().setWinged(type == 2049);
+    }
+}
+
+int LevelViewer::freeItemsInPlay() const {
+    return static_cast<int>(std::count_if(items_.begin(), items_.end(),
+                                          [](const Item& i) { return i.isPlaced() && i.state() == Item::State::Active; }));
 }
 
 void LevelViewer::respawn() {
@@ -437,6 +490,7 @@ void LevelViewer::respawn() {
     for (const auto& c : blockContents_) keyCoinMax_ += c.second == 2024;
     keyCoinCur_ = 0;
     items_.clear();
+    spawnLooseItems();
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
@@ -531,36 +585,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
     auto spawnItem = [&](int itemType) {
         if (itemType == 2019) { spawnYoshiEgg(tx, ty); return; }  // Yoshi Egg (YoshiEgg.h)
         if (itemType == 2017) { growVine(tx, ty); return; }  // Vine item: grows a climbable vine (GrowingVine.h)
-        Item::Kind kind = Item::Kind::Coin;
-        // Power-up suits (PowerUp.h): a Suit item when the style supports it, else the Fire Flower the original swaps
-        // in (v7.8 item factory + FUN_0058a300(0x12), Demo FUN_005bd2c0(0x12); confirmed). "X or Mushroom" (2101+)
-        // gives the Mushroom while Mario is small, exactly like 2100.
-        if (itemType == 2028) {
-            kind = Item::Kind::Clock;
-        } else if (powerup::isProgressive(itemType)) {
-            kind = !player_.big() ? Item::Kind::Mushroom
-                   : styleRules_.allows(itemType, character_) ? Item::Kind::Suit : Item::Kind::FireFlower;
-        } else if (powerup::formForItem(itemType) != powerup::Form::None) {
-            kind = styleRules_.allows(itemType, character_) ? Item::Kind::Suit : Item::Kind::FireFlower;
-        } else
-        switch (itemType) {
-            case 2001: case 2023: case 2024: case 2036: kind = Item::Kind::Coin; break;
-            case 2002: kind = Item::Kind::Mushroom; break;
-            case 2003: kind = Item::Kind::OneUp; break;
-            case 2051: kind = Item::Kind::OneUp; break;  // 3-UP Moon: three lives (coin/3-UP item ids confirmed)
-            case 2004: kind = Item::Kind::FireFlower; break;
-            case 2005: kind = Item::Kind::Star; break;
-            case 2025: kind = Item::Kind::Key; break;  // DoorKey: collected into the key inventory (see LevelViewerDoors.cpp)
-            case 2100: kind = player_.big() ? Item::Kind::FireFlower : Item::Kind::Mushroom; break;  // progressive
-            // v7.8 items.
-            case 2040: kind = Item::Kind::Heart; break;
-            case 2041: kind = Item::Kind::HeartContainer; break;
-            case 2042: kind = styleRules_.supportsPowerUp("Boomerang", character_) ? Item::Kind::BoomerangFlower : Item::Kind::FireFlower; break;
-            case 2037: case 2038: case 2039: kind = Item::Kind::BigCoin; break;  // 10 / 30 / 50 Coin (BigCoin)
-            case 2047: kind = Item::Kind::PoisonMushroom; break;
-            case 2048: case 2049: kind = Item::Kind::RottenMushroom; break;
-            default: kind = Item::Kind::Mushroom; break;
-        }
+        const Item::Kind kind = itemKindFor(itemType);
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
         if (itemType == 2024) ++keyCoinCur_;  // a KeyCoin out of a block counts toward the stage counter
@@ -659,6 +684,14 @@ void LevelViewer::updateItems() {
                 skulls_.push_back({player_.x(), player_.y() - player_.height() - 2, -0.5f, 0});
             hurtPlayer();
             if (dyingTicks_ > 0) return;
+            continue;
+        }
+        if (it.kind() == Item::Kind::Coin) {  // a placed coin (Item::placed): counted like a block's coin
+            it.collect();
+            ++coins_;
+            score_ += 200;
+            playSE("Coin");
+            if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
             continue;
         }
         if (it.kind() == Item::Kind::Key) {
@@ -1682,6 +1715,7 @@ void LevelViewer::objectsChanged() {
     buildStructures();
     findSpawn();
     loadBlockContents();
+    spawnLooseItems();
     spawnEnemies();
 }
 

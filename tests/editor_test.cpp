@@ -1060,6 +1060,27 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         mo2.erase(mo2.size() - 1);
         viewer.objectsChanged();
     }
+    {  // free items: a coin and a mushroom painted in empty cells stand in the level, save with the level, and are there in play
+        const int fx = static_cast<int>(viewer.cameraX()) / 16 + 6, fy = 4;
+        viewer.editTile(fx, fy, 0);
+        viewer.editTile(fx + 2, fy, 0);
+        const int before = viewer.freeItemsInPlay();
+        viewer.setItemAt(fx, fy, 2001);      // coin
+        viewer.setItemAt(fx + 2, fy, 2002);  // mushroom
+        CHECK(viewer.freeItemsInPlay() == before + 2, "A coin and a mushroom placed in empty cells stand in the level (editor)");
+        const auto saved = levelToJson(viewer.level());
+        int found = 0;
+        const int w = viewer.level().widthTiles;
+        if (saved.contains("Item"))
+            for (const auto& o : saved["Item"])
+                if (o.value("Index", -1) == fy * w + fx || o.value("Index", -1) == fy * w + fx + 2) ++found;
+        CHECK(found == 2, "...they save as Item-list entries (Index, Type), as the original stores them");
+        viewer.startPlaytest();
+        CHECK(viewer.freeItemsInPlay() == before + 2, "...and they are there in play");
+        viewer.stopPlaytest();
+        viewer.setItemAt(fx, fy, 0);
+        viewer.setItemAt(fx + 2, fy, 0);
+    }
     {  // the START marker's Character row: the player's choice, never a level key
         std::string chosen = "Mario";
         ed.setCharacterHooks([&] { return chosen; }, [&](const std::string& n) { chosen = n; });
@@ -1101,6 +1122,48 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.objectsChanged();
         key(ed, SDLK_d);
     }
+    {  // Home and General fit: no ribbon scroll arrow at 1280x720 or 1920x1080, Small / Medium / Large
+        const ScreenLayout savedLayout = screenLayout();
+        bool fits = true;
+        std::string where;
+        for (const auto& [w, h] : {std::pair<int, int>{1280, 720}, {1920, 1080}})
+            for (int k = 1; k <= 3; ++k) {
+                ed.setUiScale(k);
+                screenLayout().update(w, h);
+                ed.tick();
+                for (int t : {0, 1, 2}) {
+                    int x = 0, y = 0;
+                    if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
+                    ed.tick();
+                    ed.renderUi();  // the ribbon measures its text with the last frame's font scale
+                    if (ed.findButton("rscroll:1", x, y)) {
+                        fits = false;
+                        where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/tab" + std::to_string(t);
+                    }
+                }
+            }
+        if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
+        {  // measure: each group's left / right edge on Home / General at 1920x1080 Medium (units)
+            ed.setUiScale(2);
+            screenLayout().update(1920, 1080);
+            ed.tick();
+            for (int t : {0, 1, 2}) {
+                int x = 0, y = 0;
+                if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
+                ed.tick();
+                ed.renderUi();
+                std::printf("  ribbon tab %d (uiW %d):", t, screenLayout().uiW);
+                for (const char* g : {"File", "Edit", "Play test", "Options", "Stage size", "Tools", "Lock from selection",
+                                      "Hide from screen", "Stage", "View", "UI size", "Etc"})
+                    if (ed.findButton(std::string("rgroup:") + g, x, y)) std::printf(" %s@%d", g, x);
+                std::printf("\n");
+            }
+        }
+        CHECK(fits, "Home, General and View show every group (no scroll arrow) at 1280x720 and 1920x1080, every UI size");
+        ed.setUiScale(2);
+        screenLayout() = savedLayout;
+        ed.tick();
+    }
     ed.setUiScale(2);
     ed.tick();
     CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
@@ -1119,7 +1182,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     screenLayout().update(W, H);
     ed.setClassicLayout(false);
     for (const char* style : {"NSMBU", "SMB"})
-        for (int tab : {0, 1, 5, 6}) {  // Home, General (the command icons), two palette tabs
+        for (int tab : {0, 1, 2, 5, 6}) {  // Home, General, View (the command icons), two palette tabs
             if (tab < 2 && std::string(style) != "SMB") continue;
             ed.switchStyle(style);
             ed.tick();
@@ -1314,6 +1377,66 @@ static void menuIconSheet(const UiSkin& skin, SDL_Renderer* r, const std::string
     SDL_DestroyTexture(target);
     screenLayout() = saved;
     std::printf("  shot %s/menu_icons_before_after.png\n", dir.c_str());
+}
+
+// MVR_EDITOR_SHOTS: the START marker selected with its Character list open (SMB, 1280x720).
+static void characterListShot(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1280, H = 720;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    const ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.switchStyle("SMB");
+    for (int i = 0; i < 3; ++i) ed.tick();
+    auto& mo = viewer.levelData()["MapObject"];
+    int si = -1;
+    for (size_t i = 0; i < mo.size(); ++i)
+        if (mo[i].value("Type", 0) == 1003) si = static_cast<int>(i);
+    if (si >= 0) {
+        const ScreenLayout& l = screenLayout();
+        const nlohmann::json oldX = mo[static_cast<size_t>(si)]["X"], oldY = mo[static_cast<size_t>(si)]["Y"];
+        const double camL = std::floor(viewer.cameraX()), camT = std::floor(viewer.cameraY());
+        const int stx = static_cast<int>(camL) / 16 + 10, sty = static_cast<int>(camT) / 16 + 9;
+        mo[static_cast<size_t>(si)]["X"] = stx;
+        mo[static_cast<size_t>(si)]["Y"] = sty;
+        viewer.objectsChanged();
+        auto toUi = [&](double wx, double wy, int& ux, int& uy) {
+            ux = static_cast<int>((l.worldX + (wx - camL) * l.worldPx) / l.uiScale);
+            uy = static_cast<int>((l.worldY + (wy - camT) * l.worldPx) / l.uiScale);
+        };
+        int ux = 0, uy = 0;
+        toUi(stx * 16 + 8, sty * 16 + 8, ux, uy);
+        key(ed, SDLK_s);
+        click(ed, ux, uy);
+        int px = 0, py = 0;
+        if (ed.findButton("prop:MVRCharacter", px, py)) {
+            click(ed, px + 4, py);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, px + 10, py + 24));
+        }
+        for (int i = 0; i < 3; ++i) ed.tick();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+        ed.renderWorld(1.0);
+        SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+        IMG_SavePNG(shot, (dir + "/start_character_list.png").c_str());
+        SDL_FreeSurface(shot);
+        std::printf("  shot %s/start_character_list.png\n", dir.c_str());
+        key(ed, SDLK_ESCAPE);
+        ed.selectNone();
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["X"] = oldX;
+        viewer.levelData()["MapObject"][static_cast<size_t>(si)]["Y"] = oldY;
+        viewer.objectsChanged();
+        key(ed, SDLK_d);
+    }
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
 }
 
 static size_t findLevel(LevelViewer& v, const char* part) {
@@ -1744,6 +1867,7 @@ int main(int argc, char** argv) {
         if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
             editorShots(ed, viewer, r, dir);
             menuIconSheet(skin, r, dir);
+            characterListShot(ed, viewer, r, dir);
         }
     }
     fs::remove_all(saveDir);

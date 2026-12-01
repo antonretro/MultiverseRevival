@@ -44,6 +44,11 @@ public:
 
     // blockX/blockY: tile the item comes out of.
     Item(Kind kind, int blockTx, int blockTy);
+    // A free item placed in the level (an Item-list entry in a cell with no block): out already, standing on that
+    // cell's bottom; a placed coin stays where it is and is picked up by touch. [I]: the editor shows these and the
+    // original's levels use them (loose coins), the spawn code itself was not located in the decomp.
+    static Item placed(Kind kind, int tx, int ty, int type);
+    bool isPlaced() const { return placed_; }
 
     void tick(const CollisionFn& collisionAt, float stageGravity);
     // Rotten Mushroom: where Mario is, and whether it should run away (star).
@@ -77,7 +82,7 @@ public:
         const int rows = static_cast<int>(over + 0.999f);
         return rows > h ? h : rows;
     }
-    bool collectable() const { return kind_ != Kind::Coin && state_ == State::Active; }
+    bool collectable() const { return (kind_ != Kind::Coin || placed_) && state_ == State::Active; }
     int frame(uint64_t tick) const;  // frame in Item.sprite
     // The level's item type it came from (e.g. 2800 Mystery shroom / 2801+N a set costume: a Kind::Mushroom that
     // gives a costume, game/player/Costume.h). 0 = not set.
@@ -97,6 +102,7 @@ private:
     int timer_ = 0;
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;
+    bool placed_ = false;  // placed()
     float targetX_ = 0;
 };
 

@@ -364,6 +364,8 @@ private:
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
+    std::map<std::string, SDL_Texture*> charHeads_;  // the Character list's heads (the avatar crop of each small sheet)
+    SDL_Texture* characterHead(const std::string& name);
     const char* bgStep_ = "";
     bool previewOnDisk(const std::string& style, const std::string& theme);
     void trimPreviews();

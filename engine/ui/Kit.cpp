@@ -449,7 +449,7 @@ Canvas beginScaled(SDL_Renderer* r, float scale) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = s < 2 || g.forcePixel;
+    g.canvas.pixel = s < 1.5f || g.forcePixel;  // the editor's 720p Medium (1.5) keeps the smooth font
     look();
     return g.canvas;
 }
