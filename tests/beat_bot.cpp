@@ -12,6 +12,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -223,9 +224,36 @@ std::string deathCauseOf(LevelViewer& v, float x, float y) {  // (x, y) = Mario 
     return "other (a boss / bar / Thwomp / lava... not visible to the bot) near x tile " + std::to_string(tx);
 }
 
-struct Result { bool cleared = false; bool dead = false; int ticks = 0; float bestX = 0; int bestStage = 0; std::vector<uint8_t> inputs; int bestTick = 0; std::string cause; std::string deathCause; };
+struct Result { bool cleared = false; bool dead = false; int ticks = 0; int deathAt = 0; float bestProg = 0; float bestX = 0; int bestStage = 0; std::vector<uint8_t> inputs; int bestTick = 0; std::string cause; std::string deathCause; };
 
-Result run(LevelViewer& v, size_t index, const Variant& var, uint32_t seed, int maxTicks) {
+// Short deviations the death-repair search tries at a chosen tick (the engine is deterministic, so a prefix of recorded inputs
+// replays exactly and only what comes after the deviation changes). Each: how many ticks it lasts, and what it does to the input
+// the bot would have given.
+constexpr int kAlts = 12;
+int altDuration(int a) {
+    static const int d[kAlts] = {8, 14, 22, 32, 10, 25, 45, 30, 30, 20, 12, 22};
+    return d[a % kAlts];
+}
+PlayerInput applyAlt(int a, int j, PlayerInput in) {
+    switch (a % kAlts) {
+        case 0: in.jump = j < 8; break;                                         // short hop
+        case 1: in.jump = j < 14; break;
+        case 2: in.jump = j < 22; break;
+        case 3: in.jump = j < 32; break;                                        // full jump
+        case 4: case 5: case 6: in.right = false; in.run = false; break;       // stop and wait (10 / 25 / 45 ticks)
+        case 7: in.run = false; break;                                          // walk
+        case 8: in.run = false; in.jump = j < 16; break;                        // walk-jump
+        case 9: in.right = false; in.run = false; in.down = true; break;       // duck
+        case 10: in.right = false; in.left = true; break;                       // back off
+        default: in.right = false; in.run = false; in.jump = j < 14; break;    // hop straight up
+    }
+    return in;
+}
+
+// `forced` (first forcedLen ticks) replays recorded inputs exactly; from altStart the alt deviation is applied on top of what
+// the bot would do; afterwards the bot plays on. (The bot's own state is still updated during the forced part.)
+Result run(LevelViewer& v, size_t index, const Variant& var, uint32_t seed, int maxTicks, const std::vector<uint8_t>* forced = nullptr,
+           int forcedLen = 0, int alt = -1, int altStart = 0) {
     Result r;
     Bot bot;
     bot.var = var;
@@ -241,16 +269,18 @@ Result run(LevelViewer& v, size_t index, const Variant& var, uint32_t seed, int 
     int prevLives = v.lives();
     float preX = v.playerX(), preY = v.playerY();
     for (int t = 0; t < maxTicks; ++t) {
-        const PlayerInput in = bot.think(v, t);
+        PlayerInput in = bot.think(v, t);
+        if (forced && t < forcedLen && t < static_cast<int>(forced->size())) in = inputFromMask((*forced)[static_cast<size_t>(t)]);
+        else if (alt >= 0 && t >= altStart && t < altStart + altDuration(alt)) in = applyAlt(alt, t - altStart, in);
         r.inputs.push_back(inputMask(in));
         v.setTestInput(in);
         const float x0 = v.playerX(), y0 = v.playerY();
         v.tick();
-        if (r.deathCause.empty() && v.lives() < prevLives) r.deathCause = deathCauseOf(v, x0, y0);  // the moment the death starts (the event comes after the death animation)
+        if (r.deathCause.empty() && v.lives() < prevLives) { r.deathCause = deathCauseOf(v, x0, y0); r.deathAt = t + 1; }  // the moment the death starts (the event comes after the death animation)
         prevLives = v.lives();
         (void)preX; (void)preY;
         const float prog = v.stage() == 0 ? v.playerX() : levelW + v.playerX();  // sub-stages count as further
-        if (prog > bestProgress) { bestProgress = prog; r.bestTick = t + 1; r.bestStage = v.stage(); r.bestX = v.playerX(); }
+        if (prog > bestProgress) { bestProgress = prog; r.bestProg = prog; r.bestTick = t + 1; r.bestStage = v.stage(); r.bestX = v.playerX(); }
         switch (v.takeEvent()) {
             case LevelViewer::Event::None: break;
             case LevelViewer::Event::Cleared: r.cleared = true; r.ticks = t + 1; return r;
@@ -263,6 +293,43 @@ Result run(LevelViewer& v, size_t index, const Variant& var, uint32_t seed, int 
     }
     r.ticks = maxTicks;
     return r;
+}
+
+// Death-repair search: take the inputs of an attempt that died at tick D, and for deviations (kAlts) at ticks a little before D
+// replay the prefix and let the bot play on. A deviation that gets further becomes the new prefix and the search goes on from
+// its death. No knowledge of the hazard is needed (Thwomps, fire bars, bosses, enemy timing): the deterministic engine does
+// the looking. Wall-clock budget `seconds`. Returns true and the clearing inputs in `out` when the level clears.
+using Clock = std::chrono::steady_clock;
+bool repairSearch(LevelViewer& v, size_t index, const Result& start, int seconds, int maxTicks, std::vector<uint8_t>& out, int& trials) {
+    const auto t0 = Clock::now();
+    std::vector<uint8_t> prefix = start.inputs;
+    auto deathOf = [](const Result& r) { return r.deathAt > 0 ? r.deathAt : r.ticks; };  // the tick the fatal hit happened, not the end of the death animation
+    int deathTick = deathOf(start);
+    float best = start.bestProg;
+    trials = 0;
+    for (int round = 0; round < 60; ++round) {
+        bool improved = false;
+        for (int back : {6, 12, 18, 30, 45, 70, 100, 150, 220}) {
+            const int k = deathTick - back;
+            if (k < 0) continue;
+            for (int alt = 0; alt < kAlts; ++alt) {
+                if (std::chrono::duration<double>(Clock::now() - t0).count() > seconds) return false;
+                Result r = run(v, index, kVariants[0], 777u, maxTicks, &prefix, k, alt, k);
+                ++trials;
+                if (r.cleared) { out = r.inputs; return true; }
+                if (r.bestProg > best + 6.0f) {
+                    best = r.bestProg;
+                    prefix = r.inputs;
+                    deathTick = deathOf(r);
+                    improved = true;
+                    break;
+                }
+            }
+            if (improved) break;
+        }
+        if (!improved) return false;
+    }
+    return false;
 }
 
 // What the bot saw at the end of a failed attempt, as a short cause.
@@ -283,12 +350,13 @@ std::string causeAt(LevelViewer& v, const Result& r) {
 
 int main(int argc, char** argv) {
     std::vector<std::string> pos, dirs, only;
-    int onlyRoot = -1, attempts = 6, maxTicks = 7200;
+    int onlyRoot = -1, attempts = 6, maxTicks = 7200, repairSeconds = 40;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--root" && i + 1 < argc) onlyRoot = std::atoi(argv[++i]);
         else if (a == "--attempts" && i + 1 < argc) attempts = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (a == "--ticks" && i + 1 < argc) maxTicks = std::atoi(argv[++i]);
+        else if (a == "--repair" && i + 1 < argc) repairSeconds = std::atoi(argv[++i]);  // seconds of death-repair search per level (0 = off)
         else if (a == "--only" && i + 1 < argc) {
             std::string s = argv[++i], cur;
             for (char c : s + ";") { if (c == ';') { if (!cur.empty()) only.push_back(cur); cur.clear(); } else cur += c; }
@@ -341,6 +409,23 @@ int main(int argc, char** argv) {
                     r.cleared = false;
                 }
                 if (!have || r.bestX > best.bestX || r.bestStage > best.bestStage) { best = std::move(r); have = true; }
+            }
+            if (row.status.empty() && repairSeconds > 0 && have && best.dead) {  // the plain bot died: search deviations before the death
+                std::vector<uint8_t> found;
+                int trials = 0;
+                if (repairSearch(v, i, best, repairSeconds, maxTicks, found, trials)) {
+                    std::string why;
+                    if (verifyReplay(v, i, found, why)) {
+                        row.status = "CLEARED";
+                        row.ticks = static_cast<int>(found.size());
+                        row.detail = "found by the death-repair search (" + std::to_string(trials) + " trials)";
+                        row.replay = (out / "replays" / (safe(label) + ".replay")).string();
+                        std::ofstream f(row.replay, std::ios::binary);
+                        const std::string enc = encodeReplay(found);
+                        f.write(enc.data(), static_cast<std::streamsize>(enc.size()));
+                        ++cleared;
+                    } else row.detail = "repair search cleared but the replay did not verify: " + why;
+                } else row.detail = "repair search: " + std::to_string(trials) + " trials, no clear";
             }
             if (row.status.empty()) {
                 row.status = "STUCK";
