@@ -318,12 +318,34 @@ class UploadTests(ApiCase):
 
     def test_text_rules(self):
         for kw in ({"title": "Visit www.evil.com"}, {"title": "Sh1t"}, {"title": "x" * 41}, {"desc": "y" * 201}, {"desc": "http://bad"},
-                   {"desc": "you fuck"}, {"Creator": "a" * 25}, {"Creator": "evil.com"}):
+                   {"desc": "you fuck"}):
             args = dict(kw)
             title = args.pop("title", "Okay")
             desc = args.pop("desc", "")
             s, j, _ = self.upload(title, desc=desc, **args)
             self.assertEqual(s, 400, kw)
+
+    def test_creator_names_follow_the_name_rules(self):
+        # Beta 5: a level file's Creator ("Nintendo" in a remake, a link, a slur, too long) is replaced by the uploader's player name,
+        # or "Player"; the level itself still uploads.
+        def up(title, creator, player=None):
+            code = make_code(Title=title, Creator=creator)
+            body = {"code": code, "proof": make_proof(code)}
+            if player is not None:
+                body["player_name"] = player
+            s, j, _ = self.req("POST", "/api/levels", body, "10.0.0.%d" % (len(title) % 200 + 20))
+            self.assertEqual(s, 201, (creator, j))
+            return self.req("GET", f"/api/levels/{j['id']}")[1]["creator"]
+        self.assertEqual(up("Kept", "Anton"), "Anton")
+        self.assertEqual(up("Remake", "Nintendo", "Pixelcraftian"), "Pixelcraftian")
+        self.assertEqual(up("Remake two", "N1nt3nd0 Co", "Pixelcraftian"), "Pixelcraftian")
+        self.assertEqual(up("No name sent", "Nintendo"), "Player")
+        self.assertEqual(up("Bad player", "neoarc", "admin"), "Player")
+        self.assertEqual(up("Mod word", "Mod 7"), "Player")
+        self.assertEqual(up("Model is fine", "Model Maker"), "Model Maker")
+        self.assertEqual(up("Too long", "a" * 25, "Anton"), "Anton")
+        self.assertEqual(up("Link", "evil.com", "Anton"), "Anton")
+        self.assertEqual(up("Slur", "sh1t head", "Anton"), "Anton")
 
     def test_banned_creator_and_ip(self):
         self.store.ban("creator", "Anton")

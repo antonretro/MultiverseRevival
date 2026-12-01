@@ -9,6 +9,7 @@
   approve ID              show it in the public list (clears its reports)
   hide ID / unhide ID     hide it (owner cannot update it) / back to approved
   remove ID               take it down for good (code and id answer "level not available")
+  set-creator ID NAME     change the creator shown for a level (e.g. a file that said "Nintendo"); NAME must pass the name rules
   versions ID             version history;  rollback ID VERSION  puts an old version back (goes to pending)
   ban-ip IP / unban-ip IP / ban-creator NAME / unban-creator NAME
   export FILE.json[.gz] [--with-keys] [--all]    dump every approved level (+ preview, icon, proof) for another server
@@ -110,6 +111,17 @@ elif cmd in ("approve", "hide", "unhide", "remove"):
     lid = need_id()
     status = {"approve": dbm.APPROVED, "hide": dbm.HIDDEN, "unhide": dbm.APPROVED, "remove": dbm.REMOVED}[cmd]
     ok = s.set_status(lid, status, clear_reports=cmd in ("approve", "unhide"))
+    print("done" if ok else "no such level")
+    sys.exit(0 if ok else 1)
+elif cmd == "set-creator":
+    from mvr_server import names
+    if len(rest) < 2 or not rest[0].isdigit():
+        print('usage: set-creator ID "NAME"'); sys.exit(2)
+    name = " ".join(rest[1:])
+    ok_name, why = names.check(name)
+    if not ok_name:
+        print(f"that name fails the name rules ({why})"); sys.exit(2)
+    ok = s.set_creator(int(rest[0]), name.strip())
     print("done" if ok else "no such level")
     sys.exit(0 if ok else 1)
 elif cmd == "versions":

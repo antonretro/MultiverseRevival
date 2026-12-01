@@ -13,8 +13,8 @@ to the account; no level needs migrating.
 
 | Method and path | Body / query | Success | Errors |
 |---|---|---|---|
-| `POST /api/levels` | `{code, proof, description?, thumbnail?, creator_icon?, creator_bg?}` | `201 {id, code, edit_key, title, version:1, status}` | 400 invalid (message says why), 403 banned, 409 duplicate, 413, 429 |
-| `POST /api/levels/<id>/update` | `{code, proof, edit_key, description?, thumbnail?, creator_icon?, creator_bg?}` | `200 {id, code, title, version, status}` | 400, 403 wrong key / under review / gone, 409 nothing changed or duplicate of another level, 429 |
+| `POST /api/levels` | `{code, proof, description?, thumbnail?, creator_icon?, creator_bg?, player_name?}` | `201 {id, code, edit_key, title, version:1, status}` | 400 invalid (message says why), 403 banned, 409 duplicate, 413, 429 |
+| `POST /api/levels/<id>/update` | `{code, proof, edit_key, description?, thumbnail?, creator_icon?, creator_bg?, player_name?}` | `200 {id, code, title, version, status}` | 400, 403 wrong key / under review / gone, 409 nothing changed or duplicate of another level, 429 |
 | `GET /api/levels` | `q`, `style` (exact game style), `sort` = `new`\|`updated`\|`likes`\|`popular` (likes, then plays)\|`downloads`, `limit` 1-100 (50), `offset`, `list` = `browse` (default) \| `new` | `{levels:[meta]}` | 400 |
 | `GET /api/levels/by-code/<code>` | code in any case, with or without dashes or spaces | meta | 404 `Level not available.`, 429 |
 | `GET /api/levels/<id>` | | meta | 404 `Level not available.` |

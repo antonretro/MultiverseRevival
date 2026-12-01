@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import os
 
-from . import avatar as avatarmod, content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod
+from . import avatar as avatarmod, content, db as dbm, levelcode, names, proof as proofmod, thumb as thumbmod, version as versionmod
 from .db import Store
 
 MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
@@ -241,12 +241,25 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             try:
                 info = levelcode.parse(code)
                 title = flt.clean(info.title, "title", content.MAX_TITLE, allow_empty=False)
-                creator = flt.clean(info.creator, "creator name", content.MAX_CREATOR)
+                # The creator shown online (Beta 5, Anthony): a level file's "Creator" can be anything ("Nintendo" in a remake).
+                # Names follow the game's NameFilter rules (names.py); one that fails becomes the uploader's player name, or
+                # "Player". The level itself is never refused for its creator name.
+                file_creator = info.creator
+                try:
+                    creator = flt.clean(info.creator, "creator name", content.MAX_CREATOR)
+                except content.TextError:
+                    creator = ""
+                player = j.get("player_name") if isinstance(j.get("player_name"), str) else ""
+                try:
+                    player = flt.clean(player, "player name", content.MAX_CREATOR)
+                except content.TextError:
+                    player = ""
+                creator = names.creator_for_upload(creator, player)
                 desc = flt.clean(j.get("description", ""), "description", content.MAX_DESCRIPTION)
                 png = thumbmod.check_b64(j["thumbnail"]) if j.get("thumbnail") else None
                 icon, icon_bg = avatarmod.check(j.get("creator_icon"), j.get("creator_bg"))
                 info.title, info.creator = title, creator
-                if store.is_banned(ip, creator):
+                if store.is_banned(ip, creator) or (file_creator and store.is_banned(ip, file_creator)):
                     return self._err(403, "Uploads are blocked for this user.")
                 if cfg.require_proof:
                     pr = proofmod.check(j.get("proof"), info.level_crc)

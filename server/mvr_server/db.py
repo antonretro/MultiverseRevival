@@ -358,6 +358,13 @@ class Store:
                 f"FROM levels l WHERE {where} ORDER BY l.id DESC LIMIT ?", (*args, limit)).fetchall()
         return [dict(r) for r in rows]
 
+    def set_creator(self, lid, name):
+        """The creator shown for a level (admin.py set-creator): metadata only, the level code keeps its own field."""
+        with self.lock:
+            c = self.db.execute("UPDATE levels SET creator=? WHERE id=?", (name, lid)).rowcount
+            self.db.commit()
+        return c > 0
+
     def set_status(self, lid, status, clear_reports=False):
         with self.lock:
             c = self.db.execute("UPDATE levels SET status=? WHERE id=?", (status, lid)).rowcount
