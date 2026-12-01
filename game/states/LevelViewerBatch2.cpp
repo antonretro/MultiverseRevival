@@ -51,6 +51,13 @@ void LevelViewer::setStructureSolid(int tx, int ty, bool solid) {
     if (i < structureSolid_.size()) structureSolid_[i] = solid ? 1 : 0;
 }
 
+bool LevelViewer::waterTileAt(float x, float y) const {
+    const int tx = static_cast<int>(std::floor(x / Level::kTileSize)), ty = static_cast<int>(std::floor(y / Level::kTileSize));
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+    const uint16_t id = level_.tileAt(tx, ty);
+    return id == 85 || id == 101;
+}
+
 bool LevelViewer::inBatch2Water(float x, float y) const {
     for (const WaterRect& w : b2_.water)
         if (w.contains(x, y)) return true;
