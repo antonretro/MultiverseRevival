@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 21:08",
+ "updated": "2026-11-30 21:37",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -454,6 +454,14 @@
       },
       {
        "text": "Adventure, Select World and world map menus in the kit look",
+       "state": "todo"
+      },
+      {
+       "text": "Spin jump / airspin (S)",
+       "state": "todo"
+      },
+      {
+       "text": "Item stack: A releases a stored item",
        "state": "todo"
       }
      ]
