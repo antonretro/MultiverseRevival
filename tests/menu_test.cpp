@@ -57,19 +57,29 @@ int main(int, char**) {
         CHECK(t.zone() == TitleScreen::Zone::Top && t.topFocus() == TitleScreen::kTopGallery && t.sound() == MenuSound::Move,
               "Up from the tiles goes to the top bar's first icon");
         for (int i = 0; i < 5; ++i) t.update(press(&UiInput::right));
-        CHECK(t.topFocus() == TitleScreen::kTopHelp, "Right steps along the 8 icons (Help is the 6th)");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "Help opens Options");
+        CHECK(t.topFocus() == TitleScreen::kTopHelp, "Right steps along the 9 icons (Help is the 6th)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Help, "Help opens its own Help screen (not Options)");
         t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopOptions && TitleScreen::topWorks(t.topFocus()), "Options is its own icon, right after Help");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "the gear opens Options");
         t.update(press(&UiInput::right));
-        CHECK(t.topFocus() == TitleScreen::kTopExit, "Exit is the 8th icon");
+        CHECK(t.topFocus() == TitleScreen::kTopFriends && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Friends, "Friends opens its screen");
+        t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopExit, "Exit is the 9th icon");
         t.update(press(&UiInput::right));
         CHECK(t.topFocus() == TitleScreen::kTopExit, "The icons do not wrap");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Exit closes the game");
         for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
-        CHECK(t.topFocus() == TitleScreen::kTopMessages && !TitleScreen::topWorks(t.topFocus()), "Messages is an online icon");
+        CHECK(t.topFocus() == TitleScreen::kTopShop && !TitleScreen::topWorks(t.topFocus()), "Shop is not built yet");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && !t.sound().empty(),
-              "An online icon does nothing but answer with a tone and a toast");
-        for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
+              "An icon that is not built yet does nothing but answer with a tone and a toast");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMessages && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Messages, "Messages opens its screen");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMail && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Mail, "Mail opens the inbox");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMusic && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Music, "Music opens the jukebox");
+        for (int i = 0; i < 2; ++i) t.update(press(&UiInput::left));
         CHECK(t.topFocus() == TitleScreen::kTopProfile, "The profile chip is the first stop");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Profile, "The chip opens the profile");
         t.update(press(&UiInput::down));

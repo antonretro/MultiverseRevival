@@ -46,6 +46,10 @@ void Title::update(const UiInput& in) {
             a.musicScreen.open();
             a.screen = ScreenId::Music;
             break;
+        case mvr::TitleScreen::Action::Help:  // its own screen now; Options is the gear icon (and a button inside Help)
+            a.helpScreen.open(a.config);
+            a.screen = ScreenId::Help;
+            break;
         case mvr::TitleScreen::Action::Mail:  // the local inbox (welcome + what's new per version)
             a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
             a.mailBuilt = true;

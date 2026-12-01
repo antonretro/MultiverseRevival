@@ -12,6 +12,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/profile/AvatarPresets.h"
 #include "game/profile/Profile.h"
+#include "game/states/HelpScreen.h"
 #include "game/states/MailScreen.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/SocialScreen.h"
@@ -86,6 +87,27 @@ int main(int argc, char** argv) {
                 if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
                 SDL_FreeSurface(surf);
                 std::printf("%s (zone %d, top %d)\n", path.c_str(), static_cast<int>(title.zone()), title.topFocus());
+            }
+            // Help: every page (Controls with the default bindings, scrolled to the top)
+            {
+                HelpScreen hs;
+                GameConfig cfg;
+                hs.open(cfg);
+                for (int pg = 0; pg < static_cast<int>(hs.pages().size()); ++pg) {
+                    hs.setPage(pg);
+                    for (int f = 0; f < 30; ++f) {
+                        SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                        SDL_RenderClear(r);
+                        hs.draw(r, skin);
+                        anim::tick(1.0f / 60);
+                    }
+                    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+                    const std::string path = (fs::path(out) / (std::string("help_") + std::to_string(pg + 1) + "_" + sz.name + ".png")).string();
+                    if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
+                    SDL_FreeSurface(surf);
+                    std::printf("%s (scroll max %.0f)\n", path.c_str(), hs.maxScroll());
+                }
             }
             // Mail over the game's real changelog: the newest mail open, one other read, one unread
             {

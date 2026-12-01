@@ -216,6 +216,8 @@ add_library(mvr_game STATIC
     game/profile/Mailbox.cpp
     game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
+    game/states/HelpContent.cpp
+    game/states/HelpScreen.cpp
     game/states/MusicScreen.cpp
     game/states/SocialScreen.cpp
     game/profile/AvatarPresets.cpp
@@ -273,6 +275,7 @@ set(MVR_APP_SOURCES
     game/screens/Credits.cpp
     game/screens/Music.cpp
     game/screens/Social.cpp
+    game/screens/Help.cpp
     game/screens/Mail.cpp
 )
 if(ANDROID)
@@ -540,6 +543,12 @@ add_executable(mvr_music_preview tests/music_preview.cpp)
 target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Help (title ? icon): pages from the real bindings, page keys, scrolling, the Options button: build/mvr_help_tests
+add_executable(mvr_help_tests tests/help_test.cpp)
+target_link_libraries(mvr_help_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_help_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Chat / Friends screens (title icon row): text + keys: build/mvr_social_tests
 add_executable(mvr_social_tests tests/social_test.cpp)

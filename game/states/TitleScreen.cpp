@@ -52,6 +52,7 @@ kit::Icon topIcon(int top) {
     case TitleScreen::kTopMessages: return kit::Icon::Messages;
     case TitleScreen::kTopShop: return kit::Icon::Shop;
     case TitleScreen::kTopHelp: return kit::Icon::Help;
+    case TitleScreen::kTopOptions: return kit::Icon::Gear;
     case TitleScreen::kTopFriends: return kit::Icon::Friends;
     case TitleScreen::kTopExit: return kit::Icon::Exit;
     default: return kit::Icon::None;
@@ -108,13 +109,14 @@ const char* TitleScreen::topName(int top) {
     case kTopMessages: return "Messages";
     case kTopShop: return "Shop";
     case kTopHelp: return "Help";
+    case kTopOptions: return "Options";
     case kTopFriends: return "Friends";
     case kTopExit: return "Exit";
     default: return "";
     }
 }
 
-bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopExit; }
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
@@ -335,7 +337,8 @@ TitleScreen::Action TitleScreen::activate() {
         case kTopMail: return Action::Mail;
         case kTopMessages: return Action::Messages;
         case kTopFriends: return Action::Friends;
-        case kTopHelp: return Action::Options;
+        case kTopHelp: return Action::Help;      // the ? opens Help (its own screen)
+        case kTopOptions: return Action::Options;  // the gear opens Options
         case kTopExit: return Action::Quit;
         default: {  // the online icons: a toast, a "no" tone
             toasts_.push(std::string(topName(top_)) + " comes with the online service, which is not available yet");
@@ -779,14 +782,19 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const bool show = (zone_ == Zone::Top && top_ == t) || hov;
             std::string tip;
             if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
-            else if (topWorks(t)) tip = t == kTopHelp ? "Help and options" : "Exit: close the game";
-            else tip = std::string(topName(t)) + " (online, coming soon)";
+            else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
+            else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
+            else if (t == kTopMusic) tip = "Music: listen to every track";
+            else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";
+            else if (t == kTopMessages || t == kTopFriends) tip = std::string(topName(t)) + " (needs the online service)";
+            else if (topWorks(t)) tip = "Exit: close the game";
+            else tip = std::string(topName(t)) + " (coming soon)";
             kit::tooltip(r, anim::id("title.tip", static_cast<uint32_t>(t)), topRects_[t], tip, false, show);
         }
     }
     if (haveFocus && !pressStart_ && leave_ >= kLeaveFrames) {
         rim_.to(focusRc.inset(-0.5f), !rim_.shown());
-        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 8 icons: red corner brackets + glow, no ring line
+        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 9 icons: red corner brackets + glow, no ring line
         if (onIcon && !anim::light()) kit::glow(r, focusRc, kit::rCard, L.accent, 0.7f);
         rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, onIcon);
     } else {
