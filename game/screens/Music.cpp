@@ -21,6 +21,13 @@ bool Music::event(SDL_Event& e) {
     return false;
 }
 
+bool Music::pad(const PadEvent& p) {
+    if (!p.down) return false;
+    if (p.button == PadButton::LeftTrigger) { a.musicScreen.seekBy(-5000); return true; }
+    if (p.button == PadButton::RightTrigger) { a.musicScreen.seekBy(5000); return true; }
+    return false;
+}
+
 void Music::update(const UiInput& in) {
     if (a.musicScreen.update(in) == mvr::MusicScreen::Action::Back) {
         a.musicScreen.close();  // puts the title's audio folders back and stops the jukebox

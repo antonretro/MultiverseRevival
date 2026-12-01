@@ -259,16 +259,19 @@ bool AppContext::pollEvents() {
                                     e.type == SDL_MOUSEBUTTONDOWN, e.type == SDL_MOUSEBUTTONUP);
             }
             if (e.type == SDL_MOUSEWHEEL) statsScreen.wheel(e.wheel.y);
-            if (e.type == SDL_CONTROLLERBUTTONDOWN) {
-                switch (e.cbutton.button) {
-                    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: statsScreen.key(SDLK_LEFT); break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: statsScreen.key(SDLK_RIGHT); break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_UP: statsScreen.key(SDLK_UP); break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: statsScreen.key(SDLK_DOWN); break;
-                    case SDL_CONTROLLER_BUTTON_A: statsScreen.key(SDLK_RETURN); break;
-                    case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: statsScreen.key(SDLK_ESCAPE); break;
-                    default: break;
+            if (pads.handleEvent(e, padEvents)) {  // through the pad mapper: the stick counts as the d-pad, held state stays right
+                for (const mvr::PadEvent& p : padEvents) {
+                    padRepeat.onEvent(p, SDL_GetTicks());
+                    if (!p.down) continue;
+                    mvr::PadPrompts::active = true;
+                    mvr::PadPrompts::style = pads.style();
+                    const SDL_Keycode k = padDirKey(p.button);
+                    if (k != SDLK_UNKNOWN) statsScreen.key(k);
+                    else if (p.button == mvr::PadButton::A) statsScreen.key(SDLK_RETURN);
+                    else if (p.button == mvr::PadButton::B || p.button == mvr::PadButton::Back || p.button == mvr::PadButton::X)
+                        statsScreen.key(SDLK_ESCAPE);
                 }
+                padEvents.clear();
             }
             continue;
         }

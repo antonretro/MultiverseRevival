@@ -759,13 +759,18 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             y -= 6.0f;
         }
         if (!notice_.empty()) {
-            line(notice_, 6, y, kit::Align::Left, L.warn);
-            noticeRect_ = {0, y - 1, kit::textW(notice_, fs) + 12, 7.5f};
+            const std::string shown = notice_ + "  (" + Prompt::label(Prompt::Alt2, "U") + ")";
+            line(shown, 6, y, kit::Align::Left, L.warn);
+            noticeRect_ = {0, y - 1, kit::textW(shown, fs) + 12, 7.5f};
             y -= 6.0f;
         } else {
             noticeRect_ = {};
         }
-        if (!pix) line("F6  Revival workshop", 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
+        if (!pix)
+            line(PadPrompts::active ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + "  Revival workshop    " +
+                                          Prompt::label(Prompt::Alt) + "  Stats"
+                                    : std::string("F6  Revival workshop    F8  Stats"),
+                 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
         line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by Anthony (AntonRetro)", W - 6, H - 14.5f, kit::Align::Right, ink);
         line(pix ? "(c)1985 NINTENDO." : "Original Game by \xC2\xA9" "1985 NINTENDO.", W - 6, H - 8.5f, kit::Align::Right, ink);
         if (!pressStart_ && leave_ >= kLeaveFrames) {

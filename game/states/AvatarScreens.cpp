@@ -282,6 +282,11 @@ void NamePromptScreen::pointer(int x, int y, bool click) {
         }
 }
 
+void NamePromptScreen::pressKey(const std::string& label) {
+    for (size_t i = 0; i < keys_.size(); ++i)
+        if (keys_[i] == label) { clicked_ = static_cast<int>(i); return; }
+}
+
 NamePromptScreen::Action NamePromptScreen::update(const UiInput& in) {
     ++frame_;
     const int clicked = clicked_;

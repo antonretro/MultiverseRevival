@@ -150,6 +150,13 @@ void MusicScreen::play(int g, int t) {
     paused_ = false;
 }
 
+void MusicScreen::seekBy(int ms) {
+    const int len = Audio::get().bgmLengthMs();
+    if (playG_ < 0 || len <= 0) return;
+    Audio::get().seekBGM(std::clamp(Audio::get().bgmPositionMs() + ms, 0, len - 1));
+    anim::cue(UiSfx::Tick);
+}
+
 void MusicScreen::togglePause() {
     if (playG_ < 0) {
         play(group_, track_);

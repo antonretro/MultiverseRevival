@@ -24,6 +24,15 @@ bool Name::event(SDL_Event& e) {
     return false;
 }
 
+bool Name::pad(const PadEvent& p) {
+    if (!p.down || p.repeat) return false;
+    using namespace PadButton;
+    if (p.button == Start) { a.namePrompt.pressKey("OK"); return true; }
+    if (p.button == X) { a.namePrompt.pressKey("Del"); return true; }
+    if (p.button == Y) { a.namePrompt.pressKey("Space"); return true; }
+    return false;
+}
+
 void Name::update(const UiInput& in) {
     if (const auto act = a.namePrompt.update(in); act != mvr::NamePromptScreen::Action::None) {
         if (act == mvr::NamePromptScreen::Action::Done && !a.namePrompt.name().empty()) {
