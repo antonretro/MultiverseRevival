@@ -218,10 +218,7 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
 
 // An OGG / MP3 / WAV decoded whole, with its loop points. Reads only settings that do not change after init, so a worker
 // thread may run it (prepareFile / playBGMAsync).
-namespace {
-// (sidecar reads / writes are locked by musiclib::metaMutex(); the pairs below hold it across read-modify-write)
-}
-
+// (Sidecar reads / writes are locked by musiclib::metaMutex(); the pairs below hold it across read-modify-write.)
 std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const std::vector<uint8_t>& bytes, bool deferMeta) const {
     SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
     Mix_Chunk* pcm = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
@@ -272,9 +269,21 @@ static bool midiName(const std::string& path) {
 }
 
 void Audio::prepareFile(const std::string& path) {
+#ifdef __3DS__
+    (void)path;  // 3DS: a decoded song is ~10 MB of 64, and same-priority threads on the app core are not time-sliced
+    return;
+#else
     if (!open_ || path.empty() || midiName(path)) return;
     for (const Task& t : tasks_) if (t.path == path) return;
     for (const auto& [n, m] : musicCache_) if (m && m->path == path) return;
+    // A new card has the focus: finished decodes of other songs nobody is waiting for go (their 10 MB each).
+    for (auto it = tasks_.begin(); it != tasks_.end();)
+        if (it->done->load() && it->path != pendingPath_) {
+            if (it->thread.joinable()) it->thread.join();
+            it = tasks_.erase(it);
+        } else {
+            ++it;
+        }
     while (tasks_.size() >= 3) {  // keep the newest three: drop the oldest finished one (a running one is left alone)
         auto old = std::find_if(tasks_.begin(), tasks_.end(), [](const Task& t) { return t.done->load(); });
         if (old == tasks_.end()) return;
@@ -289,6 +298,7 @@ void Audio::prepareFile(const std::string& path) {
         if (vfs::read(path, bytes) && !isMidi(bytes)) *result = decodePcm(path, bytes, true);
         done->store(true);
     });
+#endif
 }
 
 std::shared_ptr<Audio::Music> Audio::takePrepared(const std::string& path) {
@@ -312,6 +322,10 @@ std::shared_ptr<Audio::Music> Audio::takePrepared(const std::string& path) {
 }
 
 void Audio::playBGMAsync(const std::string& name, bool loop) {
+#ifdef __3DS__
+    playBGM(name, loop);  // 3DS: no decode threads
+    return;
+#else
     if (name == bgmName_) return;
     const bool isPath = name.find_first_of("/\\") != std::string::npos;
     const std::string path = !open_ || name.empty() ? std::string() : (isPath ? name : lib_.findMusic(name, bgmDirs_));
@@ -329,6 +343,7 @@ void Audio::playBGMAsync(const std::string& name, bool loop) {
     pendingPath_ = path;
     pendingLoop_ = loop;
     prepareFile(path);
+#endif
 }
 
 void Audio::pump() {
