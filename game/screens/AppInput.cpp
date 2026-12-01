@@ -346,7 +346,10 @@ bool AppContext::pollEvents() {
         wiiInput.poll(window.sdlWindow(), window.renderer(), !playing, padEvents, quit);
         if (quit) return false;
         if (!padEvents.empty()) pads.setStyle(wiiInput.style());
-        for (const mvr::PadEvent& p : padEvents) onPad(p);
+        for (const mvr::PadEvent& p : padEvents) {
+            padRepeat.onEvent(p, SDL_GetTicks());  // hold-repeat in menus, like the other pads
+            onPad(p);
+        }
         padEvents.clear();
     }
 #endif
