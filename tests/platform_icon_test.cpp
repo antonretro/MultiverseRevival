@@ -178,6 +178,45 @@ Img shot(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string
 
 }  // namespace
 
+// Two Semi Solids overlapping (Anthony's shot): a wide one placed first, low, and a narrow one placed after it, higher,
+// whose stem runs down behind the wide one. Inside the wide one's body the frame must equal the wide one alone: the lower
+// platform is in front. Returns failures; writes overlap_<style>.png with --out.
+int overlapCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme, const std::string& outDir) {
+    auto stage = [&](bool withNarrow) {
+        v.newLevel("Overlap test");
+        v.levelData()["GameTheme"] = style;
+        v.levelData()["Theme"] = theme;
+        v.applySettings();
+        const int ground = v.level().heightTiles - 3;
+        v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 8}, {"Y", ground - 4}, {"Width", 8}, {"SubType", 0}});
+        if (withNarrow) v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 10}, {"Y", ground - 9}, {"Width", 4}, {"SubType", 0}});
+        v.objectsChanged();
+        v.setCamera(0, 1e9);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
+        Img img = grab(r, target, v);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, true);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
+        gEditCamX = static_cast<int>(std::lround(v.cameraX()));
+        gEditCamY = static_cast<int>(std::lround(v.cameraY()));
+        return img;
+    };
+    stage(false);  // warm-up
+    const Img alone = stage(false);
+    const Img both = stage(true);
+    const int ground = v.level().heightTiles - 3;
+    // the wide one's body: tiles x 8..15, rows ground-3 .. ground-1 (below its top row)
+    const int x0 = 8 * 16 - gEditCamX, x1 = 16 * 16 - gEditCamX, y0 = (ground - 3) * 16 - gEditCamY, y1 = ground * 16 - gEditCamY;
+    int diff = 0;
+    for (int y = std::max(0, y0); y < std::min(kH, y1); ++y)
+        for (int x = std::max(0, x0); x < std::min(kW, x1); ++x)
+            if (dist(alone.at(x, y), both.at(x, y)) > 6) ++diff;
+    if (!outDir.empty()) savePng(both, fs::path(outDir) / ("overlap_" + style + ".png"));
+    std::printf("%-10s %-16s %s  %d px of the front platform's body changed by the one behind\n", style.c_str(), "Semi overlap",
+                diff == 0 ? "ok  " : "FAIL", diff);
+    return diff == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string outDir, stylesArg = "SMB,SMB3,SMW,NSMB", levelPart;
@@ -233,6 +272,8 @@ int main(int argc, char** argv) {
         if (themes.empty()) { std::printf("%-10s (not in this data)\n", style.c_str()); continue; }
         const std::string theme = std::find(themes.begin(), themes.end(), "Overworld") != themes.end() ? "Overworld" : themes.front();
         shot(r, target, v, style, theme, nullptr);  // warm-up: the first frames after a style switch are not settled
+        failed += overlapCheck(r, target, v, style, theme, outDir);
+        ++checked;
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;
