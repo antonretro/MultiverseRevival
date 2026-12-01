@@ -99,5 +99,6 @@ def meshes(d: bytes):
             npal, skin = struct.unpack_from("<HB", d, p + 0x58)
             pal = list(struct.unpack_from(f"<{npal}H", d, _q(d, p + 0x20))) if npal and _q(d, p + 0x20) else []
             bone = struct.unpack_from("<H", d, p + 0x54)[0]          # the shape's own bone (its visibility)
-            yield dict(model=model, shape=name, material=mat, attrs=attrs, tris=tris, palette=pal, skin=skin, bone=bone)
+            yield dict(model=model, shape=name, material=mat, attrs=attrs, tris=tris, palette=pal, skin=skin, bone=bone,
+                       fskl=_q(d, o + 0x18))                  # this model's own skeleton (FMDL +0x18)
         o += 0x78

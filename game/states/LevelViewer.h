@@ -490,7 +490,9 @@ private:
     // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
     struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
-    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+    // order: platforms' top row (tiles): within a priority a higher platform draws first, so a lower one overlapping it is
+    // in front (Anthony: a narrow semi solid stacked on a wide one showed its side edges through the wide one's body).
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
@@ -611,6 +613,9 @@ private:
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
+    // A sheet by file name (E_Wing, E_CharginChuck...): the style's folders, then every shared folder, then ours (data/ours).
+    const ESheet* sharedSheet(const std::string& key);
+    std::unordered_map<std::string, ESheet> sharedSheets_;
     std::string semiIconKey_;
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders

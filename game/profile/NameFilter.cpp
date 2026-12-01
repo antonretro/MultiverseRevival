@@ -1,23 +1,34 @@
 #include "game/profile/NameFilter.h"
 #include <algorithm>
 #include <array>
-#include <cctype>
+#include <vector>
 
 namespace mvr::namefilter {
 
 namespace {
 
-// Bad words and slurs, plain letters (they are normalised the same way as the name before the substring test, so write them as words).
-// This is the shared, versioned table: extend it here and bump kVersion.
-constexpr std::array kBadWords = {
-    "fuck", "shit", "bitch", "cunt", "nigger", "nigga", "faggot", "retard", "whore", "slut", "asshole", "bastard", "dickhead", "cocksucker",
-    "pussy", "rapist", "nazi", "hitler", "porn", "tits", "twat", "wanker", "paedo", "pedo", "molest", "cum", "jizz", "dildo",
-    "blowjob", "handjob", "killyourself", "negro", "spic", "kike", "chink", "tranny", "coon",
+// ---- The tables (shared with the server; extend here and bump kVersion). Words are plain letters.
+// Long, unambiguous words: found anywhere in the name once spaces are stripped and repeats collapsed ("f u c k", "fuuuck").
+constexpr std::array kBadSubstrings = {
+    "fuck", "bitch", "nigger", "nigga", "faggot", "retard", "whore", "asshole", "bastard", "dickhead", "cocksucker", "hitler", "killyourself",
+    "blowjob", "handjob", "tranny", "wanker", "jizz", "dildo",
 };
-// Impersonation: always a substring ...
+// Short or ambiguous words: only as a whole word of the name (with an optional number after it), or stretched ("cooom"). Substring matching
+// would reject Falcon, Document, Torpedo, Montenegro, Therapist, Spicy, Hospice and Shiitake.
+constexpr std::array kBadWords = {
+    "shit", "cunt", "slut", "pussy", "nazi", "porn", "tits", "twat", "kkk", "paedo", "pedo", "cum", "spic", "kike", "chink", "coon",
+    "rapist", "rape", "molest",
+};
+// Those that also count at the START of a word ("ShitHead", "Cunty"), because nothing innocent starts with them.
+constexpr std::array kBadPrefixes = {"shit", "cunt", "slut", "pussy"};
+// Impersonation: these anywhere in the name ...
 constexpr std::array kImpersonationAnywhere = {"nintendo", "neoarc", "antonretro", "moderator"};
-// ... and these only as a whole word (or the start of the name for the longer ones), so "Model" / "Modern Art" pass.
-constexpr std::array kImpersonationEdge = {"admin", "mod", "staff", "official"};
+// ... and these only as a whole word (optionally with a number), so "Model" / "Modern Art" / "Staffordshire" / "Officially" pass.
+constexpr std::array kImpersonationWords = {"admin", "mod", "staff", "official"};
+
+bool isAlnumAscii(unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); }
+bool isDigitAscii(char c) { return c >= '0' && c <= '9'; }
+char lowerAscii(unsigned char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : static_cast<char>(c); }
 
 std::string collapse(const std::string& s) {
     std::string out;
@@ -32,12 +43,103 @@ bool hasDigitRun(const std::string& s, size_t run) {
     size_t n = 0;
     for (char c : s) {
         if (c == ' ') continue;  // "12 34 5" is still a number
-        n = std::isdigit(static_cast<unsigned char>(c)) ? n + 1 : 0;
+        n = isDigitAscii(c) ? n + 1 : 0;
         if (n >= run) return true;
     }
     return false;
 }
 
+// lower case + leetspeak, separators dropped, repeats KEPT.
+std::string leetLower(const std::string& raw) {
+    std::string s;
+    for (unsigned char c : raw) {
+        char l = lowerAscii(c);
+        switch (l) {
+            case '0': l = 'o'; break;
+            case '1': l = 'i'; break;
+            case '3': l = 'e'; break;
+            case '4': l = 'a'; break;
+            case '5': l = 's'; break;
+            case '7': l = 't'; break;
+            case '@': l = 'a'; break;
+            case '$': l = 's'; break;
+            case ' ': case '.': case '-': case '_': continue;
+            default: break;
+        }
+        s.push_back(l);
+    }
+    return s;
+}
+
+// The words of a name: split at spaces; a run of single letters ("s h i t") is joined into one word.
+std::vector<std::string> wordsOf(const std::string& name) {
+    std::vector<std::string> raw, out;
+    std::string cur;
+    for (char c : name) {
+        if (c == ' ') { if (!cur.empty()) raw.push_back(cur); cur.clear(); }
+        else cur.push_back(c);
+    }
+    if (!cur.empty()) raw.push_back(cur);
+    std::string joined;
+    auto flushJoined = [&] { if (!joined.empty()) out.push_back(joined); joined.clear(); };
+    for (const std::string& w : raw) {
+        if (w.size() == 1) { joined += w; continue; }
+        flushJoined();
+        out.push_back(w);
+    }
+    flushJoined();
+    return out;
+}
+
+// A word with a trailing number cut off ("Cum42" -> "cum"), leetspeak undone ("sh1t" -> "shit").
+std::string wordForm(const std::string& w) {
+    std::string t = leetLower(w);
+    // a trailing number was leetspeak-converted: cut the digits from the ORIGINAL word instead
+    size_t end = w.size();
+    while (end > 0 && isDigitAscii(w[end - 1])) --end;
+    if (end < w.size() && end > 0) t = leetLower(w.substr(0, end));
+    return t;
+}
+
+// `form` is the word `w` exactly, or `w` with letters stretched ("cooom", "shiiit"): never a shorter word that merely collapses to it ("con").
+bool isWord(const std::string& form, const std::string& w) { return form == w || (form.size() > w.size() && collapse(form) == collapse(w)); }
+
+}  // namespace
+
+std::string normalise(const std::string& raw) { return collapse(leetLower(raw)); }
+
+Result check(const std::string& raw) {
+    const size_t first = raw.find_first_not_of(' ');
+    if (first == std::string::npos) return {false, Reason::Length};
+    const std::string name = raw.substr(first, raw.find_last_not_of(' ') - first + 1);
+    if (static_cast<int>(name.size()) < kMinLen || static_cast<int>(name.size()) > kMaxLen) return {false, Reason::Length};
+    for (unsigned char c : name)
+        if (!isAlnumAscii(c) && c != ' ') return {false, Reason::Characters};  // also keeps '@', '.', '/' and ':' (links, e-mails) out
+    if (hasDigitRun(name, 5)) return {false, Reason::Digits};
+    const std::string flat = leetLower(name);  // spaces stripped, repeats kept: "www" is three w
+    if (contains(flat, "http") || contains(flat, "www") || contains(flat, "dotcom") || contains(flat, "dotnet") || contains(flat, "dotorg")) return {false, Reason::Link};
+    const std::string n = collapse(flat);
+    for (const char* w : kImpersonationAnywhere)
+        if (contains(n, collapse(w))) return {false, Reason::Impersonation};
+    const std::vector<std::string> words = wordsOf(name);
+    for (const std::string& w : words) {
+        const std::string form = wordForm(w);
+        for (const char* imp : kImpersonationWords)
+            if (isWord(form, imp)) return {false, Reason::Impersonation};
+    }
+    for (const char* w : kBadSubstrings)
+        if (contains(n, collapse(w))) return {false, Reason::BadWord};
+    for (const std::string& w : words) {
+        const std::string form = wordForm(w);
+        for (const char* bad : kBadWords)
+            if (isWord(form, bad)) return {false, Reason::BadWord};
+        for (const char* bad : kBadPrefixes)
+            if (form.compare(0, std::string(bad).size(), bad) == 0) return {false, Reason::BadWord};
+    }
+    return {};
+}
+
+namespace {
 uint32_t mix(uint32_t x) {  // a small integer hash, so seeds 1, 2, 3 ... give unrelated picks
     x += 0x9E3779B9u;
     x ^= x >> 16;
@@ -57,64 +159,7 @@ constexpr std::array kTitleAdjectives = {"Sunny", "Spooky", "Frozen", "Tricky", 
                                          "Golden", "Rocky", "Sleepy", "Bouncy", "Crazy", "Twisty", "Windy", "Mossy", "Sparkly", "Lava"};
 constexpr std::array kTitleNouns = {"Castle", "Garden", "Canyon", "Fortress", "Island", "Cavern", "Meadow", "Tower", "Jungle", "Bridge",
                                     "Hills", "Valley", "Ruins", "Factory", "Harbor", "Peaks", "Swamp", "Desert", "Skyway", "Temple"};
-
 }  // namespace
-
-namespace {
-std::string leetLower(const std::string& raw) {  // normalised but repeats kept (links are checked on this)
-    std::string s;
-    for (unsigned char c : raw) {
-        char l = static_cast<char>(std::tolower(c));
-        switch (l) {
-            case '0': l = 'o'; break;
-            case '1': l = 'i'; break;
-            case '3': l = 'e'; break;
-            case '4': l = 'a'; break;
-            case '5': l = 's'; break;
-            case '7': l = 't'; break;
-            case '@': l = 'a'; break;
-            case '$': l = 's'; break;
-            case ' ': case '.': case '-': case '_': continue;
-            default: break;
-        }
-        s.push_back(l);
-    }
-    return s;
-}
-}  // namespace
-
-std::string normalise(const std::string& raw) { return collapse(leetLower(raw)); }
-
-Result check(const std::string& raw) {
-    const size_t first = raw.find_first_not_of(' ');
-    if (first == std::string::npos) return {false, Reason::Length};
-    const std::string name = raw.substr(first, raw.find_last_not_of(' ') - first + 1);
-    if (static_cast<int>(name.size()) < kMinLen || static_cast<int>(name.size()) > kMaxLen) return {false, Reason::Length};
-    for (unsigned char c : name)
-        if (!std::isalnum(c) && c != ' ') return {false, Reason::Characters};  // also keeps '@', '.', '/' and ':' (links, e-mails) out
-    if (hasDigitRun(name, 5)) return {false, Reason::Digits};
-    const std::string n = normalise(name);
-    const std::string flat = leetLower(name);  // repeats kept: "www" is three w
-    if (contains(flat, "http") || contains(flat, "www") || contains(flat, "dotcom") || contains(flat, "dotnet") || contains(flat, "dotorg")) return {false, Reason::Link};
-    for (const char* w : kImpersonationAnywhere)
-        if (contains(n, collapse(w))) return {false, Reason::Impersonation};
-    // The short ones: a whole word of the name ("Admin Bob", "Bob mod"), the whole name, or the start of it for the longer ones.
-    for (const char* w : kImpersonationEdge) {
-        const std::string e = collapse(w);
-        if (n == e) return {false, Reason::Impersonation};
-        if (e.size() >= 5 && n.compare(0, e.size(), e) == 0) return {false, Reason::Impersonation};
-        size_t pos = 0;
-        while (pos <= name.size()) {
-            const size_t sp = name.find(' ', pos), end = sp == std::string::npos ? name.size() : sp;
-            if (end > pos && normalise(name.substr(pos, end - pos)) == e) return {false, Reason::Impersonation};
-            if (sp == std::string::npos) break;
-            pos = sp + 1;
-        }
-    }
-    for (const char* w : kBadWords)
-        if (contains(n, collapse(w))) return {false, Reason::BadWord};
-    return {};
-}
 
 std::string randomName(uint32_t seed) {
     const uint32_t h = mix(seed), h2 = mix(h ^ 0x5bd1e995u);

@@ -90,6 +90,7 @@ def entries(play, ours, only=None):
 
 
 def main():
+    global MAX_W, MAX_H, APP
     ap = argparse.ArgumentParser()
     ap.add_argument("--play-folder", default=os.path.join(os.path.expanduser("~"), "Downloads", "Multiverse Revival"))
     ap.add_argument("--ours", default=os.path.join(ROOT, "data", "ours"))
@@ -101,7 +102,13 @@ def main():
     ap.add_argument("--readme")
     ap.add_argument("--only", help="comma list of data folders to keep, e.g. 'Data/Demo 2.1' (tests)")
     ap.add_argument("--cache", default=r"E:\mvr_3ds\shrunk")
+    # The Wii (tools/make_release.ps1 -Wii): GX textures are at most 1024x1024 and the app sits in apps/MultiverseRevival.
+    # Give the Wii its own --cache: shrunk copies are cached by source file only.
+    ap.add_argument("--max", default="%dx%d" % (MAX_W, MAX_H), help="largest picture kept as is, WxH (Wii: 1024x1024)")
+    ap.add_argument("--app", default=APP, help="the app folder in the layout (Wii: apps/MultiverseRevival)")
     a = ap.parse_args()
+    MAX_W, MAX_H = (int(v) for v in a.max.lower().split("x"))
+    APP = a.app.strip("/")
     if not (a.zip or a.folder or a.report):
         sys.exit("give --zip, --folder or --report")
 

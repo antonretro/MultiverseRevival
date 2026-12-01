@@ -20,7 +20,7 @@ android {
         targetSdk 35
         versionCode Integer.parseInt(project.findProperty('mvrVersionCode') ?: '1')
         versionName project.findProperty('mvrVersionName') ?: '0.1'
-        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }  // packs whichever of these tools/build_android.ps1 built (arm64 by default)
     }
     sourceSets {
         main {

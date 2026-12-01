@@ -19,7 +19,7 @@ BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window
 BootScreen::~BootScreen() = default;
 
 void BootScreen::frame(int pct) {
-#ifndef __3DS__
+#if !defined(__3DS__) && !defined(__WII__)  // consoles: the loading screen at once (CLAUDE.md)
     if (!bootShownAt && SDL_GetTicks() - bootStart < 100) return;
 #endif
     SDL_PumpEvents();  // keeps the window responsive (not "not responding") while loading

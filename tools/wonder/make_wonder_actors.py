@@ -36,7 +36,7 @@ BIG_PX, SMALL_PX, GOOMBA_PX = 32, 18, 18      # idle heights at 1x (big = the ga
 # Camera (Anthony 2026-12-01: "rotated towards the camera a bit like he is in the game"): Wonder shows characters
 # about 35-40 deg toward the camera and looks slightly down. Matched by eye to W1-1 screenshots (guess, not read from
 # the course camera): Mario yaw -5 (his clips already turn him side-on), pitch 8.
-MARIO_YAW, GOOMBA_YAW, PITCH = -5, -20, 8
+MARIO_YAW, GOOMBA_YAW, PITCH = -5, -20, 1   # pitch 8 -> 1 (Anthony: "Mario tilted downwards"; Wonder looks level)
 # Goomba: Anthony preferred the first sample's front-ish view (2026-12-01: "the Goombas need to be the old version"):
 # yaw -20, no pitch.
 
@@ -111,10 +111,13 @@ def clip_frames(actor, clip, spec):
     return clip, [i * n / spec for i in range(spec)]
 
 
-def mario(model: str, stem: str, px: int, variant=0, small=False):
+def mario(model: str, stem: str, px: int, variant=0, small=False, ppu=None):
+    """A player sheet. ppu None: the model's idle height becomes px; else a fixed scale (Luigi / Toad / Peach use
+    Mario's, so they keep their own heights next to him)."""
     a = actors.Actor(model, variant=variant, yaw=MARIO_YAW, pitch=PITCH)
-    h, _ = a.height()
-    ppu = px / h
+    if ppu is None:
+        h, _ = a.height()
+        ppu = px / h
     s = Sheet()
     table = dict(CLIPS, **(SMALL_ONLY if small else {}))
     for name, (clip, spec, delay) in table.items():
@@ -149,8 +152,8 @@ def items():
     hd = Image.open(hd_src).convert("RGBA").resize((px.width * HDK, px.height * HDK), Image.LANCZOS) \
         if hd_src.exists() else px.resize((px.width * HDK, px.height * HDK), Image.NEAREST)
     coin = actors.item("ObjectCoin", yaw=0, pitch=PITCH)
-    kinoko = actors.item("ItemKinoko", yaw=20, pitch=PITCH)
-    oneup = actors.item("ItemKinoko", yaw=20, variant=1, pitch=PITCH)
+    kinoko = actors.item("ItemKinoko", yaw=0, pitch=PITCH)          # faces the camera (Anthony: like the Goombas)
+    oneup = actors.item("ItemKinoko", yaw=0, variant=1, pitch=PITCH)
     flower = actors.item("ItemFireFlower", yaw=0, pitch=PITCH)
     jobs = {1: (coin, "Wait", 0, 0), 13: (coin, "Wait", 0, 45), 14: (coin, "Wait", 0, 75),
             2: (kinoko, "Wait", 0, None), 3: (oneup, "Wait", 0, None)}
@@ -179,14 +182,15 @@ def main() -> int:
     mario("PlayerMarioChibi", "MarioSmall", SMALL_PX, small=True)
     goomba()
     items()
-    return main_more()
+    main_more()
+    return partners()
 
 
 # ---------------------------------------------------------------------------------------------- more 1-1 objects
 # 2026-12-01 (coordinator relay): Koopa, Piranha Plant, Wonder Flower, Wonder Seed, goal pole. Our mapping (logged):
 #   Koopa / Red Koopa -> E_Koopa / E_RedKoopa (EnemyNokonoko, shell EnemyNokonokoShell; red = texture variant .1)
 #   Piranha Plant     -> E_PiranhaPlant (EnemyPackun "Wait")
-#   Wonder Flower     -> the Super Star's item frames 8-10 (both are the "special effect" pick-up of their games)
+#   Super Star        -> item frames 8-10 (Wonder's ItemStar; the Wonder Flower becomes its own object later)
 #   Wonder Seed       -> the 3UP Moon frame 80 (the rare collectible)
 #   goal pole / flag  -> MapObject frames 0 (pole), 1 (top), 2 (flag; Mario's flag = GoalFlagMat variant 2)
 KOOPA_YAW = 20            # faces right like Mario (Goomba keeps the front view Anthony picked)
@@ -241,15 +245,17 @@ def more_items():
     rects = [tuple(map(int, f["Rect"].split())) for f in meta["Frames"]]
     px = Image.open(OUT / "ItemOverworld.png").convert("RGBA")
     hd = Image.open(OUT / "ItemOverworld@2x.png").convert("RGBA")
-    wf = actors.item("ItemWonderFlower", yaw=0, pitch=PITCH)
+    # Super Star (frames 8-10): Wonder's own Super Star (ItemStar), facing the camera, a little turn between frames.
+    # (The Wonder Flower is its own object, not a Star stand-in: relay 2026-12-01.)
+    star = actors.item("ItemStar", yaw=0, pitch=PITCH)
     ws = actors.item("ItemWonderSeed", "WaitWonder", yaw=0, pitch=PITCH)
-    jobs = {8: (wf, "Wait", 0, 0), 9: (wf, "Wait", 0, 20), 10: (wf, "Wait", 0, -20)}
+    jobs = {8: (star, "Wait", 0, 0), 9: (star, "Wait", 0, 15), 10: (star, "Wait", 0, -15)}
     if len(rects) > 80:
         jobs[80] = (ws, "WaitWonder", 0, 0)
     _paint_frames(px, hd, rects, jobs)
     px.save(OUT / "ItemOverworld.png", optimize=True)
     hd.save(OUT / "ItemOverworld@2x.png", optimize=True)
-    print(f"  items (Wonder Flower / Seed): {sorted(jobs)}")
+    print(f"  items (Super Star / Seed): {sorted(jobs)}")
 
 
 def goal():
@@ -275,10 +281,44 @@ def goal():
         hd.alpha_composite(pic, (x0 * HDK, y0 * HDK))
         px.paste((0, 0, 0, 0), (x0, y0, x1, y1))
         px.alpha_composite(pic.resize((w, h), Image.BOX), (x0, y0))
+    # the goal building (MapObject 0x51): W1-1's goal is the Poplin house (ObjectGoalToride file, model
+    # ObjectGoalNPCHouse; the course map's ObjectGoalPoleFort). Anthony: "the castles in Mario Wonder are like those
+    # Poplin things". Fitted into the castle's 80 x 80 rect, standing on its bottom.
+    house = actors.Actor("ObjectGoalToride", yaw=0, pitch=PITCH)
+    house.shapes = [m for m in house.shapes if m["model"] == "ObjectGoalNPCHouse"]
+    x0, y0, x1, y1 = rects[0x51]
+    w, h = x1 - x0, y1 - y0
+    pts = np.concatenate([q[0] for q in house.parts({})[0]])
+    lo, hi = pts.min(0), pts.max(0)
+    span = max((hi[0] - lo[0]) / w, (hi[1] - lo[1]) / h)
+    cx = (lo[0] + hi[0]) / 2
+    box = (cx - span * w / 2, lo[1], cx + span * w / 2, lo[1] + span * h)
+    pic = house.shot(None, 0, box, HDK / span)
+    hd.paste((0, 0, 0, 0), (x0 * HDK, y0 * HDK, x1 * HDK, y1 * HDK))
+    hd.alpha_composite(pic.resize((w * HDK, h * HDK), Image.LANCZOS), (x0 * HDK, y0 * HDK))
+    px.paste((0, 0, 0, 0), (x0, y0, x1, y1))
+    px.alpha_composite(pic.resize((w, h), Image.BOX), (x0, y0))
     px.save(OUT / "MapObject.png", optimize=True)
     hd.save(OUT / "MapObject@2x.png", optimize=True)
     (OUT / "MapObject.sprite").write_text(json.dumps(meta, indent="\t"), encoding="utf-8")
-    print("  goal pole / flag: MapObject 0-2")
+    print("  goal pole / flag / Poplin house: MapObject 0-2, 0x51")
+
+
+# The other playable characters (Wonder's own models and clips; the game's sheet names Luigi* / Toad* / Peach*).
+PARTNERS = (("Luigi", "PlayerLuigiSuper", "PlayerLuigiChibi"), ("Toad", "PlayerKinopioSuper", "PlayerKinopioChibi"),
+            ("Peach", "PlayerPeachSuper", "PlayerPeachChibi"))
+
+
+def partners() -> int:
+    big_ppu = BIG_PX / actors.Actor("PlayerMarioSuper", yaw=MARIO_YAW, pitch=PITCH).height()[0]
+    small_ppu = SMALL_PX / actors.Actor("PlayerMarioChibi", yaw=MARIO_YAW, pitch=PITCH).height()[0]
+    for name, sup, chibi in PARTNERS:
+        if not (actors.RAW / "Model" / f"{sup}.bfres.zs").exists():
+            continue
+        mario(sup, f"{name}Big", BIG_PX, ppu=big_ppu)
+        mario(sup, f"{name}Fire", BIG_PX, variant=1, ppu=big_ppu)
+        mario(chibi, f"{name}Small", SMALL_PX, small=True, ppu=small_ppu)
+    return 0
 
 
 def main_more() -> int:
@@ -291,4 +331,4 @@ def main_more() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main_more() if "--more" in sys.argv else main())
+    raise SystemExit(partners() if "--partners" in sys.argv else main_more() if "--more" in sys.argv else main())

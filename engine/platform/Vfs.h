@@ -18,13 +18,25 @@ namespace mvr::vfs {
 
 // Reads the pack appended to this exe, if any (call once at start; later calls do nothing). True when mounted.
 bool mountSelf();
-// Mounts the pack appended to `file` with `base` as the folder its paths are relative to (tests).
+// Mounts the pack appended to `file` with `base` as the folder its paths are relative to. Mounts stack (Beta 5): the
+// first is the main data, later ones are add-ons laid over it (an add-on's path replaces the same path, new paths are
+// added; folder listings merge). Every pack must use the same base. mountSelf() mounts the main pak and then every
+// "MultiverseRevival.<Name>.pak" next to it (Android: the assets named in mvr_addons.txt); a missing add-on is silent.
 bool mount(const std::filesystem::path& file, const std::filesystem::path& base);
+int addonCount();  // packs mounted after the first
+// Mounts every "MultiverseRevival.<Name>.pak" in `dir` (name order) over what is mounted, paths relative to `base`.
+// Returns how many mounted. mountSelf() calls it on each platform; a new platform branch only needs this call.
+int mountAddons(const std::filesystem::path& dir, const std::filesystem::path& base);
 bool mounted();
 size_t packFileCount();
 
 // The exe's folder (SDL_GetBasePath), with a trailing separator.
 std::string baseDir();
+#ifdef __WII__
+// Wii: the folder boot.dol was started from ("sd:/apps/MultiverseRevival/"), from argv[0]. Set it before the first baseDir().
+void setWiiAppDir(const char* argv0);
+const std::string& wiiAppDir();
+#endif
 // Where writable files go: the exe's folder when it can be written, else %APPDATA%\MultiverseRevival (made on demand).
 std::string userDir();
 

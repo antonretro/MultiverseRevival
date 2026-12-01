@@ -366,6 +366,26 @@ void AppContext::backEsc(SDL_Event& e) {
 
 bool AppContext::pollEvents() {
     SDL_Event e;
+#ifdef __3DS__
+    {
+        static unsigned polls = 0;
+        mvr::n3ds::pumpTestInput(++polls);  // args.txt --tap / --key (emulator tests)
+    }
+#endif
+#ifdef __WII__
+    {  // Wii controllers: pad buttons go the pad's way; the pointer arrives below as SDL mouse events (menus, editor)
+        const bool playing = screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting());
+        bool quit = false;
+        wiiInput.poll(window.sdlWindow(), window.renderer(), !playing, padEvents, quit);
+        if (quit) return false;
+        if (!padEvents.empty()) pads.setStyle(wiiInput.style());
+        for (const mvr::PadEvent& p : padEvents) {
+            padRepeat.onEvent(p, SDL_GetTicks());  // hold-repeat in menus, like the other pads
+            onPad(p);
+        }
+        padEvents.clear();
+    }
+#endif
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) return false;
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
@@ -380,6 +400,27 @@ bool AppContext::pollEvents() {
         constexpr bool padKey = false;
 #endif
         if (padKey || e.type == SDL_CONTROLLERBUTTONDOWN) lastPadMs = SDL_GetTicks();
+#ifdef __3DS__
+        // 3DS: the stylus on the bottom screen is the mouse for every screen (Beta 5): SDL's 3DS port sends touch with no
+        // window, so there are no synthetic mouse events. The editor keeps its 80% mirror (below).
+        if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_JOYDEVICEADDED)  // test runs: which pads arrived (log.txt)
+            mvr::n3ds::logLine(std::string(e.type == SDL_JOYDEVICEADDED ? "joy added " : "pad added ") + std::to_string(e.cdevice.which) +
+                               (SDL_IsGameController(e.cdevice.which) ? " (controller)" : ""));
+        if (e.type == SDL_CONTROLLERBUTTONDOWN && mvr::n3ds::showStats())
+            mvr::n3ds::logLine("pad " + std::to_string(e.cbutton.which) + " button " + std::to_string(e.cbutton.button));
+        const bool fromTouch = e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION;
+        if (screen != ScreenId::Editor && mvr::n3ds::touchToMouse(e, display.touchMap()) && e.type == SDL_FIRSTEVENT) continue;
+        struct LayoutSwap {  // a tap on a bottom-screen menu is handled in that menu's own layout (as it was drawn)
+            bool on;
+            mvr::ScreenLayout saved;
+            LayoutSwap(bool swap, const mvr::ScreenLayout& with) : on(swap), saved(mvr::screenLayout()) {
+                if (on) mvr::screenLayout() = with;
+            }
+            ~LayoutSwap() {
+                if (on) mvr::screenLayout() = saved;
+            }
+        } layoutSwap(fromTouch && screen != ScreenId::Editor && display.menuOnBottom(), display.bottomLayout(display.bottomMode()));
+#endif
         // The shared Back (kit::backButton, design pass sheet c): a left click / tap on it, or the mouse's back button,
         // is the Esc key on every screen, so overlays and screens all take it through their one cancel path.
         if (e.type == SDL_MOUSEBUTTONDOWN &&
@@ -411,7 +452,7 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F8 && !fx.blocksInput() && !workshop.active() && !kitDemo.active() &&
-            flags().allowsDevOverlays && !statsScreen.active()) {  // profile / stats screen (D3)
+            flags().allowsDevOverlays && !statsScreen.active() && screen == ScreenId::Title) {  // hidden shortcut: Profile on the Stats tab
             openStats();
             continue;
         }

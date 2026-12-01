@@ -68,26 +68,29 @@ int main() {
           "the counters come back from the save file");
     fs::remove(file);
 
-    // The screen: Enter opens the details, Esc leaves them, arrows move inside the 5 x 2 grid, F8 / Esc closes.
+    // The screen: a scrolling list; Up / Down move down the stats (the table order), F8 / Esc close.
     StatsScreen s;
     CHECK(!s.active(), "closed at first");
+    CHECK(StatsScreen::statCount() == 10 && std::string(StatsScreen::groupAt(0)) == "Play" && std::string(StatsScreen::nameAt(0)) == "Doors entered",
+          "the table has the ten stats, grouped, in list order");
+    bool allCounters = true;
+    for (int i = 0; i < StatsScreen::statCount(); ++i)
+        for (int k = i + 1; k < StatsScreen::statCount(); ++k) allCounters = allCounters && StatsScreen::counterAt(i) != StatsScreen::counterAt(k);
+    CHECK(allCounters, "every counter has exactly one row");
     s.open();
-    CHECK(s.active() && s.selected() == 0 && !s.detailsOpen(), "open: first card, no details");
-    s.key(SDLK_LEFT);
-    CHECK(s.selected() == 0, "left stops at the first column");
-    s.key(SDLK_RIGHT);
-    s.key(SDLK_RIGHT);
-    CHECK(s.selected() == 2, "right moves along the row");
-    s.key(SDLK_DOWN);
-    CHECK(s.selected() == 7, "down goes to the short row, same column");
-    s.key(SDLK_DOWN);
-    CHECK(s.selected() == 7, "down stops at the last row");
+    CHECK(s.active() && s.selected() == 0 && !s.detailsOpen(), "open: first stat, no details");
     s.key(SDLK_UP);
-    CHECK(s.selected() == 2, "up goes back");
-    s.key(SDLK_RETURN);
-    CHECK(s.detailsOpen(), "Enter opens the details");
-    CHECK(!s.key(SDLK_ESCAPE) && !s.detailsOpen() && s.active(), "Esc closes only the details first");
-    CHECK(s.key(SDLK_ESCAPE) && !s.active(), "Esc again closes the screen");
+    CHECK(s.selected() == 0, "up stops at the first stat");
+    s.key(SDLK_DOWN);
+    s.key(SDLK_DOWN);
+    CHECK(s.selected() == 2, "down moves along the list");
+    s.key(SDLK_END);
+    CHECK(s.selected() == StatsScreen::statCount() - 1, "End jumps to the last stat");
+    s.key(SDLK_DOWN);
+    CHECK(s.selected() == StatsScreen::statCount() - 1, "down stops at the last stat");
+    s.key(SDLK_PAGEUP);
+    CHECK(s.selected() == StatsScreen::statCount() - 5, "PageUp goes four stats back");
+    CHECK(s.key(SDLK_ESCAPE) && !s.active(), "Esc closes the screen");
     s.open();
     CHECK(s.key(SDLK_F8) && !s.active(), "F8 closes the screen");
 

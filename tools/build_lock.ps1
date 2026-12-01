@@ -42,6 +42,10 @@ function Get-FreeRamGB {
     try { return [double](Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreePhysicalMemory / 1MB } catch { return 99.0 }
 }
 
+function Get-FreeCGB {
+    try { return [double](Get-PSDrive C -ErrorAction Stop).Free / 1GB } catch { return 99.0 }
+}
+
 function Enter-Slot($m, [int]$ms) {
     try { return $m.WaitOne($ms) } catch [System.Threading.AbandonedMutexException] { return $true }
 }
@@ -63,8 +67,10 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
             }
         } else {
             if (Enter-Slot $slots[0] 0) { $held += $slots[0] }
-            elseif ((Get-FreeRamGB) -ge 3 -and (Enter-Slot $slots[1] 0)) { $held += $slots[1] }
-            elseif (-not $saidRam -and (Get-FreeRamGB) -lt 3) { Write-Host "build lock: under 3 GB RAM free, waiting for slot A only"; $saidRam = $true }
+            # Slot B (a second build beside slot A) only with 6 GB+ RAM AND 8 GB+ disk free on C: (2026-12-01: two builds +
+            # bakes + emulators left 3.5 GB of 16 free, Windows grew the pagefile to 27 GB and C: filled up).
+            elseif ((Get-FreeRamGB) -ge 6 -and (Get-FreeCGB) -ge 8 -and (Enter-Slot $slots[1] 0)) { $held += $slots[1] }
+            elseif (-not $saidRam -and ((Get-FreeRamGB) -lt 6 -or (Get-FreeCGB) -lt 8)) { Write-Host "build lock: under 6 GB RAM or 8 GB disk free, waiting for slot A only"; $saidRam = $true }
         }
         $need = if ($Exclusive) { 2 } else { 1 }
         if ($held.Count -ge $need) {
@@ -79,6 +85,16 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
         if (-not $Exclusive) { Start-Sleep -Seconds 3 }
     }
     foreach ($s in $slots) { if ($m -notcontains $s) { $s.Dispose() } }
+    # (2026-12-01) Disk guard: C: filled up twice today (0 MB free) and builds died halfway with "No space left on device",
+    # leaving truncated files behind. Under 5 GB free on C: no build starts: the slot goes back and the caller stops.
+    # Override for one run with MVR_ALLOW_LOW_DISK=1.
+    $freeNow = (Get-PSDrive C -ErrorAction SilentlyContinue).Free
+    if ($freeNow -and $freeNow -lt 5GB -and $env:MVR_ALLOW_LOW_DISK -ne '1') {
+        Exit-BuildLock $m
+        $msg = "build lock: REFUSED - C: has only $([math]::Round($freeNow / 1GB, 1)) GB free (need 5 GB). Free space on C: (old C:\mvr worktrees, C:\mvr_tmp) and run again."
+        Write-Host $msg
+        throw $msg
+    }
     # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
     # time stalled every Multiverse job. One Multiverse build + one cargo build at a time is fine on this PC.
     $saidRust = $false
@@ -95,6 +111,10 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
     # (2026-12-01) Anything run through the lock (tests, sweeps, shots, timings) is SILENT: a test run once blasted Anthony with
     # repeated Mario sounds. SDL's dummy audio driver plays nothing; children inherit it.
     $env:SDL_AUDIODRIVER = 'dummy'
+    # (2026-12-01) Fewer compiler jobs: every g++ takes ~0.5-1 GB, and ninja's default (all cores) pushed the PC into the
+    # pagefile. `cmake --build` without -j (build.bat / ship.ps1) now uses 3 jobs for the exclusive ship, 2 otherwise.
+    # An explicit -j N on the command line still wins: workers use -j 2.
+    if (-not $env:MVR_KEEP_PARALLEL) { $env:CMAKE_BUILD_PARALLEL_LEVEL = if ($Exclusive) { '3' } else { '2' } }
     if ($said -or $saidRust) { Write-Host "build lock: acquired after $([int]((Get-Date) - $t0).TotalSeconds) s" }
     return , $m  # the held slot(s), as an array
 }

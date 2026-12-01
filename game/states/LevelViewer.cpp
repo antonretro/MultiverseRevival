@@ -225,6 +225,7 @@ void LevelViewer::setupLevel() {
     spriteDirs_.clear();
     styleSpriteDirs_.clear();
     enemySheets_.clear();
+    sharedSheets_.clear();
     for (const std::string& st : {style, base})
         if (!st.empty())
             for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
@@ -243,6 +244,7 @@ void LevelViewer::setupLevel() {
         }
     }
     for (const auto& root : roots) spriteDirs_.push_back((fs::path(root) / "Resources" / "Sprite").string());
+    if (const std::string ours = costume::oursDir(); !ours.empty()) spriteDirs_.push_back((fs::path(ours) / "Resources" / "Sprite").string());  // our own art, last
     spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !vfs::exists(d); }), spriteDirs_.end());
 
     textures_ = std::make_unique<TextureCache>(renderer_);
@@ -1174,6 +1176,10 @@ void LevelViewer::buildStructures() {
             addPlatformCells(o);
         }
     }
+    // Overlapping platforms: the lower one in front (Mario Maker). drawBackStructures draws by priority (body 14, top 15,
+    // SemiSolid::draw @005f6b50), then in this order; placement order decided it before, so a higher platform placed
+    // later drew its body (side edges) over the lower one's body.
+    std::stable_sort(backTiles_.begin(), backTiles_.end(), [](const PipeTile& a, const PipeTile& b) { return a.order < b.order; });
     for (const auto& [exIdx, pos] : rawPipeExits) {
         const int exX = pos.first, exY = pos.second;
         PipeExit resolved{exX, exY + 1, 1};
@@ -2434,6 +2440,25 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
 
 // E_<Name> sheets are looked for only in the style's own Sprite folder, then its BaseTheme's (FUN_00611980 /
 // FUN_00613950 slots {1, 5}, confirmed); never in the shared Resources/Sprite. Only with EnemySpriteVersion 2.
+const LevelViewer::ESheet* LevelViewer::sharedSheet(const std::string& key) {
+    auto it = sharedSheets_.find(key);
+    if (it == sharedSheets_.end()) {
+        ESheet es;
+        std::vector<std::string> dirs = styleSpriteDirs_;
+        for (const std::string& d : spriteDirs_) if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+        for (const std::string& dir : dirs) {
+            if (!vfs::exists(fs::path(dir) / (key + ".sprite"))) continue;
+            try {
+                es.sheet = loadSprite(dir, key);
+                es.tex = textures_->get(es.sheet.image);
+            } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key.c_str(), ex.what()); }
+            break;
+        }
+        it = sharedSheets_.emplace(key, std::move(es)).first;
+    }
+    return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
+}
+
 const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
     if (enemySpriteVersion_ != 2) return nullptr;
     const char* key = Enemy::sheetKey(type);

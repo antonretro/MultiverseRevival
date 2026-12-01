@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Render a Wonder course's background as the game places it: every distant-view piece the course map lists
+(BancMapUnit/<course>_Main.bcett.byml: Gyaml model name + Translate / Rotate / Scale), seen through a perspective
+camera, with alpha-cut cards (atlas alpha or the material's _OP mask), the shared lit look (render3d.shade) and depth
+haze toward the horizon colour. Used for the Wonder style's far background layer.
+"""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+import actors
+import byml
+import render3d
+import skeletal
+
+HERE = Path(__file__).resolve().parent
+SKIP = ("SpotLight", "Hikari", "EDV")              # light shafts / sparkles / tiny background extras
+
+
+@lru_cache(maxsize=None)
+def _index():
+    """FMDL name -> model file, over every extracted model (built once into cache/fmdl_index.json)."""
+    path = HERE / "cache" / "fmdl_index.json"
+    raw = HERE / "cache" / "raw" / "Model"
+    if path.exists():
+        idx = json.loads(path.read_text())
+        if all((raw / f).exists() for f in set(idx.values())):
+            return idx
+    import struct
+    import bntx
+    idx = {}
+    for f in sorted(raw.glob("*.bfres.zs")):
+        if "Anm" in f.name:
+            continue
+        d = bntx.load(f)
+        o = struct.unpack_from("<Q", d, 0x28)[0]
+        while d[o:o + 4] == b"FMDL":
+            n = struct.unpack_from("<Q", d, o + 8)[0]
+            idx[d[n + 2:n + 2 + struct.unpack_from("<H", d, n)[0]].decode()] = f.name
+            o += 0x78
+    path.write_text(json.dumps(idx, indent=0))
+    return idx
+
+
+@lru_cache(maxsize=None)
+def _file_actor(fname: str):
+    return actors.Actor(fname.replace(".bfres.zs", ""), yaw=0)
+
+
+@lru_cache(maxsize=None)
+def piece(model: str):
+    """Bind-pose geometry of one FMDL: list of (pos, nrm, uv, tris, material dict, alpha map)."""
+    a = _file_actor(_index()[model])
+    out = []
+    for m in a.shapes:
+        if m["model"] != model:
+            continue
+        sk = a.skel_of(m)
+        p, n = sk.skin(m["attrs"], sk.world({}), m["palette"], m["skin"])
+        mat = m["material"]
+        if "hadow" in mat or "AlphaBlend" in mat or "Suji" in mat:   # translucent overlays / cloud wind streaks
+            continue
+        alb = a._albedo(mat)
+        alpha = None
+        refs = a.refs.get(mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
+        for nm in refs:
+            if "_Alb" in nm and a.tex[nm].shape[-1] == 4 and a.tex[nm][..., 3].min() < 0.5:
+                alpha = a.tex[nm][..., 3]
+                break
+        if alpha is None and "Ground" not in mat:         # the ground's _OP is a dither fade mask, not a cut-out
+            op = [nm for nm in refs if "_OP" in nm]
+            if op:
+                alpha = a.tex[op[0]][..., 0]
+        tint = (1, 1, 1)
+        alb = _ramp(alb, a.params.get(mat, {}))
+        if alb is not None and "Ground" in mat:          # the strata texture is fine noise: smooth it like the game's
+            from PIL import ImageFilter                  # mip-mapped far view
+            im = Image.fromarray((alb * 255).clip(0, 255).astype(np.uint8))
+            im = im.resize((48, 48), Image.BOX).resize(im.size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(4))
+            alb = np.asarray(im).astype(float) / 255.0
+        if alb is None:
+            c0 = a.params.get(mat, {}).get("const_color0")
+            from material_params import srgb
+            tint = tuple(srgb(c0)) if c0 is not None and max(c0[:3]) > 0.02 else (1, 1, 1)
+        warm = any(k in mat for k in ("Ground", "Yama", "Iwa", "Ki"))   # the warm DV light: land, not flowers / clouds
+        cloud = "Cloud" in mat
+        nmap = next((a.tex[t] for t in refs if "_Nrm" in t and "02" not in t), None) if cloud else None
+        out.append((p, n, m["attrs"]["_u0"][:, :2], m["tris"],
+                    dict(alb=alb, tint=(1, 1, 1) if cloud else tint, warm=warm, cloud=cloud, nmap=nmap), alpha))
+    return out
+
+
+def _ramp(alb, params):
+    """Grey detail albedos (the distant ground's strata, the flower fields) get their colour from the material's
+    const_color ramp: the darkest colour at black, the lightest at white (the shader's gradient map, inferred)."""
+    if alb is None:
+        return None
+    from material_params import srgb
+    sat = (alb.max(-1) - alb.min(-1)).mean()
+    cols = [srgb(params[k]) for k in ("const_color0", "const_color1", "const_color2", "const_color3", "const_color4")
+            if k in params and len(params[k]) >= 3]
+    cols = [c for c in cols if not np.allclose(c, 1.0)]
+    if sat > 0.08 or len(cols) < 2:
+        return alb
+    cols.sort(key=lambda c: c.mean())
+    lum = alb.mean(-1)
+    lum = (lum - lum.min()) / max(lum.max() - lum.min(), 1e-6)
+    pos = lum * (len(cols) - 1)
+    i = np.clip(pos.astype(int), 0, len(cols) - 2)
+    t = (pos - i)[..., None]
+    C = np.array(cols)
+    return C[i] * (1 - t) + C[i + 1] * t
+
+
+def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
+    root = byml.load(course_main)
+    idx = _index()
+    for a in root["Actors"]:
+        g = a.get("Gyaml", "")
+        g = g[4:] if g.startswith("Rich") else g
+        t = a.get("Translate", [0, 0, 0])
+        if t[2] > zmax or t[2] <= zmin or g not in idx or any(s in g for s in SKIP):
+            continue
+        sc = np.array(a.get("Scale", [1, 1, 1]), float)
+        if g.startswith("DVCommonEnkei"):                  # the far kingdom / mountains: x2 so they read at our camera
+            sc = sc * 2.0                                  # (ours: the game's DV camera shows them bigger)
+        yield g, np.array(t, float), np.array(a.get("Rotate", [0, 0, 0]), float), sc
+
+
+# W1 grassland environment palette (Gyml/Gfx/EnvPaletteParam/AA_Hajimari_Sougen_Hare): the distant-view light is warm
+# (DvLight Main colour (1.0, 0.746, 0.418), intensity 3.5) - it turns the blue far ground mint green, as in the game;
+# the main fog starts at 180 and ends at 550 units, at most 0.85, in the sky colour (Fog Main / SkyColorRatio 1).
+DV_LIGHT = (1.0, 0.746, 0.418)
+FOG = (180.0, 550.0, 0.85)
+
+
+SKY = ((48, 136, 236), (170, 218, 248))       # W1-1 screenshot: deep blue top, pale horizon (measured, deepened)
+FOG = (250.0, 420.0, 0.55)                      # palette: 180..550 / 0.85; the relay asked for haze on the far layer only
+
+
+def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_dist=None,
+           sky=SKY, ss=2, light=DV_LIGHT, exposure=1.15, yc=0.5, extra=(), saturation=1.4, zband=None, focal=None,
+           transparent=False):
+    """zband = (zmin, zmax): only that depth slice (one parallax layer); focal: px per unit at distance 1 (overrides
+    the FOV); transparent: no sky behind, alpha = coverage (for layers drawn over each other)."""
+    """cam = (x, y, z) looking down -Z. Returns an RGBA picture of size (W, H)."""
+    W, H = size
+    Ws, Hs = W * ss, H * ss
+    f = focal * ss if focal else (Hs / 2) / np.tan(np.radians(fov_v_deg) / 2)
+    cx, cy, cz = cam
+    depth = np.full((Hs, Ws), -np.inf)
+    nrm = np.zeros((Hs, Ws, 3)); uvb = np.zeros((Hs, Ws, 2)); matb = np.full((Hs, Ws), -1, int)
+    mats, mid_of = {}, {}
+    zmin, zmax = zband if zband else (-1e9, -20.0)
+    inst = sorted(list(instances(course_main, zmax, zmin)) + [e for e in extra if zmin < e[1][2] <= zmax],
+                  key=lambda i: i[1][2])
+    for model, T, Rr, S in inst:
+        R = skeletal.euler(*Rr)
+        for si, (p, n, uv, tris, mat, alpha) in enumerate(piece(model)):
+            key = (model, si)
+            if key not in mid_of:
+                mid_of[key] = len(mid_of)
+                mats[mid_of[key]] = mat
+            mid = mid_of[key]
+            wp = (p * S) @ R.T + T
+            wn = n @ R.T
+            dz = cz - wp[:, 2]
+            if (dz <= 1).any():
+                continue
+            sx = Ws / 2 + (wp[:, 0] - cx) * f / dz
+            sy = Hs * yc - (wp[:, 1] - cy) * f / dz          # yc: where the camera's centre lands (off-centre lens)
+            if sx.max() < 0 or sx.min() > Ws or sy.max() < 0 or sy.min() > Hs:
+                continue
+            ah, aw = (alpha.shape if alpha is not None else (1, 1))
+            for a_, b_, c_ in tris:
+                xs, ys = sx[[a_, b_, c_]], sy[[a_, b_, c_]]
+                x0, x1 = max(int(np.floor(xs.min())), 0), min(int(np.ceil(xs.max())), Ws - 1)
+                y0, y1 = max(int(np.floor(ys.min())), 0), min(int(np.ceil(ys.max())), Hs - 1)
+                if x1 < x0 or y1 < y0:
+                    continue
+                den = (ys[1] - ys[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys[0] - ys[2])
+                if abs(den) < 1e-9:
+                    continue
+                gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+                w0 = ((ys[1] - ys[2]) * (gx - xs[2]) + (xs[2] - xs[1]) * (gy - ys[2])) / den
+                w1 = ((ys[2] - ys[0]) * (gx - xs[2]) + (xs[0] - xs[2]) * (gy - ys[2])) / den
+                w2 = 1 - w0 - w1
+                ins = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+                if not ins.any():
+                    continue
+                zz = w0 * wp[a_, 2] + w1 * wp[b_, 2] + w2 * wp[c_, 2]
+                sub = depth[y0:y1 + 1, x0:x1 + 1]
+                win = ins & (zz > sub)
+                if not win.any():
+                    continue
+                W3 = np.stack([w0[win], w1[win], w2[win]], 1)
+                u = W3 @ uv[[a_, b_, c_]]
+                if alpha is not None:                     # alpha-cut cards: keep only the drawn part
+                    ax = np.mod(np.floor(u[:, 0] * aw).astype(int), aw)
+                    ay = np.mod(np.floor(u[:, 1] * ah).astype(int), ah)
+                    keep = alpha[ay, ax] > 0.5
+                    if not keep.any():
+                        continue
+                    yy, xx = np.nonzero(win)
+                    yy, xx, W3, u = yy[keep], xx[keep], W3[keep], u[keep]
+                else:
+                    yy, xx = np.nonzero(win)
+                zsel = zz[yy, xx]
+                yy = yy + y0
+                xx = xx + x0
+                depth[yy, xx] = zsel
+                nrm[yy, xx] = W3 @ wn[[a_, b_, c_]]
+                uvb[yy, xx] = u
+                matb[yy, xx] = mid
+    g = dict(depth=depth, nrm=nrm, uv=uvb, col=np.ones((Hs, Ws, 4)), mat=matb, ss=ss)
+    img = render3d.shade(g, mats, ambient=0.75, diffuse=0.4, rim=0.15, spec=0.05, outline_px=0)
+    # sky behind, haze by distance
+    t = np.linspace(0, 1, H)[:, None, None] ** 1.2
+    skyimg = np.array(sky[0], float) * (1 - t) + np.array(sky[1], float) * t
+    out = np.repeat(skyimg, W, 1)
+    a = np.asarray(img).astype(float)
+    dist = cz - depth
+    f0, f1, fmax = FOG if haze_dist is None else (*haze_dist, 0.4)
+    fog = np.clip((dist - f0) / (f1 - f0), 0, 1) ** 1.2 * fmax
+    fog = np.where(np.isfinite(fog), fog, 0)
+    fog = np.asarray(Image.fromarray((fog * 255).astype(np.uint8)).resize((W, H), Image.BOX)).astype(float)[..., None] / 255
+
+    def mask(flag):
+        m = np.isin(matb, [k for k, mm in mats.items() if mm.get(flag)]).astype(np.uint8) * 255
+        return np.asarray(Image.fromarray(m).resize((W, H), Image.BOX)).astype(float)[..., None] / 255
+    wm, cm = mask("warm"), mask("cloud")
+    warm = 1 + wm * (0.9 * (np.array(light) - 1))         # warm distant-view light on the land only
+    rgb = a[..., :3] * warm * exposure
+    grey = rgb.mean(-1, keepdims=True)                     # vivid, like the game's tone mapping (W1-1 screenshots)
+    rgb = grey + (rgb - grey) * (1 + (saturation - 1) * (1 - cm))
+    # clouds: soft white tops, blue-grey undersides, from each cloud's own normal map (CloudLight: lit from above)
+    lit = np.zeros((Hs, Ws))
+    for k, mm in mats.items():
+        if not mm.get("cloud") or mm.get("nmap") is None:
+            continue
+        sel = matb == k
+        if not sel.any():
+            continue
+        nt = mm["nmap"]
+        h_, w_ = nt.shape[:2]
+        u = uvb[sel]
+        tx = np.mod((u[:, 0] * w_).astype(int), w_)
+        ty = np.mod((u[:, 1] * h_).astype(int), h_)
+        lit[sel] = nt[ty, tx, 1]                          # the normal map's green: facing up
+    lit = np.asarray(Image.fromarray((lit * 255).astype(np.uint8)).resize((W, H), Image.BOX).filter(
+        __import__("PIL.ImageFilter", fromlist=["x"]).GaussianBlur(2 * ss))).astype(float)[..., None] / 255
+    top, under = np.array((255, 255, 255), float), np.array((176, 196, 228), float)
+    cloud_rgb = under + (top - under) * np.clip(lit * 1.3 - 0.1, 0, 1)
+    rgb = rgb * (1 - cm) + cloud_rgb * cm
+    rgb = rgb * (1 - fog) + np.array(haze, float) * fog
+    al = a[..., 3:] / 255.0
+    if transparent:
+        return Image.fromarray(np.dstack([rgb, al[..., 0] * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+    out = out * (1 - al) + rgb * al
+    return Image.fromarray(np.dstack([out, np.full((H, W), 255.0)]).clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def panorama(course_main: Path, k: int = 1, cam=(100.0, 8.0, 30.0), fov_v=26.0, size=(1024, 432), fade=96, yc=0.58):
+    """The far layer: one wide view of the course's distant scene (the game's DV pieces placed by the course map, its
+    palette light, the clouds' own shading), its two ends cross-faded so it tiles. Camera fitted by eye so the hills,
+    flower field and castle come out about as big as in W1-1 screenshots (guess, not read from the course camera).
+    Big near clouds: Wonder's cloud model, placed by us high in the sky."""
+    W, H = size[0] * k, size[1] * k
+    extra = [("CloudHajimariSougenA", np.array([x, y, z], float), np.zeros(3), np.array([s_, s_, s_], float))
+             for x, y, z, s_ in ((60.0, 34.0, -170.0, 1.6), (150.0, 40.0, -200.0, 1.9), (105.0, 52.0, -300.0, 2.4))]
+    im = np.asarray(render(course_main, cam, (W, H), fov_v, yc=yc, extra=extra)).astype(float)
+    # Pits show the layer's bottom: below the lowest drawn land in each column, carry the land on down (darkening a
+    # little), so a gap shows meadow, not a pale sky strip (2026-12-01 relay: "pits show stripes").
+    t_sky = np.linspace(0, 1, H)[:, None] ** 1.2
+    skyimg = np.array(SKY[0], float) * (1 - t_sky) + np.array(SKY[1], float) * t_sky
+    diff = np.abs(im[..., :3] - skyimg[:, None, :] if skyimg.ndim == 2 else im[..., :3] - skyimg).sum(-1) > 24
+    rows = np.arange(H)[:, None]
+    lowest = np.where(diff.any(0), (rows * diff).max(0), H)
+    band = 6 * k
+    refs = np.array([im[max(0, int(lowest[x]) - band):int(lowest[x]) + 1, x, :3].mean(0) if lowest[x] < H - 1
+                     else im[-1, x, :3] for x in range(W)])
+    kern = np.ones(15 * k) / (15 * k)                      # smooth along x: no vertical streaks in the fill
+    refs = np.stack([np.convolve(np.pad(refs[:, c], (7 * k, 7 * k), mode="edge"), kern, "valid")[:W] for c in range(3)], 1)
+    for x in range(W):
+        y0 = int(lowest[x])
+        if y0 >= H - 1:
+            continue
+        ref = refs[x]
+        im[y0 + 1:, x, :3] = ref * np.linspace(1.0, 0.82, H - (y0 + 1))[:, None]
+    f = fade * k
+    t = np.linspace(0, 1, f)[None, :, None]
+    im[:, :f] = im[:, :f] * t + im[:, W - f:] * (1 - t)
+    return Image.fromarray(im[:, : W - f].clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# ---------------------------------------------------------------------------------------------- depth layers
+# Anthony (2026-12-01): one flat picture skews the 3D room ("the skewing scale of each part needs to be correct").
+# The room is cut into depth bands, one parallax layer each, all through ONE camera: the play plane is 16 px per
+# Wonder unit (one tile), so the camera's focal length is 16 * D px (D = its distance to the play plane) and a band at
+# depth z shows at 16 * D / (D - z) px per unit and must scroll at D / (D - z) of the level: its ScrollRatio. The
+# picture is a plain pinhole projection (planar, so no distortion along x), wide enough to cover the course.
+CAM_D = 110.0                    # camera distance to the play plane (units; telephoto like Wonder, fitted by eye, guess)
+CAM_Y = 7.0                      # camera height (units)
+X_RANGE = (-24.0, 460.0)         # W1-1's x span
+BANDS = (  # name, z range (back, front], reference depth for the scroll ratio
+    ("WonderFar", (-1e9, -230.0), -300.0),
+    ("WonderMid", (-230.0, -110.0), -160.0),
+    ("WonderNear", (-110.0, -20.0), -60.0),
+)
+CLOUDS = [("CloudHajimariSougenA", np.array([x, y, z], float), np.zeros(3), np.array([s_, s_, s_], float))
+          for x, y, z, s_ in ((40.0, 40.0, -260.0, 2.0), (190.0, 46.0, -280.0, 2.4), (330.0, 42.0, -270.0, 2.2))]
+
+
+def ratio(z_ref: float) -> float:
+    return CAM_D / (CAM_D - z_ref)
+
+
+def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.667):
+    """One depth band as a transparent picture: (image, scroll ratio)."""
+    for n, zb, zr in BANDS:
+        if n == name:
+            break
+    else:
+        raise KeyError(name)
+    r = ratio(zr)
+    x0, x1 = X_RANGE
+    W = int((x1 - x0) * 16 * r * k)
+    cx = (x0 + x1) / 2                                   # the camera in the middle: a planar picture, so x is linear
+    extra = CLOUDS if name == "WonderFar" else ()
+    im = render(course_main, (cx, CAM_Y, CAM_D), (W, H * k), 0, yc=yc, focal=16 * CAM_D * k, zband=zb,
+                extra=extra, transparent=True)
+    return post(im, name, k), r
+
+
+# Baked "shader" touches (Anthony 2026-12-01: "if we can do all of that"); live shaders are a post-1.0 PC option.
+DEPTH_BLUR = {"WonderFar": 0.8, "WonderMid": 0.4, "WonderNear": 0.0}   # px at 1x: Wonder softens its far view
+BLOOM = (0.80, 5.0, 0.25)        # threshold (luma 0..1), radius (px at 1x), strength: soft glow from bright parts
+
+
+def post(im: Image.Image, name: str, k: int) -> Image.Image:
+    """Depth blur (premultiplied, so no dark fringes) and bloom for one background band."""
+    from PIL import ImageFilter
+    r = DEPTH_BLUR.get(name, 0.0) * k
+    if r > 0:
+        im = im.convert("RGBa").filter(ImageFilter.GaussianBlur(r)).convert("RGBA")
+    thr, rad, amount = BLOOM
+    a = np.asarray(im).astype(float) / 255.0
+    lum = a[..., :3].mean(-1) * a[..., 3]
+    bright = np.clip((lum - thr) / (1 - thr), 0, 1)[..., None] * a[..., :3]
+    glow = Image.fromarray((np.dstack([bright, np.clip(bright.max(-1, keepdims=True) * 1.5, 0, 1)]) * 255).astype(np.uint8), "RGBA")
+    glow = np.asarray(glow.convert("RGBa").filter(ImageFilter.GaussianBlur(rad * k)).convert("RGBA")).astype(float) / 255.0
+    rgb = 1 - (1 - a[..., :3]) * (1 - glow[..., :3] * amount)          # screen blend
+    alpha = a[..., 3]                                                  # glow stays inside the shapes: no halo arcs
+    return Image.fromarray((np.dstack([rgb, alpha]) * 255).clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def sky(k: int = 1, H: int = 432, W: int = 256):
+    """The sky layer behind everything: the measured W1-1 gradient (tiles across)."""
+    t = np.linspace(0, 1, H * k)[:, None, None] ** 1.2
+    g = np.array(SKY[0], float) * (1 - t) + np.array(SKY[1], float) * t
+    return Image.fromarray(np.dstack([np.repeat(g, W * k, 1), np.full((H * k, W * k), 255.0)]).clip(0, 255).astype(np.uint8), "RGBA")
