@@ -307,6 +307,14 @@ std::string Editor::styleThemeText() const {
 bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
     const bool off = !placeable(e.type);
+    if (e.type == 1027 && !off) {  // Solid: where the style's palette cell is blank, the icon is the tile the game draws
+        paletteSheet();
+        if (e.icon >= 0 && static_cast<size_t>(e.icon) < paletteSlotEmpty_.size() && paletteSlotEmpty_[static_cast<size_t>(e.icon)]) {
+            bool darker = false;
+            const int art = viewer_.solidArtTile(242, true, darker);
+            if (art >= 0 && viewer_.drawTile(static_cast<uint16_t>(art), x, y)) return true;
+        }
+    }
     const bool drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
     if (off) fill(r_, {x, y, 16, 16}, L().bg, 0x90);  // greyed: not in the game yet
     else if (e.type >= 1000 && objectStatus(e.type) == ObjectStatus::Partial) fill(r_, {x, y + 13, 3, 3}, L().marker);  // partly built

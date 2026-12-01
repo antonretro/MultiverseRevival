@@ -176,6 +176,14 @@ public:
     // same piece of another SubType column (rows 3-6, columns 7-15 hold three 3-wide sets), then that set's top middle
     // piece (ours: never an invisible floor). -1 = nothing to draw.
     int semiArtTile(int id);
+    // Solid 1027 art chain: the style's own cell, else the Wall tile (113 top / 114 body), else the Semi Solid body tile 0x48; the
+    // last two borrowed (`darker` set; drawn untinted so the palette icon, which shows the same tile, matches). -1 = none (a stand-in square).
+    int solidArtTile(int id, bool topRow, bool& darker);
+    // Whether this style's tile sheet can draw a Solid at all (steps 1-3 of the chain): the editor shows the palette entry only then.
+    bool solidArtAvailable();
+    // Platform art = palette icon (Anthony's rule): the Semi Solid SubType (0..2) whose tile set looks like the style's
+    // palette icon (DesignPalette cell 27), for new placements; saved levels keep their own SubType. 0 when unsure.
+    int semiSolidIconSubType();
     // Objects the open level's style has no art for (Super Mario Maker rule, LevelViewerStyleHide.cpp): left out of the
     // level while it is open in that style, kept in every saved / exported copy.
     std::set<int> noArtTypes() const;
@@ -314,6 +322,7 @@ public:
     int lockedDoorPairs() const;  // locked door pairs still closed in this stage (HUD key bar max)
     int pSwitchTicks() const { return pSwitchTicks_; }
     // Editor show-trail / show-inputs: the player's feet and the keys held now.
+    const std::string& tileImageName() const { return theme_.tileImage; }  // the open theme's tile sheet image (tests)
     const std::string& themeBgm() const { return theme_.bgm; }  // the stage's music name (release check)
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
@@ -442,7 +451,7 @@ private:
     // (Direction 2/4/5) are outlined until MapObjectPipe's own code is rebuilt.
     struct Pipe { int x = 0, y = 0, length = 0, direction = 0, color = 0; };
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
-    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
@@ -556,6 +565,8 @@ private:
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
+    std::string semiIconKey_;
+    int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
     uint64_t tick_ = 0;
 

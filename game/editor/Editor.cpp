@@ -1030,6 +1030,7 @@ bool Editor::onTestFlag(int wx, int wy) const {
 // draw from the level's own tile sheet and always count as having art.
 bool Editor::iconMissing(const PaletteEntry& e) const {
     if (groupOfType(e.type) == ObjectGroup::Tile) return false;
+    if (e.type == 1027) return !const_cast<Editor*>(this)->viewer_.solidArtAvailable();  // Solid: its icon is blank everywhere; shown when the style can draw it (own cells, Wall or Semi body)
     if (e.icon < 0) return true;
     const_cast<Editor*>(this)->paletteSheet();  // (re)scans the sheet when the style / theme changed
     return static_cast<size_t>(e.icon) < paletteSlotEmpty_.size() && paletteSlotEmpty_[static_cast<size_t>(e.icon)];
@@ -1085,6 +1086,9 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     viewer_.addObject(group, current_.type, wx, wy);
     json& list = viewer_.levelData()[group];
     defaultsFor(current_.type, list.back());
+    // Platform art = palette icon (Anthony's rule): a new Semi Solid uses the tile set its icon shows in this style.
+    if (current_.type == 1021)
+        if (const int st = viewer_.semiSolidIconSubType(); st > 0) list.back()["SubType"] = st;
     viewer_.objectsChanged();
     extraSel_.clear();
     selected_ = {group, static_cast<int>(list.size()) - 1};
@@ -2548,9 +2552,9 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         if (objectBrush) {
             if (!applyDraw(wx, wy, true)) return;  // locked layer: nothing placed, nothing else moves
             if (json* o = objectJson(selected_)) {  // placed (snapped): now the exact spot
-                const bool deck = current_.type == 6003 || current_.type == 6010;  // a lift's Y is its deck top
+                const bool deck = current_.type == 6003 || current_.type == 6010;  // a lift's Y is its deck's bottom row (Lift.h)
                 (*o)["X"] = static_cast<double>(wx);
-                (*o)["Y"] = static_cast<double>(deck ? wy : wy + T / 2);  // others: feet half a tile under the pointer
+                (*o)["Y"] = static_cast<double>(deck ? wy + (current_.type == 6010 ? 7 : 8) : wy + T / 2);  // lift: deck top under the pointer; others: feet half a tile under
                 viewer_.objectsChanged();
                 toast("Free placement (Alt)");
             }
@@ -2861,13 +2865,32 @@ SDL_Texture* Editor::paletteSheet() {
             const int pitch = s->pitch / 4;
             SDL_PixelFormat* fmt = s->format;
             bool changed = false;
+            // Only a sheet that paints its icons on squares: most of its drawn cells have one opaque colour in all four
+            // corners. In the others a single icon can have that too (SMB's Solid brick): its colour is art, kept.
+            auto boxedCell = [&](int cx, int cy) {
+                const uint32_t c = px[cy * pitch + cx];
+                Uint8 cr, cg, cb, ca;
+                SDL_GetRGBA(c, fmt, &cr, &cg, &cb, &ca);
+                return ca == 255 && px[cy * pitch + cx + 31] == c && px[(cy + 31) * pitch + cx] == c && px[(cy + 31) * pitch + cx + 31] == c;
+            };
+            int drawnCells = 0, boxedCells = 0;
             for (int cy = 0; cy + 32 <= s->h; cy += 32)
                 for (int cx = 0; cx + 32 <= s->w; cx += 32) {
+                    bool any = false;
+                    for (int y = cy; y < cy + 32 && !any; y += 2)
+                        for (int x = cx; x < cx + 32 && !any; x += 2) {
+                            Uint8 cr, cg, cb, ca;
+                            SDL_GetRGBA(px[y * pitch + x], fmt, &cr, &cg, &cb, &ca);
+                            any = ca > 8;
+                        }
+                    drawnCells += any;
+                    boxedCells += any && boxedCell(cx, cy);
+                }
+            const bool boxedSheet = drawnCells > 0 && boxedCells * 2 >= drawnCells;
+            for (int cy = 0; cy + 32 <= s->h && boxedSheet; cy += 32)
+                for (int cx = 0; cx + 32 <= s->w; cx += 32) {
                     const uint32_t c = px[cy * pitch + cx];
-                    Uint8 cr, cg, cb, ca;
-                    SDL_GetRGBA(c, fmt, &cr, &cg, &cb, &ca);
-                    if (ca != 255 || px[cy * pitch + cx + 31] != c || px[(cy + 31) * pitch + cx] != c || px[(cy + 31) * pitch + cx + 31] != c)
-                        continue;
+                    if (!boxedCell(cx, cy)) continue;
                     for (int y = cy; y < cy + 32; ++y)
                         for (int x = cx; x < cx + 32; ++x)
                             if (px[y * pitch + x] == c) { px[y * pitch + x] = SDL_MapRGBA(fmt, 0, 0, 0, 0); changed = true; }

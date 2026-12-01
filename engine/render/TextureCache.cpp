@@ -220,6 +220,14 @@ void TextureCache::setSearchTiers(std::vector<std::vector<std::string>> tiers) {
     themed_.clear();
 }
 
+std::string TextureCache::pathOf(const std::string& name) const {
+    for (const auto& dir : dirs_) {
+        const auto p = std::filesystem::path(dir) / (name + ".png");
+        if (vfs::exists(p)) return p.string();
+    }
+    return "";
+}
+
 bool TextureCache::exists(const std::string& name) const {
     if (auto it = cache_.find(name); it != cache_.end()) return it->second != nullptr;
     if (auto it = exists_.find(name); it != exists_.end()) return it->second;

@@ -12,7 +12,7 @@ namespace mvr {
 // Properties of a Lift (Bridge::vf2 @ 0x00591b50): BridgeType (default 0), Length (3), IsShortSize (false), MoveDistance
 // (104), MoveDuration (6.0 s), AnchorHeight (80)                                                        (confirmed)
 //   size      Length * 16 wide, or Length * 8 when IsShortSize; 9 tall (vf232 @ 0x00591f80); X is the centre, Y the
-//             top of the deck, Length < 1 makes no platform (vf49 @ 0x00592950)                        (confirmed size; X / Y anchor inferred)
+//             BOTTOM row of the deck (box y-8 .. y, GameObjectBase::vfunction230 @004cfad0 [C]), Length < 1 makes no platform (vf49 @ 0x00592950)  (confirmed)
 //   BridgeType (vf110 @ 0x005929f0 switch on type - 1):
 //      0       stands still (the default branch does nothing)                                         (confirmed)
 //      1       rises 1 px per tick forever, wraps from the top edge (-16) to the bottom (FUN_00592df0)   (confirmed; the
@@ -72,8 +72,11 @@ public:
     float height() const { return kind_ == Kind::SkyLift ? kSkyHeight : kHeight; }
     float left() const { return x_ - width() / 2; }
     float right() const { return x_ + width() / 2; }
-    float top() const { return y_; }
-    float prevTop() const { return y_ - dy_; }
+    // The object's Y is the deck's BOTTOM row, like every GameObjectBase: box = y - height + 1 .. y (GameObjectBase::vfunction230
+    // @004cfad0 [C]; Bridge / SkyBridge only override the size, vf232). Level Y mod 16 is 8 for 83 % of the 551 Lifts in the
+    // shipped levels, which puts the 9 px deck's top on a tile edge; read as the top it would straddle tiles.
+    float top() const { return y_ - (height() - 1.0f); }
+    float prevTop() const { return top() - dy_; }
     bool fallen() const { return fallen_; }
     float anchor() const { return anchor_; }
     float pulleyY() const { return y_ - anchor_; }
