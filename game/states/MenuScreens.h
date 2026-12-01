@@ -193,6 +193,8 @@ private:
     mutable kit::Toasts toasts_;
     mutable anim::SpringValue rowShift_;
     mutable bool shiftInit_ = false;
+    mutable int coinItem_ = -1;  // the tile the focus coin last popped from (design pass)
+    mutable float coinAt_ = -10;
     mutable double lastDraw_ = 0;
 };
 

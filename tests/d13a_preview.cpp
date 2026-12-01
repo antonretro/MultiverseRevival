@@ -60,6 +60,7 @@ int main(int argc, char** argv) {
             for (const auto& sz : sizes) {
                 if (sz.w != 1280 && std::string(st.style) != "SMB") continue;
                 kit::setStyle(st.style);
+                kit::setArea(kit::Area::Options);  // the area colour (design pass)
                 anim::setReduceMotion(false);
                 screenLayout() = ScreenLayout{};
                 screenLayout().update(sz.w, sz.h);

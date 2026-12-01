@@ -31,6 +31,7 @@ struct State {
     std::string style;
     uint32_t tint = 0;
     int accentChoice = FollowStyle;
+    Area area = Area::None;
     Canvas canvas;
     float minTextScale = 0;  // setMinTextScale
     float savedSx = 1, savedSy = 1;
@@ -384,6 +385,31 @@ void setTheme(const Look& base) {
 
 const Look& theme() { return st().base; }
 
+uint32_t areaRgb(Area a) {
+    switch (a) {
+        case Area::Adventure: return 0xE52521;
+        case Area::Levels: return 0x2E9E3E;
+        case Area::StagePack: return 0x1E7FD0;
+        case Area::Challenge: return 0x8A3FD1;
+        case Area::Editor: return 0xE8A10C;
+        case Area::Options: return 0x1E7FD0;
+        default: return 0;
+    }
+}
+
+Area area() { return st().area; }
+
+void setArea(Area a) {
+    State& g = st();
+    if (g.started && g.area == a) return;
+    g.area = a;
+    if (!g.started) return;
+    const std::string style = g.style;
+    g.started = true;
+    g.style += '\x01';  // force setStyle to rebuild with the new area
+    setStyle(style, g.tint, g.accentChoice);
+}
+
 void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
     State& g = st();
     if (g.started && g.style == style && g.tint == tintRgb && g.accentChoice == accentChoice) return;
@@ -391,6 +417,7 @@ void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
     g.tint = tintRgb;
     g.accentChoice = accentChoice;
     uint32_t seed = accentRgb(accentChoice);
+    if (!seed) seed = areaRgb(g.area);
     if (!seed) seed = styleSeed(style);
     if (!seed) seed = tintRgb ? seedFromSky(tintRgb) : 0xE60012;
     const Look next = derive(seed, tintRgb);

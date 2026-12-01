@@ -74,6 +74,23 @@ namespace mvr {
 
 namespace fs = std::filesystem;
 
+// The area each screen belongs to: its accent colour (design pass, area colours). Title / play / pause: the style's.
+static mvr::kit::Area areaFor(mvr::ScreenId id) {
+    using mvr::ScreenId;
+    using A = mvr::kit::Area;
+    switch (id) {
+        case ScreenId::Adventure: case ScreenId::Worlds: case ScreenId::Map: return A::Adventure;
+        case ScreenId::Levels: case ScreenId::MyLevels: case ScreenId::StageSelect: return A::Levels;
+        case ScreenId::StagePack: return A::StagePack;
+        case ScreenId::Challenge: case ScreenId::Planet: case ScreenId::Summary: return A::Challenge;
+        case ScreenId::Editor: return A::Editor;
+        case ScreenId::Options: case ScreenId::Controls: case ScreenId::Credits: case ScreenId::Server: case ScreenId::Music:
+        case ScreenId::Mail: case ScreenId::Social: case ScreenId::Help: case ScreenId::Gallery: case ScreenId::Shop:
+        case ScreenId::Profile: case ScreenId::Changelog: case ScreenId::Update: return A::Options;
+        default: return A::None;
+    }
+}
+
 void AppContext::tick() {
     if (padScript.active() && padScript.step(screen)) quit = true;  // --pad-script: the walk is over
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
@@ -148,6 +165,8 @@ void AppContext::render(double alpha) {
 
     window.beginUi();
     mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
+    // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
+    mvr::kit::setArea(statsScreen.active() ? mvr::kit::Area::Options : workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind

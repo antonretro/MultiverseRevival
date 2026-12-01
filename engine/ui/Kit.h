@@ -98,6 +98,13 @@ uint32_t accentRgb(int choice);  // 0 for FollowStyle
 const char* accentName(int choice);
 // Sets the style (and optional theme tint colour, 0 = none) and the accent choice; starts the cross-fade.
 void setStyle(std::string_view style, uint32_t tintRgb = 0, int accentChoice = FollowStyle);
+// Area colours (design pass 2026-12-01): each part of the game has its own accent, so its screens feel like one place.
+// Adventure red, Levels pipe green, Stage pack sky blue, Challenge star purple, Editor ?-block gold, Options / Help
+// blue. The area's colour replaces the style's accent; a colour the player picked in Options still wins. None = style.
+enum class Area { None, Adventure, Levels, StagePack, Challenge, Editor, Options };
+uint32_t areaRgb(Area a);
+void setArea(Area a);
+Area area();
 // For a custom theme with no seed: its Color of Sky with chroma raised to 0.12 (step 1).
 uint32_t seedFromSky(uint32_t skyRgb);
 

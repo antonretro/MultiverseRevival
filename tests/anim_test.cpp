@@ -292,6 +292,21 @@ int main() {
         if (surf) SDL_FreeSurface(surf);
     }
 
+    // --- area colours (design pass): the area's colour becomes the accent; a picked accent still wins
+    {
+        anim::setReduceMotion(true);  // no cross-fade: look() is the new look at once
+        kit::setStyle("SMB", 0, kit::FollowStyle);
+        kit::setArea(kit::Area::Levels);
+        const kit::Argb levels = kit::look().accent;
+        kit::setArea(kit::Area::Adventure);
+        const kit::Argb adventure = kit::look().accent;
+        const auto green = [](kit::Argb c) { return static_cast<int>((c >> 8) & 0xFF) - static_cast<int>((c >> 16) & 0xFF); };
+        CHECK(kit::area() == kit::Area::Adventure, "setArea remembers the area");
+        CHECK(green(levels) > 40 && green(adventure) < -40, "Levels' accent is green, Adventure's is red");
+        kit::setArea(kit::Area::None);
+        anim::setReduceMotion(false);
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

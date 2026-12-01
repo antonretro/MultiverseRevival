@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
             viewer.setPlaying(false);  // the title's attract: a peaceful camera, no auto-walk
             viewer.setPlaceholderDrawer([](const PlacedObject&, int, int) { return true; });
             kit::setStyle(style);
+            kit::setArea(kit::Area::Options);  // the area colour (design pass)
             {  // New 3DS (D17): the top screen (400x240) shows the real game + HUD + the row card; the bottom (320x240) the panel.
                 screenLayout() = ScreenLayout{};
                 screenLayout().update(400, 240);
