@@ -285,6 +285,7 @@ public:
     bool messagePopupOpen() const;
     void killForTests() { hurtPlayer(true); }
     Player& playerForTests() { return player_; }
+    void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
     int dyingTicksForTests() const { return dyingTicks_; }
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
