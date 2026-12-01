@@ -169,9 +169,11 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
     kit::loadFonts(r_);  // the D7 shell draws with the kit (engine/ui/Kit.h)
     kit::setPixelFont(&skin_);
     loadUiPrefs();
+    viewer_.setPaletteSheetSource([this] { return paletteSheet(); });
 }
 
 Editor::~Editor() {
+    viewer_.setPaletteSheetSource({});
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
     bgViewer_.reset();
@@ -1043,7 +1045,8 @@ bool Editor::onTestFlag(int wx, int wy) const {
 // Mario Maker rule (Anthony agreed): a palette type with no picture in this style's DesignPalette is hidden. Tiles
 // draw from the level's own tile sheet and always count as having art.
 bool Editor::iconMissing(const PaletteEntry& e) const {
-    if (groupOfType(e.type) == ObjectGroup::Tile) return false;
+    if (groupOfType(e.type) == ObjectGroup::Tile)  // a tile the style's sheet leaves blank (e.g. NSMBU's P Block); ground
+        return e.type != 121 && e.type > 0 && e.type < 256 && !viewer_.tileHasArt(e.type);  // (auto-shaped) and ours (256+) always show
     if (e.type == 1027) return !const_cast<Editor*>(this)->viewer_.solidArtAvailable();  // Solid: its icon is blank everywhere; shown when the style can draw it (own cells, Wall or Semi body)
     if (e.icon < 0) return true;
     const_cast<Editor*>(this)->paletteSheet();  // (re)scans the sheet when the style / theme changed
@@ -1648,6 +1651,18 @@ void Editor::editField(const Field& f, json* data, std::function<void(const std:
         (*data)[key] = text;
         changed(key);
     });
+}
+
+void Editor::answerPrompt(const std::string& text, bool ok) {
+    if (mode_ != Mode::Prompt) return;
+    promptText_ = text;
+    SDL_StopTextInput();
+    mode_ = promptReturn_;
+    if (ok && promptDone_) {
+        auto done = std::move(promptDone_);  // done() may open another prompt
+        promptDone_ = nullptr;
+        done(promptText_);
+    }
 }
 
 void Editor::prompt(std::string label, std::string value, std::function<void(const std::string&)> done) {

@@ -90,6 +90,19 @@ void AppContext::padMouse(Uint32 type, Uint8 button) {
     } else {
         m.button.button = button;
         m.button.state = type == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED;
+        m.button.clicks = 1;
+        if (button == SDL_BUTTON_LEFT) {  // two A presses close together are a double-click (popover, panel float, ...)
+            constexpr uint32_t kPadDoubleMs = 400;  // ours, like Windows' default
+            const uint32_t now = SDL_GetTicks();
+            const bool near = std::abs(padCursorX - padClickX) < 3 && std::abs(padCursorY - padClickY) < 3;
+            if (type == SDL_MOUSEBUTTONDOWN) {
+                const bool twice = near && now - padClickMs <= kPadDoubleMs;
+                m.button.clicks = twice ? 2 : 1;
+                padClickMs = twice ? 0 : now;  // a third press starts over
+                padClickX = padCursorX;
+                padClickY = padCursorY;
+            }
+        }
         m.button.x = static_cast<Sint32>(padCursorX);
         m.button.y = static_cast<Sint32>(padCursorY);
     }
@@ -124,20 +137,51 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         if (k != SDLK_UNKNOWN && p.down) editor->handleEvent(keyEvent(k, true));
         return;
     }
-    if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) {  // d-pad scrolls (arrow keys)
-        editor->handleEvent(keyEvent(k, p.down));
+    if (editor->inventoryOpen()) {  // the inventory has its own pad focus: d-pad moves it, A puts the item in the hotbar
+        if (!p.down) return;
+        SDL_Keycode k = padDirKey(p.button);
+        switch (p.button) {
+            case A: k = SDLK_RETURN; break;
+            case LeftShoulder: k = SDLK_PAGEUP; break;   // category
+            case RightShoulder: k = SDLK_PAGEDOWN; break;
+            case X: k = SDLK_f; break;                   // favourite
+            case B: case Back: case Start: case Y: case RightStick: k = SDLK_ESCAPE; break;
+            default: break;
+        }
+        if (k != SDLK_UNKNOWN) editor->handleEvent(keyEvent(k, true));
+        return;
+    }
+    if (padDirKey(p.button) != SDLK_UNKNOWN && !editor->popoverOpen()) {  // d-pad scrolls the view (even with a selection)
+        const int v = p.down ? 1 : 0;
+        if (p.button == DpadLeft) padScrollDir[0] = p.down ? -1 : (padScrollDir[0] < 0 ? 0 : padScrollDir[0]);
+        if (p.button == DpadRight) padScrollDir[0] = v ? 1 : (padScrollDir[0] > 0 ? 0 : padScrollDir[0]);
+        if (p.button == DpadUp) padScrollDir[1] = p.down ? -1 : (padScrollDir[1] < 0 ? 0 : padScrollDir[1]);
+        if (p.button == DpadDown) padScrollDir[1] = v ? 1 : (padScrollDir[1] > 0 ? 0 : padScrollDir[1]);
+        editor->padScroll(padScrollDir[0], padScrollDir[1]);
+        return;
+    }
+    if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) {  // popover: the d-pad moves its rows
+        if (p.down) editor->handleEvent(keyEvent(k, true));
         return;
     }
     switch (p.button) {
         case A: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_LEFT); break;
         case B: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_RIGHT); break;
-        case LeftShoulder: if (p.down) editor->cycleTab(-1); break;
-        case RightShoulder: if (p.down) editor->cycleTab(1); break;
+        case LeftStick: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_MIDDLE); break;  // pick
+        case LeftShoulder: if (p.down) editor->hotbarCycle(-1); break;   // hotbar slots (ribbon tabs in the classic layout)
+        case RightShoulder: if (p.down) editor->hotbarCycle(1); break;
+        case X: if (p.down) editor->popoverAtMouse(); break;
+        case RightStick: if (p.down) editor->toggleInventory(); break;
         case Y: if (p.down) editor->handleEvent(keyEvent(SDLK_F5, true)); break;
         case LeftTrigger: case RightTrigger:  // LT zoom out, RT zoom in (ours; wheel scrolls, Ctrl+wheel zooms)
             if (p.down) editor->stepZoom(mvr::editorPadZoom(p.button));
             break;
-        case Start: case Back: if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true)); break;
+        case Back:  // box select in the modern layout; the menu in the classic one
+            if (!p.down) break;
+            if (editor->classicLayout()) editor->handleEvent(keyEvent(SDLK_ESCAPE, true));
+            else editor->padSelectToggle();
+            break;
+        case Start: if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true)); break;
         default: break;
     }
 }
@@ -148,6 +192,10 @@ void AppContext::onPad(const mvr::PadEvent& p) {
     if (p.down) {
         mvr::PadPrompts::active = true;
         mvr::PadPrompts::style = pads.style();
+    }
+    if (osk.active()) {  // the on-screen keyboard takes the pad while it is open
+        if (p.down) osk.pad(p.button);
+        return;
     }
     if (workshop.active()) {
         if(p.down){SDL_Keycode key=padDirKey(p.button);if(p.button==A)key=SDLK_RETURN;if(p.button==B||p.button==Back)key=SDLK_ESCAPE;if(p.button==LeftShoulder)key=SDLK_1;if(p.button==RightShoulder)key=SDLK_3;if(key!=SDLK_UNKNOWN)workshop.key(key);}return;
@@ -181,12 +229,14 @@ void AppContext::tickEditorPad() {
     }
     const float rx = pads.stickX(1), ry = pads.stickY(1);
     const bool want[4] = {rx < -0.5f, rx > 0.5f, ry < -0.5f, ry > 0.5f};
-    const SDL_Keycode keys[4] = {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN};
+    bool changed = false;
     for (int i = 0; i < 4; ++i)
-        if (want[i] != rightScroll[i]) {
-            rightScroll[i] = want[i];
-            editor->handleEvent(keyEvent(keys[i], want[i]));
-        }
+        if (want[i] != rightScroll[i]) { rightScroll[i] = want[i]; changed = true; }
+    if (changed && !editor->inventoryOpen() && !editor->popoverOpen()) {  // the right stick scrolls like the d-pad
+        const int dx = rightScroll[0] ? -1 : rightScroll[1] ? 1 : padScrollDir[0];
+        const int dy = rightScroll[2] ? -1 : rightScroll[3] ? 1 : padScrollDir[1];
+        editor->padScroll(dx, dy);
+    }
 }
 
 void AppContext::onTouch(const mvr::TouchEdge& t) {
@@ -270,16 +320,19 @@ bool AppContext::pollEvents() {
                                     e.type == SDL_MOUSEBUTTONDOWN, e.type == SDL_MOUSEBUTTONUP);
             }
             if (e.type == SDL_MOUSEWHEEL) statsScreen.wheel(e.wheel.y);
-            if (e.type == SDL_CONTROLLERBUTTONDOWN) {
-                switch (e.cbutton.button) {
-                    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: statsScreen.key(SDLK_LEFT); break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: statsScreen.key(SDLK_RIGHT); break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_UP: statsScreen.key(SDLK_UP); break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: statsScreen.key(SDLK_DOWN); break;
-                    case SDL_CONTROLLER_BUTTON_A: statsScreen.key(SDLK_RETURN); break;
-                    case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: statsScreen.key(SDLK_ESCAPE); break;
-                    default: break;
+            if (pads.handleEvent(e, padEvents)) {  // through the pad mapper: the stick counts as the d-pad, held state stays right
+                for (const mvr::PadEvent& p : padEvents) {
+                    padRepeat.onEvent(p, SDL_GetTicks());
+                    if (!p.down) continue;
+                    mvr::PadPrompts::active = true;
+                    mvr::PadPrompts::style = pads.style();
+                    const SDL_Keycode k = padDirKey(p.button);
+                    if (k != SDLK_UNKNOWN) statsScreen.key(k);
+                    else if (p.button == mvr::PadButton::A) statsScreen.key(SDLK_RETURN);
+                    else if (p.button == mvr::PadButton::B || p.button == mvr::PadButton::Back || p.button == mvr::PadButton::X)
+                        statsScreen.key(SDLK_ESCAPE);
                 }
+                padEvents.clear();
             }
             continue;
         }
@@ -295,6 +348,10 @@ bool AppContext::pollEvents() {
             if (e.type == SDL_CONTROLLERBUTTONDOWN &&
                 (e.cbutton.button == SDL_CONTROLLER_BUTTON_B || e.cbutton.button == SDL_CONTROLLER_BUTTON_BACK))
                 kitDemo.key(SDLK_ESCAPE);
+            continue;
+        }
+        if (osk.active()) {  // the on-screen keyboard owns all input while it is open
+            oskEvent(e);
             continue;
         }
         if (current().earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
@@ -338,7 +395,10 @@ bool AppContext::pollEvents() {
             e.button.which == SDL_TOUCH_MOUSEID && touch.controlFingers() > 0)
             continue;
         if (pads.handleEvent(e, padEvents)) {
-            for (const mvr::PadEvent& p : padEvents) onPad(p);
+            for (const mvr::PadEvent& p : padEvents) {
+                padRepeat.onEvent(p, SDL_GetTicks());
+                onPad(p);
+            }
             padEvents.clear();
             continue;
         }
@@ -353,7 +413,7 @@ bool AppContext::pollEvents() {
             if (sym == SDLK_DOWN || action == mvr::GameConfig::kDown) ui.down = true;
             if (sym == SDLK_LEFT || action == mvr::GameConfig::kLeft) ui.left = true;
             if (sym == SDLK_RIGHT || action == mvr::GameConfig::kRight) ui.right = true;
-            if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE || action == mvr::GameConfig::kJump)
+            if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE || (action == mvr::GameConfig::kJump && sym != SDLK_x))  // X is Back in menus (and Jump by default)
                 ui.confirm = true;
             if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
             if (sym == SDLK_q || sym == SDLK_PAGEUP) ui.prevTab = true;  // tabbed screens (Options, D1)
@@ -361,7 +421,59 @@ bool AppContext::pollEvents() {
         }
         current().key(e, action);  // keys left after the menu input (Play: pause, keys to the level)
     }
+    pollPadRepeat();
     return !quit;
+}
+
+bool AppContext::wantsOsk() {
+#if defined(__ANDROID__) || defined(__3DS__) || defined(__WIIU__) || defined(__WII__)
+    return true;  // TV boxes, handhelds and consoles: no keyboard to count on
+#else
+    return mvr::PadPrompts::active;
+#endif
+}
+
+void AppContext::oskEvent(const SDL_Event& e) {
+    if (e.type == SDL_TEXTINPUT) { osk.typeText(e.text.text); return; }
+    if (e.type == SDL_KEYDOWN) {
+        mvr::PadPrompts::active = false;
+        osk.key(e.key.keysym.sym, (e.key.keysym.mod & KMOD_CTRL) != 0);
+        return;
+    }
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+        const bool motion = e.type == SDL_MOUSEMOTION;
+        float x = 0, y = 0;
+#ifdef __3DS__
+        x = static_cast<float>(motion ? e.motion.x : e.button.x);  // the stylus: bottom-screen pixels
+        y = static_cast<float>(motion ? e.motion.y : e.button.y);
+#else
+        SDL_Event h = e;
+        window.toUi(h);
+        const float k = static_cast<float>(mvr::screenLayout().uiScale) / std::max(0.01f, osk.drawScale());  // UI units -> kit units
+        x = static_cast<float>(motion ? h.motion.x : h.button.x) * k;
+        y = static_cast<float>(motion ? h.motion.y : h.button.y) * k;
+#endif
+        osk.pointer(x, y, !motion && e.button.button == SDL_BUTTON_LEFT);
+        return;
+    }
+    if (pads.handleEvent(e, padEvents)) {
+        for (const mvr::PadEvent& p : padEvents) {
+            padRepeat.onEvent(p, SDL_GetTicks());
+            onPad(p);  // -> osk.pad
+        }
+        padEvents.clear();
+    }
+}
+
+void AppContext::pollPadRepeat() {
+    // Not while playing (the level reads held keys) or on the editor canvas (arrow keys are already held there).
+    const bool inGame = screen == ScreenId::Play ||
+                        (screen == ScreenId::Editor && (editor->playtesting() ||
+                                                        (editor->editing() && !editor->inventoryOpen() && !editor->popoverOpen())));
+    if (inGame || !config.usePad) { padRepeat.clear(); return; }
+    std::vector<mvr::PadEvent> due;
+    padRepeat.poll(SDL_GetTicks(), due);
+    for (const mvr::PadEvent& p : due) onPad(p);
 }
 
 }  // namespace mvr

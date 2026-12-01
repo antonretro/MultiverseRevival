@@ -1,4 +1,5 @@
 #include "game/states/MyLevelsScreen.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -311,7 +312,7 @@ void MyLevelsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::textMid(r, kit::fit(renameText_ + (caret ? "|" : " "), pane::kBody, field.w - 8), field.x + 4, field.y, field.h,
                          pane::kBody, L.text);
             kit::button(r, anim::id("myl.ok"), renameOk_, "OK", true, {renameOk_.contains(px_, py_), false, false, false}, kit::Icon::Check);
-            kit::textMid(r, "Type a new name, Enter to save, Esc to cancel", p.cx(), smallY + smallH + 4, 12, pane::kSmall, L.textDim,
+            kit::textMid(r, "Type a new name, " + Prompt::label(Prompt::Confirm) + " to save, " + Prompt::label(Prompt::Back) + " to cancel", p.cx(), smallY + smallH + 4, 12, pane::kSmall, L.textDim,
                          kit::Align::Center);
         } else {
             for (int b = 0; b < kBtnCount; ++b) {

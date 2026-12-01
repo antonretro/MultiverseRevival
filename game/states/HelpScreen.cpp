@@ -1,4 +1,5 @@
 #include "game/states/HelpScreen.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -196,7 +197,7 @@ void HelpScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::button(r, anim::id("help.back"), back_, "Back", false, {back_.contains(px_, py_), false, focus_ == 1, false}, Icon::Left);
     kit::button(r, anim::id("help.options"), options_, "Options", false, {options_.contains(px_, py_), false, focus_ == 2, false}, Icon::Gear);
     if (cv.w >= 260)
-        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   Esc: back", kSmall, cv.w - 2 * kM - 112, kit::Weight::Bold),
+        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 112, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     kit::end(r);
 }

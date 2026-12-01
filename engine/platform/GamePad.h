@@ -32,11 +32,33 @@ enum : int {
 };
 }
 
-enum class PadStyle { Xbox, PlayStation, Nintendo, Generic };
+// The Wii styles are set by platform/wii/WiiInput.cpp, which turns each Wii controller into these button ids:
+//   Wii Remote sideways: 2 = A (jump), 1 = B (run), + = Start, - = Back; the A / B (trigger) buttons are the pointer's clicks.
+//   Wii Remote + Nunchuk: A = A, B = B, Z = X, C = Y.   Classic Controller: by label, like a Switch pad.
+//   GameCube pad: A, B, X, Y by label, Z = RB, L / R = the triggers.
+// N3DS: the 3DS's own buttons (3DS builds). WiiU: Wii U GamePad / Pro Controller (and a Classic Controller on a Wii U).
+enum class PadStyle { Xbox, PlayStation, Nintendo, Generic, WiiRemote, WiiNunchuk, WiiClassic, GameCube, N3DS, WiiU };
 
 struct PadEvent {
     int button = -1;
     bool down = false;
+    bool repeat = false;  // a hold-repeat press from PadRepeat (no release follows it)
+};
+
+// Hold-repeat for menus (ours): the d-pad / stick direction pressed last presses again after kDelayMs, then every
+// kIntervalMs, until it is released or another direction is pressed. Feed it every edge, poll it once per frame.
+class PadRepeat {
+public:
+    static constexpr uint32_t kDelayMs = 320, kIntervalMs = 80;
+    void onEvent(const PadEvent& e, uint32_t nowMs);
+    // Appends the repeat presses due by nowMs (down = true, repeat = true).
+    void poll(uint32_t nowMs, std::vector<PadEvent>& out);
+    void clear() { button_ = -1; }
+    static bool isDirection(int button);
+
+private:
+    int button_ = -1;
+    uint32_t next_ = 0;
 };
 
 // The left stick as a d-pad: bit per direction past the dead zone. Dead zone 0.24 of full scale (the 0.24f
@@ -60,6 +82,19 @@ const char* padButtonToken(int button);
 int padButtonFromToken(const std::string& token);
 // Style from SDL_GameControllerType (int so callers need no SDL header).
 PadStyle padStyleFromType(int sdlControllerType);
+// Style for a connected pad: the console build first (3DS), then SDL's name for Wii pads, then its type.
+PadStyle padStyleFor(int sdlControllerType, const char* name);
+
+// Device-aware words for on-screen hints (ours): the keyboard's key while no pad is in use (PadPrompts::active false),
+// else the pad's button label in PadPrompts::style. Use them instead of literal "Enter" / "Esc" / "Q / E" in hints.
+namespace Prompt {
+enum Act { Confirm, Back, PrevTab, NextTab, Alt, Alt2, Menu };
+// Confirm: "Enter" / A, Back: "Esc" / B, PrevTab: "Q" / LB, NextTab: "E" / RB, Alt: X, Alt2: Y, Menu: Start.
+// Alt / Alt2 / Menu take the keyboard word to show when no pad is in use.
+std::string label(Act a, const char* keyboard = nullptr);
+std::string tabs();   // "Q / E" or "LB / RB"
+std::string move();   // "Arrows" or "D-Pad"
+}
 
 // Which device the player used last, for menu prompts: set on a pad press, cleared by the app on a key or click.
 struct PadPrompts {
@@ -81,6 +116,8 @@ public:
     int count() const { return static_cast<int>(pads_.size()); }
     bool held(int button) const { return (state_ >> button) & 1u; }
     PadStyle style() const { return style_; }
+    // Platforms that read their controllers themselves (the Wii: platform/wii/WiiInput.cpp) say which one was used last.
+    void setStyle(PadStyle s) { style_ = s; }
     // Strongest stick of all pads, -1..1 past the dead zone (0 inside it). stick 0 = left, 1 = right.
     float stickX(int stick) const;
     float stickY(int stick) const;

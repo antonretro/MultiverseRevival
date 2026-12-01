@@ -57,6 +57,7 @@
 #include "game/states/WorldMapScreen.h"
 #include "game/ui/Changelog.h"
 #include "game/ui/Hud.h"
+#include "game/ui/OnScreenKeyboard.h"
 #include "game/ui/SceneTransition.h"
 #include "game/update/UpdateCheck.h"
 
@@ -141,6 +142,9 @@ struct AppContext {
     static SDL_Event keyEvent(SDL_Keycode sym, bool down);  // game pad -> the game's own keys
     static SDL_Keycode padDirKey(int button);
     void padMouse(Uint32 type, Uint8 button);
+    uint32_t padClickMs = 0;            // the last pad A press (double-click: a second one within kPadDoubleMs nearby)
+    double padClickX = -99, padClickY = -99;
+    int padScrollDir[2] = {};           // d-pad scroll held in the editor (x, y)
     void onEditorPad(const PadEvent& p);
     void onPad(const PadEvent& p);
     void tickEditorPad();  // once per tick in the editor: the left stick moves the cursor, the right stick scrolls
@@ -166,6 +170,10 @@ struct AppContext {
     RoadmapHub workshop;
     KitDemo kitDemo;  // F7: the UI kit demo (D1)
     StatsScreen statsScreen;  // F8: the profile / stats screen (D3)
+    OnScreenKeyboard osk;     // the one on-screen keyboard (game/ui/OnScreenKeyboard.h), drawn over any screen
+    // True when text should be typed on the on-screen keyboard: a pad is in use, or the platform has no keyboard.
+    static bool wantsOsk();
+    void oskEvent(const SDL_Event& e);  // pollEvents while osk is open
     Hud hud;
     std::unique_ptr<TitleScreen> title;
     std::string saveDir;  // MyLevels (vfs::userDir())
@@ -265,7 +273,7 @@ struct AppContext {
     std::vector<PadEvent> padEvents;
     Audio& audio = Audio::get();
     GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
-    std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::defaultKeys();
+    std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::viewerKeys();  // the level code's own keys; the player's bindings are config.keys
 
     ScreenId screen = ScreenId::Title;
     ScreenId optionsReturn = ScreenId::Title;  // Options opens from the title or from the pause menu
@@ -304,6 +312,8 @@ struct AppContext {
     // Editor cursor (UI units), moved by the left stick; real mouse motion moves it too.
     double padCursorX = 0, padCursorY = 0;
     bool rightScroll[4] = {};  // left, right, up, down held through the right stick
+    mvr::PadRepeat padRepeat;  // hold-repeat of a d-pad / stick direction in menus
+    void pollPadRepeat();      // once per poll: feeds due repeats to onPad (menus and editor pop-ups only)
     // Touch (engine/platform/TouchControls.h): a finger on the overlay presses the keys a keyboard or pad would. Play:
     // the arrows, Jump and Run go to the level, Start and Back pause. Menus: a press is an arrow, Enter or Esc. Taps on
     // menu rows still arrive as SDL's synthetic mouse clicks (see the hints in main()).

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "engine/platform/Screen.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
 #include "game/profile/Profile.h"
 #include "game/states/MenuScreens.h"
@@ -689,8 +690,9 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (alpha > 0.01f) {
             kit::Opacity op(alpha);
             const float y = std::round(H * 0.62f);
-            kit::text(r, "PRESS ANY KEY TO START", W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
-            kit::text(r, "PRESS ANY KEY TO START", W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+            const char* press = PadPrompts::active ? "PRESS ANY BUTTON TO START" : "PRESS ANY KEY TO START";  // original string; pad wording ours
+            kit::text(r, press, W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
+            kit::text(r, press, W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
         }
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows
@@ -757,13 +759,18 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             y -= 6.0f;
         }
         if (!notice_.empty()) {
-            line(notice_, 6, y, kit::Align::Left, L.warn);
-            noticeRect_ = {0, y - 1, kit::textW(notice_, fs) + 12, 7.5f};
+            const std::string shown = notice_ + "  (" + Prompt::label(Prompt::Alt2, "U") + ")";
+            line(shown, 6, y, kit::Align::Left, L.warn);
+            noticeRect_ = {0, y - 1, kit::textW(shown, fs) + 12, 7.5f};
             y -= 6.0f;
         } else {
             noticeRect_ = {};
         }
-        if (!pix) line("F6  Revival workshop", 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
+        if (!pix)
+            line(PadPrompts::active ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + "  Revival workshop    " +
+                                          Prompt::label(Prompt::Alt) + "  Stats"
+                                    : std::string("F6  Revival workshop    F8  Stats"),
+                 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
         line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by Anthony (AntonRetro)", W - 6, H - 14.5f, kit::Align::Right, ink);
         line(pix ? "(c)1985 NINTENDO." : "Original Game by \xC2\xA9" "1985 NINTENDO.", W - 6, H - 8.5f, kit::Align::Right, ink);
         if (!pressStart_ && leave_ >= kLeaveFrames) {

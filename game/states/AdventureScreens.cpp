@@ -1,4 +1,5 @@
 #include "game/states/AdventureScreens.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -660,7 +661,7 @@ void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const bool hov = hits_.valid && h.done.contains(px_, py_);
     kit::button(r, anim::id("chg.done"), h.done, db.label, true, {hov, hov && pane::mouseHeld(), false, false}, db.icon);
     if (!pixel && h.done.x - f.foot.x > 170)
-        kit::textMid(r, "Scroll with the wheel or arrow keys", f.foot.x + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), f.foot.x + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     kit::FocusRim ring;
     ring.to(h.done, true);
     ring.draw(r, kit::rSmall, pixel);

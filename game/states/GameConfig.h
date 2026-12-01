@@ -92,6 +92,7 @@ struct GameConfig {
 
     static constexpr int kMaxZoom = 5;
     static std::array<int, kActionCount> defaultKeys();
+    static std::array<int, kActionCount> viewerKeys();  // the keys the level code itself reads (not the player's bindings)
     static std::array<PadBinding, kActionCount> defaultPad();
     static const char* actionName(int action);  // "Left", "Jump", …
 

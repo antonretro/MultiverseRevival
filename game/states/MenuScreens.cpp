@@ -1,6 +1,7 @@
 #include "engine/audio/MusicLibrary.h"
 #include "game/states/MenuScreens.h"
 #include "engine/assets/AbilityFlag.h"
+#include "game/abilities/CardInsert.h"
 #include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <cctype>
@@ -905,11 +906,12 @@ void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                           BitmapFont::Align::Right);
         }
     }
-    const char* hint = editing_ ? "Type a name. Enter or Esc to finish"
-                       : menu_.focus() == kName ? "Enter to type a name (16 letters or digits at most)"
-                       : menu_.focus() == kFlag ? "Left / right: country flag; the first step is none"
-                       : menu_.focus() == kAvatar ? "Enter: paint your own   Left / Right: ready-made"
-                                                  : "Back to Options";
+    const std::string ok = Prompt::label(Prompt::Confirm);
+    const std::string hint = editing_ ? "Type a name. Enter or Esc to finish"
+                           : menu_.focus() == kName ? ok + ": type a name (16 letters or digits at most)"
+                           : menu_.focus() == kFlag ? std::string("Left / right: country flag; the first step is none")
+                           : menu_.focus() == kAvatar ? ok + ": pick or paint your own   Left / Right: ready-made"
+                                                      : std::string("Back to Options");
     skin.text(r, hint, kW / 2, win.y + win.h - 22, kHint, BitmapFont::Align::Center);
 }
 
@@ -970,7 +972,10 @@ ControlsScreen::Action ControlsScreen::capturePad(int button) {
     sound_.clear();
     if (!waiting_) return Action::None;
     if (button == PadButton::Back) { waiting_ = false; return Action::None; }
-    if (!padTab_) return Action::None;  // still waiting for a key
+    if (!padTab_) {  // waiting for a key: B (or Back) cancels, so a pad player is never stuck here
+        if (button == PadButton::B) waiting_ = false;
+        return Action::None;
+    }
     waiting_ = false;
     config.bindPad(menu_.focus(), button);
     sound_ = MenuSound::Confirm;
@@ -1097,7 +1102,9 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     y += nA * rowH + 4;
     {  // the hint under the rows
         std::string hint;
-        if (waiting_) hint = padTab_ ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels" : "Esc cancels";
+        if (waiting_ && padTab_) hint = std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels";
+        else if (waiting_) hint = PadPrompts::active ? "Press a key   " + std::string(padButtonLabel(PadButton::B, PadPrompts::style)) + " cancels"
+                                                     : "Esc cancels";
         else if (PadPrompts::active) hint = std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + ": change   Left / Right: tab";
         else hint = padTab_ ? "Pick a row, confirm, then press a pad button" : "Pick a row, press Enter, then press the new key";
         kit::textMid(r, kit::fit(hint, pane::kSmall, rw), f.body.cx(), y, hintH, pane::kSmall, waiting_ ? L.accent : L.textDim, kit::Align::Center, kit::Weight::Bold);
@@ -1362,7 +1369,7 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     ring.to(h.back, true);
     ring.draw(r, kit::rSmall, pixel);
     if (!pixel && f.foot.w - h.back.w > 150)
-        kit::textMid(r, "Scroll with the wheel or arrow keys", h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);
@@ -1437,7 +1444,11 @@ void StageIntroCard::open(std::string worldName, int lives) {
 }
 
 StageIntroCard::Action StageIntroCard::update(const UiInput&) {
+    sound_.clear();
     if (frame_ < kHoldFrames) ++frame_;
+    // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
+    for (const CardPos& c : cardLayout(abilities_, kW, kH))
+        if (frame_ - kCardStart - c.wait == abilities::kSnapTick) sound_ = "MenuTak";  // the confirm click [guess]
     return frame_ >= kHoldFrames ? Action::Done : Action::None;
 }
 
@@ -1461,13 +1472,17 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const int age = frame_ - kCardStart - c.wait;
                 const SpriteAnimation* a = cards_.animation(c.anim);
                 if (age < 0 || !a || a->frames.empty()) continue;
-                const int delay = std::max(1, a->delay);
-                const int index = a->frames[static_cast<size_t>(age / delay) % a->frames.size()];
+                // Spin in, STOP, slide and click into place (abilities::cardInsertAnim, ours): the 8 spin frames are stepped by the
+                // card's turn and it ends on frame 0 (face-on) instead of looping for ever.
+                const abilities::InsertPose pose = abilities::cardInsertAnim(age);
+                const size_t n = a->frames.size();
+                const size_t step = std::min(n - 1, static_cast<size_t>(pose.turn * static_cast<float>(n)));
+                const int index = a->frames[pose.done || age >= abilities::kSpin ? 0 : step];
                 if (index < 0 || index >= static_cast<int>(cards_.frames.size())) continue;
                 const SpriteFrame& f = cards_.frames[static_cast<size_t>(index)];
-                SDL_SetTextureAlphaMod(t, static_cast<Uint8>(age < kCardFade ? age * 0x10 : 0xFF));
+                SDL_SetTextureAlphaMod(t, static_cast<Uint8>(pose.alpha * 255.0f));
                 SDL_Rect src{f.x, f.y, f.w, f.h};
-                SDL_Rect dst{c.x - static_cast<int>(f.ox), c.y - static_cast<int>(f.oy), f.w, f.h};
+                SDL_Rect dst{c.x - static_cast<int>(f.ox), c.y - static_cast<int>(f.oy) - static_cast<int>(std::lround(pose.dy)), f.w, f.h};
                 SDL_RenderCopy(r, t, &src, &dst);
             }
             SDL_SetTextureAlphaMod(t, 0xFF);

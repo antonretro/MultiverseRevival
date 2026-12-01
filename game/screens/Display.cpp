@@ -57,7 +57,9 @@ void Display::drawSecondary([[maybe_unused]] SDL_Renderer* r, [[maybe_unused]] c
         SDL_RenderClear(r);
         mvr::ScreenLayout& lay = mvr::screenLayout();
         const mvr::ScreenLayout saved = lay;
-        if (a.screen == ScreenId::Editor) {
+        if (a.osk.active()) {  // the on-screen keyboard: tap the keys with the stylus
+            a.osk.draw(r, a.skin, true);
+        } else if (a.screen == ScreenId::Editor) {
             const float k = mvr::n3ds::kMirrorScale;
             SDL_RenderSetScale(r, k, k);
             SDL_Rect top{0, 0, 400, 240};
