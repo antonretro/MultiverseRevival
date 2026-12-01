@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "engine/assets/AbilityFlag.h"
+#include "game/abilities/CardInsert.h"
 #include "game/abilities/AbilityCards.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
@@ -323,12 +324,26 @@ static void cartridges() {
     CHECK(cartridgeSize().w == 40 && cartridgeSize().h == 52, "A cartridge is 40 x 52 u");
 }
 
+// Card insert motion (game/abilities/CardInsert.h): spin, stop face-on, slide, one click.
+static void insertAnim() {
+    using namespace mvr::abilities;
+    int snaps = 0;
+    for (int t = 0; t <= kInsertTicks + 5; ++t) snaps += cardInsertAnim(t).snap ? 1 : 0;
+    CHECK(snaps == 1 && cardInsertAnim(kSnapTick).snap, "The card clicks exactly once, at the end of the slide");
+    const InsertPose spun = cardInsertAnim(kSpin);
+    CHECK(std::fabs(spun.scaleX - 1.0f) < 0.001f && spun.dy == kDrop, "After the spin it stands face-on, still above its place");
+    CHECK(cardInsertAnim(kSpin + kHold + kSlide / 2).dy < kDrop && cardInsertAnim(kSnapTick).dy == 0.0f, "It slides down into its place");
+    CHECK(cardInsertAnim(kSnapTick + 1).dy < 0.0f && cardInsertAnim(kInsertTicks).done && cardInsertAnim(kInsertTicks).dy == 0.0f && cardInsertAnim(kInsertTicks).alpha == 1.0f,
+          "It dips a little on the click, then rests (done, alpha 1)");
+}
+
 int main(int argc, char** argv) {
     table();
     loaderWriter();
     introCards();
     waterJump();
     cartridges();
+    insertAnim();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

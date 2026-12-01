@@ -1,6 +1,7 @@
 #include "engine/audio/MusicLibrary.h"
 #include "game/states/MenuScreens.h"
 #include "engine/assets/AbilityFlag.h"
+#include "game/abilities/CardInsert.h"
 #include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <cctype>
@@ -1437,7 +1438,11 @@ void StageIntroCard::open(std::string worldName, int lives) {
 }
 
 StageIntroCard::Action StageIntroCard::update(const UiInput&) {
+    sound_.clear();
     if (frame_ < kHoldFrames) ++frame_;
+    // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
+    for (const CardPos& c : cardLayout(abilities_, kW, kH))
+        if (frame_ - kCardStart - c.wait == abilities::kSnapTick) sound_ = "MenuTak";  // the confirm click [guess]
     return frame_ >= kHoldFrames ? Action::Done : Action::None;
 }
 
@@ -1461,13 +1466,17 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const int age = frame_ - kCardStart - c.wait;
                 const SpriteAnimation* a = cards_.animation(c.anim);
                 if (age < 0 || !a || a->frames.empty()) continue;
-                const int delay = std::max(1, a->delay);
-                const int index = a->frames[static_cast<size_t>(age / delay) % a->frames.size()];
+                // Spin in, STOP, slide and click into place (abilities::cardInsertAnim, ours): the 8 spin frames are stepped by the
+                // card's turn and it ends on frame 0 (face-on) instead of looping for ever.
+                const abilities::InsertPose pose = abilities::cardInsertAnim(age);
+                const size_t n = a->frames.size();
+                const size_t step = std::min(n - 1, static_cast<size_t>(pose.turn * static_cast<float>(n)));
+                const int index = a->frames[pose.done || age >= abilities::kSpin ? 0 : step];
                 if (index < 0 || index >= static_cast<int>(cards_.frames.size())) continue;
                 const SpriteFrame& f = cards_.frames[static_cast<size_t>(index)];
-                SDL_SetTextureAlphaMod(t, static_cast<Uint8>(age < kCardFade ? age * 0x10 : 0xFF));
+                SDL_SetTextureAlphaMod(t, static_cast<Uint8>(pose.alpha * 255.0f));
                 SDL_Rect src{f.x, f.y, f.w, f.h};
-                SDL_Rect dst{c.x - static_cast<int>(f.ox), c.y - static_cast<int>(f.oy), f.w, f.h};
+                SDL_Rect dst{c.x - static_cast<int>(f.ox), c.y - static_cast<int>(f.oy) - static_cast<int>(std::lround(pose.dy)), f.w, f.h};
                 SDL_RenderCopy(r, t, &src, &dst);
             }
             SDL_SetTextureAlphaMod(t, 0xFF);
