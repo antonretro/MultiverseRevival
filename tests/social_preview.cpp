@@ -101,21 +101,20 @@ int main(int argc, char** argv) {
                                   fs::copy_options::overwrite_existing, ec);
                 }
                 GalleryScreen gs;
-                gs.open(roots, "", shotDir.string());
-                for (int tab = 0; tab < GalleryScreen::kTabCount; ++tab) {
-                    gs.setTab(tab);
-                    for (int f = 0; f < 30; ++f) {
-                        SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
-                        SDL_RenderClear(r);
-                        gs.draw(r, skin);
-                        anim::tick(1.0f / 60);
-                    }
+                gs.open(shotDir.string());
+                for (int f = 0; f < 40; ++f) {
+                    SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                    SDL_RenderClear(r);
+                    gs.draw(r, skin);
+                    anim::tick(1.0f / 60);
+                }
+                {
                     SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
                     SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
-                    const std::string path = (fs::path(out) / (std::string("gallery_") + std::to_string(tab + 1) + "_" + sz.name + ".png")).string();
+                    const std::string path = (fs::path(out) / (std::string("gallery_1_") + sz.name + ".png")).string();
                     if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
                     SDL_FreeSurface(surf);
-                    std::printf("%s (%d rows)\n", path.c_str(), gs.rowCount());
+                    std::printf("%s (%zu shots)\n", path.c_str(), gs.shots().size());
                 }
                 gs.close();
             }
