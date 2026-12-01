@@ -25,6 +25,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/editor/Editor.h"
+#include "engine/assets/Level.h"
 #include "game/editor/EditorLook.h"
 
 namespace mvr {
@@ -876,59 +877,98 @@ void Editor::restoreKitLook() {
 }
 
 void Editor::pressHome() {
-    if (dirty_) { homeAsk_ = true; sfx(UiSfx::Move); return; }
-    goHome_ = exit_ = true;
+    askLeave([this] { goHome_ = exit_ = true; });
+}
+
+void Editor::askLeave(std::function<void()> then) {
+    if (!dirty_ || mode_ == Mode::Playtest) { then(); return; }
+    autoSaveNow();  // a crash or a wrong click never loses the edits
+    if (!modern()) { then(); return; }  // the classic layout has no question box: the auto-save keeps them
+    mode_ = Mode::Edit;
+    menuOpen_ = -1;
+    const std::string name = viewer_.worldTitle().empty() ? std::string("this level") : viewer_.worldTitle();
+    ask_ = {true, "Save changes to " + name + "?", "Your edits are also kept in MyLevels/.AutoSave.", {"Save", "Don't save", "Cancel"},
+            [this, then](int k) {
+                if (k == 0) save(false, then);  // a new level asks its name first
+                else if (k == 1) { dirty_ = false; then(); }
+            }};
+    sfx(UiSfx::Move);
 }
 
 UiRect Editor::homeAskRect() const {
-    const int w = 190, h = 56;
+    const int w = 200, h = 56;
     return {(uiW() - w) / 2, (uiH() - h) / 2, w, h};
 }
 UiRect Editor::homeAskButton(int k) const {
     const UiRect d = homeAskRect();
-    const int bw = 56;
-    return {d.x + d.w - 6 - (3 - k) * (bw + 4) + 4, d.y + d.h - 20, bw, 14};
+    const int n = std::max(1, static_cast<int>(ask_.labels.size())), bw = 58;
+    return {d.x + d.w - 6 - (n - k) * (bw + 4) + 4, d.y + d.h - 20, bw, 14};
 }
 
 void Editor::drawHomeAsk() {
     kit::scrim(r_, 0.5f);
     const UiRect d = homeAskRect();
     kit::window(r_, F(d));
-    const std::string name = viewer_.worldTitle().empty() ? std::string("this level") : viewer_.worldTitle();
-    kit::text(r_, kit::fit("Save changes to " + name + "?", kTxt, d.w - 12.0f, kit::Weight::Bold), d.x + 6.0f, d.y + 6.0f, kTxt, K().text,
-              kit::Align::Left, kit::Weight::Bold);
-    kit::text(r_, "Then back to the title screen.", d.x + 6.0f, d.y + 17.0f, kTiny, K().textDim);
-    static const char* const kLabels[] = {"Save", "Don't save", "Cancel"};
-    for (int k = 0; k < 3; ++k) {
+    kit::text(r_, kit::fit(ask_.title, kTxt, d.w - 12.0f, kit::Weight::Bold), d.x + 6.0f, d.y + 6.0f, kTxt, K().text, kit::Align::Left,
+              kit::Weight::Bold);
+    kit::text(r_, kit::fit(ask_.line, kTiny, d.w - 12.0f), d.x + 6.0f, d.y + 17.0f, kTiny, K().textDim);
+    for (int k = 0; k < static_cast<int>(ask_.labels.size()); ++k) {
         const UiRect b = homeAskButton(k);
         kit::Interact st;
         st.hover = b.contains(mouseX_, mouseY_);
-        kit::button(r_, 0x40AE0000u + static_cast<uint32_t>(k), F(b), kLabels[k], k == 0, st, kit::Icon::None, kSmall);
+        kit::button(r_, 0x40AE0000u + static_cast<uint32_t>(k), F(b), ask_.labels[static_cast<size_t>(k)], k == 0, st, kit::Icon::None, kSmall);
     }
 }
 
 bool Editor::handleHomeAsk(const SDL_Event& e) {
+    const int n = static_cast<int>(ask_.labels.size());
     auto pick = [&](int k) {
-        homeAsk_ = false;
-        if (k == 0) save(false, [this] { goHome_ = exit_ = true; });  // a new level asks its name first
-        else if (k == 1) goHome_ = exit_ = true;
+        ask_.open = false;
+        auto done = std::move(ask_.done);
+        ask_.done = nullptr;
+        if (done) done(k);
     };
     if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; return true; }
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < n; ++k)
             if (homeAskButton(k).contains(e.button.x, e.button.y)) { pick(k); return true; }
-        if (!homeAskRect().contains(e.button.x, e.button.y)) pick(2);
-        return true;
+        return true;  // outside: nothing (a stray click never decides)
     }
     if (e.type == SDL_KEYDOWN) {
         switch (e.key.keysym.sym) {
-            case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_s: pick(0); break;  // pad A arrives as Enter
-            case SDLK_n: case SDLK_d: pick(1); break;
-            case SDLK_ESCAPE: pick(2); break;                                     // pad B arrives as Esc
+            case SDLK_RETURN: case SDLK_KP_ENTER: pick(0); break;  // pad A arrives as Enter: the first (Save / Restore)
+            case SDLK_n: case SDLK_d: if (n == 3) pick(1); break;  // Don't save
+            case SDLK_ESCAPE: pick(n - 1); break;                  // pad B arrives as Esc: the last (Cancel / Discard)
             default: break;
         }
     }
     return true;
+}
+
+// An auto-save of this level newer than its file (a crash, or a "Don't save" by mistake): offer it back.
+void Editor::offerRestore() {
+    if (!modern()) return;
+    std::error_code ec;
+    const fs::path autosave = fs::path(saveDir_) / ".AutoSave" / (viewer_.worldName() + ".sfmb_map");
+    if (!fs::exists(autosave, ec)) return;
+    const std::string file = viewer_.currentFile();
+    if (!file.empty() && fs::exists(file, ec) && fs::last_write_time(autosave, ec) <= fs::last_write_time(file, ec)) return;
+    ask_ = {true, "Restore unsaved changes?", "An auto-save of this level is newer than its file.", {"Restore", "Discard"},
+            [this, autosave](int k) {
+                std::error_code e2;
+                if (k == 0) {
+                    try {
+                        const Level lv = loadLevel(autosave.string());
+                        viewer_.restore({lv.tiles, lv.raw, lv.widthTiles, lv.heightTiles});
+                        dirty_ = true;
+                        toast("Unsaved changes restored (save to keep them)");
+                    } catch (const std::exception& ex) {
+                        toast(std::string("Restore failed: ") + ex.what());
+                    }
+                } else {  // kept aside, never deleted
+                    fs::rename(autosave, fs::path(autosave).replace_extension(".discarded.sfmb_map"), e2);
+                }
+            }};
 }
 
 void Editor::drawShell() {
@@ -958,7 +998,7 @@ void Editor::drawShell() {
     if (pop_.open) drawPopover();
     drawPropDrop();
     if (pdrag_.lifted) drawDockDrag();
-    if (homeAsk_) drawHomeAsk();
+    if (ask_.open) drawHomeAsk();
     if (menuOpen_ >= 0) {  // the open drop-down (on top of everything but the inventory)
         const UiRect d = menuDropRect(menuOpen_);
         kit::shadow(r_, F(d), kit::rCard, 3);
@@ -1732,7 +1772,7 @@ bool Editor::handlePanelClick(const DockHit& h, int button, int x, int y) {
 bool Editor::handleShellEvent(const SDL_Event& e) {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     shellRelayout();
-    if (homeAsk_) return handleHomeAsk(e);
+    if (ask_.open) return handleHomeAsk(e);
     if (invOpen_) return handleInventoryEvent(e);
     if (searching_) {  // the palette panel's search box
         if (e.type == SDL_TEXTINPUT) {

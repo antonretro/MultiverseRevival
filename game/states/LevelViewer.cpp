@@ -506,9 +506,9 @@ void LevelViewer::spawnLooseItems() {
     }
 }
 
-float LevelViewer::firstFreeItemX(int type) const {
+float LevelViewer::firstFreeItemX(int type, int fromTx) const {
     for (const Item& i : items_)
-        if (i.isPlaced() && i.type() == type && i.state() == Item::State::Active) return i.x();
+        if (i.isPlaced() && i.type() == type && i.state() == Item::State::Active && (fromTx < 0 || i.blockTx() == fromTx)) return i.x();
     return -1;
 }
 

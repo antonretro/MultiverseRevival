@@ -77,6 +77,7 @@ struct AppContext {
 
     // --- the loop (AppInput.cpp / AppFrame.cpp) ---
     bool pollEvents();
+    bool quitNow = false;  // the editor's "Save changes?" answered on a window close: quit at the next poll
     void tick();
     void render(double alpha);
     ScreenFlags flags() const;  // the current screen's flags (game/screens/ScreenFlags.h)

@@ -155,7 +155,13 @@ public:
     // The title bar's Home button (ours, replaces the red "M"): back to the title screen, after Save / Don't save /
     // Cancel when there are unsaved changes. The app reads takeGoHome() with Action::Exit.
     bool takeGoHome() { const bool h = goHome_; goHome_ = false; return h; }
-    bool homeAskOpen() const { return homeAsk_; }
+    bool homeAskOpen() const { return ask_.open; }
+    // Leaving the editor with unsaved edits (Anthony lost edits): "Save changes to <level>?" Save / Don't save / Cancel,
+    // for every way out (Exit, Home, Esc menu > Exit, File > Open / New, closing the window). The edits are also written
+    // to MyLevels/.AutoSave first. `then` runs after Save or Don't save; Cancel stays.
+    void askLeave(std::function<void()> then);
+    bool hasUnsaved() const { return dirty_; }
+    bool askOpen() const { return ask_.open; }
     void markDirtyForTests() { dirty_ = true; }
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
@@ -389,12 +395,19 @@ private:
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
-    bool goHome_ = false, homeAsk_ = false;
+    bool goHome_ = false;
+    struct Ask {  // the editor's question box (kit look): title, a line, buttons left to right; done(index); the last cancels
+        bool open = false;
+        std::string title, line;
+        std::vector<std::string> labels;
+        std::function<void(int)> done;
+    } ask_;
     void pressHome();
     void drawHomeAsk();
     bool handleHomeAsk(const SDL_Event& e);
     UiRect homeAskRect() const;
-    UiRect homeAskButton(int k) const;  // 0 Save, 1 Don't save, 2 Cancel
+    UiRect homeAskButton(int k) const;
+    void offerRestore();  // Editor::open: an auto-save newer than the level's file -> "Restore unsaved changes?"
     nlohmann::json* itemEntry(int cell);          // the Item-list entry in a cell (EditorRibbon.cpp)
     bool freeItemCell(int cell) const;  // the cell has no block: its item stands free
     static UiRect itemMoveRect(UiRect rc, int k);  // the Movement row's Moves (0) / Stays still (1) buttons

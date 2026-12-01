@@ -212,6 +212,7 @@ void Editor::open() {
     scrollX_ = scrollY_ = 0;
     viewer_.setHidden(hideTiles_, hideObjects_);
     toast("Editing: " + viewer_.worldTitle());
+    offerRestore();
 }
 
 void Editor::toast(std::string text) {
@@ -702,7 +703,7 @@ void Editor::switchStage(int stage) {
 }
 
 void Editor::command(const std::string& id) {
-    if (id == "new") newLevel();
+    if (id == "new") askLeave([this] { newLevel(); });
     else if (id == "open") {
         std::vector<std::string> labels;
         for (size_t i = 0; i < viewer_.levelCount(); ++i) labels.push_back(std::to_string(i + 1) + ". " + viewer_.levelLabel(i));
@@ -737,7 +738,7 @@ void Editor::command(const std::string& id) {
     else if (id == "inputs") showInputs_ = !showInputs_;
     else if (id == "trail") showTrail_ = !showTrail_;
     else if (id == "boundary") showBoundary_ = !showBoundary_;
-    else if (id == "exit") exit_ = true;
+    else if (id == "exit") askLeave([this] { exit_ = true; });
     else if (id == "modern") setClassicLayout(false);
     else if (id == "select") tool_ = Tool::Select;
     else if (id == "erase") tool_ = Tool::Erase;
@@ -2258,9 +2259,14 @@ void Editor::handleEvent(const SDL_Event& event) {
             else if (key == SDLK_RETURN || key == SDLK_z || key == SDLK_SPACE) in.confirm = true;
             else if (key == SDLK_ESCAPE || key == SDLK_x) in.cancel = true;
             switch (openList_.update(in)) {
-                case StageSelectScreen::Action::Play:
-                    viewer_.openLevel(static_cast<size_t>(openList_.selected()));
-                    open();
+                case StageSelectScreen::Action::Play: {
+                    const size_t pickIndex = static_cast<size_t>(openList_.selected());
+                    mode_ = Mode::Edit;
+                    askLeave([this, pickIndex] {
+                        viewer_.openLevel(pickIndex);
+                        open();
+                    });
+                }
                     break;
                 case StageSelectScreen::Action::Back: mode_ = Mode::Edit; break;
                 default: break;

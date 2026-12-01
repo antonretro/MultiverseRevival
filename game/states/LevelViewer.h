@@ -279,7 +279,7 @@ public:
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
     // tests: free items standing in the level (placed in cells with no block), out and not yet collected
     int freeItemsInPlay() const;
-    float firstFreeItemX(int type) const;  // tests: where the first free item of a type is now (-1 = none)
+    float firstFreeItemX(int type, int fromTx = -1) const;  // tests: where a free item of a type (placed at tile fromTx) is now (-1 = none)
     // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
     void hitBlockForTests(int tx, int ty) { hitBlock(tx, ty); }
     bool messagePopupOpen() const;

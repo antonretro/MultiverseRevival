@@ -1097,9 +1097,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 }
             viewer.objectsChanged();
             viewer.startPlaytest();
-            const float x0 = viewer.firstFreeItemX(2002);
+            const float x0 = viewer.firstFreeItemX(2002, fx);
             for (int i = 0; i < 60; ++i) viewer.tick();
-            const float x1 = viewer.firstFreeItemX(2002);
+            const float x1 = viewer.firstFreeItemX(2002, fx);
             std::printf("  free mushroom x %.1f -> %.1f (in play: %d)\n", x0, x1, viewer.freeItemsInPlay());
             viewer.stopPlaytest();
             return std::fabs(x1 - x0);
