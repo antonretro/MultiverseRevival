@@ -66,6 +66,44 @@ def collect(src, ours, lst=None):
     return [files[k] for k in order]
 
 
+def optimize_png(data, cache_dir):
+    """Lossless PNG recompression (Pillow, optimize=True). The new bytes are used only when smaller AND they decode to the
+    same mode, palette, transparency and pixels as the original; otherwise the original bytes are kept. Results are cached
+    by content hash in cache_dir (the first pack is slow, later ones are fast)."""
+    h = hashlib.sha1(data).hexdigest()
+    cached = os.path.join(cache_dir, h[:2], h + '.png') if cache_dir else None
+    if cached and os.path.isfile(cached):
+        with open(cached, 'rb') as fh:
+            return fh.read()
+    best = data
+    try:
+        import io
+        from PIL import Image
+        src = Image.open(io.BytesIO(data))
+        src.load()
+        kw = {'optimize': True}
+        if 'transparency' in src.info:
+            kw['transparency'] = src.info['transparency']
+        buf = io.BytesIO()
+        src.save(buf, 'PNG', **kw)
+        new = buf.getvalue()
+        if len(new) < len(data):
+            chk = Image.open(io.BytesIO(new))
+            chk.load()
+            same = (chk.mode == src.mode and chk.size == src.size and chk.tobytes() == src.tobytes()
+                    and chk.getpalette() == src.getpalette() and chk.info.get('transparency') == src.info.get('transparency')
+                    and chk.convert('RGBA').tobytes() == src.convert('RGBA').tobytes())
+            if same:
+                best = new
+    except Exception:
+        best = data
+    if cached:
+        os.makedirs(os.path.dirname(cached), exist_ok=True)
+        with open(cached, 'wb') as fh:
+            fh.write(best)
+    return best
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True)
@@ -79,6 +117,10 @@ def main():
                     help='leave out every file under this folder (relative, e.g. Data/Wonder)')
     ap.add_argument('--only-folder', action='append', default=[], metavar='REL',
                     help='pack only the files under this folder (an add-on pak; no data_folders.txt, Ours or logos)')
+    ap.add_argument('--no-hd', action='store_true',
+                    help='leave out the <name>@2x.png HD pictures (the game falls back to the normal ones; Android, 3DS)')
+    ap.add_argument('--optimize-png', metavar='CACHE_DIR',
+                    help='recompress PNGs losslessly (pixels checked identical), caching results in CACHE_DIR')
     a = ap.parse_args()
 
     entries = collect(a.src, a.ours, a.list)
@@ -93,6 +135,8 @@ def main():
         entries = [(rel, path) for rel, path in entries if under(rel, a.only_folder)]
         if not entries:
             sys.exit(f'--only-folder {a.only_folder}: no files (is the folder listed in data_folders.txt?)')
+    if a.no_hd:
+        entries = [(rel, path) for rel, path in entries if '@2x.' not in os.path.basename(rel).lower()]
     tmp = a.out + '.tmp'
     shutil.copyfile(a.exe, tmp)
     start = os.path.getsize(tmp)
@@ -104,6 +148,8 @@ def main():
         for rel, path in entries:
             with open(path, 'rb') as fh:
                 data = fh.read()
+            if a.optimize_png and rel.lower().endswith('.png'):
+                data = optimize_png(data, a.optimize_png)
             raw_total += len(data)
             h = hashlib.sha1(data).digest()
             if h in seen:
