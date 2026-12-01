@@ -222,6 +222,8 @@ add_library(mvr_game STATIC
     game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
     game/profile/Shop.cpp
+    game/profile/NameFilter.cpp
+    game/profile/Presets.cpp
     game/states/ShopScreen.cpp
     game/states/GalleryData.cpp
     game/states/GalleryScreen.cpp
@@ -582,6 +584,12 @@ add_executable(mvr_music_preview tests/music_preview.cpp)
 target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Presets + name moderation (pre-built messages as ids, the shared name filter, random names): build/mvr_presets_tests
+add_executable(mvr_presets_tests tests/presets_test.cpp)
+target_link_libraries(mvr_presets_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_presets_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Shop (title Shop icon): the catalogue, buying with coins, coupons, saving, the screen's tabs / keys / scrolling: build/mvr_shop_tests
 add_executable(mvr_shop_tests tests/shop_test.cpp)
