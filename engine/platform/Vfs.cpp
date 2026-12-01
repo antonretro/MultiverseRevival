@@ -17,6 +17,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <io.h>  // _commit, _fileno (writeFileAtomic)
+#elif defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
+#include <unistd.h>  // fsync (writeFileAtomic)
 #endif
 
 namespace fs = std::filesystem;
@@ -478,6 +481,41 @@ static std::vector<Entry> listUncached(const fs::path& dir) {
         out.push_back({d->path(), isD, isD ? 0 : static_cast<int64_t>(d->file_size(e2))});
     }
     return out;
+}
+
+bool writeFileAtomic(const fs::path& path, const void* data, size_t size) {
+    fs::path tmp = path;
+    tmp += ".tmp";
+    std::error_code ec;
+#ifdef _WIN32
+    FILE* f = _wfopen(tmp.c_str(), L"wb");
+#else
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+#endif
+    if (!f) return false;
+    bool ok = (size == 0 || std::fwrite(data, 1, size, f) == size) && std::fflush(f) == 0;
+#if defined(_WIN32)
+    ok = ok && _commit(_fileno(f)) == 0;  // to the disk, not just the OS cache
+#elif defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
+    ok = ok && fsync(fileno(f)) == 0;
+#endif
+    ok = std::fclose(f) == 0 && ok;
+    if (ok) {
+#ifdef _WIN32
+        ok = MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+        fs::rename(tmp, path, ec);  // POSIX rename replaces the target in one step
+        if (ec) {                   // console file systems that refuse to replace: remove, then rename
+            ec.clear();
+            fs::remove(path, ec);
+            ec.clear();
+            fs::rename(tmp, path, ec);
+        }
+        ok = !ec;
+#endif
+    }
+    if (!ok) fs::remove(tmp, ec);
+    return ok;
 }
 
 std::vector<Entry> listRecursive(const fs::path& dir) {

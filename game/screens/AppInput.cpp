@@ -257,7 +257,9 @@ void AppContext::tickEditorPad() {
         dpadTicks = 0;
         return;
     }
-    tickDpadCursor();
+    if (editor->searchActive() || SDL_IsTextInputActive())  // a text box has the arrows: let go of the d-pad cursor
+        for (bool& d : dpadCursor) d = false;
+    tickDpadCursor();  // with nothing held it also lets go of any edge scroll
     if (!config.usePad || pads.count() == 0) return;
     const double sx = pads.stickX(0), sy = pads.stickY(0);
     if (sx != 0 || sy != 0) {
@@ -345,9 +347,14 @@ bool AppContext::pollEvents() {
             enterBackground();
             continue;
         }
-        // A pad, TV remote or key hides the touch overlay until the next touch (the phone's own Back key does not).
-        if ((e.type == SDL_KEYDOWN && e.key.keysym.sym != SDLK_AC_BACK) || e.type == SDL_CONTROLLERBUTTONDOWN)
-            lastPadMs = SDL_GetTicks();
+        // A pad (or, on Android, a TV remote / handheld key) hides the touch overlay until the next touch. Not the phone's own
+        // Back key, and not a PC keyboard: there "TouchControls": true keeps the overlay up while typing.
+#ifdef __ANDROID__
+        const bool padKey = e.type == SDL_KEYDOWN && e.key.keysym.sym != SDLK_AC_BACK;
+#else
+        constexpr bool padKey = false;
+#endif
+        if (padKey || e.type == SDL_CONTROLLERBUTTONDOWN) lastPadMs = SDL_GetTicks();
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12) {  // a screenshot of the next frame, anywhere (the Gallery lists them)
             screenshotQueued = true;
             continue;
@@ -433,8 +440,9 @@ bool AppContext::pollEvents() {
         }
 #ifdef __ANDROID__
         // TV remote in the editor (Beta 5): arrows move the cursor (tickDpadCursor), OK = click, Menu = right-click.
+        // Not while a text box takes the keys (search, property search, names...): there the arrows move the caret.
         if (screen == ScreenId::Editor && editor && editor->editing() && !editor->inventoryOpen() && !editor->popoverOpen() &&
-            (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)) {
+            !editor->searchActive() && !SDL_IsTextInputActive() && (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)) {
             const bool down = e.type == SDL_KEYDOWN;
             const SDL_Keycode s = e.key.keysym.sym;
             const int dir = s == SDLK_LEFT ? 0 : s == SDLK_RIGHT ? 1 : s == SDLK_UP ? 2 : s == SDLK_DOWN ? 3 : -1;

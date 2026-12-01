@@ -51,4 +51,12 @@ struct Entry {
 std::vector<Entry> list(const std::filesystem::path& dir);
 std::vector<Entry> listRecursive(const std::filesystem::path& dir);  // files only, every depth
 
+// Writes a writable file (config, levels, saves) safely: the bytes go to "<path>.tmp", are flushed to the disk, then the
+// tmp file is renamed over `path`. A kill or power loss mid-write leaves the old file whole, never an empty one (Beta 5).
+// `path` is UTF-8. False (and no .tmp left behind) on any failure.
+bool writeFileAtomic(const std::filesystem::path& path, const void* data, size_t size);
+inline bool writeFileAtomic(const std::filesystem::path& path, const std::string& text) {
+    return writeFileAtomic(path, text.data(), text.size());
+}
+
 }  // namespace mvr::vfs
