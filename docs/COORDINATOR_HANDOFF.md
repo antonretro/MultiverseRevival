@@ -124,3 +124,15 @@ goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe
 - **Push every branch after each commit** (Anthony OK): `git push -u origin <branch>` with Git for Windows (`C:\Program Files\Git\cmd\git.exe`, never devkitPro's msys git), so no work lives only on this PC. All 23 local-only claude/* branches were pushed as a backup.
 - **Work on C:** (Anthony: "Yes, move to C:"; E: is a slow USB drive). Build temp = C:\mvr_tmp and ccache = C:\mvr_ccache (max 3 GB), both falling back to E: when C: has under 10 GB free. New worktrees: `tools\new_worktree.ps1 <name> <branch>` → C:\mvr\<name> (recovery\data junction + offline configure from C:\mvr\deps). Remove ONLY with `tools\remove_worktree.ps1 <path>` (unlinks junctions, checks recovery\data, no --force).
 - Hide SML2Color (Anthony): levels in SML2Color open as the SML2DX pack; then the Data\SML2Color line comes out of his data_folders.txt (folder kept).
+
+## Open pieces that must not be dropped (coordinator #3, 2026-11-30 evening)
+Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, and every coordinator checks it at start and after each ship. (Platform art sat unbuilt since the shutdown and was lost from the queue; Anthony was rightly angry.)
+- **Platform art (TOP PRIORITY):** origin/claude/platform-art, 4 WIP commits (Lift / Sky Lift deck frames 8-11, deck box y-8..y, Solid 1027 fallback chain); being finished by session local_df6b35c6 ("platform-art"); build priority, ship as soon as it reports.
+- Messages + Friends + Mail: claude/title-icons-2 (local_4c81117b), reviewed OK, waiting for the rebase onto Music + tests. Then: the icon row reachable by keyboard / pad, Help (own screen, Options separate), Gallery, Shop: shots to Anthony first.
+- Theme speed-up: claude/theme-apply-v3 (local_0f11bf29), waiting for the 3DS fix (song worker off on 3DS).
+- Costume width: claude/costume-width (local_e351d417), waiting for the 14 px cap + 1-tile gap test.
+- Determinism + castle time bonus: claude/determinism (local_a9a7a544), with beat-bot-v2.
+- HUD step 2 + pack-sheet check: claude/style-hud-packfix (local_95d744e5).
+- Modals in the kit look: local_91399a3b (brief: side-session notes brief_modals_kit.md).
+- D7 block contents in Properties (local_5ef64680); head icons in the Character list.
+- Challenge level by AntonRetro for online tests (coordinator subagent).
