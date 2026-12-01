@@ -184,7 +184,9 @@ int main(int argc, char** argv) {
         std::printf("%-12s %-16s pitch %2d  %s%s\n", style.c_str(), StyleHud::lookName(hud.look()), hud.pitch(),
                     hud.hasOwnSheet() ? (hud.sheetDir() + " [" + hud.sheetImage() + "]").c_str() : "shared Multiverse HUD",
                     hud.tint() != 0xFFFFFFFF ? "  (Game Boy tint)" : (hud.bakedOutline() ? "  (art has its own outline)" : ""));
-        std::printf("             text treatment: %s\n", StyleHud::treatmentName(hud.treatment()));
+        std::printf("             text treatment: %s (letters: %s)\n", StyleHud::treatmentName(hud.treatment()), StyleHud::treatmentName(hud.letters()));
+        if (hud.bakedOutline())  // the pictures carry their own outline; the shared-font letters must still get a treatment
+            CHECK(hud.letters() != HudTreatment::None, tag + "baked-outline art: the letters still get a treatment"); 
     }
     CHECK(ownSheets > 0, std::string("at least one style ships its own Hud.sprite"));
 

@@ -101,6 +101,10 @@ public:
     // The treatment every HUD element is drawn with right now (StyleHud sets it for the length of one draw; the default is
     // Outline, which BitmapFont::setOutlineEnabled(false) turns into a shadow, like before).
     static void setTreatment(HudTreatment t);
+    // The treatment of the LETTERS (the shared font has no baked outline even when a style's picture sheet has one). Default: the
+    // same as the pictures'. Ours.
+    static void setLetterTreatment(HudTreatment t);
+    static HudTreatment letterTreatment();
     static HudTreatment treatment();
     // Letters of a HUD string in the current treatment (None: plain, Shadow: soft 1 px shadow, Outline, Outline + shadow).
     static void letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb);

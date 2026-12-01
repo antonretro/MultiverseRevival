@@ -57,14 +57,17 @@ int Hud::frameFor(char c, int tick) {
 
 namespace {
 HudTreatment gTreatment = HudTreatment::Outline;
+HudTreatment gLetters = HudTreatment::Outline;
 }  // namespace
 
-void Hud::setTreatment(HudTreatment t) { gTreatment = t; }
+void Hud::setTreatment(HudTreatment t) { gTreatment = t; gLetters = t; }
+void Hud::setLetterTreatment(HudTreatment t) { gLetters = t; }
+HudTreatment Hud::letterTreatment() { return gLetters; }
 HudTreatment Hud::treatment() { return gTreatment; }
 
 void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb) {
     using S = BitmapFont::Style;
-    switch (gTreatment) {
+    switch (gLetters) {
     case HudTreatment::None: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Plain); break;
     case HudTreatment::Shadow: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow); break;
     case HudTreatment::OutlineShadow:
@@ -89,7 +92,8 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
     // A 1 px black outline under every HUD picture (ours, 1.0 Beta 4): digits, coin, icons and heads stay readable over
     // white clouds and busy tiles, like the outlined HUD text (BitmapFont::Style::Outline). Keeps the tint's alpha.
     const unsigned a = argb >> 24;
-    drawFrameOutline(r, t, sheet_.frames, static_cast<size_t>(index), dst.x, dst.y, ((a ? a : 0xFFu) << 24));
+    if (gTreatment == HudTreatment::Outline || gTreatment == HudTreatment::OutlineShadow)  // (the letters may outline while the pictures do not)
+        drawFrameOutline(r, t, sheet_.frames, static_cast<size_t>(index), dst.x, dst.y, ((a ? a : 0xFFu) << 24));
     const bool shadow = gTreatment == HudTreatment::Shadow || gTreatment == HudTreatment::OutlineShadow ||
                         (gTreatment == HudTreatment::Outline && !BitmapFont::outlineEnabled());  // Outline switched off: a shadow, as before
     if (gTreatment != HudTreatment::None && shadow && !bakedOutline_) {  // soft shadow (flat retro styles, Auto): the same soft 1 px shadow the HUD letters have, so white

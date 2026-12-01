@@ -89,14 +89,18 @@ unsigned gameBoyInk(const std::string& dir) {
 // Switches the global outline to what this HUD wants for the length of one draw call, then puts it back.
 struct TreatmentScope {
     bool savedOutline;
-    HudTreatment saved;
-    explicit TreatmentScope(HudTreatment t) : savedOutline(BitmapFont::outlineEnabled()), saved(Hud::treatment()) {
-        BitmapFont::setOutlineEnabled(t == HudTreatment::Outline || t == HudTreatment::OutlineShadow);
-        Hud::setTreatment(t);
+    HudTreatment saved, savedLetters;
+    static bool hasOutline(HudTreatment t) { return t == HudTreatment::Outline || t == HudTreatment::OutlineShadow; }
+    TreatmentScope(HudTreatment pictures, HudTreatment letters)
+        : savedOutline(BitmapFont::outlineEnabled()), saved(Hud::treatment()), savedLetters(Hud::letterTreatment()) {
+        BitmapFont::setOutlineEnabled(hasOutline(pictures) || hasOutline(letters));  // both the font and the picture outline read this flag
+        Hud::setTreatment(pictures);
+        Hud::setLetterTreatment(letters);
     }
     ~TreatmentScope() {
         BitmapFont::setOutlineEnabled(savedOutline);
         Hud::setTreatment(saved);
+        Hud::setLetterTreatment(savedLetters);
     }
 };
 
@@ -174,6 +178,16 @@ HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
     if (styleOutline_ >= 0) return static_cast<HudTreatment>(styleOutline_);  // the style's own setting (MvrHudText)
     if (baked_) return HudTreatment::None;                 // its art already has an outline: not a second one
     return multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
+}
+
+// The letters (MARIO, WORLD, TIME...) always come from the shared font, which has no baked outline: when the style's picture
+// sheet carries its own outline (pictures get nothing added), the letters still get the game's treatment, or a soft shadow when
+// that is None, so they never sit bare on a white cloud (SMAS). An explicit choice (Options, MvrHudText) applies to both.
+HudTreatment StyleHud::letterTreatment(bool multiverseMode) const {
+    const HudTreatment pictures = treatmentFor(multiverseMode);
+    if (outlineMode_ != 0 || styleOutline_ >= 0 || !baked_) return pictures;
+    const HudTreatment game = multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
+    return game == HudTreatment::None ? HudTreatment::Shadow : game;
 }
 
 HudLook StyleHud::lookFor(std::string_view style) {
@@ -348,7 +362,7 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     if (!shared_ || !sharedTex_) return;
     // Auto (0): the style decides; Game Boy tinted SML1 styles count as retro. On / Off (1 / 2) are the player's choice.
     // Mode::Multiverse draws the original layout, so Auto keeps its outline there.
-    const TreatmentScope outline(treatmentFor(mode == Mode::Multiverse));
+    const TreatmentScope outline(treatmentFor(mode == Mode::Multiverse), letterTreatment(mode == Mode::Multiverse));
     if (mode == Mode::Multiverse || look_ == HudLook::Multiverse) {
         // The original arrangement, in the style's own art (what the original game draws).
         hud().draw(r, tex(), v, tick, Hud::Layout::Modern, screenW);
@@ -382,7 +396,7 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
 
 void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const {
     if (!shared_ || !sharedTex_) return;
-    const TreatmentScope outline(treatmentFor(false));
+    const TreatmentScope outline(treatmentFor(false), letterTreatment(false));
     hud().drawBanner(r, tex(), b, cx, cy);
 }
 

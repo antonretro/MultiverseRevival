@@ -67,6 +67,7 @@ public:
 
     bool bakedOutline() const { return baked_; }
     HudTreatment treatment(bool multiverseMode = false) const { return treatmentFor(multiverseMode); }
+    HudTreatment letters(bool multiverseMode = false) const { return letterTreatment(multiverseMode); }
     // Does a HUD picture sheet already carry a dark outline round its digits and head? True when most of the edge pixels of
     // frames 0-9 and 25 are dark (ours; public for the test).
     static bool sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet);
@@ -74,7 +75,8 @@ public:
 private:
     const Hud& hud() const { return own_ ? *own_ : *shared_; }
     TextureCache& tex() const { return own_ ? *ownTex_ : *sharedTex_; }
-    HudTreatment treatmentFor(bool multiverseMode) const;  // this style's treatment now (Options, style override, baked art, game)
+    HudTreatment treatmentFor(bool multiverseMode) const;
+    HudTreatment letterTreatment(bool multiverseMode) const;  // the letters' treatment (never bare when only the pictures have baked art)  // this style's treatment now (Options, style override, baked art, game)
     void piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb = 0xFFFFFFFF) const;
     int pieceW(int frame) const;
     void nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick, unsigned argb = 0xFFFFFFFF) const;
