@@ -17,7 +17,13 @@ $v522 = "$root\recovery\data\v5.22"
 # copies and Downloads\MultiverseRevival.exe. A worktree that is behind builds a test copy in C:\mvr_test instead, so an older
 # build never replaces a newer one.
 $mainBranch = 'feature/multiverse-mayhem-animation'
-& $git merge-base --is-ancestor $mainBranch HEAD 2>$null
+# Compare with origin's tip (fetched now), not the local branch: a session once committed straight onto the main checkout's
+# local feature branch, so every ship looked "behind" and never refreshed the play copies (2026-12-01).
+& $git fetch -q origin $mainBranch 2>$null
+$mainRef = "origin/$mainBranch"
+& $git rev-parse -q --verify $mainRef 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) { $mainRef = $mainBranch }
+& $git merge-base --is-ancestor $mainRef HEAD 2>$null
 $isCurrent = ($LASTEXITCODE -eq 0)
 $testDir = "C:\mvr_test\$(Split-Path $root -Leaf)"  # everything on C: (Anthony)
 if (-not $isCurrent) { "behind $mainBranch - play copies NOT updated; test copy goes to $testDir"; $NoCopy = $true }
