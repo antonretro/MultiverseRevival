@@ -144,14 +144,21 @@ int main() {
     CHECK(skip.update(UiInput{}) == NamePromptScreen::Action::Skip, "Escape skips");
     NamePromptScreen dice;
     dice.open("Player", false);
-    const std::string suggested = dice.name();
+    dice.setSeedForTest(100);
     dice.pressKey("Dice");
     dice.update(UiInput{});
-    CHECK(dice.name() != suggested && namefilter::check(dice.name()).ok, "the dice rolls another random name that passes the filter");
+    CHECK(dice.name() == namefilter::randomName(101) && namefilter::check(dice.name()).ok, "the dice rolls the next random name, which passes the filter");
     dice.typeKey(SDLK_x, false);
     CHECK(dice.name() == "x", "the first key replaces the suggested name");
     dice.reject();
     CHECK(dice.rejected(), "a rejected name shows the message until the next key");
+    NamePromptScreen backName;
+    backName.open("Player", false);
+    UiInput cancelKey;
+    cancelKey.cancel = true;
+    backName.update(cancelKey);
+    CHECK(backName.name().empty(), "Back drops the suggested name first");
+    CHECK(backName.update(cancelKey) == NamePromptScreen::Action::Skip, "and Back again leaves the name screen");
 
     UiInput down;
     down.down = true;

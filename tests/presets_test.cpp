@@ -37,6 +37,8 @@ int main() {
     CHECK(!presets::fromJson(R"({"p":2,"w":[10,1]})") && !presets::fromJson(R"({"p":2,"w":[1]})") && !presets::fromJson(R"({"p":99})") && !presets::fromJson(R"({"s":99})"),
           "wrong list, wrong count and unknown ids are dropped");
     CHECK(!presets::fromJson(R"({"s":1,"p":1})"), "a stamp cannot carry a phrase");
+    CHECK(!presets::fromJson(R"({"s":4294967299})") && !presets::fromJson(R"({"p":4294967297})") && !presets::fromJson(R"({"p":2,"w":[4294967297,10]})") && !presets::fromJson(R"({"s":-1})"),
+          "ids outside a sane range are refused (no wrapping into a valid id)");
     bool allRender = true;
     for (const auto& p : presets::phrases()) {  // every phrase fills with the first word of each slot's list
         presets::Message x;
@@ -80,6 +82,19 @@ int main() {
           "impersonation is refused, leetspeak and spaces included");
     CHECK(check("Model Maker").ok && check("Modern Art").ok && check("Classic").ok, "short impersonation words only count as a whole word");
     CHECK(namefilter::normalise("Sh1iit_Hea-d") == "shithead" && namefilter::normalise("Hello World") == "heloworld", "normalise: leetspeak, separators stripped, repeats collapsed");
+
+    // ordinary names that contain a bad-word look-alike must pass (the substring traps)
+    std::string wrongly;
+    for (const char* ok : {"Connor", "Conan", "Falcon", "Bacon", "Icon", "Contra", "Document", "Cucumber", "Torpedo", "Montenegro", "Therapist", "Spicy", "Hospice",
+                           "Shiitake", "Much Ink", "Staffordshire", "Officially", "Cassandra", "Mario Bassist", "Sussex", "Scunthorpe", "Classic", "Dickson", "Assam",
+                           "Bassett", "Analyst", "Grape", "Cockpit", "Essex", "Con", "Toadette", "Koopa Troopa", "Princess Peach", "Donkey Kong", "Wario64", "Waluigi",
+                           "Modern Art", "Model Maker", "Adminton", "Peacock"})
+        if (!check(ok).ok) wrongly += std::string(" ") + ok;
+    CHECK(wrongly.empty(), "40 ordinary names pass (Connor, Falcon, Document, Torpedo, Spicy, Shiitake, Much Ink, Staffordshire ...)");
+    if (!wrongly.empty()) std::printf("  wrongly rejected:%s\n", wrongly.c_str());
+    CHECK(!check("Shit Head").ok && !check("ShitHead").ok && !check("s h i t").ok && !check("Cum42").ok && !check("cooon").ok && !check("Nazi").ok && !check("Admin1").ok &&
+              !check("Mod").ok && !check("Staff Bob").ok,
+          "short bad words and impersonations still count as whole words (also stretched, spaced, with a number)");
 
     // random names and titles always pass, are short enough, and differ between seeds
     bool good = true, titles = true;
