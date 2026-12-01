@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 20:39",
+ "updated": "2026-11-30 20:57",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -267,7 +267,7 @@
    "id": "beta5",
    "name": "Beta 5",
    "status": "current",
-   "tagline": "Parity fixes, game menus and editor polish",
+   "tagline": "Shipped fixes, tonight's batch, then the release builds",
    "groups": [
     {
      "title": "Shipped (merged)",
@@ -303,6 +303,14 @@
      "items": [
       {
        "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
+       "state": "progress"
+      },
+      {
+       "text": "Platform offset fix",
+       "state": "progress"
+      },
+      {
+       "text": "Stomp-ceiling fix",
        "state": "progress"
       },
       {
@@ -356,43 +364,10 @@
      ]
     },
     {
-     "title": "Next",
+     "title": "Release",
      "items": [
       {
-       "text": "Crouch-walk fix",
-       "state": "todo"
-      },
-      {
-       "text": "Jump feel (buffer / coyote time)",
-       "state": "todo"
-      },
-      {
-       "text": "Editor sizes (waiting on Anthony)",
-       "state": "todo"
-      },
-      {
-       "text": "Palette regroup (distinct objects get their own tiles)",
-       "state": "todo"
-      },
-      {
-       "text": "30 sub-stages",
-       "state": "todo"
-      },
-      {
-       "text": "Per-style lives screen with ability-card cartridges",
-       "state": "todo"
-      }
-     ]
-    },
-    {
-     "title": "Then",
-     "items": [
-      {
-       "text": "Anthony's playtest",
-       "state": "todo"
-      },
-      {
-       "text": "Release builds: PC, Android, 3DS .pak",
+       "text": "Release builds: PC, Android, 3DS .pak (staged locally; Anthony gives the final go to publish)",
        "state": "todo"
       }
      ]
@@ -403,7 +378,7 @@
    "id": "beta6",
    "name": "Beta 6: platforms",
    "status": "next",
-   "tagline": "3DS, Wii U and Android done properly",
+   "tagline": "3DS, Wii U and Android done properly, plus the moved Beta 5 items",
    "groups": [
     {
      "title": "",
@@ -430,6 +405,26 @@
       },
       {
        "text": "A tested 3DS .pak build",
+       "state": "todo"
+      },
+      {
+       "text": "Crouch-walk fix",
+       "state": "todo"
+      },
+      {
+       "text": "Jump feel (buffer / coyote time)",
+       "state": "todo"
+      },
+      {
+       "text": "Palette regroup (distinct objects get their own tiles)",
+       "state": "todo"
+      },
+      {
+       "text": "30 sub-stages",
+       "state": "todo"
+      },
+      {
+       "text": "Per-style lives screen with ability-card cartridges",
        "state": "todo"
       }
      ]
