@@ -15,6 +15,10 @@ bool& dirty() {
 }
 }  // namespace
 
+bool costumeFree(int costume) { return costume < kOursFirstCostume; }
+bool costumeUnlocked(int costume) { return costume >= 0 && (costumeFree(costume) || storage().costumes.count(costume) > 0); }
+int costumePrice(int costume) { return costumeFree(costume) ? 0 : kOursCostumePrice; }
+
 std::vector<Item> catalogue(const std::vector<int>& costumeNumbers) {
     std::vector<Item> out;
     Item c;
@@ -28,14 +32,14 @@ std::vector<Item> catalogue(const std::vector<int>& costumeNumbers) {
     std::vector<int> nums = costumeNumbers;
     std::sort(nums.begin(), nums.end());
     for (int n : nums) {
-        if (n < 0 || !seen.insert(n).second) continue;
+        if (n < kOursFirstCostume || !seen.insert(n).second) continue;
         Item it;
         it.id = "costume:" + std::to_string(n);
         it.kind = Kind::Costume;
         it.costume = n;
         it.name = costume::name(n);
-        it.text = n >= kOursFirstCostume ? "A costume made for Multiverse Revival." : "A Mystery Mushroom costume from the original.";
-        it.price = n >= kOursFirstCostume ? kOursCostumePrice : kCostumePrice;
+        it.text = "A Mystery shroom costume made for Multiverse Revival. Once bought it is yours to pick in the editor.";
+        it.price = kOursCostumePrice;
         out.push_back(std::move(it));
     }
     return out;
@@ -52,7 +56,7 @@ int balance(uint64_t coinsCollected) {
 
 int owned(const Item& it) {
     if (it.kind == Kind::Coupon) return storage().coupons;
-    return storage().costumes.count(it.costume) ? 1 : 0;
+    return costumeUnlocked(it.costume) ? 1 : 0;
 }
 
 bool owns(const Item& it) { return owned(it) > 0; }

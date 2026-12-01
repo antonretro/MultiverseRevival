@@ -24,7 +24,8 @@ public:
     enum class Action { None, Back };
     enum Tab { kShop, kInventory, kTabCount };
 
-    void open(const std::vector<std::string>& dataDirs);
+    // `note` (optional) is shown as the first message, e.g. why the player was sent here.
+    void open(const std::vector<std::string>& dataDirs, const std::string& note = {});
     bool active() const { return active_; }
     void close();
 

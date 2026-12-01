@@ -2,6 +2,7 @@
 // D1b: was the `Name` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "game/profile/Shop.h"
 
 namespace mvr::screens {
 
@@ -27,10 +28,13 @@ void Name::update(const UiInput& in) {
     if (const auto act = a.namePrompt.update(in); act != mvr::NamePromptScreen::Action::None) {
         if (act == mvr::NamePromptScreen::Action::Done && !a.namePrompt.name().empty()) {
             mvr::profile::Profile p = mvr::profile::current();
-            p.name = mvr::profile::cleanName(a.namePrompt.name());
+            const std::string newName = mvr::profile::cleanName(a.namePrompt.name());
+            if (a.nameNeedsCoupon && !a.firstRunSetup && newName != p.name && mvr::shop::state().coupons > 0) mvr::shop::useCoupon();  // a rename costs a coupon
+            p.name = newName;
             mvr::profile::setCurrent(p);
             a.saveConfig();
         }
+        a.nameNeedsCoupon = false;
         if (a.firstRunSetup) {
             a.avatarPick.open(a.avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
             a.screen = ScreenId::PickIcon;

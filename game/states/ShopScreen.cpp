@@ -39,15 +39,16 @@ float paragraph(SDL_Renderer* r, const std::string& text, float x, float y, floa
 }
 }  // namespace
 
-void ShopScreen::open(const std::vector<std::string>& dataDirs) {
+void ShopScreen::open(const std::vector<std::string>& dataDirs, const std::string& note) {
     dataDirs_ = dataDirs;
-    items_ = shop::catalogue(costume::available(dataDirs));
+    items_ = shop::catalogue(costume::oursAvailable());  // the original's costumes are free, only ours are sold
     active_ = true;
     pendingBack_ = false;
     tab_ = kShop;
     sel_[0] = sel_[1] = 0;
     scroll_[0] = scroll_[1] = 0;
-    msg_.clear();
+    msg_ = note;
+    msgT_ = note.empty() ? 0 : 6.0f;
     anim::cue(UiSfx::Pop);
 }
 

@@ -195,6 +195,7 @@ struct AppContext {
     HelpScreen helpScreen;      // the title's ? icon
     GalleryScreen galleryScreen;  // the title's Gallery icon
     ShopScreen shopScreen;        // the title's Shop icon
+    bool nameNeedsCoupon = false;   // the name screen was opened from the profile (not the first launch): a changed name spends one coupon
     bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
     std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
     bool mailBuilt = false;
