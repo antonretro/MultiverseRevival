@@ -44,6 +44,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
         else if (a == "--options") startInOptions = true;
         else if (a == "--my-levels") la.startInMyLevels = true;
+        else if (a == "--stage-clear" && i + 1 < args.size()) la.startStageClear = args[++i];
         else if (a == "--play" && i + 1 < args.size()) startPlayStyle = args[++i];
         else if (a == "--hud-style" && i + 1 < args.size()) forceHudStyle = args[++i];
         else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];

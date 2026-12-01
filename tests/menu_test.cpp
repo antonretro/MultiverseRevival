@@ -7,6 +7,8 @@
 #include <cstdio>
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/StageClearScreen.h"
+#include "game/levels/StageRecords.h"
 #include "game/ui/SceneTransition.h"
 
 using namespace mvr;
@@ -553,6 +555,29 @@ int main(int, char**) {
                 }
                 CHECK(kit::fitTitle("Short", 300, 12.0f).lines == std::vector<std::string>{"Short"}, "kit::fitTitle: a short title stays one line");
                 kit::forcePixelText(false);
+            }
+            {  // STAGE CLEAR: records (first clear is new; slower / lower is not; faster is) and the card's flow
+                StageRecords rs;
+                const StageRecords::Result r1 = rs.add("1-1.sfmb_map", 384980, 57970);
+                const StageRecords::Result r2 = rs.add("1-1.sfmb_map", 400000, 50000);
+                const StageRecords::Result r3 = rs.add("1-1.sfmb_map", 300000, 60000);
+                CHECK(r1.newTime && r1.newScore && !r2.newTime && !r2.newScore && r2.best.timeMs == 384980 && r3.newTime && r3.newScore &&
+                          r3.best.score == 60000 && formatClearTime(384980) == "06:24.98" && formatClearTime(3723450) == "1:02:03.45",
+                      "stage records: best time / best score, NEW only on a record; times read mm:ss.cc");
+                StageClearScreen sc;
+                sc.open("1-1 Blast From The Past (Mario Multiverse Edition)", 384980, 57970, r1, "Back to title", true);
+                UiInput conf, right, back;
+                conf.confirm = true;
+                right.right = true;
+                back.cancel = true;
+                CHECK(!sc.allShown() && sc.update(conf) == StageClearScreen::Action::None && sc.allShown(),
+                      "STAGE CLEAR: confirm before the rows are in shows them all (no button yet)");
+                CHECK(sc.buttonCount() == 3 && sc.focus() == 0, "STAGE CLEAR: Back to title, Retry, Edit level; Back to title first");
+                sc.update(right);
+                CHECK(sc.update(conf) == StageClearScreen::Action::Retry, "STAGE CLEAR: Retry");
+                sc.update(right);
+                CHECK(sc.update(conf) == StageClearScreen::Action::Edit, "STAGE CLEAR: Edit level");
+                CHECK(sc.update(back) == StageClearScreen::Action::Back, "STAGE CLEAR: Back leaves at any time");
             }
             const L word = StageIntroCard::layoutName(std::string(120, 'A'));
             CHECK(word.size() == 3 && word[0].size() == StageIntroCard::kMaxChars, "intro: a word longer than a line is split");
