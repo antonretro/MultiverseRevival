@@ -1,6 +1,7 @@
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <utility>
 #include "engine/assets/AbilityFlag.h"
 
@@ -40,7 +41,40 @@ std::vector<Card> stageCards(const Level& level) {
     return cardsForFlags(ability::read(level.raw).value_or(ability::defaultFlags(false)));
 }
 
+bool loadImprovedSheet(const std::vector<std::string>& dataDirs, SpriteSheet& out) {
+    for (const std::string& d : dataDirs) {
+        try {
+            const std::filesystem::path dir = std::filesystem::path(d) / "Resources" / "Sprite";
+            SpriteSheet s = loadSprite(dir.string(), "AbilityFlag");
+            s.image = (dir / s.image).generic_string();  // absolute, so the texture cache finds THIS folder's PNG, not the first one's
+            bool all = !s.frames.empty();
+            for (const ability::Info& a : ability::kAll) all = all && s.animation(a.anim) != nullptr;
+            if (all) { out = std::move(s); return true; }
+        } catch (...) {}
+    }
+    return false;
+}
+
 Size cartridgeSize() { return {40, 52}; }
+
+bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& sheet, const Card& c, int x, int y, float uiScale,
+                      float scale, float turn) {
+    const char* anim = nullptr;
+    for (const ability::Info& a : ability::kAll)
+        if (a.bit == c.id) anim = a.anim;
+    const SpriteAnimation* an = anim ? sheet.animation(anim) : nullptr;
+    if (!tex || !an || an->frames.empty()) return false;
+    const size_t n = an->frames.size();
+    const int idx = an->frames[std::min(n - 1, static_cast<size_t>(std::max(0.0f, turn) * static_cast<float>(n)))];
+    if (idx < 0 || idx >= static_cast<int>(sheet.frames.size())) return false;
+    const SpriteFrame& f = sheet.frames[static_cast<size_t>(idx)];
+    const Size cell = cartridgeSize();
+    SDL_Rect src{f.x, f.y, f.w, f.h};
+    const int w = std::max(1, static_cast<int>(std::lround(f.w * scale))), h = std::max(1, static_cast<int>(std::lround(f.h * scale)));
+    SDL_Rect dst{x + (static_cast<int>(std::lround(cell.w * uiScale)) - w) / 2, y + (static_cast<int>(std::lround(cell.h * uiScale)) - h) / 2, w, h};
+    SDL_RenderCopy(r, tex, &src, &dst);
+    return true;
+}
 
 void setArtDrawer(ArtDrawer fn) { g_art = std::move(fn); }
 

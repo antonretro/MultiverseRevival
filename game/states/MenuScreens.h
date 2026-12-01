@@ -581,6 +581,7 @@ public:
 
     int frame() const { return frame_; }
 
+    // Pause: no ability-card row (the pause screen has no slot for one; Anthony / coordinator decision, 2026-12-01).
     // Ability cards (stage "AbilityFlag", engine/assets/AbilityFlag.h): one spinning EffectAbilityFlagCard per set
     // bit along the bottom of the intro. Original: GameStateStageIntro FUN_005e6c30 (v7.8), on intro tick 0x18:
     // n cards, 0x18 + 0x10 = 40 px apart, centred (first x = W/2 - (n*40 - 16)/2 + 12), feet at H - 0x18; each
@@ -589,6 +590,7 @@ public:
     // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
     // Demo 2.1 only) follows the same rule [I].
     void setAbilities(int flags) { abilities_ = flags; }
+    void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
     int abilities() const { return abilities_; }
     static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
     struct CardPos { int bit; const char* anim; int x, y, wait; };
