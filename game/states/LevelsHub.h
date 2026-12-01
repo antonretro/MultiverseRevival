@@ -105,6 +105,10 @@ public:
     const std::vector<LevelInfo>& gameLevels() const { return game_; }
     const std::vector<StageMeta>& onlineStages() const { return online_; }
     const std::string& toast() const { return toast_; }
+    const std::string& onlineError() const { return onlineError_; }  // ONLINE tab: why the list did not load ("" = fine)
+    bool onlineBusy() const { return job_ != nullptr || onlineWait_ > 0; }  // a server request is running or about to start
+    // ONLINE tab error showing: ask the server again (also what confirm does there). False when there is nothing to retry.
+    bool retryOnline();
     // Loads metadata for up to `maxCount` levels of the current tab now (tests; update() does it in time slices).
     void loadMetaNow(size_t maxCount = SIZE_MAX);
     bool popupOpen() const { return popup_ != Popup::None; }
