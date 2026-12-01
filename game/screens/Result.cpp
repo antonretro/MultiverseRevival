@@ -7,6 +7,15 @@ namespace mvr::screens {
 
 using Run = AppContext::Run;
 
+bool Result::event(SDL_Event& e) {
+    if (e.type == SDL_MOUSEWHEEL || e.type == SDL_MOUSEMOTION) return true;
+    if (e.type == SDL_MOUSEBUTTONDOWN) {  // mouse or a tap (SDL turns touches into mouse events): skip, as confirm does
+        a.result.click();
+        return true;
+    }
+    return false;
+}
+
 void Result::update(const UiInput& in) {
     if (a.result.update(in) == mvr::ResultBanner::Action::Done) {
         if (a.result.kind() == mvr::ResultBanner::Kind::TimeUp && a.viewer.lives() < 0) {

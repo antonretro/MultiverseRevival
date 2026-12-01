@@ -12,7 +12,7 @@ bool Pause::event(SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) return true;
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
         const MenuPointer p = menuPointer(e);
-        a.pause.pointer(p.mx, p.my, p.click);
+        a.pause.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);  // window-UI coordinates (kit)
         return true;
     }
     return false;
@@ -43,7 +43,9 @@ const MenuScreenBase* Pause::menu() {
 }
 
 void Pause::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
-    if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud(); a.menuArea([&] { a.pause.draw(r, a.playSkin()); });
+    if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();
+    const UiSkin& s = a.playSkin();
+    a.pause.draw(r, s, &s != &a.skin);  // a kit window over the whole canvas; the style's own UIElement art when it ships one
 }
 
 }  // namespace mvr::screens

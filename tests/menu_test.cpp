@@ -134,6 +134,8 @@ int main(int, char**) {
         CHECK(p.sound() == MenuSound::Pause, "Opening the pause cues the Pause sound");
         CHECK(p.update(press(&UiInput::cancel)) == PauseMenu::Action::Continue, "Back resumes (Esc in the original)");
         p.open();
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Continue, "Default focus is the safe Continue");
+        p.open();
         p.update(press(&UiInput::down));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Restart, "Second item is Restart Stage");
         p.update(press(&UiInput::down));
@@ -494,6 +496,11 @@ int main(int, char**) {
         b.open(ResultBanner::Kind::GameOver);
         b.update(kIdle);
         CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Done, "Confirm skips the banner");
+        b.open(ResultBanner::Kind::TimeUp);
+        b.click();
+        CHECK(b.update(kIdle) == ResultBanner::Action::Done, "A click / tap skips the banner too");
+        b.open(ResultBanner::Kind::TimeUp);
+        CHECK(b.update(kIdle) == ResultBanner::Action::None, "open() forgets a click from before");
     }
     {
         // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no tile; the five tiles sit in one

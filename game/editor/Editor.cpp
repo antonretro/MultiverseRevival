@@ -21,6 +21,8 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Anim.h"
+#include "game/ui/MenuPane.h"
 
 namespace mvr {
 
@@ -1812,10 +1814,53 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
     return rows;
 }
 
+// The Manage window's list geometry (kit look, docs/modals.md), shared by drawing and clicks: header strip, rows, footer.
+namespace {
+constexpr int kManageHead = 18, kManageFoot = 16, kManageRowH = 14;
+struct ManageGeo {
+    UiRect win, list;
+    int visible = 0, first = 0;
+};
+ManageGeo manageGeo(const UiRect& win, int focus, int n) {
+    ManageGeo g;
+    g.win = win;
+    g.list = {win.x + 6, win.y + kManageHead + 4, win.w - 12, win.h - kManageHead - kManageFoot - 8};
+    g.visible = std::max(1, g.list.h / kManageRowH);
+    g.first = std::clamp(focus - g.visible / 2, 0, std::max(0, n - g.visible));
+    return g;
+}
+}  // namespace
+
 void Editor::handleManageEvent(const SDL_Event& e) {
     const auto rows = manageRows();
     const int n = static_cast<int>(rows.size());
-    if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
+    auto activate = [&](int i) {
+        if (i < 0 || i >= n) return;
+        const ManageRow& row = rows[static_cast<size_t>(i)];
+        if (row.kind == 1) { openPixelArt(row.index); return; }
+        if (row.kind == 3) { openPixelArt(-1); return; }
+        if (row.kind == 0) { openEnemyTemplate(row.index); return; }
+        if (row.kind == 4) { openEnemyTemplate(-1); return; }
+        pushUndo();
+        viewer_.levelData()["GameTheme"] = viewer_.styleNames()[static_cast<size_t>(row.index)];
+        settingsChanged("GameTheme");
+        toast("Style: " + viewer_.styleNames()[static_cast<size_t>(row.index)]);
+    };
+    const ManageGeo g = manageGeo(settingsRect(), manageFocus_, n);
+    if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; return; }
+    if (e.type == SDL_MOUSEWHEEL) {  // the wheel moves the focus (the list follows it)
+        if (e.wheel.y != 0 && n) manageFocus_ = std::clamp(manageFocus_ + (e.wheel.y > 0 ? -1 : 1), 0, n - 1);
+        return;
+    }
+    if (e.type == SDL_MOUSEBUTTONDOWN) {  // mouse and touch: a row opens, outside the window closes
+        const int mx = e.button.x, my = e.button.y;
+        if (!settingsRect().contains(mx, my)) { mode_ = Mode::Edit; return; }
+        if (g.list.contains(mx, my)) {
+            const int i = g.first + (my - g.list.y) / kManageRowH;
+            if (i < n && i < g.first + g.visible) { manageFocus_ = i; activate(i); }
+        }
+        return;
+    }
     if (e.type != SDL_KEYDOWN) return;
     switch (e.key.keysym.sym) {
         case SDLK_ESCAPE: case SDLK_x: mode_ = Mode::Edit; return;
@@ -1836,39 +1881,51 @@ void Editor::handleManageEvent(const SDL_Event& e) {
             manageFocus_ = std::max(0, manageFocus_ - 1);
             return;
         }
-        case SDLK_RETURN: case SDLK_KP_ENTER: {
-            if (manageFocus_ >= n) return;
-            const ManageRow& row = rows[static_cast<size_t>(manageFocus_)];
-            if (row.kind == 1) { openPixelArt(row.index); return; }
-            if (row.kind == 3) { openPixelArt(-1); return; }
-            if (row.kind == 0) { openEnemyTemplate(row.index); return; }
-            if (row.kind == 4) { openEnemyTemplate(-1); return; }
-            pushUndo();
-            viewer_.levelData()["GameTheme"] = viewer_.styleNames()[static_cast<size_t>(row.index)];
-            settingsChanged("GameTheme");
-            toast("Style: " + viewer_.styleNames()[static_cast<size_t>(row.index)]);
-            return;
-        }
+        case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_z: case SDLK_SPACE: activate(manageFocus_); return;
         default: return;
     }
 }
 
 void Editor::drawManage() {
-    const UiRect rc = settingsRect();
-    edlook::window(r_, skin_, rc, "Manage");
+    // Kit look (Anthony: "fix these menus too"): window + header strip, one row per entry with its Phosphor icon, the
+    // focused row in a focus ring, hover wash, the keys in a footer kept inside the window.
     const auto rows = manageRows();
-    const int visible = (rc.h - 40) / kRow;
-    const int first = std::clamp(manageFocus_ - visible / 2, 0, std::max(0, static_cast<int>(rows.size()) - visible));
-    for (int i = 0; i < visible && first + i < static_cast<int>(rows.size()); ++i) {
-        const ManageRow& row = rows[static_cast<size_t>(first + i)];
-        const int y = rc.y + 16 + i * kRow;
-        const bool f = first + i == manageFocus_;
-        if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, L().hover);
-        skin_.text(r_, row.label, rc.x + 6, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
-        skin_.text(r_, row.detail, rc.x + rc.w - 6, y, edlook::textDim(), BitmapFont::Align::Right, false);
+    const int n = static_cast<int>(rows.size());
+    const ManageGeo g = manageGeo(settingsRect(), manageFocus_, n);
+    kit::loadFonts(r_);
+    kit::setPixelFont(&skin_);
+    kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    const kit::Look& K = kit::look();
+    auto F = [](const UiRect& u) { return kit::FRect{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.w), static_cast<float>(u.h)}; };
+    constexpr float kTxt = 6.0f, kTiny = 5.0f;
+    const kit::FRect win = F(g.win);
+    kit::scrim(r_, 0.35f);
+    kit::window(r_, win);
+    kit::headerStrip(r_, {win.x, win.y, win.w, static_cast<float>(kManageHead)});
+    kit::icon(r_, kit::Icon::Squares, win.x + 10, win.y + kManageHead / 2.0f, 8, K.accent, true);
+    kit::textMid(r_, "Manage", win.x + 18, win.y, static_cast<float>(kManageHead), 7, K.text, kit::Align::Left, kit::Weight::Bold);
+    kit::textMid(r_, "templates, pixel art, style", win.r() - 6, win.y, static_cast<float>(kManageHead), kTiny, K.textDim, kit::Align::Right);
+    for (int i = 0; i < g.visible && g.first + i < n; ++i) {
+        const int idx = g.first + i;
+        const ManageRow& row = rows[static_cast<size_t>(idx)];
+        const kit::FRect rc{static_cast<float>(g.list.x), static_cast<float>(g.list.y + i * kManageRowH), static_cast<float>(g.list.w), static_cast<float>(kManageRowH - 1)};
+        const bool f = idx == manageFocus_;
+        const bool hov = rc.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_));
+        kit::propRow(r_, anim::id("manage.row", static_cast<uint32_t>(i) + 1), rc, {hov, false, f, false});
+        const kit::Icon ic = row.kind == 0 ? kit::Icon::Stomp : row.kind == 1 ? kit::Icon::Picture : row.kind == 2 ? kit::Icon::Palette : kit::Icon::Plus;
+        const bool isNew = row.kind == 3 || row.kind == 4;
+        kit::icon(r_, ic, rc.x + 7, rc.cy(), 7, isNew || f ? K.accent : K.icon, f);
+        const float dw = row.detail.empty() ? 0.0f : kit::textW(row.detail, kTiny) + 6;
+        kit::textMid(r_, kit::fit(row.label, kTxt, rc.w - 18 - dw, kit::Weight::Bold), rc.x + 15, rc.y, rc.h, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+        if (!row.detail.empty()) kit::textMid(r_, row.detail, rc.r() - 4, rc.y, rc.h, kTiny, K.textDim, kit::Align::Right);
     }
-    skin_.text(r_, "Enter edit  N art  T template  Del remove", rc.x + rc.w / 2,
-               rc.y + rc.h - 14, edlook::textDim(), BitmapFont::Align::Center, false);
+    pane::scrollbar(r_, {win.r() - 4, static_cast<float>(g.list.y), 2, static_cast<float>(g.list.h)}, static_cast<float>(g.first),
+                    static_cast<float>(g.visible), static_cast<float>(n), false);
+    const kit::FRect foot{win.x, win.b() - kManageFoot, win.w, static_cast<float>(kManageFoot)};
+    kit::divider(r_, foot.x, foot.y, foot.w);
+    kit::textMid(r_, kit::fit("Enter / click: edit    N: new art    T: new template    Del: remove", kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
+                 kTiny, K.textDim, kit::Align::Center);
+    kit::end(r_);
 }
 
 // Pixel art editor (ours, game/editor/PixelArtEditor.cpp). Opening it changes nothing; Save writes the picture into the
@@ -3102,17 +3159,30 @@ void Editor::drawOverlays() {
         }
     }
     // Show trail: the last test's path.
-    if (showTrail_ && trailStage_ == viewer_.stage() && trail_.size() > 1 && modern()) {  // dotted, the accent
+    if (showTrail_ && trailStage_ == viewer_.stage() && trail_.size() > 1 && modern()) {
+        // A thin continuous line in the accent (Anthony: "like a really thin line", was dots): drawn in device pixels,
+        // 1 px (2 px from 4 device px per world px up), not the world's chunky scaled pixels.
+        float sx = 1, sy = 1;
+        SDL_RenderGetScale(r_, &sx, &sy);
+        SDL_Rect vp;
+        SDL_RenderGetViewport(r_, &vp);
+        const SDL_Rect dvp{static_cast<int>(std::lround(vp.x * sx)), static_cast<int>(std::lround(vp.y * sy)),
+                           static_cast<int>(std::lround(vp.w * sx)), static_cast<int>(std::lround(vp.h * sy))};
+        SDL_RenderSetScale(r_, 1, 1);
+        SDL_RenderSetViewport(r_, &dvp);
         const kit::Argb a = kit::look().accent;
-        SDL_SetRenderDrawColor(r_, (a >> 16) & 0xFF, (a >> 8) & 0xFF, a & 0xFF, 230);
-        float travelled = 0;
-        for (size_t i = 1; i < trail_.size(); ++i) {
-            travelled += std::hypot(trail_[i][0] - trail_[i - 1][0], trail_[i][1] - trail_[i - 1][1]);
-            if (travelled < 6) continue;  // a dot every 6 pixels of path
-            travelled = 0;
-            const SDL_Rect dot{static_cast<int>(trail_[i][0]) - cx - 1, static_cast<int>(trail_[i][1]) - 2 - cy, 3, 3};
-            SDL_RenderFillRect(r_, &dot);
+        SDL_SetRenderDrawBlendMode(r_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r_, (a >> 16) & 0xFF, (a >> 8) & 0xFF, a & 0xFF, 220);
+        std::vector<SDL_FPoint> pts;
+        pts.reserve(trail_.size());
+        for (const auto& p : trail_) pts.push_back({(static_cast<float>(p[0]) - cx + 0.5f) * sx, (static_cast<float>(p[1]) - 1.5f - cy) * sy});
+        SDL_RenderDrawLinesF(r_, pts.data(), static_cast<int>(pts.size()));
+        if (sy >= 4) {  // 2 px on big screens so it still reads
+            for (SDL_FPoint& q : pts) q.y += 1;
+            SDL_RenderDrawLinesF(r_, pts.data(), static_cast<int>(pts.size()));
         }
+        SDL_RenderSetScale(r_, sx, sy);  // vp is in the scaled units: the scale first, then the viewport
+        SDL_RenderSetViewport(r_, &vp);
     } else if (showTrail_ && trailStage_ == viewer_.stage() && trail_.size() > 1) {
         lineColor(r_, L().danger, 220);
         for (size_t i = 1; i < trail_.size(); ++i)

@@ -45,8 +45,9 @@ void Avatar::music() {
 }
 
 void Avatar::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.skin.dim(r, uw, uh);
-    a.menuArea([&] { a.avatarPaint.draw(r, a.skin); });
+    (void)uw; (void)uh;  // the painter draws its own scrim (kit)
+    a.avatarPaint.setOrigin(mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // its 416x240 area = the menu area
+    a.avatarPaint.draw(r, a.skin);
 }
 
 }  // namespace mvr::screens

@@ -621,7 +621,11 @@ void PauseMenu::open() {
     menu_.setFocus(kContinue);
     dim_ = 0;
     ptrX_ = ptrY_ = -1;
+    px_ = py_ = -1;
     pendingMove_ = pendingClick_ = false;
+    for (kit::FRect& h : hit_) h = {};
+    rim_.hide();
+    chrome_.open();
     sound_ = MenuSound::Pause;
 }
 
@@ -629,11 +633,13 @@ void PauseMenu::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
+    pane::toKit(x, y, px_, py_);
     if (!moved && !click) return;
-    const int i = menu_.hit(x, y);
-    if (i < 0) return;
-    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
-    if (click) pendingClick_ = true;
+    for (int i = 0; i < 5; ++i) {
+        if (!hit_[i].contains(px_, py_)) continue;
+        if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+        if (click) pendingClick_ = true;
+    }
 }
 
 PauseMenu::Action PauseMenu::update(const UiInput& input) {
@@ -658,16 +664,56 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     }
 }
 
-void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    skin.dim(r, kW, kH, static_cast<unsigned>(std::min(255, dim_ * 3)) << 24);
-    const UiRect win = windowAround(menu_, 36, 18, 34);
-    drawWindow(r, skin, win, "PAUSE");
-    menu_.draw(r, skin);
-    // Demo 2.1 hint strings under two of the items.
-    const char* hint = menu_.focus() == kRestart ? "- You'll lose all progress"
-                       : menu_.focus() == kGiveUp ? "- Continue from CheckPoint"
+void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const {
+    const kit::Canvas cv = chrome_.start(r, skin);
+    const kit::Look& L = kit::look();
+    const bool pixel = cv.pixel;
+    static const pane::Btn kBtns[5] = {{"Continue", kit::Icon::Play, false},
+                                       {"Restart Stage", kit::Icon::Reset, false},
+                                       {"Give up 1 life", kit::Icon::Skull, false},
+                                       {"Sound settings", kit::Icon::Sound, false},
+                                       {"Go to Title", kit::Icon::Home, false}};
+    // Demo 2.1 hint strings under two of the items (the leading "- " dropped: the kit line has its own icon).
+    const char* hint = menu_.focus() == kRestart ? "You'll lose all progress"
+                       : menu_.focus() == kGiveUp ? "Continue from CheckPoint"
                                                   : "";
-    skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
+    const float pad = pixel ? 6.0f : 10.0f, bh = pane::buttonH(), gap = pixel ? 3.0f : 4.0f;
+    const float headH = pixel ? 18.0f : 20.0f, hintH = kit::lineH(pane::kSmall) + (pixel ? 4.0f : 6.0f);
+    float bw = 0;
+    for (const pane::Btn& b : kBtns) bw = std::max(bw, pane::buttonW(b, bh));
+    const float W = std::max(bw + 24, pixel ? 150.0f : 140.0f) + 2 * pad;
+    const float H = headH + pad + 5 * bh + 4 * gap + hintH + pad;
+    // The original's dim (alpha 3 * v, v easing to kDimTarget) is the scrim; the kit fades the window in over it.
+    const pane::Frame f = chrome_.shell(r, W, H, headH, 0, std::min(255, dim_ * 3) / 255.0f);
+    if (styleSkin) {  // the style's own panel art behind the kit layout (B9, docs/style_packs.md)
+        const UiRect rc{static_cast<int>(std::lround(f.win.x)), static_cast<int>(std::lround(f.win.y)),
+                        static_cast<int>(std::lround(f.win.w)), static_cast<int>(std::lround(f.win.h))};
+        skin.panel(r, rc, PanelStyle::Brown);
+        const int pw = skin.font().textWidth("PAUSE") + 16;
+        const UiRect plate{rc.x + (rc.w - pw) / 2, rc.y + static_cast<int>(headH / 2) - 8, pw, 16};
+        skin.panel(r, plate, PanelStyle::Block);
+        skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
+    } else {
+        chrome_.title(r, f, kit::Icon::Pause, "Paused");
+    }
+    const float x0 = f.win.x + pad, y0 = f.body.y + pad, w0 = W - 2 * pad;
+    for (int i = 0; i < 5; ++i) {
+        hit_[i] = {x0, y0 + i * (bh + gap), w0, bh};
+        const bool hov = hit_[i].contains(px_, py_);
+        kit::button(r, anim::id("pause.b", static_cast<uint32_t>(i) + 1), hit_[i], kBtns[i].label, i == menu_.focus(),
+                    {hov, hov && pane::mouseHeld(), false, false}, kBtns[i].icon);  // focused = accent fill (as ConfirmDialog)
+    }
+    if (*hint) {
+        const float hy = y0 + 5 * bh + 4 * gap;
+        const kit::Argb hc = styleSkin ? kit::argb(0xFFFFFF) : L.textDim;
+        const float iw = pixel ? 8.0f : 6.0f, tw = kit::textW(hint, pane::kSmall, kit::Weight::Bold);
+        const float hx = f.win.cx() - (iw + 3 + tw) / 2;
+        kit::icon(r, kit::Icon::Info, hx + iw / 2, hy + hintH / 2, iw, menu_.focus() == kRestart ? L.warn : hc);
+        kit::textMid(r, hint, hx + iw + 3, hy, hintH, pane::kSmall, hc, kit::Align::Left, kit::Weight::Bold);
+    }
+    rim_.to(hit_[menu_.focus()], !rim_.shown());
+    rim_.draw(r, kit::rSmall, pixel);
+    chrome_.finish(r, f);
 }
 
 // --- ProfileScreen ---
@@ -1392,13 +1438,16 @@ void ResultBanner::open(Kind k) {
     kind_ = k;
     frame_ = 0;
     done_ = false;
+    pendingClick_ = false;
     sound_.clear();
 }
 
 ResultBanner::Action ResultBanner::update(const UiInput& in) {
     if (done_) return Action::Done;
-    // GameStateTimeUp / GameStateGameOver::vfunction4: a jump or confirm press skips to the end.
-    if (in.confirm) frame_ = holdFrames();
+    // GameStateTimeUp / GameStateGameOver::vfunction4: a jump or confirm press skips to the end (a click / tap too, ours).
+    const bool click = pendingClick_;
+    pendingClick_ = false;
+    if (in.confirm || click) frame_ = holdFrames();
     else ++frame_;
     if (frame_ >= holdFrames()) done_ = true;
     return done_ ? Action::Done : Action::None;
@@ -1409,6 +1458,24 @@ void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) con
     // Hud::drawBanner centres on cy; the banners are 12 px tall, so cy = bottom - 6.
     hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
                    kW / 2, kBottomY - 6);
+    if (frame_ < kHintAfter) return;
+    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    {
+        const kit::Look& L = kit::look();
+        const kit::Opacity op(std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
+        const float h = cv.pixel ? 16.0f : 14.0f, ic = cv.pixel ? 10.0f : 7.0f, ts = pane::kSmall;
+        const char* label = "Continue";
+        const float w = 6 + ic + 4 + kit::textW(label, ts, kit::Weight::Bold) + 8;
+        const kit::FRect pill{std::round(cv.w / 2 - w / 2), std::round(cv.h * 0.62f), w, h};
+        kit::roundFill(r, pill, h / 2, kit::withAlpha(L.panelAlt, 0.9f));
+        kit::roundFrame(r, pill, h / 2, cv.pixel ? 1.0f : 0.5f, L.rim);
+        kit::icon(r, kit::Icon::Play, pill.x + 6 + ic / 2, pill.cy(), ic, L.accent, true);
+        kit::textMid(r, label, pill.x + 6 + ic + 4, pill.y, pill.h, ts, L.text, kit::Align::Left, kit::Weight::Bold);
+    }
+    kit::end(r);
 }
 
 }  // namespace mvr

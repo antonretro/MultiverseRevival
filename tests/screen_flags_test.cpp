@@ -35,13 +35,13 @@ Old oldLists(Screen screen, Screen optionsReturn, Screen changelogReturn, const 
                 screen == Screen::StagePack || screen == Screen::Challenge || screen == Screen::Planet || screen == Screen::Adventure ||
                 screen == Screen::Worlds || screen == Screen::Changelog || screen == Screen::Ask || screen == Screen::Music;
     // render: kit::setStyle before the draw switch
-    o.kitAccent = screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Controls || screen == Screen::Confirm || screen == Screen::Ask ||
+    o.kitAccent = screen == Screen::StageSelect || screen == Screen::Credits || screen == Screen::Controls || screen == Screen::Pause || screen == Screen::Confirm || screen == Screen::Result || screen == Screen::Ask ||
                 screen == Screen::Server || screen == Screen::Update || screen == Screen::Changelog || screen == Screen::Music;
     // tick: menu music
     const bool inOptions = screen == Screen::Options || screen == Screen::Controls || screen == Screen::Profile || screen == Screen::Avatar ||
                                    (screen == Screen::Changelog && changelogReturn == Screen::Options);
     o.inOptions = inOptions;
-    o.pausesMusic = screen == Screen::Pause || screen == Screen::Confirm || (inOptions && optionsReturn == Screen::Pause);
+    o.pausesMusic = screen == Screen::Pause || screen == Screen::Confirm || screen == Screen::Result || (inOptions && optionsReturn == Screen::Pause);
     // pollEvents: F6
     o.allowsWorkshop = screen==Screen::Title||screen==Screen::Levels||screen==Screen::Play||screen==Screen::Pause||(screen==Screen::Editor&&!editor->playtesting());
     // pollEvents: F7 / F8
