@@ -395,7 +395,7 @@ void Editor::drawRibbonBar() {
             if (on) kit::roundFrame(r_, r, kit::rSmall, 0.5f, kit::withAlpha(K().accent, 0.8f));
             if (pressed) r = r.moved(0, 0.5f);
             std::string label;
-            for (int t = 0; t < 2 && label.empty(); ++t)
+            for (int t = 0; t < 3 && label.empty(); ++t)  // Home, General, View
                 for (const RibbonGroup& g : ribbonGroups(t))
                     for (const RibbonItem& it : g.items)
                         if (it.id == id) label = it.label;

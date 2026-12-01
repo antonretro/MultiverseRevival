@@ -1182,7 +1182,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     screenLayout().update(W, H);
     ed.setClassicLayout(false);
     for (const char* style : {"NSMBU", "SMB"})
-        for (int tab : {0, 1, 5, 6}) {  // Home, General (the command icons), two palette tabs
+        for (int tab : {0, 1, 2, 5, 6}) {  // Home, General, View (the command icons), two palette tabs
             if (tab < 2 && std::string(style) != "SMB") continue;
             ed.switchStyle(style);
             ed.tick();
