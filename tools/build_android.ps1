@@ -2,13 +2,16 @@
 # the data pack (tools/make_pack.py, stored uncompressed in the APK's assets), the TV banner/icons, then gradle.
 # Output: a new C:\mvr_tmp\release_staging\android-<time>\MultiverseRevival.apk (or -Out; never overwritten). Optional: -Install (adb install -r + launch on the box).
 #
-#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release]
+#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release] [-NoHd]
+# Default: arm64-v8a only, HD (@2x) pictures kept, PNGs recompressed losslessly.
 # -Release: sign with the release key from -KeyProps (outside the repo, never committed) and name the build after
 # app/Version.h's MVR_VERSION. Without it the APK is signed with the debug key.
 param(
     [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
     [string[]]$DataFolders = @('Data/Demo 2.1', 'Data/v7.8', 'Data/Classic 2019'),
-    [string[]]$Abis = @('armeabi-v7a', 'arm64-v8a'),
+    # arm64 only (Beta 5): nearly every phone, handheld and TV box since about 2017 is 64-bit; -Abis armeabi-v7a,arm64-v8a
+    # builds both for an old 32-bit box.
+    [string[]]$Abis = @('arm64-v8a'),
     # A new staging folder each run; never the published "Multiverse Revival Release" folder, never an existing file.
     [string]$Out = "C:\mvr_tmp\release_staging\android-$(Get-Date -Format yyyyMMdd-HHmmss)\MultiverseRevival.apk",
     [switch]$SkipPack,
@@ -16,7 +19,10 @@ param(
     [switch]$Release,
     [string]$KeyProps = "$env:USERPROFILE\.multiverse-release\keystore.properties",
     # Big intermediates (pack, CMake, gradle output, temp) go here; default build\android in the repo.
-    [string]$StageDir = ''
+    [string]$StageDir = '',
+    # Opt-in: leave the @2x HD pictures out of the pack (about 190 MB smaller). Off by default: TV boxes run at 1080p / 4K,
+    # where the HD styles matter (Beta 5 decision).
+    [switch]$NoHd
 )
 $ErrorActionPreference = 'Stop'
 # Safety (2026-12-01): stop before building if the APK would land in the published release folder or replace a file.
@@ -62,7 +68,12 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
     (@('# Android pack: data folders, newest first') + $DataFolders) -join "`n" | Set-Content -Encoding ascii $list
     $empty = "$stage\empty.bin"
     [IO.File]::WriteAllBytes($empty, [byte[]]@())
-    python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out "$stage\assets\mvr.pack"
+    # Smaller APK (Beta 5): lossless PNG recompression (pixels checked identical; cached in %LOCALAPPDATA%\mvr_png_cache so
+    # only the first pack is slow). -NoHd also leaves out the @2x HD pictures (the game falls back to the normal ones).
+    $packArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--ours', "$repo\data\ours", '--out', "$stage\assets\mvr.pack",
+                  '--optimize-png', "$env:LOCALAPPDATA\mvr_png_cache")
+    if ($NoHd) { $packArgs += '--no-hd' }
+    python -I "$repo\tools\make_pack.py" @packArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
 }
 
