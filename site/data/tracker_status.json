@@ -2,104 +2,87 @@
   "updated": "2026-11-30 20:29",
   "sessions": [
     {
-      "title": "Coordinator #3: queue, reviews, merges, installs",
+      "title": "Coordinator #3: reviews, merges, ships",
       "status": "working",
       "items": [
         "QUEUE"
       ],
-      "note": "One build at a time; every fix reviewed, tested and screenshotted before it reaches the play copy."
+      "note": "Every fix reviewed and tested before it reaches the play copy. Builds now on the fast C: drive."
     },
     {
-      "title": "Editor: icons to Phosphor, bigger UI sizes, block contents, slopes, F5 hint",
+      "title": "Platform art: lifts draw like their editor icon",
       "status": "working",
-      "items": [
-        "D7",
-        "D16"
-      ],
-      "note": "Icon swap written; then UI scale step-up (Medium = old Large), click a block to edit its contents, Object properties follows selection, slope fixes, painting ignores semisolids."
-    },
-    {
-      "title": "Hitbox + crouch (12x14 duck box, stand-up rule), head bump, falling camera",
-      "status": "working",
-      "items": [
-        "A8",
-        "B3"
-      ],
-      "note": "Step 1 (Show hitboxes) merged; step 2 building."
-    },
-    {
-      "title": "Platform art = editor icon (lifts, Sky Lift, Solid fallback)",
-      "status": "waiting",
-      "items": [
-        "B3"
-      ],
-      "note": "4 commits ready; builds after the hitbox fix."
-    },
-    {
-      "title": "HUD: no file name in WORLD, text clamped, readable over clouds, no double outline, nothing cut off",
-      "status": "waiting",
-      "items": [
-        "B2",
-        "B9"
-      ],
-      "note": "Coded; waiting for its build slot."
-    },
-    {
-      "title": "Castle soft-lock + STAGE CLEAR text",
-      "status": "waiting",
-      "items": [
-        "B1"
-      ],
-      "note": "Fix + 7 goal-type tests coded."
-    },
-    {
-      "title": "Note blocks (tiles 164-171), effects (dust, twinkle, hit, fire burst)",
-      "status": "waiting",
       "items": [
         "B5"
       ],
-      "note": "Coded; waiting for build."
+      "note": "Merged; ship 34 building now (first build on C:)."
     },
     {
-      "title": "Enemy contact: Star kills, stomp chains, music track, shells bounce (as in v5.22)",
-      "status": "waiting",
+      "title": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
+      "status": "working",
       "items": [
         "B3"
       ],
-      "note": "Coded; waiting for build."
+      "note": "Building; ships right after platform art. Jump feel (buffer + coyote) next."
     },
     {
-      "title": "Changelog features: 3UP Moon, Angry Sun, locked stage, crates, signs never flip; then custom blocks 900-907",
+      "title": "Editor: free-placed items / coins, Home tab rebalance, Character list heads",
       "status": "working",
       "items": [
-        "E0",
-        "F42"
+        "D7"
       ],
-      "note": "Batch 2 coded; custom blocks next (our own design matched to the devlog)."
+      "note": "Building on C:. Then palette regroup and 30 sub-stages."
     },
     {
-      "title": "Message box redesign: compact, top, pages, pauses the game",
-      "status": "working",
-      "items": [
-        "D14"
-      ],
-      "note": "Plan sent to coordinator."
-    },
-    {
-      "title": "SML2 DX: old SML2Color levels open in the full-art SML2DX pack",
+      "title": "Fall camera + enemy / platform shimmer",
       "status": "waiting",
       "items": [
-        "E9"
+        "A8"
       ],
-      "note": "Builds after the hitbox fix."
+      "note": "Fall camera built; shimmer fix pushed. Both in the next batch ship. Checking Anthony's '32 px steps' report."
     },
     {
-      "title": "Builds move to the fast C: drive (worktrees, ccache, temp)",
-      "status": "working",
+      "title": "HUD step 2: one text style per game, readable letters, nothing cut off",
+      "status": "waiting",
       "items": [
-        "TOOLS"
+        "B9"
       ],
-      "note": "Active work copies move one at a time; E: keeps the old ones."
+      "note": "Pushed; in the batch ship. Lives screen with ability-card cartridges next."
+    },
+    {
+      "title": "Title icons: Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll",
+      "status": "waiting",
+      "items": [
+        "D19",
+        "C1"
+      ],
+      "note": "Pushed; in the batch ship. Shop rules: original costumes free, ours bought, rename costs a coupon."
+    },
+    {
+      "title": "Pause menu + popups in the menu look; Open in Editor",
+      "status": "waiting",
+      "items": [
+        "D13",
+        "D14"
+      ],
+      "note": "Pushed; in the batch ship (shots to Anthony first). Adventure / Select World / world map next."
+    },
+    {
+      "title": "Effects, Message Block hop, costume fly-off; ability cards",
+      "status": "waiting",
+      "items": [
+        "B5",
+        "A2"
+      ],
+      "note": "Pushed; effects in the batch ship, ability cards in the one after."
+    },
+    {
+      "title": "Determinism + time bonus + level bot v2 / v3",
+      "status": "waiting",
+      "items": [
+        "G1"
+      ],
+      "note": "Reviewed; in the batch ship. Then the bot tries every level again."
     }
   ],
   "landed": [
