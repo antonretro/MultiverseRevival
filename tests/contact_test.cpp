@@ -233,6 +233,34 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!inside, m.c_str());
         }
 
+        // 5. Power-up transformation (GameStateShapeChange): a Mushroom freezes the world for 60 ticks while Mario flickers
+        // small / big, then he is big and the world moves again.
+        {
+            v.newLevel("grow");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+            v.startPlaytest(60, 208);
+            v.addPreviewItem(Item::Kind::Mushroom, 3, 13, 0);
+            int guard = 0;
+            while (!v.shapeChanging() && guard++ < 200) v.tick();
+            CHECK(v.shapeChanging() && !v.playerBig(), "grow: taking the Mushroom starts the shape change, Mario still small");
+            const float gx = v.enemies().empty() ? 0.0f : v.enemies()[0].x();
+            int ticks = 0, flips = 0;
+            bool last = v.playerBig(), frozen = true;
+            while (v.shapeChanging() && ticks < 200) {
+                if (ticks % 4 == 0 && ticks <= 28) shot(r, target, v, shots, "grow_" + std::to_string(ticks / 4));
+                v.tick();
+                ++ticks;
+                if (v.playerBig() != last) { ++flips; last = v.playerBig(); }
+                frozen &= !v.shapeChanging() || v.enemies().empty() || v.enemies()[0].x() == gx;  // the last tick ends it and runs the world
+            }
+            const std::string m = "grow: the world is frozen " + std::to_string(ticks) + " ticks (60) while Mario's size flips " +
+                                  std::to_string(flips) + " times";
+            CHECK(ticks >= 59 && ticks <= 61 && frozen && flips >= 6, m.c_str());
+            CHECK(v.playerBig(), "grow: after the change Mario is big");
+            for (int i = 0; i < 10; ++i) v.tick();
+            CHECK(!v.enemies().empty() && v.enemies()[0].x() != gx, "grow: then the world moves again");
+        }
+
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
         v.newLevel("star music");
         const std::string style = v.styleName();
