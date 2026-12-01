@@ -2313,6 +2313,21 @@ void LevelViewer::updateEnemies() {
         }
     }
 
+    // A frozen enemy is a block Mario stands on (Ice Flower / ice ball; NSMB rule, inferred). Held like a lift deck: while he stays
+    // over it and is not jumping, his feet are put back on its top every tick, so the player tick starts on the ground (walk,
+    // jump) instead of falling a little and being snapped back each tick (Anthony: "gets glitched when he tries to stand on them").
+    if (frozenStand_ >= 0) {
+        bool keep = frozenStand_ < static_cast<int>(enemies_.size());
+        if (keep) {
+            const Enemy& f = enemies_[static_cast<size_t>(frozenStand_)];
+            const float top = f.y() - f.height();
+            keep = f.frozen() && f.state() != Enemy::State::Gone && f.state() != Enemy::State::KnockedAway && player_.vy() >= 0 &&
+                   !player_.swimming() && std::fabs(f.x() - player_.x()) < f.halfWidth() + player_.halfWidth() && player_.y() <= top + 6.0f;
+            if (keep) player_.standOn(top);
+        }
+        if (!keep) frozenStand_ = -1;
+    }
+
     // Mario vs enemies. Stomp = falling and feet were above the enemy's top half last tick. Status: inferred.
     // Contact.h: the stomp test uses Mario's velocity from BEFORE this loop, so a bounce off the first enemy cannot turn a second
     // overlapping one into a side hit (stomp-chain bug); a star kills every hittable enemy it touches.
@@ -2335,12 +2350,16 @@ void LevelViewer::updateEnemies() {
             playSE("Kicked");
             continue;
         }
-        if (e.frozen()) { // Revival: frozen objects support Mario; Run shatters them from the side.
-            const float top=e.y()-e.height();
-            if(player_.vy()>=0 && prevPY_<=top+1){player_.standOn(top);}
-            else if(input_.run){e.knockAway(px);score_+=200;playSE("Kicked");}
-            else if(px<e.x())player_.shift(e.x()-e.halfWidth()-player_.halfWidth()-px,0);
-            else player_.shift(e.x()+e.halfWidth()+player_.halfWidth()-px,0);
+        if (e.frozen()) {  // a solid block: land on top, bump the head from below, pushed out at the sides; Run shatters it (ours)
+            const int idx = static_cast<int>(&e - enemies_.data());
+            if (frozenStand_ == idx) continue;
+            const float top = e.y() - e.height(), bottom = e.y();
+            const float prevHead = prevPY_ - player_.height();
+            if (player_.vy() >= 0 && prevPY_ <= top + 1.0f) { player_.standOn(top); frozenStand_ = idx; continue; }
+            if (player_.vy() < 0 && prevHead >= bottom - 1.0f) { player_.bumpHead(bottom); playSE("HitBlock"); continue; }
+            if (input_.run) { e.knockAway(px); score_ += 200; playSE("Kicked"); continue; }
+            if (px < e.x()) player_.shift(e.x() - e.halfWidth() - player_.halfWidth() - px, 0);
+            else player_.shift(e.x() + e.halfWidth() + player_.halfWidth() - px, 0);
             continue;
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
@@ -2417,12 +2436,13 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
                 // placed by eye (the callers' own defaults are not all traced).
                 const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6;
                 const uint64_t n = a->frames.size();
-                fi = a->frames[animated ? static_cast<size_t>((tick_ % (n * delay)) / delay) : 0];
+                const uint64_t at = e.animTick(tick_);  // frozen: held on the frame it froze on
+                fi = a->frames[animated ? static_cast<size_t>((at % (n * delay)) / delay) : 0];
                 useSheet = &es->sheet;
                 useTex = es->tex;
             }
         }
-        if (useSheet == sheet) fi = e.frame(tick_);
+        if (useSheet == sheet) fi = e.frame(e.animTick(tick_));
         if (fi < 0 || fi >= static_cast<int>(useSheet->frames.size())) continue;
         const SpriteFrame& f = useSheet->frames[fi];
         const bool fx = e.flipX(), fy = e.flipY();

@@ -88,6 +88,8 @@ public:
     // Moving platforms (game/objects/Lift.h): carried by it / standing on a deck whose top is feetY. Status: inferred.
     void shift(float dx, float dy) { x_ += dx; y_ += dy; }
     void standOn(float feetY) { y_ = feetY; vy_ = 0; onGround_ = true; }
+    // The head hit the underside of a solid object that is not a tile (a frozen enemy): stop rising there.
+    void bumpHead(float bottomY) { y_ = bottomY + height(); if (vy_ < 0) vy_ = 0; holdTicks_ = 0; }
     void tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity);
 
     float x() const { return x_; }
