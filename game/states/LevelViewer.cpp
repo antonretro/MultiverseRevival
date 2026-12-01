@@ -2673,9 +2673,10 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     // camera eases after him. Free (smooth) rendering keeps its float positions.
     // A costume whose art sits off its anchor gets a draw offset (costume::drawOffset; the sweep found them); never the box.
     const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffset(costume_) : costume::DrawOffset{};
-    const double dx = (player_.giant() ? px - ox * 2.0f : px - ox) + (flip ? -fix.dx : fix.dx);
+    const float gs = player_.giant() ? 2.0f : 1.0f;  // giant: the offset scales with the sprite
+    const double dx = (player_.giant() ? px - ox * 2.0f : px - ox) + (flip ? -fix.dx : fix.dx) * gs;
     const double dxDraw = (playing_ && !worldFree()) ? followPixel(dx, camDrawX_, cx) : dx;
-    WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f, f.w * 2, f.h * 2, cx, cy)
+    WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(dxDraw, py - f.oy + fix.dy, f.w, f.h, cx, cy);
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);

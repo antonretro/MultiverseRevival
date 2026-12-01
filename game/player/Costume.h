@@ -108,9 +108,12 @@ constexpr float kBoxBelowSprite = 2.0f, kMaxBoxHeight = 32.0f;
 float visibleHeight(const Sheet& s);
 // The costume's hitbox (Anthony, final: the box depends on the costume): standing = visibleHeight (16..32), crouch = the Crouch
 // frame's head, 6..16 and below the standing height, else 0 (Player then uses the Demo's 14 px duck), width = the Idle
-// frame's opaque width clamped to 8..16 (the box stays centred on the feet). boxOverride is a small
+// frame's opaque width clamped to 8..14 (the box stays centred on the feet). boxOverride is a small
 // table of costume ids whose measured numbers need a hand-set value (empty until one does); it wins over the measurement.
-struct Box { float stand = 0, crouch = 0, width = 0; };  // width: the Idle body width, 8..16 (0 = unreadable)
+// The widest costume box: 14, so every costume still drops into a one-tile hole / shaft (a 16 wide box only fits when it is exactly
+// tile-aligned; 14 leaves 2 px of slack).
+constexpr float kMaxBoxWidth = 14.0f;
+struct Box { float stand = 0, crouch = 0, width = 0; };  // width: the Idle body width, 8..kMaxBoxWidth (0 = unreadable)
 Box boxFor(const Sheet& s);
 // Sweep check of a costume's first Idle frame (tests): feetErr = rows the lowest opaque pixel sits below (+) / above (-) the
 // anchor (the ground line), centreErr = columns the opaque body's centre is right (+) / left (-) of the anchor, runs = separate

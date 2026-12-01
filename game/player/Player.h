@@ -117,7 +117,9 @@ public:
     // `width` is its measured body width (8..16); the box stays centred on his feet. 0 = the standard 12.
     void setCostume(float stand, float crouch, float width = 0) {
         costumeStand_ = stand; costumeCrouch_ = crouch;
-        halfW_ = width > 0 ? width * 0.5f : kHalfWidth;
+        const float hw = width > 0 ? width * 0.5f : kHalfWidth;
+        if (hw > halfW_) widenedBy_ = hw - halfW_;  // a wider box may now sit inside a wall: tick() pushes him out first
+        halfW_ = hw;
         curH_ = standHeight();
     }
     float halfWidth() const { return halfW_; }  // half the box width: 6 for Mario, the costume's own when worn
@@ -189,7 +191,7 @@ private:
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
-    float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth;
+    float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth, widenedBy_ = 0;
     bool crouching_ = false;
     float standHeight() const {
         const float s = giant_ ? 2.0f : 1.0f;

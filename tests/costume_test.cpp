@@ -240,7 +240,7 @@ int main(int argc, char** argv) {
             if (!costume::load(dirs, id, sh)) continue;
             const costume::Box b = costume::boxFor(sh);
             ++n;
-            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand) || b.width < 8 || b.width > 16) {
+            if (b.stand < 16 || b.stand > 32 || b.crouch > 16 || (b.crouch > 0 && b.crouch >= b.stand) || b.width < 8 || b.width > costume::kMaxBoxWidth) {
                 ++bad;
                 std::printf("      costume %d box %.0f / %.0f wide %.0f out of range\n", id, b.stand, b.crouch, b.width);
             }
@@ -248,7 +248,7 @@ int main(int argc, char** argv) {
             if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f, width %.0f\n", b.stand, b.crouch, b.width);
         }
         std::printf("      %d costume boxes: %d standing >= 28, %d shorter, %d out of range\n", n, tall, small, bad);
-        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16, width 8..16");
+        CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16, width 8..14");
         // Alignment sweep (Anthony): in every costume's Idle frame the feet sit on the ground line (within 1 px), the body is
         // centred on the anchor (within 2 px) and exactly one character is drawn (one group of opaque columns).
         int feetBad = 0, centreBad = 0, multi = 0, unreadable = 0;

@@ -213,6 +213,19 @@ int Player::wallSide(const SolidFn& isSolid, const PlayerInput& in) const {
 void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGravity) {
     PlayerInput in = in0;
     fitHeight(in, isSolid);
+    if (widenedBy_ > 0) {
+        // A costume change just widened the box: if a side now sits inside a wall, push him out at once (not 2 px inside).
+        widenedBy_ = 0;
+        const int top = static_cast<int>(std::floor((y_ - height()) / T));
+        const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
+        const int rightTx = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
+        const int leftTx = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+        const int centreTx = static_cast<int>(std::floor(x_ / T));
+        for (int ty = top; ty <= bottom; ++ty) {
+            if (rightTx != centreTx && isSolid(rightTx, ty) == TileCollision::Solid) { x_ = rightTx * T - halfWidth(); break; }
+            if (leftTx != centreTx && isSolid(leftTx, ty) == TileCollision::Solid) { x_ = (leftTx + 1) * T + halfWidth(); break; }
+        }
+    }
     // Propeller spin (ours): while it lasts the rise speed is held, whatever the jump state would do.
     if (spinTicks_ > 0 && !swimming_) {
         --spinTicks_;

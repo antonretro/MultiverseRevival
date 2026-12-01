@@ -474,7 +474,7 @@ Box boxFor(const Sheet& s) {
                             if (sx >= px->w || sy >= px->h) continue;
                             if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] > 8) { lo = std::min(lo, x); hi = std::max(hi, x); }
                         }
-                    if (hi >= lo) b.width = std::clamp(static_cast<float>(hi - lo + 1), 8.0f, 16.0f);
+                    if (hi >= lo) b.width = std::clamp(static_cast<float>(hi - lo + 1), 8.0f, kMaxBoxWidth);
                 }
                 SDL_FreeSurface(px);
             }
