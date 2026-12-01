@@ -44,6 +44,16 @@ class Actor:
                        if (skel(m).flags[m["bone"]] & 1) and not any(h in m["shape"] for h in hide)]
         anm = RAW / "Model" / f"{model}Anm.bfres.zs"
         self.anim = skeletal.Animations(bntx.load(anm)) if anm.exists() else None
+        # Luigi's file only has his own extra clips: the base ones are Mario's (same skeleton)
+        fb = RAW / "Model" / f"{model.replace('Luigi', 'Mario')}Anm.bfres.zs"
+        if "Luigi" in model and fb.exists():
+            base = skeletal.Animations(bntx.load(fb))
+            if self.anim is None:
+                self.anim = base
+            else:
+                for k, v in base.by_name.items():
+                    if k not in self.anim.by_name:
+                        self.anim.by_name[k] = ("fb", base, v)
         self.yaw = yaw
         self.pitch = pitch
         self.variant = variant
@@ -51,6 +61,8 @@ class Actor:
         self.lift = 0.0
 
     def _albedo(self, mat: str):
+        if self.variant and f"{mat}_Alb.{self.variant}" in self.tex:     # an asked-for variant (Mario's goal flag)
+            return self.tex[f"{mat}_Alb.{self.variant}"][..., :3]
         refs = [t for t in self.refs.get(mat, []) if "_Alb" in t]
         if refs:
             pick = [n for n in refs if n.endswith(f".{self.variant}")] or refs
