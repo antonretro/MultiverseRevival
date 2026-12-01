@@ -1,6 +1,8 @@
+#include <cstdlib>
 #include "engine/render/TextureCache.h"
 #include "engine/assets/SlopeArt.h"
 #include "engine/platform/Vfs.h"
+#include "engine/render/TexturePrefetch.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -411,11 +413,22 @@ bool TextureCache::tileHasArt(const std::string& name, int tileId) {
 
 SDL_Texture* TextureCache::get(const std::string& name) {
     if (auto it = cache_.find(name); it != cache_.end()) return it->second;
+    static const bool timing = std::getenv("MVR_TIMING") != nullptr;  // log what a first use costs (decode + upload)
+    const Uint64 t0 = timing ? SDL_GetPerformanceCounter() : 0;
+    struct Log {
+        bool on; Uint64 t0; const std::string& name;
+        ~Log() { if (on) SDL_Log("  texture %s: %.1f ms", name.c_str(), (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency()); }
+    } log{timing, t0, name};
     SDL_Texture* tex = nullptr;
     for (const auto& dir : dirs_) {
         auto p = std::filesystem::path(dir) / (name + ".png");
         if (!vfs::exists(p)) continue;
-        tex = vfs::loadTexture(renderer_, p);
+        if (!hd_)  // decoded in the background by the theme picker (TexturePrefetch): only the upload is left
+            if (SDL_Surface* pre = prefetch::take(p)) {
+                tex = SDL_CreateTextureFromSurface(renderer_, pre);
+                SDL_FreeSurface(pre);
+            }
+        if (!tex) tex = vfs::loadTexture(renderer_, p);
         if (tex) sources()[tex] = p.string();
         if (!tex) SDL_Log("IMG_LoadTexture failed for %s: %s", p.string().c_str(), IMG_GetError());
         else if (hd_) {

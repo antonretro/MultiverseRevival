@@ -116,7 +116,28 @@ void LevelViewer::noteFallback(const char* kind, const std::string& what) {
     SDL_Log("%s: %s (%s/%s)", kind, what.c_str(), level_.gameTheme.c_str(), level_.theme.c_str());
 }
 
+// MVR_TIMING=1: setupLevel logs how long each part took (ms) - where a style / theme switch spends its time.
+namespace {
+struct SetupLaps {
+    bool on = std::getenv("MVR_TIMING") != nullptr;
+    Uint64 t0 = SDL_GetPerformanceCounter(), last = t0;
+    std::string text;
+    void lap(const char* name) {
+        if (!on) return;
+        const Uint64 now = SDL_GetPerformanceCounter();
+        char b[64];
+        std::snprintf(b, sizeof b, " %s=%.1f", name, (now - last) * 1000.0 / SDL_GetPerformanceFrequency());
+        text += b;
+        last = now;
+    }
+    ~SetupLaps() {
+        if (on) SDL_Log("setupLevel %.1f ms:%s", (last - t0) * 1000.0 / SDL_GetPerformanceFrequency(), text.c_str());
+    }
+};
+}  // namespace
+
 void LevelViewer::setupLevel() {
+    SetupLaps laps;
     const size_t index = current_;
     error_.clear();
     fallbacks_.clear();
@@ -139,6 +160,7 @@ void LevelViewer::setupLevel() {
     }
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
     buildStructures();
+    laps.lap("shape");
 
     // Style lookup: data folders newest first (data_folders.txt order: Demo 2.1, v7.8, 2019; ours, "newest wins").
     // Within each: the style, its BaseTheme, SMB (the default style), then the shared Resources/Sprite. The style and
@@ -192,6 +214,7 @@ void LevelViewer::setupLevel() {
     applyAbilities();
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
     player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
+    laps.lap("settings");
 
     // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
     // folders and sheets (the slow part: they come from disk) and redo just the themed bits.
@@ -247,11 +270,13 @@ void LevelViewer::setupLevel() {
         textures_->setSearchTiers(std::move(tiers));
     }
     }
+    laps.lap("dirs+cache");
     {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
         tileLookup_ = tile;
-        if (!tile.image.empty()) theme_.tileImage = tile.image;
+        if (!tile.image.empty()) { theme_.tileImage = tile.image; }
     }
+    laps.lap("tile");
     // Per-style HUD (game/ui/StyleHud, Beta 5): the style's own Hud sheet, the theme's HudSprite picture and the
     // style's HUDTextWidth pitch; Options > Display > HUD style picks the original arrangement or the real game's.
     if (hudLoaded_) {
@@ -259,10 +284,12 @@ void LevelViewer::setupLevel() {
         styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
+    laps.lap("hud");
     if (!previewOnly_) {  // the editor's hidden picture viewer leaves the game's music alone
         Audio::get().setMusicStyle(style, roots);
         refreshStageMusic();
     }
+    laps.lap("music");
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     if (!reuseStyle) {
     if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
@@ -272,6 +299,7 @@ void LevelViewer::setupLevel() {
     layerSheets_.clear();
     loadPlayerSprites();
     }
+    laps.lap("playerSprites");
     // A theme with no track in any data folder gets the closest one (SoundLibrary::resolveBgm): never silence (ours).
     {
         SoundLibrary lib;
@@ -321,6 +349,7 @@ void LevelViewer::setupLevel() {
                        return false;
                    });
 
+    laps.lap("backdrop");
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
     if (stageGravity_ <= 0) stageGravity_ = 0.33f;
 
@@ -349,8 +378,10 @@ void LevelViewer::setupLevel() {
         player_.setWater([this](float x, float y) { return y >= waterSurfaceY_ || inBatch2Water(x, y); });  // + 1023 Water pools
     }
 
+    laps.lap("water");
     findSpawn();
     respawn();
+    laps.lap("spawn");
 
     std::string title = "Multiverse Revival — " + status();
     SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
@@ -1610,32 +1641,52 @@ void LevelViewer::loadPlayerSprites() {
     const nlohmann::json& tj = themeSettings_.raw();
     player_.setProperties(PhysicalProperties::forCharacter(character_, tj.value("ToadJumpsSameHeightAsMario", false)));
     // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
+    mario_ = loadCharacterSheet("MarioSmall");
+    marioBig_ = loadCharacterSheet("MarioBig");
+    // Every power-up form's sheet (PowerUp.h) loads when the form is first worn (formSheet()); a missing sheet falls back
+    // to big / small Mario when drawn.
+    for (SpriteSheet& s : formSheets_) s = SpriteSheet();
+    formLoaded_ = 0;
+    static const bool eager = std::getenv("MVR_EAGER_FORMS") != nullptr;  // A/B for the timing test: the old behaviour
+    if (eager)
+        for (unsigned i = 1; i < static_cast<unsigned>(powerup::Form::Count); ++i) {
+            formLoaded_ |= 1u << i;
+            formSheets_[i] = loadCharacterSheet(powerup::sheetName(static_cast<powerup::Form>(i)));
+        }
+    fitBoxToSprites();
+}
+
+// One not-yet-loaded power-up form sheet per rendered frame, right after a style / character change (not in the theme
+// picker's sample stages): by the time Mario can grab a flower they are all there, and a switch itself stays quick.
+void LevelViewer::warmFormSheet() {
+    if (preview_ || formLoaded_ == (1u << static_cast<unsigned>(powerup::Form::Count)) - 2u) return;
+    for (unsigned i = 1; i < static_cast<unsigned>(powerup::Form::Count); ++i)
+        if (!(formLoaded_ >> i & 1u)) {
+            formLoaded_ |= 1u << i;
+            formSheets_[i] = loadCharacterSheet(powerup::sheetName(static_cast<powerup::Form>(i)));
+            return;
+        }
+}
+
+// "LuigiSmall" for Luigi; a character without its own sheet in the data (Peach has none) wears Mario's sheet.
+SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet) {
     auto hasSheet = [&](const std::string& name) {
         for (const auto& root : dataDirs_)
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
         return false;
     };
-    // "LuigiSmall" for Luigi; a character without its own sheet in the data (Peach has none) wears Mario's sheet.
-    auto load = [&](const char* marioSheet) {
-        std::string name = marioSheet;
-        if (character_ != "Mario" && hasSheet(character::sheetFor(character_, marioSheet))) name = character::sheetFor(character_, marioSheet);
-        SpriteSheet s;
-        if (const SpriteSheet* found = objectSheet(name)) s = *found;
-        if (s.animations.empty())
-            for (const auto& root : dataDirs_) {
-                const fs::path dir = fs::path(root) / "Resources" / "Sprite";
-                if (!vfs::exists(dir / (name + ".sprite"))) continue;
-                try { s.animations = loadSprite(dir.string(), name).animations; } catch (...) {}
-                if (!s.animations.empty()) break;
-            }
-        return s;
-    };
-    mario_ = load("MarioSmall");
-    marioBig_ = load("MarioBig");
-    // Every power-up form's sheet (PowerUp.h); a missing sheet falls back to big / small Mario when drawn.
-    for (int i = 1; i < static_cast<int>(powerup::Form::Count); ++i)
-        formSheets_[static_cast<size_t>(i)] = load(powerup::sheetName(static_cast<powerup::Form>(i)));
-    fitBoxToSprites();
+    std::string name = marioSheet;
+    if (character_ != "Mario" && hasSheet(character::sheetFor(character_, marioSheet))) name = character::sheetFor(character_, marioSheet);
+    SpriteSheet s;
+    if (const SpriteSheet* found = objectSheet(name)) s = *found;
+    if (s.animations.empty())
+        for (const auto& root : dataDirs_) {
+            const fs::path dir = fs::path(root) / "Resources" / "Sprite";
+            if (!vfs::exists(dir / (name + ".sprite"))) continue;
+            try { s.animations = loadSprite(dir.string(), name).animations; } catch (...) {}
+            if (!s.animations.empty()) break;
+        }
+    return s;
 }
 
 // The lowest camera Y in the original is levelHeight - 256 (BgLayer code, FUN_006102d0): with a 240-pixel screen the
@@ -2641,6 +2692,7 @@ void LevelViewer::tick() {
 // The one BGM channel, from the play state (status of each track below). Jingles play once.
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
+    a.pump();
     if (dyingTicks_ > 0 || deathReported_) {
         // Silence (or the kept stage music, RestartBGMMethod 2): the death sound is the SE "Die" played once in loseLife().
     } else if (goal_ == Goal::Slide) {
@@ -2652,8 +2704,11 @@ void LevelViewer::updateMusic() {
         if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm())); }  // "HurryUp" (confirmed name)
     } else {
         // Starman (until 192 ticks are left, confirmed) > the 6050 BGM Area Mario is inside (BgmArea, confirmed) > the stage's own track
-        // (music library song, else ThemeDefinition "BGM" or the theme name). See BgmChoice.h.
-        a.playBGM(bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm()));
+        // (music library song, else ThemeDefinition "BGM" or the theme name). See BgmChoice.h. Stage / area songs decode on a worker
+        // (playBGMAsync never blocks a frame); the short Starman loop plays at once.
+        const std::string track = bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm());
+        if (starTicks_ > 0) a.playBGM(track);
+        else a.playBGMAsync(track);
     }
 }
 
@@ -2778,6 +2833,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
 }
 
 void LevelViewer::render(double alpha) {
+    warmFormSheet();
     const int bg = clearOverride_ >= 0 ? clearOverride_ : theme_.bgColor;
     SDL_SetRenderDrawColor(renderer_, (bg >> 16) & 0xff, (bg >> 8) & 0xff, bg & 0xff, 255);
     SDL_RenderClear(renderer_);
@@ -2871,7 +2927,10 @@ void LevelViewer::render(double alpha) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
-        for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
+        SpriteSheet noForm;
+        SpriteSheet* wornForm = const_cast<SpriteSheet*>(formSheet());  // the form worn now (loads it if needed)
+        if (!wornForm) wornForm = &noForm;
+        for (SpriteSheet* sh : {&mario_, &marioBig_, wornForm, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
             if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, rr, g, 255);
         if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) {
             MVR_PROF(13, "player");
@@ -2880,7 +2939,7 @@ void LevelViewer::render(double alpha) {
             setStereoDepth(0);
         }
         if (frozenTicks_ > 0)
-            for (SpriteSheet* sh : {&mario_, &marioBig_, &formSheets_[static_cast<size_t>(powerup::Form::Fire)], &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
+            for (SpriteSheet* sh : {&mario_, &marioBig_, wornForm, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
     // Original order (docs/layer_order.md): Mario 28, items 29, enemies 41, pipes 45 -- so items and enemies draw over Mario.

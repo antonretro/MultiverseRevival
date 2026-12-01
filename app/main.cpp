@@ -24,6 +24,7 @@
 #include <vector>
 #include <sys/stat.h>
 #include "engine/audio/Audio.h"
+#include "engine/render/TexturePrefetch.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "game/screens/AppContext.h"
@@ -99,6 +100,7 @@ int main(int argc, char** argv) {
     app->shutdown();  // pads, workshop, editor, hub, thumbnails, title, UI kit, menu textures (in that order)
     viewerPtr.reset();
     mvr::Audio::get().shutdown();
+    mvr::prefetch::shutdown();  // the decode workers go before SDL_image
     IMG_Quit();
     window.close();
     return 0;

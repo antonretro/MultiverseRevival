@@ -362,6 +362,9 @@ public:
     void endPreview();
     bool previewing() const { return preview_ != nullptr; }
     std::vector<std::string> previewThemes(const std::string& style);  // that style's theme names
+    // Starts decoding the big pictures a switch to style / theme will load (layers, backgrounds, tiles, Mario) on worker
+    // threads (engine/render/TexturePrefetch), so applying it finds them decoded. A newer call replaces the older.
+    void prefetchStyle(const std::string& style, const std::string& theme);
     // Draws the sample stage in style/theme into `target` (a 416x240 render target). False on failure.
     bool renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target);
     // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).
@@ -426,6 +429,8 @@ private:
     std::string character_ = "Mario";        // in play: the choice, or Mario when the style does not allow it
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
     void loadPlayerSprites();
+    void warmFormSheet();
+    SpriteSheet loadCharacterSheet(const char* marioSheet);  // the character's sheet of that Mario sheet name
     std::unique_ptr<TextureCache> textures_;
     std::vector<std::string> levelFiles_;
     size_t current_ = 0;
@@ -656,7 +661,9 @@ private:
     SpriteSheet mario_, marioBig_;
     void fitBoxToSprites();  // hitbox heights from the drawn sprites (LevelViewerPowerUps.cpp)
     // Every power-up form's sheet (MarioIce, MarioTanooki, ...), loaded once at level start (PowerUp.h has the list).
-    std::array<SpriteSheet, static_cast<size_t>(powerup::Form::Count)> formSheets_;
+    // Power-up form sheets load the first time a form is worn (a style switch used to parse all 14: ~150-300 ms).
+    mutable std::array<SpriteSheet, static_cast<size_t>(powerup::Form::Count)> formSheets_;
+    mutable uint32_t formLoaded_ = 0;  // bit per Form
     const SpriteSheet* formSheet() const;
     // The sheet to draw: the current form's, else big / small Mario (costume handling stays in drawPlayer).
     const SpriteSheet& marioLook() const;

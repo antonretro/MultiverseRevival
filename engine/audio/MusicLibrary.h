@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -70,6 +71,9 @@ std::string creditLine(const TrackCredit& c, const std::string& fallbackTitle);
 bool isLibraryPath(const std::string& path);
 
 std::string sidecarPath(const std::string& songPath);
+// Every sidecar read / write holds this one lock (a worker's decode reads a song's sidecar while the main thread may
+// write it); recursive so a caller can hold it across a read-modify-write.
+std::recursive_mutex& metaMutex();
 SongMeta readMeta(const std::string& songPath);
 bool writeMeta(const std::string& songPath, const SongMeta& meta);
 

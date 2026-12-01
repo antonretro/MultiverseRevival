@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
+#include <atomic>
 #include <memory>
+#include <thread>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -39,6 +41,16 @@ public:
     // An empty name or a missing file stops the music.
     void playBGM(const std::string& name, bool loop = true);
     void restartBGM(const std::string& name, bool loop = true);
+    // Like playBGM, but never blocks the caller: a track already decoded starts at once; any other decodes on a worker
+    // thread and starts a few frames later (pump()); silence until then. Stage music uses it (a style switch used to
+    // stall the first play frames ~150 ms decoding the song). MIDI songs still load through playBGM's path.
+    void playBGMAsync(const std::string& name, bool loop = true);
+    void pump();  // once per frame: starts the track a playBGMAsync is waiting for
+    // Decodes the music file (OGG / MP3 / WAV) in the background now, so a later playBGMAsync / playBGM of it is instant.
+    // The theme picker calls it for the focused card's song. Up to 3 are kept.
+    void prepareFile(const std::string& path);
+    // The file a track name resolves to in the given BGM folders (those of another style): "" = none.
+    std::string findBgmIn(const std::string& name, const std::vector<std::string>& bgmDirs) { return lib_.findMusic(name, bgmDirs); }
     void stopBGM();
     void pauseBGM(bool paused);  // GameStatePause: FMOD Channel::setPaused on the BGM channel (confirmed)
     const std::string& bgm() const { return bgmName_; }
@@ -66,6 +78,22 @@ private:
     static void hook(void* self, uint8_t* stream, int len);
     Mix_Chunk* chunk(const std::string& name);
     std::shared_ptr<Music> loadMusic(const std::string& name);
+    // deferMeta: a loop found in the audio is not written to the song's sidecar here (a worker); takePrepared writes it.
+    std::shared_ptr<Music> decodePcm(const std::string& path, const std::vector<uint8_t>& bytes, bool deferMeta) const;  // thread-safe
+    std::shared_ptr<Music> takePrepared(const std::string& path);  // a background decode of `path` (waits for it)
+    struct Task {
+        std::string path;
+        std::shared_ptr<std::atomic<bool>> done = std::make_shared<std::atomic<bool>>(false);
+        std::shared_ptr<std::shared_ptr<Music>> result = std::make_shared<std::shared_ptr<Music>>();  // set before done
+        std::thread thread;
+        Task() = default;
+        Task(Task&&) = default;
+        Task& operator=(Task&&) = default;
+        ~Task() { if (thread.joinable()) thread.join(); }  // never terminate() on a running decode
+    };
+    std::vector<Task> tasks_;
+    std::string pendingName_, pendingPath_;  // a playBGMAsync waiting for its decode
+    bool pendingLoop_ = true;
     std::shared_ptr<Music> loadMidi(const std::string& path, const std::vector<uint8_t>& bytes);
     static int renderThread(void* music);
 
