@@ -144,7 +144,7 @@ bool StyleHud::standardLayout(const SpriteSheet& sheet) {
 }
 
 bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet) {
-    SDL_Surface* raw = IMG_Load(pngPath.c_str());
+    SDL_Surface* raw = vfs::loadSurface(pngPath);  // through the pack (3DS keeps the sheets in MultiverseRevival.pak)
     if (!raw) return false;
     SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
     SDL_FreeSurface(raw);
