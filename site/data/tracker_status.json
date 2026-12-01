@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 14:23",
+ "updated": "2026-12-01 14:33",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -434,7 +434,7 @@
      ]
     },
     {
-     "title": "Batch 4: ship 43 shipped, ship 44 building",
+     "title": "Batch 4: ships 43-44 shipped",
      "items": [
       {
        "text": "Stats polish",
@@ -453,8 +453,8 @@
        "state": "done"
       },
       {
-       "text": "Ship 44: controller parity walks 6-7, Give up 1 life kills in hearts styles, Text object \"\n\" fix",
-       "state": "progress"
+       "text": "Ship 44: controller parity walks 6-7 (all 7 walks pass), Give up 1 life kills in hearts styles, Text object \"\n\" fix, Levels footer fix",
+       "state": "done"
       }
      ]
     },
