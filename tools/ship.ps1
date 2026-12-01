@@ -43,7 +43,7 @@ $oldAudio = $env:SDL_AUDIODRIVER; $env:SDL_AUDIODRIVER = 'dummy'   # tests are s
 
 $fail = 0
 # Skipped (with the reason): a test's own harness bug, never a game failure. Remove the entry once it is fixed.
-$skipTests = @{ 'mvr_ability_tests' = 'its round-trip check builds levels with an empty TileData, which the level loader cannot inflate (B5 session fixing the test)' }
+$skipTests = @{}
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     if ($skipTests.ContainsKey($exe.BaseName)) { "SKIP $($exe.BaseName): $($skipTests[$exe.BaseName])"; continue }
     $args2 = @()
