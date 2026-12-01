@@ -1060,6 +1060,27 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         mo2.erase(mo2.size() - 1);
         viewer.objectsChanged();
     }
+    {  // free items: a coin and a mushroom painted in empty cells stand in the level, save with the level, and are there in play
+        const int fx = static_cast<int>(viewer.cameraX()) / 16 + 6, fy = 4;
+        viewer.editTile(fx, fy, 0);
+        viewer.editTile(fx + 2, fy, 0);
+        const int before = viewer.freeItemsInPlay();
+        viewer.setItemAt(fx, fy, 2001);      // coin
+        viewer.setItemAt(fx + 2, fy, 2002);  // mushroom
+        CHECK(viewer.freeItemsInPlay() == before + 2, "A coin and a mushroom placed in empty cells stand in the level (editor)");
+        const auto saved = levelToJson(viewer.level());
+        int found = 0;
+        const int w = viewer.level().widthTiles;
+        if (saved.contains("Item"))
+            for (const auto& o : saved["Item"])
+                if (o.value("Index", -1) == fy * w + fx || o.value("Index", -1) == fy * w + fx + 2) ++found;
+        CHECK(found == 2, "...they save as Item-list entries (Index, Type), as the original stores them");
+        viewer.startPlaytest();
+        CHECK(viewer.freeItemsInPlay() == before + 2, "...and they are there in play");
+        viewer.stopPlaytest();
+        viewer.setItemAt(fx, fy, 0);
+        viewer.setItemAt(fx + 2, fy, 0);
+    }
     {  // the START marker's Character row: the player's choice, never a level key
         std::string chosen = "Mario";
         ed.setCharacterHooks([&] { return chosen; }, [&](const std::string& n) { chosen = n; });
@@ -1100,6 +1121,31 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.levelData()["MapObject"][static_cast<size_t>(si)]["Y"] = oldY;
         viewer.objectsChanged();
         key(ed, SDLK_d);
+    }
+    {  // Home and General fit: no ribbon scroll arrow at 1280x720 or 1920x1080, Small / Medium / Large
+        const ScreenLayout savedLayout = screenLayout();
+        bool fits = true;
+        std::string where;
+        for (const auto& [w, h] : {std::pair<int, int>{1280, 720}, {1920, 1080}})
+            for (int k = 1; k <= 3; ++k) {
+                ed.setUiScale(k);
+                screenLayout().update(w, h);
+                ed.tick();
+                for (int t : {0, 1}) {
+                    int x = 0, y = 0;
+                    if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
+                    ed.tick();
+                    if (ed.findButton("rscroll:1", x, y)) {
+                        fits = false;
+                        where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/tab" + std::to_string(t);
+                    }
+                }
+            }
+        if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
+        CHECK(fits, "Home and General show every group (no scroll arrow) at 1280x720 and 1920x1080, every UI size");
+        ed.setUiScale(2);
+        screenLayout() = savedLayout;
+        ed.tick();
     }
     ed.setUiScale(2);
     ed.tick();

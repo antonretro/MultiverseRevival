@@ -115,11 +115,8 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
                                    big("settings", "Stage settings")}});
         out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
                                       small("pageh-", "Shorter")}});
-        out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
-                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts")}});
-        out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
-        out.push_back({"Etc", {big("about", "About")}});
-    } else if (tab == 1) {  // General
+    } else if (tab == 1) {  // General (View / UI size / About moved here so Home fits: Anthony, "I can't see past
+                            // stage size")
         out.push_back({"Tools", {big("select", "Selection Tool"), big("erase", "Eraser"), small("draw", "Draw"),
                                  small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand"),
                                  small("playbot", "Test start point")}});
@@ -127,6 +124,10 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Hide from screen", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
         out.push_back({"Stage", {big("stage0", "Main Stage"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
                                  small("stage4", "Sub4")}});
+        out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
+                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts")}});
+        out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
+        out.push_back({"Etc", {big("about", "About")}});
     } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
         const auto& tabs = paletteTabs();
         const PaletteTab& t = tabs[static_cast<size_t>(std::min<int>(tab - 3, static_cast<int>(tabs.size()) - 1))];
