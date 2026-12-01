@@ -253,6 +253,7 @@ bool Enemy::groundAhead(const CollisionFn& c) const {
 }
 
 void Enemy::moveX(const CollisionFn& c) {
+    if (bumpQuiet_ > 0) --bumpQuiet_;
     x_ += vx_;
     const int top = static_cast<int>(std::floor((y_ - height()) / T));
     const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
@@ -262,7 +263,9 @@ void Enemy::moveX(const CollisionFn& c) {
         if (vx_ != 0 && c(tx, ty) == TileCollision::Solid) {
             x_ = vx_ > 0 ? tx * T - halfWidth() : (tx + 1) * T + halfWidth();
             vx_ = -vx_;  // walkers and shells bounce off walls
-            if (state_ == State::ShellSliding) wallBump_ = true;
+            // One "HitBlock" per contact: a shell wedged in a narrow gap hits a wall every tick or two; it stays quiet
+            // until 8 ticks pass with no hit (Revival rule).
+            if (state_ == State::ShellSliding) { if (bumpQuiet_ == 0) wallBump_ = true; bumpQuiet_ = 8; }
             break;
         }
 }

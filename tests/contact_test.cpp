@@ -209,6 +209,30 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(cornerStomps == cornerTries, "two Goombas: falling onto a Goomba's top corner is a stomp");
         }
 
+        // 3c. Stomp under a low ceiling: big Mario stomps a walking Koopa (24 px) with ? blocks 48 px above the ground. The feet
+        // snap onto the Koopa must not put his head inside the blocks.
+        {
+            v.newLevel("stomp ceiling");
+            for (int tx = 3; tx <= 9; ++tx) v.editTile(tx, 9, 2);  // ceiling: tile row 9, bottom at y 160 (ground top 208)
+            put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+            const float koopaTop = v.enemies().empty() ? 184.0f : v.enemies()[0].y() - v.enemies()[0].height();
+            v.startPlaytest(100, koopaTop + 4.0f);  // feet 4 px into the Koopa: the snap lifts him onto its top
+            v.giveBig();
+            const std::string setup = "ceiling: the setup is tight (Koopa top " + std::to_string(koopaTop) + " - big Mario " +
+                                      std::to_string(v.playerHeight()) + " reaches above the block bottom 160)";
+            CHECK(koopaTop - v.playerHeight() < 160.0f, setup.c_str());
+            bool stomped = false, inside = false;
+            for (int i = 0; i < 6; ++i) {
+                v.tick();
+                if (!v.enemies().empty() && v.enemies()[0].state() != Enemy::State::Walk) stomped = true;
+                if (v.playerY() - v.playerHeight() < 160.0f - 0.01f) inside = true;
+            }
+            CHECK(stomped && v.playerBig(), "ceiling: big Mario stomps the Koopa under a low ceiling (not hurt)");
+            const std::string m = "ceiling: after the stomp his head is not inside the block above (head y " +
+                                  std::to_string(v.playerY() - v.playerHeight()) + ", block bottom 160)";
+            CHECK(!inside, m.c_str());
+        }
+
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
         v.newLevel("star music");
         const std::string style = v.styleName();
@@ -323,6 +347,15 @@ int main(int argc, char** argv) {
         CHECK(vxBefore > 0 && bumps >= 1 && k.state() == Enemy::State::ShellSliding, "shell: hits the tile side, bumps, keeps sliding");
         CHECK(k.vx() < 0 || bumps >= 2, "shell: reverses off the block");
         CHECK(!k.takeWallBump(), "shell: one bump event per hit");
+        // A shell wedged in a gap narrower than it hits a wall every tick: one bump sound for the whole contact.
+        auto gap = [](int tx, int ty) { return (tx != 10 || ty >= 10) ? TileCollision::Solid : TileCollision::None; };  // 16 px wide pit
+        Enemy w(Enemy::Kind::GreenKoopa, 168, 160);
+        w.activate();
+        w.stomp(168);
+        w.kick(160);
+        int wedged = 0;
+        for (int i = 0; i < 60; ++i) { w.tick(gap, 0.33f); if (w.takeWallBump()) ++wedged; }
+        CHECK(wedged == 1, ("shell: wedged in a narrow gap, the bump sounds once, not every tick (" + std::to_string(wedged) + ")").c_str());
     }
     // --- music resume: Airship level, area zone, Star, pipe, death ---
     {

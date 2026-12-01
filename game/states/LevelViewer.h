@@ -345,6 +345,7 @@ public:
     const Player& player() const { return player_; }  // read-only (tests: wall slide, speeds)
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
+    float playerHeight() const { return player_.height(); }  // read-only, for tests
     float playerVx() const { return player_.vx(); }
     const PlayerInput& heldInput() const { return input_; }
     // Mario's pose now (plain sheets, no costume): animation name, frame shown, the animation's frame count and its delay.
