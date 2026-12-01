@@ -93,6 +93,7 @@ Builds: only what the item needs (`cmake --build build -j 6 --target MultiverseR
 - E15 Lua mods; E16 MCP / AI toggle.
 - F3 our own default style + new hero.
 - E20 dialogue trees; the online part of E9; SM64 full polish (SM64 ships as Experimental in 1.0).
+- Shop extras (Anthony 2026-11-30): UI / editor colour themes (dark, light, Navy, Mario ...) as Shop items; other players' pixel-art avatars and selling your own custom objects (needs the online service). Also decide whether owning gates name changes (coupon) and wearing costumes.
 
 ## Done
 (the coordinator adds each landed item here with its date)
