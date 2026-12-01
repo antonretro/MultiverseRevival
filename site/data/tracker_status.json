@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 21:43",
+ "updated": "2026-11-30 21:44",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -380,6 +380,10 @@
       },
       {
        "text": "Controller parity on every screen, with matching button prompts",
+       "state": "todo"
+      },
+      {
+       "text": "New port: Nintendo Wii: IR pointer for menus and the editor, sideways Wii Remote for play, Nunchuk / Classic Controller, a single .pak like the 3DS (the largest item)",
        "state": "todo"
       }
      ]
