@@ -4,11 +4,34 @@
 #include <ogc/pad.h>
 #include <wiiuse/wpad.h>
 #include <cmath>
+#include <fstream>
+#include <sstream>
+#include "engine/platform/Vfs.h"
 
 // SDL's own mouse senders (SDL_mouse_c.h). They are internal, but libSDL2.a is linked statically, so they resolve; unlike
 // SDL_PushEvent they also update SDL_GetMouseState(), which the menus and the editor read for "button held".
 extern "C" int SDL_SendMouseMotion(SDL_Window* window, Uint32 mouseID /* SDL_MouseID */, int relative, int x, int y);
 extern "C" int SDL_SendMouseButton(SDL_Window* window, Uint32 mouseID /* SDL_MouseID */, Uint8 state, Uint8 button);
+
+// Our replacement for SDL's Wii event pump (devkitPro SDL ogc-sdl-2.28, src/video/ogc/SDL_ogcevents.c). Its version reads
+// WPAD a second time and turns the pointer into the mouse with B = left click and A = right click, also while playing; we
+// want A = click, B = erase, and no pointer in play (WiiInput::poll does that). Defining all three of that file's symbols
+// here keeps its object out of the link. Power / Reset (set by SDL2main's callbacks) still quit cleanly, and a USB keyboard
+// still types.
+extern "C" {
+bool OGC_PowerOffRequested = false;
+bool OGC_ResetRequested = false;
+void OGC_PumpKeyboardEvents(void* videoDevice);
+void OGC_PumpEvents(void* videoDevice) {
+    if (OGC_ResetRequested || OGC_PowerOffRequested) {
+        SDL_Event ev{};
+        ev.type = SDL_QUIT;
+        SDL_PushEvent(&ev);
+        if (OGC_PowerOffRequested) SYS_ResetSystem(SYS_POWEROFF, 0, 0);
+    }
+    OGC_PumpKeyboardEvents(videoDevice);
+}
+}
 
 namespace mvr::wii {
 namespace {
@@ -72,6 +95,36 @@ void WiiInput::init() {
     WPAD_Init();  // harmless when SDL's video driver already did
     PAD_Init();
     WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
+    std::ifstream f(vfs::baseDir() + "wii_script.txt");
+    if (f) {
+        std::stringstream ss;
+        ss << f.rdbuf();
+        script_ = parseScript(ss.str());
+        SDL_Log("WiiInput: wii_script.txt, %d steps", static_cast<int>(script_.size()));
+    }
+}
+
+void WiiInput::runScript(SDL_Window* window, std::vector<PadEvent>& out, bool& quit) {
+    if (scriptAt_ >= script_.size()) return;
+    if (!startMs_) startMs_ = SDL_GetTicks();
+    const double t = (SDL_GetTicks() - startMs_) / 1000.0;
+    while (scriptAt_ < script_.size() && script_[scriptAt_].at <= t) {
+        const ScriptStep& s = script_[scriptAt_++];
+        SDL_Log("WiiInput script %.1f s: %s %d %d", s.at, s.what.c_str(), s.a, s.b);
+        if (s.what == "shot") shot_ = true;
+        else if (s.what == "quit") quit = true;
+        else if (s.what == "pad") out.push_back({s.a, s.b != 0});
+        else if (s.what == "point") {
+            irX_ = s.a;
+            irY_ = s.b;
+            irSeenAt_ = SDL_GetTicks();
+            SDL_SendMouseMotion(window, 0, 0, s.a, s.b);
+        } else if (s.what == "click" || s.what == "rclick") {
+            const Uint8 b = s.what == "click" ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+            SDL_SendMouseButton(window, 0, SDL_PRESSED, b);
+            SDL_SendMouseButton(window, 0, SDL_RELEASED, b);
+        }
+    }
 }
 
 void WiiInput::poll(SDL_Window* window, SDL_Renderer* r, bool pointerAllowed, std::vector<PadEvent>& out, bool& quit) {
@@ -141,18 +194,15 @@ void WiiInput::poll(SDL_Window* window, SDL_Renderer* r, bool pointerAllowed, st
 
     if (m.home && !homeHeld_) quit = true;  // back to the Homebrew Channel
     homeHeld_ = m.home;
-}
+    runScript(window, out, quit);
 
-void WiiInput::drawCursor(SDL_Renderer* r) const {
-    if (!r || !irOn_ || SDL_GetTicks() - irSeenAt_ > kPointerHideMs) return;
-    // A plain arrow, black outline then white fill, 2x size on a 640x480 screen (ours; no Wii hand sprite in the data).
-    const float x = static_cast<float>(irX_), y = static_cast<float>(irY_);
-    auto tri = [&](float s, SDL_Color c) {
-        SDL_Vertex v[3] = {{{x, y}, c, {0, 0}}, {{x, y + 18 * s}, c, {0, 0}}, {{x + 12 * s, y + 13 * s}, c, {0, 0}}};
-        SDL_RenderGeometry(r, nullptr, v, 3, nullptr, 0);
-    };
-    tri(1.15f, SDL_Color{0, 0, 0, 255});
-    tri(1.0f, SDL_Color{255, 255, 255, 255});
+    // The pointer: SDL's own Wii hand cursor (drawn by its video driver at the mouse position on every flip), shown in
+    // menus and the editor while the Remote points at the screen and for a moment after; never while playing.
+    const bool show = pointerAllowed && irSeenAt_ != 0 && now - irSeenAt_ <= kPointerHideMs;
+    if (show != cursorShown_) {
+        SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
+        cursorShown_ = show;
+    }
 }
 
 }  // namespace mvr::wii
