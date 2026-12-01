@@ -68,8 +68,37 @@ def rasterize(parts, box, px_per_unit: float, ss: int = 4):
     return dict(depth=depth, nrm=nrm, uv=uv, col=col, mat=mat, ss=ss)
 
 
+def env_light(env, n, alb, occ=1.0, vc=1.0):
+    """Albedo lit by a game palette light set (Wonder EnvPaletteParam): hemisphere sky/ground + directional lights
+    (colour * intensity * max(n.l, 0), the key one with soft toon steps) + rim, then exposure and a filmic curve
+    (linear with a soft shoulder). env = dict(hemi=(sky, ground, I), lights=[(dir, colour, I, toon)], rim=(colour, I, power), exposure,
+    ao_col). Status: the palette's numbers are the game's; the light model around them is ours (no engine shaders)."""
+    sky, gnd, hi = env["hemi"]
+    t = (0.5 + 0.5 * n[:, 1])[:, None]
+    L = (np.array(gnd) * (1 - t) + np.array(sky) * t) * hi
+    for d, col, inten, toon in env["lights"]:
+        ndl = np.clip(n @ np.array(d), 0, 1)
+        if toon:
+            q = ndl * 3
+            ndl = (np.floor(q) + np.clip((q - np.floor(q) - 0.5) * 3 + 0.5, 0, 1)) / 3
+        c = np.array(col)
+        if env.get("relative"):
+            c = 1 + env.get("hue", 0.35) * (c / c.mean() - 1)   # a part of the light's hue, not its brightness
+        L = L + c * inten * ndl[:, None]
+    ao = (occ if np.ndim(occ) == 0 else occ[:, None]) * (vc if np.ndim(vc) == 0 else (0.35 + 0.65 * vc))
+    if np.ndim(ao) == 1:
+        ao = ao[:, None]
+    rc, ri, rp = env["rim"]
+    rim = (1 - np.clip(n[:, 2], 0, 1)) ** rp * ri
+    x = alb * L * ao * env["exposure"] + np.array(rc) * rim[:, None] * 0.6
+    k = 0.78 if env.get("relative") else 0.8               # linear, then a soft shoulder (bright flowers keep hue)
+    rgb = np.where(x < k, x, k + (1 - k) * (1 - np.exp(-(x - k) / (1 - k))))
+    aoc = np.array(env.get("ao_col", (0, 0, 0)))
+    return rgb + (aoc - rgb) * (1 - np.clip(ao, 0, 1)) * 0.25         # creases lean to the palette's AO colour
+
+
 def shade(g, materials, ambient=0.62, diffuse=0.55, rim=0.35, spec=0.3, shininess=28.0, bands=3,
-          outline=(0.12, 0.10, 0.10), outline_px=1) -> Image.Image:
+          outline=(0.12, 0.10, 0.10), outline_px=1, env=None) -> Image.Image:
     """materials[mid] = dict(alb=HxWx3 float 0..1 or None, tint=(r,g,b) 0..1, nrm=HxWx3 tangent normal map or None,
     occ=HxW or None, uv_scale=(su, sv))."""
     H, W = g["mat"].shape
@@ -102,10 +131,13 @@ def shade(g, materials, ambient=0.62, diffuse=0.55, rim=0.35, spec=0.3, shinines
         h = KEY + np.array([0, 0, 1.0])
         h = h / np.linalg.norm(h)
         sp = np.clip(n @ h, 0, 1) ** shininess * spec
-        light = (ambient * (0.75 + 0.25 * sky) + diffuse * d) * (occ if np.ndim(occ) == 0 else occ[:, None].squeeze())
-        if np.ndim(light) == 1:
-            light = light[:, None]
-        rgb = alb * light * (vc if np.ndim(vc) == 0 else (0.55 + 0.45 * vc)) + r[:, None] * 0.9 + sp[:, None]
+        if env is not None:                                # a game palette's lights (scene3d.env_lights)
+            rgb = env_light(env, n, alb, occ, vc)
+        else:
+            light = (ambient * (0.75 + 0.25 * sky) + diffuse * d) * (occ if np.ndim(occ) == 0 else occ[:, None].squeeze())
+            if np.ndim(light) == 1:
+                light = light[:, None]
+            rgb = alb * light * (vc if np.ndim(vc) == 0 else (0.55 + 0.45 * vc)) + r[:, None] * 0.9 + sp[:, None]
         if m.get("emi") is not None:                       # the material's emissive map (glow)
             rgb = rgb + _sample(m["emi"], uv)[:, :3] * m.get("emi_k", 0.35)
         out[sel, :3] = rgb
