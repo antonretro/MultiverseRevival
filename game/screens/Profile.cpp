@@ -1,5 +1,5 @@
-// Options > Profile (R6, ours): name, flag, avatar, icon colour.
-// D1b: was the `Profile` code of app/main.cpp (tick, frame, event loop).
+// The Profile screen (1.0): tabs Profile | Stats | Items, opened by the title's player card and by Options > Profile.
+// D1b: was the `Profile` code of app/main.cpp (tick, frame, event loop). The screen itself is game/states/ProfileHub.
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 #include "game/profile/Shop.h"
@@ -11,15 +11,9 @@ bool Profile::event(SDL_Event& e) {
         a.profileScreen.wheel(e.wheel.y);
         return true;
     }
-    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
         const MenuPointer p = menuPointer(e);
-        a.profileScreen.pointer(p.mx, p.my, p.click);
-        return true;
-    }
-    if (a.profileScreen.editingName() && e.type == SDL_KEYDOWN) {
-        if (a.profileScreen.typeKey(e.key.keysym.sym, (SDL_GetModState() & KMOD_SHIFT) != 0) ==
-            mvr::ProfileScreen::Action::Changed)
-            a.saveConfig();
+        a.profileScreen.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, e.type == SDL_MOUSEBUTTONDOWN, e.type == SDL_MOUSEBUTTONUP);
         return true;
     }
     return false;
@@ -27,12 +21,12 @@ bool Profile::event(SDL_Event& e) {
 
 void Profile::update(const UiInput& in) {
     switch (a.profileScreen.update(in)) {
-        case mvr::ProfileScreen::Action::Changed: a.saveConfig(); break;
-        case mvr::ProfileScreen::Action::PaintAvatar:  // the icon grid; "Paint my own" opens the painter
+        case mvr::ProfileHub::Action::Changed: a.saveConfig(); break;
+        case mvr::ProfileHub::Action::PaintAvatar:  // the icon grid; "Paint my own" opens the painter
             a.avatarPick.open(a.avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
             a.screen = ScreenId::PickIcon;
             break;
-        case mvr::ProfileScreen::Action::EditName:
+        case mvr::ProfileHub::Action::EditName:
             if (mvr::shop::state().coupons <= 0) {  // renaming costs a Name change coupon: send the player to the Shop for one
                 a.shopScreen.open(a.args.dataDirs, "Renaming costs one Name change coupon (" + std::to_string(mvr::shop::kCouponPrice) + " coins).");
                 a.shopReturn = ScreenId::Profile;
@@ -43,9 +37,13 @@ void Profile::update(const UiInput& in) {
             a.namePrompt.open(mvr::profile::current().name, false);
             a.screen = ScreenId::Name;
             break;
-        case mvr::ProfileScreen::Action::Stats: a.openStats(); break;  // the stats screen opens over this one; Esc / Back returns
-        case mvr::ProfileScreen::Action::Back:
-            if (a.profileNav.leave() == ScreenId::Title) {  // opened from the title's chip: back to the title
+        case mvr::ProfileHub::Action::OpenShop:  // the Items tab's button
+            a.shopScreen.open(a.args.dataDirs);
+            a.shopReturn = ScreenId::Profile;
+            a.screen = ScreenId::Shop;
+            break;
+        case mvr::ProfileHub::Action::Back:
+            if (a.profileNav.leave() == ScreenId::Title) {  // opened from the title's player card: back to the title
                 a.screen = ScreenId::Title;
                 a.title->showMenu();
             } else {
@@ -62,13 +60,8 @@ void Profile::music() {
     if (a.optionsReturn == ScreenId::Title) a.audio.playBGM(mvr::TitleScreen::kBgm);  // Options over the title
 }
 
-const MenuScreenBase* Profile::menu() {
-    return &a.profileScreen;
-}
-
-void Profile::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.skin.dim(r, uw, uh);
-    a.menuArea([&] { a.profileScreen.draw(r, a.skin); });
+void Profile::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    a.profileScreen.draw(r, a.skin);
 }
 
 }  // namespace mvr::screens

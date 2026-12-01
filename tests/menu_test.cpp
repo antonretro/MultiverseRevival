@@ -2,6 +2,7 @@
 // stage intro and result screens, screen transitions, plus the settings file (no window).
 // Run: build/mvr_menu_tests   (exit code 0 = all passed)
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here
+#include "game/states/ProfileHub.h"
 #include <cmath>
 #include <SDL.h>
 #include <cstdio>
@@ -514,10 +515,18 @@ int main(int, char**) {
         CHECK(fresh.levelKey(SDLK_RETURN) == -1, "level keys: a level-code key no action uses any more (Enter) is dropped");
     }
     {
-        ProfileScreen p;
+        ProfileHub p;
         p.open();
-        for (int i = 0; i < ProfileScreen::kStats; ++i) p.update(press(&UiInput::down));
-        CHECK(p.menu().focus() == ProfileScreen::kStats && p.update(press(&UiInput::confirm)) == ProfileScreen::Action::Stats, "Profile: the Stats button opens the stats screen");
+        CHECK(p.tab() == ProfileHub::kProfile && p.focusGroup() == ProfileHub::kGroupContent && p.row() == 0, "Profile opens on the Profile tab, first row");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kStats, "E / R switches to the Stats tab");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kItems && p.update(press(&UiInput::confirm)) == ProfileHub::Action::OpenShop, "the Items tab has a Shop button");
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::up));
+        p.update(press(&UiInput::up));
+        CHECK(p.focusGroup() == ProfileHub::kGroupBack && p.update(press(&UiInput::confirm)) == ProfileHub::Action::Back, "Up reaches the shared Back (top-left), Enter goes back");
     }
     {
         CreditsScreen c;

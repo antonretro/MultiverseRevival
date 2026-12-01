@@ -53,6 +53,7 @@
 #include "game/states/RoadmapHub.h"
 #include "game/states/ServerScreen.h"
 #include "game/states/StatsScreen.h"
+#include "game/states/ProfileHub.h"
 #include "game/states/UpdateScreen.h"
 #include "game/states/WorldMapScreen.h"
 #include "game/ui/Changelog.h"
@@ -86,7 +87,8 @@ struct AppContext {
     AppScreen& current() { return *screens.get(screen); }  // the current screen's object (game/screens/<Name>.cpp)
 
     // --- shared helpers (the old lambdas of main(); AppContext.cpp) ---
-    void openStats();
+    void openStats();                // Profile on the Stats tab (F8 / pad X on the title: hidden shortcuts)
+    void openProfile(int tab = 0);   // the title's player card: the Profile screen, Back returns to the title
     void applyWindow();
     void openUpdate();
     using Fx = SceneTransition::Kind;
@@ -208,7 +210,7 @@ struct AppContext {
     ConfirmDialog confirm;
     OptionsScreen options;
     ControlsScreen controls;
-    ProfileScreen profileScreen;  // Options > Profile (R6, ours)
+    ProfileHub profileScreen;  // the Profile screen: tabs Profile | Stats | Items (the title's player card, Options > Profile)
     PixelArtEditor avatarPaint;   // the avatar painter, opened from the profile screen (R6, ours)
     std::vector<std::string> avatarDirs;
     std::vector<std::pair<std::string, pixelart::Bitmap>> avatarIcons;

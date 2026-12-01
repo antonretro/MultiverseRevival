@@ -411,7 +411,7 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F8 && !fx.blocksInput() && !workshop.active() && !kitDemo.active() &&
-            flags().allowsDevOverlays && !statsScreen.active()) {  // profile / stats screen (D3)
+            flags().allowsDevOverlays && !statsScreen.active() && screen == ScreenId::Title) {  // hidden shortcut: Profile on the Stats tab
             openStats();
             continue;
         }
