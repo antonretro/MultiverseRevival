@@ -40,6 +40,7 @@
 #include "game/states/KitDemo.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/LevelsHub.h"
+#include "game/states/GalleryScreen.h"
 #include "game/states/HelpScreen.h"
 #include "game/states/MailScreen.h"
 #include "game/states/MenuScreens.h"
@@ -191,6 +192,8 @@ struct AppContext {
     SocialScreen socialScreen;  // the title's Messages / Friends icons
     MailScreen mailScreen;      // the title's Mail icon (the local inbox)
     HelpScreen helpScreen;      // the title's ? icon
+    GalleryScreen galleryScreen;  // the title's Gallery icon
+    bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
     std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
     bool mailBuilt = false;
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.

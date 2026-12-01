@@ -223,6 +223,10 @@ bool AppContext::pollEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) return false;
+        if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12) {  // a screenshot of the next frame, anywhere (the Gallery lists them)
+            screenshotQueued = true;
+            continue;
+        }
 #ifndef __ANDROID__
         // F11 or Alt+Enter: toggle full screen anywhere, saved like Options > Full screen (Anthony, 2026-11-29).
         if (e.type == SDL_KEYDOWN && !e.key.repeat &&

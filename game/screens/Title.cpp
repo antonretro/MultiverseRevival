@@ -46,6 +46,10 @@ void Title::update(const UiInput& in) {
             a.musicScreen.open();
             a.screen = ScreenId::Music;
             break;
+        case mvr::TitleScreen::Action::Gallery:  // installed styles, stage packs and the screenshots F12 took
+            a.galleryScreen.open(a.args.dataDirs, a.saveDir, mvr::gallery::shotsDir());
+            a.screen = ScreenId::Gallery;
+            break;
         case mvr::TitleScreen::Action::Help:  // its own screen now; Options is the gear icon (and a button inside Help)
             a.helpScreen.open(a.config);
             a.screen = ScreenId::Help;

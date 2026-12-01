@@ -25,6 +25,16 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// The Gallery (title Gallery icon): styles, stage packs, screenshots.
+class Gallery : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 // Help (the title's ? icon): pages for controls, how to play, the editor and tips. Options is a separate screen.
 class Help : public AppScreen {
 public:

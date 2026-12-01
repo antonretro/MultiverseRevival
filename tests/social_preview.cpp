@@ -12,6 +12,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/profile/AvatarPresets.h"
 #include "game/profile/Profile.h"
+#include "game/states/GalleryScreen.h"
 #include "game/states/HelpScreen.h"
 #include "game/states/MailScreen.h"
 #include "game/states/MenuScreens.h"
@@ -25,6 +26,8 @@ int main(int argc, char** argv) {
     if (argc < 3) { std::printf("usage: mvr_social_preview <out folder> <game data folder>...\n"); return 2; }
     const std::string out = argv[1];
     std::vector<std::string> sprites;
+    std::vector<std::string> roots;
+    for (int i = 2; i < argc; ++i) roots.push_back(argv[i]);
     for (int i = 2; i < argc; ++i) sprites.push_back((fs::path(argv[i]) / "Resources" / "Sprite").string());
     SDL_Init(SDL_INIT_VIDEO);
     IMG_Init(IMG_INIT_PNG);
@@ -87,6 +90,34 @@ int main(int argc, char** argv) {
                 if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
                 SDL_FreeSurface(surf);
                 std::printf("%s (zone %d, top %d)\n", path.c_str(), static_cast<int>(title.zone()), title.topFocus());
+            }
+            // Gallery: the installed styles, the stage packs, and screenshots (real pictures: the shots this tool just rendered)
+            {
+                const fs::path shotDir = fs::path(out) / "gallery_shots";
+                fs::create_directories(shotDir);
+                for (const char* n : {"friends_", "messages_", "title_icon_focus_"}) {
+                    std::error_code ec;
+                    fs::copy_file(fs::path(out) / (std::string(n) + sz.name + ".png"), shotDir / (std::string("MultiverseRevival_20261130_1200") + (n[0] == 'f' ? "01" : n[0] == 'm' ? "02" : "03") + ".png"),
+                                  fs::copy_options::overwrite_existing, ec);
+                }
+                GalleryScreen gs;
+                gs.open(roots, "", shotDir.string());
+                for (int tab = 0; tab < GalleryScreen::kTabCount; ++tab) {
+                    gs.setTab(tab);
+                    for (int f = 0; f < 30; ++f) {
+                        SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                        SDL_RenderClear(r);
+                        gs.draw(r, skin);
+                        anim::tick(1.0f / 60);
+                    }
+                    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+                    const std::string path = (fs::path(out) / (std::string("gallery_") + std::to_string(tab + 1) + "_" + sz.name + ".png")).string();
+                    if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
+                    SDL_FreeSurface(surf);
+                    std::printf("%s (%d rows)\n", path.c_str(), gs.rowCount());
+                }
+                gs.close();
             }
             // Help: every page (Controls with the default bindings, scrolled to the top)
             {
