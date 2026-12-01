@@ -113,13 +113,14 @@ std::vector<std::string> sdArgs() {
     std::vector<std::string> out;
     if (FILE* f = std::fopen("sdmc:/3ds/MultiverseRevival/args.txt", "r")) {
         char word[512];
-        while (std::fscanf(f, "%511s", word) == 1)
+        while (std::fscanf(f, "%511s", word) == 1) {
             if (word[0] == '#') continue;
             // 3DS test switches, handled here: --right-eye (show the right eye's picture), --slider=<0..1> (3D slider).
             if (std::strcmp(word, "--right-eye") == 0) SDL_N3DS_ShowRightEye(1);
             else if (std::strncmp(word, "--slider=", 9) == 0) SDL_N3DS_ForceSlider(static_cast<float>(std::atof(word + 9)));
             else if (std::strncmp(word, "--tap=", 6) == 0 || std::strncmp(word, "--key=", 6) == 0) testInput().push_back(word + 2);
             else out.push_back(word);
+        }
         std::fclose(f);
     }
     return out;
