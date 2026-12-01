@@ -126,6 +126,7 @@ goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe
 - Hide SML2Color (Anthony): levels in SML2Color open as the SML2DX pack; then the Data\SML2Color line comes out of his data_folders.txt (folder kept).
 
 ## Open pieces that must not be dropped (coordinator #3, 2026-11-30 evening)
+**Ship order (Anthony):** platform-art -> contact-fixes -> fall camera (steppy 32 px fall, every level) -> costume width -> title icons 3 -> theme speed-up -> determinism + bot v2/v3 -> batch-2 (signs, pumpkin) -> HUD step 2 -> effects-batch1 -> the rest.
 Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, and every coordinator checks it at start and after each ship. (Platform art sat unbuilt since the shutdown and was lost from the queue; Anthony was rightly angry.)
 - **Platform art (TOP PRIORITY):** origin/claude/platform-art, 4 WIP commits (Lift / Sky Lift deck frames 8-11, deck box y-8..y, Solid 1027 fallback chain); being finished by session local_df6b35c6 ("platform-art"); build priority, ship as soon as it reports.
 - Messages + Friends + Mail: claude/title-icons-2 (local_4c81117b), reviewed OK, waiting for the rebase onto Music + tests. Then: the icon row reachable by keyboard / pad, Help (own screen, Options separate), Gallery, Shop: shots to Anthony first.
