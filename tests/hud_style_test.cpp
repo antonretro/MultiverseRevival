@@ -69,6 +69,21 @@ int main(int argc, char** argv) {
     CHECK(Hud::fit("CommonExit", 6) == "Comm..", std::string("A long HUD name is cut with .. to its slot"));
     CHECK(Hud::fit("1-1", 6) == "1-1" && Hud::fit("abcdef", 6) == "abcdef", std::string("A name that fits is left alone"));
     CHECK(Hud::fit("[DEMO] A very long level name", 6).size() == 6 && Hud::fit("abc", 2) == "ab" && Hud::fit("abc", 0).empty(), std::string("fit never exceeds its slot"));
+    {  // standard HUD layout check (packs whose Hud.sprite has other frame numbers fall back to the shared sheet)
+        SpriteSheet s;
+        s.frames.assign(44, SpriteFrame{0, 0, 7, 7, 0, 0});
+        s.frames[27] = SpriteFrame{0, 0, 28, 28, 14, 28};
+        CHECK(StyleHud::standardLayout(s), std::string("a 44-frame sheet with 7x7 digits and a 28x28 box is standard"));
+        SpriteSheet big = s;
+        for (int k = 0; k < 10; ++k) big.frames[static_cast<size_t>(k)] = SpriteFrame{0, 0, 16, 15, 0, 7};
+        CHECK(StyleHud::standardLayout(big), std::string("16x15 digits (NSMBU-sized) are still standard"));
+        SpriteSheet few = s;
+        few.frames.resize(20);
+        CHECK(!StyleHud::standardLayout(few), std::string("a sheet with too few frames is not standard"));
+        SpriteSheet odd = s;
+        odd.frames[3] = SpriteFrame{0, 0, 30, 7, 0, 0};
+        CHECK(!StyleHud::standardLayout(odd), std::string("digits of different sizes are not standard"));
+    }
 
     // Every style in every folder, in first-seen order.
     std::vector<std::string> styles;
@@ -151,6 +166,13 @@ int main(int argc, char** argv) {
             hud.draw(r, sv, 0, mode, kW);
             hud.drawBanner(r, Hud::Banner::StageClear, kW / 2, kH / 2 + 30);  // the clear banner, as in play
             SDL_RenderPresent(r);
+            {  // nothing is cut by the screen edge: the HUD never touches the first pixel row of its canvas (safe area)
+                SDL_LockSurface(frame);
+                int edge = 0;
+                for (int x = 0; x < frame->w; ++x) edge += (reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(frame->pixels))[x] | 0xFF000000u) != (static_cast<Uint32>(bg) | 0xFF000000u);
+                SDL_UnlockSurface(frame);
+                CHECK(edge == 0, tag + "HUD does not touch the top edge (" + std::to_string(edge) + " px)");
+            }
             const int changed = changedPixels(frame, static_cast<Uint32>(bg));
             CHECK(changed > 150, tag + (m == 0 ? "Per game" : "Multiverse") + " HUD draws (" + std::to_string(changed) + " px)");
             // Label under the picture, then copy into the contact sheet.
@@ -161,7 +183,10 @@ int main(int argc, char** argv) {
         }
         std::printf("%-12s %-16s pitch %2d  %s%s\n", style.c_str(), StyleHud::lookName(hud.look()), hud.pitch(),
                     hud.hasOwnSheet() ? (hud.sheetDir() + " [" + hud.sheetImage() + "]").c_str() : "shared Multiverse HUD",
-                    hud.tint() != 0xFFFFFFFF ? "  (Game Boy tint)" : "");
+                    hud.tint() != 0xFFFFFFFF ? "  (Game Boy tint)" : (hud.bakedOutline() ? "  (art has its own outline)" : ""));
+        std::printf("             text treatment: %s (letters: %s)\n", StyleHud::treatmentName(hud.treatment()), StyleHud::treatmentName(hud.letters()));
+        if (hud.bakedOutline())  // the pictures carry their own outline; the shared-font letters must still get a treatment
+            CHECK(hud.letters() != HudTreatment::None, tag + "baked-outline art: the letters still get a treatment"); 
     }
     CHECK(ownSheets > 0, std::string("at least one style ships its own Hud.sprite"));
 

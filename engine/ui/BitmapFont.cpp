@@ -227,6 +227,7 @@ bool drawFrameOutline(SDL_Renderer* r, SDL_Texture* sheet, const std::vector<Spr
     if (!sheet || index >= frames.size()) return true;
     const OutlineAtlas* a = outlineAtlas(r, sheet, frames);
     if (!a) return false;
+    if (index >= a->slots.size()) return true;  // a stale cached atlas of another sheet (a freed texture's address reused): never index past it
     const SDL_Rect& slot = a->slots[index];
     if (slot.w <= 0) return true;
     setTextureTint(a->tex, argb);
