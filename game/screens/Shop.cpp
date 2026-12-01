@@ -20,8 +20,13 @@ bool Shop::event(SDL_Event& e) {
 void Shop::update(const UiInput& in) {
     if (a.shopScreen.update(in) == mvr::ShopScreen::Action::Back) {
         a.shopScreen.close();
-        a.title->showMenu();
-        a.screen = ScreenId::Title;
+        if (a.shopReturn == ScreenId::Profile) {  // sent here from Profile > Name: back to Profile
+            a.shopReturn = ScreenId::Title;
+            a.screen = ScreenId::Profile;
+        } else {
+            a.title->showMenu();
+            a.screen = ScreenId::Title;
+        }
     }
 }
 

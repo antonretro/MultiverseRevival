@@ -53,6 +53,7 @@ void Title::update(const UiInput& in) {
             a.screen = ScreenId::Music;
             break;
         case mvr::TitleScreen::Action::Shop:  // coins buy a name change coupon and costumes
+            a.shopReturn = ScreenId::Title;
             a.shopScreen.open(a.args.dataDirs);
             a.screen = ScreenId::Shop;
             break;

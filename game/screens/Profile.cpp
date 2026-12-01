@@ -35,6 +35,7 @@ void Profile::update(const UiInput& in) {
         case mvr::ProfileScreen::Action::EditName:
             if (mvr::shop::state().coupons <= 0) {  // renaming costs a Name change coupon: send the player to the Shop for one
                 a.shopScreen.open(a.args.dataDirs, "Renaming costs one Name change coupon (" + std::to_string(mvr::shop::kCouponPrice) + " coins).");
+                a.shopReturn = ScreenId::Profile;
                 a.screen = ScreenId::Shop;
                 break;
             }
