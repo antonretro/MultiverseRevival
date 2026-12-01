@@ -41,6 +41,7 @@ class TextureCache;
 // or click. X / Ctrl+F / '/' search, Y / F3 filters, F2 rename, Del delete. Mouse: click a row, wheel scrolls.
 class LevelsHub : public MenuScreenBase {
 public:
+    void rescanMine();  // re-reads MyLevels (public: Open in Editor adds a copy there)
     enum class Tab { Mine, Game, Online };
     static constexpr int kTabCount = 3;
     enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck };
@@ -128,7 +129,6 @@ private:
     int rowCount() const;          // shown + the "New level" row on MY LEVELS
     bool newRow(int row) const { return tab_ == Tab::Mine && row == 0; }
     int indexOfRow(int row) const;  // into shown_, -1 for the New level row / none
-    void rescanMine();
     void ensureGame();
     void ensureOnline(bool force = false);
     void tickMeta();
