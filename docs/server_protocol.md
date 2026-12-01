@@ -387,6 +387,22 @@ from these. [C keys; I storage]
 - **Port 50001:** keep `/reportStage` as a moderation queue (no Discord webhook). Showcase screenshots are optional; if kept, cap them at
   1 MB PNG.
 
+**Upload originality (Anthony, 2026-11-30: "you can't upload a level whose design already exists")** [ours]
+- Not allowed: copies of official / built-in levels (Demo 2.1, Classic, adventures, stage packs) and re-uploads of other people's
+  levels, even renamed or slightly changed.
+- **Client, now (1.0, with "Open in Editor"):** a level copied from a built-in or downloaded level stores a hidden `MvrCopiedFrom`
+  block in the level file: the source id (official path or online `uid` + `revision`) and the source's design fingerprint. It survives
+  save and load and is never shown or editable in the editor.
+- **Design fingerprint:** a hash over the normalised design: tiles plus objects (type, position, properties that change play),
+  sorted and ignoring the name, author, comment, theme / style, music and the order things were placed in.
+- **Server, on `uploadSingleStage`:**
+  - Reject when `MvrCopiedFrom` points to an official level, or to someone else's level, and the design is still nearly the same.
+  - Reject when the fingerprint matches, or is about 90% similar to, any existing stage or official level. Similarity is shared
+    tile and object cells over the union, after aligning on the start point.
+  - The uploader always gets a clear reason, e.g. "This level is a copy of 'World 1-1'. Change it more before uploading."
+  - An author's own re-upload (`update` true, same account) replaces their own stage and is never blocked by this check.
+- Kept fully offline: making and playing copies locally is always fine. The rule only applies to uploading.
+
 **Cheap hosting** [I]
 - Levels average about 8 KB. 10,000 stages ≈ 80 MB of data and ~3 MB of meta.
 - Serve stage data as **static files** (`stages/<uid>/<revision>.json`). The RPC reply for `getSingleStageData` is that file's content,
