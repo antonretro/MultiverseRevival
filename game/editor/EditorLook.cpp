@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "engine/ui/Kit.h"
 
 namespace mvr::edlook {
 
@@ -25,6 +26,15 @@ const EditorLook kLooks[Count] = {
      0xFF6A55, 0xC06A20, 0xFFD800, 0xFFD800, 1, true},
     {"Midnight Blue", 0x040918, 0x0B1633, 0x12224A, 0x2A4783, 0xE6EEFF, 0x98AACF, 0x2F6BEB, 0xFFFFFF, 0x5AA0FF, 0x1B305F,
      0xFF6274, 0x2E4A88, 0x7FD4FF, 0xFFD800, 1, false},
+    // UI themes for the whole game (Anthony, 2026-12-01: "navy, red, and a few other kinds"); menus follow too (UiTheme).
+    {"Navy", 0x06101F, 0x0D1A31, 0x14233F, 0x2A3E66, 0xE6EEFF, 0x9AAACB, 0x2563EB, 0xFFFFFF, 0x60A5FA, 0x1B2B4B,
+     0xFF6B6B, 0x2E4470, 0xFFD166, 0xFFD800, 1, false},
+    {"Red", 0x180707, 0x290D0D, 0x361313, 0x5E2424, 0xFFEDED, 0xCDA3A3, 0xC62828, 0xFFFFFF, 0xFF8A80, 0x461B1B,
+     0xFFB74D, 0x6A2A2A, 0xFFD54F, 0xFFD800, 1, false},
+    {"Green", 0x061309, 0x0B2113, 0x112C1A, 0x245138, 0xE9FFEF, 0x9BC4A8, 0x1E7B34, 0xFFFFFF, 0x66D17A, 0x17381F,
+     0xFF7A6B, 0x2B5A3A, 0xFFD54F, 0xFFD800, 1, false},
+    {"Purple", 0x0E0819, 0x1A0F2E, 0x24163D, 0x463070, 0xF2EBFF, 0xB2A4D2, 0x7C3AED, 0xFFFFFF, 0xB794F6, 0x2E1D4D,
+     0xFF6B8B, 0x4A3478, 0xFFD54F, 0xFFD800, 1, false},
 };
 int g_index = Dark;
 
@@ -83,6 +93,42 @@ void rowBack(SDL_Renderer* r, UiRect rc, bool on, bool hover, bool plain) {
 double contrast(uint32_t a, uint32_t b) {
     const double la = lum(a), lb = lum(b);
     return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+void applyToKit(int id) {
+    const EditorLook& t = at(id);
+    kit::Shapes sh;
+    sh.pills = sh.roundIcons = !(id == Classic || id == RetroOrange);
+    kit::setShapes(sh);
+    if (id == Dark) { kit::setTheme(kit::baseLook()); return; }
+    using kit::argb;
+    using kit::mix;
+    const bool light = lum(t.bg) > 0.4;
+    kit::Look l = kit::baseLook();
+    l.bg = argb(t.bg);
+    l.panel = argb(t.panel);
+    l.panelAlt = argb(t.panelAlt);
+    l.window = argb(t.panelAlt);
+    l.border = argb(t.border);
+    l.rim = argb(light ? 0x000000 : 0xFFFFFF, light ? 28 : 20);
+    l.button = mix(argb(t.panel), argb(t.text), 0.08f);
+    l.hover = argb(t.hover);
+    l.press = mix(argb(t.hover), argb(t.text), 0.12f);
+    l.text = argb(t.text);
+    l.textDim = argb(t.textDim);
+    l.textSoft = mix(argb(t.text), argb(t.textDim), 0.5f);
+    l.textBright = light ? argb(t.text) : argb(0xFFFFFF);
+    l.icon = mix(argb(t.text), argb(t.textDim), 0.3f);
+    l.iconOff = mix(argb(t.textDim), argb(t.bg), 0.5f);
+    l.accent = argb(t.accent);
+    l.accentText = argb(t.accentText);
+    l.focus = argb(t.focus);
+    l.danger = argb(t.danger);
+    if (light) { l.ok = argb(0x1B7F37); l.warn = argb(0x9A5B00); }  // readable on a light panel
+    l.buttonTop = mix(l.button, argb(t.text), 0.06f);
+    l.hoverTop = mix(l.hover, argb(t.text), 0.06f);
+    l.shadowAlpha = t.borderWidth > 1 ? 0 : light ? 110 : 255;  // High Contrast: flat
+    kit::setTheme(l);
 }
 
 }  // namespace mvr::edlook

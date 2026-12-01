@@ -28,6 +28,7 @@
 #include "game/states/NavReturn.h"
 #include "game/profile/Stats.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
@@ -165,6 +166,18 @@ void AppContext::render(double alpha) {
 
     window.beginUi();
     mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
+    {   // The UI theme: one list for the menus and the editor (Options > UI theme, or the editor's View > Theme).
+        static int applied = -1;
+        if (applied >= 0 && mvr::edlook::index() != applied && config.uiTheme == applied) {
+            config.uiTheme = mvr::edlook::index();  // the editor picked one: the menus follow and it is saved
+            saveConfig();
+        }
+        if (config.uiTheme != applied) {
+            mvr::edlook::set(config.uiTheme);
+            mvr::edlook::applyToKit(config.uiTheme);
+            applied = config.uiTheme;
+        }
+    }
     // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
     mvr::kit::setArea(statsScreen.active() ? mvr::kit::Area::Options : workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;

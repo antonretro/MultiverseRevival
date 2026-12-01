@@ -123,6 +123,7 @@ std::string GameConfig::toJson() const {
     j["EditorTipsShown"] = editorTipsShown;
     j["TextOutline"] = textOutline == 1 ? "On" : textOutline == 2 ? "Off" : "Auto";
     j["UiAccent"] = uiAccent;
+    j["UiTheme"] = uiTheme;
     j["MenuLook"] = classicMenus ? "Classic" : "Modern";
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     j["Stats"] = stats::toJson(stats::current());  // D3 (ours): the profile screen's counters
@@ -189,6 +190,7 @@ bool GameConfig::fromJson(std::string_view text) {
         else if (it->is_string()) textOutline = it->get<std::string>() == "On" ? 1 : it->get<std::string>() == "Off" ? 2 : 0;
     }
     num("UiAccent", uiAccent, 0, 5);
+    num("UiTheme", uiTheme, 0, 9);
     if (auto it = j.find("MenuLook"); it != j.end() && it->is_string()) classicMenus = it->get<std::string>() == "Classic";
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();

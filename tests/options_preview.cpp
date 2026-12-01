@@ -3,6 +3,8 @@
 // 3DS's 400x240. Rows shown: UI size, Pixel grid (both settings), Window size, Character, Controls.
 // Run: build/mvr_options_preview <Resources/Sprite> <out folder> <game data folder> [more folders]
 // The output shows original art: keep it out of git.
+#include <cstdlib>
+#include "game/editor/EditorLook.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
@@ -55,6 +57,7 @@ int main(int argc, char** argv) {
             viewer.setPlaceholderDrawer([](const PlacedObject&, int, int) { return true; });
             kit::setStyle(style);
             kit::setArea(kit::Area::Options);  // the area colour (design pass)
+            if (const char* th = std::getenv("MVR_UI_THEME")) edlook::applyToKit(std::atoi(th));  // UI theme shots
             {  // New 3DS (D17): the top screen (400x240) shows the real game + HUD + the row card; the bottom (320x240) the panel.
                 screenLayout() = ScreenLayout{};
                 screenLayout().update(400, 240);

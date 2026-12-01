@@ -3,6 +3,8 @@
 // (60 fps), so frames are repeatable.
 // Run: build/mvr_d13a_preview <Resources/Sprite> <out folder> <data/ours folder> [game data folders...]`n// With game data folders the Stage select shots show those real levels with their pictures (cached in <out>/.thumbs).
 // The output shows the game's own UI only over a stand-in backdrop; keep it out of git anyway.
+#include <cstdlib>
+#include "game/editor/EditorLook.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
@@ -61,6 +63,7 @@ int main(int argc, char** argv) {
                 if (sz.w != 1280 && std::string(st.style) != "SMB") continue;
                 kit::setStyle(st.style);
                 kit::setArea(kit::Area::Options);  // the area colour (design pass)
+                if (const char* th = std::getenv("MVR_UI_THEME")) edlook::applyToKit(std::atoi(th));  // UI theme shots
                 anim::setReduceMotion(false);
                 screenLayout() = ScreenLayout{};
                 screenLayout().update(sz.w, sz.h);

@@ -32,7 +32,7 @@ struct EditorLook {
 };
 
 namespace edlook {
-enum Id { Dark, Light, Classic, HighContrast, RetroOrange, MidnightBlue, Count };
+enum Id { Dark, Light, Classic, HighContrast, RetroOrange, MidnightBlue, Navy, Red, Green, Purple, Count };  // one list for the editor and the menus (UI theme)
 const EditorLook& at(int id);
 const EditorLook& cur();
 int index();
@@ -61,6 +61,10 @@ void dim(SDL_Renderer* r, int w, int h);
 void rowBack(SDL_Renderer* r, UiRect rc, bool on, bool hover, bool plain = false);
 // WCAG contrast ratio of two 0xRRGGBB colours (1 .. 21).
 double contrast(uint32_t a, uint32_t b);
+// The UI theme for the menus too (design pass, Anthony 2026-12-01): applies theme `id` to the menu kit, colours
+// (kit::setTheme) and shapes (kit::setShapes: Classic and Retro Orange are square boxes, the rest pills). Dark keeps
+// the kit's own Modern look unchanged.
+void applyToKit(int id);
 }  // namespace edlook
 
 }  // namespace mvr
