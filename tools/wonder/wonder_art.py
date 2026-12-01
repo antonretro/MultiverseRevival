@@ -61,6 +61,18 @@ def _fit(im: Image.Image, k: int, w: int, h: int) -> Image.Image:
     return im.resize((w, h), Image.BOX if k == 1 else Image.LANCZOS)
 
 
+def bevel(im, k, hi=90, lo=110):
+    im = im.copy()
+    d = ImageDraw.Draw(im)
+    T = im.width
+    E = T - 1
+    d.rectangle([0, 0, E, k - 1], fill=(255, 255, 255, hi))
+    d.rectangle([0, k, k - 1, E], fill=(255, 255, 255, hi // 2))
+    d.rectangle([k, T - k, E, E], fill=(0, 0, 0, lo))
+    d.rectangle([T - k, k, E, T - k - 1], fill=(0, 0, 0, lo))
+    return im
+
+
 # ------------------------------------------------------------------------------------------------ blocks
 def q_block(k, shine=1.0):
     T = 16 * k
@@ -101,8 +113,17 @@ def brick(k):
 
 def hard_block(k):
     T = 16 * k
+    # the hard block's albedo is white; its colour is the material's const_color0 (111, 93, 200) (confirmed)
+    alb = _arr("ObjectBlockHard", "ObjectBlockHardMat_Alb")[..., :3] * np.array(_colour("ObjectBlockHard", "ObjectBlockHardMat", "const_color0"))
+    nrm = None
+    try:
+        nrm = _arr("ObjectBlockHard", "ObjectBlockHardMat_Nrm")[..., :3]
+    except Exception:  # noqa: BLE001
+        pass
     im = _render("ObjectBlockHard", "ObjectBlockHard", (-0.5, -0.5, 0.5, 0.5), T,
-                 {0: dict(alb=_arr("ObjectBlockHard", "ObjectBlockHardMat_Alb"))}, ambient=0.75, diffuse=0.4)
+                 {0: dict(alb=alb, nrm=nrm)}, ambient=0.62, diffuse=0.55, spec=0.2)
+    if nrm is None:
+        im = bevel(im, k)
     return _fit(im, k, T, T)
 
 
