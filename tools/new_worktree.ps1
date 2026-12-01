@@ -40,7 +40,14 @@ if (-not $NoConfigure) {
         "-DFETCHCONTENT_SOURCE_DIR_SDL2=$deps/sdl2-src", "-DFETCHCONTENT_SOURCE_DIR_SDL2_IMAGE=$deps/sdl2_image-src",
         "-DFETCHCONTENT_SOURCE_DIR_SDL2_MIXER=$deps/sdl2_mixer-src",
         '-DPKG_CONFIG_EXECUTABLE:FILEPATH=C:/mvr_tmp/bin/pkg-config.exe')
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $main 'tools\build_lock.ps1') cmake @cmakeArgs
-    if ($LASTEXITCODE) { throw 'configure failed' }
+    foreach ($need in "$deps/sdl2_mixer-src", 'C:/mvr_tmp/bin/pkg-config.exe') {
+        if (-not (Test-Path $need)) { throw "missing $need (copy it from E:\mvr_ship\build\_deps or E:\mvr_tmp\bin)" }
+    }
+    # cmake runs in this process under the lock: passed through `powershell -File`, "-DX:FILEPATH=..." was parsed as a
+    # PowerShell -Param:value switch and configure failed.
+    . (Join-Path $main 'tools\build_lock.ps1')
+    $lock = Enter-BuildLock
+    try { & cmake @cmakeArgs; $code = $LASTEXITCODE } finally { Exit-BuildLock $lock }
+    if ($code) { throw 'configure failed' }
 }
 "ready: $dir (branch $Branch). Build: tools\build_lock.ps1 cmake --build `"$dir\build`" -j 6 --target MultiverseRevival <your tests>"
