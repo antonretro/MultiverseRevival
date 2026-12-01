@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 import bfres_mesh
 import bntx
+import material_params
 import render3d
 
 TEX = None           # set by make_wonder_style: tex(model, name) -> RGBA Image
@@ -45,6 +46,12 @@ def _parts(model, want=None):
     return tuple(out)
 
 
+@lru_cache(maxsize=None)
+def _colour(model, mat, key):
+    """A material colour from the model's shader parameters (material_params.py), sRGB 0..1. Confirmed values."""
+    return tuple(material_params.srgb(material_params.params(bntx.load(RAW / "Model" / f"{model}.bfres.zs"))[mat][key]))
+
+
 def _render(model, want, box, ppu, mats, **light):
     return render3d.shade(render3d.rasterize(list(_parts(model, want)), box, ppu, PPU_SS), mats, **light)
 
@@ -58,13 +65,13 @@ def _fit(im: Image.Image, k: int, w: int, h: int) -> Image.Image:
 def q_block(k, shine=1.0):
     T = 16 * k
     panel = _arr("ObjectBlockHatena", "BlockHatenaAMat_Alb")
-    alb = panel[..., :3] * np.array([1.0, 0.76, 0.08]) * shine        # guess: the shader's yellow
+    alb = panel[..., :3] * np.array(_colour("ObjectBlockHatena", "BlockHatenaAMat", "const_color0")) * shine
     q1 = _arr("ObjectBlockHatena", "BlockHatenaAMat_Alb.1", panel.shape[1::-1])
     lum, qa = q1[..., :3].mean(-1), q1[..., 3]
     wht = (np.clip((lum - 0.6) / 0.3, 0, 1) * qa)[..., None]
     shd = (np.clip((0.25 - lum) / 0.2, 0, 1) * qa)[..., None]
     alb = alb * (1 - wht) + wht
-    alb = alb * (1 - 0.55 * shd) + 0.55 * shd * np.array([0.55, 0.25, 0.0])
+    alb = alb * (1 - 0.55 * shd) + 0.55 * shd * np.array(_colour("ObjectBlockHatena", "BlockHatenaAMat", "const_color3"))
     n0 = _arr("ObjectBlockHatena", "BlockHatenaAMat_Nrm.0")[..., :3]
     n1 = _arr("ObjectBlockHatena", "BlockHatenaAMat_Nrm.1", n0.shape[1::-1])[..., :3]
     nm = np.where(np.abs(n1[..., :2] - 0.5).sum(-1, keepdims=True) > 0.04, n1, n0)
@@ -108,7 +115,12 @@ PIPE_LIGHT = dict(ambient=0.42, diffuse=0.85, rim=0.25, spec=0.45, shininess=12)
 def _pipe_strip(k, part):
     """A 2-tile-wide strip of the real pipe: 'head' = the top tile of DokanTop (the lip), 'body' = DokanMiddle."""
     T = 16 * k
-    mats = {0: dict(alb=None, tint=PIPE_GREEN, vcol_ao=True)}
+    # the pipe material blends const_color0 (dark) -> const_color3 (light) by its band texture (confirmed colours)
+    band = _arr("ObjectDokan", "DokanBodyMat_Alb")[..., :1]
+    c0 = np.array(_colour("ObjectDokan", "DokanBodyMat", "const_color0"))
+    c3 = np.array(_colour("ObjectDokan", "DokanBodyMat", "const_color3"))
+    alb = c0 + (c3 - c0) * (0.25 + 0.5 * band)
+    mats = {0: dict(alb=alb, vcol_ao=True)}
     if part == "head":
         im = _render("ObjectDokan", "DokanTop", (-1.1, 1.0, 1.1, 2.0), T, mats, **PIPE_LIGHT)
     else:
