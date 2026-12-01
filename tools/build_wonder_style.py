@@ -50,7 +50,6 @@ SETTINGS = {
     "ControllableObjectSmallHeight": 16,
     "MarioMinimumSpeedForRun": 3.109999895095825,
     "MarioUsesSameSpeedForRunAnimation": True,
-    "SupportedCharacters": "Mario,Costume",
     "SupportedPowerUps": "Ice,Ice",
     "UnsupportedTypes": "2042,3049,3054,3064",
     "UseClimbBackForVine": True,
