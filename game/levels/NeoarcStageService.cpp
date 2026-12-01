@@ -62,8 +62,8 @@ bool allDigits(const std::string& s) {
 NeoarcStageService::NeoarcStageService(std::string baseUrl, std::string cacheDir, Fetch fetch, int timeoutMs)
     : base_(std::move(baseUrl)), cacheDir_(std::move(cacheDir)), fetch_(std::move(fetch)), timeoutMs_(timeoutMs) {
     while (!base_.empty() && base_.back() == '/') base_.pop_back();
-    if (!fetch_)  // every backend sends the generic "MultiverseRevival/1.0" User-Agent
-        fetch_ = [](const std::string& url, int ms) { return net::httpRequest("GET", url, "", {}, ms); };
+    if (!fetch_)
+        fetch_ = [](const std::string& url, int ms) { return net::httpRequest("GET", url, "", {}, ms); };  // every backend sends "MultiverseRevival/1.0"
     worker_ = std::thread([this] { pictureWorker(); });
 }
 

@@ -57,6 +57,7 @@ bool Play::touch(const TouchEdge& t) {
 
 void Play::update([[maybe_unused]] const UiInput& in) {
     a.viewer.tick();
+    ++a.stageFrames;  // the STAGE CLEAR card's CLEAR TIME (60 ticks a second)
     if (a.run == Run::Adventure) ++a.advFrames;
     if (a.run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)
         a.tutTip = a.viewer.stage() == 0 ? a.tutTracker.update(a.tutScript, static_cast<int>(a.viewer.playerX()) / 16) : -1;
@@ -143,8 +144,12 @@ void Play::update([[maybe_unused]] const UiInput& in) {
                     a.openAttract();
                     a.openPlanet();
                 });
+            } else if (a.run == Run::None) {
+                // Free play (Levels hub, My Levels, Stage Select, editor "In game"): the STAGE CLEAR card over the stopped stage,
+                // with CLEAR TIME / BEST TIME / BEST SCORE (7.8 GameStateSingleStageClear [C]); it leaves from there.
+                a.openStageClear();
             } else {
-                // Free play (Levels hub, Stage Select, editor "In game") or a run whose list is gone: the stage is cleared. Fade out and go
+                // A run whose list is gone: the stage is cleared. Fade out and go
                 // back where it was opened from; Mario never stands in the finished stage (castle soft-lock fix). Stop-gap for the
                 // SingleStageClear result screen (docs/gameflow_parity.md, batch 2), which replaces this hop.
                 a.transition(Fx::FadeOut, 30, [&] {

@@ -43,8 +43,8 @@ void Title::update(const UiInput& in) {
             a.irisThrough([&] { a.offerTutorial([&] { a.levelsHub->open(); a.screen = ScreenId::Levels; }); });
             break;
         case mvr::TitleScreen::Action::Options: a.openOptions(ScreenId::Title); break;
-        case mvr::TitleScreen::Action::Profile:  // the player card: your stats (name, icon and flag stay in Options > Profile)
-            a.openStats();
+        case mvr::TitleScreen::Action::Profile:  // the player card: the Profile screen (tabs Profile | Stats | Items)
+            a.openProfile(0);
             break;
         case mvr::TitleScreen::Action::Credits: a.credits.open(); a.screen = ScreenId::Credits; break;
         case mvr::TitleScreen::Action::Music:  // the jukebox: every BGM track, by style

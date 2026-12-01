@@ -52,6 +52,12 @@ public:
     // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.
     void freeze(int ticks) { frozenTicks_ = std::max(0, ticks); }
     bool frozen() const { return frozenTicks_ > 0; }
+    // The animation clock to draw with: while frozen, the tick it froze on (the sprite holds that frame until it thaws).
+    uint64_t animTick(uint64_t tick) const {
+        if (!frozen()) { heldTickSet_ = false; return tick; }
+        if (!heldTickSet_) { heldTick_ = tick; heldTickSet_ = true; }
+        return heldTick_;
+    }
 
     // Spiny (v5.22 SpinySpike launcher, see SpinySpike.h): 0 nothing, 1 cardinal burst, 2 diagonal burst this tick.
     // A sliding shell that hit a wall / block side this tick: true once. The original plays "HitBlock" and the shell reverses and keeps
@@ -116,6 +122,8 @@ private:
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
+    mutable uint64_t heldTick_ = 0;
+    mutable bool heldTickSet_ = false;
     bool wallBump_ = false;
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;

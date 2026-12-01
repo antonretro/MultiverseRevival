@@ -142,6 +142,7 @@ add_library(mvr_game STATIC
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
     game/levels/DesignFingerprint.cpp
+    game/levels/StageRecords.cpp
     game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
     game/levels/Adventure.cpp
@@ -225,6 +226,7 @@ add_library(mvr_game STATIC
     game/profile/Mailbox.cpp
     game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
+    game/states/ProfileHub.cpp
     game/profile/Shop.cpp
     game/profile/NameFilter.cpp
     game/profile/Presets.cpp
@@ -235,6 +237,7 @@ add_library(mvr_game STATIC
     game/states/HelpContent.cpp
     game/states/HelpScreen.cpp
     game/states/MyLevelsScreen.cpp
+    game/states/StageClearScreen.cpp
     game/states/MusicScreen.cpp
     game/states/SocialScreen.cpp
     game/profile/AvatarPresets.cpp
@@ -300,6 +303,7 @@ set(MVR_APP_SOURCES
     game/screens/Help.cpp
     game/screens/Mail.cpp
     game/screens/MyLevels.cpp
+    game/screens/StageClear.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -977,6 +981,18 @@ add_executable(mvr_beat_check tests/beat_check.cpp)
 target_link_libraries(mvr_beat_check PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_beat_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Community level check (tools/check_levels.ps1): build/mvr_level_check <result.json> <shots dir> <data folders> --file <level>
+add_executable(mvr_level_check tests/level_check.cpp)
+target_link_libraries(mvr_level_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_level_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# No stand-in art: build/mvr_standin_test [data folders] [--styles A,B] [--out <shots folder>]
+add_executable(mvr_standin_test tests/standin_test.cpp)
+target_link_libraries(mvr_standin_test PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_standin_test PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Official levels beatable, slice 2 (the bot): build/mvr_beat_bot <out dir> <data folders> [--root N] [--only "a;b"]
 add_executable(mvr_beat_bot tests/beat_bot.cpp)

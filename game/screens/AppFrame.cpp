@@ -186,6 +186,9 @@ void AppContext::render(double alpha) {
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
+#ifdef __3DS__
+    if (!display.menuOnBottom())  // 3DS (Beta 5): most menus are on the touch screen, the game stays up here
+#endif
     current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
@@ -205,11 +208,22 @@ void AppContext::render(double alpha) {
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+#ifdef __WII__
+    if (wiiInput.takeShot()) screenshotQueued = true;  // wii_script.txt (platform/wii/WiiScript.h)
+#endif
     if (screenshotQueued) {  // F12: this finished frame, before it is presented
         screenshotQueued = false;
         const std::string shot = mvr::saveScreenshot(r);
         SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
+        gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
+    }
+    if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
+        mvr::kit::loadFonts(r);
+        const mvr::kit::Canvas cv = mvr::kit::begin(r);
+        gameToasts.update(1.0f / 60);
+        gameToasts.draw(r, cv.w - 8, cv.h - 8);
+        mvr::kit::end(r);
     }
     if (const std::string shot = padScript.takeShot(); !shot.empty()) {  // --pad-script "shot": this frame to a BMP
         int w = 0, h = 0;

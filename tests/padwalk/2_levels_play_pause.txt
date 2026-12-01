@@ -17,7 +17,7 @@ wait 60
 shot game_levels_A
 press A
 wait 60
-until Play 400
+until Play 1800
 wait 200
 shot play
 press Start

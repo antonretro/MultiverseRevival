@@ -101,6 +101,8 @@ int main(int argc, char** argv) {
         Level lv = loadLevel(levelFile);
         lv.raw["CustomEnemyTemplate"] = json::array({{{"ID", "CustomEnemy00"}, {"WalkStyle", 2}}});
         lv.raw["Texture"] = json::array({{{"ID", "Image 1"}, {"DataType", "ZippedBase64"}, {"Width", 16}, {"Height", 16}, {"Data", "eJw="}}});
+        lv.raw["Creator"] = "";  // forum levels often carry no Creator: the credit file names the author
+        lv.creator.clear();
         saveLevel(lv, levelFile);
     }
     const std::string levelBytes = readAll(levelFile);

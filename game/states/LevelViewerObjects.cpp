@@ -64,6 +64,9 @@ void LevelViewer::spawnV78Objects() {
     boomerangs_.clear();
     skulls_.clear();
     loseHpTicks_ = 0;
+    if (shapeActive_) showShape(shapeTo_);  // a level reload mid-change keeps the new shape
+    shapeActive_ = false;
+    frozenStand_ = -1;
     frozenTicks_ = 0;
     areaBgm_.clear();
     areaBgmFile_.clear();
