@@ -55,7 +55,13 @@ SOUNDS = {"JumpBig": "se_player_normalmario_jump_mid", "JumpSmall": "se_player_n
           "PowerDown": "se_player_powerdown_normal", "ItemPop": "ItemKinoko_Appear_normal",
           "1UP": "se_player_1up_normal", "PipeEnter": "se_player_dokanfloorenter",
           "Kicked": "se_player_kick_normal", "ThrowFireball": "se_fireball_normal",
-          "Pressed": "se_enemy_reaction_d_diestamp_normal"}
+          "Pressed": "se_enemy_reaction_d_diestamp_normal",
+          # 2026-12-01 (NSMBU-leftover pass): more of the game's sounds from the same bank
+          "JumpSpin": "se_player_airspin_normal", "JumpSpinOnce": "se_player_airspin_normal",
+          "SwimJump": "Player_Swim_normal", "Trampolin": "se_player_extspring", "HitGround": "se_player_drill_hipdrop",
+          "Die": "Player_Death", "FlagDown": "se_goal_pole_crown"}
+# Stomp chain: Combo1..7 = Wonder's stomp, a whole tone higher each step (ours: Wonder raises its own combo by pitch too)
+COMBOS = 7
 
 # Colours the shader would give (guess: picked to match Wonder's Grassland).
 YELLOW = (255, 196, 20)          # ? block body
@@ -490,6 +496,15 @@ def audio(out: Path) -> None:
             if pcm.shape[1] > 2:
                 pcm = pcm[:, :2]
             bwav.write_wav(snd / f"{game}.wav", pcm, rate)
+    stamp = found.get(SOUNDS["Pressed"])
+    if stamp is not None:
+        pcm, rate, _ = bwav.decode_bwav(bank, stamp)
+        pcm = pcm[:, :2]
+        for i in range(1, COMBOS + 1):
+            f = 2 ** ((i - 1) * 2 / 12)                       # resample: shorter = higher
+            n = max(1, int(len(pcm) / f))
+            idx = np.minimum((np.arange(n) * f).astype(int), len(pcm) - 1)
+            bwav.write_wav(snd / f"Combo{i}.wav", pcm[idx], rate)
     print(f"  audio: {len(list(bgm.glob('*.ogg')))} songs, {len(list(snd.glob('*.wav')))} sounds")
 
 
