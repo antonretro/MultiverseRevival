@@ -315,8 +315,8 @@ private:
 // own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kGoToTitle, kItemCount };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, Screenshot, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kScreenshot, kGoToTitle, kItemCount };
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
     // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).

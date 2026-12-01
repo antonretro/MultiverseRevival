@@ -30,6 +30,10 @@ void Pause::update(const UiInput& in) {
         case mvr::PauseMenu::Action::EditLevel:  // Open in Editor: the player's own file, or a MyLevels copy (run progress ends)
             if (!a.openInEditor(a.viewer.currentFile(), a.fromHub)) a.screen = ScreenId::Play;
             break;
+        case mvr::PauseMenu::Action::Screenshot:  // F12 for pad / touch: close the pause, save the next (clean) frame, toast
+            a.screen = ScreenId::Play;
+            a.screenshotQueued = true;
+            break;
         case mvr::PauseMenu::Action::GoToTitle:  // "Back to ...": where the stage was started from (AppContext::leavePlay)
             a.leavePlay();
             break;
