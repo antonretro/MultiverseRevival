@@ -50,10 +50,10 @@ StageClearScreen::Action StageClearScreen::update(const UiInput& input) {
     pendingClick_ = pendingMove_ = false;
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
-    if (frame_ < kBestScoreAt) ++frame_;
+    if (frame_ < kBestScoreAt + kRowFade) ++frame_;  // runs until the last row has faded fully in
     if (in.cancel) { sound_ = MenuSound::Confirm; return Action::Back; }
     if (!allShown()) {
-        if (in.confirm) frame_ = kBestScoreAt;  // the skip: every row at once (the original's skip key [C])
+        if (in.confirm) frame_ = kBestScoreAt + kRowFade;  // the skip: every row at once, fully shown (the original's skip key [C])
         return Action::None;
     }
     const int n = static_cast<int>(buttons_.size());
@@ -122,7 +122,7 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float rx = card.x + pad + 4, rr = card.r() - pad - 4;
     const float labelSize = pixel ? pane::kBody : 16.0f / 3, valueSize = pixel ? pane::kBody : 7.0f;
     for (const Row& row : rows) {
-        const float a = std::clamp((static_cast<float>(frame_ - row.at) + 1) / 8.0f, 0.0f, 1.0f);
+        const float a = std::clamp(static_cast<float>(frame_ - row.at) / kRowFade, 0.0f, 1.0f);
         if (a > 0) {
             kit::Opacity rowOp(a);
             const float dy = anim::reduceMotion() ? 0.0f : (1 - a) * 4;

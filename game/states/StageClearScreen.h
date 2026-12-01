@@ -22,6 +22,7 @@ class StageClearScreen : public MenuScreenBase {
 public:
     enum class Action { None, Back, Retry, Edit };
     static constexpr int kTimeAt = 63, kBestTimeAt = 87, kBestScoreAt = 111;  // frames, 7.8 [C]
+    static constexpr int kRowFade = 8;  // frames a row takes to fade in (ours)
 
     // backLabel: "Back to title" / "Back to Levels" / "Back to My Levels"; canEdit: show Edit level.
     void open(std::string title, int64_t clearMs, int score, const StageRecords::Result& rec, std::string backLabel, bool canEdit);
