@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 12:46",
+ "updated": "2026-12-01 12:47",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -478,7 +478,7 @@
        "state": "todo"
       },
       {
-       "text": "Preset messages (no free text between players): phrases + stamps for Messages / Mail / comments, word-list nicknames and online level titles",
+       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (filter + report + admin list)",
        "state": "todo"
       },
       {
