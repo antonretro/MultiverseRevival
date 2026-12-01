@@ -381,10 +381,16 @@ bool LevelViewer::runBatch2Sequence() {
     PlayerInput in;
     in.right = b.walk;
     player_.tick(in, collide, stageGravity_);
-    auto finish = [&] {
+    // `tally`: the remaining time turns into points one unit a tick before the stage clear, like at the flagpole. [C] The goal
+    // post (GameStateHitGoalPost::vfunction4 @005095e0), the goal box and the princess rescue (GameStateRescuePrincess) all call
+    // the same per-tick time countdown and wait until the game's Time field is below 1; the bridge cut (GameStateCutBridge) has
+    // no such wait. Before this the countdown started at timeLeft 0, so these endings gave no time bonus.
+    auto finish = [&](bool tally) {
         b.seq = Batch2State::Seq::None;
         goal_ = Goal::Done;
         goalTicks_ = 0;
+        goalCd_ = {};
+        if (tally) goalCd_.timeLeft = timeLeft_;
     };
     switch (b.seq) {
         case Batch2State::Seq::Cut: {
@@ -410,17 +416,17 @@ bool LevelViewer::runBatch2Sequence() {
                     b.keepJingle = true;
                     b.walk = true;
                 }
-                if (dt >= BossBridge::kJingleDelay + BossBridge::kEndDelay) finish();
+                if (dt >= BossBridge::kJingleDelay + BossBridge::kEndDelay) finish(false);
             }
             break;
         }
         case Batch2State::Seq::PostHit:
-            if (b.seqTicks >= GoalPost::kEndTicks) finish();
+            if (b.seqTicks >= GoalPost::kEndTicks) finish(true);
             break;
         case Batch2State::Seq::Rescue:
-            if (b.seqTicks >= Princess::kRescueTicks) finish();
+            if (b.seqTicks >= Princess::kRescueTicks) finish(true);
             break;
-        default: finish(); break;
+        default: finish(false); break;
     }
     followCamera();
     return true;
