@@ -415,6 +415,17 @@ from these. [C keys; I storage]
   the image and the .sfmb_map. Players remove their data by deleting the post, and the server deletes all of it then. Say this
   plainly in the game before the first upload.
 
+**No free text between players (Anthony, 2026-12-01: "Messages should be pre-built, Wii U style, cause I can't do moderation")** [ours]
+- Nothing another player can read is free text: messages, mail, friend notes, level comments, and level titles / descriptions / creator names
+  as shown to OTHER players. Instead:
+  - preset phrases built from pick-lists, e.g. "[Great] [level]!", "Try [that jump]", "Thanks!", "Let's play [style]", plus Mario stamps / emotes;
+  - an online level title built from two word lists (adjective + noun, e.g. "Sunny Fortress"); the creator name is the player's preset
+    nickname (word lists, e.g. "Swift Koopa 42"). The owner still sees their own typed title locally.
+- Wire format: send ids, never text. A phrase is {"p": phraseId, "w": [wordId, ...]}, a stamp {"s": stampId}, a title {"t": [adjId, nounId]},
+  a nickname {"n": [wordId, wordId, number]}. The server stores and returns ids only, and REJECTS any field that carries free text
+  (400, "free text not allowed"). Word / phrase / stamp tables ship with the game and are versioned; unknown ids are dropped.
+- Free text stays local only: your own level names in My Levels, search boxes, level codes.
+
 **Cheap hosting** [I]
 - Levels average about 8 KB. 10,000 stages ≈ 80 MB of data and ~3 MB of meta.
 - Serve stage data as **static files** (`stages/<uid>/<revision>.json`). The RPC reply for `getSingleStageData` is that file's content,
