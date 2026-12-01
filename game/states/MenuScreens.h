@@ -626,6 +626,7 @@ public:
     // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
     // Demo 2.1 only) follows the same rule [I].
     void setAbilities(int flags) { abilities_ = flags; }
+    void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
     int abilities() const { return abilities_; }
     static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
     struct CardPos { int bit; const char* anim; int x, y, wait; };

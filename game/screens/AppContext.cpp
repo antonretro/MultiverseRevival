@@ -67,6 +67,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "game/abilities/AbilityCards.h"
 #include "game/screens/Boot.h"
 
 namespace mvr {
@@ -190,6 +191,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     profileScreen.setAvatarPresets(avatarIcons);
     if (onlineCfg.checkUpdates) updateChecker.start(onlineCfg.onlineServer, MVR_VERSION);
     intro.load(spriteDir);
+    {   // Ability cards use the improved hi-res sheet whatever data folder is first (the v7.8 / 2019 one is the old art).
+        SpriteSheet cards;
+        if (mvr::abilities::loadImprovedSheet(args.dataDirs, cards)) intro.setCards(std::move(cards));
+    }
     changes = mvr::changelog::load(mvr::changelog::searchDirs());
     // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
