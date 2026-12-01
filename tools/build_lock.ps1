@@ -6,11 +6,40 @@
 # The lock is a Windows named mutex: if a holder crashes, the next waiter takes it over automatically.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Cmd)
 
+# Priority (2026-11-30, coordinator): the mutex has no queue order, so an urgent fix could wait behind 8 builds. The
+# coordinator runs  tools\build_lock.ps1 -Priority <checkout folder>  (or -ClearPriority). While that file is fresh, any
+# OTHER checkout that gets the mutex hands it straight back and keeps waiting, so the named checkout builds next. The file
+# expires by itself after 60 min (so its build, tests and shots all go first); the coordinator clears it when that piece
+# reports done.
+$script:PriorityFile = 'C:\mvr_tmp\build_priority.txt'
+
+function Get-BuildPriority {
+    if (-not (Test-Path $script:PriorityFile)) { return $null }
+    $f = Get-Item $script:PriorityFile
+    if (((Get-Date) - $f.LastWriteTime).TotalMinutes -gt 60) { return $null }
+    $p = (Get-Content $script:PriorityFile -TotalCount 1).Trim()
+    if ($p) { return $p.TrimEnd('\', '/') } else { return $null }
+}
+
+function Test-IsPriorityCheckout($p) {
+    $here = (Get-Location).Path.TrimEnd('\', '/')
+    return $here.Replace('/', '\').StartsWith($p.Replace('/', '\'), [StringComparison]::OrdinalIgnoreCase)
+}
+
 function Enter-BuildLock {
     $m = New-Object System.Threading.Mutex($false, 'Global\MultiverseRevivalBuild2')
-    $t0 = Get-Date; $said = $false
+    $t0 = Get-Date; $said = $false; $saidPrio = $false
     while ($true) {
-        try { if ($m.WaitOne(15000)) { break } } catch [System.Threading.AbandonedMutexException] { break }
+        $got = $false
+        try { $got = $m.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $got = $true }
+        if ($got) {
+            $prio = Get-BuildPriority
+            if (-not $prio -or (Test-IsPriorityCheckout $prio)) { break }
+            $m.ReleaseMutex()  # a priority build is waiting elsewhere: let it go first
+            if (-not $saidPrio) { Write-Host "build lock: priority build for $prio goes first, waiting..."; $saidPrio = $true }
+            Start-Sleep -Seconds 5
+            continue
+        }
         if (-not $said) { Write-Host "build lock: waiting for another build to finish..."; $said = $true }
     }
     # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
@@ -36,6 +65,12 @@ function Enter-BuildLock {
 function Exit-BuildLock($m) { if ($m) { try { $m.ReleaseMutex() } catch {} ; $m.Dispose() } }
 
 if ($MyInvocation.InvocationName -ne '.' -and $Cmd -and $Cmd.Count -gt 0) {
+    if ($Cmd[0] -eq '-Priority' -and $Cmd.Count -ge 2) {
+        New-Item -ItemType Directory -Force (Split-Path $script:PriorityFile) | Out-Null
+        Set-Content -Path $script:PriorityFile -Value ($Cmd[1].TrimEnd('\', '/')) -Encoding ascii
+        "build lock: priority set to $($Cmd[1]) for 60 min"; exit 0
+    }
+    if ($Cmd[0] -eq '-ClearPriority') { Remove-Item $script:PriorityFile -Force -ErrorAction SilentlyContinue; "build lock: priority cleared"; exit 0 }
     $lock = Enter-BuildLock
     try {
         $exe = $Cmd[0]; $rest = @(); if ($Cmd.Count -gt 1) { $rest = $Cmd[1..($Cmd.Count - 1)] }
