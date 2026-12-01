@@ -247,6 +247,7 @@ void AppContext::start() {
     else if (args.startInLevels >= 0) {
         levelsHub->open();
         levelsHub->setTab(static_cast<mvr::LevelsHub::Tab>(std::min(args.startInLevels, mvr::LevelsHub::kTabCount - 1)));
+        if (args.startOnDiscord) levelsHub->setOnlineSource(true);
         screen = ScreenId::Levels;
     }
     else transition(Fx::FadeIn, 40, nullptr);  // ours: the title fades in from black
