@@ -66,19 +66,20 @@ Exit-BuildLock $buildLock; $buildLock = $null
 if (-not $NoCopy) {
     foreach ($d in "$root\dist\Multiverse Revival", "$env:USERPROFILE\Downloads\Multiverse Revival") {
         if (Test-Path $d) {
-            # Anthony (2026-12-01): he must be able to test each new version. If his game is open the exe is locked:
-            # land the build next to it as MultiverseRevival-New.exe instead of failing (he can run that one now).
+            # Anthony (2026-11-30): always overwrite MultiverseRevival.exe itself, no -New.exe copy. If his game is open the
+            # exe is locked for writing, but Windows still lets a running exe be renamed: move it aside (the open game keeps
+            # running from it) and put the new build in its place, so his next launch is the new version. Never close his game.
+            Get-ChildItem $d -Filter "MultiverseRevival.running-*.exe" -ErrorAction SilentlyContinue |
+                ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }  # old ones whose game has closed
+            Remove-Item "$d\MultiverseRevival-New.exe" -Force -ErrorAction SilentlyContinue      # from the old -New.exe way
             try { Copy-Item "$root\build\MultiverseRevival.exe" $d -Force -ErrorAction Stop }
             catch {
                 try {
-                    Copy-Item "$root\build\MultiverseRevival.exe" "$d\MultiverseRevival-New.exe" -Force -ErrorAction Stop
-                    "game is open: new build saved as $d\MultiverseRevival-New.exe (replaces the main exe on the next ship with the game closed)"
-                } catch { "game is open (both exes): NOT copied to $d; ship again after closing the game" }
-            }
-            if (Test-Path "$d\MultiverseRevival-New.exe") {
-                $main = Get-Item "$d\MultiverseRevival.exe" -ErrorAction SilentlyContinue
-                $new = Get-Item "$d\MultiverseRevival-New.exe"
-                if ($main -and $main.LastWriteTime -ge $new.LastWriteTime) { Remove-Item "$d\MultiverseRevival-New.exe" -Force -ErrorAction SilentlyContinue }
+                    $aside = "MultiverseRevival.running-$(Get-Date -Format yyyyMMddHHmmss).exe"
+                    Rename-Item "$d\MultiverseRevival.exe" $aside -ErrorAction Stop
+                    Copy-Item "$root\build\MultiverseRevival.exe" $d -Force -ErrorAction Stop
+                    "game is open: MultiverseRevival.exe replaced (the open game keeps running; restart it for the new version)"
+                } catch { "game is open and the exe could not be moved aside: NOT copied to $d; ship again after closing the game" }
             }
             New-Item -ItemType Directory -Force "$d\Ours" | Out-Null
             Copy-Item "$root\data\ours\*" "$d\Ours" -Recurse -Force  # our own costumes (Paintra)
