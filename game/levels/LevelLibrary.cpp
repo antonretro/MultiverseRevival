@@ -1,5 +1,6 @@
 #include "game/levels/LevelLibrary.h"
 #include "engine/platform/Vfs.h"
+#include "game/profile/Profile.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -465,6 +466,8 @@ FileResult copyForEditing(const std::string& src, const std::string& myDir, cons
         design::markCopy(lv.raw, sourceId, source);
         if (auto& m = lv.raw[design::kCopiedFromKey]; m.is_object() && m.value("title", std::string()).empty())
             m["title"] = fs::path(src).stem().string();  // a level without a Title: credit it by its file name
+        // The copy is the player's: its Creator is the player (the original's is kept in the MvrCopiedFrom credit).
+        lv.raw["Creator"] = profile::current().name;
         std::error_code ec;
         fs::create_directories(myDir, ec);
         r.path = copyLevelPath(myDir, sanitizeLevelName(fs::path(src).stem().string()), ".sfmb_map");

@@ -19,6 +19,7 @@
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
+#include "game/levels/DesignFingerprint.h"
 #include "game/levels/LevelCode.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/TrueTypeFont.h"
@@ -455,6 +456,15 @@ bool Editor::saveTo(const std::string& name) {
         fs::create_directories(saveDir_);
         const fs::path out = fs::path(saveDir_) / (name + ".sfmb_map");
         const bool isNew = !fs::exists(out);  // D3: "Stages made" counts a stage the first time it is saved
+        // Who made it (Anthony: "Pixelcraftian being the creator [of] every level"): a level without a creator gets the
+        // player's profile name; saving someone else's level (an official / downloaded file, not one of MyLevels) into
+        // MyLevels makes it the player's copy: the player is its Creator and the original's title / creator / design go in
+        // the hidden MvrCopiedFrom credit (docs/server_protocol.md, remixes).
+        nlohmann::json& d = viewer_.levelData();
+        const std::string file = viewer_.currentFile();
+        const bool theirs = !file.empty() && fs::path(file).parent_path() != fs::path(saveDir_);
+        if (theirs && !design::isCopy(d)) design::markCopy(d, file, d);
+        if (theirs || d.value("Creator", std::string()).empty()) d["Creator"] = profile::current().name;
         viewer_.saveLevelAs(out.string());
         if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
@@ -2957,6 +2967,7 @@ Editor::Action Editor::tick() {
     if (mode_ == Mode::Music) musicPicker_.tick();
     if (mode_ == Mode::EnemyTemplate) tplEd_.tick();  // the preview runs at 60 Hz while the template editor is open
     if (exit_ || playInGame_) {
+        restoreKitLook();  // the game's menus get their own look back
         const Action a = exit_ ? Action::Exit : Action::PlayInGame;
         exit_ = playInGame_ = false;
         viewer_.setPlaceholderDrawer(nullptr);

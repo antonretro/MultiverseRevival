@@ -816,13 +816,67 @@ void Editor::drawEntryIconAt(const PaletteEntry& e, float x, float y, float size
     SDL_RenderSetScale(r_, sx, sy);
 }
 
+namespace {
+// The kit base for an editor look: Dark is the kit's own AntonCut look; the others carry their EditorLook colours
+// over (bg / panels / text / hover / focus), the rest derived from them.
+kit::Look kitLookFor(int id) {
+    if (id == edlook::Dark) return kit::baseLook();
+    const EditorLook& e = edlook::at(id);
+    auto a = [](uint32_t rgb) { return kit::argb(rgb); };
+    kit::Look l = kit::baseLook();
+    l.bg = a(e.bg);
+    l.panel = a(e.panel);
+    l.panelAlt = a(e.panelAlt);
+    l.window = kit::mix(a(e.panel), a(e.panelAlt), 0.5f);
+    l.border = a(e.border);
+    l.button = a(e.panelAlt);
+    l.buttonTop = a(e.panelAlt);
+    l.hover = a(e.hover);
+    l.hoverTop = a(e.hover);
+    l.press = kit::mix(a(e.hover), a(e.text), 0.15f);
+    l.text = a(e.text);
+    l.textBright = a(e.text);
+    l.textDim = a(e.textDim);
+    l.textSoft = a(e.textDim);
+    l.icon = kit::mix(a(e.text), a(e.textDim), 0.3f);
+    l.iconOff = kit::mix(a(e.textDim), a(e.panel), 0.5f);
+    l.focus = a(e.focus);
+    l.danger = a(e.danger);
+    return l;
+}
+// The accent each look asks for (Dark follows the level's style, as before).
+int kitAccentFor(int id) {
+    switch (id) {
+        case edlook::Light: case edlook::Classic: case edlook::MidnightBlue: return kit::AntonBlue;
+        case edlook::HighContrast: return kit::SmwGold;
+        case edlook::RetroOrange: return kit::ArcadeOrange;
+        default: return kit::FollowStyle;
+    }
+}
+}  // namespace
+
+void Editor::syncKitLook() {
+    const int id = edlook::index();
+    const std::string style = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    if (id == kitLook_ && style == kitStyle_) return;
+    if (kitLook_ < 0) savedKitBase_ = kit::theme();  // the game's look, given back by restoreKitLook
+    if (id != kitLook_) kit::setTheme(kitLookFor(id));
+    kit::setStyle(style, 0, kitAccentFor(id));
+    kitLook_ = id;
+    kitStyle_ = style;
+}
+
+void Editor::restoreKitLook() {
+    if (kitLook_ < 0) return;
+    kit::setTheme(savedKitBase_);
+    kit::setStyle("", 0, kit::FollowStyle);
+    kitLook_ = -1;
+    kitStyle_ = "?";
+}
+
 void Editor::drawShell() {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
-    static std::string lastStyle = "?";
-    if (viewer_.styleName() != lastStyle) {  // the accent follows the level's style (section 1.3)
-        lastStyle = viewer_.styleName();
-        kit::setStyle(lastStyle.empty() ? "SMB" : lastStyle);
-    }
+    syncKitLook();  // View > Theme and the level's style (the accent follows it, section 1.3)
     shellRelayout();
     hoverName_.clear();
     {  // the hand while Space is held or the view is being dragged (pan)

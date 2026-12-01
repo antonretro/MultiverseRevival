@@ -151,6 +151,7 @@ public:
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
     // Character), never stored in the level. The app sets these; without them the open viewer's character is used.
@@ -382,6 +383,13 @@ private:
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
+    // View > Theme in the kit look (the docked editor draws through kit::look()): the chosen EditorLook becomes the
+    // kit's base while the editor draws; the game's own look comes back when the editor closes.
+    int kitLook_ = -1;
+    std::string kitStyle_ = "?";
+    kit::Look savedKitBase_{};
+    void syncKitLook();
+    void restoreKitLook();
     std::map<std::string, SDL_Texture*> charHeads_;  // the Character list's heads (the avatar crop of each small sheet)
     SDL_Texture* characterHead(const std::string& name);
     const char* bgStep_ = "";
