@@ -2,6 +2,26 @@
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
+## STATE 2026-12-01 morning (coordinator #3 = local_87a6414c; read this first)
+Anthony (2026-12-01): "complete everything, keep going": a solid 1.0 PC version with everything, all versions ready and high quality,
+every screenshot / neoarc-readme feature, all menus modernised with personality. He is away; only real decisions go to him.
+
+**Shipped to his play copy:** ship 36 = 22:41 on 11-30 = 67777ba (Beta 5 batch 1). origin feature = 8d9394d (docs on top).
+**Next ship = beta5-batch2** (origin/claude/beta5-batch2 ef27614, built in C:\mvr\fix-b): pad-parity 54fa1a6 (+ on-screen keyboard),
+tuner-icon 155c010, thumbs-hires 416d15a, ability-insert 3e10e7c, d7 palette d3a25ec, readme-keys d4e7a20, title-icons-4 c464720.
+**Waiting to join a batch:** d13-kit-menus (modals local_91399a3b: rebasing onto batch2 as -2), crouch-walk 7f65b0f (breaks the 2 ramp
+checks; contact-fixes to fix), powerup-transform / gallery-shots / pumpkin-helmet (not pushed yet), 3ds-beta5 3e6ac7d, wii-port-b5 7720253.
+**Owners now:** 3DS local_7b34e8d8; Wii U + Android local_7998163e; controller local_1300acb8; Wii local_63cd2a94 (PAUSED: needs his
+OK for wii-sdl2 + wii-opengx and a portable Dolphin); D3 local_4c81117b (Gallery screenshots-only, Stats entry); contact-fixes
+local_27355388 (power-up transformation, then spin jump + item stack); platform-art local_df6b35c6 (pumpkin helmet); ui-design-system
+local_da5ba679 (APPROVED design pass: pill buttons, area colours + Mario touches, one shared Back; Bloq optional, ask him).
+**Queued (max ~4 workers at once):** theme clone + 30 sub-stages (D7 local_5ef64680), import from older versions (modals), lives screen +
+cartridges (HUD local_95d744e5), world maps from his ROMs (Downloads\Anton Retro PicoDS\SD_ROOT, local only), jump buffer / coyote only
+if the decomp has it.
+**Pending his OK:** wii-sdl2 / Dolphin downloads. Main checkout is behind origin: docs/AUDIT.md (someone's edit) plus the generated
+ObjectStatus.cpp / objects.js block a fast-forward; regenerating the generated two is fine, never discard his edits.
+**Ship from C:\mvr\ship** (reset game/editor/ObjectStatus.cpp there first: ship.ps1 regenerates it). Batches in C:\mvr\fix-a / fix-b.
+
 ## Beta 5 plan (Anthony, locked 2026-11-30; tick as items ship; also on the tracker page: site/data/tracker_status.json "beta5")
 **Tonight**
 - [x] 1. platform-art (the lift as in the icon): shipped 20:34 (311d87d, ship 34, first from C:\mvr\ship)
@@ -141,7 +161,7 @@ goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe
 - Hide SML2Color (Anthony): levels in SML2Color open as the SML2DX pack; then the Data\SML2Color line comes out of his data_folders.txt (folder kept).
 
 ## Open pieces that must not be dropped (coordinator #3, 2026-11-30 evening)
-**Ship from C:\mvr\ship (Anthony 2026-11-30: EVERYTHING builds on C:; E:\mvr_ship is retired).** One-time configure there with the offline args from tools/new_worktree.ps1, then `git -C C:\mvr\ship checkout --detach <tip>` and `tools\ship.ps1 -NoBackup` (incremental). Warm fix worktrees: C:\mvrix-a, C:\mvrix-b. Workers: C:\mvr\<name> only (new_worktree.ps1 refuses E:). Batch ships: merge every reviewed green branch, one ship; single ships only for platform-art and contact-fixes. At most 4 workers build at a time: platform-art, contact-fixes, fall camera, D7.
+**Ship from C:\mvr\ship (Anthony 2026-11-30: EVERYTHING builds on C:; E:\mvr_ship is retired).** One-time configure there with the offline args from tools/new_worktree.ps1, then `git -C C:\mvr\ship checkout --detach <tip>` and `tools\ship.ps1 -NoBackup` (incremental). Warm fix worktrees: C:\mvr\fix-a, C:\mvr\fix-b. Workers: C:\mvr\<name> only (new_worktree.ps1 refuses E:). Batch ships: merge every reviewed green branch, one ship; single ships only for platform-art and contact-fixes. At most 4 workers build at a time: platform-art, contact-fixes, fall camera, D7.
 **Ship order (Anthony):** platform-art -> contact-fixes -> fall camera (steppy 32 px fall, every level) -> costume width -> title icons 3 -> theme speed-up -> determinism + bot v2/v3 -> batch-2 (signs, pumpkin) -> HUD step 2 -> effects-batch1 -> the rest.
 Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, and every coordinator checks it at start and after each ship. (Platform art sat unbuilt since the shutdown and was lost from the queue; Anthony was rightly angry.)
 - **Platform art (TOP PRIORITY):** origin/claude/platform-art, 4 WIP commits (Lift / Sky Lift deck frames 8-11, deck box y-8..y, Solid 1027 fallback chain); being finished by session local_df6b35c6 ("platform-art"); build priority, ship as soon as it reports.

@@ -25,6 +25,15 @@ std::array<int, GameConfig::kActionCount> GameConfig::viewerKeys() {
     return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN};
 }
 
+int GameConfig::levelKey(int keycode) const {
+    const int action = actionForKey(keycode);
+    if (action == kPause) return SDLK_ESCAPE;
+    const std::array<int, kActionCount> own = viewerKeys();
+    if (action >= 0) return own[static_cast<size_t>(action)];
+    if (keycode != SDLK_ESCAPE && std::find(own.begin(), own.end(), keycode) != own.end()) return -1;
+    return keycode;
+}
+
 std::array<GameConfig::PadBinding, GameConfig::kActionCount> GameConfig::defaultPad() {
     // Ours (the original's default ButtonMap is filled at run time, not traced): d-pad moves (the left stick too),
     // A jumps, X or B runs (B on the right like SMB's run, X on the left like SMW's Y), Start pauses, Back pauses too

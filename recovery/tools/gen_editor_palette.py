@@ -43,6 +43,12 @@ def group_key(t):
 
 seen = set()
 
+# Palette entries that are ours (not in MarioMapEditor's palette), appended to their panel. Pumpkin Head 9500 was added
+# by hand to the generated file once (ff20047) and dropped by the next regeneration: keep such entries here.
+EXTRA = {
+    "Helmets": [{"type": 9500, "name": "Pumpkin Head", "icon": 173}],
+}
+
 def split_button(button):
     groups = {}
     for v in button:
@@ -72,6 +78,8 @@ for cat in src["categories"]:
             for variants in split_button(button):
                 items = ", ".join(f"{{{v['type']}, {cstr(v['name'])}, {v['icon']}}}" for v in variants)
                 out.append(f"                {{{{{items}}}}},")
+        for v in EXTRA.get(panel["panel"], []):  # ours, not in the original palette JSON (kept across regenerations)
+            out.append(f"                {{{{{{{v['type']}, {cstr(v['name'])}, {v['icon']}}}}}}},")
         out.append("            }},")
     out.append("        }},")
 out += ["    };", "    return tabs;", "}", "", "}  // namespace mvr", ""]

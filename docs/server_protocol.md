@@ -415,6 +415,30 @@ from these. [C keys; I storage]
   the image and the .sfmb_map. Players remove their data by deleting the post, and the server deletes all of it then. Say this
   plainly in the game before the first upload.
 
+**No free text between players (Anthony, 2026-12-01: "Messages should be pre-built, Wii U style, cause I can't do moderation")** [ours]
+- Nothing another player can read is free text: messages, mail, friend notes, level comments, and level titles / descriptions / creator names
+  as shown to OTHER players. Instead:
+  - preset phrases built from pick-lists, e.g. "[Great] [level]!", "Try [that jump]", "Thanks!", "Let's play [style]", plus Mario stamps / emotes;
+  - player names and online level titles MAY be typed (Anthony, 2026-12-01: "Names are fine but should have moderation system"), but go
+    through automatic moderation on the client AND the server (see "Name moderation" below).
+- Wire format: send ids, never text. A phrase is {"p": phraseId, "w": [wordId, ...]}, a stamp {"s": stampId}, and names / titles as moderated text. The server stores and returns ids for messages, and REJECTS free text in any message field
+  (400, "free text not allowed"). Word / phrase / stamp tables ship with the game and are versioned; unknown ids are dropped.
+- Free text stays local only: your own level names in My Levels, search boxes, level codes.
+
+**Name moderation (names + online level titles)** [ours]
+- Random names too (Anthony: "But I like the random name system too"): the DEFAULT name is generated from word lists (e.g. "Swift Koopa 42")
+  with a dice re-roll button; the player may type their own instead, which goes through the filter below. Level titles the same: a
+  random-title button (adjective + noun) or a typed, filtered title. Hidden or rejected names fall back to a random one.
+- Rules, same code on client and server (shared table, versioned): length 3-16; letters, digits and spaces only. Normalise before checking:
+  lowercase, leetspeak (0->o 1->i 3->e 4->a 5->s 7->t @->a $->s), strip spaces / dots / dashes / underscores, collapse repeated letters.
+  Reject when the normalised text contains (substring) any entry of the bad-word / slur list, looks like a URL, an email or a phone /
+  long number run (5+ digits), or impersonates Nintendo, neoarc, AntonRetro, admin, mod, moderator, staff, official.
+- A rejected name shows a friendly "That name can't be used, try another one." The server re-checks every name / title it stores.
+- Report: a Report button on player names and online levels. After N distinct reports (start N = 3) the name / title is hidden and
+  replaced by a generated fallback (two words + a number, e.g. "Swift Koopa 42"; a level gets "Level #<id>").
+- Admin: a simple server-side list (admin page with a secret token, never in the client) where Anthony can review reported names /
+  levels, unhide, rename to the fallback, or ban an account. Every action is logged.
+
 **Cheap hosting** [I]
 - Levels average about 8 KB. 10,000 stages ≈ 80 MB of data and ~3 MB of meta.
 - Serve stage data as **static files** (`stages/<uid>/<revision>.json`). The RPC reply for `getSingleStageData` is that file's content,

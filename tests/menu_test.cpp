@@ -495,6 +495,12 @@ int main(int, char**) {
         GameConfig old;
         CHECK(old.fromJson(R"({"InputKeyCode": {"Jump": "Z", "Run": "X", "Pause": "Return"}})") && old.keys[GameConfig::kJump] == SDLK_z && old.keys[GameConfig::kPause] == SDLK_RETURN,
               "a saved config keeps its own keys");
+        // The key the level code gets (Play and the editor's play-test): the bound jump key becomes the level code's own jump key
+        CHECK(fresh.levelKey(SDLK_x) == SDLK_z && fresh.levelKey(SDLK_z) == SDLK_x && fresh.levelKey(SDLK_ESCAPE) == SDLK_ESCAPE && fresh.levelKey(SDLK_LEFT) == SDLK_LEFT,
+              "level keys: X (jump) reaches the level as its jump key, Z as run, Esc stays");
+        CHECK(old.levelKey(SDLK_z) == SDLK_z && old.levelKey(SDLK_RETURN) == SDLK_ESCAPE && old.levelKey(SDLK_a) == SDLK_a,
+              "level keys: a saved Z jump stays Z, a bound Pause key becomes Esc, an unbound key passes");
+        CHECK(fresh.levelKey(SDLK_RETURN) == -1, "level keys: a level-code key no action uses any more (Enter) is dropped");
     }
     {
         CreditsScreen c;

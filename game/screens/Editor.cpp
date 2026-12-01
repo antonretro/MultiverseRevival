@@ -16,6 +16,11 @@ bool Editor::event(SDL_Event& e) {
         mvr::playSE(mvr::MenuSound::Confirm);
         return true;
     }
+    if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && a.editor->playtesting()) {  // the play-test uses the player's key bindings, like Play
+        const int k = a.config.levelKey(e.key.keysym.sym);
+        if (k < 0) return true;
+        e.key.keysym.sym = k;
+    }
     a.window.toUi(e);
     if (e.type == SDL_MOUSEMOTION) { a.padCursorX = e.motion.x; a.padCursorY = e.motion.y; }
     a.editor->handleEvent(e);

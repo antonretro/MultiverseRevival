@@ -98,6 +98,9 @@ struct GameConfig {
 
     // The action bound to a key, or -1.
     int actionForKey(int keycode) const;
+    // The key to hand the level code for a key the player pressed (Play and the editor's play-test): a bound key becomes the level
+    // code's own key of its action (Pause becomes Esc); a level-code key no action uses any more gives -1 (drop it); others stay.
+    int levelKey(int keycode) const;
     // Binds `action` to `keycode`; another action that had the key gets this action's old key
     // (a swap), so no action is left without a key.
     void bind(int action, int keycode);

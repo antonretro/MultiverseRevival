@@ -128,9 +128,9 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         }
     }
 #ifdef MVR_BUILD
-    title->setVersion("Revival " MVR_VERSION " (build " MVR_BUILD ")");
+    title->setVersion("Revival " MVR_VERSION MVR_PRERELEASE " (build " MVR_BUILD ")");
 #else
-    title->setVersion("Revival " MVR_VERSION);
+    title->setVersion("Revival " MVR_VERSION MVR_PRERELEASE);
 #endif
     // The editor saves into MyLevels next to the exe (never over the original files); those levels join the list.
     // Writable files go to vfs::userDir(): the exe's folder, or %APPDATA%\MultiverseRevival when that is read-only.
