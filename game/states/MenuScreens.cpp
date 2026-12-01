@@ -970,7 +970,10 @@ ControlsScreen::Action ControlsScreen::capturePad(int button) {
     sound_.clear();
     if (!waiting_) return Action::None;
     if (button == PadButton::Back) { waiting_ = false; return Action::None; }
-    if (!padTab_) return Action::None;  // still waiting for a key
+    if (!padTab_) {  // waiting for a key: B (or Back) cancels, so a pad player is never stuck here
+        if (button == PadButton::B) waiting_ = false;
+        return Action::None;
+    }
     waiting_ = false;
     config.bindPad(menu_.focus(), button);
     sound_ = MenuSound::Confirm;
@@ -1097,7 +1100,9 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     y += nA * rowH + 4;
     {  // the hint under the rows
         std::string hint;
-        if (waiting_) hint = padTab_ ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels" : "Esc cancels";
+        if (waiting_ && padTab_) hint = std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels";
+        else if (waiting_) hint = PadPrompts::active ? "Press a key   " + std::string(padButtonLabel(PadButton::B, PadPrompts::style)) + " cancels"
+                                                     : "Esc cancels";
         else if (PadPrompts::active) hint = std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + ": change   Left / Right: tab";
         else hint = padTab_ ? "Pick a row, confirm, then press a pad button" : "Pick a row, press Enter, then press the new key";
         kit::textMid(r, kit::fit(hint, pane::kSmall, rw), f.body.cx(), y, hintH, pane::kSmall, waiting_ ? L.accent : L.textDim, kit::Align::Center, kit::Weight::Bold);

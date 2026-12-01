@@ -72,10 +72,10 @@ void ServerScreen::pointer(int x, int y, bool click) {
 
 ServerScreen::Action ServerScreen::update(const UiInput& input) {
     sound_.clear();
-    if (editing_) {  // the keyboard owns the screen
+    if (editing_) {  // the keyboard owns the screen; a pad's A / B (menu confirm / cancel) are Use / Cancel
         pendingClick_ = pendingMove_ = false;
-        if (pendingSubmit_) { pendingSubmit_ = false; return submitEdit(); }
-        if (pendingCancel_) { pendingCancel_ = false; cancelEdit(); }
+        if (pendingSubmit_ || input.confirm) { pendingSubmit_ = false; return submitEdit(); }
+        if (pendingCancel_ || input.cancel) { pendingCancel_ = false; cancelEdit(); }
         return Action::None;
     }
     pendingSubmit_ = pendingCancel_ = false;
