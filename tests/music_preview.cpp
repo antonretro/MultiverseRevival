@@ -67,6 +67,38 @@ int main(int argc, char** argv) {
                 std::printf("%s\n", path.c_str());
             };
             save(std::string("jukebox_") + sz.name + ".png");
+            // Scrolling (the list-scroll fix): the biggest style, the selection 40 rows down, then scrolled to the very top by the wheel
+            {
+                MusicScreen s2;
+                s2.scan(roots);
+                s2.open();
+                int big = 0;
+                for (int g = 0; g < static_cast<int>(s2.groups().size()); ++g)
+                    if (s2.groups()[static_cast<size_t>(g)].tracks.size() > s2.groups()[static_cast<size_t>(big)].tracks.size()) big = g;
+                auto frames = [&](int n) {
+                    for (int f = 0; f < n; ++f) {
+                        SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                        SDL_RenderClear(r);
+                        s2.draw(r, skin);
+                        anim::tick(1.0f / 60);
+                    }
+                };
+                frames(2);  // the first draw tells the scroll model how many rows fit
+                UiInput dn2, rt2;
+                dn2.down = true;
+                rt2.right = true;
+                for (int i = 0; i < big; ++i) s2.update(dn2);
+                s2.update(rt2);
+                for (int i = 0; i < 40; ++i) s2.update(dn2);
+                frames(40);
+                save(std::string("jukebox_deep_") + sz.name + ".png");
+                for (int i = 0; i < 100; ++i) s2.wheel(1);  // the wheel up, past the top
+                frames(40);
+                save(std::string("jukebox_scrolled_top_") + sz.name + ".png");
+                std::printf("%s: biggest style %d (%zu tracks), first row fully visible: %s\n", sz.name, big,
+                            s2.groups()[static_cast<size_t>(big)].tracks.size(), s2.rowFullyVisible(MusicScreen::kTracks, 0) ? "yes" : "NO");
+                if (!s2.rowFullyVisible(MusicScreen::kTracks, 0)) rc = 1;
+            }
             // the title Exit icon's question (the D13 confirm dialog), over a plain backdrop
             ConfirmDialog quit;
             quit.open("Quit Multiverse Revival?", "No, stay", "Yes, quit");
