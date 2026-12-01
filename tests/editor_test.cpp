@@ -356,6 +356,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.handleEvent(u);
         };
         key(ed, SDLK_n, KMOD_LCTRL);  // a fresh 16-page level: room to scroll, so the camera is not clamped below
+        if (ed.askOpen()) key(ed, SDLK_d);  // unsaved edits: "Don't save" (the prompt is checked below)
         const auto tilesBefore = viewer.level().tiles;
         key(ed, SDLK_a, KMOD_LCTRL);
         key(ed, SDLK_DELETE);
@@ -461,6 +462,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
 
         // --- play-test from START by default (Anthony), "Test from here" on request ---
         key(ed, SDLK_n, KMOD_LCTRL);  // fresh 16-page level, start point at the left
+        if (ed.askOpen()) key(ed, SDLK_d);
         for (int i = 0; i < 150; ++i) { ed.handleEvent(keyDown(SDLK_RIGHT)); ed.tick(); }
         {
             SDL_Event rel{};
@@ -1218,6 +1220,21 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(asked && !ed.homeAskOpen() && !ed.takeGoHome(), "Home with unsaved changes asks Save / Don't save / Cancel; Esc cancels");
         viewer.editTile(static_cast<int>(viewer.cameraX()) / 16 + 4, 4, 0);
     }
+    {  // every way out with unsaved edits asks first (Anthony lost edits): File > Exit, File > New; Esc cancels, Don't save leaves
+        ed.markDirtyForTests();
+        const bool exitAsks = press("menu:0") && press("item:exit") && ed.askOpen();
+        key(ed, SDLK_ESCAPE);
+        const bool cancelled = !ed.askOpen() && ed.hasUnsaved() && ed.tick() != Editor::Action::Exit;
+        CHECK(exitAsks && cancelled, "File > Exit with unsaved changes asks Save / Don't save / Cancel; Cancel stays");
+        const bool newAsks = press("menu:0") && press("item:new") && ed.askOpen();
+        key(ed, SDLK_ESCAPE);
+        CHECK(newAsks && !ed.askOpen() && ed.hasUnsaved(), "File > New with unsaved changes asks first");
+        press("menu:0");
+        press("item:exit");
+        key(ed, SDLK_d);  // Don't save
+        CHECK(!ed.hasUnsaved() && ed.tick() == Editor::Action::Exit, "Don't save leaves the editor");
+        ed.tick();
+    }
     {  // View > Theme: the docked editor's chrome takes the chosen look (it draws through the kit)
         const int was = edlook::index();
         edlook::set(edlook::RetroOrange);
@@ -1465,6 +1482,39 @@ static void menuIconSheet(const UiSkin& skin, SDL_Renderer* r, const std::string
     SDL_DestroyTexture(target);
     screenLayout() = saved;
     std::printf("  shot %s/menu_icons_before_after.png\n", dir.c_str());
+}
+
+// MVR_EDITOR_SHOTS: File > Exit with unsaved edits: the "Save changes?" box (1920x1080).
+static void saveAskShot(Editor& ed, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1920, H = 1080;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    const ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    for (int i = 0; i < 3; ++i) ed.tick();
+    ed.markDirtyForTests();
+    int x = 0, y = 0;
+    if (ed.findButton("menu:0", x, y)) click(ed, x, y);
+    if (ed.findButton("item:exit", x, y)) click(ed, x, y);
+    const ScreenLayout& l = screenLayout();
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+    ed.renderWorld(1.0);
+    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+    ed.renderUi();
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    IMG_SavePNG(shot, (dir + "/save_changes_prompt.png").c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s/save_changes_prompt.png (asking: %d)\n", dir.c_str(), ed.askOpen() ? 1 : 0);
+    key(ed, SDLK_ESCAPE);
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+    ed.tick();
 }
 
 // MVR_EDITOR_SHOTS: the START marker selected with its Character list open (SMB, 1280x720).
@@ -1956,6 +2006,7 @@ int main(int argc, char** argv) {
             editorShots(ed, viewer, r, dir);
             menuIconSheet(skin, r, dir);
             characterListShot(ed, viewer, r, dir);
+            saveAskShot(ed, r, dir);
         }
     }
     fs::remove_all(saveDir);
