@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 13:46",
+ "updated": "2026-12-01 14:08",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -424,8 +424,12 @@
        "state": "done"
       },
       {
-       "text": "Adventure / Levels hub restyle + Android saves (ship 41)",
-       "state": "progress"
+       "text": "Adventure / Levels hub restyle + Android saves (ship 41) (shipped before ship 42)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 42 (batch 7): Stats entry (title player card + Profile), Shop back to Profile, My Levels \"Import from an older version\", Wii U build fix",
+       "state": "done"
       }
      ]
     },
