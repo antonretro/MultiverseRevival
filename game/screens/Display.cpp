@@ -20,11 +20,16 @@ void Display::drawTouchOverlay(SDL_Renderer* r, const ScreenFlags& flags) {
         int ow = 0, oh = 0;
         SDL_GetRendererOutputSize(r, &ow, &oh);
 #ifdef __ANDROID__
-        constexpr bool android = true;
+        // One APK for every Android device (Beta 5): phones show the overlay; TV boxes (leanback) and devices with no
+        // touchscreen show it only after a touch; a connected pad (handhelds, a pad on a phone) hides it until the next
+        // touch, and using a pad / remote hides it again (lastPadMs). All read live, so plugging a pad in switches at once.
+        const bool android = SDL_IsAndroidTV() != SDL_TRUE && SDL_GetNumTouchDevices() > 0 &&
+                             !(a.pads.count() > 0 && !a.touch.hasTouched());
 #else
         constexpr bool android = false;
 #endif
-        if (mvr::touchOverlayVisible(android, a.config.touchControls, a.touch.hasTouched(), a.touch.lastTouchMs(), SDL_GetTicks()))
+        if (mvr::touchOverlayVisible(android, a.config.touchControls, a.touch.hasTouched(), a.touch.lastTouchMs(), SDL_GetTicks(),
+                                     a.lastPadMs))
             mvr::drawTouchOverlay(r, a.touch, ow, oh, [&](int cx, int cy, const char* text) {
                 a.skin.text(r, text, cx - static_cast<int>(std::string_view(text).size()) * 4, cy - 4);
             });

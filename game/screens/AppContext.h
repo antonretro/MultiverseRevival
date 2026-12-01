@@ -149,8 +149,17 @@ struct AppContext {
     void onEditorPad(const PadEvent& p);
     void onPad(const PadEvent& p);
     void tickEditorPad();  // once per tick in the editor: the left stick moves the cursor, the right stick scrolls
+    // Android (TV remote / D-pad only, Beta 5): the held D-pad or remote arrows move the editor cursor (slow, then faster);
+    // held against a screen edge they scroll the level. Called from tickEditorPad.
+    void tickDpadCursor();
     void onTouch(const TouchEdge& t);
     void touchFinger(const SDL_Event& e);
+    // Lifts every finger held on the overlay (it went away, e.g. Start opened Pause): key-ups to the game, so Mario does
+    // not keep running and a finger left on a control does not block taps on the next screen.
+    void releaseTouch();
+    // The app is going to the background (Android HOME / app switch; the system may kill it there): pauses a running
+    // level, writes the editor's auto-save copy and saves settings / stats. SDL delivers this before it blocks (Beta 5).
+    void enterBackground();
 
     // --- state (main()'s old locals, same order) ---
     LaunchArgs args;
@@ -315,10 +324,14 @@ struct AppContext {
     bool rightScroll[4] = {};  // left, right, up, down held through the right stick
     mvr::PadRepeat padRepeat;  // hold-repeat of a d-pad / stick direction in menus
     void pollPadRepeat();      // once per poll: feeds due repeats to onPad (menus and editor pop-ups only)
+    bool dpadCursor[4] = {};   // Android: left, right, up, down held on the D-pad / remote while editing
+    bool edgeScroll[4] = {};   // the scroll keys tickDpadCursor holds while the cursor is at an edge
+    int dpadTicks = 0;         // how long the D-pad cursor has been moving (it speeds up)
     // Touch (engine/platform/TouchControls.h): a finger on the overlay presses the keys a keyboard or pad would. Play:
     // the arrows, Jump and Run go to the level, Start and Back pause. Menus: a press is an arrow, Enter or Esc. Taps on
     // menu rows still arrive as SDL's synthetic mouse clicks (see the hints in main()).
     TouchControls touch;
+    uint32_t lastPadMs = 0;  // SDL ticks of the last pad / TV remote / key input (hides the touch overlay until a touch)
     std::vector<TouchEdge> touchEdges;
 
     Display display{*this};  // the window and the 3DS bottom screen (game/screens/Display.h)

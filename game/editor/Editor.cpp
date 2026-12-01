@@ -2995,16 +2995,22 @@ Editor::Action Editor::tick() {
     viewer_.setCamera(camX_, camY_);
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
-    if (dirty_ && !viewer_.previewing() && ticks_ - lastAutoSave_ > kAutoSaveTicks) {  // auto-save, silently, into MyLevels/.AutoSave
-        lastAutoSave_ = ticks_;
-        try {
-            const fs::path dir = fs::path(saveDir_) / ".AutoSave";
-            fs::create_directories(dir);
-            viewer_.saveLevelAs((dir / (viewer_.worldName() + ".sfmb_map")).string());
-        } catch (const std::exception&) {
-        }
-    }
+    if (dirty_ && !viewer_.previewing() && ticks_ - lastAutoSave_ > kAutoSaveTicks) autoSaveNow();  // silently, into MyLevels/.AutoSave
     return Action::None;
+}
+
+bool Editor::autoSaveNow() {
+    // Not while play-testing or previewing: the viewer then holds the played state, not the edited level.
+    if (!dirty_ || viewer_.previewing() || mode_ == Mode::Playtest) return false;
+    lastAutoSave_ = ticks_;
+    try {
+        const fs::path dir = fs::path(saveDir_) / ".AutoSave";
+        fs::create_directories(dir);
+        viewer_.saveLevelAs((dir / (viewer_.worldName() + ".sfmb_map")).string());
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 // The palette icons: DesignPalette.png from the open style's folder first (and its BaseTheme), then the shared

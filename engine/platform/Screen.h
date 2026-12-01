@@ -69,8 +69,10 @@ struct ScreenLayout {
 
     // HUD safe area (ours): the HUD keeps this many UI units clear of each window edge, so a full-screen window, a TV
     // with overscan or a rounded display never cuts the coin count (top left) or the score and time (top right).
-    int hudInsetX() const { return uiW * 2 / 100; }
-    int hudInsetY() const { return uiH * 2 / 100; }
+    // On a TV (Android TV box, Wii U) 5%: TVs often overscan that much (Beta 5, ours). Window::open sets tvSafe.
+    bool tvSafe = false;
+    int hudInsetX() const { return uiW * (tvSafe ? 5 : 2) / 100; }
+    int hudInsetY() const { return uiH * (tvSafe ? 5 : 2) / 100; }
 
     // Recomputes the layout for a window whose drawable area is ow x oh real pixels.
     void update(int ow, int oh) {

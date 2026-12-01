@@ -94,6 +94,9 @@ public:
     bool transitioning() const { return fx_.active(); }
 
     bool playtesting() const { return mode_ == Mode::Playtest; }
+    // Writes the open level to MyLevels/.AutoSave now if it has unsaved edits (the one-minute auto-save does the same).
+    // Called when the app goes to the background (Android HOME / app switch), where the system may kill it. True if written.
+    bool autoSaveNow();
     // Game pad (app/main.cpp drives it with synthetic keys and mouse events): true on the canvas with no pop-up,
     // and next / previous ribbon tab for the shoulder buttons.
     bool editing() const { return mode_ == Mode::Edit; }

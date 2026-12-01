@@ -38,6 +38,11 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
     SDL_ShowWindow(window_);
     SDL_RaiseWindow(window_);
     Uint32 flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
+#if defined(__WIIU__)
+    mvr::screenLayout().tvSafe = true;  // the TV picture: keep the HUD inside the overscan margin
+#elif defined(__ANDROID__)
+    mvr::screenLayout().tvSafe = SDL_IsAndroidTV() == SDL_TRUE;  // TV boxes (leanback); phones and handhelds keep 2%
+#endif
     renderer_ = SDL_CreateRenderer(window_, -1, flags);
     vsync_ = vsync;
     if (!renderer_) {
