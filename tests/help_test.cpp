@@ -49,8 +49,8 @@ int main() {
     CHECK(c.sections.size() == 4 && c.sections[0].heading == "Keyboard (PC)" && c.sections[1].heading == "Controller" &&
               c.sections[2].heading.find("Android") != std::string::npos && c.sections[3].heading.find("3DS") != std::string::npos,
           "Controls covers PC, controller, Android touch and the 3DS");
-    CHECK(hasLine(c.sections[0], "Left / Right", "Walk") && hasLine(c.sections[0], "Z", "Jump") && hasLine(c.sections[0], "X", "Run") &&
-              hasLine(c.sections[0], "Enter", "Pause"),
+    CHECK(hasLine(c.sections[0], "Left / Right", "Walk") && hasLine(c.sections[0], "X", "Jump") && hasLine(c.sections[0], "Z", "Run") &&
+              hasLine(c.sections[0], "Esc", "Pause"),
           "the keyboard section shows the default keys");
     CHECK(hasLine(c.sections[1], "A", "Jump") && hasLine(c.sections[1], "X / B", "Run") && hasLine(c.sections[1], "Start / Back", "Pause"),
           "the controller section shows the default pad bindings");
