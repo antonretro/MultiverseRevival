@@ -573,9 +573,14 @@ public:
 
     // `character` is a player sprite name (e.g. "MarioSmall"); frame 0 is drawn if found.
     void load(const std::string& spriteDir, const std::string& character = "MarioSmall");
-    void open(std::string worldName, int lives, bool infiniteLives = false);  // infiniteLives: draw an infinity mark instead of the number
-    // Input is ignored: the original card cannot be skipped.
+    // creator: the level's author, drawn under the title. infiniteLives: draw an infinity mark instead of the number.
+    void open(std::string worldName, int lives, bool infiniteLives = false, std::string creator = {}, std::string character = "Mario");
+    // 1.0 (ours, D4 stage intro): Left / Right pick the character (the row of four, a red arrow over the chosen one), Confirm
+    // starts the stage at once. The original card cannot be skipped; its 150-frame hold stays when nothing is pressed.
     Action update(const UiInput& in);
+    // The character picked since the last call ("" when none): the caller sets the player's character to it.
+    std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
+    int selectedCharacter() const { return selected_; }
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
@@ -611,6 +616,10 @@ public:
 private:
     std::vector<std::string> lines_;
     SpriteSheet character_;
+    SpriteSheet heads_[4];  // Mario / Luigi / Toad / Peach, small (frame 0), for the character row
+    std::string creator_;
+    int selected_ = 0;
+    std::string chosen_;
     SpriteSheet cards_;  // AbilityFlag.sprite
     BitmapFont fixed_ = BitmapFont::fixedGrid();
     std::string world_;
