@@ -1507,7 +1507,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (isBatch1Object(o.group, o.type)) continue;  // batch 1 objects draw themselves (drawBatch1)
         if ((isBatch3Object(o.group, o.type) || isFinalObject(o.group, o.type)) &&
             (playing_ || (o.type != 6012 && o.type != 6035 && o.type != 6004 && o.type != 6014 && o.type != 6015 &&
-                          o.type != 6038 && o.type != 6039 && o.type != 6053 && o.type != 6060 && o.type != 6061 &&
+                          o.type != 6038 && o.type != 6039 && o.type != 6053 && o.type != 6060 &&
                           o.type != 1015 && o.type != 1017))) continue;  // batch 3 / final objects draw themselves (drawBatch3, drawFinal)
         if (isBatch2Object(o.group, o.type)) continue;  // batch 2 objects draw themselves (drawBatch2, pipe tiles)
         if (isPlatformObject(o.group, o.type)) continue;  // platforms: tiles / drawPlatforms

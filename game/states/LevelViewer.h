@@ -184,6 +184,11 @@ public:
     // Platform art = palette icon (Anthony's rule): the Semi Solid SubType (0..2) whose tile set looks like the style's
     // palette icon (DesignPalette cell 27), for new placements; saved levels keep their own SubType. 0 when unsure.
     int semiSolidIconSubType();
+    // Draws palette icon `icon` (DesignPalette cell) as a 16 x 16 world picture at (wx, wy): objects with no original art.
+    bool drawPaletteIcon(int icon, double wx, double wy, int cx, int cy);
+    // The editor hands over its palette sheet (style folders first, opaque squares cleaned) so a placed object's icon is
+    // the very picture in the palette; cleared by the editor's destructor. Without one: DesignPalette from the style.
+    void setPaletteSheetSource(std::function<SDL_Texture*()> f) { paletteSheetSource_ = std::move(f); }
     // Objects the open level's style has no art for (Super Mario Maker rule, LevelViewerStyleHide.cpp): left out of the
     // level while it is open in that style, kept in every saved / exported copy.
     std::set<int> noArtTypes() const;
@@ -411,6 +416,9 @@ private:
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
     void loadPlayerSprites();
     std::unique_ptr<TextureCache> textures_;
+    std::function<SDL_Texture*()> paletteSheetSource_;
+    std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)
+    std::string paletteTexKey_;
     std::vector<std::string> levelFiles_;
     size_t current_ = 0;
     Level level_;

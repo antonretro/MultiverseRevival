@@ -10,6 +10,7 @@
 //   Classic Variants: Goombrat (3060), Goombud (3074), Aggressive Piranha (3051), Jumping Piranha (3084).
 //   Vehicles & Helmets: Yoshi (8001, 8005, 8006, 8007), Shoe (8004), Clown Car (8003), Buzzy Helmet (9001), Spiny Helmet (9002).
 //   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
+#include "game/editor/Palette.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/MessageBox.h"
@@ -1476,10 +1477,15 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             SDL_SetRenderDrawColor(renderer_, 255, 255, 0, 200);
             SDL_RenderDrawRect(renderer_, &box);
         }
-        const SpriteSheet* s = mo;
-        SDL_Texture* t = moTex;
-        const int fi = gz.type == 6062 ? (b3_.onOff.isOn ? 0x4a : 0x4b) : 0x4b;
-        if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, gz.x, gz.y, cx, cy);
+        // Magnet 6059, Music Block Tuner 6061, On/Off Button 6062: no original art is known (Revival-only / no decomp
+        // class), so they look like their palette icon, on their own cell (X - 8 .. X + 8, Y - 16 .. Y, like every
+        // event object placed by the editor). They used to draw MapObject frame 0x4B (a 28 px white outline square) or
+        // 0x4A (the POW block) at an offset: Anthony's stray white squares.
+        // The rest (editor only: Camera Boundary 6053, a pixel-art gizmo whose picture is missing) also show their palette
+        // icon; never the 0x4B outline frame.
+        if (const PaletteEntry* e = paletteEntry(gz.type); !e || !drawPaletteIcon(e->icon, gz.x - 8.0, gz.y - 16.0, cx, cy)) {
+            if (playing_) noteFallback("MISSING_ART", "EventObject " + std::to_string(gz.type) + ": no palette icon in this style");
+        }
     }
 
     // Weather Rain (6039).
@@ -1497,6 +1503,31 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 // Dark cave (ours): Environment 1 "Dark cave" and 6 "Dark cave (less)" (editor enum, confirmed) darken the play view,
 // except for a lit disc round Mario and each Light Block (radius 96, confirmed). Strengths and Mario's radius [guess].
 // Lighthouse (2) and the other environments are not drawn: the decomp has no lighthouse beam [C].
+// A palette icon (the editor's DesignPalette cell, 32 x 32) drawn as a 16 x 16 world picture at (wx, wy). The sheet is
+// found like Editor::paletteSheet: DesignPalette<Theme>, then DesignPalette, the style's folders first.
+bool LevelViewer::drawPaletteIcon(int icon, double wx, double wy, int cx, int cy) {
+    if (icon < 0) return false;
+    SDL_Texture* sheet = paletteSheetSource_ ? paletteSheetSource_() : nullptr;
+    if (!sheet) {
+        std::string key = level_.theme;
+        for (const auto& d : styleSpriteDirs_) key += "|" + d;
+        if (!paletteTex_ || key != paletteTexKey_) {
+            paletteTex_ = std::make_unique<TextureCache>(renderer_);
+            std::vector<std::string> dirs = styleSpriteDirs_;
+            for (const auto& d : spriteDirs_)
+                if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+            paletteTex_->setSearchPaths(dirs);
+            paletteTexKey_ = key;
+        }
+        const std::string themed = "DesignPalette" + level_.theme;
+        sheet = !level_.theme.empty() && paletteTex_->exists(themed) ? paletteTex_->get(themed) : paletteTex_->get("DesignPalette");
+    }
+    if (!sheet) return false;
+    const SDL_Rect src{(icon % 16) * 32, (icon / 16) * 32, 32, 32};
+    drawTexture(renderer_, sheet, &src, worldDst(wx, wy, 16, 16, cx, cy));
+    return true;
+}
+
 void LevelViewer::drawDarkness(int cx, int cy) {
     if (!playing_ || !error_.empty()) return;
     const int env = level_.raw.value("Environment", 0);

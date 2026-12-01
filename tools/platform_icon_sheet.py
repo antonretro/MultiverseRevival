@@ -10,7 +10,7 @@ import sys
 from PIL import Image, ImageDraw
 
 NAMES = {1027: 'Solid', 1021: 'Semi Solid', 1013: 'Island', 1019: 'Mushroom Island', 6003: 'Lift', 6010: 'Sky Lift',
-         1016: 'River Bridge', 6005: 'Boss Bridge'}
+         1016: 'River Bridge', 6005: 'Boss Bridge', 6059: 'Magnet', 6061: 'Music Block Tuner', 6062: 'On/Off Button'}
 S = 3
 
 
