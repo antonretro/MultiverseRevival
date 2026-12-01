@@ -93,16 +93,23 @@ std::string toJson(const Message& m) {
     return j.dump();
 }
 
+// An integer in a sane id range (so 4294967299 can never wrap into a valid id).
+static bool smallInt(const nlohmann::json& j) {
+    if (!j.is_number_integer()) return false;
+    const long long v = j.get<long long>();
+    return v >= 0 && v <= 1000000;
+}
+
 std::optional<Message> fromJson(const std::string& json) {
     const nlohmann::json j = nlohmann::json::parse(json, nullptr, false);
     if (!j.is_object()) return std::nullopt;
     Message m;
     for (auto it = j.begin(); it != j.end(); ++it) {  // only "p" / "w" / "s": any other field (text!) is refused
-        if (it.key() == "s" && it->is_number_integer()) m.stamp = it->get<int>();
-        else if (it.key() == "p" && it->is_number_integer()) m.phrase = it->get<int>();
+        if (it.key() == "s" && smallInt(*it)) m.stamp = it->get<int>();
+        else if (it.key() == "p" && smallInt(*it)) m.phrase = it->get<int>();
         else if (it.key() == "w" && it->is_array()) {
             for (const auto& w : *it) {
-                if (!w.is_number_integer()) return std::nullopt;
+                if (!smallInt(w)) return std::nullopt;
                 m.words.push_back(w.get<int>());
             }
         } else return std::nullopt;

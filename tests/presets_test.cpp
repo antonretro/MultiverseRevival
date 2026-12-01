@@ -2,6 +2,7 @@
 // Run: build/mvr_presets_tests
 #include <cstdio>
 #include <string>
+#include "game/profile/MessageComposer.h"
 #include "game/profile/NameFilter.h"
 #include "game/profile/Presets.h"
 
@@ -36,6 +37,8 @@ int main() {
     CHECK(!presets::fromJson(R"({"p":2,"w":[10,1]})") && !presets::fromJson(R"({"p":2,"w":[1]})") && !presets::fromJson(R"({"p":99})") && !presets::fromJson(R"({"s":99})"),
           "wrong list, wrong count and unknown ids are dropped");
     CHECK(!presets::fromJson(R"({"s":1,"p":1})"), "a stamp cannot carry a phrase");
+    CHECK(!presets::fromJson(R"({"s":4294967299})") && !presets::fromJson(R"({"p":4294967297})") && !presets::fromJson(R"({"p":2,"w":[4294967297,10]})") && !presets::fromJson(R"({"s":-1})"),
+          "ids outside a sane range are refused (no wrapping into a valid id)");
     bool allRender = true;
     for (const auto& p : presets::phrases()) {  // every phrase fills with the first word of each slot's list
         presets::Message x;
@@ -44,6 +47,26 @@ int main() {
         allRender = allRender && presets::valid(x) && !presets::render(x).empty() && presets::render(x).find('[') == std::string::npos;
     }
     CHECK(allRender, "every phrase in the table renders");
+
+    // the composer builds only valid messages
+    presets::Composer c;
+    CHECK(c.preview() == "Thanks!" && !c.stampMode() && c.slotCount() == 0, "the composer starts on the first phrase");
+    c.selectPhrase(1);
+    c.cycleWord(0, 1);
+    c.cycleWord(1, 3);
+    CHECK(c.slotCount() == 2 && c.preview() == "Awesome secret!" && presets::valid(c.message()), "a phrase with two words: pick-lists fill the slots");
+    c.cycleWord(0, -1);
+    c.cycleWord(0, -1);
+    CHECK(c.preview() == "Fantastic secret!", "words wrap around their list");
+    c.selectStamp(2);
+    CHECK(c.stampMode() && c.preview() == "[Mushroom]" && presets::valid(c.message()), "a stamp");
+    bool everyOk = true;
+    for (int i = 0; i < static_cast<int>(presets::phrases().size()); ++i) {
+        c.selectPhrase(i);
+        for (int s = 0; s < c.slotCount(); ++s) c.cycleWord(s, 3);
+        everyOk = everyOk && presets::valid(c.message()) && presets::fromJson(presets::toJson(c.message())) && *presets::fromJson(presets::toJson(c.message())) == c.message();
+    }
+    CHECK(everyOk, "every composed message is valid and round-trips through the wire format");
 
     // names
     using namefilter::check;
@@ -59,6 +82,19 @@ int main() {
           "impersonation is refused, leetspeak and spaces included");
     CHECK(check("Model Maker").ok && check("Modern Art").ok && check("Classic").ok, "short impersonation words only count as a whole word");
     CHECK(namefilter::normalise("Sh1iit_Hea-d") == "shithead" && namefilter::normalise("Hello World") == "heloworld", "normalise: leetspeak, separators stripped, repeats collapsed");
+
+    // ordinary names that contain a bad-word look-alike must pass (the substring traps)
+    std::string wrongly;
+    for (const char* ok : {"Connor", "Conan", "Falcon", "Bacon", "Icon", "Contra", "Document", "Cucumber", "Torpedo", "Montenegro", "Therapist", "Spicy", "Hospice",
+                           "Shiitake", "Much Ink", "Staffordshire", "Officially", "Cassandra", "Mario Bassist", "Sussex", "Scunthorpe", "Classic", "Dickson", "Assam",
+                           "Bassett", "Analyst", "Grape", "Cockpit", "Essex", "Con", "Toadette", "Koopa Troopa", "Princess Peach", "Donkey Kong", "Wario64", "Waluigi",
+                           "Modern Art", "Model Maker", "Adminton", "Peacock"})
+        if (!check(ok).ok) wrongly += std::string(" ") + ok;
+    CHECK(wrongly.empty(), "40 ordinary names pass (Connor, Falcon, Document, Torpedo, Spicy, Shiitake, Much Ink, Staffordshire ...)");
+    if (!wrongly.empty()) std::printf("  wrongly rejected:%s\n", wrongly.c_str());
+    CHECK(!check("Shit Head").ok && !check("ShitHead").ok && !check("s h i t").ok && !check("Cum42").ok && !check("cooon").ok && !check("Nazi").ok && !check("Admin1").ok &&
+              !check("Mod").ok && !check("Staff Bob").ok,
+          "short bad words and impersonations still count as whole words (also stretched, spaced, with a number)");
 
     // random names and titles always pass, are short enough, and differ between seeds
     bool good = true, titles = true;

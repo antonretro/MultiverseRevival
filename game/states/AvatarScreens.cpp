@@ -319,6 +319,7 @@ NamePromptScreen::Action NamePromptScreen::update(const UiInput& in) {
     const int n = static_cast<int>(keys_.size()), letters = n - 5;
     if (in.confirm) return press(focus_);
     if (in.cancel) {  // Back deletes, or skips when nothing is typed
+        if (suggested_) { draft_.clear(); suggested_ = false; return Action::None; }  // Back first drops the suggested name
         if (!draft_.empty()) { draft_.pop_back(); return Action::None; }
         return Action::Skip;
     }
