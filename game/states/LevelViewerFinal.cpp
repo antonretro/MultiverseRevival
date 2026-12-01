@@ -88,7 +88,7 @@ void LevelViewer::drawFinal(int cx, int cy) {
     for (const YoshiEgg& e : fin_.eggs) { const auto lerpHere = lerpScope(fin_.eggs, e);
         if (playing_) noteFallback("STANDIN", "Yoshi Egg: white box with green spots drawn by us");
         SDL_SetRenderDrawColor(renderer_, 250, 250, 240, 255);
-        SDL_Rect r{static_cast<int>(e.x()) - 5 - cx, static_cast<int>(e.y()) - 14 - cy, 10, 14};
+        SDL_Rect r{worldScreenX(e.x() - 5.0, cx), worldScreenY(e.y() - 14.0, cy), 10, 14};
         SDL_RenderFillRect(renderer_, &r);
         SDL_SetRenderDrawColor(renderer_, 60, 190, 80, 255);
         SDL_Rect sp{r.x + 2, r.y + 4, 3, 3};
@@ -103,7 +103,7 @@ void LevelViewer::drawFinal(int cx, int cy) {
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         const bool blink = ice.life() < 90 && (ice.life() / 4) % 2 == 0;  // about to melt: blinks (ours)
         SDL_SetRenderDrawColor(renderer_, 150, 220, 255, blink ? 90 : 170);
-        SDL_Rect r{static_cast<int>(ice.x()) - 16 - cx, static_cast<int>(ice.y()) - 32 - cy, 32, 32};
+        SDL_Rect r{worldScreenX(ice.x() - 16.0, cx), worldScreenY(ice.y() - 32.0, cy), 32, 32};
         SDL_RenderFillRect(renderer_, &r);
         SDL_SetRenderDrawColor(renderer_, 230, 250, 255, 255);
         SDL_RenderDrawRect(renderer_, &r);

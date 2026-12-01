@@ -86,6 +86,17 @@ struct WorldDst {
     int ix, iy, iw, ih;
     float fx, fy, fw, fh;
 };
+// Camera-relative snapping (ours, pixel mode while playing): with the exact camera set, a world picture's screen pixel is
+// the ONE rounding of (world + interpolation offset - exact camera), the same rule Mario uses (LevelViewer::followPixel),
+// instead of lround(world) - lround(camera) which flips between two pixels when an object and the camera step on
+// different ticks (enemies, platforms, projectiles, riders: A8 shimmer). A picture at a whole world pixel lands exactly
+// where the tiles do (ties round down, like the whole-pixel camera). Off (default): the old rounding.
+void setWorldCamera(bool on, double fx = 0, double fy = 0);
+int snapScreen(double screenExact);  // the pixel a screen-relative position lands on in the current mode
+// The screen pixel of a world coordinate for primitive draws (fills, lines) that have no picture: the same rounding and the
+// same per-object interpolation offset as the pictures (worldDst + drawTexture), so a stand-in box never shimmers or lags.
+int worldScreenX(double x, int cx);
+int worldScreenY(double y, int cy);
 WorldDst worldDst(double x, double y, double w, double h, int cx, int cy);
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst);
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst, double angle, int flip);

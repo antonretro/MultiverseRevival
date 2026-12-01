@@ -1381,9 +1381,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (sheetWithFrame("Vehicle", 0, s, t)) drawFrame(s, t, static_cast<int>((tick_ / 12) & 1), yv.x(), yv.y(), cx, cy, yv.facing() < 0);
         if (yv.tongueOut() && yv.tongueLength() > 0) {  // tongue: a pink bar to the tip (placed by eye)
             if (playing_) noteFallback("STANDIN", "Vehicle Yoshi tongue: pink bar drawn by us");
-            const int x0 = static_cast<int>(yv.x() + yv.facing() * YoshiVehicle::kHalfWidth) - cx;
-            const int x1 = static_cast<int>(yv.tongueTipX()) - cx;
-            const int ty = static_cast<int>(yv.tongueTipY()) - cy;
+            const int x0 = worldScreenX(yv.x() + yv.facing() * YoshiVehicle::kHalfWidth, cx);
+            const int x1 = worldScreenX(yv.tongueTipX(), cx);
+            const int ty = worldScreenY(yv.tongueTipY(), cy);
             SDL_SetRenderDrawColor(renderer_, 230, 90, 120, 255);
             SDL_Rect bar{std::min(x0, x1), ty - 1, std::abs(x1 - x0), 3};
             SDL_RenderFillRect(renderer_, &bar);

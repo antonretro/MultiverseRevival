@@ -2797,6 +2797,10 @@ void LevelViewer::render(double alpha) {
     const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha;
     camDrawX_ = camFX;
     const bool freeCam = worldFree() && playing_;
+    // Pixel mode, playing: every worldDst picture snaps relative to the exact camera (TextureCache.h setWorldCamera), the same
+    // rule as Mario, so enemies, items, platforms and projectiles never flicker between two pixels as the camera eases.
+    struct CameraSnapScope { ~CameraSnapScope() { setWorldCamera(false); } } cameraSnapScope;
+    setWorldCamera(playing_ && !freeCam && !worldFree(), camFX, camFY);
     if (freeCam) {
         cx = static_cast<int>(std::floor(camFX));
         cy = static_cast<int>(std::floor(camFY));

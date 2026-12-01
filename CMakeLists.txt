@@ -518,6 +518,12 @@ target_link_libraries(mvr_costume_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_costume_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Camera-relative pixel snapping of every world picture: build/mvr_pixel_snap_tests
+add_executable(mvr_pixel_snap_tests tests/pixel_snap_test.cpp)
+target_link_libraries(mvr_pixel_snap_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_pixel_snap_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Mario's hitbox per form, crouch and costume: build/mvr_hitbox_tests
 add_executable(mvr_hitbox_tests tests/hitbox_test.cpp)
 target_link_libraries(mvr_hitbox_tests PRIVATE mvr_game)
