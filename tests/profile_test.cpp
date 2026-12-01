@@ -2,6 +2,7 @@
 // clamping, the profile screen's typing and flag steps. Writes only to the temp folder.
 // Run: build/mvr_profile_tests
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here (as in menu_test.cpp)
+#include "game/profile/NameFilter.h"
 #include <SDL.h>
 #include <cstdio>
 #include <filesystem>
@@ -124,7 +125,7 @@ int main() {
     CHECK(screen.update(enter) == ProfileScreen::Action::EditName, "Enter on the name row opens the name screen");
     NamePromptScreen names;
     names.open(profile::current().name, false);
-    CHECK(names.name().empty(), "the default name is not pre-filled");
+    CHECK(!names.name().empty() && namefilter::check(names.name()).ok, "the default name starts as a random suggestion that passes the name filter");
     names.typeKey(SDLK_b, true);
     names.typeKey(SDLK_o, false);
     names.typeKey(SDLK_b, false);
@@ -141,6 +142,16 @@ int main() {
     skip.open("Player", true);
     skip.typeKey(SDLK_ESCAPE, false);
     CHECK(skip.update(UiInput{}) == NamePromptScreen::Action::Skip, "Escape skips");
+    NamePromptScreen dice;
+    dice.open("Player", false);
+    const std::string suggested = dice.name();
+    dice.pressKey("Dice");
+    dice.update(UiInput{});
+    CHECK(dice.name() != suggested && namefilter::check(dice.name()).ok, "the dice rolls another random name that passes the filter");
+    dice.typeKey(SDLK_x, false);
+    CHECK(dice.name() == "x", "the first key replaces the suggested name");
+    dice.reject();
+    CHECK(dice.rejected(), "a rejected name shows the message until the next key");
 
     UiInput down;
     down.down = true;

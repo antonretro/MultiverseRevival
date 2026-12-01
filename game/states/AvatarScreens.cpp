@@ -1,3 +1,5 @@
+#include <chrono>
+#include "game/profile/NameFilter.h"
 #include "game/states/AvatarScreens.h"
 #include "engine/platform/GamePad.h"
 #include <algorithm>
@@ -220,12 +222,15 @@ void AvatarPickScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 void NamePromptScreen::open(const std::string& name, bool firstRun) {
     firstRun_ = firstRun;
-    draft_ = name == profile::kDefaultName ? std::string() : name;
+    error_ = false;
+    suggested_ = name == profile::kDefaultName;
+    seed_ = static_cast<uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    draft_ = name == profile::kDefaultName ? namefilter::randomName(seed_) : name;  // the suggestion is a random name
     keys_.clear();
     for (char c = 'A'; c <= 'Z'; ++c) keys_.push_back(std::string(1, c));
     for (char c = 'a'; c <= 'z'; ++c) keys_.push_back(std::string(1, c));
     for (char c = '0'; c <= '9'; ++c) keys_.push_back(std::string(1, c));
-    for (const char* k : {"-", ".", "!", "Space", "Del", firstRun ? "Skip" : "Cancel", "OK"}) keys_.push_back(k);
+    for (const char* k : {"Space", "Del", "Dice", firstRun ? "Skip" : "Cancel", "OK"}) keys_.push_back(k);  // letters, digits and spaces only (the name filter)
     focus_ = 0;
     frame_ = 0;
     clicked_ = -1;
@@ -236,9 +241,9 @@ void NamePromptScreen::open(const std::string& name, bool firstRun) {
 UiRect NamePromptScreen::keyRect(int i) const {
     constexpr int kCols = 13, kKey = 22;
     const int x0 = kW / 2 - kCols * kKey / 2;
-    const int letters = static_cast<int>(keys_.size()) - 4;  // the last four keys are wide
+    const int letters = static_cast<int>(keys_.size()) - 5;  // the last five keys are wide
     if (i < letters) return {x0 + (i % kCols) * kKey, 86 + (i / kCols) * 18, kKey - 2, 16};
-    const int k = i - letters, w = kCols * kKey / 4;
+    const int k = i - letters, w = kCols * kKey / 5;
     return {x0 + k * w, 86 + ((letters + kCols - 1) / kCols) * 18 + 4, w - 4, 16};
 }
 
@@ -247,26 +252,38 @@ NamePromptScreen::Action NamePromptScreen::press(int i) {
     const std::string& k = keys_[static_cast<size_t>(i)];
     if (k == "OK") { sound_ = MenuSound::Confirm; return Action::Done; }
     if (k == "Skip" || k == "Cancel") { sound_ = MenuSound::Confirm; return Action::Skip; }
-    if (k == "Del") { if (!draft_.empty()) draft_.pop_back(); sound_ = MenuSound::Move; return Action::None; }
+    if (k == "Del") { if (suggested_) { draft_.clear(); suggested_ = false; } else if (!draft_.empty()) draft_.pop_back(); error_ = false; sound_ = MenuSound::Move; return Action::None; }
+    if (k == "Dice") { rollName(); return Action::None; }
+    if (suggested_) { draft_.clear(); suggested_ = false; }  // the first key replaces the suggested name
     if (draft_.size() >= profile::kMaxName) return Action::None;
     draft_ += k == "Space" ? " " : k;
+    error_ = false;
     sound_ = MenuSound::Move;
     return Action::None;
+}
+
+void NamePromptScreen::rollName() {
+    draft_ = namefilter::randomName(++seed_);
+    suggested_ = true;
+    error_ = false;
+    sound_ = MenuSound::Move;
 }
 
 NamePromptScreen::Action NamePromptScreen::typeKey(SDL_Keycode key, bool shift) {
     sound_.clear();
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER) { pending_ = Action::Done; return Action::Done; }
     if (key == SDLK_ESCAPE) { pending_ = Action::Skip; return Action::Skip; }
-    if (key == SDLK_BACKSPACE) { if (!draft_.empty()) draft_.pop_back(); return Action::None; }
-    if (draft_.size() >= profile::kMaxName) return Action::None;
+    if (key == SDLK_BACKSPACE) { if (suggested_) { draft_.clear(); suggested_ = false; } else if (!draft_.empty()) draft_.pop_back(); return Action::None; }
     char c = 0;
     if (key >= SDLK_a && key <= SDLK_z) c = static_cast<char>((shift ? 'A' : 'a') + (key - SDLK_a));
     else if (key >= SDLK_0 && key <= SDLK_9) c = static_cast<char>('0' + (key - SDLK_0));
     else if (key == SDLK_SPACE) c = ' ';
-    else if (key == SDLK_MINUS) c = '-';
-    else if (key == SDLK_PERIOD) c = '.';
-    if (c) draft_ += c;
+    if (c) {
+        if (suggested_) { draft_.clear(); suggested_ = false; }  // the first key replaces the suggested name
+        if (draft_.size() >= profile::kMaxName) return Action::None;
+        draft_ += c;
+        error_ = false;
+    }
     return Action::None;
 }
 
@@ -299,7 +316,7 @@ NamePromptScreen::Action NamePromptScreen::update(const UiInput& in) {
         return a;
     }
     if (clicked >= 0) { focus_ = clicked; return press(clicked); }
-    const int n = static_cast<int>(keys_.size()), letters = n - 4;
+    const int n = static_cast<int>(keys_.size()), letters = n - 5;
     if (in.confirm) return press(focus_);
     if (in.cancel) {  // Back deletes, or skips when nothing is typed
         if (!draft_.empty()) { draft_.pop_back(); return Action::None; }
@@ -333,9 +350,9 @@ void NamePromptScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const std::string tip = PadPrompts::active
                                 ? Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Back) + " delete   " + Prompt::label(Prompt::Alt2) +
                                       " space   " + Prompt::label(Prompt::Menu) + " OK"
-                                : std::string("Type, or pick letters. Shown on your saves and uploads.");
-    skin.text(r, fitText(skin.font(), tip, win.w - 16), kW / 2, 73, kHint,
-              BitmapFont::Align::Center);
+                                : std::string("Type, pick letters, or roll the dice. Shown on your saves and uploads.");
+    if (error_) skin.text(r, fitText(skin.font(), namefilter::kRejectedText, win.w - 16), kW / 2, 73, 0xFFFF6A5Au, BitmapFont::Align::Center);
+    else skin.text(r, fitText(skin.font(), tip, win.w - 16), kW / 2, 73, kHint, BitmapFont::Align::Center);
 }
 
 }  // namespace mvr
