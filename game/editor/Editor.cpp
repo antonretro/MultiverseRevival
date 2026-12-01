@@ -1031,7 +1031,8 @@ bool Editor::onTestFlag(int wx, int wy) const {
 // Mario Maker rule (Anthony agreed): a palette type with no picture in this style's DesignPalette is hidden. Tiles
 // draw from the level's own tile sheet and always count as having art.
 bool Editor::iconMissing(const PaletteEntry& e) const {
-    if (groupOfType(e.type) == ObjectGroup::Tile) return false;
+    if (groupOfType(e.type) == ObjectGroup::Tile)  // a tile the style's sheet leaves blank (e.g. NSMBU's P Block); ground
+        return e.type != 121 && e.type > 0 && e.type < 256 && !viewer_.tileHasArt(e.type);  // (auto-shaped) and ours (256+) always show
     if (e.icon < 0) return true;
     const_cast<Editor*>(this)->paletteSheet();  // (re)scans the sheet when the style / theme changed
     return static_cast<size_t>(e.icon) < paletteSlotEmpty_.size() && paletteSlotEmpty_[static_cast<size_t>(e.icon)];
