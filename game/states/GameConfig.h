@@ -34,7 +34,7 @@ struct GameConfig {
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
-    bool wallJump = true;  // "WallJump" (ours, not in any original build): wall slide + wall jump in NSMB-family / Odyssey styles
+    bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep

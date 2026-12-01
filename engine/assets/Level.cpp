@@ -1,4 +1,5 @@
 #include "engine/assets/Level.h"
+#include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
 #include <cctype>
 #include <stdexcept>
@@ -157,6 +158,13 @@ Level levelFromJson(nlohmann::json data, const std::string& path) {
     Level lv;
     lv.path = path;
     lv.raw = std::move(data);
+    // Ability cards: "AbilityFlag" is an int bit set (engine/assets/AbilityFlag.h); a float or numeric string from an
+    // older file is stored back as that int, and an unreadable value is dropped (the stage then uses the default).
+    if (lv.raw.is_object() && lv.raw.contains("AbilityFlag")) {
+        if (auto f = ability::read(lv.raw)) lv.raw["AbilityFlag"] = *f;
+        else lv.raw.erase("AbilityFlag");
+    }
+    lv.abilityFlag = ability::read(lv.raw).value_or(-1);
     const json& j = lv.raw;
 
     lv.version = str(j, "Version");

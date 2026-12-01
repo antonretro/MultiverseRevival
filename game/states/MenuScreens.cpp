@@ -1,5 +1,6 @@
 #include "engine/audio/MusicLibrary.h"
 #include "game/states/MenuScreens.h"
+#include "engine/assets/AbilityFlag.h"
 #include "engine/platform/Vfs.h"
 #include <algorithm>
 #include <cctype>
@@ -1314,6 +1315,21 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 void StageIntroCard::load(const std::string& spriteDir, const std::string& character) {
     character_ = tryLoad(spriteDir, character);
+    cards_ = tryLoad(spriteDir, "AbilityFlag");
+}
+
+std::vector<StageIntroCard::CardPos> StageIntroCard::cardLayout(int flags, int w, int h) {
+    std::vector<CardPos> out;
+    for (const ability::Info& a : ability::kAll)
+        if (ability::has(flags, a.bit)) out.push_back({a.bit, a.anim, 0, h - kCardLift, 0});
+    const int n = static_cast<int>(out.size());
+    int x = w / 2 - (n * kCardStep - 0x10) / 2 + 0x18 / 2;
+    for (CardPos& c : out) {
+        c.x = x;
+        c.wait = std::abs(w / 2 - x) / 0x14;
+        x += kCardStep;
+    }
+    return out;
 }
 
 std::vector<std::string> StageIntroCard::layoutName(const std::string& name) {
@@ -1382,6 +1398,24 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         fixed_.draw(r, tex, lines_[static_cast<size_t>(i)], kW / 2 - w / 2, top + i * lineStep, 0xFFFFFFFF, BitmapFont::Align::Left);
     }
     drawSprite(r, tex, character_, 0, kW / 2 - 28, kLivesY + 8);  // feet on the text baseline
+    // Ability cards (see the header): spinning, fading in one by one from the middle.
+    if (!cards_.frames.empty())
+        if (SDL_Texture* t = tex.get(cards_.image)) {
+            for (const CardPos& c : cardLayout(abilities_, kW, kH)) {
+                const int age = frame_ - kCardStart - c.wait;
+                const SpriteAnimation* a = cards_.animation(c.anim);
+                if (age < 0 || !a || a->frames.empty()) continue;
+                const int delay = std::max(1, a->delay);
+                const int index = a->frames[static_cast<size_t>(age / delay) % a->frames.size()];
+                if (index < 0 || index >= static_cast<int>(cards_.frames.size())) continue;
+                const SpriteFrame& f = cards_.frames[static_cast<size_t>(index)];
+                SDL_SetTextureAlphaMod(t, static_cast<Uint8>(age < kCardFade ? age * 0x10 : 0xFF));
+                SDL_Rect src{f.x, f.y, f.w, f.h};
+                SDL_Rect dst{c.x - static_cast<int>(f.ox), c.y - static_cast<int>(f.oy), f.w, f.h};
+                SDL_RenderCopy(r, t, &src, &dst);
+            }
+            SDL_SetTextureAlphaMod(t, 0xFF);
+        }
     fixed_.draw(r, tex, "*", kW / 2 - 8, kLivesY);
     fixed_.draw(r, tex, std::to_string(lives_), kW / 2 + 15, kLivesY);
 }

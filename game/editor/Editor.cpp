@@ -1,5 +1,6 @@
 #include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
+#include "engine/assets/AbilityFlag.h"
 #include "game/player/Character.h"
 #include "game/profile/Stats.h"
 #include "game/profile/Profile.h"
@@ -1494,6 +1495,13 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     return f;
 }
 
+// The stage's AbilityFlag as the checkboxes show it: its own key, else what the stage plays with (the main stage's
+// for a sub-stage, else ability::defaultFlags for the style).
+int Editor::abilityValue(const json& data) const {
+    if (auto v = ability::read(data)) return *v;
+    return viewer_.abilityFlags();
+}
+
 std::vector<Editor::Field> Editor::settingsFields() const {
     std::vector<Field> f;
     f.push_back({"Title", "Title", Field::Text});
@@ -1517,6 +1525,14 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
+    // Ability cards: the original editor's "Select ability flags" dialog as rows. Its Presets list first (values from
+    // MarioMapEditor v7.8 [C]; another mix shows as its number), then one checkbox per bit (engine/assets/AbilityFlag.h).
+    f.push_back({"AbilityFlag", "Ability preset", Field::Enum,
+                 {"SMB1 Classic", "SMB3", "SMW", "NSMB", "Mario Run", "SFMB"},
+                 {ability::kPresetSMB1Classic, ability::kPresetSMB3, ability::kPresetSMW, ability::kPresetNSMB,
+                  ability::kPresetMarioRun, ability::kPresetSFMB}});
+    for (const ability::Info& a : ability::kAll)
+        f.push_back({"AbilityFlag", std::string("Card: ") + a.label + (a.inRevival ? "" : " *"), Field::Bit, {}, {a.bit}});
     return f;
 }
 
@@ -1533,6 +1549,7 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
     }
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
     switch (f.kind) {
+        case Field::Bit: return ability::has(abilityValue(data), f.values.empty() ? 0 : f.values[0]) ? "Yes" : "No";
         case Field::Bool: return v.is_boolean() && v.get<bool>() ? "Yes" : "No";
         case Field::Text: case Field::Choice: return v.is_string() ? v.get<std::string>() : "";
         case Field::Music: return musicFieldText(f, data);
@@ -1542,7 +1559,7 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
             return buf;
         }
         case Field::Enum: {
-            const int n = v.is_number() ? v.get<int>() : 0;
+            const int n = f.key == "AbilityFlag" ? abilityValue(data) : v.is_number() ? v.get<int>() : 0;
             for (size_t i = 0; i < f.options.size(); ++i)
                 if ((f.values.empty() ? static_cast<int>(i) : f.values[i]) == n) return f.options[i];
             return std::to_string(n);
@@ -1554,6 +1571,7 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
 void Editor::stepField(const Field& f, json& data, int dir, bool big) {
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
     switch (f.kind) {
+        case Field::Bit: data[f.key] = abilityValue(data) ^ (f.values.empty() ? 0 : f.values[0]); break;
         case Field::Bool: data[f.key] = !(v.is_boolean() && v.get<bool>()); break;
         case Field::Int: {
             const double n = (v.is_number() ? v.get<int>() : 0) + dir * f.step * (big ? 10 : 1);
@@ -1567,7 +1585,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
         }
         case Field::Enum: {
             if (f.options.empty()) break;
-            const int cur = v.is_number() ? v.get<int>() : 0;
+            const int cur = f.key == "AbilityFlag" ? abilityValue(data) : v.is_number() ? v.get<int>() : 0;
             int i = 0;
             for (size_t k = 0; k < f.options.size(); ++k)
                 if ((f.values.empty() ? static_cast<int>(k) : f.values[k]) == cur) i = static_cast<int>(k);
@@ -1633,6 +1651,8 @@ void Editor::settingsChanged(const std::string& key) {
         selItemCell_ = -1;
     } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic") {
         viewer_.applySettings();
+    } else if (key == "AbilityFlag") {
+        viewer_.applyAbilities();
     }
     dirty_ = true;
 }
@@ -1912,13 +1932,24 @@ void Editor::drawPixelArt() { pixelArt_.draw(r_, skin_); }
 
 // ---------------------------------------------------------------- events
 
+// First row shown when a panel has more rows than fit (ours): the list follows the focused row, keeping one row below
+// it in view so a click on the last visible row (or the wheel) scrolls on.
+int Editor::panelFirstRow(int count, int focus, UiRect rc) {
+    const int visible = std::max(1, (rc.h - 16) / kRow);
+    return std::clamp(focus - visible + 2, 0, std::max(0, count - visible));
+}
+
 bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, json& data, int& focus, UiRect rc,
                               const std::function<void(const std::string&)>& changed) {
     if (fields.empty()) return false;
     focus = std::clamp(focus, 0, static_cast<int>(fields.size()) - 1);
     const int top = rc.y + 16;
+    if (e.type == SDL_MOUSEWHEEL) {
+        focus = std::clamp(focus - e.wheel.y * 3, 0, static_cast<int>(fields.size()) - 1);
+        return true;
+    }
     if (e.type == SDL_MOUSEBUTTONDOWN && rc.contains(e.button.x, e.button.y)) {
-        const int row = (e.button.y - top) / kRow;
+        const int row = panelFirstRow(static_cast<int>(fields.size()), focus, rc) + (e.button.y - top) / kRow;
         if (e.button.y < top || row >= static_cast<int>(fields.size())) return true;
         focus = row;
         const Field& f = fields[static_cast<size_t>(row)];
@@ -1929,7 +1960,7 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         }
         // Click the left half of the value to go down, the right half (or right-click: down) to go up.
         int dir = e.button.x < rc.x + rc.w - 30 ? -1 : 1;
-        if (f.kind == Field::Bool || f.kind == Field::Text) dir = 1;
+        if (f.kind == Field::Bool || f.kind == Field::Bit || f.kind == Field::Text) dir = 1;
         else if (e.button.button == SDL_BUTTON_RIGHT) dir = -1;
         undoWhat_ = "Change " + f.label;
         pushUndo();
@@ -3186,8 +3217,9 @@ void Editor::drawInputs() {
 void Editor::drawPanel(const char* title, const std::vector<Field>& fields, const json& data, int focus, UiRect rc) {
     edlook::window(r_, skin_, rc, title);
     const int top = rc.y + 16;
-    for (size_t i = 0; i < fields.size(); ++i) {
-        const int y = top + static_cast<int>(i) * kRow;
+    const size_t first = static_cast<size_t>(panelFirstRow(static_cast<int>(fields.size()), focus, rc));
+    for (size_t i = first; i < fields.size(); ++i) {
+        const int y = top + static_cast<int>(i - first) * kRow;
         if (y + kRow > rc.y + rc.h) break;
         const bool f = static_cast<int>(i) == focus;
         if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, L().hover);

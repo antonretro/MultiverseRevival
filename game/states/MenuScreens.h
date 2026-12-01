@@ -595,6 +595,20 @@ public:
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     int frame() const { return frame_; }
+
+    // Ability cards (stage "AbilityFlag", engine/assets/AbilityFlag.h): one spinning EffectAbilityFlagCard per set
+    // bit along the bottom of the intro. Original: GameStateStageIntro FUN_005e6c30 (v7.8), on intro tick 0x18:
+    // n cards, 0x18 + 0x10 = 40 px apart, centred (first x = W/2 - (n*40 - 16)/2 + 12), feet at H - 0x18; each
+    // waits |W/2 - x| / 20 ticks (EffectAbilityFlagCard vfunction10: +0xc0 = -delay), fades in over 16 ticks
+    // (alpha = t * 0x10, vfunction48) and plays its AbilityFlag.sprite named animation (8 frames, Delay 8).
+    // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
+    // Demo 2.1 only) follows the same rule [I].
+    void setAbilities(int flags) { abilities_ = flags; }
+    int abilities() const { return abilities_; }
+    static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
+    struct CardPos { int bit; const char* anim; int x, y, wait; };
+    // Where each card sits and how long it waits after kCardStart (W x H = the 416 x 240 menu screen).
+    static std::vector<CardPos> cardLayout(int flags, int w, int h);
     // The name as drawn: cleaned for the font (printable ASCII), "WORLD 8-13" style labels in capitals, wrapped to at most kMaxLines
     // lines of kMaxChars characters (an over-long name ends in "..."), each line centred by its own measured width.
     const std::vector<std::string>& lines() const { return lines_; }
@@ -605,9 +619,11 @@ public:
 private:
     std::vector<std::string> lines_;
     SpriteSheet character_;
+    SpriteSheet cards_;  // AbilityFlag.sprite
     BitmapFont fixed_ = BitmapFont::fixedGrid();
     std::string world_;
     int lives_ = 0;
+    int abilities_ = 0;
     int frame_ = 0;
 };
 

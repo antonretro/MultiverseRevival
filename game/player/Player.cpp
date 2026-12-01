@@ -273,8 +273,10 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     } else if (swimming_ && !water) {
         // Leaving the water (005de560): a recent stroke gives the jump out, then the fall state. Confirmed values;
         // running the fall state's air control in the same tick is inferred.
-        if (vy_ < 0 && swimTicks_ < water_.exitBoostTicks)
-            vy_ = std::max(vy_ - water_.exitBoost, water_.exitBoostMax);
+        if (vy_ < 0 && swimTicks_ < water_.exitBoostTicks) {
+            if (highWaterJump_) vy_ = std::max(vy_ - water_.exitBoost, water_.exitBoostMax);
+            else vy_ = std::max(vy_ - water_.exitBoostLow, water_.exitBoostLowMax);  // AbilityFlag 0x10 clear
+        }
         swimming_ = false;
         jumpState_ = false;
         airControl(in, false);

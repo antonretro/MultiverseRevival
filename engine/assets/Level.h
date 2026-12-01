@@ -32,6 +32,8 @@ struct Level {
     // names; "CustomThemeName" overrides both. themeSet = that preset (0 = none). See resolveLegacyTheme.
     int themeSet = 0;
     int backgroundColor = -1;      // 0xRRGGBB from the level, or -1 = use theme
+    int abilityFlag = -1;          // "AbilityFlag" as loaded (engine/assets/AbilityFlag.h), -1 = the stage has none;
+                                   // play and the editor read raw (it may change after loading)
     nlohmann::json raw;            // everything, for fields not modelled yet
 
     uint16_t tileAt(int tx, int ty) const {

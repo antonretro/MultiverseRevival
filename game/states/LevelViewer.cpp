@@ -184,10 +184,12 @@ void LevelViewer::setupLevel() {
         player_.setPhysicsMode(mode == "SMB3" ? Player::PhysicsMode::SMB3 : mode == "SMW" ? Player::PhysicsMode::SMW
                                                                                           : Player::PhysicsMode::Classic);
     }
-    // Wall slide / wall jump (ours, not in any original build): the NSMB-like styles plus Odyssey; a ThemeSettings "WallJump" key wins if present.
+    // Wall slide / wall jump for stages WITHOUT an "AbilityFlag" key (ours): the NSMB-like styles plus Odyssey; a ThemeSettings
+    // "WallJump" key wins if present. A stage with the key uses its bit 0x40 instead (applyAbilities, LevelViewerAbilities.cpp).
     styleWallJump_ = tj.contains("WallJump") ? tj.value("WallJump", false)
                                              : (style == "NSMB" || style == "NSMBR" || style == "NSMBU" || style == "NSMBWii" || style == "SMO");
-    player_.setWallJump(wallJumpOption_ && styleWallJump_);
+    marioSpriteVersion_ = tj.value("MarioSpriteVersion", 3);  // ThemeSettings, "(Default is v3)" (MapEditor text) [C]
+    applyAbilities();
     player_.setBigHeight(static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
     player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
 
@@ -2492,7 +2494,7 @@ void LevelViewer::tick() {
         // Frozen by an ice ball: no control, the body still falls (inferred).
         if (!climbVine()) { // Hanging on a vine replaces the physics tick.
             player_.setSlippery(onIce());  // Ice 120 under the feet (LevelViewerBlockTiles.cpp)
-            PlayerInput in = frozenTicks_ > 0 ? PlayerInput{} : input_;
+            PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
             player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
         }

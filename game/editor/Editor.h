@@ -192,7 +192,8 @@ private:
     struct Clip { int w = 0, h = 0; std::vector<uint16_t> tiles; nlohmann::json objects = nlohmann::json::object(); };
     struct Field {  // one row in the property / settings panels
         std::string key, label;
-        enum Kind { Int, Float, Bool, Text, Enum, Choice, Music } kind = Int;  // Music: opens the music picker
+        enum Kind { Int, Float, Bool, Text, Enum, Choice, Music, Bit } kind = Int;  // Music: opens the music picker;
+        // Bit: one bit (values[0]) of an int key, shown Yes / No (the ability cards' checkboxes)
         std::vector<std::string> options;  // Enum: labels for 0..n-1 (or values list); Choice / Text: string values
         std::vector<int> values;           // Enum: stored values (empty = 0..n-1)
         double step = 1, min = -1e9, max = 1e9;
@@ -300,6 +301,7 @@ private:
     // --- panels ---
     std::vector<Field> objectFields(const nlohmann::json& o) const;
     std::vector<Field> settingsFields() const;
+    int abilityValue(const nlohmann::json& data) const;  // AbilityFlag as shown (settingsFields)
     std::string fieldValue(const Field& f, const nlohmann::json& data) const;
     void stepField(const Field& f, nlohmann::json& data, int dir, bool big);
     void editField(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
@@ -479,6 +481,7 @@ private:
     // --- input / drawing ---
     void handleEditEvent(const SDL_Event& e);
     // Returns true when the event was used by the panel.
+    static int panelFirstRow(int count, int focus, UiRect rc);  // scrolled panels: first row shown
     bool handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, nlohmann::json& data, int& focus,
                           UiRect rc, const std::function<void(const std::string&)>& changed);
     void settingsChanged(const std::string& key);
