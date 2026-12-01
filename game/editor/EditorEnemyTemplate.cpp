@@ -3,6 +3,7 @@
 // Ours (the original's layout is not decompiled); key names and option lists are the original's, docs/object_index.md "C1".
 // Every size and speed in the preview is [guess] unless stated.
 #include "game/editor/EnemyTemplateEditor.h"
+#include "engine/platform/GamePad.h"
 #include "game/editor/EditorLook.h"
 #include <algorithm>
 #include <cctype>
@@ -697,6 +698,11 @@ void EnemyTemplateEditor::ensureVisible() {
     scroll_ = std::clamp(scroll_, 0, std::max(0, static_cast<int>(rows_.size()) - kVisible));
 }
 
+std::string EnemyTemplateEditor::editLabel() const {
+    const auto& defs = enemytpl::fieldDefs();
+    return focus_ >= 0 && focus_ < static_cast<int>(defs.size()) ? defs[static_cast<size_t>(focus_)].label : std::string("Value");
+}
+
 void EnemyTemplateEditor::startEdit(const FieldDef& f) {
     editing_ = true;
     const json v = enemytpl::valueOf(f, tpl_);
@@ -984,6 +990,16 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (enemy_ && !enemy_->spec().found) skin.text(r, "No picture: block shown", 252, 172, edlook::textDim(), BitmapFont::Align::Left, false);
     skin.text(r, fit(skin, status_, 160), 252, 183, edlook::focus(), BitmapFont::Align::Left, false);
 
+    if (PadPrompts::active) {  // the pad mapping (Editor::padPopup)
+        skin.text(r, "D-Pad row / change   " + Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Alt) + " stomp   " +
+                         Prompt::label(Prompt::Alt2) + " play   " + Prompt::tabs() + " Mario",
+                  208, 215, edlook::textDim(), BitmapFont::Align::Center, false);
+        skin.text(r, std::string(padButtonLabel(PadButton::LeftTrigger, PadPrompts::style)) + " reset   " +
+                         padButtonLabel(PadButton::RightTrigger, PadPrompts::style) + " draw picture   " + Prompt::label(Prompt::Menu) +
+                         " save   " + Prompt::label(Prompt::Back) + " cancel",
+                  208, 226, edlook::textDim(), BitmapFont::Align::Center, false);
+        return;
+    }
     skin.text(r, editing_ ? "Type the value   Enter OK   Esc cancel"
                           : "Up/Down row  Left/Right change (Shift x10)  Enter type  Del unset  A/D picture  P play",
               208, 215, edlook::textDim(), BitmapFont::Align::Center, false);

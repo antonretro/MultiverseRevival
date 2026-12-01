@@ -41,10 +41,19 @@ bool Levels::touch(const TouchEdge& t) {
     return pad >= 0 && a.levelsHub->padButton(pad);
 }
 
+void Levels::textField(int i) {  // the text window's fields one after another on the shared keyboard, then submit
+    mvr::LevelsHub* hub = a.levelsHub.get();
+    if (i >= hub->textFieldCount()) { hub->submitTextNow(); return; }
+    a.osk.open(hub->textFieldLabel(i), hub->textFieldValue(i), 64,
+               hub->textIsCode() ? mvr::OnScreenKeyboard::Kind::Code : mvr::OnScreenKeyboard::Kind::Text,
+               [this, hub, i](const std::string& t) { hub->setTextField(i, t); textField(i + 1); }, [hub] { hub->cancelText(); });
+}
+
 void Levels::update(const UiInput& in) {
     if (a.levelsHub->takeTypeCodeRequest())  // "Type code": the shared on-screen keyboard (a level code is long: paste still works)
         a.osk.open("Level code (MVR2-...)", "", 4096, mvr::OnScreenKeyboard::Kind::Code,
                    [this](const std::string& t) { a.levelsHub->useCode(t); });
+    if (a.levelsHub->wantsText() && a.wantsOsk() && !a.osk.active()) textField(0);  // search / rename / online code: shared keyboard
     switch (a.levelsHub->update(in)) {
         case mvr::LevelsHub::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
         case mvr::LevelsHub::Action::ClearCheck:

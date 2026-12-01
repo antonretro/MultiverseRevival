@@ -76,6 +76,9 @@ public:
 
     // Keys and mouse, in the 416x240 menu area (the editor maps the pointer there).
     Result handleEvent(const SDL_Event& e);
+    // Pad (PadButton ids; down / up edges): d-pad moves the cursor (paints while A is held), A paints, X next tool,
+    // Y colour bars, LB / RB colour, B undo, LT / RT flip, Start save, Back cancel. Size chooser: d-pad, A / Start create.
+    Result pad(int button, bool down);
     // Kit look (docs/modals.md: one modern painter for the editor's pixel art, the enemy template picture and the avatar).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     // Where the 416x240 area sits on the UI canvas: the editor draws at (0, 0); the avatar painter at the menu offset.
@@ -96,8 +99,14 @@ public:
     void redo();
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
+    bool padPainting() const { return padPaint_; }
     // Size chooser (sizing() only): sets the new picture's size and leaves the chooser.
     void setSize(int w, int h);
+
+private:
+    bool padPaint_ = false;  // pad A held: the d-pad paints as it moves
+
+public:
     void setSizeFocus(int which) { sizeFocus_ = which; }
     int sizeW() const { return sizeW_; }
     int sizeH() const { return sizeH_; }

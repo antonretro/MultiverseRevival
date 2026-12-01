@@ -135,7 +135,8 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         editor->padScroll(0, 0);
     };
     if (!editor->editing() || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
-    if (!editor->editing()) {  // pop-ups: menu keys
+    if (!editor->editing()) {  // pop-ups: their own pad mapping (pixel art, enemy template, music), else menu keys
+        if (editor->padPopup(p.button, p.down)) return;
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
         if (p.button == B || p.button == Back || p.button == Start) k = SDLK_ESCAPE;

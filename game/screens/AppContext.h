@@ -128,6 +128,7 @@ struct AppContext {
     void useServer(const std::string& url);
     void openServerScreen();
     void handleAvatar(const SDL_Event& e);
+    void avatarResult(mvr::PixelArtEditor::Result r);  // Save / Cancel from the avatar painter (keys, mouse or pad)
     void openPaint(int slot);
     void openPause();
     // A 416x240 menu centred on the UI canvas.

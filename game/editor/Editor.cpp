@@ -1654,6 +1654,7 @@ void Editor::editField(const Field& f, json* data, std::function<void(const std:
 }
 
 void Editor::answerPrompt(const std::string& text, bool ok) {
+    if (mode_ == Mode::EnemyTemplate && tplEd_.editingText()) { tplEd_.finishTyped(text, ok, viewer_.levelData()); return; }
     if (mode_ != Mode::Prompt) return;
     promptText_ = text;
     SDL_StopTextInput();
@@ -2004,8 +2005,55 @@ void Editor::openPixelArt(int index) {
     mode_ = Mode::PixelArt;
 }
 
-void Editor::handlePixelArtEvent(const SDL_Event& e) {
-    switch (pixelArt_.handleEvent(e)) {
+bool Editor::padPopup(int button, bool down) {
+    using namespace PadButton;
+    auto send = [&](SDL_Keycode k, int mod) {  // a key the pop-up reads, with its modifier
+        SDL_Event e{};
+        e.type = SDL_KEYDOWN;
+        e.key.state = SDL_PRESSED;
+        e.key.keysym.sym = k;
+        e.key.keysym.mod = static_cast<Uint16>(mod);
+        const SDL_Keymod old = SDL_GetModState();
+        SDL_SetModState(static_cast<SDL_Keymod>(mod));
+        handleEvent(e);
+        SDL_SetModState(old);
+        return true;
+    };
+    switch (mode_) {
+        case Mode::PixelArt: pixelArtResult(pixelArt_.pad(button, down)); return true;
+        case Mode::EnemyTemplate:  // Start saves; X / Y try stomp / play; LB / RB move Mario; LT reset, RT draw picture; X on...
+            if (tplEd_.editingText() || !down) return false;
+            switch (button) {
+                case Start: return send(SDLK_s, KMOD_CTRL);
+                case X: return send(SDLK_1, 0);
+                case Y: return send(SDLK_p, 0);
+                case LeftShoulder: return send(SDLK_LEFTBRACKET, 0);
+                case RightShoulder: return send(SDLK_RIGHTBRACKET, 0);
+                case LeftTrigger: return send(SDLK_r, 0);
+                case RightTrigger: return send(SDLK_d, 0);
+                case LeftStick: return send(SDLK_DELETE, 0);  // unset the row
+                default: return false;
+            }
+        case Mode::Music:  // X preview; Y hear the loop seam; LB / RB loop start, LT / RT loop end; RS save the loop
+            if (!down) return false;
+            switch (button) {
+                case X: return send(SDLK_SPACE, 0);
+                case Y: return send(SDLK_t, 0);
+                case LeftShoulder: return send(SDLK_LEFTBRACKET, 0);
+                case RightShoulder: return send(SDLK_RIGHTBRACKET, 0);
+                case LeftTrigger: return send(SDLK_COMMA, 0);
+                case RightTrigger: return send(SDLK_PERIOD, 0);
+                case RightStick: return send(SDLK_s, 0);
+                default: return false;
+            }
+        default: return false;
+    }
+}
+
+void Editor::handlePixelArtEvent(const SDL_Event& e) { pixelArtResult(pixelArt_.handleEvent(e)); }
+
+void Editor::pixelArtResult(PixelArtEditor::Result r) {
+    switch (r) {
         case PixelArtEditor::Result::Save: commitPixelArt(); break;
         case PixelArtEditor::Result::Cancel:
             mode_ = pixelReturn_;

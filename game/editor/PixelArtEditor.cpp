@@ -1,4 +1,5 @@
 #include "game/editor/PixelArtEditor.h"
+#include "engine/platform/GamePad.h"
 #include "game/editor/EditorLook.h"
 #include <algorithm>
 #include <cstddef>
@@ -522,6 +523,50 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
     }
 }
 
+PixelArtEditor::Result PixelArtEditor::pad(int b, bool down) {
+    using namespace PadButton;
+    auto key = [&](SDL_Keycode k, bool d, int mod) {  // the painter's own keys, with the modifier it reads
+        SDL_Event e{};
+        e.type = d ? SDL_KEYDOWN : SDL_KEYUP;
+        e.key.state = d ? SDL_PRESSED : SDL_RELEASED;
+        e.key.keysym.sym = k;
+        e.key.keysym.mod = static_cast<Uint16>(mod);
+        const SDL_Keymod old = SDL_GetModState();
+        SDL_SetModState(static_cast<SDL_Keymod>(mod));
+        const Result r = handleEvent(e);
+        SDL_SetModState(old);
+        return r;
+    };
+    auto arrow = [](int btn) -> SDL_Keycode {
+        return btn == DpadLeft ? SDLK_LEFT : btn == DpadRight ? SDLK_RIGHT : btn == DpadUp ? SDLK_UP : btn == DpadDown ? SDLK_DOWN : SDLK_UNKNOWN;
+    };
+    if (sizing_) {
+        if (!down) return Result::None;
+        if (SDL_Keycode k = arrow(b); k != SDLK_UNKNOWN) return key(k, true, 0);
+        if (b == A || b == Start) return key(SDLK_RETURN, true, 0);
+        if (b == B || b == Back) return key(SDLK_ESCAPE, true, 0);
+        return Result::None;
+    }
+    if (b == A) {  // hold to paint (Space)
+        padPaint_ = down;
+        return key(SDLK_SPACE, down, 0);
+    }
+    if (!down) return Result::None;
+    if (SDL_Keycode k = arrow(b); k != SDLK_UNKNOWN) return key(k, true, padPaint_ && !focusRgba_ ? KMOD_SHIFT : 0);
+    switch (b) {
+        case X: endStroke(); tool_ = static_cast<Tool>((static_cast<int>(tool_) + 1) % 4); return Result::None;
+        case Y: return key(SDLK_TAB, true, 0);
+        case LeftShoulder: return key(SDLK_LEFTBRACKET, true, 0);
+        case RightShoulder: return key(SDLK_RIGHTBRACKET, true, 0);
+        case B: return key(SDLK_z, true, KMOD_CTRL);  // undo
+        case LeftTrigger: return key(SDLK_h, true, 0);
+        case RightTrigger: return key(SDLK_v, true, 0);
+        case Start: padPaint_ = false; return key(SDLK_RETURN, true, 0);
+        case Back: padPaint_ = false; return key(SDLK_ESCAPE, true, 0);
+        default: return Result::None;
+    }
+}
+
 // ---------------------------------------------------------------- drawing
 
 void PixelArtEditor::drawSizing(SDL_Renderer* r, const UiSkin& skin) const {
@@ -668,7 +713,10 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     // Keys, kept inside the window.
     kit::textMid(r, kit::fit(focusRgba_ ? "Up / Down channel    Left / Right value    Tab canvas"
-                                        : "Arrows + Space paint    Tab colour    Enter save    Esc cancel", kTiny, win.w - 16),
+                                        : PadPrompts::active ? Prompt::move() + " + " + Prompt::label(Prompt::Confirm) + " paint   " + Prompt::label(Prompt::Alt) + " tool   " +
+                                              Prompt::label(Prompt::Alt2) + " colour   " + Prompt::tabs() + " palette   " + Prompt::label(Prompt::Back) +
+                                              " undo   " + Prompt::label(Prompt::Menu) + " save"
+                                        : std::string("Arrows + Space paint    Tab colour    Enter save    Esc cancel"), kTiny, win.w - 16),
                  win.cx(), win.b() - 14, 12, kTiny, K.textDim, kit::Align::Center);
     kit::end(r);
 }
