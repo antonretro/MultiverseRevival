@@ -1,6 +1,6 @@
 # Make a build-ready worktree for a session (2026-12-01, Anthony: work on C:, the NVMe SSD; E: is a slow USB drive).
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\new_worktree.ps1 <name> <branch> [-Base <commit>] [-NoConfigure]
-#   <name>   folder name: C:\mvr\<name> (falls back to E:\mvr_<name> when C: has under 10 GB free)
+#   <name>   folder name: C:\mvr\<name> (never E: unless C: has under 10 GB free AND -AllowE is given)
 #   <branch> an existing branch is checked out; a new one is created from -Base (default feature/multiverse-mayhem-animation);
 #            "-" makes a detached worktree at -Base (the ship worktree)
 # It links recovery\data to the main checkout's (a JUNCTION: remove it only with tools\remove_worktree.ps1) and configures
@@ -9,13 +9,18 @@ param(
     [Parameter(Mandatory)][string]$Name,
     [Parameter(Mandatory)][string]$Branch,
     [string]$Base = 'feature/multiverse-mayhem-animation',
-    [switch]$NoConfigure
+    [switch]$NoConfigure,
+    [switch]$AllowE
 )
 $ErrorActionPreference = 'Stop'
 $git = 'C:\Program Files\Git\cmd\git.exe'   # never devkitPro's msys git (it rewrites worktree .git pointers)
 $main = Split-Path $PSScriptRoot -Parent
+# Anthony (2026-11-30, firm): EVERYTHING builds on C:. E: is never used quietly: under 10 GB free on C: this stops with an
+# error; free space on C: (or pass -AllowE after asking him) instead.
 $freeC = (Get-PSDrive C).Free
-$dir = if ($freeC -ge 10GB) { "C:\mvr\$Name" } else { Write-Host "WARNING: C: has $([int]($freeC/1GB)) GB free: using E:"; "E:\mvr_$Name" }
+if ($freeC -ge 10GB) { $dir = "C:\mvr\$Name" }
+elseif ($AllowE) { Write-Host "!!! C: has only $([int]($freeC/1GB)) GB free: -AllowE given, using E:\mvr_$Name (slow USB drive) !!!" -ForegroundColor Red; $dir = "E:\mvr_$Name" }
+else { throw "C: has only $([int]($freeC/1GB)) GB free (need 10). Builds must stay on C: (Anthony). Free space on C:, or ask Anthony and pass -AllowE." }
 if (Test-Path $dir) { throw "$dir already exists" }
 New-Item -ItemType Directory -Force (Split-Path $dir -Parent) | Out-Null
 
