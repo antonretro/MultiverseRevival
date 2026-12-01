@@ -36,7 +36,8 @@ int main(int, char**) {
         CHECK(t.menu().focus() == TitleScreen::kNewGame && t.zone() == TitleScreen::Zone::Row, "Home starts on the ADVENTURE tile");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStageSelect, "Right skips the disabled CONTINUE");
-        CHECK(t.sound() == MenuSound::Move, "Moving cues MenuTok");
+        // Design pass (coordinator, 2026-12-01): between the mode tiles only the coin the focused tile pops plays (draw()).
+        CHECK(t.sound().empty(), "Moving between tiles plays no MenuTok (the tile's coin plays instead)");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StageSelect, "LEVELS opens");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStagePack, "Right reaches the Stage Pack tile");
@@ -381,9 +382,11 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
         }
-        // Down from the last row reaches the footer; Reset tab restores every Video row.
+        o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
+        CHECK(o.focusItem() == OptionsScreen::kUiTheme && o.config.uiTheme == 0, "UI theme is Dark by default");
+        // Down from the last row reaches the footer (its second stop is the shared Back); Reset tab restores every Video row.
         o.update(press(&UiInput::down));
-        CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Done");
+        CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Back (was Done)");
         o.update(press(&UiInput::left));
         CHECK(o.footerFocus() == 0, "Left: Reset tab");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
@@ -391,7 +394,7 @@ int main(int, char**) {
                   o.config.volumeBGM == 90,
               "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Done leaves");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back (was Done) leaves");
     }
     {
         OptionsScreen o;
