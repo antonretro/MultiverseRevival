@@ -135,8 +135,9 @@ void LevelViewer::spawnBatch2() {
             }
         }
     }
-    if (!b.arts.empty())
-        if (auto it = level_.raw.find("Texture"); it != level_.raw.end()) b.images = loadPixelArtImages(*it);
+    // The level's pictures, for Pixel Art 6040 and the gizmos that show them (Animated Pixel Art 6044, Pixel Art Wall 6063):
+    // a level with only 6044 waterfalls had none loaded (placeholders).
+    if (auto it = level_.raw.find("Texture"); it != level_.raw.end() && it->is_array() && !it->empty()) b.images = loadPixelArtImages(*it);
     b.artTextures.assign(b.images.size(), nullptr);
 
     if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {

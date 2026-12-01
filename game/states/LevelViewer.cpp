@@ -1325,6 +1325,41 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
         drawTexture(renderer_, sheet, &src, &dst);
     }
+    // Ground in front of pipes (Anthony: a pipe going into the ground is hidden by it, in every style, play and editor).
+    // The original draws MapObjectPipe at priority 45, over the ground tiles (15) as well as Mario (28) and enemies (41)
+    // (docs/layer_order.md [C]); the pipe keeps its place over Mario / Piranha Plants, and only the ground tiles that
+    // share a cell with a pipe piece are drawn again on top of it. Ours by request; terrain only (ground shapes and
+    // slopes), not blocks. Terrain made of platform objects counts too (Semi Solid / Mushroom / Island bodies and tops,
+    // Solid 1027: Anthony's NSMB "1-3 Bullet Bill Heights", whose ground is mostly platforms): their cells under a pipe
+    // piece are drawn again as well.
+    if (tiles && !hideTiles_ && showSceneLayer(SceneLayer::Tiles)) {
+        std::unordered_map<size_t, std::vector<const PipeTile*>> platformAt;
+        for (const PipeTile& bt : backTiles_)
+            if ((bt.priority == 14 || bt.priority == 15) && bt.tileId != 82 && bt.tileId != 83 && bt.tileId != 85 &&
+                bt.tileId != 98 && bt.tileId != 99 && bt.tileId != 101 && bt.tx >= 0 && bt.ty >= 0)
+                platformAt[static_cast<size_t>(bt.ty) * level_.widthTiles + bt.tx].push_back(&bt);
+        for (const PipeTile& pt : pipeTiles_) {
+            if (pt.front != front || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
+            const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
+            const int x = pt.tx * T - cx, y = pt.ty * T - cy;
+            if (x + T < 0 || x > screenLayout().worldW || y + T < 0 || y > screenLayout().worldH) continue;
+            if (auto it = platformAt.find(cell); it != platformAt.end())
+                for (int priority : {14, 15})
+                    for (const PipeTile* bt : it->second) {
+                        if (bt->priority != priority) continue;
+                        int art = bt->tileId;
+                        if (art < 0) continue;
+                        if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(bt->tileId)) < 0) continue;
+                        const SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
+                        const SDL_Rect dst{x, y, T, T};
+                        drawTexture(renderer_, tiles, &src, &dst);
+                    }
+            if (cell >= display_.size()) continue;
+            const uint16_t id = static_cast<uint16_t>(display_[cell]);
+            if (id == 0 || !(GroundAutoTile::isGround(id) || isSlopeTile(id))) continue;
+            drawTile(id, x, y);
+        }
+    }
     if (front) return;
     for (const Pipe& p : pipes_) {  // pipes facing other directions: outline until MapObjectPipe is rebuilt
         noteFallback("PLACEHOLDER", "MapObject 1001 pipe outline");
@@ -2849,6 +2884,12 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
+    drawPlayerSprite(cx, cy, alpha);
+    drawWornHelmet(cx, cy);  // Anthony: the hat in front of Mario (it drew behind him: his cap showed through)
+}
+
+void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
+    playerSpriteDrawn_ = false;
     // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
     // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
     if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
@@ -2895,6 +2936,16 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(dxDraw, py - f.oy + fix.dy, f.w, f.h, cx, cy);
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
+    {  // a worn helmet goes on this frame's "Helmet" point (drawWornHelmet), mirrored when facing left
+        const float k = player_.giant() ? 2.0f : 1.0f;
+        float hx = f.hx, hy = f.hy;
+        if (!f.hasHelmet) {  // a sheet without the point (costumes): about the same spot [I]
+            hx = 0;
+            hy = player_.height() <= 16.0f ? -8.0f : -(player_.height() - 11.0f);
+        }
+        helmetAtX_ = dxDraw + ox * k + (flip ? -hx : hx) * k;
+        helmetAtY_ = py + hy * k;
+    }
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
     if (showHitboxes()) {
@@ -2904,6 +2955,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
                    static_cast<int>(player_.halfWidth() * 2), static_cast<int>(std::lround(bh))};
         SDL_RenderDrawRect(renderer_, &r);
     }
+    playerSpriteDrawn_ = true;
 }
 
 void LevelViewer::render(double alpha) {
