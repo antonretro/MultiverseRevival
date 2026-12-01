@@ -1,4 +1,5 @@
 #include "game/states/ServerScreen.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -207,7 +208,7 @@ void ServerScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::textMid(r, shown, tx, box.y, box.h, pane::kBody, L.text);
         if (static_cast<int>(anim::now() * 2.4f) % 2 == 0) kit::fill(r, {tx + kit::textW(shown, pane::kBody) + 0.5f, box.y + 3.5f, 0.9f, box.h - 7}, L.accent);
         if (draft_.empty()) kit::textMid(r, "https://your-server.example.com", tx, box.y, box.h, pane::kBody, L.textDim);
-        kit::textMid(r, kit::fit("Paste or type the address. Enter = use it, Esc = cancel", pane::kSmall, ci.w), ci.x, box.b() + 2, 11, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, kit::fit(PadPrompts::active ? Prompt::label(Prompt::Confirm) + " = use it, " + Prompt::label(Prompt::Back) + " = cancel" : std::string("Paste or type the address. Enter = use it, Esc = cancel"), pane::kSmall, ci.w), ci.x, box.b() + 2, 11, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
         if (!status_.empty()) kit::textMid(r, kit::fit(status_, pane::kSmall, ci.w), ci.x, box.b() + 12, 11, pane::kSmall, L.danger, kit::Align::Left, kit::Weight::Bold);
     } else {
         const bool secure = serverIsSecure(current_);

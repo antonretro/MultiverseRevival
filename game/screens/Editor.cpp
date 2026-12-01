@@ -1,6 +1,7 @@
 // The level editor (game/editor/Editor.h): first-time tips, the pad cursor, play-test In game, exit to the title / LEVELS.
 // D1b: was the `Editor` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
+#include "engine/platform/GamePad.h"
 #include "game/screens/Screens.h"
 
 namespace mvr::screens {

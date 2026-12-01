@@ -1391,8 +1391,8 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         skin.text(r, label, rc.x + rc.w / 2, rc.y + 3, on ? UiColor::Text : kGrey, BitmapFont::Align::Center);
     }
     if (PadPrompts::active) {
-        skin.text(r, "LB", tabRect(0).x + 3, tabRect(0).y + 3, kGrey);
-        skin.text(r, "RB", tabRect(kTabCount - 1).x + tabRect(kTabCount - 1).w - 3, tabRect(0).y + 3, kGrey,
+        skin.text(r, Prompt::label(Prompt::PrevTab), tabRect(0).x + 3, tabRect(0).y + 3, kGrey);
+        skin.text(r, Prompt::label(Prompt::NextTab), tabRect(kTabCount - 1).x + tabRect(kTabCount - 1).w - 3, tabRect(0).y + 3, kGrey,
                   BitmapFont::Align::Right);
     }
     // List
@@ -1429,7 +1429,8 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         const int at = indexOfRow(focus_);
         line2 = (at >= 0 ? std::to_string(at + 1) : std::string("-")) + " / " + std::to_string(shown);
         if (shown != static_cast<int>(totalCount())) line2 += " of " + std::to_string(totalCount());
-        line2 += PadPrompts::active ? "  X search  Y filter  LB/RB tab" : "  / search  F3 filter  Q/E tab";
+        line2 += PadPrompts::active ? "  " + Prompt::label(Prompt::Alt) + " search  " + Prompt::label(Prompt::Alt2) + " filter  " + Prompt::tabs() + " tab"
+                                     : std::string("  / search  F3 filter  Q/E tab");
     }
     skin.text(r, fit(font, line2, midW), mid, kBarY + 13, toast_.empty() ? kGrey : kYellow);
     if (popup_ != Popup::None) drawPopup(r, skin);
@@ -1484,7 +1485,9 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
                 skin.text(r, v, rc.x + 3 + lw, rc.y + 2, i == field_ ? UiColor::TextFocus : UiColor::Text);
             }
             drawKeyboard(r, skin, {win.x + 14, win.y + 18 + static_cast<int>(fields_.size()) * 14 + 4, 0, 0});
-            skin.text(r, PadPrompts::active ? "A key  X del  Y space  Start done  B cancel" : "Type, Enter = done, Esc = cancel",
+            skin.text(r, PadPrompts::active ? Prompt::label(Prompt::Confirm) + " key  " + Prompt::label(Prompt::Alt) + " del  " + Prompt::label(Prompt::Alt2) + " space  " +
+                                                   Prompt::label(Prompt::Menu) + " done  " + Prompt::label(Prompt::Back) + " cancel"
+                                                 : std::string("Type, Enter = done, Esc = cancel"),
                       kW / 2, win.y + win.h - 16, kGrey, BitmapFont::Align::Center);
             break;
         }

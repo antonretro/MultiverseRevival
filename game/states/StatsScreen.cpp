@@ -1,4 +1,5 @@
 #include "game/states/StatsScreen.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -558,7 +559,7 @@ void StatsScreen::drawDetailsBody(SDL_Renderer* r, FRect inner, int counterIdx, 
         } else word.push_back(text[i]);
     }
     flush();
-    if (!big) kit::text(r, "Saved in your save file. Press Esc to go back.", inner.x, inner.b() - kit::lineH(kSmall), kSmall, L.textDim);
+    if (!big) kit::text(r, "Saved in your save file. Press " + Prompt::label(Prompt::Back) + " to go back.", inner.x, inner.b() - kit::lineH(kSmall), kSmall, L.textDim);
 }
 
 void StatsScreen::drawTop(SDL_Renderer* r, const UiSkin& skin) { render(r, skin, Layout::Top); }
@@ -613,7 +614,7 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
         back_ = {m + sl, bar.y + 3, 44, 22 - 6};
         kit::button(r, anim::id("stats.back"), back_, "Back", false,
                     {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Icon::Left);
-        const char* hint = rowMode_ ? "Swipe or arrows, hold for details" : (cv.pixel ? "Arrows move, Enter details, Esc back" : "Counted from your play: saved in your save file");
+        const std::string hint = rowMode_ ? std::string("Swipe or arrows, hold for details") : (cv.pixel ? Prompt::move() + " move, " + Prompt::label(Prompt::Confirm) + " details, " + Prompt::label(Prompt::Back) + " back" : std::string("Counted from your play: saved in your save file"));
         if (cv.w >= 200) kit::textMid(r, hint, cv.w - m - sr, bar.y, 22, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     }
 

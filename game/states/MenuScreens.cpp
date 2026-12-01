@@ -905,11 +905,12 @@ void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                           BitmapFont::Align::Right);
         }
     }
-    const char* hint = editing_ ? "Type a name. Enter or Esc to finish"
-                       : menu_.focus() == kName ? "Enter to type a name (16 letters or digits at most)"
-                       : menu_.focus() == kFlag ? "Left / right: country flag; the first step is none"
-                       : menu_.focus() == kAvatar ? "Enter: paint your own   Left / Right: ready-made"
-                                                  : "Back to Options";
+    const std::string ok = Prompt::label(Prompt::Confirm);
+    const std::string hint = editing_ ? "Type a name. Enter or Esc to finish"
+                           : menu_.focus() == kName ? ok + ": type a name (16 letters or digits at most)"
+                           : menu_.focus() == kFlag ? std::string("Left / right: country flag; the first step is none")
+                           : menu_.focus() == kAvatar ? ok + ": pick or paint your own   Left / Right: ready-made"
+                                                      : std::string("Back to Options");
     skin.text(r, hint, kW / 2, win.y + win.h - 22, kHint, BitmapFont::Align::Center);
 }
 
@@ -1367,7 +1368,7 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     ring.to(h.back, true);
     ring.draw(r, kit::rSmall, pixel);
     if (!pixel && f.foot.w - h.back.w > 150)
-        kit::textMid(r, "Scroll with the wheel or arrow keys", h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);

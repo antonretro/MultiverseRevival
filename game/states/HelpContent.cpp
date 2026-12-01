@@ -18,6 +18,10 @@ std::string keyName(int sym) {
 std::string padName(int b) {
     using namespace PadButton;
     switch (b) {
+        case DpadUp: case DpadDown: case DpadLeft: case DpadRight: break;
+        default: if (b >= 0 && b < Count) return padButtonLabel(b, PadPrompts::style);  // the connected pad's own labels
+    }
+    switch (b) {
         case A: return "A";
         case B: return "B";
         case X: return "X";

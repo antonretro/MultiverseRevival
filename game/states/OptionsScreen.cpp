@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include "engine/platform/Screen.h"
+#include "engine/platform/GamePad.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "game/player/Character.h"
@@ -1063,7 +1064,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::button(r, anim::id("opt.reset"), hits.resetTab, "Reset tab", false, {hoverFooter_ == 0, false, false, false}, Icon::Reset);
         float descR = hits.resetTab.x - 4;
         if (!cv.pixel) {
-            const char* kbd = "Q / E tabs    Ctrl+F search";
+            const std::string kbd = Prompt::tabs() + " tabs    " + (PadPrompts::active ? Prompt::label(Prompt::Alt2) + " search" : std::string("Ctrl+F search"));
             const float kw = kit::textW(kbd, 11.0f / 3, kit::Weight::Bold);
             if (descR - kw - 4 > ft.x + kEdge + 120) {
                 kit::textMid(r, kbd, descR, ft.y, ft.h, 11.0f / 3, L.textDim, kit::Align::Right, kit::Weight::Bold);

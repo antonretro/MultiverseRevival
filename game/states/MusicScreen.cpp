@@ -1,4 +1,5 @@
 #include "game/states/MusicScreen.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cctype>
@@ -468,7 +469,7 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     hit_.back = {kM, foot.y + 3, 44, footH - 6};
     kit::button(r, anim::id("music.back"), hit_.back, "Back", false, {hit_.back.contains(px_, py_), false, false, false}, Icon::Left);
     if (cv.w >= 200)  // the hint shortens (and is fitted) on the 400x240 pixel screen, so it never runs into Back
-        kit::textMid(r, kit::fit(cv.pixel ? "Enter play  Q/E skip  Esc back" : "Up / down choose   Enter play   Q / E previous / next   Esc back", kSmall,
+        kit::textMid(r, kit::fit(cv.pixel ? Prompt::label(Prompt::Confirm) + " play  " + Prompt::tabs() + " skip  " + Prompt::label(Prompt::Back) + " back" : "Up / down choose   " + Prompt::label(Prompt::Confirm) + " play   " + Prompt::tabs() + " previous / next   " + Prompt::label(Prompt::Back) + " back", kSmall,
                                   cv.w - 2 * kM - hit_.back.w - 8, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     kit::end(r);

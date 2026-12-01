@@ -1,4 +1,5 @@
 #include "game/states/AvatarScreens.h"
+#include "engine/platform/GamePad.h"
 #include <algorithm>
 #include "game/profile/Profile.h"
 #include "game/states/AdventureScreens.h"
@@ -209,7 +210,9 @@ void AvatarPickScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const int barY = barRect(0).y;  // the label shares the row with the Edit / Copy / Delete buttons (centred when they are hidden)
     if (onSlot() || bar_ >= 0) skin.text(r, fitText(skin.font(), label, win.w - 230), kW / 2 - kCols * kCell / 2 + 214, barY + 4, kGold, BitmapFont::Align::Left);
     else skin.text(r, fitText(skin.font(), label, win.w - 20), kW / 2, barY + 4, kGold, BitmapFont::Align::Center);
-    skin.text(r, fitText(skin.font(), onSlot() ? "Enter: use  E edit  D copy  Del remove  Esc: back" : "Arrows: choose   Enter: pick   Esc: back", win.w - 20),
+    skin.text(r, fitText(skin.font(), onSlot() ? (PadPrompts::active ? Prompt::label(Prompt::Confirm) + ": use   " + Prompt::tabs() + ": edit / copy / delete   " + Prompt::label(Prompt::Back) + ": back"
+                                                                    : std::string("Enter: use  E edit  D copy  Del remove  Esc: back"))
+                                                         : Prompt::move() + ": choose   " + Prompt::label(Prompt::Confirm) + ": pick   " + Prompt::label(Prompt::Back) + ": back", win.w - 20),
               kW / 2, win.y + win.h - 14, kHint, BitmapFont::Align::Center);
 }
 
@@ -322,7 +325,11 @@ void NamePromptScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         skin.text(r, fitText(skin.font(), keys_[static_cast<size_t>(i)], k.w - 2), k.x + k.w / 2, k.y + 4, on ? 0xFF201000 : UiColor::Text,
                   BitmapFont::Align::Center, false);
     }
-    skin.text(r, fitText(skin.font(), "Type, or pick letters. Shown on your saves and uploads.", win.w - 16), kW / 2, 73, kHint,
+    const std::string tip = PadPrompts::active
+                                ? Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Back) + " delete   " + Prompt::label(Prompt::Alt2) +
+                                      " space   " + Prompt::label(Prompt::Menu) + " OK"
+                                : std::string("Type, or pick letters. Shown on your saves and uploads.");
+    skin.text(r, fitText(skin.font(), tip, win.w - 16), kW / 2, 73, kHint,
               BitmapFont::Align::Center);
 }
 

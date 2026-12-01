@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "engine/platform/Screen.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
 #include "game/profile/Profile.h"
 #include "game/states/MenuScreens.h"
@@ -689,8 +690,9 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (alpha > 0.01f) {
             kit::Opacity op(alpha);
             const float y = std::round(H * 0.62f);
-            kit::text(r, "PRESS ANY KEY TO START", W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
-            kit::text(r, "PRESS ANY KEY TO START", W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+            const char* press = PadPrompts::active ? "PRESS ANY BUTTON TO START" : "PRESS ANY KEY TO START";  // original string; pad wording ours
+            kit::text(r, press, W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
+            kit::text(r, press, W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
         }
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows
