@@ -184,6 +184,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     });
     profileScreen.load(spriteDir);
     profileScreen.setStats(&statsScreen);
+    profileScreen.setDataDirs(args.dataDirs);
     // Avatars that are never blank (ours): the character's face when none is painted, and ready-made picks on the profile
     // screen, made from the loaded sprites (game/profile/AvatarPresets.h).
     for (const std::string& d : args.dataDirs) avatarDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());

@@ -438,34 +438,8 @@ bool AppContext::pollEvents() {
             continue;
         }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F8 && !fx.blocksInput() && !workshop.active() && !kitDemo.active() &&
-            flags().allowsDevOverlays && !statsScreen.active() && screen == ScreenId::Title) {  // hidden shortcut: Profile on the Stats tab
+            flags().allowsDevOverlays && screen == ScreenId::Title) {  // hidden shortcut: Profile on the Stats tab
             openStats();
-            continue;
-        }
-        if (statsScreen.active()) {
-            if (e.type == SDL_KEYDOWN && !e.key.repeat) statsScreen.key(e.key.keysym.sym);
-            if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
-                SDL_Event h = e;
-                window.toUi(h);
-                const bool motion = e.type == SDL_MOUSEMOTION;
-                statsScreen.pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y,
-                                    e.type == SDL_MOUSEBUTTONDOWN, e.type == SDL_MOUSEBUTTONUP);
-            }
-            if (e.type == SDL_MOUSEWHEEL) statsScreen.wheel(e.wheel.y);
-            if (pads.handleEvent(e, padEvents)) {  // through the pad mapper: the stick counts as the d-pad, held state stays right
-                for (const mvr::PadEvent& p : padEvents) {
-                    padRepeat.onEvent(p, SDL_GetTicks());
-                    if (!p.down) continue;
-                    mvr::PadPrompts::active = true;
-                    mvr::PadPrompts::style = pads.style();
-                    const SDL_Keycode k = padDirKey(p.button);
-                    if (k != SDLK_UNKNOWN) statsScreen.key(k);
-                    else if (p.button == mvr::PadButton::A) statsScreen.key(SDLK_RETURN);
-                    else if (p.button == mvr::PadButton::B || p.button == mvr::PadButton::Back || p.button == mvr::PadButton::X)
-                        statsScreen.key(SDLK_ESCAPE);
-                }
-                padEvents.clear();
-            }
             continue;
         }
         if (kitDemo.active()) {
@@ -619,11 +593,6 @@ void AppContext::pollPadRepeat() {
     if (inGame || !config.usePad || kitDemo.active()) { padRepeat.clear(); return; }
     std::vector<mvr::PadEvent> due;
     padRepeat.poll(SDL_GetTicks(), due);
-    if (statsScreen.active()) {  // the stats overlay: its own arrows, never the screen behind it
-        for (const mvr::PadEvent& p : due)
-            if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) statsScreen.key(k);
-        return;
-    }
     for (const mvr::PadEvent& p : due) onPad(p);
 }
 

@@ -14,6 +14,7 @@
 #include "game/profile/Profile.h"
 #include "game/states/StatsScreen.h"
 #include "game/profile/Stats.h"
+#include "game/profile/Shop.h"
 #include "game/states/ProfileHub.h"
 #include "game/states/GalleryScreen.h"
 #include "game/states/HelpScreen.h"
@@ -37,7 +38,7 @@ int main(int argc, char** argv) {
     fs::create_directories(out);
     int rc = 0;
     struct Size { const char* name; int w, h; };
-    for (const Size sz : {Size{"720p", 1280, 720}, Size{"1080p", 1920, 1080}, Size{"small", 400, 240}}) {
+    for (const Size sz : {Size{"720p", 1280, 720}, Size{"1080p", 1920, 1080}, Size{"small", 400, 240}, Size{"3ds", 320, 240}}) {
         SDL_Window* win = SDL_CreateWindow("social preview", 0, 0, sz.w, sz.h, SDL_WINDOW_HIDDEN);
         SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
         SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, sz.w, sz.h);
@@ -162,6 +163,8 @@ int main(int argc, char** argv) {
                     ProfileHub hub;
                     hub.load(sprites.front());
                     hub.setStats(&sst);
+                    hub.setDataDirs(roots);
+                    { shop::State bought; bought.coupons = 1; bought.costumes = {164, 167}; shop::setState(bought); }
                     hub.open(tab);
                     for (int k = 0; k < 2 && tab == ProfileHub::kStats; ++k) hub.update(UiInput{});
                     for (int f = 0; f < 60; ++f) {

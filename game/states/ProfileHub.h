@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL_keycode.h>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "engine/assets/Sprite.h"
@@ -10,6 +11,7 @@
 #include "game/editor/PixelArtEditor.h"
 
 struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace mvr {
 
@@ -32,13 +34,16 @@ public:
     // WorldFlag.sprite from spriteDir for the flag picture. Without it the flag row shows its number.
     void load(const std::string& spriteDir);
     void setStats(StatsScreen* s) { stats_ = s; }  // the embedded Stats tab (the app's one StatsScreen)
+    void setDataDirs(std::vector<std::string> dirs) { dataDirs_ = std::move(dirs); }  // where the costume sheets of the Items tab are
+    void close();                                                                   // frees the costume pictures (call when leaving the screen)
     // Ready-made avatars for left / right on the Avatar row, and the face shown while the profile has no painted avatar.
     void setAvatarPresets(std::vector<std::pair<std::string, pixelart::Bitmap>> presets) { presets_ = std::move(presets); }
     void setFallbackAvatar(pixelart::Bitmap face) { fallback_ = std::move(face); }
     // The painter saved a new avatar (16 x 16): stores it in profile::current().
     void setAvatar(const pixelart::Bitmap& avatar);
 
-    void open(int tab = kProfile);
+    void open(int tab = kProfile);  // starts on `tab`, first row
+    void resume();                  // coming back from the name / icon / painter screens: keeps the tab and the row
     Action update(const UiInput& in);
     void pointer(int uiX, int uiY, bool down, bool up);
     void wheel(int dy);
@@ -58,6 +63,7 @@ private:
     void drawHeader(SDL_Renderer* r, const UiSkin& skin, kit::FRect area);
     void drawProfileTab(SDL_Renderer* r, const UiSkin& skin, kit::FRect area);
     void drawItemsTab(SDL_Renderer* r, kit::FRect area);
+    SDL_Texture* costumeThumb(SDL_Renderer* r, int id);  // frame 0 of a costume's sheet, cut out once
 
     int tab_ = kProfile, group_ = kGroupContent, row_ = 0, preset_ = -1;
     bool pendingBack_ = false, pendingShop_ = false;
@@ -67,6 +73,9 @@ private:
     kit::FRect back_{}, shop_{}, content_{};
     std::vector<kit::FRect> tabRects_, rowRects_;
     SpriteSheet flags_;
+    std::vector<std::string> dataDirs_;
+    struct Thumb { SDL_Texture* tex = nullptr; int w = 0, h = 0; };
+    std::unordered_map<int, Thumb> thumbs_;
     pixelart::Bitmap fallback_;
     std::vector<std::pair<std::string, pixelart::Bitmap>> presets_;
 };

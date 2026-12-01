@@ -38,11 +38,13 @@ void Profile::update(const UiInput& in) {
             a.screen = ScreenId::Name;
             break;
         case mvr::ProfileHub::Action::OpenShop:  // the Items tab's button
+            a.profileScreen.close();
             a.shopScreen.open(a.args.dataDirs);
             a.shopReturn = ScreenId::Profile;
             a.screen = ScreenId::Shop;
             break;
         case mvr::ProfileHub::Action::Back:
+            a.profileScreen.close();
             if (a.profileNav.leave() == ScreenId::Title) {  // opened from the title's player card: back to the title
                 a.screen = ScreenId::Title;
                 a.title->showMenu();
