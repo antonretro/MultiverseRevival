@@ -1,0 +1,146 @@
+#include "game/screens/PadScript.h"
+#include <fstream>
+#include <sstream>
+
+namespace mvr {
+
+namespace {
+// Script name -> SDL controller button (>= 0) or trigger axis (-1 left, -2 right).
+int buttonOf(const std::string& n) {
+    struct B { const char* name; int id; };
+    static const B kButtons[] = {
+        {"A", SDL_CONTROLLER_BUTTON_A}, {"B", SDL_CONTROLLER_BUTTON_B}, {"X", SDL_CONTROLLER_BUTTON_X}, {"Y", SDL_CONTROLLER_BUTTON_Y},
+        {"Back", SDL_CONTROLLER_BUTTON_BACK}, {"Start", SDL_CONTROLLER_BUTTON_START}, {"LB", SDL_CONTROLLER_BUTTON_LEFTSHOULDER},
+        {"RB", SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}, {"LS", SDL_CONTROLLER_BUTTON_LEFTSTICK}, {"RS", SDL_CONTROLLER_BUTTON_RIGHTSTICK},
+        {"Up", SDL_CONTROLLER_BUTTON_DPAD_UP}, {"Down", SDL_CONTROLLER_BUTTON_DPAD_DOWN}, {"Left", SDL_CONTROLLER_BUTTON_DPAD_LEFT},
+        {"Right", SDL_CONTROLLER_BUTTON_DPAD_RIGHT}, {"LT", -1}, {"RT", -2}};
+    for (const B& b : kButtons)
+        if (n == b.name) return b.id;
+    return -100;
+}
+}  // namespace
+
+const char* PadScript::screenName(ScreenId s) {
+    static const char* const kNames[kScreenCount] = {
+        "Title", "StageSelect", "Levels", "Options", "Controls", "Credits", "Intro", "Play", "Pause", "Confirm", "Result", "Editor",
+        "StagePack", "Challenge", "Planet", "Summary", "Profile", "Avatar", "Adventure", "Worlds", "Changelog", "Ask", "Update", "Map",
+        "PickIcon", "Name", "Server", "Music", "Social", "Mail", "Help", "Gallery", "Shop", "MyLevels"};
+    const int i = static_cast<int>(s);
+    return i >= 0 && i < kScreenCount ? kNames[i] : "?";
+}
+
+bool PadScript::load(const std::string& path) {
+    std::ifstream f(path);
+    if (!f) return false;
+    for (std::string line; std::getline(f, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const size_t a = line.find_first_not_of(" \t");
+        if (a == std::string::npos || line[a] == '#') continue;
+        lines_.push_back(line.substr(a));
+    }
+    path_ = path;
+    log_ = std::fopen((path + ".log").c_str(), "w");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");  // the window need not have focus
+    return !lines_.empty();
+}
+
+void PadScript::say(const std::string& s) {
+    std::printf("%s\n", s.c_str());
+    if (log_) { std::fprintf(log_, "%s\n", s.c_str()); std::fflush(log_); }
+}
+
+void PadScript::attach() {
+    SDL_VirtualJoystickDesc d{};
+    d.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    d.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    d.naxes = SDL_CONTROLLER_AXIS_MAX;
+    d.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    d.name = "MVR pad script";
+    index_ = SDL_JoystickAttachVirtualEx(&d);
+    if (index_ >= 0) js_ = SDL_JoystickOpen(index_);
+    say(js_ ? "pad script: virtual pad attached" : std::string("pad script: no virtual pad: ") + SDL_GetError());
+}
+
+void PadScript::setButton(int b, bool down) {
+    if (!js_) return;
+    if (b >= 0) SDL_JoystickSetVirtualButton(js_, b, down ? 1 : 0);
+    else SDL_JoystickSetVirtualAxis(js_, b == -1 ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT, down ? 32767 : 0);
+}
+
+bool PadScript::step(ScreenId current) {
+    ++frame_;
+    if (!js_) { attach(); wait_ = 30; return false; }  // let the pad connect (SDL_CONTROLLERDEVICEADDED)
+    if (release_ != -100 && releaseIn_ > 0 && --releaseIn_ == 0) { setButton(release_, false); release_ = -100; wait_ = std::max(wait_, 8); }
+    if (stickOn_ && --stickLeft_ <= 0) {
+        SDL_JoystickSetVirtualAxis(js_, SDL_CONTROLLER_AXIS_LEFTX, 0);
+        SDL_JoystickSetVirtualAxis(js_, SDL_CONTROLLER_AXIS_LEFTY, 0);
+        stickOn_ = false;
+    }
+    if (!untilScreen_.empty()) {
+        if (untilScreen_ == screenName(current)) {
+            ++passed_;
+            say("  ok    reached " + untilScreen_);
+            untilScreen_.clear();
+        } else if (--untilLeft_ <= 0) {
+            ++failed_;
+            say("  FAIL  never reached " + untilScreen_ + " (on " + screenName(current) + ")");
+            untilScreen_.clear();
+        }
+        return false;
+    }
+    if (wait_ > 0) { --wait_; return false; }
+    if (releaseIn_ > 0 || stickOn_) return false;
+    if (at_ >= lines_.size()) {
+        say("pad script: " + std::to_string(passed_) + " passed, " + std::to_string(failed_) + " failed");
+        if (log_) { std::fclose(log_); log_ = nullptr; }
+        return true;
+    }
+    const std::string line = lines_[at_++];
+    std::istringstream in(line);
+    std::string cmd;
+    in >> cmd;
+    if (cmd == "press" || cmd == "hold") {
+        std::string name;
+        int frames = cmd == "press" ? 4 : 30;
+        in >> name >> frames;
+        const int b = buttonOf(name);
+        if (b == -100) { ++failed_; say("  FAIL  unknown button " + name); return false; }
+        setButton(b, true);
+        release_ = b;
+        releaseIn_ = std::max(1, frames);
+        say(std::string("[") + screenName(current) + "] " + line);
+    } else if (cmd == "stick") {
+        float x = 0, y = 0;
+        int frames = 30;
+        in >> x >> y >> frames;
+        SDL_JoystickSetVirtualAxis(js_, SDL_CONTROLLER_AXIS_LEFTX, static_cast<Sint16>(x * 32767));
+        SDL_JoystickSetVirtualAxis(js_, SDL_CONTROLLER_AXIS_LEFTY, static_cast<Sint16>(y * 32767));
+        stickOn_ = true;
+        stickLeft_ = std::max(1, frames);
+        say(std::string("[") + screenName(current) + "] " + line);
+    } else if (cmd == "wait") {
+        in >> wait_;
+    } else if (cmd == "expect") {
+        std::string want;
+        in >> want;
+        if (want == screenName(current)) { ++passed_; say("  ok    on " + want); }
+        else { ++failed_; say("  FAIL  expected " + want + ", on " + screenName(current)); }
+    } else if (cmd == "until") {
+        in >> untilScreen_ >> untilLeft_;
+        if (untilLeft_ <= 0) untilLeft_ = 120;
+    } else if (cmd == "shot") {
+        std::string name;
+        in >> name;
+        shot_ = path_ + "." + name + ".bmp";
+        say(std::string("[") + screenName(current) + "] shot " + shot_);
+        wait_ = 2;
+    } else if (cmd == "log") {
+        say("-- " + line.substr(4));
+    } else {
+        ++failed_;
+        say("  FAIL  unknown command: " + line);
+    }
+    return false;
+}
+
+}  // namespace mvr

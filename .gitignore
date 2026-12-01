@@ -67,3 +67,7 @@ tools/wonder/cache/
 data/ours/Resources/Sprite/Costumes/Costume166.*
 press/screenshots/
 *.o
+
+# pad walk outputs (tools/padwalk.ps1): logs and screens with original art
+tests/padwalk/*.log
+tests/padwalk/*.bmp

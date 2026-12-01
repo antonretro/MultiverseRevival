@@ -46,6 +46,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         else if (a == "--hud-style" && i + 1 < args.size()) forceHudStyle = args[++i];
         else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];
         else if (a == "--kit-demo") startInKitDemo = true;
+        else if (a == "--pad-script" && i + 1 < args.size()) la.padScript = args[++i];
         else if (a == "--profile") startInProfile = true;
         else if (a == "--profile-layout" && i + 1 < args.size()) profileLayout = args[++i];
         else if (a == "--profile-style" && i + 1 < args.size()) profileStyle = args[++i];

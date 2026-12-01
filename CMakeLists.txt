@@ -264,6 +264,7 @@ set(MVR_APP_SOURCES
     game/screens/Result.cpp
     game/screens/Intro.cpp
     game/screens/Title.cpp
+    game/screens/PadScript.cpp
     game/screens/Levels.cpp
     game/screens/Map.cpp
     game/screens/Worlds.cpp
