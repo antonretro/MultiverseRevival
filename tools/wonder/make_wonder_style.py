@@ -47,7 +47,12 @@ MODELS = ["UnitHajimariSougen", "MapObjHajimariSougen", "DVHajimariSougen", "Clo
           "DVHajimariSougenWonderDokan"]
 COURSE = "BancMapUnit/Course001_Main.bcett.byml.zs"    # W1-1's map: where every background piece stands
 STREAMS = {"Overworld": "BGM_Course_Sougen_Normal", "LevelComplete": "BGM_Jingle_CourseClear",
-           "Die": "BGM_Jingle_PlayerDown", "GameOver": "BGM_Jingle_GameOver", "Starman": "BGM_Star"}
+           "Die": "BGM_Jingle_PlayerDown", "GameOver": "BGM_Jingle_GameOver", "Starman": "BGM_Star",
+           "PSwitch": "BGM_Switch", "Boss": "BGM_Boss_Palace_Normal", "FinalBoss": "BGM_Boss_Koopa_1",
+           "CastleComplete": "BGM_Jingle_CourseClear"}
+# Sound banks besides Course_Static (enemy / item / object / UI banks; clips found by name through cache/sound_index)
+BANK_PATTERNS = ("Sound/Resource/Enemy*.bars.zs", "Sound/Resource/Item*.bars.zs", "Sound/Resource/Object*.bars.zs",
+                 "Sound/Resource/UI*.bars.zs", "Sound/Resource/PlayerMario.bars.zs")
 # Game sound name -> Wonder sound (Course_Static bank). Names read from the bank's AMTA records.
 SOUNDS = {"JumpBig": "se_player_normalmario_jump_mid", "JumpSmall": "se_player_normalmario_jump_high",
           "Coin": "ObjectCoinYellow_Get_normal", "HitBlock": "se_player_BlockRenga_Hit_normal",
@@ -59,7 +64,27 @@ SOUNDS = {"JumpBig": "se_player_normalmario_jump_mid", "JumpSmall": "se_player_n
           # 2026-12-01 (NSMBU-leftover pass): more of the game's sounds from the same bank
           "JumpSpin": "se_player_airspin_normal", "JumpSpinOnce": "se_player_airspin_normal",
           "SwimJump": "Player_Swim_normal", "Trampolin": "se_player_extspring", "HitGround": "se_player_drill_hipdrop",
-          "Die": "Player_Death", "FlagDown": "se_goal_pole_crown"}
+          "Die": "Player_Death", "FlagDown": "se_goal_pole_down_normal", "HitGoalPost": "se_goal_pole_crown",
+          # full-set pass (2026-12-01): clips from the enemy / item / object / UI banks
+          "BigCoin": "ObjectMiniLuckyCoin_Get_normal", "BooLaugh": "EnemyTeresa_Laugh",
+          "BowserFire": "Voice_Koopa_FiredUp_00", "Cannon": "ObjectKillerHodai_Shot_normal",
+          "CannonBig": "ObjectKillerHodai_Shot_normal", "CannonFast": "ObjectKillerHodai_Shot_normal",
+          "CannonHoming": "EnemyBalloonKiller_Shot", "DoorOpen": "ObjectDoorNormal_Open_normal",
+          "DoorClose": "ObjectDoorNormal_Close_normal", "DoorKey": "ObjectDoorKey_Get",
+          "DoorKeyAppear": "ObjectDoorKey_Spin", "DoorUnlock": "ObjectDoorKey_DisappearDoorKey",
+          "MarioLetsGo": "Voice_Mario_CourseIn_00", "Pause": "UI_PauseMenu_Open", "MenuTak": "UI_Cursor",
+          "MenuTok": "UI_Title_Decide", "MessageBlock": "UI_Message_Default", "Text": "UI_TalkWindow_Next",
+          "OnOffSwitch": "ObjectBlockDirDispOnOff_On", "PropellerFly": "ObjectPropellerFlowerForCourse_Up_normal",
+          "PropellerSpin": "ObjectPropellerFlowerForCourse_Up_normal", "Vine": "ObjectIvy_Appear_normal",
+          "Clock": "UI_Telop_Timer", "Scores": "UI_CoursePoint_AppearAndEmphasize_Big_00",
+          "Score": "UI_CoursePoint_AppearAndEmphasize_Big_00", "PowerUpSmoke": "se_player_change_form",
+          "TailAttack": "se_player_airspin_normal", "Rain": "ObjectGoQKun_Rain",
+          "Wind": "ObjectLiftWonderDragon_MoveWind", "BubblePop": "se_shabon_burst_normal",
+          "RunBreak": "se_player_turn_slip_normal", "ItemStackStore": "UI_Cursor"}
+# Marimba / note blocks: the keyboard block's xylophone notes (MIDI note numbers in the clip names)
+MARIMBA = {"A": 57, "B": 59, "C": 60, "D": 62, "E": 64, "F": 65, "G": 67}
+# Game sounds with no Wonder clip (left to the base style): CheckPoint, ChainChompBark, BowserFall, BreakBridge,
+# BurnerFlame, ChargingChuck*, Crate*, Helmet*, Shoe*, Yoshi*, Thunder*, Freeze, IceBall*, JumpWeird*, Rocket.
 # Stomp chain: Combo1..7 = Wonder's stomp, a whole tone higher each step (ours: Wonder raises its own combo by pitch too)
 COMBOS = 7
 
@@ -79,15 +104,17 @@ def extract() -> None:
     want = [f"Model/{m}.bfres.zs" for m in MODELS] + [f"Sound/Resource/Stream/{s}.bwav" for s in STREAMS.values()]
     want.append("Sound/Resource/Course_Static.Product.100.bars.zs")
     want.append(COURSE)
-    if all((RAW / w).exists() for w in want):
+    banks_done = (RAW / "Sound" / "Resource" / "UI_Common.bars.zs").exists() or any((RAW / "Sound" / "Resource").glob("UI*.bars.zs"))
+    if all((RAW / w).exists() for w in want) and banks_done:
         return
     if not XCI.exists():
         sys.exit(f"Wonder dump not found: {XCI} (set WONDER_XCI)")
     if not KEYS.exists():
         sys.exit(f"prod.keys not found: {KEYS} (set WONDER_KEYS)")
     rf = switch_romfs.open_romfs(XCI, switch_romfs.load_keys(KEYS))
+    import fnmatch
     for path, off, size in rf.files():
-        if path in want:
+        if path in want or any(fnmatch.fnmatch(path, b) for b in BANK_PATTERNS):
             dst = RAW / path
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(rf.read_file(off, size))
@@ -483,28 +510,48 @@ def audio(out: Path) -> None:
         if loop and game == "Overworld":
             (bgm / f"{game}.bgm").write_text(
                 '{\n\t"LoopBegin" : %d,\n\t"LoopEnd" : %d\n}\n' % (loop[0] * 1000 // rate, loop[1] * 1000 // rate))
-    bank = bwav.load(RAW / "Sound" / "Resource" / "Course_Static.Product.100.bars.zs")
+    # every clip name -> (bank, offset), over the course bank and the enemy / item / object / UI banks
+    banks = {}
     found = {}
-    for name, off in bwav.bars_entries(bank):
-        if name in SOUNDS.values() and name not in found and bank[off:off + 4] == b"BWAV":
-            found[name] = off
+    for f in [RAW / "Sound" / "Resource" / "Course_Static.Product.100.bars.zs"] + sorted((RAW / "Sound" / "Resource").glob("*.bars.zs")):
+        if f.name in banks:
+            continue
+        try:
+            banks[f.name] = bwav.load(f)
+        except Exception:  # noqa: BLE001
+            continue
+        for name, off in bwav.bars_entries(banks[f.name]):
+            if name not in found and banks[f.name][off:off + 4] == b"BWAV":
+                found[name] = (f.name, off)
+    for letter, note in MARIMBA.items():
+        cands = sorted((abs(int(n[-3:]) - note), n) for n in found if n.startswith("ObjectKeyboardBlock_Xylophone_") and n[-3:].isdigit())
+        if cands:
+            SOUNDS[f"Marimba{letter}"] = cands[0][1]
+    bank = banks.get("Course_Static.Product.100.bars.zs")
+    missing = []
     for game, name in SOUNDS.items():
-        if name in found:
-            pcm, rate, _ = bwav.decode_bwav(bank, found[name])
-            if int(np.abs(pcm).max()) < 64:          # silent placeholder clip (the bank has some): keep the fallback
+        if name not in found:
+            missing.append(game)
+            continue
+        if True:
+            bname, off = found[name]
+            pcm, rate, _ = bwav.decode_bwav(banks[bname], off)
+            if pcm.size == 0 or int(np.abs(pcm).max()) < 64:   # empty / silent placeholder clip: keep the fallback
                 continue
             if pcm.shape[1] > 2:
                 pcm = pcm[:, :2]
             bwav.write_wav(snd / f"{game}.wav", pcm, rate)
     stamp = found.get(SOUNDS["Pressed"])
     if stamp is not None:
-        pcm, rate, _ = bwav.decode_bwav(bank, stamp)
+        pcm, rate, _ = bwav.decode_bwav(banks[stamp[0]], stamp[1])
         pcm = pcm[:, :2]
         for i in range(1, COMBOS + 1):
             f = 2 ** ((i - 1) * 2 / 12)                       # resample: shorter = higher
             n = max(1, int(len(pcm) / f))
             idx = np.minimum((np.arange(n) * f).astype(int), len(pcm) - 1)
             bwav.write_wav(snd / f"Combo{i}.wav", pcm[idx], rate)
+    if missing:
+        print(f"  ! no Wonder clip found for: {', '.join(missing)}")
     print(f"  audio: {len(list(bgm.glob('*.ogg')))} songs, {len(list(snd.glob('*.wav')))} sounds")
 
 

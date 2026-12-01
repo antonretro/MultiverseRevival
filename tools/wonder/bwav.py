@@ -20,7 +20,9 @@ def _dsp(data: bytes, n: int, coefs, h1: int, h2: int) -> np.ndarray:
     out = np.empty(n, np.int16)
     c = [(coefs[2 * i], coefs[2 * i + 1]) for i in range(8)]
     o = 0
-    frames = (n + 13) // 14
+    frames = min((n + 13) // 14, len(data) // 8)        # prefetch-only clips hold less data than they announce
+    n = min(n, frames * 14)
+    out = out[:n]
     mv = memoryview(data)
     for f in range(frames):
         hdr = mv[f * 8]

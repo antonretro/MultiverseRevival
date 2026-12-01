@@ -111,10 +111,13 @@ def clip_frames(actor, clip, spec):
     return clip, [i * n / spec for i in range(spec)]
 
 
-def mario(model: str, stem: str, px: int, variant=0, small=False):
+def mario(model: str, stem: str, px: int, variant=0, small=False, ppu=None):
+    """A player sheet. ppu None: the model's idle height becomes px; else a fixed scale (Luigi / Toad / Peach use
+    Mario's, so they keep their own heights next to him)."""
     a = actors.Actor(model, variant=variant, yaw=MARIO_YAW, pitch=PITCH)
-    h, _ = a.height()
-    ppu = px / h
+    if ppu is None:
+        h, _ = a.height()
+        ppu = px / h
     s = Sheet()
     table = dict(CLIPS, **(SMALL_ONLY if small else {}))
     for name, (clip, spec, delay) in table.items():
@@ -179,7 +182,8 @@ def main() -> int:
     mario("PlayerMarioChibi", "MarioSmall", SMALL_PX, small=True)
     goomba()
     items()
-    return main_more()
+    main_more()
+    return partners()
 
 
 # ---------------------------------------------------------------------------------------------- more 1-1 objects
@@ -275,10 +279,44 @@ def goal():
         hd.alpha_composite(pic, (x0 * HDK, y0 * HDK))
         px.paste((0, 0, 0, 0), (x0, y0, x1, y1))
         px.alpha_composite(pic.resize((w, h), Image.BOX), (x0, y0))
+    # the goal building (MapObject 0x51): W1-1's goal is the Poplin house (ObjectGoalToride file, model
+    # ObjectGoalNPCHouse; the course map's ObjectGoalPoleFort). Anthony: "the castles in Mario Wonder are like those
+    # Poplin things". Fitted into the castle's 80 x 80 rect, standing on its bottom.
+    house = actors.Actor("ObjectGoalToride", yaw=0, pitch=PITCH)
+    house.shapes = [m for m in house.shapes if m["model"] == "ObjectGoalNPCHouse"]
+    x0, y0, x1, y1 = rects[0x51]
+    w, h = x1 - x0, y1 - y0
+    pts = np.concatenate([q[0] for q in house.parts({})[0]])
+    lo, hi = pts.min(0), pts.max(0)
+    span = max((hi[0] - lo[0]) / w, (hi[1] - lo[1]) / h)
+    cx = (lo[0] + hi[0]) / 2
+    box = (cx - span * w / 2, lo[1], cx + span * w / 2, lo[1] + span * h)
+    pic = house.shot(None, 0, box, HDK / span)
+    hd.paste((0, 0, 0, 0), (x0 * HDK, y0 * HDK, x1 * HDK, y1 * HDK))
+    hd.alpha_composite(pic.resize((w * HDK, h * HDK), Image.LANCZOS), (x0 * HDK, y0 * HDK))
+    px.paste((0, 0, 0, 0), (x0, y0, x1, y1))
+    px.alpha_composite(pic.resize((w, h), Image.BOX), (x0, y0))
     px.save(OUT / "MapObject.png", optimize=True)
     hd.save(OUT / "MapObject@2x.png", optimize=True)
     (OUT / "MapObject.sprite").write_text(json.dumps(meta, indent="\t"), encoding="utf-8")
-    print("  goal pole / flag: MapObject 0-2")
+    print("  goal pole / flag / Poplin house: MapObject 0-2, 0x51")
+
+
+# The other playable characters (Wonder's own models and clips; the game's sheet names Luigi* / Toad* / Peach*).
+PARTNERS = (("Luigi", "PlayerLuigiSuper", "PlayerLuigiChibi"), ("Toad", "PlayerKinopioSuper", "PlayerKinopioChibi"),
+            ("Peach", "PlayerPeachSuper", "PlayerPeachChibi"))
+
+
+def partners() -> int:
+    big_ppu = BIG_PX / actors.Actor("PlayerMarioSuper", yaw=MARIO_YAW, pitch=PITCH).height()[0]
+    small_ppu = SMALL_PX / actors.Actor("PlayerMarioChibi", yaw=MARIO_YAW, pitch=PITCH).height()[0]
+    for name, sup, chibi in PARTNERS:
+        if not (actors.RAW / "Model" / f"{sup}.bfres.zs").exists():
+            continue
+        mario(sup, f"{name}Big", BIG_PX, ppu=big_ppu)
+        mario(sup, f"{name}Fire", BIG_PX, variant=1, ppu=big_ppu)
+        mario(chibi, f"{name}Small", SMALL_PX, small=True, ppu=small_ppu)
+    return 0
 
 
 def main_more() -> int:
@@ -291,4 +329,4 @@ def main_more() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main_more() if "--more" in sys.argv else main())
+    raise SystemExit(partners() if "--partners" in sys.argv else main_more() if "--more" in sys.argv else main())
