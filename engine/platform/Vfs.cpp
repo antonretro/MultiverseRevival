@@ -345,8 +345,7 @@ bool mountSelf() {
     return pk.on;
 #else
     // A port with no exe path (/proc/self/exe) needs its own branch above that mounts its main pak and then calls
-    // mountAddons() (the Wii port, claude/wii-port-b5, has one for MultiverseRevival.pak: add mountAddons(base, base)
-    // after it when it is merged).
+    // mountAddons() (as the 3DS, Wii U and Wii branches do).
     const fs::path exe = exePath();
     if (exe.empty()) return false;
     const fs::path dir = exe.parent_path();
