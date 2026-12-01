@@ -1176,6 +1176,10 @@ void LevelViewer::buildStructures() {
             addPlatformCells(o);
         }
     }
+    // Overlapping platforms: the lower one in front (Mario Maker). drawBackStructures draws by priority (body 14, top 15,
+    // SemiSolid::draw @005f6b50), then in this order; placement order decided it before, so a higher platform placed
+    // later drew its body (side edges) over the lower one's body.
+    std::stable_sort(backTiles_.begin(), backTiles_.end(), [](const PipeTile& a, const PipeTile& b) { return a.order < b.order; });
     for (const auto& [exIdx, pos] : rawPipeExits) {
         const int exX = pos.first, exY = pos.second;
         PipeExit resolved{exX, exY + 1, 1};
