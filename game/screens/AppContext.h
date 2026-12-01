@@ -24,6 +24,7 @@
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
+#include "game/levels/NeoarcStageService.h"
 #include "game/levels/OnlineStageService.h"
 #include "game/levels/OnlineUploader.h"
 #include "game/levels/PlayModes.h"
@@ -197,6 +198,7 @@ struct AppContext {
     std::string onlineCfgPath;
     bool hadConfig = false;  // a settings file existed before this run (else: the first launch, the welcome screen)
     std::shared_ptr<OnlineStageService> onlineService;
+    std::shared_ptr<mvr::NeoarcStageService> neoarcService;  // LEVELS > ONLINE > Server: neoarc (docs/neoarc_server.md)
     std::unique_ptr<LevelsHub> levelsHub;
     std::shared_ptr<OnlineLevelStore> onlineStore;
     std::unique_ptr<OnlineUploader> uploader;

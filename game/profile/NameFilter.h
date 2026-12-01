@@ -30,6 +30,9 @@ std::string normalise(const std::string& raw);
 // The rules above. `raw` is what the player typed (leading / trailing spaces are ignored).
 Result check(const std::string& raw);
 inline bool allowed(const std::string& raw) { return check(raw).ok; }
+// For text another server already accepted (titles / names from neoarc's server, docs/neoarc_server.md): only the bad-word and
+// link rules, no length or character limits. True = do not show it.
+bool looksOffensive(const std::string& raw);
 
 // Two words + a number, "Swift Koopa 42" (always passes check(), always 16 characters or fewer). The seed picks it, so the same seed
 // gives the same name (a dice re-roll passes a new seed).

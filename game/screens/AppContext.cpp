@@ -38,6 +38,8 @@
 #include "game/profile/AvatarPresets.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/OnlineStageService.h"
+#include "game/levels/NeoarcStageService.h"
+#include "game/levels/ServerList.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
@@ -166,6 +168,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, args.dataDirs, onlineService);
     onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
     levelsHub->setOnlineStore(onlineStore);
+    // neoarc's server (docs/neoarc_server.md): ONLINE's second source, read-only; address from servers.json "NeoarcServer".
+    neoarcService = std::make_shared<mvr::NeoarcStageService>(mvr::loadNeoarcServer(mvr::changelog::searchDirs(), mvr::vfs::userDir()),
+                                                              (fs::path(saveDir) / ".neoarc").string());
+    levelsHub->setNeoarcService(neoarcService);
     uploader = std::make_unique<mvr::OnlineUploader>(onlineService, onlineStore);
     {
         std::vector<std::string> spriteDirs;
@@ -195,6 +201,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    if (neoarcService) neoarcService->setPicturesEnabled(config.neoarcPictures);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
