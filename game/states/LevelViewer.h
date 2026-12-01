@@ -779,6 +779,7 @@ private:
     void beginShapeChange(bool toBig, powerup::Form toForm);
     void showShape(const Shape& s);
     bool stepShapeChange();  // true while it runs (the caller skips the rest of the tick)
+    int frozenStand_ = -1;     // enemies_ index of the frozen enemy Mario stands on (held like a lift deck), -1 = none
     bool loseHpBlink_ = true;  // false for an HP gain ("+")
     int frozenTicks_ = 0;      // frozen by an Ice Bro's ball
     std::string areaBgm_;      // BGM of the BGM Area Mario is in ("" = none)
