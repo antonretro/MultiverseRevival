@@ -58,6 +58,7 @@
 #include "game/ui/Changelog.h"
 #include "game/ui/Hud.h"
 #include "game/ui/OnScreenKeyboard.h"
+#include "game/screens/PadScript.h"
 #include "game/ui/SceneTransition.h"
 #include "game/update/UpdateCheck.h"
 
@@ -171,6 +172,7 @@ struct AppContext {
     RoadmapHub workshop;
     KitDemo kitDemo;  // F7: the UI kit demo (D1)
     StatsScreen statsScreen;  // F8: the profile / stats screen (D3)
+    PadScript padScript;      // --pad-script: a pad-only walk (testing)
     OnScreenKeyboard osk;     // the one on-screen keyboard (game/ui/OnScreenKeyboard.h), drawn over any screen
     // True when text should be typed on the on-screen keyboard: a pad is in use, or the platform has no keyboard.
     static bool wantsOsk();

@@ -1,0 +1,41 @@
+# Walk 2: Levels hub -> a game level -> pause -> title.
+until Title 600
+wait 60
+press A
+wait 120
+log --- LEVELS hub: GAME LEVELS tab, first stage
+press Right
+wait 10
+press A
+until Levels 200
+wait 30
+press RB
+wait 30
+shot game_levels
+press A
+wait 60
+shot game_levels_A
+press A
+wait 60
+until Play 400
+wait 200
+shot play
+press Start
+wait 40
+expect Pause
+shot pause
+press B
+wait 30
+expect Play
+press Start
+wait 40
+press Up
+wait 5
+shot pause_last
+press A
+wait 60
+shot after_pause_last
+until Levels 400
+wait 60
+press B
+until Title 300
