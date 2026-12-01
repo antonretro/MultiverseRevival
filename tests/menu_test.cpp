@@ -373,13 +373,21 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.uiAccent == 1 && o.config.toJson().find("\"UiAccent\"") != std::string::npos, "UiAccent is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // Menu look (Modern / Classic)
+        CHECK(o.focusItem() == OptionsScreen::kMenuLook && !o.config.classicMenus, "Menu look is Modern by default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.classicMenus, "Right picks Classic");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
+        }
         // Down from the last row reaches the footer; Reset tab restores every Video row.
         o.update(press(&UiInput::down));
         CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Done");
         o.update(press(&UiInput::left));
         CHECK(o.footerFocus() == 0, "Left: Reset tab");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
-                  o.config.uiAccent == 0 && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
+                  o.config.uiAccent == 0 && !o.config.classicMenus && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
                   o.config.volumeBGM == 90,
               "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));

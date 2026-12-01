@@ -5,6 +5,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include "engine/platform/FileDialog.h"
@@ -19,28 +20,17 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr unsigned kGrey = 0xFF808080;    // 2019 row grey (confirmed)
-constexpr int kThumbBoxW = 104, kThumbBoxH = 60;  // the online detail's picture box, in menu units (the picture is bigger)
-constexpr unsigned kYellow = 0xFFFFFF00;  // 2019 row yellow (confirmed)
-constexpr unsigned kRed = 0xFFFF0000;     // 2019 row red (confirmed)
-constexpr unsigned kGreen = 0xFF60E060;   // ours: "Downloaded"
+using kit::FRect;
+using kit::Icon;
+constexpr float kSmall = 13.0f / 3, kBody = 14.0f / 3;
 constexpr int kToastFrames = 180;
+constexpr float kThumbAspect = 104.0f / 60.0f;  // LevelThumbnails::kW / kH
 
-// The on-screen keyboard: 3 rows of 13 characters, then Space / Del / a-A / Next / OK / Cancel.
+// The on-screen keyboard: rows of characters, then Space / Del / a-A / Next / OK / Cancel.
 constexpr const char* kKeyChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.";
-constexpr int kKeyCols = 13, kCharKeys = 39;
+constexpr int kCharKeys = 39;
 enum SpecialKey { kKeySpace = kCharKeys, kKeyDel, kKeyCase, kKeyNext, kKeyOk, kKeyCancel, kKeyTotal };
 constexpr int kSpecialCount = kKeyTotal - kCharKeys;
-
-// Cuts `s` to fit `maxW` pixels, ending in "..".
-std::string fit(const BitmapFont& font, std::string s, int maxW) {
-    if (font.textWidth(s) <= maxW) return s;
-    while (!s.empty() && font.textWidth(s + "..") > maxW) {
-        while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();  // whole UTF-8 chars
-        if (!s.empty()) s.pop_back();
-    }
-    return s + "..";
-}
 
 void popUtf8(std::string& s) {
     while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();
@@ -49,10 +39,14 @@ void popUtf8(std::string& s) {
 
 std::string metaLine(const LevelInfo& lv) {
     if (!lv.metaLoaded) return "...";
-    std::string s = lv.style.empty() ? "?" : lv.style;
-    if (!lv.theme.empty()) s += " / " + lv.theme;
-    s += "  " + std::to_string(lv.pagesW) + "x" + std::to_string(lv.pagesH) + " pages";
+    std::string s = std::to_string(lv.pagesW) + "x" + std::to_string(lv.pagesH) + " pages";
     s += "  " + formatDate(lv.mtime) + "  " + formatBytes(lv.bytes);
+    return s;
+}
+
+std::string styleLabel(const std::string& style, const std::string& theme) {
+    std::string s = style.empty() ? "?" : style;
+    if (!theme.empty()) s += " / " + theme;
     return s;
 }
 
@@ -62,34 +56,63 @@ std::string ratingText(double r) {
     return buf;
 }
 
-}  // namespace
-
-namespace {
-// The uploader's icon (16x16 RGBA) on its background colour, 1:1 at (x, y) (a 1 px dark frame around it).
-void drawCreatorIcon(SDL_Renderer* r, const pixelart::Bitmap& b, uint32_t bg, int x, int y, int scale) {
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 0xFF);
-    SDL_Rect frame{x - 1, y - 1, b.w * scale + 2, b.h * scale + 2};
-    SDL_RenderFillRect(r, &frame);
-    if (((bg >> 24) & 0xFF) != 0) {
-        SDL_SetRenderDrawColor(r, static_cast<Uint8>((bg >> 16) & 0xFF), static_cast<Uint8>((bg >> 8) & 0xFF), static_cast<Uint8>(bg & 0xFF), 0xFF);
-        SDL_Rect fill{x, y, b.w * scale, b.h * scale};
-        SDL_RenderFillRect(r, &fill);
-    } else {
-        SDL_SetRenderDrawColor(r, 0x10, 0x18, 0x24, 0xFF);
-        SDL_Rect fill{x, y, b.w * scale, b.h * scale};
-        SDL_RenderFillRect(r, &fill);
-    }
-    for (int py = 0; py < b.h; ++py)
-        for (int px = 0; px < b.w; ++px) {
-            const pixelart::Colour c = b.get(px, py);
-            if (pixelart::channel(c, 3) == 0) continue;
-            SDL_SetRenderDrawColor(r, static_cast<Uint8>(pixelart::channel(c, 0)), static_cast<Uint8>(pixelart::channel(c, 1)),
-                                   static_cast<Uint8>(pixelart::channel(c, 2)), 0xFF);
-            SDL_Rect cell{x + px * scale, y + py * scale, scale, scale};
-            SDL_RenderFillRect(r, &cell);
-        }
+// The kit accent of a game style as a chip dot (0 = none).
+kit::Argb styleDot(const std::string& style) {
+    const uint32_t seed = kit::styleSeed(style);
+    return seed ? kit::argb(kit::clampAccent(seed)) : 0;
 }
+
+float chipW(std::string_view label, bool dot, float size = kSmall) {
+    return (dot ? 8.0f / 3 : 4.0f) + (dot ? 8.0f : 0.0f) + kit::textW(label, size, kit::Weight::Bold) + 4;
+}
+
+// Word wrap into at most `maxLines` lines (the last one is cut with "...").
+std::vector<std::string> wrapText(const std::string& text, float size, float maxW, size_t maxLines, kit::Weight w = kit::Weight::Regular) {
+    std::vector<std::string> out;
+    std::string cur;
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t e = text.find(' ', i);
+        if (e == std::string::npos) e = text.size();
+        const std::string word = text.substr(i, e - i);
+        const std::string trial = cur.empty() ? word : cur + " " + word;
+        if (!cur.empty() && kit::textW(trial, size, w) > maxW) {
+            out.push_back(cur);
+            cur = word;
+        } else {
+            cur = trial;
+        }
+        i = e + 1;
+    }
+    if (!cur.empty()) out.push_back(cur);
+    if (out.size() > maxLines) {
+        out.resize(maxLines);
+        out.back() = kit::fit(out.back() + "...", size, maxW, w);
+    }
+    for (std::string& l : out) l = kit::fit(l, size, maxW, w);
+    return out;
+}
+
+Icon iconForAction(const std::string& label) {
+    if (label.find("Play") != std::string::npos) return Icon::Play;
+    if (label == "Edit" || label == "Edit a copy") return Icon::Pencil;  // Open in Editor
+    if (label == "Duplicate" || label == "Save to My Levels") return Icon::Plus;
+    if (label == "Delete" || label == "Yes, delete it") return Icon::Trash;
+    if (label == "Back" || label == "Back to stage list" || label == "No, keep it") return Icon::Left;
+    if (label == "Rename") return Icon::Comment;
+    if (label.find("code") != std::string::npos || label == "Paste code") return Icon::Mail;
+    if (label.find("Export") != std::string::npos || label.find("Import") != std::string::npos || label.find("Upload") != std::string::npos ||
+        label.find("Update online") != std::string::npos)
+        return Icon::Cloud;
+    if (label.find("Clear check") != std::string::npos) return Icon::Flag;
+    if (label.find("Like") != std::string::npos) return Icon::Heart;
+    if (label.find("Rate") != std::string::npos) return Icon::Star;
+    if (label.find("Report") != std::string::npos) return Icon::Warning;
+    if (label.find("Search stages") != std::string::npos) return Icon::Search;
+    if (label.find("Save &") != std::string::npos) return Icon::Check;
+    return Icon::None;
+}
+
 }  // namespace
 
 LevelsHub::LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::shared_ptr<IStageService> service)
@@ -268,6 +291,9 @@ void LevelsHub::open() {
     chosen_.clear();
     applyFilter();
     sound_.clear();
+    listAt_ = anim::now();
+    scroll_ = static_cast<float>(first_);
+    rim_.hide();
 }
 
 void LevelsHub::resume() {
@@ -297,6 +323,8 @@ void LevelsHub::setTab(Tab t) {
     // read past the end of an empty online_ and crashed).
     shown_.clear();
     applyFilter();
+    listAt_ = anim::now();
+    scroll_ = static_cast<float>(first_);
 }
 
 void LevelsHub::applyFilter() {
@@ -361,8 +389,8 @@ void LevelsHub::clampView() {
     const int n = rowCount();
     focus_ = std::clamp(focus_, 0, std::max(0, n - 1));
     if (focus_ < first_) first_ = focus_;
-    if (focus_ >= first_ + kRows) first_ = focus_ - kRows + 1;
-    first_ = std::clamp(first_, 0, std::max(0, n - kRows));
+    if (focus_ >= first_ + visRows_) first_ = focus_ - visRows_ + 1;
+    first_ = std::clamp(first_, 0, std::max(0, n - visRows_));
 }
 
 void LevelsHub::moveFocus(int delta) {
@@ -392,7 +420,7 @@ void LevelsHub::tickMeta() {
         metaDirty_ = true;
         return true;
     };
-    for (int v = 0; v < kRows; ++v)
+    for (int v = 0; v <= visRows_; ++v)
         if (const int i = indexOfRow(first_ + v); i >= 0) loadOne(l[shown_[i]]);
     const auto start = std::chrono::steady_clock::now();
     for (LevelInfo& lv : l) {
@@ -425,6 +453,7 @@ void LevelsHub::loadMetaNow(size_t maxCount) {
 void LevelsHub::showToast(std::string t) {
     toast_ = std::move(t);
     toastFrames_ = kToastFrames;
+    toasts_.push(toast_);
 }
 
 // --- update ---
@@ -461,9 +490,9 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
         if (focus_ >= rowCount() - 1) { zone_ = Zone::Bar; sound_ = MenuSound::Move; }
         else moveFocus(1);
     }
-    if (in.left) moveFocus(-kRows);
-    if (in.right) moveFocus(kRows);
-    if (in.confirm && retryOnline()) return Action::None;
+    if (in.left) moveFocus(-visRows_);
+    if (in.right) moveFocus(visRows_);
+    if (in.confirm && retryOnline()) return Action::None;  // ONLINE offline: Retry (online-nohang)
     if (in.confirm) return openRow(focus_);
     if (in.cancel) return Action::Back;
     return Action::None;
@@ -496,6 +525,26 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
         case kBarShare: openShare(); return Action::None;
         default: return Action::None;
     }
+}
+
+// The detail panel's three buttons: the main action, the second one, and "More" (the full action list).
+LevelsHub::Action LevelsHub::detailButton(int k) {
+    sound_ = MenuSound::Confirm;
+    if (tab_ == Tab::Mine && newRow(focus_)) return openRow(focus_);
+    if (const LevelInfo* lv = focusedLevel()) {
+        actionPath_ = lv->path;
+        if (k == 0) return runAction("Play");
+        if (k == 1) return runAction(lv->source == LevelSource::Mine ? "Edit" : "Edit a copy");
+        openActions();
+        return Action::None;
+    }
+    if (const StageMeta* s = focusedStage()) {
+        const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *s));
+        if (k == 0) return runAction(have ? "Play stage" : "Download & Play stage");
+        if (k == 1) return runAction("Like this stage");
+        openDetail();
+    }
+    return Action::None;
 }
 
 LevelsHub::Action LevelsHub::pickRandom() {
@@ -533,6 +582,11 @@ LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
 
 // --- pop-ups ---
 
+// Long button lists go in two columns when the canvas is wide (the arrows then move by columns, as UiMenu does).
+void LevelsHub::setColumns(int moreThan) {
+    popMenu_.columns = static_cast<int>(popMenu_.items.size()) > moreThan && canvasW_ >= 300 ? 2 : 1;
+}
+
 void LevelsHub::closePopup() {
     if (popup_ == Popup::Text) SDL_StopTextInput();
     popup_ = Popup::None;
@@ -566,10 +620,7 @@ void LevelsHub::openActions() {
     }
     popMenu_.add("Export level file");
     popMenu_.add("Back");
-    popMenu_.layout(kW / 2 - 50, 0, 100, 12, 3);
-    const UiRect b = popMenu_.bounds();
-    const int top = kH / 2 - b.h / 2 + 6;
-    popMenu_.layout(kW / 2 - 50, top, 100, 12, 3);
+    setColumns(6);
     popup_ = Popup::Actions;
 }
 
@@ -580,9 +631,6 @@ void LevelsHub::openReport() {
     popMenu_.add("Report: not appropriate");
     popMenu_.add("Report: something else");
     popMenu_.add("Back to stage list");
-    popMenu_.layout(kW / 2 - 90, 0, 180, 12, 3);
-    const UiRect b = popMenu_.bounds();
-    popMenu_.layout(kW / 2 - 90, kH / 2 - b.h / 2 + 6, 180, 12, 3);
     popup_ = Popup::Actions;
     sound_ = MenuSound::Confirm;
 }
@@ -611,7 +659,7 @@ void LevelsHub::openDetail() {
     popMenu_.add("Search stages made by '" + s->creator + "'");
     if (remote()) popMenu_.add("Report this stage...");
     popMenu_.add("Back to stage list");
-    popMenu_.layout(kW / 2 - 90, remote() ? 140 : 150, 180, 12, 3);
+    setColumns(4);
     popup_ = Popup::Detail;
 }
 
@@ -653,7 +701,6 @@ void LevelsHub::openFilter() {
     popTitle_ = "Configure stage filters";
     popMenu_ = UiMenu{};
     for (std::string& row : filterRows()) popMenu_.add(std::move(row));
-    popMenu_.layout(kW / 2 - 110, 82, 220, 12, 3);
     popup_ = Popup::Filter;
 }
 
@@ -729,7 +776,6 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         popMenu_.columns = 2;
         popMenu_.add("No, keep it");
         popMenu_.add("Yes, delete it");
-        popMenu_.layout(kW / 2 - 104, 124, 100, 12, 8);
         popMenu_.setFocus(0);  // the safe answer
         popup_ = Popup::Confirm;
         return Action::None;
@@ -805,9 +851,6 @@ void LevelsHub::openShare() {
     popMenu_.add("Enter level code");
     popMenu_.add("Import level file");
     popMenu_.add("Back");
-    popMenu_.layout(kW / 2 - 70, 0, 140, 12, 3);
-    const UiRect b = popMenu_.bounds();
-    popMenu_.layout(kW / 2 - 70, kH / 2 - b.h / 2 + 6, 140, 12, 3);
     popup_ = Popup::Actions;
     sound_ = MenuSound::Confirm;
 }
@@ -820,7 +863,6 @@ void LevelsHub::openCodeEntry() {
     popMenu_.add("Type code");
     popMenu_.add("Paste code");
     popMenu_.add("Back");
-    popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
     char* clip = SDL_GetClipboardText();  // a code already on the clipboard is read right away
     const bool has = clip && std::string(clip).find("MVR") != std::string::npos;
     if (clip) SDL_free(clip);
@@ -845,7 +887,7 @@ void LevelsHub::useCode(const std::string& text) {
     popMenu_.add("Type code");
     popMenu_.add("Paste code");
     popMenu_.add("Back");
-    popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
+    setColumns(3);
     sound_ = shared_.ok ? MenuSound::Confirm : MenuSound::Move;
 }
 
@@ -1029,36 +1071,41 @@ void LevelsHub::keyPressed(int key) {
     else closePopup();
 }
 
-UiRect LevelsHub::keyRect(int key, UiRect area) const {
-    constexpr int kw = 16, kh = 12, gap = 2;
+// Key `key` in `area` (its width sets the key size): characters in keyCols_ columns, then the special keys in one row.
+FRect LevelsHub::keyRect(int key, FRect area) const {
+    const float gap = 2, kh = pixel_ ? 12.0f : 13.0f;
+    const float kw = (area.w + gap) / static_cast<float>(keyCols_) - gap;
     if (key < kCharKeys)
-        return {area.x + (key % kKeyCols) * (kw + gap), area.y + (key / kKeyCols) * (kh + gap), kw, kh};
-    const int rowW = kKeyCols * (kw + gap) - gap;
-    const int w = (rowW - (kSpecialCount - 1) * gap) / kSpecialCount;
-    return {area.x + (key - kCharKeys) * (w + gap), area.y + 3 * (kh + gap), w, kh};
+        return {area.x + static_cast<float>(key % keyCols_) * (kw + gap), area.y + static_cast<float>(key / keyCols_) * (kh + gap), kw, kh};
+    const int charRows = (kCharKeys + keyCols_ - 1) / keyCols_;
+    const float w = (area.w - (kSpecialCount - 1) * gap) / kSpecialCount;
+    return {area.x + static_cast<float>(key - kCharKeys) * (w + gap), area.y + static_cast<float>(charRows) * (kh + gap), w, kh};
 }
 
 LevelsHub::Action LevelsHub::updatePopup(const UiInput& in) {
     switch (popup_) {
         case Popup::Text: {
-            // Pad: move on the on-screen keyboard. Rows: 0..2 characters, 3 special keys.
-            const UiRect area{0, 0, 0, 0};
-            const UiRect cur = keyRect(key_, area);
+            // Pad: move on the on-screen keyboard. Rows: the character rows, then the special keys.
+            const FRect area{0, 0, static_cast<float>(keyCols_) * 16.0f, 0};
+            const FRect cur = keyRect(key_, area);
+            const int charRows = (kCharKeys + keyCols_ - 1) / keyCols_, rows = charRows + 1;
             auto nearestInRow = [&](int row) {
-                int best = 0, bestD = 1 << 30;
-                const int lo = row < 3 ? row * kKeyCols : kCharKeys, hi = row < 3 ? lo + kKeyCols : kKeyTotal;
+                int best = 0;
+                float bestD = 1e9f;
+                const int lo = row < charRows ? row * keyCols_ : kCharKeys, hi = row < charRows ? std::min(kCharKeys, lo + keyCols_) : kKeyTotal;
                 for (int k = lo; k < hi; ++k) {
-                    const UiRect rc = keyRect(k, area);
-                    const int d = std::abs((rc.x + rc.w / 2) - (cur.x + cur.w / 2));
+                    const FRect rc = keyRect(k, area);
+                    const float d = std::fabs(rc.cx() - cur.cx());
                     if (d < bestD) { bestD = d; best = k; }
                 }
                 return best;
             };
-            const int row = key_ < kCharKeys ? key_ / kKeyCols : 3;
-            if (in.up) { key_ = nearestInRow((row + 3) % 4); sound_ = MenuSound::Move; }
-            if (in.down) { key_ = nearestInRow((row + 1) % 4); sound_ = MenuSound::Move; }
+            const int row = key_ < kCharKeys ? key_ / keyCols_ : charRows;
+            if (in.up) { key_ = nearestInRow((row + rows - 1) % rows); sound_ = MenuSound::Move; }
+            if (in.down) { key_ = nearestInRow((row + 1) % rows); sound_ = MenuSound::Move; }
             if (in.left || in.right) {
-                const int lo = row < 3 ? row * kKeyCols : kCharKeys, n = row < 3 ? kKeyCols : kSpecialCount;
+                const int lo = row < charRows ? row * keyCols_ : kCharKeys;
+                const int n = row < charRows ? std::min(keyCols_, kCharKeys - lo) : kSpecialCount;
                 key_ = lo + ((key_ - lo + (in.right ? 1 : n - 1)) % n);
                 sound_ = MenuSound::Move;
             }
@@ -1139,7 +1186,12 @@ bool LevelsHub::padButton(int button) {
 }
 
 bool LevelsHub::handleEvent(const SDL_Event& e) {
-    const ScreenLayout& s = screenLayout();
+    // A lost mouse-up (the window lost focus, or the button was let go outside it) must not leave the press stuck: hover
+    // would stay dead (review fix).
+    if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST || e.window.event == SDL_WINDOWEVENT_LEAVE))
+        pressDown_ = dragging_ = false;
+    if (e.type == SDL_MOUSEMOTION && pressDown_ && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) == 0)
+        pressDown_ = dragging_ = false;
     if (popup_ == Popup::Code && e.type == SDL_KEYDOWN && (e.key.keysym.mod & KMOD_CTRL) && e.key.keysym.sym == SDLK_v) {
         pasteCode();
         return true;
@@ -1165,89 +1217,183 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
         }
         if (e.type == SDL_KEYUP) return true;
     }
-    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL) {
-        int mx = 0, my = 0;
-        if (e.type == SDL_MOUSEMOTION) {
-            mx = e.motion.x - s.menuX;
-            my = e.motion.y - s.menuY;
-            // A resting cursor (the window opening under it) must not steal focus from the keys / pad: hover only
-            // counts once the mouse has really moved.
-            const bool moved = lastMouseX_ != INT32_MIN && (mx != lastMouseX_ || my != lastMouseY_);
-            lastMouseX_ = mx;
-            lastMouseY_ = my;
-            if (!moved) return true;
-        }
-        else if (e.type == SDL_MOUSEBUTTONDOWN) { mx = e.button.x - s.menuX; my = e.button.y - s.menuY; }
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEWHEEL) {
         if (e.type == SDL_MOUSEWHEEL) {
             if (popup_ != Popup::None) return true;
-            first_ = std::clamp(first_ - e.wheel.y, 0, std::max(0, rowCount() - kRows));
-            focus_ = std::clamp(focus_, first_, first_ + kRows - 1);
+            first_ = std::clamp(first_ - e.wheel.y, 0, std::max(0, rowCount() - visRows_));
+            focus_ = std::clamp(focus_, first_, first_ + visRows_ - 1);
             focus_ = std::clamp(focus_, 0, std::max(0, rowCount() - 1));
             return true;
         }
-        const bool click = e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT;
+        int ux = 0, uy = 0;
+        if (e.type == SDL_MOUSEMOTION) { ux = e.motion.x; uy = e.motion.y; }
+        else if (e.type == SDL_MOUSEBUTTONDOWN) { ux = e.button.x; uy = e.button.y; }
+        else { ux = e.button.x; uy = e.button.y; }
+        float mx = 0, my = 0;
+        toKit(ux, uy, mx, my);
+        hoverX_ = mx;
+        hoverY_ = my;
+        auto rowAt = [&](float x, float y) {
+            if (!listR_.contains(x, y)) return -1;
+            for (const auto& hr : hitRows_)
+                if (hr.second.contains(x, y)) return hr.first;
+            return -1;
+        };
+        if (e.type == SDL_MOUSEMOTION) {
+            // A resting cursor (the window opening under it) must not steal focus from the keys / pad: hover only
+            // counts once the mouse has really moved.
+            const bool moved = lastMouseX_ != INT32_MIN && (ux != lastMouseX_ || uy != lastMouseY_);
+            lastMouseX_ = ux;
+            lastMouseY_ = uy;
+            if (!moved) return true;
+            if (pressDown_ && popup_ == Popup::None) {  // dragging the list (touch swipe, or the mouse held)
+                const float dy = my - pressY_;
+                if (!dragging_ && pressInList_ && std::fabs(dy) > 4.0f) dragging_ = true;
+                if (dragging_) {
+                    const float maxFirst = static_cast<float>(std::max(0, rowCount() - visRows_));
+                    scroll_ = std::clamp(pressScroll_ - dy / rowPitch_, 0.0f, maxFirst);
+                    first_ = static_cast<int>(std::lround(scroll_));
+                    dragVel_ = 0.6f * dragVel_ + 0.4f * (lastDragY_ - my) / rowPitch_;
+                    lastDragY_ = my;
+                    focus_ = std::clamp(focus_, first_, std::max(first_, first_ + visRows_ - 1));
+                    focus_ = std::clamp(focus_, 0, std::max(0, rowCount() - 1));
+                }
+                return true;
+            }
+            if (popup_ == Popup::Text) {
+                for (int k = 0; k < kKeyTotal && k < static_cast<int>(keyRects_.size()); ++k)
+                    if (keyRects_[static_cast<size_t>(k)].contains(mx, my)) key_ = k;
+                return true;
+            }
+            if (popup_ == Popup::Rate) return true;
+            if (popup_ != Popup::None) {
+                if (const int hit = popHit(mx, my); hit >= 0 && hit != popMenu_.focus()) { popMenu_.setFocus(hit); sound_ = MenuSound::Move; }
+                return true;
+            }
+            for (int b = 0; b < kBarCount; ++b)
+                if (barRects_[b].w > 0 && barRects_[b].contains(mx, my)) {
+                    if (zone_ != Zone::Bar || barFocus_ != b) sound_ = MenuSound::Move;
+                    zone_ = Zone::Bar;
+                    barFocus_ = b;
+                    return true;
+                }
+            if (const int row = rowAt(mx, my); row >= 0) {
+                if (zone_ != Zone::List || focus_ != row) sound_ = MenuSound::Move;
+                zone_ = Zone::List;
+                focus_ = row;
+                return true;
+            }
+            return true;
+        }
         if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT) {
             if (popup_ == Popup::Rate) popup_ = Popup::Detail;
             else if (popup_ != Popup::None) closePopup();
             return true;
         }
-        if (popup_ == Popup::Text) {
-            const UiRect win{kW / 2 - 130, 52, 260, 136};
-            const UiRect kb{win.x + 14, win.y + 18 + static_cast<int>(fields_.size()) * 14 + 4, 0, 0};
-            for (int k = 0; k < kKeyTotal; ++k)
-                if (keyRect(k, kb).contains(mx, my)) {
-                    key_ = k;
-                    if (click) keyPressed(k);
-                    return true;
-                }
-            for (int i = 0; i < static_cast<int>(fields_.size()); ++i)
-                if (UiRect{win.x + 8, win.y + 16 + i * 14, win.w - 16, 12}.contains(mx, my) && click) field_ = i;
-            return true;
-        }
-        if (popup_ == Popup::Rate) {
-            if (click) {
-                const UiRect win{kW / 2 - 80, 92, 160, 56};
-                for (int i = 0; i < 5; ++i)
-                    if (UiRect{win.x + 30 + i * 20, win.y + 18, 20, 14}.contains(mx, my)) rateStars_ = i + 1;
+        if (e.button.button != SDL_BUTTON_LEFT) return true;
+        if (e.type == SDL_MOUSEBUTTONDOWN) {
+            pressDown_ = true;
+            dragging_ = false;
+            pressX_ = mx;
+            pressY_ = my;
+            lastDragY_ = my;
+            dragVel_ = 0;
+            pressScroll_ = scroll_;
+            pressRow_ = pressBar_ = pressTab_ = pressDetail_ = pressPop_ = -1;
+            pressRetry_ = pressInList_ = false;
+            if (popup_ == Popup::Text) {
+                for (int k = 0; k < kKeyTotal && k < static_cast<int>(keyRects_.size()); ++k)
+                    if (keyRects_[static_cast<size_t>(k)].contains(mx, my)) { pressPop_ = k; key_ = k; }
+                for (int i = 0; i < static_cast<int>(fieldRects_.size()); ++i)
+                    if (fieldRects_[static_cast<size_t>(i)].contains(mx, my)) pressPop_ = 1000 + i;
+            } else if (popup_ == Popup::Rate) {
+                for (int i = 0; i < static_cast<int>(starRects_.size()); ++i)
+                    if (starRects_[static_cast<size_t>(i)].contains(mx, my)) { pressPop_ = 2000 + i; rateStars_ = i + 1; }
+            } else if (popup_ != Popup::None) {
+                pressPop_ = popHit(mx, my);
+            } else {
+                for (int t = 0; t < kTabCount; ++t)
+                    if (tabRects_[t].w > 0 && tabRects_[t].contains(mx, my)) pressTab_ = t;
+                for (int b = 0; b < kBarCount; ++b)
+                    if (barRects_[b].w > 0 && barRects_[b].contains(mx, my)) pressBar_ = b;
+                for (int d = 0; d < 3; ++d)
+                    if (detailBtn_[d].w > 0 && detailBtn_[d].contains(mx, my)) pressDetail_ = d;
+                pressRetry_ = retryR_.w > 0 && retryR_.contains(mx, my);
+                pressRow_ = rowAt(mx, my);
+                pressInList_ = listR_.contains(mx, my) && pressTab_ < 0;
             }
             return true;
         }
+        // Button up: the thing that was pressed fires when the pointer is still on it (and was not dragged).
+        const bool wasDown = pressDown_, wasDrag = dragging_;
+        pressDown_ = dragging_ = false;
+        if (!wasDown) return true;
         if (popup_ != Popup::None) {
-            const int hit = popMenu_.hit(mx, my);
-            if (hit >= 0) {
-                popMenu_.setFocus(hit);
-                if (click) {
-                    if (popup_ == Popup::Filter) filterChange(hit, 1);
-                    else pending_ = runAction(popMenu_.items[hit].label);
-                    if (popup_ == Popup::Filter) {
-                        const std::vector<std::string> rows = filterRows();
-                        for (size_t i = 0; i < rows.size() && i < popMenu_.items.size(); ++i) popMenu_.items[i].label = rows[i];
-                    }
+            if (popup_ == Popup::Text) {
+                if (pressPop_ >= 0 && pressPop_ < kKeyTotal && pressPop_ < static_cast<int>(keyRects_.size()) &&
+                    keyRects_[static_cast<size_t>(pressPop_)].contains(mx, my)) {
+                    key_ = pressPop_;
+                    keyPressed(pressPop_);
+                } else if (pressPop_ >= 1000 && pressPop_ < 2000 && pressPop_ - 1000 < static_cast<int>(fieldRects_.size()) &&
+                           fieldRects_[static_cast<size_t>(pressPop_ - 1000)].contains(mx, my)) {
+                    field_ = pressPop_ - 1000;
                 }
+            } else if (popup_ == Popup::Rate) {
+                if (pressPop_ < 0 && !popWin_.contains(mx, my)) popup_ = Popup::Detail;
+            } else if (const int hit = popHit(mx, my); hit >= 0 && hit == pressPop_) {
+                popMenu_.setFocus(hit);
+                if (popup_ == Popup::Filter) {
+                    const FRect rc = popRects_[static_cast<size_t>(hit)];
+                    const int values = static_cast<int>(popMenu_.items.size()) - 2;
+                    const bool left = hit < values && mx > rc.r() - rc.w * 0.5f - 2 && mx < rc.r() - rc.w * 0.25f;
+                    filterChange(hit, left ? -1 : 1);
+                    const std::vector<std::string> rows = filterRows();
+                    for (size_t i = 0; i < rows.size() && i < popMenu_.items.size(); ++i) popMenu_.items[i].label = rows[i];
+                    sound_ = MenuSound::Confirm;
+                } else {
+                    pending_ = runAction(popMenu_.items[static_cast<size_t>(hit)].label);
+                }
+            } else if (hit < 0 && pressPop_ < 0 && !popWin_.contains(mx, my) && popup_ != Popup::Text) {
+                closePopup();  // a click outside the window cancels it
             }
             return true;
         }
-        for (int t = 0; t < kTabCount; ++t)
-            if (click && tabRect(t).contains(mx, my)) {
-                if (static_cast<int>(tab_) != t) { setTab(static_cast<Tab>(t)); sound_ = MenuSound::Move; }
-                return true;
+        if (wasDrag) {  // a flick keeps going a little
+            const int maxFirst = std::max(0, rowCount() - visRows_);
+            first_ = std::clamp(first_ + static_cast<int>(std::lround(dragVel_ * 6.0f)), 0, maxFirst);
+            focus_ = std::clamp(focus_, first_, std::max(first_, first_ + visRows_ - 1));
+            focus_ = std::clamp(focus_, 0, std::max(0, rowCount() - 1));
+            return true;
+        }
+        if (pressTab_ >= 0 && tabRects_[pressTab_].contains(mx, my)) {
+            if (static_cast<int>(tab_) != pressTab_) { setTab(static_cast<Tab>(pressTab_)); sound_ = MenuSound::Move; }
+            return true;
+        }
+        if (pressBar_ >= 0 && barRects_[pressBar_].contains(mx, my)) {
+            zone_ = Zone::Bar;
+            barFocus_ = pressBar_;
+            sound_ = MenuSound::Confirm;
+            pending_ = activateBar(pressBar_);
+            return true;
+        }
+        if (pressDetail_ >= 0 && detailBtn_[pressDetail_].contains(mx, my)) {
+            pending_ = detailButton(pressDetail_);
+            return true;
+        }
+        if (pressRetry_ && retryR_.contains(mx, my)) {
+            if (!retryOnline()) {  // offline: ask again on the worker thread (online-nohang); else a plain reload
+                ensureOnline(true);
+                applyFilter();
             }
-        for (int b = 0; b < kBarCount; ++b)
-            if (barRect(b).contains(mx, my)) {
-                zone_ = Zone::Bar;
-                barFocus_ = b;
-                if (click) pending_ = activateBar(b);
-                return true;
-            }
-        if (click && UiRect{kListX, kListY, kListW, kListH}.contains(mx, my) && retryOnline()) return true;
-        for (int v = 0; v < kRows; ++v)
-            if (rowRect(v).contains(mx, my) && first_ + v < rowCount()) {
-                zone_ = Zone::List;
-                focus_ = first_ + v;
-                if (click) pending_ = openRow(focus_);
-                return true;
-            }
-        return e.type == SDL_MOUSEMOTION;
+            sound_ = MenuSound::Confirm;
+            return true;
+        }
+        if (pressRow_ >= 0 && rowAt(mx, my) == pressRow_) {
+            zone_ = Zone::List;
+            focus_ = pressRow_;
+            pending_ = openRow(focus_);
+        }
+        return true;
     }
     if (e.type != SDL_KEYDOWN || popup_ != Popup::None) return false;
     const SDL_Keycode k = e.key.keysym.sym;
@@ -1261,8 +1407,8 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
         return true;
     }
     if (k == SDLK_F3) { openFilter(); return true; }
-    if (k == SDLK_PAGEUP) { moveFocus(-kRows); return true; }
-    if (k == SDLK_PAGEDOWN) { moveFocus(kRows); return true; }
+    if (k == SDLK_PAGEUP) { moveFocus(-visRows_); return true; }
+    if (k == SDLK_PAGEDOWN) { moveFocus(visRows_); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
     if (k == SDLK_END) { moveFocus(rowCount()); return true; }
     if (k == SDLK_F5 && tab_ == Tab::Online) { ensureOnline(true); applyFilter(); showToast(remote() ? "Reloading the online list..." : "Stage list reloaded"); return true; }
@@ -1277,112 +1423,7 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
     return false;
 }
 
-// --- drawing ---
-
-UiRect LevelsHub::tabRect(int t) const { return {kListX + t * 134, 1, 132, 13}; }
-
-UiRect LevelsHub::rowRect(int v) const {
-    const int w = rowCount() > kRows ? kListW - 12 : kListW;  // room for the scrollbar
-    return {kListX, kListY + v * kRowH, w, kRowH};
-}
-
-UiRect LevelsHub::barRect(int item) const {
-    switch (item) {  // Demo 2.1 x positions (confirmed) except Filter (ours: 2019 / v7.8 have the filter button)
-        case kBarBack: return {8, kBarY, 24, 24};
-        case kBarRandom: return {36, kBarY, 24, 24};
-        case kBarFilter: return {kW - 88, kBarY, 24, 24};
-        case kBarReset: return {kW - 60, kBarY, 24, 24};
-        case kBarShare: return {64, kBarY, 24, 24};
-        default: return {kW - 32, kBarY, 24, 24};
-    }
-}
-
-void LevelsHub::drawBackground(SDL_Renderer* r, const UiSkin& skin, int w, int h) const {
-    SDL_Texture* t = art_ && !stageWorld_.frames.empty() ? art_->get(stageWorld_.image) : nullptr;
-    if (!t) { skin.dim(r, w, h, 0xC0000000); return; }
-    // StageWorld frame 0: a 4x128 navy-to-teal strip, stretched over the canvas (2019 GameStateWorldStage loads the
-    // sheet, confirmed; how it is stretched is inferred).
-    SDL_Rect area;
-    SDL_RenderGetViewport(r, &area);
-    SDL_RenderSetViewport(r, nullptr);
-    const ScreenLayout& s = screenLayout();
-    const SpriteFrame& f = stageWorld_.frames[0];
-    SDL_Rect src{f.x, f.y, f.w, f.h}, dst{0, 0, std::max(w, s.uiW), std::max(h, s.uiH)};
-    SDL_RenderCopy(r, t, &src, &dst);
-    SDL_RenderSetViewport(r, &area);
-}
-
-void LevelsHub::drawThumb(SDL_Renderer* r, const UiSkin& skin, const LevelInfo* lv, UiRect rc) {
-    skin.panel(r, rc, PanelStyle::Fill, 0xFF000000);
-    if (!lv || lv->path.empty()) {
-        skin.text(r, "-", rc.x + rc.w / 2, rc.y + rc.h / 2 - 4, kGrey, BitmapFont::Align::Center);
-        return;
-    }
-    SDL_Texture* t = thumbs_ ? thumbs_->get(*lv) : nullptr;
-    if (t) {
-        SDL_Rect dst{rc.x, rc.y, rc.w, rc.h};
-        SDL_RenderCopy(r, t, nullptr, &dst);
-    } else {
-        const bool bad = lv->broken || (thumbs_ && thumbs_->failed(*lv));
-        skin.text(r, bad ? "?" : "...", rc.x + rc.w / 2, rc.y + rc.h / 2 - 4, kGrey, BitmapFont::Align::Center);
-    }
-}
-
-void LevelsHub::drawRow(SDL_Renderer* r, const UiSkin& skin, int row, UiRect rc, bool focused) {
-    if (focused) skin.panel(r, rc, PanelStyle::Fill, kFocusColour);
-    const BitmapFont& font = skin.font();
-    const UiRect thumb{rc.x + 2, rc.y + 1, kThumbW, kThumbH};
-    const int tx = rc.x + kThumbW + 8, right = rc.x + rc.w - 4;
-    if (newRow(row)) {
-        skin.panel(r, thumb, PanelStyle::Fill, 0xFF000000);
-        skin.text(r, "+", thumb.x + thumb.w / 2, thumb.y + 11, kYellow, BitmapFont::Align::Center);
-        skin.text(r, "New level", tx, rc.y + 4, kYellow);
-        skin.text(r, "Start an empty level in the editor", tx, rc.y + 13, kGrey);
-        return;
-    }
-    const int i = indexOfRow(row);
-    if (i < 0) return;
-    if (tab_ == Tab::Online) {
-        const size_t si = shown_[i];
-        const StageMeta& s = online_[si];
-        drawThumb(r, skin, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, thumb);
-        const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s));
-        const std::string badge = s.style + (s.theme.empty() ? "" : " / " + s.theme);
-        skin.text(r, badge, right, rc.y + 4, kGrey, BitmapFont::Align::Right);
-        skin.text(r, fit(font, s.title, right - tx - font.textWidth(badge) - 8), tx, rc.y + 4);
-        skin.text(r, "by " + s.creator, tx, rc.y + 13, kGrey);
-        if (!s.creatorIcon.empty()) {  // the uploader's profile icon at the right edge of the row
-            auto it = iconCache_.find(s.id);
-            if (it == iconCache_.end()) {
-                const auto bmp = pixelart::decode(16, 16, s.creatorIcon);
-                it = iconCache_.emplace(s.id, bmp ? *bmp : pixelart::Bitmap{}).first;
-            }
-            if (it->second.w == 16) drawCreatorIcon(r, it->second, s.creatorBg, right - 18, rc.y + 12, 1);
-        }
-        const double cr = clearRate(s);
-        std::string stats = "Likes " + std::to_string(s.likes) + "  Downloads " + std::to_string(s.downloads) + "  Rating " +
-                            ratingText(s.rating) + "  Clear " + (cr < 0 ? std::string("-") : std::to_string(static_cast<int>(cr * 100 + 0.5)) + "%");
-        skin.text(r, fit(font, stats, right - tx), tx, rc.y + 22, kGrey);
-        if (have) skin.text(r, "Downloaded", right, rc.y + 13, kGreen, BitmapFont::Align::Right);
-        return;
-    }
-    const LevelInfo& lv = list()[shown_[i]];
-    drawThumb(r, skin, &lv, thumb);
-    std::string tag;
-    unsigned tagColour = kGrey;
-    if (lv.source == LevelSource::Downloaded) { tag = "Downloaded"; tagColour = kGreen; }
-    else if (tab_ == Tab::Game) tag = lv.group;
-    tag = fit(font, tag, 120);
-    skin.text(r, tag, right, rc.y + 4, tagColour, BitmapFont::Align::Right);
-    skin.text(r, fit(font, displayName(lv), right - tx - font.textWidth(tag) - 8), tx, rc.y + 4);
-    if (lv.broken) {
-        skin.text(r, "Can't read this file", tx, rc.y + 13, kRed);
-        return;
-    }
-    if (!lv.creator.empty()) skin.text(r, fit(font, "by " + lv.creator, right - tx), tx, rc.y + 13, kGrey);
-    else if (displayName(lv) != lv.name) skin.text(r, fit(font, lv.name, right - tx), tx, rc.y + 13, kGrey);  // the file name, when the card shows the title
-    skin.text(r, fit(font, metaLine(lv), right - tx), tx, rc.y + 22, kGrey);
-}
+// --- drawing (kit units) ---
 
 std::string LevelsHub::summary() const {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
@@ -1395,212 +1436,931 @@ std::string LevelsHub::summary() const {
     return s;
 }
 
+
+void LevelsHub::toKit(int ux, int uy, float& kx, float& ky) const {
+    kx = static_cast<float>(ux) * kitPerUi_;
+    ky = static_cast<float>(uy) * kitPerUi_;
+}
+
+FRect LevelsHub::rowRect(int row) const {
+    const float w = listR_.w - (rowCount() > visRows_ ? 7.0f : 0.0f);  // room for the scroll bar
+    return {listR_.x, listR_.y + (static_cast<float>(row) - scroll_) * rowPitch_, w, rowH_};
+}
+
+// Everything that depends on the canvas: strips, the two columns, how many rows fit, the header / footer buttons.
+void LevelsHub::layout(float W, float H, bool pixel) {
+    canvasW_ = W;
+    canvasH_ = H;
+    pixel_ = pixel;
+    wide_ = W >= 300;
+    compact_ = W < 260;
+    const float mx = pixel ? 6.0f : 10.0f, gap = pixel ? 6.0f : 8.0f;
+    const float hh = (pixel ? 24.0f : 28.0f) + safe_.t, fh = (pixel ? 22.0f : 26.0f) + safe_.b;
+    headerR_ = {0, 0, W, hh};
+    footerR_ = {0, H - fh, W, fh};
+    const float bodyY = hh + (pixel ? 4.0f : 6.0f), bodyB = H - fh - (pixel ? 4.0f : 6.0f);
+    const float left = safe_.l + mx, right = W - safe_.r - mx;
+    const float listW = wide_ ? std::round((right - left - gap) * 0.6f) : right - left;
+    listR_ = {std::round(left), std::round(bodyY), listW, std::round(bodyB - bodyY)};
+    detailR_ = wide_ ? FRect{listR_.r() + gap, listR_.y, right - listR_.r() - gap, listR_.h} : FRect{};
+    rowH_ = compact_ ? 30.0f : (pixel ? 31.0f : 32.0f);
+    rowPitch_ = rowH_ + (pixel ? 2.0f : 3.0f);
+    visRows_ = std::max(1, static_cast<int>(std::floor((listR_.h + (pixel ? 2.0f : 3.0f)) / rowPitch_)));
+    // Header buttons.
+    const float ib = pixel ? 16.0f : 18.0f, cy = safe_.t + (hh - safe_.t) / 2;
+    barRects_[kBarBack] = {left, cy - ib / 2, ib, ib};
+    barRects_[kBarFilter] = {right - ib, cy - ib / 2, ib, ib};
+    if (compact_) {
+        barRects_[kBarSearch] = {barRects_[kBarFilter].x - 4 - ib, cy - ib / 2, ib, ib};
+    } else {
+        const float sw = wide_ ? 112.0f : 90.0f;
+        barRects_[kBarSearch] = {barRects_[kBarFilter].x - 4 - sw, cy - (pixel ? 7.0f : 8.0f), sw, pixel ? 14.0f : 16.0f};
+    }
+    searchR_ = barRects_[kBarSearch];
+    // Footer buttons (right to left): Reset, Codes, Random. Icon buttons when narrow.
+    const float bh = pixel ? 14.0f : 15.0f, fcy = footerR_.y + (fh - safe_.b) / 2;
+    float x = right;
+    const int order[3] = {kBarReset, kBarShare, kBarRandom};
+    const char* labels[3] = {"Reset", "Codes", "Random"};
+    for (int i = 0; i < 3; ++i) {
+        const float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
+        x -= w;
+        barRects_[order[i]] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
+        x -= 4;
+    }
+}
+
+void LevelsHub::drawBackground(SDL_Renderer*, const UiSkin&, int, int) const {}
+
+void LevelsHub::drawAvatar(SDL_Renderer* r, const std::string& id, const std::string& icon, uint32_t bg, float cx, float cy, float rad) {
+    const kit::Look& L = kit::look();
+    kit::circle(r, cx, cy, rad + 0.8f, L.rim);
+    kit::circle(r, cx, cy, rad, bg ? bg : L.panelAlt);
+    if (icon.empty()) return;
+    auto it = iconCache_.find(id);
+    if (it == iconCache_.end()) {
+        const auto bmp = pixelart::decode(16, 16, icon);
+        it = iconCache_.emplace(id, bmp ? *bmp : pixelart::Bitmap{}).first;
+    }
+    const pixelart::Bitmap& b = it->second;
+    if (b.w != 16) return;
+    const float cell = rad * 2 / 16.0f * 0.94f, ox = cx - cell * 8, oy = cy - cell * 8;
+    for (int py = 0; py < b.h; ++py)
+        for (int px = 0; px < b.w; ++px) {
+            const pixelart::Colour c = b.get(px, py);
+            if (pixelart::channel(c, 3) == 0) continue;
+            const float mxp = ox + (px + 0.5f) * cell - cx, myp = oy + (py + 0.5f) * cell - cy;
+            if (mxp * mxp + myp * myp > rad * rad) continue;
+            const uint32_t rgb = (pixelart::channel(c, 0) << 16) | (pixelart::channel(c, 1) << 8) | pixelart::channel(c, 2);
+            kit::fill(r, {ox + px * cell, oy + py * cell, cell + 0.02f, cell + 0.02f}, kit::argb(rgb));
+        }
+}
+
+// A level's picture (LevelThumbnails, a real render of its start) in a rounded frame; a shimmer while it is made.
+// `styleTile` (online levels with no picture yet): the game style's name on its accent, which is real information.
+void LevelsHub::drawThumb(SDL_Renderer* r, const LevelInfo* lv, FRect rc, float round, const std::string& styleTile) {
+    const kit::Look& L = kit::look();
+    kit::roundFill(r, rc, round, kit::argb(0x05060A));
+    SDL_Texture* t = lv && !lv->path.empty() && thumbs_ ? thumbs_->get(*lv) : nullptr;
+    if (t) {
+        SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+        const FRect in = rc.inset(0.5f);
+        const SDL_FRect dst{in.x, in.y, in.w, in.h};
+        SDL_RenderCopyF(r, t, nullptr, &dst);
+    } else if (lv && !lv->path.empty() && (lv->broken || (thumbs_ && thumbs_->failed(*lv)))) {
+        kit::icon(r, Icon::Warning, rc.cx(), rc.cy(), std::min(rc.w, rc.h) * 0.45f, L.danger);
+    } else if (!styleTile.empty() && (!lv || lv->path.empty())) {
+        const kit::Argb d = styleDot(styleTile);
+        kit::roundGradient(r, rc.inset(0.5f), round, kit::mix(d ? d : L.accent, kit::argb(0x000000), 0.35f), kit::mix(d ? d : L.accent, kit::argb(0x000000), 0.7f));
+        const float sz = std::clamp(rc.h * 0.3f, 4.0f, 9.0f);
+        kit::textMid(r, kit::fit(styleTile, sz, rc.w - 4, kit::Weight::Heavy), rc.cx(), rc.y, rc.h, sz, kit::argb(0xFFFFFF), kit::Align::Center, kit::Weight::Heavy);
+    } else {
+        const float a = 0.5f + 0.5f * std::sin(anim::now() * 4.0f + rc.x * 0.05f);
+        kit::roundFill(r, rc.inset(0.5f), round, kit::withAlpha(L.panelAlt, 0.5f + 0.35f * a));
+    }
+    kit::roundFrame(r, rc, round, 0.5f, kit::argb(0x000000, 160));
+}
+
+// One level card. Local levels: title, creator, then style / size / date. Online: title, creator + avatar, then the
+// stats with icons. `press` > 0 squashes the card a little.
+void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool hover, float press) {
+    const kit::Look& L = kit::look();
+    const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
+    const FRect rc = base.scaled(sc);
+    const float hv = anim::fade(anim::id("lv.row.hv", static_cast<uint32_t>(row & 63)), focused || hover ? 1.0f : 0.0f, anim::tHover);
+    if (hv > 0.4f && !pixel_) kit::shadow(r, rc, kit::rCard, 2, hv);
+    kit::roundFill(r, rc, kit::rCard, kit::withAlpha(kit::mix(L.panel, L.hover, hv), 0.94f));
+    kit::roundFrame(r, rc, kit::rCard, 0.4f, L.rim);
+    const float th = rc.h - 5, tw = th * kThumbAspect;
+    const FRect thumb{rc.x + 2.5f, rc.y + 2.5f, tw, th};
+    const float tx = thumb.r() + 6, right = rc.r() - 6;
+    const float bh = (rc.h - 4) / 3.0f;
+    const float sT = pixel_ ? 5.0f : 5.6f;
+    auto band = [&](int i) { return rc.y + 2 + bh * static_cast<float>(i); };
+    if (newRow(row)) {
+        kit::roundFill(r, thumb, 2.0f, kit::mix(L.panelAlt, L.accent, 0.25f));
+        kit::roundFrame(r, thumb, 2.0f, 0.5f, kit::withAlpha(L.accent, 0.8f));
+        kit::icon(r, Icon::Plus, thumb.cx(), thumb.cy(), thumb.h * 0.62f, L.accent, true);
+        kit::textMid(r, "New level", tx, band(0), bh * 1.5f, sT + 0.4f, L.accent, kit::Align::Left, kit::Weight::Heavy);
+        kit::textMid(r, kit::fit("Start an empty level in the editor", kSmall, right - tx), tx, band(1) + bh * 0.5f, bh * 1.2f, kSmall, L.textDim);
+        return;
+    }
+    const int i = indexOfRow(row);
+    if (i < 0) return;
+    if (tab_ == Tab::Online) {
+        const size_t si = shown_[static_cast<size_t>(i)];
+        const StageMeta& s = online_[si];
+        drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, thumb, 2.0f, s.style);
+        const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s));
+        float tr = right;
+        if (have) {
+            const float w = chipW("Saved", true, kSmall - 0.3f);
+            kit::chip(r, tr - w, band(0) + (bh - 10) / 2, "Saved", L.ok, kSmall - 0.3f);
+            tr -= w + 4;
+        }
+        kit::textMid(r, kit::fit(s.title, sT, tr - tx, kit::Weight::Bold), tx, band(0), bh, sT, L.text, kit::Align::Left, kit::Weight::Bold);
+        float cx = tx;
+        if (!s.creatorIcon.empty()) {
+            drawAvatar(r, s.id, s.creatorIcon, s.creatorBg, tx + 3.4f, band(1) + bh / 2, 3.4f);
+            cx += 9.0f;
+        }
+        kit::textMid(r, kit::fit("by " + s.creator, kSmall, right - cx), cx, band(1), bh, kSmall, L.textSoft);
+        const double cr = clearRate(s);
+        const std::string clr = cr < 0 ? "-" : std::to_string(static_cast<int>(cr * 100 + 0.5)) + "%";
+        struct Stat { Icon ic; std::string v; };
+        const Stat stats[4] = {{Icon::Heart, std::to_string(s.likes)}, {Icon::Cloud, std::to_string(s.downloads)}, {Icon::Flag, clr},
+                               {Icon::Star, ratingText(s.rating)}};
+        float x = tx;
+        const float is = pixel_ ? 6.0f : 5.0f;
+        for (const Stat& st : stats) {
+            kit::icon(r, st.ic, x + is / 2, band(2) + bh / 2, is, st.ic == Icon::Heart ? L.danger : L.textDim, st.ic == Icon::Heart);
+            kit::textMid(r, st.v, x + is + 1.5f, band(2), bh, kSmall, L.textSoft, kit::Align::Left, kit::Weight::Bold);
+            x += is + 1.5f + kit::textW(st.v, kSmall, kit::Weight::Bold) + 6;
+        }
+        const std::string sl = styleLabel(s.style, s.theme);
+        const float w = kit::textW(sl, kSmall) + 8;
+        if (x + w < right) {
+            if (const kit::Argb d = styleDot(s.style)) kit::circle(r, right - w + 1.5f, band(2) + bh / 2, 1.8f, d);
+            kit::textMid(r, sl, right, band(2), bh, kSmall, L.textDim, kit::Align::Right);
+        }
+        return;
+    }
+    const LevelInfo& lv = list()[shown_[static_cast<size_t>(i)]];
+    drawThumb(r, &lv, thumb, 2.0f);
+    std::string tag;
+    kit::Argb dot = 0;
+    if (lv.source == LevelSource::Downloaded) { tag = "Downloaded"; dot = L.ok; }
+    else if (tab_ == Tab::Game) tag = kit::fit(lv.group, kSmall - 0.3f, 96, kit::Weight::Bold);
+    float tr = right;
+    if (!tag.empty()) {
+        const float w = chipW(tag, dot != 0, kSmall - 0.3f);
+        kit::chip(r, tr - w, band(0) + (bh - 10) / 2, tag, dot, kSmall - 0.3f);
+        tr -= w + 4;
+    }
+    kit::textMid(r, kit::fit(displayName(lv), sT, tr - tx, kit::Weight::Bold), tx, band(0), bh, sT, L.text, kit::Align::Left, kit::Weight::Bold);
+    if (lv.broken) {
+        kit::icon(r, Icon::Warning, tx + 3, band(1) + bh / 2, 5, L.danger);
+        kit::textMid(r, "Can't read this file", tx + 9, band(1), bh, kSmall, L.danger);
+        return;
+    }
+    if (!lv.creator.empty()) kit::textMid(r, kit::fit("by " + lv.creator, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
+    else if (displayName(lv) != lv.name) kit::textMid(r, kit::fit(lv.name, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
+    float x = tx;
+    if (lv.metaLoaded && !lv.style.empty()) {
+        if (const kit::Argb d = styleDot(lv.style)) { kit::circle(r, x + 2.0f, band(2) + bh / 2, 2.0f, d); x += 6; }
+        const std::string sl = styleLabel(lv.style, lv.theme);
+        kit::textMid(r, sl, x, band(2), bh, kSmall, L.text, kit::Align::Left, kit::Weight::Bold);
+        x += kit::textW(sl, kSmall, kit::Weight::Bold) + 6;
+    }
+    kit::textMid(r, kit::fit(metaLine(lv), kSmall, right - x), x, band(2), bh, kSmall, L.textDim);
+}
+
+void LevelsHub::drawList(SDL_Renderer* r) {
+    const kit::Look& L = kit::look();
+    const int n = rowCount();
+    const float now = anim::now();
+    const SDL_Rect clip{static_cast<int>(std::floor(listR_.x - 5)), static_cast<int>(std::floor(listR_.y - 3)),
+                        static_cast<int>(std::ceil(listR_.w + 10)), static_cast<int>(std::ceil(listR_.h + 6))};
+    SDL_RenderSetClipRect(r, &clip);
+    const bool loading = tab_ == Tab::Online && !onlineFetched_;
+    if (loading) {
+        // Skeleton cards (docs 11.7): the real rows follow when the list arrives.
+        for (int v = 0; v < visRows_ + 1; ++v) {
+            const FRect rc{listR_.x, listR_.y + static_cast<float>(v) * rowPitch_, listR_.w, rowH_};
+            kit::roundFill(r, rc, kit::rCard, kit::withAlpha(L.panel, 0.9f));
+            const float a = 0.10f + 0.10f * (0.5f + 0.5f * std::sin(now * 4.0f - static_cast<float>(v) * 0.7f));
+            const float th = rc.h - 5;
+            kit::roundFill(r, {rc.x + 2.5f, rc.y + 2.5f, th * kThumbAspect, th}, 2, kit::withAlpha(L.textBright, a));
+            const float tx = rc.x + th * kThumbAspect + 9;
+            kit::roundFill(r, {tx, rc.y + 6, std::min(110.0f, rc.w - tx - 20), 5}, 2, kit::withAlpha(L.textBright, a));
+            kit::roundFill(r, {tx, rc.y + 15, std::min(70.0f, rc.w - tx - 20), 4}, 2, kit::withAlpha(L.textBright, a * 0.8f));
+            kit::roundFill(r, {tx, rc.y + 23, std::min(90.0f, rc.w - tx - 20), 4}, 2, kit::withAlpha(L.textBright, a * 0.6f));
+        }
+        SDL_RenderSetClipRect(r, nullptr);
+        const std::string msg = "Loading stage list, Please wait.";
+        const float w = kit::textW(msg, kBody, kit::Weight::Bold) + 20;
+        const FRect pill{listR_.cx() - w / 2, listR_.cy() - 8, w, 16};
+        kit::shadow(r, pill, 8, 2);
+        kit::roundFill(r, pill, 8, L.window);
+        kit::roundFrame(r, pill, 8, 0.4f, L.rim);
+        kit::textMid(r, msg, pill.cx(), pill.y, pill.h, kBody, L.text, kit::Align::Center, kit::Weight::Bold);
+        return;
+    }
+    const float listT = now - listAt_;
+    const int v0 = std::max(0, static_cast<int>(std::floor(scroll_)));
+    for (int v = v0; v < n && v <= v0 + visRows_ + 1; ++v) {
+        FRect rc = rowRect(v);
+        if (rc.y > listR_.b() + 2) break;
+        const int vi = v - v0;
+        const float delay = anim::reduceMotion() ? 0.0f : anim::stagger(vi, 0.03f, 8);
+        const float a = anim::reduceMotion() ? 1.0f : anim::kOut.at(std::clamp((listT - delay) / 0.2f, 0.0f, 1.0f));
+        if (a <= 0.01f) continue;
+        kit::Opacity op(a);
+        rc = rc.moved(0, (1 - a) * 6);
+        hitRows_.push_back({v, rc});
+        const bool foc = popup_ == Popup::None && zone_ == Zone::List && v == focus_;
+        const bool hov = popup_ == Popup::None && hoverRow_ == v;
+        drawRow(r, v, rc, foc, hov, pressDown_ && !dragging_ && pressRow_ == v ? 1.0f : 0.0f);
+        if (v == focus_) rimTarget_ = rc;
+    }
+    // Soft edges where more cards wait, then the scroll bar.
+    if (n > visRows_) {
+        const float maxFirst = static_cast<float>(n - visRows_);
+        const float fh = 8;
+        if (scroll_ < maxFirst - 0.05f) kit::roundGradient(r, {listR_.x, listR_.b() - fh, listR_.w, fh + 2}, 0, kit::withAlpha(L.bg, 0), kit::withAlpha(L.bg, 0.85f));
+        if (scroll_ > 0.05f) kit::roundGradient(r, {listR_.x, listR_.y - 2, listR_.w, fh}, 0, kit::withAlpha(L.bg, 0.85f), kit::withAlpha(L.bg, 0));
+        const FRect track{listR_.r() - 2.5f, listR_.y, 2.0f, listR_.h};
+        kit::roundFill(r, track, 1, kit::withAlpha(L.border, 0.6f));
+        const float th = std::max(10.0f, track.h * static_cast<float>(visRows_) / static_cast<float>(n));
+        const float ty = track.y + (track.h - th) * std::clamp(scroll_ / maxFirst, 0.0f, 1.0f);
+        kit::roundFill(r, {track.x, ty, track.w, th}, 1, kit::withAlpha(L.textDim, 0.8f));
+    }
+    SDL_RenderSetClipRect(r, nullptr);
+    // States that replace the list.
+    retryR_ = {};
+    if (tab_ == Tab::Online && !onlineError_.empty()) {
+        const FRect card{listR_.cx() - 100, listR_.cy() - 38, 200, 76};
+        kit::panel(r, card);
+        kit::icon(r, Icon::Warning, card.cx(), card.y + 14, 14, L.danger, true);
+        kit::textMid(r, kit::fit(onlineError_, kBody, card.w - 16, kit::Weight::Bold), card.cx(), card.y + 24, 10, kBody, L.text, kit::Align::Center, kit::Weight::Bold);
+        retryR_ = {card.cx() - 28, card.b() - 24, 56, 16};
+        const bool h = retryR_.contains(hoverX_, hoverY_);
+        kit::button(r, anim::id("lv.retry"), retryR_, "Retry", true, {h, pressDown_ && pressRetry_ && h, false, false}, Icon::Reset, kSmall);
+    } else if (shown_.empty() && tab_ != Tab::Mine) {
+        kit::icon(r, Icon::Search, listR_.cx(), listR_.cy() - 18, 20, L.textDim);
+        kit::textMid(r, "No results", listR_.cx(), listR_.cy() - 4, 12, 7.0f, L.text, kit::Align::Center, kit::Weight::Heavy);
+        kit::textMid(r, "Sadly!", listR_.cx(), listR_.cy() + 8, 9, kBody, L.textDim, kit::Align::Center);
+    }
+}
+
+// The selected level: a big picture, its facts and the main buttons (docs 21 "List + detail").
+void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
+    const kit::Look& L = kit::look();
+    for (FRect& b : detailBtn_) b = {};
+    kit::panel(r, detailR_);
+    const FRect in = detailR_.inset(8, 8);
+    const LevelInfo* lv = focusedLevel();
+    const StageMeta* st = focusedStage();
+    const bool isNew = tab_ == Tab::Mine && newRow(focus_);
+    const bool loading = tab_ == Tab::Online && !onlineFetched_;
+    // Buttons first (bottom): [primary] [second] [More]
+    const float bh = pixel_ ? 15.0f : 16.0f;
+    std::string l0, l1, l2 = "More";
+    Icon i0 = Icon::Play, i1 = Icon::None, i2 = Icon::Right;
+    if (isNew) { l0 = "Start"; i0 = Icon::Build; l2.clear(); }
+    else if (lv) {
+        l0 = "Play";
+        l1 = lv->source == LevelSource::Mine ? "Edit" : "Edit a copy";
+        i1 = Icon::Build;
+        if (lv->source != LevelSource::Mine && detailR_.w < 170) l1 = "Copy";
+    } else if (st) {
+        const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *st));
+        l0 = have ? "Play" : "Download";
+        i0 = have ? Icon::Play : Icon::Cloud;
+        l1 = "Like";
+        i1 = Icon::Heart;
+    } else {
+        l2.clear();
+    }
+    const FRect btnRow{in.x, in.b() - bh, in.w, bh};
+    if (!l0.empty() && !loading) {
+        const bool three = !l1.empty() && !l2.empty();
+        const float g = 4;
+        const float w0 = three ? (in.w - 2 * g) * 0.4f : (l1.empty() && l2.empty() ? in.w : (in.w - g) * 0.55f);
+        const float w1 = three ? (in.w - 2 * g) * 0.3f : in.w - w0 - g;
+        detailBtn_[0] = {btnRow.x, btnRow.y, w0, bh};
+        float x = btnRow.x + w0 + g;
+        if (!l1.empty()) { detailBtn_[1] = {x, btnRow.y, w1, bh}; x += w1 + g; }
+        if (!l2.empty()) detailBtn_[2] = {x, btnRow.y, btnRow.r() - x, bh};
+        const std::string* labs[3] = {&l0, &l1, &l2};
+        const Icon ics[3] = {i0, i1, i2};
+        for (int k = 0; k < 3; ++k) {
+            if (detailBtn_[k].w <= 0) continue;
+            const bool h = popup_ == Popup::None && detailBtn_[k].contains(hoverX_, hoverY_);
+            const bool pr = pressDown_ && pressDetail_ == k && h;
+            const Icon ic = detailBtn_[k].w < 44 ? Icon::None : ics[k];
+            kit::button(r, anim::id("lv.detbtn", static_cast<uint32_t>(k) + 1), detailBtn_[k],
+                        kit::fit(*labs[k], kSmall, detailBtn_[k].w - 14, kit::Weight::Bold), k == 0, {h, pr, false, false}, ic, kSmall);
+        }
+    }
+    const float bottom = btnRow.y - 5;
+    // Picture
+    const float availH = bottom - in.y - (pixel_ ? 60.0f : 64.0f);
+    const float pw = std::min(in.w, std::max(36.0f * kThumbAspect, availH * kThumbAspect));
+    const FRect pic{in.x + (in.w - pw) / 2, in.y, pw, pw / kThumbAspect};
+    float y = pic.b() + 5;
+    if (loading) {
+        const float a = 0.10f + 0.08f * (0.5f + 0.5f * std::sin(anim::now() * 4.0f));
+        kit::roundFill(r, pic, 3, kit::withAlpha(L.textBright, a));
+        return;
+    }
+    if (isNew) {
+        kit::roundFill(r, pic, 3, kit::mix(L.panelAlt, L.accent, 0.2f));
+        kit::icon(r, Icon::Plus, pic.cx(), pic.cy(), pic.h * 0.5f, L.accent, true);
+        kit::textMid(r, "New level", in.x, y, 12, 8.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+        y += 14;
+        for (const std::string& ln : wrapText("Opens the editor with an empty level. It is saved in MyLevels next to the game.", kBody, in.w, 3)) {
+            kit::text(r, ln, in.x, y, kBody, L.textSoft);
+            y += kit::lineH(kBody) + 0.5f;
+        }
+        return;
+    }
+    if (!lv && !st) {
+        kit::roundFill(r, pic, 3, kit::withAlpha(L.panelAlt, 0.5f));
+        kit::icon(r, tab_ == Tab::Online ? Icon::Cloud : Icon::Gallery, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
+        kit::textMid(r, "Nothing selected", in.x, y, 10, kBody, L.textDim);
+        return;
+    }
+    if (lv) {
+        drawThumb(r, lv, pic, 3.0f);
+    } else {
+        const size_t si = shown_[static_cast<size_t>(indexOfRow(focus_))];
+        drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, pic, 3.0f, st->style);
+    }
+    const std::string title = lv ? displayName(*lv) : st->title;
+    kit::textMid(r, kit::fit(title, 8.0f, in.w, kit::Weight::Heavy), in.x, y, 12, 8.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+    y += 13;
+    if (st) {
+        float cx = in.x;
+        if (!st->creatorIcon.empty()) { drawAvatar(r, st->id, st->creatorIcon, st->creatorBg, in.x + 4.5f, y + 4.5f, 4.5f); cx += 12; }
+        kit::textMid(r, kit::fit("by " + st->creator, kBody, in.r() - cx), cx, y, 9, kBody, L.textSoft);
+        y += 11;
+    } else if (!lv->creator.empty()) {
+        kit::textMid(r, kit::fit("by " + lv->creator, kBody, in.w), in.x, y, 9, kBody, L.textSoft);
+        y += 11;
+    }
+    auto chips = [&](const std::vector<std::pair<std::string, kit::Argb>>& cs) {
+        float x = in.x;
+        for (const auto& c : cs) {
+            const std::string t = kit::fit(c.first, kSmall, in.w - 8, kit::Weight::Bold);
+            const float w = chipW(t, c.second != 0);
+            if (x + w > in.r() && x > in.x) { x = in.x; y += 12; }
+            if (y + 10 > bottom) return;
+            kit::chip(r, x, y, t, c.second);
+            x += w + 3;
+        }
+        y += 13;
+    };
+    if (st) {
+        std::vector<std::pair<std::string, kit::Argb>> cs = {{styleLabel(st->style, st->theme), styleDot(st->style)}};
+        if (!st->shareCode.empty()) cs.push_back({"Code " + st->shareCode, 0});
+        chips(cs);
+        const double cr = clearRate(*st);
+        const std::string clr = cr < 0 ? "-" : std::to_string(static_cast<int>(cr * 100 + 0.5)) + "%";
+        struct Stat { Icon ic; std::string v, name; };
+        const Stat stats[4] = {{Icon::Heart, std::to_string(st->likes), "likes"}, {Icon::Cloud, std::to_string(st->downloads), "downloads"},
+                               {Icon::Flag, clr, "cleared"}, {Icon::Star, ratingText(st->rating), "rating"}};
+        if (y + 19 <= bottom) {
+            const float cw = in.w / 4;
+            for (int k = 0; k < 4; ++k) {
+                const float cx = in.x + cw * (static_cast<float>(k) + 0.5f);
+                const float vw = kit::textW(stats[k].v, kBody, kit::Weight::Bold);
+                kit::icon(r, stats[k].ic, cx - vw / 2 - 3.5f, y + 4, 5.5f, stats[k].ic == Icon::Heart ? L.danger : L.textDim, stats[k].ic == Icon::Heart);
+                kit::textMid(r, stats[k].v, cx + 3 - vw / 2, y, 8, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
+                kit::textMid(r, stats[k].name, cx, y + 9, 6, 3.4f, L.textDim, kit::Align::Center);
+            }
+            y += 18;
+        }
+        if (!st->comment.empty() && y + 10 <= bottom) {
+            kit::fill(r, {in.x, y + 1, 1.5f, 9}, L.accent);
+            kit::textMid(r, kit::fit(st->comment, kSmall, in.w - 6), in.x + 4, y, 11, kSmall, L.textSoft);
+            y += 13;
+        }
+        if (!st->tags.empty() && y + 10 <= bottom) {
+            std::vector<std::pair<std::string, kit::Argb>> cs2;
+            for (const std::string& t : st->tags) cs2.push_back({t, 0});
+            chips(cs2);
+        }
+    } else {
+        std::vector<std::pair<std::string, kit::Argb>> cs;
+        if (lv->metaLoaded) cs.push_back({styleLabel(lv->style, lv->theme), styleDot(lv->style)});
+        if (lv->source == LevelSource::Downloaded) cs.push_back({"Downloaded", L.ok});
+        else if (tab_ == Tab::Game) cs.push_back({lv->group, 0});
+        else cs.push_back({"My level", 0});
+        chips(cs);
+        if (lv->broken) {
+            kit::icon(r, Icon::Warning, in.x + 3, y + 4, 6, L.danger);
+            kit::textMid(r, "Can't read this file", in.x + 10, y, 8, kBody, L.danger);
+        } else {
+            if (lv->metaLoaded && y + 9 <= bottom) {
+                kit::textMid(r, std::to_string(lv->pagesW) + " x " + std::to_string(lv->pagesH) + " pages, " + formatBytes(lv->bytes), in.x, y, 9, kBody, L.textSoft);
+                y += 10;
+            }
+            if (lv->mtime > 0 && y + 9 <= bottom)
+                kit::textMid(r, (lv->source == LevelSource::Game ? "Made " : "Saved ") + formatDate(lv->mtime), in.x, y, 9, kBody, L.textDim);
+        }
+    }
+}
+
+void LevelsHub::drawHeader(SDL_Renderer* r) {
+    const kit::Look& L = kit::look();
+    kit::headerStrip(r, headerR_);
+    const float cy = safe_.t + (headerR_.h - safe_.t) / 2;
+    {
+        const FRect b = barRects_[kBarBack];
+        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
+        kit::iconButton(r, anim::id("lv.back"), b, Icon::Left, {h, pressDown_ && pressBar_ == kBarBack && h, false, false});
+    }
+    float x = barRects_[kBarBack].r() + (pixel_ ? 5.0f : 7.0f);
+    const float titleSize = pixel_ ? 7.0f : 20.0f / 3;
+    if (!compact_) {
+        kit::icon(r, Icon::Gallery, x + 4, cy, 8, L.accent, true);
+        x += 12;
+        kit::textMid(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
+        x += kit::textW("Levels", titleSize, kit::Weight::Heavy) + (pixel_ ? 6.0f : 9.0f);
+    }
+    static const char* const kTabNames[kTabCount] = {"My levels", "Game levels", "Online"};
+    static const Icon kTabIcons[kTabCount] = {Icon::Build, Icon::Gallery, Icon::Cloud};
+    std::vector<kit::TabItem> items;
+    for (int t = 0; t < kTabCount; ++t) items.push_back({kTabNames[t], kTabIcons[t]});
+    const float avail = barRects_[kBarSearch].x - 5 - x;
+    const bool iconsOnly = kit::tabsWidth(items, kBody, false) > avail;
+    const float tw = std::min(avail, kit::tabsWidth(items, kBody, iconsOnly));
+    const float tabsH = pixel_ ? 14.0f : 15.0f;
+    std::vector<FRect> rects;
+    kit::tabs(r, anim::id("lv.tabs"), {x, cy - tabsH / 2, tw, tabsH}, items, static_cast<int>(tab_), hoverTab_, &rects, kBody, iconsOnly);
+    for (int t = 0; t < kTabCount; ++t) tabRects_[t] = t < static_cast<int>(rects.size()) ? rects[static_cast<size_t>(t)] : FRect{};
+    const LevelFilter& f = filter_[static_cast<int>(tab_)];
+    std::string q = f.title;
+    if (!f.creator.empty()) q += (q.empty() ? "" : "  ") + std::string("by ") + f.creator;
+    if (compact_) {
+        const FRect b = barRects_[kBarSearch];
+        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
+        kit::iconButton(r, anim::id("lv.search"), b, Icon::Search, {h, pressDown_ && pressBar_ == kBarSearch && h, false, false}, !q.empty());
+    } else {
+        kit::searchField(r, anim::id("lv.search"), searchR_, q, pixel_ ? "Search" : "Search stage", false,
+                         popup_ == Popup::None && searchR_.contains(hoverX_, hoverY_));
+    }
+    {
+        const FRect b = barRects_[kBarFilter];
+        const bool active = !f.style.empty() || !f.group.empty();
+        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
+        kit::iconButton(r, anim::id("lv.filter"), b, Icon::Gear, {h, pressDown_ && pressBar_ == kBarFilter && h, false, false}, active);
+        if (active) kit::dot(r, b.r() - 1, b.y + 1, 2);
+    }
+    static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
+                                                     "Configure stage filters", "Search stage", "Level codes and files"};
+    const int tipItems[3] = {kBarBack, kBarFilter, kBarSearch};
+    for (int it : tipItems) {
+        if (it == kBarSearch && !compact_) continue;
+        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == it) || barRects_[it].contains(hoverX_, hoverY_));
+        kit::tooltip(r, anim::id("lv.tip", static_cast<uint32_t>(it) + 1), barRects_[it], kBarNames[it], false, show);
+    }
+}
+
+void LevelsHub::drawFooter(SDL_Renderer* r) {
+    const kit::Look& L = kit::look();
+    kit::fill(r, footerR_, kit::withAlpha(L.panel, 0.95f));
+    kit::fill(r, {0, footerR_.y, canvasW_, 0.4f}, L.border);
+    static const char* const kLabels[3] = {"Random", "Codes", "Reset"};
+    static const int kItems[3] = {kBarRandom, kBarShare, kBarReset};
+    static const Icon kIcons[3] = {Icon::Egg, Icon::Mail, Icon::Reset};
+    static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
+                                                     "Configure stage filters", "Search stage", "Level codes and files"};
+    for (int k = 0; k < 3; ++k) {
+        const FRect b = barRects_[kItems[k]];
+        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
+        const bool pr = pressDown_ && pressBar_ == kItems[k] && h;
+        if (compact_) kit::iconButton(r, anim::id("lv.foot", static_cast<uint32_t>(k) + 1), b, kIcons[k], {h, pr, false, false});
+        else kit::button(r, anim::id("lv.foot", static_cast<uint32_t>(k) + 1), b, kLabels[k], false, {h, pr, false, false}, kIcons[k], kBody);
+        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kItems[k]) || (h && compact_));
+        kit::tooltip(r, anim::id("lv.tipf", static_cast<uint32_t>(k) + 1), b, kBarNames[kItems[k]], true, show);
+    }
+    const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
+    const float maxW = barRects_[kBarRandom].x - 6 - left;
+    const int shown = static_cast<int>(shown_.size()), at = indexOfRow(focus_);
+    std::string pos = (at >= 0 ? std::to_string(at + 1) : std::string("-")) + " / " + std::to_string(shown);
+    if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
+    if (tab_ == Tab::Online) pos += remote() ? "  Online" : "  Local test list";
+    const float fcy = footerR_.y + (footerR_.h - safe_.b) / 2;
+    const float lh = pixel_ ? 9.0f : 9.5f;
+    if (maxW > 40) {
+        kit::textMid(r, kit::fit(pos + "   " + summary(), kSmall, maxW, kit::Weight::Bold), left, fcy - lh, lh, kSmall, L.textSoft, kit::Align::Left, kit::Weight::Bold);
+        std::string hint = PadPrompts::active  // device-aware glyphs (pad parity 3/6)
+                               ? Prompt::label(Prompt::Confirm) + " open   " + Prompt::label(Prompt::Alt) + " search   " + Prompt::label(Prompt::Alt2) +
+                                     " filter   " + Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"
+                               : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");
+        if (tab_ == Tab::Online && !PadPrompts::active) hint = "Enter open   / search   F3 filter   F5 reload   Q/E tabs";
+        if (!compact_) kit::textMid(r, kit::fit(hint, 3.8f, maxW, kit::Weight::Bold), left, fcy, lh, 3.8f, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    }
+}
+
 void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (thumbs_) thumbs_->beginFrame();
-    const BitmapFont& font = skin.font();
-    // Tabs
-    static const char* const kTabNames[kTabCount] = {"MY LEVELS", "GAME LEVELS", "ONLINE"};
-    for (int t = 0; t < kTabCount; ++t) {
-        const UiRect rc = tabRect(t);
-        const bool on = static_cast<int>(tab_) == t;
-        skin.panel(r, rc, on ? PanelStyle::Block : PanelStyle::Fill, on ? 0xFFFFFFFF : 0xC0000000);
-        std::string label = kTabNames[t];
-        const size_t n = t == 0 ? mine_.size() : t == 1 ? (gameScanned_ ? game_.size() : 0) : online_.size();
-        if (n > 0) label += " (" + std::to_string(n) + ")";
-        skin.text(r, label, rc.x + rc.w / 2, rc.y + 3, on ? UiColor::Text : kGrey, BitmapFont::Align::Center);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    kitPerUi_ = static_cast<float>(screenLayout().uiScale) / cv.scale;
+    layout(cv.w, cv.h, cv.pixel);
+    clampView();
+    const float dt = anim::lastDt();
+    if (!dragging_) {
+        if (anim::reduceMotion()) scroll_ = static_cast<float>(first_);
+        else scroll_ += (static_cast<float>(first_) - scroll_) * (1.0f - std::exp(-dt * 16.0f));
+        if (std::fabs(static_cast<float>(first_) - scroll_) < 0.003f) scroll_ = static_cast<float>(first_);
     }
-    if (PadPrompts::active) {
-        skin.text(r, Prompt::label(Prompt::PrevTab), tabRect(0).x + 3, tabRect(0).y + 3, kGrey);
-        skin.text(r, Prompt::label(Prompt::NextTab), tabRect(kTabCount - 1).x + tabRect(kTabCount - 1).w - 3, tabRect(0).y + 3, kGrey,
-                  BitmapFont::Align::Right);
+    const int popNow = popup_ == Popup::None ? 0 : static_cast<int>(popup_) + 1;
+    if (popNow != 0 && popupWas_ == 0) anim::snapId(anim::id("lv.pop"), 0);
+    popupWas_ = popNow;
+    hoverTab_ = -1;
+    if (popup_ == Popup::None && hoverX_ >= 0)
+        for (int t = 0; t < kTabCount; ++t)
+            if (tabRects_[t].w > 0 && tabRects_[t].contains(hoverX_, hoverY_)) hoverTab_ = t;
+    hoverRow_ = -1;
+    if (popup_ == Popup::None && hoverX_ >= 0 && !dragging_)
+        for (const auto& hr : hitRows_)
+            if (listR_.contains(hoverX_, hoverY_) && hr.second.contains(hoverX_, hoverY_)) hoverRow_ = hr.first;
+    hitRows_.clear();
+    rimTarget_ = {};
+
+    kit::fill(r, {0, 0, cv.w, cv.h}, L.bg);
+    kit::roundGradient(r, {0, 0, cv.w, cv.h * 0.7f}, 0, kit::withAlpha(L.accent, 0.09f), kit::withAlpha(L.accent, 0.0f));
+    drawList(r);
+    if (wide_) drawDetailPanel(r);
+    drawHeader(r);
+    drawFooter(r);
+
+    // The one focus rim: glides between rows and buttons.
+    FRect target{};
+    float rad = kit::rCard;
+    if (popup_ == Popup::None) {
+        if (zone_ == Zone::List && rimTarget_.w > 0) target = rimTarget_;
+        else if (zone_ == Zone::Bar) {
+            target = barRects_[barFocus_];
+            rad = barFocus_ == kBarSearch && !compact_ ? target.h / 2 : kit::rSmall;
+        }
     }
-    // List
-    skin.panel(r, {kListX, kListY, kListW, kListH}, PanelStyle::Fill, kListColour);
-    const int n = rowCount();
-    for (int v = 0; v < kRows && first_ + v < n; ++v)
-        drawRow(r, skin, first_ + v, rowRect(v), popup_ == Popup::None && zone_ == Zone::List && first_ + v == focus_);
-    if (n > kRows) skin.scrollbar(r, {kListX + kListW - 10, kListY, 10, kListH}, first_, kRows, n);
-    if (tab_ == Tab::Online && !onlineFetched_) {
-        skin.text(r, "Loading stage list, Please wait.", kW / 2, kListY + kListH / 2 - 4, UiColor::Text, BitmapFont::Align::Center);
-    } else if (tab_ == Tab::Online && !onlineError_.empty()) {
-        skin.text(r, fit(font, onlineError_, kListW - 16), kW / 2, kListY + kListH / 2 - 8, kRed, BitmapFont::Align::Center);
-        skin.text(r, PadPrompts::active ? "Press A to try again" : "Press Enter (or click) to try again", kW / 2,
-                  kListY + kListH / 2 + 4, kGrey, BitmapFont::Align::Center);
-    } else if (shown_.empty() && tab_ != Tab::Mine) {
-        skin.text(r, "No results", kW / 2, kListY + kListH / 2 - 8, UiColor::Text, BitmapFont::Align::Center);
-        skin.text(r, "Sadly!", kW / 2, kListY + kListH / 2 + 2, kGrey, BitmapFont::Align::Center);
+    if (popup_ != Popup::None) {
+        drawPopup(r);
+    } else if (target.w > 0) {
+        rim_.to(target.inset(-0.5f), !rim_.shown());
+        if (zone_ == Zone::List) {
+            const SDL_Rect clip{static_cast<int>(std::floor(listR_.x - 5)), static_cast<int>(std::floor(listR_.y - 4)),
+                                static_cast<int>(std::ceil(listR_.w + 10)), static_cast<int>(std::ceil(listR_.h + 8))};
+            SDL_RenderSetClipRect(r, &clip);
+            rim_.draw(r, rad + 1, cv.pixel);
+            SDL_RenderSetClipRect(r, nullptr);
+        } else {
+            rim_.draw(r, rad, cv.pixel);
+        }
+    } else {
+        rim_.hide();
     }
-    // Bottom bar
-    static const int kIcons[kBarCount] = {UiIcon::Back, 90, 99, UiIcon::Filter, UiIcon::Search, UiIcon::Comment};
-    static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
-                                                      "Configure stage filters", "Search stage", "Level codes and files"};
-    for (int b = 0; b < kBarCount; ++b) {
-        const UiRect rc = barRect(b);
-        skin.icon(r, kIcons[b], rc.x, rc.y, popup_ == Popup::None && zone_ == Zone::Bar && barFocus_ == b);
-    }
-    const int mid = 92, midW = kW - 88 - 4 - mid;
-    skin.text(r, fit(font, summary(), midW), mid, kBarY + 3, UiColor::Text);
-    std::string line2;
-    if (!toast_.empty()) line2 = toast_;
-    else if (zone_ == Zone::Bar) line2 = kBarNames[barFocus_];
-    else {
-        const int shown = static_cast<int>(shown_.size());
-        const int at = indexOfRow(focus_);
-        line2 = (at >= 0 ? std::to_string(at + 1) : std::string("-")) + " / " + std::to_string(shown);
-        if (shown != static_cast<int>(totalCount())) line2 += " of " + std::to_string(totalCount());
-        line2 += PadPrompts::active ? "  " + Prompt::label(Prompt::Alt) + " search  " + Prompt::label(Prompt::Alt2) + " filter  " + Prompt::tabs() + " tab"
-                                     : std::string("  / search  F3 filter  Q/E tab");
-    }
-    skin.text(r, fit(font, line2, midW), mid, kBarY + 13, toast_.empty() ? kGrey : kYellow);
-    if (popup_ != Popup::None) drawPopup(r, skin);
+    toasts_.update(dt);
+    toasts_.draw(r, cv.w - 8, footerR_.y - 4);
+    kit::end(r);
 }
 
-void LevelsHub::drawKeyboard(SDL_Renderer* r, const UiSkin& skin, UiRect area) const {
+int LevelsHub::popHit(float x, float y) const {
+    for (size_t i = 0; i < popRects_.size() && i < popMenu_.items.size(); ++i)
+        if (popMenu_.items[i].enabled && popRects_[i].contains(x, y)) return static_cast<int>(i);
+    return -1;
+}
+
+// The pop-up's buttons in a grid (1 or 2 columns, UiMenu's order) inside `area`; fills popRects_.
+void LevelsHub::drawButtonList(SDL_Renderer* r, FRect area, float btnH) {
+    const kit::Look& L = kit::look();
+    const int n = static_cast<int>(popMenu_.items.size());
+    const int cols = std::max(1, popMenu_.columns);
+    const float gap = 3;
+    const float w = (area.w - static_cast<float>(cols - 1) * gap) / static_cast<float>(cols);
+    popRects_.assign(static_cast<size_t>(n), FRect{});
+    for (int i = 0; i < n; ++i) {
+        const FRect rc{area.x + static_cast<float>(i % cols) * (w + gap), area.y + static_cast<float>(i / cols) * (btnH + gap), w, btnH};
+        popRects_[static_cast<size_t>(i)] = rc;
+        const std::string& label = popMenu_.items[static_cast<size_t>(i)].label;
+        const bool h = hoverX_ >= 0 && rc.contains(hoverX_, hoverY_);
+        const bool pr = pressDown_ && pressPop_ == i && h;
+        const bool danger = label == "Delete" || label == "Yes, delete it";
+        const bool primary = (label.find("Play") != std::string::npos || label == "Start") && popup_ != Popup::Confirm;
+        const Icon ic = iconForAction(label);
+        const std::string shown = kit::fit(label, kSmall + 0.3f, w - 22, kit::Weight::Bold);
+        if (danger) {
+            const float hv = anim::fade(anim::id("lv.pb", static_cast<uint32_t>(i) + 100), h ? 1.0f : 0.0f, anim::tHover);
+            const FRect b = rc.scaled(pr ? 0.96f : 1.0f);
+            kit::roundFill(r, b, kit::rSmall, kit::mix(kit::withAlpha(L.danger, 0.8f), L.danger, hv));
+            const float tw = kit::textW(shown, kSmall + 0.3f, kit::Weight::Bold) + (ic != Icon::None ? 9.0f : 0.0f);
+            float x = b.cx() - tw / 2;
+            if (ic != Icon::None) { kit::icon(r, ic, x + 3.5f, b.cy(), 6.5f, kit::argb(0xFFFFFF)); x += 9; }
+            kit::textMid(r, shown, x, b.y, b.h, kSmall + 0.3f, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Bold);
+        } else {
+            kit::button(r, anim::id("lv.pb", static_cast<uint32_t>(i) + 1), rc, shown, primary, {h, pr, false, false}, ic, kSmall + 0.3f);
+        }
+    }
+}
+
+void LevelsHub::drawKeyboard(SDL_Renderer* r, FRect area) {
+    const kit::Look& L = kit::look();
+    keyRects_.assign(kKeyTotal, FRect{});
     for (int k = 0; k < kKeyTotal; ++k) {
-        const UiRect rc = keyRect(k, area);
+        const FRect rc = keyRect(k, area);
+        keyRects_[static_cast<size_t>(k)] = rc;
         const bool on = k == key_;
-        skin.panel(r, rc, PanelStyle::Fill, on ? 0xC0FFD800 : 0xB0000000);
-        skin.text(r, keyLabel(k), rc.x + rc.w / 2, rc.y + 2, on ? 0xFF000000 : UiColor::Text, BitmapFont::Align::Center, !on);
+        const bool h = hoverX_ >= 0 && rc.contains(hoverX_, hoverY_);
+        const bool pr = pressDown_ && pressPop_ == k && h;
+        const bool ok = k == kKeyOk;
+        const float hv = anim::fade(anim::id("lv.key", static_cast<uint32_t>(k) + 1), on || h ? 1.0f : 0.0f, anim::tFast);
+        const FRect b = rc.scaled(pr ? 0.92f : 1.0f);
+        kit::roundFill(r, b, kit::rSmall, ok ? kit::mix(kit::withAlpha(L.accent, 0.85f), L.accent, hv) : on ? L.accent : kit::mix(L.button, L.hover, hv));
+        if (!ok && !on) kit::roundFrame(r, b, kit::rSmall, 0.4f, L.rim);
+        kit::textMid(r, keyLabel(k), b.cx(), b.y, b.h, kSmall, ok || on ? L.accentText : L.text, kit::Align::Center, kit::Weight::Bold);
     }
 }
 
-void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
-    const BitmapFont& font = skin.font();
-    skin.dim(r, kW, kH);
+// Pop-ups: kit windows on a scrim (docs 21 "Modal / Confirm / Form modal").
+void LevelsHub::drawPopup(SDL_Renderer* r) {
+    const kit::Look& L = kit::look();
+    const float W = canvasW_, H = canvasH_;
+    const float open = std::clamp(anim::ease(anim::id("lv.pop"), 1.0f, anim::kGentle), 0.0f, 1.0f);
+    kit::scrim(r, 0.55f * open);
+    const float topH = pixel_ ? 16.0f : 18.0f, pad = 8, btnH = pixel_ ? 14.0f : 15.0f;
+    const float margin = pixel_ ? 6.0f : 10.0f;
+    popRects_.clear();
+    keyRects_.clear();
+    fieldRects_.clear();
+    starRects_.clear();
+    FRect rimR{};
+    float rimRad = kit::rSmall;
+    // Window frame: a title strip with an icon, then the body.
+    auto frame = [&](FRect win, const std::string& title, Icon ic) {
+        popWin_ = win;
+        kit::window(r, win, open);
+        kit::Opacity op(open);
+        kit::roundFill(r, {win.x, win.y, win.w, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
+        kit::fill(r, {win.x, win.y + topH, win.w, win.h - topH - kit::rWindow}, L.window);
+        kit::roundFill(r, {win.x, win.b() - kit::rWindow * 2, win.w, kit::rWindow * 2}, kit::rWindow, L.window);
+        kit::fill(r, {win.x, win.y + topH - 0.4f, win.w, 0.4f}, L.border);
+        float x = win.x + 8;
+        if (ic != Icon::None) { kit::icon(r, ic, x + 3.5f, win.y + topH / 2, 7.5f, L.accent, true); x += 11; }
+        kit::textMid(r, kit::fit(title, 6.2f, win.r() - x - 8, kit::Weight::Heavy), x, win.y, topH, 6.2f, L.text, kit::Align::Left, kit::Weight::Heavy);
+        kit::roundFrame(r, win, kit::rWindow, 0.4f, L.rim);
+    };
+    auto center = [&](float w, float h) {
+        h = std::min(h, H - 2 * margin);
+        return FRect{std::round((W - w) / 2), std::round((H - h) / 2), w, h};
+    };
     switch (popup_) {
-        case Popup::Actions: case Popup::Confirm: case Popup::Filter: {
-            const UiRect b = popMenu_.bounds();
-            const int w = std::max(b.w + 32, std::min(300, font.textWidth(popTitle_) + 40));
-            const UiRect win{kW / 2 - w / 2, b.y - 22, w, b.h + 34};
+        case Popup::Actions: case Popup::Confirm: {
+            const int n = static_cast<int>(popMenu_.items.size());
+            const int cols = std::max(1, popMenu_.columns);
+            const int rows = (n + cols - 1) / cols;
+            const float w = std::min(W - 2 * margin, popup_ == Popup::Confirm ? 190.0f : cols == 2 ? 224.0f : 150.0f);
+            const float msgH = popup_ == Popup::Confirm ? 26.0f : 0.0f;
+            const float bh = std::clamp((H - 2 * margin - topH - 2 * pad - msgH) / static_cast<float>(rows) - 3, 11.0f, btnH);
+            const float bodyH = static_cast<float>(rows) * (bh + 3) - 3;
+            const FRect win = center(w, topH + pad * 2 + bodyH + msgH);
+            frame(win, popTitle_, popup_ == Popup::Confirm ? Icon::Trash : Icon::Gallery);
+            kit::Opacity op(open);
+            float y = win.y + topH + pad;
             if (popup_ == Popup::Confirm) {
-                skin.panel(r, win, PanelStyle::Navy);
-                skin.text(r, fit(font, popTitle_, w - 16), kW / 2, win.y + 8, UiColor::Text, BitmapFont::Align::Center);
-            } else {
-                drawWindow(r, skin, win, fit(font, popTitle_, 280));
+                for (const std::string& ln : wrapText("The file moves to MyLevels/.trash, so it can still be got back.", kBody, win.w - 2 * pad, 2)) {
+                    kit::text(r, ln, win.x + pad, y, kBody, L.textSoft);
+                    y += kit::lineH(kBody) + 0.5f;
+                }
+                y = win.y + topH + pad + msgH;
             }
-            if (popup_ == Popup::Filter) {  // value rows: "< value >" on the focused one
-                UiMenu shown = popMenu_;
-                const int values = static_cast<int>(shown.items.size()) - 2;
-                for (int i = 0; i < values; ++i)
-                    if (i == popMenu_.focus()) shown.items[i].label = "< " + shown.items[i].label + " >";
-                shown.draw(r, skin);
-            } else {
-                popMenu_.draw(r, skin);
+            drawButtonList(r, {win.x + pad, y, win.w - 2 * pad, bodyH}, bh);
+            if (const int f = popMenu_.focus(); f >= 0 && f < static_cast<int>(popRects_.size())) rimR = popRects_[static_cast<size_t>(f)];
+            break;
+        }
+        case Popup::Filter: {
+            const int n = static_cast<int>(popMenu_.items.size());
+            const int values = n - 2;
+            const float w = std::min(W - 2 * margin, 230.0f);
+            const float rowH = pixel_ ? 15.0f : 17.0f;
+            const float bodyH = static_cast<float>(values) * (rowH + 2) + 2 + 2 * (btnH + 3) - 3;
+            const FRect win = center(w, topH + 2 * pad + bodyH);
+            frame(win, popTitle_, Icon::Gear);
+            kit::Opacity op(open);
+            popRects_.assign(static_cast<size_t>(n), FRect{});
+            float y = win.y + topH + pad;
+            for (int i = 0; i < values; ++i) {
+                const FRect rc{win.x + pad, y, win.w - 2 * pad, rowH};
+                popRects_[static_cast<size_t>(i)] = rc;
+                const std::string& lab = popMenu_.items[static_cast<size_t>(i)].label;
+                std::string name = lab, val;
+                if (const size_t c = lab.find(": "); c != std::string::npos) { name = lab.substr(0, c); val = lab.substr(c + 2); }
+                else if (lab.rfind("Sort by ", 0) == 0) { name = "Sort by"; val = lab.substr(8); }
+                const bool h = hoverX_ >= 0 && rc.contains(hoverX_, hoverY_);
+                kit::propRow(r, anim::id("lv.fr", static_cast<uint32_t>(i) + 1), rc, {h, false, false, false});
+                kit::textMid(r, name, rc.x + 6, rc.y, rc.h, kBody, L.textSoft);
+                const FRect st{rc.r() - rc.w * 0.5f - 2, rc.y + 1.5f, rc.w * 0.5f, rc.h - 3};
+                kit::stepper(r, anim::id("lv.fs", static_cast<uint32_t>(i) + 1), st, kit::fit(val, kSmall, st.w - 18, kit::Weight::Bold), i == popMenu_.focus());
+                y += rowH + 2;
             }
+            y += 2;
+            for (int k = 0; k < 2; ++k) {
+                const int i = values + k;
+                const FRect rc{win.x + pad, y, win.w - 2 * pad, btnH};
+                popRects_[static_cast<size_t>(i)] = rc;
+                const std::string& lab = popMenu_.items[static_cast<size_t>(i)].label;
+                const bool h = hoverX_ >= 0 && rc.contains(hoverX_, hoverY_);
+                kit::button(r, anim::id("lv.fb", static_cast<uint32_t>(k) + 1), rc, lab, false, {h, pressDown_ && pressPop_ == i && h, false, false},
+                            k == 0 ? Icon::Reset : Icon::Left, kSmall + 0.3f);
+                y += btnH + 3;
+            }
+            if (const int f = popMenu_.focus(); f >= 0 && f < n) { rimR = popRects_[static_cast<size_t>(f)]; rimRad = f < values ? kit::rCard : kit::rSmall; }
             break;
         }
         case Popup::Text: {
-            const UiRect win{kW / 2 - 130, 52, 260, 136};
-            drawWindow(r, skin, win, popTitle_);
-            for (int i = 0; i < static_cast<int>(fields_.size()); ++i) {
-                const UiRect rc{win.x + 8, win.y + 16 + i * 14, win.w - 16, 12};
-                skin.panel(r, rc, PanelStyle::Fill, i == field_ ? 0xB0303060 : 0xB0000000);
-                const int lw = font.textWidth(fields_[i].first);
-                skin.text(r, fields_[i].first, rc.x + 3, rc.y + 2, kGrey);
-                std::string v = fields_[i].second;
-                if (i == field_ && (frame_ / 20) % 2 == 0) v += "_";
-                // Long text shows its end.
-                while (!v.empty() && font.textWidth(v) > rc.w - lw - 8) v.erase(v.begin());
-                skin.text(r, v, rc.x + 3 + lw, rc.y + 2, i == field_ ? UiColor::TextFocus : UiColor::Text);
+            const int nf = static_cast<int>(fields_.size());
+            const float usable = std::min(W - 2 * margin - 2 * pad, 13 * 19.0f);
+            keyCols_ = usable >= 13 * 15.0f ? 13 : usable >= 8 * 15.0f ? 8 : 6;
+            const int charRows = (kCharKeys + keyCols_ - 1) / keyCols_;
+            const float kh = pixel_ ? 12.0f : 13.0f;
+            const float kbH = static_cast<float>(charRows + 1) * (kh + 2) - 2;
+            const float fh = pixel_ ? 13.0f : 15.0f;
+            const float w = std::min(W - 2 * margin, 13 * 19.0f + 2 * pad);
+            const float hintH = 10;
+            const FRect win = center(w, topH + pad + static_cast<float>(nf) * (fh + 3) + 1 + kbH + 4 + hintH + pad);
+            frame(win, popTitle_, textPurpose_ == TextPurpose::Rename ? Icon::Comment : Icon::Search);
+            kit::Opacity op(open);
+            float y = win.y + topH + pad;
+            fieldRects_.assign(static_cast<size_t>(nf), FRect{});
+            for (int i = 0; i < nf; ++i) {
+                const FRect rc{win.x + pad, y, win.w - 2 * pad, fh};
+                fieldRects_[static_cast<size_t>(i)] = rc;
+                const bool act = i == field_;
+                kit::roundFill(r, rc, rc.h / 2, L.bg);
+                kit::roundFrame(r, rc, rc.h / 2, act ? 0.8f : 0.4f, act ? L.accent : L.border);
+                const float lw = kit::textW(fields_[static_cast<size_t>(i)].first, kBody) + 2;
+                kit::textMid(r, fields_[static_cast<size_t>(i)].first, rc.x + 7, rc.y, rc.h, kBody, L.textDim);
+                std::string v = fields_[static_cast<size_t>(i)].second;
+                const float maxW = rc.w - lw - 18;
+                while (!v.empty() && kit::textW(v, kBody) > maxW) v.erase(v.begin());  // long text shows its end
+                kit::textMid(r, v, rc.x + 7 + lw, rc.y, rc.h, kBody, L.text);
+                if (act && std::fmod(anim::now(), 1.0f) < 0.6f)
+                    kit::fill(r, {rc.x + 7 + lw + kit::textW(v, kBody) + 0.5f, rc.cy() - 3.2f, 0.9f, 6.4f}, L.accent);
+                y += fh + 3;
             }
-            drawKeyboard(r, skin, {win.x + 14, win.y + 18 + static_cast<int>(fields_.size()) * 14 + 4, 0, 0});
-            skin.text(r, PadPrompts::active ? Prompt::label(Prompt::Confirm) + " key  " + Prompt::label(Prompt::Alt) + " del  " + Prompt::label(Prompt::Alt2) + " space  " +
-                                                   Prompt::label(Prompt::Menu) + " done  " + Prompt::label(Prompt::Back) + " cancel"
-                                                 : std::string("Type, Enter = done, Esc = cancel"),
-                      kW / 2, win.y + win.h - 16, kGrey, BitmapFont::Align::Center);
+            y += 1;
+            drawKeyboard(r, {win.x + pad, y, win.w - 2 * pad, kbH});
+            kit::textMid(r, PadPrompts::active ? Prompt::label(Prompt::Confirm) + " key   " + Prompt::label(Prompt::Alt) + " del   " + Prompt::label(Prompt::Alt2) + " space   " + Prompt::label(Prompt::Menu) + " done   " + Prompt::label(Prompt::Back) + " cancel" : std::string("Type, Enter = done, Esc = cancel"),
+                         win.cx(), win.b() - pad - hintH + 2, hintH, 3.8f, L.textDim, kit::Align::Center, kit::Weight::Bold);
             break;
         }
         case Popup::Code: {
-            const UiRect win{kW / 2 - 150, 30, 300, 180};
-            drawWindow(r, skin, win, popTitle_);
-            const int tw = win.w - 20;
-            int y = win.y + 16;
-            auto wrap = [&](const std::string& text, unsigned colour) {  // word wrap into the window, up to 4 lines
-                std::string line;
-                int lines = 0;
-                size_t i = 0;
-                while (i < text.size() && lines < 4) {
-                    size_t e = text.find(' ', i);
-                    if (e == std::string::npos) e = text.size();
-                    const std::string word = text.substr(i, e - i);
-                    if (!line.empty() && font.textWidth(line + " " + word) > tw) {
-                        skin.text(r, line, win.x + 10, y, colour);
-                        y += 10;
-                        ++lines;
-                        line.clear();
-                    }
-                    line += (line.empty() ? "" : " ") + word;
-                    i = e + 1;
-                }
-                if (!line.empty()) { skin.text(r, line, win.x + 10, y, colour); y += 10; }
-            };
+            const float w = std::min(W - 2 * margin, 250.0f);
+            const int n = static_cast<int>(popMenu_.items.size());
+            const int cols = std::max(1, popMenu_.columns);
+            const int rows = (n + cols - 1) / cols;
+            const float bodyTop = 44;
+            const float bh = std::clamp((H - 2 * margin - topH - 2 * pad - bodyTop - pad) / static_cast<float>(rows) - 3, 11.0f, btnH);
+            const float listH = static_cast<float>(rows) * (bh + 3) - 3;
+            const FRect win = center(w, topH + pad + bodyTop + listH + pad);
+            frame(win, popTitle_, Icon::Mail);
+            kit::Opacity op(open);
+            float y = win.y + topH + pad;
+            const float tw = win.w - 2 * pad;
             if (shared_.ok) {
                 const LevelCodeInfo& in = shared_.info;
-                skin.text(r, fit(font, in.title.empty() ? "(no name)" : in.title, tw), win.x + 10, y, kYellow);
+                kit::textMid(r, kit::fit(in.title.empty() ? "(no name)" : in.title, 7.0f, tw, kit::Weight::Heavy), win.x + pad, y, 11, 7.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
                 y += 12;
-                if (!in.creator.empty()) { skin.text(r, fit(font, "by " + in.creator, tw), win.x + 10, y, kGrey); y += 10; }
-                skin.text(r, fit(font, in.style + (in.theme.empty() ? "" : " / " + in.theme), tw), win.x + 10, y, UiColor::Text);
-                y += 10;
-                skin.text(r, std::to_string(in.pagesW) + " x " + std::to_string(in.pagesH) + " pages" +
-                                 (in.subStages > 0 ? ", " + std::to_string(in.subStages) + " sub-stage(s)" : std::string()),
-                          win.x + 10, y, UiColor::Text);
+                if (!in.creator.empty()) {
+                    kit::textMid(r, kit::fit("by " + in.creator, kBody, tw), win.x + pad, y, 9, kBody, L.textSoft);
+                    y += 10;
+                }
+                const std::string sl = styleLabel(in.style, in.theme);
+                const float cw = kit::chip(r, win.x + pad, y, sl, styleDot(in.style));
+                kit::chip(r, win.x + pad + cw + 3, y,
+                          std::to_string(in.pagesW) + " x " + std::to_string(in.pagesH) + " pages" +
+                              (in.subStages > 0 ? ", " + std::to_string(in.subStages) + " sub-stage(s)" : std::string()),
+                          0);
             } else if (!shared_.error.empty()) {
-                wrap(shared_.error, kRed);
-                y += 4;
-                wrap("Copy the code again, then choose Paste code.", kGrey);
+                kit::icon(r, Icon::Warning, win.x + pad + 4, y + 4, 8, L.danger, true);
+                for (const std::string& ln : wrapText(shared_.error, kBody, tw - 14, 2)) {
+                    kit::text(r, ln, win.x + pad + 13, y, kBody, L.danger);
+                    y += kit::lineH(kBody) + 0.5f;
+                }
+                y += 2;
+                kit::text(r, kit::fit("Copy the code again, then choose Paste code.", kSmall, tw), win.x + pad, y, kSmall, L.textDim);
             } else {
-                wrap(PadPrompts::active ? "Choose Type code to enter a level code (MVR2-...), or Paste code." : "Copy a level code (MVR2-...) from a chat, then choose Paste code or press Ctrl+V.", UiColor::Text);
+                for (const std::string& ln : wrapText(PadPrompts::active ? "Choose Type code to enter a level code (MVR2-...), or Paste code." : "Copy a level code (MVR2-...) from a chat, then choose Paste code or press Ctrl+V.", kBody, tw, 3)) {
+                    kit::text(r, ln, win.x + pad, y, kBody, L.textSoft);
+                    y += kit::lineH(kBody) + 0.5f;
+                }
             }
-            popMenu_.draw(r, skin);
+            drawButtonList(r, {win.x + pad, win.y + topH + pad + bodyTop, win.w - 2 * pad, listH}, bh);
+            if (const int f = popMenu_.focus(); f >= 0 && f < static_cast<int>(popRects_.size())) rimR = popRects_[static_cast<size_t>(f)];
             break;
         }
         case Popup::Detail: case Popup::Rate: {
             const StageMeta* s = focusedStage();
-            const UiRect win{kW / 2 - 150, 24, 300, 208};
-            drawWindow(r, skin, win, "Stage World");
             if (!s) break;
-            const size_t si = shown_[indexOfRow(focus_)];
-            drawThumb(r, skin, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, {win.x + 10, win.y + 14, kThumbBoxW, kThumbBoxH});
-            const int tx = win.x + 10 + kThumbBoxW + 8, tw = win.x + win.w - 10 - tx;
-            skin.text(r, fit(font, s->title, tw), tx, win.y + 14);
-            skin.text(r, fit(font, "by " + s->creator, tw), tx, win.y + 24, kGrey);
-            if (!s->creatorIcon.empty()) {  // 2x, top right of the window
-                auto it = iconCache_.find(s->id);
-                if (it == iconCache_.end()) {
-                    const auto bmp = pixelart::decode(16, 16, s->creatorIcon);
-                    it = iconCache_.emplace(s->id, bmp ? *bmp : pixelart::Bitmap{}).first;
-                }
-                if (it->second.w == 16) drawCreatorIcon(r, it->second, s->creatorBg, win.x + win.w - 44, win.y + 12, 2);
+            const int n = static_cast<int>(popMenu_.items.size());
+            const int cols = std::max(1, popMenu_.columns);
+            const int rows = (n + cols - 1) / cols;
+            const float w = std::min(W - 2 * margin, 270.0f);
+            const bool side = w >= 200;
+            const float inW = w - 2 * pad;
+            const float tw = side ? std::min(104.0f, inW * 0.42f) : inW, th = tw / kThumbAspect;
+            const float headH = side ? th : th + 40;
+            const float bodyH = headH + 6 + 25 + (s->comment.empty() ? 0.0f : 12.0f) + (s->tags.empty() ? 0.0f : 13.0f);
+            const float bh = std::clamp((H - 2 * margin - topH - 3 * pad - bodyH) / static_cast<float>(rows) - 3, 11.0f, btnH);
+            const float listH = static_cast<float>(rows) * (bh + 3) - 3;
+            const FRect win = center(w, topH + pad + bodyH + 6 + listH + pad);
+            frame(win, "Stage World", Icon::Cloud);
+            kit::Opacity op(open);
+            const size_t si = shown_[static_cast<size_t>(indexOfRow(focus_))];
+            float y = win.y + topH + pad;
+            const FRect pic{win.x + pad, y, tw, th};
+            drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, pic, 3.0f, s->style);
+            const float tx = side ? pic.r() + 8 : win.x + pad;
+            float ty = side ? y : pic.b() + 5;
+            const float rw = win.r() - pad - tx;
+            kit::textMid(r, kit::fit(s->title, 7.2f, rw, kit::Weight::Heavy), tx, ty, 11, 7.2f, L.text, kit::Align::Left, kit::Weight::Heavy);
+            ty += 12;
+            float cx = tx;
+            if (!s->creatorIcon.empty()) {
+                drawAvatar(r, s->id, s->creatorIcon, s->creatorBg, tx + 4, ty + 4.5f, 4);
+                cx += 11;
             }
-            skin.text(r, "Version " + std::to_string(s->revision), tx, win.y + 34, kGrey);
-            skin.text(r, s->style + (s->theme.empty() ? "" : " / " + s->theme), tx, win.y + 44, kGrey);
-            skin.text(r, "Uploaded " + formatDate(s->uploaded), tx, win.y + 54, kGrey);
-            if (!s->shareCode.empty()) skin.text(r, "Code " + s->shareCode, tx, win.y + 64, kYellow);
+            kit::textMid(r, kit::fit("by " + s->creator, kBody, win.r() - pad - cx), cx, ty, 9, kBody, L.textSoft);
+            ty += 11;
+            kit::chip(r, tx, ty, kit::fit(styleLabel(s->style, s->theme), kSmall, rw - 12, kit::Weight::Bold), styleDot(s->style));
+            ty += 12;
+            if (side) {
+                kit::textMid(r, "Version " + std::to_string(s->revision) + "   Uploaded " + formatDate(s->uploaded), tx, ty, 8, kSmall, L.textDim);
+                ty += 9;
+                if (!s->shareCode.empty()) kit::textMid(r, "Code " + s->shareCode, tx, ty, 8, kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
+            }
+            y = std::max(pic.b(), ty) + 6;
             const double cr = clearRate(*s);
-            const std::string clear = (cr < 0 ? std::string("-") : std::to_string(static_cast<int>(cr * 100 + 0.5)) + "%") +
-                                      " (W" + std::to_string(s->cleared) + "/L" + std::to_string(s->failed) + ")";
-            skin.text(r, "Clear rate " + clear, win.x + 10, win.y + 80);
-            skin.text(r, "Likes " + std::to_string(s->likes) + "  Downloads " + std::to_string(s->downloads) + "  Rating " +
-                             ratingText(s->rating) + " (" + std::to_string(s->ratingCount) + ")",
-                      win.x + 10, win.y + 90);
-            std::string tags;
-            for (const std::string& t : s->tags) tags += (tags.empty() ? "" : ", ") + t;
-            skin.text(r, fit(font, s->comment.empty() ? "<No comment>" : "\"" + s->comment + "\"", win.w - 20), win.x + 10, win.y + 100, kYellow);
-            if (!tags.empty()) skin.text(r, fit(font, "Tags: " + tags, win.w - 20), win.x + 10, win.y + 110, kGrey);
-            popMenu_.draw(r, skin);
+            const std::string clr = (cr < 0 ? std::string("-") : std::to_string(static_cast<int>(cr * 100 + 0.5)) + "%") +
+                                    " (W" + std::to_string(s->cleared) + "/L" + std::to_string(s->failed) + ")";
+            struct Stat { Icon ic; std::string v, name; };
+            const Stat stats[4] = {{Icon::Heart, std::to_string(s->likes), "likes"}, {Icon::Cloud, std::to_string(s->downloads), "downloads"},
+                                   {Icon::Flag, clr, "clear rate"}, {Icon::Star, ratingText(s->rating) + " (" + std::to_string(s->ratingCount) + ")", "rating"}};
+            const float cw = inW / 4;
+            for (int k = 0; k < 4; ++k) {
+                const float x = win.x + pad + cw * (static_cast<float>(k) + 0.5f);
+                const std::string v = kit::fit(stats[k].v, kBody - 0.4f, cw - 8, kit::Weight::Bold);
+                const float vw = kit::textW(v, kBody - 0.4f, kit::Weight::Bold);
+                kit::icon(r, stats[k].ic, x - vw / 2 - 3, y + 4.3f, 5.5f, stats[k].ic == Icon::Heart ? L.danger : L.textDim, stats[k].ic == Icon::Heart);
+                kit::textMid(r, v, x + 3 - vw / 2, y, 9, kBody - 0.4f, L.text, kit::Align::Left, kit::Weight::Bold);
+                kit::textMid(r, stats[k].name, x, y + 10, 7, 3.4f, L.textDim, kit::Align::Center);
+            }
+            y += 25;
+            if (!s->comment.empty()) {
+                kit::fill(r, {win.x + pad, y + 1, 1.5f, 9}, L.accent);
+                kit::textMid(r, kit::fit(s->comment, kSmall, inW - 6), win.x + pad + 4, y, 11, kSmall, L.textSoft);
+                y += 12;
+            }
+            if (!s->tags.empty()) {
+                float x = win.x + pad;
+                for (const std::string& t : s->tags) {
+                    const float cwid = chipW(t, false);
+                    if (x + cwid > win.r() - pad) break;
+                    kit::chip(r, x, y, t, 0);
+                    x += cwid + 3;
+                }
+            }
+            drawButtonList(r, {win.x + pad, win.b() - pad - listH, win.w - 2 * pad, listH}, bh);
+            if (const int f = popMenu_.focus(); f >= 0 && f < static_cast<int>(popRects_.size()) && popup_ == Popup::Detail) rimR = popRects_[static_cast<size_t>(f)];
             if (popup_ == Popup::Rate) {
-                skin.dim(r, kW, kH);
-                const UiRect rw{kW / 2 - 80, 92, 160, 56};
-                drawWindow(r, skin, rw, "Rate this stage");
-                for (int i = 0; i < 5; ++i)
-                    skin.text(r, i < rateStars_ ? "*" : "-", rw.x + 40 + i * 20, rw.y + 20, i < rateStars_ ? kYellow : kGrey,
-                              BitmapFont::Align::Center);
-                skin.text(r, "< " + std::to_string(rateStars_) + " / 5 >", rw.x + rw.w / 2, rw.y + 36, UiColor::Text,
-                          BitmapFont::Align::Center);
+                kit::scrim(r, 0.5f);
+                const FRect rw2 = center(std::min(W - 2 * margin, 170.0f), topH + 2 * pad + 30);
+                frame(rw2, "Rate this stage", Icon::Star);
+                starRects_.assign(5, FRect{});
+                const float sx = rw2.cx() - 2.5f * 20;
+                for (int i = 0; i < 5; ++i) {
+                    const FRect sr{sx + static_cast<float>(i) * 20, rw2.y + topH + pad, 20, 16};
+                    starRects_[static_cast<size_t>(i)] = sr;
+                    const bool on = i < rateStars_;
+                    kit::icon(r, Icon::Star, sr.cx(), sr.cy(), 13, on ? kit::argb(0xF0B232) : L.iconOff, on);
+                }
+                kit::textMid(r, std::to_string(rateStars_) + " / 5", rw2.cx(), rw2.y + topH + pad + 17, 10, kBody, L.textSoft, kit::Align::Center, kit::Weight::Bold);
             }
             break;
         }
         default: break;
+    }
+    if (rimR.w > 0) {
+        rim_.to(rimR.inset(-0.5f), !rim_.shown());
+        rim_.draw(r, rimRad, pixel_);
+    } else {
+        rim_.hide();
     }
 }
 

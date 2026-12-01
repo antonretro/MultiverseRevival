@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 #include "engine/assets/Sprite.h"
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/levels/LevelCode.h"
 #include "game/levels/LevelLibrary.h"
@@ -26,7 +27,11 @@ class TextureCache;
 // Three tabs: MY LEVELS (MyLevels next to the exe + MyLevels/Downloaded), GAME LEVELS (every data folder, grouped by
 // pack) and ONLINE (IStageService; for now MockStageService over MyLevels/.online_mock).
 //
-// Look, after the original's stage-list screens (research in docs/levels_hub.md):
+// D13: drawn with the UI kit (engine/ui/Kit.h) over the whole canvas, "List + detail" pattern (docs/ui_design_system.md
+// 11.7 / 21, site/mockups/online.html): header strip (Back, title, tabs, search, filter), the level cards on the left, the
+// selected level's picture and actions on the right (hidden on narrow canvases), a footer with the key hints and the
+// Random / Codes / Reset buttons. Every pop-up is a kit window on a scrim. Rows scroll smoothly (wheel, drag, keys).
+// Content below keeps the original's rows and strings (research in docs/levels_hub.md):
 //   Demo 2.1 GameStateWorldStageDemo (FUN_005f4060): title at (8, 4), one scrolling list at (8, 16), W-16 wide,
 //   192 tall, list colour 0x90000000, a bar of 24x24 UIElement icon buttons at y = H-28 (Back to Title at x 8,
 //   "Pick random stage" at 36, "Reset search options" at W-60, "Search stage" at W-32). Confirmed.
@@ -46,15 +51,8 @@ public:
     static constexpr int kTabCount = 3;
     enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck };
 
-    static constexpr int kW = 416, kH = 240;
-    static constexpr int kListX = 8, kListY = 16, kListW = kW - 16, kListH = 192;  // confirmed (Demo 2.1)
-    static constexpr int kRowH = 32;                       // confirmed (2019 UIWorldStageButton)
-    static constexpr int kRows = kListH / kRowH;           // 6
-    static constexpr int kBarY = kH - 28;                  // confirmed (Demo 2.1 icon bar)
-    static constexpr unsigned kListColour = 0x90000000;    // confirmed (Demo 2.1)
-    static constexpr unsigned kFocusColour = 0x40FFFFFF;   // confirmed (2019 row focus)
     static constexpr const char* kBgm = "StageList";       // confirmed
-    static constexpr int kThumbW = 52, kThumbH = 30;       // ours: LevelThumbnails at half size
+    static constexpr int kThumbW = 52, kThumbH = 30;       // ours: the row picture (LevelThumbnails is 104x60)
 
     // myDir = MyLevels next to the exe. `service` may be null (ONLINE then says so).
     LevelsHub(std::string myDir, std::vector<std::string> dataDirs, std::shared_ptr<IStageService> service);
@@ -84,6 +82,8 @@ public:
     // Background over the whole UI canvas (w x h UI units), drawn before the menu area.
     void drawBackground(SDL_Renderer* r, const UiSkin& skin, int w, int h) const;
     void draw(SDL_Renderer* r, const UiSkin& skin);
+    // Notch / system-bar insets in kit units (Android, D18).
+    void setSafeInsets(float l, float t, float rr, float b) { safe_ = {l, t, rr, b}; }
 
     // After Action::Play / Edit: the level file.
     const std::string& chosenPath() const { return chosen_; }
@@ -140,6 +140,7 @@ private:
     void moveFocus(int delta);
     Action openRow(int row);
     Action activateBar(int item);
+    Action detailButton(int k);
     Action pickRandom();
     Action playStage(const StageMeta& s);
     void openActions();
@@ -170,22 +171,31 @@ private:
     void openReport();
     void openOnlineCode();
     void closePopup();
+    void setColumns(int moreThan);
     void showToast(std::string t);
     Action updatePopup(const UiInput& in);
     Action filterChange(int row, int dir);
     std::vector<std::string> filterRows() const;
     void reselect(const std::string& path);  // focus the row showing this file
-    UiRect rowRect(int visibleRow) const;
-    UiRect barRect(int item) const;
-    UiRect tabRect(int t) const;
-    void drawRow(SDL_Renderer* r, const UiSkin& skin, int row, UiRect rc, bool focused);
-    void drawThumb(SDL_Renderer* r, const UiSkin& skin, const LevelInfo* lv, UiRect rc);
-    void drawPopup(SDL_Renderer* r, const UiSkin& skin);
-    void drawKeyboard(SDL_Renderer* r, const UiSkin& skin, UiRect area) const;
+    // Layout + drawing (kit units). layout() fills the hit rects below; draw() calls it every frame.
+    void layout(float w, float h, bool pixel);
+    kit::FRect rowRect(int visibleRow) const;
+    void drawHeader(SDL_Renderer* r);
+    void drawList(SDL_Renderer* r);
+    void drawRow(SDL_Renderer* r, int row, kit::FRect rc, bool focused, bool hover, float press);
+    void drawDetailPanel(SDL_Renderer* r);
+    void drawFooter(SDL_Renderer* r);
+    void drawThumb(SDL_Renderer* r, const LevelInfo* lv, kit::FRect rc, float round, const std::string& styleTile = {});
+    void drawAvatar(SDL_Renderer* r, const std::string& stageId, const std::string& icon, uint32_t bg, float cx, float cy, float rad);
+    void drawPopup(SDL_Renderer* r);
+    void drawButtonList(SDL_Renderer* r, kit::FRect area, float btnH);
+    void drawKeyboard(SDL_Renderer* r, kit::FRect area);
+    int popHit(float x, float y) const;
+    void toKit(int ux, int uy, float& kx, float& ky) const;
     std::string summary() const;
-    // On-screen keyboard (ours, for pads; keyboard users just type).
+    // On-screen keyboard (ours, for pads and touch; keyboard users just type).
     void keyPressed(int key);
-    UiRect keyRect(int key, UiRect area) const;
+    kit::FRect keyRect(int key, kit::FRect area) const;
     int keyCount() const;
     std::string keyLabel(int key) const;
 
@@ -233,6 +243,7 @@ private:
     int barFocus_ = kBarSearch;
     int metaFrames_ = 0;
     bool metaDirty_ = false;
+    int visRows_ = 5;  // whole rows that fit the list (set by layout())
 
     Popup popup_ = Popup::None;
     UiMenu popMenu_;          // the open pop-up's buttons (actions, yes / no, detail, filter rows)
@@ -252,6 +263,33 @@ private:
     std::string toast_;
     int toastFrames_ = 0;
     int frame_ = 0;
+
+    // Kit drawing state: rects from the last draw (the pointer uses them), smooth scroll, hover / press.
+    struct Safe { float l = 0, t = 0, r = 0, b = 0; } safe_;
+    float canvasW_ = 416, canvasH_ = 240;
+    bool pixel_ = false, wide_ = true, compact_ = false;
+    kit::FRect headerR_, listR_, detailR_, footerR_, popWin_, searchR_;
+    kit::FRect barRects_[kBarCount], tabRects_[kTabCount], detailBtn_[3], retryR_;
+    std::vector<kit::FRect> popRects_, keyRects_;  // pop-up buttons, on-screen keys
+    std::vector<kit::FRect> fieldRects_, starRects_;
+    float rowPitch_ = 36, rowH_ = 34;
+    float scroll_ = 0;          // smooth first_ (rows)
+    float kitPerUi_ = 1;
+    float hoverX_ = -1, hoverY_ = -1;
+    int hoverRow_ = -1, hoverTab_ = -1, hoverBar_ = -1, hoverDetail_ = -1, hoverPop_ = -1;
+    bool pressDown_ = false, dragging_ = false;
+    float pressX_ = 0, pressY_ = 0, pressScroll_ = 0, lastDragY_ = 0, dragVel_ = 0;
+    int pressRow_ = -1, pressBar_ = -1, pressTab_ = -1, pressDetail_ = -1;
+    float popOpenAt_ = 0;
+    int keyCols_ = 13;
+    kit::FocusRim rim_;
+    kit::Toasts toasts_;
+    int popupWas_ = 0;
+    float listAt_ = 0;
+    std::vector<std::pair<int, kit::FRect>> hitRows_;
+    kit::FRect rimTarget_;
+    int pressPop_ = -1;
+    bool pressRetry_ = false, pressInList_ = false;
 
     // Art
     std::unique_ptr<TextureCache> art_;

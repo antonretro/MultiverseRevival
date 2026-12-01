@@ -5,6 +5,9 @@
 #include <nlohmann/json.hpp>
 #include "engine/platform/Vfs.h"
 #include "engine/render/TextureCache.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/Anim.h"
+#include "game/states/AdventureScreens.h"
 #include "game/ui/Hud.h"
 #include "game/ui/LevelText.h"
 
@@ -123,7 +126,9 @@ void WorldMapScreen::open(const worldmap::Map& map, worldmap::Progress& progress
     menu_.add("Save");
     menu_.add("Continue");
     menu_.add("Quit");
-    menu_.layout(kW / 2 - 50, 96, 100, 12, 6);
+    menuClick_ = confirmClick_ = false;
+    hits_.valid = false;
+    rim_.hide();
     sound_.clear();
 }
 
@@ -164,6 +169,8 @@ bool WorldMapScreen::startWalk(int dir) {
 }
 
 WorldMapScreen::Action WorldMapScreen::update(const UiInput& in) {
+    const std::string hover = hoverSound_;  // from pointer(): plays once
+    hoverSound_.clear();
     sound_.clear();
     ++frame_;
     if (!map_ || !progress_ || map_->areas.empty()) return in.cancel ? Action::Quit : Action::None;
@@ -204,8 +211,12 @@ WorldMapScreen::Action WorldMapScreen::update(const UiInput& in) {
         return Action::None;
     }
     if (menuOpen_) {
-        const UiMenu::Event e = menu_.update(in);
+        UiInput menuIn = in;
+        if (menuClick_) menuIn.confirm = true;  // a click on a button of the map menu
+        menuClick_ = false;
+        const UiMenu::Event e = menu_.update(menuIn);
         cue(e);
+        if (e == UiMenu::Event::None) sound_ = hover;
         if (e == UiMenu::Event::Cancelled) { menuOpen_ = false; return Action::None; }
         if (e != UiMenu::Event::Activated) return Action::None;
         menuOpen_ = false;
@@ -221,7 +232,8 @@ WorldMapScreen::Action WorldMapScreen::update(const UiInput& in) {
     }
     const worldmap::Area& a = areaRef();
     // Mouse / touch: Mario's node = Enter; the far node of an open path from here = walk there.
-    bool confirm = in.confirm;
+    bool confirm = in.confirm || confirmClick_;  // the level card is clickable too
+    confirmClick_ = false;
     if (cx >= 0) {
         const int col = cx / kCell, row = (cy - kTop) / kCell;
         const int ni = a.nodeIndex(progress_->node);
@@ -271,15 +283,25 @@ WorldMapScreen::Action WorldMapScreen::update(const UiInput& in) {
 }
 
 void WorldMapScreen::pointer(int x, int y, bool click) {
-    if (click && !walking_ && revealQueue_.empty()) {
-        if (menuOpen_) {
-            const int hit = menu_.hit(x, y);
-            if (hit >= 0) menu_.setFocus(hit);
-            return;
-        }
-        clickX_ = x;
-        clickY_ = y;
+    advui::toKit(x, y, ptrX_, ptrY_);
+    if (walking_ || !revealQueue_.empty()) return;
+    if (menuOpen_) {  // the map menu's buttons: hover focuses, a click activates
+        if (!hits_.valid) return;
+        for (int i = 0; i < 3; ++i)
+            if (hits_.btn[i].contains(ptrX_, ptrY_)) {
+                if (menu_.focus() != i) { menu_.setFocus(i); hoverSound_ = MenuSound::Move; }
+                if (click) menuClick_ = true;
+                return;
+            }
+        return;
     }
+    if (!click) return;
+    if (hits_.valid && hits_.card.w > 0 && hits_.card.contains(ptrX_, ptrY_)) {  // the card of the level Mario stands on
+        confirmClick_ = true;
+        return;
+    }
+    clickX_ = x;
+    clickY_ = y;
 }
 
 std::string WorldMapScreen::nodeLabel(const worldmap::Node& n) const {
@@ -482,7 +504,7 @@ void WorldMapScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // pixel scale that fits the window, centred, with the sea tiled around it: crisp pixels, no seams between cells.
     if (!canvas_) canvas_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kW, 240);
     if (!canvas_ || !map_ || !progress_ || map_->areas.empty()) {
-        drawCanvas(r, skin);
+        drawEmpty(r, skin);
         return;
     }
     SDL_Texture* oldTarget = SDL_GetRenderTarget(r);
@@ -525,13 +547,11 @@ void WorldMapScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     SDL_RenderSetScale(r, sx, sy);
     SDL_RenderSetViewport(r, &oldView);
     SDL_RenderSetClipRect(r, oldClip.w > 0 ? &oldClip : nullptr);
+    drawOverlay(r, skin, mx, my, k);  // the HUD strip, the level card and the menu: kit pieces over the map picture
 }
 
 void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
-    if (!map_ || !progress_ || map_->areas.empty()) {
-        skin.text(r, "No world map found (Ours/WorldMap/classic.json)", kW / 2, 110, kHint, BitmapFont::Align::Center);
-        return;
-    }
+    if (!map_ || !progress_ || map_->areas.empty()) return;
     const worldmap::Area& a = areaRef();
     // Sea behind everything on the canvas (the HUD rows and below the map).
     if (!seaTex_) {
@@ -586,47 +606,167 @@ void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
         fill(r, SDL_Color{255, 0, 0, 255}, m[0] - 5, m[1] - 18 - bob, 10, 8);
         fill(r, SDL_Color{0, 80, 255, 255}, m[0] - 5, m[1] - 10 - bob, 10, 10);
     }
+}
 
-    // HUD bar.
-    // HUD: text straight on the sea (shadowed), like the DX map's status line.
+// ================================================================ kit overlay (D13)
+// The map picture stays; the HUD strip, the card of the level under Mario and the map menu are drawn with the D1 kit over it.
+
+namespace {
+using kit::FRect;
+using kit::Icon;
+constexpr float kSmall = 13.0f / 3, kBody = 14.0f / 3;
+Icon iconOfNode(NodeType t) {
+    switch (t) {
+    case NodeType::Castle: return Icon::Trophy;
+    case NodeType::Fortress: return Icon::Skull;
+    case NodeType::Pipe: return Icon::Door;
+    case NodeType::ToadHouse: return Icon::Heart;
+    case NodeType::Switch: return Icon::Star;
+    case NodeType::Start: return Icon::Home;
+    default: return Icon::Flag;
+    }
+}
+}  // namespace
+
+void WorldMapScreen::drawEmpty(SDL_Renderer* r, const UiSkin& skin) const {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    kit::fill(r, {0, 0, cv.w, cv.h}, L.bg);
+    const FRect card{std::round(cv.w / 2 - 112), std::round(cv.h / 2 - 36), 224, 72};
+    kit::panel(r, card);
+    kit::icon(r, Icon::Warning, card.cx(), card.y + 18, 16, L.warn, true);
+    kit::text(r, "No world map found", card.cx(), card.y + 30, 7, L.text, kit::Align::Center, kit::Weight::Heavy);
+    kit::text(r, kit::fit("Ours/WorldMap/classic.json is missing", kSmall, card.w - 16, kit::Weight::Bold), card.cx(), card.y + 30 + kit::lineH(7) + 1, kSmall,
+              L.textDim, kit::Align::Center, kit::Weight::Bold);
+    kit::end(r);
+}
+
+void WorldMapScreen::drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, int my, int k) const {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    const float s = cv.scale, unit = static_cast<float>(k) / s, px1 = 1.0f / s;
+    const FRect map{static_cast<float>(mx) / s, static_cast<float>(my) / s, kW * unit, 240 * unit};  // the picture, in kit units
+    const worldmap::Area& a = areaRef();
     const int ni = a.nodeIndex(progress_->node);
-    const std::string label = walking_ || ni < 0 ? a.name : nodeLabel(a.nodes[static_cast<size_t>(ni)]);
-    skin.text(r, fitText(skin.font(), label, kW / 2 - 90), 10, 11, kGold, BitmapFont::Align::Left, BitmapFont::Style::Outline);
-    skin.text(r, hud_.player + " x " + std::to_string(hud_.lives), kW / 2 - 20, 11, UiColor::Text, BitmapFont::Align::Center,
-              BitmapFont::Style::Outline);
-    skin.text(r, "Coins " + std::to_string(hud_.coins) + "   Score " + std::to_string(hud_.score), kW - 10, 11, UiColor::Text,
-              BitmapFont::Align::Right, BitmapFont::Style::Outline);
-    // Level preview at the bottom when Mario stands on a level.
-    if (!walking_ && ni >= 0 && revealQueue_.empty() && !menuOpen_) {
-        const worldmap::Node& n = a.nodes[static_cast<size_t>(ni)];
+    const worldmap::Node* node = ni >= 0 ? &a.nodes[static_cast<size_t>(ni)] : nullptr;
+    Hits h;
+
+    // --- HUD strip: where Mario is, the player, lives, coins, score
+    {
+        const FRect strip{map.x + 6, map.y + 4, map.w - 12, std::min(22.0f, kTop * unit - 6)};
+        kit::shadow(r, strip, kit::rCard, 1);
+        kit::roundFill(r, strip, kit::rCard, kit::withAlpha(L.window, 0.93f));
+        kit::roundFrame(r, strip, kit::rCard, px1, L.rim);
+        const float cy = strip.cy(), size = 5.4f;
+        struct Stat { Icon g; std::string v; kit::Argb c; };
+        const Stat stats[3] = {{Icon::Heart, std::to_string(hud_.lives), L.danger}, {Icon::Coin, std::to_string(hud_.coins), L.warn},
+                               {Icon::Star, advui::withCommas(hud_.score), L.accent}};
+        float gx = strip.r() - 9;  // the right group, built from the right
+        for (int i = 2; i >= 0; --i) {
+            const float w = kit::textW(stats[i].v, size, kit::Weight::Bold);
+            kit::textMid(r, stats[i].v, gx, strip.y, strip.h, size, L.text, kit::Align::Right, kit::Weight::Bold);
+            kit::icon(r, stats[i].g, gx - w - 6, cy, 7.5f, stats[i].c, true);
+            gx -= w + 6 + 4 + 9;
+        }
+        const std::string label = walking_ || !node ? a.name : nodeLabel(*node);
+        const float lx = strip.x + 8;
+        kit::icon(r, Icon::Flag, lx + 4, cy, 8, L.accent, true);
+        const std::string shown = kit::fit(label, 6.0f, gx - lx - 24, kit::Weight::Heavy);
+        kit::textMid(r, shown, lx + 12, strip.y, strip.h, 6.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+        const float lend = lx + 12 + kit::textW(shown, 6.0f, kit::Weight::Heavy);
+        const float pw = kit::textW(hud_.player, kSmall, kit::Weight::Bold);
+        if (strip.cx() - pw / 2 > lend + 12 && strip.cx() + pw / 2 < gx - 12)
+            kit::textMid(r, hud_.player, strip.cx(), strip.y, strip.h, kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+    }
+
+    // --- the card of the level Mario stands on
+    bool card = false;
+    if (!walking_ && node && revealQueue_.empty() && !menuOpen_) {
+        const worldmap::Node& n = *node;
         std::string line;
+        const bool cleared = progress_->done.count(n.id) > 0;
+        const char* act = "Play";
         if (n.playable() && !n.course.empty()) {
             auto it = previewCache_.find(n.course);
             if (it == previewCache_.end()) it = previewCache_.emplace(n.course, preview_ ? preview_(n.course) : n.course).first;
-            line = it->second + (progress_->done.count(n.id) ? "   Cleared" : "");
+            line = it->second;
+            if (cleared) act = "Replay";
         } else if (n.type == NodeType::ToadHouse) {
-            line = progress_->done.count(n.id) ? "Toad house (visited)" : "Toad house: a free 1UP";
+            line = cleared ? "Toad house (visited)" : "Toad house: a free 1UP";
+            act = "Enter";
         } else if (!n.to.empty()) {
             int toArea = 0;
             std::string toNode;
             if (worldmap::parseLink(n.to, toArea, toNode) && toArea < static_cast<int>(map_->areas.size()))
                 line = "Go to " + map_->areas[static_cast<size_t>(toArea)].name;
+            act = "Warp";
         }
         if (!line.empty()) {
-            line = fitText(skin.font(), line, kW - 40);
-            const int tw = skin.font().textWidth(line) + 16;
-            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(r, 0, 0, 0, 0xC0);
-            const SDL_Rect box{kW / 2 - tw / 2, 240 - 22, tw, 16};
-            SDL_RenderFillRect(r, &box);
-            skin.text(r, line, kW / 2, 240 - 18, UiColor::Text, BitmapFont::Align::Center);
+            card = true;
+            if (cardNode_ != n.id) { cardNode_ = n.id; cardAt_ = anim::now(); }
+            const float since = anim::now() - cardAt_;
+            const float rise = anim::reduceMotion() ? 0.0f : (1 - anim::kOut.at(std::clamp(since / 0.24f, 0.0f, 1.0f))) * 8;
+            kit::Opacity op(anim::reduceMotion() ? 1.0f : std::clamp(since / 0.12f, 0.0f, 1.0f));
+            const float w = std::min(310.0f, map.w - 20), ch = 32;
+            const FRect c{std::round(map.cx() - w / 2), std::round(map.b() - ch - 5 * unit + rise), w, ch};
+            h.card = c;
+            kit::window(r, c);
+            const FRect tile{c.x + 6, c.cy() - 10.5f, 21, 21};
+            kit::roundFill(r, tile, kit::rSmall, kit::withAlpha(L.accent, 0.2f));
+            kit::icon(r, iconOfNode(n.type), tile.cx(), tile.cy(), 12.5f, L.accent, true);
+            const float tx = tile.r() + 8;
+            const FRect btn{c.r() - 8 - 52, c.cy() - 8, 52, 16};
+            const std::string title = kit::fit(nodeLabel(n), 6.4f, btn.x - tx - 8 - (cleared ? 44.0f : 0.0f), kit::Weight::Heavy);
+            const float blockH = kit::lineH(6.4f) + 1 + kit::lineH(kBody);
+            const float ty = c.cy() - blockH / 2;
+            kit::text(r, title, tx, ty, 6.4f, L.text, kit::Align::Left, kit::Weight::Heavy);
+            if (cleared && n.playable())
+                kit::badge(r, {tx + kit::textW(title, 6.4f, kit::Weight::Heavy) + 6, ty + (kit::lineH(6.4f) - 9) / 2, kit::textW("CLEARED", 11.0f / 3, kit::Weight::Heavy) + 8, 9}, "CLEARED", L.ok, L.inkDark);
+            kit::text(r, kit::fit(line, kBody, btn.x - tx - 8), tx, ty + kit::lineH(6.4f) + 1, kBody, L.textSoft);
+            kit::button(r, anim::id("map.card"), btn, act, true, {c.contains(ptrX_, ptrY_), false, false, false}, act[0] == 'W' ? Icon::Door : Icon::Play, kSmall);
         }
     }
-    if (menuOpen_) {
-        skin.dim(r, kW, 240);
-        drawWindow(r, skin, {kW / 2 - 70, 80, 140, 70}, "MAP");
-        menu_.draw(r, skin);
+    if (!card) cardNode_.clear();
+
+    // --- the map menu: Save / Continue / Quit
+    const float o = anim::ease(anim::id("map.menu"), menuOpen_ ? 1.0f : 0.0f, anim::kGentle);
+    if (o > 0.01f) {
+        const float oc = std::clamp(o, 0.0f, 1.0f);
+        kit::Opacity op(oc);
+        kit::scrim(r, 0.5f);
+        const float W = std::min(168.0f, cv.w - 24), btnH = 17, gap = 4, topH = 22, footH = 16;
+        const float H = topH + 8 + 3 * btnH + 2 * gap + 6 + footH;
+        const FRect win{std::round(map.cx() - W / 2), std::round(cv.h / 2 - H / 2 + (1 - oc) * 4), W, H};
+        kit::window(r, win, oc);
+        kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
+        kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::rWindow}, L.window);
+        kit::fill(r, {win.x, win.y + topH - px1, W, px1}, L.border);
+        kit::icon(r, Icon::Flag, win.x + 14, win.y + topH / 2, 9, L.accent, true);
+        kit::textMid(r, "Map", win.x + 24, win.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
+        const float cw = kit::textW(a.name, kSmall, kit::Weight::Bold) + 8;
+        kit::chip(r, win.r() - 8 - cw, win.y + topH / 2 - 5, a.name, 0, kSmall);
+        static const char* const labels[3] = {"Save", "Continue", "Quit"};
+        const Icon glyphs[3] = {Icon::Check, Icon::Play, Icon::Exit};
+        for (int i = 0; i < 3; ++i) {
+            const FRect b{win.x + 12, win.y + topH + 8 + static_cast<float>(i) * (btnH + gap), W - 24, btnH};
+            h.btn[i] = b;
+            const bool hov = b.contains(ptrX_, ptrY_) || menu_.focus() == i;
+            kit::button(r, anim::id("map.btn", static_cast<uint32_t>(i) + 1), b, labels[i], i == 1, {hov, false, false, false}, glyphs[i], kBody);
+        }
+        kit::textMid(r, "Esc  back to the map", win.cx(), win.b() - footH, footH, kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+        if (menuOpen_) {
+            rim_.to(h.btn[std::clamp(menu_.focus(), 0, 2)], !rim_.shown());
+            rim_.draw(r, kit::rSmall, cv.pixel);
+        }
     }
+    if (!menuOpen_ && o < 0.5f) rim_.hide();
+    h.valid = true;
+    hits_ = h;
+    kit::end(r);
 }
 
 }  // namespace mvr

@@ -82,6 +82,10 @@ struct GameConfig {
     // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
     // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
     int uiAccent = 0;
+    // "MenuLook" (ours, Anthony: "a more classic look ... it has the colors and stuff"): Options > Menu look. false = Modern
+    // (the kit, default); true = Classic, the Beta 4 orange-box pixel menus where a screen still has them (Adventure save
+    // files, Select World). Saved as "Modern" / "Classic".
+    bool classicMenus = false;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;
