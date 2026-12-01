@@ -80,12 +80,12 @@ def env_light(env, n, alb, occ=1.0, vc=1.0):
         ndl = np.clip(n @ np.array(d), 0, 1)
         if toon:
             q = ndl * 3
-            ndl = (np.floor(q) + np.clip((q - np.floor(q) - 0.5) * 3 + 0.5, 0, 1)) / 3
+            ndl = (np.floor(q) + np.clip((q - np.floor(q) - 0.5) * 5 + 0.5, 0, 1)) / 3   # crisper steps
         c = np.array(col)
         if env.get("relative"):
             c = 1 + env.get("hue", 0.35) * (c / c.mean() - 1)   # a part of the light's hue, not its brightness
         L = L + c * inten * ndl[:, None]
-    ao = (occ if np.ndim(occ) == 0 else occ[:, None]) * (vc if np.ndim(vc) == 0 else (0.35 + 0.65 * vc))
+    ao = (occ if np.ndim(occ) == 0 else occ[:, None]) * (vc if np.ndim(vc) == 0 else (0.2 + 0.8 * vc))
     if np.ndim(ao) == 1:
         ao = ao[:, None]
     rc, ri, rp = env["rim"]
