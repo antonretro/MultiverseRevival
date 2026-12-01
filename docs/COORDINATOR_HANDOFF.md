@@ -14,7 +14,7 @@ From C:\mvr\ship: reset ObjectStatus.cpp / objects.js, checkout --detach origin/
 | addon-pak-2 ee0a7b9 | release-builds local_7998163e | unbuilt review fixes (allow-list, O(1) replace, Android BOM, thread check); build + vfs_addon tests + Android / Wii U compile |
 | 3ds-beta5 cd97a83 | 3DS local_7b34e8d8 | pad walks 53/53 in Azahar; PC files touched (TitleScreen, MenuScreens.h, AppContext): check at ship. Next CIA + make_release -N3DS + .pak boot |
 | wii-port-b5 3a4cebe | Wii local_63cd2a94 | needs mountAddons(base, base) in its __WII__ Vfs branch when merged |
-| back-swap d6d2df7 | modals-kit local_91399a3b | unbuilt; Adventure / My Levels to kit::backButton. Next: Stage Clear (F56) redesign in the kit (decomp 7.8: STAGE CLEAR!, CLEAR / BEST TIME / BEST SCORE + yellow NEW!), reuse worktree C:\mvrack-swap |
+| back-swap d6d2df7 | modals-kit local_91399a3b | unbuilt; Adventure / My Levels to kit::backButton. Next: Stage Clear (F56) redesign in the kit (decomp 7.8: STAGE CLEAR!, CLEAR / BEST TIME / BEST SCORE + yellow NEW!), reuse worktree C:\mvr\back-swap |
 | lives-title cc8d4c5 | HUD local_95d744e5 | unbuilt; intro title fits uiW, infinity mark, kit::fitTitle. Next: D4 intro (level backdrop + zigzag, creator, character pick, cartridge row) |
 | ability-art 70edaa8 | fix-batch-2 local_2b82a97b | Demo 2.1 AbilityFlag cartridges everywhere (all 14 exist); editor row icons; pause skipped. Owes shots\intro_cartridges.png for Anthony |
 | wonder-grassland-b5 5bf7655 | wonder local_0667032f | tools-only steps after 414c9c7 (layers, pitch re-bake); next background colour / camera pass, Wonder Flower object, Elephant Mario (Data\Wonder only) |
