@@ -99,6 +99,12 @@ corners, selection dashes, wind/rain, teleporter rings.
   - Environment and flow: `Environment` 0–6, `EntranceType` 0–3, `RestartBGMMethod` 0–2.
   - Links: `NextStageName`, `SkyStageName`, `CanGoBack`.
   - Players: `AbilityFlag`, `PlayableCharacters`, `InitialLifeCount`, `MaxHP`, `HideHUD`.
+  - `AbilityFlag` (ability cards, int bit set, `engine/assets/AbilityFlag.h`): the remake's stage settings show the
+    original's "Select ability flags" dialog as rows - an "Ability preset" row (SMB1 Classic 0, SMB3 0x11, SMW 0xb3,
+    NSMB 0x6f1, Mario Run 0x4e8, SFMB 0x2b3 [C]) and one "Card: ..." Yes/No row per bit. Rows marked `*` are moves
+    the remake does not have yet (the bit is kept and its card shows). A stage without the key shows and plays the
+    default (1747, minus wall jump outside the NSMB family / Odyssey) [guess]; the first toggle writes the key.
+    Long panels scroll with the focused row (arrows, wheel).
   - Look: `BackgroundColor`, `Theme`, `GameTheme`.
   - Info: `Tags` (30 fixed), `Title`, `Creator`, `RandomSeed`.
 

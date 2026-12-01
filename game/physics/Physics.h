@@ -121,6 +121,11 @@ struct WaterRules {
     // Leaving the water (005de560): rising within 12 ticks of the last stroke -> vy -= 4.5 (no faster than -5.5).
     int exitBoostTicks = 12;
     float exitBoost = 4.5f, exitBoostMax = -5.5f;
+    // The same with the stage's AbilityFlag bit 0x10 (HighJumpOutOfWater) clear: v7.8 ControllableObject vfunction71
+    // @00686e00 / FUN_0067f790 subtract 1.0 (DAT_008ca428) without the bit, 3.0 (DAT_008ca4c4) with it, never faster
+    // than -4.0 (DAT_008ca6a0). Confirmed. Demo 2.1 has no bit test there and always gives the 4.5 above, so with the
+    // bit set we keep the Demo's numbers and only the "off" case uses v7.8's (mixing builds: inferred).
+    float exitBoostLow = 1.0f, exitBoostLowMax = -4.0f;
 };
 
 }  // namespace mvr

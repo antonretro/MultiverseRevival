@@ -222,7 +222,17 @@ public:
     // The small sample stage in a style / theme (for the --play screenshot arg of styles that have no level of their own).
     void openStyleSample(const std::string& style) { loadPreviewStage(style, previewThemes(style).front()); }
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
-    void setWallJumpOption(bool on) { wallJumpOption_ = on; player_.setWallJump(on && styleWallJump_); }  // GameConfig "WallJump" (ours)
+    void setWallJumpOption(bool on) { wallJumpOption_ = on; applyAbilities(); }  // GameConfig "WallJump" (ours)
+    // Ability cards (engine/assets/AbilityFlag.h): the stage's "AbilityFlag" bits in play (a sub-stage without the key
+    // uses the main stage's; a stage without it gets ability::defaultFlags). applyAbilities re-reads the key (the
+    // editor calls it after a checkbox change) and sets Mario's wall jump and water jump from it.
+    int abilityFlags() const { return abilityFlags_; }
+    bool hasAbility(int bit) const { return (abilityFlags_ & bit) == bit; }
+    void applyAbilities();
+    // The input Mario's physics gets (v7.8 Player::vfunction5 @00548740, the controller's button read):
+    // AutoWalk holds right and drops left, NoJump drops jump (v7.8 buttons 4 and 8), AutoAccel holds run and NoAccel
+    // drops it (ControllableObject vfunction61 / 90: run = button 5 || bit 4, then && !bit 0x800). Confirmed.
+    PlayerInput abilityInput(PlayerInput in) const;
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
     static bool classicForwardStyle(const std::string& style);
@@ -329,6 +339,7 @@ public:
     // Editor show-trail / show-inputs: the player's feet and the keys held now.
     const std::string& tileImageName() const { return theme_.tileImage; }  // the open theme's tile sheet image (tests)
     const std::string& themeBgm() const { return theme_.bgm; }  // the stage's music name (release check)
+    const Player& player() const { return player_; }  // read-only (tests: wall slide, speeds)
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
     float playerVx() const { return player_.vx(); }
@@ -444,6 +455,8 @@ private:
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
+    int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
+    int marioSpriteVersion_ = 3;    // ThemeSettings "MarioSpriteVersion": wall jump needs >= 2 (FUN_0068e9e0) [C]
     bool showHitboxes_ = false;
     float costumeStand_ = 0, costumeCrouch_ = 0, costumeWidth_ = 0;  // the worn costume's measured hitbox (costume::boxFor), 0 = none
     int hitFlashTx_ = 0, hitFlashTy_ = 0, hitFlashTicks_ = 0;  // the block a head bump just hit (hitbox overlay)

@@ -3,6 +3,7 @@
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
+#include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
 
 namespace mvr {
@@ -117,6 +118,15 @@ json levelToJson(const Level& lv) {
     j["TileData"] = encodeTileData16(lv.tiles);
     j["MaxPage"] = lv.widthTiles / Level::kPageTiles;
     j["MaxVerticalPage"] = lv.heightTiles / Level::kPageTiles;
+    // Ability cards: the stage's own AbilityFlag as a plain int, the type the original reads (Stage.c l.476, an int
+    // setting). Absent stays absent (the stage keeps the default). The original editor always writes it [I]; we do not
+    // invent a value for a stage that never had one.
+    if (j.contains("AbilityFlag")) {
+        if (auto f = ability::read(j)) j["AbilityFlag"] = *f;
+        else j.erase("AbilityFlag");
+    } else if (lv.abilityFlag >= 0) {  // set on the Level without raw (tests, generated stages)
+        j["AbilityFlag"] = lv.abilityFlag;
+    }
     // Version: "Neoarc's Mario Map vX.Y". Levels older than v2 (8-bit tiles) become v2.4, the newest seen in Demo 2.1
     // (91 of its 94 levels). Status: confirmed string (MarioMapEditor.exe and the shipped files).
     const std::string v = j.value("Version", std::string());

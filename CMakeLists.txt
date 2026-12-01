@@ -194,6 +194,8 @@ add_library(mvr_game STATIC
     game/states/LevelViewerPlatforms.cpp
     game/states/LevelViewerStyleHide.cpp
     game/states/LevelViewerNotes.cpp
+    game/states/LevelViewerAbilities.cpp
+    game/abilities/AbilityCards.cpp
     game/states/LevelViewerBlockTiles.cpp
     game/states/LevelViewerOnOff.cpp
     game/states/LevelViewerObjects.cpp
@@ -727,6 +729,12 @@ add_executable(mvr_platforms_snapshot tests/platforms_snapshot.cpp)
 target_link_libraries(mvr_platforms_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_platforms_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Ability cards (stage AbilityFlag): build/mvr_ability_tests [game data folder ...]
+add_executable(mvr_ability_tests tests/ability_flags_test.cpp)
+target_link_libraries(mvr_ability_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_ability_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Batch 3 objects (Enemy Generator, Grinder V1, Loop Handler, Loop Flag): build/mvr_batch3_tests [game data folder ...]
 add_executable(mvr_batch3_tests tests/batch3_objects_test.cpp)

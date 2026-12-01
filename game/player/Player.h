@@ -22,8 +22,13 @@ public:
     PhysicsMode physicsMode() const { return mode_; }
     void setProperties(const PhysicalProperties& p) { props_ = p; }
     const PhysicalProperties& properties() const { return props_; }
-    // Wall slide + wall jump: ours, not in any original build (the Demo only has unused-looking WallSlide 0x12 / WallJump 0x13
-    // state names; no rules or style list found). Styles: NSMB family + Odyssey. Option: GameConfig "WallJump".
+    // Wall slide + wall jump: in the original it is ability card 0x40 (stage "AbilityFlag", v7.8 FUN_0068e9e0 checks the
+    // bit) [C]; the slide / kick numbers here are still ours (not read from v7.8). LevelViewer::applyAbilities turns it
+    // on from the bit (default for stages without the key: NSMB family + Odyssey). Option: GameConfig "WallJump".
+    // Ability card HighJumpOutOfWater (stage AbilityFlag bit 0x10): the strong jump out of the water. Off = the
+    // small v7.8 boost (WaterRules::exitBoostLow). See engine/assets/AbilityFlag.h.
+    void setHighWaterJump(bool on) { highWaterJump_ = on; }
+    bool highWaterJump() const { return highWaterJump_; }
     void setWallJump(bool on) { wallJump_ = on; }
     bool wallSliding() const { return wallSliding_; }
     static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
@@ -209,6 +214,7 @@ private:
     int headTiles_[kMaxHeadTiles] = {0, 0, 0, 0}, headCount_ = 0, headTy_ = 0;
     int facing_ = 1;
     bool wallJump_ = false, wallSliding_ = false;
+    bool highWaterJump_ = true;  // ability card HighJumpOutOfWater
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick
     int wallSide(const SolidFn& isSolid, const PlayerInput& in) const;
     int holdTicks_ = 0, airTicks_ = 0, swimTicks_ = 0;
