@@ -14,10 +14,12 @@
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Anim.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
+#include "game/profile/Profile.h"
 #include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
@@ -1165,6 +1167,31 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         screenLayout() = savedLayout;
         ed.tick();
     }
+    {  // Creator: saving someone else's level into MyLevels makes it the player's copy (credit kept in MvrCopiedFrom)
+        nlohmann::json& d = viewer.levelData();
+        const std::string file = viewer.currentFile();
+        d["Creator"] = "Pixelcraftian";
+        ed.saveAsForTests("creator check");
+        const bool theirs = !file.empty() && fs::path(file).parent_path() != saveDir;
+        const nlohmann::json& after = viewer.levelData();
+        const std::string me = profile::current().name;
+        CHECK(after.value("Creator", std::string()) == (theirs ? me : std::string("Pixelcraftian")) &&
+                  (!theirs || (after.contains("MvrCopiedFrom") && after["MvrCopiedFrom"].value("creator", std::string()) == "Pixelcraftian")),
+              "Saving someone else's level into MyLevels: the player is its Creator, the original's creator is in MvrCopiedFrom");
+        viewer.levelData()["Creator"] = "";
+        ed.saveAsForTests("creator check");
+        CHECK(viewer.levelData().value("Creator", std::string()) == me, "A level without a creator is saved with the player's name");
+    }
+    {  // View > Theme: the docked editor's chrome takes the chosen look (it draws through the kit)
+        const int was = edlook::index();
+        edlook::set(edlook::RetroOrange);
+        ed.renderUi();
+        const bool orange = kit::theme().panel == kit::argb(edlook::at(edlook::RetroOrange).panel);
+        edlook::set(edlook::Dark);
+        ed.renderUi();
+        CHECK(orange && kit::theme().panel == kit::baseLook().panel, "View > Theme recolours the editor (Retro Orange, then back to Dark)");
+        edlook::set(was);
+    }
     ed.setUiScale(2);
     ed.tick();
     CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
@@ -1283,6 +1310,30 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
         sizeShot("size_old_large", 5);
         ed.setUiScale(2);
         screenLayout().update(W, H);
+    }
+    {  // View > Theme: Retro Orange at 1080p
+        const int was = edlook::index();
+        const bool calm = anim::reduceMotion();
+        anim::setReduceMotion(true);  // the offscreen run has no UI clock: take the look at once (in the game it fades in)
+        edlook::set(edlook::RetroOrange);
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 10, 10));
+        ed.renderUi();  // the look is taken on the first draw; the kit then cross-fades for 240 ms
+        SDL_Delay(300);
+        for (int i = 0; i < 30; ++i) ed.tick();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+        ed.renderWorld(1.0);
+        SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+        IMG_SavePNG(shot, (dir + "/look_retro_orange.png").c_str());
+        SDL_FreeSurface(shot);
+        std::printf("  shot %s/look_retro_orange.png\n", dir.c_str());
+        edlook::set(was);
+        anim::setReduceMotion(calm);
     }
     {  // (C4b) the theme picker: grid and list, after its pictures had time to load / draw
         auto shoot = [&](const std::string& name) {

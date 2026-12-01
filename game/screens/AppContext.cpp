@@ -229,7 +229,8 @@ void AppContext::start() {
             if (viewer.styleName() == args.attractStyle) { kAttractLevel = i; break; }
         }
     openAttract();
-    if (args.startInEditor) {
+    if (args.startInEditor) {  // --editor: a fresh level of the player's, never the attract level (someone else's)
+        viewer.newLevel(levelsHub->newLevelName());
         editor->open();
         if (!args.editorStyle.empty()) editor->switchStyle(args.editorStyle);
         editor->setZoom(editor->comfortZoom(), false);
