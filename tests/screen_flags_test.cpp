@@ -47,7 +47,7 @@ Old oldLists(Screen screen, Screen optionsReturn, Screen changelogReturn, const 
     // pollEvents: F7 / F8
     o.allowsDevOverlays = screen != Screen::Play && screen != Screen::Editor;
     // pollEvents: touch fingers; render: the touch overlay
-    o.touchOverlay = screen != Screen::Editor;
+    o.touchOverlay = screen == Screen::Play || (screen == Screen::Editor && editor->playtesting());  // play screens only (platform-b5)
     // render: stats saved between stages
     o.savesStats = screen != Screen::Play;
     // render: level pictures (and thumbs->busy())
