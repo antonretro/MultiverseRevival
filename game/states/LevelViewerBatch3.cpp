@@ -1423,11 +1423,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                      : (hm.kind() == ShellHelmet::Kind::Pumpkin) ? 8 : 0;
         const SpriteSheet* s = helmSheet;
         SDL_Texture* t = helmTex;
-        if (hm.worn()) {  // worn: drawn on Mario's head, just above his feet-to-top height [guess, placed by eye]
-            if (sheetWithFrame("Helmet", fi, s, t))
-                drawFrame(s, t, fi, player_.x(), player_.y() - player_.height() - 2.0f, cx, cy);
-            continue;
-        }
+        if (hm.worn()) continue;  // drawn over the player (drawWornHelmet)
         if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, hm.x(), hm.y(), cx, cy);
     }
 
@@ -1536,6 +1532,23 @@ bool LevelViewer::drawPaletteIcon(int icon, double wx, double wy, int cx, int cy
     const SDL_Rect src{(icon % 16) * 32, (icon / 16) * 32, 32, 32};
     drawTexture(renderer_, sheet, &src, worldDst(wx, wy, 16, 16, cx, cy));
     return true;
+}
+
+// The worn helmet, over the player sprite, its anchor on the player frame's "Helmet" sub-position (Demo 2.1 player draw
+// FUN_0061ca70: helmet x / y = player x / y + the point, x mirrored when facing left; the point is read by FUN_0061c450
+// from the current frame [C]). Per frame, so small / big / crouch / every character have their own spot (MarioSmall
+// mostly 0,-8; MarioBig 0,-21; LuigiBig 0,-23), and the same for every helmet type [C]. It used to sit 2 px above the
+// box (floating) and behind Mario.
+void LevelViewer::drawWornHelmet(int cx, int cy) {
+    if (!playerSpriteDrawn_ || b3_.helmetWorn < 0 || b3_.helmetWorn >= static_cast<int>(b3_.helmets.size())) return;
+    const ShellHelmet& hm = b3_.helmets[static_cast<size_t>(b3_.helmetWorn)];
+    if (!hm.worn() || hm.broken()) return;
+    const bool pumpkin = hm.kind() == ShellHelmet::Kind::Pumpkin;
+    // Frames base + 0 Right, + 1 Back, + 2 Left, + 3 Front (Demo FUN_006084a0 / FUN_00608780 [C]): the facing side's frame.
+    const int fi = (hm.kind() == ShellHelmet::Kind::Spiny ? 4 : pumpkin ? 8 : 0) + (player_.facing() < 0 ? 2 : 0);
+    const SpriteSheet* s = nullptr;
+    SDL_Texture* t = nullptr;
+    if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, helmetAtX_, helmetAtY_, cx, cy);
 }
 
 void LevelViewer::drawDarkness(int cx, int cy) {

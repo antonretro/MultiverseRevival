@@ -2845,6 +2845,12 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
+    drawPlayerSprite(cx, cy, alpha);
+    drawWornHelmet(cx, cy);  // Anthony: the hat in front of Mario (it drew behind him: his cap showed through)
+}
+
+void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
+    playerSpriteDrawn_ = false;
     // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
     // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
     if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
@@ -2890,6 +2896,16 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(dxDraw, py - f.oy + fix.dy, f.w, f.h, cx, cy);
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
+    {  // a worn helmet goes on this frame's "Helmet" point (drawWornHelmet), mirrored when facing left
+        const float k = player_.giant() ? 2.0f : 1.0f;
+        float hx = f.hx, hy = f.hy;
+        if (!f.hasHelmet) {  // a sheet without the point (costumes): about the same spot [I]
+            hx = 0;
+            hy = player_.height() <= 16.0f ? -8.0f : -(player_.height() - 11.0f);
+        }
+        helmetAtX_ = dxDraw + ox * k + (flip ? -hx : hx) * k;
+        helmetAtY_ = py + hy * k;
+    }
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
     if (showHitboxes()) {
@@ -2899,6 +2915,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
                    static_cast<int>(player_.halfWidth() * 2), static_cast<int>(std::lround(bh))};
         SDL_RenderDrawRect(renderer_, &r);
     }
+    playerSpriteDrawn_ = true;
 }
 
 void LevelViewer::render(double alpha) {
