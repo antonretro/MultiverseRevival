@@ -227,6 +227,10 @@ static void expandedBatch3() {
     int soundTicks = 0;
     for (int i = 0; i < 30; ++i) if (npc.tickTalk()) soundTicks++;
     CHECK(npc.isTextComplete() && soundTicks == 12, "NPC: typewriter reveals all 12 chars with sound");
+    CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
+    CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
+    CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),
+          "NPC: the picture NPC (6052) never flips with Mario");
 
     // 8001 / 8005 / 8006 / 8007 Yoshi, 8004 Shoe, 8003 Clown Car, 9001/9002 Helmets
     YoshiVehicle redYoshi(100, 200, YoshiVehicle::Color::Red);
