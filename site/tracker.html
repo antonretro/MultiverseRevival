@@ -54,9 +54,8 @@
   <aside>
     <div class="card"><h2>Working right now</h2><div id="sessions">Loading…</div></div>
     <div class="card"><h2>Recently landed</h2><div id="landed" class="sub">Loading…</div></div>
-    <div class="card"><h2>Beta 5 plan</h2><div id="beta5" class="sub">Loading…</div></div>
+    <div id="releases" style="display:contents"></div>
     <div class="card"><h2>1.0 pillars</h2><div id="pillars" class="sub">Loading…</div></div>
-    <div class="card"><h2>Updates after 1.0</h2><div id="updates" class="sub">Loading…</div></div>
     <div class="card sub">Refreshes every 30 s. Sources: <code>docs/RELEASE_1_0.md</code> (the list) and <code>site/data/tracker_status.json</code> (sessions).</div>
   </aside>
   <section id="list">Loading…</section>
@@ -100,9 +99,13 @@ async function load() {
   document.getElementById('sessions').innerHTML = st.sessions.length ? st.sessions.map(s =>
     `<div class="sess s-${s.status}"><div class="dot"></div><div><b>${esc(s.title)}</b><span>${esc(s.note||'')}</span></div></div>`).join('') : '<span class="sub">No sessions listed.</span>';
   document.getElementById('landed').innerHTML = (st.landed||[]).map(l => `• ${esc(l)}`).join('<br>') || 'Nothing yet.';
-  document.getElementById('beta5').innerHTML = (st.beta5||[]).map(p => `<b>${esc(p.phase)}</b><br>` + (p.items||[]).map(i => `${i.done ? '✓' : '◻'} ${esc(i.text)}`).join('<br>')).join('<br><br>') || '—';
+  // One card per beta / release (Anthony 2026-11-30); items ticked as they ship.
+  document.getElementById('releases').innerHTML = (st.releases||[]).map(r => {
+    const all = (r.groups||[]).flatMap(g => g.items||[]); const d = all.filter(i => i.done).length;
+    return `<div class="card"><h2>${esc(r.name)} <span class="sub">${d} / ${all.length}</span></h2><div class="sub">` +
+      (r.groups||[]).map(g => (g.title ? `<b>${esc(g.title)}</b><br>` : '') + (g.items||[]).map(i => `${i.done ? '✓' : '◻'} ${esc(i.text)}`).join('<br>')).join('<br><br>') + '</div></div>';
+  }).join('');
   document.getElementById('pillars').innerHTML = (st.pillars||[]).map(l => `• ${esc(l)}`).join('<br>') || '—';
-  document.getElementById('updates').innerHTML = (st.updates||[]).map(u => `<b>${esc(u.version)} ${esc(u.name)}</b>: ${esc((u.items||[]).join(', '))}`).join('<br>') || '—';
 }
 load(); setInterval(load, 30000);
 </script>

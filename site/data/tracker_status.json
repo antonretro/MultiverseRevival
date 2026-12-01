@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30 20:28",
+  "updated": "2026-11-30 20:29",
   "sessions": [
     {
       "title": "Coordinator #3: queue, reviews, merges, installs",
@@ -143,75 +143,170 @@
     "D0: UI design system + 14 animated mockups (approved)",
     "E9: style packs folder + 11 theme packs installed (merged)"
   ],
-  "beta5": [
+  "releases": [
     {
-      "phase": "Tonight",
-      "items": [
+      "name": "Beta 5",
+      "groups": [
         {
-          "text": "Platform art: lifts draw like their icon",
-          "done": false
+          "title": "Tonight",
+          "items": [
+            {
+              "text": "Platform art: lifts draw like their editor icon",
+              "done": false
+            },
+            {
+              "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
+              "done": false
+            },
+            {
+              "text": "Batch ship: HUD step 2, pause menu + Open in Editor, title icons (Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll), ability cards, editor free items / coins + Home tab, signs + pumpkin, costume width, theme speed-up, enemy shimmer, fall camera, determinism + bots",
+              "done": false
+            }
+          ]
         },
         {
-          "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
-          "done": false
+          "title": "Next",
+          "items": [
+            {
+              "text": "Crouch-walk",
+              "done": false
+            },
+            {
+              "text": "Jump feel: buffer + coyote time, Classic controls toggle",
+              "done": false
+            },
+            {
+              "text": "Editor UI sizes (waiting for Anthony's answer)",
+              "done": false
+            },
+            {
+              "text": "Palette regroup",
+              "done": false
+            },
+            {
+              "text": "30 sub-stages",
+              "done": false
+            },
+            {
+              "text": "Per-style lives screen with ability-card cartridges",
+              "done": false
+            }
+          ]
         },
         {
-          "text": "Batch ship: HUD step 2, pause menu + Open in Editor, title icons (Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll), ability cards, editor free items / coins + Home tab, signs + pumpkin, costume width, theme speed-up, enemy shimmer, fall camera, determinism + bots",
-          "done": false
+          "title": "Release",
+          "items": [
+            {
+              "text": "Anthony plays it",
+              "done": false
+            },
+            {
+              "text": "Release builds: PC, Android, 3DS (.pak)",
+              "done": false
+            }
+          ]
         }
       ]
     },
     {
-      "phase": "Beta 5 next",
-      "items": [
+      "name": "Beta 6: platforms",
+      "groups": [
         {
-          "text": "Crouch-walk",
-          "done": false
-        },
-        {
-          "text": "Jump feel (buffer + coyote, Classic controls toggle)",
-          "done": false
-        },
-        {
-          "text": "Editor UI sizes (confirm with Anthony first)",
-          "done": false
-        },
-        {
-          "text": "Palette regroup",
-          "done": false
-        },
-        {
-          "text": "30 sub-stages",
-          "done": false
-        },
-        {
-          "text": "Per-style lives screen with ability-card cartridges",
-          "done": false
-        },
-        {
-          "text": "Anthony plays it",
-          "done": false
-        },
-        {
-          "text": "Release builds: PC, Android, 3DS (.pak)",
-          "done": false
+          "title": "",
+          "items": [
+            {
+              "text": "New 3DS layouts and controls",
+              "done": false
+            },
+            {
+              "text": "Wii U layouts and controls (TV + GamePad)",
+              "done": false
+            },
+            {
+              "text": "Android phone / tablet layouts and touch controls",
+              "done": false
+            },
+            {
+              "text": "Controller parity on every screen",
+              "done": false
+            },
+            {
+              "text": "Options / Controls redesign",
+              "done": false
+            },
+            {
+              "text": "3DS .pak build tested on real hardware",
+              "done": false
+            }
+          ]
         }
       ]
     },
     {
-      "phase": "1.0 after Beta 5",
-      "items": [
+      "name": "1.0",
+      "groups": [
         {
-          "text": "Wii U / 3DS / Android layouts and controls",
-          "done": false
-        },
+          "title": "",
+          "items": [
+            {
+              "text": "Every shipped level beatable (bot)",
+              "done": false
+            },
+            {
+              "text": "Remaining parity \"partial\" items",
+              "done": false
+            },
+            {
+              "text": "Game-flow polish: stage intro, death, stage clear, game over",
+              "done": false
+            },
+            {
+              "text": "Menus: Adventure saves, Select World, world map in the kit look",
+              "done": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "After 1.0 (small numbered updates)",
+      "groups": [
         {
-          "text": "Every level beatable (bot)",
-          "done": false
-        },
-        {
-          "text": "Parity: the partial items",
-          "done": false
+          "title": "",
+          "items": [
+            {
+              "text": "1.1 Custom Blocks 900-907",
+              "done": false
+            },
+            {
+              "text": "Changelog features: 3UP Moon, Angry Sun, locked stages, crates",
+              "done": false
+            },
+            {
+              "text": "Custom Costumes: maker with clone + animation fallback",
+              "done": false
+            },
+            {
+              "text": "Wonder style (from Anthony's dump)",
+              "done": false
+            },
+            {
+              "text": "Gimmick! style",
+              "done": false
+            },
+            {
+              "text": "Level Bot update",
+              "done": false
+            },
+            {
+              "text": "Seasonal extras",
+              "done": false
+            },
+            {
+              "text": "Shop extras: UI / editor themes",
+              "done": false
+            }
+          ]
         }
       ]
     }
@@ -220,89 +315,5 @@
     "Full parity with the original games (Demo 2.1 + v5.22 / v7.8), play bugs fixed, every shipped level beatable",
     "PC, New 3DS, Wii U and Android genuinely good: layouts, controls, tested on hardware / emulator",
     "High-quality game flow: intro, death / lives, game over, goal, tally, result, pause, warps, all in the kit"
-  ],
-  "updates": [
-    {
-      "version": "1.1",
-      "name": "Custom Blocks",
-      "items": [
-        "Custom Blocks 900-907",
-        "Import TileSet",
-        "tile overrides"
-      ]
-    },
-    {
-      "version": "1.2",
-      "name": "NPCs that talk",
-      "items": [
-        "voice",
-        "text options",
-        "after-talk actions",
-        "dialogue trees"
-      ]
-    },
-    {
-      "version": "1.3",
-      "name": "Seasonal pack",
-      "items": [
-        "Halloween costumes",
-        "boot logos",
-        "Santa helmet",
-        "Angry Sun",
-        "crates"
-      ]
-    },
-    {
-      "version": "1.4",
-      "name": "Experimental styles polished",
-      "items": [
-        "SM64",
-        "SML1",
-        "SML2DX",
-        "per-style hero"
-      ]
-    },
-    {
-      "version": "1.5",
-      "name": "Gimmick!",
-      "items": [
-        "Gimmick! style",
-        "Yumetaro"
-      ]
-    },
-    {
-      "version": "1.6",
-      "name": "Creator tools",
-      "items": [
-        "PixelArt manager",
-        "Resource Committer",
-        "shaders",
-        "theme gallery",
-        "Help",
-        "UI themes"
-      ]
-    },
-    {
-      "version": "1.7",
-      "name": "Level Bot",
-      "items": [
-        "bot goals (coins, secret exit, no damage, speedrun)",
-        "editor 'Can the bot beat it?'",
-        "watch the bot play",
-        "hint / ghost mode"
-      ]
-    },
-    {
-      "version": "1.8",
-      "name": "Custom Costumes",
-      "items": [
-        "frame-grid painter",
-        "import a sheet + map frames",
-        "pick which animations; skipped ones fall back",
-        "small + big, share with levels",
-        "hitbox from the drawing",
-        "clone a frame, an animation or a whole costume"
-      ]
-    }
   ]
 }
