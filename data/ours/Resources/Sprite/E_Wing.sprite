@@ -1,0 +1,28 @@
+{
+	"Frames": [
+		{
+			"Offset": "2.0 13.0",
+			"Rect": "0 0 15 15"
+		},
+		{
+			"Offset": "2.0 13.0",
+			"Rect": "16 0 31 15"
+		},
+		{
+			"Offset": "2.0 13.0",
+			"Rect": "32 0 47 15"
+		},
+		{
+			"Offset": "2.0 13.0",
+			"Rect": "48 0 63 15"
+		}
+	],
+	"NamedAnimations": [
+		{
+			"Frames": "0,1,2,3,2,1",
+			"Name": "Idle"
+		}
+	],
+	"SubPositions": "",
+	"Version": "Neoarc's Sprite v2.0"
+}
