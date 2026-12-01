@@ -3,6 +3,7 @@
 // replaces the main pak's, new add-on files and folders appear, folder listings merge without duplicates, a missing
 // add-on is silent and a pack with another base is refused.
 // Run: build/mvr_vfs_addon_tests (no data needed; uses a temp folder)
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -66,11 +67,14 @@ int main() {
                                                      {"Data/Shared/over.txt", "from the add-on"},
                                                      {"Data/Main/sub/c.txt", "add-on c"}});
     writePack(dir / "other" / "MultiverseRevival.Other.pak", {{"x.txt", "x"}});
+    // A stray copy of the main data next to it: not a known add-on name, so it must never be mounted.
+    writePack(dir / "MultiverseRevival.old.pak", {{"Data/Main/a.txt", "stale a"}, {"Data/Stale/s.txt", "stale"}});
 
     CHECK(vfs::mount(dir / "MultiverseRevival.pak", dir), "main pak mounts");
     CHECK(vfs::addonCount() == 0, "no add-on yet");
     CHECK(!vfs::exists(dir / "Data" / "Wonder"), "Wonder folder missing before the add-on");
-    CHECK(vfs::mountAddons(dir, dir) == 1, "the Wonder add-on is found next to the main pak (the main pak is not re-mounted)");
+    CHECK(vfs::mountAddons(dir, dir) == 1, "only the Wonder add-on is mounted (not the main pak again, not .old.pak)");
+    CHECK(!vfs::exists(dir / "Data/Stale"), "a stray MultiverseRevival.old.pak is ignored");
     CHECK(vfs::addonCount() == 1, "one add-on mounted");
 
     CHECK(text(dir / "Data/Main/a.txt") == "main a", "main-only file reads from the main pak");
@@ -93,8 +97,30 @@ int main() {
     CHECK(wonder == 1, "the add-on's top folder is listed once under Data");
 
     CHECK(vfs::mountAddons(dir / "missing", dir) == 0, "a missing add-on folder is silent");
+    {  // An add-on replacing many files of an earlier pack (an old main pak that still has the add-on's folder): every
+       // replacement finds its folder entry directly, the listing keeps one entry each with the add-on's size.
+        std::vector<std::pair<std::string, std::string>> before, after;
+        for (int i = 0; i < 4000; ++i) {
+            before.push_back({"Big/f" + std::to_string(i) + ".txt", "m"});
+            after.push_back({"Big/f" + std::to_string(i) + ".txt", "add"});
+        }
+        writePack(dir / "big_before.pak", before);
+        writePack(dir / "big_after.pak", after);
+        const auto t0 = std::chrono::steady_clock::now();
+        CHECK(vfs::mount(dir / "big_before.pak", dir) && vfs::mount(dir / "big_after.pak", dir), "4000-file packs mount");
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        CHECK(ms < 2000, "replacing 4000 files is fast");
+        const auto big = vfs::list(dir / "Big");
+        bool sizes = big.size() == 4000;
+        for (const vfs::Entry& e : big) sizes = sizes && e.size == 3;
+        CHECK(sizes, "4000 entries listed once, each with the add-on's size");
+        CHECK(text(dir / "Big/f3999.txt") == "add", "the last replaced file reads from the add-on");
+        std::printf("4000 replacements: %.0f ms
+", ms);
+    }
     CHECK(!vfs::mount(dir / "other" / "MultiverseRevival.Other.pak", dir / "other"), "a pack with another base is refused");
-    CHECK(vfs::addonCount() == 1, "still one add-on");
+    CHECK(vfs::addonCount() == 3, "one add-on plus the two big test packs");
+    CHECK(vfs::addonNames().size() == 1 && vfs::addonNames()[0] == "Wonder", "known add-ons: Wonder");
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall vfs add-on checks passed\n", failures);
     return failures ? 1 : 0;
