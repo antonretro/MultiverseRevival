@@ -124,7 +124,9 @@ void TouchControls::releaseAll(std::vector<TouchEdge>& out) {
     recompute(out);
 }
 
-bool touchOverlayVisible(bool android, bool configOn, bool touched, uint32_t lastTouchMs, uint32_t nowMs) {
+bool touchOverlayVisible(bool android, bool configOn, bool touched, uint32_t lastTouchMs, uint32_t nowMs,
+                         uint32_t lastPadMs) {
+    if (lastPadMs != 0 && (!touched || lastPadMs > lastTouchMs)) return false;  // a pad / remote / key since the last touch
     if (android || configOn) return true;
     return touched && nowMs - lastTouchMs < TouchControls::kOverlayMs;
 }

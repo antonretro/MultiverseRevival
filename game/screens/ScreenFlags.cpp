@@ -29,7 +29,8 @@ ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
     f.pausesMusic = any(s, {S::Pause, S::Confirm}) || (f.inOptions && nav.optionsReturn == S::Pause);
     f.allowsWorkshop = any(s, {S::Title, S::Levels, S::Play, S::Pause}) || (s == S::Editor && !nav.editorPlaytesting);
     f.allowsDevOverlays = s != S::Play && s != S::Editor;
-    f.touchOverlay = s != S::Editor;
+    // Touch overlay only where Mario is played (Beta 5): menus get plain taps, so no d-pad / button zone eats a tap on a row.
+    f.touchOverlay = s == S::Play || (s == S::Editor && nav.editorPlaytesting);
     f.savesStats = s != S::Play;
     f.makesThumbs = s == S::Levels || s == S::MyLevels || (s == S::Editor && nav.editorPicking);
     f.startCancels = s == S::Pause;

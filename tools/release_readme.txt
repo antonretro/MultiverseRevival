@@ -45,8 +45,9 @@ Wii U (Aroma)
   1. Unzip MultiverseRevival-{TAG}-WiiU.zip to the ROOT of your SD card,
      so you end up with:
         SD:\wiiu\apps\MultiverseRevival.wuhb
-        SD:\wiiu\apps\multiverse\data_folders.txt
-        SD:\wiiu\apps\multiverse\Data\...   (the game data)
+        SD:\wiiu\apps\multiverse\MultiverseRevival.pak   (all the game data, one file)
+     If an older version left a Data folder and data_folders.txt in
+     SD:\wiiu\apps\multiverse\, you can delete them: the pak replaces them.
   2. Put the SD card back in, boot Aroma, and start "Mario Multiverse" from
      the Wii U Menu.
   A log is written to SD:\wiiu\apps\multiverse\log.txt if something goes wrong.

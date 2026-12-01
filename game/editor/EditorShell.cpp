@@ -617,7 +617,9 @@ void Editor::toggleInventory() {
         anim::snapId(0x1A2B3C4D, 0);  // EditorInventory.cpp kInvAnim: slides up + fades in
         invQuery_.clear();
         invScroll_ = invFocus_ = 0;
-        SDL_StartTextInput();  // typing anywhere searches
+        // Typing anywhere searches. Only where text input costs nothing (a PC keyboard): on Android / Wii U it would pop the
+        // system keyboard over the inventory every time it opens (Beta 5). The shared on-screen keyboard covers search there.
+        if (!SDL_HasScreenKeyboardSupport()) SDL_StartTextInput();
         sfx(UiSfx::Pop);
     } else {
         SDL_StopTextInput();

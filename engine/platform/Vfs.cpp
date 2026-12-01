@@ -198,6 +198,16 @@ bool mountSelf() {
     const fs::path pak = base / "MultiverseRevival.pak";
     std::error_code ec;
     return fs::exists(pak, ec) && mount(pak, base);
+#elif defined(__WIIU__)
+    // Wii U (Beta 5): like the 3DS, all data in one MultiverseRevival.pak in the SD folder (wiiu/apps/multiverse/), so the
+    // ~20k loose files are not stat'ed / opened one by one over the SD bus. The index stays in RAM. Loose files still work
+    // when there is no pak. Kept under 2 GB by tools/make_release.ps1 (newlib's 32-bit seeks on this CPU).
+    const fs::path base = baseDir();
+    const fs::path pak = base / "MultiverseRevival.pak";
+    std::error_code ec;
+    if (fs::exists(pak, ec) && mount(pak, base)) return true;
+    pack().tried = true;
+    return false;
 #elif defined(__ANDROID__)
     // The pack ships as assets/mvr.pack (stored, not deflated, so seeks are cheap); SDL opens relative paths from
     // the APK's assets. Its paths are relative to baseDir() (internal storage), where loose files would sit.
@@ -239,7 +249,8 @@ std::string baseDir() {
         };
         for (int i = 0; sd_candidates[i]; ++i) {
             std::error_code ec;
-            if (fs::exists(std::string(sd_candidates[i]) + "data_folders.txt", ec)) {
+            if (fs::exists(std::string(sd_candidates[i]) + "data_folders.txt", ec) ||
+                fs::exists(std::string(sd_candidates[i]) + "MultiverseRevival.pak", ec)) {  // Beta 5: the data is in the pak
                 return std::string(sd_candidates[i]);
             }
         }

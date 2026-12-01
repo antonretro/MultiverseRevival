@@ -1,7 +1,8 @@
 # Makes the release files in Downloads\Multiverse Revival Release\ (version from app/Version.h):
 #   MultiverseRevival-<ver>-Windows.zip  one-file exe (tools/make_pack.py) + README.txt
 #   MultiverseRevival-<ver>-Android.apk  signed release APK (tools/build_android.ps1 -Release; key outside the repo)
-#   MultiverseRevival-<ver>-WiiU.zip     SD card layout: wiiu/apps/MultiverseRevival.wuhb + wiiu/apps/multiverse/<data>
+#   MultiverseRevival-<ver>-WiiU.zip     SD card layout: wiiu/apps/MultiverseRevival.wuhb + wiiu/apps/multiverse/MultiverseRevival.pak
+#                                        (all data in one pak, like the 3DS; kept under 2 GB)
 #   MultiverseRevival-<ver>-3DS.zip      SD card layout: 3ds/MultiverseRevival/<3dsx + data> + cias/MultiverseRevival.cia
 #                                        (tools/build_3ds.py --cia first; tools/make_3ds_data.py drops @2x and shrinks huge layers)
 # Needs a desktop build first (build.bat); the Wii U part needs tools/build_wiiu.py's output. Intermediate files are
@@ -37,7 +38,7 @@ $folders = Get-Content "$PlayFolder\data_folders.txt" | Where-Object { $_.Trim()
     ForEach-Object { $_.Trim() -replace '\\', '/' }
 
 function Add-ZipFile($zip, $path, $name) {
-    $level = if ($path -match '\.(png|ogg|mp3|jpg|exe|wuhb|zip)$') { 'NoCompression' } else { 'Optimal' }
+    $level = if ($path -match '\.(png|ogg|mp3|jpg|exe|wuhb|zip|pak)$') { 'NoCompression' } else { 'Optimal' }
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $path, $name, $level) | Out-Null
 }
 
@@ -89,22 +90,24 @@ if ($WiiU) {
     try {
         Add-ZipFile $zip $wuhb 'wiiu/apps/MultiverseRevival.wuhb'
         if (Test-Path $readme) { Add-ZipFile $zip $readme 'README.txt' }
-        $list = if ($StageDir) { "$StageDir\data_folders.txt" } else { "$repo\build\wiiu\data_folders.txt" }
-        (@('# Game data folders, newest first (Wii U: next to this file on the SD card).') + $folders) -join "`n" |
+        # Beta 5: all data in ONE MultiverseRevival.pak (engine/platform/Vfs.cpp mountSelf, __WIIU__), like the 3DS (CLAUDE.md
+        # rule 1): ~20k loose files on the SD card are slow to stat / open one by one. Paths in the pak are relative to
+        # wiiu/apps/multiverse/ (data_folders.txt, Data/..., Ours/..., TitleLogo.png, EditorCard.png, gamecontrollerdb.txt).
+        $wdir = if ($StageDir) { $StageDir } else { "$repo\build\wiiu" }
+        New-Item -ItemType Directory -Force $wdir | Out-Null
+        $list = "$wdir\data_folders.txt"
+        (@('# Game data folders, newest first (Wii U: inside MultiverseRevival.pak).') + $folders) -join "`n" |
             Set-Content -Encoding ascii -NoNewline $list
-        Add-ZipFile $zip $list 'wiiu/apps/multiverse/data_folders.txt'
-        foreach ($f in @('TitleLogo.png', 'EditorCard.png', 'gamecontrollerdb.txt')) {
-            if (Test-Path "$PlayFolder\$f") { Add-ZipFile $zip "$PlayFolder\$f" "wiiu/apps/multiverse/$f" }
-        }
-        $trees = @($folders | ForEach-Object { @{ src = Join-Path $PlayFolder $_; rel = $_ } }) + @(@{ src = "$repo\data\ours"; rel = 'Ours' })
-        foreach ($t in $trees) {
-            $root = (Resolve-Path $t.src).Path.TrimEnd('\')
-            foreach ($file in Get-ChildItem $root -Recurse -File) {
-                $rel = $file.FullName.Substring($root.Length + 1) -replace '\\', '/'
-                Add-ZipFile $zip $file.FullName "wiiu/apps/multiverse/$($t.rel)/$rel"
-            }
-        }
+        $empty = "$wdir\empty.bin"
+        [IO.File]::WriteAllBytes($empty, [byte[]]@())
+        $pak = "$wdir\MultiverseRevival.pak"
+        python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out $pak
+        if ($LASTEXITCODE) { throw 'make_pack (Wii U) failed' }
+        # newlib on the Wii U's 32-bit CPU seeks with a 32-bit offset: a pak of 2 GB or more would not read past that point.
+        if ((Get-Item $pak).Length -ge 2GB) { throw "Wii U pak is $([int]((Get-Item $pak).Length / 1MB)) MB: it must stay under 2048 MB" }
+        Add-ZipFile $zip $pak 'wiiu/apps/multiverse/MultiverseRevival.pak'
     } finally { $zip.Dispose() }
+    Remove-Item $pak, $empty -ErrorAction SilentlyContinue
     $zipPath = Publish $zipPath
     "Wii U: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
 }
