@@ -395,15 +395,17 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 1000 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears 600 ticks later");
 
-        // Goal Post: the bar scores by height, the stage ends 450 ticks later.
+        // Goal Post: the bar scores by height, then the remaining time turns into points (50 a unit, a unit a tick, decomp
+        // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");
         put(v, "EventObject", {{"Type", 6029}, {"X", 200.0}, {"Y", 208.0}});
         v.startPlaytest(200, 208);
         play(v, 3);
         CHECK(v.batch2().seq == Batch2State::Seq::PostHit && v.score() >= 100, "Goal Post: the bar scores on contact");
         ev = LevelViewer::Event::None;
-        for (int i = 0; i < 700 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
+        for (int i = 0; i < 1400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears");
+        CHECK(v.score() > 10000, "...after the remaining time was counted into the score (the goal post time bonus)");
 
         // Princess: thanks, then the stage clears.
         v.newLevel("b2princess");
@@ -412,8 +414,9 @@ static void inGame(const std::vector<std::string>& dirs) {
         play(v, 3);
         CHECK(v.batch2().seq == Batch2State::Seq::Rescue && v.batch2().thanks == "Thank you!", "Princess: touching her starts the rescue");
         ev = LevelViewer::Event::None;
-        for (int i = 0; i < 500 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
+        for (int i = 0; i < 1400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears");
+        CHECK(v.score() > 10000, "...after the remaining time was counted into the score (the princess rescue time bonus)");
 
         // Trampoline and Spring: land on top, squash, launch.
         for (int jump = 0; jump < 2; ++jump) {
