@@ -1,4 +1,7 @@
-# Makes the release files in Downloads\Multiverse Revival Release\ (version from app/Version.h):
+# Makes the release files in a NEW staging folder (default C:\mvr_tmp\release_staging\<time>; version from app/Version.h).
+# It never writes into "Multiverse Revival Release" (the published files) and never overwrites or deletes an existing
+# output: copy finished files to the release folder by hand once Anthony OKs them (2026-12-01: a test run replaced the
+# shipped Beta 4 APK and README there).
 #   MultiverseRevival-<ver>-Windows.zip  one-file exe (tools/make_pack.py) + README.txt
 #   MultiverseRevival-<ver>-Android.apk  signed release APK (tools/build_android.ps1 -Release; key outside the repo)
 #   MultiverseRevival-<ver>-WiiU.zip     SD card layout: wiiu/apps/MultiverseRevival.wuhb + wiiu/apps/multiverse/MultiverseRevival.pak
@@ -13,9 +16,9 @@
 param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS,
       [string]$N3dsBuild = 'E:\mvr_3ds',
       [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
-      [string]$OutDir = "$env:USERPROFILE\Downloads\Multiverse Revival Release",
+      [string]$OutDir = "C:\mvr_tmp\release_staging\$(Get-Date -Format yyyyMMdd-HHmmss)",
       [string]$StageDir = '',
-      [string]$SpareOutDir = 'E:\Multiverse Revival Release')
+      [string]$SpareOutDir = "E:\mvr_release_staging\$(Get-Date -Format yyyyMMdd-HHmmss)")
 $ErrorActionPreference = 'Stop'
 if (-not ($Windows -or $Android -or $WiiU -or $N3DS)) {
     $Windows = $Android = $WiiU = $true
@@ -24,6 +27,23 @@ if (-not ($Windows -or $Android -or $WiiU -or $N3DS)) {
 $repo = Split-Path $PSScriptRoot -Parent
 $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
 $tag = ($ver -replace 'Beta (\d+)', 'Beta$1') -replace ' ', '-'  # "1.0 Beta 2" -> 1.0-Beta2
+# Safety: stop before building anything if the output would go into the published release folder or replace a file.
+foreach ($d in @($OutDir, $SpareOutDir)) {
+    if ($d.TrimEnd('\', '/') -match '[\\/]Multiverse Revival Release$') {
+        throw "Refusing to write into the published release folder ($d). Use a staging -OutDir and copy by hand."
+    }
+}
+$names = @('README.txt')
+if ($Windows) { $names += "MultiverseRevival-$tag-Windows.zip" }
+if ($Android) { $names += "MultiverseRevival-$tag-Android.apk" }
+if ($WiiU) { $names += "MultiverseRevival-$tag-WiiU.zip" }
+if ($N3DS) { $names += "MultiverseRevival-$tag-3DS.zip" }
+foreach ($d in @($OutDir, $SpareOutDir)) {
+    foreach ($n in $names) {
+        $p = Join-Path $d $n
+        if (Test-Path $p) { throw "$p already exists: pick another -OutDir (nothing is ever overwritten)." }
+    }
+}
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 if ($StageDir) { New-Item -ItemType Directory -Force $StageDir | Out-Null }
 $work = if ($StageDir) { $StageDir } else { $OutDir }
@@ -49,7 +69,8 @@ function Publish($file) {
     $dest = if ($free - (Get-Item $file).Length -gt 2.5GB) { $OutDir } else { $SpareOutDir }
     New-Item -ItemType Directory -Force $dest | Out-Null
     $to = Join-Path $dest (Split-Path $file -Leaf)
-    Move-Item $file $to -Force
+    if (Test-Path $to) { throw "$to already exists (nothing is ever overwritten)" }
+    Move-Item $file $to
     return $to
 }
 
