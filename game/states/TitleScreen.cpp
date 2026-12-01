@@ -790,7 +790,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const bool hov = hoverX_ >= 0 && topRects_[t].contains(hoverX_, hoverY_);
             const bool show = (zone_ == Zone::Top && top_ == t) || hov;
             std::string tip;
-            if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
+            if (t == kTopProfile) tip = profileName_.empty() ? "Check your stats" : "Check your stats - " + profileName_;
             else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
             else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
             else if (t == kTopGallery) tip = "Gallery: styles, stage packs, screenshots (F12)";

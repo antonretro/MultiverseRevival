@@ -503,6 +503,12 @@ int main(int, char**) {
         CHECK(fresh.levelKey(SDLK_RETURN) == -1, "level keys: a level-code key no action uses any more (Enter) is dropped");
     }
     {
+        ProfileScreen p;
+        p.open();
+        for (int i = 0; i < ProfileScreen::kStats; ++i) p.update(press(&UiInput::down));
+        CHECK(p.menu().focus() == ProfileScreen::kStats && p.update(press(&UiInput::confirm)) == ProfileScreen::Action::Stats, "Profile: the Stats button opens the stats screen");
+    }
+    {
         CreditsScreen c;
         c.open();
         CHECK(c.scrollTarget() == 0, "Credits open at the top");

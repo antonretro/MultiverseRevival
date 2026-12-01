@@ -735,6 +735,7 @@ ProfileScreen::ProfileScreen() {
     menu_.add("Flag");
     menu_.add("Avatar");
     menu_.add("Icon colour");
+    menu_.add("Stats");
     menu_.add("Back");
     menu_.layout(kW / 2 - 96, 44, 192, 18, 6);
 }
@@ -845,6 +846,7 @@ ProfileScreen::Action ProfileScreen::update(const UiInput& input) {
     cue(e);
     if (e == UiMenu::Event::Activated && item == kName) return Action::EditName;  // the name screen, on-screen keyboard too
     if (e == UiMenu::Event::Activated && item == kAvatar) return Action::PaintAvatar;
+    if (e == UiMenu::Event::Activated && item == kStats) return Action::Stats;  // your stats (also the title chip, and F8)
     if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
     return Action::None;
 }

@@ -471,8 +471,8 @@ private:
 // see game/profile/Profile.h. Layout placed by eye.
 class ProfileScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Changed, PaintAvatar, EditName, Back };  // EditName: the name screen (ours)
-    enum Item { kName, kFlag, kAvatar, kAvatarBg, kBack, kItemCount };  // kAvatarBg: the icon colour (ours)
+    enum class Action { None, Changed, PaintAvatar, EditName, Stats, Back };  // EditName: the name screen; Stats: the stats screen (ours)
+    enum Item { kName, kFlag, kAvatar, kAvatarBg, kStats, kBack, kItemCount };  // kAvatarBg: the icon colour (ours)
 
     ProfileScreen();
     // WorldFlag.sprite + WorldFlag.png from spriteDir for the flag picture. Without them the flag row shows its number.

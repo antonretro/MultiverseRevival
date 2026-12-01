@@ -42,6 +42,7 @@ void Profile::update(const UiInput& in) {
             a.namePrompt.open(mvr::profile::current().name, false);
             a.screen = ScreenId::Name;
             break;
+        case mvr::ProfileScreen::Action::Stats: a.openStats(); break;  // the stats screen opens over this one; Esc / Back returns
         case mvr::ProfileScreen::Action::Back:
             if (a.profileNav.leave() == ScreenId::Title) {  // opened from the title's chip: back to the title
                 a.screen = ScreenId::Title;
