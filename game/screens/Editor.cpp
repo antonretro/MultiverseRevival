@@ -54,6 +54,9 @@ void Editor::update(const UiInput& in) {
         a.editor->showMessage(upMsg);
     }  // "Upload level online" finished
     a.tickEditorPad();
+    if (a.editor->prompting() && a.wantsOsk() && !a.osk.active())  // a text prompt with a pad: the on-screen keyboard
+        a.osk.open(a.editor->promptLabel(), a.editor->promptValue(), 256, mvr::OnScreenKeyboard::Kind::Text,
+                   [this](const std::string& t) { a.editor->answerPrompt(t, true); }, [this] { a.editor->answerPrompt("", false); });
     if (const auto act = a.editor->tick(); act == mvr::Editor::Action::PlayInGame) {
         // Editor "In game": the saved level in the normal game flow (stage intro, HUD, lives).
         const size_t idx = a.editor->playLevelIndex();

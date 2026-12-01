@@ -34,7 +34,15 @@ bool Name::pad(const PadEvent& p) {
 }
 
 void Name::update(const UiInput& in) {
+    if (a.wantsOsk() && !a.osk.active() && !nameOskShown_) {  // pad / touch: type on the shared on-screen keyboard
+        nameOskShown_ = true;
+        a.osk.open("What's your name?", a.namePrompt.name(), mvr::profile::kMaxName, mvr::OnScreenKeyboard::Kind::Name,
+                   [this](const std::string& t) { a.namePrompt.setName(t); a.namePrompt.pressKey("OK"); },
+                   [this] { a.namePrompt.pressKey(a.firstRunSetup ? "Skip" : "Cancel"); });
+        return;
+    }
     if (const auto act = a.namePrompt.update(in); act != mvr::NamePromptScreen::Action::None) {
+        nameOskShown_ = false;
         if (act == mvr::NamePromptScreen::Action::Done && !a.namePrompt.name().empty()) {
             mvr::profile::Profile p = mvr::profile::current();
             const std::string newName = mvr::profile::cleanName(a.namePrompt.name());

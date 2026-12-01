@@ -9,6 +9,7 @@
 #include "engine/platform/GamePad.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/ui/OnScreenKeyboard.h"
 
 using namespace mvr;
 

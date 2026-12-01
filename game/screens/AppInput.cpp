@@ -193,6 +193,10 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         mvr::PadPrompts::active = true;
         mvr::PadPrompts::style = pads.style();
     }
+    if (osk.active()) {  // the on-screen keyboard takes the pad while it is open
+        if (p.down) osk.pad(p.button);
+        return;
+    }
     if (workshop.active()) {
         if(p.down){SDL_Keycode key=padDirKey(p.button);if(p.button==A)key=SDLK_RETURN;if(p.button==B||p.button==Back)key=SDLK_ESCAPE;if(p.button==LeftShoulder)key=SDLK_1;if(p.button==RightShoulder)key=SDLK_3;if(key!=SDLK_UNKNOWN)workshop.key(key);}return;
     }
@@ -335,6 +339,10 @@ bool AppContext::pollEvents() {
                 kitDemo.key(SDLK_ESCAPE);
             continue;
         }
+        if (osk.active()) {  // the on-screen keyboard owns all input while it is open
+            oskEvent(e);
+            continue;
+        }
         if (current().earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
         if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
             if(workshop.active())workshop.key(SDLK_F6);
@@ -404,6 +412,57 @@ bool AppContext::pollEvents() {
     }
     pollPadRepeat();
     return !quit;
+}
+
+bool AppContext::wantsOsk() {
+#if defined(__ANDROID__) || defined(__3DS__) || defined(__WIIU__) || defined(__WII__)
+    return true;  // TV boxes, handhelds and consoles: no keyboard to count on
+#else
+    return mvr::PadPrompts::active;
+#endif
+}
+
+void AppContext::oskEvent(const SDL_Event& e) {
+    if (e.type == SDL_TEXTINPUT) { osk.typeText(e.text.text); return; }
+    if (e.type == SDL_KEYDOWN) {
+        mvr::PadPrompts::active = false;
+        osk.key(e.key.keysym.sym, (e.key.keysym.mod & KMOD_CTRL) != 0);
+        return;
+    }
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+        const bool motion = e.type == SDL_MOUSEMOTION;
+        float x = 0, y = 0;
+#ifdef __3DS__
+        x = static_cast<float>(motion ? e.motion.x : e.button.x);  // the stylus: bottom-screen pixels
+        y = static_cast<float>(motion ? e.motion.y : e.button.y);
+#else
+        SDL_Event h = e;
+        window.toUi(h);
+        const float k = static_cast<float>(mvr::screenLayout().uiScale) / std::max(0.01f, osk.drawScale());  // UI units -> kit units
+        x = static_cast<float>(motion ? h.motion.x : h.button.x) * k;
+        y = static_cast<float>(motion ? h.motion.y : h.button.y) * k;
+#endif
+        osk.pointer(x, y, !motion && e.button.button == SDL_BUTTON_LEFT);
+        return;
+    }
+    if (pads.handleEvent(e, padEvents)) {
+        for (const mvr::PadEvent& p : padEvents) {
+            padRepeat.onEvent(p, SDL_GetTicks());
+            onPad(p);  // -> osk.pad
+        }
+        padEvents.clear();
+    }
+}
+
+void AppContext::pollPadRepeat() {
+    // Not while playing (the level reads held keys) or on the editor canvas (arrow keys are already held there).
+    const bool inGame = screen == ScreenId::Play ||
+                        (screen == ScreenId::Editor && (editor->playtesting() ||
+                                                        (editor->editing() && !editor->inventoryOpen() && !editor->popoverOpen())));
+    if (inGame || !config.usePad) { padRepeat.clear(); return; }
+    std::vector<mvr::PadEvent> due;
+    padRepeat.poll(SDL_GetTicks(), due);
+    for (const mvr::PadEvent& p : due) onPad(p);
 }
 
 }  // namespace mvr

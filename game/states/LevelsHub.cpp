@@ -816,6 +816,7 @@ void LevelsHub::openCodeEntry() {
     popTitle_ = "Enter level code";
     popup_ = Popup::Code;
     popMenu_ = UiMenu{};
+    popMenu_.add("Type code");
     popMenu_.add("Paste code");
     popMenu_.add("Back");
     popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
@@ -829,6 +830,10 @@ void LevelsHub::pasteCode() {
     char* clip = SDL_GetClipboardText();
     const std::string text = clip ? clip : "";
     if (clip) SDL_free(clip);
+    useCode(text);
+}
+
+void LevelsHub::useCode(const std::string& text) {
     shared_ = decodeLevelCode(text);
     popMenu_ = UiMenu{};
     if (shared_.ok) {
@@ -836,6 +841,7 @@ void LevelsHub::pasteCode() {
         popMenu_.add("Save & Edit");
         popMenu_.add("Save to My Levels");
     }
+    popMenu_.add("Type code");
     popMenu_.add("Paste code");
     popMenu_.add("Back");
     popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
@@ -847,6 +853,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     result = Action::None;
     if (label == "Enter level code") { openCodeEntry(); return true; }
     if (label == "Paste code") { pasteCode(); return true; }
+    if (label == "Type code") { typeCodeRequested_ = true; return true; }
     if (label == "Import level file") {
         closePopup();
         const std::string src = openFileDialog("Import a Multiverse level",
@@ -1530,7 +1537,7 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
                 y += 4;
                 wrap("Copy the code again, then choose Paste code.", kGrey);
             } else {
-                wrap("Copy a level code (MVR2-...) from a chat, then choose Paste code or press Ctrl+V.", UiColor::Text);
+                wrap(PadPrompts::active ? "Choose Type code to enter a level code (MVR2-...), or Paste code." : "Copy a level code (MVR2-...) from a chat, then choose Paste code or press Ctrl+V.", UiColor::Text);
             }
             popMenu_.draw(r, skin);
             break;

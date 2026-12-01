@@ -97,6 +97,11 @@ public:
     // Game pad (app/main.cpp drives it with synthetic keys and mouse events): true on the canvas with no pop-up,
     // and next / previous ribbon tab for the shoulder buttons.
     bool editing() const { return mode_ == Mode::Edit; }
+    // A text prompt is open (save name, a value, a search): the app types it on its on-screen keyboard with a pad.
+    bool prompting() const { return mode_ == Mode::Prompt; }
+    const std::string& promptLabel() const { return promptLabel_; }
+    const std::string& promptValue() const { return promptText_; }
+    void answerPrompt(const std::string& text, bool ok);  // ends the prompt like Enter (ok) or Esc
     void cycleTab(int dir);
     int zoom() const { return zoom_; }           // canvas zoom in percent (100, 75, 50, 25)
     void setZoom(int pct, bool announce = true);  // announce: the "Zoom n%" toast

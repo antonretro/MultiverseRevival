@@ -563,6 +563,14 @@ bool OptionsScreen::typeText(const char* utf8) {
     return true;
 }
 
+void OptionsScreen::setQuery(const std::string& text) {
+    zone_ = Zone::Search;
+    query_.clear();
+    typeText(text.c_str());
+    row_ = 0;
+    scroll_ = 0;
+}
+
 bool OptionsScreen::typeKey(SDL_Keycode key, bool ctrl) {
     if (zone_ != Zone::Search) {
         if ((ctrl && key == SDLK_f) || key == SDLK_SLASH) {

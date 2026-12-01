@@ -42,6 +42,9 @@ bool Levels::touch(const TouchEdge& t) {
 }
 
 void Levels::update(const UiInput& in) {
+    if (a.levelsHub->takeTypeCodeRequest())  // "Type code": the shared on-screen keyboard (a level code is long: paste still works)
+        a.osk.open("Level code (MVR2-...)", "", 4096, mvr::OnScreenKeyboard::Kind::Code,
+                   [this](const std::string& t) { a.levelsHub->useCode(t); });
     switch (a.levelsHub->update(in)) {
         case mvr::LevelsHub::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
         case mvr::LevelsHub::Action::ClearCheck:

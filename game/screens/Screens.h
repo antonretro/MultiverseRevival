@@ -184,6 +184,10 @@ class Name : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;  // Start OK, X delete, Y space
+private:
+    bool nameOskShown_ = false;  // the shared keyboard was shown for this visit
+public:
     void update(const UiInput& in) override;
     const MenuScreenBase* menu() override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;

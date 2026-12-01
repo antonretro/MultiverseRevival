@@ -57,6 +57,7 @@
 #include "game/states/WorldMapScreen.h"
 #include "game/ui/Changelog.h"
 #include "game/ui/Hud.h"
+#include "game/ui/OnScreenKeyboard.h"
 #include "game/ui/SceneTransition.h"
 #include "game/update/UpdateCheck.h"
 
@@ -169,6 +170,10 @@ struct AppContext {
     RoadmapHub workshop;
     KitDemo kitDemo;  // F7: the UI kit demo (D1)
     StatsScreen statsScreen;  // F8: the profile / stats screen (D3)
+    OnScreenKeyboard osk;     // the one on-screen keyboard (game/ui/OnScreenKeyboard.h), drawn over any screen
+    // True when text should be typed on the on-screen keyboard: a pad is in use, or the platform has no keyboard.
+    static bool wantsOsk();
+    void oskEvent(const SDL_Event& e);  // pollEvents while osk is open
     Hud hud;
     std::unique_ptr<TitleScreen> title;
     std::string saveDir;  // MyLevels (vfs::userDir())

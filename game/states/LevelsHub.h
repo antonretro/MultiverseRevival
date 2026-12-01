@@ -151,6 +151,12 @@ private:
     void openShare();
     void openCodeEntry();
     void pasteCode();
+public:
+    // "Type code": the app opens its on-screen keyboard and hands the text back to useCode().
+    bool takeTypeCodeRequest() { const bool r = typeCodeRequested_; typeCodeRequested_ = false; return r; }
+    void useCode(const std::string& text);
+private:
+    bool typeCodeRequested_ = false;
     bool runShareAction(const std::string& label, Action& result);
     void openDetail();
     void openReport();

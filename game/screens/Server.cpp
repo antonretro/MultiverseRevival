@@ -35,7 +35,18 @@ void Server::update(const UiInput& in) {
         a.serverScreen.setStatus(probe.ok ? "OK: the server answered in " + std::to_string(probe.ms) + " ms." : why.empty() ? probe.detail : why);
         a.options.setOnlineStatus(probe.ok ? "OK " + std::to_string(probe.ms) + " ms" : probe.status ? "not ready" : "offline", probe.detail);
     }
-    switch (a.serverScreen.update(in)) {
+    const mvr::ServerScreen::Action act = a.serverScreen.update(in);
+    if (a.serverScreen.editing() && a.wantsOsk() && !a.osk.active()) {  // "Custom address..." with a pad: the on-screen keyboard
+        const std::string& st = a.serverScreen.status();  // after a bad address: why, and its text again
+        a.osk.open(st.empty() ? std::string("Server address") : st, a.serverScreen.draft().empty() ? std::string("https://") : a.serverScreen.draft(),
+                   200, mvr::OnScreenKeyboard::Kind::Url,
+                   [this](const std::string& t) {
+                       a.serverScreen.setDraft(t);
+                       if (a.serverScreen.submitEdit() == mvr::ServerScreen::Action::Use) a.useServer(a.serverScreen.chosen());
+                   },
+                   [this] { a.serverScreen.cancelEdit(); });
+    }
+    switch (act) {
         case mvr::ServerScreen::Action::Use: a.useServer(a.serverScreen.chosen()); break;
         case mvr::ServerScreen::Action::Test:
             if (a.onlineProbe.start(a.onlineCfg.onlineServer)) a.serverScreen.setStatus("Asking " + mvr::serverHost(a.onlineCfg.onlineServer) + " ...");

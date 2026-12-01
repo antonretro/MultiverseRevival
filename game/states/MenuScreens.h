@@ -383,6 +383,7 @@ public:
     // Enter, Esc, Down). Both return true when they used the key.
     bool searching() const { return zone_ == Zone::Search; }
     bool typeText(const char* utf8);
+    void setQuery(const std::string& text);  // the on-screen keyboard's search text (opens the search box)
     bool typeKey(SDL_Keycode key, bool ctrl);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
