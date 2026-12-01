@@ -266,8 +266,8 @@ void GalleryScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
         SDL_Rect old{};
         const bool had = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
         if (had) SDL_RenderGetClipRect(r, &old);
-        const float k = cv.scale;  // the clip is in pixels
-        const SDL_Rect clip{static_cast<int>(body.x * k), static_cast<int>((body.y + 4) * k), static_cast<int>(body.w * k), static_cast<int>(viewH_ * k)};
+        const SDL_Rect clip{static_cast<int>(std::floor(body.x)), static_cast<int>(std::floor(body.y + 4)), static_cast<int>(std::ceil(body.w)),
+                            static_cast<int>(std::ceil(viewH_))};  // in UI units, like the render scale
         SDL_RenderSetClipRect(r, &clip);
         for (int i = 0; i < static_cast<int>(shots_.size()); ++i) {
             const int row = i / cols_, col = i % cols_;
