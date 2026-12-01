@@ -22,7 +22,7 @@ class LevelThumbnails;
 
 class MyLevelsScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Back, NewLevel, Edit, Play };
+    enum class Action { None, Back, NewLevel, Edit, Play, Import };
 
     // Lists MyLevels (own levels only: the Downloaded folder is the LEVELS hub's). `focusPath` = the card to start on.
     void open(const std::string& myDir, const std::string& focusPath = {});
@@ -30,6 +30,10 @@ public:
     // Window-UI coordinates (menu-area units + the menu offset), like ConfirmDialog.
     void pointer(int x, int y, bool click);
     void wheel(int dy);
+    // Import from an older version (B3d): the header's Import button, key I or pad Y; the caller picks the old folder,
+    // copies (game/levels/ImportOld.h), then calls rescan via open() and shows the result with setStatus().
+    void requestImport() { importRequested_ = true; }
+    void setStatus(std::string s) { status_ = std::move(s); }
     // Rename typing: true when the key / text was used.
     bool key(int sdlKey);
     bool text(const std::string& utf8);
@@ -53,6 +57,8 @@ private:
     void follow();  // keeps the focused card's row on the page
 
     std::string myDir_, chosen_, status_;
+    bool importRequested_ = false;
+    mutable kit::FRect importRect_{};
     std::vector<LevelInfo> levels_;
     LevelThumbnails* thumbs_ = nullptr;
     Mode mode_ = Mode::Grid;

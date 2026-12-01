@@ -73,6 +73,7 @@ void MyLevelsScreen::pointer(int x, int y, bool click) {
     ptrY_ = y;
     pane::toKit(x, y, px_, py_);
     if (!moved && !click) return;
+    if (mode_ == Mode::Grid && click && importRect_.contains(px_, py_)) { importRequested_ = true; return; }  // Import
     if (mode_ == Mode::Grid) {
         for (size_t i = 0; i < cardRects_.size(); ++i) {
             if (!cardRects_[i].contains(px_, py_)) continue;
@@ -196,6 +197,11 @@ MyLevelsScreen::Action MyLevelsScreen::update(const UiInput& input) {
 
     // Grid.
     if (in.cancel) { sound_ = MenuSound::Confirm; return Action::Back; }
+    if (importRequested_) {  // Import from an older version: the caller picks the folder and copies
+        importRequested_ = false;
+        sound_ = MenuSound::Confirm;
+        return Action::Import;
+    }
     const int before = focus_;
     const int c = std::max(1, cols_);
     if (in.left) focus_ = std::max(0, focus_ - 1);
@@ -221,8 +227,15 @@ void MyLevelsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& L = kit::look();
     const float W = std::min(cv.w - 16, 420.0f), H = cv.h - 16;
     const pane::Frame f = chrome_.shell(r, W, H, kHeadH, kFootH, 0.55f);
-    chrome_.title(r, f, kit::Icon::Folder, "My Levels",
-                  std::to_string(levels_.size()) + (levels_.size() == 1 ? " level" : " levels"));
+    chrome_.title(r, f, kit::Icon::Folder, "My Levels");
+    {  // header right: the level count, then the Import button (an older version's levels; key I / pad Y)
+        const std::string count = std::to_string(levels_.size()) + (levels_.size() == 1 ? " level" : " levels");
+        const float bw = kit::textW("Import", pane::kSmall, kit::Weight::Bold) + 40.0f / 3 + 8, bh = kHeadH - 6;
+        importRect_ = {f.head.r() - 6 - bw, f.head.cy() - bh / 2, bw, bh};
+        const bool hov = mode_ == Mode::Grid && importRect_.contains(px_, py_);
+        kit::button(r, anim::id("myl.import"), importRect_, "Import", false, {hov, hov && pane::mouseHeld(), false, false}, kit::Icon::Import, pane::kSmall);
+        kit::textMid(r, count, importRect_.x - 8, f.head.y, f.head.h, pane::kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+    }
 
     // --- the grid ---
     const kit::FRect body{f.body.x + kPad, f.body.y + kPad, f.body.w - 2 * kPad, f.body.h - 2 * kPad};
@@ -274,7 +287,7 @@ void MyLevelsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // --- footer: what to do, or the last result ---
     const std::string foot = !status_.empty() ? status_
-                             : focus_ == 0     ? "Confirm: new level    Back: title"
+                             : focus_ == 0     ? "Confirm: new level    I: import from an older version    Back: title"
                                                : "Confirm: Edit / Play / Duplicate / Rename / Delete    Back: title";
     kit::textMid(r, kit::fit(foot, pane::kSmall, f.foot.w - 16), f.foot.x + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim);
 

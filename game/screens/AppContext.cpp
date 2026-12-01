@@ -250,6 +250,10 @@ void AppContext::start() {
     options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
         mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
     });
+    if (args.startInMyLevels) {  // --my-levels: straight to MY LEVELS over the title (screenshots)
+        title->showMenu();
+        openMyLevels();
+    }
     if (args.startInOptions) {  // --options: straight to Options over the title (screenshots, D1)
         title->showMenu();
         openOptions(ScreenId::Title);
