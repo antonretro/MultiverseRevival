@@ -166,7 +166,7 @@ void SocialScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect foot{0, cv.h - footH, cv.w, footH};
     kit::fill(r, foot, kit::withAlpha(L.panel, 0.92f));
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
-    settings_ = {kM + 52, foot.y + 4, 74, footH - 8};
+    settings_ = {kM, foot.y + 4, 74, footH - 8};  // left edge: Back moved to the top-left (review)
     back_ = kit::backRect();  // the shared Back, top-left (design pass)
     kit::backButton(r, {back_.contains(px_, py_), false, focus_ == 0, false});
     kit::button(r, anim::id("social.settings"), settings_, "Online settings", false, {settings_.contains(px_, py_), false, focus_ == 1, false}, Icon::Gear);

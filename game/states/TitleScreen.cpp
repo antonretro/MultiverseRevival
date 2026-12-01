@@ -717,6 +717,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows
+        if (zone_ != Zone::Row) coinItem_ = -1;  // back on the row: the same tile pops its coin again (review)
         int order = 0;
         for (Item it : kModes) {
             if (!menu_.items[it].enabled) continue;
@@ -805,11 +806,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         } else {
             noticeRect_ = {};
         }
-        if (!pix)
-            line(PadPrompts::active ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + "  Revival workshop    " +
-                                          Prompt::label(Prompt::Alt) + "  Stats"
-                                    : std::string("F6  Revival workshop    F8  Stats"),
-                 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
+        // No key hints in the footer (Anthony, 2026-12-01): Stats is the player card; the workshop is a dev tool (dev builds only).
         line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 14.5f, kit::Align::Right, ink);
         line(pix ? "Original game (c) 1985 Nintendo" : "Original game \xC2\xA9 1985 Nintendo", W - 6, H - 8.5f, kit::Align::Right, ink);
         if (!pressStart_ && leave_ >= kLeaveFrames) {

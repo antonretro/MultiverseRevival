@@ -462,7 +462,7 @@ bool AppContext::pollEvents() {
         if (current().earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
         if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
             if(workshop.active())workshop.key(SDLK_F6);
-            else if(flags().allowsWorkshop)workshop.open();
+            else if(flags().allowsWorkshop&&flags().allowsDevOverlays)workshop.open();  // dev tool: hidden F6 only
             continue;
         }
         if(workshop.active()){

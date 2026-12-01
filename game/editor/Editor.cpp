@@ -2094,7 +2094,10 @@ void Editor::commitPixelArt() {
     pixelReturn_ = Mode::Manage;
 }
 
-void Editor::drawPixelArt() { pixelArt_.draw(r_, skin_); }
+void Editor::drawPixelArt() {
+    PixelArtEditor::setLayoutWidth(std::min(416, screenLayout().uiW));  // the 3DS's 400 / 320 screens fit (design pass)
+    pixelArt_.draw(r_, skin_);
+}
 
 // ---------------------------------------------------------------- events
 

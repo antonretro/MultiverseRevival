@@ -143,7 +143,11 @@ void clear(Bitmap& b) { std::fill(b.px.begin(), b.px.end(), uint8_t{0}); }
 
 namespace {
 
-constexpr UiRect kCanvasBox{10, 24, 250, 196};
+// The painter's width in UI units: 416 (the menu area), 400 (the 3DS top screen) or 320 (its bottom screen). The right
+// column hugs the right edge and the canvas takes what is left, so nothing is clipped on the 3DS (design pass, 3DS fit).
+int g_layoutW = 416;
+int colX() { return g_layoutW - 144; }  // 272 at 416
+UiRect canvasBox() { return {10, 24, colX() - 22, 196}; }
 constexpr int kMaxZoom = 12;
 
 void fillBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t a = 255) {
@@ -173,38 +177,43 @@ constexpr const char* kBarNames = "RGBA";
 UiRect PixelArtEditor::buttonRect(Btn b) {
     switch (b) {
         // Under the R G B A sliders (which end at y 144): they used to share y 121-157 with these (design pass polish).
-        case Btn::Undo: return {272, 150, 64, 12};
-        case Btn::Redo: return {340, 150, 64, 12};
-        case Btn::FlipH: return {272, 165, 64, 12};
-        case Btn::FlipV: return {340, 165, 64, 12};
-        case Btn::Clear: return {272, 180, 64, 12};
-        case Btn::Save: return {272, 200, 64, 12};
-        case Btn::Cancel: return {340, 200, 64, 12};
+        case Btn::Undo: return {colX(), 150, 64, 12};
+        case Btn::Redo: return {colX() + 68, 150, 64, 12};
+        case Btn::FlipH: return {colX(), 165, 64, 12};
+        case Btn::FlipV: return {colX() + 68, 165, 64, 12};
+        case Btn::Clear: return {colX(), 180, 64, 12};
+        case Btn::Save: return {colX(), 200, 64, 12};
+        case Btn::Cancel: return {colX() + 68, 200, 64, 12};
     }
     return {};
 }
 
-UiRect PixelArtEditor::toolRect(int i) { return {272 + i * 34, 24, 32, 12}; }
-UiRect PixelArtEditor::swatchRect(int i) { return {272 + (i % 8) * 16, 42 + (i / 8) * 16, 14, 14}; }
-UiRect PixelArtEditor::barRect(int ch) { return {284, 104 + ch * 11, 96, 7}; }
+UiRect PixelArtEditor::toolRect(int i) { return {colX() + i * 34, 24, 32, 12}; }
+UiRect PixelArtEditor::swatchRect(int i) { return {colX() + (i % 8) * 16, 42 + (i / 8) * 16, 14, 14}; }
+UiRect PixelArtEditor::barRect(int ch) { return {colX() + 12, 104 + ch * 11, 96, 7}; }
+void PixelArtEditor::setLayoutWidth(int w) { g_layoutW = std::clamp(w, 300, 416); }
+int PixelArtEditor::layoutWidth() { return g_layoutW; }
 
 bool PixelArtEditor::layoutClean() {
     auto hit = [](const UiRect& a, const UiRect& b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
     std::vector<UiRect> parts;
     for (int i = 0; i < 4; ++i) parts.push_back(toolRect(i));
     for (int i = 0; i < 16; ++i) parts.push_back(swatchRect(i));
-    parts.push_back({272, 78, 40, 20});  // the current colour (draw())
-    for (int ch = 0; ch < 4; ++ch) parts.push_back({272, barRect(ch).y - 2, 130, barRect(ch).h + 4});  // label, track, value
+    parts.push_back({colX(), 78, 40, 20});  // the current colour (draw())
+    for (int ch = 0; ch < 4; ++ch) parts.push_back({colX(), barRect(ch).y - 2, 130, barRect(ch).h + 4});  // label, track, value
+    parts.push_back(canvasBox());
+    for (const UiRect& p : parts)  // inside the window (2 .. layout width - 2)
+        if (p.x < 2 || p.x + p.w > g_layoutW - 2) return false;
     for (int b = 0; b <= static_cast<int>(Btn::Cancel); ++b) parts.push_back(buttonRect(static_cast<Btn>(b)));
     for (size_t i = 0; i < parts.size(); ++i)
         for (size_t j = i + 1; j < parts.size(); ++j)
             if (hit(parts[i], parts[j])) return false;
     return true;
 }
-UiRect PixelArtEditor::canvasRect() const { return kCanvasBox; }
+UiRect PixelArtEditor::canvasRect() const { return canvasBox(); }
 
 int PixelArtEditor::zoom() const {
-    const int z = std::min(kCanvasBox.w / std::max(1, bmp_.w), kCanvasBox.h / std::max(1, bmp_.h));
+    const int z = std::min(canvasBox().w / std::max(1, bmp_.w), canvasBox().h / std::max(1, bmp_.h));
     return std::clamp(z, 1, kMaxZoom);
 }
 
@@ -649,7 +658,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     };
 
     // Window + header strip (Pencil icon, the picture's name).
-    const kit::FRect win = F({2, 2, 412, 236});
+    const kit::FRect win = F({2, 2, g_layoutW - 4, 236});
     kit::scrim(r, 0.35f);
     kit::window(r, win);
     kit::headerStrip(r, {win.x, win.y, win.w, 16});
@@ -657,20 +666,20 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     kit::textMid(r, id_.empty() ? std::string("Pixel art") : "Pixel art: " + id_, win.x + 17, win.y, 16, 7, K.text, kit::Align::Left, kit::Weight::Bold);
     char size[32];
     std::snprintf(size, sizeof size, "%d x %d px", bmp_.w, bmp_.h);
-    kit::textMid(r, size, win.r() - 6, win.y, 16, kTiny, K.textDim, kit::Align::Right);
+    // Pixel mode (3DS): the tools are icons only, so the header names the current tool.
+    const bool pixelUi = kit::canvas().pixel;
+    kit::textMid(r, pixelUi ? std::string(kToolNames[static_cast<int>(tool_)]) + "   " + size : std::string(size), win.r() - 6, win.y, 16, kTiny,
+                 pixelUi ? K.text : K.textDim, kit::Align::Right);
 
-    // Canvas: a dark well, the checkered picture, a light grid, the cursor in the accent.
+    // Canvas: a dark well, the picture (a check shows through transparent pixels only), the cursor in the accent.
     const UiRect cr = O(canvasRect());
     const UiRect pr = O(pictureRect());
     const int z = zoom();
     kit::roundFill(r, F(canvasRect()), kit::rCard, K.bg);
     for (int y = 0; y < bmp_.h; ++y)
         for (int x = 0; x < bmp_.w; ++x) drawCell(r, {pr.x + x * z, pr.y + y * z, z, z}, bmp_.get(x, y), x, y);
-    if (z >= 4) {
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 0x38);
-        for (int x = 1; x < bmp_.w; ++x) SDL_RenderDrawLine(r, pr.x + x * z, pr.y, pr.x + x * z, pr.y + pr.h - 1);
-        for (int y = 1; y < bmp_.h; ++y) SDL_RenderDrawLine(r, pr.x, pr.y + y * z, pr.x + pr.w - 1, pr.y + y * z);
-    }
+    // No grid lines between the pixels (Anthony, 2026-12-01: they made it look like an LCD): the picture shows as solid
+    // pixels; the accent cursor box shows where you paint.
     kit::roundFrame(r, {static_cast<float>(pr.x), static_cast<float>(pr.y), static_cast<float>(pr.w), static_cast<float>(pr.h)}, 0, 0.5f, K.rim, 0.5f);
     if (!focusRgba_)
         kit::roundFrame(r, {static_cast<float>(pr.x + cursorX_ * z), static_cast<float>(pr.y + cursorY_ * z), static_cast<float>(z), static_cast<float>(z)},
@@ -681,7 +690,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     static constexpr kit::Icon kToolIcons[4] = {kit::Icon::Pencil, kit::Icon::Eraser, kit::Icon::Bucket, kit::Icon::Eyedropper};
     for (int i = 0; i < 4; ++i) {
         const UiRect t = toolRect(i);
-        kit::button(r, anim::id("px.tool", static_cast<uint32_t>(i) + 1), F(t), kToolNames[i], tool_ == static_cast<Tool>(i),
+        kit::button(r, anim::id("px.tool", static_cast<uint32_t>(i) + 1), F(t), pixelUi ? "" : kToolNames[i], tool_ == static_cast<Tool>(i),
                     {hot(t), hot(t) && held, false, false}, kToolIcons[i], kTiny);
     }
     // Palette: rounded swatches; the current colour gets the focus ring.
@@ -694,12 +703,12 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
         else if (hot(s)) kit::roundFrame(r, fs, kit::rSmall, 0.75f, K.textSoft);
     }
     // The current colour and its hex code.
-    const UiRect preview{272, 78, 40, 20};
+    const UiRect preview{colX(), 78, 40, 20};
     drawCell(r, O(preview), colour_, 0, 0);
     kit::roundFrame(r, F(preview), 0, 0.5f, K.rim, 0.5f);
     char hex[16];
     std::snprintf(hex, sizeof hex, "#%08X", static_cast<unsigned>(colour_));
-    kit::textMid(r, hex, static_cast<float>(318 + ox), static_cast<float>(78 + oy), 20, kTxt, K.text, kit::Align::Left, kit::Weight::Bold);
+    kit::textMid(r, hex, static_cast<float>(colX() + 46 + ox), static_cast<float>(78 + oy), 20, kTxt, K.text, kit::Align::Left, kit::Weight::Bold);
 
     // R G B A sliders: a track, the channel's colour fill, the value; the keyboard-focused one gets the ring.
     static constexpr uint32_t kBarRgb[4] = {0xE04848, 0x48D048, 0x5080FF, 0xE0E0E0};
@@ -708,12 +717,12 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const kit::FRect fb = F(b);
         const int v = pixelart::channel(colour_, ch);
         const bool f = ch == rgbaFocus_ && focusRgba_;
-        kit::textMid(r, std::string(1, kBarNames[ch]), static_cast<float>(272 + ox), fb.y - 2, fb.h + 4, kTxt, f ? K.accent : K.text, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, std::string(1, kBarNames[ch]), static_cast<float>(colX() + ox), fb.y - 2, fb.h + 4, kTxt, f ? K.accent : K.text, kit::Align::Left, kit::Weight::Bold);
         kit::roundFill(r, fb, fb.h / 2, K.bg);
         if (v > 0) kit::roundFill(r, {fb.x, fb.y, std::max(fb.h, fb.w * v / 255.0f), fb.h}, fb.h / 2, kit::argb(kBarRgb[ch]));
         kit::roundFrame(r, fb, fb.h / 2, 0.5f, K.border);
         if (f) kit::focusRing(r, fb, fb.h / 2);
-        kit::textMid(r, std::to_string(v), static_cast<float>(386 + ox), fb.y - 2, fb.h + 4, kTxt, K.text, kit::Align::Left);
+        kit::textMid(r, std::to_string(v), static_cast<float>(colX() + 114 + ox), fb.y - 2, fb.h + 4, kTxt, K.text, kit::Align::Left);
     }
 
     // Commands.

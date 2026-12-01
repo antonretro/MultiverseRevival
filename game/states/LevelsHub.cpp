@@ -517,6 +517,12 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
             filter_[static_cast<int>(tab_)] = {};
             if (tab_ == Tab::Online) onlineSort_ = {};
             else localSort_[tab_ == Tab::Game ? 1 : 0] = tab_ == Tab::Game ? LevelSort{false, false} : LevelSort{true, true};
+            if (tab_ == Tab::Online) {  // on Online the button is "Reload": the list comes again too (was F5 only; Anthony)
+                ensureOnline(true);
+                applyFilter();
+                showToast(remote() ? "Reloading the online list..." : "Stage list reloaded");
+                return Action::None;
+            }
             applyFilter();
             showToast("Search options reset");
             return Action::None;
@@ -1455,7 +1461,8 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     wide_ = W >= 300;
     compact_ = W < 260;
     const float mx = pixel ? 6.0f : 10.0f, gap = pixel ? 6.0f : 8.0f;
-    const float hh = (pixel ? 24.0f : 28.0f) + safe_.t, fh = (pixel ? 22.0f : 26.0f) + safe_.b;
+    // The header holds the shared Back (design pass): tall enough to centre its 44 px pill (32 / 28 px from the corner).
+    const float hh = (pixel ? 24.0f : std::max(28.0f, 2 * kit::kBackY + kit::kBackH)) + safe_.t, fh = (pixel ? 22.0f : 26.0f) + safe_.b;
     headerR_ = {0, 0, W, hh};
     footerR_ = {0, H - fh, W, fh};
     const float bodyY = hh + (pixel ? 4.0f : 6.0f), bodyB = H - fh - (pixel ? 4.0f : 6.0f);
@@ -1468,7 +1475,7 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     visRows_ = std::max(1, static_cast<int>(std::floor((listR_.h + (pixel ? 2.0f : 3.0f)) / rowPitch_)));
     // Header buttons.
     const float ib = pixel ? 16.0f : 18.0f, cy = safe_.t + (hh - safe_.t) / 2;
-    barRects_[kBarBack] = {left, cy - ib / 2, ib, ib};
+    barRects_[kBarBack] = kit::backRect(compact_);  // the shared Back (focus and clicks use it)
     barRects_[kBarFilter] = {right - ib, cy - ib / 2, ib, ib};
     if (compact_) {
         barRects_[kBarSearch] = {barRects_[kBarFilter].x - 4 - ib, cy - ib / 2, ib, ib};
@@ -1481,7 +1488,7 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     const float bh = pixel ? 14.0f : 15.0f, fcy = footerR_.y + (fh - safe_.b) / 2;
     float x = right;
     const int order[3] = {kBarReset, kBarShare, kBarRandom};
-    const char* labels[3] = {"Reset", "Codes", "Random"};
+    const char* labels[3] = {"Reload", "Codes", "Random"};  // widths: "Reload" (the Online tab) is the wider label
     for (int i = 0; i < 3; ++i) {
         const float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
         x -= w;
@@ -1874,19 +1881,29 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
 
 void LevelsHub::drawHeader(SDL_Renderer* r) {
     const kit::Look& L = kit::look();
-    kit::headerStrip(r, headerR_);
+    {   // The header is a warp pipe lying on its side (design pass, sheet b): Levels' pipe green, a light shine along
+        // the top, a darker band and rim at the bottom edge. The tabs and search sit on it.
+        const kit::Argb pipe = kit::look().accent;  // the Levels area colour
+        const FRect hr = headerR_;
+        const float mid = hr.y + hr.h * 0.38f;
+        kit::roundGradient(r, {hr.x, hr.y, hr.w, mid - hr.y}, 0, kit::mix(pipe, kit::argb(0x000000), 0.35f), kit::mix(pipe, kit::argb(0xFFFFFF), 0.30f));
+        kit::roundGradient(r, {hr.x, mid, hr.w, hr.b() - mid}, 0, kit::mix(pipe, kit::argb(0xFFFFFF), 0.30f), kit::mix(pipe, kit::argb(0x000000), 0.30f));
+        kit::fill(r, {hr.x, hr.b() - 2.2f, hr.w, 2.2f}, kit::mix(pipe, kit::argb(0x000000), 0.55f));  // the pipe's lip
+        kit::fill(r, {hr.x, hr.b() - 0.6f, hr.w, 0.6f}, kit::argb(0x0D3D14, 0xE0));
+    }
     const float cy = safe_.t + (headerR_.h - safe_.t) / 2;
     {
         const FRect b = barRects_[kBarBack];
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
-        kit::iconButton(r, anim::id("lv.back"), b, Icon::Left, {h, pressDown_ && pressBar_ == kBarBack && h, false, false});
+        kit::backButton(r, {h, pressDown_ && pressBar_ == kBarBack && h, false, false}, compact_);  // focus: the hub's rim
     }
     float x = barRects_[kBarBack].r() + (pixel_ ? 5.0f : 7.0f);
     const float titleSize = pixel_ ? 7.0f : 20.0f / 3;
     if (!compact_) {
-        kit::icon(r, Icon::Gallery, x + 4, cy, 8, L.accent, true);
+        kit::icon(r, Icon::Gallery, x + 4, cy, 8, kit::argb(0xFFFFFF), true);
         x += 12;
-        kit::textMid(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
+        kit::textMid(r, "Levels", x + 0.4f, safe_.t + 0.6f, headerR_.h - safe_.t, titleSize, kit::argb(0x0D3D14, 0xC0), kit::Align::Left, kit::Weight::Heavy);
+        kit::textMid(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Heavy);
         x += kit::textW("Levels", titleSize, kit::Weight::Heavy) + (pixel_ ? 6.0f : 9.0f);
     }
     static const char* const kTabNames[kTabCount] = {"My levels", "Game levels", "Online"};
@@ -1920,7 +1937,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     }
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
                                                      "Configure stage filters", "Search stage", "Level codes and files"};
-    const int tipItems[3] = {kBarBack, kBarFilter, kBarSearch};
+    const int tipItems[2] = {kBarFilter, kBarSearch};  // the shared Back says what it is
     for (int it : tipItems) {
         if (it == kBarSearch && !compact_) continue;
         const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == it) || barRects_[it].contains(hoverX_, hoverY_));
@@ -1932,7 +1949,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     const kit::Look& L = kit::look();
     kit::fill(r, footerR_, kit::withAlpha(L.panel, 0.95f));
     kit::fill(r, {0, footerR_.y, canvasW_, 0.4f}, L.border);
-    static const char* const kLabels[3] = {"Random", "Codes", "Reset"};
+    const char* const kLabels[3] = {"Random", "Codes", tab_ == Tab::Online ? "Reload" : "Reset"};
     static const int kItems[3] = {kBarRandom, kBarShare, kBarReset};
     static const Icon kIcons[3] = {Icon::Egg, Icon::Mail, Icon::Reset};
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
@@ -1963,8 +1980,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         std::string hint = PadPrompts::active  // device-aware glyphs (pad parity 3/6)
                                ? Prompt::label(Prompt::Confirm) + " open   " + Prompt::label(Prompt::Alt) + " search   " + Prompt::label(Prompt::Alt2) +
                                      " filter   " + Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"
-                               : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");
-        if (tab_ == Tab::Online && !PadPrompts::active) hint = "Enter open   / search   F3 filter   F5 reload   Q/E tabs";
+                               : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");  // shortcuts of on-screen buttons
         if (!compact_) kit::textMid(r, kit::fit(hint, 3.8f, maxW, kit::Weight::Bold), left, fcy, lh, 3.8f, L.textDim, kit::Align::Left, kit::Weight::Bold);
     }
 }
@@ -2012,7 +2028,7 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         if (zone_ == Zone::List && rimTarget_.w > 0) target = rimTarget_;
         else if (zone_ == Zone::Bar) {
             target = barRects_[barFocus_];
-            rad = barFocus_ == kBarSearch && !compact_ ? target.h / 2 : kit::rSmall;
+            rad = barFocus_ == kBarSearch && !compact_ ? target.h / 2 : kit::pressR(target);  // pills / circles (design pass)
         }
     }
     if (popup_ != Popup::None) {

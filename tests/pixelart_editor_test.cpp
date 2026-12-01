@@ -1,6 +1,7 @@
 // Pixel art editor checks (game/editor/PixelArtEditor.*): encode / decode, the Texture entry the loader reads, pure
 // editing ops, the class's undo / keys, and a level save round trip with a new picture.
 // Run: build/mvr_pixelart_editor_tests <game data folder> [more folders]   (writes only to the temp folder)
+#include <algorithm>
 #include <SDL.h>
 #include <cstdio>
 #include <filesystem>
@@ -289,7 +290,7 @@ int main(int argc, char** argv) {
     if (const char* dir = std::getenv("MVR_SHOT_DIR")) {
         SDL_Init(SDL_INIT_VIDEO);
         const std::string spriteDir = std::string(argv[1]) + "/Resources/Sprite";
-        for (const auto& sz : {std::pair<int, int>{1248, 720}, std::pair<int, int>{400, 240}}) {
+        for (const auto& sz : {std::pair<int, int>{1248, 720}, std::pair<int, int>{400, 240}, std::pair<int, int>{320, 240}}) {
             SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.first, sz.second, 32, SDL_PIXELFORMAT_ARGB8888);
             SDL_Renderer* r = SDL_CreateSoftwareRenderer(surf);
             {
@@ -298,6 +299,7 @@ int main(int argc, char** argv) {
                 UiSkin skin = UiSkin::load(tex, spriteDir);
                 screenLayout() = ScreenLayout{};
                 screenLayout().update(sz.first, sz.second);
+                PixelArtEditor::setLayoutWidth(std::min(416, screenLayout().uiW));
                 PixelArtEditor ed;
                 ed.open(nlohmann::json::array({pa::makeEntry("avatar", pattern(16, 16, 3))}), 0);
                 SDL_SetRenderDrawColor(r, 40, 60, 110, 255);
@@ -313,7 +315,11 @@ int main(int argc, char** argv) {
         }
     }
     // Layout (design pass polish): Undo / Redo / Flip / Clear never sit on the R G B A sliders (UI units scale it as a whole).
-    CHECK(PixelArtEditor::layoutClean(), "pixel art: tools, palette, sliders and buttons never overlap");
+    for (int w : {416, 400, 320}) {  // the menu area, the 3DS top screen, its bottom screen (design pass 3DS fit)
+        PixelArtEditor::setLayoutWidth(w);
+        CHECK(PixelArtEditor::layoutClean(), ("pixel art at " + std::to_string(w) + " wide: nothing overlaps or leaves the window").c_str());
+    }
+    PixelArtEditor::setLayoutWidth(416);
     std::printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;
 }

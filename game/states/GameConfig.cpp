@@ -106,6 +106,7 @@ std::string GameConfig::toJson() const {
     j["loadHDTexture"] = hdTextures;
     j["ShowHitboxes"] = showHitboxes;
     j["ReduceMotion"] = reduceMotion;
+    j["HelperTips"] = helperTips;
     j["TouchControls"] = touchControls;
     j["Stereo3D"] = stereo3d;
     j["Stereo3DDepth"] = stereoDepth;
@@ -168,6 +169,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("loadHDTexture", hdTextures);
     flag("ShowHitboxes", showHitboxes);
     flag("ReduceMotion", reduceMotion);
+    flag("HelperTips", helperTips);
     flag("TouchControls", touchControls);
     flag("Stereo3D", stereo3d);
     num("Stereo3DDepth", stereoDepth, 1, 5);
