@@ -130,6 +130,11 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         }
         return;
     }
+    auto stopScroll = [this] {  // a pop-up / the inventory / the popover takes the d-pad: the view stops (its release may go there)
+        padScrollDir[0] = padScrollDir[1] = 0;
+        editor->padScroll(0, 0);
+    };
+    if (!editor->editing() || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
     if (!editor->editing()) {  // pop-ups: menu keys
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
@@ -170,8 +175,8 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         case LeftStick: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_MIDDLE); break;  // pick
         case LeftShoulder: if (p.down) editor->hotbarCycle(-1); break;   // hotbar slots (ribbon tabs in the classic layout)
         case RightShoulder: if (p.down) editor->hotbarCycle(1); break;
-        case X: if (p.down) editor->popoverAtMouse(); break;
-        case RightStick: if (p.down) editor->toggleInventory(); break;
+        case X: if (p.down) { editor->popoverAtMouse(); stopScroll(); } break;
+        case RightStick: if (p.down) { editor->toggleInventory(); stopScroll(); } break;
         case Y: if (p.down) editor->handleEvent(keyEvent(SDLK_F5, true)); break;
         case LeftTrigger: case RightTrigger:  // LT zoom out, RT zoom in (ours; wheel scrolls, Ctrl+wheel zooms)
             if (p.down) editor->stepZoom(mvr::editorPadZoom(p.button));
@@ -459,9 +464,14 @@ void AppContext::pollPadRepeat() {
     const bool inGame = screen == ScreenId::Play ||
                         (screen == ScreenId::Editor && (editor->playtesting() ||
                                                         (editor->editing() && !editor->inventoryOpen() && !editor->popoverOpen())));
-    if (inGame || !config.usePad) { padRepeat.clear(); return; }
+    if (inGame || !config.usePad || kitDemo.active()) { padRepeat.clear(); return; }
     std::vector<mvr::PadEvent> due;
     padRepeat.poll(SDL_GetTicks(), due);
+    if (statsScreen.active()) {  // the stats overlay: its own arrows, never the screen behind it
+        for (const mvr::PadEvent& p : due)
+            if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) statsScreen.key(k);
+        return;
+    }
     for (const mvr::PadEvent& p : due) onPad(p);
 }
 
