@@ -302,7 +302,7 @@ bool loadMeta(LevelInfo& lv) {
         const Level level = loadLevel(lv.path);
         lv.title = level.title;
         lv.creator = level.creator;
-        if (lv.creator.empty()) lv.creator = creditedCreator(lv.path);  // a level from neoarc's server: its forum author
+        if (std::string c = creditedCreator(lv.path); !c.empty()) lv.creator = c;  // from the Discord server: credit its forum author
         lv.style = level.gameTheme.empty() ? "SMB" : level.gameTheme;  // the viewer's default style
         lv.theme = level.theme;
         lv.pagesW = level.widthTiles / Level::kPageTiles;

@@ -49,7 +49,43 @@ static std::string sampleList(const std::string& mapQuery) {
     return a.dump();
 }
 
-int main() {
+// --live <MyLevels dir>: the real server, gently (one list fetch, one picture, one download; neoarc's OK, docs/neoarc_server.md).
+// Prints counts only. The level lands in <MyLevels>/Downloaded so the game's MY LEVELS shows it.
+static int live(const fs::path& my) {
+    NeoarcStageService svc(kNeoarcServer, (my / ".neoarc").string());
+    std::vector<StageMeta> list;
+    std::string err;
+    CHECK(svc.fetchList(list, err), "Live: the list loads from neoarc's server");
+    std::printf("info: %zu levels with a file\n", list.size());
+    if (list.empty()) return 1;
+    const auto newest = queryStages(list, "", "", "", StageSort{StageSortKey::UploadedTime, true});
+    const auto liked = queryStages(list, "", "", "", StageSort{StageSortKey::Likes, true});
+    const auto castles = queryStages(list, "castle", "", "", StageSort{});
+    CHECK(newest.size() == list.size() && !liked.empty() && list[liked[0]].likes >= list[liked.back()].likes, "Live: sort by newest / likes");
+    std::printf("info: search 'castle' -> %zu levels; most jump reactions: %d\n", castles.size(), list[liked[0]].likes);
+    std::string pic;
+    for (size_t k = 0; k < newest.size() && k < 5 && pic.empty(); ++k)
+        for (int i = 0; i < 300 && pic.empty(); ++i) {
+            pic = svc.picturePath(list[newest[k]]);
+            if (pic.empty()) SDL_Delay(20);
+        }
+    CHECK(!pic.empty() && fs::file_size(pic) > 100, "Live: a picture loads");
+    std::string path;
+    const StageMeta& s = list[newest[0]];
+    CHECK(svc.download(s, (my / "Downloaded").string(), path, err), "Live: the newest level downloads");
+    if (!path.empty()) {
+        const Level lv = loadLevel(path);
+        CHECK(!lv.title.empty() || lv.widthTiles > 0, "Live: the downloaded level loads");
+        LevelInfo li = levelInfoFor(path, LevelSource::Downloaded, "Downloaded");
+        CHECK(loadMeta(li) && !li.creator.empty(), "Live: it is credited to its creator");
+        std::printf("info: downloaded %lld bytes, %d x %d tiles\n", static_cast<long long>(fs::file_size(path)), lv.widthTiles, lv.heightTiles);
+    }
+    std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
+    return failures ? 1 : 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc >= 3 && std::string(argv[1]) == "--live") return live(argv[2]);
     const fs::path root = fs::temp_directory_path() / "mvr_neoarc_test";
     fs::remove_all(root);
     fs::create_directories(root);

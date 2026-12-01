@@ -11,6 +11,7 @@ struct LaunchArgs {
     bool startInEditor = false;  // --editor: skip the title (testing)
     std::string editorStyle;     // --editor-style <SMW>: the opened level in that style (screenshot checks)
     int startInLevels = -1;      // --levels <0..2>: open LEVELS on that tab (testing / screenshots)
+    bool startOnDiscord = false; // --levels-discord: ONLINE starts on the Discord server source (testing / screenshots)
     bool startInProfile = false;  // --profile [--profile-style SMW]: the stats screen (D3, screenshots)
     std::string profileStyle;
     std::string profileLayout;  // single | portrait | top | bottom (screenshots of the other devices' layouts)

@@ -658,7 +658,12 @@ LevelsHub::Action LevelsHub::detailButton(int k) {
     if (const StageMeta* s = focusedStage()) {
         const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *s));
         if (k == 0) return runAction(have ? "Play stage" : "Download & Play stage");
-        if (k == 1) return runAction("Like this stage");
+        if (k == 1) {
+            if (!listReadOnly()) return runAction("Like this stage");
+            if (sameCreator(playerName_, s->creator)) return runAction("These are mine: import");
+            if (!s->creator.empty()) return runAction("Search stages made by '" + s->creator + "'");
+            return Action::None;
+        }
         openDetail();
     }
     return Action::None;
@@ -1976,8 +1981,14 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *st));
         l0 = have ? "Play" : "Download";
         i0 = have ? Icon::Play : Icon::Cloud;
-        l1 = "Like";
-        i1 = Icon::Heart;
+        if (listReadOnly()) {  // Discord server: no likes here; mine -> import, else the creator's other levels
+            const bool mine = sameCreator(playerName_, st->creator);
+            l1 = mine ? "These are mine" : st->creator.empty() ? "" : "Creator";
+            i1 = mine ? Icon::Import : Icon::Search;
+        } else {
+            l1 = "Like";
+            i1 = Icon::Heart;
+        }
     } else {
         l2.clear();
     }
