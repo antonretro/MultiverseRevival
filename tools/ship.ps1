@@ -43,7 +43,7 @@ $oldAudio = $env:SDL_AUDIODRIVER; $env:SDL_AUDIODRIVER = 'dummy'   # tests are s
 
 $fail = 0
 # Skipped (with the reason): a test's own harness bug, never a game failure. Remove the entry once it is fixed.
-$skipTests = @{ 'mvr_platicon_tests' = 'its release build crashes on exit in the harness (platform-art session fixing it)' }
+$skipTests = @{}
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     if ($skipTests.ContainsKey($exe.BaseName)) { "SKIP $($exe.BaseName): $($skipTests[$exe.BaseName])"; continue }
     $args2 = @()

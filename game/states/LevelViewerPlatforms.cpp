@@ -260,10 +260,13 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                     for (int i = 0; i < n; ++i) piece(11, left + 8 + i * 16, top + 7, left + i * 16, top, 16, h);
                     continue;
                 }
-                const int n = static_cast<int>(l.width() / 8);
+                // Pieces step by the frame's own width: 8 px in the classic sheets (FUN_00593330), 16 px in NSMB's, so the
+                // art covers exactly the deck box (16 px frames every 8 px stuck out 4 px each side: Anthony, "why offset").
+                const int step = haveArt && mo->frames[9].w >= 16 ? 16 : 8;
+                const int n = std::max(1, static_cast<int>(l.width()) / step);
                 for (int i = 0; i < n; ++i) {
                     const int frame = l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10;  // FUN_00593330: Length 1 = all frame 9
-                    piece(frame, left + 4 + i * 8, top + 8, left + i * 8, top, 8, h);
+                    piece(frame, left + step / 2 + i * step, top + 8, left + i * step, top, step, h);
                 }
             }
         }

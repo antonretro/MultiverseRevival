@@ -875,8 +875,13 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
     } else {
         const int x = static_cast<int>(o->value("X", 0.0)), y = static_cast<int>(o->value("Y", 0.0));
         e.box = {x - T / 2, y - T, T, T};
-        if ((type == 6003 || type == 6010) && o->contains("Length")) {
-            e.box.w = std::max(1, o->value("Length", 1)) * T;
+        if (type == 6003 || type == 6010) {
+            // The lift's own rect, as the game draws and collides it (Lift.h): centred on X, Length pieces of 16 px (8 when
+            // IsShortSize), the deck's bottom row at Y, 9 px tall (8 for the Sky Lift).
+            const int len = std::max(1, o->value("Length", 3));
+            const int piece = type == 6003 && o->value("IsShortSize", false) ? T / 2 : T;
+            const int h = type == 6010 ? 8 : 9;
+            e.box = {x - len * piece / 2, y - h + 1, len * piece, h};
             e.horizontal = true;
             e.resizable = true;
         }
@@ -993,7 +998,11 @@ bool Editor::resizeTo(int wx, int wy) {
         if (changed) viewer_.objectsChanged();
         return changed;
     }
-    if (e.horizontal && (edges & kR)) setKey(lengthKey ? "Length" : "Width", std::clamp((wx - e.box.x) / T + 1, 1, 64));
+    if ((type == 6003 || type == 6010) && e.horizontal && (edges & (kR | kL))) {  // centred on X: Length grows both ways
+        const int piece = type == 6003 && o->value("IsShortSize", false) ? T / 2 : T;
+        const double half = std::fabs(wx - o->value("X", 0.0));
+        setKey("Length", std::clamp(static_cast<int>(std::lround(2.0 * half / piece)), 1, 32));
+    } else if (e.horizontal && (edges & kR)) setKey(lengthKey ? "Length" : "Width", std::clamp((wx - e.box.x) / T + 1, 1, 64));
     if (e.vertical && (edges & kB)) setKey(lengthKey ? "Length" : "Height", std::clamp((wy - e.box.y) / T + 1, 1, 64));
     if (usesTiles(selected_.group) && !lengthKey) {  // left / top: the corner tile moves, the far edge stays
         const int right = e.box.x / T + std::max(1, e.box.w / T) - 1, bottom = e.box.y / T + std::max(1, e.box.h / T) - 1;
