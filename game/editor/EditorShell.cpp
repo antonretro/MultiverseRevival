@@ -881,18 +881,31 @@ void Editor::pressHome() {
 }
 
 void Editor::askLeave(std::function<void()> then) {
-    if (!dirty_ || mode_ == Mode::Playtest) { then(); return; }
+    if (mode_ == Mode::Playtest) {  // closing the window mid-test: back to the editor first, then ask (never a silent quit)
+        togglePlaytest();  // at once (no fade): a pending fade's afterFx_ checks the mode first
+    }
+    if (!dirty_) { then(); return; }
     autoSaveNow();  // a crash or a wrong click never loses the edits
-    if (!modern()) { then(); return; }  // the classic layout has no question box: the auto-save keeps them
     mode_ = Mode::Edit;
     menuOpen_ = -1;
     const std::string name = viewer_.worldTitle().empty() ? std::string("this level") : viewer_.worldTitle();
+    const fs::path autosave = autoSavePath();
     ask_ = {true, "Save changes to " + name + "?", "Your edits are also kept in MyLevels/.AutoSave.", {"Save", "Don't save", "Cancel"},
-            [this, then](int k) {
+            [this, then, autosave](int k) {
                 if (k == 0) save(false, then);  // a new level asks its name first
-                else if (k == 1) { dirty_ = false; then(); }
+                else if (k == 1) {
+                    // Don't save: the auto-save is set aside (never deleted), so opening the level again offers no restore.
+                    std::error_code ec;
+                    if (fs::exists(autosave, ec)) fs::rename(autosave, fs::path(autosave).replace_extension(".discarded.sfmb_map"), ec);
+                    dirty_ = false;
+                    then();
+                }
             }};
     sfx(UiSfx::Move);
+}
+
+fs::path Editor::autoSavePath() const {
+    return fs::path(saveDir_) / ".AutoSave" / (viewer_.worldName() + ".sfmb_map");
 }
 
 UiRect Editor::homeAskRect() const {
@@ -947,9 +960,8 @@ bool Editor::handleHomeAsk(const SDL_Event& e) {
 
 // An auto-save of this level newer than its file (a crash, or a "Don't save" by mistake): offer it back.
 void Editor::offerRestore() {
-    if (!modern()) return;
     std::error_code ec;
-    const fs::path autosave = fs::path(saveDir_) / ".AutoSave" / (viewer_.worldName() + ".sfmb_map");
+    const fs::path autosave = autoSavePath();
     if (!fs::exists(autosave, ec)) return;
     const std::string file = viewer_.currentFile();
     // A level with no file yet (File > New) has nothing to restore over: its auto-save would always look newer.

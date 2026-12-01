@@ -20,6 +20,7 @@
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
 #include "game/profile/Profile.h"
+#include "game/levels/DesignFingerprint.h"
 #include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
@@ -1201,7 +1202,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.saveAsForTests("creator check");
         const bool theirs = !file.empty() && fs::path(file).parent_path() != saveDir;
         const nlohmann::json& after = viewer.levelData();
-        const std::string me = profile::current().name;
+        const std::string me = profile::uploadName();  // "" for the unnamed default
         CHECK(after.value("Creator", std::string()) == me &&
                   (!theirs || (after.contains("MvrCopiedFrom") && after["MvrCopiedFrom"].value("creator", std::string()) == "Pixelcraftian")),
               "Saving someone else's level into MyLevels: the player is its Creator, the original's creator is in MvrCopiedFrom");
@@ -1234,6 +1235,48 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         key(ed, SDLK_d);  // Don't save
         CHECK(!ed.hasUnsaved() && ed.tick() == Editor::Action::Exit, "Don't save leaves the editor");
         ed.tick();
+        const fs::path autosave = saveDir / ".AutoSave" / (viewer.worldName() + ".sfmb_map");
+        CHECK(!fs::exists(autosave), "Don't save sets the auto-save aside (no restore offer next time)");
+        // Closing the window mid-test: the test ends, then the question (never a silent quit).
+        ed.markDirtyForTests();
+        key(ed, SDLK_F5);
+        const bool testing = ed.playtesting();
+        bool quit = false;
+        ed.askLeave([&] { quit = true; });
+        CHECK(testing && !ed.playtesting() && ed.askOpen() && !quit, "Closing the window during a play test ends it and asks Save changes");
+        key(ed, SDLK_ESCAPE);
+        // The classic layout asks too.
+        ed.setClassicLayout(true);
+        ed.tick();
+        ed.markDirtyForTests();
+        quit = false;
+        ed.askLeave([&] { quit = true; });
+        const bool classicAsks = ed.askOpen() && !quit;
+        ed.renderUi();
+        key(ed, SDLK_ESCAPE);
+        CHECK(classicAsks && !ed.askOpen() && !quit, "The classic layout asks Save changes too; Esc cancels");
+        ed.setClassicLayout(false);
+        ed.tick();
+    }
+    {  // Creator rules: an unnamed profile writes no "Player"; someone else's level already in MyLevels keeps its author
+        const profile::Profile real = profile::current();
+        profile::Profile unnamed = real;
+        unnamed.name = profile::kDefaultName;
+        profile::setCurrent(unnamed);
+        viewer.levelData()["Creator"] = "";
+        viewer.levelData().erase(design::kCopiedFromKey);
+        ed.saveAsForTests("creator unnamed");
+        CHECK(viewer.levelData().value("Creator", std::string()).empty(), "An unnamed profile saves no \"Player\" creator");
+        profile::Profile named = real;
+        named.name = "Tester";
+        profile::setCurrent(named);
+        viewer.levelData()["Creator"] = "Pixelcraftian";  // a level code / import: already in MyLevels
+        ed.saveAsForTests("creator unnamed");
+        const nlohmann::json& d = viewer.levelData();
+        CHECK(d.value("Creator", std::string()) == "Tester" && d.contains(design::kCopiedFromKey) &&
+                  d[design::kCopiedFromKey].value("creator", std::string()) == "Pixelcraftian",
+              "Someone else's level in MyLevels: the player is Creator, the author stays in MvrCopiedFrom");
+        profile::setCurrent(real);
     }
     {  // View > Theme: the docked editor's chrome takes the chosen look (it draws through the kit)
         const int was = edlook::index();

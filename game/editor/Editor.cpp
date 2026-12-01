@@ -464,8 +464,14 @@ bool Editor::saveTo(const std::string& name) {
         nlohmann::json& d = viewer_.levelData();
         const std::string file = viewer_.currentFile();
         const bool theirs = !file.empty() && fs::path(file).parent_path() != fs::path(saveDir_);
-        if (theirs && !design::isCopy(d)) design::markCopy(d, file, d);
-        d["Creator"] = profile::current().name;  // always the player (Anthony: "creator should always say your player name")
+        // A level made by someone else that is already in MyLevels (a level code, an import) keeps its author as the
+        // remix credit too: any other creator than the player (or the unnamed default) marks it a copy first.
+        const std::string me = profile::current().name, was = d.value("Creator", std::string());
+        const bool named = me != profile::kDefaultName;
+        const bool otherAuthor = !was.empty() && was != me && was != profile::kDefaultName;
+        if ((theirs || otherAuthor) && !design::isCopy(d)) design::markCopy(d, file.empty() ? viewer_.worldName() : file, d);
+        if (named) d["Creator"] = me;  // the player (Anthony: "creator should always say your player name"); no "Player"
+        else if (otherAuthor) d["Creator"] = "";  // an unnamed profile never passes someone else's level off as theirs
         viewer_.saveLevelAs(out.string());
         if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
@@ -552,8 +558,9 @@ void Editor::copyLevelCode() {
 // Upload the open level to the online server. The hook starts the upload on a worker thread and returns at once.
 void Editor::uploadLevelCode() {
     if (!uploadHook_) { toast("Online upload is not available here"); return; }
-    // A level always goes up under the player's profile name (a level online showed "Nintendo" from the file).
-    viewer_.levelData()["Creator"] = profile::current().name;
+    // A level always goes up under the player's profile name (a level online showed "Nintendo" from the file); an
+    // unnamed profile ("Player") sends none.
+    if (profile::current().name != profile::kDefaultName) viewer_.levelData()["Creator"] = profile::current().name;
     const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_up.sfmb_map";
     std::string code, error;
     bool ok = false;
@@ -1587,7 +1594,8 @@ std::string Editor::currentCharacter() const {
 }
 
 std::string Editor::fieldValue(const Field& f, const json& data) const {
-    if (f.key == "Creator") return profile::current().name;  // set from the profile on every save (read-only)
+    if (f.key == "Creator" && profile::current().name != profile::kDefaultName)
+        return profile::current().name;  // set from the profile on every save (read-only)
     if (f.key == "MVRCharacter") {  // the player's choice, not a level key
         const std::string cur = currentCharacter();
         for (const std::string& o : f.options)
@@ -2180,6 +2188,7 @@ void Editor::handleEvent(const SDL_Event& event) {
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
     }
     if (fx_.blocksInput() && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) return;  // covered by a fade
+    if (ask_.open && !modern()) { handleHomeAsk(e); return; }  // the classic layout asks in the same box
     const SDL_Keycode key = e.type == SDL_KEYDOWN ? e.key.keysym.sym : 0;
     const bool ctrl = (SDL_GetModState() & KMOD_CTRL) != 0, shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
 
@@ -3451,6 +3460,10 @@ void Editor::renderWorld(double alpha) {
 
 void Editor::renderUi() {
     drawUi();
+    if (ask_.open && !modern()) {  // the classic layout: the question box over the game-style UI
+        kit::setMinTextScale(0);
+        drawHomeAsk();
+    }
     if (fx_.active()) fx_.draw(r_, uiW(), uiH());
 }
 
