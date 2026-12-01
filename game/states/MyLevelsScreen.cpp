@@ -29,6 +29,7 @@ void MyLevelsScreen::open(const std::string& myDir, const std::string& focusPath
     wheel_ = 0;
     rim_.hide();
     chrome_.open();
+    chrome_.setBack(true);  // the shared Back, top-left (design pass); a click on it is Back (the app's cancel)
     rescan(focusPath);
     sound_.clear();
 }
@@ -226,6 +227,10 @@ void MyLevelsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Canvas cv = chrome_.start(r, skin);
     const kit::Look& L = kit::look();
     const float W = std::min(cv.w - 16, 420.0f), H = cv.h - 16;
+    {
+        const bool hov = mode_ == Mode::Grid && kit::backRect(cv.pixel).contains(px_, py_);
+        chrome_.backState({hov, hov && pane::mouseHeld(), false, false});
+    }
     const pane::Frame f = chrome_.shell(r, W, H, kHeadH, kFootH, 0.55f);
     chrome_.title(r, f, kit::Icon::Folder, "My Levels");
     {  // header right: the level count, then the Import button (an older version's levels; key I / pad Y)
