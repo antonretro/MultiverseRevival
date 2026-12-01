@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 12:47",
+ "updated": "2026-12-01 13:08",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -557,6 +557,10 @@
       },
       {
        "text": "Shop extras (UI and editor themes)",
+       "state": "todo"
+      },
+      {
+       "text": "Adventure Maker: make your own adventures and play other people's: pick a style's world map, place your levels on its nodes (worlds 1-8, castles, bonus), 3 save slots, share and download via the level server (same upload / remix / moderation rules)",
        "state": "todo"
       }
      ]
