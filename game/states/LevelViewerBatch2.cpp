@@ -306,11 +306,14 @@ void LevelViewer::updateBatch2() {
             else playSE("HitBlock");
             continue;
         }
-        if (!boxesOverlap(ml, mt, mr, mb, w.x() - w.halfWidth(), w.y() - w.height(), w.x() + w.halfWidth(), w.y()) || !w.harmful()) continue;
+        const bool touching = boxesOverlap(ml, mt, mr, mb, w.x() - w.halfWidth(), w.y() - w.height(), w.x() + w.halfWidth(), w.y()) && w.harmful();
+        const bool newTouch = touching && !w.starTouch;
+        w.starTouch = touching && starTicks_ > 0;
+        if (!touching) continue;
         if (starTicks_ > 0) {
-            if (w.flash() == 0) {
-                if (w.hurt()) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
-            }
+            // A star cannot hurt or kill a boss (Revival rule, inferred: no enemy class reads the star timer; fire / the axe beat Bowser).
+            // Mario is safe, Bowser just bumps ("HitBlock", once per touch). Contact.h kStarImmune lists the classes.
+            if (newTouch && w.flash() == 0) playSE("HitBlock");
         } else if (hazard()) return;
     }
     for (BowserFire& f : b.flames) {
@@ -332,7 +335,7 @@ void LevelViewer::updateBatch2() {
         if (c.dying() || !alive) continue;
         fireballHit(c.x(), c.y(), c.halfWidth(), c.height());  // fireballs just burst on it (vf181 lists no fire source)
         if (!boxesOverlap(ml, mt, mr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y())) continue;
-        if (starTicks_ > 0) { c.knockAway(px); score_ += 200; playSE("Kicked"); }
+        if (starTicks_ > 0) { c.knockAway(px); awardKill(200); playSE("Kicked"); }
         else if (hazard()) return;
     }
     b.chomps.erase(std::remove_if(b.chomps.begin(), b.chomps.end(), [](const ChainChomp& c) { return c.gone(); }), b.chomps.end());

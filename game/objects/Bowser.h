@@ -92,6 +92,8 @@ public:
     bool breathing() const { return state_ == State::Breath; }
     int hp() const { return hp_; }
     int flash() const { return flash_; }
+    // Mario with a star touched him last tick (Revival: the star bump sound plays once per touch, not every tick).
+    bool starTouch = false;
     int realType() const { return realType_; }
     bool onGround() const { return onGround_; }
     bool harmful() const { return state_ != State::Dying && state_ != State::Gone; }

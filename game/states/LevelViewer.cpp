@@ -441,6 +441,8 @@ void LevelViewer::respawn() {
     debris_.clear();
     invincibleTicks_ = 0;
     starTicks_ = 0;
+    combo_.reset();
+    comboGrounded_ = false;
     hurryUp_ = false;
     spawnEnemies();
     dyingTicks_ = 0;
@@ -715,7 +717,7 @@ void LevelViewer::updateItems() {
                 setForm(powerup::Form::Fire);
                 break;
             case Item::Kind::OneUp: lives_ += it.type() == 2051 ? 3 : 1; break;  // 3-UP Moon gives three
-            case Item::Kind::Star: invincibleTicks_ = starTicks_ = 600; break;  // star power: inferred duration, no enemy kills yet
+            case Item::Kind::Star: score_ += 1000; invincibleTicks_ = starTicks_ = contact::kStarTicks; break;  // 768 ticks, +1000 (ControllableObject::vfunction158 @ 0x005ff250, confirmed)
             default: break;
         }
     }
@@ -832,6 +834,12 @@ void LevelViewer::updateFireballs(bool runPressed) {
         }
     }
     fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
+}
+
+void LevelViewer::awardKill(int base) {
+    const contact::Award a = combo_.next(base);
+    if (a.oneUp) { ++lives_; playSE("1UP"); }
+    else score_ += a.score;
 }
 
 void LevelViewer::hurtPlayer(bool lethal) {
@@ -2186,7 +2194,10 @@ void LevelViewer::updateEnemies() {
     // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
     for (Enemy& e : enemies_)
         if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
-    for (Enemy& e : enemies_) e.tick(collide, stageGravity_, player_.x());
+    for (Enemy& e : enemies_) {
+        e.tick(collide, stageGravity_, player_.x());
+        if (e.takeWallBump()) playSE("HitBlock");  // a sliding shell bumps a block / wall: bounce + "HitBlock", nothing breaks (confirmed)
+    }
 
     // Sliding shells knock out every other enemy they touch.
     for (Enemy& s : enemies_) {
@@ -2202,12 +2213,27 @@ void LevelViewer::updateEnemies() {
     }
 
     // Mario vs enemies. Stomp = falling and feet were above the enemy's top half last tick. Status: inferred.
+    // Contact.h: the stomp test uses Mario's velocity from BEFORE this loop, so a bounce off the first enemy cannot turn a second
+    // overlapping one into a side hit (stomp-chain bug); a star kills every hittable enemy it touches.
     const float px = player_.x(), py = player_.y();
+    const bool fallingAtStart = player_.vy() > 0;
+    bool stompedThisTick = false;
+    // The chain goes back to 0 when Mario lands, but not while the star runs (ControllableObject landing @ 0x005fe7d0:
+    // "if (offset_0x50 == 0) FUN_004d58a0()", +0x50 = star timer, FUN_004d58a0 zeroes the counter; confirmed v5.22).
+    const bool grounded = player_.onGround();
+    if (contact::resetsChain(grounded && !comboGrounded_, starTicks_)) combo_.reset();
+    comboGrounded_ = grounded;
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth;
         const bool overlapY = py > e.y() - e.height() && py - player_.height() < e.y();
         if (!overlapX || !overlapY) continue;
+        if (starTicks_ > 0 && !e.frozen()) {  // Starman: flip, fall off screen, "Kicked", combo score
+            e.knockAway(px);
+            awardKill(100);
+            playSE("Kicked");
+            continue;
+        }
         if (e.frozen()) { // Revival: frozen objects support Mario; Run shatters them from the side.
             const float top=e.y()-e.height();
             if(player_.vy()>=0 && prevPY_<=top+1){player_.standOn(top);}
@@ -2216,10 +2242,18 @@ void LevelViewer::updateEnemies() {
             else player_.shift(e.x()+e.halfWidth()+Player::kHalfWidth-px,0);
             continue;
         }
-        const bool fromAbove = player_.vy() > 0 && prevPY_ <= e.y() - e.height() * 0.5f;
+        const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
+        if (!fromAbove && stompedThisTick && e.stompable()) continue;  // still bouncing off the neighbour: no side hit from a stompable walker
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
-            if (e.stomp(px)) { player_.bounce(input_.jump); score_ += 100; playSE("Pressed"); stats::bump(stats::Stomps); }
+            const float top = e.y() - e.height();  // before stomp(): a squashed enemy is shorter
+            if (e.stomp(px)) {
+                // Mario's feet go onto the enemy's top, as the original's downward collision puts them (GameObjectBase::vfunction24
+                // runs the stomp on the objects his fall landed on; inferred). Without it his feet stayed up to half an enemy deep,
+                // and on the next tick, bouncing up, a walker standing right next to the stomped one hit him from the side.
+                if (player_.y() > top) player_.shift(0.0f, top - player_.y());
+                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps);
+            }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
                 e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
             }
@@ -2578,13 +2612,11 @@ void LevelViewer::updateMusic() {
         if (!b2_.keepJingle) a.playBGM("LevelComplete", false);  // GameStateFlagDown::vfunction4 (confirmed); the castle / goal post jingles stay
 
     } else if (hurryUp_) {
-        if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(starTicks_ > 0 ? "Starman" : stageBgm()); }  // "HurryUp" (confirmed name)
-    } else if (starTicks_ > 0) {
-        a.playBGM("Starman");  // name confirmed (Game::vfunction12 preload list)
-    } else if (!areaBgm_.empty()) {
-        a.playBGM(areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_);  // 6050 BGM Area (below Starman; confirmed order)
+        if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm())); }  // "HurryUp" (confirmed name)
     } else {
-        a.playBGM(stageBgm());  // the stage's music library song, else ThemeDefinition "BGM" or the theme name
+        // Starman (until 192 ticks are left, confirmed) > the 6050 BGM Area Mario is inside (BgmArea, confirmed) > the stage's own track
+        // (music library song, else ThemeDefinition "BGM" or the theme name). See BgmChoice.h.
+        a.playBGM(bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm()));
     }
 }
 

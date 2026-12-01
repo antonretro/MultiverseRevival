@@ -284,7 +284,7 @@ void LevelViewer::updateV78Objects() {
             }
         if (b.knockedAway()) continue;
         if (!boxesOverlap(ml, mt, mr, mb, b.x() - b.halfWidth(), b.y() - b.height(), b.x() + b.halfWidth(), b.y())) continue;
-        if (starTicks_ > 0) { b.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { b.knockAway(px); awardKill(1000); playSE("Kicked"); continue; }
         if (player_.vy() > 0 && prevPY_ <= b.y() - b.height() * 0.5f) {
             b.knockAway(px);  // stomped: one hit (inferred)
             player_.bounce(input_.jump);
