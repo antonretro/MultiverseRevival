@@ -699,7 +699,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const kit::FRect fs = F(s);
         kit::roundFill(r, fs, kit::rSmall, argbOf(pixelart::kPalette[i]));
         kit::roundFrame(r, fs, kit::rSmall, 0.5f, K.border);
-        if (pixelart::kPalette[i] == colour_) kit::focusRing(r, fs, kit::rSmall);
+        if (pixelart::kPalette[i] == colour_) kit::roundFrame(r, fs, kit::rSmall, 1.0f, K.textBright);  // the current colour: a white frame
         else if (hot(s)) kit::roundFrame(r, fs, kit::rSmall, 0.75f, K.textSoft);
     }
     // The current colour and its hex code.

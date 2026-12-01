@@ -1073,12 +1073,12 @@ float pressR(const FRect& rc) { return shapes().pills ? std::min(rc.w, rc.h) / 2
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
     if (alpha <= 0) return;
     const Look& l = look();
-    const float px = 1.0f / st().canvas.scale;
-    // Design pass (2026-12-01, sheet d): one thin 2 px ring in the area's accent, 1 px gap outside the rect (no white
-    // outline, no wash). Pixel mode keeps a hard 1 px focus line outside it so the 3DS still reads it on busy art.
-    const float ringW = std::max(px, 2.0f / 3), gap = std::max(px, 1.0f / 3);
-    roundFrame(r, rc, radius + gap, ringW, withAlpha(l.accent, alpha), gap + ringW);
-    if (st().canvas.pixel) roundFrame(r, rc, radius, px, withAlpha(l.focus, alpha), gap + ringW + px);
+    // Focus / hover (Anthony, 2026-12-01: "just highlighting grey, like the Stats page"): a soft wash in the control's
+    // own shape, 1 u past its edge, no ring and no corner brackets. The theme's text colour at low alpha reads as light
+    // grey on dark themes and grey on light ones; a little stronger on the 3DS's pixel screens. Callers lift buttons
+    // (kit::Shapes::focusLift); spacing between controls keeps the wash off its neighbours.
+    const float pad = 1.0f;
+    roundFill(r, rc.inset(-pad), radius + pad, withAlpha(l.text, (st().canvas.pixel ? 0.20f : 0.13f) * alpha));
 }
 
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
@@ -1390,12 +1390,18 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
     const float y = above ? target.y - tail - 2 - h + rise : target.b() + tail + 2 + rise;
     const FRect b{x, y, w, h};
     const Look& l = look();
-    const Argb ink = withAlpha(l.bubbleInk, a);
-    const Argb white = withAlpha(l.bubble, a);
+    // The box and its tail are ONE element (Anthony: the arrow faded out of sync): while fading, the whole bubble is
+    // drawn opaque into one layer and that layer fades, so the overlapping outline / body / tail never show through
+    // each other and the tail can never lag or linger. Fully shown (or no render targets): drawn directly.
+    static Layer layer;
+    const bool layered = a < 0.995f && layer.begin(r);
+    const float da = layered ? 1.0f : a;  // alpha used while drawing
+    const Argb ink = withAlpha(l.bubbleInk, da);
+    const Argb white = withAlpha(l.bubble, da);
     const float o = 1;  // 1 u black outline
     const float tx = std::clamp(target.cx(), b.x + 6, b.r() - 6);
     // Hard drop (3px 6px black 45%), outline, white body, tail.
-    roundFill(r, b.moved(1, 2).inset(-o), rSmall + o, withAlpha(l.shadow, 0.45f * a));
+    roundFill(r, b.moved(1, 2).inset(-o), rSmall + o, withAlpha(l.shadow, 0.45f * da));
     roundFill(r, b.inset(-o), rSmall + o, ink);
     if (above) {
         triangle(r, tx - tail - o * 1.4f, b.b(), tx + tail + o * 1.4f, b.b(), tx, b.b() + tail + o * 1.6f, ink);
@@ -1407,6 +1413,7 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
         triangle(r, tx - tail, b.y + 0.5f, tx + tail, b.y + 0.5f, tx, b.y - tail, white);
     }
     textMid(r, s, b.x + padX, b.y, b.h, size, ink);
+    if (layered) layer.end(r, a, 1, 0);
 }
 
 void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, std::string_view placeholder, bool active, bool hover) {
@@ -1486,8 +1493,9 @@ void FocusRim::draw(SDL_Renderer* r, float radius, bool asBrackets) {
     const float dt = anim::lastDt();
     for (anim::SpringValue* s : {&x_, &y_, &w_, &h_}) s->step(dt);
     const FRect rc = rect();
-    if (asBrackets) brackets(r, rc.inset(-3), look().bracket, anim::breathe());
-    else focusRing(r, rc, radius);
+    (void)asBrackets;  // the corner brackets are gone everywhere (Anthony): the same grey wash as focusRing()
+    // A button-sized radius (rSmall or less) means a pressable control: it follows the skin's shape (pill / circle).
+    focusRing(r, rc, radius <= rSmall + 0.01f ? pressR(rc) : radius);
 }
 
 // ================================================================ Toasts

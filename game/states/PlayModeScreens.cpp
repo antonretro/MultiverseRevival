@@ -910,7 +910,7 @@ void RunSummaryScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     {
         kit::Opacity op(a);
         kit::button(r, anim::id("sum.cont"), b, "Continue", true, {true, false, false, false}, Icon::Right);
-        kit::focusRing(r, b, kit::rSmall, a);
+        kit::focusRing(r, b, kit::pressR(b), a);
     }
     paneEnd(r, layer_, layered, openAt_, f);
     kit::end(r);

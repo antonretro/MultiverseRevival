@@ -726,14 +726,13 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const float s = easeOutCubic(std::clamp(local / kMenuSlideFrames, 0.0f, 1.0f));
             const bool sel = it == menu_.focus();
             const bool lit = sel && zone_ == Zone::Row;
-            const float sc = anim::ease(anim::id("title.tile", static_cast<uint32_t>(it)), lit ? 1.08f : sel ? 1.04f : 1.0f, anim::kBouncy);
+            const float sc = anim::ease(anim::id("title.tile", static_cast<uint32_t>(it)), lit ? 1.03f : 1.0f, anim::kBouncy);  // the slight lift (was 1.08: it reached the neighbours)
             const float op = anim::fade(anim::id("title.tileop", static_cast<uint32_t>(it)), sel ? 1.0f : 0.78f);
             // Focus hops the tile like a hit ?-block: a bouncy spring overshoots up, then settles (design pass, sheet b).
             const float lift = anim::ease(anim::id("title.lift", static_cast<uint32_t>(it)), lit ? -3.0f : 0.0f, anim::kBouncy);
             const FRect base = rects_[it].moved(0, (1.0f - s) * 60 + lift);
             const FRect rc = base.scaled(sc);
             kit::Opacity o(s * op);
-            if (lit && !anim::light()) kit::glow(r, rc, kit::rCard, tileColour(it), 0.8f);
             drawTile(r, it, rc, lit ? 1.0f : sel ? 0.6f : 0.0f);
             if (lit) {
                 focusRc = rc;
@@ -841,9 +840,10 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     if (haveFocus && !pressStart_ && leave_ >= kLeaveFrames) {
         rim_.to(focusRc.inset(-0.5f), !rim_.shown());
-        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 9 icons: red corner brackets + glow, no ring line
-        if (onIcon && !anim::light()) kit::glow(r, focusRc, kit::rCard, L.accent, 0.7f);
-        rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, onIcon);
+        // One grey wash in the focused control's shape: the chip and the icons are round, the tiles are cards (no
+        // brackets, no glow; Anthony).
+        // The mode tiles show focus by themselves (they brighten, lift 1.03 and pop a coin): no wash over their art.
+        if (zone_ != Zone::Row) rim_.draw(r, kit::pressR(focusRc), false);
     } else {
         rim_.hide();
     }
