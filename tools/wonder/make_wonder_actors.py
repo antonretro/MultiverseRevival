@@ -36,7 +36,7 @@ BIG_PX, SMALL_PX, GOOMBA_PX = 32, 18, 18      # idle heights at 1x (big = the ga
 # Camera (Anthony 2026-12-01: "rotated towards the camera a bit like he is in the game"): Wonder shows characters
 # about 35-40 deg toward the camera and looks slightly down. Matched by eye to W1-1 screenshots (guess, not read from
 # the course camera): Mario yaw -5 (his clips already turn him side-on), pitch 8.
-MARIO_YAW, GOOMBA_YAW, PITCH = -5, -20, 8
+MARIO_YAW, GOOMBA_YAW, PITCH = -5, -20, 1   # pitch 8 -> 1 (Anthony: "Mario tilted downwards"; Wonder looks level)
 # Goomba: Anthony preferred the first sample's front-ish view (2026-12-01: "the Goombas need to be the old version"):
 # yaw -20, no pitch.
 
@@ -152,8 +152,8 @@ def items():
     hd = Image.open(hd_src).convert("RGBA").resize((px.width * HDK, px.height * HDK), Image.LANCZOS) \
         if hd_src.exists() else px.resize((px.width * HDK, px.height * HDK), Image.NEAREST)
     coin = actors.item("ObjectCoin", yaw=0, pitch=PITCH)
-    kinoko = actors.item("ItemKinoko", yaw=20, pitch=PITCH)
-    oneup = actors.item("ItemKinoko", yaw=20, variant=1, pitch=PITCH)
+    kinoko = actors.item("ItemKinoko", yaw=0, pitch=PITCH)          # faces the camera (Anthony: like the Goombas)
+    oneup = actors.item("ItemKinoko", yaw=0, variant=1, pitch=PITCH)
     flower = actors.item("ItemFireFlower", yaw=0, pitch=PITCH)
     jobs = {1: (coin, "Wait", 0, 0), 13: (coin, "Wait", 0, 45), 14: (coin, "Wait", 0, 75),
             2: (kinoko, "Wait", 0, None), 3: (oneup, "Wait", 0, None)}
@@ -190,7 +190,7 @@ def main() -> int:
 # 2026-12-01 (coordinator relay): Koopa, Piranha Plant, Wonder Flower, Wonder Seed, goal pole. Our mapping (logged):
 #   Koopa / Red Koopa -> E_Koopa / E_RedKoopa (EnemyNokonoko, shell EnemyNokonokoShell; red = texture variant .1)
 #   Piranha Plant     -> E_PiranhaPlant (EnemyPackun "Wait")
-#   Wonder Flower     -> the Super Star's item frames 8-10 (both are the "special effect" pick-up of their games)
+#   Super Star        -> item frames 8-10 (Wonder's ItemStar; the Wonder Flower becomes its own object later)
 #   Wonder Seed       -> the 3UP Moon frame 80 (the rare collectible)
 #   goal pole / flag  -> MapObject frames 0 (pole), 1 (top), 2 (flag; Mario's flag = GoalFlagMat variant 2)
 KOOPA_YAW = 20            # faces right like Mario (Goomba keeps the front view Anthony picked)
@@ -245,15 +245,17 @@ def more_items():
     rects = [tuple(map(int, f["Rect"].split())) for f in meta["Frames"]]
     px = Image.open(OUT / "ItemOverworld.png").convert("RGBA")
     hd = Image.open(OUT / "ItemOverworld@2x.png").convert("RGBA")
-    wf = actors.item("ItemWonderFlower", yaw=0, pitch=PITCH)
+    # Super Star (frames 8-10): Wonder's own Super Star (ItemStar), facing the camera, a little turn between frames.
+    # (The Wonder Flower is its own object, not a Star stand-in: relay 2026-12-01.)
+    star = actors.item("ItemStar", yaw=0, pitch=PITCH)
     ws = actors.item("ItemWonderSeed", "WaitWonder", yaw=0, pitch=PITCH)
-    jobs = {8: (wf, "Wait", 0, 0), 9: (wf, "Wait", 0, 20), 10: (wf, "Wait", 0, -20)}
+    jobs = {8: (star, "Wait", 0, 0), 9: (star, "Wait", 0, 15), 10: (star, "Wait", 0, -15)}
     if len(rects) > 80:
         jobs[80] = (ws, "WaitWonder", 0, 0)
     _paint_frames(px, hd, rects, jobs)
     px.save(OUT / "ItemOverworld.png", optimize=True)
     hd.save(OUT / "ItemOverworld@2x.png", optimize=True)
-    print(f"  items (Wonder Flower / Seed): {sorted(jobs)}")
+    print(f"  items (Super Star / Seed): {sorted(jobs)}")
 
 
 def goal():
