@@ -79,6 +79,16 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
         if (-not $Exclusive) { Start-Sleep -Seconds 3 }
     }
     foreach ($s in $slots) { if ($m -notcontains $s) { $s.Dispose() } }
+    # (2026-12-01) Disk guard: C: filled up twice today (0 MB free) and builds died halfway with "No space left on device",
+    # leaving truncated files behind. Under 5 GB free on C: no build starts: the slot goes back and the caller stops.
+    # Override for one run with MVR_ALLOW_LOW_DISK=1.
+    $freeNow = (Get-PSDrive C -ErrorAction SilentlyContinue).Free
+    if ($freeNow -and $freeNow -lt 5GB -and $env:MVR_ALLOW_LOW_DISK -ne '1') {
+        Exit-BuildLock $m
+        $msg = "build lock: REFUSED - C: has only $([math]::Round($freeNow / 1GB, 1)) GB free (need 5 GB). Free space on C: (old C:\mvr worktrees, C:\mvr_tmp) and run again."
+        Write-Host $msg
+        throw $msg
+    }
     # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
     # time stalled every Multiverse job. One Multiverse build + one cargo build at a time is fine on this PC.
     $saidRust = $false
