@@ -1179,7 +1179,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const float in = anim::reduceMotion() ? 1.0f : std::min(1.0f, anim::kBack.at(std::clamp(t / 0.35f, 0.0f, 1.0f)));
             const float out = std::clamp((4.0f - t) / 0.3f, 0.0f, 1.0f);
             kit::Opacity op(std::clamp(t / 0.15f, 0.0f, 1.0f) * out);
-            const float bs = 22, bx = win.r() - bs - 6, by = win.b() + 4 - bs * in;
+            // Just outside the window's lower right corner (never over a button), hopping up into place.
+            const float bs = 22, bx = std::min(win.r() + 3, cv.w - bs - 2), by = win.b() - bs + (1 - in) * 10;
             // The body: a gold ?-block with a brown rim and shade, two eyes and a smile; little brown feet.
             kit::fill(r, {bx + 4, by + bs, 5, 4}, kit::argb(0x7A3A10));
             kit::fill(r, {bx + bs - 9, by + bs, 5, 4}, kit::argb(0x7A3A10));
@@ -1189,13 +1190,13 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::fill(r, {bx + 6, by + 6, 2.5f, 4.5f}, kit::argb(0x111111));
             kit::fill(r, {bx + bs - 9.5f, by + 6, 2.5f, 4.5f}, kit::argb(0x111111));
             kit::fill(r, {bx + 7.5f, by + 14, bs - 15, 1.8f}, kit::argb(0x8A4B00));
-            // The bubble, left of Bloq.
+            // The bubble, above Bloq, its tail pointing down at it.
             const std::vector<std::string> lines = wrap(description(focus), 13.0f / 3, 120, 3);
             const float lh = kit::lineH(13.0f / 3), bw = 128, bh = static_cast<float>(lines.size()) * lh + 8;
-            const FRect bub{bx - bw - 4, by + bs / 2 - bh / 2, bw, bh};
+            const FRect bub{bx + bs - bw, by - bh - 5, bw, bh};
             kit::shadow(r, bub, 4, 2);
             kit::roundFill(r, bub, 4, kit::argb(0xFFFFFF));
-            kit::triangle(r, bub.r(), bub.cy() - 3, bub.r() + 4, bub.cy(), bub.r(), bub.cy() + 3, kit::argb(0xFFFFFF));
+            kit::triangle(r, bx + bs / 2 - 3, bub.b(), bx + bs / 2 + 3, bub.b(), bx + bs / 2, bub.b() + 4, kit::argb(0xFFFFFF));
             float ty = bub.y + 4;
             for (const std::string& ln : lines) {
                 kit::text(r, ln, bub.x + 5, ty, 13.0f / 3, kit::argb(0x222222));
