@@ -58,7 +58,8 @@ const std::vector<DockItem> kMenuItems[] = {
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
      {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"unavailable", "Show objects with no art in this style", ""}, {"smoothfont", "Smooth UI font", ""}, {"classic", "Classic layout", ""},
      {"look0", "Theme: Dark", ""}, {"look1", "Theme: Light", ""}, {"look2", "Theme: Classic", ""},
-     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""}, {"keys", "Keyboard shortcuts", "F1"}},
+     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""},
+     {"look6", "Theme: Navy", ""}, {"look7", "Theme: Red", ""}, {"look8", "Theme: Green", ""}, {"look9", "Theme: Purple", ""}, {"keys", "Keyboard shortcuts", "F1"}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
      {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""},
@@ -98,7 +99,8 @@ void Editor::loadUiPrefs() {
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
     showUnfinished_ = get("ShowUnfinished", false);
-    edlook::set(get("Theme", 0));  // View > Theme (EditorLook.h)
+    // View > Theme: the UI theme is app-wide now (Options > UI theme, config.json uiTheme); the editor file no longer
+    // overrides it when the editor opens. Picking one here still applies everywhere (AppFrame saves it).
     smoothFont_ = get("SmoothFont", true);
     try {
         if (j.contains("SceneLayers") && j["SceneLayers"].is_array())

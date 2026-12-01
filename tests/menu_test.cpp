@@ -2,6 +2,7 @@
 // stage intro and result screens, screen transitions, plus the settings file (no window).
 // Run: build/mvr_menu_tests   (exit code 0 = all passed)
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here
+#include "game/states/ProfileHub.h"
 #include <cmath>
 #include <SDL.h>
 #include <cstdio>
@@ -36,7 +37,8 @@ int main(int, char**) {
         CHECK(t.menu().focus() == TitleScreen::kNewGame && t.zone() == TitleScreen::Zone::Row, "Home starts on the ADVENTURE tile");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStageSelect, "Right skips the disabled CONTINUE");
-        CHECK(t.sound() == MenuSound::Move, "Moving cues MenuTok");
+        // Design pass (coordinator, 2026-12-01): between the mode tiles only the coin the focused tile pops plays (draw()).
+        CHECK(t.sound().empty(), "Moving between tiles plays no MenuTok (the tile's coin plays instead)");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StageSelect, "LEVELS opens");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStagePack, "Right reaches the Stage Pack tile");
@@ -381,9 +383,11 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
         }
-        // Down from the last row reaches the footer; Reset tab restores every Video row.
+        o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
+        CHECK(o.focusItem() == OptionsScreen::kUiTheme && o.config.uiTheme == 0, "UI theme is Dark by default");
+        // Down from the last row reaches the footer (its second stop is the shared Back); Reset tab restores every Video row.
         o.update(press(&UiInput::down));
-        CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Done");
+        CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Back (was Done)");
         o.update(press(&UiInput::left));
         CHECK(o.footerFocus() == 0, "Left: Reset tab");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
@@ -391,7 +395,7 @@ int main(int, char**) {
                   o.config.volumeBGM == 90,
               "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Done leaves");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back (was Done) leaves");
     }
     {
         OptionsScreen o;
@@ -511,10 +515,18 @@ int main(int, char**) {
         CHECK(fresh.levelKey(SDLK_RETURN) == -1, "level keys: a level-code key no action uses any more (Enter) is dropped");
     }
     {
-        ProfileScreen p;
+        ProfileHub p;
         p.open();
-        for (int i = 0; i < ProfileScreen::kStats; ++i) p.update(press(&UiInput::down));
-        CHECK(p.menu().focus() == ProfileScreen::kStats && p.update(press(&UiInput::confirm)) == ProfileScreen::Action::Stats, "Profile: the Stats button opens the stats screen");
+        CHECK(p.tab() == ProfileHub::kProfile && p.focusGroup() == ProfileHub::kGroupContent && p.row() == 0, "Profile opens on the Profile tab, first row");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kStats, "E / R switches to the Stats tab");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kItems && p.update(press(&UiInput::confirm)) == ProfileHub::Action::OpenShop, "the Items tab has a Shop button");
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::up));
+        p.update(press(&UiInput::up));
+        CHECK(p.focusGroup() == ProfileHub::kGroupBack && p.update(press(&UiInput::confirm)) == ProfileHub::Action::Back, "Up reaches the shared Back (top-left), Enter goes back");
     }
     {
         CreditsScreen c;

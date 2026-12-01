@@ -28,6 +28,7 @@
 #include "game/states/NavReturn.h"
 #include "game/profile/Stats.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
@@ -74,8 +75,28 @@ namespace mvr {
 
 namespace fs = std::filesystem;
 
+// The area each screen belongs to: its accent colour (design pass, area colours). Title / play / pause: the style's.
+static mvr::kit::Area areaFor(mvr::ScreenId id) {
+    using mvr::ScreenId;
+    using A = mvr::kit::Area;
+    switch (id) {
+        case ScreenId::Adventure: case ScreenId::Worlds: case ScreenId::Map: return A::Adventure;
+        case ScreenId::Levels: case ScreenId::MyLevels: case ScreenId::StageSelect: return A::Levels;
+        case ScreenId::StagePack: return A::StagePack;
+        case ScreenId::Challenge: case ScreenId::Planet: case ScreenId::Summary: return A::Challenge;
+        case ScreenId::Editor: return A::Editor;
+        case ScreenId::Options: case ScreenId::Controls: case ScreenId::Credits: case ScreenId::Server: case ScreenId::Music:
+        case ScreenId::Mail: case ScreenId::Social: case ScreenId::Help: case ScreenId::Gallery: case ScreenId::Shop:
+        case ScreenId::Profile: case ScreenId::Changelog: case ScreenId::Update: return A::Options;
+        default: return A::None;
+    }
+}
+
 void AppContext::tick() {
-    if (padScript.active() && padScript.step(screen)) quit = true;  // --pad-script: the walk is over
+    if (padScript.active()) {  // --pad-script: one step a tick; the walk over -> quit
+        const char* over = osk.active() ? "Keyboard" : statsScreen.active() ? "Stats" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
+        if (padScript.step(screen, over)) quit = true;
+    }
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
     if(int launch=workshop.takeLaunch();launch>=0){
         endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
@@ -147,9 +168,27 @@ void AppContext::render(double alpha) {
 #endif
 
     window.beginUi();
+    mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
+    {   // The UI theme: one list for the menus and the editor (Options > UI theme, or the editor's View > Theme).
+        static int applied = -1;
+        if (applied >= 0 && mvr::edlook::index() != applied && config.uiTheme == applied) {
+            config.uiTheme = mvr::edlook::index();  // the editor picked one: the menus follow and it is saved
+            saveConfig();
+        }
+        if (config.uiTheme != applied) {
+            mvr::edlook::set(config.uiTheme);
+            mvr::edlook::applyToKit(config.uiTheme);
+            applied = config.uiTheme;
+        }
+    }
+    // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
+    mvr::kit::setArea(statsScreen.active() ? mvr::kit::Area::Options : workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
+#ifdef __3DS__
+    if (!display.menuOnBottom())  // 3DS (Beta 5): most menus are on the touch screen, the game stays up here
+#endif
     current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
@@ -169,6 +208,9 @@ void AppContext::render(double alpha) {
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+#ifdef __WII__
+    if (wiiInput.takeShot()) screenshotQueued = true;  // wii_script.txt (platform/wii/WiiScript.h)
+#endif
     if (screenshotQueued) {  // F12: this finished frame, before it is presented
         screenshotQueued = false;
         const std::string shot = mvr::saveScreenshot(r);

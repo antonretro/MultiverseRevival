@@ -2,6 +2,41 @@
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
+## RESTART RESUME LIST 2 (2026-12-01 ~17:00; supersedes the 15:45 list below)
+Play copy = ship 48 (batch 14, 16:13). Feature = 23c320e+ (batch 14 + ship.ps1 compares with origin's tip).
+**Ship next, in order** (C:\mvr\ship, reset ObjectStatus.cpp / objects.js, checkout --detach, tools\ship.ps1 -NoBackup):
+1. claude/beta5-batch15 bac8ac4 = Profile hub (tabs) + level-check tool; ship 49 failed to LINK, fixed in bac8ac4 (stale Profile::menu()), not yet built.
+2. claude/beta5-batch16 7280111 = batch 15 + the Wii port (review OK; Vfs __WII__ branch + mountAddons merged by hand).
+**Queued after (pushed):** level-check 2b26bfc (real Crate / Rugby Ball / wings / NSMBU Solid + mvr_standin_test), platform-overlap da0e221 (semi-solid draw order),
+addon-pak-2 ee0a7b9 (release-builds rebases on batch16 + Wii case), lives-title cc8d4c5, ability-art 70edaa8, stage-clear 7903394 (WIP),
+open-level-file 2c192f3 (WIP), upload-feedback 2c700c3 (WIP), d7-still 6f4e8c7 (WIP), design-pass-3 d262d99 (WIP), profile-hub2 follow-ups, pumpkin-helmet 6f3f314 (WIP).
+**Disk / RAM:** the pagefile grew to 27 GB twice (RAM ~2 GB free of 16) and filled C:; build_lock refuses under 5 GB. After the restart: keep -j 2,
+no emulators / bakes during the ship. Every worker was told to push WIP and resume by itself after the restart.
+
+## RESTART RESUME LIST (2026-12-01 ~15:45; PC restart to reclaim a 27 GB pagefile; coordinator #3 = local_87a6414c)
+Shipped to the play copy: up to ship 46 (batch 12, Stats list). Feature = batch12 + docs + build-lock fixes (9800e89).
+**Re-run first:** ship 47 = origin/claude/beta5-batch13 (e76970e): presets-fixes + composer, negro-fix, addon-pak (Wonder own pak),
+platform-rel-2 (APK arm64 + PNG), Wonder steps up to pitch-1 re-bake, social_test fix. Was stopped before the restart (not half-copied).
+From C:\mvr\ship: reset ObjectStatus.cpp / objects.js, checkout --detach origin/claude/beta5-batch13 (or newer), tools\ship.ps1 -NoBackup.
+**Build lock now:** slot B only with 6 GB RAM + 8 GB C: free; cmake --build defaults to 3 jobs (ship) / 2; refuses under 5 GB C: free.
+**Queued for batch 14 (pushed, mostly unbuilt):**
+| Branch @ hash | Session | State / next |
+|---|---|---|
+| addon-pak-2 ee0a7b9 | release-builds local_7998163e | unbuilt review fixes (allow-list, O(1) replace, Android BOM, thread check); build + vfs_addon tests + Android / Wii U compile |
+| 3ds-beta5 cd97a83 | 3DS local_7b34e8d8 | pad walks 53/53 in Azahar; PC files touched (TitleScreen, MenuScreens.h, AppContext): check at ship. Next CIA + make_release -N3DS + .pak boot |
+| wii-port-b5 3a4cebe | Wii local_63cd2a94 | needs mountAddons(base, base) in its __WII__ Vfs branch when merged |
+| back-swap d6d2df7 | modals-kit local_91399a3b | unbuilt; Adventure / My Levels to kit::backButton. Next: Stage Clear (F56) redesign in the kit (decomp 7.8: STAGE CLEAR!, CLEAR / BEST TIME / BEST SCORE + yellow NEW!), reuse worktree C:\mvr\back-swap |
+| lives-title cc8d4c5 | HUD local_95d744e5 | unbuilt; intro title fits uiW, infinity mark, kit::fitTitle. Next: D4 intro (level backdrop + zigzag, creator, character pick, cartridge row) |
+| ability-art 70edaa8 | fix-batch-2 local_2b82a97b | Demo 2.1 AbilityFlag cartridges everywhere (all 14 exist); editor row icons; pause skipped. Owes shots\intro_cartridges.png for Anthony |
+| wonder-grassland-b5 5bf7655 | wonder local_0667032f | tools-only steps after 414c9c7 (layers, pitch re-bake); next background colour / camera pass, Wonder Flower object, Elephant Mario (Data\Wonder only) |
+| (new) open-level-file | levels-hub local_cfd88f8c | drag-drop / double-click / "Add level file..." -> MyLevels copy + Play / Edit |
+| (new) level-check | qa-bughunt local_a9a7a544 | tools\check_levels.ps1 + run on his downloaded levels (read-only) -> notes levelcheck.md |
+| profile rebuild | d3 local_4c81117b | Profile tabs Profile / Stats / Items, shared Back, on batch13 |
+| design-pass follow-ups | ui-design-system local_da5ba679 | 3DS painter fit + review items (compact Back <= 320, editor theme migrate, coinItem_ reset) |
+| D7 editor | d7 local_5ef64680 | Stays still / Home button / Creator, -j 2 |
+| platform-art, online-protocol | local_df6b35c6, local_2bb9346a | ask them for their state |
+Each session was told to push WIP and reply "branch @ hash + next"; their replies after the restart win over this table.
+
 ## STATE 2026-12-01 morning (coordinator #3 = local_87a6414c; read this first)
 Anthony (2026-12-01): "complete everything, keep going": a solid 1.0 PC version with everything, all versions ready and high quality,
 every screenshot / neoarc-readme feature, all menus modernised with personality. He is away; only real decisions go to him.
@@ -30,10 +65,12 @@ ObjectStatus.cpp / objects.js block a fast-forward; regenerating the generated t
 **Beta 5 next**
 - [ ] crouch-walk - [ ] jump feel - [ ] editor sizes (NOTE: Anthony told D7 directly "Keep 3.25 / 3.5 / 4"; confirm before changing) - [ ] palette regroup - [ ] 30 sub-stages - [ ] per-style lives screen with cartridges
 - [ ] Anthony plays it - [ ] release builds (PC, Android, 3DS .pak)
-**Beta 6 (queued)**
+**RE-SCOPE 2026-12-01 (Anthony, via main): Beta 6 and Beta 7 are folded into Beta 5.** Beta 5 = the final major beta = everything on the 1.0 list: platforms + controller + design pass + Stats list, preset messages + name filter, Shop menu themes, spin jump, item stack, theme clone, 30 sub-stages, lives screen + cartridges, palette regroup leftovers, crouch-walk, world maps from his ROMs, power-up movement, Home button, Wonder style (wonder-grassland branch now merges in). After Beta 5 comes 1.0; extras (Adventure Maker, custom costumes, more Wonder themes) are 1.x. Keep shipping small batches.
+**Wonder art decision 2026-12-01 (Anthony, warned about takedown risk):** Beta 5 builds INCLUDE the Wonder art (PC + platform paks). 1.0+: "bring your own copy" = a separate Wonder add-on .pak generated from the user's dump. release-builds builds the add-on pak mounting (claude/addon-pak: Vfs pak stack, Data\Wonder in its own pak, one switch to drop it). Wonder session adds Elephant Mario; all Wonder data stays under Data\Wonder.
+**Formerly Beta 6 (now Beta 5)**
 - APPROVED 2026-11-30 ("that's way better, I like that mock-up, we'll do that tomorrow"; mock-ups in side-session notes shots\design_pass; "Bloq" helper optional, ask him). Menu design pass (Anthony: "world class" but "all look the same"): one button-shape rule per role; personality per area (accent colours, Mario motifs, playful motion / sounds, style art behind); ONE shared Back component (same corner, size, font, icon; B / Esc / pad back). ui-design-system session makes 3 mock-ups first, nobody codes before his OK.
 - World maps per style from his own ROMs (local only, never in git): Downloads\Anton Retro PicoDS\SD_ROOT: SMB Deluxe GBC (SMB1), SMB3 NES / SMA4 GBA (SMB3), SMW SNES / SMA2 (SMW), SML2 DX GBC (SML2); SMB2 gets our own.
-- Also Beta 6: crouch-walk (7f65b0f, breaks the 2 ramp checks), jump feel, spin jump, item stack, palette regroup (d3a25ec), sub-stages, lives screen + cartridges, d13 kit menus (158b7ea), default keys (readme), theme clone, import from older versions.
+- Also (ex-Beta 6, now Beta 5): crouch-walk (7f65b0f, breaks the 2 ramp checks), jump feel, spin jump, item stack, palette regroup (d3a25ec), sub-stages, lives screen + cartridges, d13 kit menus (158b7ea), default keys (readme), theme clone, import from older versions.
 
 **1.0 after**: Wii U / 3DS / Android layouts and controls, every level beatable (bot), the parity "partial" items.
 

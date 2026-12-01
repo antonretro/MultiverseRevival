@@ -12,6 +12,9 @@
 #include "engine/ui/UiKit.h"
 #include "game/profile/AvatarPresets.h"
 #include "game/profile/Profile.h"
+#include "game/states/StatsScreen.h"
+#include "game/profile/Stats.h"
+#include "game/states/ProfileHub.h"
 #include "game/states/GalleryScreen.h"
 #include "game/states/HelpScreen.h"
 #include "game/states/MailScreen.h"
@@ -117,6 +120,63 @@ int main(int argc, char** argv) {
                     std::printf("%s (%zu shots)\n", path.c_str(), gs.shots().size());
                 }
                 gs.close();
+            }
+            // Stats: the list + preview (some counters filled in so the numbers show)
+            {
+                stats::Stats st;
+                const uint64_t vals[] = {6120, 38, 214, 1578, 49, 90210, 269, 12, 7, 0};
+                for (int i = 0; i < stats::kCount; ++i) st.n[static_cast<size_t>(i)] = vals[i];
+                stats::setCurrent(st);
+                for (int pick = 0; pick < 2; ++pick) {
+                    StatsScreen ss;
+                    ss.load(sprites.front());
+                    std::vector<std::string> artDirs;
+                    for (const std::string& rt : roots) artDirs.push_back((fs::path(rt) / "Resources").string());
+                    for (const std::string& rt : roots) artDirs.push_back(rt);
+                    ss.setArtDirs(artDirs);
+                    ss.open();
+                    for (int k = 0; k < (pick == 0 ? 0 : 5); ++k) ss.key(SDLK_DOWN);
+                    for (int f = 0; f < 90; ++f) {
+                        SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                        SDL_RenderClear(r);
+                        ss.draw(r, skin);
+                        anim::tick(1.0f / 60);
+                    }
+                    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+                    const std::string path = (fs::path(out) / (std::string("stats_") + std::to_string(pick + 1) + "_" + sz.name + ".png")).string();
+                    if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
+                    SDL_FreeSurface(surf);
+                    std::printf("%s\n", path.c_str());
+                }
+            }
+            // Profile hub: the three tabs
+            {
+                StatsScreen sst;
+                sst.load(sprites.front());
+                std::vector<std::string> artDirs2;
+                for (const std::string& rt : roots) artDirs2.push_back((fs::path(rt) / "Resources").string());
+                for (const std::string& rt : roots) artDirs2.push_back(rt);
+                sst.setArtDirs(artDirs2);
+                for (int tab = 0; tab < ProfileHub::kTabCount; ++tab) {
+                    ProfileHub hub;
+                    hub.load(sprites.front());
+                    hub.setStats(&sst);
+                    hub.open(tab);
+                    for (int k = 0; k < 2 && tab == ProfileHub::kStats; ++k) hub.update(UiInput{});
+                    for (int f = 0; f < 60; ++f) {
+                        SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                        SDL_RenderClear(r);
+                        hub.draw(r, skin);
+                        anim::tick(1.0f / 60);
+                    }
+                    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+                    const std::string path = (fs::path(out) / (std::string("profile_") + std::to_string(tab + 1) + "_" + sz.name + ".png")).string();
+                    if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
+                    SDL_FreeSurface(surf);
+                    std::printf("%s\n", path.c_str());
+                }
             }
             // Help: every page (Controls with the default bindings, scrolled to the top)
             {

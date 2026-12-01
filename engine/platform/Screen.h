@@ -85,6 +85,9 @@ struct ScreenLayout {
 #ifdef __3DS__
         pixelPerfect = true;  // 3DS: the 400x240 top screen shows the view 1:1 (a free scale would be 0.96: uneven pixels)
 #endif
+#ifdef __WII__
+        pixelPerfect = false;  // Wii: 640 wide is 1.54x the 416 view: no whole scale fills the TV, so the free layout (Fill: 416x312)
+#endif
         if (!pixelPerfect) {
             updateFree();
             return;

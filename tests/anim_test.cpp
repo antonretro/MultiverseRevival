@@ -10,6 +10,9 @@
 #include "engine/ui/IconFont.h"
 #include "engine/ui/Kit.h"
 #include <set>
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include "engine/platform/GamePad.h"
 
 using namespace mvr;
 
@@ -254,6 +257,54 @@ int main() {
     {
         CHECK(kit::mix(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080, "mix halfway");
         CHECK(kit::withAlpha(0xFF123456, 0.5f) == 0x80123456, "withAlpha halves alpha");
+    }
+
+    // --- the shared Back (design pass sheet c): drawn in the corner, clickable only while a screen draws it
+    {
+        SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Renderer* r = surf ? SDL_CreateSoftwareRenderer(surf) : nullptr;
+        CHECK(r != nullptr, "software renderer for the Back test");
+        if (r) {
+            PadPrompts::active = false;
+            kit::begin(r, 1280, 720);
+            const kit::FRect rc = kit::backRect();
+            CHECK(std::fabs(rc.x * 3 - 32) < 0.5f && std::fabs(rc.y * 3 - 28) < 0.5f && std::fabs(rc.h * 3 - 44) < 0.5f,
+                  "Back sits 32 / 28 px in from the top-left corner, 44 px tall at 720p");
+            kit::backFrameReset();
+            CHECK(!kit::backHit(40, 50), "no Back drawn: a click in the corner is not Back");
+            kit::backButton(r, {});
+            kit::end(r);
+            kit::backFrameReset();  // next frame: the Back drawn last frame is live
+            CHECK(kit::backHit(40, 50), "a click on the drawn Back hits it");
+            CHECK(!kit::backHit(640, 360), "a click in the middle of the screen is not Back");
+            kit::backFrameReset();  // a frame where the screen drew no Back
+            CHECK(!kit::backHit(40, 50), "a screen without the Back gets its corner clicks back");
+            // Accented Latin in the smooth font (coordinator, 2026-12-01): "Cafe" with an e-acute is wider than "Caf".
+            kit::loadFonts(r);
+            kit::begin(r, 1280, 720);
+            const float caf = kit::textW("Caf", 6), cafe = kit::textW("Caf\xC3\xA9", 6);
+            const float ns = kit::textW("Se\xC3\xB1or \xC3\x9C" "ber \xC2\xA9 \xE2\x84\xA2", 6);
+            kit::end(r);
+            CHECK(cafe > caf + 0.5f, "the smooth font draws e-acute (Cafe wider than Caf)");
+            CHECK(ns > kit::textW("Seor ber  ", 6) + 4, "n-tilde, U-umlaut, (c) and (tm) have width in the smooth font");
+            SDL_DestroyRenderer(r);
+        }
+        if (surf) SDL_FreeSurface(surf);
+    }
+
+    // --- area colours (design pass): the area's colour becomes the accent; a picked accent still wins
+    {
+        anim::setReduceMotion(true);  // no cross-fade: look() is the new look at once
+        kit::setStyle("SMB", 0, kit::FollowStyle);
+        kit::setArea(kit::Area::Levels);
+        const kit::Argb levels = kit::look().accent;
+        kit::setArea(kit::Area::Adventure);
+        const kit::Argb adventure = kit::look().accent;
+        const auto green = [](kit::Argb c) { return static_cast<int>((c >> 8) & 0xFF) - static_cast<int>((c >> 16) & 0xFF); };
+        CHECK(kit::area() == kit::Area::Adventure, "setArea remembers the area");
+        CHECK(green(levels) > 40 && green(adventure) < -40, "Levels' accent is green, Adventure's is red");
+        kit::setArea(kit::Area::None);
+        anim::setReduceMotion(false);
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

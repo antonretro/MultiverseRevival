@@ -108,6 +108,8 @@ private:
 
 public:
     void setSizeFocus(int which) { sizeFocus_ = which; }
+    // The right column's parts (tools, palette, colour, R G B A sliders, commands) never overlap (tests).
+    static bool layoutClean();
     int sizeW() const { return sizeW_; }
     int sizeH() const { return sizeH_; }
 

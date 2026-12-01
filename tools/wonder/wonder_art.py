@@ -61,6 +61,18 @@ def _fit(im: Image.Image, k: int, w: int, h: int) -> Image.Image:
     return im.resize((w, h), Image.BOX if k == 1 else Image.LANCZOS)
 
 
+def bevel(im, k, hi=90, lo=110):
+    im = im.copy()
+    d = ImageDraw.Draw(im)
+    T = im.width
+    E = T - 1
+    d.rectangle([0, 0, E, k - 1], fill=(255, 255, 255, hi))
+    d.rectangle([0, k, k - 1, E], fill=(255, 255, 255, hi // 2))
+    d.rectangle([k, T - k, E, E], fill=(0, 0, 0, lo))
+    d.rectangle([T - k, k, E, T - k - 1], fill=(0, 0, 0, lo))
+    return im
+
+
 # ------------------------------------------------------------------------------------------------ blocks
 def q_block(k, shine=1.0):
     T = 16 * k
@@ -101,8 +113,17 @@ def brick(k):
 
 def hard_block(k):
     T = 16 * k
+    # the hard block's albedo is white; its colour is the material's const_color0 (111, 93, 200) (confirmed)
+    alb = _arr("ObjectBlockHard", "ObjectBlockHardMat_Alb")[..., :3] * np.array(_colour("ObjectBlockHard", "ObjectBlockHardMat", "const_color0"))
+    nrm = None
+    try:
+        nrm = _arr("ObjectBlockHard", "ObjectBlockHardMat_Nrm")[..., :3]
+    except Exception:  # noqa: BLE001
+        pass
     im = _render("ObjectBlockHard", "ObjectBlockHard", (-0.5, -0.5, 0.5, 0.5), T,
-                 {0: dict(alb=_arr("ObjectBlockHard", "ObjectBlockHardMat_Alb"))}, ambient=0.75, diffuse=0.4)
+                 {0: dict(alb=alb, nrm=nrm)}, ambient=0.62, diffuse=0.55, spec=0.2)
+    if nrm is None:
+        im = bevel(im, k)
     return _fit(im, k, T, T)
 
 
@@ -238,6 +259,18 @@ def _hills(W, H, k, y0, amp, col_top, col_low, seed, step):
 
 
 def far_background(k):
+    """W1-1's real background (scene3d.panorama: the course map's distant-view pieces, palette light and fog);
+    the hand-made layer below if the course map is not there."""
+    course = RAW.parent / "raw" / "BancMapUnit" / "Course001_Main.bcett.byml.zs"
+    if course.exists():
+        import actors
+        import scene3d
+        actors.RAW = RAW
+        return scene3d.panorama(course, k)
+    return far_background_simple(k)
+
+
+def far_background_simple(k):
     W, H = 512 * k, 432 * k
     t = np.linspace(0, 1, H)[:, None, None] ** 1.2
     sky = np.array(SKY_TOP, float) * (1 - t) + np.array(SKY_LOW, float) * t
@@ -285,3 +318,62 @@ def platform_body(k):
     a = np.asarray(_wall_cell(k, 1)).astype(float)
     a[..., :3] *= 1.12
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# ------------------------------------------------------------------------------------------------ ground decorations
+# The ground decorations (bushes / flowers the theme scatters on the ground, Backdrop "Background" set) in Wonder art:
+# NSMBU's Background.sprite rects (the BaseTheme's, so every decoration name still resolves) repainted with the
+# Grassland's own decoration textures (MapObjHajimariSougenKazariJimen*). 2026-12-01: NSMBU's big bright leafy plant
+# hid small Mario at the 1-1 start; Wonder's bushes are darker, a bit smaller and sit behind him.
+_DECO_TEX = "MapObjHajimariSougenKazariJimen"
+DECO = {  # animation -> (texture suffix, texel box, height fraction of the rect, brightness)
+    "Bush1": ("SigemiMat_Alb", (0, 0, 512, 512), 0.72, 1.55),   # the raw leaf albedo is unlit: lit here (Anthony:
+    "Bush3": ("SigemiBMat_Alb", (232, 280, 488, 480), 0.5, 1.4),  # the 0.85 bush read almost black in game)
+    "Bush2": ("HanaCMat_Alb", (248, 338, 498, 448), 0.95, 0.9),
+    "Flower1": ("HanaAMat_Alb", (16, 20, 126, 130), 0.8, 1.0),
+    "Flower2": ("HanaAMat_Alb", (166, 260, 276, 390), 0.8, 1.0),
+    "Flower3": ("HanaCMat_Alb", (36, 120, 124, 192), 0.8, 1.0),
+}
+
+
+def _deco_piece(name, w, h, frame_i, k):
+    suf, box, hf, bright = DECO[name]
+    src = TEX("MapObjHajimariSougen", _DECO_TEX + suf).crop(box)
+    src = src.crop(src.getbbox())
+    th = max(2, round(h * hf))
+    tw = min(w - 4, round(src.width * th / src.height))      # room for the sway
+    th = round(src.height * tw / src.width)
+    im = src.resize((max(1, tw), max(1, th)), Image.LANCZOS)
+    a = np.asarray(im).astype(float)
+    a[..., :3] *= bright
+    if name.startswith("Bush"):                               # lit from above, like the game's light: bright top
+        g = np.linspace(1.18, 0.8, a.shape[0])[:, None, None]
+        a[..., :3] *= g
+    im = Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+    sway = np.sin(frame_i / 6.0 * 2 * np.pi) * 0.06           # a gentle sway across the animation frames
+    im = im.transform(im.size, Image.AFFINE, (1, sway, -sway * im.height, 0, 1, 0), Image.BICUBIC)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.alpha_composite(im, ((w - im.width) // 2, h - im.height))
+    return out
+
+
+def decorations(nsmbu_sprite_dir, out_dir):
+    import json
+    from pathlib import Path
+    nd, od = Path(nsmbu_sprite_dir), Path(out_dir)
+    meta = json.loads((nd / "Background.sprite").read_text(encoding="utf-8-sig"))
+    rects = [tuple(map(int, f["Rect"].split())) for f in meta["Frames"]]
+    anims = {a["Name"]: [int(x) for x in a["Frames"].split(",")] for a in meta.get("NamedAnimations", [])}
+    for k, suffix in ((1, ""), (2, "@2x")):
+        src = nd / f"Background{suffix}.png"
+        if not src.exists():
+            continue
+        sheet = Image.open(src).convert("RGBA")
+        s = sheet.width / Image.open(nd / "Background.png").width
+        for name in DECO:
+            for i, f in enumerate(anims.get(name, [])):
+                x0, y0, x1, y1 = (round(v * s) for v in rects[f])
+                sheet.paste((0, 0, 0, 0), (x0, y0, x1, y1))
+                sheet.alpha_composite(_deco_piece(name, x1 - x0, y1 - y0, i, k), (x0, y0))
+        sheet.save(od / f"Background{suffix}.png", optimize=True)
+    (od / "Background.sprite").write_text(json.dumps(meta, indent="\t"), encoding="utf-8")

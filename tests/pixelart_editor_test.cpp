@@ -10,6 +10,12 @@
 #include "engine/assets/Codec.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include <cstdlib>
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "engine/ui/Kit.h"
+#include "engine/ui/Anim.h"
+#include "engine/platform/Screen.h"
 #include "game/editor/PixelArtEditor.h"
 #include "engine/platform/GamePad.h"
 #include "game/objects/PixelArt.h"
@@ -279,6 +285,35 @@ int main(int argc, char** argv) {
         CHECK(ed.pad(Start, true) == PixelArtEditor::Result::Save, "pad Start saves");
     }
 
+    // Optional picture of the painter (MVR_SHOT_DIR=<folder>): 1248x720 and 400x240, for the layout check by eye.
+    if (const char* dir = std::getenv("MVR_SHOT_DIR")) {
+        SDL_Init(SDL_INIT_VIDEO);
+        const std::string spriteDir = std::string(argv[1]) + "/Resources/Sprite";
+        for (const auto& sz : {std::pair<int, int>{1248, 720}, std::pair<int, int>{400, 240}}) {
+            SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.first, sz.second, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Renderer* r = SDL_CreateSoftwareRenderer(surf);
+            {
+                TextureCache tex(r);
+                tex.setSearchPaths({spriteDir});
+                UiSkin skin = UiSkin::load(tex, spriteDir);
+                screenLayout() = ScreenLayout{};
+                screenLayout().update(sz.first, sz.second);
+                PixelArtEditor ed;
+                ed.open(nlohmann::json::array({pa::makeEntry("avatar", pattern(16, 16, 3))}), 0);
+                SDL_SetRenderDrawColor(r, 40, 60, 110, 255);
+                SDL_RenderClear(r);
+                for (int f = 0; f < 30; ++f) { anim::tick(1.0f / 60); ed.draw(r, skin); }
+                kit::shutdown();
+            }
+            const std::string out = std::string(dir) + "/painter_" + std::to_string(sz.first) + "x" + std::to_string(sz.second) + ".bmp";
+            SDL_SaveBMP(surf, out.c_str());
+            std::printf("wrote %s\n", out.c_str());
+            SDL_DestroyRenderer(r);
+            SDL_FreeSurface(surf);
+        }
+    }
+    // Layout (design pass polish): Undo / Redo / Flip / Clear never sit on the R G B A sliders (UI units scale it as a whole).
+    CHECK(PixelArtEditor::layoutClean(), "pixel art: tools, palette, sliders and buttons never overlap");
     std::printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;
 }

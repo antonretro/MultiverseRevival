@@ -1,5 +1,7 @@
 #pragma once
 #include <array>
+#include <cstdint>
+#include <unordered_map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -35,13 +37,20 @@ private:
     struct Glyph {
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         int xoff = 0, yoff = 0, w = 0, h = 0, advance = 0;
+        bool baked = false;
     };
     void drawOnce(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const;
+    // The glyph for a codepoint, or nullptr when it is not baked (the text is UTF-8; see kExtra).
+    const Glyph* glyph(uint32_t cp) const;
 
     SDL_Texture* texture_ = nullptr;
     int atlasW_ = 0, atlasH_ = 0, atlasPx_ = 40;
     float emToHeight_ = 1.33f, scale_ = 1, ascent_ = 0, descent_ = 0, lineGap_ = 0;
-    std::array<Glyph, 128> glyphs_{};
+    // Baked: ASCII 32-126, Latin-1 (U+00A0-00FF) and Latin Extended-A (U+0100-017F) by index, so names with
+    // accents (Café, Señor, Über) and the (c) / (tm) signs draw; plus a few typographic marks in extra_.
+    static constexpr uint32_t kDirect = 0x180;
+    std::array<Glyph, kDirect> glyphs_{};
+    std::unordered_map<uint32_t, Glyph> extra_;
 };
 
 }  // namespace mvr

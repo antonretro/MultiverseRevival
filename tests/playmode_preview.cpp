@@ -95,11 +95,13 @@ int main(int argc, char** argv) {
 
                 StagePackScreen ps;
                 ps.open(packs, packs.size() > 2 ? 2 : 0);
+                kit::setArea(kit::Area::StagePack);  // the area colour (design pass)
                 settle(40, [&] { ps.draw(r, skin); });
                 save("stagepack");
 
                 ChallengeScreen cs;
                 cs.open(&records);
+                kit::setArea(kit::Area::Challenge);
                 settle(40, [&] { cs.draw(r, skin); });
                 save("challenge");
                 if (std::string(style) == "SMB") {

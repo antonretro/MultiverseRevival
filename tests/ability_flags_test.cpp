@@ -222,6 +222,16 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.levelData()["MaxHP"] = 3;
         v.startPlaytest(60, 208);
         CHECK(v.hasAbility(ability::HealthPoint), "HealthPoint bit read for HP mode");
+        {
+            const int livesBefore = v.lives();
+            v.giveUpLife();  // Pause > Give up 1 life
+            CHECK(v.health().enabled && v.lives() == livesBefore - 1, "HP mode: Give up 1 life costs a life (not just a heart)");
+        }
+        // A Text object (6009) with the original's backslash-n escape shows lines, not a literal "\n".
+        stage("ab_text", -1);
+        v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6009}, {"X", 64.0}, {"Y", 64.0}, {"Text", "Mushroom\\nCity\\nAirport"}}});
+        v.objectsChanged();
+        CHECK(v.warpTexts().size() == 1 && v.warpTexts()[0].text == "Mushroom\nCity\nAirport", "Text object: the \\n escape becomes a line break");
 
         // Editor: the stage settings have the preset row and one checkbox per bit; toggling writes the int.
         {

@@ -2,6 +2,9 @@
 // D1b: was the `Editor` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "engine/platform/GamePad.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/Kit.h"
+#include <algorithm>
 #include "game/screens/Screens.h"
 
 namespace mvr::screens {
@@ -133,15 +136,25 @@ void Editor::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] i
                             std::to_string(mvr::tutorial::editorTips().size()) + "   " + (mvr::PadPrompts::active ? mvr::Prompt::label(mvr::Prompt::Confirm) : std::string("any key")) + ": next   " + mvr::Prompt::label(mvr::Prompt::Back) + ": skip", 70);
         });
     }
-    if (mvr::PadPrompts::active && a.editor->editing()) {  // pad cursor: a small white cross, dark outline
-        const int cx = static_cast<int>(a.padCursorX), cy = static_cast<int>(a.padCursorY);
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-        SDL_Rect o1{cx - 4, cy - 1, 9, 3}, o2{cx - 1, cy - 4, 3, 9};
-        SDL_RenderFillRect(r, &o1);
-        SDL_RenderFillRect(r, &o2);
-        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-        SDL_RenderDrawLine(r, cx - 3, cy, cx + 3, cy);
-        SDL_RenderDrawLine(r, cx, cy - 3, cx, cy + 3);
+    if (mvr::PadPrompts::active && a.editor->editing()) {
+        // The pad cursor (design pass polish): a cross in the area accent (the Editor's ?-block gold) with a dark outline
+        // and a small open centre. Sized in UI units, so it grows with Options > UI size and the window.
+        const mvr::kit::Canvas cv = mvr::kit::begin(r);
+        const float k = static_cast<float>(mvr::screenLayout().uiScale) / cv.scale;  // UI units -> kit units
+        const float cx = a.padCursorX * k, cy = a.padCursorY * k;
+        const float arm = 8 * k, gap = 2 * k, th = std::max(1.2f, 2.2f * k), ol = std::max(0.7f, 1.0f * k);
+        const mvr::kit::Argb dark = mvr::kit::argb(0x101014, 0xE6), acc = mvr::kit::look().accent;
+        for (int pass = 0; pass < 2; ++pass) {
+            const float g = pass == 0 ? ol : 0;  // the outline pass is wider by `ol` on every side
+            const mvr::kit::Argb c = pass == 0 ? dark : acc;
+            for (int s = -1; s <= 1; s += 2) {
+                const float a0 = gap - (pass == 0 ? ol * 0.5f : 0), a1 = arm + g;
+                mvr::kit::roundFill(r, {s < 0 ? cx - a1 : cx + a0, cy - th / 2 - g, a1 - a0, th + 2 * g}, th / 2 + g, c);
+                mvr::kit::roundFill(r, {cx - th / 2 - g, s < 0 ? cy - a1 : cy + a0, th + 2 * g, a1 - a0}, th / 2 + g, c);
+            }
+        }
+        mvr::kit::circle(r, cx, cy, th * 0.45f, acc);  // the hot spot
+        mvr::kit::end(r);
     }
 }
 

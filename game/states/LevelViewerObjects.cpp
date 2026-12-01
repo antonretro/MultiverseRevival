@@ -64,6 +64,8 @@ void LevelViewer::spawnV78Objects() {
     boomerangs_.clear();
     skulls_.clear();
     loseHpTicks_ = 0;
+    if (shapeActive_) showShape(shapeTo_);  // a level reload mid-change keeps the new shape
+    shapeActive_ = false;
     frozenTicks_ = 0;
     areaBgm_.clear();
     areaBgmFile_.clear();
@@ -137,7 +139,7 @@ void LevelViewer::spawnV78Objects() {
                     break;
                 case 6009: {
                     const long long color = static_cast<long long>(num(o, "Color", -1));
-                    warpTexts_.emplace_back(x, y, str(o, "Text"), flag(o, "IsFront", false), flag(o, "Shadow", false),
+                    warpTexts_.emplace_back(x, y, unescapeLevelText(str(o, "Text")), flag(o, "IsFront", false), flag(o, "Shadow", false),
                                             static_cast<int>(num(o, "ActionType", 0)), static_cast<unsigned>(color),
                                             static_cast<float>(num(o, "Scale", 1.0)));
                     break;

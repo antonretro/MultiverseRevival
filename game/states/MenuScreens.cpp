@@ -353,6 +353,7 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (thumbs_) thumbs_->beginFrame();
     const int n = static_cast<int>(list_.rows.size());
     const bool split = cv.w >= 260;  // phone-upright widths get the list alone (the Play button moves to the footer)
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 8 : 400.0f, pixel ? cv.h - 8 : 224.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Play, "Stage select", n ? std::to_string(list_.focus() + 1) + " / " + std::to_string(n) : std::string());
 
@@ -501,15 +502,14 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // footer: Back (left), the keys (middle); Play too when there is no detail pane
     const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
-    const pane::Btn backB{"Back", kit::Icon::Left, false};
-    h.back = {fa.x, fa.cy() - bh / 2, pane::buttonW(backB, bh), bh};
-    kit::button(r, anim::id("ss.back"), h.back, backB.label, false, {hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false}, backB.icon);
+    h.back = kit::backRect(f.compact);
+    chrome_.backState({hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false});
     if (!split) {
         const auto rects = pane::layoutButtons({playB}, fa, bh, 4, true);
         h.play = rects[0];
         kit::button(r, anim::id("ss.play"), h.play, playB.label, true, {hits_.valid && h.play.contains(px_, py_), pane::mouseHeld() && h.play.contains(px_, py_), false, n == 0}, playB.icon);
     }
-    if (!pixel && f.foot.w > 230 && n > visible_) kit::textMid(r, "Up / Down level    Left / Right page", h.back.r() + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    if (!pixel && f.foot.w > 230 && n > visible_) kit::textMid(r, "Up / Down level    Left / Right page", fa.x, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);
@@ -728,195 +728,6 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     chrome_.finish(r, f);
 }
 
-// --- ProfileScreen ---
-
-ProfileScreen::ProfileScreen() {
-    menu_.add("Name");
-    menu_.add("Flag");
-    menu_.add("Avatar");
-    menu_.add("Icon colour");
-    menu_.add("Stats");
-    menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 44, 192, 18, 6);
-}
-
-void ProfileScreen::load(const std::string& spriteDir) { flags_ = tryLoad(spriteDir, "WorldFlag"); }
-
-void ProfileScreen::open() {
-    menu_.setFocus(kName);
-    editing_ = false;
-    ptrX_ = ptrY_ = -1;
-    pendingDir_ = 0;
-    pendingMove_ = pendingClick_ = false;
-    sound_.clear();
-}
-
-void ProfileScreen::pointer(int x, int y, bool click) {
-    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
-    ptrX_ = x;
-    ptrY_ = y;
-    if (!moved && !click) return;
-    const int i = menu_.hit(x, y);
-    if (i < 0) return;
-    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
-    if (!click) return;
-    if (i == kFlag) {  // left half steps back, right half forward (like the Options value rows)
-        const UiRect& rc = menu_.items[i].rect;
-        pendingDir_ = x < rc.x + rc.w / 2 ? -1 : 1;
-    } else {
-        pendingClick_ = true;
-    }
-}
-
-void ProfileScreen::wheel(int dy) {
-    if (menu_.focus() == kFlag && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
-}
-
-ProfileScreen::Action ProfileScreen::typeKey(SDL_Keycode key, bool shift) {
-    if (!editing_) return Action::None;
-    if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
-        editing_ = false;
-        return Action::None;
-    }
-    const std::string before = nameDraft_;
-    if (key == SDLK_BACKSPACE) {
-        if (!nameDraft_.empty()) nameDraft_.pop_back();
-    } else if (nameDraft_.size() < profile::kMaxName &&
-               ((key >= 'a' && key <= 'z') || (key >= '0' && key <= '9') || key == ' ')) {
-        char c = static_cast<char>(key);
-        if (shift && c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-        nameDraft_.push_back(c);
-    }
-    if (nameDraft_ == before) return Action::None;
-    profile::Profile p = profile::current();
-    p.name = nameDraft_;
-    profile::setCurrent(p);
-    return Action::Changed;
-}
-
-void ProfileScreen::setAvatar(const pixelart::Bitmap& avatar) {
-    profile::Profile p = profile::current();
-    p.avatar = avatar;
-    profile::setCurrent(p);
-}
-
-ProfileScreen::Action ProfileScreen::update(const UiInput& input) {
-    UiInput in = input;
-    if (pendingClick_) in.confirm = true;
-    if (pendingDir_ < 0) in.left = true;
-    else if (pendingDir_ > 0) in.right = true;
-    const bool moved = pendingMove_;
-    pendingClick_ = pendingMove_ = false;
-    pendingDir_ = 0;
-    sound_.clear();
-    if (moved) sound_ = MenuSound::Move;
-    if (editing_) {  // while typing, keys go to typeKey(); a pad cancel ends the typing
-        if (in.cancel) editing_ = false;
-        return Action::None;
-    }
-    const int item = menu_.focus();
-    if (item == kFlag && (in.left || in.right)) {
-        profile::Profile p = profile::current();
-        const int next = profile::clampFlag(p.flag + (in.left ? -1 : 1));  // None < 0 < 1 < ... < 44
-        if (next == p.flag) return Action::None;
-        p.flag = next;
-        profile::setCurrent(p);
-        sound_ = MenuSound::Move;
-        return Action::Changed;
-    }
-    if (item == kAvatarBg && (in.left || in.right || in.confirm)) {  // the icon's background colour (ours)
-        profile::Profile p = profile::current();
-        const int n = static_cast<int>(profile::kAvatarBgs.size());
-        p.avatarBg = (p.avatarBg + (in.left ? -1 : 1) + n) % n;
-        profile::setCurrent(p);
-        sound_ = MenuSound::Move;
-        return Action::Changed;
-    }
-    if (item == kAvatar && (in.left || in.right) && !presets_.empty()) {  // ready-made avatars (ours)
-        const int n = static_cast<int>(presets_.size());
-        preset_ = preset_ < 0 ? (in.left ? n - 1 : 0) : (preset_ + (in.left ? -1 : 1) + n) % n;
-        profile::Profile p = profile::current();
-        p.avatar = presets_[static_cast<size_t>(preset_)].second;
-        profile::setCurrent(p);
-        sound_ = MenuSound::Move;
-        return Action::Changed;
-    }
-    const UiMenu::Event e = menu_.update(in);
-    if (e == UiMenu::Event::Cancelled) return Action::Back;
-    cue(e);
-    if (e == UiMenu::Event::Activated && item == kName) return Action::EditName;  // the name screen, on-screen keyboard too
-    if (e == UiMenu::Event::Activated && item == kAvatar) return Action::PaintAvatar;
-    if (e == UiMenu::Event::Activated && item == kStats) return Action::Stats;  // your stats (also the title chip, and F8)
-    if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
-    return Action::None;
-}
-
-void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win = windowAround(menu_, 16, 18, 34);
-    drawWindow(r, skin, win, "PROFILE");
-    const profile::Profile& p = profile::current();
-    std::vector<bool> valueRows(menu_.items.size(), false);
-    for (int i = kName; i <= kAvatarBg; ++i) valueRows[static_cast<size_t>(i)] = true;
-    drawSettingsRows(r, skin, menu_, valueRows);
-    for (int i = kName; i <= kAvatarBg; ++i) {
-        const UiRect& rc = menu_.items[i].rect;
-        const bool focused = menu_.focus() == i;
-        const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
-        const int ty = rc.y + (rc.h - BitmapFont::kCell) / 2;
-        skin.text(r, menu_.items[i].label, rc.x + 8, ty, col);
-        const int right = rc.x + rc.w - 8;
-        if (i == kName) {
-            const std::string shownName = editing_ ? nameDraft_ + "_" : p.name;
-            skin.text(r, shownName, right, ty, col, BitmapFont::Align::Right);
-        } else if (i == kFlag) {
-            if (p.flag == profile::kNoFlag) {
-                skin.text(r, "None", right, ty, col, BitmapFont::Align::Right);
-            } else if (p.flag < static_cast<int>(flags_.frames.size())) {
-                drawSprite(r, skin.textures(), flags_, p.flag, right - 16, rc.y + (rc.h - 11) / 2);
-            } else {  // the sheet is not in this data folder: show the frame number
-                skin.text(r, "#" + std::to_string(p.flag + 1), right, ty, col, BitmapFont::Align::Right);
-            }
-        } else if (i == kAvatarBg) {
-            const uint32_t c = profile::avatarBgArgb(p.avatarBg);
-            if (!c) {
-                skin.text(r, focused ? "< None >" : "None", right, ty, col, BitmapFont::Align::Right);
-            } else {
-                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-                SDL_Rect o{right - 30, rc.y + 2, 30, rc.h - 4};
-                SDL_RenderFillRect(r, &o);
-                SDL_SetRenderDrawColor(r, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255);
-                SDL_Rect sw{o.x + 1, o.y + 1, o.w - 2, o.h - 2};
-                SDL_RenderFillRect(r, &sw);
-                if (focused) {
-                    skin.text(r, "<", o.x - 10, ty, col);
-                    skin.text(r, ">", right + 3, ty, col);
-                }
-            }
-        } else {
-            bool painted = false;
-            for (int k = 0; k < p.avatar.w * p.avatar.h && !painted; ++k) painted = pixelart::channel(p.avatar.get(k % p.avatar.w, k / p.avatar.w), 3) != 0;
-            if (const uint32_t bgc = profile::avatarBgArgb(p.avatarBg)) {
-                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-                SDL_SetRenderDrawColor(r, (bgc >> 16) & 0xFF, (bgc >> 8) & 0xFF, bgc & 0xFF, 255);
-                SDL_Rect bgr{right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2, profile::kAvatarSide, profile::kAvatarSide};
-                SDL_RenderFillRect(r, &bgr);
-            }
-            drawAvatar(r, painted || fallback_.w == 0 ? p.avatar : fallback_, right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2);
-            if (preset_ >= 0 && preset_ < static_cast<int>(presets_.size()) && menu_.focus() == kAvatar)
-                skin.text(r, presets_[static_cast<size_t>(preset_)].first, right - profile::kAvatarSide - 6, rc.y + (rc.h - 8) / 2, 0xFFB0B0B0,
-                          BitmapFont::Align::Right);
-        }
-    }
-    const std::string ok = Prompt::label(Prompt::Confirm);
-    const std::string hint = editing_ ? "Type a name. Enter or Esc to finish"
-                           : menu_.focus() == kName ? ok + ": type a name (16 letters or digits at most)"
-                           : menu_.focus() == kFlag ? std::string("Left / right: country flag; the first step is none")
-                           : menu_.focus() == kAvatar ? ok + ": pick or paint your own   Left / Right: ready-made"
-                                                      : std::string("Back to Options");
-    skin.text(r, hint, kW / 2, win.y + win.h - 22, kHint, BitmapFont::Align::Center);
-}
-
 // --- ControlsScreen ---
 
 ControlsScreen::ControlsScreen() {
@@ -1041,6 +852,7 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
     const float rowH = pixel ? 18.0f : 17.0f, capH = pixel ? 12.0f : 11.0f, hintH = 14;
     const float W = pixel ? cv.w - 16 : 320, H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
+    chrome_.setBack(true);  // the shared Back, top-left, replaces "Done" (design pass)
     const pane::Frame f = chrome_.shell(r, W, H, headH, footH);
     chrome_.title(r, f, kit::Icon::Pad, "Controls");
 
@@ -1113,12 +925,13 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     // footer: Reset to defaults, Done
     {
-        const std::vector<pane::Btn> bt{{"Reset to defaults", kit::Icon::Reset, false}, {"Done", kit::Icon::None, true}};
+        const std::vector<pane::Btn> bt{{"Reset to defaults", kit::Icon::Reset, false}};  // the shared Back closes Controls
         const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
         const auto rc = pane::layoutButtons(bt, fa, bh, 4, true);
         h.reset = rc[0];
-        h.back = rc[1];
-        for (int i = 0; i < 2; ++i) {
+        h.back = kit::backRect(f.compact);
+        chrome_.backState({hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false});
+        for (int i = 0; i < 1; ++i) {
             const bool hov = hits_.valid && rc[static_cast<size_t>(i)].contains(px_, py_);
             kit::button(r, anim::id("ctl.btn", static_cast<uint32_t>(i) + 1), rc[static_cast<size_t>(i)], bt[static_cast<size_t>(i)].label,
                         bt[static_cast<size_t>(i)].primary, {hov, hov && pane::mouseHeld(), false, false}, bt[static_cast<size_t>(i)].icon);
@@ -1129,7 +942,7 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         float rad = kit::rCard;
         const int fo = menu_.focus();
         if (fo < nA) target = h.row[static_cast<size_t>(fo)].inset(0.3f);
-        else { target = fo == nA ? h.reset : h.back; rad = kit::rSmall; }
+        else { target = fo == nA ? h.reset : h.back; rad = kit::pressR(target); }  // pills (Modern) / boxes (Classic)
         rim_.to(target, !rim_.shown());
         rim_.draw(r, rad, pixel);
     }
@@ -1262,6 +1075,7 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 280, pixel ? cv.h - 8 : 216.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Star, "Credits");
 
@@ -1363,15 +1177,11 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     h.track = {view.r() - 7, view.y + 6, pixel ? 4.0f : 3.0f, view.h - 12};
     pane::scrollbar(r, h.track, scroll, view.h, totalH_, dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
 
-    const pane::Btn backB{"Back", kit::Icon::Left, false};
-    h.back = {f.foot.x + 8, f.foot.cy() - bh / 2, pane::buttonW(backB, bh), bh};
+    h.back = kit::backRect(f.compact);
     const bool bhov = hits_.valid && h.back.contains(px_, py_);
-    kit::button(r, anim::id("cr.back"), h.back, backB.label, true, {bhov, bhov && pane::mouseHeld(), false, false}, backB.icon);
-    kit::FocusRim ring;
-    ring.to(h.back, true);
-    ring.draw(r, kit::rSmall, pixel);
-    if (!pixel && f.foot.w - h.back.w > 150)
-        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    chrome_.backState({bhov, bhov && pane::mouseHeld(), false, false});
+    if (!pixel)
+        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), f.foot.x + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);

@@ -62,7 +62,13 @@ public:
     Action typeKey(SDL_Keycode key, bool shift);
     // Pad shortcuts: presses the on-screen key with this label ("OK", "Del", "Space") on the next update.
     void pressKey(const std::string& label);
-    void setName(const std::string& name) { draft_ = name; }  // the shared on-screen keyboard's text
+    void setName(const std::string& name) { draft_ = name; suggested_ = false; }  // the shared on-screen keyboard's text (typed, not suggested)
+    // The typed name failed the name filter: shows "That name can't be used, try another one." (the caller keeps the prompt open).
+    void reject() { error_ = true; errorFrame_ = frame_; sound_ = MenuSound::Pause; }
+    bool rejected() const { return error_; }
+    // The dice: a new random name ("Swift Koopa 42"), also the suggestion when the name is still the default.
+    void rollName();
+    void setSeedForTest(uint32_t s) { seed_ = s; }  // tests: the next dice roll is randomName(s + 1)
     void pointer(int x, int y, bool click);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     const std::string& name() const { return draft_; }
@@ -72,8 +78,9 @@ private:
     UiRect keyRect(int i) const;
     std::vector<std::string> keys_;  // one entry per on-screen key: a character, or "Space" / "Del" / "Skip" / "OK"
     std::string draft_;
-    bool firstRun_ = false;
-    int focus_ = 0, frame_ = 0;
+    bool firstRun_ = false, error_ = false, suggested_ = false;  // suggested_: the name is the random suggestion, the first key replaces it
+    uint32_t seed_ = 1;
+    int focus_ = 0, frame_ = 0, errorFrame_ = 0;
     int clicked_ = -1, lastX_ = -1, lastY_ = -1;
     Action pending_ = Action::None;  // Enter / Escape typed on the keyboard
 };

@@ -8,6 +8,27 @@
 
 namespace mvr {
 
+namespace {
+// Typographic marks outside Latin-1 / Extended-A that player text and our own strings use.
+constexpr uint32_t kExtraCps[] = {0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x2122};
+
+// Next codepoint of UTF-8 text; malformed bytes are read as Latin-1 (old saves stored single bytes).
+uint32_t nextCp(std::string_view s, size_t& i) {
+    const unsigned char c = static_cast<unsigned char>(s[i++]);
+    if (c < 0x80) return c;
+    const int n = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
+    if (n < 0 || i + static_cast<size_t>(n) > s.size()) return c;
+    uint32_t cp = c & (0x3F >> n);
+    for (int k = 0; k < n; ++k) {
+        const unsigned char d = static_cast<unsigned char>(s[i + static_cast<size_t>(k)]);
+        if ((d & 0xC0) != 0x80) return c;
+        cp = (cp << 6) | (d & 0x3F);
+    }
+    i += static_cast<size_t>(n);
+    return cp;
+}
+}  // namespace
+
 TrueTypeFont::~TrueTypeFont() {
     if (texture_) SDL_DestroyTexture(texture_);
 }
@@ -33,51 +54,66 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
         font->descent_ = desc * font->scale_;
         font->lineGap_ = gap * font->scale_;
 
-        const int W = 1024, H = 1024;
+        std::vector<uint32_t> cps;
+        for (uint32_t c = 32; c < 127; ++c) cps.push_back(c);
+        for (uint32_t c = 0xA0; c < kDirect; ++c) cps.push_back(c);
+        for (uint32_t c : kExtraCps) cps.push_back(c);
+        const int W = 1024;
+        int H = 1024;
+        std::vector<unsigned char> atlas;
+        bool failed = true;
+        for (int attempt = 0; attempt < 2 && failed; ++attempt) {  // grows to 1024 x 2048 for big atlas sizes
+            if (attempt) H *= 2;
+            font->glyphs_ = {};
+            font->extra_.clear();
+            // Linear filtering must blend white coverage with transparent white, not black.
+            atlas.assign(static_cast<size_t>(W) * H * 4, 255);
+            for (size_t i = 3; i < atlas.size(); i += 4) atlas[i] = 0;
+            int penX = 1, penY = 1, rowH = 0;
+            failed = false;
+            for (uint32_t c : cps) {
+                if (failed) break;
+                if (c >= 0x80 && !stbtt_FindGlyphIndex(&info, static_cast<int>(c))) continue;  // not in this face
+                int gw = 0, gh = 0, xoff = 0, yoff = 0;
+                unsigned char* bmp = stbtt_GetCodepointBitmap(&info, 0, font->scale_, static_cast<int>(c), &gw, &gh, &xoff, &yoff);
+                int adv = 0, lsb = 0;
+                stbtt_GetCodepointHMetrics(&info, static_cast<int>(c), &adv, &lsb);
+                Glyph& g = c < kDirect ? font->glyphs_[c] : font->extra_[c];
+                g.baked = true;
+                g.advance = static_cast<int>(std::lround(adv * font->scale_));
+                g.xoff = xoff;
+                g.yoff = yoff;
+                g.w = gw;
+                g.h = gh;
+                if (gw > 0 && gh > 0 && bmp) {
+                    if (penX + gw + 1 > W) {
+                        penX = 1;
+                        penY += rowH + 1;
+                        rowH = 0;
+                    }
+                    if (penY + gh + 1 > H) {
+                        failed = true;
+                    } else {
+                        for (int y = 0; y < gh; ++y)
+                            for (int x = 0; x < gw; ++x) {
+                                const unsigned char al = bmp[static_cast<size_t>(y) * gw + x];
+                                unsigned char* d = &atlas[(static_cast<size_t>(penY + y) * W + (penX + x)) * 4];
+                                d[0] = d[1] = d[2] = 255;
+                                d[3] = al;
+                            }
+                        g.u0 = static_cast<float>(penX) / W;
+                        g.v0 = static_cast<float>(penY) / H;
+                        g.u1 = static_cast<float>(penX + gw) / W;
+                        g.v1 = static_cast<float>(penY + gh) / H;
+                        penX += gw + 2;
+                        rowH = std::max(rowH, gh);
+                    }
+                }
+                if (bmp) stbtt_FreeBitmap(bmp, nullptr);
+            }
+        }
         font->atlasW_ = W;
         font->atlasH_ = H;
-        // Linear filtering must blend white coverage with transparent white, not black.
-        std::vector<unsigned char> atlas(static_cast<size_t>(W) * H * 4, 255);
-        for (size_t i = 3; i < atlas.size(); i += 4) atlas[i] = 0;
-        int penX = 1, penY = 1, rowH = 0;
-        bool failed = false;
-        for (int c = 32; c < 128 && !failed; ++c) {
-            int gw = 0, gh = 0, xoff = 0, yoff = 0;
-            unsigned char* bmp = stbtt_GetCodepointBitmap(&info, 0, font->scale_, c, &gw, &gh, &xoff, &yoff);
-            int adv = 0, lsb = 0;
-            stbtt_GetCodepointHMetrics(&info, c, &adv, &lsb);
-            Glyph& g = font->glyphs_[static_cast<size_t>(c)];
-            g.advance = static_cast<int>(std::lround(adv * font->scale_));
-            g.xoff = xoff;
-            g.yoff = yoff;
-            g.w = gw;
-            g.h = gh;
-            if (gw > 0 && gh > 0 && bmp) {
-                if (penX + gw + 1 > W) {
-                    penX = 1;
-                    penY += rowH + 1;
-                    rowH = 0;
-                }
-                if (penY + gh + 1 > H) {
-                    failed = true;
-                } else {
-                    for (int y = 0; y < gh; ++y)
-                        for (int x = 0; x < gw; ++x) {
-                            const unsigned char a = bmp[static_cast<size_t>(y) * gw + x];
-                            unsigned char* d = &atlas[(static_cast<size_t>(penY + y) * W + (penX + x)) * 4];
-                            d[0] = d[1] = d[2] = 255;
-                            d[3] = a;
-                        }
-                    g.u0 = static_cast<float>(penX) / W;
-                    g.v0 = static_cast<float>(penY) / H;
-                    g.u1 = static_cast<float>(penX + gw) / W;
-                    g.v1 = static_cast<float>(penY + gh) / H;
-                    penX += gw + 2;
-                    rowH = std::max(rowH, gh);
-                }
-            }
-            if (bmp) stbtt_FreeBitmap(bmp, nullptr);
-        }
         if (failed) continue;
 
         font->texture_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, W, H);
@@ -90,15 +126,18 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
     return nullptr;
 }
 
+const TrueTypeFont::Glyph* TrueTypeFont::glyph(uint32_t cp) const {
+    if (cp < kDirect) return cp >= 32 && glyphs_[cp].baked ? &glyphs_[cp] : nullptr;
+    const auto it = extra_.find(cp);
+    return it == extra_.end() ? nullptr : &it->second;
+}
+
 int TrueTypeFont::width(std::string_view text, int size) const {
     if (!texture_ || size <= 0) return 0;
     const float s = static_cast<float>(size) / atlasPx_;
     float w = 0;
-    for (char ch : text) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        if (c < 32 || c >= 128) continue;
-        w += glyphs_[c].advance * s;
-    }
+    for (size_t i = 0; i < text.size();)
+        if (const Glyph* g = glyph(nextCp(text, i))) w += g->advance * s;
     return static_cast<int>(std::lround(w));
 }
 
@@ -115,11 +154,8 @@ float TrueTypeFont::widthF(std::string_view text, float size) const {
     if (!texture_ || size <= 0) return 0;
     const float s = size / atlasPx_;
     float w = 0;
-    for (char ch : text) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        if (c < 32 || c >= 128) continue;
-        w += glyphs_[c].advance * s;
-    }
+    for (size_t i = 0; i < text.size();)
+        if (const Glyph* g = glyph(nextCp(text, i))) w += g->advance * s;
     return w;
 }
 
@@ -134,10 +170,10 @@ void TrueTypeFont::drawOnce(SDL_Renderer* r, std::string_view text, float x, flo
     SDL_SetTextureColorMod(texture_, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
     SDL_SetTextureAlphaMod(texture_, (argb >> 24) & 0xFF);
     float pen = x;
-    for (char ch : text) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        if (c < 32 || c >= 128) continue;
-        const Glyph& g = glyphs_[c];
+    for (size_t i = 0; i < text.size();) {
+        const Glyph* gp = glyph(nextCp(text, i));
+        if (!gp) continue;
+        const Glyph& g = *gp;
         if (g.w > 0 && g.h > 0) {
             const SDL_Rect src{static_cast<int>(std::lround(g.u0 * atlasW_)), static_cast<int>(std::lround(g.v0 * atlasH_)),
                                g.w, g.h};

@@ -29,6 +29,7 @@ struct Frame {
     float pOpen = 1;
     float px = 0;  // one device pixel in u
     bool compact = false;  // the 3DS-sized canvas (pixel font, 24 u touch targets)
+    bool back = false;     // the shared Back shows in the top-left corner (setBack)
 };
 
 class Chrome {
@@ -41,12 +42,18 @@ public:
     Frame shell(SDL_Renderer* r, float w, float h, float headH, float footH, float scrimAlpha = 0.55f);
     // The header's icon and title (left) and an optional right-aligned note.
     void title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view text, std::string_view note = {});
-    // The glass rim, the open motion, the end of the canvas.
+    // The glass rim, the open motion, the shared Back (when setBack), the end of the canvas.
     void finish(SDL_Renderer* r, const Frame& f);
+    // The screen leaves through the shared Back (kit::backButton, design pass): shell() keeps the window under it and
+    // finish() draws it with `st` (hover / pressed / focused). Its rect is kit::backRect(frame.compact).
+    void setBack(bool on) { back_ = on; }
+    void backState(kit::Interact st) { backSt_ = st; }
 
 private:
     kit::Layer layer_;
     float openAt_ = 0;
+    bool back_ = false;
+    kit::Interact backSt_;
 };
 
 // Window-UI coordinates (what main.cpp hands the pointer functions: menu-area units + the menu offset) -> kit units.

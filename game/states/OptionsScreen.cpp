@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include "game/editor/EditorLook.h"
 #include "engine/platform/Screen.h"
 #include "engine/platform/GamePad.h"
 #include "engine/ui/Anim.h"
@@ -55,6 +56,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
         {O::kMenuLook, O::kTabVideo, "LOOK"},
+        {O::kUiTheme, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
         {O::kControls, O::kTabControls, "INPUT"},
@@ -133,6 +135,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kTextOutline] = "Text outline";
     labels_[kAccent] = "Accent colour";
     labels_[kMenuLook] = "Menu look";
+    labels_[kUiTheme] = "UI theme";
     labels_[kProfile] = "Profile";
     labels_[kOnline] = "Server";
     labels_[kWhatsNew] = "What's new";
@@ -143,7 +146,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: return Kind::Slider;
-    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: return Kind::Choice;
+    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -194,6 +197,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
+    case kUiTheme: return edlook::at(c.uiTheme).name;
     case kVSync: return c.vsync ? "On" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
@@ -219,6 +223,11 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
     case kTextOutline: return {"Auto", "On", "Off"};
     case kMenuLook: return {"Modern", "Classic"};
+    case kUiTheme: {
+        std::vector<std::string> v;
+        for (int i = 0; i < edlook::Count; ++i) v.push_back(edlook::at(i).name);
+        return v;
+    }
     case kCamera: return {"Original", "Revival"};
     case kCharacter: return {character::kNames.begin(), character::kNames.begin() + 4};
     default: return {};
@@ -238,6 +247,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kCamera: return config.cameraMode;
     case kTextOutline: return config.textOutline;
     case kMenuLook: return config.classicMenus ? 1 : 0;
+    case kUiTheme: return config.uiTheme;
     case kCharacter:
         for (int i = 0; i < 4; ++i)
             if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
@@ -279,6 +289,7 @@ void OptionsScreen::resetItem(int item) {
     case kTextOutline: config.textOutline = d.textOutline; break;
     case kAccent: config.uiAccent = d.uiAccent; break;
     case kMenuLook: config.classicMenus = d.classicMenus; break;
+    case kUiTheme: config.uiTheme = d.uiTheme; break;
     default: break;
     }
 }
@@ -318,6 +329,7 @@ std::string OptionsScreen::description(int item) const {
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
+    case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
     case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
     case kProfile: return "Your name, country flag and avatar, kept on this PC.";
     case kOnline: return onlineDetail_.empty() ? "Checks the online level server. Select it to test the connection." : onlineDetail_;
@@ -442,6 +454,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kCamera: config.cameraMode = next; break;
         case kTextOutline: config.textOutline = next; break;
         case kMenuLook: config.classicMenus = next == 1; break;
+        case kUiTheme: config.uiTheme = next; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
         case kAccent: config.uiAccent = next; break;
         default: break;
@@ -745,8 +758,10 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // Scrim: 35% over the live game (fades in with the window).
     kit::scrim(r, 0.35f * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
 
-    const float W = touch ? cv.w : std::min(kWinW, cv.w - 24), H = touch ? cv.h : std::min(kWinH, cv.h - 24);
-    const FRect win{std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    // The shared Back sits in the top-left corner (design pass): the window starts under it.
+    const float topMin = touch ? 0.0f : kit::kBackY + kit::kBackH + 3;
+    const float W = touch ? cv.w : std::min(kWinW, cv.w - 24), H = touch ? cv.h : std::min(kWinH, cv.h - topMin - 6);
+    const FRect win{std::round((cv.w - W) / 2), touch ? 0.0f : std::max(topMin, std::round((cv.h - H) / 2)), W, H};
     hits.window = win;
     const bool layered = pOpen < 1 && layer_.begin(r);
 
@@ -767,10 +782,18 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // --- top: title, tabs, search
     const float cy = win.y + topH / 2;
     float x = win.x + (touch ? 4 : kEdge);
+    if (touch) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
     const float titleSize = 20.0f / 3;
     if (!touch) {
-    kit::icon(r, Icon::Gear, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
-    x += 22.0f / 3 + 10.0f / 3;
+    {   // The header icon sits on a little metal block (design pass, sheet b): grey face, dark rim, shaded corner.
+        const float bs = 26.0f / 3;
+        const FRect blk{x, cy - bs / 2, bs, bs};
+        kit::roundFill(r, blk, 1.2f, kit::argb(0x3B4650));
+        kit::roundFill(r, blk.inset(0.8f), 0.8f, kit::argb(0x5E6B76));
+        kit::roundFill(r, {blk.x + 0.8f, blk.y + 0.8f, blk.w - 2.4f, blk.h - 2.4f}, 0.8f, kit::argb(0x8C9BA8));
+        kit::icon(r, Icon::Gear, blk.cx() - 0.4f, blk.cy() - 0.4f, 18.0f / 3, kit::argb(0xFFFFFF), true);
+        x += bs + 10.0f / 3;
+    }
     kit::textMid(r, "Options", x, win.y, topH, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
     x += kit::textW("Options", titleSize, kit::Weight::Heavy) + 16.0f / 3;
     }
@@ -858,7 +881,12 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::Opacity op(alpha);
         if (e.section) {
             const float sy = ey + kSecTop + dy;
-            kit::textSpaced(r, e.text, rowX + 4, sy, kSecText, L.textDim, 0.1f);
+            {   // A tiny ?-block bullet before each section name (design pass): gold face, brown rim.
+                const float q = 4.4f, qy = sy + (kit::lineH(kSecText) - q) / 2;
+                kit::roundFill(r, {rowX + 4, qy, q, q}, 0.6f, kit::argb(0x8A4B00));
+                kit::roundFill(r, {rowX + 4.6f, qy + 0.6f, q - 1.2f, q - 1.2f}, 0.4f, kit::argb(0xF8B818));
+            }
+            kit::textSpaced(r, e.text, rowX + 4 + 7, sy, kSecText, L.textDim, 0.1f);
             if (query_.empty()) {
                 const float rs = 12.0f / 3, rw = kit::textW("Reset section", rs, kit::Weight::Bold) + 13.0f / 3 + 4.0f / 3;
                 const FRect link{rowX + rowW - 4 - rw, sy - 1, rw, kit::lineH(kSecText) + 2};
@@ -1070,15 +1098,14 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     }
 
-    // --- footer: description, key hint, Reset tab, Done
+    // --- footer: description, key hint, Reset tab. "Done" is gone: the shared Back (top-left) closes Options and
+    // everything is already saved (design pass sheet c). hits.done is that Back's rect, so focus / clicks still reach it.
     {
         const FRect ft{win.x, mid.b(), W, footH};
         const float bh = touch ? 22.0f : 40.0f / 3;
-        const float doneW = kit::textW("Done", kBody, kit::Weight::Bold) + 40.0f / 3;
         const float resetW = kit::textW("Reset tab", kBody, kit::Weight::Bold) + 40.0f / 3 + 16.0f / 3 + 8.0f / 3;
-        hits.done = {ft.r() - kEdge - doneW, ft.cy() - bh / 2, doneW, bh};
-        hits.resetTab = {hits.done.x - 4 - resetW, ft.cy() - bh / 2, resetW, bh};
-        kit::button(r, anim::id("opt.done"), hits.done, "Done", true, {hoverFooter_ == 1, false, false, false});
+        hits.done = kit::backRect(touch);
+        hits.resetTab = {ft.r() - kEdge - resetW, ft.cy() - bh / 2, resetW, bh};
         kit::button(r, anim::id("opt.reset"), hits.resetTab, "Reset tab", false, {hoverFooter_ == 0, false, false, false}, Icon::Reset);
         float descR = hits.resetTab.x - 4;
         if (!cv.pixel) {
@@ -1092,12 +1119,12 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const int ditem = focus >= 0 ? focus : -1;
         if (!touch) {  // on the 3DS the description is on the top screen (drawTopInfo)
             const std::string head = ditem >= 0 ? labels_[static_cast<size_t>(ditem)]
-                                     : zone_ == Zone::Tabs ? tabName(tab_) : zone_ == Zone::Search ? "Search" : footer_ == 0 ? "Reset tab" : "Done";
+                                     : zone_ == Zone::Tabs ? tabName(tab_) : zone_ == Zone::Search ? "Search" : footer_ == 0 ? "Reset tab" : "Back";
             const std::string body = ditem >= 0 ? description(ditem)
                                      : zone_ == Zone::Tabs ? "Left and right pick a tab; down goes to its settings."
                                      : zone_ == Zone::Search ? "Type to find any setting in every tab."
                                      : footer_ == 0 ? std::string("Puts every setting in ") + tabName(tab_) + " back to its default."
-                                                    : "Closes Options. Everything is already saved.";
+                                                    : "Back closes Options. Everything is already saved.";
             const float dx = ft.x + kEdge, dw = descR - dx;
             const std::vector<std::string> lines = wrap(body, kBody, dw, 2);
             const float lh = kBody * 1.4f, hh = kit::lineH(kSmall);
@@ -1118,7 +1145,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (zone_ == Zone::Rows && focus >= 0 && focusRect.w > 0) target = focusRect;
         else if (zone_ == Zone::Tabs && tab_ < static_cast<int>(hits.tabs.size())) target = hits.tabs[static_cast<size_t>(tab_)];
         else if (zone_ == Zone::Search) { target = hits.search; rad = target.h / 2; }
-        else if (zone_ == Zone::Footer) { target = footer_ == 0 ? hits.resetTab : hits.done; rad = kit::rSmall; }
+        else if (zone_ == Zone::Footer) { target = footer_ == 0 ? hits.resetTab : hits.done; rad = kit::pressR(target); }  // pills (Modern) / boxes (Classic)
         if (target.w > 0) {
             // keep the rim inside the rows area while it follows a scrolled row
             rim_.to(target, !rim_.shown());
@@ -1133,6 +1160,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     kit::roundFrame(r, win, kit::rWindow, px1, L.rim);  // the glass rim over the strips
     if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
+    kit::backButton(r, {hoverFooter_ == 1, false, false, false}, touch);
     hits.valid = true;
     hits_ = std::move(hits);
     kit::end(r);

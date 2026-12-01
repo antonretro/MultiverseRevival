@@ -1,6 +1,7 @@
 #include "game/editor/PixelArtEditor.h"
 #include "engine/platform/GamePad.h"
 #include "game/editor/EditorLook.h"
+#include <vector>
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
@@ -171,11 +172,12 @@ constexpr const char* kBarNames = "RGBA";
 
 UiRect PixelArtEditor::buttonRect(Btn b) {
     switch (b) {
-        case Btn::Undo: return {272, 126, 64, 12};
-        case Btn::Redo: return {340, 126, 64, 12};
-        case Btn::FlipH: return {272, 142, 64, 12};
-        case Btn::FlipV: return {340, 142, 64, 12};
-        case Btn::Clear: return {272, 158, 64, 12};
+        // Under the R G B A sliders (which end at y 144): they used to share y 121-157 with these (design pass polish).
+        case Btn::Undo: return {272, 150, 64, 12};
+        case Btn::Redo: return {340, 150, 64, 12};
+        case Btn::FlipH: return {272, 165, 64, 12};
+        case Btn::FlipV: return {340, 165, 64, 12};
+        case Btn::Clear: return {272, 180, 64, 12};
         case Btn::Save: return {272, 200, 64, 12};
         case Btn::Cancel: return {340, 200, 64, 12};
     }
@@ -184,7 +186,21 @@ UiRect PixelArtEditor::buttonRect(Btn b) {
 
 UiRect PixelArtEditor::toolRect(int i) { return {272 + i * 34, 24, 32, 12}; }
 UiRect PixelArtEditor::swatchRect(int i) { return {272 + (i % 8) * 16, 42 + (i / 8) * 16, 14, 14}; }
-UiRect PixelArtEditor::barRect(int ch) { return {284, 107 + ch * 14, 96, 8}; }
+UiRect PixelArtEditor::barRect(int ch) { return {284, 104 + ch * 11, 96, 7}; }
+
+bool PixelArtEditor::layoutClean() {
+    auto hit = [](const UiRect& a, const UiRect& b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
+    std::vector<UiRect> parts;
+    for (int i = 0; i < 4; ++i) parts.push_back(toolRect(i));
+    for (int i = 0; i < 16; ++i) parts.push_back(swatchRect(i));
+    parts.push_back({272, 78, 40, 20});  // the current colour (draw())
+    for (int ch = 0; ch < 4; ++ch) parts.push_back({272, barRect(ch).y - 2, 130, barRect(ch).h + 4});  // label, track, value
+    for (int b = 0; b <= static_cast<int>(Btn::Cancel); ++b) parts.push_back(buttonRect(static_cast<Btn>(b)));
+    for (size_t i = 0; i < parts.size(); ++i)
+        for (size_t j = i + 1; j < parts.size(); ++j)
+            if (hit(parts[i], parts[j])) return false;
+    return true;
+}
 UiRect PixelArtEditor::canvasRect() const { return kCanvasBox; }
 
 int PixelArtEditor::zoom() const {

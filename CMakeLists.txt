@@ -223,7 +223,11 @@ add_library(mvr_game STATIC
     game/profile/Mailbox.cpp
     game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
+    game/states/ProfileHub.cpp
     game/profile/Shop.cpp
+    game/profile/NameFilter.cpp
+    game/profile/Presets.cpp
+    game/profile/MessageComposer.cpp
     game/states/ShopScreen.cpp
     game/states/GalleryData.cpp
     game/states/GalleryScreen.cpp
@@ -604,6 +608,12 @@ target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Presets + name moderation (pre-built messages as ids, the shared name filter, random names): build/mvr_presets_tests
+add_executable(mvr_presets_tests tests/presets_test.cpp)
+target_link_libraries(mvr_presets_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_presets_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Shop (title Shop icon): the catalogue, buying with coins, coupons, saving, the screen's tabs / keys / scrolling: build/mvr_shop_tests
 add_executable(mvr_shop_tests tests/shop_test.cpp)
 target_link_libraries(mvr_shop_tests PRIVATE mvr_game)
@@ -652,6 +662,12 @@ add_executable(mvr_endian_tests tests/endian_test.cpp)
 target_include_directories(mvr_endian_tests PRIVATE ${CMAKE_SOURCE_DIR})
 if(MINGW)
     target_link_options(mvr_endian_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Add-on packs over the main pak (Beta 5, Vfs mount stack): build/mvr_vfs_addon_tests (no data needed)
+add_executable(mvr_vfs_addon_tests tests/vfs_addon_test.cpp)
+target_link_libraries(mvr_vfs_addon_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_vfs_addon_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Single-file build check (pack appended by tools/make_pack.py): build/mvr_vfs_check <single exe>
 add_executable(mvr_vfs_check tests/vfs_check.cpp)
@@ -952,6 +968,18 @@ add_executable(mvr_beat_check tests/beat_check.cpp)
 target_link_libraries(mvr_beat_check PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_beat_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Community level check (tools/check_levels.ps1): build/mvr_level_check <result.json> <shots dir> <data folders> --file <level>
+add_executable(mvr_level_check tests/level_check.cpp)
+target_link_libraries(mvr_level_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_level_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# No stand-in art: build/mvr_standin_test [data folders] [--styles A,B] [--out <shots folder>]
+add_executable(mvr_standin_test tests/standin_test.cpp)
+target_link_libraries(mvr_standin_test PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_standin_test PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Official levels beatable, slice 2 (the bot): build/mvr_beat_bot <out dir> <data folders> [--root N] [--only "a;b"]
 add_executable(mvr_beat_bot tests/beat_bot.cpp)

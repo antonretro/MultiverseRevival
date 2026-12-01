@@ -177,6 +177,8 @@ class Animations:
 
     def frames(self, name):
         """The clip's real length: the latest curve end frame (the header's +0x44 is not the loop length)."""
+        if isinstance(self.by_name[name], tuple):          # borrowed from another file (Luigi -> Mario)
+            return self.by_name[name][1].frames(name)
         d = self.d
         f = self.by_name[name]
         nb = struct.unpack_from("<H", d, f + 0x4C)[0]
@@ -190,6 +192,8 @@ class Animations:
         return int(round(end))
 
     def pose(self, name, frame, skel: Skeleton, curves=True):
+        if isinstance(self.by_name[name], tuple):
+            return self.by_name[name][1].pose(name, frame, skel, curves)
         d = self.d
         f = self.by_name[name]
         nb = struct.unpack_from("<H", d, f + 0x4C)[0]

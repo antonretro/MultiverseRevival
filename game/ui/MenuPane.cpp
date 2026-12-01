@@ -24,8 +24,11 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
     f.pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
     kit::scrim(r, scrimAlpha * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
     const float margin = cv.pixel ? 8.0f : 24.0f;
-    const float W = std::min(w, cv.w - margin), H = std::min(h, cv.h - margin);
-    f.win = {std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    f.back = back_;
+    // With the shared Back, a full window starts under it (the pixel canvas: the title moves right of it instead).
+    const float topMin = back_ && !cv.pixel ? kit::kBackY + kit::kBackH + 3 : margin / 2;
+    const float W = std::min(w, cv.w - margin), H = std::min(h, cv.h - topMin - margin / 2);
+    f.win = {std::round((cv.w - W) / 2), std::max(topMin, std::round((cv.h - H) / 2)), W, H};
     f.layered = f.pOpen < 1 && layer_.begin(r);
     kit::window(r, f.win);
     if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
@@ -42,7 +45,8 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
 void Chrome::title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view text, std::string_view note) {
     const kit::Look& L = kit::look();
     const float cy = f.head.cy();
-    float x = f.head.x + (f.compact ? 6.0f : 6.0f);
+    float x = f.head.x + 6.0f;
+    if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
     if (icon != Icon::None) {
         kit::icon(r, icon, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
         x += 22.0f / 3 + 10.0f / 3;
@@ -57,6 +61,7 @@ void Chrome::title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view 
 void Chrome::finish(SDL_Renderer* r, const Frame& f) {
     kit::roundFrame(r, f.win, kit::rWindow, f.px, kit::look().rim);
     if (f.layered) layer_.end(r, anim::kOut.at(f.pOpen), 0.94f + 0.06f * anim::kSnap.at(f.pOpen), 0);
+    if (f.back) kit::backButton(r, backSt_, f.compact);
     kit::end(r);
 }
 
