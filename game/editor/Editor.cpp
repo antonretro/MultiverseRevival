@@ -1,6 +1,7 @@
 #include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
 #include "engine/assets/AbilityFlag.h"
+#include "game/abilities/AbilityCards.h"
 #include "game/player/Character.h"
 #include "game/profile/AvatarPresets.h"
 #include "game/profile/Stats.h"
@@ -3441,7 +3442,17 @@ void Editor::drawPanel(const char* title, const std::vector<Field>& fields, cons
         if (y + kRow > rc.y + rc.h) break;
         const bool f = static_cast<int>(i) == focus;
         if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, L().hover);
-        skin_.text(r_, fields[i].label, rc.x + 6, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        int labelX = rc.x + 6;
+        if (fields[i].kind == Field::Bit && !fields[i].values.empty()) {  // ability row: the improved card (face-on frame) as an icon
+            if (!abilitySheetTried_) { abilitySheetTried_ = true; abilities::loadImprovedSheet(viewer_.dataDirs(), abilitySheet_); }
+            if (paletteTex_ && !abilitySheet_.frames.empty())
+                if (SDL_Texture* t = paletteTex_->get(abilitySheet_.image)) {
+                    const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+                    abilities::Card card{fields[i].values[0], abilities::kindOf(fields[i].values[0]), fields[i].label};
+                    if (abilities::drawImprovedCard(r_, t, abilitySheet_, card, rc.x + 4, y - 1, static_cast<float>(iw) / 40.0f, static_cast<float>(ih) / 42.0f)) labelX += iw + 4;
+                }
+        }
+        skin_.text(r_, fields[i].label, labelX, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
         std::string v = fieldValue(fields[i], data);
         if (v.size() > 18) v = v.substr(0, 17) + "~";
         if ((fields[i].kind != Field::Text && fields[i].kind != Field::Music) || !fields[i].options.empty()) v = "< " + v + " >";

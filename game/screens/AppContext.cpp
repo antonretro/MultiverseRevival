@@ -501,7 +501,7 @@ void AppContext::tickAttract() {
 }
 
 void AppContext::showIntro() {
-    intro.open(viewer.worldTitle(), viewer.lives());
+    intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), viewer.level().creator, viewer.character());
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).

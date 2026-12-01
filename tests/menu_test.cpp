@@ -557,6 +557,16 @@ int main(int, char**) {
             const L tooLong = StageIntroCard::layoutName(std::string(60, 'w') + " " + std::string(60, 'x') + " " + std::string(60, 'y') + " " + std::string(60, 'z'));
             CHECK(tooLong.size() == 3 && tooLong.back().size() <= static_cast<size_t>(StageIntroCard::kMaxChars) && tooLong.back().substr(tooLong.back().size() - 3) == "...",
                   "intro: a name too long even wrapped ends in ...");
+            {  // a 60-character title never draws wider than the screen: 416 px card, a 400 px top screen, a narrow 320 px UI
+                const std::string sixty = "1-1 Blast From The Past (Mario Multiverse Edition) by A";
+                for (int uiW : {416, 400, 320, 480}) {
+                    const int maxChars = StageIntroCard::charsFor(uiW);
+                    const L lines = StageIntroCard::layoutName(sixty, maxChars);
+                    bool ok = !lines.empty() && lines.size() <= static_cast<size_t>(StageIntroCard::kMaxLines);
+                    for (const std::string& line : lines) ok = ok && static_cast<int>(line.size()) * BitmapFont::kCell <= std::min(416, uiW) - 2 * StageIntroCard::kTitleMargin;
+                    CHECK(ok, ("intro: a 60-character title fits inside the screen width at uiW " + std::to_string(uiW)).c_str());
+                }
+            }
             {  // kit::fitTitle: never wider than maxW, at most maxLines lines, in the pixel font (6 px a character with no skin)
                 kit::forcePixelText(true);
                 const std::string t60 = "1-1 Blast From The Past (Mario Multiverse Edition) by A";

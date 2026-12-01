@@ -573,14 +573,20 @@ public:
 
     // `character` is a player sprite name (e.g. "MarioSmall"); frame 0 is drawn if found.
     void load(const std::string& spriteDir, const std::string& character = "MarioSmall");
-    void open(std::string worldName, int lives);
-    // Input is ignored: the original card cannot be skipped.
+    // creator: the level's author, drawn under the title. infiniteLives: draw an infinity mark instead of the number.
+    void open(std::string worldName, int lives, bool infiniteLives = false, std::string creator = {}, std::string character = "Mario");
+    // 1.0 (ours, D4 stage intro): Left / Right pick the character (the row of four, a red arrow over the chosen one), Confirm
+    // starts the stage at once. The original card cannot be skipped; its 150-frame hold stays when nothing is pressed.
     Action update(const UiInput& in);
+    // The character picked since the last call ("" when none): the caller sets the player's character to it.
+    std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
+    int selectedCharacter() const { return selected_; }
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     int frame() const { return frame_; }
 
+    // Pause: no ability-card row (the pause screen has no slot for one; Anthony / coordinator decision, 2026-12-01).
     // Ability cards (stage "AbilityFlag", engine/assets/AbilityFlag.h): one spinning EffectAbilityFlagCard per set
     // bit along the bottom of the intro. Original: GameStateStageIntro FUN_005e6c30 (v7.8), on intro tick 0x18:
     // n cards, 0x18 + 0x10 = 40 px apart, centred (first x = W/2 - (n*40 - 16)/2 + 12), feet at H - 0x18; each
@@ -589,6 +595,7 @@ public:
     // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
     // Demo 2.1 only) follows the same rule [I].
     void setAbilities(int flags) { abilities_ = flags; }
+    void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
     int abilities() const { return abilities_; }
     static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
     struct CardPos { int bit; const char* anim; int x, y, wait; };
@@ -599,15 +606,25 @@ public:
     const std::vector<std::string>& lines() const { return lines_; }
     static constexpr int kMaxChars = 46;  // (416 - 2 * 24) / 8
     static constexpr int kMaxLines = 3;
-    static std::vector<std::string> layoutName(const std::string& name);
+    // maxChars: the longest line the screen can show (see charsFor); the default is the 416 px card.
+    static std::vector<std::string> layoutName(const std::string& name, int maxChars = kMaxChars);
+    // How many 8 px characters fit on one title line of a screen `uiW` UI units wide (the card is 416 wide, centred, so a
+    // narrower screen cuts its sides): the narrower of the two minus a margin each side, never below 12 (ours).
+    static int charsFor(int uiW) { return std::max(12, (std::min(416, uiW) - 2 * kTitleMargin) / BitmapFont::kCell); }
+    static constexpr int kTitleMargin = 16;
 
 private:
     std::vector<std::string> lines_;
     SpriteSheet character_;
+    SpriteSheet heads_[4];  // Mario / Luigi / Toad / Peach, small (frame 0), for the character row
+    std::string creator_;
+    int selected_ = 0;
+    std::string chosen_;
     SpriteSheet cards_;  // AbilityFlag.sprite
     BitmapFont fixed_ = BitmapFont::fixedGrid();
     std::string world_;
     int lives_ = 0;
+    bool infinite_ = false;
     int abilities_ = 0;
     int frame_ = 0;
 };

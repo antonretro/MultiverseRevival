@@ -8,7 +8,9 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include <filesystem>
 #include "engine/render/TextureCache.h"
+#include "game/abilities/AbilityCards.h"
 #include "engine/ui/UiKit.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
@@ -133,6 +135,17 @@ int main(int argc, char** argv) {
         intro.load(spriteDir);
         intro.open("1-1", 5);
         shot("intro", [&] { intro.draw(r, skin); hud.draw(r, tex, hv, 0); });
+        {   // The ability cartridges of the Demo sheet on the intro, mid-spin (the middle cards started first).
+            SpriteSheet cards;
+            const std::filesystem::path dataDir = std::filesystem::path(spriteDir).parent_path().parent_path();
+            if (abilities::loadImprovedSheet({dataDir.string()}, cards)) {
+                intro.setCards(std::move(cards));
+                intro.setAbilities(0x3fff);  // all 14 cards
+                intro.open("1-1", 5);
+                for (int i = 0; i < StageIntroCard::kCardStart + 30; ++i) intro.update(UiInput{});
+                shot("intro_cartridges", [&] { intro.draw(r, skin); });
+            }
+        }
         // Names the card has to cope with (ours): short, long, a number, non-ASCII, escape codes.
         const char* names[][2] = {{"intro_short", "Mushroom Forest"},
                                   {"intro_long", "The Incredibly Long Level Name That Goes On And On, Part 2: Return of the Extremely Long Subtitle"},
