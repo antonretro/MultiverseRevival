@@ -19,16 +19,25 @@ PORTLIBS = os.path.join(DKP, "portlibs", "wiiu")
 TOOLS = os.path.join(DKP, "tools", "bin")
 OUT = os.path.join(ROOT, "build", "wiiu")
 
+# Library sources: the checkout's own build/_deps (FetchContent), else the shared offline copies in C:\mvr\deps (or
+# MVR_DEPS) that tools/new_worktree.ps1 points worktrees at.
+def dep(name):
+    for base in (os.path.join(ROOT, "build", "_deps"), os.environ.get("MVR_DEPS", ""), r"C:\mvr\deps"):
+        if base and os.path.isdir(os.path.join(base, name + "-src")):
+            return os.path.join(base, name + "-src")
+    return os.path.join(ROOT, "build", "_deps", name + "-src")
+
+
 ARCH = ["-DESPRESSO", "-mcpu=750", "-meabi", "-mhard-float", "-D__WIIU__", "-D__WUT__"]
 INCLUDES = [
     "-I" + ROOT,
-    "-I" + os.path.join(ROOT, "build", "_deps", "json-src", "include"),
-    "-I" + os.path.join(ROOT, "build", "_deps", "miniz-src"),
-    "-I" + os.path.join(ROOT, "build", "_deps", "sdl2_image-src", "include"),
-    "-I" + os.path.join(ROOT, "build", "_deps", "sdl2_image-src", "src"),
-    "-I" + os.path.join(ROOT, "build", "_deps", "sdl2_mixer-src", "include"),
-    "-I" + os.path.join(ROOT, "build", "_deps", "sdl2_mixer-src", "src"),
-    "-I" + os.path.join(ROOT, "build", "_deps", "sdl2_mixer-src", "src", "codecs"),
+    "-I" + os.path.join(dep("json"), "include"),
+    "-I" + os.path.join(dep("miniz")),
+    "-I" + os.path.join(dep("sdl2_image"), "include"),
+    "-I" + os.path.join(dep("sdl2_image"), "src"),
+    "-I" + os.path.join(dep("sdl2_mixer"), "include"),
+    "-I" + os.path.join(dep("sdl2_mixer"), "src"),
+    "-I" + os.path.join(dep("sdl2_mixer"), "src", "codecs"),
     "-I" + os.path.join(WUT, "include"),
     "-I" + os.path.join(PORTLIBS, "include"),
     "-I" + os.path.join(PORTLIBS, "include", "SDL2"),
@@ -73,14 +82,14 @@ def main():
     srcs.append(os.path.join(ROOT, "app", "main.cpp"))
 
     # Vendor dependencies
-    srcs.append(os.path.join(ROOT, "build", "_deps", "miniz-src", "miniz.c"))
+    srcs.append(os.path.join(dep("miniz"), "miniz.c"))
     # SDL2_image
-    img_dir = os.path.join(ROOT, "build", "_deps", "sdl2_image-src", "src")
+    img_dir = os.path.join(dep("sdl2_image"), "src")
     for f in os.listdir(img_dir):
         if f.startswith("IMG") and f.endswith(".c") and f not in ("IMG_WIC.c", "IMG_ImageIO.m", "IMG_xxx.c"):
             srcs.append(os.path.join(img_dir, f))
     # SDL2_mixer
-    mix_dir = os.path.join(ROOT, "build", "_deps", "sdl2_mixer-src", "src")
+    mix_dir = os.path.join(dep("sdl2_mixer"), "src")
     srcs += [os.path.join(mix_dir, f) for f in ("mixer.c", "music.c", "utils.c", "effects_internal.c", "effect_position.c")]
     mix_codecs = os.path.join(mix_dir, "codecs")
     srcs += [os.path.join(mix_codecs, f) for f in ("music_wav.c", "load_aiff.c", "load_voc.c", "mp3utils.c", "music_minimp3.c", "music_ogg_stb.c")]
