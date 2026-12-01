@@ -952,7 +952,8 @@ void Editor::offerRestore() {
     const fs::path autosave = fs::path(saveDir_) / ".AutoSave" / (viewer_.worldName() + ".sfmb_map");
     if (!fs::exists(autosave, ec)) return;
     const std::string file = viewer_.currentFile();
-    if (!file.empty() && fs::exists(file, ec) && fs::last_write_time(autosave, ec) <= fs::last_write_time(file, ec)) return;
+    // A level with no file yet (File > New) has nothing to restore over: its auto-save would always look newer.
+    if (file.empty() || !fs::exists(file, ec) || fs::last_write_time(autosave, ec) <= fs::last_write_time(file, ec)) return;
     ask_ = {true, "Restore unsaved changes?", "An auto-save of this level is newer than its file.", {"Restore", "Discard"},
             [this, autosave](int k) {
                 std::error_code e2;

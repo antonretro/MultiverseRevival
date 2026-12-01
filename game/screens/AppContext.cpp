@@ -823,7 +823,8 @@ void AppContext::syncCreator() {
     bool painted = false;
     for (int i = 0; i < pr.avatar.w * pr.avatar.h && !painted; ++i)
         painted = mvr::pixelart::channel(pr.avatar.get(i % pr.avatar.w, i / pr.avatar.w), 3) != 0;
-    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg));
+    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg),
+                             pr.name);
 }
 
 void AppContext::saveConfig() {
