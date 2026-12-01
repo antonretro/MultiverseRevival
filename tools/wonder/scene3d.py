@@ -165,7 +165,7 @@ FOG = (250.0, 420.0, 0.55)                      # palette: 180..550 / 0.85; the 
 
 def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_dist=None,
            sky=SKY, ss=2, light=DV_LIGHT, exposure=1.15, yc=0.5, extra=(), saturation=1.4, zband=None, focal=None,
-           transparent=False):
+           transparent=False, zref=None):
     """zband = (zmin, zmax): only that depth slice (one parallax layer); focal: px per unit at distance 1 (overrides
     the FOV); transparent: no sky behind, alpha = coverage (for layers drawn over each other)."""
     """cam = (x, y, z) looking down -Z. Returns an RGBA picture of size (W, H)."""
@@ -192,7 +192,16 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
             dz = cz - wp[:, 2]
             if (dz <= 1).any():
                 continue
-            sx = Ws / 2 + (wp[:, 0] - cx) * f / dz
+            # zref (depth layers): every piece seen from straight in front (camera over its anchor), then put where
+            # the band's scroll puts it. One camera for the whole course saw far-off pieces from the side: skewed
+            # shapes, the flowers slid off the topiary (Anthony 2026-12-01).
+            shift = 0.0
+            if zref is not None:
+                dxw = T[0] - cx
+                wp = wp.copy()
+                wp[:, 0] -= dxw
+                shift = dxw * f / (cz - zref)
+            sx = Ws / 2 + (wp[:, 0] - cx) * f / dz + shift
             sy = Hs * yc - (wp[:, 1] - cy) * f / dz          # yc: where the camera's centre lands (off-centre lens)
             if sx.max() < 0 or sx.min() > Ws or sy.max() < 0 or sy.min() > Hs:
                 continue
@@ -356,7 +365,7 @@ def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.
     cx = (x0 + x1) / 2                                   # the camera in the middle: a planar picture, so x is linear
     extra = CLOUDS if name == "WonderFar" else ()
     im = render(course_main, (cx, CAM_Y, CAM_D), (W, H * k), 0, yc=yc, focal=16 * CAM_D * k, zband=zb,
-                extra=extra, transparent=True)
+                extra=extra, transparent=True, zref=zr)
     return post(im, name, k), r
 
 
