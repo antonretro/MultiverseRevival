@@ -186,7 +186,8 @@ void LevelViewer::updateBatch1() {
         return dyingTicks_ > 0;
     };
     // A stomp lands when Mario falls onto the top half (the walkers' rule, Enemy.cpp).
-    auto fromAbove = [&](float ey, float eh) { return player_.vy() > 0 && prevPY_ <= ey - eh * 0.5f; };
+    // A stomp in the main enemy loop this tick already bounced Mario (vy < 0): he was still falling onto these (stomp chain).
+    auto fromAbove = [&](float ey, float eh) { return (player_.vy() > 0 || stompTick_ == tick_) && prevPY_ <= ey - eh * 0.5f; };
     // Fireballs knock out what they touch.
     auto fireballHit = [&](float ex, float ey, float halfW, float h) -> bool {
         for (Fireball& f : fireballs_)
@@ -237,7 +238,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, d.x() - d.halfWidth(), d.y() - d.height(), d.x() + d.halfWidth(), d.y()) || !d.harmful()) continue;
-        if (starTicks_ > 0) { d.knockAway(px); score_ += 200; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { d.knockAway(px); awardKill(200); playSE("Kicked"); continue; }
         if (fromAbove(d.y(), d.height())) {
             d.stomp();
             player_.bounce(input_.jump);
@@ -257,7 +258,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, h.x() - h.halfWidth(), h.y() - h.height(), h.x() + h.halfWidth(), h.y())) continue;
-        if (starTicks_ > 0) { h.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { h.knockAway(px); awardKill(1000); playSE("Kicked"); continue; }
         if (fromAbove(h.y(), h.height())) {
             h.knockAway(px);
             player_.bounce(input_.jump);
@@ -309,7 +310,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, fb.x() - fb.halfWidth(), fb.y() - fb.height(), fb.x() + fb.halfWidth(), fb.y())) continue;
-        if (starTicks_ > 0) { fb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { fb.knockAway(px); awardKill(1000); playSE("Kicked"); continue; }
         if (fromAbove(fb.y(), fb.height())) {
             fb.knockAway(px);
             player_.bounce(input_.jump);
@@ -343,7 +344,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, bb.x() - bb.halfWidth(), bb.y() - bb.height(), bb.x() + bb.halfWidth(), bb.y())) continue;
-        if (starTicks_ > 0) { bb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { bb.knockAway(px); awardKill(1000); playSE("Kicked"); continue; }
         if (fromAbove(bb.y(), bb.height())) {
             bb.knockAway(px);
             player_.bounce(input_.jump);
@@ -383,7 +384,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, sb.x() - sb.halfWidth(), sb.y() - sb.height(), sb.x() + sb.halfWidth(), sb.y())) continue;
-        if (starTicks_ > 0) { sb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { sb.knockAway(px); awardKill(1000); playSE("Kicked"); continue; }
         if (fromAbove(sb.y(), sb.height())) {
             sb.knockAway(px);
             player_.bounce(input_.jump);
@@ -426,7 +427,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, sb.x() - sb.halfWidth(), sb.y() - sb.height(), sb.x() + sb.halfWidth(), sb.y())) continue;
-        if (starTicks_ > 0) { sb.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { sb.knockAway(px); awardKill(1000); playSE("Kicked"); continue; }
         if (fromAbove(sb.y(), sb.height())) {
             player_.bounce(input_.jump);
             if (hb.stomp(px)) score_ += 1000;
@@ -447,7 +448,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, bl.x() - bl.halfWidth(), bl.y() - bl.height(), bl.x() + bl.halfWidth(), bl.y())) continue;
-        if (starTicks_ > 0) { bl.knockAway(px); score_ += 1000; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { bl.knockAway(px); awardKill(1000); playSE("Kicked"); continue; }
         if (hazard()) return;  // cannot be stomped
     }
     b.bloopers.erase(std::remove_if(b.bloopers.begin(), b.bloopers.end(), [](const Blooper& bl) { return bl.gone(); }), b.bloopers.end());
@@ -464,7 +465,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, cc.x() - cc.halfWidth(), cc.y() - cc.height(), cc.x() + cc.halfWidth(), cc.y())) continue;
-        if (starTicks_ > 0) { cc.knockAway(px); score_ += 200; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { cc.knockAway(px); awardKill(200); playSE("Kicked"); continue; }
         if (fromAbove(cc.y(), cc.height())) {
             cc.knockAway(px);
             player_.bounce(input_.jump);
@@ -494,7 +495,7 @@ void LevelViewer::updateBatch1() {
             continue;
         }
         if (!boxesOverlap(ml, mt, mr, mb, lk.x() - lk.halfWidth(), lk.y() - lk.height(), lk.x() + lk.halfWidth(), lk.y())) continue;
-        if (starTicks_ > 0) { lk.knockAway(px); score_ += 800; playSE("Kicked"); continue; }
+        if (starTicks_ > 0) { lk.knockAway(px); awardKill(800); playSE("Kicked"); continue; }
         if (fromAbove(lk.y(), lk.height())) {
             lk.knockAway(px);
             player_.bounce(input_.jump);

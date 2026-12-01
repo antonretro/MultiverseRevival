@@ -320,7 +320,7 @@ endif()
 
 # --- Tests (no window needed): build/mvr_tests ---
 add_executable(mvr_contact_tests tests/contact_test.cpp)
-target_link_libraries(mvr_contact_tests PRIVATE mvr_game)
+target_link_libraries(mvr_contact_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_contact_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

@@ -73,6 +73,7 @@ public:
     float x() const { return x_; }
     float y() const { return y_ + sink_; }  // feet (Piranha: shifted down while inside its pipe)
     float vx() const { return vx_; }
+    float vy() const { return vy_; }
     float halfWidth() const { return 7.0f; }
     float height() const;
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.

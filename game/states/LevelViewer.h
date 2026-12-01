@@ -117,6 +117,7 @@ public:
     // The cleared stage's "NextStageName" (after Event::Cleared).
     const std::string& clearedNext() const { return clearedNext_; }
     int score() const { return score_; }
+    int starTicks() const { return starTicks_; }  // star power left (tests)
     int coins() const { return coins_; }
     void setRunStats(int lives, int coins, int score) { lives_ = lives; coins_ = coins; score_ = score; }
     // Opens the next stage of a run: lives, coins, score and Mario's power-up carry over.
@@ -708,7 +709,9 @@ private:
     int frozenTicks_ = 0;      // frozen by an Ice Bro's ball
     std::string areaBgm_;      // BGM of the BGM Area Mario is in ("" = none)
     std::string areaBgmFile_;  // the same, resolved to a file for "Style:Name"
-    contact::ComboCounter combo_;  // stomp / kick / star chain (Contact.h), reset when Mario stands on the ground
+    contact::ComboCounter combo_;  // stomp / kick / star chain (Contact.h), reset when Mario lands with no star
+    bool comboGrounded_ = false;   // Mario stood on the ground last tick (landing edge for combo_)
+    uint64_t stompTick_ = ~0ull;   // tick_ of the last stomp in the main enemy loop: later loops this tick still see Mario as falling
     // One kill worth `base` points: combo score, or a 1UP at the end of the chain. Returns the points shown.
     void awardKill(int base);
     SDL_Texture* flakeTex_ = nullptr;
@@ -822,6 +825,7 @@ public:
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
+    const std::vector<Item>& items() const { return items_; }  // read-only, for tests
     TileCollision beatCollision(int tx, int ty) const { return collisionAt(tx, ty); }  // read-only, for tests/beat_check.cpp
     bool playerOnGround() const { return player_.onGround(); }                          // read-only, for tests/beat_bot.cpp
     bool playerInWater() const { return player_.inWater(); }

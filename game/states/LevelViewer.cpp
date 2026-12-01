@@ -441,6 +441,8 @@ void LevelViewer::respawn() {
     debris_.clear();
     invincibleTicks_ = 0;
     starTicks_ = 0;
+    combo_.reset();
+    comboGrounded_ = false;
     hurryUp_ = false;
     spawnEnemies();
     dyingTicks_ = 0;
@@ -2208,7 +2210,11 @@ void LevelViewer::updateEnemies() {
     const float px = player_.x(), py = player_.y();
     const bool fallingAtStart = player_.vy() > 0;
     bool stompedThisTick = false;
-    if (player_.onGround()) combo_.reset();
+    // The chain goes back to 0 when Mario lands, but not while the star runs (ControllableObject landing @ 0x005fe7d0:
+    // "if (offset_0x50 == 0) FUN_004d58a0()", +0x50 = star timer, FUN_004d58a0 zeroes the counter; confirmed v5.22).
+    const bool grounded = player_.onGround();
+    if (contact::resetsChain(grounded && !comboGrounded_, starTicks_)) combo_.reset();
+    comboGrounded_ = grounded;
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth;
@@ -2232,7 +2238,14 @@ void LevelViewer::updateEnemies() {
         if (!fromAbove && stompedThisTick && e.stompable()) continue;  // still bouncing off the neighbour: no side hit from a stompable walker
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
-            if (e.stomp(px)) { player_.bounce(input_.jump); stompedThisTick = true; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps); }
+            const float top = e.y() - e.height();  // before stomp(): a squashed enemy is shorter
+            if (e.stomp(px)) {
+                // Mario's feet go onto the enemy's top, as the original's downward collision puts them (GameObjectBase::vfunction24
+                // runs the stomp on the objects his fall landed on; inferred). Without it his feet stayed up to half an enemy deep,
+                // and on the next tick, bouncing up, a walker standing right next to the stomped one hit him from the side.
+                if (player_.y() > top) player_.shift(0.0f, top - player_.y());
+                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps);
+            }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
                 e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
             }
@@ -2593,7 +2606,7 @@ void LevelViewer::updateMusic() {
     } else if (hurryUp_) {
         if (a.bgmFinished()) { hurryUp_ = false; a.restartBGM(bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm())); }  // "HurryUp" (confirmed name)
     } else {
-        // Starman (until 192 ticks are left, confirmed) > the last 6050 BGM Area entered (sticky, inferred) > the stage's own track
+        // Starman (until 192 ticks are left, confirmed) > the 6050 BGM Area Mario is inside (BgmArea, confirmed) > the stage's own track
         // (music library song, else ThemeDefinition "BGM" or the theme name). See BgmChoice.h.
         a.playBGM(bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm()));
     }

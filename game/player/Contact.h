@@ -8,8 +8,8 @@ namespace mvr::contact {
 // combo table FUN_004cc920 @ 0x004cc920, counter FUN_004cc7d0 @ 0x004cc7d0, hittable gate vfunction167 @ 0x005d6e20.
 // Status per line (docs/contact_plan notes: side-session-notes/contact_plan.md).
 //   combo table   100, 200, 400, 500, 1000, 2000, 4000, 8000, then 1UP; index = base value's slot + the chain counter   (confirmed)
-//   counter       +1 per kill (stomp, kick, star); back to 0 when Mario stands on the ground                           (confirmed table;
-//                                                                                                                      reset on landing inferred)
+//   counter       +1 per kill (stomp, kick, star); back to 0 when Mario lands, unless the star runs                     (confirmed: landing
+//                 in ControllableObject @ 0x005fe7d0 calls the reset FUN_004d58a0 only when the star timer +0x50 is 0)
 //   hittable      a stomped / kicked / dying enemy can neither be hit nor hurt Mario again                              (confirmed gate)
 //   star          every hittable enemy dies on touch (flip, vy -3, vx +-2 away) unless starImmune                       (kill rule inferred:
 //                                                                                                                      the enemy handler of Mario's touch msg 0x5a was not found)
@@ -32,11 +32,12 @@ public:
     int count() const { return n_; }
     // Score for a kill worth `base` (100 stomp, 200 shell ...); the chain counter then goes up.
     Award next(int base = 100) {
-        int slot = 0;
+        int slot = -1;
         for (int i = 0; i < 8; ++i)
             if (kComboTable[i] == base) slot = i;
-        const int idx = slot + n_;
         ++n_;
+        if (slot < 0) return {base, false};  // a value not in the table (800 ...) is paid as it is (FUN_004cc920 returns param_2; confirmed)
+        const int idx = slot + n_ - 1;
         if (idx >= 8) return {0, true};
         return {kComboTable[idx], false};
     }
@@ -44,6 +45,9 @@ public:
 private:
     int n_ = 0;
 };
+
+// Landing (the first grounded tick) resets the chain only with no star: star kills keep climbing on the ground (see above).
+inline bool resetsChain(bool landedNow, int starTicks) { return landedNow && starTicks <= 0; }
 
 enum class Kind { None, Stomp, StarKill, Hurt };
 
