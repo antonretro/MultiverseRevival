@@ -121,12 +121,36 @@ bool paletteIcon(LevelViewer& v, int icon, Img& out) {
 }
 
 struct Kind { int type; const char* name; int icon; const char* group; };
+
+// The palette's sprite-frame icon (Editor::drawEntryIconAt -> LevelViewer::typeIconFrame), read back at 1x.
+bool frameIcon(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, int type, Img& out) {
+    SDL_Texture* tex = nullptr;
+    SDL_Rect src{};
+    if (!v.typeIconFrame(type, tex, src) || !tex || src.w <= 0 || src.h <= 0) return false;
+    SDL_SetRenderTarget(r, target);
+    SDL_RenderSetViewport(r, nullptr);  // the viewer leaves its own viewport / clip / scale: the clear must cover the frame
+    SDL_RenderSetClipRect(r, nullptr);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    SDL_RenderClear(r);
+    const SDL_Rect dst{0, 0, src.w, src.h};
+    SDL_RenderCopy(r, tex, &src, &dst);
+    out.w = src.w;
+    out.h = src.h;
+    out.px.resize(static_cast<size_t>(src.w) * src.h);
+    SDL_RenderReadPixels(r, &dst, SDL_PIXELFORMAT_ARGB8888, out.px.data(), src.w * 4);
+    SDL_SetRenderTarget(r, nullptr);
+    return true;
+}
 const Kind kKinds[] = {
     {1027, "Solid", 195, "MapObject"},      {1021, "Semi Solid", 27, "MapObject"},  {1013, "Island", 19, "MapObject"},
     {1019, "Mushroom Island", 25, "MapObject"}, {6003, "Lift", 89, "EventObject"},  {6010, "Sky Lift", 90, "EventObject"},
     {1016, "River Bridge", 22, "MapObject"}, {6005, "Boss Bridge", 92, "EventObject"},
     // Gizmos with no original art: drawn as their palette icon on their own cell (Anthony's stray white squares).
     {6059, "Magnet", 194, "EventObject"},   {6061, "Music Tuner", 196, "EventObject"}, {6062, "On/Off Button", 199, "EventObject"},
+    // icon -1: the palette shows the object's own sprite frame (LevelViewer::typeIconFrame), not a DesignPalette cell.
+    {9500, "Pumpkin Helmet", -1, "Helmet"},
 };
 bool isGizmo(int type) { return type == 6059 || type == 6061 || type == 6062; }
 
@@ -182,12 +206,14 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string outDir, stylesArg = "SMB,SMB3,SMW,NSMB", levelPart;
     std::vector<std::string> files;  // --file: level files shot like --level (Anthony's challenge level)
+    bool wornShots = false;  // --worn: the Pumpkin / Buzzy / Spiny helmet worn by small and big Mario (with --out)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--out" && i + 1 < argc) outDir = argv[++i];
         else if (a == "--styles" && i + 1 < argc) stylesArg = argv[++i];
         else if (a == "--level" && i + 1 < argc) levelPart = argv[++i];
         else if (a == "--file" && i + 1 < argc) files.push_back(argv[++i]);
+        else if (a == "--worn") wornShots = true;
         else dirs.push_back(a);
     }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -221,6 +247,38 @@ int main(int argc, char** argv) {
     {  // the viewer (and its textures) goes before the renderer: destroying them after SDL_Quit crashed on exit
     LevelViewer v(r, dirs);
     v.setHideNoArt(false);
+    if (wornShots) {  // a helmet placed on Mario's start spot is worn at once; 48 x 56 crop around him, small then big
+        for (const int type : {9500, 9001, 9002})
+            for (const bool big : {false, true}) {
+                v.newLevel("Helmet test");
+                v.levelData()["GameTheme"] = "SMB";
+                v.levelData()["Theme"] = "Overworld";
+                v.applySettings();
+                v.startPlaytest();
+                const double px = v.playerForTests().x(), py = v.playerForTests().y();
+                v.stopPlaytest();
+                v.levelData()["Helmet"].push_back({{"Type", type}, {"X", px}, {"Y", py}});
+                v.objectsChanged();
+                v.startPlaytest();
+                v.playerForTests().setBig(big);
+                for (int t = 0; t < 4; ++t) v.tick();
+                const Img img = grab(r, target, v);
+                const int x0 = static_cast<int>(std::lround(v.playerForTests().x() - v.cameraX())) - 24;
+                const int y0 = static_cast<int>(std::lround(v.playerForTests().y() - v.cameraY())) - 52;
+                Img crop;
+                crop.w = 48;
+                crop.h = 56;
+                crop.px.assign(static_cast<size_t>(crop.w) * crop.h, 0xff000000u);
+                for (int y = 0; y < crop.h; ++y)
+                    for (int x = 0; x < crop.w; ++x)
+                        if (x0 + x >= 0 && x0 + x < kW && y0 + y >= 0 && y0 + y < kH) crop.px[static_cast<size_t>(y) * crop.w + x] = img.at(x0 + x, y0 + y);
+                const double h = v.playerForTests().height();
+                v.stopPlaytest();
+                const std::string name = "worn_" + std::to_string(type) + (big ? "_big.png" : "_small.png");
+                if (!outDir.empty()) savePng(crop, fs::path(outDir) / name);
+                std::printf("worn %d %s: player h %.0f\n", type, big ? "big" : "small", h);
+            }
+    }
     std::vector<std::string> styles;
     if (stylesArg == "all") styles = v.catalog().styles();
     else {
@@ -236,7 +294,7 @@ int main(int argc, char** argv) {
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;
-            bool haveIcon = paletteIcon(v, k.icon, icon) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
+            bool haveIcon = (k.icon < 0 ? frameIcon(r, target, v, k.type, icon) : paletteIcon(v, k.icon, icon)) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
             if (hidden.count(k.type)) { std::printf("%-10s %-16s hidden in this style (no art)\n", style.c_str(), k.name); ++skipped; continue; }
             // A gizmo with a blank palette cell in this style is hidden from the palette (Mario Maker rule) and draws nothing.
             if (isGizmo(k.type) && !haveIcon) { std::printf("%-10s %-16s no palette icon in this style (hidden)\n", style.c_str(), k.name); ++skipped; continue; }

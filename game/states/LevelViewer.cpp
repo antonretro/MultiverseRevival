@@ -2652,6 +2652,12 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
+    drawPlayerSprite(cx, cy, alpha);
+    drawWornHelmet(cx, cy);  // Anthony: the hat in front of Mario (it drew behind him: his cap showed through)
+}
+
+void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
+    playerSpriteDrawn_ = false;
     // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
     // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
     if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
@@ -2703,6 +2709,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
                    static_cast<int>(Player::kHalfWidth * 2), static_cast<int>(std::lround(bh))};
         SDL_RenderDrawRect(renderer_, &r);
     }
+    playerSpriteDrawn_ = true;
 }
 
 void LevelViewer::render(double alpha) {
