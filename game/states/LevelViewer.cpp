@@ -566,14 +566,15 @@ void LevelViewer::respawn() {
     // default is not traced].
     float spawnFeetY = spawnY_;
     {
-        const int bodyH = player_.big() ? 32 : 16;
+        // Inside = a point just above the feet (the last pixel row of the body, left / middle / right) is in a solid tile. Only the feet row:
+        // a start whose head overlaps a block above (a test starting under a Music Block) is left alone, and touching a tile's top is not inside it.
         auto blocked = [&](float feet) {
-            for (int tx = static_cast<int>(std::floor((spawnX_ - 6.0f) / T)); tx <= static_cast<int>(std::floor((spawnX_ + 5.9f) / T)); ++tx)
-                for (int ty = static_cast<int>(std::floor((feet - bodyH) / T)); ty <= static_cast<int>(std::floor((feet - 1.0f) / T)); ++ty)
-                    if (collisionAt(tx, ty) == TileCollision::Solid) return true;
+            const int ty = static_cast<int>(std::floor((feet - 1.0f) / T));
+            for (const float dx : {-5.0f, 0.0f, 5.0f})
+                if (collisionAt(static_cast<int>(std::floor((spawnX_ + dx) / T)), ty) == TileCollision::Solid) return true;
             return false;
         };
-        for (int guard = 0; guard < level_.heightTiles * T && spawnFeetY > static_cast<float>(bodyH) && blocked(spawnFeetY); ++guard) spawnFeetY -= 1.0f;
+        for (int guard = 0; guard < level_.heightTiles * T && spawnFeetY > 16.0f && blocked(spawnFeetY); ++guard) spawnFeetY -= 1.0f;
         if (spawnFeetY != spawnY_) SDL_Log("spawn: the start point is inside solid tiles, moved up %d px", static_cast<int>(spawnY_ - spawnFeetY));
     }
     player_.spawn(spawnX_, spawnFeetY);
