@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 14:33",
+ "updated": "2026-12-01 14:45",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -547,7 +547,7 @@
        "state": "todo"
       },
       {
-       "text": "Super Mario Bros. Wonder style (more objects, goal pole, test levels shipped)",
+       "text": "Super Mario Bros. Wonder style (more objects, goal pole, test levels shipped); Beta 5 Wonder uses baked shading, which works on all platforms",
        "state": "progress"
       },
       {
@@ -639,6 +639,10 @@
       },
       {
        "text": "More Wonder themes",
+       "state": "todo"
+      },
+      {
+       "text": "PC Enhanced graphics option: real-time effects (bloom / glow, colour grading, far-layer blur) for all styles",
        "state": "todo"
       }
      ]
