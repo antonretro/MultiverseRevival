@@ -71,17 +71,6 @@ void Title::update(const UiInput& in) {
             a.socialScreen.open(act == mvr::TitleScreen::Action::Messages ? mvr::SocialScreen::Kind::Chat : mvr::SocialScreen::Kind::Friends);
             a.screen = ScreenId::Social;
             break;
-        case mvr::TitleScreen::Action::Editor:
-            a.fadeThrough([&] {
-                a.endRun();
-                a.fromHub = false;
-                a.editor->open();
-                a.screen = ScreenId::Editor;
-                if (!a.config.reduceMotion) {
-                    a.editor->setZoom(a.kEditorZoomFrom, false);
-                    a.editorZoomIn = a.kEditorZoomFrames;
-                }
-            });
         case mvr::TitleScreen::Action::Editor:  // Create: MY LEVELS first (Anthony: "like Mario Maker's Coursebot");
             a.endRun();                         // its "+ New level" card or a level's Edit opens the editor
             a.openMyLevels();
