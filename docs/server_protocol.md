@@ -426,6 +426,9 @@ from these. [C keys; I storage]
 - Free text stays local only: your own level names in My Levels, search boxes, level codes.
 
 **Name moderation (names + online level titles)** [ours]
+- Random names too (Anthony: "But I like the random name system too"): the DEFAULT name is generated from word lists (e.g. "Swift Koopa 42")
+  with a dice re-roll button; the player may type their own instead, which goes through the filter below. Level titles the same: a
+  random-title button (adjective + noun) or a typed, filtered title. Hidden or rejected names fall back to a random one.
 - Rules, same code on client and server (shared table, versioned): length 3-16; letters, digits and spaces only. Normalise before checking:
   lowercase, leetspeak (0->o 1->i 3->e 4->a 5->s 7->t @->a $->s), strip spaces / dots / dashes / underscores, collapse repeated letters.
   Reject when the normalised text contains (substring) any entry of the bad-word / slur list, looks like a URL, an email or a phone /
