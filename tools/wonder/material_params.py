@@ -61,3 +61,32 @@ def srgb(lin) -> np.ndarray:
     """Linear (0..1+) -> sRGB 0..1."""
     c = np.clip(np.asarray(lin[:3], float), 0, 1)
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def texture_refs(d: bytes, known: set[str]) -> dict[str, list[str]]:
+    """Each material's texture names (FMAT +0x20: array of name pointers), in sampler order. Several materials can
+    share one atlas (e.g. a hedge's _leaf / _Flower variants), so this beats matching texture names to materials."""
+    out: dict[str, list[str]] = {}
+    i = -1
+    while True:
+        i = d.find(b"FMAT", i + 1)
+        if i < 0:
+            break
+        try:
+            name = _s(d, _q(d, i + 8))
+            arr = _q(d, i + 0x20)
+        except Exception:  # noqa: BLE001
+            continue
+        if not name.isidentifier() or name in out or not (0 < arr < len(d)):
+            continue
+        refs = []
+        for k in range(16):
+            try:
+                t = _s(d, _q(d, arr + 8 * k))
+            except Exception:  # noqa: BLE001
+                break
+            if t not in known:
+                break
+            refs.append(t)
+        out[name] = refs
+    return out

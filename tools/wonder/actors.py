@@ -30,10 +30,18 @@ class Actor:
         self.prefix = model.replace("Player", "").replace("Enemy", "").replace("Item", "").replace("Object", "")
         self.tex = {n: np.asarray(im.convert("RGBA")).astype(float) / 255.0 for n, im, _ in bntx.textures(d)}
         self.params = material_params.params(d)          # the materials' own colours (const_color0...)
+        self.refs = material_params.texture_refs(d, set(self.tex))   # each material's own textures
         f = d.find(b"FSKL")
         self.sk = skeletal.Skeleton(d, f)
+        self._skels = {f: self.sk}                         # files with several models: one skeleton each
+
+        def skel(m):
+            if m["fskl"] not in self._skels:
+                self._skels[m["fskl"]] = skeletal.Skeleton(d, m["fskl"])
+            return self._skels[m["fskl"]]
+        self.skel_of = skel
         self.shapes = [m for m in bfres_mesh.meshes(d)
-                       if (self.sk.flags[m["bone"]] & 1) and not any(h in m["shape"] for h in hide)]
+                       if (skel(m).flags[m["bone"]] & 1) and not any(h in m["shape"] for h in hide)]
         anm = RAW / "Model" / f"{model}Anm.bfres.zs"
         self.anim = skeletal.Animations(bntx.load(anm)) if anm.exists() else None
         self.yaw = yaw
@@ -43,6 +51,10 @@ class Actor:
         self.lift = 0.0
 
     def _albedo(self, mat: str):
+        refs = [t for t in self.refs.get(mat, []) if "_Alb" in t]
+        if refs:
+            pick = [n for n in refs if n.endswith(f".{self.variant}")] or refs
+            return self.tex[pick[0]][..., :3]
         cands = [mat]
         base = mat.replace("NoRim", "")
         for lr in ("EyeLMat", "EyeRMat"):
@@ -75,7 +87,8 @@ class Actor:
         Ry = Rx @ Ry
         parts, mats = [], {}
         for mid, m in enumerate(self.shapes):
-            p, n = self.sk.skin(m["attrs"], W, m["palette"], m["skin"])
+            sk = self.skel_of(m)
+            p, n = sk.skin(m["attrs"], W if sk is self.sk else sk.world({}), m["palette"], m["skin"])
             p = p + np.array([0.0, self.lift, 0.0])
             parts.append((p @ Ry.T, n @ Ry.T, m["attrs"]["_u0"][:, :2], np.ones((len(p), 4)), m["tris"], mid))
             tint = next((v for k, v in TINT.items() if k in m["material"]), (1, 1, 1))
