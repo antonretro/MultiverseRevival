@@ -228,6 +228,10 @@ static void expandedBatch3() {
     int soundTicks = 0;
     for (int i = 0; i < 30; ++i) if (npc.tickTalk()) soundTicks++;
     CHECK(npc.isTextComplete() && soundTicks == 12, "NPC: typewriter reveals all 12 chars with sound");
+    npc.finishTalk();
+    CHECK(!npc.checkTrigger(150, 200, 12, 16, false), "NPC: closing the box while Mario still stands there does not reopen it");
+    npc.checkTrigger(400, 200, 12, 16, false);  // Mario walks away...
+    CHECK(npc.checkTrigger(150, 200, 12, 16, false), "...and talks again when he comes back");
     CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
     CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),

@@ -12,6 +12,12 @@ using Fx = AppContext::Fx;
 using Run = AppContext::Run;
 
 void Play::key(SDL_Event& e, int action) {
+    // A dialogue box waiting for you: Enter / Space press it (page / close), as Jump / A, a click and a tap do (D14).
+    if (e.type == SDL_KEYDOWN && !e.key.repeat && a.viewer.dialogueBlocking() &&
+        (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER || e.key.keysym.sym == SDLK_SPACE)) {
+        a.viewer.advanceDialogue();
+        return;
+    }
     if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym == SDLK_ESCAPE || action == mvr::GameConfig::kPause)) {
         a.openPause();
         return;
@@ -25,6 +31,15 @@ void Play::key(SDL_Event& e, int action) {
         return;
     }
     a.viewer.handleEvent(e);
+}
+
+bool Play::event(SDL_Event& e) {
+    // A click or a tap (SDL turns taps into mouse events) presses a waiting dialogue box (D14).
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && a.viewer.dialogueBlocking()) {
+        a.viewer.advanceDialogue();
+        return true;
+    }
+    return false;
 }
 
 bool Play::pad(const PadEvent& p) {
@@ -167,6 +182,8 @@ void Play::update([[maybe_unused]] const UiInput& in) {
 
 void Play::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();  // 3DS: on the bottom screen
+    if (a.viewer.dialogue().on)  // the dialogue box (D14, kit), above the HUD; it reports its pages back to the level
+        a.viewer.setDialogueLayout(mvr::drawDialogue(r, a.skin, a.viewer.dialogue(), a.config.reduceMotion));
     if (a.run == Run::Tutorial && a.tutTip >= 0 && a.tutTip < static_cast<int>(a.tutScript.tips.size())) {
         const mvr::tutorial::Tip& tip = a.tutScript.tips[static_cast<size_t>(a.tutTip)];
         const std::string text = mvr::tutorial::fillKeys(tip.text, [&](const std::string& act) {
