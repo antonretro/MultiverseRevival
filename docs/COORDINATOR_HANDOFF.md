@@ -151,6 +151,7 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 - Jump feel (buffer ~6 ticks + coyote ~5 ticks, "Classic controls" toggle off): contact-fixes session local_27355388 after its push, branch claude/jump-feel, batch after the fall camera.
 - "Edit" button on every level (Levels hub details, Adventure / Select World, pause; official levels open a MyLevels copy): modals-kit local_91399a3b, branch claude/open-in-editor, after modals batch 1.
 - Ability cards: claude/ability-cards becbbff (B5), unbuilt, big: its own batch after the first one. shimmer-enemies 4c761c5 (pixel-shimmer): batch after the fall camera.
+- 1.0 must: spin jump / airspin (S, decomp state 0x1b) and the item stack (A releases a stored item): contact-fixes local_27355388 after crouch-walk (RELEASE_1_0 B3b).
 - **claude/batch-2** (next small batch, after platform art + contact fixes): bf492d7 signs never flip (unbuilt); add the pumpkin helmet fix when it comes.
 - Challenge level by AntonRetro for online tests (coordinator subagent).
 
