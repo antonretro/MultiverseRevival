@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 13:08",
+ "updated": "2026-12-01 13:46",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -401,6 +401,35 @@
      ]
     },
     {
+     "title": "Batch 3: shipped to the play copy (ships 39-40, 13:29 / 13:42)",
+     "items": [
+      {
+       "text": "Controller prompts per device; painter, templates and music picker by pad",
+       "state": "done"
+      },
+      {
+       "text": "Wonder Grassland test style",
+       "state": "done"
+      },
+      {
+       "text": "Screenshots gallery",
+       "state": "done"
+      },
+      {
+       "text": "Editor themes + creator fixes",
+       "state": "done"
+      },
+      {
+       "text": "Android adaptive APK + Wii U single .pak work; Wii / Wii U .pak endian fix",
+       "state": "done"
+      },
+      {
+       "text": "Adventure / Levels hub restyle + Android saves (ship 41)",
+       "state": "progress"
+      }
+     ]
+    },
+    {
      "title": "Platform quality",
      "items": [
       {
@@ -416,8 +445,8 @@
        "state": "todo"
       },
       {
-       "text": "Controller parity on every screen, with matching button prompts (mostly done; follow-ups next batch)",
-       "state": "progress"
+       "text": "Controller parity on every screen, with matching button prompts (done on PC; verified by a scripted pad-only walk)",
+       "state": "done"
       },
       {
        "text": "New port: Nintendo Wii: IR pointer for menus and the editor, sideways Wii Remote for play, Nunchuk / Classic Controller, a single .pak like the 3DS (the largest item)",
