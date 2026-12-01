@@ -84,8 +84,7 @@ const std::set<std::string>& codeStrings(const std::string& srcRoot) {
             for (size_t i = 0; i < s.size(); ++i) {
                 if (s[i] != '"') continue;
                 size_t j = i + 1;
-                while (j < s.size() && s[j] != '"' && s[j] != '
-') j += s[j] == '\' ? 2 : 1;
+                while (j < s.size() && s[j] != '"' && s[j] != '\n') j += s[j] == '\\' ? 2 : 1;
                 if (j < s.size() && s[j] == '"' && j - i - 1 < 48) strs.insert(s.substr(i + 1, j - i - 1));
                 i = j;
             }
