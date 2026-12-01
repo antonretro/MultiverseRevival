@@ -67,8 +67,9 @@ void PadScript::setButton(int b, bool down) {
     else SDL_JoystickSetVirtualAxis(js_, b == -1 ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT, down ? 32767 : 0);
 }
 
-bool PadScript::step(ScreenId current) {
+bool PadScript::step(ScreenId current, const char* overlay) {
     ++frame_;
+    const std::string here = overlay && *overlay ? overlay : screenName(current);  // what the player sees
     if (!js_) { attach(); wait_ = 30; return false; }  // let the pad connect (SDL_CONTROLLERDEVICEADDED)
     if (release_ != -100 && releaseIn_ > 0 && --releaseIn_ == 0) { setButton(release_, false); release_ = -100; wait_ = std::max(wait_, 8); }
     if (stickOn_ && --stickLeft_ <= 0) {
@@ -77,13 +78,13 @@ bool PadScript::step(ScreenId current) {
         stickOn_ = false;
     }
     if (!untilScreen_.empty()) {
-        if (untilScreen_ == screenName(current)) {
+        if (untilScreen_ == here || untilScreen_ == screenName(current)) {
             ++passed_;
             say("  ok    reached " + untilScreen_);
             untilScreen_.clear();
         } else if (--untilLeft_ <= 0) {
             ++failed_;
-            say("  FAIL  never reached " + untilScreen_ + " (on " + screenName(current) + ")");
+            say("  FAIL  never reached " + untilScreen_ + " (on " + here + ")");
             untilScreen_.clear();
         }
         return false;
@@ -108,7 +109,7 @@ bool PadScript::step(ScreenId current) {
         setButton(b, true);
         release_ = b;
         releaseIn_ = std::max(1, frames);
-        say(std::string("[") + screenName(current) + "] " + line);
+        say(std::string("[") + here + "] " + line);
     } else if (cmd == "stick") {
         float x = 0, y = 0;
         int frames = 30;
@@ -117,14 +118,14 @@ bool PadScript::step(ScreenId current) {
         SDL_JoystickSetVirtualAxis(js_, SDL_CONTROLLER_AXIS_LEFTY, static_cast<Sint16>(y * 32767));
         stickOn_ = true;
         stickLeft_ = std::max(1, frames);
-        say(std::string("[") + screenName(current) + "] " + line);
+        say(std::string("[") + here + "] " + line);
     } else if (cmd == "wait") {
         in >> wait_;
     } else if (cmd == "expect") {
         std::string want;
         in >> want;
-        if (want == screenName(current)) { ++passed_; say("  ok    on " + want); }
-        else { ++failed_; say("  FAIL  expected " + want + ", on " + screenName(current)); }
+        if (want == here || want == screenName(current)) { ++passed_; say("  ok    on " + want); }
+        else { ++failed_; say("  FAIL  expected " + want + ", on " + here); }
     } else if (cmd == "until") {
         in >> untilScreen_ >> untilLeft_;
         if (untilLeft_ <= 0) untilLeft_ = 120;
@@ -132,7 +133,7 @@ bool PadScript::step(ScreenId current) {
         std::string name;
         in >> name;
         shot_ = path_ + "." + name + ".bmp";
-        say(std::string("[") + screenName(current) + "] shot " + shot_);
+        say(std::string("[") + here + "] shot " + shot_);
         wait_ = 2;
     } else if (cmd == "log") {
         say("-- " + line.substr(4));

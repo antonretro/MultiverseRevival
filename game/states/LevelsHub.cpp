@@ -1446,10 +1446,21 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     else {
         const int shown = static_cast<int>(shown_.size());
         const int at = indexOfRow(focus_);
-        line2 = (at >= 0 ? std::to_string(at + 1) : std::string("-")) + " / " + std::to_string(shown);
-        if (shown != static_cast<int>(totalCount())) line2 += " of " + std::to_string(totalCount());
-        line2 += PadPrompts::active ? "  " + Prompt::label(Prompt::Alt) + " search  " + Prompt::label(Prompt::Alt2) + " filter  " + Prompt::tabs() + " tab"
-                                     : std::string("  / search  F3 filter  Q/E tab");
+        // "12 / 384" only on a stage row (not on "New level" or an empty list), then the longest hint that fits: the
+        // tab keys go first (a pad's LB / RB are drawn on the tab strip already).
+        std::string pos;
+        if (at >= 0 && shown > 0) {
+            pos = std::to_string(at + 1) + " / " + std::to_string(shown);
+            if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
+        }
+        const std::string search = PadPrompts::active ? Prompt::label(Prompt::Alt) + " search" : std::string("/ search");
+        const std::string filter = PadPrompts::active ? Prompt::label(Prompt::Alt2) + " filter" : std::string("F3 filter");
+        const std::string tabs = Prompt::tabs() + " tab";
+        const std::string sep = pos.empty() ? "" : "  ";
+        for (const std::string& c : {pos + sep + search + "  " + filter + "  " + tabs, pos + sep + search + "  " + filter, pos + sep + search, pos}) {
+            line2 = c;
+            if (font.textWidth(c) <= midW) break;
+        }
     }
     skin.text(r, fit(font, line2, midW), mid, kBarY + 13, toast_.empty() ? kGrey : kYellow);
     if (popup_ != Popup::None) drawPopup(r, skin);

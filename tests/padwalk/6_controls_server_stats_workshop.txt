@@ -1,0 +1,120 @@
+# Walk 6: Options -> Controls (rebind Jump on the pad tab, then back to A); Options -> Server -> custom address on the
+# on-screen keyboard; Options -> Updates; title X -> Stats; title Back -> Workshop.
+until Title 600
+wait 60
+press A
+wait 120
+log --- OPTIONS -> CONTROLS
+press Up
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Right
+press Right
+press Right
+press Right
+press Right
+press Right
+press Right
+press A
+until Options 200
+wait 30
+press RB
+wait 10
+press RB
+wait 10
+press RB
+wait 10
+press A
+until Controls 120
+wait 30
+shot controls
+press Right
+wait 10
+press Down
+press Down
+press Down
+press Down
+wait 10
+shot controls_pad_jump
+press A
+wait 10
+press Y
+wait 20
+shot controls_bound_y
+press A
+wait 10
+press A
+wait 20
+shot controls_bound_a
+expect Controls
+press B
+until Options 120
+wait 30
+log --- OPTIONS -> SERVER -> custom address
+press RB
+wait 10
+press Down
+wait 10
+shot online_tab
+press A
+until Server 120
+wait 30
+shot server
+press Up
+press Up
+press Up
+wait 10
+shot server_custom
+press A
+until Keyboard 60
+shot server_keyboard
+press A
+press A
+wait 10
+press Back
+wait 20
+expect Server
+press B
+until Options 120
+wait 30
+log --- OPTIONS -> Updates row
+press Down
+wait 10
+press A
+wait 60
+shot updates
+log after A on Updates
+press B
+wait 60
+press B
+wait 30
+press B
+until Title 200
+wait 90
+log --- title X: Stats overlay
+press X
+until Stats 60
+wait 30
+shot stats
+press Right
+press Down
+press B
+wait 30
+expect Title
+log --- title Back: Workshop overlay
+press Back
+until Workshop 60
+wait 30
+shot workshop
+press RB
+press LB
+press B
+wait 30
+expect Title
