@@ -334,7 +334,29 @@ def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.
     extra = CLOUDS if name == "WonderFar" else ()
     im = render(course_main, (cx, CAM_Y, CAM_D), (W, H * k), 0, yc=yc, focal=16 * CAM_D * k, zband=zb,
                 extra=extra, transparent=True)
-    return im, r
+    return post(im, name, k), r
+
+
+# Baked "shader" touches (Anthony 2026-12-01: "if we can do all of that"); live shaders are a post-1.0 PC option.
+DEPTH_BLUR = {"WonderFar": 0.8, "WonderMid": 0.4, "WonderNear": 0.0}   # px at 1x: Wonder softens its far view
+BLOOM = (0.80, 5.0, 0.25)        # threshold (luma 0..1), radius (px at 1x), strength: soft glow from bright parts
+
+
+def post(im: Image.Image, name: str, k: int) -> Image.Image:
+    """Depth blur (premultiplied, so no dark fringes) and bloom for one background band."""
+    from PIL import ImageFilter
+    r = DEPTH_BLUR.get(name, 0.0) * k
+    if r > 0:
+        im = im.convert("RGBa").filter(ImageFilter.GaussianBlur(r)).convert("RGBA")
+    thr, rad, amount = BLOOM
+    a = np.asarray(im).astype(float) / 255.0
+    lum = a[..., :3].mean(-1) * a[..., 3]
+    bright = np.clip((lum - thr) / (1 - thr), 0, 1)[..., None] * a[..., :3]
+    glow = Image.fromarray((np.dstack([bright, np.clip(bright.max(-1, keepdims=True) * 1.5, 0, 1)]) * 255).astype(np.uint8), "RGBA")
+    glow = np.asarray(glow.convert("RGBa").filter(ImageFilter.GaussianBlur(rad * k)).convert("RGBA")).astype(float) / 255.0
+    rgb = 1 - (1 - a[..., :3]) * (1 - glow[..., :3] * amount)          # screen blend
+    alpha = a[..., 3]                                                  # glow stays inside the shapes: no halo arcs
+    return Image.fromarray((np.dstack([rgb, alpha]) * 255).clip(0, 255).astype(np.uint8), "RGBA")
 
 
 def sky(k: int = 1, H: int = 432, W: int = 256):
