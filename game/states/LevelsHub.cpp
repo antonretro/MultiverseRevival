@@ -20,6 +20,7 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr unsigned kGrey = 0xFF808080;    // 2019 row grey (confirmed)
+constexpr int kThumbBoxW = 104, kThumbBoxH = 60;  // the online detail's picture box, in menu units (the picture is bigger)
 constexpr unsigned kYellow = 0xFFFFFF00;  // 2019 row yellow (confirmed)
 constexpr unsigned kRed = 0xFFFF0000;     // 2019 row red (confirmed)
 constexpr unsigned kGreen = 0xFF60E060;   // ours: "Downloaded"
@@ -1538,8 +1539,8 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
             drawWindow(r, skin, win, "Stage World");
             if (!s) break;
             const size_t si = shown_[indexOfRow(focus_)];
-            drawThumb(r, skin, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, {win.x + 10, win.y + 14, LevelThumbnails::kW, LevelThumbnails::kH});
-            const int tx = win.x + 10 + LevelThumbnails::kW + 8, tw = win.x + win.w - 10 - tx;
+            drawThumb(r, skin, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, {win.x + 10, win.y + 14, kThumbBoxW, kThumbBoxH});
+            const int tx = win.x + 10 + kThumbBoxW + 8, tw = win.x + win.w - 10 - tx;
             skin.text(r, fit(font, s->title, tw), tx, win.y + 14);
             skin.text(r, fit(font, "by " + s->creator, tw), tx, win.y + 24, kGrey);
             if (!s->creatorIcon.empty()) {  // 2x, top right of the window

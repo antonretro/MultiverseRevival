@@ -30,6 +30,8 @@ std::string LevelThumbnails::key(const LevelInfo& lv) {
     mix(lv.path.data(), lv.path.size());
     mix(&lv.bytes, sizeof lv.bytes);
     mix(&lv.mtime, sizeof lv.mtime);
+    const int version = kCacheVersion * 1000 + kW;  // a new size / version: new files (the old small ones are not reused)
+    mix(&version, sizeof version);
     char buf[24];
     SDL_snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(h));
     return buf;
@@ -79,6 +81,7 @@ SDL_Texture* LevelThumbnails::get(const LevelInfo& lv) {
         if (loadsThisFrame_ >= kLoadsPerFrame) return nullptr;  // next frame
         ++loadsThisFrame_;
         if (SDL_Texture* t = IMG_LoadTexture(r_, png.string().c_str())) {
+            SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // drawn a little smaller than its size on most cards: smooth
             insert(k, t);
             return t;
         }
@@ -92,21 +95,25 @@ void LevelThumbnails::work(LevelViewer& viewer, int count) {
     // Only what was on screen since the last call stays queued.
     std::erase_if(queue_, [&](const auto& q) { return !asked_.count(q.first); });
     asked_.clear();
-    constexpr int W = ScreenLayout::kWorldW, H = ScreenLayout::kWorldH;
+    constexpr int W = ScreenLayout::kWorldW, H = ScreenLayout::kWorldH;  // the view, in game pixels
+    constexpr int RW = W * kRenderScale, RH = H * kRenderScale;            // the render, in real pixels
     for (; count > 0 && !queue_.empty(); --count) {
         const auto [k, path] = queue_.front();
         queue_.erase(queue_.begin());
-        if (!target_) target_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, W, H);
+        if (!target_) target_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, RW, RH);
         if (!target_) { failed_.insert(k); continue; }
-        // The viewer reads the world size from the shared layout: render at the original 416x240 for every picture.
+        // The viewer reads the world size from the shared layout: the original 416x240 view for every picture, drawn at
+        // kRenderScale real pixels per game pixel (as the game does in the pixel-perfect mode: sharp pixels, @2x art).
         ScreenLayout& layout = screenLayout();
         const ScreenLayout saved = layout;
         layout.worldW = W;
         layout.worldH = H;
         const int savedHd = worldHdScale();
-        setWorldHdScale(1);
+        setWorldHdScale(kRenderScale);
+        setWorldFree(false, nullptr);  // Window::beginWorld sets these again for the game's own frame
+        setWorldTarget(target_);
         bool ok = false;
-        SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, RW, RH, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_Surface* small = SDL_CreateRGBSurfaceWithFormat(0, kW, kH, 32, SDL_PIXELFORMAT_ARGB8888);
         if (full && small) {
             viewer.setPlaceholderDrawer([](const PlacedObject&, int, int) { return true; });  // no outline boxes
@@ -115,26 +122,31 @@ void LevelThumbnails::work(LevelViewer& viewer, int count) {
             viewer.setPlaying(false);
             if (viewer.status().find(" ERROR: ") == std::string::npos) {
                 SDL_SetRenderTarget(r_, target_);
-                SDL_RenderSetScale(r_, 1.f, 1.f);
+                SDL_RenderSetScale(r_, static_cast<float>(kRenderScale), static_cast<float>(kRenderScale));
                 SDL_RenderSetViewport(r_, nullptr);
                 viewer.render(1.0);
                 ok = SDL_RenderReadPixels(r_, nullptr, SDL_PIXELFORMAT_ARGB8888, full->pixels, full->pitch) == 0;
                 SDL_SetRenderTarget(r_, nullptr);
             }
             if (ok) {
-                downscale(static_cast<const uint32_t*>(full->pixels), W, H, static_cast<uint32_t*>(small->pixels), kW, kH);
+                downscale(static_cast<const uint32_t*>(full->pixels), RW, RH, static_cast<uint32_t*>(small->pixels), kW, kH);
                 for (int i = 0; i < kW * kH; ++i) static_cast<uint32_t*>(small->pixels)[i] |= 0xFF000000u;  // opaque
                 std::error_code ec;
                 fs::create_directories(dir_, ec);
                 IMG_SavePNG(small, (fs::path(dir_) / (k + ".png")).string().c_str());
-                if (SDL_Texture* t = SDL_CreateTextureFromSurface(r_, small)) insert(k, t);
-                else ok = false;
+                if (SDL_Texture* t = SDL_CreateTextureFromSurface(r_, small)) {
+                    SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+                    insert(k, t);
+                } else {
+                    ok = false;
+                }
             }
         }
         if (full) SDL_FreeSurface(full);
         if (small) SDL_FreeSurface(small);
         layout = saved;
         setWorldHdScale(savedHd);
+        setWorldTarget(nullptr);
         if (!ok) failed_.insert(k);
     }
 }
