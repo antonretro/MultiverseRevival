@@ -14,7 +14,8 @@ param(
     [string]$Sd = '',
     [string]$Out = '',
     [int]$TimeoutSec = 120,
-    [string]$Backend = 'D3D11'
+    [string]$Backend = 'D3D11',
+    [int]$DumpEvery = 0   # > 0: Dolphin dumps every frame as a PNG; every Nth one is kept in <Out>/frames (the picture check)
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -59,7 +60,18 @@ PermissionAsked = True
 Enabled = False
 [AutoUpdate]
 UpdateTrack =
+[Movie]
+DumpFrames = $(if ($DumpEvery -gt 0) { 'True' } else { 'False' })
+DumpFramesSilent = True
 "@ | Set-Content -Encoding ascii (Join-Path $cfg 'Dolphin.ini')
+# XFB copies written to emulated RAM, so the game's own screenshots (it reads the TV frame buffer) see the picture.
+@"
+[Settings]
+DumpFramesAsImages = True
+[Hacks]
+XFBToTextureEnable = False
+ImmediateXFBEnable = False
+"@ | Set-Content -Encoding ascii (Join-Path $cfg 'GFX.ini')
 # Dolphin's log (User\Logs\dolphin.log): boot, OS reports (the game's log through the debug UART), SD card, panics.
 @"
 [Logs]
@@ -80,6 +92,8 @@ WriteToFile = True
 "@ | Set-Content -Encoding ascii (Join-Path $cfg 'Logger.ini')
 $dlog = Join-Path $Dolphin 'User\Logs\dolphin.log'
 if (Test-Path $dlog) { Clear-Content $dlog }
+$frames = Join-Path $Dolphin 'User\Dump\Frames'
+if (Test-Path $frames) { Remove-Item $frames -Recurse -Force }
 
 Add-Type -TypeDefinition @'
 using System;
@@ -142,3 +156,12 @@ if (Test-Path $dlog) {
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 & $sevenZip x -y "-o$Out" $card | Out-Null
 Get-ChildItem $Out -Recurse -Include *.png, *.bmp, log.txt -ErrorAction SilentlyContinue | ForEach-Object { "card: $($_.FullName)" }
+if ($DumpEvery -gt 0 -and (Test-Path $frames)) {
+    $keep = Join-Path $Out 'frames'
+    New-Item -ItemType Directory -Force $keep | Out-Null
+    $all = @(Get-ChildItem $frames -Recurse -Filter *.png | Sort-Object LastWriteTime)
+    for ($i = 0; $i -lt $all.Count; $i += $DumpEvery) { Copy-Item $all[$i].FullName (Join-Path $keep ('frame_{0:D5}.png' -f $i)) }
+    if ($all.Count) { Copy-Item $all[-1].FullName (Join-Path $keep ('frame_{0:D5}.png' -f ($all.Count - 1))) }
+    "frames: $($all.Count) dumped, kept every $DumpEvery in $keep"
+    Remove-Item $frames -Recurse -Force
+}

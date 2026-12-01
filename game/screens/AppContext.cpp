@@ -362,8 +362,8 @@ void AppContext::applyWindow() {
     viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
     SDL_Window* w = SDL_RenderGetWindow(window.renderer());
     if (!w) return;
-#ifdef __ANDROID__
-    return;  // always full screen
+#if defined(__ANDROID__) || defined(__WII__)
+    return;  // always full screen (Wii: the TV mode libogc picked, 640x480 / 640x528)
 #endif
     SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     if (args.forceW > 0 && args.forceH > 0) {  // --size WxH (screenshots)

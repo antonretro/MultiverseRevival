@@ -36,6 +36,7 @@
 #endif
 #ifdef __WII__
 #include <ogc/system.h>
+#include "platform/wii/WiiDebug.h"
 #endif
 
 // The app itself lives in game/screens/ (D1b, docs/screens_refactor.md): LaunchArgs (command line), Boot (the loading
@@ -49,7 +50,8 @@ int main(int argc, char** argv) {
     setvbuf(stderr, nullptr, _IOLBF, 0);
 #endif
 #ifdef __WII__
-    SYS_Report("MVR: main\n");  // the debug UART (Dolphin: OSREPORT log), before anything can fail
+    mvr::wii::installTerminateHook();
+    mvr::wii::mark("main");  // the debug UART (Dolphin: OSREPORT log), before anything can fail
     // Wii (Homebrew Channel): SDL2main already mounted SD / USB (fatInitDefault) and started the Wii Remotes. The app's
     // folder comes from argv[0]; a log goes next to boot.dol.
     mvr::vfs::setWiiAppDir(argc > 0 ? argv[0] : nullptr);
@@ -84,7 +86,7 @@ int main(int argc, char** argv) {
     if (!window.open("Multiverse Revival", 3, /*vsync=*/true)) return 1;
     IMG_Init(IMG_INIT_PNG);
 #ifdef __WII__
-    SYS_Report("MVR: window open\n");
+    mvr::wii::mark("window open");
 #endif
 
     if (dataDirs.empty()) {
@@ -109,6 +111,9 @@ int main(int argc, char** argv) {
     auto viewerPtr = std::make_unique<mvr::LevelViewer>(window.renderer(), dataDirs);  // destroyed before the window (owns textures)
     mvr::LevelViewer& viewer = *viewerPtr;
     boot.frame(40);
+#ifdef __WII__
+    mvr::wii::mark("levels loaded");
+#endif
     SDL_Log("%s", viewer.status().c_str());
 
     // Snapshot mode (testing): --snapshot <folder> (or MVR_SNAPSHOT) renders every level once at its start
@@ -118,8 +123,17 @@ int main(int argc, char** argv) {
 #endif
     if (!args.snapshotDir.empty()) return mvr::runSnapshots(window, viewerPtr, args);
 
+#ifdef __WII__
+    mvr::wii::mark("before app");
+#endif
     auto app = std::make_unique<mvr::AppContext>(args, window, viewer, boot);
+#ifdef __WII__
+    mvr::wii::mark("app made");
+#endif
     app->start();
+#ifdef __WII__
+    mvr::wii::mark("app started");
+#endif
     app->runLoop();
     app->shutdown();  // pads, workshop, editor, hub, thumbnails, title, UI kit, menu textures (in that order)
     viewerPtr.reset();

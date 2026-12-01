@@ -1,5 +1,6 @@
 // Command line of MultiverseRevival (D1b: was the top of main() in app/main.cpp).
 #include "game/screens/LaunchArgs.h"
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -33,6 +34,16 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
     std::vector<std::string> args(argc > 1 ? argv + 1 : argv, argc > 1 ? argv + argc : argv);  // a 3dsx can start with argc 0
 #ifdef __3DS__
     for (const std::string& a : mvr::n3ds::sdArgs()) args.push_back(a);  // args.txt on the SD card (no command line there)
+#endif
+#ifdef __WII__
+    // args.txt next to boot.dol (Dolphin's -e passes no arguments; the Homebrew Channel's meta.xml <arguments> work too):
+    // e.g. "--editor" or "--play SMB" for the emulator checks (tools/dolphin_hidden.ps1). Words; '#' skips one.
+    if (FILE* f = std::fopen((vfs::baseDir() + "args.txt").c_str(), "r")) {
+        char word[512];
+        while (std::fscanf(f, "%511s", word) == 1)
+            if (word[0] != '#') args.push_back(word);
+        std::fclose(f);
+    }
 #endif
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
