@@ -34,6 +34,9 @@
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
 #endif
+#ifdef __WII__
+#include <ogc/system.h>
+#endif
 
 // The app itself lives in game/screens/ (D1b, docs/screens_refactor.md): LaunchArgs (command line), Boot (the loading
 // screen, snapshot mode), AppContext (everything the screens share), AppInput / AppFrame (the loop).
@@ -46,11 +49,18 @@ int main(int argc, char** argv) {
     setvbuf(stderr, nullptr, _IOLBF, 0);
 #endif
 #ifdef __WII__
+    SYS_Report("MVR: main\n");  // the debug UART (Dolphin: OSREPORT log), before anything can fail
     // Wii (Homebrew Channel): SDL2main already mounted SD / USB (fatInitDefault) and started the Wii Remotes. The app's
     // folder comes from argv[0]; a log goes next to boot.dol.
     mvr::vfs::setWiiAppDir(argc > 0 ? argv[0] : nullptr);
-    freopen((mvr::vfs::baseDir() + "log.txt").c_str(), "w", stderr);
-    setvbuf(stderr, nullptr, _IOLBF, 0);
+    if (FILE* t = std::fopen((mvr::vfs::baseDir() + "wii_script.txt").c_str(), "r")) {
+        std::fclose(t);  // emulator test (platform/wii/WiiScript.h): the log goes to the debug UART (Dolphin's OSREPORT log)
+        SYS_STDIO_Report(true);
+    } else {
+        freopen((mvr::vfs::baseDir() + "log.txt").c_str(), "w", stderr);
+        setvbuf(stderr, nullptr, _IOLBF, 0);
+    }
+    SDL_Log("Wii: argv0=%s base=%s", argc > 0 && argv[0] ? argv[0] : "-", mvr::vfs::baseDir().c_str());
 #endif
 #ifdef __ANDROID__
     // TV box: Back comes to us as a key (Esc below) instead of closing the app; landscape only.
@@ -63,12 +73,19 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     // The single-file build: game data appended to this exe is read in place of loose folders (engine/platform/Vfs.h).
     mvr::vfs::mountSelf();
+    SDL_Log("vfs: pack %s, %d files", mvr::vfs::mounted() ? "mounted" : "NOT mounted", static_cast<int>(mvr::vfs::packFileCount()));
+#ifdef __WII__
+    SYS_Report("MVR: mounted=%d\n", mvr::vfs::mounted() ? 1 : 0);
+#endif
     mvr::LaunchArgs args = mvr::parseLaunchArgs(argc, argv);
     const std::vector<std::string>& dataDirs = args.dataDirs;
 
     mvr::Window window;
     if (!window.open("Multiverse Revival", 3, /*vsync=*/true)) return 1;
     IMG_Init(IMG_INIT_PNG);
+#ifdef __WII__
+    SYS_Report("MVR: window open\n");
+#endif
 
     if (dataDirs.empty()) {
 #if !defined(__WIIU__) && !defined(__WII__)

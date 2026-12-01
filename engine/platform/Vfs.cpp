@@ -215,9 +215,12 @@ bool mountSelf() {
     // Channel). Loose files on FAT through libfat are as slow as on the 3DS, and the Wii has ~88 MB: never loose files.
     const fs::path base = baseDir();
     const fs::path pak = base / "MultiverseRevival.pak";
+    // No fs::exists() first: on libfat std::filesystem's status() fails for files that open fine (seen in Dolphin);
+    // mount() opens the file itself and says no when it isn't there.
+    if (mount(pak, base)) return true;
     std::error_code ec;
-    if (fs::exists(pak, ec) && mount(pak, base)) return true;
-    SDL_Log("vfs: no %s", pak.string().c_str());
+    SDL_Log("vfs: can't mount %s (fs::exists says %d: %s)", pak.string().c_str(), fs::exists(pak, ec) ? 1 : 0,
+            ec.message().c_str());
     pack().tried = true;
     return false;
 #elif defined(__ANDROID__)
