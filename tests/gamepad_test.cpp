@@ -98,6 +98,18 @@ int main(int, char**) {
         k.typeText("http://a b");
         CHECK(k.text() == "http://ab", "Url: no spaces");
         CHECK(k.key(SDLK_RETURN, false) == OnScreenKeyboard::Result::Done && got == "http://ab", "Enter = OK");
+        const std::string accented = "CafÃ© Â© 2026";  // a level name with an accent and (c)
+        k.open("Name", accented, 5, OnScreenKeyboard::Kind::Text, [&](const std::string& t) { got = t; });
+        CHECK(k.text() == accented, "Opening keeps UTF-8 and longer text (no data loss)");
+        CHECK(k.pad(Start) == OnScreenKeyboard::Result::Done && got == accented, "OK gives the same text back");
+        k.open("T", "abc", 4, OnScreenKeyboard::Kind::Text, [&](const std::string& t) { got = t; });
+        k.typeText("Ã©");
+        CHECK(k.text() == "abc", "A character that doesn't fit whole is not cut in half");
+        k.key(SDLK_BACKSPACE, false);
+        k.typeText("Ã©");
+        k.key(SDLK_BACKSPACE, false);
+        CHECK(k.text() == "ab", "Backspace removes a whole UTF-8 character");
+        k.close();
         k.open("T", "x", 9, OnScreenKeyboard::Kind::Text, [&](const std::string&) {});
         k.pad(RightShoulder);
         CHECK(k.symbols() && k.rows()[1][0].text == "!", "RB: the symbols page");

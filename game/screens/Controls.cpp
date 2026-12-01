@@ -25,6 +25,7 @@ bool Controls::event(SDL_Event& e) {
 
 bool Controls::pad(const PadEvent& p) {
     if (p.down && a.controls.waiting()) {  // waiting for a pad button to bind
+        a.padRepeat.clear();  // a d-pad direction being bound is still held: no repeat after it
         if (a.controls.capturePad(p.button) == mvr::ControlsScreen::Action::Changed) {
             a.config = a.controls.config;
             a.saveConfig();

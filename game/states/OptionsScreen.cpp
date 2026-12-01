@@ -643,7 +643,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
         break;
     case Zone::Tabs:
         if (in.left || in.right) setTab(tab_ + (in.right ? 1 : -1));
-        else if (in.up) { zone_ = Zone::Search; pendingSfx_ = UiSfx::Move; }  // pad / keys reach the search box too
+        else if (in.up && PadPrompts::active) { zone_ = Zone::Search; pendingSfx_ = UiSfx::Move; }  // a pad reaches the search box (keys: Ctrl+F, /)
         else if ((in.down || in.confirm) && n > 0) { zone_ = Zone::Rows; row_ = 0; scrollToFocus_ = true; pendingSfx_ = UiSfx::Move; }
         else if (in.cancel) return finish(Action::Back);
         break;

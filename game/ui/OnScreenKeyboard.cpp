@@ -23,11 +23,10 @@ void OnScreenKeyboard::open(std::string title, std::string text, size_t maxLen, 
                             std::function<void(const std::string&)> done, std::function<void()> cancel) {
     active_ = true;
     title_ = std::move(title);
-    maxLen_ = std::max<size_t>(1, maxLen);
+    // The text it opens with is never cut or filtered away (accents, (c), long values): OK must give back what was there.
+    maxLen_ = std::max<size_t>({1, maxLen, text.size()});
     kind_ = kind;
-    text_.clear();
-    for (unsigned char c : text)
-        if (text_.size() < maxLen_ && allowed(c)) text_ += static_cast<char>(c);
+    text_ = std::move(text);
     done_ = std::move(done);
     cancel_ = std::move(cancel);
     shift_ = false;
@@ -41,9 +40,9 @@ void OnScreenKeyboard::open(std::string title, std::string text, size_t maxLen, 
 bool OnScreenKeyboard::allowed(unsigned char c) const {
     switch (kind_) {
         case Kind::Code: return std::isalnum(c) || c == '-' || c == '_';  // level codes: MVR2- + base64url
-        case Kind::Name: return std::isalnum(c) || c == ' ' || c == '-' || c == '.' || c == '!';
+        case Kind::Name: return c >= 0x80 || std::isalnum(c) || c == ' ' || c == '-' || c == '.' || c == '!';  // UTF-8 kept
         case Kind::Url: return c > 32 && c < 127;
-        default: return c >= 32 && c < 127;
+        default: return c >= 32 && c != 127;  // Text: any printable, UTF-8 bytes included
     }
 }
 
@@ -99,17 +98,20 @@ OnScreenKeyboard::Result OnScreenKeyboard::finish(bool ok) {
 }
 
 void OnScreenKeyboard::insert(const std::string& s) {
-    for (unsigned char c : s) {
-        if (text_.size() >= maxLen_) break;
-        if (c == '\n' || c == '\r' || c == '\t') continue;
-        if (allowed(c)) text_ += static_cast<char>(c);
+    for (size_t i = 0; i < s.size();) {  // whole UTF-8 sequences only: a character never goes in half
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const size_t n = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 1;
+        if (c == '\n' || c == '\r' || c == '\t' || !allowed(c) || i + n > s.size()) { i += n; continue; }
+        if (text_.size() + n > maxLen_) break;
+        text_.append(s, i, n);
+        i += n;
     }
 }
 
 void OnScreenKeyboard::backspace() {
-    if (text_.empty()) return;
-    do text_.pop_back();
-    while (!text_.empty() && (static_cast<unsigned char>(text_.back()) & 0xC0) == 0x80);
+    // A whole UTF-8 character: its continuation bytes (10xxxxxx), then its lead byte.
+    while (!text_.empty() && (static_cast<unsigned char>(text_.back()) & 0xC0) == 0x80) text_.pop_back();
+    if (!text_.empty()) text_.pop_back();
 }
 
 OnScreenKeyboard::Result OnScreenKeyboard::nav(bool up, bool down, bool left, bool right) {
