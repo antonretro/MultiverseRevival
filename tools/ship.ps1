@@ -44,7 +44,7 @@ $oldAudio = $env:SDL_AUDIODRIVER; $env:SDL_AUDIODRIVER = 'dummy'   # tests are s
 $fail = 0
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|determinism') { $args2 = @($demo, $v522) }
     if ($exe.Name -match 'tutorial') { $args2 = @("$root\data\ours", $demo, $v522) }
     if ($exe.Name -match 'adventure') { $args2 = @("$root\data\ours", "$demo\Resources\Sprite") }
     # HUD sheets per style live in the 2019 GameThemes (the play copy's Data\Classic 2019); output stays in build\.

@@ -454,6 +454,8 @@ void LevelViewer::respawn() {
     keepPower_ = false;
     if (hp_.meter && !player_.big()) player_.setBig(true);  // power-meter style (SM64): Mario is always full size (ours)
     goal_ = Goal::None;
+    goalCd_ = {};  // the stage-clear tally of the previous run must not leak into this one (a castle / goal post ending reaches Done without re-initialising it)
+    objRand_ = 12345;  // the shared object RNG starts every level run from the same seed (it only had its initial value at construction)
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
@@ -1887,6 +1889,7 @@ void LevelViewer::setCamera(double x, double y) {
 void LevelViewer::startPlaytest(float feetX, float feetY) {
     playing_ = true;
     goal_ = Goal::None;
+    goalCd_ = {};
     resetDoors();
     findSpawn();
     if (feetX >= 0) {  // the editor's "Start test" begins at the PlayBot position

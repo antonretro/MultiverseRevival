@@ -817,6 +817,12 @@ target_link_libraries(mvr_beat_bot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_beat_bot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Determinism of a level run (same inputs, same timeline; the online clear check needs it): build/mvr_determinism_tests <data folder>
+add_executable(mvr_determinism_tests tests/determinism_test.cpp)
+target_link_libraries(mvr_determinism_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_determinism_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Theme picker frame times on real data (cold / warm / second open): build/mvr_theme_perf <game data folder> [more]
 add_executable(mvr_theme_perf tests/theme_perf_test.cpp)
 target_link_libraries(mvr_theme_perf PRIVATE mvr_game SDL2::SDL2main)
