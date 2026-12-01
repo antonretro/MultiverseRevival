@@ -561,7 +561,22 @@ void LevelViewer::respawn() {
     tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
     throwTicks_ = 0;
     pipeEnterTicks_ = pipeExitTicks_ = 0;
-    player_.spawn(spawnX_, spawnY_);
+    // Never start inside solid tiles: a level with no Starting Point (1-3 Bullet Bill Heights has none: the default spot is the stage's
+    // bottom-left, which is ground there) or one placed in the ground starts at the first free spot straight up [ours; the original's
+    // default is not traced].
+    float spawnFeetY = spawnY_;
+    {
+        const int bodyH = player_.big() ? 32 : 16;
+        auto blocked = [&](float feet) {
+            for (int tx = static_cast<int>(std::floor((spawnX_ - 6.0f) / T)); tx <= static_cast<int>(std::floor((spawnX_ + 5.9f) / T)); ++tx)
+                for (int ty = static_cast<int>(std::floor((feet - bodyH) / T)); ty <= static_cast<int>(std::floor((feet - 1.0f) / T)); ++ty)
+                    if (collisionAt(tx, ty) == TileCollision::Solid) return true;
+            return false;
+        };
+        for (int guard = 0; guard < level_.heightTiles * T && spawnFeetY > static_cast<float>(bodyH) && blocked(spawnFeetY); ++guard) spawnFeetY -= 1.0f;
+        if (spawnFeetY != spawnY_) SDL_Log("spawn: the start point is inside solid tiles, moved up %d px", static_cast<int>(spawnY_ - spawnFeetY));
+    }
+    player_.spawn(spawnX_, spawnFeetY);
     prevPX_ = player_.x();
     prevPY_ = player_.y();
     followCamera(true);
