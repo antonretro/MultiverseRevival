@@ -33,6 +33,8 @@ struct StageMeta {
     std::string creatorIcon; // ours: the uploader's 16x16 profile icon, base64(zlib(RGBA)) as the game stores it ("" = none)
     uint32_t creatorBg = 0;  // ours: its background colour 0xAARRGGBB (0 = none)
     std::string shareCode;   // ours: the online share code "XXX-XXX-XXX" ("" = not an online level)
+    bool mine = false;       // ours: uploaded by this player (a share code in MyLevels/.online.json)
+    bool pending = false;    // ours: not in the public list yet (waiting for a moderator); fetched by its code
     std::string previewFile; // ours: a local level file the hub can draw a picture from ("" = none yet)
 };
 

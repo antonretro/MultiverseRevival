@@ -215,6 +215,7 @@ private:
         std::vector<StageMeta> list;
         StageMeta found;       // Lookup: the level a share code points at
         std::string shareCode; // Upload: the code to put on the clipboard
+        std::string label;     // Upload: "Upload online" / "Update online" (Retry repeats it)
         int likes = -1;
     };
     std::shared_ptr<Job> job_;
@@ -227,6 +228,10 @@ private:
 
     std::vector<LevelInfo> mine_, game_;
     std::vector<StageMeta> online_;
+    bool onlineMineOnly_ = false;   // ONLINE filter "Show: My uploads"
+    std::string uploadMsg_;         // the upload pop-up's line (Uploading / Uploaded / why it failed)
+    std::string uploadLabel_;       // what Retry repeats
+    void openUploadPopup(const std::string& title, const std::string& msg, std::vector<std::string> buttons);
     std::vector<LevelInfo> onlinePreview_;  // per online_ entry: its preview file as a LevelInfo (for pictures)
     bool gameScanned_ = false, onlineFetched_ = false;
     int onlineWait_ = 0;  // frames until the ONLINE list is fetched (one "Loading stage list" frame first)

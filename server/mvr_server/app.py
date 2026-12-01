@@ -33,7 +33,9 @@ class Settings:
     writes_per_minute: int = 30       # likes and reports, per IP
     hide_after: int = 4               # distinct reporters that auto-hide a level
     impossible_after: int = 3         # distinct "impossible" reports that auto-hide it
-    auto_approve: bool = False        # False: new levels wait in the quiet "new" list until a moderator approves them
+    # True (Anthony, Beta 5): new levels are public at once, protected by the clear proof, the text filter, report auto-hide
+    # and admin.py. False (run.py --moderate): they wait in the quiet "new" list until a moderator approves them.
+    auto_approve: bool = True
     update_needs_review: bool = True  # an update sends an approved level back to pending (stops approve-then-swap)
     require_proof: bool = True        # clear proof required on upload and update
 

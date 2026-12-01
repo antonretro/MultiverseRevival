@@ -37,11 +37,12 @@ dashes, spaces and tabs. **Brute-force guard:** 60 lookups/min per IP, and after
 lookup (right or wrong) until it cools down. 31^9 is about 2.6e13 codes.
 
 ## Moderation states
-`pending` (new, waiting) -> `approved` (public). `hidden` (moderator) and `auto_hidden` (reports) and `removed` answer
+New levels are `approved` (public) at once by default (Beta 5, Anthony): the clear proof, the text / name filter, report auto-hide
+and `admin.py` protect the list. With `run.py --moderate` they start `pending` (new, waiting) -> `approved` (public). `hidden` (moderator) and `auto_hidden` (reports) and `removed` answer
 `Level not available.` everywhere and the owner cannot update them.
 - **Browse list** (default) shows only `approved`. **Quiet list** (`?list=new`) shows `approved` + `pending`. A `pending` level opens by code.
-- Start the server with `--auto-approve` to skip the waiting step. An **update** puts an approved level back to `pending` (stops
-  approve-then-swap; `Settings.update_needs_review`), but the code keeps working.
+- With `--moderate`, an **update** puts an approved level back to `pending` (stops approve-then-swap;
+  `Settings.update_needs_review`), but the code keeps working. Without it (the default) updates stay public.
 - **Auto-hide:** a level becomes `auto_hidden` when `--hide-after` (default 4) different IPs reported it, or `--impossible-after`
   (default 3) different IPs reported it as `impossible`. One report per IP per level (a repeat replaces it). `admin.py approve` after a
   review clears its reports.
