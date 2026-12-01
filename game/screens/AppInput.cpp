@@ -493,9 +493,7 @@ bool AppContext::pollEvents() {
             padEvents.clear();
             continue;
         }
-#ifndef __WII__  // the Wii has no keyboard: a pointer click keeps the Wii Remote's prompts
         if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::keyboardUsed();
-#endif
         if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;

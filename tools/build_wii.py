@@ -170,7 +170,7 @@ META = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("-j", type=int, default=max(1, (os.cpu_count() or 4) // 2))
+    ap.add_argument("-j", type=int, default=2)  # the shared PC: 2 compilers (coordinator rule)
     ap.add_argument("--play-folder", default=os.path.join(os.path.expanduser("~"), "Downloads", "Multiverse Revival"))
     ap.add_argument("--icon-only", action="store_true", help="only make build/wii/apps/MultiverseRevival/icon.png")
     a = ap.parse_args()

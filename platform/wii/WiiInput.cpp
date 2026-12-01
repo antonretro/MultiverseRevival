@@ -95,6 +95,10 @@ void WiiInput::init() {
     WPAD_Init();  // harmless when SDL's video driver already did
     PAD_Init();
     WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
+    // SDL's Wii hand, set as an ordinary cursor: SDL's *default* cursor hides itself unless WPAD reports a valid IR
+    // point for the mouse's id (so it never showed for a scripted pointer, a GameCube-pad cursor or an IR glitch).
+    // poll() shows / hides it (SDL_ShowCursor). Only the hand's tilt with the Remote is lost.
+    if (SDL_Cursor* hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND)) SDL_SetCursor(hand);
     std::ifstream f(vfs::baseDir() + "wii_script.txt");
     if (f) {
         std::stringstream ss;

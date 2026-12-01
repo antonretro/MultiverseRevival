@@ -201,8 +201,6 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
 #ifdef __WII__
     wiiInput.init();
     pads.setStyle(mvr::PadStyle::WiiRemote);
-    mvr::PadPrompts::active = true;  // no keyboard: prompts show the Wii Remote's buttons from the start
-    mvr::PadPrompts::style = mvr::PadStyle::WiiRemote;
 #endif
     pads.useAxis = config.padAxis;
     // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
