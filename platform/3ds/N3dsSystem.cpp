@@ -100,6 +100,15 @@ bool isNew3ds() {
     return n;
 }
 
+namespace {
+std::vector<std::string>& testInput() {
+    static std::vector<std::string> v;
+    return v;
+}
+}  // namespace
+
+void logLine(const std::string& text) { ::logLine(text.c_str()); }
+
 std::vector<std::string> sdArgs() {
     std::vector<std::string> out;
     if (FILE* f = std::fopen("sdmc:/3ds/MultiverseRevival/args.txt", "r")) {
@@ -109,20 +118,60 @@ std::vector<std::string> sdArgs() {
             // 3DS test switches, handled here: --right-eye (show the right eye's picture), --slider=<0..1> (3D slider).
             if (std::strcmp(word, "--right-eye") == 0) SDL_N3DS_ShowRightEye(1);
             else if (std::strncmp(word, "--slider=", 9) == 0) SDL_N3DS_ForceSlider(static_cast<float>(std::atof(word + 9)));
+            else if (std::strncmp(word, "--tap=", 6) == 0 || std::strncmp(word, "--key=", 6) == 0) testInput().push_back(word + 2);
             else out.push_back(word);
         std::fclose(f);
     }
     return out;
 }
 
+void pumpTestInput(unsigned frame) {
+    for (const std::string& t : testInput()) {
+        const size_t at = t.find('@');
+        if (at == std::string::npos || static_cast<unsigned>(std::atoi(t.c_str() + at + 1)) != frame) continue;
+        const std::string what = t.substr(4, at - 4);  // after "tap=" / "key="
+        if (t.rfind("tap=", 0) == 0) {
+            const int x = std::atoi(what.c_str()), y = std::atoi(what.c_str() + what.find(',') + 1);
+            for (const Uint32 type : {static_cast<Uint32>(SDL_FINGERDOWN), static_cast<Uint32>(SDL_FINGERUP)}) {
+                SDL_Event e{};
+                e.type = type;
+                e.tfinger.x = x / 320.0f;
+                e.tfinger.y = y / 240.0f;
+                SDL_PushEvent(&e);
+            }
+            logLine("test: tap " + what);
+        } else {
+            const SDL_Keycode k = SDL_GetKeyFromName(what.c_str());
+            for (const Uint32 type : {static_cast<Uint32>(SDL_KEYDOWN), static_cast<Uint32>(SDL_KEYUP)}) {
+                SDL_Event e{};
+                e.type = type;
+                e.key.keysym.sym = k;
+                e.key.keysym.scancode = SDL_GetScancodeFromKey(k);
+                e.key.state = type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
+                SDL_PushEvent(&e);
+            }
+            logLine("test: key " + what);
+        }
+    }
+}
+
 bool stylusToMouse(SDL_Event& e) {
+    TouchMap m;
+    m.scale = kMirrorScale;
+    m.areaH = kMirrorH;  // below the mirror: nothing
+    return touchToMouse(e, m);
+}
+
+bool touchToMouse(SDL_Event& e, const TouchMap& map) {
     if (e.type != SDL_FINGERDOWN && e.type != SDL_FINGERUP && e.type != SDL_FINGERMOTION) return false;
     static bool down = false;
     const float bx = e.tfinger.x * 320.0f, by = e.tfinger.y * 240.0f;
-    const Sint32 x = static_cast<Sint32>(bx / kMirrorScale), y = static_cast<Sint32>(by / kMirrorScale);
+    const Sint32 x = static_cast<Sint32>((bx - map.ox) / map.scale + map.addX);
+    const Sint32 y = static_cast<Sint32>((by - map.oy) / map.scale + map.addY);
     const Uint32 type = e.type;
-    if (type == SDL_FINGERDOWN && by >= kMirrorH) {
-        e.type = SDL_FIRSTEVENT;  // below the mirror: nothing
+    if (type == SDL_FINGERDOWN &&
+        (bx < map.areaX || by < map.areaY || bx >= map.areaX + map.areaW || by >= map.areaY + map.areaH)) {
+        e.type = SDL_FIRSTEVENT;  // outside the touchable area: nothing
         return true;
     }
     if (type == SDL_FINGERUP && !down) {
@@ -167,6 +216,11 @@ void frameTick(const std::string& level) {
     const Uint32 now = SDL_GetTicks();
     if (gLastTicks) gFrameMs = gFrameMs * 0.9f + static_cast<float>(now - gLastTicks) * 0.1f;
     gLastTicks = now;
+    static Uint32 lastLog = 0;  // the stats line in log.txt every 10 s (emulator runs without a window, hardware reports)
+    if (now - lastLog >= 10000) {
+        lastLog = now;
+        logLine("stats " + statsLine());
+    }
     if (level != gLevel) {
         writePeak();
         gLevel = level;

@@ -24,6 +24,20 @@ bool isNew3ds();
 constexpr float kMirrorScale = 0.8f;
 constexpr int kMirrorH = 192;
 bool stylusToMouse(SDL_Event& e);
+// Any screen: a finger on the bottom screen becomes the mouse at window point ((x - ox) / scale + addX, (y - oy) / scale +
+// addY), x / y in bottom-screen pixels. A press outside `area` (bottom-screen pixels) is dropped. True when `e` was a finger
+// event (changed in place, or SDL_FIRSTEVENT to drop it).
+struct TouchMap {
+    float scale = 1, ox = 0, oy = 0, addX = 0, addY = 0;
+    int areaX = 0, areaY = 0, areaW = 320, areaH = 240;
+};
+bool touchToMouse(SDL_Event& e, const TouchMap& m);
+
+// Test input without hands (args.txt, for emulator runs with no window focus): --tap=<x>,<y>@<frame> taps the bottom screen
+// at that pixel, --key=<SDL key name>@<frame> presses a key (e.g. --key=Return@900). pumpTestInput(frame) pushes the
+// events due this frame; logScreen() writes screen changes to log.txt so a run can be checked afterwards.
+void pumpTestInput(unsigned frame);
+void logLine(const std::string& text);
 
 // Once per frame: frame time, RAM now, and the peak RAM of the level being played (`level` = its file or name). When the
 // level changes the finished level's peak goes to sdmc:/3ds/MultiverseRevival/perf.txt.

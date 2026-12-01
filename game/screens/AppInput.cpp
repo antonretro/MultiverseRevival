@@ -221,8 +221,19 @@ void AppContext::touchFinger(const SDL_Event& e) {
 
 bool AppContext::pollEvents() {
     SDL_Event e;
+#ifdef __3DS__
+    {
+        static unsigned polls = 0;
+        mvr::n3ds::pumpTestInput(++polls);  // args.txt --tap / --key (emulator tests)
+    }
+#endif
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) return false;
+#ifdef __3DS__
+        // 3DS: the stylus on the bottom screen is the mouse for every screen (Beta 5): SDL's 3DS port sends touch with no
+        // window, so there are no synthetic mouse events. The editor keeps its 80% mirror (below).
+        if (screen != ScreenId::Editor && mvr::n3ds::touchToMouse(e, display.touchMap()) && e.type == SDL_FIRSTEVENT) continue;
+#endif
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12) {  // a screenshot of the next frame, anywhere (the Gallery lists them)
             screenshotQueued = true;
             continue;

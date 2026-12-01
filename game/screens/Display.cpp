@@ -31,8 +31,23 @@ void Display::drawTouchOverlay(SDL_Renderer* r, const ScreenFlags& flags) {
     }
 }
 
+#ifdef __3DS__
+n3ds::TouchMap Display::touchMap() const {
+    // Options and the stats cards draw on the bottom screen at 1:1 and take bottom-screen pixels (D17); the play HUD has
+    // nothing to tap. Anything else: 1:1 too until a screen draws there.
+    return {};
+}
+#endif
+
 void Display::drawSecondary([[maybe_unused]] SDL_Renderer* r, [[maybe_unused]] const ScreenFlags& flags) {
 #ifdef __3DS__
+    {
+        static int lastScreen = -1;  // screen changes in log.txt (sdmc:/3ds/MultiverseRevival/), for test runs and bug reports
+        if (static_cast<int>(a.screen) != lastScreen) {
+            lastScreen = static_cast<int>(a.screen);
+            mvr::n3ds::logLine("screen " + std::to_string(lastScreen));
+        }
+    }
     {  // 3DS bottom screen (ours): the HUD (the console has real buttons); in the editor a touch copy of the top screen at 80%
         const bool inPlay = flags.playBottom;
         mvr::n3ds::frameTick(inPlay ? a.viewer.currentFile() + " " + a.viewer.styleName() + "/" + a.viewer.themeName() : std::string());
