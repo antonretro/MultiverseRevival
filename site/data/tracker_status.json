@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 21:37",
+ "updated": "2026-11-30 21:43",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -267,7 +267,7 @@
    "id": "beta5",
    "name": "Beta 5",
    "status": "current",
-   "tagline": "Shipped fixes, tonight's batch, then the release builds",
+   "tagline": "Tonight's batch, then platform quality on 3DS, Wii U and Android",
    "groups": [
     {
      "title": "Shipped (merged)",
@@ -299,7 +299,7 @@
      ]
     },
     {
-     "title": "Tonight: built, waiting to merge",
+     "title": "Batch: built, shipping to Anthony's PC copy",
      "items": [
       {
        "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
@@ -364,10 +364,31 @@
      ]
     },
     {
+     "title": "Platform quality",
+     "items": [
+      {
+       "text": "3DS really good: two-screen layout, buttons + touch, real-hardware speed, .pak + .cia + .3dsx",
+       "state": "todo"
+      },
+      {
+       "text": "Wii U really good: TV + GamePad, touch, Pro Controller",
+       "state": "todo"
+      },
+      {
+       "text": "Android really good: phone touch, handhelds, Android TV pad-only",
+       "state": "todo"
+      },
+      {
+       "text": "Controller parity on every screen, with matching button prompts",
+       "state": "todo"
+      }
+     ]
+    },
+    {
      "title": "Release",
      "items": [
       {
-       "text": "Release builds: PC, Android, 3DS .pak (staged locally; Anthony gives the final go to publish)",
+       "text": "Release builds for all platforms (staged locally; Anthony gives the final go to publish)",
        "state": "todo"
       }
      ]
@@ -376,37 +397,13 @@
   },
   {
    "id": "beta6",
-   "name": "Beta 6: platforms",
+   "name": "Beta 6: gameplay + menus",
    "status": "next",
-   "tagline": "3DS, Wii U and Android done properly, plus the moved Beta 5 items",
+   "tagline": "Moved from Beta 5 and 1.0",
    "groups": [
     {
      "title": "",
      "items": [
-      {
-       "text": "New 3DS layouts and controls",
-       "state": "todo"
-      },
-      {
-       "text": "Wii U layouts and controls (TV + GamePad)",
-       "state": "todo"
-      },
-      {
-       "text": "Android phone / tablet layouts and touch controls",
-       "state": "todo"
-      },
-      {
-       "text": "Controller parity on every screen",
-       "state": "todo"
-      },
-      {
-       "text": "Options / Controls redesign",
-       "state": "todo"
-      },
-      {
-       "text": "A tested 3DS .pak build",
-       "state": "todo"
-      },
       {
        "text": "Crouch-walk fix",
        "state": "todo"
@@ -425,6 +422,22 @@
       },
       {
        "text": "Per-style lives screen with ability-card cartridges",
+       "state": "todo"
+      },
+      {
+       "text": "D13 menus",
+       "state": "todo"
+      },
+      {
+       "text": "Spin jump / airspin (S)",
+       "state": "todo"
+      },
+      {
+       "text": "Item stack: A releases a stored item",
+       "state": "todo"
+      },
+      {
+       "text": "Options / Controls redesign",
        "state": "todo"
       }
      ]
@@ -454,14 +467,6 @@
       },
       {
        "text": "Adventure, Select World and world map menus in the kit look",
-       "state": "todo"
-      },
-      {
-       "text": "Spin jump / airspin (S)",
-       "state": "todo"
-      },
-      {
-       "text": "Item stack: A releases a stored item",
        "state": "todo"
       }
      ]
