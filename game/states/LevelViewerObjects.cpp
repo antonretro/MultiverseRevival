@@ -666,7 +666,7 @@ void LevelViewer::drawSnow(int cx, int cy) {
     for (const Snow& s : snows_)
         for (const Snow::Flake& f : s.flakes()) {
             const int size = std::max(1, static_cast<int>(std::lround(32 * f.scale)));
-            SDL_Rect dst{static_cast<int>(f.x) - cx - size / 2, static_cast<int>(f.y) - cy - size / 2, size, size};
+            SDL_Rect dst{worldScreenX(f.x - size / 2.0, cx), worldScreenY(f.y - size / 2.0, cy), size, size};
             SDL_SetTextureAlphaMod(flakeTex_, static_cast<Uint8>(std::clamp(f.alpha, 0, 255)));
             if (worldFree()) drawTextureEx(renderer_, flakeTex_, nullptr, &dst, f.rot, SDL_FLIP_NONE);  // free: shared shift
             else SDL_RenderCopyEx(renderer_, flakeTex_, nullptr, &dst, f.rot, nullptr, SDL_FLIP_NONE);

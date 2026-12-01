@@ -93,6 +93,9 @@ void setWorldCamera(bool on, double fx, double fy) { gCamOn = on; gCamX = fx; gC
 // Round half down: a whole world pixel under a whole-pixel camera (round half away from zero, positive) lands on the tile grid.
 int snapScreen(double v) { return gCamOn ? static_cast<int>(std::ceil(v - 0.5)) : static_cast<int>(std::lround(v)); }
 
+int worldScreenX(double x, int cx) { return gCamOn ? snapScreen(x + gLerpX - gCamX) : static_cast<int>(std::lround(x + gLerpX)) - cx; }
+int worldScreenY(double y, int cy) { return gCamOn ? snapScreen(y + gLerpY - gCamY) : static_cast<int>(std::lround(y + gLerpY)) - cy; }
+
 WorldDst worldDst(double x, double y, double w, double h, int cx, int cy) {
     WorldDst d;
     if (gCamOn) {
