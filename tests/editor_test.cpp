@@ -1084,6 +1084,31 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.setItemAt(fx, fy, 0);
         viewer.setItemAt(fx + 2, fy, 0);
     }
+    {  // a free mushroom set to "Stays still" (MVRStill) does not walk in play; the default walks, as the original
+        const int fx = static_cast<int>(viewer.cameraX()) / 16 + 6, fy = 10;
+        for (int y = fy - 1; y <= fy; ++y) viewer.editTile(fx, y, 0);
+        viewer.editTile(fx, fy + 1, 121);  // something to stand on
+        viewer.setItemAt(fx, fy, 2002);
+        auto walked = [&](bool still) {
+            for (auto& o : viewer.levelData()["Item"])
+                if (o.value("Index", -1) == fy * viewer.level().widthTiles + fx) {
+                    if (still) o["MVRStill"] = true;
+                    else o.erase("MVRStill");
+                }
+            viewer.objectsChanged();
+            viewer.startPlaytest();
+            const float x0 = viewer.firstFreeItemX(2002);
+            for (int i = 0; i < 60; ++i) viewer.tick();
+            const float x1 = viewer.firstFreeItemX(2002);
+            std::printf("  free mushroom x %.1f -> %.1f (in play: %d)\n", x0, x1, viewer.freeItemsInPlay());
+            viewer.stopPlaytest();
+            return std::fabs(x1 - x0);
+        };
+        const float moves = walked(false), stays = walked(true);
+        std::printf("  free mushroom: moving one went %.1f px, still one %.1f px\n", moves, stays);
+        CHECK(moves > 4 && stays < 0.01f, "A free mushroom set to Stays still sits in place; the default walks");
+        viewer.setItemAt(fx, fy, 0);
+    }
     {  // the START marker's Character row: the player's choice, never a level key
         std::string chosen = "Mario";
         ed.setCharacterHooks([&] { return chosen; }, [&](const std::string& n) { chosen = n; });
@@ -1175,12 +1200,23 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const bool theirs = !file.empty() && fs::path(file).parent_path() != saveDir;
         const nlohmann::json& after = viewer.levelData();
         const std::string me = profile::current().name;
-        CHECK(after.value("Creator", std::string()) == (theirs ? me : std::string("Pixelcraftian")) &&
+        CHECK(after.value("Creator", std::string()) == me &&
                   (!theirs || (after.contains("MvrCopiedFrom") && after["MvrCopiedFrom"].value("creator", std::string()) == "Pixelcraftian")),
               "Saving someone else's level into MyLevels: the player is its Creator, the original's creator is in MvrCopiedFrom");
         viewer.levelData()["Creator"] = "";
         ed.saveAsForTests("creator check");
         CHECK(viewer.levelData().value("Creator", std::string()) == me, "A level without a creator is saved with the player's name");
+    }
+    {  // the title bar's Home: unsaved changes ask first (Esc cancels), a saved level goes straight to the title
+        int hx = 0, hy = 0;
+        CHECK(ed.findButton("home", hx, hy), "The title bar has a Home button where the M was");
+        viewer.editTile(static_cast<int>(viewer.cameraX()) / 16 + 4, 4, 1);  // an unsaved change
+        ed.markDirtyForTests();
+        click(ed, hx, hy);
+        const bool asked = ed.homeAskOpen();
+        key(ed, SDLK_ESCAPE);
+        CHECK(asked && !ed.homeAskOpen() && !ed.takeGoHome(), "Home with unsaved changes asks Save / Don't save / Cancel; Esc cancels");
+        viewer.editTile(static_cast<int>(viewer.cameraX()) / 16 + 4, 4, 0);
     }
     {  // View > Theme: the docked editor's chrome takes the chosen look (it draws through the kit)
         const int was = edlook::index();

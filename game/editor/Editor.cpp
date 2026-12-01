@@ -464,7 +464,7 @@ bool Editor::saveTo(const std::string& name) {
         const std::string file = viewer_.currentFile();
         const bool theirs = !file.empty() && fs::path(file).parent_path() != fs::path(saveDir_);
         if (theirs && !design::isCopy(d)) design::markCopy(d, file, d);
-        if (theirs || d.value("Creator", std::string()).empty()) d["Creator"] = profile::current().name;
+        d["Creator"] = profile::current().name;  // always the player (Anthony: "creator should always say your player name")
         viewer_.saveLevelAs(out.string());
         if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
@@ -1587,6 +1587,7 @@ std::string Editor::currentCharacter() const {
 }
 
 std::string Editor::fieldValue(const Field& f, const json& data) const {
+    if (f.key == "Creator") return profile::current().name;  // set from the profile on every save (read-only)
     if (f.key == "MVRCharacter") {  // the player's choice, not a level key
         const std::string cur = currentCharacter();
         for (const std::string& o : f.options)
@@ -1655,6 +1656,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
 }
 
 void Editor::editField(const Field& f, json* data, std::function<void(const std::string&)> changed) {
+    if (f.key == "Creator") { toast("Creator is your profile name (set when you save)"); return; }
     const std::string key = f.key;
     prompt(f.label, fieldValue(f, *data), [this, data, key, changed](const std::string& text) {
         pushUndo();

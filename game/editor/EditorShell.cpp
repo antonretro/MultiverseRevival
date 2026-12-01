@@ -151,6 +151,7 @@ std::vector<Editor::DockHit> Editor::titleHits() const {
         h.cmd = std::move(id);
         out.push_back(h);
     };
+    add({4, 2, 12, 12}, "home");  // Home (title screen)
     for (int m = 0; m < 6; ++m) add(menuTitleRect(m), "menu:" + std::to_string(m));
     const int menusEnd = menuTitleRect(5).x + menuTitleRect(5).w + 6;
     // right side, from the right edge: play, redo, undo
@@ -874,6 +875,62 @@ void Editor::restoreKitLook() {
     kitStyle_ = "?";
 }
 
+void Editor::pressHome() {
+    if (dirty_) { homeAsk_ = true; sfx(UiSfx::Move); return; }
+    goHome_ = exit_ = true;
+}
+
+UiRect Editor::homeAskRect() const {
+    const int w = 190, h = 56;
+    return {(uiW() - w) / 2, (uiH() - h) / 2, w, h};
+}
+UiRect Editor::homeAskButton(int k) const {
+    const UiRect d = homeAskRect();
+    const int bw = 56;
+    return {d.x + d.w - 6 - (3 - k) * (bw + 4) + 4, d.y + d.h - 20, bw, 14};
+}
+
+void Editor::drawHomeAsk() {
+    kit::scrim(r_, 0.5f);
+    const UiRect d = homeAskRect();
+    kit::window(r_, F(d));
+    const std::string name = viewer_.worldTitle().empty() ? std::string("this level") : viewer_.worldTitle();
+    kit::text(r_, kit::fit("Save changes to " + name + "?", kTxt, d.w - 12.0f, kit::Weight::Bold), d.x + 6.0f, d.y + 6.0f, kTxt, K().text,
+              kit::Align::Left, kit::Weight::Bold);
+    kit::text(r_, "Then back to the title screen.", d.x + 6.0f, d.y + 17.0f, kTiny, K().textDim);
+    static const char* const kLabels[] = {"Save", "Don't save", "Cancel"};
+    for (int k = 0; k < 3; ++k) {
+        const UiRect b = homeAskButton(k);
+        kit::Interact st;
+        st.hover = b.contains(mouseX_, mouseY_);
+        kit::button(r_, 0x40AE0000u + static_cast<uint32_t>(k), F(b), kLabels[k], k == 0, st, kit::Icon::None, kSmall);
+    }
+}
+
+bool Editor::handleHomeAsk(const SDL_Event& e) {
+    auto pick = [&](int k) {
+        homeAsk_ = false;
+        if (k == 0) save(false, [this] { goHome_ = exit_ = true; });  // a new level asks its name first
+        else if (k == 1) goHome_ = exit_ = true;
+    };
+    if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; return true; }
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
+        for (int k = 0; k < 3; ++k)
+            if (homeAskButton(k).contains(e.button.x, e.button.y)) { pick(k); return true; }
+        if (!homeAskRect().contains(e.button.x, e.button.y)) pick(2);
+        return true;
+    }
+    if (e.type == SDL_KEYDOWN) {
+        switch (e.key.keysym.sym) {
+            case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_s: pick(0); break;  // pad A arrives as Enter
+            case SDLK_n: case SDLK_d: pick(1); break;
+            case SDLK_ESCAPE: pick(2); break;                                     // pad B arrives as Esc
+            default: break;
+        }
+    }
+    return true;
+}
+
 void Editor::drawShell() {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     syncKitLook();  // View > Theme and the level's style (the accent follows it, section 1.3)
@@ -901,6 +958,7 @@ void Editor::drawShell() {
     if (pop_.open) drawPopover();
     drawPropDrop();
     if (pdrag_.lifted) drawDockDrag();
+    if (homeAsk_) drawHomeAsk();
     if (menuOpen_ >= 0) {  // the open drop-down (on top of everything but the inventory)
         const UiRect d = menuDropRect(menuOpen_);
         kit::shadow(r_, F(d), kit::rCard, 3);
@@ -950,14 +1008,15 @@ void Editor::drawTitleBar() {
     const UiRect t = titleRect();
     kit::fill(r_, F(t), K().panelAlt);
     kit::fill(r_, {0, static_cast<float>(t.h - 0.5f), static_cast<float>(t.w), 0.5f}, K().border);
-    // brand
-    kit::roundFill(r_, {4, 2.5f, 12, 11}, 2.5f, K().accent);
-    kit::text(r_, "M", 10, 3.2f, 7.5f, K().accentText, kit::Align::Center, kit::Weight::Heavy);
     const auto hits = titleHits();
     for (const DockHit& h : hits) {
         const bool hover = h.rc.contains(mouseX_, mouseY_);
         const std::string& c = h.cmd;
-        if (c.rfind("menu:", 0) == 0) {
+        if (c == "home") {  // Home: the house in the accent slot the "M" had
+            kit::roundFill(r_, F(h.rc), 2.5f, hover ? kit::mix(K().accent, 0xFFFFFFFF, 0.12f) : K().accent);
+            kit::icon(r_, kit::Icon::Home, h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 8, K().accentText, true);
+            if (hover) hoverName_ = "Home (title screen)";
+        } else if (c.rfind("menu:", 0) == 0) {
             const int m = c[5] - '0';
             if (m == menuOpen_) kit::roundFill(r_, F(h.rc), kit::rSmall, K().accent);
             else if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
@@ -1673,6 +1732,7 @@ bool Editor::handlePanelClick(const DockHit& h, int button, int x, int y) {
 bool Editor::handleShellEvent(const SDL_Event& e) {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     shellRelayout();
+    if (homeAsk_) return handleHomeAsk(e);
     if (invOpen_) return handleInventoryEvent(e);
     if (searching_) {  // the palette panel's search box
         if (e.type == SDL_TEXTINPUT) {
@@ -1961,7 +2021,8 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     for (const DockHit& h : titleHits()) {
         if (!h.rc.contains(x, y)) continue;
         const std::string& c = h.cmd;
-        if (c.rfind("menu:", 0) == 0) menuOpen_ = c[5] - '0';
+        if (c == "home") pressHome();
+        else if (c.rfind("menu:", 0) == 0) menuOpen_ = c[5] - '0';
         else if (c == "undo") { undo(); }
         else if (c == "redo") { redo(); }
         else if (c == "play") togglePlaytest(false);  // from START (or the TEST flag)

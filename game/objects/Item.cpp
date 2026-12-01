@@ -21,10 +21,11 @@ Item::Item(Kind kind, int blockTx, int blockTy)
     if (kind_ == Kind::Coin) vy_ = -4.0f;  // coin pops up out of the block (inferred height)
 }
 
-Item Item::placed(Kind kind, int tx, int ty, int type) {
+Item Item::placed(Kind kind, int tx, int ty, int type, bool still) {
     Item it(kind, tx, ty);
     it.type_ = type;
     it.placed_ = true;
+    it.still_ = still;
     it.state_ = State::Active;
     it.y_ = it.startY_ = static_cast<float>((ty + 1) * T);  // feet on the cell's bottom
     it.vy_ = 0;
@@ -73,7 +74,7 @@ void Item::tick(const CollisionFn& c, float stageGravity) {
     if (state_ == State::Gone) return;
     ++timer_;
 
-    if (kind_ == Kind::Coin && placed_) return;  // a placed coin: stays until touched
+    if ((kind_ == Kind::Coin && placed_) || still_) return;  // a placed coin / a "stays still" item: stays until touched
     if (kind_ == Kind::Coin) {  // pop up and vanish: a counted coin, not a pickup
         vy_ += stageGravity;
         y_ += vy_;

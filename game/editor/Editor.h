@@ -151,6 +151,12 @@ public:
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
+    // The title bar's Home button (ours, replaces the red "M"): back to the title screen, after Save / Don't save /
+    // Cancel when there are unsaved changes. The app reads takeGoHome() with Action::Exit.
+    bool takeGoHome() { const bool h = goHome_; goHome_ = false; return h; }
+    bool homeAskOpen() const { return homeAsk_; }
+    void markDirtyForTests() { dirty_ = true; }
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
@@ -383,6 +389,15 @@ private:
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
+    bool goHome_ = false, homeAsk_ = false;
+    void pressHome();
+    void drawHomeAsk();
+    bool handleHomeAsk(const SDL_Event& e);
+    UiRect homeAskRect() const;
+    UiRect homeAskButton(int k) const;  // 0 Save, 1 Don't save, 2 Cancel
+    nlohmann::json* itemEntry(int cell);          // the Item-list entry in a cell (EditorRibbon.cpp)
+    bool freeItemCell(int cell) const;  // the cell has no block: its item stands free
+    static UiRect itemMoveRect(UiRect rc, int k);  // the Movement row's Moves (0) / Stays still (1) buttons
     // View > Theme in the kit look (the docked editor draws through kit::look()): the chosen EditorLook becomes the
     // kit's base while the editor draws; the game's own look comes back when the editor closes.
     int kitLook_ = -1;
