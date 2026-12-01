@@ -611,6 +611,9 @@ private:
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
+    // A sheet by file name (E_Wing, E_CharginChuck...): the style's folders, then every shared folder, then ours (data/ours).
+    const ESheet* sharedSheet(const std::string& key);
+    std::unordered_map<std::string, ESheet> sharedSheets_;
     std::string semiIconKey_;
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders

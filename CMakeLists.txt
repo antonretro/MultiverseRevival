@@ -974,6 +974,12 @@ target_link_libraries(mvr_level_check PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_level_check PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# No stand-in art: build/mvr_standin_test [data folders] [--styles A,B] [--out <shots folder>]
+add_executable(mvr_standin_test tests/standin_test.cpp)
+target_link_libraries(mvr_standin_test PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_standin_test PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Official levels beatable, slice 2 (the bot): build/mvr_beat_bot <out dir> <data folders> [--root N] [--only "a;b"]
 add_executable(mvr_beat_bot tests/beat_bot.cpp)
 target_link_libraries(mvr_beat_bot PRIVATE mvr_game SDL2::SDL2main)

@@ -52,6 +52,13 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
 int LevelViewer::solidArtTile(int id, bool topRow, bool& darker) {
     darker = false;
     if (!textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id)) return id;
+    // The style has no art for this sub type's 3x3 (NSMBU has only 242..250, no 8 9 10 24 25 26 40 41 42): the same piece of the other
+    // sub type, which is the style's own Solid art. Not a stand-in.
+    static constexpr int kA[9] = {242, 243, 244, 245, 246, 247, 248, 249, 250}, kB[9] = {8, 9, 10, 24, 25, 26, 40, 41, 42};
+    for (int k = 0; k < 9; ++k) {
+        const int other = id == kA[k] ? kB[k] : id == kB[k] ? kA[k] : -1;
+        if (other >= 0 && textures_->tileHasArt(theme_.tileImage, other)) return other;
+    }
     darker = true;
     const int wall = topRow ? 113 : 114;
     if (textures_->tileHasArt(theme_.tileImage, wall)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Wall tile"); return wall; }
