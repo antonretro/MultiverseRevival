@@ -157,7 +157,7 @@ public:
     bool event(SDL_Event& e) override;
     void update(const UiInput& in) override;
     void music() override;
-    const MenuScreenBase* menu() override;
+    // no menu(): the ProfileHub plays its own cues (anim::cue), it is not a MenuScreenBase
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
