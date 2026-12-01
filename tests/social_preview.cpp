@@ -13,6 +13,7 @@
 #include "game/profile/AvatarPresets.h"
 #include "game/profile/Profile.h"
 #include "game/states/MailScreen.h"
+#include "game/states/MenuScreens.h"
 #include "game/states/SocialScreen.h"
 #include "game/ui/Changelog.h"
 
@@ -61,6 +62,30 @@ int main(int argc, char** argv) {
                 if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
                 SDL_FreeSurface(surf);
                 std::printf("%s\n", path.c_str());
+            }
+            // The title with the keyboard / pad focus on the top icon row (Up from the tiles, Right once: Music)
+            {
+                TitleScreen title;
+                title.load(sprites.front());
+                title.showMenu();
+                for (int i = 0; i < 90; ++i) title.update(UiInput{});
+                UiInput up, right;
+                up.up = true;
+                right.right = true;
+                title.update(up);
+                title.update(right);
+                for (int f = 0; f < 40; ++f) {
+                    SDL_SetRenderDrawColor(r, 92, 148, 252, 255);
+                    SDL_RenderClear(r);
+                    title.draw(r, skin);
+                    anim::tick(1.0f / 60);
+                }
+                SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.w, sz.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+                const std::string path = (fs::path(out) / (std::string("title_icon_focus_") + sz.name + ".png")).string();
+                if (IMG_SavePNG(surf, path.c_str()) != 0) rc = 1;
+                SDL_FreeSurface(surf);
+                std::printf("%s (zone %d, top %d)\n", path.c_str(), static_cast<int>(title.zone()), title.topFocus());
             }
             // Mail over the game's real changelog: the newest mail open, one other read, one unread
             {

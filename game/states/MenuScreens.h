@@ -186,6 +186,7 @@ private:
     mutable kit::FRect rects_[kItemCount]{};
     mutable kit::FRect topRects_[kTopCount]{};
     int unreadMail_ = 0;
+    int kbX_ = -1, kbY_ = -1;  // where the pointer rested when a key last moved the focus (-1 = none)
     mutable kit::FRect footRect_{};
     mutable float kitPerUi_ = 1;  // UI px -> kit units
     mutable kit::FocusRim rim_;

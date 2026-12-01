@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 #include "game/profile/Profile.h"
@@ -279,6 +280,12 @@ void TitleScreen::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
+    // After a key / pad move the focus stays where the keys put it until the mouse really moves (a few pixels): a resting
+    // mouse that jitters over a tile must not undo Up to the icon row. A click always counts.
+    if (kbX_ >= 0) {
+        if (std::abs(x - kbX_) >= 4 || std::abs(y - kbY_) >= 4) kbX_ = kbY_ = -1;
+        else if (!click) { hoverX_ = static_cast<float>(x) * kitPerUi_; hoverY_ = static_cast<float>(y) * kitPerUi_; return; }
+    }
     hoverX_ = static_cast<float>(x) * kitPerUi_;
     hoverY_ = static_cast<float>(y) * kitPerUi_;
     if (!moved && !click) return;
@@ -400,6 +407,7 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
         if (in.up) zone_ = Zone::Row;
     }
     const bool shifted = zone_ != z0 || menu_.focus() != f0 || top_ != t0 || moved;
+    if ((zone_ != z0 || menu_.focus() != f0 || top_ != t0) && !moved) { kbX_ = ptrX_; kbY_ = ptrY_; }  // a key moved the focus: see pointer()
     if (in.confirm && !shifted) {
         const Action a = activate();
         if (a != Action::None) sound_ = MenuSound::Confirm;

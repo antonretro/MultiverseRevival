@@ -103,6 +103,33 @@ int main(int, char**) {
         CHECK(t.update(kIdle) == TitleScreen::Action::Quit, "Clicking an icon runs it");
         t.wheel(-1);
         CHECK(t.zone() == TitleScreen::Zone::Row, "The wheel steps the tiles");
+        // Keys beat a jittering mouse: Up to the icon row stays put while the mouse rests (1 px), a real move takes the focus back.
+        {
+            TitleScreen k;
+            k.layout(416, 240);
+            k.update(press(&UiInput::any));
+            const kit::FRect e2 = k.modeRect(TitleScreen::kEditor);
+            const int cx = static_cast<int>(e2.cx()), cy = static_cast<int>(e2.cy());
+            k.pointer(cx, cy, false);
+            k.update(kIdle);
+            k.update(press(&UiInput::up));
+            CHECK(k.zone() == TitleScreen::Zone::Top, "Up goes to the icon row while the mouse rests on a tile");
+            k.pointer(cx + 1, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Top, "a 1 px mouse jitter does not undo it");
+            k.update(press(&UiInput::right));
+            CHECK(k.zone() == TitleScreen::Zone::Top && k.topFocus() == TitleScreen::kTopMusic, "Right moves along the icons (Gallery -> Music)");
+            k.pointer(cx + 2, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Top && k.topFocus() == TitleScreen::kTopMusic, "still on Music after more jitter");
+            k.pointer(cx + 10, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Row && k.menu().focus() == TitleScreen::kEditor, "a real mouse move takes the focus back to the hovered tile");
+            k.update(press(&UiInput::up));
+            CHECK(k.zone() == TitleScreen::Zone::Top, "and Up still reaches the icons again");
+            k.update(press(&UiInput::down));
+            CHECK(k.zone() == TitleScreen::Zone::Row, "Down returns to the tiles");
+        }
         t.update(kIdle);
         t.update(press(&UiInput::cancel));
         CHECK(t.pressStart(), "Back on the tiles returns to the press-start page");
