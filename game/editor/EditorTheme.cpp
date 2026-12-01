@@ -521,8 +521,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
             if (themeSearch_) {
                 if (k == SDLK_BACKSPACE) {
                     if (!themeQuery_.empty()) {
-                        do themeQuery_.pop_back();
-                        while (!themeQuery_.empty() && (static_cast<unsigned char>(themeQuery_.back()) & 0xC0) == 0x80);
+                        while (!themeQuery_.empty() && (static_cast<unsigned char>(themeQuery_.back()) & 0xC0) == 0x80) themeQuery_.pop_back();
+                        if (!themeQuery_.empty()) themeQuery_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                         refilter();
                     }
                     return;

@@ -1809,8 +1809,8 @@ void Editor::handleListEvent(const SDL_Event& e) {
         case SDLK_ESCAPE: SDL_StopTextInput(); mode_ = Mode::Edit; return;
         case SDLK_BACKSPACE:
             if (!listFilter_.empty()) {
-                do listFilter_.pop_back();
-                while (!listFilter_.empty() && (static_cast<unsigned char>(listFilter_.back()) & 0xC0) == 0x80);
+                while (!listFilter_.empty() && (static_cast<unsigned char>(listFilter_.back()) & 0xC0) == 0x80) listFilter_.pop_back();
+                if (!listFilter_.empty()) listFilter_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
             }
             listFocus_ = listScroll_ = 0;
             return;
@@ -2132,8 +2132,8 @@ void Editor::handleEvent(const SDL_Event& event) {
                 if (promptText_.size() < 256) promptText_ += e.text.text;
             } else if (e.type == SDL_KEYDOWN) {
                 if (key == SDLK_BACKSPACE && !promptText_.empty()) {
-                    do promptText_.pop_back();
-                    while (!promptText_.empty() && (static_cast<unsigned char>(promptText_.back()) & 0xC0) == 0x80);
+                    while (!promptText_.empty() && (static_cast<unsigned char>(promptText_.back()) & 0xC0) == 0x80) promptText_.pop_back();
+                    if (!promptText_.empty()) promptText_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
                     SDL_StopTextInput();
                     mode_ = promptReturn_;

@@ -387,8 +387,8 @@ void Editor::handleCostumeKit(const SDL_Event& e) {
     if (costumeSearch_) {
         if (k == SDLK_BACKSPACE) {
             if (!costumeQuery_.empty()) {  // a whole UTF-8 character
-                do costumeQuery_.pop_back();
-                while (!costumeQuery_.empty() && (static_cast<unsigned char>(costumeQuery_.back()) & 0xC0) == 0x80);
+                while (!costumeQuery_.empty() && (static_cast<unsigned char>(costumeQuery_.back()) & 0xC0) == 0x80) costumeQuery_.pop_back();
+                if (!costumeQuery_.empty()) costumeQuery_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 refilter();
             }
             return;

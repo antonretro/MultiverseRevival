@@ -36,8 +36,8 @@ constexpr int kSpecialCount = kKeyTotal - kCharKeys;
 std::string fit(const BitmapFont& font, std::string s, int maxW) {
     if (font.textWidth(s) <= maxW) return s;
     while (!s.empty() && font.textWidth(s + "..") > maxW) {
-        s.pop_back();
         while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();  // whole UTF-8 chars
+        if (!s.empty()) s.pop_back();
     }
     return s + "..";
 }

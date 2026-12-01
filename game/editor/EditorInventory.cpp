@@ -255,8 +255,8 @@ bool Editor::handleInventoryEvent(const SDL_Event& e) {
             case SDLK_e: if (invQuery_.empty()) { skipSlash_ = false; close(); } return true;  // else its text types
             case SDLK_BACKSPACE:
                 if (!invQuery_.empty()) {
-                    do invQuery_.pop_back();
-                    while (!invQuery_.empty() && (static_cast<unsigned char>(invQuery_.back()) & 0xC0) == 0x80);
+                    while (!invQuery_.empty() && (static_cast<unsigned char>(invQuery_.back()) & 0xC0) == 0x80) invQuery_.pop_back();
+                    if (!invQuery_.empty()) invQuery_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 }
                 return true;
             case SDLK_LEFT: invFocus_ = std::max(0, invFocus_ - 1); sfx(UiSfx::Move); return true;

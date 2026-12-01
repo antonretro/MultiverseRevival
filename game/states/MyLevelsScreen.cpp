@@ -102,8 +102,8 @@ bool MyLevelsScreen::key(int k) {
     if (mode_ != Mode::Rename) return false;
     if (k == SDLK_BACKSPACE) {
         if (!renameText_.empty()) {  // a whole UTF-8 character
-            do renameText_.pop_back();
-            while (!renameText_.empty() && (static_cast<unsigned char>(renameText_.back()) & 0xC0) == 0x80);
+            while (!renameText_.empty() && (static_cast<unsigned char>(renameText_.back()) & 0xC0) == 0x80) renameText_.pop_back();
+            if (!renameText_.empty()) renameText_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
         }
         return true;
     }

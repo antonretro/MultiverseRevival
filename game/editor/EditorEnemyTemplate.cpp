@@ -838,8 +838,8 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
                 if (k == SDLK_RETURN || k == SDLK_KP_ENTER) finishEdit(true, level);
                 else if (k == SDLK_ESCAPE) finishEdit(false, level);
                 else if (k == SDLK_BACKSPACE && !editBuf_.empty()) {
-                    do editBuf_.pop_back();
-                    while (!editBuf_.empty() && (static_cast<unsigned char>(editBuf_.back()) & 0xC0) == 0x80);
+                    while (!editBuf_.empty() && (static_cast<unsigned char>(editBuf_.back()) & 0xC0) == 0x80) editBuf_.pop_back();
+                    if (!editBuf_.empty()) editBuf_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 }
                 return Result::None;
             }
