@@ -282,7 +282,18 @@ bool AppContext::pollEvents() {
 #ifdef __3DS__
         // 3DS: the stylus on the bottom screen is the mouse for every screen (Beta 5): SDL's 3DS port sends touch with no
         // window, so there are no synthetic mouse events. The editor keeps its 80% mirror (below).
+        const bool fromTouch = e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION;
         if (screen != ScreenId::Editor && mvr::n3ds::touchToMouse(e, display.touchMap()) && e.type == SDL_FIRSTEVENT) continue;
+        struct LayoutSwap {  // a tap on a bottom-screen menu is handled in that menu's own layout (as it was drawn)
+            bool on;
+            mvr::ScreenLayout saved;
+            LayoutSwap(bool swap, const mvr::ScreenLayout& with) : on(swap), saved(mvr::screenLayout()) {
+                if (on) mvr::screenLayout() = with;
+            }
+            ~LayoutSwap() {
+                if (on) mvr::screenLayout() = saved;
+            }
+        } layoutSwap(fromTouch && screen != ScreenId::Editor && display.menuOnBottom(), display.bottomLayout(display.bottomMode()));
 #endif
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12) {  // a screenshot of the next frame, anywhere (the Gallery lists them)
             screenshotQueued = true;

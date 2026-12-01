@@ -37,6 +37,11 @@ bool touchToMouse(SDL_Event& e, const TouchMap& m);
 // at that pixel, --key=<SDL key name>@<frame> presses a key (e.g. --key=Return@900). pumpTestInput(frame) pushes the
 // events due this frame; logScreen() writes screen changes to log.txt so a run can be checked afterwards.
 void pumpTestInput(unsigned frame);
+// args.txt --shot@<frame>: both screens as one 400x480 picture, sdmc:/3ds/MultiverseRevival/shot_<frame>.bmp (read from
+// the console's own framebuffers: no window needed).
+void saveScreens(const std::string& path);
+// args.txt --stats: the FPS / RAM line on the bottom screen (it always goes to log.txt every 10 s).
+bool showStats();
 void logLine(const std::string& text);
 
 // Once per frame: frame time, RAM now, and the peak RAM of the level being played (`level` = its file or name). When the

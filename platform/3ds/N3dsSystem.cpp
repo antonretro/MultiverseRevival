@@ -105,9 +105,11 @@ std::vector<std::string>& testInput() {
     static std::vector<std::string> v;
     return v;
 }
+bool gShowStats = false;
 }  // namespace
 
 void logLine(const std::string& text) { ::logLine(text.c_str()); }
+bool showStats() { return gShowStats; }
 
 std::vector<std::string> sdArgs() {
     std::vector<std::string> out;
@@ -117,8 +119,11 @@ std::vector<std::string> sdArgs() {
             if (word[0] == '#') continue;
             // 3DS test switches, handled here: --right-eye (show the right eye's picture), --slider=<0..1> (3D slider).
             if (std::strcmp(word, "--right-eye") == 0) SDL_N3DS_ShowRightEye(1);
+            else if (std::strcmp(word, "--stats") == 0) gShowStats = true;
             else if (std::strncmp(word, "--slider=", 9) == 0) SDL_N3DS_ForceSlider(static_cast<float>(std::atof(word + 9)));
-            else if (std::strncmp(word, "--tap=", 6) == 0 || std::strncmp(word, "--key=", 6) == 0) testInput().push_back(word + 2);
+            else if (std::strncmp(word, "--tap=", 6) == 0 || std::strncmp(word, "--key=", 6) == 0 ||
+                     std::strncmp(word, "--shot@", 7) == 0)
+                testInput().push_back(word + 2);
             else out.push_back(word);
         }
         std::fclose(f);
@@ -130,6 +135,12 @@ void pumpTestInput(unsigned frame) {
     for (const std::string& t : testInput()) {
         const size_t at = t.find('@');
         if (at == std::string::npos || static_cast<unsigned>(std::atoi(t.c_str() + at + 1)) != frame) continue;
+        if (t.rfind("shot@", 0) == 0) {
+            const std::string path = "sdmc:/3ds/MultiverseRevival/shot_" + t.substr(at + 1) + ".bmp";
+            saveScreens(path);
+            logLine("test: shot " + path);
+            continue;
+        }
         const std::string what = t.substr(4, at - 4);  // after "tap=" / "key="
         if (t.rfind("tap=", 0) == 0) {
             const int x = std::atoi(what.c_str()), y = std::atoi(what.c_str() + what.find(',') + 1);
@@ -154,6 +165,31 @@ void pumpTestInput(unsigned frame) {
             logLine("test: key " + what);
         }
     }
+}
+
+void saveScreens(const std::string& path) {
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 400, 480, 24, SDL_PIXELFORMAT_RGB24);
+    if (!s) return;
+    SDL_FillRect(s, nullptr, 0);
+    // The framebuffers are RGBA8 (gfxInit by SDL), stored rotated: column x of the screen is a run of 240 pixels from the
+    // bottom row up. Bytes per pixel in memory: A, B, G, R.
+    auto copy = [&](gfxScreen_t screen, int w, int top, int left) {
+        u16 fw = 0, fh = 0;
+        const u8* fb = gfxGetFramebuffer(screen, GFX_LEFT, &fw, &fh);
+        if (!fb || fw != 240) return;
+        for (int x = 0; x < w && x < fh; ++x)
+            for (int y = 0; y < 240; ++y) {
+                const u8* p = fb + (static_cast<size_t>(x) * 240 + (239 - y)) * 4;
+                u8* d = static_cast<u8*>(s->pixels) + static_cast<size_t>(top + y) * s->pitch + static_cast<size_t>(left + x) * 3;
+                d[0] = p[3];
+                d[1] = p[2];
+                d[2] = p[1];
+            }
+    };
+    copy(GFX_TOP, 400, 0, 0);
+    copy(GFX_BOTTOM, 320, 240, 40);
+    SDL_SaveBMP(s, path.c_str());
+    SDL_FreeSurface(s);
 }
 
 bool stylusToMouse(SDL_Event& e) {
