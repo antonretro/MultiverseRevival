@@ -12,6 +12,7 @@
 // threads (only the texture upload stays on the UI thread).
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
+#include "engine/platform/GamePad.h"
 #include <SDL_image.h>
 #include <algorithm>
 #include <filesystem>
@@ -521,8 +522,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
             if (themeSearch_) {
                 if (k == SDLK_BACKSPACE) {
                     if (!themeQuery_.empty()) {
-                        do themeQuery_.pop_back();
-                        while (!themeQuery_.empty() && (static_cast<unsigned char>(themeQuery_.back()) & 0xC0) == 0x80);
+                        while (!themeQuery_.empty() && (static_cast<unsigned char>(themeQuery_.back()) & 0xC0) == 0x80) themeQuery_.pop_back();
+                        if (!themeQuery_.empty()) themeQuery_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                         refilter();
                     }
                     return;
@@ -788,14 +789,14 @@ void Editor::drawThemeMenu() {
                 edlook::fill(r_, {l.pane.x + 4, y, bw, 12}, L.accent);
                 uiText("Current theme", l.pane.x + 9, y + 2, edlook::accentText(), BitmapFont::Align::Left, false, 8);
             } else {
-                uiText("Enter or click: use it", l.pane.x + 4, y + 2, edlook::textDim(), BitmapFont::Align::Left, false, 8);
+                uiText(Prompt::pick("Enter or click: use it", "{OK}: use it"), l.pane.x + 4, y + 2, edlook::textDim(), BitmapFont::Align::Left, false, 8);
             }
         }
     }
 
     // --- key chips ---
-    static const std::pair<const char*, const char*> kChips[] = {
-        {"Arrows", "pick"}, {"Tab", "styles / themes"}, {"Enter", "use it"}, {"Esc", "cancel"}};
+    const std::pair<std::string, const char*> kChips[] = {
+        {Prompt::move(), "pick"}, {Prompt::pick("Tab", "Left / Right"), "styles / themes"}, {Prompt::label(Prompt::Confirm), "use it"}, {Prompt::label(Prompt::Back), "cancel"}};
     int total = 0;
     for (const auto& [k, what] : kChips) total += uiTextW(k, 8) + 10 + 4 + uiTextW(what, 8) + 14;
     int x = l.win.x + (l.win.w - total) / 2;
@@ -918,7 +919,7 @@ void Editor::drawThemeKit() {
         } else if (themes.empty()) {
             kit::textMid(r_, "No themes match \"" + themeQuery_ + "\"", l.grid.x + l.grid.w / 2.0f, static_cast<float>(l.grid.y), 40, kTxt,
                          K.textDim, kit::Align::Center);
-            kit::textMid(r_, "Esc clears the search", l.grid.x + l.grid.w / 2.0f, l.grid.y + 14.0f, 40, kTiny, K.textDim, kit::Align::Center);
+            kit::textMid(r_, Prompt::fmt("{BACK} clears the search"), l.grid.x + l.grid.w / 2.0f, l.grid.y + 14.0f, 40, kTiny, K.textDim, kit::Align::Center);
         } else {
             for (int r = 0; r < l.rows; ++r)
                 for (int col = 0; col < l.cols; ++col) {
@@ -999,18 +1000,20 @@ void Editor::drawThemeKit() {
                     const float bw = kit::textW("Current theme", kSmall, kit::Weight::Bold) + 8;
                     kit::badge(r_, {l.pane.x + 3.0f, y, bw, 11}, "Current theme", K.accent, K.accentText);
                 } else {
-                    kit::text(r_, "Click the card or press Enter to use it", l.pane.x + 3.0f, y + 2, kTiny, K.textDim);
+                    kit::text(r_, Prompt::pick("Click the card or press Enter to use it", "{OK}: use it"), l.pane.x + 3.0f, y + 2, kTiny, K.textDim);
                 }
             }
         }
     }
 
     // --- key chips ---
-    static const char* const kChips[] = {"Arrows  pick", "Tab  styles / themes", "Ctrl+F  search", "Enter  use it", "Esc  close"};
+    std::vector<std::string> kChips = {Prompt::fmt("{MOVE}  pick"), Prompt::pick("Tab  styles / themes", "Left / Right  styles / themes"),
+                                       Prompt::fmt("{OK}  use it"), Prompt::fmt("{BACK}  close")};
+    if (!PadPrompts::active) kChips.insert(kChips.begin() + 2, "Ctrl+F  search");
     float total = 0;
-    for (const char* ch : kChips) total += kit::textW(ch, 13.0f / 3) + 10 + 4;
+    for (const std::string& ch : kChips) total += kit::textW(ch, 13.0f / 3) + 10 + 4;
     float x = l.win.x + (l.win.w - total) / 2;
-    for (const char* ch : kChips) x += kit::chip(r_, x, l.win.y + l.win.h - 16.0f, ch) + 4;
+    for (const std::string& ch : kChips) x += kit::chip(r_, x, l.win.y + l.win.h - 16.0f, ch) + 4;
 
     if (toasts_.size()) {
         toasts_.update(anim::lastDt());

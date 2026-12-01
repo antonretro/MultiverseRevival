@@ -831,8 +831,10 @@ void AppContext::openServerScreen() {
 }
 // Avatar painter (R6, ours): Save keeps the picture as the profile's avatar and returns to the profile screen;
 // Esc / Cancel returns without saving.
-void AppContext::handleAvatar(const SDL_Event& e) {
-    switch (avatarPaint.handleEvent(e)) {
+void AppContext::handleAvatar(const SDL_Event& e) { avatarResult(avatarPaint.handleEvent(e)); }
+
+void AppContext::avatarResult(mvr::PixelArtEditor::Result r) {
+    switch (r) {
         case mvr::PixelArtEditor::Result::Save: {  // C1b: into its slot (a new one, or the one being edited); it becomes the avatar
             mvr::profile::Profile p = mvr::profile::current();
             int idx = paintSlot;

@@ -10,6 +10,7 @@
 #include <cmath>
 #include <map>
 #include "engine/audio/Audio.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "game/editor/Editor.h"
 #include "game/player/Costume.h"
@@ -701,7 +702,7 @@ void Editor::drawPropertyGrid(UiRect rc) {
         const std::string tip = tipFor(f.key);
         const bool picker = !obj && (f.key == "GameTheme" || f.key == "Theme");
         kit::text(r_, kit::fit(picker ? std::string("Click: the style / theme picker with previews. Right-click: a list.")
-                               : tip.empty() ? std::string("Click the value to change it; arrows step, Enter edits.") : tip, kTiny, fr.w - 10.0f),
+                               : tip.empty() ? Prompt::pick("Click the value to change it; arrows step, Enter edits.", "Point at the value: {OK} changes it, the D-Pad steps it.") : tip, kTiny, fr.w - 10.0f),
                   fr.x + 5.0f, fr.y + 11.0f, kTiny, K().textDim);
     } else {
         kit::text(r_, obj ? "Pick a property" : "Click an object to see its properties", fr.x + 5.0f, fr.y + 6.0f, kTiny, K().textDim);

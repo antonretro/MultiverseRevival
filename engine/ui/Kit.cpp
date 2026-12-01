@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "engine/platform/Vfs.h"
+#include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/IconFont.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/UiKit.h"
@@ -504,10 +505,33 @@ float glyphSize(float size) {  // the size glyphs are drawn at (setMinTextScale)
 }
 }  // namespace
 
+namespace {
+// Text split into runs and button glyphs (engine/ui/ButtonGlyph.h): f(run, 0) for text, f({}, codepoint) for a glyph.
+template <class F>
+void forRuns(std::string_view s, F&& f) {
+    size_t start = 0;
+    for (size_t i = 0; i < s.size();) {
+        if (const unsigned cp = glyph::at(s, i)) {
+            if (i > start) f(s.substr(start, i - start), 0u);
+            f(std::string_view{}, cp);
+            i += 3;
+            start = i;
+        } else {
+            ++i;
+        }
+    }
+    if (start < s.size()) f(s.substr(start), 0u);
+}
+float glyphW(float g) { return g * 0.95f; }  // a button shape's advance, in u at glyph size g
+}  // namespace
+
 float textW(std::string_view s, float size, Weight w) {
     if (pixelText()) return st().skin ? static_cast<float>(st().skin->font().textWidth(s)) : s.size() * 6.0f;
     const TrueTypeFont* f = face(w);
-    return f->widthF(s, ttfSize(f, glyphSize(size)));
+    const float g = glyphSize(size), px = ttfSize(f, g);
+    float total = 0;
+    forRuns(s, [&](std::string_view run, unsigned cp) { total += cp ? glyphW(g) : f->widthF(run, px); });
+    return total;
 }
 
 float lineH(float size) {
@@ -532,7 +556,30 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
     const float px = ttfSize(f, g);
     // Line box of 1.35 em with the cap height (~0.7 em) centred in it, like CSS (a raised minimum stays centred).
     const float baseline = y + lineH(size) / 2 + 0.35f * g;
-    f->drawF(r, s, left, baseline - f->ascentF(px), px, c);
+    float pen = left;
+    forRuns(s, [&](std::string_view run, unsigned cp) {
+        if (!cp) {
+            f->drawF(r, run, pen, baseline - f->ascentF(px), px, c);
+            pen += f->widthF(run, px);
+            return;
+        }
+        // A button shape the height of a capital, in PlayStation's colour (the text's alpha).
+        const Argb gc = withAlpha(argb(glyph::colour(cp) & 0xFFFFFF, static_cast<uint8_t>(ch(c, 24))), 1.0f);
+        const float d = g * 0.62f, cx = pen + glyphW(g) / 2, cy = baseline - 0.35f * g, t = std::max(g * 0.1f, 0.6f);
+        if (cp == glyph::kCross) {
+            line(r, cx - d / 2, cy - d / 2, cx + d / 2, cy + d / 2, t, gc);
+            line(r, cx + d / 2, cy - d / 2, cx - d / 2, cy + d / 2, t, gc);
+        } else if (cp == glyph::kCircle) {
+            ring(r, cx, cy, d / 2, t, gc);
+        } else if (cp == glyph::kSquare) {
+            roundFrame(r, {cx - d / 2, cy - d / 2, d, d}, 0, t, gc);
+        } else {
+            line(r, cx, cy - d / 2, cx - d / 2, cy + d / 2, t, gc);
+            line(r, cx, cy - d / 2, cx + d / 2, cy + d / 2, t, gc);
+            line(r, cx - d / 2, cy + d / 2, cx + d / 2, cy + d / 2, t, gc);
+        }
+        pen += glyphW(g);
+    });
 }
 
 void textMid(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Argb c, Align a, Weight w) {
@@ -557,7 +604,10 @@ void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float siz
 std::string fit(std::string_view s, float size, float maxW, Weight w) {
     if (textW(s, size, w) <= maxW) return std::string(s);
     std::string t(s);
-    while (!t.empty() && textW(t + "...", size, w) > maxW) t.pop_back();
+    while (!t.empty() && textW(t + "...", size, w) > maxW) {  // whole UTF-8 characters (and button glyphs)
+        while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80) t.pop_back();
+        if (!t.empty()) t.pop_back();
+    }
     return t + "...";
 }
 

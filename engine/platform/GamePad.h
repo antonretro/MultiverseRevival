@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 union SDL_Event;
@@ -90,16 +91,46 @@ PadStyle padStyleFor(int sdlControllerType, const char* name);
 namespace Prompt {
 enum Act { Confirm, Back, PrevTab, NextTab, Alt, Alt2, Menu };
 // Confirm: "Enter" / A, Back: "Esc" / B, PrevTab: "Q" / LB, NextTab: "E" / RB, Alt: X, Alt2: Y, Menu: Start.
+// Android without a pad (touch, a TV remote): "OK" / "Back" / "Prev" / "Next" instead of keyboard keys.
+// PlayStation's face buttons come back as shape glyphs (engine/ui/ButtonGlyph.h), drawn by every UI text call.
 // Alt / Alt2 / Menu take the keyboard word to show when no pad is in use.
 std::string label(Act a, const char* keyboard = nullptr);
 std::string tabs();   // "Q / E" or "LB / RB"
 std::string move();   // "Arrows" or "D-Pad"
+// A hint with button tokens, for every device at once: {OK} {BACK} {PREV} {NEXT} {TABS} {MOVE} are the words above;
+// {X} {Y} {START} {SELECT} {LB} {RB} {LT} {RT} {LS} {RS} are pad buttons, and {X:F} {START:Ctrl+S} ... give the
+// keyboard key to show when no pad is in use. Example: fmt("{OK} use it   {BACK} cancel") -> "Enter use it   Esc
+// cancel" / "A use it   B cancel" / cross / circle glyphs.
+std::string fmt(std::string_view tmpl);
+// Keyboard-only and pad-only wording of the same hint (the pad one may hold tokens): whichever device is in use.
+std::string pick(std::string_view keyboard, std::string_view pad);
+// A tooltip or menu label with its keyboard shortcut ("Copy  [Ctrl+C]"): the shortcut is dropped while a pad is in use.
+std::string tip(std::string_view label);
+// The keyboard shortcut column of a menu ("Ctrl+S"): empty while a pad is in use.
+std::string shortcut(std::string_view keys);
 }
 
 // Which device the player used last, for menu prompts: set on a pad press, cleared by the app on a key or click.
+// Consoles have no keyboard: their own buttons are always shown (3DS, Wii U, Wii); a stylus tap or a Wii Remote pointer
+// click never switches the hints to keyboard keys.
+#if defined(__3DS__)
+constexpr bool kPadOnlyPlatform = true;
+constexpr PadStyle kDefaultPadStyle = PadStyle::N3DS;
+#elif defined(__WIIU__)
+constexpr bool kPadOnlyPlatform = true;
+constexpr PadStyle kDefaultPadStyle = PadStyle::WiiU;
+#elif defined(__WII__)
+constexpr bool kPadOnlyPlatform = true;
+constexpr PadStyle kDefaultPadStyle = PadStyle::WiiRemote;
+#else
+constexpr bool kPadOnlyPlatform = false;
+constexpr PadStyle kDefaultPadStyle = PadStyle::Xbox;
+#endif
 struct PadPrompts {
-    static inline bool active = false;
-    static inline PadStyle style = PadStyle::Xbox;
+    static inline bool active = kPadOnlyPlatform;
+    static inline PadStyle style = kDefaultPadStyle;
+    // A key press or a click switches the hints back to keys (not on the consoles).
+    static void keyboardUsed() { if (!kPadOnlyPlatform) active = false; }
 };
 
 class GamePad {

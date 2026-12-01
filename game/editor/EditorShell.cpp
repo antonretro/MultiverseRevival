@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include "engine/audio/Audio.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/editor/Editor.h"
@@ -733,7 +734,7 @@ void Editor::duplicateSelection() {
         toast("Duplicated");
         return;
     }
-    if (!selected_.valid()) { toast("Select something to duplicate (Ctrl+D)"); return; }
+    if (!selected_.valid()) { toast(Prompt::pick("Select something to duplicate (Ctrl+D)", "Select something to duplicate")); return; }
     json* o = objectJson(selected_);
     if (!o) return;
     pushUndo();
@@ -859,7 +860,7 @@ void Editor::drawShell() {
                             (items[i].id.rfind("win:", 0) == 0 && [&] { dock::Panel p; return dock::panelFromName(items[i].id.substr(4), p) && dock_->shown(p); }());
             if (on) kit::icon(r_, kit::Icon::Check, row.x + 6, row.y + kRow / 2.0f, 6, K().accent);
             kit::textMid(r_, items[i].label, row.x + 13, row.y, kRow, kTxt, K().text);
-            if (!items[i].key.empty()) kit::textMid(r_, items[i].key, row.x + row.w - 5, row.y, kRow, kSmall, K().textDim, kit::Align::Right);
+            if (!items[i].key.empty() && !PadPrompts::active) kit::textMid(r_, items[i].key, row.x + row.w - 5, row.y, kRow, kSmall, K().textDim, kit::Align::Right);
         }
     }
     if (invOpen_) drawInventory();
@@ -877,13 +878,14 @@ void Editor::drawShell() {
             drawEntryIconAt(*e, mouseX_ - 9.0f, mouseY_ - 9.0f, 18);
         }
     if (!hoverName_.empty() && menuOpen_ < 0 && !pdrag_.lifted && ticks_ - hoverSince_ > 20) {
-        const float w = kit::textW(hoverName_, kSmall) + 8;
+        const std::string tipText = Prompt::tip(hoverName_);  // keyboard shortcuts ("[Ctrl+Z]") only while keys are in use
+        const float w = kit::textW(tipText, kSmall) + 8;
         float x = static_cast<float>(mouseX_ + 8), y = static_cast<float>(mouseY_ + 12);
         if (x + w > uiW()) x = std::max(0.0f, mouseX_ - w - 4);
         if (y + 12 > uiH()) y = mouseY_ - 16.0f;
         kit::shadow(r_, {x, y, w, 11}, kit::rSmall, 2);
         kit::roundFill(r_, {x, y, w, 11}, kit::rSmall, K().bubble);
-        kit::textMid(r_, hoverName_, x + 4, y, 11, kSmall, K().bubbleInk);
+        kit::textMid(r_, tipText, x + 4, y, 11, kSmall, K().bubbleInk);
     }
     kit::end(r_);
 }
@@ -927,9 +929,9 @@ void Editor::drawTitleBar() {
             kit::icon(r_, kit::Icon::Play, r.x + 8, r.y + r.h / 2 + press, 6, K().accentText);
             if (r.w > 30) {
                 kit::textMid(r_, "Play test", r.x + 14, r.y + press, r.h, kTxt, K().accentText, kit::Align::Left, kit::Weight::Bold);
-                kit::textMid(r_, "F5", r.x + r.w - 4, r.y + press, r.h, kTiny, kit::withAlpha(K().accentText, 0.75f), kit::Align::Right);
+                kit::textMid(r_, Prompt::pick("F5", "{Y}"), r.x + r.w - 4, r.y + press, r.h, kTiny, kit::withAlpha(K().accentText, 0.75f), kit::Align::Right);
             }
-            if (hover) hoverName_ = "Play-test from the START  [F5]   from the cursor: Ctrl+Enter";
+            if (hover) hoverName_ = Prompt::pick("Play-test from the START  [F5]   from the cursor: Ctrl+Enter", "Play-test from the START ({Y})");
         } else if (c.rfind("lay:", 0) == 0) {
             const int i = c[4] - '0';
             const int sel = classic_ ? 2 : shellPreset_;
@@ -1366,7 +1368,7 @@ void Editor::drawCanvasChrome() {
         toUi(region_.x0 * T, region_.y0 * T, ax, ay);
         std::string what = std::to_string(tiles) + (tiles == 1 ? " tile" : " tiles");
         if (!objs.empty()) what += ", " + std::to_string(objs.size()) + (objs.size() == 1 ? " object" : " objects");
-        what += "   drag to move - Del - Ctrl+C / D";
+        what += Prompt::pick("   drag to move - Del - Ctrl+C / D", "   hold {OK} to move - {X} menu");
         const float w = kit::textW(what, kTiny) + 10;
         const kit::FRect chip{std::max(static_cast<float>(c.x + 2), ax), std::max(static_cast<float>(c.y + 2), ay - 12), w, 10};
         kit::shadow(r_, chip, kit::rSmall, 2);

@@ -36,8 +36,8 @@ constexpr int kSpecialCount = kKeyTotal - kCharKeys;
 std::string fit(const BitmapFont& font, std::string s, int maxW) {
     if (font.textWidth(s) <= maxW) return s;
     while (!s.empty() && font.textWidth(s + "..") > maxW) {
-        s.pop_back();
         while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();  // whole UTF-8 chars
+        if (!s.empty()) s.pop_back();
     }
     return s + "..";
 }
@@ -952,6 +952,17 @@ void LevelsHub::typeText(const std::string& text) {
     std::string& v = fields_[field_].second;
     for (char c : text)
         if (static_cast<unsigned char>(c) >= 32 && v.size() < 64) v += c;
+}
+
+std::string LevelsHub::textFieldLabel(int i) const {
+    if (i < 0 || i >= textFieldCount()) return popTitle_;
+    std::string l = fields_[static_cast<size_t>(i)].first;  // "Stage Title: " -> "Stage Title"
+    while (!l.empty() && (l.back() == ' ' || l.back() == ':')) l.pop_back();
+    return textFieldCount() > 1 ? popTitle_ + ": " + l : l;
+}
+
+void LevelsHub::cancelText() {
+    if (popup_ == Popup::Text) closePopup();
 }
 
 LevelsHub::Action LevelsHub::submitText() {

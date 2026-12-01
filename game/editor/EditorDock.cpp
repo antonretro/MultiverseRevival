@@ -2,6 +2,7 @@
 // hotbar, inventory) and the classic ribbon (Editor.cpp, View > Classic layout): menu items, commandOn() /
 // modernCommand(), armEntry(), favourites, palette icons, the F1 key sheet and editor_ui.json.
 #include "engine/core/Prof.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
 #include "engine/ui/TrueTypeFont.h"
@@ -437,9 +438,9 @@ void Editor::drawToolGlyph(int i, UiRect rc, bool on) {
 
 // F1 / ? cheat sheet (ours): every editor key, grouped, flowing into as many columns as the screen fits.
 void Editor::drawKeySheet() {
-    struct Key { const char* keys; const char* what; };
-    struct Group { const char* name; std::vector<Key> keys; };
-    static const Group kGroups[] = {
+    struct Key { std::string keys, what; };
+    struct Group { std::string name; std::vector<Key> keys; };
+    static const std::vector<Group> kKeyboard = {
         {"File", {{"Ctrl+N", "New"}, {"Ctrl+O", "Open"}, {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save as"}}},
         {"Edit", {{"Ctrl+Z", "Undo"}, {"Ctrl+Y, Ctrl+Shift+Z", "Redo"}, {"Ctrl+X / C / V", "Cut / copy / paste"},
                   {"Ctrl+A", "Select all"}, {"Del", "Delete"}, {"F2", "Edit text"},
@@ -458,6 +459,18 @@ void Editor::drawKeySheet() {
         {"Play", {{"F5, Space", "Test from START"}, {"Ctrl+Enter", "Test from the cursor"}, {"F5, Esc", "Back to the editor"}}},
         {"Help", {{"F1, ?", "This sheet"}}},
     };
+    // The pad (game/screens/AppInput.cpp onEditorPad / Editor::padPopup), with the connected pad's own buttons.
+    static const std::vector<Group> kPadSheet = {
+        {"Cursor", {{"Left stick", "Move the cursor"}, {"{OK}", "Place / click (hold: drag)"}, {"{OK} {OK}", "Double-click: quick edit"},
+                    {"{BACK}", "Erase / object menu"}, {"{X}", "Object menu"}, {"{SELECT}", "Box select"}, {"{LS}", "Pick"}}},
+        {"View", {{"D-Pad, right stick", "Scroll"}, {"{LT} / {RT}", "Zoom out / in"}}},
+        {"Items", {{"{LB} / {RB}", "Hotbar slot"}, {"{RS}", "Inventory"}}},
+        {"Play", {{"{Y}", "Play-test / back"}, {"{START}", "Editor menu"}}},
+        {"Windows", {{"D-Pad", "Move"}, {"{OK}", "Choose"}, {"{BACK}", "Close"}}},
+    };
+    std::vector<Group> kGroups = PadPrompts::active ? kPadSheet : kKeyboard;
+    for (Group& g : kGroups)
+        for (Key& k : g.keys) k.keys = Prompt::fmt(k.keys);
     // Column widths from the text itself (the smooth UI font is wider than the pixel font).
     int keyW = 0, whatW = 0;
     for (const Group& g : kGroups)
@@ -493,7 +506,7 @@ void Editor::drawKeySheet() {
     keysScroll_ = std::clamp(keysScroll_, 0, keysMaxScroll_);
     const UiRect win{(uiW() - cols * kColW - 2 * kPad) / 2, std::max(14, (uiH() - winH) / 2), cols * kColW + 2 * kPad, winH};
     edlook::dim(r_, uiW(), uiH());
-    edlook::window(r_, skin_, win, "Keyboard shortcuts");
+    edlook::window(r_, skin_, win, PadPrompts::active ? "Pad controls" : "Keyboard shortcuts");
     const SDL_Rect clip{win.x, win.y + 4, win.w, win.h - 18};
     SDL_RenderSetClipRect(r_, &clip);
     for (const Placed& p : placed) {
@@ -513,7 +526,8 @@ void Editor::drawKeySheet() {
         edlook::fill(r_, {win.x + win.w - 6, win.y + 8, 2, track}, edlook::cur().border);
         edlook::fill(r_, {win.x + win.w - 7, win.y + 8 + (track - th) * keysScroll_ / keysMaxScroll_, 4, th}, edlook::cur().scrollbar);
     }
-    uiText(keysMaxScroll_ > 0 ? "Wheel / arrows / PgUp PgDn: scroll    any other key: close" : "Any key or click closes this",
+    uiText(PadPrompts::active ? Prompt::fmt(keysMaxScroll_ > 0 ? "D-Pad: scroll    {BACK}: close" : "{BACK} closes this")
+                              : std::string(keysMaxScroll_ > 0 ? "Wheel / arrows / PgUp PgDn: scroll    any other key: close" : "Any key or click closes this"),
            win.x + win.w / 2, win.y + win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
 }
 

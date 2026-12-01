@@ -13,6 +13,7 @@
 // by name or number (Ctrl+F), a large picture of the focused costume, keyboard / pad focus.
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
+#include "engine/platform/GamePad.h"
 #include <SDL_image.h>
 #include <algorithm>
 #include <cctype>
@@ -208,7 +209,7 @@ void Editor::drawCostumePicker() {
         const std::string label = id < 0 ? std::string("Random (Mystery shroom)") : std::string(num) + costume::name(id);
         skin_.text(r_, label, rc.x + 10, gridY() + kRows * kCell + 4, edlook::text(), BitmapFont::Align::Left, false);
     }
-    skin_.text(r_, "Enter = pick   Esc = cancel", rc.x + rc.w - 10, gridY() + kRows * kCell + 4, edlook::textDim(),
+    skin_.text(r_, Prompt::fmt("{OK} = pick   {BACK} = cancel"), rc.x + rc.w - 10, gridY() + kRows * kCell + 4, edlook::textDim(),
                BitmapFont::Align::Right, false);
 }
 
@@ -387,8 +388,8 @@ void Editor::handleCostumeKit(const SDL_Event& e) {
     if (costumeSearch_) {
         if (k == SDLK_BACKSPACE) {
             if (!costumeQuery_.empty()) {  // a whole UTF-8 character
-                do costumeQuery_.pop_back();
-                while (!costumeQuery_.empty() && (static_cast<unsigned char>(costumeQuery_.back()) & 0xC0) == 0x80);
+                while (!costumeQuery_.empty() && (static_cast<unsigned char>(costumeQuery_.back()) & 0xC0) == 0x80) costumeQuery_.pop_back();
+                if (!costumeQuery_.empty()) costumeQuery_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 refilter();
             }
             return;
@@ -540,7 +541,7 @@ void Editor::drawCostumeKit() {
                                  : std::string(num),
                       px, y, kSmall, K.textDim);
             y += 11;
-            kit::text(r_, "Click or Enter: use it", px, y, kTiny, K.textDim);
+            kit::text(r_, Prompt::pick("Click or Enter: use it", "{OK}: use it"), px, y, kTiny, K.textDim);
         }
     } else {
         kit::text(r_, "Random pool", px, static_cast<float>(l.pane.y), 8, K.text, kit::Align::Left, kit::Weight::Bold);
@@ -568,13 +569,18 @@ void Editor::drawCostumeKit() {
     }
 
     // --- key chips ---
-    static const char* const kChipsPick[] = {"Arrows  pick", "Tab  pool", "Ctrl+F  search", "Enter  use it", "Esc  close"};
-    static const char* const kChipsPool[] = {"Arrows  move", "Tab  pick one", "Ctrl+F  search", "Space  tick", "Esc  close"};
-    const char* const* chips = costumePoolTab_ ? kChipsPool : kChipsPick;
+    // Key chips, for the device in use (pad: Editor::padPopup maps LB / RB to Tab, X to Space).
+    const bool padIn = PadPrompts::active;
+    std::vector<std::string> chips;
+    if (costumePoolTab_) chips = {Prompt::fmt("{MOVE}  move"), Prompt::pick("Tab  pick one", "{TABS}  pick one"), padIn ? "" : "Ctrl+F  search",
+                                  Prompt::pick("Space  tick", "{X}  tick"), Prompt::fmt("{BACK}  close")};
+    else chips = {Prompt::fmt("{MOVE}  pick"), Prompt::pick("Tab  pool", "{TABS}  pool"), padIn ? "" : "Ctrl+F  search",
+                  Prompt::fmt("{OK}  use it"), Prompt::fmt("{BACK}  close")};
+    chips.erase(std::remove(chips.begin(), chips.end(), std::string()), chips.end());
     float total = 0;
-    for (int i = 0; i < 5; ++i) total += kit::textW(chips[i], 13.0f / 3) + 14;
+    for (const std::string& c : chips) total += kit::textW(c, 13.0f / 3) + 14;
     float x = l.win.x + (l.win.w - total) / 2;
-    for (int i = 0; i < 5; ++i) x += kit::chip(r_, x, l.win.y + l.win.h - 16.0f, chips[i]) + 4;
+    for (const std::string& c : chips) x += kit::chip(r_, x, l.win.y + l.win.h - 16.0f, c) + 4;
     kit::end(r_);
 }
 

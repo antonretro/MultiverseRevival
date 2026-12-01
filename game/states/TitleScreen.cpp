@@ -793,7 +793,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
             else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
             else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
-            else if (t == kTopGallery) tip = "Gallery: styles, stage packs, screenshots (F12)";
+            else if (t == kTopGallery) tip = PadPrompts::active ? "Gallery: styles, stage packs, screenshots" : "Gallery: styles, stage packs, screenshots (F12)";
             else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
             else if (t == kTopMusic) tip = "Music: listen to every track";
             else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";

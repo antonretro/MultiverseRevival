@@ -45,7 +45,7 @@ const char* const kXbox[PadButton::Count] = {
     "A", "B", "X", "Y", "Back", "Guide", "Start", "LS", "RS", "LB", "RB",
     "D-Up", "D-Down", "D-Left", "D-Right", "Share", "P1", "P2", "P3", "P4", "Touchpad", "LT", "RT"};
 const char* const kPlayStation[PadButton::Count] = {
-    "Cross", "Circle", "Square", "Triangle", "Share", "PS", "Options", "L3", "R3", "L1", "R1",
+    "\xEE\x84\x80", "\xEE\x84\x81", "\xEE\x84\x82", "\xEE\x84\x83", "Share", "PS", "Options", "L3", "R3", "L1", "R1",  // cross circle square triangle shapes
     "D-Up", "D-Down", "D-Left", "D-Right", "Mic", "P1", "P2", "P3", "P4", "Touchpad", "L2", "R2"};
 const char* const kNintendo[PadButton::Count] = {
     "A", "B", "X", "Y", "-", "Home", "+", "LS", "RS", "L", "R",
@@ -132,10 +132,17 @@ static std::string pad(int b) { return padButtonLabel(b, PadPrompts::style); }
 std::string label(Act a, const char* keyboard) {
     const bool p = PadPrompts::active;
     switch (a) {
+#ifdef __ANDROID__
+        case Confirm: return p ? pad(PadButton::A) : "OK";  // touch / TV remote: its OK and Back buttons
+        case Back: return p ? pad(PadButton::B) : "Back";
+        case PrevTab: return p ? pad(PadButton::LeftShoulder) : "Prev";
+        case NextTab: return p ? pad(PadButton::RightShoulder) : "Next";
+#else
         case Confirm: return p ? pad(PadButton::A) : "Enter";
         case Back: return p ? pad(PadButton::B) : "Esc";
         case PrevTab: return p ? pad(PadButton::LeftShoulder) : "Q";
         case NextTab: return p ? pad(PadButton::RightShoulder) : "E";
+#endif
         case Alt: return p ? pad(PadButton::X) : (keyboard ? keyboard : "");
         case Alt2: return p ? pad(PadButton::Y) : (keyboard ? keyboard : "");
         case Menu: return p ? pad(PadButton::Start) : (keyboard ? keyboard : "Enter");
@@ -143,7 +150,56 @@ std::string label(Act a, const char* keyboard) {
     return "";
 }
 std::string tabs() { return label(PrevTab) + " / " + label(NextTab); }
-std::string move() { return PadPrompts::active ? "D-Pad" : "Arrows"; }
+
+std::string fmt(std::string_view t) {
+    std::string out;
+    for (size_t i = 0; i < t.size();) {
+        if (t[i] != '{') { out += t[i++]; continue; }
+        const size_t end = t.find('}', i);
+        if (end == std::string_view::npos) { out += t.substr(i); break; }
+        std::string_view tok = t.substr(i + 1, end - i - 1), kbd;
+        if (const size_t colon = tok.find(':'); colon != std::string_view::npos) { kbd = tok.substr(colon + 1); tok = tok.substr(0, colon); }
+        const std::string k(kbd);
+        auto button = [&](int b) { return PadPrompts::active ? pad(b) : k; };
+        if (tok == "OK") out += label(Confirm);
+        else if (tok == "BACK") out += label(Back);
+        else if (tok == "PREV") out += label(PrevTab);
+        else if (tok == "NEXT") out += label(NextTab);
+        else if (tok == "TABS") out += tabs();
+        else if (tok == "MOVE") out += move();
+        else if (tok == "X") out += button(PadButton::X);
+        else if (tok == "Y") out += button(PadButton::Y);
+        else if (tok == "START") out += button(PadButton::Start);
+        else if (tok == "SELECT") out += button(PadButton::Back);
+        else if (tok == "LB") out += button(PadButton::LeftShoulder);
+        else if (tok == "RB") out += button(PadButton::RightShoulder);
+        else if (tok == "LT") out += button(PadButton::LeftTrigger);
+        else if (tok == "RT") out += button(PadButton::RightTrigger);
+        else if (tok == "LS") out += button(PadButton::LeftStick);
+        else if (tok == "RS") out += button(PadButton::RightStick);
+        else out += t.substr(i, end - i + 1);  // not a token: as written
+        i = end + 1;
+    }
+    return out;
+}
+
+std::string pick(std::string_view keyboard, std::string_view padText) { return fmt(PadPrompts::active ? padText : keyboard); }
+
+std::string tip(std::string_view s) {
+    if (!PadPrompts::active) return std::string(s);
+    const size_t open = s.rfind("  [");
+    if (open == std::string_view::npos || s.empty() || s.back() != ']') return std::string(s);
+    return std::string(s.substr(0, open));
+}
+
+std::string shortcut(std::string_view keys) { return PadPrompts::active ? std::string() : std::string(keys); }
+std::string move() {
+#ifdef __3DS__
+    return "+Control Pad";
+#else
+    return PadPrompts::active ? "D-Pad" : "Arrows";
+#endif
+}
 }  // namespace Prompt
 
 void GamePad::init(const std::string& mappingFile) {

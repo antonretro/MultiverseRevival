@@ -11,6 +11,7 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
 #include "game/editor/PixelArtEditor.h"
+#include "engine/platform/GamePad.h"
 #include "game/objects/PixelArt.h"
 
 namespace fs = std::filesystem;
@@ -253,6 +254,29 @@ int main(int argc, char** argv) {
         CHECK(inGame, "the game's loader reads the saved picture");
         std::error_code ec;
         fs::remove(tmp, ec);
+    }
+
+    // --- the pad (PixelArtEditor::pad): A held paints along the d-pad, B undoes, Start saves ---
+    {
+        using namespace PadButton;
+        PixelArtEditor ed;
+        nlohmann::json none;
+        ed.open(none, -1);
+        ed.pad(A, true);
+        CHECK(!ed.sizing(), "pad A creates the picture from the size chooser");
+        ed.setTool(PixelArtEditor::Tool::Pencil);
+        ed.setColour(pa::rgba(0, 255, 0));
+        ed.pad(A, true);
+        ed.pad(DpadRight, true);
+        ed.pad(A, false);
+        ed.pad(DpadRight, true);
+        CHECK(ed.bitmap().get(0, 0) == pa::rgba(0, 255, 0) && ed.bitmap().get(1, 0) == pa::rgba(0, 255, 0) && ed.bitmap().get(2, 0) == pa::kClear,
+              "pad: A held paints while the d-pad moves, released it only moves");
+        ed.pad(B, true);
+        CHECK(ed.bitmap().get(0, 0) == pa::kClear, "pad B undoes the stroke");
+        ed.pad(X, true);
+        CHECK(ed.tool() == PixelArtEditor::Tool::Eraser, "pad X: the next tool");
+        CHECK(ed.pad(Start, true) == PixelArtEditor::Result::Save, "pad Start saves");
     }
 
     std::printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);

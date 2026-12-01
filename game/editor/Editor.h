@@ -98,10 +98,14 @@ public:
     // and next / previous ribbon tab for the shoulder buttons.
     bool editing() const { return mode_ == Mode::Edit; }
     // A text prompt is open (save name, a value, a search): the app types it on its on-screen keyboard with a pad.
-    bool prompting() const { return mode_ == Mode::Prompt; }
-    const std::string& promptLabel() const { return promptLabel_; }
-    const std::string& promptValue() const { return promptText_; }
+    bool prompting() const { return mode_ == Mode::Prompt || (mode_ == Mode::EnemyTemplate && tplEd_.editingText()); }
+    std::string promptLabel() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editLabel() : promptLabel_; }
+    std::string promptValue() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editBuffer() : promptText_; }
     void answerPrompt(const std::string& text, bool ok);  // ends the prompt like Enter (ok) or Esc
+    // Pad in the pixel art editor, the enemy template editor and the music picker (their own mappings). False: the app's
+    // default pop-up keys apply (d-pad arrows, A Enter, B / Back / Start Esc).
+    bool padPopup(int button, bool down);
+    void pixelArtResult(PixelArtEditor::Result r);  // Save / Cancel from the pixel art editor
     void cycleTab(int dir);
     int zoom() const { return zoom_; }           // canvas zoom in percent (100, 75, 50, 25)
     void setZoom(int pct, bool announce = true);  // announce: the "Zoom n%" toast

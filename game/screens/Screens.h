@@ -294,6 +294,7 @@ public:
 
 // LEVELS hub (title > Levels): My levels, game levels by pack, online levels.
 class Levels : public AppScreen {
+    void textField(int i);  // the text window's field i on the shared on-screen keyboard
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;

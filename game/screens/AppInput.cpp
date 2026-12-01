@@ -135,7 +135,8 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         editor->padScroll(0, 0);
     };
     if (!editor->editing() || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
-    if (!editor->editing()) {  // pop-ups: menu keys
+    if (!editor->editing()) {  // pop-ups: their own pad mapping (pixel art, enemy template, music), else menu keys
+        if (editor->padPopup(p.button, p.down)) return;
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
         if (p.button == B || p.button == Back || p.button == Start) k = SDLK_ESCAPE;
@@ -396,7 +397,7 @@ bool AppContext::pollEvents() {
             padEvents.clear();
             continue;
         }
-        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
+        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::keyboardUsed();
         if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;
@@ -430,7 +431,7 @@ bool AppContext::wantsOsk() {
 void AppContext::oskEvent(const SDL_Event& e) {
     if (e.type == SDL_TEXTINPUT) { osk.typeText(e.text.text); return; }
     if (e.type == SDL_KEYDOWN) {
-        mvr::PadPrompts::active = false;
+        mvr::PadPrompts::keyboardUsed();
         osk.key(e.key.keysym.sym, (e.key.keysym.mod & KMOD_CTRL) != 0);
         return;
     }
