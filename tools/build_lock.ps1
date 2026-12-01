@@ -66,11 +66,10 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
                 $held += $slots[1]
             }
         } else {
+            # ONE build at a time (Anthony, 2026-12-01: "make sure things happen one at a time"; RAM pushed the pagefile to
+            # 37 GB and filled C:). Slot B is off: every build waits for slot A. Set MVR_LOCK_SLOT_B=1 to allow a second one.
             if (Enter-Slot $slots[0] 0) { $held += $slots[0] }
-            # Slot B (a second build beside slot A) only with 6 GB+ RAM AND 8 GB+ disk free on C: (2026-12-01: two builds +
-            # bakes + emulators left 3.5 GB of 16 free, Windows grew the pagefile to 27 GB and C: filled up).
-            elseif ((Get-FreeRamGB) -ge 6 -and (Get-FreeCGB) -ge 8 -and (Enter-Slot $slots[1] 0)) { $held += $slots[1] }
-            elseif (-not $saidRam -and ((Get-FreeRamGB) -lt 6 -or (Get-FreeCGB) -lt 8)) { Write-Host "build lock: under 6 GB RAM or 8 GB disk free, waiting for slot A only"; $saidRam = $true }
+            elseif ($env:MVR_LOCK_SLOT_B -eq '1' -and (Get-FreeRamGB) -ge 6 -and (Get-FreeCGB) -ge 8 -and (Enter-Slot $slots[1] 0)) { $held += $slots[1] }
         }
         $need = if ($Exclusive) { 2 } else { 1 }
         if ($held.Count -ge $need) {
