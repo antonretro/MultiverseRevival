@@ -348,14 +348,14 @@ void StatsScreen::drawHeader(SDL_Renderer* r, const UiSkin& skin, FRect head, bo
         const FRect box{tx, top + nameH + 16, std::min(head.r() - tx - 10, 96.0f), 20};
         kit::roundFill(r, box, kit::rCard, kit::withAlpha(L.bg, 0.6f));
         kit::roundFrame(r, box, kit::rCard, 0.4f, L.rim);
-        kit::icon(r, Icon::Star, box.x + 9, box.cy(), 8, L.accent);
+        kit::icon(r, Icon::Coin, box.x + 9, box.cy(), 8, L.accent);
         kit::textMid(r, coins, box.x + 17, box.y, box.h, 9, L.text, kit::Align::Left, kit::Weight::Heavy);
     } else {
         const float bw = std::max(46.0f, kit::textW(coins, 8, kit::Weight::Heavy) + (pixel ? 20.0f : 30.0f));
         const FRect box = narrow ? FRect{tx, head.cy() + 1, head.r() - tx - 5, head.h / 2 - 4} : FRect{head.r() - bw - 6, head.y + 4, bw, head.h - 8};
         kit::roundFill(r, box, kit::rCard, kit::withAlpha(L.bg, 0.6f));
         kit::roundFrame(r, box, kit::rCard, 0.4f, L.rim);
-        kit::icon(r, Icon::Star, box.x + 8, box.cy(), 7, L.accent);
+        kit::icon(r, Icon::Coin, box.x + 8, box.cy(), 7, L.accent);
         if (!pixel) kit::text(r, "COINS", box.x + 15, box.y + 1.5f, 3.4f, L.textDim, kit::Align::Left, kit::Weight::Bold);
         kit::textMid(r, coins, box.x + 15, pixel ? box.y : box.y + 5.0f, pixel ? box.h : 11.0f, 8, L.text, kit::Align::Left,
                      kit::Weight::Heavy);
@@ -447,8 +447,8 @@ void StatsScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int i, FRect bas
         skin.text(r, num, tx, ty, UiColor::Text, BitmapFont::Align::Right, BitmapFont::Style::Outline);
         SDL_RenderSetScale(r, sx, sy);
     }
-    // The label shows on the focused card (a fade over the lower edge).
-    const float lbl = anim::fade(anim::id("stats.lbl", static_cast<uint32_t>(i) + 1), isSel && interactive ? 1.0f : 0.0f, 0.14f);
+    // Every card shows its name over the lower edge, so the stats read without hovering (the focused card lifts as before).
+    const float lbl = anim::fade(anim::id("stats.lbl", static_cast<uint32_t>(i) + 1), 1.0f, 0.14f);
     if (lbl > 0.01f) {
         kit::Opacity lo(lbl);
         const float sh = std::max(11.0f, face.h * 0.1f);
