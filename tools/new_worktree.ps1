@@ -46,7 +46,7 @@ if (-not $NoConfigure) {
     # cmake runs in this process under the lock: passed through `powershell -File`, "-DX:FILEPATH=..." was parsed as a
     # PowerShell -Param:value switch and configure failed.
     . (Join-Path $main 'tools\build_lock.ps1')
-    $lock = Enter-BuildLock
+    $lock = Enter-BuildLock $cmakeArgs
     try { & cmake @cmakeArgs; $code = $LASTEXITCODE } finally { Exit-BuildLock $lock }
     if ($code) { throw 'configure failed' }
 }

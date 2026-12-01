@@ -21,12 +21,19 @@ function Get-BuildPriority {
     if ($p) { return $p.TrimEnd('\', '/') } else { return $null }
 }
 
-function Test-IsPriorityCheckout($p) {
-    $here = (Get-Location).Path.TrimEnd('\', '/')
-    return $here.Replace('/', '\').StartsWith($p.Replace('/', '\'), [StringComparison]::OrdinalIgnoreCase)
+function Test-IsPriorityCheckout($p, $cmdArgs = @()) {
+    # The priority checkout is recognised by the current folder OR any path in the locked command (cmake -S / -B / --build
+    # E:\x\build): a session often runs the main checkout's script from another folder. (The first version only looked at the
+    # current folder, so the priority build itself kept handing the lock back.)
+    $want = $p.Replace('/', '\')
+    $cands = @((Get-Location).Path) + @($cmdArgs | Where-Object { $_ -match '^[A-Za-z]:[\\/]' })
+    foreach ($c in $cands) {
+        if ($c.Replace('/', '\').TrimEnd('\').StartsWith($want, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
 }
 
-function Enter-BuildLock {
+function Enter-BuildLock($cmdArgs = @()) {
     $m = New-Object System.Threading.Mutex($false, 'Global\MultiverseRevivalBuild2')
     $t0 = Get-Date; $said = $false; $saidPrio = $false
     while ($true) {
@@ -34,7 +41,7 @@ function Enter-BuildLock {
         try { $got = $m.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $got = $true }
         if ($got) {
             $prio = Get-BuildPriority
-            if (-not $prio -or (Test-IsPriorityCheckout $prio)) { break }
+            if (-not $prio -or (Test-IsPriorityCheckout $prio $cmdArgs)) { break }
             $m.ReleaseMutex()  # a priority build is waiting elsewhere: let it go first
             if (-not $saidPrio) { Write-Host "build lock: priority build for $prio goes first, waiting..."; $saidPrio = $true }
             Start-Sleep -Seconds 5
@@ -71,7 +78,7 @@ if ($MyInvocation.InvocationName -ne '.' -and $Cmd -and $Cmd.Count -gt 0) {
         "build lock: priority set to $($Cmd[1]) for 60 min"; exit 0
     }
     if ($Cmd[0] -eq '-ClearPriority') { Remove-Item $script:PriorityFile -Force -ErrorAction SilentlyContinue; "build lock: priority cleared"; exit 0 }
-    $lock = Enter-BuildLock
+    $lock = Enter-BuildLock $Cmd
     try {
         $exe = $Cmd[0]; $rest = @(); if ($Cmd.Count -gt 1) { $rest = $Cmd[1..($Cmd.Count - 1)] }
         & $exe @rest
