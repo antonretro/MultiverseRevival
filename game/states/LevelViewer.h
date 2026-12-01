@@ -90,6 +90,7 @@ public:
     size_t levelCount() const { return levelFiles_.size(); }
     size_t currentLevel() const { return current_; }
     int lives() const { return lives_; }
+    bool infiniteLives() const { return infiniteLives_; }  // the stage's InitialLifeCount is -1: the lives screen draws an infinity mark
     // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
     std::string worldTitle() const;
     std::string worldName() const;  // shown on the stage intro card

@@ -3,6 +3,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "game/abilities/CardInsert.h"
 #include "engine/platform/Vfs.h"
+#include "engine/platform/Screen.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1396,7 +1397,7 @@ std::vector<StageIntroCard::CardPos> StageIntroCard::cardLayout(int flags, int w
     return out;
 }
 
-std::vector<std::string> StageIntroCard::layoutName(const std::string& name) {
+std::vector<std::string> StageIntroCard::layoutName(const std::string& name, int kMaxChars) {
     std::string t = cleanForFont(name);
     if (t.empty()) t = "Untitled level";
     // A generated label ("World 8-13", "Level 0534") is shown the way the original shows it: in capitals.
@@ -1436,10 +1437,11 @@ std::vector<std::string> StageIntroCard::layoutName(const std::string& name) {
     return lines;
 }
 
-void StageIntroCard::open(std::string worldName, int lives) {
+void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives) {
     lines_ = layoutName(worldName);
     world_ = std::move(worldName);
     lives_ = lives;
+    infinite_ = infiniteLives;
     frame_ = 0;
     sound_.clear();
 }
@@ -1453,17 +1455,36 @@ StageIntroCard::Action StageIntroCard::update(const UiInput&) {
     return frame_ >= kHoldFrames ? Action::Done : Action::None;
 }
 
+// An infinity mark (two touching rings, 11 x 5 px, white, with the HUD text's soft shadow): "lives: infinite" (ours; the 8 px font
+// has no such glyph).
+static void drawInfinity(SDL_Renderer* r, int x, int y) {
+    static const char* kRows[5] = {".###...###.", "#...#.#...#", "#....#....#", "#...#.#...#", ".###...###."};
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int pass = 0; pass < 2; ++pass) {
+        SDL_SetRenderDrawColor(r, pass == 0 ? 0 : 255, pass == 0 ? 0 : 255, pass == 0 ? 0 : 255, pass == 0 ? 0x90 : 0xFF);
+        for (int row = 0; row < 5; ++row)
+            for (int col = 0; col < 11; ++col)
+                if (kRows[row][col] == '#') {
+                    const SDL_Rect px{x + col + (pass == 0 ? 1 : 0), y + row + (pass == 0 ? 1 : 0), 1, 1};
+                    SDL_RenderFillRect(r, &px);
+                }
+    }
+}
+
 void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     fillBlack(r);
     TextureCache& tex = skin.textures();
     // The name block is centred on the original's WORLD line (y = 80) and each line by its own measured width, so a short name, a
     // wrapped long one and a label all sit in the middle; it never reaches the lives row (y = 111).
-    const int n = static_cast<int>(lines_.size());
+    // The lines are laid out for the real screen width every frame (a narrow screen cuts the 416 px card's sides), so a long title
+    // wraps instead of running off an edge (ours; the fixed 8 px font cannot shrink without blurring, so it wraps and ends in "...").
+    const std::vector<std::string> lines = layoutName(world_, charsFor(screenLayout().uiW));
+    const int n = static_cast<int>(lines.size());
     const int lineStep = BitmapFont::kCell + 3;
     const int top = std::min(kWorldY + BitmapFont::kCell / 2 - (n * lineStep - 3) / 2, kLivesY - 6 - (n * lineStep - 3));
     for (int i = 0; i < n; ++i) {
-        const int w = fixed_.textWidth(lines_[static_cast<size_t>(i)]);
-        fixed_.draw(r, tex, lines_[static_cast<size_t>(i)], kW / 2 - w / 2, top + i * lineStep, 0xFFFFFFFF, BitmapFont::Align::Left);
+        const int w = fixed_.textWidth(lines[static_cast<size_t>(i)]);
+        fixed_.draw(r, tex, lines[static_cast<size_t>(i)], kW / 2 - w / 2, top + i * lineStep, 0xFFFFFFFF, BitmapFont::Align::Left);
     }
     drawSprite(r, tex, character_, 0, kW / 2 - 28, kLivesY + 8);  // feet on the text baseline
     // Ability cards (see the header): spinning, fading in one by one from the middle.
@@ -1489,7 +1510,8 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             SDL_SetTextureAlphaMod(t, 0xFF);
         }
     fixed_.draw(r, tex, "*", kW / 2 - 8, kLivesY);
-    fixed_.draw(r, tex, std::to_string(lives_), kW / 2 + 15, kLivesY);
+    if (infinite_) drawInfinity(r, kW / 2 + 15, kLivesY + 1);  // a drawn mark: the font has no infinity glyph (it printed "00")
+    else fixed_.draw(r, tex, std::to_string(lives_), kW / 2 + 15, kLivesY);
 }
 
 // --- ResultBanner ---

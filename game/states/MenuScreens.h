@@ -610,7 +610,7 @@ public:
 
     // `character` is a player sprite name (e.g. "MarioSmall"); frame 0 is drawn if found.
     void load(const std::string& spriteDir, const std::string& character = "MarioSmall");
-    void open(std::string worldName, int lives);
+    void open(std::string worldName, int lives, bool infiniteLives = false);  // infiniteLives: draw an infinity mark instead of the number
     // Input is ignored: the original card cannot be skipped.
     Action update(const UiInput& in);
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
@@ -636,7 +636,12 @@ public:
     const std::vector<std::string>& lines() const { return lines_; }
     static constexpr int kMaxChars = 46;  // (416 - 2 * 24) / 8
     static constexpr int kMaxLines = 3;
-    static std::vector<std::string> layoutName(const std::string& name);
+    // maxChars: the longest line the screen can show (see charsFor); the default is the 416 px card.
+    static std::vector<std::string> layoutName(const std::string& name, int maxChars = kMaxChars);
+    // How many 8 px characters fit on one title line of a screen `uiW` UI units wide (the card is 416 wide, centred, so a
+    // narrower screen cuts its sides): the narrower of the two minus a margin each side, never below 12 (ours).
+    static int charsFor(int uiW) { return std::max(12, (std::min(416, uiW) - 2 * kTitleMargin) / BitmapFont::kCell); }
+    static constexpr int kTitleMargin = 16;
 
 private:
     std::vector<std::string> lines_;
@@ -645,6 +650,7 @@ private:
     BitmapFont fixed_ = BitmapFont::fixedGrid();
     std::string world_;
     int lives_ = 0;
+    bool infinite_ = false;
     int abilities_ = 0;
     int frame_ = 0;
 };
