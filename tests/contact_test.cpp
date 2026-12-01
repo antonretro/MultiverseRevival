@@ -1,0 +1,368 @@
+// Contact rules (game/player/Contact.h) and the music choice (game/states/BgmChoice.h): stomp chains, Starman kills, combo score,
+// Star duration, music resume. Pure checks first, then the same rules inside the real play loop (LevelViewer, hidden window).
+// Run: build/mvr_contact_tests [game data folder ...] [--shots <dir>]   (exit code 0 = all passed)
+//   no data folders: %USERPROFILE%/Downloads/SFMB-DEMO2.1 and recovery/data/v5.22 (the in-game part FAILS, never skips, without data)
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "game/objects/Enemy.h"
+#include "game/player/Contact.h"
+#include "game/states/BgmChoice.h"
+#include "game/states/LevelViewer.h"
+#include "engine/audio/Audio.h"
+
+using namespace mvr;
+using namespace mvr::contact;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+// One pass of the enemy loop as LevelViewer::updateEnemies runs it: returns what happened to Mario.
+struct Pass { int stomps = 0, kills = 0, hurts = 0, score = 0; bool oneUp = false; };
+struct Foe { bool stompable = true, immune = false, hittable = true; };
+static Pass runLoop(const std::vector<Foe>& foes, bool star, bool falling, ComboCounter& combo) {
+    Pass r;
+    bool stomped = false;
+    for (const Foe& f : foes) {
+        Probe p;
+        p.overlap = true;
+        p.hittable = f.hittable;
+        p.stompable = f.stompable;
+        p.starImmune = f.immune;
+        p.star = star;
+        p.fallingAtStart = falling;  // captured before the loop: a bounce does not change it
+        p.feetAbove = true;
+        p.stompedThisTick = stomped;
+        const Kind k = resolve(p);
+        if (k == Kind::Stomp) { ++r.stomps; stomped = true; const Award a = combo.next(100); r.score += a.score; r.oneUp |= a.oneUp; }
+        else if (k == Kind::StarKill) { ++r.kills; const Award a = combo.next(100); r.score += a.score; r.oneUp |= a.oneUp; }
+        else if (k == Kind::Hurt) ++r.hurts;
+    }
+    return r;
+}
+
+// --- Inside the game: a blank level (ground top at y = 208), the real enemy loop ---
+static void put(LevelViewer& v, const char* group, nlohmann::json o) {
+    nlohmann::json& list = v.levelData()[group];
+    if (!list.is_array()) list = nlohmann::json::array();
+    list.push_back(std::move(o));
+    v.objectsChanged();
+}
+static void shot(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& dir, const std::string& name) {
+    if (dir.empty()) return;
+    SDL_SetRenderTarget(r, target);
+    v.render(1.0);
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+    IMG_SavePNG(s, (std::filesystem::path(dir) / (name + ".png")).string().c_str());
+    SDL_FreeSurface(s);
+    SDL_SetRenderTarget(r, nullptr);
+}
+static bool died(LevelViewer& v) { return v.takeEvent() == LevelViewer::Event::Died; }
+static const Enemy* enemyOfType(const LevelViewer& v, int type) {
+    for (const Enemy& e : v.enemies())
+        if (e.type() == type) return &e;
+    return nullptr;
+}
+static bool knocked(const Enemy* e) { return e && (e->state() == Enemy::State::KnockedAway || e->state() == Enemy::State::Gone); }
+// A Star rises out of the tile Mario stands in (items come out of blocks; addPreviewItem is the emerge path): ticks until he
+// has it. False if he never got it.
+static bool pickStar(LevelViewer& v) {
+    v.addPreviewItem(Item::Kind::Star, static_cast<int>(v.playerX()) / 16, static_cast<int>(v.playerY()) / 16, 0);
+    for (int i = 0; i < 120 && v.starTicks() <= 0; ++i) v.tick();
+    return v.starTicks() > 0;
+}
+
+static void inGame(const std::vector<std::string>& dirs, const std::string& shots) {
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("contact test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    {
+        LevelViewer v(r, dirs);
+        v.setStopAtGoal(true);
+        PlayerInput right;
+        right.right = true;
+
+        // 1. Star touch kills a Goomba and a Koopa: flipped and falling (knocked away), "Kicked", combo 100 then 200.
+        v.newLevel("star kills");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 150.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3002}, {"X", 190.0}, {"Y", 208.0}});
+        v.startPlaytest(60, 208);
+        const int score0 = v.score();
+        CHECK(pickStar(v), "in game: Mario picks up the Star (2005)");
+        CHECK(v.score() - score0 == 1000, "in game: the Star pays 1000 (event 0x7d5, confirmed)");
+        CHECK(v.starTicks() > contact::kStarTicks - 40, "in game: the star runs 768 ticks");
+        for (int i = 0; i < 8; ++i) v.tick();
+        shot(r, target, v, shots, "star_kill_0_before");
+        const int scoreStar = v.score();
+        bool dead = false, goombaFlew = false, koopaFlew = false;
+        float goombaVy = 0;
+        int frame = 1, after = -1;
+        v.setTestInput(right);
+        for (int i = 0; i < 150; ++i) {
+            v.tick();
+            dead |= died(v);
+            const Enemy* g = enemyOfType(v, 3001);
+            const Enemy* k = enemyOfType(v, 3002);
+            if (knocked(g) && !goombaFlew && g) goombaVy = g->vy();
+            if ((knocked(g) && !goombaFlew) || (knocked(k) && !koopaFlew)) after = 0;
+            if (after >= 0 && after < 24 && after % 6 == 0) shot(r, target, v, shots, "star_kill_" + std::to_string(frame++));
+            if (after >= 0) ++after;
+            goombaFlew |= knocked(g);
+            koopaFlew |= knocked(k);
+        }
+        v.setTestInput({});
+        CHECK(!dead, "in game: Mario with the star is never hurt by them");
+        CHECK(goombaFlew, "in game: the star kills the Goomba on touch (it no longer passes through)");
+        CHECK(goombaVy < 0, "in game: the Goomba is knocked up and away (flip, then falls off screen)");
+        CHECK(koopaFlew, "in game: the star kills the Koopa on touch");
+        CHECK(v.score() - scoreStar == 100 + 200, "in game: combo climbs on the ground while the star runs: 100, then 200");
+        CHECK(v.starTicks() > 0, "in game: the star is still running");
+
+        // 2. Bowser is immune: the star does not hurt him, and he does not hurt Mario.
+        v.newLevel("star bowser");
+        put(v, "Enemy", {{"Type", 3008}, {"X", 140.0}, {"Y", 208.0}, {"CanFire", false}, {"CanThrowHammer", false}, {"PowerUp", false}, {"RealType", 8}});
+        v.startPlaytest(60, 208);
+        CHECK(pickStar(v), "in game (Bowser): Mario picks up the Star");
+        const int hp0 = v.batch2().bowsers.empty() ? -1 : v.batch2().bowsers[0].hp();
+        const int scoreB = v.score();
+        dead = false;
+        v.setTestInput(right);
+        for (int i = 0; i < 120; ++i) { v.tick(); dead |= died(v); }
+        v.setTestInput({});
+        CHECK(hp0 > 0 && !v.batch2().bowsers.empty() && v.batch2().bowsers[0].hp() == hp0 && !v.batch2().bowsers[0].dying(),
+              "in game: a star cannot hurt Bowser (HP unchanged, not dying)");
+        CHECK(v.score() == scoreB, "in game: touching Bowser with the star scores nothing");
+        CHECK(!dead, "in game: Bowser does not hurt Mario while the star runs");
+
+        // 3. Stomp chain: falling onto two overlapping Goombas: both stomped, 100 then 200, Mario not hurt.
+        v.newLevel("stomp chain");
+        // Both walk left 0.5 px/tick and Mario lands ~17 ticks later: they start 8.5 px right so both are under him then.
+        put(v, "Enemy", {{"Type", 3001}, {"X", 108.5}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 116.5}, {"Y", 208.0}});
+        v.startPlaytest(104, 150);
+        const int scoreC = v.score();
+        dead = false;
+        for (int i = 0; i < 60; ++i) { v.tick(); dead |= died(v); }
+        int squashed = 0;
+        for (const Enemy& e : v.enemies()) squashed += e.state() == Enemy::State::Squashed || e.state() == Enemy::State::Gone;
+        CHECK(squashed == 2 && !dead, "in game: falling onto two overlapping Goombas stomps both, Mario is not hurt");
+        CHECK(v.score() - scoreC == 100 + 200, "in game: stomp chain scores 100 + 200 like the original (FUN_004cc920)");
+
+        // 3b. Play report "I squished a Goomba and died" / "landed on the top-ish of the other Goomba and died": two Goombas side by
+        // side. In every style, small and big Mario: (a) fall onto the first while walking toward the second, (b) bounce off the
+        // first and come down on the second's top corner, (c) land straight on the second's top corner. Mario is never hurt.
+        {
+            std::vector<std::string> styles = v.catalog().styles();
+            int runs = 0, hurts = 0, cornerStomps = 0, cornerTries = 0;
+            std::string firstBad;
+            for (const std::string& st : styles) {
+                for (int big = 0; big < 2; ++big) {
+                    for (int mode = 0; mode < 3; ++mode) {
+                        v.newLevel("two goombas");
+                        v.levelData()["GameTheme"] = st;
+                        v.applySettings();
+                        put(v, "Enemy", {{"Type", 3001}, {"X", 100.0}, {"Y", 208.0}});
+                        put(v, "Enemy", {{"Type", 3001}, {"X", 117.0}, {"Y", 208.0}});
+                        // (a) above the first, walking right; (b) above the first's left edge, running right with jump held;
+                        // (c) straight above the second's left corner (12 px off its centre: the boxes just overlap).
+                        const float sx = mode == 0 ? 100.0f : mode == 1 ? 94.0f : 105.0f;
+                        v.startPlaytest(sx, mode == 2 ? 120.0f : 150.0f);
+                        if (big) v.giveBig();
+                        PlayerInput in;
+                        in.right = mode != 2;
+                        in.run = mode == 1;
+                        in.jump = mode == 1;
+                        v.setTestInput(in);
+                        bool hurt = false;
+                        for (int i = 0; i < 90 && !hurt; ++i) {
+                            v.tick();
+                            hurt |= died(v) || (big && !v.playerBig());
+                        }
+                        v.setTestInput({});
+                        ++runs;
+                        if (hurt) { ++hurts; if (firstBad.empty()) firstBad = st + (big ? " big" : " small") + " mode " + std::to_string(mode); }
+                        if (mode == 2) {
+                            ++cornerTries;
+                            const Enemy* second = v.enemies().size() >= 2 ? &v.enemies()[1] : nullptr;  // level order
+                            cornerStomps += second && (second->state() == Enemy::State::Squashed || second->state() == Enemy::State::Gone);
+                        }
+                    }
+                }
+            }
+            CHECK(runs > 0, "two Goombas: ran in every style");
+            const std::string msg = "two Goombas side by side: stomping one never lets the other hurt Mario, small and big, " +
+                                    std::to_string(styles.size()) + " styles (" + std::to_string(hurts) + " of " + std::to_string(runs) +
+                                    " runs hurt" + (firstBad.empty() ? "" : ", first: " + firstBad) + ")";
+            CHECK(hurts == 0, msg.c_str());
+            CHECK(cornerStomps == cornerTries, "two Goombas: falling onto a Goomba's top corner is a stomp");
+        }
+
+        // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
+        v.newLevel("star music");
+        const std::string style = v.styleName();
+        const std::vector<std::string> themes = v.catalog().themes(style);
+        v.levelData()["Theme"] = themes.empty() ? std::string() : themes.front();
+        v.applySettings();
+        const std::string defaultTrack = v.themeBgm();
+        std::string pick;
+        for (const std::string& t : themes) {
+            v.levelData()["Theme"] = t;
+            v.applySettings();
+            if (!v.themeBgm().empty() && v.themeBgm() != defaultTrack) { pick = t; break; }
+        }
+        CHECK(!pick.empty(), "in game (music): the style has a theme with its own track");
+        v.startPlaytest(60, 208);
+        const std::string levelTrack = v.themeBgm();
+        CHECK(pickStar(v), "in game (music): Mario picks up the Star");
+        v.tick();
+        CHECK(Audio::get().bgm() == "Starman", "in game (music): Starman plays during the star");
+        int guard = 0;
+        while (v.starTicks() > contact::kStarMusicEnds && guard++ < 1000) v.tick();
+        v.tick();
+        CHECK(v.starTicks() > 0 && Audio::get().bgm() == levelTrack,
+              "in game (music): with 192 ticks of star left the level's own track resumes (FUN_004cad40)");
+        while (v.starTicks() > 0 && guard++ < 2000) v.tick();
+        v.tick();
+        const std::string msg = "in game (music): after the star the level's track (" + levelTrack + ") plays, not the style default (" + defaultTrack + ")";
+        CHECK(Audio::get().bgm() == levelTrack && levelTrack != defaultTrack && levelTrack != "Starman", msg.c_str());
+    }
+    SDL_DestroyTexture(target);
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+    IMG_Quit();
+    SDL_Quit();
+}
+
+int main(int argc, char** argv) {
+    // --- combo table [C] ---
+    {
+        ComboCounter c;
+        const int want[8] = {100, 200, 400, 500, 1000, 2000, 4000, 8000};
+        bool ok = true;
+        for (int i = 0; i < 8; ++i) { const Award a = c.next(100); ok = ok && a.score == want[i] && !a.oneUp; }
+        CHECK(ok, "combo: 100, 200, 400, 500, 1000, 2000, 4000, 8000");
+        CHECK(c.next(100).oneUp, "combo: the ninth kill in a chain is a 1UP");
+        c.reset();
+        CHECK(c.next(100).score == 100, "combo: landing resets the chain");
+        c.reset();
+        CHECK(c.next(200).score == 200 && c.next(200).score == 400, "combo: a 200 base starts at the second slot");
+        c.reset();
+        CHECK(c.next(800).score == 800 && c.count() == 1, "combo: a value not in the table (800) is paid as it is and still counts (FUN_004cc920)");
+        CHECK(resetsChain(true, 0) && !resetsChain(true, 300) && !resetsChain(false, 0),
+              "combo: landing resets the chain only with no star (landing @ 0x005fe7d0)");
+    }
+    // --- stomp chain [C gate, fix] ---
+    {
+        ComboCounter c;
+        Pass r = runLoop({Foe{}, Foe{}}, false, true, c);
+        CHECK(r.stomps == 2 && r.hurts == 0 && r.score == 300, "chain: two overlapping walkers are both stomped (100 + 200), Mario is not hurt");
+        c = ComboCounter();
+        r = runLoop({Foe{}, Foe{false, false, true}}, false, true, c);  // goomba then a Spiny
+        CHECK(r.stomps == 1 && r.hurts == 1, "chain: a Spiny next to a stomped Goomba still hurts, exactly once");
+        Probe side;
+        side.overlap = true; side.fallingAtStart = false; side.feetAbove = false; side.stompedThisTick = true;
+        CHECK(resolve(side) == Kind::None, "chain: a stompable walker touched after a stomp never hurts");
+        side.stompedThisTick = false;
+        CHECK(resolve(side) == Kind::Hurt, "side touch with no stomp hurts");
+        Probe dead;
+        dead.overlap = true; dead.hittable = false; dead.fallingAtStart = false;
+        CHECK(resolve(dead) == Kind::None, "a stomped / kicked / dying enemy cannot hurt (vfunction167)");
+    }
+    // --- Starman [C duration, I kill rule] ---
+    {
+        ComboCounter c;
+        Pass r = runLoop({Foe{}, Foe{false}, Foe{}}, true, false, c);  // Goomba, Spiny / Piranha (not stompable), Goomba
+        CHECK(r.kills == 3 && r.hurts == 0 && r.score == 100 + 200 + 400, "star: every hittable enemy dies, stompable or not, combo 100/200/400");
+        c = ComboCounter();
+        r = runLoop({Foe{true, true}}, true, false, c);
+        CHECK(r.kills == 0, "star: an immune class (Thwomp / Grinder / boss) is not killed");
+        c = ComboCounter();
+        r = runLoop({Foe{true, false, false}}, true, false, c);
+        CHECK(r.kills == 0 && r.hurts == 0, "star: a dying enemy is ignored");
+        CHECK(kStarTicks == 768 && kStarMusicEnds == 192, "star: 768 ticks, music ends with 192 left [C]");
+        c = ComboCounter();
+        std::vector<Foe> nine(9);
+        r = runLoop(nine, true, false, c);
+        CHECK(r.kills == 9 && r.oneUp, "star: nine kills in a row end in a 1UP");
+        Probe off;
+        off.overlap = true; off.fallingAtStart = false; off.star = false;
+        CHECK(resolve(off) == Kind::Hurt, "star over: contact hurts again");
+    }
+    // --- kick-away speed [C] ---
+    {
+        Enemy e(Enemy::Kind::Goomba, 100, 160);
+        e.knockAway(50);
+        CHECK(std::fabs(e.vx() - 2.0f) < 0.001f, "kick-away: 2.0 px/tick away from Mario (DAT_007899f8)");
+        Enemy f(Enemy::Kind::Goomba, 100, 160);
+        f.knockAway(150);
+        CHECK(std::fabs(f.vx() + 2.0f) < 0.001f, "kick-away: -2.0 when Mario is on the right");
+    }
+    // --- shell vs blocks [C v5.22]: a sliding shell bounces off any solid tile and bumps ("HitBlock"); no brick / ? / note block reaction ---
+    {
+        auto wallAt20 = [](int tx, int ty) { return (tx >= 20 || tx <= 0 || ty >= 10) ? TileCollision::Solid : TileCollision::None; };
+        Enemy k(Enemy::Kind::GreenKoopa, 200, 160);
+        k.activate();
+        for (int i = 0; i < 4; ++i) k.tick(wallAt20, 0.33f);
+        k.stomp(200);
+        k.kick(150);  // kicked to the right
+        int bumps = 0;
+        float vxBefore = k.vx();
+        for (int i = 0; i < 120; ++i) { k.tick(wallAt20, 0.33f); if (k.takeWallBump()) ++bumps; }
+        CHECK(vxBefore > 0 && bumps >= 1 && k.state() == Enemy::State::ShellSliding, "shell: hits the tile side, bumps, keeps sliding");
+        CHECK(k.vx() < 0 || bumps >= 2, "shell: reverses off the block");
+        CHECK(!k.takeWallBump(), "shell: one bump event per hit");
+    }
+    // --- music resume: Airship level, area zone, Star, pipe, death ---
+    {
+        const std::string stage = "Airship", overworld = "Overworld";
+        bgm::AreaTrack area;
+        CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: the level starts on its own Theme track (Airship)");
+        area.update("Zone", "zone.ogg");  // enters a 6050 zone
+        CHECK(bgm::loopTrack(0, area.file, stage) == "zone.ogg", "music: a BGM Area zone plays its song");
+        area.update("", "");  // walks out of the zone
+        CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: leaving the zone puts the stage track back (BgmArea, v7.8 confirmed)");
+        area.reset();  // level reload / sub-area load
+        CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: a reload returns to the level's Theme track, never the 1-1 default");
+        CHECK(bgm::loopTrack(0, area.file, stage) != overworld, "music: the style default is never chosen over the level's track");
+        CHECK(bgm::loopTrack(kStarTicks, area.file, stage) == "Starman", "music: Star music while the star runs");
+        CHECK(bgm::loopTrack(kStarMusicEnds, area.file, stage) == "Airship", "music: with 192 ticks left the stage track returns (Airship)");
+        CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: after the star ends it is still Airship");
+        area.update("Zone", "zone.ogg");
+        CHECK(bgm::loopTrack(0, area.file, stage) == "zone.ogg", "music: back inside the zone its song plays again");
+        area.update("", "");
+        CHECK(bgm::loopTrack(0, area.file, stage) == "Airship", "music: after a pipe round trip / respawn outside every zone it is the stage track");
+    }
+    // --- in game ---
+    {
+        std::vector<std::string> dirs;
+        std::string shots;
+        for (int i = 1; i < argc; ++i) {
+            const std::string a = argv[i];
+            if (a == "--shots" && i + 1 < argc) shots = argv[++i];
+            else dirs.push_back(a);
+        }
+        if (dirs.empty()) {
+            if (const char* home = std::getenv("USERPROFILE")) dirs.push_back(std::string(home) + "/Downloads/SFMB-DEMO2.1");
+            dirs.push_back("recovery/data/v5.22");
+        }
+        bool any = false;
+        for (const std::string& d : dirs) any |= std::filesystem::exists(d);
+        CHECK(any, "in game: a game data folder is there (pass data folders as arguments)");
+        if (!shots.empty()) std::filesystem::create_directories(shots);
+        if (any) inGame(dirs, shots);
+    }
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    return failures ? 1 : 0;
+}

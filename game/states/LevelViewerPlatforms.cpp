@@ -5,6 +5,9 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
+#include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "game/objects/Platforms.h"
 
@@ -34,11 +37,97 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
         // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
-        backTiles_.push_back({c.tx, c.ty, c.tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14});
+        int tile = c.tile;
+        bool darker = false;
+        // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
+        // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
+        if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
+        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
     }
+}
+
+int LevelViewer::solidArtTile(int id, bool topRow, bool& darker) {
+    darker = false;
+    if (!textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id)) return id;
+    darker = true;
+    const int wall = topRow ? 113 : 114;
+    if (textures_->tileHasArt(theme_.tileImage, wall)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Wall tile"); return wall; }
+    if (textures_->tileHasArt(theme_.tileImage, 0x48)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Semi Solid body"); return 0x48; }
+    noteFallback("PLACEHOLDER", "Solid 1027: no art in this style's tile sheet at all, drew a stand-in square");
+    return -1;
+}
+
+bool LevelViewer::solidArtAvailable() {
+    if (!textures_ || theme_.tileImage.empty()) return false;
+    for (int id : {242, 8, 113, 114, 0x48}) if (textures_->tileHasArt(theme_.tileImage, id)) return true;
+    return false;
+}
+
+namespace {
+SDL_Surface* rgbaSurface(const std::string& path) {
+    if (path.empty()) return nullptr;
+    SDL_Surface* raw = vfs::loadSurface(path);
+    if (!raw) return nullptr;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(raw);
+    return s;
+}
+inline const uint8_t* px(const SDL_Surface* s, int x, int y) { return static_cast<const uint8_t*>(s->pixels) + y * s->pitch + x * 4; }
+}  // namespace
+
+int LevelViewer::semiSolidIconSubType() {
+    if (!textures_ || theme_.tileImage.empty()) return 0;
+    const std::string key = level_.gameTheme + "|" + level_.theme + "|" + theme_.tileImage;
+    if (key == semiIconKey_) return semiIconSubType_;
+    semiIconKey_ = key;
+    semiIconSubType_ = 0;
+    // The palette sheet the editor shows (Editor::paletteSheet): DesignPalette<Theme>, then DesignPalette, style folders first.
+    std::vector<std::string> dirs = styleSpriteDirs_;
+    for (const auto& d : spriteDirs_)
+        if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+    std::string palette;
+    for (const std::string& name : {"DesignPalette" + level_.theme, std::string("DesignPalette")}) {
+        for (const auto& d : dirs)
+            if (vfs::isFile(std::filesystem::path(d) / (name + ".png"))) { palette = (std::filesystem::path(d) / (name + ".png")).string(); break; }
+        if (!palette.empty()) break;
+    }
+    SDL_Surface* pal = rgbaSurface(palette);
+    SDL_Surface* tiles = rgbaSurface(textures_->pathOf(theme_.tileImage));
+    if (pal && tiles && pal->w >= 512 && pal->h >= 64 && tiles->w >= 256 && tiles->h >= 112) {
+        const int ix = (27 % 16) * 32, iy = (27 / 16) * 32;
+        const uint8_t* bg = px(pal, ix, iy);  // a cell painted on an opaque square: that colour is background
+        const bool boxed = bg[3] == 255 && !std::memcmp(bg, px(pal, ix + 31, iy + 31), 4);
+        int best = -1, bestScore = -1;
+        for (int st = 0; st < 3; ++st) {
+            std::vector<uint32_t> colours;
+            for (int piece = 0; piece < 12; ++piece) {
+                const int id = semiSolidTile(piece, st);
+                for (int y = 0; y < 16; ++y)
+                    for (int x = 0; x < 16; ++x) {
+                        const uint8_t* p = px(tiles, (id % 16) * 16 + x, (id / 16) * 16 + y);
+                        if (p[3] > 200) colours.push_back((uint32_t(p[0]) << 16) | (uint32_t(p[1]) << 8) | p[2]);
+                    }
+            }
+            std::sort(colours.begin(), colours.end());
+            colours.erase(std::unique(colours.begin(), colours.end()), colours.end());
+            int score = 0;
+            for (int y = 0; y < 32; ++y)
+                for (int x = 0; x < 32; ++x) {
+                    const uint8_t* p = px(pal, ix + x, iy + y);
+                    if (p[3] <= 200 || (boxed && !std::memcmp(p, bg, 4))) continue;
+                    for (uint32_t c : colours)
+                        if (std::abs(int(c >> 16) - p[0]) + std::abs(int((c >> 8) & 255) - p[1]) + std::abs(int(c & 255) - p[2]) <= 24) { ++score; break; }
+                }
+            if (score > bestScore) { bestScore = score; best = st; }
+        }
+        if (best > 0) semiIconSubType_ = best;
+    }
+    if (pal) SDL_FreeSurface(pal);
+    if (tiles) SDL_FreeSurface(tiles);
+    return semiIconSubType_;
 }
 
 void LevelViewer::spawnPlatforms() {
@@ -122,31 +211,34 @@ void LevelViewer::updatePlatforms() {
     }
 }
 
-// The deck: Length x 8 px pieces cut from the style's one-way platform tiles (0x37 left cap, 0x38 middle, 0x39 right cap),
-// 9 px tall (the original's deck pieces are 8 px wide, FUN_00593330; the art is placed by eye: guess). A pulley pair also
-// draws its rope and pulley.
+// The deck art is what the editor's palette icon shows (Anthony's rule): the object sheet "MapObject" of the style,
+// not tile cells. Lift (Bridge::vfunction40 @005932d0 -> FUN_00593330): pieces 8 px apart, frame 8 left cap, 9 middle,
+// 10 right cap (9 when only one piece); Sky Lift (SkyBridge::vfunction40 -> FUN_00598670): frame 11 every 16 px.
+// Placement [C: Bridge::vfunction40 -> FUN_00593330 / SkyBridge FUN_00598670 draw each piece at (object x - width/2 + 4 +
+// i*8 [FUN_00593330: x - cam - w/2 + DAT_00790e90 = 4.0], object y) with the frame's own offset (4,8) / (8,8); the
+// collision box is GameObjectBase::vfunction230 @004cfad0: bottom = y, top = y - height + 1, height 9 (8 for the Sky Lift)].
+// So the 8 px art's top is the box top (Lift) or one pixel above it (Sky Lift), i.e. anchor y = top + 8 / top + 7 for our
+// `top`. NOTE for the coordinator: in the original the object's Y is the deck's BOTTOM row, ours (Lift.h) treats the level
+// Y as the deck TOP; if the level files store the original Y, our deck sits 8 px too low [open, not changed here]. A pulley
+// pair also draws its rope and pulley.
 void LevelViewer::drawPlatforms(int cx, int cy) {
     if (!plat_.lifts.empty()) {
         {
-            SDL_Texture* tiles = textures_->get(theme_.tileImage);
-            auto piece = [&](int tile, bool rightHalf, int dx, int dy, int h) {
-                SDL_Rect src{(tile % 16) * T + (rightHalf ? 8 : 0), (tile / 16) * T, 8, h};
-                SDL_Rect dst{dx - cx, dy - cy, 8, h};
-                if (dst.x + 8 < 0 || dst.x > screenLayout().worldW || dst.y + h < 0 || dst.y > screenLayout().worldH) return;
-                if (tiles && textures_->tileHasArt(theme_.tileImage, tile)) {
-                    drawTexture(renderer_, tiles, &src, &dst);
-                } else if (tiles && textures_->tileHasArt(theme_.tileImage, 0x38)) {
-                    src.x = (0x38 % 16) * T;
-                    src.y = (0x38 / 16) * T;
-                    drawTexture(renderer_, tiles, &src, &dst);
-                } else {
-                    // A visible deck still marks the real collision surface when the style has no lift cells.
-                    if (playing_) noteFallback("PLACEHOLDER", "Lift deck: brown bar (style tile sheet has no lift cells)");
-                    SDL_SetRenderDrawColor(renderer_, 110, 78, 46, 255);
-                    SDL_RenderFillRect(renderer_, &dst);
-                    SDL_SetRenderDrawColor(renderer_, 229, 187, 113, 255);
-                    SDL_RenderDrawLine(renderer_, dst.x, dst.y, dst.x + dst.w - 1, dst.y);
+            const SpriteSheet* mo = objectSheet("MapObject");
+            SDL_Texture* moTex = mo ? sheetTexture("MapObject", mo) : nullptr;
+            const bool haveArt = mo && moTex && mo->frames.size() > 11;
+            auto piece = [&](int frame, int ax, int ay, int dx, int dy, int w, int h) {
+                if (haveArt) {
+                    drawFrame(mo, moTex, frame, static_cast<float>(ax), static_cast<float>(ay), cx, cy);
+                    return;
                 }
+                // A visible deck still marks the real collision surface when the style has no lift frames.
+                if (playing_) noteFallback("PLACEHOLDER", "Lift deck: brown bar (style MapObject sheet has no lift frames)");
+                SDL_Rect dst{dx - cx, dy - cy, w, h};
+                SDL_SetRenderDrawColor(renderer_, 110, 78, 46, 255);
+                SDL_RenderFillRect(renderer_, &dst);
+                SDL_SetRenderDrawColor(renderer_, 229, 187, 113, 255);
+                SDL_RenderDrawLine(renderer_, dst.x, dst.y, dst.x + dst.w - 1, dst.y);
             };
             for (const Lift& l : plat_.lifts) { const auto lerpHere = lerpScope(plat_.lifts, l);
                 if (l.type() == 7 || l.type() == 8) {  // rope over the pulley
@@ -161,13 +253,20 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                     SDL_SetRenderDrawColor(renderer_, 120, 120, 130, 255);
                     SDL_RenderFillRect(renderer_, &wheel);
                 }
-                const int n = static_cast<int>(l.width() / 8);
                 const int left = static_cast<int>(std::lround(l.left())), top = static_cast<int>(std::lround(l.top()));
                 const int h = static_cast<int>(l.height());
+                if (l.kind() == Lift::Kind::SkyLift) {
+                    const int n = static_cast<int>(l.width() / 16);
+                    for (int i = 0; i < n; ++i) piece(11, left + 8 + i * 16, top + 7, left + i * 16, top, 16, h);
+                    continue;
+                }
+                // Pieces step by the frame's own width: 8 px in the classic sheets (FUN_00593330), 16 px in NSMB's, so the
+                // art covers exactly the deck box (16 px frames every 8 px stuck out 4 px each side: Anthony, "why offset").
+                const int step = haveArt && mo->frames[9].w >= 16 ? 16 : 8;
+                const int n = std::max(1, static_cast<int>(l.width()) / step);
                 for (int i = 0; i < n; ++i) {
-                    if (n == 1 || (i > 0 && i < n - 1)) piece(0x38, false, left + i * 8, top, h);
-                    else if (i == 0) piece(0x37, false, left, top, h);
-                    else piece(0x39, true, left + i * 8, top, h);
+                    const int frame = l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10;  // FUN_00593330: Length 1 = all frame 9
+                    piece(frame, left + step / 2 + i * step, top + 8, left + i * step, top, step, h);
                 }
             }
         }

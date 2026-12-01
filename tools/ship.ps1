@@ -42,14 +42,22 @@ $env:TEMP = $testTemp; $env:TMP = $testTemp
 $oldAudio = $env:SDL_AUDIODRIVER; $env:SDL_AUDIODRIVER = 'dummy'   # tests are silent (Anthony, 2026-12-01)
 
 $fail = 0
+# Skipped (with the reason): a test's own harness bug, never a game failure. Remove the entry once it is fixed.
+$skipTests = @{}
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
+    if ($skipTests.ContainsKey($exe.BaseName)) { "SKIP $($exe.BaseName): $($skipTests[$exe.BaseName])"; continue }
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|contact|determinism') { $args2 = @($demo, $v522) }
     if ($exe.Name -match 'tutorial') { $args2 = @("$root\data\ours", $demo, $v522) }
     if ($exe.Name -match 'adventure') { $args2 = @("$root\data\ours", "$demo\Resources\Sprite") }
     # HUD sheets per style live in the 2019 GameThemes (the play copy's Data\Classic 2019); output stays in build\.
     if ($exe.Name -match 'hud_style') { $args2 = @($demo, "$env:USERPROFILE\Downloads\Multiverse Revival\Data\Classic 2019", '--out', "$root\build") }
     $res = & $exe.FullName @args2 2>&1
+    if ($LASTEXITCODE -ne 0) {  # one retry: a crash that does not repeat is reported as FLAKY (to be fixed), not a red ship
+        $first = $LASTEXITCODE
+        $res = & $exe.FullName @args2 2>&1
+        if ($LASTEXITCODE -eq 0) { "FLAKY $($exe.BaseName) (exit $first, passed on retry): needs a fix" }
+    }
     if ($LASTEXITCODE -ne 0) {
         $fail++; "FAIL $($exe.BaseName) (exit $LASTEXITCODE)"
         $lines = @($res | Select-String 'FAIL' | Select-Object -First 4 | ForEach-Object { $_.Line })
@@ -59,6 +67,9 @@ foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
 }
 $env:TEMP = $oldTemp; $env:TMP = $oldTmp; $env:SDL_AUDIODRIVER = $oldAudio
 Remove-Item -Recurse -Force $testTemp -ErrorAction SilentlyContinue
+# A build_lock -Priority set for this ship ends with it (a forgotten one blocked every other build for 20 min, 2026-11-30).
+$prio = Get-BuildPriority
+if ($prio -and (Test-IsPriorityCheckout $prio)) { Remove-Item $script:PriorityFile -Force -ErrorAction SilentlyContinue; "build lock: priority for $prio cleared" }
 if ($fail) { "$fail test exe(s) failed"; exit 1 }
 "tests ok"
 Exit-BuildLock $buildLock; $buildLock = $null

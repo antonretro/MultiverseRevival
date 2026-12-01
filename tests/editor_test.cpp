@@ -696,8 +696,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 const size_t li = ev.size() - 1;
                 const int X = static_cast<int>(ev[li].value("X", 0.0)), Y = static_cast<int>(ev[li].value("Y", 0.0));
                 key(ed, SDLK_s);
-                click(ed, sx(X + 4), sy(Y - 8));
-                const int cx = X - 8 + 8 * length, hy = sy(Y - 8);
+                click(ed, sx(X), sy(Y - 4));
+                const int cx = X, hy = sy(Y - 4);  // the lift's own rect: centred on X, deck y-8..y (Editor extentOf)
                 drag(ed, sx(cx + fromOff), hy, sx(cx + toOff), hy);
                 const int got = ev[li].value("MoveDistance", -1);
                 lengthAfter = ev[li].value("Length", 0);

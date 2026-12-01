@@ -1,235 +1,531 @@
 {
-  "updated": "2026-11-30 15:32",
-  "sessions": [
+ "updated": "2026-11-30 21:44",
+ "sessions": [
+  {
+   "title": "Coordinator #3: reviews, merges, ships",
+   "status": "working",
+   "items": [
+    "QUEUE"
+   ],
+   "note": "Every fix reviewed and tested before it reaches the play copy. Builds now on the fast C: drive."
+  },
+  {
+   "title": "Platform art: lifts draw like their editor icon",
+   "status": "working",
+   "items": [
+    "B5"
+   ],
+   "note": "Merged; ship 34 building now (first build on C:)."
+  },
+  {
+   "title": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
+   "status": "working",
+   "items": [
+    "B3"
+   ],
+   "note": "Building; ships right after platform art. Jump feel (buffer + coyote) next."
+  },
+  {
+   "title": "Editor: free-placed items / coins, Home tab rebalance, Character list heads",
+   "status": "working",
+   "items": [
+    "D7"
+   ],
+   "note": "Building on C:. Then palette regroup and 30 sub-stages."
+  },
+  {
+   "title": "Fall camera + enemy / platform shimmer",
+   "status": "waiting",
+   "items": [
+    "A8"
+   ],
+   "note": "Fall camera built; shimmer fix pushed. Both in the next batch ship. Checking Anthony's '32 px steps' report."
+  },
+  {
+   "title": "HUD step 2: one text style per game, readable letters, nothing cut off",
+   "status": "waiting",
+   "items": [
+    "B9"
+   ],
+   "note": "Pushed; in the batch ship. Lives screen with ability-card cartridges next."
+  },
+  {
+   "title": "Title icons: Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll",
+   "status": "waiting",
+   "items": [
+    "D19",
+    "C1"
+   ],
+   "note": "Pushed; in the batch ship. Shop rules: original costumes free, ours bought, rename costs a coupon."
+  },
+  {
+   "title": "Pause menu + popups in the menu look; Open in Editor",
+   "status": "waiting",
+   "items": [
+    "D13",
+    "D14"
+   ],
+   "note": "Pushed; in the batch ship (shots to Anthony first). Adventure / Select World / world map next."
+  },
+  {
+   "title": "Effects, Message Block hop, costume fly-off; ability cards",
+   "status": "waiting",
+   "items": [
+    "B5",
+    "A2"
+   ],
+   "note": "Pushed; effects in the batch ship, ability cards in the one after."
+  },
+  {
+   "title": "Determinism + time bonus + level bot v2 / v3",
+   "status": "waiting",
+   "items": [
+    "G1"
+   ],
+   "note": "Reviewed; in the batch ship. Then the bot tries every level again."
+  }
+ ],
+ "landed": [
+  "Batch 1 (16:48): door keys fly to the door + key coins, cannon FireType, style 'Die' death sound, castle soft-lock fixed, note blocks 164-171, SML2Color levels open as SML2DX, editor UI sizes 3.25/3.5/4, Phosphor editor icons, Message Block box fixes.",
+  "Speech bubbles stay inside the window; beat-check static pass (docs/beatable.md).",
+  "1.0 scope LOCKED (Anthony): play bugs, game flow, menus + editor in the kit, every shipped level beatable, 4 builds. The rest is 1.1.",
+  "Hotel Mario: side-view jump / skid, front view for crouch, pipes and death (f086a7e).",
+  "Backups: all work-in-progress branches pushed to the private GitHub repo.",
+  "C: drive cleanup: 10.6 GB freed (temp, Chrome cache, old build output, Hugging Face models).",
+  "Show hitboxes: Options switch + F3 draws Mario's, enemies' and items' collision boxes and the block a head hits.",
+  "Editor: new Style and theme picker (search, grid / list, previews load without lag) and Mystery shroom costume picker with a Random pool per stage.",
+  "Editor move tool: grab platforms by their border while painting, Alt for free pixel placement, a drag handle for a lift's path, hand cursor when panning.",
+  "main.cpp split into one class per screen (game/screens/): a pure refactor, no change in how the game behaves.",
+  "Editor palette icons drawn from each style's own sprites (sharp in NSMBU / HD styles); one note per paint stroke instead of one per tile.",
+  "Editor follow-ups: right-click menu with Properties, click opens Properties, test play from START (or the TEST flag), box selection moves tiles + objects, resize and stage-size handles, yellow camera line, dotted trail.",
+  "Layer order: vines behind tiles and ceilings, pipes drawn over Mario / items / enemies (original priorities); vines also behind cave walls / water bodies.",
+  "Editor (D7): merged c8579b1; Demo 2.1 MapEditor layout in the kit, docking panels, properties grid with search, whole-pixel zoom (3x at 1080p), style switch keeps the theme.",
+  "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
+  "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
+  "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",
+  "Menus group C (D13): merged 84b8847; Stage Pack, Challenge, Planet, Summary and Revival Workshop on the UI kit, Workshop takes mouse + wheel.",
+  "B3 enemies batch 1 + B5 fixes batch 2: merged 13e0311.",
+  "Per-style HUD (B2): merged cf64a28; each style draws its own HUD and clear banner; Options > HUD style ('Per game' default).",
+  "Avatar slots (C1b): merged f290b9b; 10 saved avatars.",
+  "Title icons: no line under the 8 top icons (9426267).",
+  "Profile / stats (D3): merged 482ca1d; 10 real lifetime counters on art cards, F8 on the title.",
+  "Title screen (D2): merged 45900cc; profile chip, 8 icons, 5 picture tiles, attract cycles stages. 3DS/Wii U/Android layouts are a follow-up.",
+  "Message box on top + HUD size: merged 2026-11-29; play copy refresh running.",
+  "Stage endings + gizmos (B8, B4): merged 2026-11-29; play copy refresh running.",
+  "UI kit + motion engine (D1): merged 2026-11-29; play copy refresh running.",
+  "Theme picker lag fix: merged 2026-11-29; play copy refresh running.",
+  "Yumetaro costume fix: In the play copy (2026-11-29).",
+  "Pixel shimmer fix (A8): Merged 6c9dd35; goes into the next play copy refresh.",
+  "SM64 polish: In the play copy (2026-11-29).",
+  "F11 / Alt+Enter full screen (next build)",
+  "build_lock no longer waits 45 min for AntonCut builds",
+  "SMB1 Reimagined installed (12 theme packs total)",
+  "A1: all leftover work committed (lifts carry enemies, Luigi/Toad physics, HideHUD, lives, BGM restart, jump-over flagpole, Pumpkin Head, Safe Block, 3UP Moon, editor fixes, Server screen)",
+  "B0: Demo 2.1 parity sweep (511 rows)",
+  "F0: art audit with image prompts",
+  "D0: UI design system + 14 mockups (approved)",
+  "E9: style packs folder + 11 theme packs installed (merged)"
+ ],
+ "releases": [
+  {
+   "id": "beta1",
+   "name": "Beta 1",
+   "status": "past",
+   "date": "2026-11-23",
+   "tagline": "First public build",
+   "groups": [
     {
-      "title": "Coordinator #3: queue, reviews, merges, installs",
-      "status": "working",
-      "items": [
-        "QUEUE"
-      ],
-      "note": "One build at a time; every fix reviewed, tested and screenshotted before it reaches the play copy."
-    },
-    {
-      "title": "Editor: icons to Phosphor, bigger UI sizes, block contents, slopes, F5 hint",
-      "status": "working",
-      "items": [
-        "D7",
-        "D16"
-      ],
-      "note": "Icon swap written; then UI scale step-up (Medium = old Large), click a block to edit its contents, Object properties follows selection, slope fixes, painting ignores semisolids."
-    },
-    {
-      "title": "Hitbox + crouch (12x14 duck box, stand-up rule), head bump, falling camera",
-      "status": "working",
-      "items": [
-        "A8",
-        "B3"
-      ],
-      "note": "Step 1 (Show hitboxes) merged; step 2 building."
-    },
-    {
-      "title": "Platform art = editor icon (lifts, Sky Lift, Solid fallback)",
-      "status": "waiting",
-      "items": [
-        "B3"
-      ],
-      "note": "4 commits ready; builds after the hitbox fix."
-    },
-    {
-      "title": "HUD: no file name in WORLD, text clamped, readable over clouds, no double outline, nothing cut off",
-      "status": "waiting",
-      "items": [
-        "B2",
-        "B9"
-      ],
-      "note": "Coded; waiting for its build slot."
-    },
-    {
-      "title": "Castle soft-lock + STAGE CLEAR text",
-      "status": "waiting",
-      "items": [
-        "B1"
-      ],
-      "note": "Fix + 7 goal-type tests coded."
-    },
-    {
-      "title": "Note blocks (tiles 164-171), effects (dust, twinkle, hit, fire burst)",
-      "status": "waiting",
-      "items": [
-        "B5"
-      ],
-      "note": "Coded; waiting for build."
-    },
-    {
-      "title": "Enemy contact: Star kills, stomp chains, music track, shells bounce (as in v5.22)",
-      "status": "waiting",
-      "items": [
-        "B3"
-      ],
-      "note": "Coded; waiting for build."
-    },
-    {
-      "title": "Changelog features: 3UP Moon, Angry Sun, locked stage, crates, signs never flip; then custom blocks 900-907",
-      "status": "working",
-      "items": [
-        "E0",
-        "F42"
-      ],
-      "note": "Batch 2 coded; custom blocks next (our own design matched to the devlog)."
-    },
-    {
-      "title": "Message box redesign: compact, top, pages, pauses the game",
-      "status": "working",
-      "items": [
-        "D14"
-      ],
-      "note": "Plan sent to coordinator."
-    },
-    {
-      "title": "SML2 DX: old SML2Color levels open in the full-art SML2DX pack",
-      "status": "waiting",
-      "items": [
-        "E9"
-      ],
-      "note": "Builds after the hitbox fix."
-    },
-    {
-      "title": "Builds move to the fast C: drive (worktrees, ccache, temp)",
-      "status": "working",
-      "items": [
-        "TOOLS"
-      ],
-      "note": "Active work copies move one at a time; E: keeps the old ones."
+     "title": "",
+     "items": [
+      {
+       "text": "Over 600 levels from Demo 2.1, Classic 2019 and v7.8, with the level editor built in",
+       "state": "done"
+      },
+      {
+       "text": "Windows, Android (phones and TV boxes) and Wii U builds",
+       "state": "done"
+      },
+      {
+       "text": "Stage Pack and Challenge modes, the LEVELS hub and profiles",
+       "state": "done"
+      }
+     ]
     }
-  ],
-  "landed": [
-    "Batch 1 (16:48): door keys fly to the door + key coins, cannon FireType, style 'Die' death sound, castle soft-lock fixed, note blocks 164-171, SML2Color levels open as SML2DX, editor UI sizes 3.25/3.5/4, Phosphor editor icons, Message Block box fixes.",
-    "Speech bubbles stay inside the window; beat-check static pass (docs/beatable.md).",
-    "1.0 scope LOCKED (Anthony): play bugs, game flow, menus + editor in the kit, every shipped level beatable, 4 builds. The rest is 1.1.",
-    "Hotel Mario: side-view jump / skid, front view for crouch, pipes and death (f086a7e).",
-    "Backups: all work-in-progress branches pushed to the private GitHub repo.",
-    "C: drive cleanup: 10.6 GB freed (temp, Chrome cache, old build output, Hugging Face models).",
-    "Show hitboxes: Options switch + F3 draws Mario's, enemies' and items' collision boxes and the block a head hits.",
-    "Editor: new Style and theme picker (search, grid / list, previews load without lag) and Mystery shroom costume picker with a Random pool per stage.",
-    "Editor move tool: grab platforms by their border while painting, Alt for free pixel placement, a drag handle for a lift's path, hand cursor when panning.",
-    "main.cpp split into one class per screen (game/screens/): a pure refactor, no change in how the game behaves.",
-    "Editor palette icons drawn from each style's own sprites (sharp in NSMBU / HD styles); one note per paint stroke instead of one per tile.",
-    "Editor follow-ups: right-click menu with Properties, click opens Properties, test play from START (or the TEST flag), box selection moves tiles + objects, resize and stage-size handles, yellow camera line, dotted trail.",
-    "Layer order: vines behind tiles and ceilings, pipes drawn over Mario / items / enemies (original priorities); vines also behind cave walls / water bodies.",
-    "Editor (D7): merged c8579b1; Demo 2.1 MapEditor layout in the kit, docking panels, properties grid with search, whole-pixel zoom (3x at 1080p), style switch keeps the theme.",
-    "Stage select (D13): list + detail; style plates on each row, level picture and info, Play.",
-    "Menus group A (D13): merged ffe8d0b; Credits, Stage select, Confirm, Controls, Update, Server, What's new on the UI kit.",
-    "Avatar slots: empty slots are a clean '+' icon, Paint is a pencil (46d76ea).",
-    "Menus group C (D13): merged 84b8847; Stage Pack, Challenge, Planet, Summary and Revival Workshop on the UI kit, Workshop takes mouse + wheel.",
-    "B3 enemies batch 1 + B5 fixes batch 2: merged 13e0311.",
-    "Per-style HUD (B2): merged cf64a28; each style draws its own HUD and clear banner; Options > HUD style ('Per game' default).",
-    "Avatar slots (C1b): merged f290b9b; 10 saved avatars.",
-    "Title icons: no line under the 8 top icons (9426267).",
-    "Profile / stats (D3): merged 482ca1d; 10 real lifetime counters on art cards, F8 on the title.",
-    "Title screen (D2): merged 45900cc; profile chip, 8 icons, 5 picture tiles, attract cycles stages. 3DS/Wii U/Android layouts are a follow-up.",
-    "Message box on top + HUD size: merged 2026-11-29; play copy refresh running.",
-    "Stage endings + gizmos (B8, B4): merged 2026-11-29; play copy refresh running.",
-    "UI kit + animation engine (D1): merged 2026-11-29; play copy refresh running.",
-    "Theme picker lag fix: merged 2026-11-29; play copy refresh running.",
-    "Yumetaro costume fix: In the play copy (2026-11-29).",
-    "Pixel shimmer fix (A8): Merged 6c9dd35; goes into the next play copy refresh.",
-    "SM64 polish: In the play copy (2026-11-29).",
-    "F11 / Alt+Enter full screen (next build)",
-    "build_lock no longer waits 45 min for AntonCut builds",
-    "SMB1 Reimagined installed (12 theme packs total)",
-    "A1: all leftover work committed (lifts carry enemies, Luigi/Toad physics, HideHUD, lives, BGM restart, jump-over flagpole, Pumpkin Head, Safe Block, 3UP Moon, editor fixes, Server screen)",
-    "B0: Demo 2.1 parity sweep (511 rows)",
-    "F0: art audit with image prompts",
-    "D0: UI design system + 14 animated mockups (approved)",
-    "E9: style packs folder + 11 theme packs installed (merged)"
-  ],
-  "pillars": [
-    "Full parity with the original games (Demo 2.1 + v5.22 / v7.8), play bugs fixed, every shipped level beatable",
-    "PC, New 3DS, Wii U and Android genuinely good: layouts, controls, tested on hardware / emulator",
-    "High-quality game flow: intro, death / lives, game over, goal, tally, result, pause, warps, all in the kit"
-  ],
-  "updates": [
+   ]
+  },
+  {
+   "id": "beta2",
+   "name": "Beta 2",
+   "status": "past",
+   "date": "2026-11-24",
+   "tagline": "Online levels",
+   "groups": [
     {
-      "version": "1.1",
-      "name": "Custom Blocks",
-      "items": [
-        "Custom Blocks 900-907",
-        "Import TileSet",
-        "tile overrides"
-      ]
-    },
-    {
-      "version": "1.2",
-      "name": "NPCs that talk",
-      "items": [
-        "voice",
-        "text options",
-        "after-talk actions",
-        "dialogue trees"
-      ]
-    },
-    {
-      "version": "1.3",
-      "name": "Seasonal pack",
-      "items": [
-        "Halloween costumes",
-        "boot logos",
-        "Santa helmet",
-        "Angry Sun",
-        "crates"
-      ]
-    },
-    {
-      "version": "1.4",
-      "name": "Experimental styles polished",
-      "items": [
-        "SM64",
-        "SML1",
-        "SML2DX",
-        "per-style hero"
-      ]
-    },
-    {
-      "version": "1.5",
-      "name": "Gimmick!",
-      "items": [
-        "Gimmick! style",
-        "Yumetaro"
-      ]
-    },
-    {
-      "version": "1.6",
-      "name": "Creator tools",
-      "items": [
-        "PixelArt manager",
-        "Resource Committer",
-        "shaders",
-        "theme gallery",
-        "Help",
-        "UI themes"
-      ]
-    },
-    {
-      "version": "1.7",
-      "name": "Level Bot",
-      "items": [
-        "bot goals (coins, secret exit, no damage, speedrun)",
-        "editor 'Can the bot beat it?'",
-        "watch the bot play",
-        "hint / ghost mode"
-      ]
-    },
-    {
-      "version": "1.8",
-      "name": "Custom Costumes",
-      "items": [
-        "frame-grid painter",
-        "import a sheet + map frames",
-        "pick which animations; skipped ones fall back",
-        "small + big, share with levels",
-        "hitbox from the drawing",
-        "clone a frame, an animation or a whole costume"
-      ]
+     "title": "",
+     "items": [
+      {
+       "text": "Online levels: browse, search, download, like and report from the ONLINE tab",
+       "state": "done"
+      },
+      {
+       "text": "Upload your own levels from the editor after a clear check, with a preview picture",
+       "state": "done"
+      },
+      {
+       "text": "Level server with anti-spam, share codes and clear proof",
+       "state": "done"
+      },
+      {
+       "text": "Enemy fixes: Bowser Jr., Boo, Boom Boom, Monty Mole, Magikoopa, Chargin' Chuck, Dry Bowser, Pokey and more",
+       "state": "done"
+      }
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "beta3",
+   "name": "Beta 3",
+   "status": "past",
+   "date": "2026-11-24",
+   "tagline": "Online everywhere",
+   "groups": [
+    {
+     "title": "",
+     "items": [
+      {
+       "text": "Online levels on Windows, Android and Wii U (Options > Server checks the server)",
+       "state": "done"
+      },
+      {
+       "text": "No black side bars: the view fills wide screens",
+       "state": "done"
+      },
+      {
+       "text": "Items no longer show under a block while they rise",
+       "state": "done"
+      },
+      {
+       "text": "Profile (name and avatar) in the top-right corner",
+       "state": "done"
+      },
+      {
+       "text": "Custom Enemy runs every template field, with a template editor",
+       "state": "done"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "beta4",
+   "name": "Beta 4",
+   "status": "past",
+   "date": "2026-11-25",
+   "tagline": "Classic Adventure, Super Mario 64 style and much more",
+   "groups": [
+    {
+     "title": "",
+     "items": [
+      {
+       "text": "Classic Adventure: 3 save slots, autosave, world map in the SMB Deluxe look, 1-1 to 8-4",
+       "state": "done"
+      },
+      {
+       "text": "Tutorial level, first-time editor tips and a What's new screen",
+       "state": "done"
+      },
+      {
+       "text": "New styles: Super Mario 64 (20 course themes, real 64 music), SML2 DX colour, ASMB, v7.25 theme pack",
+       "state": "done"
+      },
+      {
+       "text": "Mario Maker rule: no art in a style = hidden, never another style's art",
+       "state": "done"
+      },
+      {
+       "text": "Music library: your own OGG, MP3, WAV or MIDI songs in any level",
+       "state": "done"
+      },
+      {
+       "text": "Live title screen, player icon picker (44 icons), Smooth / Retro pixel grid, frame rate and VSync options",
+       "state": "done"
+      },
+      {
+       "text": "Editor: Ctrl +/- zoom, shortcuts, F1 cheat sheet, theme picker, six editor themes",
+       "state": "done"
+      },
+      {
+       "text": "Hitboxes follow each sprite; Yumetaro costume; update notice on the title",
+       "state": "done"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "beta5",
+   "name": "Beta 5",
+   "status": "current",
+   "tagline": "Tonight's batch, then platform quality on 3DS, Wii U and Android",
+   "groups": [
+    {
+     "title": "Shipped (merged)",
+     "items": [
+      {
+       "text": "Platform art: lifts draw like their editor icon (shipped to the play copy 20:34)",
+       "state": "done"
+      },
+      {
+       "text": "Title Music jukebox, and Exit asks first",
+       "state": "done"
+      },
+      {
+       "text": "Hitbox fixes: box heights per style, crouch 14 px, head bump, costume hitbox hotfix",
+       "state": "done"
+      },
+      {
+       "text": "Character row on the START marker",
+       "state": "done"
+      },
+      {
+       "text": "HUD step 1: WORLD never a file name, text clamped, soft shadow",
+       "state": "done"
+      },
+      {
+       "text": "Batch 1: door keys, cannon FireType, note blocks, SML2 DX levels, Phosphor icons, castle soft-lock",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch: built, shipping to Anthony's PC copy",
+     "items": [
+      {
+       "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
+       "state": "done"
+      },
+      {
+       "text": "Platform offset fix",
+       "state": "done"
+      },
+      {
+       "text": "Stomp-ceiling fix",
+       "state": "progress"
+      },
+      {
+       "text": "HUD step 2",
+       "state": "progress"
+      },
+      {
+       "text": "Pause menu + Open in Editor",
+       "state": "progress"
+      },
+      {
+       "text": "Title icons: Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll",
+       "state": "progress"
+      },
+      {
+       "text": "Ability cards",
+       "state": "progress"
+      },
+      {
+       "text": "Editor free items / coins + Home tab",
+       "state": "progress"
+      },
+      {
+       "text": "Signs that don't flip",
+       "state": "progress"
+      },
+      {
+       "text": "Pumpkin helmet",
+       "state": "todo"
+      },
+      {
+       "text": "Costume width",
+       "state": "progress"
+      },
+      {
+       "text": "Theme speed-up",
+       "state": "progress"
+      },
+      {
+       "text": "Enemy anti-shimmer",
+       "state": "progress"
+      },
+      {
+       "text": "Fall camera",
+       "state": "progress"
+      },
+      {
+       "text": "Determinism + level bot",
+       "state": "progress"
+      }
+     ]
+    },
+    {
+     "title": "Platform quality",
+     "items": [
+      {
+       "text": "3DS really good: two-screen layout, buttons + touch, real-hardware speed, .pak + .cia + .3dsx",
+       "state": "todo"
+      },
+      {
+       "text": "Wii U really good: TV + GamePad, touch, Pro Controller",
+       "state": "todo"
+      },
+      {
+       "text": "Android really good: phone touch, handhelds, Android TV pad-only",
+       "state": "todo"
+      },
+      {
+       "text": "Controller parity on every screen, with matching button prompts",
+       "state": "todo"
+      },
+      {
+       "text": "New port: Nintendo Wii: IR pointer for menus and the editor, sideways Wii Remote for play, Nunchuk / Classic Controller, a single .pak like the 3DS (the largest item)",
+       "state": "todo"
+      }
+     ]
+    },
+    {
+     "title": "Release",
+     "items": [
+      {
+       "text": "Release builds for all platforms (staged locally; Anthony gives the final go to publish)",
+       "state": "todo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "beta6",
+   "name": "Beta 6: gameplay + menus",
+   "status": "next",
+   "tagline": "Moved from Beta 5 and 1.0",
+   "groups": [
+    {
+     "title": "",
+     "items": [
+      {
+       "text": "Crouch-walk fix",
+       "state": "todo"
+      },
+      {
+       "text": "Jump feel (buffer / coyote time)",
+       "state": "todo"
+      },
+      {
+       "text": "Palette regroup (distinct objects get their own tiles)",
+       "state": "todo"
+      },
+      {
+       "text": "30 sub-stages",
+       "state": "todo"
+      },
+      {
+       "text": "Per-style lives screen with ability-card cartridges",
+       "state": "todo"
+      },
+      {
+       "text": "D13 menus",
+       "state": "todo"
+      },
+      {
+       "text": "Spin jump / airspin (S)",
+       "state": "todo"
+      },
+      {
+       "text": "Item stack: A releases a stored item",
+       "state": "todo"
+      },
+      {
+       "text": "Options / Controls redesign",
+       "state": "todo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "v1",
+   "name": "1.0",
+   "status": "next",
+   "tagline": "Original-game parity and high-quality game flow",
+   "groups": [
+    {
+     "title": "",
+     "items": [
+      {
+       "text": "Every shipped level beatable (bot)",
+       "state": "todo"
+      },
+      {
+       "text": "The remaining parity \"partial\" items",
+       "state": "todo"
+      },
+      {
+       "text": "Game-flow polish: stage intro, death, stage clear, game over",
+       "state": "todo"
+      },
+      {
+       "text": "Adventure, Select World and world map menus in the kit look",
+       "state": "todo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "name": "After 1.0",
+   "status": "later",
+   "tagline": "Small 1.x updates",
+   "groups": [
+    {
+     "title": "",
+     "items": [
+      {
+       "text": "Custom blocks 900-907",
+       "state": "todo"
+      },
+      {
+       "text": "Changelog features: 3UP Moon, Angry Sun, locked stages, crates",
+       "state": "todo"
+      },
+      {
+       "text": "Custom Costumes: maker with clone and animation fallback",
+       "state": "todo"
+      },
+      {
+       "text": "Super Mario Bros. Wonder style",
+       "state": "todo"
+      },
+      {
+       "text": "Gimmick! style",
+       "state": "todo"
+      },
+      {
+       "text": "Level Bot update",
+       "state": "todo"
+      },
+      {
+       "text": "Seasonal extras",
+       "state": "todo"
+      },
+      {
+       "text": "Shop extras (UI and editor themes)",
+       "state": "todo"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "pillars": [
+  "Full parity with the original games (Demo 2.1 + v5.22 / v7.8), play bugs fixed, every shipped level beatable",
+  "PC, New 3DS, Wii U and Android genuinely good: layouts, controls, tested on hardware / emulator",
+  "High-quality game flow: intro, death / lives, game over, goal, tally, result, pause, warps, all in the kit"
+ ]
 }

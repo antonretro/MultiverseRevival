@@ -286,33 +286,33 @@ static void riders() {
     // A Goomba and a mushroom on a Sky Lift (1 px per tick right): both go right with it, a Goomba off the deck stays.
     Lift::Params sp;
     sp.length = 3;
-    std::vector<Lift> v = {Lift(Lift::Kind::SkyLift, 100, 100, sp, 240)};
+    std::vector<Lift> v = {Lift(Lift::Kind::SkyLift, 100, 100, sp, 240)};  // Y = the deck's bottom row: top 93
     std::vector<Enemy> e;
-    e.emplace_back(Enemy::Kind::Goomba, 100, 100);
+    e.emplace_back(Enemy::Kind::Goomba, 100, 93);
     e.back().activate();
-    e.emplace_back(Enemy::Kind::Goomba, 200, 100);
+    e.emplace_back(Enemy::Kind::Goomba, 200, 93);
     e.back().activate();
     std::vector<Item> it;
     it.emplace_back(Item::Kind::Mushroom, 6, 7);
     for (int i = 0; i < 80 && it.back().state() != Item::State::Active; ++i) it.back().tick([](int, int) { return TileCollision::None; }, 0.33f);
-    it.back().carry(110 - it.back().x(), 100);  // place it on the deck (test setup)
+    it.back().carry(110 - it.back().x(), 93);  // place it on the deck (test setup)
     std::vector<int> oe, oi;
     for (int i = 0; i < 10; ++i) frameRide(v, e, it, oe, oi);
     CHECK(oe.size() == 2 && oe[0] == 0 && oe[1] == -1, "Riders: a Goomba on the deck is claimed, one off it is not");
-    CHECK(nearf(e[0].x(), 110) && nearf(e[0].y(), 100), "Riders: a Goomba on a Sky Lift moves with it (1 px per tick)");
+    CHECK(nearf(e[0].x(), 110) && nearf(e[0].y(), 93), "Riders: a Goomba on a Sky Lift moves with it (1 px per tick)");
     CHECK(nearf(e[1].x(), 200), "Riders: a Goomba off the deck is not carried");
-    CHECK(nearf(it[0].x(), 120) && nearf(it[0].y(), 100), "Riders: an item on a Sky Lift moves with it");
+    CHECK(nearf(it[0].x(), 120) && nearf(it[0].y(), 93), "Riders: an item on a Sky Lift moves with it");
     CHECK(v[0].riders == 2, "Riders: the counter holds this frame's riders only (the Goomba and the item), not ten frames of them");
 
     // A rising lift (type 1, 1 px per tick up): a Goomba standing on it goes up, its feet on the top edge.
-    std::vector<Lift> r = {make(1)};
+    std::vector<Lift> r = {make(1)};  // Y 100 = the deck's bottom row: top 92
     std::vector<Enemy> re;
-    re.emplace_back(Enemy::Kind::Goomba, 100, 100);
+    re.emplace_back(Enemy::Kind::Goomba, 100, 92);
     re.back().activate();
     std::vector<Item> ri;
     std::vector<int> roe, roi;
     for (int i = 0; i < 10; ++i) frameRide(r, re, ri, roe, roi);
-    CHECK(nearf(r[0].y(), 90) && nearf(re[0].y(), 90) && nearf(re[0].x(), 100), "Riders: a Goomba on a rising lift goes up with its feet on the top");
+    CHECK(nearf(r[0].y(), 90) && nearf(re[0].y(), 82) && nearf(re[0].x(), 100), "Riders: a Goomba on a rising lift goes up with its feet on the top");
 }
 
 // --- Inside the game: a blank level (ground top at y = 208) ---

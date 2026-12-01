@@ -387,6 +387,34 @@ from these. [C keys; I storage]
 - **Port 50001:** keep `/reportStage` as a moderation queue (no Discord webhook). Showcase screenshots are optional; if kept, cap them at
   1 MB PNG.
 
+**Upload originality and remixes (Anthony, 2026-11-30)** [ours]
+- Editing someone else's online level is allowed as a **remix**. A copy made from an online / downloaded level uploads as
+  "Remix of <original title> by <original creator>". The remix page links and credits the original, and the original's page shows a
+  remix count and a "Remixes" list.
+- Blocked: uploading a near-identical copy as an ORIGINAL level, including built-in / official levels (Demo 2.1, Classic, adventures,
+  stage packs) uploaded as originals, and re-uploads of other people's levels renamed or slightly changed.
+- A remix must actually change something: if its design fingerprint is about 90%+ identical to the original's, the upload is refused
+  with "Change something to upload a remix".
+- An author's own re-upload (`update` true, same account) replaces their own stage in place and is never blocked by these checks.
+- Open question for Anthony: can a changed copy of an OFFICIAL level upload as a remix ("Remix of World 1-1"), or are official
+  levels never uploadable in any form? Until he says, the server refuses both.
+- **Client, now (1.0, with "Open in Editor"):** a copy stores a hidden `MvrCopiedFrom` block in the level file: `source`
+  (official path, or online `uid` + `revision`), `title`, `creator` and the source's design `fingerprint`. Title and creator are stored
+  so the remix credit shows offline too. It survives save and load and is not editable in the editor.
+- **Design fingerprint:** a hash over the normalised design: tiles plus objects (type, position, properties that change play),
+  sorted, ignoring the name, author, comment, theme / style, music and placement order. Similarity = shared tile and object cells over
+  the union, after aligning on the start point.
+- **Server, on `uploadSingleStage`:** with `MvrCopiedFrom` pointing to another account's stage: store as a remix of it (credit +
+  counter) if similarity < ~90%, else refuse ("Change something to upload a remix"). Without it: refuse if the fingerprint is ~90%+
+  similar to any existing stage or official level ("This level is a copy of '<title>'..."). The uploader always gets a clear reason.
+- Making and playing copies offline is always fine; the rules only apply to uploading.
+
+**"Demo Stage World" (in-game browse and download of shared levels, neoarc DEMO2) [after Beta 6; needs the level server]**
+- Browse and download players' levels in the game. Planned after Beta 6, once the level server is live.
+- Privacy requirement (from neoarc's readme, keep it): what is stored per post is the creator id, name and avatar, the post text,
+  the image and the .sfmb_map. Players remove their data by deleting the post, and the server deletes all of it then. Say this
+  plainly in the game before the first upload.
+
 **Cheap hosting** [I]
 - Levels average about 8 KB. 10,000 stages ≈ 80 MB of data and ~3 MB of meta.
 - Serve stage data as **static files** (`stages/<uid>/<revision>.json`). The RPC reply for `getSingleStageData` is that file's content,

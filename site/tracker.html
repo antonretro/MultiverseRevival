@@ -13,96 +13,167 @@
   .sub { color:var(--dim); font-size:12.5px; }
   .bar { height:10px; background:var(--bg2); border-radius:6px; overflow:hidden; margin-top:12px; }
   .bar > i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),#ffd75a); width:0; transition:width .8s cubic-bezier(.2,.9,.3,1.2); }
-  main { display:grid; grid-template-columns: 340px 1fr; gap:20px; padding:20px 28px 40px; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  .card { background:var(--bg1); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  header { padding:16px 16px 12px; }
+  h1 { font-size:20px; }
+  main { display:grid; grid-template-columns:1fr; gap:16px; padding:14px 16px 40px; max-width:1236px; margin:0 auto; }
+  @media (min-width: 960px) { header { padding:20px 28px 14px; } main { grid-template-columns: minmax(0,1fr) 340px; gap:22px; padding:20px 28px 40px; } #livewrap { padding:0 28px; } }
+  #livewrap { max-width:1236px; margin:14px auto 0; padding:0 16px; }
+  .card { background:var(--bg1); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; box-shadow:0 8px 24px rgba(0,0,0,.35); }
   .card h2 { margin:0 0 10px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); font-weight:600; }
   .sess { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line); }
   .sess:first-of-type { border-top:0; }
   .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; }
-  .s-working .dot { background:var(--run); box-shadow:0 0 0 0 var(--run); animation:pulse 1.6s infinite; }
+  .s-working .dot { background:var(--run); animation:pulse 1.6s infinite; }
   .s-waiting .dot { background:var(--wait); }
   .s-done .dot { background:var(--ok); }
   @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(90,169,255,.6)} 70%{box-shadow:0 0 0 8px rgba(90,169,255,0)} 100%{box-shadow:0 0 0 0 rgba(90,169,255,0)} }
   .sess b { display:block; font-weight:600; }
   .sess span { color:var(--dim); font-size:12.5px; }
-  .section { margin-bottom:18px; }
-  .section h3 { margin:0 0 8px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
-  .section h3 small { color:var(--dim); font-weight:400; font-size:12px; }
-  .mini { height:6px; background:var(--bg2); border-radius:4px; overflow:hidden; margin-bottom:8px; }
-  .mini > i { display:block; height:100%; background:var(--ok); }
-  .item { display:flex; gap:10px; padding:7px 10px; border-radius:6px; background:var(--bg1); border:1px solid var(--line); margin-bottom:6px; }
-  .item.done { opacity:.6; }
-  .item .box { width:16px; height:16px; border-radius:4px; border:1.5px solid var(--dim); flex:none; margin-top:2px; display:grid; place-items:center; font-size:11px; }
-  .item.done .box { background:var(--ok); border-color:var(--ok); color:#0b2a1b; }
-  .item.active .box { border-color:var(--run); box-shadow:0 0 0 2px rgba(90,169,255,.25); }
-  .item .id { color:var(--acc); font-weight:600; margin-right:6px; }
-  .item details summary { cursor:pointer; list-style:none; }
-  .item details summary::-webkit-details-marker { display:none; }
-  .item .more { color:var(--dim); font-size:12.5px; margin-top:4px; white-space:pre-wrap; }
-  .tag { font-size:11px; padding:1px 7px; border-radius:10px; margin-left:6px; background:rgba(90,169,255,.15); color:var(--run); }
+  .bar.sm { height:6px; margin-top:8px; }
+  .bar.sm > i { background:var(--ok); }
+  .rel { background:var(--bg1); border:1px solid var(--line); border-radius:10px; margin-bottom:12px; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,.3); }
+  .rel.current { border-color:var(--acc); box-shadow:0 0 0 1px rgba(232,180,31,.25), 0 8px 24px rgba(0,0,0,.4); }
+  .rel > summary { list-style:none; cursor:pointer; padding:13px 14px 12px; display:block; }
+  .rel > summary::-webkit-details-marker { display:none; }
+  .rh { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .rh .name { font-size:17px; font-weight:600; }
+  .chip { font-size:10.5px; letter-spacing:.05em; text-transform:uppercase; padding:2px 8px; border-radius:10px; font-weight:600; }
+  .chip.past { background:rgba(76,195,138,.15); color:var(--ok); }
+  .chip.current { background:rgba(232,180,31,.18); color:var(--acc); }
+  .chip.next { background:rgba(90,169,255,.15); color:var(--run); }
+  .chip.later { background:var(--bg2); color:var(--dim); }
+  .rh .cnt { margin-left:auto; color:var(--dim); font-variant-numeric:tabular-nums; font-size:13px; white-space:nowrap; }
+  .rh .cnt::after { content:"\25BE"; margin-left:8px; display:inline-block; transition:transform .2s; }
+  .rel[open] .rh .cnt::after { transform:rotate(180deg); }
+  .tag2 { color:var(--dim); font-size:12.5px; margin-top:3px; }
+  .rbody { padding:2px 14px 14px; border-top:1px solid var(--line); }
+  .gt { margin:14px 0 6px; font-size:12px; letter-spacing:.05em; text-transform:uppercase; color:var(--acc); font-weight:600; }
+  .it { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); align-items:flex-start; }
+  .gt + .it { border-top:0; }
+  .it .st { width:20px; height:20px; border-radius:50%; flex:none; margin-top:1px; display:grid; place-items:center; font-size:11px; font-weight:700; border:1.5px solid var(--dim); color:transparent; }
+  .it.done .st { background:var(--ok); border-color:var(--ok); color:#0b2a1b; }
+  .it.progress .st { border-color:var(--run); background:rgba(90,169,255,.2); }
+  .it.progress .st::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--run); animation:pulse 1.6s infinite; }
+  .it.done .tx { color:var(--dim); }
+  .it .lb { margin-left:6px; font-size:10.5px; padding:1px 7px; border-radius:10px; background:rgba(90,169,255,.15); color:var(--run); white-space:nowrap; }
+  @media (min-width: 700px) { .rbody.cols { columns:2; column-gap:28px; } .rbody.cols .it, .rbody.cols .gt { break-inside:avoid; } }
+  details.fold > summary { cursor:pointer; list-style:none; margin:0; }
+  details.fold > summary::-webkit-details-marker { display:none; }
+  details.fold > summary h2 { margin:0; display:flex; justify-content:space-between; }
+  details.fold[open] > summary h2 { margin-bottom:10px; }
+  details.fold > summary h2::after { content:"\25BE"; }
   .err { color:#ff8a8a; }
 </style>
 </head>
 <body>
 <header>
   <h1>Multiverse Revival: road to 1.0</h1>
-  <div class="sub" id="summary">Loading… · <a href="checklist.html" style="color:var(--run)">Master checklist (every checkbox)</a></div>
+  <div class="sub" id="summary">Loading…</div>
   <div class="bar"><i id="bar"></i></div>
+  <div class="sub" id="updated" style="margin-top:6px"></div>
 </header>
+<div id="livewrap"><div class="card" id="live" style="margin:0">
+  <h2>Live now <span id="live-upd" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+  <div id="live-body" class="sub">Waiting for the build monitor…</div>
+</div></div>
 <main>
+  <section id="releases">Loading…</section>
   <aside>
-    <div class="card"><h2>Working right now</h2><div id="sessions">Loading…</div></div>
-    <div class="card"><h2>Recently landed</h2><div id="landed" class="sub">Loading…</div></div>
-    <div class="card"><h2>1.0 pillars</h2><div id="pillars" class="sub">Loading…</div></div>
-    <div class="card"><h2>Updates after 1.0</h2><div id="updates" class="sub">Loading…</div></div>
-    <div class="card sub">Refreshes every 30 s. Sources: <code>docs/RELEASE_1_0.md</code> (the list) and <code>site/data/tracker_status.json</code> (sessions).</div>
+    <details class="card fold" open><summary><h2>Working right now</h2></summary><div id="sessions">Loading…</div></details>
+    <details class="card fold"><summary><h2>Recently landed</h2></summary><div id="landed" class="sub">Loading…</div></details>
+    <details class="card fold"><summary><h2>1.0 pillars</h2></summary><div id="pillars" class="sub">Loading…</div></details>
+    <div class="card sub">Refreshes every 30 s. Data: <code>site/data/tracker_status.json</code>. <a href="checklist.html" style="color:var(--run)">Master checklist</a></div>
   </aside>
-  <section id="list">Loading…</section>
 </main>
 <script>
 const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 async function load() {
-  let md, st = {sessions:[], landed:[]};
-  try { md = await (await fetch('../docs/RELEASE_1_0.md?' + Date.now())).text(); }
-  catch (e) { document.getElementById('list').innerHTML = '<p class="err">Could not read docs/RELEASE_1_0.md. Open this page through the local server.</p>'; return; }
-  try { st = await (await fetch('data/tracker_status.json?' + Date.now())).json(); } catch (e) {}
-  const activeIds = new Set(st.sessions.filter(s => s.status !== 'done').flatMap(s => s.items || []));
-  const sections = []; let cur = null, item = null;
-  for (const line of md.split('\n')) {
-    const h = line.match(/^## (.+)/);
-    if (h) { cur = {title:h[1], items:[]}; sections.push(cur); item = null; continue; }
-    const m = line.match(/^- \[( |x|~)\] (.*)/);
-    if (m && cur) { item = {done:m[1]==='x', text:m[2], more:''}; cur.items.push(item); continue; }
-    if (item && /^\s{2,}\S/.test(line)) item.more += line.trim() + '\n';
-    else if (!line.trim()) {} else if (!/^\s/.test(line)) item = null;
+  let st;
+  try { st = await (await fetch('data/tracker_status.json?' + Date.now())).json(); }
+  catch (e) { document.getElementById('releases').innerHTML = '<p class="err">Could not read data/tracker_status.json. Open this page through the local server.</p>'; return; }
+  const rels = st.releases || [];
+  const keep = {}; document.querySelectorAll('#releases details.rel').forEach(d => keep[d.id] = d.open);
+  let tot = 0, dn = 0, html = '';
+  for (const r of rels) {
+    const all = (r.groups||[]).flatMap(g => g.items||[]);
+    const d = all.filter(i => i.state === 'done').length, p = all.filter(i => i.state === 'progress').length;
+    tot += all.length; dn += d;
+    const pct = all.length ? Math.round(100*d/all.length) : 0;
+    const open = (r.id in keep) ? keep[r.id] : r.status === 'current';
+    const chip = {past:'Shipped', current:'Current', next:'Next', later:'Later'}[r.status] || '';
+    html += `<details class="rel ${r.status}" id="${esc(r.id)}"${open?' open':''}><summary>` +
+      `<div class="rh"><span class="name">${esc(r.name)}</span><span class="chip ${r.status}">${chip}</span>` +
+      (r.date ? `<span class="sub">${esc(r.date)}</span>` : '') +
+      `<span class="cnt">${d} / ${all.length}${p ? ' · ' + p + ' building' : ''} · ${pct}%</span></div>` +
+      (r.tagline ? `<div class="tag2">${esc(r.tagline)}</div>` : '') +
+      `<div class="bar sm"><i style="width:${pct}%"></i></div></summary><div class="rbody${all.length>8?' cols':''}">` +
+      (r.groups||[]).map(g => (g.title ? `<div class="gt">${esc(g.title)}</div>` : '') + (g.items||[]).map(i =>
+        `<div class="it ${i.state||'todo'}"><div class="st">${i.state==='done'?'✓':''}</div><div class="tx">${esc(i.text)}${i.state==='progress'?'<span class="lb">building</span>':''}</div></div>`).join('')).join('') +
+      '</div></details>';
   }
-  let total = 0, done = 0, html = '';
-  for (const s of sections) {
-    if (!s.items.length) continue;
-    const d = s.items.filter(i => i.done).length; total += s.items.length; done += d;
-    html += `<div class="section"><h3>${esc(s.title)} <small>${d} / ${s.items.length}</small></h3><div class="mini"><i style="width:${100*d/s.items.length}%"></i></div>`;
-    for (const it of s.items) {
-      const id = (it.text.match(/^([A-G]\d+[a-z]?)/) || [,''])[1];
-      const rest = esc(it.text.replace(/^([A-G]\d+[a-z]?)\s*/, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-      const active = id && activeIds.has(id);
-      html += `<div class="item ${it.done?'done':''} ${active?'active':''}"><div class="box">${it.done?'✓':''}</div><div>` +
-        (it.more ? `<details><summary><span class="id">${id}</span>${rest}${active?'<span class="tag">in progress</span>':''}</summary><div class="more">${esc(it.more)}</div></details>`
-                 : `<span class="id">${id}</span>${rest}${active?'<span class="tag">in progress</span>':''}`) + `</div></div>`;
-    }
-    html += '</div>';
-  }
-  document.getElementById('list').innerHTML = html;
-  const pct = total ? Math.round(100*done/total) : 0;
-  document.getElementById('summary').textContent = `${done} of ${total} items done (${pct}%) · ${st.sessions.filter(s=>s.status==='working').length} working, ${st.sessions.filter(s=>s.status==='waiting').length} waiting · updated ${st.updated || '—'}`;
+  document.getElementById('releases').innerHTML = html;
+  const pct = tot ? Math.round(100*dn/tot) : 0;
+  const w = st.sessions.filter(s=>s.status==='working').length, q = st.sessions.filter(s=>s.status==='waiting').length;
+  document.getElementById('summary').textContent = `${dn} of ${tot} release items done (${pct}%) · ${w} sessions working, ${q} waiting`;
+  document.getElementById('updated').textContent = 'Last updated ' + (st.updated || '—');
   document.getElementById('bar').style.width = pct + '%';
   document.getElementById('sessions').innerHTML = st.sessions.length ? st.sessions.map(s =>
     `<div class="sess s-${s.status}"><div class="dot"></div><div><b>${esc(s.title)}</b><span>${esc(s.note||'')}</span></div></div>`).join('') : '<span class="sub">No sessions listed.</span>';
   document.getElementById('landed').innerHTML = (st.landed||[]).map(l => `• ${esc(l)}`).join('<br>') || 'Nothing yet.';
   document.getElementById('pillars').innerHTML = (st.pillars||[]).map(l => `• ${esc(l)}`).join('<br>') || '—';
-  document.getElementById('updates').innerHTML = (st.updates||[]).map(u => `<b>${esc(u.version)} ${esc(u.name)}</b>: ${esc((u.items||[]).join(', '))}`).join('<br>') || '—';
 }
 load(); setInterval(load, 30000);
+
+// ---- Live now panel (data/live_status.json, written every 5 s by tools/live_status.py) ----
+const PHASE_WORDS = {
+  compiling: 'Building the game (compiling the code)',
+  linking: 'Building the game (joining it into the program)',
+  testing: 'Running the safety checks',
+  installing: 'Copying the new version to the play folder',
+  idle: 'Nothing is building right now'
+};
+function dur(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 90) return s + ' sec';
+  const m = Math.round(s / 60);
+  return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+}
+async function liveLoad() {
+  const el = document.getElementById('live-body'), upd = document.getElementById('live-upd');
+  let d;
+  try { d = await (await fetch('data/live_status.json?' + Date.now())).json(); }
+  catch (e) { el.textContent = 'The build monitor is not running (no live_status.json yet).'; return; }
+  const age = Date.now() / 1000 - (d.updated || 0);
+  if (age > 30) { el.innerHTML = 'The build monitor looks stopped (last update ' + esc(dur(age)) + ' ago).'; upd.textContent = ''; return; }
+  upd.textContent = '· updated ' + (d.updated_clock || '');
+  const inst = d.last_installed_clock
+    ? 'Last update installed at ' + d.last_installed_clock + (d.last_installed_date && d.last_installed_date !== new Date().toLocaleDateString('sv') ? ' on ' + d.last_installed_date : '')
+    : 'No install found yet';
+  const lastRun = d.last_run ? ' · Last build took ' + dur(d.last_run.total_s) + (d.last_run.branch ? ' (' + esc(d.last_run.branch) + ')' : '') : '';
+  if (!d.active) {
+    el.innerHTML = '<div style="font-size:15px">' + PHASE_WORDS.idle + '.</div><div class="sub" style="margin-top:6px">' + inst + lastRun +
+      (d.waiting_builds ? ' · ' + d.waiting_builds + ' waiting in line' : '') + '</div>';
+    return;
+  }
+  const word = PHASE_WORDS[d.phase] || d.phase;
+  let pct = d.percent, how;
+  if (d.percent_basis === 'ninja' && d.steps_total) how = d.steps_done + ' of ' + d.steps_total + ' steps done';
+  else if (d.percent_basis === 'typical') how = 'estimated from past builds';
+  else how = d.steps_done ? d.steps_done + ' steps done so far' : 'no past builds to compare with yet';
+  let eta;
+  if (d.eta_s == null) eta = 'Time left: not known yet (it learns after a few builds)';
+  else if (d.over_typical) eta = 'Taking longer than usual';
+  else eta = 'About ' + dur(d.eta_s) + ' left';
+  const branch = d.branch ? 'Working on <b>' + esc(d.branch) + '</b>' : 'Working on an unknown branch';
+  const where = d.worktree ? ' <span class="sub">(' + esc(d.worktree) + ')</span>' : '';
+  el.innerHTML = '<div style="font-size:15px"><b>' + esc(word) + '</b></div>' +
+    '<div class="bar"><i style="width:' + (pct == null ? 4 : pct) + '%' + (pct == null ? ';opacity:.5' : '') + '"></i></div>' +
+    '<div class="sub" style="margin-top:8px">' + branch + where + '</div>' +
+    '<div class="sub">' + (pct != null ? Math.round(pct) + '% · ' : '') + how + ' · Running for ' + dur(d.run_elapsed_s) +
+    ' (this step ' + dur(d.phase_elapsed_s || 0) + ') · ' + eta + '</div>' +
+    '<div class="sub">' + inst + lastRun + (d.waiting_builds ? ' · ' + d.waiting_builds + ' waiting in line' : '') + '</div>';
+}
+liveLoad(); setInterval(liveLoad, 5000);
 </script>
 </body>
 </html>

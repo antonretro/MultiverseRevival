@@ -2,6 +2,16 @@
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
+## Beta 5 plan (Anthony, locked 2026-11-30; tick as items ship; also on the tracker page: site/data/tracker_status.json "beta5")
+**Tonight**
+- [x] 1. platform-art (the lift as in the icon): shipped 20:34 (311d87d, ship 34, first from C:\mvr\ship)
+- [x] 2. contact-fixes (Star kills, stomp / Goomba death, Bowser immune, music resume): shipped 21:01 (9c84771 + offset fix 5002cb4, ship 35)
+- [ ] 3. Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
+**Beta 5 next**
+- [ ] crouch-walk - [ ] jump feel - [ ] editor sizes (NOTE: Anthony told D7 directly "Keep 3.25 / 3.5 / 4"; confirm before changing) - [ ] palette regroup - [ ] 30 sub-stages - [ ] per-style lives screen with cartridges
+- [ ] Anthony plays it - [ ] release builds (PC, Android, 3DS .pak)
+**1.0 after**: Wii U / 3DS / Android layouts and controls, every level beatable (bot), the parity "partial" items.
+
 ## Goal
 Finish **Multiverse Revival 1.0**: everything in `docs/RELEASE_1_0.md`.
 - No more betas. Anthony said "do that whole list".
@@ -139,6 +149,9 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 - D7 block contents in Properties (local_5ef64680); head icons in the Character list.
 - Pumpkin helmet draws as a Buzzy shell (palette / placed / worn): queued to platform-art (local_df6b35c6) after platform art, branch claude/pumpkin-helmet, next small batch.
 - Jump feel (buffer ~6 ticks + coyote ~5 ticks, "Classic controls" toggle off): contact-fixes session local_27355388 after its push, branch claude/jump-feel, batch after the fall camera.
+- "Edit" button on every level (Levels hub details, Adventure / Select World, pause; official levels open a MyLevels copy): modals-kit local_91399a3b, branch claude/open-in-editor, after modals batch 1.
+- Ability cards: claude/ability-cards becbbff (B5), unbuilt, big: its own batch after the first one. shimmer-enemies 4c761c5 (pixel-shimmer): batch after the fall camera.
+- 1.0 must: spin jump / airspin (S, decomp state 0x1b) and the item stack (A releases a stored item): contact-fixes local_27355388 after crouch-walk (RELEASE_1_0 B3b).
 - **claude/batch-2** (next small batch, after platform art + contact fixes): bf492d7 signs never flip (unbuilt); add the pumpkin helmet fix when it comes.
 - Challenge level by AntonRetro for online tests (coordinator subagent).
 

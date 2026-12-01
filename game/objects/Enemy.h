@@ -54,6 +54,10 @@ public:
     bool frozen() const { return frozenTicks_ > 0; }
 
     // Spiny (v5.22 SpinySpike launcher, see SpinySpike.h): 0 nothing, 1 cardinal burst, 2 diagonal burst this tick.
+    // A sliding shell that hit a wall / block side this tick: true once. The original plays "HitBlock" and the shell reverses and keeps
+    // sliding; it never breaks a brick, opens a ? block or bumps a note block (Turtle::vfunction46 case 0x37; FUN_0048c560 is not called from
+    // Turtle / RedTurtle / BuzzyBeetle / TurtleShell; confirmed v5.22).
+    bool takeWallBump() { const bool b = wallBump_; wallBump_ = false; return b; }
     int takeSpikeBurst() { const int b = pendingBurst_; pendingBurst_ = 0; return b; }
 
     Kind kind() const { return kind_; }
@@ -69,6 +73,7 @@ public:
     float x() const { return x_; }
     float y() const { return y_ + sink_; }  // feet (Piranha: shifted down while inside its pipe)
     float vx() const { return vx_; }
+    float vy() const { return vy_; }
     float halfWidth() const { return 7.0f; }
     float height() const;
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
@@ -111,6 +116,7 @@ private:
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
+    bool wallBump_ = false;
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
     bool spikeDiagonal_ = false;
     int type_ = 0;
