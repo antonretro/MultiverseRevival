@@ -59,12 +59,14 @@ void Levels::update(const UiInput& in) {
         case mvr::LevelsHub::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
         case mvr::LevelsHub::Action::ClearCheck:
             a.fromHub = true;
+            a.playFrom = AppContext::PlayFrom::Levels;
             a.clearCheck = true;
             a.clearCheckFile = fs::path(a.levelsHub->chosenPath()).string();
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;
         case mvr::LevelsHub::Action::Play:
             a.fromHub = true;
+            a.playFrom = AppContext::PlayFrom::Levels;
             a.clearCheck = false;
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;

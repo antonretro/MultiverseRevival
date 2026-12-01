@@ -197,6 +197,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
+    stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
     pads.init(padMappings);
@@ -256,6 +257,13 @@ void AppContext::start() {
     options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
         mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
     });
+    if (!args.startStageClear.empty()) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.startStageClear));
+        viewer.setPlaying(false);
+        stageFrames = 23099;
+        viewer.setRunStats(viewer.lives(), viewer.coins(), 57970);
+        openStageClear();
+    }
     if (args.startInMyLevels) {  // --my-levels: straight to MY LEVELS over the title (screenshots)
         title->showMenu();
         openMyLevels();
@@ -488,6 +496,7 @@ void AppContext::showIntro() {
 
 void AppContext::startLevel(size_t index) {
     lastPlayed = index;
+    stageFrames = 0;  // CLEAR TIME counts from here (a death keeps counting, as the run goes on)
     if (clearCheck) { clearRec.clear(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
     else viewer.setInputRecorder(nullptr);
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
@@ -583,6 +592,61 @@ std::string AppContext::levelSourceId(const std::string& path) const {
     return "official:" + p.filename().generic_string();
 }
 
+void AppContext::openStageClear() {
+    const std::string file = viewer.currentFile();
+    const int64_t ms = static_cast<int64_t>(stageFrames) * 1000 / 60;  // the game runs 60 ticks a second
+    StageRecords::Result rec;
+    if (!file.empty()) {
+        rec = stageRecords.add(StageRecords::keyFor(file), ms, viewer.score());
+        if (!stageRecords.save()) SDL_Log("Could not save the stage records");
+    } else {
+        rec.best = {ms, viewer.score()};  // a new, unsaved level: shown, not kept
+    }
+    std::string title = viewer.level().title;
+    if (title.empty()) title = fs::path(file).stem().string();
+    const std::string back = backLabel();  // where the stage was started from (Anthony)
+    stageClear.open(title, ms, viewer.score(), rec, back, !file.empty());
+    screen = ScreenId::StageClear;
+}
+
+void AppContext::leaveClearedStage() { leavePlay(); }
+
+std::string AppContext::backLabel() const {
+    switch (run) {
+        case Run::Adventure: return "Back to World map";
+        case Run::Pack: return "Back to Stage Packs";
+        case Run::Challenge: return "Back to Challenge";
+        case Run::Tutorial: return "Back to title";
+        default: break;
+    }
+    switch (playFrom) {
+        case PlayFrom::Levels:
+            return levelsHub && levelsHub->tab() == mvr::LevelsHub::Tab::Online ? "Back to Online" : "Back to Levels";
+        case PlayFrom::MyLevels: return "Back to My Levels";
+        case PlayFrom::Editor: return "Back to editor";
+        default: return "Go to Title";  // only a stage started from the title itself (Demo 2.1's "Go to Title")
+    }
+}
+
+void AppContext::leavePlay() {
+    const PlayFrom from = playFrom;
+    const std::string file = viewer.currentFile();
+    if (run == Run::None && from == PlayFrom::Editor && !file.empty()) {  // back into the editor on the level (its own fade)
+        const bool toMine = editorToMyLevels;
+        viewer.setStopAtGoal(false);
+        openInEditor(file, fromHub);
+        editorToMyLevels = toMine;  // leaving the editor still goes where it was opened from
+        return;
+    }
+    transition(Fx::FadeOut, 30, [this, from, file] {
+        const Run was = run;
+        viewer.setStopAtGoal(false);
+        toTitle(false);
+        if (was != Run::None) runToPicker();                                       // its own list (progress lost)
+        else if (from == PlayFrom::Levels && levelsHub) { levelsHub->resume(); screen = ScreenId::Levels; }  // same tab and row
+        else if (from == PlayFrom::MyLevels) openMyLevels(file);                   // on the level just played
+    });
+}
 void AppContext::openMyLevels(const std::string& focusPath) {
     myLevels.setThumbnails(thumbs.get());
     myLevels.open(saveDir, focusPath);
@@ -804,6 +868,7 @@ void AppContext::runToPicker() {
 }
 
 void AppContext::toTitle(bool pressStart) {
+    playFrom = PlayFrom::Title;
     openAttract();
     if (pressStart) title->reset();
     else title->showMenu();
@@ -887,6 +952,7 @@ void AppContext::openPause() {
     {  // Edit level (Open in Editor): not in a Challenge (a scored run), not for a stage that has no file
         const std::string file = viewer.currentFile();
         pause.setEditable(!file.empty() && run != Run::Challenge, !file.empty() && !mvr::isInFolder(file, saveDir));
+        pause.setBackLabel(backLabel());  // "Back to Levels" / "Back to My Levels" / ... / "Go to Title"
     }
     pause.open();
     mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
