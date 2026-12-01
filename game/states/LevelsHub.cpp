@@ -816,6 +816,7 @@ void LevelsHub::openCodeEntry() {
     popTitle_ = "Enter level code";
     popup_ = Popup::Code;
     popMenu_ = UiMenu{};
+    popMenu_.add("Type code");
     popMenu_.add("Paste code");
     popMenu_.add("Back");
     popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
@@ -829,6 +830,10 @@ void LevelsHub::pasteCode() {
     char* clip = SDL_GetClipboardText();
     const std::string text = clip ? clip : "";
     if (clip) SDL_free(clip);
+    useCode(text);
+}
+
+void LevelsHub::useCode(const std::string& text) {
     shared_ = decodeLevelCode(text);
     popMenu_ = UiMenu{};
     if (shared_.ok) {
@@ -836,6 +841,7 @@ void LevelsHub::pasteCode() {
         popMenu_.add("Save & Edit");
         popMenu_.add("Save to My Levels");
     }
+    popMenu_.add("Type code");
     popMenu_.add("Paste code");
     popMenu_.add("Back");
     popMenu_.layout(kW / 2 - 70, 114, 140, 12, 3);
@@ -847,6 +853,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     result = Action::None;
     if (label == "Enter level code") { openCodeEntry(); return true; }
     if (label == "Paste code") { pasteCode(); return true; }
+    if (label == "Type code") { typeCodeRequested_ = true; return true; }
     if (label == "Import level file") {
         closePopup();
         const std::string src = openFileDialog("Import a Multiverse level",
@@ -1391,8 +1398,8 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         skin.text(r, label, rc.x + rc.w / 2, rc.y + 3, on ? UiColor::Text : kGrey, BitmapFont::Align::Center);
     }
     if (PadPrompts::active) {
-        skin.text(r, "LB", tabRect(0).x + 3, tabRect(0).y + 3, kGrey);
-        skin.text(r, "RB", tabRect(kTabCount - 1).x + tabRect(kTabCount - 1).w - 3, tabRect(0).y + 3, kGrey,
+        skin.text(r, Prompt::label(Prompt::PrevTab), tabRect(0).x + 3, tabRect(0).y + 3, kGrey);
+        skin.text(r, Prompt::label(Prompt::NextTab), tabRect(kTabCount - 1).x + tabRect(kTabCount - 1).w - 3, tabRect(0).y + 3, kGrey,
                   BitmapFont::Align::Right);
     }
     // List
@@ -1429,7 +1436,8 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         const int at = indexOfRow(focus_);
         line2 = (at >= 0 ? std::to_string(at + 1) : std::string("-")) + " / " + std::to_string(shown);
         if (shown != static_cast<int>(totalCount())) line2 += " of " + std::to_string(totalCount());
-        line2 += PadPrompts::active ? "  X search  Y filter  LB/RB tab" : "  / search  F3 filter  Q/E tab";
+        line2 += PadPrompts::active ? "  " + Prompt::label(Prompt::Alt) + " search  " + Prompt::label(Prompt::Alt2) + " filter  " + Prompt::tabs() + " tab"
+                                     : std::string("  / search  F3 filter  Q/E tab");
     }
     skin.text(r, fit(font, line2, midW), mid, kBarY + 13, toast_.empty() ? kGrey : kYellow);
     if (popup_ != Popup::None) drawPopup(r, skin);
@@ -1484,7 +1492,9 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
                 skin.text(r, v, rc.x + 3 + lw, rc.y + 2, i == field_ ? UiColor::TextFocus : UiColor::Text);
             }
             drawKeyboard(r, skin, {win.x + 14, win.y + 18 + static_cast<int>(fields_.size()) * 14 + 4, 0, 0});
-            skin.text(r, PadPrompts::active ? "A key  X del  Y space  Start done  B cancel" : "Type, Enter = done, Esc = cancel",
+            skin.text(r, PadPrompts::active ? Prompt::label(Prompt::Confirm) + " key  " + Prompt::label(Prompt::Alt) + " del  " + Prompt::label(Prompt::Alt2) + " space  " +
+                                                   Prompt::label(Prompt::Menu) + " done  " + Prompt::label(Prompt::Back) + " cancel"
+                                                 : std::string("Type, Enter = done, Esc = cancel"),
                       kW / 2, win.y + win.h - 16, kGrey, BitmapFont::Align::Center);
             break;
         }
@@ -1527,7 +1537,7 @@ void LevelsHub::drawPopup(SDL_Renderer* r, const UiSkin& skin) {
                 y += 4;
                 wrap("Copy the code again, then choose Paste code.", kGrey);
             } else {
-                wrap("Copy a level code (MVR2-...) from a chat, then choose Paste code or press Ctrl+V.", UiColor::Text);
+                wrap(PadPrompts::active ? "Choose Type code to enter a level code (MVR2-...), or Paste code." : "Copy a level code (MVR2-...) from a chat, then choose Paste code or press Ctrl+V.", UiColor::Text);
             }
             popMenu_.draw(r, skin);
             break;

@@ -80,6 +80,7 @@ void AppContext::tick() {
         endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
     }
     if(workshop.active()){ui={};return;}
+    if (osk.active()) { ui = {}; return; }  // the on-screen keyboard is up: the screen behind waits
 
     const mvr::UiInput in = ui;
     const ScreenId ticked = screen;  // the screen that gets this frame's update (its sound cue is read below)
@@ -157,6 +158,7 @@ void AppContext::render(double alpha) {
         if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
         else statsScreen.draw(r, skin);
     }
+    if (osk.active()) osk.draw(r, skin);  // the on-screen keyboard over everything (3DS: also on the touch screen)
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
     if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
     if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items

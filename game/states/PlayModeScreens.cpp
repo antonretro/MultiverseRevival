@@ -1,4 +1,5 @@
 #include "game/states/PlayModeScreens.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cctype>
@@ -399,7 +400,7 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::textMid(r, c, right, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Right, kit::Weight::Bold);
             right -= kit::textW(c, kSmall, kit::Weight::Bold) + 10;
         }
-        const char* hint = cv.pixel ? "Up/Down browse, Enter play" : "Up / Down or wheel to browse, Enter to play";
+        const std::string hint = cv.pixel ? "Up/Down browse, " + Prompt::label(Prompt::Confirm) + " play" : "Up / Down to browse, " + Prompt::tabs() + " skip 5, " + Prompt::label(Prompt::Confirm) + " to play";
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
         const float left = s.back.r() + 10;
         if (right - left >= hw) kit::textMid(r, hint, left, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);
@@ -664,7 +665,7 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     kit::button(r, anim::id("ch.back"), c.back, "Back", false, bi(c.back.contains(ptrX_, ptrY_), focus == kBack), Icon::Left);
     kit::button(r, anim::id("ch.start"), c.start, "Start", true, bi(c.start.contains(ptrX_, ptrY_), focus == kStart), Icon::Play);
     {
-        const char* hint = cv.pixel ? "Left/Right change, Enter start" : "Left / Right changes a setting, Enter starts";
+        const std::string hint = cv.pixel ? "Left/Right change, " + Prompt::label(Prompt::Confirm) + " start" : "Left / Right changes a setting, " + Prompt::label(Prompt::Confirm) + " starts";
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
         const float left = c.back.r() + 10, right = c.start.x - 8;
         if (right - left >= hw) kit::textMid(r, hint, left, c.f.foot.y, c.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);

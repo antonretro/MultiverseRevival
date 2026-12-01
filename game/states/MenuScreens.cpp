@@ -905,11 +905,12 @@ void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                           BitmapFont::Align::Right);
         }
     }
-    const char* hint = editing_ ? "Type a name. Enter or Esc to finish"
-                       : menu_.focus() == kName ? "Enter to type a name (16 letters or digits at most)"
-                       : menu_.focus() == kFlag ? "Left / right: country flag; the first step is none"
-                       : menu_.focus() == kAvatar ? "Enter: paint your own   Left / Right: ready-made"
-                                                  : "Back to Options";
+    const std::string ok = Prompt::label(Prompt::Confirm);
+    const std::string hint = editing_ ? "Type a name. Enter or Esc to finish"
+                           : menu_.focus() == kName ? ok + ": type a name (16 letters or digits at most)"
+                           : menu_.focus() == kFlag ? std::string("Left / right: country flag; the first step is none")
+                           : menu_.focus() == kAvatar ? ok + ": pick or paint your own   Left / Right: ready-made"
+                                                      : std::string("Back to Options");
     skin.text(r, hint, kW / 2, win.y + win.h - 22, kHint, BitmapFont::Align::Center);
 }
 
@@ -970,7 +971,10 @@ ControlsScreen::Action ControlsScreen::capturePad(int button) {
     sound_.clear();
     if (!waiting_) return Action::None;
     if (button == PadButton::Back) { waiting_ = false; return Action::None; }
-    if (!padTab_) return Action::None;  // still waiting for a key
+    if (!padTab_) {  // waiting for a key: B (or Back) cancels, so a pad player is never stuck here
+        if (button == PadButton::B) waiting_ = false;
+        return Action::None;
+    }
     waiting_ = false;
     config.bindPad(menu_.focus(), button);
     sound_ = MenuSound::Confirm;
@@ -1097,7 +1101,9 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     y += nA * rowH + 4;
     {  // the hint under the rows
         std::string hint;
-        if (waiting_) hint = padTab_ ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels" : "Esc cancels";
+        if (waiting_ && padTab_) hint = std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels";
+        else if (waiting_) hint = PadPrompts::active ? "Press a key   " + std::string(padButtonLabel(PadButton::B, PadPrompts::style)) + " cancels"
+                                                     : "Esc cancels";
         else if (PadPrompts::active) hint = std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + ": change   Left / Right: tab";
         else hint = padTab_ ? "Pick a row, confirm, then press a pad button" : "Pick a row, press Enter, then press the new key";
         kit::textMid(r, kit::fit(hint, pane::kSmall, rw), f.body.cx(), y, hintH, pane::kSmall, waiting_ ? L.accent : L.textDim, kit::Align::Center, kit::Weight::Bold);
@@ -1362,7 +1368,7 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     ring.to(h.back, true);
     ring.draw(r, kit::rSmall, pixel);
     if (!pixel && f.foot.w - h.back.w > 150)
-        kit::textMid(r, "Scroll with the wheel or arrow keys", h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);

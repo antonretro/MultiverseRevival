@@ -31,6 +31,8 @@ public:
 
     // The address box.
     bool editing() const { return editing_; }
+    const std::string& status() const { return status_; }
+    void setDraft(std::string s) { if (editing_) draft_ = std::move(s); }  // the on-screen keyboard's text
     void typeText(const std::string& utf8);   // printable ASCII only, at most 200 characters; spaces and line breaks are dropped
     void backspace();
     Action submitEdit();                       // Use when the draft is a valid address, else stays open with the reason as status

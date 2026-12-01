@@ -20,6 +20,15 @@ bool Title::event(SDL_Event& e) {
     return false;
 }
 
+bool Title::pad(const PadEvent& p) {
+    if (!p.down || p.repeat || a.title->pressStart()) return false;
+    using namespace PadButton;
+    if (p.button == Y && a.updateAvailable) { a.openUpdate(); return true; }
+    if (p.button == X && a.flags().allowsDevOverlays) { a.openStats(); return true; }
+    if (p.button == Back && a.flags().allowsWorkshop) { a.workshop.open(); return true; }
+    return false;
+}
+
 void Title::update(const UiInput& in) {
     switch (const auto act = a.title->update(in); act) {
         case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack

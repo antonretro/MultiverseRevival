@@ -1650,6 +1650,18 @@ void Editor::editField(const Field& f, json* data, std::function<void(const std:
     });
 }
 
+void Editor::answerPrompt(const std::string& text, bool ok) {
+    if (mode_ != Mode::Prompt) return;
+    promptText_ = text;
+    SDL_StopTextInput();
+    mode_ = promptReturn_;
+    if (ok && promptDone_) {
+        auto done = std::move(promptDone_);  // done() may open another prompt
+        promptDone_ = nullptr;
+        done(promptText_);
+    }
+}
+
 void Editor::prompt(std::string label, std::string value, std::function<void(const std::string&)> done) {
     promptReturn_ = mode_ == Mode::Prompt ? promptReturn_ : mode_;
     promptLabel_ = std::move(label);

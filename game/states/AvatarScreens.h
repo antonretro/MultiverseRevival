@@ -60,6 +60,9 @@ public:
     Action update(const UiInput& in);
     // Physical keyboard: letters, digits, space, Backspace, Enter (done), Escape (skip).
     Action typeKey(SDL_Keycode key, bool shift);
+    // Pad shortcuts: presses the on-screen key with this label ("OK", "Del", "Space") on the next update.
+    void pressKey(const std::string& label);
+    void setName(const std::string& name) { draft_ = name; }  // the shared on-screen keyboard's text
     void pointer(int x, int y, bool click);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     const std::string& name() const { return draft_; }

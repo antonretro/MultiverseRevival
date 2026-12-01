@@ -1,4 +1,5 @@
 #include "game/states/ShopScreen.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -281,7 +282,7 @@ void ShopScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     back_ = {kM, foot.y + 3, 44, footH - 6};
     kit::button(r, anim::id("shop.back"), back_, "Back", false, {back_.contains(px_, py_), false, false, false}, Icon::Left);
     if (cv.w >= 260)
-        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right tab" : "Left / Right: tab   Up / Down: choose   Enter: buy   Esc: back", kSmall, cv.w - 2 * kM - 56, kit::Weight::Bold),
+        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right tab" : "Left / Right: tab   Up / Down: choose   " + Prompt::label(Prompt::Confirm) + ": buy   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 56, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     kit::end(r);
 }

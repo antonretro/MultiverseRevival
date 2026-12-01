@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include "engine/platform/Screen.h"
+#include "engine/platform/GamePad.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "game/player/Character.h"
@@ -562,6 +563,14 @@ bool OptionsScreen::typeText(const char* utf8) {
     return true;
 }
 
+void OptionsScreen::setQuery(const std::string& text) {
+    zone_ = Zone::Search;
+    query_.clear();
+    typeText(text.c_str());
+    row_ = 0;
+    scroll_ = 0;
+}
+
 bool OptionsScreen::typeKey(SDL_Keycode key, bool ctrl) {
     if (zone_ != Zone::Search) {
         if ((ctrl && key == SDLK_f) || key == SDLK_SLASH) {
@@ -634,6 +643,7 @@ OptionsScreen::Action OptionsScreen::update(const UiInput& in) {
         break;
     case Zone::Tabs:
         if (in.left || in.right) setTab(tab_ + (in.right ? 1 : -1));
+        else if (in.up) { zone_ = Zone::Search; pendingSfx_ = UiSfx::Move; }  // pad / keys reach the search box too
         else if ((in.down || in.confirm) && n > 0) { zone_ = Zone::Rows; row_ = 0; scrollToFocus_ = true; pendingSfx_ = UiSfx::Move; }
         else if (in.cancel) return finish(Action::Back);
         break;
@@ -1063,7 +1073,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::button(r, anim::id("opt.reset"), hits.resetTab, "Reset tab", false, {hoverFooter_ == 0, false, false, false}, Icon::Reset);
         float descR = hits.resetTab.x - 4;
         if (!cv.pixel) {
-            const char* kbd = "Q / E tabs    Ctrl+F search";
+            const std::string kbd = Prompt::tabs() + " tabs    " + (PadPrompts::active ? Prompt::label(Prompt::Alt2) + " search" : std::string("Ctrl+F search"));
             const float kw = kit::textW(kbd, 11.0f / 3, kit::Weight::Bold);
             if (descR - kw - 4 > ft.x + kEdge + 120) {
                 kit::textMid(r, kbd, descR, ft.y, ft.h, 11.0f / 3, L.textDim, kit::Align::Right, kit::Weight::Bold);

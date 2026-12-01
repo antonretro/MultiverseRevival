@@ -65,6 +65,7 @@ public:
     void play(int g, int t);  // starts a track (restarts it when it is the one playing)
     void togglePause();       // play <-> pause the current track; nothing playing: plays the focused track
     void step(int dir);       // the next / previous track in the playing group (wraps)
+    void seekBy(int ms);      // pad LT / RT: jump in the playing track
 
     // Scrolling model (see above). setViewHeights is called by draw() with the lists' visible heights.
     void setViewHeights(float groupsH, float tracksH);
