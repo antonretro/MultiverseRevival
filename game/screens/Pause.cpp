@@ -30,12 +30,8 @@ void Pause::update(const UiInput& in) {
         case mvr::PauseMenu::Action::EditLevel:  // Open in Editor: the player's own file, or a MyLevels copy (run progress ends)
             if (!a.openInEditor(a.viewer.currentFile(), a.fromHub)) a.screen = ScreenId::Play;
             break;
-        case mvr::PauseMenu::Action::GoToTitle:
-            a.transition(Fx::FadeOut, 30, [&] {  // ours
-                a.toTitle(false);
-                if (a.fromHub) { a.levelsHub->resume(); a.screen = ScreenId::Levels; }  // a LEVELS stage goes back there
-                else if (a.run != Run::None) a.runToPicker();  // a run goes back to its list (progress lost)
-            });
+        case mvr::PauseMenu::Action::GoToTitle:  // "Back to ...": where the stage was started from (AppContext::leavePlay)
+            a.leavePlay();
             break;
         default: break;
     }

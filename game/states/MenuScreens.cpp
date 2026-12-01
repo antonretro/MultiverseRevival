@@ -677,12 +677,10 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     const kit::Canvas cv = chrome_.start(r, skin);
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
-    static const pane::Btn kBtns[kItemCount] = {{"Continue", kit::Icon::Play, false},
-                                                {"Restart Stage", kit::Icon::Reset, false},
-                                                {"Give up 1 life", kit::Icon::Skull, false},
-                                                {"Sound settings", kit::Icon::Sound, false},
-                                                {"Edit level", kit::Icon::Pencil, false},
-                                                {"Go to Title", kit::Icon::Home, false}};
+    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Sound, kit::Icon::Pencil, kit::Icon::Home};
+    pane::Btn kBtns[kItemCount];  // labels from the menu (the last one follows where the stage came from: setBackLabel)
+    for (int i = 0; i < kItemCount; ++i) kBtns[i] = {menu_.items[static_cast<size_t>(i)].label, kIcons[i], false};
+    if (kBtns[kGoToTitle].label != "Go to Title") kBtns[kGoToTitle].icon = kit::Icon::Back;
     constexpr int n = kItemCount;
     // Demo 2.1 hint strings under two of the items (the leading "- " dropped: the kit line has its own icon); Edit's is ours.
     const char* hint = menu_.focus() == kRestart ? "You'll lose all progress"

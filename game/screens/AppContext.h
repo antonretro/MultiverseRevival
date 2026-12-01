@@ -206,6 +206,12 @@ struct AppContext {
     std::unique_ptr<LevelThumbnails> thumbs;
     std::unique_ptr<LevelViewer> thumbViewer;
     bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
+    // Where a free-play stage was started from (Anthony: "Back to ..." must follow where you came from; "to title" only
+    // from the title). A run (Adventure, Stage pack, Challenge, Tutorial) goes back to its own list first.
+    enum class PlayFrom { Title, Levels, MyLevels, Editor };
+    PlayFrom playFrom = PlayFrom::Title;
+    std::string backLabel() const;  // "Back to Levels" / "Back to Online" / "Back to My Levels" / "Back to editor" / "Back to World map" / ... / "Go to Title"
+    void leavePlay();               // goes there (the list position kept); the stage stops
     PauseMenu pause;
     ConfirmDialog confirm;
     OptionsScreen options;

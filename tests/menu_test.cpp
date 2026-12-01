@@ -186,6 +186,9 @@ int main(int, char**) {
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
+        p.setBackLabel("Back to My Levels");
+        CHECK(p.menu().items[PauseMenu::kGoToTitle].label == "Back to My Levels", "the last item names where the stage came from");
+        p.setBackLabel("Go to Title");
         p.setEditable(true, true);
         p.open();
         for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
