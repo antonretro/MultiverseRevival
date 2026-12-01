@@ -44,6 +44,7 @@ CREATE INDEX IF NOT EXISTS events_idx ON events(kind, ip, at);
 CREATE TABLE IF NOT EXISTS thumbs(level_id INTEGER PRIMARY KEY, png BLOB);   -- validated preview PNG (mvr_server/thumb.py)
 CREATE TABLE IF NOT EXISTS creator_icons(level_id INTEGER PRIMARY KEY, data TEXT, bg INTEGER);  -- the uploader's 16x16 profile icon (avatar.py)
 CREATE TABLE IF NOT EXISTS bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
+CREATE TABLE IF NOT EXISTS reserved_owners(name_key TEXT PRIMARY KEY, name TEXT, uploader_id TEXT, at REAL);  -- admin.py reserve-owner
 """
 
 META = ("id,public_code,title,creator,description,game_theme,theme,version,likes,downloads,created,updated,"
@@ -91,7 +92,7 @@ class Store:
         add = {"public_code": "TEXT", "content_hash": "TEXT", "description": "TEXT DEFAULT ''", "level_crc": "TEXT",
                "creator_id": "TEXT", "edit_key_hash": "TEXT", "version": "INTEGER DEFAULT 1", "clear_ms": "INTEGER",
                "proof": "TEXT", "status": "TEXT DEFAULT 'approved'", "updated": "REAL", "uploader_ip": "TEXT",
-               "code_version": "INTEGER"}
+               "code_version": "INTEGER", "uploader_id": "TEXT"}
         for col, typ in add.items():
             if col not in have:
                 self.db.execute(f"ALTER TABLE levels ADD COLUMN {col} {typ}")
@@ -174,7 +175,7 @@ class Store:
                                 (content_hash, REMOVED, exclude_id)).fetchone()
         return dict(r) if r else None
 
-    def add(self, info, description, proof, ip, status):
+    def add(self, info, description, proof, ip, status, uploader_id=None):
         """Creates a level; returns (id, public_code, edit_key). The edit key is shown once and only its hash is kept."""
         key = secrets.token_urlsafe(24)
         now = time.time()
@@ -182,9 +183,9 @@ class Store:
             code = self._new_code()
             cur = self.db.execute(
                 "INSERT INTO levels(public_code,content_hash,title,creator,description,game_theme,theme,code_version,code,level_crc,"
-                "edit_key_hash,version,clear_ms,proof,status,created,updated,uploader_ip) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)",
+                "edit_key_hash,version,clear_ms,proof,status,created,updated,uploader_ip,uploader_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?)",
                 (code, info.content_hash, info.title, info.creator, description, info.game_theme, info.theme, info.version, info.code,
-                 info.level_crc, key_hash(key), proof["clear_ms"], json.dumps(proof), status, now, now, ip))
+                 info.level_crc, key_hash(key), proof["clear_ms"], json.dumps(proof), status, now, now, ip, uploader_id))
             self.db.commit()
             return cur.lastrowid, code, key
 
@@ -352,11 +353,32 @@ class Store:
     def admin_rows(self, where="1=1", args=(), limit=100):
         with self.lock:
             rows = self.db.execute(
-                f"SELECT l.id,l.public_code,l.title,l.creator,l.status,l.version,l.likes,l.downloads,l.clear_ms,l.created,"
+                f"SELECT l.id,l.public_code,l.title,l.creator,l.status,l.version,l.likes,l.downloads,l.clear_ms,l.created,l.uploader_id,"
                 f"(SELECT COUNT(*) FROM reports r WHERE r.level_id=l.id) AS reports,"
                 f"(SELECT COUNT(*) FROM reports r WHERE r.level_id=l.id AND r.kind='impossible') AS impossible "
                 f"FROM levels l WHERE {where} ORDER BY l.id DESC LIMIT ?", (*args, limit)).fetchall()
         return [dict(r) for r in rows]
+
+    # --- reserved owners: a name only one uploader may publish under (names.creator_for_upload) ---
+    def reserve_owner(self, name, uploader_id, name_key):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO reserved_owners VALUES(?,?,?,?)", (name_key, name, uploader_id, time.time()))
+            self.db.commit()
+
+    def unreserve_owner(self, name_key):
+        with self.lock:
+            c = self.db.execute("DELETE FROM reserved_owners WHERE name_key=?", (name_key,)).rowcount
+            self.db.commit()
+        return c > 0
+
+    def reserved_owners(self):
+        """{name_key: uploader_id}"""
+        with self.lock:
+            return {r["name_key"]: r["uploader_id"] for r in self.db.execute("SELECT name_key, uploader_id FROM reserved_owners")}
+
+    def reserved_rows(self):
+        with self.lock:
+            return [dict(r) for r in self.db.execute("SELECT name, uploader_id, at FROM reserved_owners ORDER BY name")]
 
     def set_creator(self, lid, name):
         """The creator shown for a level (admin.py set-creator): metadata only, the level code keeps its own field."""

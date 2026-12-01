@@ -254,7 +254,8 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     player = flt.clean(player, "player name", content.MAX_CREATOR)
                 except content.TextError:
                     player = ""
-                creator = names.creator_for_upload(creator, player)
+                uploader = names.uploader_id(self.headers.get("X-Device-Key"))
+                creator = names.creator_for_upload(creator, player, uploader, store.reserved_owners())
                 desc = flt.clean(j.get("description", ""), "description", content.MAX_DESCRIPTION)
                 png = thumbmod.check_b64(j["thumbnail"]) if j.get("thumbnail") else None
                 icon, icon_bg = avatarmod.check(j.get("creator_icon"), j.get("creator_bg"))
@@ -277,7 +278,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 return self._err(429, "Too many uploads. Try again later.")
             store.record("upload", ip)
             if lid is None:
-                new_id, code9, key = store.add(info, desc, pr, ip, dbm.APPROVED if cfg.auto_approve else dbm.PENDING)
+                new_id, code9, key = store.add(info, desc, pr, ip, dbm.APPROVED if cfg.auto_approve else dbm.PENDING, uploader)
                 store.set_thumb(new_id, png)
                 store.set_icon(new_id, icon, icon_bg)
                 st = dbm.APPROVED if cfg.auto_approve else dbm.PENDING

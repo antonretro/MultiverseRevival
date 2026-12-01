@@ -80,8 +80,18 @@ def _is_word(form, w):
     return form == w or (len(form) > len(w) and _collapse(form) == _collapse(w))
 
 
-def check(raw):
-    """(ok, reason): reason is one of "", "length", "characters", "digits", "link", "impersonation", "bad word"."""
+def uploader_id(device_key):
+    """The uploader identity the server keeps: 16 hex digits of sha256 over the game's X-Device-Key (a random id per install,
+    made on first run and kept in config.json "DeviceKey"). The key itself is never stored. None for a missing / odd key."""
+    import hashlib
+    if not isinstance(device_key, str) or not (16 <= len(device_key) <= 64):
+        return None
+    return hashlib.sha256(device_key.encode("utf-8")).hexdigest()[:16]
+
+
+def check(raw, allow_impersonation=False):
+    """(ok, reason): reason is one of "", "length", "characters", "digits", "link", "impersonation", "bad word".
+    allow_impersonation (admin.py set-creator, a reserved owner's own uploads): only the impersonation rule is skipped."""
     if not isinstance(raw, str):
         return False, "length"
     name = raw.strip(" ")
@@ -95,12 +105,12 @@ def check(raw):
     if any(x in flat for x in ("http", "www", "dotcom", "dotnet", "dotorg")):
         return False, "link"
     n = _collapse(flat)
-    if any(_collapse(w) in n for w in IMPERSONATION_ANYWHERE):
+    if not allow_impersonation and any(_collapse(w) in n for w in IMPERSONATION_ANYWHERE):
         return False, "impersonation"
     words = _words_of(name)
     for w in words:
         form = _word_form(w)
-        if any(_is_word(form, imp) for imp in IMPERSONATION_WORDS):
+        if not allow_impersonation and any(_is_word(form, imp) for imp in IMPERSONATION_WORDS):
             return False, "impersonation"
     if any(_collapse(w) in n for w in BAD_SUBSTRINGS):
         return False, "bad word"
@@ -115,9 +125,19 @@ def allowed(raw):
     return check(raw)[0]
 
 
-def creator_for_upload(level_creator, player_name):
-    """The creator to store: the level file's own if it passes, else the uploader's player name if that passes, else "Player"."""
+def creator_for_upload(level_creator, player_name, uploader=None, reserved=None):
+    """The creator to store: the level file's own if it passes, else the uploader's player name if that passes, else "Player".
+    `reserved` maps normalise(name) -> the uploader id that owns it (admin.py reserve-owner): only that uploader may publish
+    under it (impersonation words allowed for them, e.g. "AntonRetro"); anybody else using it gets the next choice."""
+    reserved = reserved or {}
     for cand in (level_creator, player_name):
-        if isinstance(cand, str) and allowed(cand):
+        if not isinstance(cand, str):
+            continue
+        owner = reserved.get(normalise(cand.strip(" ")))
+        if owner is not None:
+            if uploader and uploader == owner and check(cand, allow_impersonation=True)[0]:
+                return cand.strip(" ")
+            continue
+        if allowed(cand):
             return cand.strip(" ")
     return FALLBACK
