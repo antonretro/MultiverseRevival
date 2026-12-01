@@ -1524,11 +1524,11 @@ bool LevelViewer::drawPaletteIcon(int icon, double wx, double wy, int cx, int cy
     return true;
 }
 
-// The worn helmet, over the player sprite. The frame's bottom (its anchor) sinks below the top of the player's box: the
-// shells cover the cap with the eyes still showing; the Pumpkin Head is a mask and sits lower, over the face (Anthony).
-// Every character and form uses this box (small 16, big the style's height, crouching shorter), so one rule fits all.
-// It used to sit 2 px above the box (floating) and behind Mario. [guess, placed by eye: the decomp's worn-helmet position
-// is set by unnamed player code]
+// The worn helmet, over the player sprite, its anchor on the player frame's "Helmet" sub-position (Demo 2.1 player draw
+// FUN_0061ca70: helmet x / y = player x / y + the point, x mirrored when facing left; the point is read by FUN_0061c450
+// from the current frame [C]). Per frame, so small / big / crouch / every character have their own spot (MarioSmall
+// mostly 0,-8; MarioBig 0,-21; LuigiBig 0,-23), and the same for every helmet type [C]. It used to sit 2 px above the
+// box (floating) and behind Mario.
 void LevelViewer::drawWornHelmet(int cx, int cy) {
     if (!playerSpriteDrawn_ || b3_.helmetWorn < 0 || b3_.helmetWorn >= static_cast<int>(b3_.helmets.size())) return;
     const ShellHelmet& hm = b3_.helmets[static_cast<size_t>(b3_.helmetWorn)];
@@ -1536,10 +1536,9 @@ void LevelViewer::drawWornHelmet(int cx, int cy) {
     const bool pumpkin = hm.kind() == ShellHelmet::Kind::Pumpkin;
     // Frames base + 0 Right, + 1 Back, + 2 Left, + 3 Front (Demo FUN_006084a0 / FUN_00608780 [C]): the facing side's frame.
     const int fi = (hm.kind() == ShellHelmet::Kind::Spiny ? 4 : pumpkin ? 8 : 0) + (player_.facing() < 0 ? 2 : 0);
-    const float sink = pumpkin ? 8.0f : 4.0f;
     const SpriteSheet* s = nullptr;
     SDL_Texture* t = nullptr;
-    if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, player_.x(), player_.y() - player_.height() + sink, cx, cy);
+    if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, helmetAtX_, helmetAtY_, cx, cy);
 }
 
 void LevelViewer::drawDarkness(int cx, int cy) {
