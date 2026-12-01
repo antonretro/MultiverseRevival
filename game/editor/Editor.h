@@ -122,10 +122,12 @@ public:
     bool inventoryOpen() const { return invOpen_; }
     void toggleInventory();
     bool popoverOpen() const { return pop_.open; }
-    // Pad (app/main.cpp): L / R cycle the hotbar, X opens the popover under the cursor, Select toggles box select,
-    // Start plays from the cursor.
+    // Pad (game/screens/AppInput.cpp onEditorPad): LB / RB cycle the hotbar (ribbon tabs in the classic layout), X opens
+    // the popover under the cursor, Back toggles box select, Start opens the menu, Y plays.
     void hotbarCycle(int dir);
     void popoverAtMouse();
+    // Pad d-pad / right stick: scroll the view while held (dx, dy in -1..1), even with a selection (arrow keys nudge it).
+    void padScroll(int dx, int dy) { scrollX_ = dx; scrollY_ = dy; }
     // Switch the open level to another game style through the editor's own path (a theme that style has).
     void switchStyle(const std::string& style);
     // Whether a palette type shows in this style (its DesignPalette art; tiles always). Tests.

@@ -23,6 +23,13 @@ bool Editor::event(SDL_Event& e) {
 }
 
 bool Editor::pad(const PadEvent& p) {
+    if (a.editorTip >= 0) {  // first-time tips: B / Back skip them, any other button shows the next one
+        if (!p.down || p.repeat) return true;
+        if (p.button == PadButton::B || p.button == PadButton::Back) a.editorTip = -1;
+        else if (++a.editorTip >= static_cast<int>(mvr::tutorial::editorTips().size())) a.editorTip = -1;
+        mvr::playSE(mvr::MenuSound::Confirm);
+        return true;
+    }
     a.onEditorPad(p);
     return true;
 }
@@ -89,7 +96,7 @@ void Editor::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] i
         const auto& tip = mvr::tutorial::editorTips()[static_cast<size_t>(a.editorTip)];
         a.menuArea([&] {
             mvr::drawTipBox(r, a.skin, tip.title, tip.text, "Tip " + std::to_string(a.editorTip + 1) + "/" +
-                            std::to_string(mvr::tutorial::editorTips().size()) + "   any key: next   Esc: skip", 70);
+                            std::to_string(mvr::tutorial::editorTips().size()) + "   " + (mvr::PadPrompts::active ? mvr::Prompt::label(mvr::Prompt::Confirm) : std::string("any key")) + ": next   " + mvr::Prompt::label(mvr::Prompt::Back) + ": skip", 70);
         });
     }
     if (mvr::PadPrompts::active && a.editor->editing()) {  // pad cursor: a small white cross, dark outline

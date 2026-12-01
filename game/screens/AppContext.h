@@ -141,6 +141,9 @@ struct AppContext {
     static SDL_Event keyEvent(SDL_Keycode sym, bool down);  // game pad -> the game's own keys
     static SDL_Keycode padDirKey(int button);
     void padMouse(Uint32 type, Uint8 button);
+    uint32_t padClickMs = 0;            // the last pad A press (double-click: a second one within kPadDoubleMs nearby)
+    double padClickX = -99, padClickY = -99;
+    int padScrollDir[2] = {};           // d-pad scroll held in the editor (x, y)
     void onEditorPad(const PadEvent& p);
     void onPad(const PadEvent& p);
     void tickEditorPad();  // once per tick in the editor: the left stick moves the cursor, the right stick scrolls

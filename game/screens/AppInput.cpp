@@ -90,6 +90,19 @@ void AppContext::padMouse(Uint32 type, Uint8 button) {
     } else {
         m.button.button = button;
         m.button.state = type == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED;
+        m.button.clicks = 1;
+        if (button == SDL_BUTTON_LEFT) {  // two A presses close together are a double-click (popover, panel float, ...)
+            constexpr uint32_t kPadDoubleMs = 400;  // ours, like Windows' default
+            const uint32_t now = SDL_GetTicks();
+            const bool near = std::abs(padCursorX - padClickX) < 3 && std::abs(padCursorY - padClickY) < 3;
+            if (type == SDL_MOUSEBUTTONDOWN) {
+                const bool twice = near && now - padClickMs <= kPadDoubleMs;
+                m.button.clicks = twice ? 2 : 1;
+                padClickMs = twice ? 0 : now;  // a third press starts over
+                padClickX = padCursorX;
+                padClickY = padCursorY;
+            }
+        }
         m.button.x = static_cast<Sint32>(padCursorX);
         m.button.y = static_cast<Sint32>(padCursorY);
     }
@@ -124,20 +137,51 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         if (k != SDLK_UNKNOWN && p.down) editor->handleEvent(keyEvent(k, true));
         return;
     }
-    if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) {  // d-pad scrolls (arrow keys)
-        editor->handleEvent(keyEvent(k, p.down));
+    if (editor->inventoryOpen()) {  // the inventory has its own pad focus: d-pad moves it, A puts the item in the hotbar
+        if (!p.down) return;
+        SDL_Keycode k = padDirKey(p.button);
+        switch (p.button) {
+            case A: k = SDLK_RETURN; break;
+            case LeftShoulder: k = SDLK_PAGEUP; break;   // category
+            case RightShoulder: k = SDLK_PAGEDOWN; break;
+            case X: k = SDLK_f; break;                   // favourite
+            case B: case Back: case Start: case Y: case RightStick: k = SDLK_ESCAPE; break;
+            default: break;
+        }
+        if (k != SDLK_UNKNOWN) editor->handleEvent(keyEvent(k, true));
+        return;
+    }
+    if (padDirKey(p.button) != SDLK_UNKNOWN && !editor->popoverOpen()) {  // d-pad scrolls the view (even with a selection)
+        const int v = p.down ? 1 : 0;
+        if (p.button == DpadLeft) padScrollDir[0] = p.down ? -1 : (padScrollDir[0] < 0 ? 0 : padScrollDir[0]);
+        if (p.button == DpadRight) padScrollDir[0] = v ? 1 : (padScrollDir[0] > 0 ? 0 : padScrollDir[0]);
+        if (p.button == DpadUp) padScrollDir[1] = p.down ? -1 : (padScrollDir[1] < 0 ? 0 : padScrollDir[1]);
+        if (p.button == DpadDown) padScrollDir[1] = v ? 1 : (padScrollDir[1] > 0 ? 0 : padScrollDir[1]);
+        editor->padScroll(padScrollDir[0], padScrollDir[1]);
+        return;
+    }
+    if (SDL_Keycode k = padDirKey(p.button); k != SDLK_UNKNOWN) {  // popover: the d-pad moves its rows
+        if (p.down) editor->handleEvent(keyEvent(k, true));
         return;
     }
     switch (p.button) {
         case A: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_LEFT); break;
         case B: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_RIGHT); break;
-        case LeftShoulder: if (p.down) editor->cycleTab(-1); break;
-        case RightShoulder: if (p.down) editor->cycleTab(1); break;
+        case LeftStick: padMouse(p.down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP, SDL_BUTTON_MIDDLE); break;  // pick
+        case LeftShoulder: if (p.down) editor->hotbarCycle(-1); break;   // hotbar slots (ribbon tabs in the classic layout)
+        case RightShoulder: if (p.down) editor->hotbarCycle(1); break;
+        case X: if (p.down) editor->popoverAtMouse(); break;
+        case RightStick: if (p.down) editor->toggleInventory(); break;
         case Y: if (p.down) editor->handleEvent(keyEvent(SDLK_F5, true)); break;
         case LeftTrigger: case RightTrigger:  // LT zoom out, RT zoom in (ours; wheel scrolls, Ctrl+wheel zooms)
             if (p.down) editor->stepZoom(mvr::editorPadZoom(p.button));
             break;
-        case Start: case Back: if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true)); break;
+        case Back:  // box select in the modern layout; the menu in the classic one
+            if (!p.down) break;
+            if (editor->classicLayout()) editor->handleEvent(keyEvent(SDLK_ESCAPE, true));
+            else editor->padSelectToggle();
+            break;
+        case Start: if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true)); break;
         default: break;
     }
 }
@@ -181,12 +225,14 @@ void AppContext::tickEditorPad() {
     }
     const float rx = pads.stickX(1), ry = pads.stickY(1);
     const bool want[4] = {rx < -0.5f, rx > 0.5f, ry < -0.5f, ry > 0.5f};
-    const SDL_Keycode keys[4] = {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN};
+    bool changed = false;
     for (int i = 0; i < 4; ++i)
-        if (want[i] != rightScroll[i]) {
-            rightScroll[i] = want[i];
-            editor->handleEvent(keyEvent(keys[i], want[i]));
-        }
+        if (want[i] != rightScroll[i]) { rightScroll[i] = want[i]; changed = true; }
+    if (changed && !editor->inventoryOpen() && !editor->popoverOpen()) {  // the right stick scrolls like the d-pad
+        const int dx = rightScroll[0] ? -1 : rightScroll[1] ? 1 : padScrollDir[0];
+        const int dy = rightScroll[2] ? -1 : rightScroll[3] ? 1 : padScrollDir[1];
+        editor->padScroll(dx, dy);
+    }
 }
 
 void AppContext::onTouch(const mvr::TouchEdge& t) {
