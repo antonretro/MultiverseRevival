@@ -745,8 +745,10 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // Scrim: 35% over the live game (fades in with the window).
     kit::scrim(r, 0.35f * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
 
-    const float W = touch ? cv.w : std::min(kWinW, cv.w - 24), H = touch ? cv.h : std::min(kWinH, cv.h - 24);
-    const FRect win{std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    // The shared Back sits in the top-left corner (design pass): the window starts under it.
+    const float topMin = touch ? 0.0f : kit::kBackY + kit::kBackH + 3;
+    const float W = touch ? cv.w : std::min(kWinW, cv.w - 24), H = touch ? cv.h : std::min(kWinH, cv.h - topMin - 6);
+    const FRect win{std::round((cv.w - W) / 2), touch ? 0.0f : std::max(topMin, std::round((cv.h - H) / 2)), W, H};
     hits.window = win;
     const bool layered = pOpen < 1 && layer_.begin(r);
 
@@ -767,6 +769,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // --- top: title, tabs, search
     const float cy = win.y + topH / 2;
     float x = win.x + (touch ? 4 : kEdge);
+    if (touch) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
     const float titleSize = 20.0f / 3;
     if (!touch) {
     kit::icon(r, Icon::Gear, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
@@ -1070,15 +1073,14 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     }
 
-    // --- footer: description, key hint, Reset tab, Done
+    // --- footer: description, key hint, Reset tab. "Done" is gone: the shared Back (top-left) closes Options and
+    // everything is already saved (design pass sheet c). hits.done is that Back's rect, so focus / clicks still reach it.
     {
         const FRect ft{win.x, mid.b(), W, footH};
         const float bh = touch ? 22.0f : 40.0f / 3;
-        const float doneW = kit::textW("Done", kBody, kit::Weight::Bold) + 40.0f / 3;
         const float resetW = kit::textW("Reset tab", kBody, kit::Weight::Bold) + 40.0f / 3 + 16.0f / 3 + 8.0f / 3;
-        hits.done = {ft.r() - kEdge - doneW, ft.cy() - bh / 2, doneW, bh};
-        hits.resetTab = {hits.done.x - 4 - resetW, ft.cy() - bh / 2, resetW, bh};
-        kit::button(r, anim::id("opt.done"), hits.done, "Done", true, {hoverFooter_ == 1, false, false, false});
+        hits.done = kit::backRect(touch);
+        hits.resetTab = {ft.r() - kEdge - resetW, ft.cy() - bh / 2, resetW, bh};
         kit::button(r, anim::id("opt.reset"), hits.resetTab, "Reset tab", false, {hoverFooter_ == 0, false, false, false}, Icon::Reset);
         float descR = hits.resetTab.x - 4;
         if (!cv.pixel) {
@@ -1092,12 +1094,12 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const int ditem = focus >= 0 ? focus : -1;
         if (!touch) {  // on the 3DS the description is on the top screen (drawTopInfo)
             const std::string head = ditem >= 0 ? labels_[static_cast<size_t>(ditem)]
-                                     : zone_ == Zone::Tabs ? tabName(tab_) : zone_ == Zone::Search ? "Search" : footer_ == 0 ? "Reset tab" : "Done";
+                                     : zone_ == Zone::Tabs ? tabName(tab_) : zone_ == Zone::Search ? "Search" : footer_ == 0 ? "Reset tab" : "Back";
             const std::string body = ditem >= 0 ? description(ditem)
                                      : zone_ == Zone::Tabs ? "Left and right pick a tab; down goes to its settings."
                                      : zone_ == Zone::Search ? "Type to find any setting in every tab."
                                      : footer_ == 0 ? std::string("Puts every setting in ") + tabName(tab_) + " back to its default."
-                                                    : "Closes Options. Everything is already saved.";
+                                                    : "Back closes Options. Everything is already saved.";
             const float dx = ft.x + kEdge, dw = descR - dx;
             const std::vector<std::string> lines = wrap(body, kBody, dw, 2);
             const float lh = kBody * 1.4f, hh = kit::lineH(kSmall);
@@ -1118,7 +1120,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (zone_ == Zone::Rows && focus >= 0 && focusRect.w > 0) target = focusRect;
         else if (zone_ == Zone::Tabs && tab_ < static_cast<int>(hits.tabs.size())) target = hits.tabs[static_cast<size_t>(tab_)];
         else if (zone_ == Zone::Search) { target = hits.search; rad = target.h / 2; }
-        else if (zone_ == Zone::Footer) { target = footer_ == 0 ? hits.resetTab : hits.done; rad = kit::rSmall; }
+        else if (zone_ == Zone::Footer) { target = footer_ == 0 ? hits.resetTab : hits.done; rad = kit::pressR(target); }  // pills (Modern) / boxes (Classic)
         if (target.w > 0) {
             // keep the rim inside the rows area while it follows a scrolled row
             rim_.to(target, !rim_.shown());
@@ -1133,6 +1135,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     kit::roundFrame(r, win, kit::rWindow, px1, L.rim);  // the glass rim over the strips
     if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
+    kit::backButton(r, {hoverFooter_ == 1, false, false, false}, touch);
     hits.valid = true;
     hits_ = std::move(hits);
     kit::end(r);

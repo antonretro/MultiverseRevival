@@ -129,7 +129,8 @@ void MailScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::fill(r, {0, 0, cv.w, cv.h}, kit::withAlpha(L.bg, 0.94f));
     hit_ = {};
 
-    const FRect head{kM, 8, cv.w - 2 * kM, 26};
+    const float hx = std::max(kM, kit::backRect().r() + 6);  // right of the shared Back (design pass)
+    const FRect head{hx, 8, cv.w - hx - kM, 26};
     kit::panel(r, head);
     kit::icon(r, Icon::Mail, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, "Mail", head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -226,8 +227,8 @@ void MailScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect foot{0, cv.h - footH, cv.w, footH};
     kit::fill(r, foot, kit::withAlpha(L.panel, 0.92f));
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
-    hit_.back = {kM, foot.y + 4, 44, footH - 8};
-    kit::button(r, anim::id("mail.back"), hit_.back, "Back", false, {hit_.back.contains(px_, py_), false, false, false}, Icon::Left);
+    hit_.back = kit::backRect();  // the shared Back, top-left (design pass)
+    kit::backButton(r, {hit_.back.contains(px_, py_), false, false, false});
     float x = kM + 52;
     hit_.markAll = {x, foot.y + 4, 66, footH - 8};
     kit::button(r, anim::id("mail.all"), hit_.markAll, "Mark all read", false, {hit_.markAll.contains(px_, py_), false, false, un == 0}, Icon::Check);

@@ -177,7 +177,8 @@ void ShopScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (msgT_ > 0) { msgT_ -= 1.0f / 60; if (msgT_ <= 0) msg_.clear(); }
 
     // header: title + balance
-    const FRect head{kM, 8, cv.w - 2 * kM, 26};
+    const float hx = std::max(kM, kit::backRect().r() + 6);  // right of the shared Back (design pass)
+    const FRect head{hx, 8, cv.w - hx - kM, 26};
     kit::panel(r, head);
     kit::icon(r, Icon::Shop, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, "Shop", head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -279,8 +280,8 @@ void ShopScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect foot{0, cv.h - footH, cv.w, footH};
     kit::fill(r, foot, kit::withAlpha(L.panel, 0.92f));
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
-    back_ = {kM, foot.y + 3, 44, footH - 6};
-    kit::button(r, anim::id("shop.back"), back_, "Back", false, {back_.contains(px_, py_), false, false, false}, Icon::Left);
+    back_ = kit::backRect();  // the shared Back, top-left (design pass)
+    kit::backButton(r, {back_.contains(px_, py_), false, false, false});
     if (cv.w >= 260)
         kit::textMid(r, kit::fit(cv.pixel ? "Left / Right tab" : "Left / Right: tab   Up / Down: choose   " + Prompt::label(Prompt::Confirm) + ": buy   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 56, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);

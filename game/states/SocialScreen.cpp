@@ -124,7 +124,8 @@ void SocialScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const Icon icon = kind_ == Kind::Chat ? Icon::Messages : Icon::Friends;
 
     // header
-    const FRect head{kM, 8, cv.w - 2 * kM, 26};
+    const float hx = std::max(kM, kit::backRect().r() + 6);  // right of the shared Back (design pass)
+    const FRect head{hx, 8, cv.w - hx - kM, 26};
     kit::panel(r, head);
     kit::icon(r, icon, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, title(kind_), head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -165,9 +166,9 @@ void SocialScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect foot{0, cv.h - footH, cv.w, footH};
     kit::fill(r, foot, kit::withAlpha(L.panel, 0.92f));
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
-    back_ = {kM, foot.y + 4, 44, footH - 8};
     settings_ = {kM + 52, foot.y + 4, 74, footH - 8};
-    kit::button(r, anim::id("social.back"), back_, "Back", false, {back_.contains(px_, py_), false, focus_ == 0, false}, Icon::Left);
+    back_ = kit::backRect();  // the shared Back, top-left (design pass)
+    kit::backButton(r, {back_.contains(px_, py_), false, focus_ == 0, false});
     kit::button(r, anim::id("social.settings"), settings_, "Online settings", false, {settings_.contains(px_, py_), false, focus_ == 1, false}, Icon::Gear);
     kit::end(r);
 }
