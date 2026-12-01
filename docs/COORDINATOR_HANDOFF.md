@@ -137,3 +137,31 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 - D7 block contents in Properties (local_5ef64680); head icons in the Character list.
 - Pumpkin helmet draws as a Buzzy shell (palette / placed / worn): queued to platform-art (local_df6b35c6) after platform art, branch claude/pumpkin-helmet, next small batch.
 - Challenge level by AntonRetro for online tests (coordinator subagent).
+
+### Every unmerged origin/claude/* branch (audit 2026-11-30 ~19:40; re-run: git branch -r --no-merged feature/multiverse-mayhem-animation)
+| Branch | Owner | What | Built | Wanted |
+|---|---|---|---|---|
+| platform-art | platform-art local_df6b35c6 | lift deck art = icon, deck box, Solid never invisible | no (WIP) | YES, top priority |
+| contact-fixes | contact-fixes local_27355388 | Star kills + combo, stomp chain, music resume, shell wall bump | no | YES, right after platform art |
+| title-icons-2 | d3-profile local_4c81117b | Messages / Friends (+ Mail) screens | yes | YES (reviewed OK, rebase pending) |
+| theme-apply-v3 | theme-picker-lag local_0f11bf29 | theme switch speed-up | yes | YES (3DS fix pending) |
+| costume-width | pixel-shimmer local_e351d417 | costume box width + alignment | yes | YES (14 px cap pending) |
+| style-hud-packfix | per-style HUD local_95d744e5 | pack Hud.sprite layout check | yes | YES, with HUD step 2 |
+| style-hud-decomp | per-style HUD local_95d744e5 | step 2 draft: one text treatment, no double outline, edge clamp | no | YES, as HUD step 2 (to be rebuilt on packfix) |
+| beat-bot-v2 | qa-bughunt local_a9a7a544 | bot v2 (vines, pipes, pit jumps) | yes | YES, with the determinism fix |
+| beat-check | qa-bughunt local_a9a7a544 | bot v1 + death-cause log | yes | check: likely folded into bot v2 |
+| qa-bughunt | qa-bughunt local_a9a7a544 | mvr_qa_hunt detectors + qa.html | ? | YES (QA tool), owner to confirm |
+| effects-batch1 | B5 local_2b82a97b | Dust / Twinkle / Hit / FireBoom, Message Block hop + delay, costume fly-off | no? | YES (1.0 B5) |
+| msgbox-pager | msgbox-hud-fix local_851aee5c | smaller message box, top, pages, typewriter | no | YES, shots to Anthony first |
+| fall-camera-rebased | pixel-shimmer local_e351d417 | steady fall camera + probe | no | YES after costume width (fall-camera, pixel-shimmer-cam = older copies) |
+| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC sign LookAt... | no | 1.1, except b84e04e sign LookAt = 1.0 (split out) |
+| peaceful-tesla-ea12b6 | ability cards (session failed) | ability cards WIP (Beta 5) | no | CHECK: 340a809 lists ability cards for 1.0, nobody owns it |
+| d13-menus-b / d13-menus-d | old D13 (no live session) | Levels hub / Adventure saves / world map in the kit | no | CHECK: Levels hub was redone since; Adventure saves + world map in the kit may still be missing |
+| multiplayer-7e7f93 | multiplayer local_35de26ed | local co-op + online lobbies / rollback | ? | after 1.0 (not in the 1.0 IDs) |
+| android-debug-apk | release-builds local_7998163e | debug APK build options | ? | check with release builds (Android is a 1.0 platform) |
+| style-packs-ec250e | style-packs local_efde7f1b | server pack validator (paused, E9b after 1.0) + theme sweep sample fix | no | after 1.0; 510f94b sample fix could go in a batch |
+| avatar-creator | (none) | painter preview test exe only | ? | low: test tool only |
+| pixel-shimmer-crlf-old | - | old CRLF copy of A8 | - | no: merged as a520bcb |
+| hitbox-toggle, style-hud-step1, d7-editor-2 | - | merged under other names | - | no: done (delete) |
+| theme-apply-final / -rebased / -speed | - | older copies of theme-apply-v3 | - | no: superseded |
+| pensive-payne / silly-cerf / upbeat-lamport | - | Oct research notes (UI art catalogue, patcher, 2019 boot trace) | - | no merge; reference only |
