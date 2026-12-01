@@ -542,6 +542,18 @@ int main(int, char**) {
             const L tooLong = StageIntroCard::layoutName(std::string(60, 'w') + " " + std::string(60, 'x') + " " + std::string(60, 'y') + " " + std::string(60, 'z'));
             CHECK(tooLong.size() == 3 && tooLong.back().size() <= static_cast<size_t>(StageIntroCard::kMaxChars) && tooLong.back().substr(tooLong.back().size() - 3) == "...",
                   "intro: a name too long even wrapped ends in ...");
+            {  // kit::fitTitle: never wider than maxW, at most maxLines lines, in the pixel font (6 px a character with no skin)
+                kit::forcePixelText(true);
+                const std::string t60 = "1-1 Blast From The Past (Mario Multiverse Edition) by A";
+                for (float maxW : {400.0f, 300.0f, 120.0f, 40.0f}) {
+                    const kit::TitleFit f = kit::fitTitle(t60, maxW, 12.0f, kit::Weight::Bold, 2);
+                    bool ok = !f.lines.empty() && f.lines.size() <= 2;
+                    for (const std::string& line : f.lines) ok = ok && kit::textW(line, f.size, kit::Weight::Bold) <= maxW;
+                    CHECK(ok, ("kit::fitTitle: every line within maxW " + std::to_string(static_cast<int>(maxW))).c_str());
+                }
+                CHECK(kit::fitTitle("Short", 300, 12.0f).lines == std::vector<std::string>{"Short"}, "kit::fitTitle: a short title stays one line");
+                kit::forcePixelText(false);
+            }
             const L word = StageIntroCard::layoutName(std::string(120, 'A'));
             CHECK(word.size() == 3 && word[0].size() == StageIntroCard::kMaxChars, "intro: a word longer than a line is split");
             CHECK(StageIntroCard::layoutName("Bad\x1B[31m\x07Name\x01\x02 with\ttabs") == L{"BadName with tabs"}, "intro: escape sequences and control codes dropped, tabs become spaces");
