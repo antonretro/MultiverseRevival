@@ -377,7 +377,10 @@ void LevelViewer::setupLevel() {
         if (layer == 2) surface = (level_.heightTiles - std::max(level_.raw.value("LiquidLayerHeight", 1), 1)) * T - 8.0f;
         else if (layer == 0 && underwaterTheme) surface = -1e9f;
         waterSurfaceY_ = surface;
-        player_.setWater([this](float x, float y) { return y >= waterSurfaceY_ || inBatch2Water(x, y); });  // + 1023 Water pools
+        // + 1023 Water pools, + water tiles placed in the stage (85 surface / 101 body: the tiles the LiquidLayer 2 Water layer is
+        // drawn with, drawLiquids). Before, a placed water tile was drawn but Mario walked and fell through it like air (Anthony:
+        // "water doesn't work"). Status: the tile ids are the original's Water tiles [C, LiquidLayer drawing]; swimming in them [I].
+        player_.setWater([this](float x, float y) { return y >= waterSurfaceY_ || inBatch2Water(x, y) || waterTileAt(x, y); });
     }
 
     laps.lap("water");
@@ -2860,6 +2863,10 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dashTicks_ > 0 && form_ == powerup::Form::Penguin) return "PenguinSlide";
     if (player_.spinning() && form_ == powerup::Form::Propeller) return "PropellerJump";
     if (b1_.vine >= 0) return b1_.climbMoving ? "Climb" : "ClimbIdle";
+    // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
+    // Mario showed his jump / fall frames under water.
+    if (player_.swimming() && !player_.onGround() && look.animation("Swim"))
+        return player_.vy() > 0.0f && look.animation("SwimIdle") ? "SwimIdle" : "Swim";
     if (!player_.onGround()) return player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
     if (player_.crouching()) return "Crouch";
     if (player_.skidding()) return "Skid";

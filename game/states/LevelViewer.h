@@ -375,6 +375,7 @@ public:
     // Mario's pose now (plain sheets, no costume): animation name, frame shown, the animation's frame count and its delay.
     struct MarioPose { std::string anim; int frame = -1, slot = 0, frames = 0, delay = 0; };  // frame: sheet frame; slot: place in the animation
     MarioPose marioPose() const;
+    bool marioHasSwimFrames() const { return marioLook().animation("Swim") != nullptr; }  // tests: the sheet has swim frames
     std::string playerAnimName(const SpriteSheet& look) const;   // the animation Mario shows now (before any costume renaming)
     MarioPose poseFor(const SpriteSheet& look, const std::string& marioAnim, const std::string& sheetAnim) const;
     float marioMinRun() const { return marioMinRun_; }
@@ -760,6 +761,7 @@ private:
         return WorldLerpScope(ox, oy);
     }
     float stageGravity_ = 0.33f;
+    bool waterTileAt(float x, float y) const;  // a placed Water tile (85 / 101) at this world point
     float waterSurfaceY_ = 1e9f;  // world y where the liquid layer's water starts (1e9 = no water)
     // Mario's animation counters (game/player/PlayerAnim.h): ticks since the animation group began (the original's
     // state age, reset on a state change), and the walk step counter that rises with speed.

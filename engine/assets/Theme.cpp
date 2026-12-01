@@ -189,6 +189,9 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
             r.background = str(*def, "Background");
             r.layers = str(*def, "Layers");
             r.environment = def->value("Environment", 0);
+            // A definition without an Environment key whose name says underwater (NSMBU "UnderwaterNight") is a water stage, like the
+            // built-in Underwater theme (Environment 1) [I].
+            if (!def->contains("Environment") && lower(r.name).find("underwater") != std::string::npos) r.environment = 1;
             r.smbLayers = def->value("MvrSmbLayers", false);
             if (std::string bgm = str(*def, "BGM"); !bgm.empty()) r.bgm = bgm;
         }
@@ -215,7 +218,8 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
                 if (t.is_object() && lower(str(t, "Name")) == lower(r.name)) { def = &t; break; }
         const BuiltIn* b = nullptr;
         for (const BuiltIn& x : kBuiltIns) if (lower(x.name) == lower(r.name)) { b = &x; break; }
-        const bool water = r.name.find("CastleUnderWater") != std::string::npos;
+        // FUN_005bd550 tests the name for "CastleUnderWater" [C]; case-insensitive here, so a style's "CastleUnderwater" is water too [I].
+        const bool water = lower(r.name).find("castleunderwater") != std::string::npos;
         r.bgColorName = b ? b->bgColor : water ? "Water" : "Sky";
         r.environment = b ? b->environment : water ? 1 : 0;
         r.background = b ? b->background : "";
