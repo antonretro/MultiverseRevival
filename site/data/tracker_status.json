@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 15:48",
+ "updated": "2026-12-01 17:13",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -480,10 +480,35 @@
      ]
     },
     {
+     "title": "Batch 6: ships 48-50 shipped",
+     "items": [
+      {
+       "text": "Ship 48: 3DS pad step, Wonder background FX",
+       "state": "done"
+      },
+      {
+       "text": "Ship 49: Profile hub (tabs Profile / Stats / Items, shared Back)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 49: community level check tool (all 128 levels load)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 50: Wii port code",
+       "state": "done"
+      },
+      {
+       "text": "Ship 50: real art for the stand-ins (Crate, Rugby Ball, wings, NSMBU Solid), semi-solid overlap order",
+       "state": "done"
+      }
+     ]
+    },
+    {
      "title": "In progress",
      "items": [
       {
-       "text": "D4 stage intro (title fits, level image, character pick, cartridge cards)",
+       "text": "D4 lives / intro screen (title fits, cartridge cards, character pick)",
        "state": "progress"
       },
       {
@@ -499,11 +524,31 @@
        "state": "progress"
       },
       {
-       "text": "Community level check",
+       "text": "HD UI art for HD styles",
        "state": "progress"
       },
       {
-       "text": "Profile rebuild (tabs)",
+       "text": "Screenshot button in pause",
+       "state": "progress"
+      },
+      {
+       "text": "Pad-walk fixes",
+       "state": "progress"
+      },
+      {
+       "text": "Add-on pak allow-list",
+       "state": "progress"
+      },
+      {
+       "text": "3DS CIA / pak",
+       "state": "progress"
+      },
+      {
+       "text": "Wii release zip",
+       "state": "progress"
+      },
+      {
+       "text": "Wonder HUD",
        "state": "progress"
       }
      ]
