@@ -136,6 +136,7 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 - Modals in the kit look: local_91399a3b (brief: side-session notes brief_modals_kit.md).
 - D7 block contents in Properties (local_5ef64680); head icons in the Character list.
 - Pumpkin helmet draws as a Buzzy shell (palette / placed / worn): queued to platform-art (local_df6b35c6) after platform art, branch claude/pumpkin-helmet, next small batch.
+- **claude/batch-2** (next small batch, after platform art + contact fixes): bf492d7 signs never flip (unbuilt); add the pumpkin helmet fix when it comes.
 - Challenge level by AntonRetro for online tests (coordinator subagent).
 
 ### Every unmerged origin/claude/* branch (audit 2026-11-30 ~19:40; re-run: git branch -r --no-merged feature/multiverse-mayhem-animation)
@@ -154,14 +155,14 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 | effects-batch1 | B5 local_2b82a97b | Dust / Twinkle / Hit / FireBoom, Message Block hop + delay, costume fly-off | no? | YES (1.0 B5) |
 | msgbox-pager | msgbox-hud-fix local_851aee5c | smaller message box, top, pages, typewriter | no | YES, shots to Anthony first |
 | fall-camera-rebased | pixel-shimmer local_e351d417 | steady fall camera + probe | no | YES after costume width (fall-camera, pixel-shimmer-cam = older copies) |
-| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC sign LookAt... | no | 1.1, except b84e04e sign LookAt = 1.0 (split out) |
-| peaceful-tesla-ea12b6 | ability cards (session failed) | ability cards WIP (Beta 5) | no | CHECK: 340a809 lists ability cards for 1.0, nobody owns it |
-| d13-menus-b / d13-menus-d | old D13 (no live session) | Levels hub / Adventure saves / world map in the kit | no | CHECK: Levels hub was redone since; Adventure saves + world map in the kit may still be missing |
+| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC LookAt options... | no | 1.1 (the 1.0 sign fix is split out on claude/batch-2 bf492d7) |
+| peaceful-tesla-ea12b6 | B5 local_2b82a97b (after effects-batch1) | ability cards WIP (Beta 5) | no | YES (1.0 list 340a809) |
+| d13-menus-b / d13-menus-d | modals-kit local_91399a3b (after pause + confirm) | Levels hub / Adventure saves / world map in the kit | no | CHECK: Levels hub was redone since; Adventure saves + world map in the kit may still be missing |
 | multiplayer-7e7f93 | multiplayer local_35de26ed | local co-op + online lobbies / rollback | ? | after 1.0 (not in the 1.0 IDs) |
 | android-debug-apk | release-builds local_7998163e | debug APK build options | ? | check with release builds (Android is a 1.0 platform) |
 | style-packs-ec250e | style-packs local_efde7f1b | server pack validator (paused, E9b after 1.0) + theme sweep sample fix | no | after 1.0; 510f94b sample fix could go in a batch |
 | avatar-creator | (none) | painter preview test exe only | ? | low: test tool only |
 | pixel-shimmer-crlf-old | - | old CRLF copy of A8 | - | no: merged as a520bcb |
-| hitbox-toggle, style-hud-step1, d7-editor-2 | - | merged under other names | - | no: done (delete) |
+| hitbox-toggle, style-hud-step1, d7-editor-2 | - | merged under other names | - | no: done (delete only on Anthony's OK) |
 | theme-apply-final / -rebased / -speed | - | older copies of theme-apply-v3 | - | no: superseded |
 | pensive-payne / silly-cerf / upbeat-lamport | - | Oct research notes (UI art catalogue, patcher, 2019 boot trace) | - | no merge; reference only |
