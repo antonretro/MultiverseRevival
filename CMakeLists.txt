@@ -215,6 +215,7 @@ add_library(mvr_game STATIC
     game/profile/Profile.cpp
     game/profile/Stats.cpp
     game/states/StatsScreen.cpp
+    game/states/MyLevelsScreen.cpp
     game/states/MusicScreen.cpp
     game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
@@ -270,6 +271,7 @@ set(MVR_APP_SOURCES
     game/screens/Update.cpp
     game/screens/Credits.cpp
     game/screens/Music.cpp
+    game/screens/MyLevels.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.

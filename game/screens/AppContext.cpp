@@ -564,7 +564,14 @@ std::string AppContext::levelSourceId(const std::string& path) const {
     return "official:" + p.filename().generic_string();
 }
 
+void AppContext::openMyLevels(const std::string& focusPath) {
+    myLevels.setThumbnails(thumbs.get());
+    myLevels.open(saveDir, focusPath);
+    screen = ScreenId::MyLevels;
+}
+
 bool AppContext::openInEditor(const std::string& path, bool backToHub) {
+    editorToMyLevels = false;  // MY LEVELS sets it again after this call
     if (path.empty()) return false;
     std::string target = path;
     bool copied = false;

@@ -50,6 +50,13 @@ void Editor::update(const UiInput& in) {
         // Editor "In game": the saved level in the normal game flow (stage intro, HUD, lives).
         const size_t idx = a.editor->playLevelIndex();
         a.transition(Fx::CircleClose, 30, [&, idx] { a.viewer.newGame(); a.startLevel(idx); });
+    } else if (act == mvr::Editor::Action::Exit && a.editorToMyLevels) {  // back to MY LEVELS, on the level just edited
+        a.editorToMyLevels = false;
+        const std::string edited = a.viewer.currentFile();
+        a.fadeThrough([&, edited] {
+            a.openAttract();
+            a.openMyLevels(edited);
+        });
     } else if (act == mvr::Editor::Action::Exit && a.fromHub) {  // back to LEVELS, attract stage behind it
         a.fadeThrough([&] {
             a.openAttract();

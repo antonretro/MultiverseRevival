@@ -14,6 +14,7 @@
 #include "engine/assets/LevelWriter.h"
 #include "game/levels/DesignFingerprint.h"
 #include "game/levels/LevelLibrary.h"
+#include "game/states/MyLevelsScreen.h"
 
 using namespace mvr;
 namespace fs = std::filesystem;
@@ -140,6 +141,43 @@ int main(int, char**) {
         const Level dc = loadLevel(d.path);
         CHECK(d.ok && dc.raw[design::kCopiedFromKey].value("source", std::string()) == "online:abc123", "online source id kept");
         CHECK(!dc.raw[design::kCopiedFromKey].value("title", std::string()).empty(), "a level with no Title is credited by its file name");
+    }
+
+    // --- MY LEVELS screen (no window): New card first, own levels only, Edit / Play / Duplicate / Delete (asks, default No) ---
+    {
+        MyLevelsScreen s;
+        s.open(my.string());
+        const size_t n = s.levelCount();
+        CHECK(n >= 4, "MY LEVELS lists the player's levels (copies included, Downloaded not)");
+        UiInput confirm, right, down, cancel;
+        confirm.confirm = true;
+        right.right = true;
+        down.down = true;
+        cancel.cancel = true;
+        CHECK(s.update(confirm) == MyLevelsScreen::Action::NewLevel, "the first card is + New level");
+        CHECK(s.newLevelName() == "New level 1", "a free New level name");
+        s.update(right);
+        CHECK(s.update(confirm) == MyLevelsScreen::Action::None, "Confirm on a level opens its buttons");
+        CHECK(s.update(confirm) == MyLevelsScreen::Action::Edit && isInFolder(s.chosenPath(), my.string()), "Edit is the default button");
+        s.open(my.string(), s.chosenPath());
+        s.update(confirm);
+        s.update(right);
+        CHECK(s.update(confirm) == MyLevelsScreen::Action::Play, "Play is next to Edit");
+        s.open(my.string(), s.chosenPath());
+        s.update(confirm);
+        s.update(down);  // Edit -> Duplicate
+        s.update(confirm);
+        CHECK(s.levelCount() == n + 1, "Duplicate adds a level");
+        s.update(right);
+        s.update(right);    // Duplicate -> Rename -> Delete
+        s.update(confirm);  // asks
+        s.update(confirm);  // the default answer is No
+        CHECK(s.levelCount() == n + 1, "Delete asks first and No keeps the level");
+        s.update(confirm);  // Delete again (the focus stays on it)
+        s.update(right);    // -> Yes
+        s.update(confirm);
+        CHECK(s.levelCount() == n, "Yes deletes it (to MyLevels/.trash)");
+        CHECK(s.update(cancel) == MyLevelsScreen::Action::Back, "Back leaves MY LEVELS");
     }
 
     fs::remove_all(root, ec);

@@ -42,6 +42,7 @@
 #include "game/states/LevelsHub.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/MusicScreen.h"
+#include "game/states/MyLevelsScreen.h"
 #include "game/states/NavReturn.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/states/RoadmapHub.h"
@@ -193,6 +194,9 @@ struct AppContext {
     StageSelectScreen stageSelect;
     CreditsScreen credits;
     MusicScreen musicScreen;  // the title's Music icon (the jukebox)
+    MyLevelsScreen myLevels;  // MY LEVELS (title > Create): the player's levels as cards
+    bool editorToMyLevels = false;  // leaving the editor goes back to MY LEVELS (set when it was opened from there)
+    void openMyLevels(const std::string& focusPath = {});
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
     UpdateScreen updateScreen;
     ServerScreen serverScreen;  // Options > Server: pick or type the level server
