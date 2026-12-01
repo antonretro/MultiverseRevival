@@ -578,6 +578,12 @@ target_link_libraries(mvr_gamepad_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_gamepad_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Atomic saves (tmp + flush + rename): config + level files never left empty: build/mvr_atomic_save_tests
+add_executable(mvr_atomic_save_tests tests/atomic_save_test.cpp)
+target_link_libraries(mvr_atomic_save_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_atomic_save_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Touch controls: d-pad zones, multi-touch, slides, release, overlay visibility (no window): build/mvr_touch_tests
 add_executable(mvr_touch_tests tests/touch_test.cpp)
 target_link_libraries(mvr_touch_tests PRIVATE mvr_engine)

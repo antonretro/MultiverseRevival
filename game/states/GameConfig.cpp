@@ -5,6 +5,7 @@
 #include <SDL.h>
 #include <nlohmann/json.hpp>
 #include "engine/platform/GamePad.h"
+#include "engine/platform/Vfs.h"
 #include "game/player/Character.h"
 #include "game/profile/Profile.h"
 #include "game/profile/Mailbox.h"
@@ -241,10 +242,8 @@ bool GameConfig::load(const std::string& path) {
 }
 
 bool GameConfig::save(const std::string& path) const {
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
-    f << toJson();
-    return static_cast<bool>(f);
+    // tmp + flush + rename (Vfs.h): a kill mid-save (Android in the background, a crash, power loss) never empties it.
+    return vfs::writeFileAtomic(path, toJson());
 }
 
 }  // namespace mvr
