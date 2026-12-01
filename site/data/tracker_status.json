@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 14:08",
+ "updated": "2026-12-01 14:13",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -267,7 +267,7 @@
    "id": "beta5",
    "name": "Beta 5",
    "status": "current",
-   "tagline": "Tonight's batch, then platform quality on 3DS, Wii U and Android",
+   "tagline": "The final major beta before 1.0: platforms, controllers, design pass, gameplay and content",
    "groups": [
     {
      "title": "Shipped (merged)",
@@ -459,24 +459,7 @@
      ]
     },
     {
-     "title": "Release",
-     "items": [
-      {
-       "text": "Release builds for all platforms (staged locally; Anthony gives the final go to publish)",
-       "state": "todo"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "beta6",
-   "name": "Beta 6: gameplay + menus",
-   "status": "next",
-   "tagline": "Moved from Beta 5 and 1.0",
-   "groups": [
-    {
-     "title": "",
+     "title": "Gameplay, menus and content (folded in from Beta 6 / 7)",
      "items": [
       {
        "text": "Crouch-walk fix",
@@ -495,7 +478,7 @@
        "state": "todo"
       },
       {
-       "text": "D13 menus",
+       "text": "Design pass (D13 menus)",
        "state": "todo"
       },
       {
@@ -516,6 +499,43 @@
       },
       {
        "text": "Shop: menu themes (Red / Green / Purple...)",
+       "state": "todo"
+      },
+      {
+       "text": "Stats list",
+       "state": "todo"
+      },
+      {
+       "text": "Theme clone",
+       "state": "todo"
+      },
+      {
+       "text": "World maps from Anthony's ROMs",
+       "state": "todo"
+      },
+      {
+       "text": "Power-up movement",
+       "state": "todo"
+      },
+      {
+       "text": "Home button",
+       "state": "todo"
+      },
+      {
+       "text": "Super Mario Bros. Wonder style",
+       "state": "todo"
+      },
+      {
+       "text": "Palette regroup leftovers",
+       "state": "todo"
+      }
+     ]
+    },
+    {
+     "title": "Release",
+     "items": [
+      {
+       "text": "Release builds for all platforms (staged locally; Anthony gives the final go to publish)",
        "state": "todo"
       }
      ]
@@ -573,10 +593,6 @@
        "state": "todo"
       },
       {
-       "text": "Super Mario Bros. Wonder style",
-       "state": "todo"
-      },
-      {
        "text": "Gimmick! style",
        "state": "todo"
       },
@@ -594,6 +610,10 @@
       },
       {
        "text": "Adventure Maker: make your own adventures and play other people's: pick a style's world map, place your levels on its nodes (worlds 1-8, castles, bonus), 3 save slots, share and download via the level server (same upload / remix / moderation rules)",
+       "state": "todo"
+      },
+      {
+       "text": "More Wonder themes",
        "state": "todo"
       }
      ]
