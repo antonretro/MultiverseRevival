@@ -19,46 +19,55 @@ using kit::FRect;
 using kit::Icon;
 using stats::Counter;
 
-constexpr int kCols = 5, kTall = 5;  // the first five cards are the tall row
-constexpr float kM = 16, kGap = 6;
 constexpr float kSmall = 13.0f / 3, kBody = 14.0f / 3;
+constexpr float kRowH = 16, kHeadH = 12;  // a stat row, a group header
 
-// Card order (the mockup): doors, stomps, deaths, fireballs, coins / cleared, Yoshi, liked, comments, made.
-constexpr Counter kOrder[10] = {stats::Doors,        stats::Stomps,    stats::Deaths,     stats::Fireballs,   stats::Coins,
-                                stats::StagesCleared, stats::YoshiRides, stats::StagesLiked, stats::Comments, stats::StagesMade};
+// ---- THE STAT TABLE: one line per stat, in list order. A new stat = one line here + its counter in game/profile/Stats.h + its art file.
+// Icons come from the kit's glyph set only. Art files are in data/ours/Profile/: the five "top" ones are cut from neoarc's profile screen,
+// the bottom five are his sketch cards.
+struct StatDef {
+    Counter id;
+    const char* group;
+    const char* name;
+    Icon icon;
+    const char* art;
+    const char* desc;
+};
+const StatDef kDefs[] = {
+    {stats::Doors, "Play", "Doors entered", Icon::Door, "stat_top_1_door", "Every time you walk through a door and arrive on the other side, in any stage."},
+    {stats::StagesCleared, "Play", "Stages cleared", Icon::Goal, "stat_bottom_1", "Each time you touch the goal pole and finish a stage."},
+    {stats::Deaths, "Play", "Deaths", Icon::Skull, "stat_top_3_death", "Every life you lose: enemies, pits, lava and the clock."},
+    {stats::Stomps, "Enemies", "Enemies stomped", Icon::Stomp, "stat_top_2_stomp", "Enemies you land on from above and defeat."},
+    {stats::Fireballs, "Enemies", "Fireballs thrown", Icon::Fire, "stat_top_4_fire", "Fireballs you shoot as Fire Mario."},
+    {stats::Coins, "Items", "Total coins", Icon::Coin, "stat_top_5_coins", "Every coin you pick up, big coins included, counted one by one."},
+    {stats::YoshiRides, "Items", "Yoshi rides", Icon::Egg, "stat_bottom_2", "Each time you hop onto a Yoshi."},
+    {stats::StagesMade, "Editor", "Stages made", Icon::Build, "stat_bottom_5", "Stages you saved for the first time in the editor."},
+    {stats::StagesLiked, "Online", "Stages liked", Icon::Heart, "stat_bottom_3_thumbs_up", "Stages you gave a Like in the Levels hub. A repeat Like does not count twice."},
+    {stats::Comments, "Online", "Comments", Icon::Comment, "stat_bottom_4_speech", "Comments you left on stages. Counted once the online comment box is in the game."},
+};
+constexpr int kStatCount = static_cast<int>(sizeof(kDefs) / sizeof(kDefs[0]));
 
-// Icons come from the kit's glyph set only (D16 swaps the set to Phosphor; no new drawings here).
-Icon iconFor(Counter c) {
-    switch (c) {
-        case stats::Doors: return Icon::Door;
-        case stats::Stomps: return Icon::Stomp;
-        case stats::Deaths: return Icon::Skull;
-        case stats::Fireballs: return Icon::Fire;
-        case stats::Coins: return Icon::Coin;
-        case stats::StagesCleared: return Icon::Goal;
-        case stats::YoshiRides: return Icon::Egg;
-        case stats::StagesLiked: return Icon::Heart;
-        case stats::Comments: return Icon::Comment;
-        case stats::StagesMade: return Icon::Build;
-        default: return Icon::None;
+// The list's rows: a header whenever the group changes, then the stat.
+struct Row {
+    bool header;
+    int stat;  // the stat index, or the first stat of the group for a header
+    float y, h;
+};
+std::vector<Row> buildRows(float* total = nullptr) {
+    std::vector<Row> rows;
+    float y = 0;
+    const char* group = nullptr;
+    for (int i = 0; i < kStatCount; ++i) {
+        if (!group || std::string(group) != kDefs[i].group) {
+            group = kDefs[i].group;
+            rows.push_back({true, i, y, kHeadH});
+            y += kHeadH;
+        }
+        rows.push_back({false, i, y, kRowH});
+        y += kRowH;
     }
-}
-
-// What each number counts (ours): shown in the details view so the player knows where it comes from.
-const char* describe(Counter c) {
-    switch (c) {
-        case stats::Doors: return "Every time you walk through a door and arrive on the other side, in any stage.";
-        case stats::Stomps: return "Enemies you land on from above and defeat.";
-        case stats::Deaths: return "Every life you lose: enemies, pits, lava and the clock.";
-        case stats::Fireballs: return "Fireballs you shoot as Fire Mario.";
-        case stats::Coins: return "Every coin you pick up, big coins included, counted one by one.";
-        case stats::StagesCleared: return "Each time you touch the goal pole and finish a stage.";
-        case stats::YoshiRides: return "Each time you hop onto a Yoshi.";
-        case stats::StagesLiked: return "Stages you gave a Like in the Levels hub. A repeat Like does not count twice.";
-        case stats::Comments: return "Comments you left on stages. Counted once the online comment box is in the game.";
-        case stats::StagesMade: return "Stages you saved for the first time in the editor.";
-        default: return "";
-    }
+    if (total) *total = y;
+    return rows;
 }
 
 std::string withCommas(uint64_t v) {
@@ -104,34 +113,36 @@ bool blank(const pixelart::Bitmap& b) {
             if (pixelart::channel(b.get(x, y), 3) != 0) return false;
     return true;
 }
-// Short card titles for the small screens (3DS bottom screen, phones): the full ones do not fit in a 57 u card.
-const char* shortTitle(Counter c) {
-    switch (c) {
-        case stats::Doors: return "Doors";
-        case stats::Stomps: return "Stomps";
-        case stats::Deaths: return "Deaths";
-        case stats::Fireballs: return "Fireballs";
-        case stats::Coins: return "Coins";
-        case stats::StagesCleared: return "Cleared";
-        case stats::YoshiRides: return "Yoshi";
-        case stats::StagesLiked: return "Liked";
-        case stats::Comments: return "Comments";
-        case stats::StagesMade: return "Made";
-        default: return "";
-    }
-}
 
-// Card art files (data/ours/Profile/), in card order. The five top ones are cut from neoarc's profile screen, the bottom
-// five are his sketch cards: stages cleared = the running Mario sketch, Yoshi rides = the Yoshi sketch, stages liked = the
-// thumbs-up, comments = the talking person, stages made = the sign (editor board).
-const char* kArtFile[10] = {"stat_top_1_door",       "stat_top_2_stomp",    "stat_top_3_death",         "stat_top_4_fire",
-                            "stat_top_5_coins",      "stat_bottom_1",       "stat_bottom_2",            "stat_bottom_3_thumbs_up",
-                            "stat_bottom_4_speech", "stat_bottom_5"};
-// neoarc's card: 338 x 450 art pixels, a 77 px number band over 373 px of picture (the bottom sketches are 338 x 188).
-constexpr float kArtW = 338, kArtH = 373, kBandH = 77, kCardW = 338, kCardH = 450;
-constexpr float kAspect = kCardW / kCardH;
-constexpr float kMinCardW = 60;  // narrower than this and the grid becomes one swipeable row
+// Word-wraps into lines of at most maxW; returns the y below.
+float paragraph(SDL_Renderer* r, const std::string& text, float x, float y, float maxW, float size, kit::Argb color) {
+    std::string line, word;
+    float yy = y;
+    auto flush = [&] {
+        if (line.empty()) return;
+        kit::text(r, line, x, yy, size, color);
+        yy += kit::lineH(size) + 0.5f;
+        line.clear();
+    };
+    for (size_t i = 0; i <= text.size(); ++i) {
+        if (i == text.size() || text[i] == ' ') {
+            if (!word.empty()) {
+                const std::string trial = line.empty() ? word : line + " " + word;
+                if (kit::textW(trial, size) > maxW) { flush(); line = word; }
+                else line = trial;
+                word.clear();
+            }
+        } else word.push_back(text[i]);
+    }
+    flush();
+    return yy;
+}
 }  // namespace
+
+int StatsScreen::statCount() { return kStatCount; }
+Counter StatsScreen::counterAt(int i) { return kDefs[std::clamp(i, 0, kStatCount - 1)].id; }
+const char* StatsScreen::groupAt(int i) { return kDefs[std::clamp(i, 0, kStatCount - 1)].group; }
+const char* StatsScreen::nameAt(int i) { return kDefs[std::clamp(i, 0, kStatCount - 1)].name; }
 
 void StatsScreen::load(const std::string& spriteDir) {
     flags_ = tryLoad(spriteDir, "WorldFlag");
@@ -141,41 +152,14 @@ void StatsScreen::load(const std::string& spriteDir) {
 void StatsScreen::loadArt(SDL_Renderer* r) {
     if (artTried_) return;
     artTried_ = true;
-    for (int i = 0; i < 10; ++i)
+    art_.assign(static_cast<size_t>(kStatCount), nullptr);
+    for (int i = 0; i < kStatCount; ++i)
         for (const std::string& d : artDirs_) {
-            const std::string p = d + "/Profile/" + kArtFile[i] + ".png";
+            const std::string p = d + "/Profile/" + kDefs[i].art + ".png";
             if (!vfs::exists(p)) continue;
-            art_[i] = vfs::loadTexture(r, p);
-            if (art_[i]) {
-                if (SDL_Surface* s = vfs::loadSurface(p)) {  // the average colour, for the number band and the sketch cards' fill
-                    SDL_Surface* c = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ARGB8888, 0);
-                    if (c) {
-                        const int rows = i < 5 ? std::max(1, c->h / 30) : c->h;
-                        unsigned long long rr = 0, gg = 0, bb = 0, n = 0;
-                        for (int y = 0; y < rows; ++y)
-                            for (int x = 0; x < c->w; ++x) {
-                                const uint32_t px = static_cast<const uint32_t*>(c->pixels)[y * (c->pitch / 4) + x];
-                                rr += (px >> 16) & 0xFF; gg += (px >> 8) & 0xFF; bb += px & 0xFF; ++n;
-                            }
-                        if (n) artCol_[i] = 0xFF000000u | static_cast<uint32_t>(rr / n) << 16 | static_cast<uint32_t>(gg / n) << 8 | static_cast<uint32_t>(bb / n);
-                        if (c->w > 0 && c->h > 0 && static_cast<float>(c->w) / static_cast<float>(c->h) > 0.85f) {
-                            const int br = std::max(1, c->h / 25);
-                            for (int sg = 0; sg < 8; ++sg) {
-                                unsigned long long r2 = 0, g2 = 0, b2 = 0, n2 = 0;
-                                for (int y = 0; y < br; ++y)
-                                    for (int x = sg * c->w / 8; x < (sg + 1) * c->w / 8; ++x) {
-                                        const uint32_t px = static_cast<const uint32_t*>(c->pixels)[y * (c->pitch / 4) + x];
-                                        r2 += (px >> 16) & 0xFF; g2 += (px >> 8) & 0xFF; b2 += px & 0xFF; ++n2;
-                                    }
-                                if (n2) bandCol_[i][sg] = 0xFF000000u | static_cast<uint32_t>(r2 / n2) << 16 | static_cast<uint32_t>(g2 / n2) << 8 | static_cast<uint32_t>(b2 / n2);
-                            }
-                            bandArt_[i] = true;
-                        }
-                        SDL_FreeSurface(c);
-                    }
-                    SDL_FreeSurface(s);
-                }
-                SDL_SetTextureScaleMode(art_[i], SDL_ScaleModeLinear);  // the art is a downscaled screenshot: smooth it
+            art_[static_cast<size_t>(i)] = vfs::loadTexture(r, p);
+            if (art_[static_cast<size_t>(i)]) {
+                SDL_SetTextureScaleMode(art_[static_cast<size_t>(i)], SDL_ScaleModeNearest);  // crisp pixels, never blurred
                 break;
             }
         }
@@ -187,10 +171,8 @@ void StatsScreen::open() {
     down_ = dragging_ = false;
     sel_ = 0;
     hover_ = -1;
-    scroll_ = velX_ = 0;
-    sx_.snap(0);
+    scroll_ = 0;
     openedAt_ = anim::now();
-    rim_.hide();
     anim::cue(UiSfx::Pop);
 }
 
@@ -199,20 +181,24 @@ void StatsScreen::close() {
     details_ = false;
 }
 
-void StatsScreen::move(int dx, int dy) {
-    int n = sel_;
-    if (rowMode_) n = std::clamp(sel_ + dx, 0, 9);
-    else {
-        int col = sel_ % kCols, row = sel_ / kCols;
-        col = std::clamp(col + dx, 0, kCols - 1);
-        row = std::clamp(row + dy, 0, 1);
-        n = row * kCols + col;
+void StatsScreen::select(int index) {
+    index = std::clamp(index, 0, kStatCount - 1);
+    if (index != sel_) anim::cue(UiSfx::Move);
+    sel_ = index;
+    // keep the selected row (and its group header, for the first of a group) in view
+    float total = 0;
+    const std::vector<Row> rows = buildRows(&total);
+    for (size_t k = 0; k < rows.size(); ++k) {
+        if (rows[k].header || rows[k].stat != sel_) continue;
+        float top = rows[k].y, bottom = rows[k].y + rows[k].h;
+        if (k > 0 && rows[k - 1].header) top = rows[k - 1].y;
+        if (top < scroll_) scroll_ = top;
+        else if (bottom > scroll_ + viewH_) scroll_ = bottom - viewH_;
     }
-    if (n != sel_) {
-        sel_ = n;
-        anim::cue(UiSfx::Move);
-    }
+    scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, total - viewH_));
 }
+
+void StatsScreen::move(int by) { select(sel_ + by); }
 
 void StatsScreen::openDetails() {
     details_ = true;
@@ -226,18 +212,22 @@ bool StatsScreen::key(SDL_Keycode k) {
                 details_ = false;
                 anim::cue(UiSfx::Back);
                 break;
-            case SDLK_LEFT: details_ = false; move(-1, 0); break;
-            case SDLK_RIGHT: details_ = false; move(1, 0); break;
+            case SDLK_UP: details_ = false; move(-1); break;
+            case SDLK_DOWN: details_ = false; move(1); break;
             default: break;
         }
         return false;
     }
     switch (k) {
-        case SDLK_LEFT: move(-1, 0); break;
-        case SDLK_RIGHT: move(1, 0); break;
-        case SDLK_UP: move(0, -1); break;
-        case SDLK_DOWN: move(0, 1); break;
-        case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: openDetails(); break;
+        case SDLK_UP: move(-1); break;
+        case SDLK_DOWN: move(1); break;
+        case SDLK_PAGEUP: move(-4); break;
+        case SDLK_PAGEDOWN: move(4); break;
+        case SDLK_HOME: select(0); break;
+        case SDLK_END: select(kStatCount - 1); break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE:
+            if (rowMode_) openDetails();  // the list-only layout has no preview panel: the details window shows the story
+            break;
         case SDLK_ESCAPE: case SDLK_BACKSPACE: case SDLK_F8:
             anim::cue(UiSfx::Back);
             close();
@@ -248,26 +238,26 @@ bool StatsScreen::key(SDL_Keycode k) {
 }
 
 void StatsScreen::wheel(int dy) {
-    if (!rowMode_) return;
-    move(-dy, 0);  // one card per notch, the row snaps
+    float total = 0;
+    buildRows(&total);
+    scroll_ = std::clamp(scroll_ - dy * kRowH * 2, 0.0f, std::max(0.0f, total - viewH_));
 }
 
-// Pointer / touch. A press on a card is a tap only when released without dragging; dragging scrolls the one-row layout
-// (snapping to a card on release, a flick goes one card further); holding still for 0.45 s opens the details (D18).
+// Pointer / touch. A press on a row is a tap only when released without dragging; dragging scrolls the list. In the list-only layout a
+// second tap on the selected row (or holding still for 0.45 s) opens the details.
 void StatsScreen::pointer(int uiX, int uiY, bool down, bool up) {
     const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);
     px_ = uiX * k;
     py_ = uiY * k;
     hover_ = -1;
-    for (int i = 0; i < 10; ++i)
-        if (cards_[i].w > 0 && cards_[i].contains(px_, py_)) hover_ = i;
+    for (size_t i = 0; i < rowRects_.size(); ++i)
+        if (rowRects_[i].contains(px_, py_)) hover_ = rowStat_[i];
     if (down) {
         down_ = true;
         dragging_ = longFired_ = false;
         downAt_ = anim::now();
-        downX_ = lastPx_ = px_;
+        downY_ = py_;
         scrollAtDown_ = scroll_;
-        velX_ = 0;
         tapped_ = hover_;
         if (details_) {  // any press leaves the details
             details_ = false;
@@ -278,26 +268,19 @@ void StatsScreen::pointer(int uiX, int uiY, bool down, bool up) {
         return;
     }
     if (down_ && !up) {  // moving with the button / finger held
-        if (rowMode_ && (dragging_ || std::fabs(px_ - downX_) > 4)) {
+        if (dragging_ || std::fabs(py_ - downY_) > 4) {
             dragging_ = true;
-            scroll_ = std::clamp(scrollAtDown_ - (px_ - downX_), 0.0f, maxScroll_);
-            sx_.snap(scroll_);
-            velX_ = -(px_ - lastPx_) / std::max(anim::lastDt(), 0.001f);
-            lastPx_ = px_;
+            float total = 0;
+            buildRows(&total);
+            scroll_ = std::clamp(scrollAtDown_ - (py_ - downY_), 0.0f, std::max(0.0f, total - viewH_));
         }
         return;
     }
     if (!up) return;
     const bool wasDown = down_;
     down_ = false;
-    if (wasDown && dragging_) {  // snap to the card nearest the middle; a flick goes one further
+    if (wasDown && dragging_) {
         dragging_ = false;
-        int n = static_cast<int>(std::lround((scroll_ + cardStep_ * 0.0f) / std::max(cardStep_, 1.0f)));
-        if (velX_ > 250) n = static_cast<int>(std::floor(scroll_ / cardStep_)) + 1;
-        else if (velX_ < -250) n = static_cast<int>(std::ceil(scroll_ / cardStep_)) - 1;
-        // `n` is the leftmost card; select the one at the middle of the view after the snap.
-        sel_ = std::clamp(n + static_cast<int>(std::floor(viewCards_ / 2.0f)), 0, 9);
-        anim::cue(UiSfx::Tick);
         return;
     }
     if (!wasDown || longFired_) return;
@@ -307,8 +290,9 @@ void StatsScreen::pointer(int uiX, int uiY, bool down, bool up) {
         return;
     }
     if (tapped_ >= 0 && tapped_ == hover_) {
-        if (tapped_ == sel_) openDetails();
-        else {
+        if (tapped_ == sel_) {
+            if (rowMode_) openDetails();
+        } else {
             sel_ = tapped_;
             anim::cue(UiSfx::Move);
         }
@@ -362,170 +346,57 @@ void StatsScreen::drawHeader(SDL_Renderer* r, const UiSkin& skin, FRect head, bo
     }
 }
 
-// One card: neoarc's shape (number band over the picture). `base` is the resting rect (kAspect wide : tall).
-void StatsScreen::drawCard(SDL_Renderer* r, const UiSkin& skin, int i, FRect base, float t, bool interactive) {
+// The list: group headers and one row per stat (icon, name, the number right-aligned in plain text), clipped and scrolling.
+void StatsScreen::drawList(SDL_Renderer* r, FRect area, float t) {
     const kit::Look& L = kit::look();
-    const Counter c = kOrder[i];
-    if (interactive) cards_[i] = base;
-    const float reduce = anim::reduceMotion() ? 1.0f : 0.0f;
-    const float delay = anim::stagger(i, 0.04f, 10);
-    const bool shown = !interactive || t >= 0.12f + delay || reduce > 0;
-    const float pop = anim::ease(anim::id("stats.pop", static_cast<uint32_t>(i) + 1), shown ? 1.0f : 0.7f, anim::kBouncy);
-    const float alpha = anim::fade(anim::id("stats.popa", static_cast<uint32_t>(i) + 1), shown ? 1.0f : 0.0f, 0.14f);
-    if (alpha < 0.01f) return;
-    const bool isSel = i == sel_;
-    const float lift = anim::ease(anim::id("stats.lift", static_cast<uint32_t>(i) + 1), isSel && interactive ? -base.h * 0.025f : 0.0f, anim::kSnappy);
-    const FRect cd = base.moved(0, lift).scaled(interactive ? pop : 1.0f);
-    kit::Opacity op(alpha);
-
-    const float p = reduce > 0 || !interactive ? 1.0f : std::clamp((t - 0.2f - delay) / 0.7f, 0.0f, 1.0f);
-    const uint64_t value = static_cast<uint64_t>(std::llround(static_cast<double>(stats::get(c)) * anim::kOut.at(p)));
-
-    kit::shadow(r, cd, kit::rCard, isSel ? 3 : 2);
-    kit::roundFill(r, cd, kit::rCard, kit::argb(0x111114));
-    const FRect face = cd.inset(0.6f);
-    const float band = face.h * (kBandH / kCardH);
-    const FRect artR{face.x, face.y + band, face.w, face.h - band};
-    SDL_Texture* tex = art_[i];
-    int tw = 0, th = 0;
-    if (tex) SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
-    if (tex) {
-        // The picture under the band; the band is its own top row stretched up, so the number sits on the art's colour.
-        if (bandArt_[i]) {
-            // A cut card (the picture starts below the number): the number bar is ONE smooth colour taken from the picture's top
-            // rows, a little darker at the top, and the picture's top edge fades into it, so there is no seam and no stripes.
-            unsigned rs = 0, gs = 0, bs = 0;
-            for (int sg = 0; sg < 8; ++sg) { rs += (bandCol_[i][sg] >> 16) & 0xFF; gs += (bandCol_[i][sg] >> 8) & 0xFF; bs += bandCol_[i][sg] & 0xFF; }
-            const kit::Argb col = 0xFF000000u | (rs / 8) << 16 | (gs / 8) << 8 | (bs / 8);
-            kit::roundGradient(r, {face.x, face.y, face.w, band + 1.0f}, 0, kit::mix(col, kit::argb(0x000000), 0.38f), col);
-            const SDL_FRect d1{artR.x, artR.y, artR.w, artR.h};
-            SDL_RenderCopyF(r, tex, nullptr, &d1);
-            // The picture's top edge dissolves into the bar (a gradient from the bar colour to clear), over a soft shadow line.
-            const float fh = std::min(artR.h * 0.22f, 16.0f);
-            kit::roundGradient(r, {artR.x, artR.y - 0.1f, artR.w, fh}, 0, (col & 0x00FFFFFFu) | 0xF2000000u, col & 0x00FFFFFFu);
-        } else {
-            // Art made at the card's own shape (338 x 450): the picture fills the whole card, the number goes straight onto it.
-            SDL_Rect src{0, 0, tw, th};
-            const float artAspect = static_cast<float>(tw) / static_cast<float>(th);
-            if (artAspect > kAspect) {
-                src.w = static_cast<int>(std::lround(th * kAspect));
-                src.x = (tw - src.w) / 2;
-            } else if (artAspect < kAspect) {
-                src.h = static_cast<int>(std::lround(tw / kAspect));
-                src.y = th - src.h;
-            }
-            const SDL_FRect d1{face.x, face.y, face.w, face.h};
-            SDL_RenderCopyF(r, tex, &src, &d1);
-        }
-    } else if (tex) {
-        // neoarc's sketch cards: the line drawing on a dark card, at its native shape, in the middle of the picture area.
-        kit::roundFill(r, face, 0.6f, artCol_[i] ? artCol_[i] : kit::argb(0x28292C));
-        const float h = artR.w * static_cast<float>(th) / static_cast<float>(tw);
-        const SDL_FRect d{artR.x, artR.y + (artR.h - h) / 2, artR.w, h};
-        SDL_RenderCopyF(r, tex, nullptr, &d);
-    } else {
-        // No art file (a pack without data/ours/Profile): the kit gradient and glyph.
-        const kit::Argb tint = kit::mix(L.accent, kit::argb(0x000000), 0.4f);
-        kit::roundGradient(r, face, 0.8f, kit::mix(tint, kit::argb(0xFFFFFF), 0.12f), kit::mix(tint, kit::argb(0x000000), 0.6f));
-        kit::icon(r, iconFor(c), artR.cx(), artR.cy(), std::min(artR.w, artR.h) * 0.4f, kit::withAlpha(L.textBright, 0.9f));
-    }
-    // The number, big white pixel digits over the band like neoarc's (the game's own bitmap font, whole-number scale).
-    if (alpha > 0.95f) {
-        const std::string num = std::to_string(value);
-        const int cell = BitmapFont::kCell;
-        const float usableW = face.w - 6;
-        const int k = std::clamp(static_cast<int>(usableW / (static_cast<float>(cell) * std::max<size_t>(num.size(), 4))), 1, 3);
-        {  // a soft shadow behind the digits, so they read on any picture
-            const float tw2 = static_cast<float>(num.size() * static_cast<size_t>(cell) * static_cast<size_t>(k)), th2 = static_cast<float>(cell * k);
-            kit::soft(r, {face.r() - 3 - tw2 - 3, face.y + (band - th2) / 2 - 2, tw2 + 6, th2 + 4}, 2.5f, 5.0f, kit::argb(0x000000, 150));
-        }
-        float sx = 1, sy = 1;
-        SDL_RenderGetScale(r, &sx, &sy);
-        SDL_RenderSetScale(r, sx * k, sy * k);
-        const int tx = static_cast<int>(std::lround((face.r() - 3) / k));
-        const int ty = static_cast<int>(std::lround((face.y + (band - static_cast<float>(cell) * k) / 2) / k));
-        skin.text(r, num, tx, ty, UiColor::Text, BitmapFont::Align::Right, BitmapFont::Style::Outline);
-        SDL_RenderSetScale(r, sx, sy);
-    }
-    // Every card shows its name over the lower edge, so the stats read without hovering (the focused card lifts as before).
-    const float lbl = anim::fade(anim::id("stats.lbl", static_cast<uint32_t>(i) + 1), 1.0f, 0.14f);
-    if (lbl > 0.01f) {
-        kit::Opacity lo(lbl);
-        const float sh = std::max(11.0f, face.h * 0.1f);
-        const FRect strip{face.x, face.b() - sh, face.w, sh};
-        kit::roundGradient(r, strip, 0.6f, kit::argb(0x000000, 0), kit::argb(0x000000, 225));
-        const char* title = face.w < 66 ? shortTitle(c) : stats::title(c);
-        kit::textMid(r, kit::fit(title, kSmall, face.w - 6, kit::Weight::Bold), face.x + 3, strip.y + sh * 0.35f, sh * 0.65f, kSmall,
-                     kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Bold);
-    }
-    if (isSel && interactive) rim_.to(cd);
-}
-
-// The cards in `area`: two rows of five equal cards, centred, when they fit at a readable size; otherwise one horizontal
-// row at the full height of the area that you swipe left / right (snap per card, edge fades, page dots).
-void StatsScreen::drawCards(SDL_Renderer* r, const UiSkin& skin, FRect area, float t, bool forceRow) {
-    const kit::Look& L = kit::look();
-    const float gap = 6;
-    const float cwW = (area.w - 4 * gap) / kCols, cwH = ((area.h - gap) / 2) * kAspect;
-    const float cw = std::min(cwW, cwH);
-    rowMode_ = forceRow || cw < kMinCardW;
-    for (FRect& c : cards_) c = {};
-    if (!rowMode_) {
-        const float ch = cw / kAspect;
-        const float gw = 5 * cw + 4 * gap, gh = 2 * ch + gap;
-        const float x0 = area.x + (area.w - gw) / 2, y0 = area.y + (area.h - gh) / 2;
-        for (int i = 0; i < 10; ++i) drawCard(r, skin, i, {x0 + (i % kCols) * (cw + gap), y0 + (i / kCols) * (ch + gap), cw, ch}, t, true);
-        rim_.draw(r, kit::rCard + 1, false);
-        return;
-    }
-    // One row: the cards keep their full size (the height of the area less the dots), the row moves.
-    const float dotsH = 9;
-    // The cards keep their shape: as tall as the area allows, but never wider than the view (a phone upright is ~111 u wide).
-    const float ch = std::max(40.0f, std::min(area.h - dotsH - 4, (area.w - 10) / kAspect)), rw = ch * kAspect;
-    cardStep_ = rw + gap;
-    viewCards_ = area.w / cardStep_;
-    const float content = 10 * rw + 9 * gap;
-    maxScroll_ = std::max(0.0f, content - area.w);
-    const float dt = anim::lastDt();
-    // The target keeps the selected card in the middle (clamped); dragging moves the row directly.
-    if (!down_) {
-        const float target = std::clamp(sel_ * cardStep_ - (area.w - rw) / 2, 0.0f, maxScroll_);
-        sx_.s = anim::kGentle;
-        sx_.set(target);
-        sx_.step(dt);
-        scroll_ = sx_.value;
-    } else if (!dragging_) {
-        sx_.snap(scroll_);
-    }
-    const float x0 = area.x - scroll_ + (content < area.w ? (area.w - content) / 2 : 0);
-    const SDL_Rect clip{static_cast<int>(std::floor(area.x)), 0, static_cast<int>(std::ceil(area.w)), static_cast<int>(kit::canvas().h) + 1};
+    kit::panel(r, area);
+    float total = 0;
+    const std::vector<Row> rows = buildRows(&total);
+    const float pad = 4;
+    viewH_ = area.h - 2 * pad;
+    scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, total - viewH_));
+    const float eased = std::clamp(anim::ease(anim::id("stats.scroll"), scroll_, anim::kSnappy), 0.0f, std::max(0.0f, total - viewH_));
+    rowRects_.clear();
+    rowStat_.clear();
     SDL_Rect old{};
     const bool had = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
     if (had) SDL_RenderGetClipRect(r, &old);
-    SDL_RenderSetClipRect(r, &clip);  // SDL scales the clip rect by the render scale
-    for (int i = 0; i < 10; ++i) {
-        const FRect b{x0 + i * cardStep_, area.y + 3, rw, ch};
-        if (b.r() < area.x - 2 || b.x > area.r() + 2) continue;
-        drawCard(r, skin, i, b, t, true);
+    const SDL_Rect clip{static_cast<int>(std::floor(area.x)), static_cast<int>(std::floor(area.y + pad)), static_cast<int>(std::ceil(area.w)),
+                        static_cast<int>(std::ceil(viewH_))};
+    SDL_RenderSetClipRect(r, &clip);  // in UI units, like the render scale
+    const float reduce = anim::reduceMotion() ? 1.0f : 0.0f;
+    for (const Row& row : rows) {
+        const FRect rc{area.x + 4, area.y + pad + row.y - eased, area.w - 8, row.h};
+        if (rc.b() < area.y || rc.y > area.b()) continue;
+        if (row.header) {
+            kit::textSpaced(r, kDefs[row.stat].group, rc.x + 5, rc.y + 3, 3.6f, L.textDim, 0.1f);
+            kit::fill(r, {rc.x + 5 + kit::textW(kDefs[row.stat].group, 3.6f) + 8, rc.cy() + 1, std::max(0.0f, rc.w - kit::textW(kDefs[row.stat].group, 3.6f) - 18), 0.4f}, L.border);
+            continue;
+        }
+        const int i = row.stat;
+        const bool on = i == sel_;
+        const StatDef& d = kDefs[i];
+        const FRect pill{rc.x, rc.y + 1, rc.w, rc.h - 2};
+        if (on) kit::roundFill(r, pill, kit::rSmall, kit::withAlpha(L.accent, 0.92f));
+        else if (pill.contains(px_, py_)) kit::roundFill(r, pill, kit::rSmall, L.hover);
+        const kit::Argb ink = on ? L.accentText : L.text;
+        kit::icon(r, d.icon, pill.x + 9, pill.cy(), 9, on ? L.accentText : L.accent);
+        kit::textMid(r, kit::fit(d.name, 5.6f, pill.w - 100, kit::Weight::Bold), pill.x + 19, pill.y, pill.h, 5.6f, ink, kit::Align::Left, kit::Weight::Bold);
+        const float delay = anim::stagger(i, 0.04f, 10);
+        const float p = reduce > 0 ? 1.0f : std::clamp((t - 0.15f - delay) / 0.7f, 0.0f, 1.0f);
+        const uint64_t value = static_cast<uint64_t>(std::llround(static_cast<double>(stats::get(d.id)) * anim::kOut.at(p)));
+        kit::textMid(r, withCommas(value), pill.r() - 6, pill.y, pill.h, 7.5f, ink, kit::Align::Right, kit::Weight::Heavy);  // plain text: no shadow, no outline
+        const float vy0 = std::max(pill.y, area.y + pad), vy1 = std::min(pill.b(), area.y + pad + viewH_);
+        if (vy1 > vy0) { rowRects_.push_back({pill.x, vy0, pill.w, vy1 - vy0}); rowStat_.push_back(i); }
     }
-    rim_.draw(r, kit::rCard + 1, false);
     if (had) SDL_RenderSetClipRect(r, &old);
     else SDL_RenderSetClipRect(r, nullptr);
-    // Edge fades where more cards wait.
-    const float fw = 14;
-    for (int s = 0; s < 8; ++s) {
-        const float a = (1.0f - s / 8.0f) * 0.9f, w = fw / 8;
-        if (scroll_ > 1) kit::fill(r, {area.x + s * w, area.y, w, ch + 6}, kit::withAlpha(L.bg, a));
-        if (scroll_ < maxScroll_ - 1) kit::fill(r, {area.r() - (s + 1) * w, area.y, w, ch + 6}, kit::withAlpha(L.bg, a));
+    if (total > viewH_) {  // scroll bar
+        const float th = std::max(10.0f, viewH_ * viewH_ / total);
+        kit::roundFill(r, {area.r() - 3.5f, area.y + pad + (viewH_ - th) * (eased / (total - viewH_)), 1.5f, th}, 0.75f, kit::withAlpha(L.textDim, 0.6f));
     }
-    // Page dots, one per card.
-    const float dy = area.b() - dotsH / 2, dsp = 6, dx0 = area.cx() - 4.5f * dsp;
-    for (int i = 0; i < 10; ++i) {
-        if (i == sel_) kit::roundFill(r, {dx0 + i * dsp - 2.5f, dy - 1.2f, 5, 2.4f}, 1.2f, L.accent);
-        else kit::circle(r, dx0 + i * dsp, dy, 1.0f, kit::withAlpha(L.textDim, 0.7f));
-    }
-    // Long-press (hold a card still for 0.45 s) opens the details.
-    if (down_ && !dragging_ && !longFired_ && tapped_ >= 0 && anim::now() - downAt_ > 0.45f && tapped_ == hover_) {
+    // long-press (hold a row still for 0.45 s) opens the details in the list-only layout
+    if (rowMode_ && down_ && !dragging_ && !longFired_ && tapped_ >= 0 && anim::now() - downAt_ > 0.45f && tapped_ == hover_) {
         longFired_ = true;
         sel_ = tapped_;
         anim::cue(UiSfx::Ok, 0.35f, 20);
@@ -533,32 +404,42 @@ void StatsScreen::drawCards(SDL_Renderer* r, const UiSkin& skin, FRect area, flo
     }
 }
 
-// The selected card's story: title, the number, what it counts. `big` is the 3DS / TV top screen (no "Esc" hint).
-void StatsScreen::drawDetailsBody(SDL_Renderer* r, FRect inner, int counterIdx, bool big) {
+// The selected stat: its picture big and crisp (nearest-neighbour), the name, the number and what is counted.
+void StatsScreen::drawPreview(SDL_Renderer* r, const UiSkin&, FRect area, bool big) {
     const kit::Look& L = kit::look();
-    const Counter c = static_cast<Counter>(counterIdx);
-    kit::textSpaced(r, "DETAILS", inner.x, inner.y, 3.6f, L.textDim, 0.1f);
-    kit::textMid(r, stats::title(c), inner.x, inner.y + 6, 14, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
-    kit::textMid(r, withCommas(stats::get(c)), inner.x, inner.y + 22, 24, 17.0f, L.accent, kit::Align::Left, kit::Weight::Heavy);
-    std::string line, word, text = describe(c);
-    float y = inner.y + 50;
-    auto flush = [&] {
-        if (line.empty()) return;
-        kit::text(r, line, inner.x, y, kBody, L.textSoft);
-        y += kit::lineH(kBody) + 0.5f;
-        line.clear();
-    };
-    for (size_t i = 0; i <= text.size(); ++i) {
-        if (i == text.size() || text[i] == ' ') {
-            if (!word.empty()) {
-                const std::string trial = line.empty() ? word : line + " " + word;
-                if (kit::textW(trial, kBody) > inner.w) { flush(); line = word; }
-                else line = trial;
-                word.clear();
-            }
-        } else word.push_back(text[i]);
+    const StatDef& d = kDefs[sel_];
+    kit::panel(r, area);
+    const float pad = 8;
+    const float textH = big ? 52.0f : 56.0f;
+    FRect pic{area.x + pad, area.y + pad, area.w - 2 * pad, std::max(20.0f, area.h - 2 * pad - textH)};
+    SDL_Texture* tex = sel_ < static_cast<int>(art_.size()) ? art_[static_cast<size_t>(sel_)] : nullptr;
+    int tw = 0, th = 0;
+    if (tex) SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
+    kit::roundFill(r, pic, kit::rCard, kit::argb(0x111114));
+    if (tex && tw > 0 && th > 0) {
+        float sc = std::min(pic.w / tw, pic.h / th);
+        // whole-number scale when the picture is shown larger than it is (pixel art stays square); smaller shows as it fits
+        if (sc >= 1.0f) sc = std::floor(sc);
+        const float w = tw * sc, h = th * sc;
+        const SDL_FRect dst{std::floor(pic.cx() - w / 2), std::floor(pic.cy() - h / 2), w, h};
+        SDL_RenderCopyF(r, tex, nullptr, &dst);
+    } else {  // no art file (a pack without data/ours/Profile): the kit glyph
+        kit::icon(r, d.icon, pic.cx(), pic.cy(), std::min(pic.w, pic.h) * 0.4f, kit::withAlpha(L.textDim, 0.8f));
     }
-    flush();
+    kit::roundFrame(r, pic, kit::rCard, 0.4f, L.rim);
+    const float ty = pic.b() + 5;
+    kit::textMid(r, kit::fit(d.name, 7.0f, area.w - 2 * pad, kit::Weight::Heavy), area.x + pad, ty, 10, 7.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+    paragraph(r, d.desc, area.x + pad, ty + 12, area.w - 2 * pad, kSmall, L.textSoft);
+}
+
+// The selected stat's story in a window (the list-only layout): name, the number, what it counts.
+void StatsScreen::drawDetailsBody(SDL_Renderer* r, FRect inner, int index, bool big) {
+    const kit::Look& L = kit::look();
+    const StatDef& d = kDefs[std::clamp(index, 0, kStatCount - 1)];
+    kit::textSpaced(r, "DETAILS", inner.x, inner.y, 3.6f, L.textDim, 0.1f);
+    kit::textMid(r, d.name, inner.x, inner.y + 6, 14, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
+    kit::textMid(r, withCommas(stats::get(d.id)), inner.x, inner.y + 22, 24, 17.0f, L.accent, kit::Align::Left, kit::Weight::Heavy);
+    paragraph(r, d.desc, inner.x, inner.y + 50, inner.w, kBody, L.textSoft);
     if (!big) kit::text(r, "Saved in your save file. Press " + Prompt::label(Prompt::Back) + " to go back.", inner.x, inner.b() - kit::lineH(kSmall), kSmall, L.textDim);
 }
 
@@ -581,44 +462,50 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
     const float m = 12;
 
     if (lay == Layout::Top) {
-        // The 3DS top screen / TV: big avatar, name, flag, coins, and the selected card with its story. Nothing to tap here.
+        // The 3DS top screen / TV: big avatar, name, flag, coins, and the selected stat with its picture and story. Nothing to tap here.
         const FRect head{m, 8, cv.w - 2 * m, 84};
         drawHeader(r, skin, head, true);
-        const FRect det{m, head.b() + 6, cv.w - 2 * m, cv.h - head.b() - 6 - 8};
-        kit::panel(r, det);
-        const float ch = det.h - 10, cw = ch * kAspect;
-        drawCard(r, skin, sel_, {det.r() - cw - 6, det.y + 5, cw, ch}, t, false);
-        drawDetailsBody(r, {det.x + 8, det.y + 8, det.w - cw - 26, det.h - 16}, static_cast<int>(kOrder[sel_]), true);
+        drawPreview(r, skin, {m, head.b() + 6, cv.w - 2 * m, cv.h - head.b() - 6 - 8}, true);
         kit::end(r);
         return;
     }
 
     const float backH = 22;
     if (lay == Layout::Bottom) {
-        // The 3DS bottom screen / GamePad: only the cards and Back.
+        // The 3DS bottom screen / GamePad: only the list and Back.
+        rowMode_ = true;
         const float gm = 8;
-        drawCards(r, skin, {gm, gm, cv.w - 2 * gm, cv.h - 2 * gm - backH - 4}, t, false);
+        drawList(r, {gm, gm, cv.w - 2 * gm, cv.h - 2 * gm - backH - 4}, t);
         back_ = {gm, cv.h - gm - backH, 64, backH};
         kit::button(r, anim::id("stats.back"), back_, "Back", false,
                     {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Icon::Left);
-        kit::textMid(r, "Tap a card", cv.w - gm, cv.h - gm - backH, backH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+        kit::textMid(r, "Tap a row", cv.w - gm, cv.h - gm - backH, backH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     } else {
-        // PC / TV / Wii U off-TV / tablets / phones: header, the cards (grid or one row by fit), footer.
+        // PC / TV / Wii U off-TV / tablets / phones: header, the list (with the preview beside it when it fits), footer.
         const FRect head{m + sl, 6 + st, cv.w - 2 * m - sl - sr, 30};
         drawHeader(r, skin, head, false);
         const float footH = 22 + sb;
-        drawCards(r, skin, {m + sl, head.b() + 6, cv.w - 2 * m - sl - sr, cv.h - footH - head.b() - 10}, t, lay == Layout::Portrait || cv.w < cv.h * 1.1f);
+        const FRect main{m + sl, head.b() + 6, cv.w - 2 * m - sl - sr, cv.h - footH - head.b() - 10};
+        rowMode_ = lay == Layout::Portrait || main.w < 250;
+        if (rowMode_) {
+            drawList(r, main, t);
+        } else {
+            const float lw = std::floor(main.w * 0.6f) - 3;
+            drawList(r, {main.x, main.y, lw, main.h}, t);
+            drawPreview(r, skin, {main.x + lw + 6, main.y, main.w - lw - 6, main.h}, false);
+        }
         const FRect bar{0, cv.h - footH, cv.w, footH};
         kit::fill(r, bar, kit::withAlpha(L.panel, 0.92f));
         kit::fill(r, {0, bar.y, cv.w, 0.4f}, L.border);
         back_ = {m + sl, bar.y + 3, 44, 22 - 6};
         kit::button(r, anim::id("stats.back"), back_, "Back", false,
                     {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false}, Icon::Left);
-        const std::string hint = rowMode_ ? std::string("Swipe or arrows, hold for details") : (cv.pixel ? Prompt::move() + " move, " + Prompt::label(Prompt::Confirm) + " details, " + Prompt::label(Prompt::Back) + " back" : std::string("Counted from your play: saved in your save file"));
+        const std::string hint = rowMode_ ? std::string("Drag or arrows, tap a row for details")
+                                          : (cv.pixel ? Prompt::move() + " choose, " + Prompt::label(Prompt::Back) + " back" : std::string("Counted from your play: saved in your save file"));
         if (cv.w >= 200) kit::textMid(r, hint, cv.w - m - sr, bar.y, 22, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     }
 
-    // ---- details window for the selected card
+    // ---- details window (the list-only layout)
     const float dOpen = anim::ease(anim::id("stats.details"), details_ ? 1.0f : 0.0f, anim::kGentle);
     if (dOpen > 0.01f) {
         kit::scrim(r, 0.55f * std::clamp(dOpen, 0.0f, 1.0f));
@@ -626,7 +513,7 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
         const FRect win{(cv.w - w) / 2, (cv.h - h) / 2, w, h};
         kit::Opacity op(std::clamp(dOpen, 0.0f, 1.0f));
         kit::window(r, win, std::clamp(dOpen, 0.0f, 1.0f));
-        drawDetailsBody(r, win.inset(10), static_cast<int>(kOrder[sel_]), false);
+        drawDetailsBody(r, win.inset(10), sel_, false);
     }
     kit::end(r);
 }
