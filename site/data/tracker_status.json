@@ -143,6 +143,79 @@
     "D0: UI design system + 14 animated mockups (approved)",
     "E9: style packs folder + 11 theme packs installed (merged)"
   ],
+  "beta5": [
+    {
+      "phase": "Tonight",
+      "items": [
+        {
+          "text": "Platform art: lifts draw like their icon",
+          "done": false
+        },
+        {
+          "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
+          "done": false
+        },
+        {
+          "text": "Batch ship: HUD step 2, pause menu + Open in Editor, title icons (Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll), ability cards, editor free items / coins + Home tab, signs + pumpkin, costume width, theme speed-up, enemy shimmer, fall camera, determinism + bots",
+          "done": false
+        }
+      ]
+    },
+    {
+      "phase": "Beta 5 next",
+      "items": [
+        {
+          "text": "Crouch-walk",
+          "done": false
+        },
+        {
+          "text": "Jump feel (buffer + coyote, Classic controls toggle)",
+          "done": false
+        },
+        {
+          "text": "Editor UI sizes (confirm with Anthony first)",
+          "done": false
+        },
+        {
+          "text": "Palette regroup",
+          "done": false
+        },
+        {
+          "text": "30 sub-stages",
+          "done": false
+        },
+        {
+          "text": "Per-style lives screen with ability-card cartridges",
+          "done": false
+        },
+        {
+          "text": "Anthony plays it",
+          "done": false
+        },
+        {
+          "text": "Release builds: PC, Android, 3DS (.pak)",
+          "done": false
+        }
+      ]
+    },
+    {
+      "phase": "1.0 after Beta 5",
+      "items": [
+        {
+          "text": "Wii U / 3DS / Android layouts and controls",
+          "done": false
+        },
+        {
+          "text": "Every level beatable (bot)",
+          "done": false
+        },
+        {
+          "text": "Parity: the partial items",
+          "done": false
+        }
+      ]
+    }
+  ],
   "pillars": [
     "Full parity with the original games (Demo 2.1 + v5.22 / v7.8), play bugs fixed, every shipped level beatable",
     "PC, New 3DS, Wii U and Android genuinely good: layouts, controls, tested on hardware / emulator",

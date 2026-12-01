@@ -2,6 +2,16 @@
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
+## Beta 5 plan (Anthony, locked 2026-11-30; tick as items ship; also on the tracker page: site/data/tracker_status.json "beta5")
+**Tonight**
+- [ ] 1. platform-art (the lift as in the icon)
+- [ ] 2. contact-fixes (Star kills, stomp / Goomba death, Bowser immune, music resume)
+- [ ] 3. Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
+**Beta 5 next**
+- [ ] crouch-walk - [ ] jump feel - [ ] editor sizes (NOTE: Anthony told D7 directly "Keep 3.25 / 3.5 / 4"; confirm before changing) - [ ] palette regroup - [ ] 30 sub-stages - [ ] per-style lives screen with cartridges
+- [ ] Anthony plays it - [ ] release builds (PC, Android, 3DS .pak)
+**1.0 after**: Wii U / 3DS / Android layouts and controls, every level beatable (bot), the parity "partial" items.
+
 ## Goal
 Finish **Multiverse Revival 1.0**: everything in `docs/RELEASE_1_0.md`.
 - No more betas. Anthony said "do that whole list".
