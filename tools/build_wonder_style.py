@@ -10,8 +10,9 @@ WONDER_KEYS). This script puts that output into the folder layout the game reads
     Data/Wonder/Resources/Map/Wonder Test - 1-1.map              Classic 1-1 in the Wonder style
 and puts Data\\Wonder after Data\\Demo 2.1 in data_folders.txt.
 
-Mario, enemies and items have no Wonder pictures yet (Wonder is 3D: they need model renders), so they come from the
-BaseTheme, New Super Mario Bros. U (v7.8's HD sheets), like the other HD styles.
+Mario (big / small / fire), the Goomba and the coin / mushroom / 1-up / fire flower are rendered from Wonder's 3D
+models (tools/wonder/make_wonder_actors.py); every other form, enemy and item comes from the BaseTheme, New Super Mario
+Bros. U (v7.8's HD sheets).
 
 Nintendo-derived: everything written here stays out of git (the play copy, tools/wonder/cache/). Only code is in git.
 
@@ -72,6 +73,9 @@ SETTINGS = {
 def render(force: bool) -> None:
     if force or not (ART / "Sprite" / f"Tile{THEME}.png").exists():
         subprocess.run([sys.executable, "-I", str(HERE / "wonder" / "make_wonder_style.py")], check=True)
+    # Wonder Mario (big / small / fire), Goomba and items from the 3D models (slow: a few minutes)
+    if force or not (ART / "Sprite" / "MarioBig.sprite").exists():
+        subprocess.run([sys.executable, "-I", str(HERE / "wonder" / "make_wonder_actors.py")], check=True)
 
 
 def build(out: Path) -> None:

@@ -5,7 +5,8 @@ normals, tangents, UVs, vertex colours and LOD-0 triangles, plus the shape's mat
 Layout worked out on Wonder's own files (offsets from the structure start):
   FRES +0x28 model array (FMDL, 0x78 each)      +0xB0 buffer info (+0x08 = buffer section offset)
   FMDL +0x08 name  +0x20 FVTX array (0x60 each)  +0x28 FSHP array (0x60 each)  +0x68 u16 counts (FVTX, FSHP, FMAT, ...)
-  FSHP +0x08 name ("<shape>__<material>")  +0x10 FVTX  +0x18 mesh array (LOD 0 first)
+  FSHP +0x08 name ("<shape>__<material>")  +0x10 FVTX  +0x18 mesh array (LOD 0 first)  +0x20 bone palette
+       (u16 bone indices; _i0 indexes it)  +0x58 u16 palette size, u8 skin count (1 = rigid, in bone space)
   mesh +0x20 u32 index offset, u32 primitive (3 = triangles), u32 index format (0 u8, 1 u16, 2 u32), u32 count
   FVTX +0x08 attributes (0x10 each: name, u32 format, u16 offset, u16 buffer)  +0x30 buffer sizes  +0x38 strides
        +0x48 u32 data offset (in the buffer section), u8 attributes, u8 buffers  +0x50 u32 vertex count
@@ -95,5 +96,8 @@ def meshes(d: bytes):
             idx = np.frombuffer(d, idt, icount, buf0 + ioff).astype(np.int64)
             tris = idx[: len(idx) // 3 * 3].reshape(-1, 3) if prim == 3 else idx.reshape(-1, 3)
             mat = name.split("__", 1)[1] if "__" in name else name
-            yield dict(model=model, shape=name, material=mat, attrs=attrs, tris=tris)
+            npal, skin = struct.unpack_from("<HB", d, p + 0x58)
+            pal = list(struct.unpack_from(f"<{npal}H", d, _q(d, p + 0x20))) if npal and _q(d, p + 0x20) else []
+            bone = struct.unpack_from("<H", d, p + 0x54)[0]          # the shape's own bone (its visibility)
+            yield dict(model=model, shape=name, material=mat, attrs=attrs, tris=tris, palette=pal, skin=skin, bone=bone)
         o += 0x78
