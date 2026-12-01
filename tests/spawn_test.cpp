@@ -1,0 +1,79 @@
+// Mario never starts inside solid tiles. A stage with no Starting Point starts at x 24 on the row three tiles above the bottom; when that
+// spot is ground (1-3 Bullet Bill Heights has no start point and ground there) he starts at the first free spot straight up. A start
+// on open ground is not moved.
+// Run: build/mvr_spawn_tests <game data folder> [more folders]
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "game/states/LevelViewer.h"
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(c, msg)                                             \
+    do {                                                          \
+        if (!(c)) { ++failures; std::printf("FAIL: %s\n", msg); } \
+    } while (0)
+
+static bool inSolid(const LevelViewer& v) {
+    const float x = v.playerX(), y = v.playerY();
+    const int h = v.playerBig() ? 32 : 16;
+    for (int tx = static_cast<int>(std::floor((x - 6) / 16)); tx <= static_cast<int>(std::floor((x + 5.9f) / 16)); ++tx)
+        for (int ty = static_cast<int>(std::floor((y - h) / 16)); ty <= static_cast<int>(std::floor((y - 1) / 16)); ++ty)
+            if (v.beatCollision(tx, ty) == TileCollision::Solid) return true;
+    return false;
+}
+
+int main(int argc, char** argv) {
+    std::vector<std::string> dirs;
+    std::string outDir;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--out" && i + 1 < argc) outDir = argv[++i];
+        else dirs.push_back(argv[i]);
+    }
+    if (dirs.empty()) { std::printf("usage: mvr_spawn_tests <data folder>...\n"); return 2; }
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("spawn", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    {
+        LevelViewer v(r, dirs);
+        v.newLevel("Spawn test");
+        v.applySettings();
+        const float feet = static_cast<float>((v.level().heightTiles - 3) * 16);
+        v.startPlaytest();
+        const float openX = v.playerX();
+        CHECK(std::fabs(v.playerY() - feet) < 0.01f, "Open start: Mario stays on the default spot");
+        CHECK(!inSolid(v), "Open start: not inside solid tiles");
+        v.stopPlaytest();
+
+        // Ground over the default spot: bricks from 6 rows above the spot down to the stage bottom, at tiles 0..3
+        const int top = v.level().heightTiles - 3 - 6;
+        for (int tx = 0; tx <= 3; ++tx)
+            for (int ty = top; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 1);
+        v.startPlaytest();
+        CHECK(!inSolid(v), "Start inside ground: Mario is moved clear of the solid tiles");
+        CHECK(v.playerY() <= static_cast<float>(top * 16) + 0.01f && v.playerY() > static_cast<float>(top * 16) - 2.0f,
+              "Start inside ground: Mario stands on top of the ground (first free spot straight up)");
+        CHECK(std::fabs(v.playerX() - openX) < 0.01f, "Start inside ground: x is unchanged");
+        if (!outDir.empty()) {  // the shot: Mario on top of the ground column
+            SDL_SetRenderTarget(r, target);
+            v.setCamera(0, 1e9);
+            v.render(1.0);
+            std::vector<uint32_t> px(416 * 240);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 416 * 4);
+            SDL_SetRenderTarget(r, nullptr);
+            SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormatFrom(px.data(), 416, 240, 32, 416 * 4, SDL_PIXELFORMAT_ARGB8888);
+            IMG_SavePNG(sf, (outDir + "/spawn_in_ground.png").c_str());
+            SDL_FreeSurface(sf);
+        }
+        v.stopPlaytest();
+    }
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    std::fflush(stdout);
+    std::_Exit(failures ? 1 : 0);
+}
