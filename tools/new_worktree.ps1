@@ -24,11 +24,16 @@ else { throw "C: has only $([int]($freeC/1GB)) GB free (need 10). Builds must st
 if (Test-Path $dir) { throw "$dir already exists" }
 New-Item -ItemType Directory -Force (Split-Path $dir -Parent) | Out-Null
 
+# git writes progress ("Preparing worktree ...") to stderr: with $ErrorActionPreference = 'Stop' that aborted the script after
+# the worktree was made but before recovery\data was linked. Native calls run with 'Continue'; the exit code decides.
+$ErrorActionPreference = 'Continue'
 & $git -C $main show-ref --verify --quiet "refs/heads/$Branch"
-if ($Branch -eq '-') { & $git -C $main worktree add --detach $dir $Base }   # detached (the ship worktree)
-elseif ($LASTEXITCODE -eq 0) { & $git -C $main worktree add $dir $Branch }
-else { & $git -C $main worktree add -b $Branch $dir $Base }
-if ($LASTEXITCODE) { throw 'git worktree add failed' }
+if ($Branch -eq '-') { & $git -C $main worktree add --detach $dir $Base 2>&1 | Out-Host }   # detached (the ship worktree)
+elseif ($LASTEXITCODE -eq 0) { & $git -C $main worktree add $dir $Branch 2>&1 | Out-Host }
+else { & $git -C $main worktree add -b $Branch $dir $Base 2>&1 | Out-Host }
+$addCode = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($addCode) { throw 'git worktree add failed' }
 
 $data = Join-Path $main 'recovery\data'
 if (-not (Get-ChildItem $data -ErrorAction SilentlyContinue)) { throw "main recovery\data is empty or missing: restore it first" }
