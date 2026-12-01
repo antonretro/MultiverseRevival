@@ -281,6 +281,7 @@ public:
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
     // tests: free items standing in the level (placed in cells with no block), out and not yet collected
     int freeItemsInPlay() const;
+    float firstFreeItemX(int type, int fromTx = -1) const;  // tests: where a free item of a type (placed at tile fromTx) is now (-1 = none)
     // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
     void hitBlockForTests(int tx, int ty) { hitBlock(tx, ty); }
     bool messagePopupOpen() const;
@@ -657,7 +658,8 @@ private:
 
     // Blocks and items. Level "Item" entries sit inside blocks: Index = ty * width + tx.
     std::unordered_map<int, int> blockContents_;  // tile index -> item type (2001 coin, 2002 mushroom, …)
-    std::vector<std::pair<int, int>> looseItems_;  // Item-list entries in cells with no block: (tile index, type)
+    struct LooseItem { int index = 0, type = 0; bool still = false; };
+    std::vector<LooseItem> looseItems_;  // Item-list entries in cells with no block ("MVRStill": stays still, ours)
     void spawnLooseItems();                         // they stand in the level as free items (respawn / edits)
     Item::Kind itemKindFor(int itemType) const;     // the item a type gives (progressive ones by Mario's size)
     std::unordered_map<int, int> coinBrickHits_;  // multi-coin bricks: coins given so far

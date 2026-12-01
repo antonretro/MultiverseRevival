@@ -365,6 +365,7 @@ void AppContext::backEsc(SDL_Event& e) {
 }
 
 bool AppContext::pollEvents() {
+    if (quitNow) return false;
     SDL_Event e;
 #ifdef __3DS__
     {
@@ -387,7 +388,15 @@ bool AppContext::pollEvents() {
     }
 #endif
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) return false;
+        if (e.type == SDL_QUIT) {
+            // Closing the window with unsaved editor changes asks Save / Don't save / Cancel first (a second close
+            // while it asks quits; the edits are auto-saved either way).
+            if (screen == ScreenId::Editor && editor && editor->hasUnsaved() && !editor->askOpen()) {
+                editor->askLeave([this] { quitNow = true; });
+                continue;
+            }
+            return false;
+        }
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
             enterBackground();
             continue;

@@ -465,7 +465,7 @@ void LevelViewer::loadBlockContents() {
         // In a block: its contents (comes out when hit). In an empty cell: a free item standing there (Anthony: "Why
         // can't power-ups just be placed?"; loose coins were not drawn either).
         if (level_.tileAt(index % w, index / w) != 0) blockContents_[index] = type;
-        else looseItems_.push_back({index, type});
+        else looseItems_.push_back({index, type, o.value("MVRStill", false)});
     }
 }
 
@@ -501,11 +501,17 @@ Item::Kind LevelViewer::itemKindFor(int itemType) const {
 void LevelViewer::spawnLooseItems() {
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.isPlaced(); }), items_.end());
     const int w = std::max(1, level_.widthTiles);
-    for (const auto& [index, type] : looseItems_) {
+    for (const auto& [index, type, still] : looseItems_) {
         if (type == 2019 || type == 2017) continue;  // a Yoshi Egg / Vine needs a block to come out of
-        items_.push_back(Item::placed(itemKindFor(type), index % w, index / w, type));
+        items_.push_back(Item::placed(itemKindFor(type), index % w, index / w, type, still));
         items_.back().setWinged(type == 2049);
     }
+}
+
+float LevelViewer::firstFreeItemX(int type, int fromTx) const {
+    for (const Item& i : items_)
+        if (i.isPlaced() && i.type() == type && i.state() == Item::State::Active && (fromTx < 0 || i.blockTx() == fromTx)) return i.x();
+    return -1;
 }
 
 int LevelViewer::freeItemsInPlay() const {

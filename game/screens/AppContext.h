@@ -84,6 +84,7 @@ struct AppContext {
 
     // --- the loop (AppInput.cpp / AppFrame.cpp) ---
     bool pollEvents();
+    bool quitNow = false;  // the editor's "Save changes?" answered on a window close: quit at the next poll
     bool backClicked(const SDL_Event& e) const;  // the shared Back (kit::backButton) under a click
     void backEsc(SDL_Event& e);                   // ... becomes an Esc press
     bool backPressArmed = false;                  // its mouse-up is swallowed

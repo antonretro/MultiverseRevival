@@ -212,6 +212,7 @@ void Editor::open() {
     scrollX_ = scrollY_ = 0;
     viewer_.setHidden(hideTiles_, hideObjects_);
     toast("Editing: " + viewer_.worldTitle());
+    offerRestore();
 }
 
 void Editor::toast(std::string text) {
@@ -463,8 +464,14 @@ bool Editor::saveTo(const std::string& name) {
         nlohmann::json& d = viewer_.levelData();
         const std::string file = viewer_.currentFile();
         const bool theirs = !file.empty() && fs::path(file).parent_path() != fs::path(saveDir_);
-        if (theirs && !design::isCopy(d)) design::markCopy(d, file, d);
-        if (theirs || d.value("Creator", std::string()).empty()) d["Creator"] = profile::current().name;
+        // A level made by someone else that is already in MyLevels (a level code, an import) keeps its author as the
+        // remix credit too: any other creator than the player (or the unnamed default) marks it a copy first.
+        const std::string me = profile::current().name, was = d.value("Creator", std::string());
+        const bool named = me != profile::kDefaultName;
+        const bool otherAuthor = !was.empty() && was != me && was != profile::kDefaultName;
+        if ((theirs || otherAuthor) && !design::isCopy(d)) design::markCopy(d, file.empty() ? viewer_.worldName() : file, d);
+        if (named) d["Creator"] = me;  // the player (Anthony: "creator should always say your player name"); no "Player"
+        else if (otherAuthor) d["Creator"] = "";  // an unnamed profile never passes someone else's level off as theirs
         viewer_.saveLevelAs(out.string());
         if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
@@ -551,9 +558,9 @@ void Editor::copyLevelCode() {
 // Upload the open level to the online server. The hook starts the upload on a worker thread and returns at once.
 void Editor::uploadLevelCode() {
     if (!uploadHook_) { toast("Online upload is not available here"); return; }
-    // A level without a creator goes up under the player's profile name (ours, 1.0 Beta 4); a name typed in the level stays.
-    if (nlohmann::json& d = viewer_.levelData(); d.value("Creator", std::string()).empty() && profile::current().name != profile::kDefaultName)
-        d["Creator"] = profile::current().name;
+    // A level always goes up under the player's profile name (a level online showed "Nintendo" from the file); an
+    // unnamed profile ("Player") sends none.
+    if (profile::current().name != profile::kDefaultName) viewer_.levelData()["Creator"] = profile::current().name;
     const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_up.sfmb_map";
     std::string code, error;
     bool ok = false;
@@ -702,7 +709,7 @@ void Editor::switchStage(int stage) {
 }
 
 void Editor::command(const std::string& id) {
-    if (id == "new") newLevel();
+    if (id == "new") askLeave([this] { newLevel(); });
     else if (id == "open") {
         std::vector<std::string> labels;
         for (size_t i = 0; i < viewer_.levelCount(); ++i) labels.push_back(std::to_string(i + 1) + ". " + viewer_.levelLabel(i));
@@ -737,7 +744,7 @@ void Editor::command(const std::string& id) {
     else if (id == "inputs") showInputs_ = !showInputs_;
     else if (id == "trail") showTrail_ = !showTrail_;
     else if (id == "boundary") showBoundary_ = !showBoundary_;
-    else if (id == "exit") exit_ = true;
+    else if (id == "exit") askLeave([this] { exit_ = true; });
     else if (id == "modern") setClassicLayout(false);
     else if (id == "select") tool_ = Tool::Select;
     else if (id == "erase") tool_ = Tool::Erase;
@@ -1587,6 +1594,8 @@ std::string Editor::currentCharacter() const {
 }
 
 std::string Editor::fieldValue(const Field& f, const json& data) const {
+    if (f.key == "Creator" && profile::current().name != profile::kDefaultName)
+        return profile::current().name;  // set from the profile on every save (read-only)
     if (f.key == "MVRCharacter") {  // the player's choice, not a level key
         const std::string cur = currentCharacter();
         for (const std::string& o : f.options)
@@ -1655,6 +1664,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
 }
 
 void Editor::editField(const Field& f, json* data, std::function<void(const std::string&)> changed) {
+    if (f.key == "Creator") { toast("Creator is your profile name (set when you save)"); return; }
     const std::string key = f.key;
     prompt(f.label, fieldValue(f, *data), [this, data, key, changed](const std::string& text) {
         pushUndo();
@@ -2178,6 +2188,7 @@ void Editor::handleEvent(const SDL_Event& event) {
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
     }
     if (fx_.blocksInput() && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) return;  // covered by a fade
+    if (ask_.open && !modern()) { handleHomeAsk(e); return; }  // the classic layout asks in the same box
     const SDL_Keycode key = e.type == SDL_KEYDOWN ? e.key.keysym.sym : 0;
     const bool ctrl = (SDL_GetModState() & KMOD_CTRL) != 0, shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
 
@@ -2256,9 +2267,14 @@ void Editor::handleEvent(const SDL_Event& event) {
             else if (key == SDLK_RETURN || key == SDLK_z || key == SDLK_SPACE) in.confirm = true;
             else if (key == SDLK_ESCAPE || key == SDLK_x) in.cancel = true;
             switch (openList_.update(in)) {
-                case StageSelectScreen::Action::Play:
-                    viewer_.openLevel(static_cast<size_t>(openList_.selected()));
-                    open();
+                case StageSelectScreen::Action::Play: {
+                    const size_t pickIndex = static_cast<size_t>(openList_.selected());
+                    mode_ = Mode::Edit;
+                    askLeave([this, pickIndex] {
+                        viewer_.openLevel(pickIndex);
+                        open();
+                    });
+                }
                     break;
                 case StageSelectScreen::Action::Back: mode_ = Mode::Edit; break;
                 default: break;
@@ -3444,6 +3460,10 @@ void Editor::renderWorld(double alpha) {
 
 void Editor::renderUi() {
     drawUi();
+    if (ask_.open && !modern()) {  // the classic layout: the question box over the game-style UI
+        kit::setMinTextScale(0);
+        drawHomeAsk();
+    }
     if (fx_.active()) fx_.draw(r_, uiW(), uiH());
 }
 

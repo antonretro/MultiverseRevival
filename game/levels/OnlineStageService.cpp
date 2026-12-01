@@ -87,10 +87,11 @@ std::string OnlineStageService::base() const {
     return base_;
 }
 
-void OnlineStageService::setCreator(std::string iconData, uint32_t bg) {
+void OnlineStageService::setCreator(std::string iconData, uint32_t bg, std::string playerName) {
     std::lock_guard<std::mutex> lock(creatorMu_);
     creatorIcon_ = std::move(iconData);
     creatorBg_ = bg;
+    playerName_ = std::move(playerName);
 }
 
 bool OnlineStageService::parseList(const std::string& text, std::vector<StageMeta>& out) {
@@ -166,13 +167,17 @@ bool OnlineStageService::report(const StageMeta& stage, const std::string& kind,
 bool OnlineStageService::upload(const UploadRequest& req, UploadResult& out) {
     json body = {{"code", req.levelCode}, {"description", req.description}};
     if (!req.thumbnailPng.empty()) body["thumbnail"] = codec::base64Encode(req.thumbnailPng);
-    std::string icon = req.creatorIcon;
+    std::string icon = req.creatorIcon, playerName;
     uint32_t iconBg = req.creatorBg;
-    if (icon.empty()) {
+    {
         std::lock_guard<std::mutex> lock(creatorMu_);
-        icon = creatorIcon_;
-        iconBg = creatorBg_;
+        if (icon.empty()) {
+            icon = creatorIcon_;
+            iconBg = creatorBg_;
+        }
+        playerName = playerName_;
     }
+    if (!playerName.empty()) body["player_name"] = playerName;  // received / imported levels: the uploader's name
     if (!icon.empty()) {
         body["creator_icon"] = icon;
         body["creator_bg"] = iconBg;

@@ -533,7 +533,7 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
         viewer.setStopAtGoal(false);
         transition(Fx::FadeOut, 30, [&, rec, file, idx] {
             std::string msg, code, err, why;
-            if (!mvr::levelFileToCode(file, code, err)) {
+            if (!mvr::levelFileToCode(file, code, err, mvr::kLatestLevelCodeVersion, mvr::profile::uploadName())) {
                 msg = "Clear check passed, but the level could not be read: " + err;
             } else {
                 mvr::ClearProof proof;
@@ -919,7 +919,8 @@ void AppContext::syncCreator() {
     bool painted = false;
     for (int i = 0; i < pr.avatar.w * pr.avatar.h && !painted; ++i)
         painted = mvr::pixelart::channel(pr.avatar.get(i % pr.avatar.w, i / pr.avatar.w), 3) != 0;
-    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg));
+    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg),
+                             mvr::profile::uploadName());
 }
 
 void AppContext::saveConfig() {

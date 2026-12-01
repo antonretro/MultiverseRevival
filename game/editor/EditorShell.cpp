@@ -25,6 +25,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/editor/Editor.h"
+#include "engine/assets/Level.h"
 #include "game/editor/EditorLook.h"
 
 namespace mvr {
@@ -151,6 +152,7 @@ std::vector<Editor::DockHit> Editor::titleHits() const {
         h.cmd = std::move(id);
         out.push_back(h);
     };
+    add({4, 2, 12, 12}, "home");  // Home (title screen)
     for (int m = 0; m < 6; ++m) add(menuTitleRect(m), "menu:" + std::to_string(m));
     const int menusEnd = menuTitleRect(5).x + menuTitleRect(5).w + 6;
     // right side, from the right edge: play, redo, undo
@@ -874,6 +876,114 @@ void Editor::restoreKitLook() {
     kitStyle_ = "?";
 }
 
+void Editor::pressHome() {
+    askLeave([this] { goHome_ = exit_ = true; });
+}
+
+void Editor::askLeave(std::function<void()> then) {
+    if (mode_ == Mode::Playtest) {  // closing the window mid-test: back to the editor first, then ask (never a silent quit)
+        togglePlaytest();  // at once (no fade): a pending fade's afterFx_ checks the mode first
+    }
+    if (!dirty_) { then(); return; }
+    autoSaveNow();  // a crash or a wrong click never loses the edits
+    mode_ = Mode::Edit;
+    menuOpen_ = -1;
+    const std::string name = viewer_.worldTitle().empty() ? std::string("this level") : viewer_.worldTitle();
+    const fs::path autosave = autoSavePath();
+    ask_ = {true, "Save changes to " + name + "?", "Your edits are also kept in MyLevels/.AutoSave.", {"Save", "Don't save", "Cancel"},
+            [this, then, autosave](int k) {
+                if (k == 0) save(false, then);  // a new level asks its name first
+                else if (k == 1) {
+                    // Don't save: the auto-save is set aside (never deleted), so opening the level again offers no restore.
+                    std::error_code ec;
+                    if (fs::exists(autosave, ec)) fs::rename(autosave, fs::path(autosave).replace_extension(".discarded.sfmb_map"), ec);
+                    dirty_ = false;
+                    then();
+                }
+            }};
+    sfx(UiSfx::Move);
+}
+
+fs::path Editor::autoSavePath() const {
+    return fs::path(saveDir_) / ".AutoSave" / (viewer_.worldName() + ".sfmb_map");
+}
+
+UiRect Editor::homeAskRect() const {
+    const int w = 200, h = 56;
+    return {(uiW() - w) / 2, (uiH() - h) / 2, w, h};
+}
+UiRect Editor::homeAskButton(int k) const {
+    const UiRect d = homeAskRect();
+    const int n = std::max(1, static_cast<int>(ask_.labels.size())), bw = 58;
+    return {d.x + d.w - 6 - (n - k) * (bw + 4) + 4, d.y + d.h - 20, bw, 14};
+}
+
+void Editor::drawHomeAsk() {
+    kit::scrim(r_, 0.5f);
+    const UiRect d = homeAskRect();
+    kit::window(r_, F(d));
+    kit::text(r_, kit::fit(ask_.title, kTxt, d.w - 12.0f, kit::Weight::Bold), d.x + 6.0f, d.y + 6.0f, kTxt, K().text, kit::Align::Left,
+              kit::Weight::Bold);
+    kit::text(r_, kit::fit(ask_.line, kTiny, d.w - 12.0f), d.x + 6.0f, d.y + 17.0f, kTiny, K().textDim);
+    for (int k = 0; k < static_cast<int>(ask_.labels.size()); ++k) {
+        const UiRect b = homeAskButton(k);
+        kit::Interact st;
+        st.hover = b.contains(mouseX_, mouseY_);
+        kit::button(r_, 0x40AE0000u + static_cast<uint32_t>(k), F(b), ask_.labels[static_cast<size_t>(k)], k == 0, st, kit::Icon::None, kSmall);
+    }
+}
+
+bool Editor::handleHomeAsk(const SDL_Event& e) {
+    const int n = static_cast<int>(ask_.labels.size());
+    auto pick = [&](int k) {
+        ask_.open = false;
+        auto done = std::move(ask_.done);
+        ask_.done = nullptr;
+        if (done) done(k);
+    };
+    if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; return true; }
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
+        for (int k = 0; k < n; ++k)
+            if (homeAskButton(k).contains(e.button.x, e.button.y)) { pick(k); return true; }
+        return true;  // outside: nothing (a stray click never decides)
+    }
+    if (e.type == SDL_KEYDOWN) {
+        switch (e.key.keysym.sym) {
+            case SDLK_RETURN: case SDLK_KP_ENTER: pick(0); break;  // pad A arrives as Enter: the first (Save / Restore)
+            case SDLK_n: case SDLK_d: if (n == 3) pick(1); break;  // Don't save
+            case SDLK_ESCAPE: pick(n - 1); break;                  // pad B arrives as Esc: the last (Cancel / Discard)
+            default: break;
+        }
+    }
+    return true;
+}
+
+// An auto-save of this level newer than its file (a crash, or a "Don't save" by mistake): offer it back.
+void Editor::offerRestore() {
+    std::error_code ec;
+    const fs::path autosave = autoSavePath();
+    if (!fs::exists(autosave, ec)) return;
+    const std::string file = viewer_.currentFile();
+    // A level with no file yet (File > New) has nothing to restore over: its auto-save would always look newer.
+    if (file.empty() || !fs::exists(file, ec) || fs::last_write_time(autosave, ec) <= fs::last_write_time(file, ec)) return;
+    ask_ = {true, "Restore unsaved changes?", "An auto-save of this level is newer than its file.", {"Restore", "Discard"},
+            [this, autosave](int k) {
+                std::error_code e2;
+                if (k == 0) {
+                    try {
+                        const Level lv = loadLevel(autosave.string());
+                        viewer_.restore({lv.tiles, lv.raw, lv.widthTiles, lv.heightTiles});
+                        dirty_ = true;
+                        toast("Unsaved changes restored (save to keep them)");
+                    } catch (const std::exception& ex) {
+                        toast(std::string("Restore failed: ") + ex.what());
+                    }
+                } else {  // kept aside, never deleted
+                    fs::rename(autosave, fs::path(autosave).replace_extension(".discarded.sfmb_map"), e2);
+                }
+            }};
+}
+
 void Editor::drawShell() {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     syncKitLook();  // View > Theme and the level's style (the accent follows it, section 1.3)
@@ -901,6 +1011,7 @@ void Editor::drawShell() {
     if (pop_.open) drawPopover();
     drawPropDrop();
     if (pdrag_.lifted) drawDockDrag();
+    if (ask_.open) drawHomeAsk();
     if (menuOpen_ >= 0) {  // the open drop-down (on top of everything but the inventory)
         const UiRect d = menuDropRect(menuOpen_);
         kit::shadow(r_, F(d), kit::rCard, 3);
@@ -950,14 +1061,15 @@ void Editor::drawTitleBar() {
     const UiRect t = titleRect();
     kit::fill(r_, F(t), K().panelAlt);
     kit::fill(r_, {0, static_cast<float>(t.h - 0.5f), static_cast<float>(t.w), 0.5f}, K().border);
-    // brand
-    kit::roundFill(r_, {4, 2.5f, 12, 11}, 2.5f, K().accent);
-    kit::text(r_, "M", 10, 3.2f, 7.5f, K().accentText, kit::Align::Center, kit::Weight::Heavy);
     const auto hits = titleHits();
     for (const DockHit& h : hits) {
         const bool hover = h.rc.contains(mouseX_, mouseY_);
         const std::string& c = h.cmd;
-        if (c.rfind("menu:", 0) == 0) {
+        if (c == "home") {  // Home: the house in the accent slot the "M" had
+            kit::roundFill(r_, F(h.rc), 2.5f, hover ? kit::mix(K().accent, 0xFFFFFFFF, 0.12f) : K().accent);
+            kit::icon(r_, kit::Icon::Home, h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 8, K().accentText, true);
+            if (hover) hoverName_ = "Home (title screen)";
+        } else if (c.rfind("menu:", 0) == 0) {
             const int m = c[5] - '0';
             if (m == menuOpen_) kit::roundFill(r_, F(h.rc), kit::rSmall, K().accent);
             else if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
@@ -1673,6 +1785,7 @@ bool Editor::handlePanelClick(const DockHit& h, int button, int x, int y) {
 bool Editor::handleShellEvent(const SDL_Event& e) {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     shellRelayout();
+    if (ask_.open) return handleHomeAsk(e);
     if (invOpen_) return handleInventoryEvent(e);
     if (searching_) {  // the palette panel's search box
         if (e.type == SDL_TEXTINPUT) {
@@ -1961,7 +2074,8 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     for (const DockHit& h : titleHits()) {
         if (!h.rc.contains(x, y)) continue;
         const std::string& c = h.cmd;
-        if (c.rfind("menu:", 0) == 0) menuOpen_ = c[5] - '0';
+        if (c == "home") pressHome();
+        else if (c.rfind("menu:", 0) == 0) menuOpen_ = c[5] - '0';
         else if (c == "undo") { undo(); }
         else if (c == "redo") { redo(); }
         else if (c == "play") togglePlaytest(false);  // from START (or the TEST flag)
