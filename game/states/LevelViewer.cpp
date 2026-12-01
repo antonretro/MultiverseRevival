@@ -2240,7 +2240,7 @@ void LevelViewer::followCamera(bool snap) {
         c.anchorY = revival_.anchorY;
         c.lead = revival_.lead;
         if (snap) c.startRevival(player_.x(), player_.y(), player_.facing());
-        else c.followRevival(player_.x(), player_.y(), player_.vx(), player_.onGround());
+        else c.followRevival(player_.x(), player_.y(), player_.vx(), player_.onGround(), legacyFallCamera_ ? 0.0f : player_.vy());
         revival_ = c;
     } else if (snap) {
         c.start(player_.x(), player_.y());

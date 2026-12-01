@@ -669,6 +669,12 @@ if(MINGW)
     target_link_options(mvr_v78_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Every power-up form drawn in game: build/mvr_powerup_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_fall_camera_probe tests/fall_camera_probe.cpp)
+target_link_libraries(mvr_fall_camera_probe PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_fall_camera_probe PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 add_executable(mvr_hitbox_snapshot tests/hitbox_snapshot.cpp)
 target_link_libraries(mvr_hitbox_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)

@@ -185,6 +185,53 @@ int main(int argc, char** argv) {
             return flips <= 1;
         };
         {
+            // Falling (ours, Anthony: "step, step, step"): Mario walks off a ledge and falls 4 px a tick at most. The view
+            // used to wait, lurch about 11 px, crawl and lurch again; now it ramps up and follows steadily.
+            StageCamera c;
+            c.levelW = 256 * 16;
+            c.levelH = 1600;
+            double px = 1000, py = 400, vx = 0, vy = 0;
+            c.startRevival(px, py, 1);
+            std::vector<double> ys;
+            for (int i = 0; i < 160; ++i) {
+                const bool ground = i < 10;
+                if (!ground) { vy = std::min(vy + 0.375, 4.0); py += vy; }
+                c.followRevival(px, py, vx, ground, vy);
+                ys.push_back(c.y);
+            }
+            double maxStep = 0, maxJerk = 0, prevStep = 0;
+            for (size_t i = 12; i < ys.size(); ++i) {
+                const double step = ys[i] - ys[i - 1];
+                maxStep = std::max(maxStep, step);
+                if (i > 14) maxJerk = std::max(maxJerk, std::fabs(step - prevStep));
+                prevStep = step;
+            }
+            const double lastStep = ys.back() - ys[ys.size() - 2];
+            std::printf("      fall camera: max step %.2f, max jerk %.2f, last step %.2f\n", maxStep, maxJerk, lastStep);
+            CHECK(maxStep <= 6.5 && maxJerk <= 1.0, "Revival: a long fall scrolls steadily (no lumps)");
+            CHECK(std::fabs(lastStep - 4.0) < 0.2, "Revival: after the ramp the view falls as fast as Mario");
+            // A jump on flat ground never moves the view (the descent is not a dive).
+            StageCamera j;
+            j.levelW = 256 * 16;
+            j.levelH = 1600;
+            double jpx = 1000, jpy = 400, jvx = 0;
+            j.startRevival(jpx, jpy, 1);
+            const double y0 = j.y;
+            double lo = y0, hi = y0;
+            for (int i = 0; i < 50; ++i) {
+                const bool jground = i < 5 || i >= 45;
+                double jvy = 0;
+                if (!jground) {
+                    const double u = (i - 5) / 39.0;
+                    jpy = 400 - 192 * u * (1 - u);
+                    jvy = 192 * (2 * u - 1) / 39.0;
+                } else jpy = 400;
+                j.followRevival(jpx, jpy, jvx, jground, jvy);
+                lo = std::min(lo, j.y); hi = std::max(hi, j.y);
+            }
+            CHECK(hi - lo < 1.0, "Revival: a jump on flat ground does not bob the view");
+        }
+        {
             StageCamera c;  // look-ahead: Mario behind the middle in his walk direction
             c.levelW = 256 * 16;
             c.levelH = 512;
