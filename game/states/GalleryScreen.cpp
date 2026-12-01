@@ -210,7 +210,7 @@ void GalleryScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const float dx = right.x + 10, dw = right.w - 20;
     if (n == 0) {
         kit::icon(r, tab_ == kShots ? Icon::Gallery : Icon::Info, right.cx(), right.cy() - 12, 20, L.textDim);
-        const char* msg = tab_ == kShots ? "No screenshots yet. Press F12 in the game to take one."
+        const char* msg = tab_ == kShots ? (PadPrompts::active ? "No screenshots yet." : "No screenshots yet. Press F12 in the game to take one.")
                           : tab_ == kPacks ? "No stage packs found in the game data."
                                            : "No styles found in the game data.";
         paragraph(r, msg, right.x + 14, right.cy() + 2, right.w - 28, kBody, L.textDim);

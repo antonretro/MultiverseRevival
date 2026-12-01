@@ -368,7 +368,7 @@ void Editor::selectAll() {
     const Level& lv = viewer_.level();
     region_ = {0, 0, std::max(0, lv.widthTiles - 1), std::max(0, lv.heightTiles - 1)};
     tool_ = Tool::Select;
-    toast("Selected the whole stage (Ctrl+C copies, Del clears)");
+    toast(Prompt::pick("Selected the whole stage (Ctrl+C copies, Del clears)", "Selected the whole stage ({X} for its menu)"));
 }
 
 void Editor::armRecent(int slot) {
@@ -1679,7 +1679,7 @@ void Editor::prompt(std::string label, std::string value, std::function<void(con
 void Editor::liveTextEdit() {
     json* o = objectJson(selected_);
     const char* key = o ? textKeyFor(*o) : nullptr;
-    if (!key) { toast("F2: select a Text or Message object first"); return; }
+    if (!key) { toast(Prompt::pick("F2: select a Text or Message object first", "Select a Text or Message object first")); return; }
     const ObjRef ref = selected_;
     const std::string k = key;
     prompt(k, o->value(k, std::string()), [this, ref, k](const std::string& text) {
@@ -1845,7 +1845,7 @@ void Editor::drawObjectList() {
     }
     skin_.scrollbar(r_, {rc.x + rc.w - 14, rc.y + kListTop, 10, kListRows * kRow}, listScroll_, kListRows,
                     static_cast<int>(entries.size()));
-    skin_.text(r_, "Type to search   Enter: go to it   Esc: close", rc.x + rc.w / 2, rc.y + rc.h - 12,
+    skin_.text(r_, Prompt::pick("Type to search   Enter: go to it   Esc: close", "{MOVE} choose   {OK} go to it   {BACK} close"), rc.x + rc.w / 2, rc.y + rc.h - 12,
                edlook::textDim(), BitmapFont::Align::Center, false);
 }
 
@@ -1990,7 +1990,7 @@ void Editor::drawManage() {
                     static_cast<float>(g.visible), static_cast<float>(n), false);
     const kit::FRect foot{win.x, win.b() - kManageFoot, win.w, static_cast<float>(kManageFoot)};
     kit::divider(r_, foot.x, foot.y, foot.w);
-    kit::textMid(r_, kit::fit("Enter / click: edit    N: new art    T: new template    Del: remove", kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
+    kit::textMid(r_, kit::fit(Prompt::pick("Enter / click: edit    N: new art    T: new template    Del: remove", "{OK} edit    {BACK} close"), kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
                  kTiny, K.textDim, kit::Align::Center);
     kit::end(r_);
 }
@@ -2034,6 +2034,11 @@ bool Editor::padPopup(int button, bool down) {
                 case LeftStick: return send(SDLK_DELETE, 0);  // unset the row
                 default: return false;
             }
+        case Mode::Costume:  // LB / RB switch pick / pool (Tab), X ticks (Space)
+            if (!down) return false;
+            if (button == LeftShoulder || button == RightShoulder) return send(SDLK_TAB, 0);
+            if (button == X) return send(SDLK_SPACE, 0);
+            return false;
         case Mode::Music:  // X preview; Y hear the loop seam; LB / RB loop start, LT / RT loop end; RS save the loop
             if (!down) return false;
             switch (button) {
@@ -2607,7 +2612,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                     tool_ = Tool::Select;  // the region can now be dragged, nudged, copied
                     if (region_.valid())
                         toast("Selected " + std::to_string(region_.x1 - region_.x0 + 1) + " x " + std::to_string(region_.y1 - region_.y0 + 1) +
-                              "  (Ctrl+C / D, Del, arrows)");
+                              Prompt::pick("  (Ctrl+C / D, Del, arrows)", "  ({X} for its menu)"));
                 }
                 if (pickOnRelease_ && modern()) {  // Alt+click without a drag: the eyedropper, at the press point
                     selected_ = altPrevSel_;
@@ -2867,7 +2872,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
         case Tool::PlayBot:
             pushUndo();
             viewer_.levelData()["Design"]["PlayBot"] = {{"X", static_cast<double>(wx)}, {"Y", static_cast<double>((wy / T + 1) * T)}};
-            toast("Test starts here (F5 / Space)");
+            toast(Prompt::pick("Test starts here (F5 / Space)", "Test starts here ({Y})"));
             break;
         case Tool::Select: {
             dragStartX_ = wx;
@@ -3147,7 +3152,7 @@ void Editor::drawRibbon() {
             fillRect(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, L().panelAlt);
             if (hover) {
                 outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, L().focus);
-                hoverName_ = "Pick a style and theme  [Ctrl+T]";
+                hoverName_ = Prompt::tip("Pick a style and theme  [Ctrl+T]");
             }
             skin_.text(r_, "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()),
                        b.rc.x + 3, b.rc.y + 5, edlook::text(), BitmapFont::Align::Left, false);

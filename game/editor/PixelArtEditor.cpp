@@ -604,7 +604,7 @@ void PixelArtEditor::drawSizing(SDL_Renderer* r, const UiSkin& skin) const {
     kit::button(r, anim::id("pxsize.create"), F(l.create), "Create", true, {hot(l.create), hot(l.create) && held, false, false}, kit::Icon::Check, kTxt);
     // Keys, kept inside the window: shortened with "..." if the window is narrow.
     const float hx = l.win.x + 8.0f, hw = static_cast<float>(l.cancel.x - l.win.x - 12);
-    kit::textMid(r, kit::fit("Arrows: row / size", kTiny, hw), hx, static_cast<float>(l.cancel.y), static_cast<float>(l.cancel.h), kTiny, K.textDim, kit::Align::Left);
+    kit::textMid(r, kit::fit(Prompt::fmt("{MOVE}: row / size   {OK} create"), kTiny, hw), hx, static_cast<float>(l.cancel.y), static_cast<float>(l.cancel.h), kTiny, K.textDim, kit::Align::Left);
 }
 
 void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {

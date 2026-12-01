@@ -1,4 +1,5 @@
 #include "game/editor/MusicPicker.h"
+#include "engine/platform/GamePad.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -113,7 +114,7 @@ void MusicPicker::preview(bool restart) {
 void MusicPicker::nudgeLoop(bool begin, int ms) {
     Audio& a = Audio::get();
     const SongInfo* s = focusedSong();
-    if (!s || previewPath_ != s->path) { status_ = "Preview the song first (Space)"; statusTicks_ = 150; return; }
+    if (!s || previewPath_ != s->path) { status_ = Prompt::pick("Preview the song first (Space)", "Preview the song first ({X})"); statusTicks_ = 150; return; }
     const int len = std::max(0, a.bgmLengthMs());
     if (begin) edit_.beginMs = std::clamp(edit_.beginMs + ms, 0, std::max(0, edit_.endMs - 100));
     else edit_.endMs = std::clamp(edit_.endMs + ms, edit_.beginMs + 100, len);
@@ -123,7 +124,7 @@ void MusicPicker::nudgeLoop(bool begin, int ms) {
 
 void MusicPicker::saveLoop() {
     const SongInfo* s = focusedSong();
-    if (!s || previewPath_ != s->path) { status_ = "Preview the song first (Space)"; statusTicks_ = 150; return; }
+    if (!s || previewPath_ != s->path) { status_ = Prompt::pick("Preview the song first (Space)", "Preview the song first ({X})"); statusTicks_ = 150; return; }
     SongMeta meta = musiclib::readMeta(s->path);
     meta.loop = edit_;
     meta.autoLoop = false;
@@ -277,7 +278,7 @@ void MusicPicker::draw(SDL_Renderer* r, const UiSkin& skin) {
             const SongMeta meta = musiclib::readMeta(s->path);
             if (meta.autoLoop && !loopDirty_) line("(loop found automatically)", edlook::textDim());
         } else {
-            line("Space: preview", edlook::textDim());
+            line(Prompt::pick("Space: preview", "{X}: preview"), edlook::textDim());
         }
         if (s->midi) {
             const SongMeta meta = musiclib::readMeta(s->path);
@@ -313,9 +314,10 @@ void MusicPicker::draw(SDL_Renderer* r, const UiSkin& skin) {
 
     // ---- footer
     const int fy = 210;
-    skin.text(r, "Enter: use  Space: preview  I: import" + std::string(area_ ? "  N: type name" : "") + "  Esc: back",
+    skin.text(r, Prompt::pick("Enter: use  Space: preview  I: import" + std::string(area_ ? "  N: type name" : "") + "  Esc: back",
+                              "{OK}: use  {X}: preview  {BACK}: back"),
               8, fy, edlook::textDim(), BitmapFont::Align::Left, false);
-    skin.text(r, "[ ] loop start  , . end  T test  S save  A auto  F font",
+    skin.text(r, Prompt::pick("[ ] loop start  , . end  T test  S save  A auto  F font", "{LB} {RB} loop start  {LT} {RT} end  {Y} test  {RS} save"),
               8, fy + 11, edlook::textDim(), BitmapFont::Align::Left, false);
     if (statusTicks_ > 0) {
         --statusTicks_;

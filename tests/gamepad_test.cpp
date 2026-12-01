@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 #include "engine/platform/GamePad.h"
+#include "engine/ui/ButtonGlyph.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 #include "game/ui/OnScreenKeyboard.h"
@@ -131,8 +132,8 @@ int main(int, char**) {
     CHECK(padButtonFromToken(padButtonToken(LeftTrigger)) == LeftTrigger && padButtonFromToken("dpleft") == DpadLeft,
           "Config tokens round-trip (SDL mapping names)");
     CHECK(padButtonFromToken("nope") == -1, "Unknown token: -1");
-    CHECK(std::string(padButtonLabel(A, PadStyle::PlayStation)) == "Cross" &&
-              std::string(padButtonLabel(B, PadStyle::PlayStation)) == "Circle" &&
+    CHECK(std::string(padButtonLabel(A, PadStyle::PlayStation)) == glyph::utf8(glyph::kCross) &&
+              std::string(padButtonLabel(B, PadStyle::PlayStation)) == glyph::utf8(glyph::kCircle) &&
               std::string(padButtonLabel(A, PadStyle::Xbox)) == "A" &&
               std::string(padButtonLabel(RightTrigger, PadStyle::Nintendo)) == "ZR",
           "Prompt labels per pad style");
@@ -142,6 +143,46 @@ int main(int, char**) {
               padStyleFromType(SDL_CONTROLLER_TYPE_UNKNOWN) == PadStyle::Generic,
           "SDL_GameControllerType -> style");
 
+    // --- Device-aware prompts (mvr::Prompt) ---
+    {
+        const bool savedActive = PadPrompts::active;
+        const PadStyle savedStyle = PadPrompts::style;
+        PadPrompts::active = false;
+        CHECK(Prompt::fmt("{OK} use it   {BACK} cancel") == "Enter use it   Esc cancel", "Keyboard last used: key names");
+        CHECK(Prompt::fmt("{TABS} tabs, {X:F6} workshop") == "Q / E tabs, F6 workshop", "Keyboard: tab keys and a pad-only button's key");
+        CHECK(Prompt::tip("Copy  [Ctrl+C]") == "Copy  [Ctrl+C]" && Prompt::shortcut("Ctrl+S") == "Ctrl+S", "Keyboard: shortcuts shown");
+        PadPrompts::active = true;
+        PadPrompts::style = PadStyle::Xbox;
+        CHECK(Prompt::fmt("{OK} use it   {BACK} cancel   {TABS}") == "A use it   B cancel   LB / RB", "Xbox: A / B / LB / RB");
+        CHECK(Prompt::fmt("{X:F6} {START} {SELECT}") == "X Start Back", "Xbox: X / Start / Back");
+        PadPrompts::style = PadStyle::PlayStation;
+        CHECK(Prompt::fmt("{OK} use it   {BACK} cancel") == glyph::utf8(glyph::kCross) + " use it   " + glyph::utf8(glyph::kCircle) + " cancel",
+              "PlayStation: cross / circle shapes, not letters");
+        CHECK(Prompt::fmt("{X} {Y} {TABS}") == glyph::utf8(glyph::kSquare) + " " + glyph::utf8(glyph::kTriangle) + " L1 / R1",
+              "PlayStation: square / triangle, L1 / R1");
+        CHECK(glyph::at(Prompt::label(Prompt::Confirm), 0) == glyph::kCross && glyph::at("abc", 0) == 0, "Glyphs decode back");
+        PadPrompts::style = PadStyle::Nintendo;
+        CHECK(Prompt::fmt("{OK} {BACK} {START} {SELECT} {TABS}") == "A B + - L / R", "Switch: A / B by label (A is the right button), + / -, L / R");
+        PadPrompts::style = PadStyle::N3DS;
+        CHECK(Prompt::fmt("{OK} {BACK} {START} {SELECT} {TABS} {LT}") == "A B START SELECT L / R ZL", "3DS: its own buttons");
+        PadPrompts::style = PadStyle::WiiU;
+        CHECK(Prompt::fmt("{OK} {START} {SELECT} {RT}") == "A + - ZR", "Wii U GamePad");
+        PadPrompts::style = PadStyle::WiiRemote;
+        CHECK(Prompt::fmt("{OK} {BACK} {START} {SELECT}") == "2 1 + -", "Wii Remote sideways: 2 / 1 / + / -");
+        PadPrompts::style = PadStyle::WiiNunchuk;
+        CHECK(Prompt::fmt("{X} {Y}") == "Z C", "Wii Remote + Nunchuk: Z / C");
+        PadPrompts::style = PadStyle::WiiClassic;
+        CHECK(Prompt::fmt("{OK} {TABS}") == "a L / R", "Classic Controller");
+        PadPrompts::style = PadStyle::GameCube;
+        CHECK(Prompt::fmt("{OK} {START} {RB}") == "A Start Z", "GameCube pad");
+        CHECK(Prompt::tip("Copy  [Ctrl+C]") == "Copy" && Prompt::shortcut("Ctrl+S").empty(), "Pad: keyboard shortcuts hidden");
+        CHECK(Prompt::pick("Ctrl+F  search", "{Y}  search") == "Y  search", "pick: the pad wording");
+        CHECK(Prompt::fmt("{NOPE} x") == "{NOPE} x", "Unknown tokens stay as written");
+        PadPrompts::keyboardUsed();
+        CHECK(PadPrompts::active == kPadOnlyPlatform, "A key press switches back to keys (never on the consoles)");
+        PadPrompts::active = savedActive;
+        PadPrompts::style = savedStyle;
+    }
     // --- Default mapping ---
     {
         GameConfig c;

@@ -61,7 +61,7 @@ std::vector<Page> pages(const GameConfig& cfg) {
     Page& c = out[kControls];
     c.title = "Controls";
     c.icon = kit::Icon::Pad;
-    c.sections.push_back({"Keyboard (PC)",
+    if (!kPadOnlyPlatform) c.sections.push_back({"Keyboard (PC)",
                           {{key(K::kLeft) + " / " + key(K::kRight), "Walk left and right"},
                            {key(K::kUp), "Go through a door"},
                            {key(K::kDown), "Crouch"},

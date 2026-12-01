@@ -397,7 +397,7 @@ bool AppContext::pollEvents() {
             padEvents.clear();
             continue;
         }
-        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::active = false;
+        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::keyboardUsed();
         if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;
@@ -431,7 +431,7 @@ bool AppContext::wantsOsk() {
 void AppContext::oskEvent(const SDL_Event& e) {
     if (e.type == SDL_TEXTINPUT) { osk.typeText(e.text.text); return; }
     if (e.type == SDL_KEYDOWN) {
-        mvr::PadPrompts::active = false;
+        mvr::PadPrompts::keyboardUsed();
         osk.key(e.key.keysym.sym, (e.key.keysym.mod & KMOD_CTRL) != 0);
         return;
     }
