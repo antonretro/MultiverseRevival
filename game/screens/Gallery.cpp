@@ -1,4 +1,4 @@
-// The Gallery (title Gallery icon): styles, stage packs and screenshots.
+// Screenshots (title Screenshots icon, was the Gallery): the pictures F12 took.
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 
@@ -7,6 +7,10 @@ namespace mvr::screens {
 bool Gallery::event(SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) {
         a.galleryScreen.wheel(e.wheel.y);
+        return true;
+    }
+    if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_DELETE) {
+        a.galleryScreen.askDelete();
         return true;
     }
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {

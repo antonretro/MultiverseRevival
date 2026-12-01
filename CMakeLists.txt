@@ -581,7 +581,7 @@ target_link_libraries(mvr_shop_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_shop_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
-# Gallery (title Gallery icon): style / pack / screenshot scans, natural order, tabs, list scrolling, F12 file names: build/mvr_gallery_tests
+# Screenshots (title Screenshots icon): the folder scan, Delete asking first, F12 file names: build/mvr_gallery_tests
 add_executable(mvr_gallery_tests tests/gallery_test.cpp game/screens/Screenshot.cpp)  # screenshotFileName lives in the exe sources
 target_link_libraries(mvr_gallery_tests PRIVATE mvr_game)
 if(MINGW)

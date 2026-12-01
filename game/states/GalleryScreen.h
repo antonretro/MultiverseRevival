@@ -1,6 +1,5 @@
 #pragma once
 #include <SDL_keycode.h>
-#include <algorithm>
 #include <string>
 #include <vector>
 #include "engine/ui/Anim.h"
@@ -13,60 +12,54 @@ struct SDL_Texture;
 
 namespace mvr {
 
-// The Gallery (title Gallery icon, ours): three tabs over what is installed and what you made.
-//   Styles        every style the data folders ship, with its accent colour, music and sprite counts
-//   Stage packs   the packs of Resources/Map and "My stages": the stage names
-//   Screenshots   the pictures F12 saved (<user dir>/Screenshots), shown big
-// Left = the list, right = the selected entry. Keys / pad: Left / Right (Q / E, L / R) switch tab, Up / Down choose, Esc back.
-// Mouse / touch: click a tab, a row or Back; the wheel scrolls the list. Read-only: nothing here changes your files.
+// Screenshots (title Screenshots icon, ours): the pictures F12 saved (<user dir>/Screenshots), newest first, as a grid of
+// thumbnails. Opening only lists the folder; thumbnails load one per frame and are kept at card size. Enter / a click views one
+// full size (Left / Right, Q / E, L / R step through them); Delete (the Delete key, or the button) asks first, the answer
+// starts on No. "Open folder" shows the folder on the PC. Esc / B goes back a step. Nothing else on disk is touched.
 class GalleryScreen {
 public:
     enum class Action { None, Back };
-    enum Tab { kStyles, kPacks, kShots, kTabCount };
 
-    // Scans everything (the data folders, your stages folder, the screenshots folder).
-    void open(const std::vector<std::string>& dataDirs, const std::string& myStagesDir, const std::string& shotsDir);
+    void open(const std::string& shotsDir);
     bool active() const { return active_; }
-    void close();
+    void close();  // frees every texture
 
     Action update(const UiInput& in);
     void pointer(int uiX, int uiY, bool click);
     void wheel(int dy);
     void draw(SDL_Renderer* r, const UiSkin& skin);
+    void askDelete();  // the Delete key; no-op when nothing is chosen
 
     // State (tests, screenshots).
-    int tab() const { return tab_; }
-    void setTab(int t);
-    int selected() const { return sel_[tab_]; }
-    int rowCount() const;
-    const std::vector<gallery::StyleEntry>& styles() const { return styles_; }
-    const std::vector<gallery::PackEntry>& packs() const { return packs_; }
     const std::vector<gallery::ShotEntry>& shots() const { return shots_; }
-    std::string rowTitle(int index) const;
-    // The list's scroll model (draw() gives the real view height; tests set their own).
-    static constexpr float kRowH = 14;
-    void setViewHeight(float h);
-    float scrollOffset() const { return scroll_[tab_]; }
-    float maxScroll() const { return std::max(0.0f, rowCount() * kRowH - view_); }
-    void scrollBy(float dy);
-    bool rowFullyVisible(int index) const;
+    int selected() const { return sel_; }
+    bool viewing() const { return viewing_; }
+    bool confirming() const { return confirm_; }
+    int thumbsLoaded() const;
+    static bool canOpenFolder();
 
 private:
-    void select(int index);  // choose a row and scroll it fully into view
-    bool active_ = false, pendingBack_ = false;
-    int tab_ = kStyles;
-    int sel_[kTabCount] = {0, 0, 0};
-    float scroll_[kTabCount] = {0, 0, 0}, view_ = 100;
-    std::vector<gallery::StyleEntry> styles_;
-    std::vector<gallery::PackEntry> packs_;
+    enum Btn { kBtnNone = -1, kBtnDelete, kBtnFolder, kBtnCount };
+    void select(int index);
+    void openFolder() const;
+    void deleteSelected();
+    void freeThumbs();
+    SDL_Texture* thumb(SDL_Renderer* r, int index, bool allowLoad);
+
+    bool active_ = false, pendingBack_ = false, viewing_ = false, confirm_ = false, confirmYes_ = false;
+    std::string dir_;
     std::vector<gallery::ShotEntry> shots_;
-    float px_ = -1, py_ = -1;
-    std::vector<kit::FRect> tabRects_, rowRects_;
-    std::vector<int> rowIdx_;
-    kit::FRect back_{}, list_{};
-    SDL_Texture* shotTex_ = nullptr;  // the selected screenshot, loaded on demand
-    std::string shotTexPath_;
-    int shotW_ = 0, shotH_ = 0;
+    int sel_ = 0, btn_ = kBtnNone, cols_ = 1, pendingClick_ = -1, pendingBtn_ = -2;
+    float scroll_ = 0, cardH_ = 40, viewH_ = 100, px_ = -1, py_ = -1;
+    bool loadedThisFrame_ = false;
+    std::vector<SDL_Texture*> thumbs_;  // parallel to shots_, null until loaded
+    std::vector<char> thumbTried_;
+    SDL_Texture* full_ = nullptr;
+    std::string fullPath_;
+    int fullW_ = 0, fullH_ = 0;
+    std::vector<kit::FRect> cardRects_;
+    std::vector<int> cardIdx_;
+    kit::FRect back_{}, delete_{}, folder_{}, yes_{}, no_{}, prev_{}, next_{};
 };
 
 }  // namespace mvr

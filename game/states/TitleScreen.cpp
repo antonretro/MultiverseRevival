@@ -103,7 +103,7 @@ const char* TitleScreen::hint(int item) {
 const char* TitleScreen::topName(int top) {
     switch (top) {  // ours; the 8 icons are the ones of docs/ui_design_system.md 11.1
     case kTopProfile: return "Profile";
-    case kTopGallery: return "Gallery";
+    case kTopGallery: return "Screenshots";
     case kTopMusic: return "Music";
     case kTopMail: return "Mail";
     case kTopMessages: return "Messages";
@@ -786,7 +786,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
             else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
             else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
-            else if (t == kTopGallery) tip = "Gallery: styles, stage packs, screenshots (F12)";
+            else if (t == kTopGallery) tip = "Screenshots: the pictures F12 took";
             else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
             else if (t == kTopMusic) tip = "Music: listen to every track";
             else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";
