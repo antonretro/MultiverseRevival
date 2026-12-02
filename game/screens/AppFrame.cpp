@@ -219,6 +219,8 @@ void AppContext::render(double alpha) {
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
         gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
     }
+    for (const std::string& name : mvr::vfs::takeRecovered())  // save safety: a damaged file was opened from its .bak
+        gameToasts.push("Recovered " + name + " from its backup (the last save was damaged)", true);
     if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
         mvr::kit::loadFonts(r);
         const mvr::kit::Canvas cv = mvr::kit::begin(r);

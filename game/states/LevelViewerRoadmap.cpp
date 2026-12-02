@@ -1,5 +1,6 @@
 #include "game/states/LevelViewer.h"
 #include "engine/platform/Window.h"
+#include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <filesystem>
 #include <fstream>
@@ -45,7 +46,7 @@ bool LevelViewer::setRoadmapCharacter(int character) {
 void LevelViewer::finishGhost() {
     if(ghostFinished_)return;ghostFinished_=true;
     if(!ghost_.finish())return;
-    try{const std::string p=ghostPath(ghostKey_);if(p.empty())return;auto j=ghost_.json();j["Level"]=ghostKey_;std::ofstream f(p+".tmp");f<<j.dump();f.close();if(!f)throw std::runtime_error("Cannot save ghost");std::error_code ec;std::filesystem::copy_file(p+".tmp",p,std::filesystem::copy_options::overwrite_existing,ec);if(ec)SDL_Log("Ghost save: %s",ec.message().c_str());std::filesystem::remove(p+".tmp",ec);}catch(const std::exception& e){SDL_Log("Ghost save: %s",e.what());}
+    try{const std::string p=ghostPath(ghostKey_);if(p.empty())return;auto j=ghost_.json();j["Level"]=ghostKey_;if(!vfs::writeFileAtomic(p,j.dump()))throw std::runtime_error("Cannot save ghost");}catch(const std::exception& e){SDL_Log("Ghost save: %s",e.what());}  // tmp + flush + rename (Vfs.h)
 }
 void LevelViewer::updateRoadmap() {
     if(dyingTicks_>0)return;

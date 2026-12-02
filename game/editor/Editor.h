@@ -768,6 +768,7 @@ private:
     std::array<std::vector<LevelViewer::Snapshot>, LevelViewer::kStageCount> stageUndo_, stageRedo_;
     bool dirty_ = false;
     uint64_t lastAutoSave_ = 0;
+    uint64_t lastAutoBak_ = 0;  // when the auto-save's .bak was last refreshed (0 = never): at most every 30 s
 
     SceneTransition fx_;
     std::function<void()> afterFx_;  // runs once a fade out has covered the screen

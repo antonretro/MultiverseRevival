@@ -9,6 +9,7 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
 #include "engine/platform/Vfs.h"
+#include "game/levels/LevelLibrary.h"
 #include "game/levels/StageRecords.h"
 #include "game/states/GameConfig.h"
 
@@ -106,9 +107,35 @@ int main() {
         lv.raw["Title"] = "second";
         mvr::saveLevel(lv, lp);
         { std::ofstream(lp, std::ios::binary | std::ios::trunc) << "not a level"; }
+        mvr::vfs::takeRecovered();
         std::string title;
         try { title = mvr::loadLevel(lp).raw.value("Title", std::string()); } catch (...) {}
         CHECK(title == "first", "a damaged level opens its .bak");
+        CHECK(mvr::vfs::takeRecovered().size() == 1, "...and is noted for the 'Recovered' toast");
+        // A deleted level (file gone, .bak left) never comes back.
+        fs::remove(lp, ec);
+        bool loaded = true;
+        try { mvr::loadLevel(lp); } catch (...) { loaded = false; }
+        CHECK(!loaded, "a missing level does not open its .bak");
+        // A new level with that name drops the old .bak (it is not its own).
+        lv.raw["Title"] = "new";
+        mvr::saveLevel(lv, lp);
+        CHECK(!fs::exists(lp + ".bak"), "a new file drops a leftover .bak of the same name");
+        // Auto-save: refreshBackup false keeps the .bak as it is.
+        mvr::saveLevel(lv, lp);  // .bak = "new"
+        const std::string bakBefore = slurp(lp + ".bak");
+        CHECK(mvr::vfs::writeFileSafe(lp, std::string("xyz"), {}, {}, false) && slurp(lp + ".bak") == bakBefore,
+              "a write without the backup refresh leaves the .bak alone");
+    }
+    {  // renameLevel / deleteLevel take the .bak with the level; duplicateLevel makes none
+        const fs::path my = dir / "MyLevels";
+        fs::create_directories(my);
+        const std::string a = (my / "A.sfmb_map").string();
+        { std::ofstream(a) << "x"; std::ofstream(a + ".bak") << "old"; }
+        const mvr::FileResult rn = mvr::renameLevel(a, "B");
+        CHECK(rn.ok && !fs::exists(a + ".bak") && fs::exists(rn.path + ".bak"), "rename takes the .bak along");
+        const mvr::FileResult del = mvr::deleteLevel(rn.path, (dir / "Trash").string());
+        CHECK(del.ok && !fs::exists(rn.path + ".bak") && fs::exists(del.path + ".bak"), "delete moves the .bak to the trash too");
     }
 
     fs::remove_all(dir, ec);
