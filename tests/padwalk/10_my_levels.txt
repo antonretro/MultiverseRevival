@@ -1,6 +1,6 @@
 # args: --my-levels
-# Walk 10: MY LEVELS: the list with the pad, B back to the title.
-until MyLevels 300
+# Walk 10: MY LEVELS (now the Levels hub's MY LEVELS tab, screen id Levels): the list with the pad, B back to the title.
+until Levels 300
 wait 60
 shot my_levels
 press Down
