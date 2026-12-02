@@ -240,6 +240,7 @@ public:
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
     std::string stageCharacter() const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
+    const SpriteSheet& bigPlayerSheet() const { return marioBig_; }  // tests: the big form's sheet (ToadBig, or the style's own ToadSmall)
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
