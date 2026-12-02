@@ -16,6 +16,7 @@
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
 #include "game/states/LevelViewer.h"
+#include "game/editor/CustomBlocksEdit.h"
 #include "engine/audio/Audio.h"
 
 using namespace mvr;
@@ -422,8 +423,8 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!v.batch2().chomps.empty(), "generator: GenerateType 22 makes a Chain Chomp");
             // Yoshi egg (item 2019 in a block): hatches into a green Yoshi where it lands (FUN_0048c4d0(x, y, 0x1f41) [C]).
             v.newLevel("egg");
-            v.testPlaceBlock(10, 9, 2, 2019);
             v.startPlaytest(60, 208);
+            v.testPlaceBlock(10, 9, 2, 2019);  // after the start: startPlaytest's respawn puts the level back as loaded
             const size_t yoshis0 = v.batch3().yoshis.size();
             v.testHitBlock(10, 9);
             for (int i = 0; i < 120; ++i) v.tick();
@@ -610,6 +611,110 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 for (int i = 0; i < 60; ++i) v.tick();
                 CHECK(std::fabs(v.playerY() - 11 * 16) < 1.0f, "entrance: ... and climbs out onto its head");
             }
+        }
+
+        // 9. Custom Blocks 900-907 + tile overrides (CustomBlock.h, spec custom_blocks_spec.md) [I]
+        {
+            // Pure: the TileSet cutter keeps opaque cells that differ from the theme, skips transparent / identical ones.
+            PixelArtImage sheet;
+            sheet.width = 48;
+            sheet.height = 16;
+            sheet.rgba.assign(48 * 16 * 4, 0);
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x) {
+                    sheet.rgba[(y * 48 + x) * 4 + 3] = 255;       // cell 0 opaque
+                    sheet.rgba[(y * 48 + 32 + x) * 4 + 3] = 255;  // cell 2 opaque, but "the same as the theme"
+                }
+            std::map<int, std::string> ov;
+            const auto cut = cutTileSet(sheet, [](int id, const PixelArtImage&) { return id == 2; }, ov);
+            CHECK(cut.size() == 1 && ov.size() == 1 && ov.count(0) && ov[0] == "TileSet_0",
+                  "custom blocks: Import TileSet keeps the changed opaque cell only (transparent and unchanged cells skipped)");
+
+            auto setup = [&](const char* name, nlohmann::json blocks) {
+                v.newLevel(name);
+                v.levelData()["MVRCustomBlocks"] = std::move(blocks);
+                v.levelData()["MVRTileOverrides"] = {{"1", "BrickPic"}};
+            };
+            // Solid by default (CollideWith 3): Mario lands on a 900 block; the level's keys are read.
+            setup("cb_solid", nlohmann::json::array());
+            v.editTile(10, 11, 900);  // top at y 176
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(v.playerY() - 176.0f) < 0.5f && v.customBlocks().overrides.count(1) == 1,
+                  "custom blocks: a Custom Block is solid (CollideWith 3), Mario stands on it; MVRTileOverrides read");
+            // CollideWith 0: passable.
+            setup("cb_pass", {{{"Type", 900}, {"CollideWith", 0}}});
+            v.editTile(10, 11, 900);
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(v.playerY() - 208.0f) < 0.5f, "custom blocks: CollideWith 0 lets Mario through to the ground");
+            // CanKillPlayer: walking into it kills Mario.
+            setup("cb_kill", {{{"Type", 901}, {"CanKillPlayer", true}}});
+            v.editTile(12, 12, 901);  // on the ground row, in front of Mario
+            v.startPlaytest(160, 208);
+            PlayerInput rightIn; rightIn.right = true;
+            v.setTestInput(rightIn);
+            bool killed = false;  // the death starts on the touch (the Died event itself only comes after the 180-tick fall)
+            for (int i = 0; i < 120 && !killed; ++i) { v.tick(); killed = v.dyingTicksForTests() > 0; }
+            v.setTestInput({});
+            CHECK(killed, "custom blocks: CanKillPlayer kills Mario on touch");
+            // Strength 1 (Weak Brick): big Mario's head breaks it.
+            setup("cb_weak", {{{"Type", 902}, {"Strength", 1}}});
+            v.startPlaytest(168, 208);
+            v.editTile(10, 9, 902);  // underside at y 160 (after the start, like the egg)
+            v.giveBig();
+            PlayerInput jumpIn2; jumpIn2.jump = true;
+            v.setTestInput(jumpIn2);
+            float topHead = 1e9f;
+            for (int i = 0; i < 40; ++i) { v.tick(); topHead = std::min(topHead, v.playerY() - v.playerBoxHeight()); }
+            v.setTestInput({});
+            if (v.level().tileAt(10, 9) != 0)
+                std::printf("      weak brick: tile %d, big %d, highest head y %.1f (block bottom 160)\n", v.level().tileAt(10, 9),
+                            v.playerForTests().big() ? 1 : 0, topHead);
+            CHECK(v.level().tileAt(10, 9) == 0, "custom blocks: Strength 1 (Weak Brick) breaks under big Mario's head");
+
+            // CollideWith per mover: 2 (Enemy only) lets Mario through, 1 (Player only) holds him.
+            setup("cb_enemyonly", {{{"Type", 903}, {"CollideWith", 2}}, {{"Type", 904}, {"CollideWith", 1}}});
+            v.editTile(10, 11, 903);
+            v.editTile(20, 11, 904);
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            const float throughY = v.playerY();
+            v.startPlaytest(328, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(throughY - 208.0f) < 0.5f && std::fabs(v.playerY() - 176.0f) < 0.5f,
+                  "custom blocks: CollideWith 2 (Enemy) lets Mario through, 1 (Player) holds him");
+
+            // Editor side (CustomBlocksEdit.h): a block's entry is made with the defaults, the panel's copy round-trips, an import
+            // writes TileSet_* pictures + overrides and Clear removes them.
+            nlohmann::json lvl = nlohmann::json::object();
+            nlohmann::json view = customedit::viewOf(lvl, 2);
+            CHECK(view.value("Block", -1) == 2 && view.value("CollideWith", -1) == 3 && lvl["MVRCustomBlocks"].size() == 1 &&
+                      lvl["MVRCustomBlocks"][0].value("Type", 0) == 902,
+                  "custom blocks editor: opening block #3 makes its entry (Type 902) with the defaults");
+            view["CanKillPlayer"] = true;
+            customedit::applyView(lvl, view);
+            CustomBlocks loaded;
+            loaded.load(lvl);
+            CHECK(loaded.def(902) && loaded.def(902)->canKillPlayer, "custom blocks editor: an edited property is saved and read back");
+            const int n = customedit::importTileSet(lvl, sheet, [](int, const PixelArtImage&) { return false; });
+            loaded.load(lvl);
+            CHECK(n == 2 && loaded.overrides.size() == 2 && lvl["Texture"].size() == 2 && !loadPixelArtImages(lvl["Texture"]).empty(),
+                  "custom blocks editor: Import TileSet adds the pictures (Texture) and the overrides");
+            customedit::clearOverrides(lvl);
+            loaded.load(lvl);
+            CHECK(loaded.overrides.empty() && lvl["Texture"].empty(), "custom blocks editor: Clear tile overrides removes them and their pictures");
+            // The per-tile list (the dialog's left list): tiles 0-256 then 900-907; one tile's override set and removed by hand.
+            const std::vector<int> rows = customedit::listRows();
+            CHECK(rows.size() == 257 + 8 && rows[0] == 0 && rows[256] == 256 && rows[257] == 900 && rows.back() == 907,
+                  "custom blocks editor: the list shows tiles 0-256, then Custom Blocks 900-907");
+            customedit::setOverride(lvl, 121, "MyGround");
+            loaded.load(lvl);
+            const bool set = customedit::overrideOf(lvl, 121) == "MyGround" && loaded.pictureFor(121) == "MyGround";
+            customedit::setOverride(lvl, 121, "");
+            loaded.load(lvl);
+            CHECK(set && customedit::overrideOf(lvl, 121).empty() && loaded.pictureFor(121).empty(),
+                  "custom blocks editor: a tile's picture set by hand is used, and \"\" puts the theme's own back");
         }
 
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.

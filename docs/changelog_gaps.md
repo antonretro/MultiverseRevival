@@ -77,7 +77,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F36 | Ability flags picker (checkboxes + presets) | devlog | partial: only HP bit `0x1000` read (`LevelViewerObjects.cpp:70`, `HealthPoint.h`); no picker | parity row 331 | L | 2 | B5 (F36) |
 | F37 | Per-stage playable characters picker (common + costume, NyleLuigi) | devlog | partial: global 4-character select (`Character.h:15`); no per-stage picker | - | M | 2 | B5 (F37) |
 | F38 | Custom Enemy transform conditions and WeaponPosition / 9 Baseball | devlog | partial: 7 conditions, Weapon, Chance, Interval work (`CustomEnemy.h:45-125`); WeaponPosition and Baseball missing | - | S | 3 | B5 (F38) |
-| F39 | Custom Blocks 900-907 and TileSet import / tile sprite overrides | devlog | missing | - | L | 2 | **not in B5 list**: add it (see note) |
+| F39 | Custom Blocks 900-907 and TileSet import / tile sprite overrides | devlog | **phase 1 done (objects-b3)**: runtime + level keys MVRCustomBlocks / MVRTileOverrides, palette, TileSet cutter (game/objects/CustomBlock.h); phase 2 = the Manage Custom Blocks editor panel | - | L | 2 | **not in B5 list**: add it (see note) |
 | F40 | Live Text Editor (aliases, symbol picker) | devlog | partial: F2 live text editor exists (`Editor.cpp:1260`, `Editor.h:61`); aliases and symbol grid not checked | parity row 400 | M | 3 | B5 (F40) |
 | F41 | Editor dark mode and Show / Lock options per layer | devlog | partial: dark mode, Show inputs / trail / boundary, lock for tiles / items / objects (`EditorLook.cpp:14`, `EditorDock.cpp:55`); lock for semi solids, liquids, pixel arts missing | - | S | 3 | B6 |
 | F42 | Angry Sun (3061) with swoop / circling config | devlog | missing: no `3061` in `game/` (re-checked); only avatar icon 196 | not looked up | M | 2 | B5 (F42) |
@@ -101,6 +101,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 
 - **Corrections to FEATURES.md (stale):** F1 (enemy kill now exists), F12 and F13 (read at runtime), F14 (read at runtime),
   F35 (PlayerCanJumpOver read, barrier drawn). Re-check F4, F11, F5 before ranking them.
+- **F29 AutoScroll 14 "Dynamic": matches the original (no-op in Demo 2.1).** Demo 2.1's auto-scroll speed function FUN_00587a80 has cases 1-13 only, so mode 14 gives speed 0 [C]; ours does the same (StageCamera::autoSpeed). No catch-up mode (coordinator decision 2026-12-01).
 - **Not in the B5 list:** F39 (Custom Blocks). It is a real Demo 2.1 feature with its own editor panel. Suggest adding it to B5.
 - **Not in any 1.0 item:** F43 (Resource Committer, probably out of scope), F52, F53 (costumes; check whether the B-list
   costume work covers it).
