@@ -491,6 +491,17 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             customedit::clearOverrides(lvl);
             loaded.load(lvl);
             CHECK(loaded.overrides.empty() && lvl["Texture"].empty(), "custom blocks editor: Clear tile overrides removes them and their pictures");
+            // The per-tile list (the dialog's left list): tiles 0-256 then 900-907; one tile's override set and removed by hand.
+            const std::vector<int> rows = customedit::listRows();
+            CHECK(rows.size() == 257 + 8 && rows[0] == 0 && rows[256] == 256 && rows[257] == 900 && rows.back() == 907,
+                  "custom blocks editor: the list shows tiles 0-256, then Custom Blocks 900-907");
+            customedit::setOverride(lvl, 121, "MyGround");
+            loaded.load(lvl);
+            const bool set = customedit::overrideOf(lvl, 121) == "MyGround" && loaded.pictureFor(121) == "MyGround";
+            customedit::setOverride(lvl, 121, "");
+            loaded.load(lvl);
+            CHECK(set && customedit::overrideOf(lvl, 121).empty() && loaded.pictureFor(121).empty(),
+                  "custom blocks editor: a tile's picture set by hand is used, and \"\" puts the theme's own back");
         }
 
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.

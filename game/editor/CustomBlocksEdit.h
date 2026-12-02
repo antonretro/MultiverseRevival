@@ -45,6 +45,27 @@ inline void applyView(nlohmann::json& level, const nlohmann::json& view) {
         if (view.contains(k) && !view[k].is_null()) e[k] = view[k];
 }
 
+// One tile's override picture ("" = none), and setting it by hand (the dialog's per-tile list; "" removes it).
+inline std::string overrideOf(const nlohmann::json& level, int tile) {
+    if (auto it = level.find("MVRTileOverrides"); it != level.end() && it->is_object())
+        if (auto o = it->find(std::to_string(tile)); o != it->end() && o->is_string()) return o->get<std::string>();
+    return {};
+}
+inline void setOverride(nlohmann::json& level, int tile, const std::string& picture) {
+    nlohmann::json& o = level["MVRTileOverrides"];
+    if (!o.is_object()) o = nlohmann::json::object();
+    if (picture.empty()) o.erase(std::to_string(tile));
+    else o[std::to_string(tile)] = picture;
+}
+
+// The rows of the dialog's left list: tile ids 0 .. lastTile, then the Custom Blocks 900-907 (devlog screenshot [doc]).
+inline std::vector<int> listRows(int lastTile = 256) {
+    std::vector<int> rows;
+    for (int i = 0; i <= lastTile; ++i) rows.push_back(i);
+    for (int i = CustomBlocks::kFirst; i <= CustomBlocks::kLast; ++i) rows.push_back(i);
+    return rows;
+}
+
 // Removes every override and the TileSet_* pictures an earlier import made.
 inline void clearOverrides(nlohmann::json& level) {
     level["MVRTileOverrides"] = nlohmann::json::object();

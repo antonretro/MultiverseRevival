@@ -566,6 +566,12 @@ private:
     void importTileSetFromFile();
     nlohmann::json cbView_;
     int cbFocus_ = 0;
+    // The dialog's left list (every tile, then 900-907): Index, the tile's own picture, its override picture (green = none).
+    int cbListTop_ = 0;                 // first row shown
+    UiRect cbListRect() const;          // the list, left of the panel
+    UiRect cbPanelRect() const;         // the field panel in this mode (settingsRect moved right for the list)
+    void drawCustomBlocksList();
+    bool customBlocksListEvent(const SDL_Event& e);  // true when the list used the event
 
     SDL_Renderer* r_;
     LevelViewer& viewer_;
