@@ -25,16 +25,25 @@ def ncc_map(P, T):
     h, w = T.shape
     if P.shape[0] < h or P.shape[1] < w:
         return None
-    T0 = T - T.mean()
+    P = P.astype(np.float64)
+    T0 = T.astype(np.float64) - float(T.mean())
     tn = np.sqrt((T0 ** 2).sum())
     if tn < 1e-3:
         return None
+
+    def boxsum(X):  # sum over every h x w window, by integral image (exact, no FFT noise)
+        I = np.zeros((X.shape[0] + 1, X.shape[1] + 1))
+        I[1:, 1:] = X.cumsum(0).cumsum(1)
+        return I[h:, w:] - I[:-h, w:] - I[h:, :-w] + I[:-h, :-w]
+
     num = fftconvolve(P, T0[::-1, ::-1], mode='valid')
-    ones = np.ones((h, w), np.float32)
-    s1 = fftconvolve(P, ones, mode='valid')
-    s2 = fftconvolve(P * P, ones, mode='valid')
-    var = np.maximum(s2 - s1 * s1 / (h * w), 1e-6)
-    return num / (np.sqrt(var) * tn)
+    s1 = boxsum(P)
+    s2 = boxsum(P * P)
+    var = s2 - s1 * s1 / (h * w)
+    ok = var > 1e-3 * h * w  # flat windows (sky) have no correlation
+    out = np.full(num.shape, -1.0)
+    out[ok] = num[ok] / (np.sqrt(var[ok]) * tn)
+    return np.clip(out, -1.0, 1.0)
 
 
 def match(P, A):
