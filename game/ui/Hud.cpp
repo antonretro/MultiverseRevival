@@ -100,10 +100,10 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
         // digits stay readable over a white cloud (Anthony's SMB 1-3 shot: the HUD was on top but white on white). Ours.
         setTextureTint(t, (0x90u * (a ? a : 0xFFu) / 0xFFu) << 24);  // the shadow fades with its piece (no dark ghost when it blinks)
         const SDL_Rect sh{dst.x + 1, dst.y + 1, dst.w, dst.h};
-        SDL_RenderCopy(r, t, &src, &sh);
+        drawUiPicture(r, t, &src, &sh, hd_);
     }
     setTextureTint(t, argb);
-    SDL_RenderCopy(r, t, &src, &dst);
+    drawUiPicture(r, t, &src, &dst, hd_);
     setTextureTint(t, 0xFFFFFFFF);
 }
 

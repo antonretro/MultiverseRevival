@@ -155,6 +155,36 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SD
     return SDL_RenderCopy(r, t, s, dst);
 }
 
+int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, bool hd) {
+    if (hd && tex) {
+        const auto it = hdPartners().find(tex);
+        if (it != hdPartners().end() && it->second) {
+            SDL_Texture* p = it->second;
+            int w = 0, h = 0, hw = 0, hh = 0;
+            SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
+            SDL_QueryTexture(p, nullptr, nullptr, &hw, &hh);
+            if (w > 0 && h > 0 && hw > 0 && hh > 0) {
+                Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
+                SDL_GetTextureColorMod(tex, &cr, &cg, &cb);
+                SDL_GetTextureAlphaMod(tex, &ca);
+                SDL_SetTextureColorMod(p, cr, cg, cb);
+                SDL_SetTextureAlphaMod(p, ca);
+                SDL_SetTextureScaleMode(p, SDL_ScaleModeLinear);  // native-resolution art, drawn smoothly
+                SDL_Rect scaled;
+                const SDL_Rect* s = nullptr;
+                if (src) {
+                    const double sx = static_cast<double>(hw) / w, sy = static_cast<double>(hh) / h;
+                    scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
+                              static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
+                    s = &scaled;
+                }
+                return SDL_RenderCopy(r, p, s, dst);
+            }
+        }
+    }
+    return SDL_RenderCopy(r, tex, src, dst);
+}
+
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip) {
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
