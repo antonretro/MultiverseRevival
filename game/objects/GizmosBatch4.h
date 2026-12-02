@@ -285,11 +285,11 @@ struct StageGizmo {
     float left() const { return x; }
     float top() const { return y; }
     float width() const {
-        if (type == 6065) return 16.0f;
+        if (type == 6065) return wTiles * 16.0f;  // Crate: Width x Height tiles (Demo 2.1 box FUN_00503f80 [C], default 3 x 3)
         return wPx > 0 ? wPx : wTiles * 16.0f;
     }
     float height() const {
-        if (type == 6065) return 16.0f;
+        if (type == 6065) return hTiles * 16.0f;
         return hPx > 0 ? hPx : hTiles * 16.0f;
     }
     float right() const { return x + width(); }
