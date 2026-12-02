@@ -112,18 +112,24 @@ void Window::beginWorld() {
     // renders) keeps all of it, since partners scale by their real size (TextureCache pick). Everything else is drawn
     // with sharp pixels (SDL_RenderSetScale below).
     const int hd = hdWorld_ && s.worldPx >= 2.0 ? std::clamp(static_cast<int>(s.worldPx), 2, 4) : 1;
-    if (s.worldW * hd != worldW_ || s.worldH * hd != worldH_) {
+    // Sharp-bilinear (Anthony: "the engine is kinda blurry"): the target holds the world at the largest WHOLE number of
+    // real pixels per game pixel that fits (k, drawn nearest-neighbour), and only the last step to the window
+    // (worldPx / k, under 2x, usually ~1.1x) is linear, so only the seams between game pixels blend. It used to draw the
+    // target at 1x (or hd) and stretch it linearly by the whole worldPx (4.5 at 1080p): the whole game smeared.
+    // Zoomed out (worldPx < 1, the editor) k is 1 and the linear stretch shrinks it smoothly, as before.
+    // hd still picks the @2x partners (setWorldHdScale below); k only sets the target's resolution.
+    const int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    if (s.worldW * k != worldW_ || s.worldH * k != worldH_) {
         if (world_) SDL_DestroyTexture(world_);
-        world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * hd, s.worldH * hd);
-        worldW_ = s.worldW * hd;
-        worldH_ = s.worldH * hd;
+        world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * k, s.worldH * k);
+        worldW_ = s.worldW * k;
+        worldH_ = s.worldH * k;
     }
-    // Zoomed out (editor) the target is drawn at a fractional scale: smooth it; otherwise keep pixels sharp.
+    // Whole-number scale: the copy is 1:1 (nearest). Fractional: only the small remainder is linear.
     if (world_)
-        SDL_SetTextureScaleMode(world_, s.worldPx != static_cast<int>(s.worldPx) || s.worldPx < 1.0 ? SDL_ScaleModeLinear
-                                                                                                     : SDL_ScaleModeNearest);
+        SDL_SetTextureScaleMode(world_, s.worldPx != static_cast<double>(k) ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
     SDL_SetRenderTarget(renderer_, world_);
-    SDL_RenderSetScale(renderer_, static_cast<float>(hd), static_cast<float>(hd));
+    SDL_RenderSetScale(renderer_, static_cast<float>(k), static_cast<float>(k));
     SDL_RenderSetViewport(renderer_, nullptr);
     setWorldHdScale(hd);
     setWorldTarget(world_);
