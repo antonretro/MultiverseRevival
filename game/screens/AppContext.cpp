@@ -23,6 +23,7 @@
 #include "engine/ui/Kit.h"
 #include "engine/platform/FileDialog.h"
 #include "game/levels/ImportOld.h"
+#include "game/levels/LevelLibrary.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -518,7 +519,8 @@ void AppContext::showIntro() {
         intro.setHeads(heads, viewer.textures());
     }
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
-    intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), viewer.level().creator, viewer.character());
+    const std::string credited = viewer.currentFile().empty() ? std::string() : creditedCreator(viewer.currentFile());  // a Discord level: its forum author
+    intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), credited.empty() ? viewer.level().creator : credited, viewer.character());
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     intro.setClearConditions(viewer.clearConditions());  // the clear condition card above them (ours, MM2)
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;

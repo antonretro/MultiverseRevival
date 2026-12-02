@@ -81,7 +81,10 @@ Note: a style listed `own` here has the sheet in its own folder; whether the she
 1. Wire any existing but unused sheets (a sheet in another data folder / costume).
 2. The matching original game, from his own ROMs (Downloads\Anton Retro PicoDS\SD_ROOT), extracted into the data folders only, never git.
 3. Luigi: the style's Mario with the game-accurate Luigi palette swap (taller where the series did that).
-4. Toad / Peach: a redraw in the style's palette and proportions from the style's Mario frames, same frame set and animation names.
+4. Toad / Peach: **no palette recolours** (tried, rejected: they do not read as Toad or Peach). Gaps are filled with the nearest REAL art: `tools/fill_character_sheets.py` copies the same-family Toad (NSMB -> NSMBR / NSMBU / NSMBWii / City, SML2 -> SML2Color, MarioArcade -> CandyArcade), scaled by the Mario height ratio; everything else keeps the shared Demo 2.1 SMB1 Toad / Peach fallback.
+
+### Later art task: true per-style redraws
+Hand-drawn Toad (and every Peach) in the style's own look and pixel size, for: Toad: ASMB, MegaSMM(v3), SM64, SMB, SMBLL, SMWE, SML1, SML1GB (these also need a Mario-sized sheet at 2x), SML2DX; Peach: every style except the packs (SMBS, SMB1 Reimagined, SMB2AS, SMBPlus, SMASSMB3, SML2 Up-To-Date, Super Mario Land v1.2, Creepers_NSMBU) and Wonder. Not part of Beta 5.
 5. Before / after contact sheet: all styles x 4 characters.
 
 ## Per-style letter fonts (extracted from Anthony's own ROMs)
@@ -93,6 +96,7 @@ a character the game has no tile for stays empty and falls back to the Demo font
 |---|---|---|---|
 | SMB, SMBLL | Super Mario Bros. (JU) PRG 1 (NES), CHR pattern table 2: digits, A-Z, `-`, `x` | `tools/build_nes_fonts.py --game smb1` | written into Demo 2.1 / SMB and v7.25 / SMBLL |
 | SMW | Super Mario World (USA) (SNES): LC_LZ2 graphics, GFX $2A message font (letters, a-z, punctuation) + GFX $28 digits | `tools/build_smw_font.py` | written into v7.25 / SMW |
-| SMB2 (Toad + Peach sheets) | Super Mario Bros. 2 (U) (NES) | next | todo |
-| SMB3 (font + Luigi) | Super Mario Bros. 3 (U) (NES) | next | todo |
-| SML1 / SML2 | Super Mario Land 1 / 2 (GB); J, X and others are not in the $9032 tile run | last | todo |
+| SMB2 (Peach sheet) | Super Mario Bros. 2 (U) (NES), MMC3, 128 KB CHR | skipped | The CHR is uncompressed but banked (MMC3) and the player sprites are 8x16 metasprites: assembling frames needs the bank / metasprite tables from the disassembly (a CHR dump shows the font and digits cleanly but the hero tiles are not laid out as a sheet). More than half a day for one character, and the SMB2 style already ships its own Toad (Classic 2019 / v7.8 / v7.25): only Peach is missing there, so she gets the style-palette redraw (step d) instead. |
+| SMB3 font | Super Mario Bros. 3 (U) (NES) [a1], MMC3, 128 KB CHR | skipped | The SMB3 text tiles are spread over several 1 KB CHR banks (A-F, G-I, J-P, S-V, Y-Z in separate runs, mixed with other tiles): a map needs the bank layout from the disassembly. Not worth more than half a day: SMB3 falls back to the Demo font (the SMB1 NES font is close). SMB3 already ships its own Luigi. |
+| SML1, SML1GB | Super Mario Land (World) (GB): BG font run at ROM $9032 (digits, A-I, K-W, Y, Z, `. : , ! - x`) | `tools/build_gb_fonts.py --game sml1` | written into Data\SML1 / SML1 and SML1GB; J and X are stored elsewhere (their cells stay empty: Demo fallback) |
+| SML2 | Super Mario Land 2 (GB) | not started | todo (the same tool, a new char map) |

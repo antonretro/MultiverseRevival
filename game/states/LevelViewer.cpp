@@ -2369,7 +2369,8 @@ void LevelViewer::setCurrentFile(size_t index) {
 }
 
 std::string LevelViewer::worldTitle() const {
-    return displayNameFor(worldName(), level_.title);
+    const std::string credited = levelFiles_.empty() || current_ >= levelFiles_.size() ? std::string() : creditedTitle(levelFiles_[current_]);
+    return displayNameFor(worldName(), !credited.empty() ? credited : level_.title);
 }
 
 std::string LevelViewer::worldName() const {

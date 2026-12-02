@@ -179,7 +179,13 @@ std::string displayNameFor(const std::string& fileStem, const std::string& title
         if (a == std::string::npos) return std::string();
         return t.substr(a, t.find_last_not_of(" \t\r\n") - a + 1);
     };
-    const std::string t = cleanForFont(title), stem = cleanForFont(fileStem);
+    auto noId = [&trim](std::string n) {  // a downloaded level's "<Title> [<thread id>]" file name: never show the id
+        n = trim(n);
+        const size_t at = n.rfind(" [");
+        if (at != std::string::npos && at > 0 && n.back() == ']' && n.find_first_not_of("0123456789", at + 2) == n.size() - 1) n.resize(at);
+        return n;
+    };
+    const std::string t = cleanForFont(noId(title)), stem = cleanForFont(noId(fileStem));
     if (!t.empty() && !looksNumeric(t)) return t;
     if (!stem.empty() && !looksNumeric(stem)) return stem;
     const std::string num = !stem.empty() ? stem : t;
@@ -294,6 +300,15 @@ std::string creditedCreator(const std::string& levelPath) {
     ss << f.rdbuf();
     const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
     return j.is_object() && j.contains("author_name") && j["author_name"].is_string() ? j["author_name"].get<std::string>() : std::string();
+}
+
+std::string creditedTitle(const std::string& levelPath) {
+    std::ifstream f(levelPath + ".credit.json", std::ios::binary);
+    if (!f) return {};
+    std::stringstream ss;
+    ss << f.rdbuf();
+    const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+    return j.is_object() && j.contains("title") && j["title"].is_string() ? j["title"].get<std::string>() : std::string();
 }
 
 bool loadMeta(LevelInfo& lv) {
