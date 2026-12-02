@@ -17,6 +17,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/player/Costume.h"
+#include "game/profile/Shop.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -89,16 +90,44 @@ static void tableChecks() {
     CHECK(costume::sheetFor(5, true) == 6 && costume::sheetFor(5, false) == 5 && costume::sheetFor(151, true) == 152 &&
               costume::sheetFor(7, true) == 7,
           "Asymmetric costumes (5, 145, 149, 151) use the mirrored sheet facing left");
-    {  // ours: Paintra (Anthony's own art, data/ours), costume 164
+    {  // Numbering (Anthony, 2026-12-02): 0-999 = neoarc's original numbering, Revival = 1000+; Beta 5's 164-167 migrate.
+        CHECK(costume::kPaintra == 1000 && costume::kHotelMario == 1001 && costume::kYumetaro == 1002 && costume::kNoob == 1003,
+              "Our costumes are 1000 Tomataro, 1001 Hotel Mario, 1002 Yumetaro, 1003 Noob");
+        CHECK(costume::isOurs(1000) && !costume::isOurs(999) && !costume::isOurs(164), "0-999 are neoarc's numbering, 1000+ ours");
+        CHECK(costume::migrateLegacy(164) == 1000 && costume::migrateLegacy(165) == 1003 && costume::migrateLegacy(166) == 1002 &&
+                  costume::migrateLegacy(167) == 1001 && costume::migrateLegacy(87) == 87 && costume::migrateLegacy(168) == 168,
+              "Beta 5 numbers 164-167 map to the new ones; others unchanged");
+        CHECK(costume::migrateItemType(2801 + 166, {}) == 1002 && costume::migrateItemType(2801 + 87, {}) == -1,
+              "A Beta 5 set-costume item 2801+166 becomes Yumetaro (1002)");
+        CHECK(costume::migrateItemType(2801 + 164, {163, 164}) == -1,
+              "...unless a data folder now ships an original costume 164 (neoarc's numbering continues)");
+        CHECK(costume::itemTypeFor(1000) == 2800 && costume::itemTypeFor(87) == 2888,
+              "Ours are stored as a Random shroom (the number goes in MVRCostume); originals keep 2801+N");
+        CHECK(costume::isCostumeItem(costume::kOursRuntimeType + 1001) && costume::specificCostume(costume::kOursRuntimeType + 1001) == 1001,
+              "In play an item of ours carries its own number");
+        CHECK(costume::itemCostumeOf(nlohmann::json{{"Index", 3}, {"Type", 2800}, {"MVRCostume", 1002}}) == 1002 &&
+                  costume::itemCostumeOf(nlohmann::json{{"Index", 3}, {"Type", 2800}, {"MVRCostume", 87}}) == -1,
+              "MVRCostume is read only for our numbers");
+        CHECK(costume::readPool(nlohmann::json{{"CostumePool", {87, 164}}}) == std::vector<int>({87, 1000}),
+              "A level's CostumePool with Beta 5's 164 reads as 1000");
+        CHECK(std::string(costume::name(1003)) == "Noob" && std::string(costume::name(500)) == "Costume 500",
+              "Names: Noob; an unknown original number past the table is 'Costume NNN'");
+        CHECK(shop::fromJson(nlohmann::json{{"Costumes", {164, 167}}}).costumes == std::set<int>({1000, 1001}),
+              "Bought costumes saved as 164 / 167 load as 1000 / 1001 (saved back with the new numbers)");
+        const auto ours = costume::oursAvailable();
+        CHECK(std::find(ours.begin(), ours.end(), costume::kNoob) != ours.end() && std::find(ours.begin(), ours.end(), costume::kPaintra) != ours.end(),
+              "Tomataro and Noob ship in data/ours (Costume1000 / Costume1003)");
+    }
+    {  // ours: Paintra (Anthony's own art, data/ours), costume 1000 (was 164)
         costume::Sheet pt;
         bool ok = costume::load({}, costume::kPaintra, pt) && std::string(costume::name(costume::kPaintra)) == "Tomataro";
         for (const char* an : {"Idle", "Walk", "Run", "Jump", "JumpDown", "Climb"})
             ok &= ok && pt.sheet.animation(an) && !pt.sheet.animation(an)->frames.empty();
         const float h = ok ? costume::visibleHeight(pt) : 0;
-        CHECK(ok && h >= 16 && h <= 32, "Tomataro (ours, 164) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
+        CHECK(ok && h >= 16 && h <= 32, "Tomataro (ours, 1000) loads with Idle/Walk/Run/Jump/JumpDown/Climb and a sane hitbox height");
     }
-    {  // ours: Hotel Mario (167), Mario of the Philips CD-i game; ships in data/ours, so it is always there
-        CHECK(std::string(costume::name(costume::kHotelMario)) == "Hotel Mario", "Costume 167 is named Hotel Mario");
+    {  // ours: Hotel Mario (1001, was 167), Mario of the Philips CD-i game; ships in data/ours, so it is always there
+        CHECK(std::string(costume::name(costume::kHotelMario)) == "Hotel Mario", "Costume 1001 is named Hotel Mario");
         const auto ours = costume::oursAvailable();
         const bool listed = std::find(ours.begin(), ours.end(), costume::kHotelMario) != ours.end();
         costume::Sheet hm;
@@ -115,10 +144,10 @@ static void tableChecks() {
                 same &= f.w == hm.sheet.frames[0].w && f.h == hm.sheet.frames[0].h && f.ox * 2 == f.w;
             ok &= same;
         }
-        CHECK(ok, "Hotel Mario (ours, 167) is listed, loads idle/walk/jump and every other animation, 4+ walk slots (the game's own 4-step walk), sane hitbox, centred shared frames");
+        CHECK(ok, "Hotel Mario (ours, 1001) is listed, loads idle/walk/jump and every other animation, 4+ walk slots (the game's own 4-step walk), sane hitbox, centred shared frames");
     }
-    {  // ours: Yumetaro (166), only when built from the player's own Gimmick! ROM (tools/build_gimmick_costume.py)
-        CHECK(std::string(costume::name(costume::kYumetaro)) == "Yumetaro", "Costume 166 is named Yumetaro");
+    {  // ours: Yumetaro (1002, was 166), only when built from the player's own Gimmick! ROM (tools/build_gimmick_costume.py)
+        CHECK(std::string(costume::name(costume::kYumetaro)) == "Yumetaro", "Costume 1002 is named Yumetaro");
         const auto ours = costume::oursAvailable();
         const bool listed = std::find(ours.begin(), ours.end(), costume::kYumetaro) != ours.end();
         costume::Sheet ym;
@@ -131,7 +160,7 @@ static void tableChecks() {
                 ok &= ym.sheet.animation(an) && !ym.sheet.animation(an)->frames.empty();
             ok &= ym.sheet.animation("Walk") && ym.sheet.animation("Walk")->frames.size() >= 6;
             const float h = costume::visibleHeight(ym);
-            CHECK(ok && h >= 16 && h <= 32, "Yumetaro (ours, 166) is listed and loads every animation, 6+ walk slots, sane hitbox");
+            CHECK(ok && h >= 16 && h <= 32, "Yumetaro (ours, 1002) is listed and loads every animation, 6+ walk slots, sane hitbox");
             // One shared box and anchor (feet) for every frame, so frames never jump against each other or get cut off.
             bool same = !ym.sheet.frames.empty();
             for (const SpriteFrame& f : ym.sheet.frames)
@@ -255,7 +284,7 @@ int main(int argc, char** argv) {
     loaderChecks(dirs);
     {
         // The hitbox depends on the costume (Anthony, final): every costume has a standing box of 16..32 and a duck box of
-        // 6..16 (or none, then the Demo's 14); Yumetaro (Costume166) is the first test case.
+        // 6..16 (or none, then the Demo's 14); Yumetaro (Costume1002) is the first test case.
         int n = 0, bad = 0, tall = 0, small = 0;
         for (int id : costume::available(dirs)) {
             costume::Sheet sh;
@@ -267,7 +296,7 @@ int main(int argc, char** argv) {
                 std::printf("      costume %d box %.0f / %.0f wide %.0f out of range\n", id, b.stand, b.crouch, b.width);
             }
             if (b.stand >= 28) ++tall; else ++small;
-            if (id == 166) std::printf("      Yumetaro (166): stand %.0f, crouch %.0f, width %.0f\n", b.stand, b.crouch, b.width);
+            if (id == costume::kYumetaro) std::printf("      Yumetaro (1002): stand %.0f, crouch %.0f, width %.0f\n", b.stand, b.crouch, b.width);
         }
         std::printf("      %d costume boxes: %d standing >= 28, %d shorter, %d out of range\n", n, tall, small, bad);
         CHECK(n > 100 && bad == 0, "every costume has a measured box: stand 16..32, crouch <= 16, width 8..14");
@@ -370,9 +399,12 @@ int main(int argc, char** argv) {
         key(ed, SDLK_HOME);
         key(ed, SDLK_RETURN);
         CHECK(viewer.itemAt(tx, ty) == 2800, "\"Random\" (first cell) stores 2800 again");
-        {  // Yumetaro (ours, 166) is the picker's last cell when its sheet exists
+        {  // the last of ours (Noob, 1003, ships in data/ours) is the picker's last cell: stored as 2800 + "MVRCostume" (1000+ numbering)
             const auto ours = costume::oursAvailable();
-            if (std::find(ours.begin(), ours.end(), costume::kYumetaro) != ours.end()) {
+            if (!ours.empty()) {
+                shop::State bought = shop::state();
+                for (int id : ours) bought.costumes.insert(id);  // ours must be bought before they can be placed
+                shop::setState(bought);
                 ed.handleEvent(mouse(SDL_MOUSEMOTION, sx, sy));
                 key(ed, SDLK_c);
                 key(ed, SDLK_END);
@@ -385,8 +417,18 @@ int main(int argc, char** argv) {
                     SDL_SetRenderTarget(r, nullptr);
                 }
                 key(ed, SDLK_RETURN);
-                CHECK(viewer.itemAt(tx, ty) == costume::kFirstSpecific + costume::kYumetaro,
-                      "Yumetaro is in the costume picker (last cell) and stores item 2967");
+                CHECK(viewer.itemAt(tx, ty) == costume::kMysteryType && viewer.itemCostumeAt(tx, ty) == ours.back(),
+                      "Our last costume is in the picker (last cell) and stores a Random shroom with MVRCostume = its number");
+                // A Beta 5 level: a set-costume item 2801+166 (Yumetaro's old number) and a pool with 164 are renumbered on load.
+                nlohmann::json& raw = const_cast<nlohmann::json&>(viewer.level().raw);
+                viewer.setItemAt(tx, ty, costume::kFirstSpecific + 166);
+                raw["CostumePool"] = {87, 164};
+                const bool neoarcHas166 = [&] { const auto a = costume::available(viewer.dataDirs()); return std::find(a.begin(), a.end(), 166) != a.end(); }();
+                CHECK(viewer.testMigrateOurCostumes() >= 1 && raw["CostumePool"] == nlohmann::json({87, 1000}),
+                      "Level migration: CostumePool 164 -> 1000");
+                CHECK(neoarcHas166 || (viewer.itemAt(tx, ty) == costume::kMysteryType && viewer.itemCostumeAt(tx, ty) == costume::kYumetaro),
+                      "Level migration: item 2967 (Beta 5 Yumetaro) -> 2800 + MVRCostume 1002, kept for the next save");
+                CHECK(viewer.testMigrateOurCostumes() == 0, "Migration runs once: the new numbers stay");
             }
         }
 
@@ -408,7 +450,7 @@ int main(int argc, char** argv) {
                 SDL_SetRenderTarget(r, nullptr);
                 viewer.stopPlaytest();
             }
-            {   // Hotel Mario (ours, 167): standing, walking, jumping
+            {   // Hotel Mario (ours, 1001): standing, walking, jumping
                 struct Pose { const char* name; SDL_Keycode hold; int ticks; };
                 const Pose poses[] = {{"stand", 0, 20}, {"walk_a", SDLK_RIGHT, 14}, {"walk_b", SDLK_RIGHT, 22},
                                       {"jump", SDLK_z, 8}, {"left", SDLK_LEFT, 18}};
@@ -427,7 +469,7 @@ int main(int argc, char** argv) {
                     viewer.stopPlaytest();
                 }
             }
-            // Yumetaro (ours, 166), when its sheet was built from the player's Gimmick! ROM: standing, walking, jumping.
+            // Yumetaro (ours, 1002), when its sheet was built from the player's Gimmick! ROM: standing, walking, jumping.
             const auto ours = costume::oursAvailable();
             if (std::find(ours.begin(), ours.end(), costume::kYumetaro) != ours.end()) {
                 struct Pose { const char* name; SDL_Keycode hold; int ticks; };

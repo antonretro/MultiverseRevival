@@ -1,0 +1,376 @@
+{
+	"Frames": [
+		{
+			"Offset": "12 22",
+			"Rect": "0 0 25 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "26 0 51 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "52 0 77 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "78 0 103 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "104 0 129 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "130 0 155 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "156 0 181 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "182 0 207 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "208 0 233 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "234 0 259 22"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "0 23 25 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "26 23 51 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "52 23 77 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "78 23 103 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "104 23 129 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "130 23 155 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "156 23 181 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "182 23 207 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "208 23 233 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "234 23 259 45"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "0 46 25 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "26 46 51 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "52 46 77 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "78 46 103 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "104 46 129 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "130 46 155 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "156 46 181 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "182 46 207 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "208 46 233 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "234 46 259 68"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "0 69 25 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "26 69 51 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "52 69 77 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "78 69 103 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "104 69 129 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "130 69 155 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "156 69 181 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "182 69 207 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "208 69 233 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "234 69 259 91"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "0 92 25 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "26 92 51 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "52 92 77 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "78 92 103 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "104 92 129 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "130 92 155 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "156 92 181 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "182 92 207 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "208 92 233 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "234 92 259 114"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "0 115 25 137"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "26 115 51 137"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "52 115 77 137"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "78 115 103 137"
+		},
+		{
+			"Offset": "12 22",
+			"Rect": "104 115 129 137"
+		}
+	],
+	"NamedAnimations": [
+		{
+			"Frames": "30,31,32,33",
+			"Name": "AirSpin"
+		},
+		{
+			"Frames": "36",
+			"Name": "Back"
+		},
+		{
+			"Frames": "29",
+			"Name": "CarryCrouch"
+		},
+		{
+			"Frames": "25",
+			"Name": "CarryIdle"
+		},
+		{
+			"Frames": "28",
+			"Name": "CarryJump"
+		},
+		{
+			"Frames": "25",
+			"Name": "CarryLookUp"
+		},
+		{
+			"Frames": "26,27",
+			"Name": "CarryRun"
+		},
+		{
+			"Frames": "21,22,23,24",
+			"Name": "CarrySwim"
+		},
+		{
+			"Frames": "19,20",
+			"Name": "Climb"
+		},
+		{
+			"Frames": "19,20",
+			"Name": "ClimbBack"
+		},
+		{
+			"Frames": "19",
+			"Name": "ClimbIdle"
+		},
+		{
+			"Frames": "16",
+			"Name": "Crouch"
+		},
+		{
+			"Frames": "49,50,51,52",
+			"Name": "Dance"
+		},
+		{
+			"Frames": "35",
+			"Name": "Front"
+		},
+		{
+			"Frames": "34",
+			"Name": "GroundPound"
+		},
+		{
+			"Frames": "0",
+			"Name": "Head"
+		},
+		{
+			"Frames": "0",
+			"Name": "Idle"
+		},
+		{
+			"Frames": "13",
+			"Name": "Jump"
+		},
+		{
+			"Frames": "14",
+			"Name": "JumpDown"
+		},
+		{
+			"Frames": "18",
+			"Name": "Kick"
+		},
+		{
+			"Frames": "17",
+			"Name": "LookUp"
+		},
+		{
+			"Frames": "53",
+			"Name": "Oof"
+		},
+		{
+			"Frames": "0",
+			"Name": "Ride"
+		},
+		{
+			"Frames": "0",
+			"Name": "RideCommand"
+		},
+		{
+			"Frames": "1,2,3,4,5,6",
+			"Name": "Run"
+		},
+		{
+			"Frames": "7,8,9,10,11,12",
+			"Name": "RunMax"
+		},
+		{
+			"Frames": "54",
+			"Name": "Shock"
+		},
+		{
+			"Frames": "15",
+			"Name": "Skid"
+		},
+		{
+			"Frames": "30,31,32,33",
+			"Name": "SpinJump"
+		},
+		{
+			"Frames": "21,22,23,24",
+			"Name": "Swim"
+		},
+		{
+			"Frames": "21,22,23,24",
+			"Name": "SwimIdle"
+		},
+		{
+			"Frames": "48",
+			"Name": "TPose"
+		},
+		{
+			"Frames": "0",
+			"Name": "ToGiant"
+		},
+		{
+			"Frames": "37,38,39,40,41,42,43,44,45",
+			"Name": "Turn"
+		},
+		{
+			"Frames": "1,2,3,4,5,6",
+			"Name": "Walk"
+		},
+		{
+			"Frames": "15",
+			"Name": "WallSlide"
+		},
+		{
+			"Frames": "46,47",
+			"Name": "Wave"
+		}
+	],
+	"SubPositions": "",
+	"Version": "Neoarc's Sprite v2.0"
+}

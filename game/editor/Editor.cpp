@@ -1132,7 +1132,10 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         placeSound(current_.type);
     }
     if (g == ObjectGroup::Item) {
-        viewer_.setItemAt(tx, ty, current_.type);
+        // ours: "MVRCostume", only while the armed entry is still the one the costume picker set (its name is the costume's)
+        const bool armedOurs = current_.type == costume::kMysteryType && armedCostume_ >= 0 &&
+                               std::string(current_.name ? current_.name : "") == costume::name(armedCostume_);
+        viewer_.setItemAt(tx, ty, current_.type, armedOurs ? armedCostume_ : -1);
         return true;
     }
     const std::string group = groupName(g);
@@ -1418,7 +1421,11 @@ void Editor::copySelection(bool cut) {
         for (const json& o : *it) {
             const int idx = o.value("Index", -1), x = idx % lv.widthTiles, y = idx / lv.widthTiles;
             const bool inside = idx >= 0 && x >= region_.x0 && x <= region_.x1 && y >= region_.y0 && y <= region_.y1;
-            if (inside) clip_.objects["Item"].push_back({{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}});
+            if (inside) {
+                json c = {{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}};
+                if (const int ours = costume::itemCostumeOf(o); ours >= 0) c["MVRCostume"] = ours;  // one of our costumes
+                clip_.objects["Item"].push_back(std::move(c));
+            }
             if (!(inside && cut && !lockItems_)) kept.push_back(o);
         }
         *it = std::move(kept);
@@ -1451,7 +1458,9 @@ void Editor::paste(int tx, int ty, bool undoable) {
                 if (x < 0 || y < 0 || x >= w || y >= h) continue;
                 for (size_t i = items.size(); i-- > 0;)  // one item per cell
                     if (items[i].is_object() && items[i].value("Index", -1) == y * w + x) items.erase(i);
-                items.push_back({{"Index", y * w + x}, {"Type", c.value("Type", 0)}});
+                json e = {{"Index", y * w + x}, {"Type", c.value("Type", 0)}};
+                if (const int ours = costume::itemCostumeOf(c); ours >= 0) e["MVRCostume"] = ours;  // one of our costumes
+                items.push_back(std::move(e));
             }
             continue;
         }

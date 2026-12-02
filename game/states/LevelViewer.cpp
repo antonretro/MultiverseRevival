@@ -476,16 +476,47 @@ void LevelViewer::spawnAllObjects() {
     spawnV78Objects();
 }
 
+int LevelViewer::migrateOurCostumes() {
+    int changed = 0;
+    if (!level_.raw.is_object()) return 0;
+    if (auto p = level_.raw.find("CostumePool"); p != level_.raw.end() && p->is_array())
+        for (auto& v : *p)
+            if (v.is_number_integer() && costume::migrateLegacy(v.get<int>()) != v.get<int>()) {
+                v = costume::migrateLegacy(v.get<int>());
+                ++changed;
+            }
+    auto it = level_.raw.find("Item");
+    if (it == level_.raw.end() || !it->is_array()) return changed;
+    std::vector<int> originals;
+    bool looked = false;
+    for (auto& o : *it) {
+        if (!o.is_object()) continue;
+        const int type = o.value("Type", 0);
+        if (type < costume::kFirstSpecific + 164 || type > costume::kFirstSpecific + 167) continue;
+        if (!looked) { originals = costume::available(dataDirs_); looked = true; }
+        const int id = costume::migrateItemType(type, originals);
+        if (id < 0) continue;
+        o["Type"] = costume::kMysteryType;
+        o["MVRCostume"] = id;
+        ++changed;
+    }
+    return changed;
+}
+
 void LevelViewer::loadBlockContents() {
     blockContents_.clear();
     coinBrickHits_.clear();
     looseItems_.clear();
+    migrateOurCostumes();
     auto it = level_.raw.find("Item");
     if (it == level_.raw.end() || !it->is_array()) return;
     const int w = std::max(1, level_.widthTiles);
     for (const auto& o : *it) {
         if (!o.is_object() || !o.contains("Index")) continue;
-        const int index = o.value("Index", -1), type = o.value("Type", 0);
+        const int index = o.value("Index", -1);
+        // One of ours (1000+): a Random shroom in the file with "MVRCostume"; in play it carries its own number (Costume.h).
+        const int ours = costume::itemCostumeOf(o);
+        const int type = ours >= 0 ? costume::kOursRuntimeType + ours : o.value("Type", 0);
         if (index < 0) continue;
         // In a block: its contents (comes out when hit). In an empty cell: a free item standing there (Anthony: "Why
         // can't power-ups just be placed?"; loose coins were not drawn either).
@@ -2141,15 +2172,31 @@ int LevelViewer::itemAt(int tx, int ty) const {
 }
 
 // Items sit in a tile cell (Index = row * width + column), inside a block or floating like coins.
-void LevelViewer::setItemAt(int tx, int ty, int type) {
+void LevelViewer::setItemAt(int tx, int ty, int type, int oursCostume) {
     if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
     const int index = ty * level_.widthTiles + tx;
     nlohmann::json& list = level_.raw["Item"];
     if (!list.is_array()) list = nlohmann::json::array();
     for (size_t i = list.size(); i-- > 0;)
         if (list[i].is_object() && list[i].value("Index", -1) == index) list.erase(i);
-    if (type > 0) list.push_back({{"Index", index}, {"Type", type}});
+    if (type > 0) {
+        nlohmann::json e = {{"Index", index}, {"Type", type}};
+        if (type == costume::kMysteryType && costume::isOurs(oursCostume)) e["MVRCostume"] = oursCostume;
+        list.push_back(std::move(e));
+    }
     objectsChanged();
+}
+
+int LevelViewer::itemCostumeAt(int tx, int ty) const {
+    auto it = level_.raw.find("Item");
+    if (it == level_.raw.end() || !it->is_array()) return -1;
+    const int index = ty * level_.widthTiles + tx;
+    for (const auto& o : *it)
+        if (o.is_object() && o.value("Index", -1) == index) {
+            if (const int ours = costume::itemCostumeOf(o); ours >= 0) return ours;
+            return costume::specificCostume(o.value("Type", 0));
+        }
+    return -1;
 }
 
 std::vector<std::string> LevelViewer::themeNames() const {

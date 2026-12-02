@@ -65,6 +65,7 @@ tools/sm64/cache/
 tools/wonder/cache/
 # Yumetaro costume sheet built from the user's own Gimmick! ROM (tools/build_gimmick_costume.py): Sunsoft art, never in git
 data/ours/Resources/Sprite/Costumes/Costume166.*
+data/ours/Resources/Sprite/Costumes/Costume1002.*
 press/screenshots/
 *.o
 
