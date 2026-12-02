@@ -24,7 +24,8 @@ press A
 wait 150
 shot map_after
 until Adventure 300
-wait 60
+log the slots fade in from the map: let the fade end before B (a press during a fade is dropped)
+wait 180
 press B
 until Title 300
 wait 90
