@@ -1496,8 +1496,10 @@ but no class or constant; those are marked as such.
 - Evidence: not found
 - Fourth pass: Inline handler (no class): demo event factory FUN_004cdfc0 (_global.c l.149560). [I] On/Off Button.
 
-### 6063 Pixel Art Wall · levels 2 · todo
-- Class [I]: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
+### 6063 Pixel Art Wall · levels 2 · partial
+- Class [C]: `PixelArtWall` (Demo 2.1 only): event factory FUN_004cdfc0 case 0x17af (0x18c bytes, EventObjectBase), destructor @00500cc0;
+  not in the 2019 / v7.8 factories. The `PixelArt` lines below were an [I] match and are contradicted by that.
+- Old [I] guess: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Event factory `004a0e30` (2019); ctor 2019 005468d0, 78 0044a200; vftable 2019 007b4f40
 - Virtual slots 2019 (first 6, unnamed vfunction): 00546a40, 00546a80, 00547290, 005474a0, 00547660, 00547820
 - Editor/property strings: ['Behavior', 'Design', 'FlipH', 'FlipV', 'IsFront', 'Opacity', 'PixelArtID', 'Scale']
@@ -2108,7 +2110,7 @@ Checked against level data (every .map/.sfmb_map under data/ and recovery/data) 
 | id | name | behaviour | evidence |
 |---|---|---|---|
 | 6044 | Animated Pixel Art | [C] class `PixelArtAnimation` (Mario78 decomp); behaviour per frame [unknown] | level data: 948 instances in v5.22 + v7.8 copies |
-| 6063 | Pixel Art Wall | [unknown] no class found; game draws placeholder | palette icon 200 (`PaletteData.cpp:147`); 0 instances |
+| 6063 | Pixel Art Wall | [C] Demo 2.1 class `PixelArtWall` (factory case 0x17af); methods not exported | palette icon 200 (`PaletteData.cpp:147`); tiles Width x Height, solid; 0 instances |
 | 6059 | Magnet | [unknown] no class in 2019 or Mario78; demo only: holds objects, state `HeldByMagnet` [I] | palette icon 194 (`PaletteData.cpp:148`); 0 instances |
 | 6065 | Crate | [unknown] no class; demo strings `Crate` / `CrateSprite` in `FUN_0041c180` [I] | palette icon 203 (`PaletteData.cpp:149`); 0 instances |
 | 6053 | Camera Boundary | [unknown] Revival-only; decomp behaviour belongs to 1011 Camera Stop (below) | palette icon 162 (`PaletteData.cpp:175`); 0 instances |
@@ -2125,7 +2127,7 @@ Checked against level data (every .map/.sfmb_map under data/ and recovery/data) 
 - `vfunction4` (`@005f35d0`): if both fields are not -1, writes the camera limit on the level object: `+0xec = field_0x10 * 16` and `+0xf0 = field_0x14 * 16 + 16`. `vfunction5` (`@005f3630`) does the same without the -1 check. Behaviour [C].
 - `vfunction9` (`@005f3670`, editor draw): sprite frame 0x2E (46) via the "Design" resource. Sounds: none.
 
-**6063, 6059, 6065**: no decomp class. The game draws a placeholder frame (`game/states/LevelViewerBatch3.cpp:52-53`, `game/objects/GizmosBatch4.h:117`). Keys, frames and sounds are [unknown] until a level or decomp source is found.
+**6063** has a Demo 2.1 class (PixelArtWall, factory case 0x17af) but no exported methods; **6059, 6065**: no decomp class. The game draws a placeholder frame (`game/states/LevelViewerBatch3.cpp:52-53`, `game/objects/GizmosBatch4.h:117`). Keys, frames and sounds are [unknown] until a level or decomp source is found.
 
 **6053 Camera Boundary**: not in any level file, so the JSON keys are [unknown]. Use the 1011 Camera Stop notes above only as a starting point. The editor and the play-mode skip (`LevelViewerBatch3.cpp:878-881`) hide it during play.
 

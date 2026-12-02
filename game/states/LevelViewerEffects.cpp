@@ -2,6 +2,7 @@
 // the original's call sites are named in Effects.h.
 #include <SDL.h>
 #include <algorithm>
+#include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
@@ -45,6 +46,11 @@ void LevelViewer::updateEffects() {
     flyingCostumes_.erase(std::remove_if(flyingCostumes_.begin(), flyingCostumes_.end(), [bottom](const FlyingCostume& c) { return c.done(bottom); }), flyingCostumes_.end());
     for (Effect& e : fx_) e.tick();
     fx_.erase(std::remove_if(fx_.begin(), fx_.end(), [](const Effect& e) { return e.done(); }), fx_.end());
+    // Sound effects queued for later ticks (the 3UP Moon's three "1UP"s).
+    for (auto& q : seQueue_)
+        if (--q.first == 0) playSE(q.second);
+    seQueue_.erase(std::remove_if(seQueue_.begin(), seQueue_.end(), [](const std::pair<int, std::string>& q) { return q.first <= 0; }),
+                   seQueue_.end());
 }
 
 void LevelViewer::drawEffects(int cx, int cy) {
@@ -60,7 +66,7 @@ void LevelViewer::drawEffects(int cx, int cy) {
         SDL_Texture* tex = nullptr;
         if (!sheetWithFrame("Effect", fi, fx, tex)) continue;
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(e.alpha()));
-        drawFrame(fx, tex, fi, e.x, e.y, cx, cy, e.flipX(), 0, e.scale());
+        drawFrame(fx, tex, fi, e.x, e.y - e.rise(), cx, cy, e.flipX(), 0, e.scale());
         SDL_SetTextureAlphaMod(tex, 255);
     }
 }

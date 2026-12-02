@@ -64,6 +64,10 @@ public:
     LevelsHub(const LevelsHub&) = delete;
     LevelsHub& operator=(const LevelsHub&) = delete;
 
+    // Locked stage: "" when a stage of this style can be played here, else the lock text the original shows
+    // ("You need '<style>' game theme to play this stage").
+    static std::string stageLockReason(const std::vector<std::string>& dataDirs, const std::string& style);
+
     // Optional art: the StageWorld sheet (2019 / v7.8: frame 0 = background gradient) from the first folder that has
     // it. Without it the hub draws on a plain dim.
     void loadArt(SDL_Renderer* r, const std::vector<std::string>& spriteDirs);

@@ -44,7 +44,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F3 | Toad playable: own physics, 24 px hitbox, Toad flags | devlog 2023 | partial, from FEATURES.md; `docs/parity_beta5.md:49-56` says Toad uses Mario physics (`game/states/LevelViewer.cpp:1481`, re-checked) | parity: `Toad` | M | 2 | B5 (F3) / B3 physics |
 | F4 | Object Generator spawners (count / reset / range) | devlog 2022 | **done (B5 batch 2)**: Range 1 rides the camera (already built); GenerateType items 2002-2005 now spawn as Items; enemy 3019 plays Cannon [C]. Not built: on/off-switch stop (tiles 0xb2/0xb6), item 2018 | `EnemyGenerator::vfunction49` @00598e40 (v5.22) | S | 2 | B5 (F4) |
 | F5 | NPC object (message, trigger, look-at, after-event) | devlog | partial: message / trigger / bubble work; `ItemAfterEvent` now read (`game/states/LevelViewerBatch3.cpp:293`, re-checked); `ActionAfterEvent` and `LookAt` not re-checked | `NonPlayerCharacter` [not looked up] | M | 2 | B5 (F5) |
-| F6 | NPC text options (font sizes, proportional, word wrap) | devlog | missing: one bitmap font (`MessageBox.h`, from FEATURES.md) | - | M | 3 | B5 (F6) |
+| F6 | NPC text options (font sizes, proportional, word wrap) | devlog | **done (objects-b1)**: TextFont 1/2/3 (text 1x / 0.75x / 1.25x), ProportionalPitch (fixed-width Classic font), WordWrap (NonPlayerCharacter.h, DialogueBox) [doc keys, I drawing] | - | M | 3 | B5 (F6) |
 | F7 | NPC voice (General MIDI voice type + octave) | devlog | missing: flat "Text" SE (`LevelViewerBatch3.cpp:1067`, from FEATURES.md) | - | M | 3 | B5 (F7) |
 | F8 | Message block (long text box) | devlog | have (`GizmosBatch4.h:14`, `MessageBox.h`) | - | - | - | done |
 | F9 | Themed solid blocks (pink, pumpkin, grate, glass; crate kinds) | devlog | partial: 1027 Solid, 120 Ice, stand-in 6065 Crate; rest missing (from FEATURES.md) | not looked up | M | 2 | B5 (F9) |
@@ -60,13 +60,13 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F19 | Manage ThemeSettings (editor): list, properties, clone theme | devlog | missing: ThemeSettings read-only (`EditorTheme.cpp:194`, from FEATURES.md) | - | M | 3 | B5 (F19) |
 | F20 | Stage World online browser (difficulty, W/L, likes, tags, icons) | devlog | partial: ONLINE tab + service (`LevelsHub.h`, `StageService.h`); difficulty badges and "my"/"#" missing | - | M | 2 | D8 |
 | F21 | Stage filter (difficulty / theme toggles, hide undesired) | devlog | partial: sorts + search (`StageService.cpp:16-59`); toggles and hide filters missing | - | M | 3 | D8 |
-| F22 | Locked stage (missing theme shows a lock) | devlog | missing: missing themes fall back to SMB (`LevelViewer.cpp:125`, from FEATURES.md) | - | S | 2 | D8 (lock) / B5 (F22) |
+| F22 | Locked stage (missing theme shows a lock) | devlog | **done (objects-b1)**: online stage page shows "You need '<style>' game theme to play this stage" with a lock instead of Play (LevelsHub::stageLockReason) | - | S | 2 | D8 (lock) / B5 (F22) |
 | F23 | Mixed-theme stages; "updated by creator (rN)" comment; stage download | devlog | partial: download and revision exist; no multi-theme stages | - | M | 3 | D8 |
 | F24 | Magic Orb item (sprite 76-79, HitGoalOrb.ogg) | devlog | **done (B5 batch 2)**: frames 76-79 and HitGoalOrb already in; styles without `HitGoalOrb.ogg` (only Demo 2.1 has it) play HitGoalBox [guess]; collect SE "Goal" has no decomp source | `MagicOrb` item case 0x802 (Demo 2.1) | S | 2 | B5 (F24) / B8 |
-| F25 | 3UP Moon item (sprite 80, Effect 151, 1UP sound x3) | devlog | partial: 2051 gives +3 lives (`LevelViewer.cpp:495`); reuses 1UP sprite, no effect 151 | `Moon3UP` (parity: missing) | S | 2 | B5 (F25) |
+| F25 | 3UP Moon item (sprite 80, Effect 151, 1UP sound x3) | devlog | **done (objects-b1)**: +3 lives, sprite 80, "1UP" x3 (12 ticks apart [I]), Effect 151 rising [doc] | `Moon3UP` (parity: missing) | S | 2 | B5 (F25) |
 | F26 | P-Block (tiles 80/81, 720 ticks) | devlog 2024 | have (`StageTiles.h:127-154`) | - | - | - | done |
 | F27 | Music Block Tuner (per-instrument octave dialog) | devlog | partial: one Instrument property (`NoteBlock.h:23-69`); no dialog | `MusicBlockTuner` | M | 3 | B5 (F27) |
-| F28 | Pixel Art Wall (6063 tiled Width x Height), Animated Pixel Art | devlog | partial: 6063 draws one image, does not tile | not looked up | S | 3 | B5 (F28) |
+| F28 | Pixel Art Wall (6063 tiled Width x Height), Animated Pixel Art | devlog | **done**: tiles Width x Height (`LevelViewerBatch2.cpp`), solid over the area (test batch3 "3 x 2") | Demo 2.1 `PixelArtWall` (factory case 0x17af) | S | 3 | B5 (F28) |
 | F29 | AutoScroll Custom X/Y speed; 14 Dynamic | devlog | partial: 13 Custom runs (`StageCamera.h:51-73`); 14 Dynamic unimplemented; editor fields missing | not looked up | S | 3 | B5 (F29) |
 | F30 | PixelArt manager, favorites, file import, 32-colour quantiser | devlog | partial: basic 16-colour editor (`PixelArtEditor.h`) | - | L | 3 | B6 |
 | F31 | Custom Enemy patrol (FlyStyle 7) | devlog | have (`CustomEnemy.h:41,100-103`) | - | - | - | done |

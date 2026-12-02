@@ -403,6 +403,18 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(bad == 0 && !cases.empty(), m.c_str());
         }
 
+        // 8. 3UP Moon (item 2051): three lives, and the "3UP" sign (Effect 151) shows; the extra "1UP" sounds are queued.
+        {
+            v.newLevel("moon");
+            v.startPlaytest(60, 208);
+            const int lives0 = v.lives();
+            v.addPreviewItem(Item::Kind::OneUp, 3, 13, 0, 2051);
+            int guard = 0;
+            while (v.lives() == lives0 && guard++ < 200) v.tick();
+            shot(r, target, v, shots, "moon_3up");
+            CHECK(v.lives() == lives0 + 3, "3UP Moon: taking it gives three lives");
+        }
+
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
         v.newLevel("star music");
         const std::string style = v.styleName();

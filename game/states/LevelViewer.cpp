@@ -822,7 +822,16 @@ void LevelViewer::updateItems() {
                 score_ += 1000;
                 if (form_ != powerup::Form::Fire) beginShapeChange(true, powerup::Form::Fire);
                 break;
-            case Item::Kind::OneUp: lives_ += it.type() == 2051 ? 3 : 1; break;  // 3-UP Moon gives three
+            case Item::Kind::OneUp:
+                if (it.type() == 2051) {  // 3UP Moon: three lives, the "1UP" sound three times, the "3UP" sign (Effect 151) [doc, devlog]
+                    lives_ += 3;
+                    seQueue_.push_back({12, "1UP"});  // the first plays above; 12 ticks apart [I]
+                    seQueue_.push_back({24, "1UP"});
+                    spawnEffect(FxKind::Moon3Up, player_.x(), player_.y() - player_.height() - 8.0f);
+                } else {
+                    lives_ += 1;
+                }
+                break;
             case Item::Kind::Star: score_ += 1000; invincibleTicks_ = starTicks_ = contact::kStarTicks; break;  // 768 ticks, +1000 (ControllableObject::vfunction158 @ 0x005ff250, confirmed)
             default: break;
         }
@@ -2033,8 +2042,9 @@ SDL_Texture* LevelViewer::themedTexture(const std::string& prefix, const SpriteS
     return it->second.image.empty() ? nullptr : textures_->get(it->second.image);
 }
 
-void LevelViewer::addPreviewItem(Item::Kind kind, int tx, int ty, int ticks) {
+void LevelViewer::addPreviewItem(Item::Kind kind, int tx, int ty, int ticks, int type) {
     items_.emplace_back(kind, tx, ty);
+    if (type) items_.back().setType(type);
     for (int i = 0; i < ticks; ++i) items_.back().tick([this](int x, int y) { return collisionAt(x, y); }, stageGravity_);
 }
 

@@ -66,7 +66,9 @@ void LevelViewer::flushLevelMessage() {
         const std::string shown = m.blocking ? m.text.substr(0, std::min(m.text.size(), static_cast<size_t>(dlgReveal_))) : m.text;
         p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= m.text.size());
         p.tick = static_cast<int>(tick_);
-        if (speechFont_.loaded()) drawMessageBox(renderer_, *textures_, speechFont_, shown, messageBoxStyle(level_.gameTheme), p);
+        if (!m.wordWrap) p.maxTextWidth = 1 << 16;  // WordWrap off: only the text's own new lines break it
+        const BitmapFont& font = !m.proportional && speechFontMono_.loaded() ? speechFontMono_ : speechFont_;
+        if (font.loaded()) drawMessageBox(renderer_, *textures_, font, shown, messageBoxStyle(level_.gameTheme), p);
         return;
     }
     dlg_.on = true;
@@ -80,6 +82,8 @@ void LevelViewer::flushLevelMessage() {
     dlg_.reveal = m.blocking ? static_cast<int>(dlgReveal_) : 1 << 20;
     dlg_.openTicks = static_cast<int>(tick_ - msgOpenTick_);
     dlg_.style = level_.gameTheme;
+    dlg_.textScale = m.textScale;
+    dlg_.wordWrap = m.wordWrap;
 }
 
 bool LevelViewer::dialogueBlocking() const {
@@ -394,6 +398,11 @@ void LevelViewer::spawnBatch3() {
                                                                 : NonPlayerCharacter::Trigger::Touch;
                     b3_.npcs.emplace_back(x, y, num(o, "NpcType", 0), trig, unescapeLevelText(str(o, "Message", "")),
                                           num(o, "ItemAfterEvent", 0), type == 6052);
+                    NonPlayerCharacter::TextOptions to;  // TextRendering group (NonPlayerCharacter.h)
+                    to.font = num(o, "TextFont", 1);
+                    if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
+                    if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
+                    b3_.npcs.back().setTextOptions(to);
                     break;
                 }
                 case 6038:
@@ -1534,12 +1543,19 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 speechFontTried_ = true;
                 try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
             }
+            if (!npc.textOptions().proportional && !speechFontMonoTried_) {  // ProportionalPitch off: the fixed-width font
+                speechFontMonoTried_ = true;
+                try { speechFontMono_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
+            }
             // The dialogue box (kit, UI pass; Classic: the pixel box): typed out, paged, a tail to the NPC, its name plate.
             static const char* const kNpcNames[] = {"neoarc", "Toad", "Sign"};  // NpcType 0 / 1 / 2 (Demo 2.1's list [C])
             const bool sign = npc.npcType() == NonPlayerCharacter::kNpcSignBoard;
             const std::string name = npc.isPixelArt() ? std::string() : npc.npcType() >= 0 && npc.npcType() <= 2 ? kNpcNames[npc.npcType()] : std::string();
             drawLevelMessage(&npc, unescapeLevelText(npc.message()), static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, true,
                              sign ? DialogueView::Kind::Sign : DialogueView::Kind::Npc, name, true);
+            pendingMsg_.textScale = npc.textScale();  // TextRendering (NonPlayerCharacter.h)
+            pendingMsg_.wordWrap = npc.textOptions().wordWrap;
+            pendingMsg_.proportional = npc.textOptions().proportional;
         }
     }
     for (const MessageBlock& mb : b3_.messageBlocks) {

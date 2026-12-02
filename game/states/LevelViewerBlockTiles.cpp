@@ -19,6 +19,7 @@ void LevelViewer::resetBlockTiles() {
     flipBlocks_.clear();
     starDusts_.clear();
     fx_.clear();
+    seQueue_.clear();
     flyingCostumes_.clear();
 }
 
