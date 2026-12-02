@@ -6,6 +6,47 @@
 
 namespace mvr {
 
+// The 2019 / v7.8 Yoshi art: the style's Vehicle.sprite (no animation names) holds Yoshi as two parts, a body and a
+// head drawn on top at an offset (v7.8 Yoshi::vfunction48 @005aaa90 draws FUN_005a7c50's body frame, then FUN_005a7f70's
+// head frame at FUN_005a8220's offset) [C]. Frames of that sheet: 0 Lakitu's cloud, 1-2 the egg, 3-6 the hatchling,
+// 7-13 bodies, 14-24 heads (every 2019 sheet and Demo 2.1's share this layout; checked 2026-12-02).
+//   body   ridden: stand 8, walk 9 / 10 / 8 by the walk counter % 3, jump 12, fall 9, crouch 7; riderless stand 7,
+//          walk 9 / 10 / 8 by (tick % 6) / 2
+//   head   14; riderless idle blinks 14 / 16 every 12 ticks; walking riderless 15; in the air ridden 15; mouth full 18
+//          (+0xf8 > 0); 19 in states 0x29 / 0x2b, used here for the tongue out [I]
+//   offset from Yoshi's feet: (6, -16); body 7 / 13 -> -12 (-7 crouched), 9 -> -14, 10 -> -15, 11 -> (8, -8);
+//          head 19 -> (7, -14); mirrored when he faces left
+struct YoshiParts {
+    int body = 8, head = 14;
+    int hx = 6, hy = -16;
+};
+enum class YoshiPose { Idle, Walk, Jump, Fall, Crouch };
+inline YoshiParts yoshiParts(YoshiPose pose, bool ridden, int tick, int walkStep, bool mouthFull, bool tongue) {
+    YoshiParts p;
+    static constexpr int kWalk[3] = {9, 10, 8};
+    switch (pose) {
+        case YoshiPose::Idle: p.body = ridden ? 8 : 7; break;
+        case YoshiPose::Walk: p.body = kWalk[ridden ? walkStep % 3 : (tick % 6) / 2]; break;
+        case YoshiPose::Jump: p.body = 12; break;
+        case YoshiPose::Fall: p.body = 9; break;
+        case YoshiPose::Crouch: p.body = 7; break;
+    }
+    if (pose == YoshiPose::Idle && !ridden) p.head = tick % 24 < 12 ? 14 : 16;
+    else if (pose == YoshiPose::Walk) p.head = ridden ? 14 : 15;
+    else if (pose == YoshiPose::Jump || pose == YoshiPose::Fall) p.head = ridden ? 15 : 14;
+    if (mouthFull) p.head = 18;
+    if (tongue) p.head = 19;
+    switch (p.body) {
+        case 7: case 13: p.hy = pose == YoshiPose::Crouch ? -7 : -12; break;
+        case 9: p.hy = -14; break;
+        case 10: p.hy = -15; break;
+        case 11: p.hx = 8; p.hy = -8; break;
+        default: break;
+    }
+    if (p.head == 19) { p.hx = 7; p.hy = -14; }
+    return p;
+}
+
 // 8001 Yoshi / 8005 Red Yoshi / 8006 Yellow Yoshi / 8007 Blue Yoshi: mountable dinosaur companion.
 // Original: class Yoshi, ctor FUN_005ace40 @ 0x005ace40 (v5.22), shared by 8001/8005/8006/8007 (vftable 0x007da3bc);
 // YoshiTongue ctor @ 0x005b9780; YoshiFire is a separate class; YoshiEgg hatches 8001 via FUN_0048c4d0(x, y, 0x1f41, 0).
