@@ -846,6 +846,9 @@ private:
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
+    // Pictures of E_ sheets borrowed from a sibling HD style (enemySheet): one cache per borrowed folder, cleared with
+    // enemySheets_.
+    std::vector<std::unique_ptr<TextureCache>> siblingEnemyTex_;
     // A sheet by file name (E_Wing, E_CharginChuck...): the style's folders, then every shared folder, then ours (data/ours).
     const ESheet* sharedSheet(const std::string& key);
     std::unordered_map<std::string, ESheet> sharedSheets_;
