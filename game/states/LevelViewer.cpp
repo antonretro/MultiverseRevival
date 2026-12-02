@@ -181,7 +181,9 @@ void LevelViewer::setupLevel() {
         }
     themeDefs_ = settings.definitions();
     theme_ = settings.resolve(real.theme);
-    if (level_.backgroundColor >= 0) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
+    // The colour is ARGB in a signed int: opaque colours are NEGATIVE (black 0xFF000000 = -16777216: 40 Discord archive levels with a black sky
+    // were drawn with the style's default sky because this tested >= 0). Only the loader's "not in the file" value -1 means unset.
+    if (level_.backgroundColor != -1) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
     // 2019 ThemeSet presets take the style's colour (FUN_00537840: Underground/Castle/GhostHouse -> ColorUnderground,
     // Underwater -> ColorWater, the rest ColorSky). Confirmed.
     if (level_.themeSet >= 1 && level_.themeSet <= 8) {
@@ -3074,6 +3076,17 @@ void LevelViewer::render(double alpha) {
 
     if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_); }
     if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_); }
+    // Environment 3 "ThunderStorm" / 5 "ThunderStorm (far)": the sky and backdrop are dark grey, the level in front is lit (authors' pictures of
+    // Thunder Storm Highlands). Only the dimming is built [guess: strength; no lightning flashes yet]; 2 Lighthouse and 4 Silhouette are not built.
+    if (playing_) {
+        const int env = level_.raw.value("Environment", 0);
+        if (env == 3 || env == 5) {
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, env == 3 ? 170 : 140);
+            const SDL_Rect all{0, 0, screenLayout().worldW, screenLayout().worldH};
+            SDL_RenderFillRect(renderer_, &all);
+        }
+    }
     // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
     // 0x67-0x6f) at priority 7 instead of 15: behind back pixel art, vines, Semi Solid bodies and water (14), so those cover
