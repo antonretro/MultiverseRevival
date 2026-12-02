@@ -119,6 +119,7 @@ bool NeoarcStageService::parseList(const std::string& text, std::vector<Entry>& 
         if (namefilter::looksOffensive(s.creator)) s.creator.clear();
         if (s.creator.size() > 32) s.creator.resize(32);
         s.creatorId = e.authorId;
+        s.hasPicture = !e.pictureUrl.empty();
         s.likes = jumpCount(t.contains("reactions") ? t["reactions"] : json());
         // Not shown (preset-message rule): description, reaction emoji, avatar.
         out.push_back(std::move(e));

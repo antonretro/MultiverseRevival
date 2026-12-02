@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -255,7 +256,21 @@ private:
 
     std::vector<LevelInfo> mine_, game_;
     std::vector<StageMeta> online_;
-    bool onlineMineOnly_ = false;   // ONLINE filter "Show: My uploads"
+    // ONLINE navigation (Anthony, Beta 5: "more navigation options since it's a lot"), in the Filter pop-up (mouse, touch, pad):
+    enum OnlineShow { kShowAll, kShowMine, kShowFavourites, kShowNotPlayed, kShowPlayed, kShowPicture, kShowCount };
+    int onlineShow_ = kShowAll;     // "Show:" (was the My uploads switch)
+    int onlineSortPick_ = 0;        // index into onlineSortNames(): Newest, Oldest, A-Z, Creator, Most liked, Most played, Random
+    uint32_t shuffleSeed_ = 1;      // "Random" order: a new one each time it is picked
+    std::string creatorIdFilter_, creatorIdName_;  // the creator page: one author (by id, names change), name shown
+    std::set<std::string> favourites_;            // "server:<id>" / "discord:<id>" (MyLevels/.favourites.json)
+    bool stateLoaded_ = false;
+    std::vector<std::string> onlineSortNames() const;
+    static const char* showName(int show);
+    bool isFavourite(const StageMeta& s) const;
+    void toggleFavourite(const StageMeta& s);
+    void loadState();
+    void saveState() const;
+    void liveSearch();              // the search pop-up filters as you type
     std::string uploadMsg_;         // the upload pop-up's line (Uploading / Uploaded / why it failed)
     std::string uploadLabel_;       // what Retry repeats
     void openUploadPopup(const std::string& title, const std::string& msg, std::vector<std::string> buttons);

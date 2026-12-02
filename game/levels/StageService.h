@@ -35,6 +35,7 @@ struct StageMeta {
     std::string shareCode;   // ours: the online share code "XXX-XXX-XXX" ("" = not an online level)
     bool mine = false;       // ours: uploaded by this player (a share code in MyLevels/.online.json)
     bool pending = false;    // ours: not in the public list yet (waiting for a moderator); fetched by its code
+    bool hasPicture = false; // ours: the server has a picture for it (neoarc: the post's image; Revival: has_thumb)
     std::string previewFile; // ours: a local level file the hub can draw a picture from ("" = none yet)
 };
 

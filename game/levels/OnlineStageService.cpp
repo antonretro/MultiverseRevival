@@ -67,6 +67,7 @@ bool OnlineStageService::parseMeta(const json& l, StageMeta& s) {
     s.style = l.value("game_theme", std::string());
     s.theme = l.value("theme", std::string());
     s.shareCode = l.value("code", std::string());
+    s.hasPicture = l.value("has_thumb", false);
     s.creatorIcon = l.value("creator_icon", std::string());
     if (l.contains("creator_bg") && l["creator_bg"].is_number_integer()) s.creatorBg = static_cast<uint32_t>(l["creator_bg"].get<int64_t>());
     s.likes = l.value("likes", 0);

@@ -11,6 +11,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <random>
+#include <nlohmann/json.hpp>
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
@@ -394,6 +397,7 @@ LevelsHub::Action LevelsHub::finishJob() {
 }
 
 void LevelsHub::open() {
+    if (!stateLoaded_) loadState();
     if (const std::string& n = profile::current().name; n != profile::kDefaultName) playerName_ = n;  // "My levels" on neoarc's server
     rescanMine();
     if (tab_ == Tab::Game) ensureGame();
@@ -453,6 +457,64 @@ void LevelsHub::setTab(Tab t) {
     scroll_ = static_cast<float>(first_);
 }
 
+// --- ONLINE navigation ---
+std::vector<std::string> LevelsHub::onlineSortNames() const {
+    std::vector<std::string> v = {"Newest", "Oldest", "A-Z", "Creator", "Most liked"};
+    if (!onNeoarc()) v.push_back("Most played");  // neoarc's list has no play counts
+    v.push_back("Random");
+    return v;
+}
+
+const char* LevelsHub::showName(int show) {
+    static const char* const n[kShowCount] = {"All levels", "My uploads", "Favourites", "Not played yet", "Played", "Has picture"};
+    return show >= 0 && show < kShowCount ? n[show] : n[0];
+}
+
+bool LevelsHub::isFavourite(const StageMeta& s) const {
+    return favourites_.count((onNeoarc() ? "discord:" : "server:") + s.id) != 0;
+}
+
+void LevelsHub::toggleFavourite(const StageMeta& s) {
+    const std::string key = (onNeoarc() ? "discord:" : "server:") + s.id;
+    if (!favourites_.erase(key)) favourites_.insert(key);
+    saveState();
+}
+
+// Kept between runs (Anthony: "remember state"): sort, Show filter, source, favourites. The scroll position and the other
+// filters live as long as the game runs (the hub keeps them while other screens are up).
+void LevelsHub::loadState() {
+    stateLoaded_ = true;
+    std::ifstream f(fs::path(myDir_) / ".levels_state.json", std::ios::binary);
+    if (!f) return;
+    const nlohmann::json j = nlohmann::json::parse(f, nullptr, false);
+    if (!j.is_object()) return;
+    onlineSortPick_ = std::max(0, j.value("sort", 0));
+    onlineShow_ = std::clamp(j.value("show", 0), 0, kShowCount - 1);
+    if (j.contains("favourites") && j["favourites"].is_array())
+        for (const auto& k : j["favourites"])
+            if (k.is_string()) favourites_.insert(k.get<std::string>());
+}
+
+void LevelsHub::saveState() const {
+    nlohmann::json j = {{"sort", onlineSortPick_}, {"show", onlineShow_}, {"favourites", nlohmann::json::array()}};
+    for (const std::string& k : favourites_) j["favourites"].push_back(k);
+    std::error_code ec;
+    fs::create_directories(myDir_, ec);
+    std::ofstream f(fs::path(myDir_) / ".levels_state.json", std::ios::binary | std::ios::trunc);
+    if (f) f << j.dump(1);
+}
+
+void LevelsHub::liveSearch() {
+    if (popup_ != Popup::Text || textPurpose_ != TextPurpose::Search) return;
+    LevelFilter& f = filter_[static_cast<int>(tab_)];
+    const std::string t = fields_.size() > 0 ? fields_[0].second : "", c = fields_.size() > 1 ? fields_[1].second : "";
+    if (t == f.title && c == f.creator) return;
+    f.title = t;
+    f.creator = c;
+    focus_ = first_ = 0;
+    applyFilter();
+}
+
 void LevelsHub::applyFilter() {
     // Keep the focused entry focused when it is still shown.
     std::string keepPath, keepId;
@@ -460,8 +522,35 @@ void LevelsHub::applyFilter() {
     if (const StageMeta* s = focusedStage()) keepId = s->id;
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     if (tab_ == Tab::Online) {
-        shown_ = queryStages(online_, f.title, f.creator, f.style, onlineSort_);
-        if (onlineMineOnly_) std::erase_if(shown_, [&](size_t i) { return !online_[i].mine; });
+        const std::vector<std::string> sorts = onlineSortNames();
+        const std::string pick = sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))];
+        StageSort base{StageSortKey::UploadedTime, pick != "Oldest"};
+        if (pick == "Most liked") base = {StageSortKey::Likes, true};
+        if (pick == "Most played") base = {StageSortKey::DownloadCount, true};
+        shown_ = queryStages(online_, f.title, f.creator, f.style, base);
+        if (!creatorIdFilter_.empty()) std::erase_if(shown_, [&](size_t i) { return online_[i].creatorId != creatorIdFilter_; });
+        const std::string dl = (fs::path(myDir_) / "Downloaded").string();
+        switch (onlineShow_) {
+            case kShowMine: std::erase_if(shown_, [&](size_t i) { return !online_[i].mine; }); break;
+            case kShowFavourites: std::erase_if(shown_, [&](size_t i) { return !isFavourite(online_[i]); }); break;
+            case kShowPicture: std::erase_if(shown_, [&](size_t i) { return !online_[i].hasPicture; }); break;
+            case kShowPlayed: case kShowNotPlayed: {
+                const bool want = onlineShow_ == kShowPlayed;
+                std::error_code ec;
+                std::erase_if(shown_, [&](size_t i) { return fs::exists(downloadedPath(dl, online_[i]), ec) != want; });
+                break;
+            }
+            default: break;
+        }
+        auto lower = [](std::string s) { for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch))); return s; };
+        if (pick == "A-Z")
+            std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) { return lower(online_[a].title) < lower(online_[b].title); });
+        if (pick == "Creator")
+            std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
+                const std::string x = lower(online_[a].creator), y = lower(online_[b].creator);
+                return x != y ? x < y : lower(online_[a].title) < lower(online_[b].title);
+            });
+        if (pick == "Random") std::shuffle(shown_.begin(), shown_.end(), std::mt19937(shuffleSeed_));
     } else {
         shown_ = filterLevels(list(), f);
         sortLevels(list(), shown_, localSort_[tab_ == Tab::Game ? 1 : 0]);
@@ -599,6 +688,7 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
         applyFilter();
     }
     tickOnlineSpeed();
+    liveSearch();
     if (pending_ != Action::None) {
         const Action a = pending_;
         pending_ = Action::None;
@@ -650,7 +740,14 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
         case kBarRandom: return pickRandom();
         case kBarReset:
             filter_[static_cast<int>(tab_)] = {};
-            if (tab_ == Tab::Online) onlineSort_ = {};
+            if (tab_ == Tab::Online) {
+                onlineSort_ = {};
+                onlineSortPick_ = 0;
+                onlineShow_ = kShowAll;
+                creatorIdFilter_.clear();
+                creatorIdName_.clear();
+                saveState();
+            }
             else localSort_[tab_ == Tab::Game ? 1 : 0] = tab_ == Tab::Game ? LevelSort{false, false} : LevelSort{true, true};
             applyFilter();
             showToast("Search options reset");
@@ -805,6 +902,7 @@ void LevelsHub::openDetail() {
     popMenu_.add(have ? "Play stage" : "Download & Play stage");
     if (listReadOnly()) {  // neoarc's server: browse and download only (likes are its forum reactions)
         if (!s->creator.empty()) popMenu_.add("Search stages made by '" + s->creator + "'");
+        popMenu_.add(isFavourite(*s) ? "Remove from favourites" : "Add to favourites");
         if (sameCreator(playerName_, s->creator)) popMenu_.add("These are mine: import");
         popMenu_.add("Back to stage list");
         setColumns(4);
@@ -815,6 +913,7 @@ void LevelsHub::openDetail() {
     if (!listRemote()) popMenu_.add("Rate this stage");  // the online server has likes, not ratings
     if (listRemote() && !s->shareCode.empty()) popMenu_.add("Copy level code");
     popMenu_.add("Search stages made by '" + s->creator + "'");
+    popMenu_.add(isFavourite(*s) ? "Remove from favourites" : "Add to favourites");
     if (listRemote()) popMenu_.add("Report this stage...");
     popMenu_.add("Back to stage list");
     setColumns(4);
@@ -847,10 +946,15 @@ std::vector<std::string> LevelsHub::filterRows() const {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     std::vector<std::string> rows;
     if (tab_ != Tab::Online) rows.push_back("Pack: " + (f.group.empty() ? std::string("All") : f.group));
-    else rows.push_back(std::string("Show: ") + (onlineMineOnly_ ? "My uploads" : "All levels"));
+    else rows.push_back(std::string("Show: ") + showName(onlineShow_));
     rows.push_back("Theme: " + (f.style.empty() ? std::string("All") : f.style));
-    rows.push_back("Sort by " + (tab_ == Tab::Online ? stageSortLabel(onlineSort_)
-                                                     : levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0])));
+    if (tab_ == Tab::Online) {
+        const std::vector<std::string> sorts = onlineSortNames();
+        rows.push_back("Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))]);
+        rows.push_back("Jump to letter: A-Z");
+    } else {
+        rows.push_back("Sort by " + levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]));
+    }
     rows.push_back("Reset search options");
     rows.push_back("Back");
     return rows;
@@ -866,12 +970,54 @@ void LevelsHub::openFilter() {
 // Left / right (or confirm = right) on a filter row. Returns None; Back / Reset close or reset.
 LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
     LevelFilter& f = filter_[static_cast<int>(tab_)];
-    if (tab_ == Tab::Online && row == 0) {  // Show: All levels / My uploads
-        onlineMineOnly_ = !onlineMineOnly_;
+    const std::vector<std::string> rowLabels = filterRows();
+    const std::string lab = row >= 0 && row < static_cast<int>(rowLabels.size()) ? rowLabels[static_cast<size_t>(row)] : std::string();
+    if (lab.rfind("Show: ", 0) == 0) {  // All levels / My uploads (Server) / Favourites / Not played yet / Played / Has picture
+        do {
+            onlineShow_ = ((onlineShow_ + dir) % kShowCount + kShowCount) % kShowCount;
+        } while (onlineShow_ == kShowMine && onNeoarc());  // no uploads on neoarc's server
+        focus_ = first_ = 0;
         applyFilter();
+        saveState();
         return Action::None;
     }
-    const int r = row;
+    if (lab.rfind("Sort by ", 0) == 0 && tab_ == Tab::Online) {
+        const int n = static_cast<int>(onlineSortNames().size());
+        onlineSortPick_ = ((onlineSortPick_ + dir) % n + n) % n;
+        if (onlineSortNames()[static_cast<size_t>(onlineSortPick_)] == "Random") shuffleSeed_ = SDL_GetTicks() | 1u;
+        focus_ = first_ = 0;
+        applyFilter();
+        saveState();
+        return Action::None;
+    }
+    if (lab.rfind("Jump to letter", 0) == 0) {  // A-Z: sort by title, then each press moves on to the next letter
+        if (onlineSortNames()[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(onlineSortNames().size()) - 1))] != "A-Z") {
+            onlineSortPick_ = 2;
+            applyFilter();
+            saveState();
+        }
+        auto first = [&](size_t i) { const std::string& t = online_[shown_[i]].title; return t.empty() ? '#' : static_cast<char>(std::toupper(static_cast<unsigned char>(t[0]))); };
+        if (shown_.empty()) return Action::None;
+        const char now = first(static_cast<size_t>(std::clamp(indexOfRow(focus_), 0, static_cast<int>(shown_.size()) - 1)));
+        size_t at = 0;
+        bool found = false;
+        if (dir > 0) {
+            for (size_t i = 0; i < shown_.size() && !found; ++i)
+                if (first(i) > now) { at = i; found = true; }
+        } else {
+            for (size_t i = shown_.size(); i-- > 0 && !found;)
+                if (first(i) < now) { at = i; found = true; }
+            if (found)  // the first row of that letter
+                while (at > 0 && first(at - 1) == first(at)) --at;
+        }
+        if (!found) at = dir > 0 ? 0 : shown_.size() - 1;
+        focus_ = static_cast<int>(at);
+        clampView();
+        showToast(std::string("Letter ") + first(at));
+        return Action::None;
+    }
+    const int r = lab.rfind("Pack: ", 0) == 0 ? 0 : lab.rfind("Theme: ", 0) == 0 ? 1 : lab.rfind("Sort by ", 0) == 0 ? 2
+                : lab == "Reset search options" ? 3 : 4;
     auto cycle = [&](std::string& value, const std::vector<std::string>& options) {
         // "" (All) then each option.
         int i = 0;
@@ -995,13 +1141,23 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         return Action::None;
     }
     if (label == "Rate this stage") { rateStars_ = 3; popup_ = Popup::Rate; return Action::None; }
-    if (label.rfind("Search stages made by", 0) == 0) {
+    if (label.rfind("Search stages made by", 0) == 0) {  // the creator page: all of one author's levels (by id, names change)
         LevelFilter& f = filter_[static_cast<int>(tab_)];
         f = {};
-        f.creator = s->creator;
+        creatorIdFilter_ = s->creatorId;
+        creatorIdName_ = s->creator;
+        if (creatorIdFilter_.empty()) f.creator = s->creator;  // a server without author ids: by name
         closePopup();
-        focus_ = 0;
+        focus_ = first_ = 0;
         applyFilter();
+        showToast("Levels by " + s->creator + " (" + std::to_string(shown_.size()) + ")");
+        return Action::None;
+    }
+    if (label == "Add to favourites" || label == "Remove from favourites") {
+        toggleFavourite(*s);
+        closePopup();
+        showToast(isFavourite(*s) ? "Added to favourites" : "Removed from favourites");
+        if (onlineShow_ == kShowFavourites) applyFilter();
         return Action::None;
     }
     return Action::None;
@@ -1127,7 +1283,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     if (label == "Retry" && !uploadLabel_.empty()) return runShareAction(uploadLabel_, result);
     if (label == "See it online") {
         closePopup();
-        onlineMineOnly_ = true;
+        onlineShow_ = kShowMine;
         setTab(Tab::Online);
         onlineFetched_ = false;
         onlineWait_ = 2;
@@ -1625,8 +1781,15 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
 
 std::string LevelsHub::summary() const {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
-    std::string s = "Sort by " + (tab_ == Tab::Online ? stageSortLabel(onlineSort_)
-                                                      : levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]));
+    std::string s;
+    if (tab_ == Tab::Online) {
+        const std::vector<std::string> sorts = onlineSortNames();
+        s = "Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))];
+        if (onlineShow_ != kShowAll) s += "  " + std::string(showName(onlineShow_));
+        if (!creatorIdName_.empty()) s += "  Levels by " + creatorIdName_;
+    } else {
+        s = "Sort by " + levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]);
+    }
     if (!f.title.empty()) s += "  Title '" + f.title + "'";
     if (!f.creator.empty()) s += "  By '" + f.creator + "'";
     if (!f.style.empty()) s += "  " + f.style;
@@ -1680,7 +1843,7 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     float x = right;
     const bool source = tab_ == Tab::Online && neoarc_;
     const int order[4] = {kBarReset, kBarShare, kBarRandom, kBarSource};
-    const char* labels[4] = {"Reset", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Random", ""};
+    const char* labels[4] = {"Reset", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Surprise me", ""};
     barRects_[kBarSource] = {};
     for (int i = 0; i < (source ? 4 : 3); ++i) {
         float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
@@ -2246,7 +2409,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     kit::fill(r, footerR_, kit::withAlpha(L.panel, 0.95f));
     kit::fill(r, {0, footerR_.y, canvasW_, 0.4f}, L.border);
     const bool neo = tab_ == Tab::Online && onNeoarc();
-    const char* const kLabels[4] = {"Random", neo ? "My levels" : tab_ == Tab::Mine ? "Import" : "Codes", "Reset", ""};
+    const char* const kLabels[4] = {"Surprise me", neo ? "My levels" : tab_ == Tab::Mine ? "Import" : "Codes", "Reset", ""};
     static const int kItems[4] = {kBarRandom, kBarShare, kBarReset, kBarSource};
     const Icon kIcons[4] = {Icon::Egg, neo ? Icon::Search : tab_ == Tab::Mine ? Icon::Import : Icon::Mail, Icon::Reset, Icon::Cloud};
     const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
@@ -2287,6 +2450,8 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     if (at >= 0 && shown > 0) {
         pos = std::to_string(at + 1) + " / " + std::to_string(shown);
         if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
+        const int per = std::max(1, visRows_);
+        if (shown > per) pos += "   Page " + std::to_string(at / per + 1) + " of " + std::to_string((shown + per - 1) / per);
     }
     if (tab_ == Tab::Online) pos += onNeoarc() ? "  Discord server" : listRemote() ? "  Online" : "  Local test list";
     const float fcy = footerR_.y + (footerR_.h - safe_.b) / 2;
