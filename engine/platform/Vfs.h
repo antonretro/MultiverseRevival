@@ -6,7 +6,9 @@
 // Writable things (config, MyLevels, caches) never go through here: they live in userDir().
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct SDL_RWops;
@@ -74,5 +76,20 @@ bool writeFileAtomic(const std::filesystem::path& path, const void* data, size_t
 inline bool writeFileAtomic(const std::filesystem::path& path, const std::string& text) {
     return writeFileAtomic(path, text.data(), text.size());
 }
+
+// Save safety (1.0 polish, ours): every save of the profile / config, adventure saves, stage records and levels.
+// writeFileSafe keeps the previous copy as the backup (default "<path>.bak") when it still passes `valid` (a damaged
+// file never replaces a good backup), then writes `path` with writeFileAtomic. readFileSafe reads `path`, and when it
+// is missing, unreadable or fails `valid`, the backup; `usedBackup` says which. `valid` empty = "not empty".
+using FileCheck = std::function<bool(std::string_view)>;
+std::filesystem::path backupPathOf(const std::filesystem::path& path);  // "<path>.bak"
+bool writeFileSafe(const std::filesystem::path& path, const void* data, size_t size, const FileCheck& valid = {},
+                   const std::filesystem::path& backup = {});
+inline bool writeFileSafe(const std::filesystem::path& path, const std::string& text, const FileCheck& valid = {},
+                          const std::filesystem::path& backup = {}) {
+    return writeFileSafe(path, text.data(), text.size(), valid, backup);
+}
+bool readFileSafe(const std::filesystem::path& path, std::string& out, const FileCheck& valid = {}, bool* usedBackup = nullptr,
+                  const std::filesystem::path& backup = {});
 
 }  // namespace mvr::vfs

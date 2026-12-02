@@ -665,6 +665,43 @@ bool writeFileAtomic(const fs::path& path, const void* data, size_t size) {
     return ok;
 }
 
+namespace {
+// A whole file from the disk (writable files only: never the pack). False when it cannot be opened or read.
+bool readDiskFile(const fs::path& path, std::string& out) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    return !f.bad();
+}
+bool passes(const FileCheck& valid, std::string_view bytes) { return valid ? valid(bytes) : !bytes.empty(); }
+}  // namespace
+
+fs::path backupPathOf(const fs::path& path) {
+    fs::path b = path;
+    b += ".bak";
+    return b;
+}
+
+bool writeFileSafe(const fs::path& path, const void* data, size_t size, const FileCheck& valid, const fs::path& backup) {
+    const fs::path bak = backup.empty() ? backupPathOf(path) : backup;
+    std::string old;
+    // The copy on disk becomes the backup only while it is still good (atomically too: a crash here keeps the old one).
+    if (readDiskFile(path, old) && passes(valid, old)) writeFileAtomic(bak, old.data(), old.size());
+    return writeFileAtomic(path, data, size);
+}
+
+bool readFileSafe(const fs::path& path, std::string& out, const FileCheck& valid, bool* usedBackup, const fs::path& backup) {
+    if (usedBackup) *usedBackup = false;
+    if (readDiskFile(path, out) && passes(valid, out)) return true;
+    const fs::path bak = backup.empty() ? backupPathOf(path) : backup;
+    if (readDiskFile(bak, out) && passes(valid, out)) {
+        if (usedBackup) *usedBackup = true;
+        return true;
+    }
+    out.clear();
+    return false;
+}
+
 std::vector<Entry> listRecursive(const fs::path& dir) {
     std::vector<Entry> out;
     for (Entry& e : list(dir)) {

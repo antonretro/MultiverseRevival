@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include "engine/platform/Vfs.h"
 
 namespace fs = std::filesystem;
 
@@ -245,26 +246,10 @@ bool SaveStore::load() {
 bool SaveStore::save() {
     std::error_code ec;
     if (!dir_.empty()) fs::create_directories(dir_, ec);
-    if (fs::exists(file(), ec)) {
-        // Only a file that still reads becomes the backup: a damaged main file must not replace a good backup.
-        nlohmann::json old;
-        if (readJson(file(), old)) fs::copy_file(file(), backupFile(), fs::copy_options::overwrite_existing, ec);
-    }
-    const std::string tmp = file() + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) return false;
-        out << toJson(slots_).dump(1, '\t');
-        if (!out) return false;
-    }
-    fs::rename(tmp, file(), ec);
-    if (ec) {  // rename over an existing file can fail on some systems: copy then remove
-        ec.clear();
-        fs::copy_file(tmp, file(), fs::copy_options::overwrite_existing, ec);
-        std::error_code ec2;
-        fs::remove(tmp, ec2);
-        if (ec) return false;
-    }
+    // The shared safe save (Vfs.h): only a file that still reads becomes the backup (a damaged main file must not replace
+    // a good one), then tmp + flush to the disk + rename over the main file.
+    const auto good = [](std::string_view s) { return nlohmann::json::parse(s.begin(), s.end(), nullptr, false).is_object(); };
+    if (!vfs::writeFileSafe(file(), toJson(slots_).dump(1, '\t'), good, backupFile())) return false;
     loadedVersion_ = kSaveVersion;
     return true;
 }
