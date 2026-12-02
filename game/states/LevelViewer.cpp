@@ -3000,7 +3000,18 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dashTicks_ > 0 && form_ == powerup::Form::Shell) return "ShellSlide";
     if (dashTicks_ > 0 && form_ == powerup::Form::Penguin) return "PenguinSlide";
     if (player_.spinning() && form_ == powerup::Form::Propeller) return "PropellerJump";
-    if (b1_.vine >= 0) return b1_.climbMoving ? "Climb" : "ClimbIdle";
+    if (b1_.vine >= 0) {
+        // Climb frames (v5.22 animation picker, _global.c:253070-253120 [C]): state 0x22 (holding still) -> "ClimbIdle", or
+        // "ClimbBackIdle" when the back view is on; 0x23 (moving) -> "Climb" (5 ticks a frame) or "ClimbBack". The back view is
+        // the style's ThemeSettings "UseClimbBackForVine" (ThemeSetting +0x116 [C]; that the picker's vtable test 0x448 reads it is [I]).
+        // A sheet without a frame keeps the plain one; never the walk / jump frames.
+        const auto it = themeSettings_.raw().find("UseClimbBackForVine");
+        const bool back = it != themeSettings_.raw().end() && (it->is_boolean() ? it->get<bool>() : it->is_number() && it->get<double>() != 0);
+        const char* name = back ? (b1_.climbMoving ? "ClimbBack" : "ClimbBackIdle") : (b1_.climbMoving ? "Climb" : "ClimbIdle");
+        if (look.animation(name)) return name;
+        if (back && look.animation(b1_.climbMoving ? "Climb" : "ClimbIdle")) return b1_.climbMoving ? "Climb" : "ClimbIdle";
+        return look.animation("ClimbIdle") || !look.animation("Climb") ? "ClimbIdle" : "Climb";
+    }
     // Carrying: the style's Carry* frames (MarioSmall / MarioBig ... .sprite have CarryIdle / CarryRun / CarryJump / CarryCrouch /
     // CarryLookUp / CarrySwim and Kick [C]); a sheet without one falls back to the plain pose. Which pose when is ours [I].
     if (heldEnemy_ >= 0) {

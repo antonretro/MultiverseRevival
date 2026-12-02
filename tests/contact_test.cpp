@@ -430,6 +430,63 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
         }
 
+        // 14. Vine climbing contact sheet (--shots): one row per style, columns Mario / Luigi / Toad / Peach x small / big / fire, each
+        // climbing a 6-tile vine (6019) with a red line on the vine's centre. Every case must hold the vine on its centre line.
+        {
+            const char* chars[] = {"Mario", "Luigi", "Toad", "Peach"};
+            const std::vector<std::string> styles = v.catalog().styles();
+            constexpr int cw = 40, ch = 80, cols = 12;
+            SDL_Surface* sheet = shots.empty() ? nullptr
+                                               : SDL_CreateRGBSurfaceWithFormat(0, cw * cols, ch * static_cast<int>(styles.size()), 32, SDL_PIXELFORMAT_ARGB8888);
+            if (sheet) SDL_FillRect(sheet, nullptr, 0xff202020u);
+            int bad = 0, total = 0;
+            std::string firstBad;
+            for (size_t row = 0; row < styles.size(); ++row) {
+                for (int col = 0; col < cols; ++col) {
+                    v.newLevel("vine sheet");
+                    v.levelData()["GameTheme"] = styles[row];
+                    v.applySettings();
+                    v.setCharacter(chars[col / 3]);
+                    put(v, "EventObject", {{"Type", 6019}, {"X", 120.0}, {"Y", 208.0}, {"Length", 6}});
+                    v.startPlaytest(120, 208);
+                    if (col % 3 == 1) v.giveBig();
+                    if (col % 3 == 2) v.giveForm(powerup::Form::Fire);
+                    PlayerInput up;
+                    up.up = true;
+                    v.setTestInput(up);
+                    for (int i = 0; i < 40; ++i) v.tick();
+                    v.setTestInput({});
+                    v.tick();
+                    ++total;
+                    if (v.batch1().vine < 0 || std::fabs(v.playerX() - 120.0f) > 0.01f) {
+                        ++bad;
+                        if (firstBad.empty()) firstBad = styles[row] + "/" + chars[col / 3];
+                    }
+                    if (!sheet) continue;
+                    SDL_SetRenderTarget(r, target);
+                    v.render(1.0);
+                    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+                    SDL_SetRenderTarget(r, nullptr);
+                    const LevelViewer::PlayerDraw& pd = v.lastPlayerDraw();
+                    const int vineSx = 120 - pd.camPx;  // world x 120 on screen (1:1 at 416 x 240)
+                    SDL_Rect src{vineSx - cw / 2, static_cast<int>(v.playerY()) - ch + 8, cw, ch};
+                    SDL_Rect dst{col * cw, static_cast<int>(row) * ch, cw, ch};
+                    SDL_BlitSurface(s, &src, sheet, &dst);
+                    SDL_Rect line{dst.x + cw / 2, dst.y, 1, ch};
+                    SDL_FillRect(sheet, &line, 0xffff3030u);
+                    SDL_FreeSurface(s);
+                }
+            }
+            if (sheet) {
+                IMG_SavePNG(sheet, (std::filesystem::path(shots) / "vine_climb_sheet.png").string().c_str());
+                SDL_FreeSurface(sheet);
+            }
+            const std::string m = "vine: every style x character x size holds the vine on its centre line (" + std::to_string(total - bad) + " of " +
+                                  std::to_string(total) + (firstBad.empty() ? "" : ", first miss " + firstBad) + ")";
+            CHECK(bad == 0 && total > 0, m.c_str());
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {
