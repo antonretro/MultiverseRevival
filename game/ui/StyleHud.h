@@ -66,6 +66,7 @@ public:
     static bool standardLayout(const SpriteSheet& sheet);
 
     bool bakedOutline() const { return baked_; }
+    bool hd() const { return hd_; }  // the style's HUD art is HD (an @2x sheet): drawn natively with linear smoothing
     HudTreatment treatment(bool multiverseMode = false) const { return treatmentFor(multiverseMode); }
     HudTreatment letters(bool multiverseMode = false) const { return letterTreatment(multiverseMode); }
     // Does a HUD picture sheet already carry a dark outline round its digits and head? True when most of the edge pixels of
@@ -107,6 +108,8 @@ private:
     int pitch_ = Hud::kPitch;
     unsigned tint_ = 0xFFFFFFFF;
     int outlineMode_ = 0;
+    bool hd_ = false;          // see hd()
+    int hdSetting_ = -1;       // ThemeSettings "MvrHdUi" (ours): -1 not set, 0 pixel art, 1 HD
     bool baked_ = false;       // the style's own HUD art already has a dark outline (detected in configure)
     int styleOutline_ = -1;    // ThemeSettings "MvrHudText" (ours): -1 not set, else a HudTreatment
 };

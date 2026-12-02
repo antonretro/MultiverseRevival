@@ -1014,8 +1014,11 @@ UiSkin& AppContext::playSkin() {
         try {
             packUiTex = std::make_unique<TextureCache>(window.renderer());
             packUiTex->setSearchPaths({dir, spriteDir});
+            const bool packHd = vfs::exists(fs::path(dir) / "UIElement@2x.png");  // an HD pack skin: native, smooth
+            if (packHd) packUiTex->setHd(true);
             BitmapFont font = vfs::exists(fs::path(dir) / "FontPP.sprite") ? BitmapFont::load(dir) : BitmapFont::load(spriteDir);
             packUiSkin = std::make_unique<UiSkin>(*packUiTex, loadSprite(dir, "UIElement"), std::move(font));
+            packUiSkin->setHd(vfs::exists(fs::path(dir) / "UIElement@2x.png"));
         } catch (const std::exception& ex) {
             SDL_Log("style UI skin %s: %s", dir.c_str(), ex.what());
         }
