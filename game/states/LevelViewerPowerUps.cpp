@@ -179,7 +179,7 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
     const float front = player_.x() + dir * 8.0f;
     const float hand = player_.y() - player_.height() * 0.6f;
 
-    if (frozenTicks_ == 0) {
+    if (frozenTicks_ == 0 && !yoshiMounted()) {  // on Yoshi, Run is the tongue (FUN_005d5170, Demo 2.1 [C])
         switch (form_) {
             case powerup::Form::Penguin:
             case powerup::Form::Ice:
