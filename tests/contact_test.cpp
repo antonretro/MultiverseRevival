@@ -741,8 +741,14 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 PlayerInput right;
                 right.right = true;
                 v.setTestInput(right);  // walk into the resting shell: a side touch kicks it toward the block
-                for (int i = 0; i < 4; ++i) v.tick();
+                // Mario starts 40 px away: walk until the shell slides (4 ticks never reached it), then let go.
+                bool kicked = false;
+                for (int i = 0; i < 80 && !kicked; ++i) {
+                    v.tick();
+                    kicked = !v.enemies().empty() && v.enemies()[0].state() == Enemy::State::ShellSliding;
+                }
                 v.setTestInput({});
+                CHECK(kicked, (std::string("shell vs block: Mario kicks the shell (") + c.what + ")").c_str());
                 for (int i = 0; i < 60; ++i) v.tick();
                 const uint16_t after = v.level().tileAt(bx, by);
                 const std::string m = std::string("shell vs block: ") + c.what;
